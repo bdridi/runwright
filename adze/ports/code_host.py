@@ -1,0 +1,54 @@
+"""Le port codeHost : les issues, milestones, champs, PR, CI et merge d'un projet (aujourd'hui GitHub).
+
+`project` est toujours `owner/repo`. Un adapter `fake` (en mémoire) et un adapter `github` (par `gh`) l'implémentent.
+"""
+
+from dataclasses import dataclass, field
+from typing import Protocol
+
+
+@dataclass
+class Issue:
+    number: int
+    title: str
+    body: str = ""
+    state: str = "open"  # open | closed
+    labels: list[str] = field(default_factory=list)
+    milestone: str | None = None
+    type: str | None = None  # Feature | Bug | Task
+    fields: dict[str, str] = field(default_factory=dict)  # Size, Status, Mode…
+    blocked_by: list[int] = field(default_factory=list)
+    url: str = ""
+
+
+@dataclass
+class Milestone:
+    title: str
+    description: str = ""
+    state: str = "open"
+
+
+@dataclass
+class PullRequest:
+    number: int
+    branch: str
+    state: str = "open"  # open | merged | closed
+    url: str = ""
+
+
+class CodeHost(Protocol):
+    def get_issue(self, project: str, number: int) -> Issue: ...
+    def create_issue(self, project: str, title: str, body: str, type: str | None = None,
+                     milestone: str | None = None, blocked_by: list[int] | None = None) -> Issue: ...
+    def find_issue_by_title(self, project: str, title: str) -> Issue | None: ...
+    def comment(self, project: str, number: int, body: str) -> None: ...
+    def set_field(self, project: str, number: int, name: str, value: str) -> None: ...
+    def add_label(self, project: str, number: int, label: str) -> None: ...
+    def get_milestone(self, project: str, title: str) -> Milestone | None: ...
+    def milestone_issues(self, project: str, title: str) -> list[Issue]: ...
+    def find_pull_request(self, project: str, branch: str) -> PullRequest | None: ...
+    def open_pull_request(self, project: str, branch: str, title: str, body: str) -> PullRequest: ...
+    def ci_status(self, project: str, pr: int) -> str: ...  # green | red | pending | none
+    def rerun_ci(self, project: str, pr: int) -> None: ...
+    def merge(self, project: str, pr: int) -> None: ...
+    def pull_request(self, project: str, pr: int) -> PullRequest: ...

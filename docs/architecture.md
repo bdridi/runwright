@@ -1,0 +1,188 @@
+# Architecture V2 — le contrat
+
+> Ce document est **le contrat** entre les modules. La vision (le pourquoi) est dans `docs/vision.md`. Un module
+> implémente ce qui est écrit ici ; s'il lui faut changer le contrat, il le dit dans son rapport au lieu de l'inventer.
+> Nom de travail du plugin : **adze** (question ouverte §12 de la vision ; renommer = le dossier `adze/`, `bin/adze`,
+> `.adze/`, `~/.adze/` et `plugin.json`).
+
+## 1. L'arbre du repo
+
+```
+.claude-plugin/plugin.json      name "adze"
+bin/adze                        le seul point d'entrée (CLI) : python3, ajoute la racine du repo au sys.path
+config/default.toml             la configuration par défaut (rôles, modes, charters, capacité)
+workflows/*.yaml                les workflows intégrés : shape, frame, build, quick
+skills/<nom>/SKILL.md           rôles (product, architect, developer, reviewer), agents (first-mate, captain),
+                                règles (tdd, bdd, ddd, clean-code, ux), setup, init-project
+adze/
+  yamlish.py                    parseur du sous-ensemble YAML (blocs indentés seulement)
+  workflow.py                   charge et valide un workflow -> Workflow (graphe)
+  engine.py                     le run : exécute bêtement un workflow (< 500 lignes, n'importe ni GitHub ni Orca)
+  messages.py                   enveloppes : Message, Report, Escalation, Remedy ; leur (dé)sérialisation
+  actions.py                    les actions déterministes intégrées, par nom
+  roles.py                      la table des rôles (skill, cli, modèle, résultats permis) et le prompt d'un tour
+  config.py                     lit config/default.toml + ~/.adze/config.toml + <projet>/.adze/config.toml (fusion)
+  routing.py                    la règle unique d'adresse (§6)
+  launch.py                     la commande de lancement (capacité, propriétaire, Blocked by) ; missions
+  monitor.py                    la boucle du monitor
+  cli.py                        les sous-commandes de bin/adze
+  ports/code_host.py            Protocol CodeHost + dataclasses
+  ports/orchestrator.py         Protocol Orchestrator + dataclasses
+  ports/event_store.py          Protocol EventStore + dataclasses
+  adapters/fake_code_host.py    en mémoire
+  adapters/github.py            par `gh` (subprocess)
+  adapters/fake_orchestrator.py en mémoire, scriptable (réponses de workers programmées)
+  adapters/orca.py              par `orca` (subprocess)
+  adapters/sqlite_store.py      SQLite ; `:memory:` sert de fake
+  dashboard/server.py           http.server, lecture seule de la base, 127.0.0.1
+  dashboard/index.html          la page (la Scène reprise)
+tests/test_*.py                 unittest, `python3 -m unittest discover -s tests`
+```
+
+Règles de code (rappel d'AGENTS.md) : Python 3.15, bibliothèque standard seulement ; fonctions publiques lisibles
+comme une histoire ; messages affichés en anglais ; docstrings, commentaires, noms de tests en français.
+
+## 2. La grammaire des workflows
+
+En-tête : `name`, `family` (`shaping` | `building`), `input` (`issue` | `request`), `start`, `nodes`. Optionnels :
+`description`, `gates` (rien d'autre).
+
+Un nœud a **exactement une** de ces clés : `role`, `action`, `gate`, `parallel`. Et :
+
+| Clé | Valeur |
+|---|---|
+| `role: <rôle>` | un tour d'agent ; `prompt:` (optionnel, texte) précise la consigne du tour |
+| `action: <nom>` ou une liste de noms | actions jouées en suite, la première qui ne rend pas `ok` arrête et donne son résultat |
+| `gate: <nom>` | une décision ; résultats `approve` / `revise` |
+| `parallel:` liste de noms de nœuds | ces nœuds (role ou action, sans `on`) jouent ensemble ; résultat `ok` si tous rendent un résultat de succès (`ok`, `done`, `approved`, `agreed`), sinon le premier autre résultat dans l'ordre de la liste |
+| `for_each: repos` | (role ou action) un tour par repo du projet, en suite ; même combinaison que `parallel` |
+| `on:` | `résultat: nœud`, ou `résultat:` + bloc `next: nœud` / `max: N` (plafond de passages par ce retour) |
+
+Fins réservées : `done`, `escalate`, `park`. Un résultat absent de `on` → escalade de cause `<nœud>.<résultat>`.
+Un `max` dépassé → escalade `<nœud>.loop`. Le validateur refuse (avec la ligne) : clé inconnue, nœud cible inconnu,
+nœud inatteignable, `start` absent, rôle inconnu (selon la config), action inconnue (selon le registre).
+
+Sous-ensemble YAML (`yamlish.py`) : mappings et listes `- ` en blocs indentés par espaces ; scalaires : chaînes nues
+ou entre guillemets, entiers, `true`/`false` ; commentaires `#` ; chaînes multilignes `|`. Refusé avec numéro de
+ligne : tabulations, `{`, `[`, ancres, tags, documents multiples. `parse(text) -> dict | list`.
+
+## 3. Les messages (`adze/messages.py`)
+
+Tout ce qui circule est un `Message` : `id: str`, `sender: str`, `to: str` (une adresse, §6), `kind: str`,
+`body: dict`, `at: str` (ISO). Les `kind` :
+
+| kind | De → à | body |
+|---|---|---|
+| `report` | worker → son run | `{"result": "done", "summary": "...", "data": {...}}` (`data` optionnel) |
+| `question` | worker → son run | `{"to": "<rôle>" \| "owner", "question": "...", "ask_id": "<id pour répondre>"}` |
+| `answer` | run/propriétaire → worker | `{"ask_id": "...", "answer": "..."}` |
+| `escalation` | run → propriétaire | `Escalation` : `{"item", "run", "node", "cause", "context", "tried": {...}, "recommendation"}` |
+| `remedy` | propriétaire → run | `{"remedy": "<nom>", "node": "<nœud>"?, "instruction": "..."?, "role": "..."?, "answer": "..."?, "decided_alone": bool}` |
+| `fact` | monitor → adresse | `{"fact": "<nom>", "subject": "...", "detail": {...}}` (ex. `pr.merged`, `ci.red`, `worker.dead`, `run.dead`) |
+| `wake` | monitor → agent (terminal) | texte seul, jamais en boîte |
+
+Remèdes (`remedy`) : `answer`, `retry`, `send_back`, `consult`, `reask`, `resume`, `rerun_ci`, `park`, `override`,
+`approve`, `revise` (ces deux derniers répondent à un gate). Causes réservées en plus de `<nœud>.<résultat>` et
+`<nœud>.loop` : `question` (un worker demande au propriétaire), `gate.<nom>`, `worker.dead`, `action.error`,
+`integrity` (toujours au director).
+
+## 4. Le run (`adze/engine.py`)
+
+```python
+class Run:
+    def __init__(self, workflow, state, ports: Ports, actions, roles, mode): ...
+    def play(self) -> str:   # joue jusqu'à une fin ou une attente ; rend le statut
+```
+
+`Ports` est un dataclass `(code_host, orchestrator, store, config)`. `RunState` (dataclass, sérialisé en JSON dans
+la base) : `id, workflow, family, project, issue (int|None), request (str|None), mission (str|None), mode, node,
+status, passes: dict[str,int], context: dict, waiting: dict|None, history: list[dict]`.
+
+Statuts : `running`, `waiting` (un worker, un gate, un remède), `escalated`, `done`, `parked`, `failed`.
+
+L'histoire de `play()` :
+1. lire le non-lu de sa boîte (`orchestrator.check(address, peek=True)`) ; pour chaque message jamais journalisé
+   (`store.seen`) : l'appliquer, le journaliser (`store.record_message`), l'acquitter (`orchestrator.ack`) ;
+2. tant que le statut est `running` : jouer le nœud courant, sauvegarder (`store.save_run`) après chaque pas ;
+3. quand il attend : `orchestrator.check(address, wait=True)` puis retour en 1. `adze run <id>` boucle ainsi
+   jusqu'à `done`/`parked`/`failed`. Un run relancé reprend sur son état sauvegardé.
+
+Le protocole, dans le run et jamais dans le YAML : relais des questions (une `question` à un rôle → un tour de ce
+rôle avec la question, puis `answer` au demandeur ; à `owner` → escalade `question`) ; plafond de tours (config
+`max_exchange_rounds`) ; relance d'un worker silencieux (`reask`, `resume`) ; idempotence : une action d'un pas
+(clé `run:nœud:passage`) déjà notée `action_done` dans le journal n'est pas rejouée, son résultat est relu ;
+`decided_alone` d'un remède est journalisé et posé sur l'issue (champ ou commentaire).
+
+Gates et modes (config `[modes]`) : pour chaque mode, une politique par gate `ask` | `skip` | `park`
+(`assisted` : tout `ask` ; `autopilot` : `skip` sauf la liste de la config). `ask` → escalade `gate.<nom>` au
+propriétaire, attente d'un remède `approve`/`revise`. Dans une mission, le propriétaire est le captain.
+
+Le contexte d'un run (`state.context`) porte ce que les actions et les rôles se passent : `branch`, `worktree`,
+`repo_path`, `pr` (numéro), `reports` (le dernier rapport par nœud), `drafts` (issues proposées par le shaping).
+
+## 5. Actions (`adze/actions.py`) et rôles (`adze/roles.py`)
+
+Une action : `def name(ctx: ActionContext) -> ActionResult` ; `ActionResult(result: str, data: dict)`. Le registre
+`ACTIONS: dict[str, callable]`. `ActionContext` donne `state`, `ports`, `config`, `repo` (pour `for_each`). Intégrées :
+`worktree` (branche `adze/<issue>-<slug>` + worktree via orchestrator), `proof` (la commande `proof` du projet dans le
+worktree, `ok`/`red`), `push` (git push de la branche), `open_pull_request` (réutilise une PR existante), `wait_ci`
+(`ok`/`red`/attente d'un fait `ci.*`), `merge` (rien si déjà mergée), `publish_issues` (crée les `drafts` du
+contexte, avec type, taille, milestone et *Blocked by* ; idempotent par titre), `comment_report` (le dernier rapport
+sur l'issue), `cleanup` (retire le worktree). Un projet ajoute une action par une commande : config
+`[actions.<nom>] command = "..."` (code de sortie 0 → `ok`, sinon `red`).
+
+Un rôle (config `[roles.<nom>]`) : `skill`, `cli` (`claude` par défaut), `model`, `results` (liste permise),
+`writes` (périmètre, texte pour le prompt). `roles.prompt(role, state, node, instruction) -> str` dit : le skill à
+charger, l'élément (issue/demande), le nœud, la consigne, les rapports utiles, et **comment rendre** :
+`adze report --result <r> --summary "..." [--data-file f.json]`, `adze ask --to <rôle|owner> "question"`.
+
+## 6. Adresses et routage (`adze/routing.py`)
+
+Adresses : `run:<id>`, `first-mate`, `captain:<projet>:<milestone>`, `director` (le first-mate la porte).
+`owner_of(store, project, issue) -> str` : le captain de la mission active qui contient l'issue, sinon `first-mate`.
+`address_for_fact(store, fact) -> str` : sujet → issue → run vivant de l'issue (`store.live_run_for_issue`) → sinon
+`owner_of` ; un fait de machine ou de projet → `first-mate`. Un run sans issue est joint par ses workers (le registre
+worker → run de l'orchestrator).
+
+## 7. La base (`adapters/sqlite_store.py`, fichier `~/.adze/adze.db`, env `ADZE_DB` pour le changer)
+
+```sql
+runs(id TEXT PRIMARY KEY, workflow TEXT, family TEXT, project TEXT, issue INTEGER, request TEXT,
+     mission TEXT, owner TEXT, mode TEXT, node TEXT, status TEXT, state_json TEXT,
+     pid INTEGER, terminal TEXT, started_at TEXT, updated_at TEXT)
+events(id INTEGER PRIMARY KEY AUTOINCREMENT, run_id TEXT, at TEXT, kind TEXT, node TEXT, data_json TEXT)
+messages(id TEXT PRIMARY KEY, run_id TEXT, at TEXT)          -- les messages déjà appliqués (dédoublonnage)
+missions(id TEXT PRIMARY KEY, project TEXT, milestone TEXT, captain TEXT, status TEXT, orders_json TEXT,
+         budget_usd REAL, spent_usd REAL, report TEXT, started_at TEXT, updated_at TEXT)
+costs(id INTEGER PRIMARY KEY AUTOINCREMENT, run_id TEXT, node TEXT, role TEXT, model TEXT,
+      tokens_in INTEGER, tokens_out INTEGER, usd REAL, at TEXT)
+agents(name TEXT PRIMARY KEY, terminal TEXT, status TEXT, model TEXT, updated_at TEXT)  -- first-mate, captains, monitor
+schema_version(version INTEGER)
+```
+
+Kinds d'événements : `run_started`, `node_started`, `node_result`, `worker_started`, `worker_report`, `question`,
+`answer`, `action_done`, `gate`, `escalation`, `remedy`, `fact`, `decided_alone`, `run_finished`. Le dashboard ne lit
+que ces tables.
+
+## 8. La CLI (`bin/adze` → `adze/cli.py`)
+
+| Commande | Qui | Fait |
+|---|---|---|
+| `adze launch <workflow> --project <p> [--issue N \| --request "..."] [--mode m]` | first-mate, captain | vérifie la capacité et le propriétaire, crée le run, l'ouvre dans un terminal Orca (`adze run <id>`) ; refuse en anglais avec la raison |
+| `adze run <id>` | le terminal du run | joue le run jusqu'à sa fin |
+| `adze report ...`, `adze ask ...` | un worker | envoie son rapport / sa question à son run |
+| `adze remedy <run> <remède> [--node n] [--instruction t] [--decided-alone]` | first-mate, captain | envoie un remède |
+| `adze status [--project p]` | tous | runs vivants, escalades ouvertes |
+| `adze mission start\|report\|close --project p --milestone m` | first-mate, captain | une mission (ordres en bloc ```` ```toml # adze ```` du milestone) |
+| `adze monitor` | le terminal du monitor | la boucle |
+| `adze dashboard [--port 7800]` | director | la page |
+| `adze workflows` | tous | liste et valide les workflows (intégrés + `.adze/workflows/` du projet) |
+
+## 9. Les quatre workflows intégrés
+
+| Fichier | Famille | Ce qu'il fait | Ex-Ballet |
+|---|---|---|---|
+| `shape.yaml` | shaping | une demande ou une ligne de backlog → une feature prête (product, avis architect : taille S/M et points techniques) → gate `ready` → `publish_issues` | Workshop |
+| `frame.yaml` | shaping | une capability ou une grosse demande → plusieurs features et leurs slices, par consensus product + architect (aller-retour plafonné), ADR stratégiques → gate `ready` → `publish_issues` | — |
+| `build.yaml` | building | une issue → `worktree` → plan (architect) → gate `plan` → code (developer) → `proof` → `push` + `open_pull_request` → review (reviewer) → `wait_ci` → `merge` → `cleanup` | Rehearsal |
+| `quick.yaml` | building | une issue → `worktree` → code (developer) → `proof` → `push` + `open_pull_request` → `merge` → `cleanup` | — |

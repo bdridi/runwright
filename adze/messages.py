@@ -1,0 +1,48 @@
+"""Les enveloppes de ce qui circule : Message, et les corps typés Report, Escalation, Remedy (architecture §3)."""
+
+from dataclasses import asdict, dataclass, field
+
+REMEDIES = ("answer", "retry", "send_back", "consult", "reask", "resume", "rerun_ci", "park", "override",
+            "approve", "revise")
+SUCCESS = ("ok", "done", "approved", "agreed")
+
+
+@dataclass
+class Message:
+    id: str
+    sender: str
+    to: str
+    kind: str  # report | question | answer | escalation | remedy | fact
+    body: dict
+    at: str = ""
+
+
+@dataclass
+class Escalation:
+    item: str  # "<projet>#<issue>" ou "run:<id>" pour un shaping sans issue
+    run: str
+    node: str
+    cause: str
+    context: str = ""
+    tried: dict = field(default_factory=dict)
+    recommendation: str = ""
+
+    def body(self) -> dict:
+        return asdict(self)
+
+
+@dataclass
+class Remedy:
+    remedy: str
+    node: str | None = None
+    instruction: str | None = None
+    role: str | None = None
+    answer: str | None = None
+    decided_alone: bool = False
+
+    @classmethod
+    def from_body(cls, body: dict) -> "Remedy":
+        if body.get("remedy") not in REMEDIES:
+            raise ValueError(f"unknown remedy: {body.get('remedy')!r} (expected one of {', '.join(REMEDIES)})")
+        return cls(**{k: body.get(k) for k in ("remedy", "node", "instruction", "role", "answer")},
+                   decided_alone=bool(body.get("decided_alone")))
