@@ -49,6 +49,45 @@ class MonitorTestCase(unittest.TestCase):
         return [m.body["fact"] for m in self.orch.messages_to(address, "fact")]
 
 
+class BoiteOuvrable(FakeTerminals):
+    """Le fake dont la boîte du first-mate refuse d'abord les envois, puis les accepte."""
+
+    def __init__(self):
+        super().__init__()
+        self.closed = True
+
+    def send(self, to, kind, body, sender):
+        if self.closed and to == "first-mate":
+            raise RuntimeError("unknown address 'first-mate'")
+        return super().send(to, kind, body, sender)
+
+
+class TestEscalationsNonLivrees(MonitorTestCase):
+    def setUp(self):
+        super().setUp()
+        self.orch = BoiteOuvrable()
+        self.ports = Ports(self.host, self.orch, self.store, CONFIG)
+        self.add_run(status="escalated", node="ready")
+        self.store.append("r1", "escalation", "ready", {"item": "acme/app#1", "run": "r1", "node": "ready",
+                                                        "cause": "gate.ready", "to": "first-mate",
+                                                        "undelivered": True, "error": "unknown address"})
+
+    def test_relivre_une_fois_des_que_l_envoi_passe(self):
+        self.assertEqual(self.tick(), [])  # boîte fermée : rien ne part, rien n'est perdu
+        self.orch.closed = False
+        self.assertIn("delivered the escalation of run:r1 to first-mate", self.tick()[0])
+        self.assertEqual(self.orch.messages_to("first-mate", "escalation")[0].body["cause"], "gate.ready")
+        self.assertNotIn("undelivered", self.orch.messages_to("first-mate", "escalation")[0].body)
+        self.assertEqual(len(self.store.events("r1", "escalation_delivered")), 1)
+        self.tick()
+        self.assertEqual(len(self.orch.messages_to("first-mate", "escalation")), 1)
+
+    def test_un_run_qui_n_est_plus_escalated_n_est_pas_relivre(self):
+        self.add_run(status="running", node="ready")
+        self.orch.closed = False
+        self.assertEqual(self.tick(), [])
+
+
 class TestReveil(MonitorTestCase):
     def setUp(self):
         super().setUp()

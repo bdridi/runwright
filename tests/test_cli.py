@@ -170,6 +170,41 @@ class CliTest(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertEqual(self.ports.store.events(run_id, "run_finished")[0]["data"]["status"], "done")
 
+    def test_run_sur_un_run_failed_le_rejoue_depuis_son_noeud_sans_rejouer_les_passes(self):
+        run_id = launch(self.ports, self.config, "shape", PROJECT, request="idea")
+        self.ports.orchestrator.script("product", [{"result": "done", "summary": "ready"}])
+        state = self.ports.store.load_run(run_id)
+        state.update(status="failed", node="advice", passes={"frame": 1, "advice": 1})
+        self.ports.store.save_run(state)
+        self.ports.orchestrator.script("architect", [{"result": "agreed", "summary": "S"}])
+        code, out, err = self.call("run", run_id)
+        self.assertIn("resumed at node advice", out, err)
+        self.assertEqual((code, self.ports.store.load_run(run_id)["status"]), (0, "done"), err)
+        self.assertEqual([w["role"] for w in self.ports.orchestrator.started], ["architect"])
+
+    def test_resume_ouvre_un_terminal_pour_un_run_failed(self):
+        run_id = launch(self.ports, self.config, "shape", PROJECT, request="idea")
+        state = self.ports.store.load_run(run_id)
+        self.ports.store.save_run({**state, "status": "failed"})
+        code, out, _ = self.call("resume", run_id)
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.ports.store.load_run(run_id)["status"], "running")
+
+    def test_resume_d_un_run_vivant_est_refuse(self):
+        run_id = launch(self.ports, self.config, "shape", PROJECT, request="idea")
+        code, _, err = self.call("resume", run_id)
+        self.assertEqual(code, 1)
+        self.assertIn("only a failed run", err)
+
+    def test_setup_affiche_ce_qui_est_cree_puis_ce_qui_existait(self):
+        with tempfile.TemporaryDirectory() as home:
+            code, out, _ = self.call("setup", env={"ADZE_HOME": home})
+            self.assertEqual(code, 0)
+            self.assertIn("first-mate terminal: created", out)
+            _, again, _ = self.call("setup", env={"ADZE_HOME": home})
+            self.assertIn("first-mate terminal: already alive", again)
+            self.assertIn("already there", again)
+
     def test_run_inconnu_est_une_erreur(self):
         self.assertEqual(self.call("run", "ghost")[0], 1)
 

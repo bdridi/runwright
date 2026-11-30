@@ -7,7 +7,7 @@ import sys
 import uuid
 from dataclasses import asdict
 
-from adze import actions, launch as launching, workflow as workflows
+from adze import actions, launch as launching, machine, workflow as workflows
 from adze.adapters.fake_code_host import FakeCodeHost
 from adze.adapters.fake_orchestrator import FakeOrchestrator
 from adze.adapters.github import GitHub
@@ -60,13 +60,30 @@ def _launch(args, wiring) -> int:
 def _run(args, wiring) -> int:
     ports, config = wiring(args.project_dir)
     state = _load_state(ports, args.run_id)
-    if state.status in FINAL:
+    if state.status == "failed":
+        launching.revive(ports, state)
+        print(f"Run {state.id} resumed at node {state.node}.")
+    elif state.status in FINAL:
         print(f"Run {state.id} is already {state.status}.")
         return 0
     _note_process(ports, state)
     status = _play(ports, config, state)
     print(f"Run {state.id} finished: {status}.")
     return 0 if status in ("done", "parked") else 1
+
+
+def _resume(args, wiring) -> int:
+    ports, config = wiring(args.project_dir)
+    run_id = launching.resume(ports, config, args.run_id)
+    print(f"Resumed run {run_id} in a new terminal. Follow it with `adze status`.")
+    return 0
+
+
+def _setup(args, wiring) -> int:
+    ports, config = wiring(args.project_dir)
+    for line in machine.setup(ports, config):
+        print(line)
+    return 0
 
 
 def _report(args, wiring) -> int:
@@ -348,6 +365,8 @@ def _add_launch(commands) -> None:
     sub.add_argument("--caller", default=_caller(), help="who launches (default: $ADZE_CALLER or first-mate)")
     run = _command(commands, "run", _run, "Play a run until it ends (the terminal of a run).")
     run.add_argument("run_id")
+    resume = _command(commands, "resume", _resume, "Resume a failed run in a new terminal (same guards as launch).")
+    resume.add_argument("run_id")
 
 
 def _add_run_commands(commands) -> None:
@@ -397,6 +416,7 @@ def _add_mission(commands) -> None:
 
 
 def _add_machine(commands) -> None:
+    _command(commands, "setup", _setup, "Prepare the machine: ~/.adze, the first-mate and the monitor (safe to rerun).")
     _command(commands, "monitor", _monitor, "Run the monitor loop.")
     sub = _command(commands, "dashboard", _dashboard, "Serve the dashboard on 127.0.0.1.")
     sub.add_argument("--port", type=int)

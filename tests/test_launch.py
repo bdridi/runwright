@@ -8,7 +8,7 @@ from adze.adapters.fake_code_host import FakeCodeHost
 from adze.adapters.fake_orchestrator import FakeOrchestrator
 from adze.adapters.sqlite_store import SqliteStore
 from adze.engine import Ports
-from adze.launch import LaunchRefused, close_mission, launch, mission_report, start_mission
+from adze.launch import LaunchRefused, close_mission, launch, mission_report, resume, start_mission
 
 ROOT = Path(__file__).resolve().parent.parent
 PROJECT = "acme/app"
@@ -186,6 +186,56 @@ class MissionTest(unittest.TestCase):
         self.assertIsNone(self.ports.store.active_mission(PROJECT))
         with self.assertRaises(LaunchRefused):
             close_mission(self.ports, PROJECT, "CAP-1")
+
+
+class ResumeTest(unittest.TestCase):
+    def setUp(self):
+        self.ports, self.config = make_ports()
+        self.addCleanup(self.ports.store.close)
+        self.ports.code_host.add_issue(PROJECT, 42, "Fix it", type="Task")
+
+    def failed_run(self, **changes) -> str:
+        run_id = launch(self.ports, self.config, "quick", PROJECT, issue=42)
+        state = self.ports.store.load_run(run_id)
+        state.update(status="failed", node="proof", **changes)
+        self.ports.store.save_run(state)
+        return run_id
+
+    def test_reprend_un_run_failed_sur_son_noeud_dans_un_nouveau_terminal(self):
+        run_id = self.failed_run()
+        self.assertEqual(resume(self.ports, self.config, run_id), run_id)
+        state = self.ports.store.load_run(run_id)
+        self.assertEqual((state["status"], state["node"]), ("running", "proof"))
+        self.assertEqual(self.ports.store.events(run_id, "run_resumed")[0]["node"], "proof")
+        self.assertEqual(state["context"]["terminal"], f"terminal:run {run_id}")
+
+    def test_refuse_un_run_qui_n_est_pas_failed(self):
+        run_id = launch(self.ports, self.config, "quick", PROJECT, issue=42)
+        with self.assertRaises(LaunchRefused) as raised:
+            resume(self.ports, self.config, run_id)
+        self.assertIn("only a failed run", str(raised.exception))
+
+    def test_refuse_quand_l_issue_a_deja_un_run_vivant(self):
+        run_id = self.failed_run()
+        launch(self.ports, self.config, "quick", PROJECT, issue=42)
+        with self.assertRaises(LaunchRefused) as raised:
+            resume(self.ports, self.config, run_id)
+        self.assertIn("already played", str(raised.exception))
+
+    def test_un_run_failed_en_gate_renvoie_son_escalade(self):
+        run_id = self.failed_run(waiting={"units": [], "escalation": {"cause": "gate.ready"}})
+        self.ports.store.append(run_id, "escalation", "proof", {"item": "acme/app#42", "run": run_id, "node": "proof",
+                                                                "cause": "gate.ready", "to": "first-mate"})
+        resume(self.ports, self.config, run_id)
+        self.assertEqual(self.ports.store.load_run(run_id)["status"], "escalated")
+        sent = self.ports.orchestrator.messages_to("first-mate", "escalation")
+        self.assertEqual([m.body["cause"] for m in sent], ["gate.ready"])
+        self.assertEqual(sent[0].sender, f"run:{run_id}")
+
+    def test_une_escalade_jamais_journalisee_est_reconstruite(self):
+        run_id = self.failed_run(waiting={"units": [], "escalation": {"cause": "gate.ready"}})
+        resume(self.ports, self.config, run_id)
+        self.assertEqual(self.ports.orchestrator.messages_to("first-mate", "escalation")[0].body["node"], "proof")
 
 
 if __name__ == "__main__":

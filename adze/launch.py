@@ -11,7 +11,7 @@ import shlex
 import tomllib
 from dataclasses import asdict
 
-from adze import actions, issue_block, routing, workflow as workflows
+from adze import actions, escalations, issue_block, routing, workflow as workflows
 from adze.config import merge
 from adze.engine import Ports, RunState
 
@@ -41,6 +41,27 @@ def launch(ports: Ports, config: dict, workflow: str, project: str, issue: int |
     _start(ports, state, flow)
     _open_terminal(ports, config, state)
     return state.id
+
+
+def resume(ports: Ports, config: dict, run_id: str) -> str:
+    """Reprend un run `failed` : le remet en vie sur son dernier état, puis l'ouvre dans un terminal ; rend l'id."""
+    state = _known_run(ports, run_id)
+    if state.status != "failed":
+        raise LaunchRefused(f"run {run_id} is {state.status}: only a failed run can be resumed")
+    revive(ports, state)
+    _open_terminal(ports, config, state)
+    return state.id
+
+
+def revive(ports: Ports, state: RunState) -> None:
+    """Remet un run `failed` sur le nœud où il était, sans rejouer les nœuds passés ; renvoie l'escalade d'un gate."""
+    _check_not_already_played(ports, state.project, state.issue)
+    escalated = bool((state.waiting or {}).get("escalation"))
+    state.status = "escalated" if escalated else "running"
+    ports.store.save_run(asdict(state))
+    ports.store.append(state.id, "run_resumed", state.node, {"status": state.status})
+    if escalated:
+        escalations.requeue(ports, state)
 
 
 def config_of_mission(config: dict, mission: dict | None) -> dict:
@@ -286,6 +307,13 @@ def _known_mission(ports: Ports, project: str, milestone: str) -> dict:
     if mission is None:
         raise LaunchRefused(f"no mission {mission_id(project, milestone)}: start it first")
     return mission
+
+
+def _known_run(ports: Ports, run_id: str) -> RunState:
+    saved = ports.store.load_run(run_id)
+    if saved is None:
+        raise LaunchRefused(f"unknown run {run_id!r}")
+    return RunState(**saved)
 
 
 def _terminal_of(ports: Ports, name: str) -> str:

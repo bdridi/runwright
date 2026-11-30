@@ -171,6 +171,27 @@ class TestChemins(EngineCase):
         self.assertEqual(len(self.orch.messages_to(f"captain:{PROJECT}:M1", "escalation")), 1)
 
 
+class BoiteFermee(FakeOrchestrator):
+    """Un orchestrator dont l'adresse du propriétaire n'est pas encore ouverte : tout envoi y échoue."""
+
+    def send(self, to, kind, body, sender):
+        if to == "first-mate":
+            raise RuntimeError("unknown address 'first-mate': open its box first")
+        return super().send(to, kind, body, sender)
+
+
+class TestEscalationNonLivree(EngineCase):
+    def test_un_envoi_qui_echoue_laisse_le_run_escalated_et_journalise_l_echec(self):
+        self.orch = BoiteFermee()
+        wf = workflow("plan", node("plan", "gate", "plan", {"approve": "done"}))
+        status = self.run_of(wf, mode="assisted").play(wait=False)
+        self.assertEqual(status, "escalated")
+        event = self.store.kinds("escalation")[0]["data"]
+        self.assertTrue(event["undelivered"])
+        self.assertIn("open its box first", event["error"])
+        self.assertEqual(event["cause"], "gate.plan")
+
+
 class TestGates(EngineCase):
     def gated(self):
         return workflow("plan", node("plan", "gate", "plan", {"approve": "merge", "revise": "plan"}),

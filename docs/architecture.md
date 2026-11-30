@@ -28,6 +28,8 @@ adze/
   routing.py                    la règle unique d'adresse (§6)
   launch.py                     la commande de lancement (capacité, propriétaire, Blocked by) ; missions
   monitor.py                    la boucle du monitor
+  escalations.py                livraison d'une escalade ; relivraison des non livrées
+  machine.py                    `adze setup` : ~/.adze, boîte et terminaux du first-mate et du monitor
   cli.py                        les sous-commandes de bin/adze
   ports/code_host.py            Protocol CodeHost + dataclasses
   ports/orchestrator.py         Protocol Orchestrator + dataclasses
@@ -185,7 +187,9 @@ que ces tables.
 | Commande | Qui | Fait |
 |---|---|---|
 | `adze launch <workflow> --project <p> [--issue N \| --request "..."] [--mode m] [--caller c]` | first-mate, captain | vérifie la capacité et le propriétaire, crée le run, l'ouvre dans un terminal Orca (`adze run <id>`) ; refuse en anglais avec la raison |
-| `adze run <id>` | le terminal du run | joue le run jusqu'à sa fin |
+| `adze run <id>` | le terminal du run | joue le run jusqu'à sa fin ; sur un run `failed`, le remet d'abord sur son dernier état (le nœud où il était, sans rejouer les nœuds passés) et renvoie son escalade s'il était en gate |
+| `adze resume <id>` | first-mate, captain | reprend un run `failed` dans un nouveau terminal Orca (`adze run <id>`), mêmes garde-fous que `launch` (un seul run vivant par issue) |
+| `adze setup` | director (via `/adze:setup`) | crée `~/.adze/`, ouvre la boîte `first-mate`, ouvre les terminaux du first-mate et du monitor (sauf s'ils sont vivants) et les inscrit en base ; relançable sans risque |
 | `adze report ...`, `adze ask ...` | un worker | envoie son rapport / sa question à son run |
 | `adze remedy <run> <remède> [--node n] [--instruction t] [--role r] [--answer a] [--decided-alone] [--caller c]` | first-mate, captain | envoie un remède |
 | `adze check [--as <adresse>]` | first-mate, captain | lit et acquitte sa boîte (`first-mate` ou `captain:<projet>:<milestone>`) |
@@ -194,6 +198,10 @@ que ces tables.
 | `adze monitor` | le terminal du monitor | la boucle |
 | `adze dashboard [--port 7800]` | director | la page |
 | `adze workflows` | tous | liste et valide les workflows (intégrés + `.adze/workflows/` du projet) |
+
+Une escalade dont l'envoi échoue (boîte du propriétaire pas encore ouverte, Orca injoignable) ne tue pas le run : il reste
+`escalated` et l'événement `escalation` porte `undelivered: true` et `error`. À chaque tour, le monitor relivre l'escalade
+des runs `escalated` dès que l'envoi passe, une seule fois, et journalise `escalation_delivered` (`adze/escalations.py`).
 
 ## 9. Les quatre workflows intégrés
 

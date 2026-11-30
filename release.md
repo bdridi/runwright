@@ -8,6 +8,10 @@
 - Ne rejouer que le repo fautif (`focus`) ; remèdes `retry` / `send_back` avec `--repo`.
 - `for_each` rend le résultat commun des repos (`done`, `approved`…) au lieu de `ok`.
 - Nouveaux modules `scope.py` (logique pure des repos) et `units.py` ; le moteur reste sous 500 lignes.
+- `adze setup` (`adze/machine.py`) : crée `~/.adze/`, ouvre la boîte et le terminal du first-mate et celui du monitor (sauf s'ils sont vivants), les inscrit en base ; `/adze:setup` l'appelle au lieu d'étapes manuelles.
+- Une escalade non livrée ne tue plus le run : il reste `escalated`, l'événement porte `undelivered: true` et l'erreur ; le monitor la relivre une fois dès que l'envoi passe (`escalation_delivered`). Nouveau module `escalations.py`.
+- Reprise d'un run `failed` : `adze run <id>` le remet sur son dernier nœud (et renvoie l'escalade d'un gate) ; `adze resume <id>` l'ouvre dans un terminal, avec les garde-fous de `launch`.
+- Le monitor garde le terminal que `setup` a inscrit pour lui.
 - `publish_issues` écrit `repos` et `size` dans le bloc de l'issue ; `launch` lit `mode` dans ce bloc ; le monitor suit la PR de chaque repo.
 
 ## 0.1.0

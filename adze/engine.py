@@ -8,7 +8,7 @@ import math
 import time
 from dataclasses import asdict, dataclass, field
 
-from adze import issue_block, routing, scope, units as unit_tools
+from adze import escalations, issue_block, routing, scope, units as unit_tools
 from adze.messages import SUCCESS, Escalation, Remedy
 from adze.roles import prompt as role_prompt
 
@@ -403,8 +403,8 @@ class Run:
         body = Escalation(item, state.id, state.node, cause, context,
                           {"passes": state.passes.get(state.node, 1)}).body()
         owner = self._owner(cause)
-        self.orch.send(owner, "escalation", body, self.address)
-        self._log("escalation", state.node, body, to=owner)
+        delivery = escalations.send(self.orch, owner, body, self.address)  # non livrée : le monitor relivre
+        self._log("escalation", state.node, body, to=owner, **delivery)
 
     def _owner(self, cause: str) -> str:
         if cause == "integrity":

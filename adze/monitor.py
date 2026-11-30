@@ -10,7 +10,7 @@ import sys
 import time
 from datetime import datetime, timezone
 
-from adze import routing
+from adze import escalations, routing
 
 AGENT_NAME = "monitor"
 SENDER = "monitor"
@@ -26,6 +26,7 @@ def tick(ports, config, now, memory: dict | None = None, pid_alive=None, probes=
     memory = memory if memory is not None else {}
     pid_alive = pid_alive or _pid_alive
     done = wake_agents(ports, memory)
+    done += redeliver_escalations(ports)
     done += watch_runs(ports, pid_alive)
     done += run_probes(ports, config, now, PROBES if probes is None else probes)
     return done
@@ -34,7 +35,8 @@ def tick(ports, config, now, memory: dict | None = None, pid_alive=None, probes=
 def main(ports, config, sleep=time.sleep, keep_going=lambda: True) -> None:
     """La boucle du monitor : s'enregistre comme agent, puis un tour par intervalle, journal sur la sortie."""
     interval = config["monitor"]["interval_seconds"]
-    ports.store.save_agent(AGENT_NAME, "", "running")
+    terminal = next((a["terminal"] for a in ports.store.agents() if a["name"] == AGENT_NAME), "")
+    ports.store.save_agent(AGENT_NAME, terminal, "running")  # garde le terminal que `adze setup` a inscrit
     memory: dict = {}
     while keep_going():
         _run_one_tick(ports, config, memory)
@@ -70,6 +72,17 @@ def _unread_lot(ports, address: str) -> tuple:
     if not ports.orchestrator.has_unread(address):
         return ()
     return tuple(message.id for message in ports.orchestrator.check(address))
+
+
+# ---------- 1 bis. les escalades non livrées ----------
+
+def redeliver_escalations(ports) -> list[str]:
+    """Relivre, dès que l'envoi passe, l'escalade des runs encore `escalated` qui n'avait pas pu partir."""
+    done = []
+    for run in ports.store.runs(live_only=True):
+        if run["status"] == "escalated":
+            done += escalations.redeliver(ports, run["id"])
+    return done
 
 
 # ---------- 2. les runs vivants ----------
