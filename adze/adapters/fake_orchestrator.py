@@ -28,6 +28,7 @@ class FakeOrchestrator:
         self._workers: dict[str, Worker] = {}
         self._prompts: dict[str, str] = {}
         self._counter = 0
+        self.opened: list[str] = []  # les boîtes ouvertes par open_box
 
     def script(self, role: str, entries: list[dict]) -> None:
         self._scripts.setdefault(role, []).extend(entries)
@@ -38,6 +39,7 @@ class FakeOrchestrator:
     # ---------- boîtes ----------
 
     def open_box(self, address, title):
+        self.opened.append(address)
         self.boxes.setdefault(address, [])
 
     def send(self, to, kind, body, sender):

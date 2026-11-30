@@ -54,7 +54,7 @@ class LaunchTest(unittest.TestCase):
         self.assertEqual((state["status"], state["issue"]), ("running", 42))
         self.assertTrue(state["node"])
         self.assertEqual(state["mode"], "autopilot")
-        self.assertIn(f"run:{run_id}", self.ports.orchestrator.boxes)
+        self.assertNotIn(f"run:{run_id}", self.ports.orchestrator.opened)  # Orca lie une Run à qui la crée : `adze run`
         self.assertEqual(self.ports.store.events(run_id, "run_started")[0]["data"]["workflow"], "quick")
         self.assertEqual(state["context"]["terminal"], f"terminal:run {run_id}")
 

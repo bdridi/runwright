@@ -85,9 +85,11 @@ class Run:
     # ---------- l'histoire d'un run ----------
 
     def _begin(self) -> None:
+        # Orca lie une Run à qui la crée et refuse (consumer_fenced) qu'un autre la lise : la boîte du run s'ouvre ici,
+        # dans le process qui la lit, même pour un run lancé (`adze launch`) ou repris. open_box est idempotent.
+        self.orch.open_box(self.address, f"{self.state.workflow} {self.state.id}")
         if self.state.node:
             return
-        self.orch.open_box(self.address, f"{self.state.workflow} {self.state.id}")
         self.state.owner = self.state.owner or self._owner("")
         self.state.node = self.workflow.start
         self.state.passes[self.workflow.start] = 1

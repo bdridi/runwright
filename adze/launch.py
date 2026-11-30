@@ -200,8 +200,8 @@ def _run_id(workflow: str, issue: int | None) -> str:
 
 
 def _start(ports: Ports, state: RunState, flow) -> None:
-    """Ce que le moteur ferait à son premier tour : la boîte, le nœud de départ, le journal."""
-    ports.orchestrator.open_box(f"run:{state.id}", f"{state.workflow} {state.id}")
+    """Ce que le moteur ferait à son premier tour, sauf la boîte : Orca lie une Run à qui la crée, et c'est `adze run`,
+    dans le terminal du run, qui la lit ; il l'ouvre lui-même."""
     state.node = flow.start
     state.passes[flow.start] = 1
     ports.store.save_run(asdict(state))

@@ -447,3 +447,10 @@ class TestSilence(EngineCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class BoxTest(EngineCase):
+    def test_un_run_lance_ouvre_sa_boite_lui_meme_car_orca_la_lie_a_qui_la_cree(self):
+        run = self.run_of(quick(), self.state(node="code", passes={"code": 1}, mode="autopilot"))
+        run.play(wait=False)
+        self.assertIn("run:r1", self.orch.opened)
