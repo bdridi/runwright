@@ -1,30 +1,49 @@
 name: shape
 family: shaping
 input: request
-description: A request or a backlog line to one ready feature, published as an issue.
-start: frame
+description: A request or a backlog line to one ready feature, written in a worktree, proposed as a pull request of specs, published as an issue.
+start: worktree
 nodes:
+  worktree:
+    action: worktree
+    on:
+      ok: frame
   frame:
     role: product
-    prompt: Frame the request into one small feature with concrete examples (Given / When / Then) and write its spec.
+    prompt: Frame the request into one small feature with concrete examples (Given / When / Then) and write its spec in `features/<slug>.md`, with a slug of your own, never a number. Commit it (one commit per feature), never push. Give the draft's `spec` (the file's path).
     on:
       done: advice
       blocked: escalate
   advice:
     role: architect
-    prompt: Read the feature spec with the code. Give its size (S or M) and the technical points to settle, or list the gaps in the spec as objections.
+    prompt: Read the feature spec with the code. Give its size (S or M) and the technical points to settle, or list the gaps in the spec as objections. Commit what you write (ADRs), never push.
     on:
-      agreed: ready
+      agreed: propose
       objections:
         next: frame
         max: 2
       blocked: escalate
+  propose:
+    action:
+      - push
+      - open_pull_request
+    on:
+      ok: ready
   ready:
     gate: ready
     on:
-      approve: publish
+      approve: merge
       revise: frame
+  merge:
+    action: merge
+    on:
+      ok: publish
+      conflict: escalate
   publish:
     action: publish_issues
+    on:
+      ok: cleanup
+  cleanup:
+    action: cleanup
     on:
       ok: done

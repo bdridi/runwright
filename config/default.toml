@@ -11,6 +11,10 @@ command = ""                   # la commande de preuve du projet (ex. "make test
 lanes = 2                      # runs de building vivants par projet
 machine_lanes = 4              # tous projets confondus
 
+[launch.by_size]               # le workflow de building d'une issue selon sa Size ; `workflow = "..."` dans son bloc y déroge
+S = "quick"
+M = "build"
+
 [modes]
 default = "autopilot"
 # [modes.assisted] et [modes.autopilot] : une table gate = "ask" | "skip" | "park"

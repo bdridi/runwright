@@ -22,8 +22,15 @@ def home_repo(repos: list[dict]) -> dict:
     return next((repo for repo in repos if repo.get("role") == "home"), repos[0])
 
 
-def resolve_in_play(repos: list[dict], named: list[str] | None, reported: list[str] | None = None) -> list[str]:
-    """Les repos de l'issue, dans l'ordre de la config : le rapport de l'architect, sinon le bloc, sinon l'unique repo de code."""
+def resolve_in_play(repos: list[dict], named: list[str] | None, reported: list[str] | None = None,
+                    family: str | None = None) -> list[str]:
+    """Les repos du run, dans l'ordre de la config.
+
+    Shaping : le seul repo home (sinon le premier), l'issue n'y change rien. Building : le rapport de l'architect,
+    sinon le bloc de l'issue, sinon l'unique repo de code.
+    """
+    if family == "shaping":
+        return [home_repo(repos)["name"]]
     wanted = reported or named
     if wanted:
         return _known_names(repos, wanted)

@@ -7,7 +7,7 @@ import sys
 import uuid
 from dataclasses import asdict
 
-from adze import actions, launch as launching, machine, workflow as workflows
+from adze import actions, building, finish, launch as launching, machine, workflow as workflows
 from adze.adapters.fake_code_host import FakeCodeHost
 from adze.adapters.fake_orchestrator import FakeOrchestrator
 from adze.adapters.github import GitHub
@@ -54,6 +54,13 @@ def _launch(args, wiring) -> int:
     run_id = launching.launch(ports, config, args.workflow, args.project, args.issue, args.request, args.mode,
                               args.caller)
     print(f"Launched run {run_id}. Follow it with `adze status --project {args.project}`.")
+    return 0
+
+
+def _next(args, wiring) -> int:
+    ports, config = wiring(args.project_dir)
+    lines = building.start_next(ports, config, args.project, args.issue, args.caller)
+    print("\n".join(lines) if lines else f"Nothing waiting in {args.project}.")
     return 0
 
 
@@ -224,6 +231,7 @@ def _play(ports: Ports, config: dict, state: RunState) -> str:
         state.status = "failed"
         ports.store.save_run(asdict(state))
         ports.store.append(state.id, "run_finished", state.node, {"status": "failed", "error": str(error)})
+        finish.announce(ports, state, f"run:{state.id}")
         print(f"Run {state.id} crashed: {error}", file=sys.stderr)
         return "failed"
 
@@ -362,6 +370,10 @@ def _add_launch(commands) -> None:
     sub.add_argument("--issue", type=int)
     sub.add_argument("--request")
     sub.add_argument("--mode", choices=launching.MODES)
+    sub.add_argument("--caller", default=_caller(), help="who launches (default: $ADZE_CALLER or first-mate)")
+    sub = _command(commands, "next", _next, "Launch the issues a run published (or the given ones), by the size rule.")
+    sub.add_argument("--project", required=True, help="owner/repo")
+    sub.add_argument("--issue", type=int, nargs="+")
     sub.add_argument("--caller", default=_caller(), help="who launches (default: $ADZE_CALLER or first-mate)")
     run = _command(commands, "run", _run, "Play a run until it ends (the terminal of a run).")
     run.add_argument("run_id")

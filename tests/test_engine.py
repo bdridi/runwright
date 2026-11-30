@@ -490,3 +490,33 @@ class BoxTest(EngineCase):
         run = self.run_of(quick(), self.state(node="code", passes={"code": 1}, mode="autopilot"))
         run.play(wait=False)
         self.assertIn("run:r1", self.orch.opened)
+
+
+class TestRunDone(EngineCase):
+    def _fait(self):
+        return [m for m in self.orch.sent if m.kind == "fact" and m.body["fact"] == "run.done"]
+
+    def test_un_run_qui_finit_envoie_run_done_avec_ce_qu_il_a_publie(self):
+        self.orch.script("developer", [{"result": "done"}])
+        state = self.state(mode="autopilot")
+        state.context["published"] = {"a": 11, "b": 12}
+        self.run_of(quick(), state).play()
+        (fait,) = self._fait()
+        self.assertEqual(fait.to, "first-mate")
+        self.assertEqual(fait.body["detail"], {"run": "r1", "workflow": "test", "family": "building",
+                                               "status": "done", "project": PROJECT, "issue": 7,
+                                               "published": {"a": 11, "b": 12}})
+
+    def test_un_run_parque_envoie_aussi_run_done(self):
+        wf = workflow("plan", node("plan", "gate", "plan", {"approve": "done"}))
+        self.config["modes"] = {"autopilot": {"plan": "park"}}
+        self.run_of(wf, mode="autopilot").play()
+        self.assertEqual(self._fait()[0].body["detail"]["status"], "parked")
+
+    def test_un_envoi_qui_echoue_ne_change_pas_l_issue_du_run(self):
+        self.orch = BoiteFermee()
+        self.orch.script("developer", [{"result": "done"}])
+        self.assertEqual(self.run_of(quick()).play(), "done")
+        event = self.store.kinds("run_done_undelivered")[0]["data"]
+        self.assertTrue(event["undelivered"])
+        self.assertIn("open its box first", event["error"])

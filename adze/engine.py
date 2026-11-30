@@ -8,7 +8,7 @@ import math
 import time
 from dataclasses import asdict, dataclass, field
 
-from adze import escalations, issue_block, routing, scope, units as unit_tools
+from adze import escalations, finish, issue_block, routing, scope, units as unit_tools
 from adze.messages import SUCCESS, Escalation, Remedy
 from adze.roles import prompt as role_prompt
 
@@ -447,6 +447,7 @@ class Run:
         self._stop_workers()
         self.state.status, self.state.waiting = status, None
         self._log("run_finished", self.state.node, status=status)
+        finish.announce(self.ports, self.state, self.address)
 
     def _stop_workers(self) -> None:
         for unit in (self.state.waiting or {}).get("units", []):

@@ -80,21 +80,28 @@ def wait_ci(ctx: "ActionContext") -> "ActionResult":
 
 
 def merge(ctx: "ActionContext") -> "ActionResult":
-    """Merge la PR du repo, sauf si elle l'est déjà."""
+    """Met la branche à jour si elle est en retard, puis merge la PR du repo (rien si elle l'est déjà).
+
+    Un conflit de rebase rend `conflict` : le workflow l'escalade.
+    """
     host, number, project = ctx.ports.code_host, _slot(ctx)["pr"], _host_project(ctx)
     if host.pull_request(project, number).state == "merged":
         return ActionResult("ok", {"pr": number, "already_merged": True})
+    refused = _bring_up_to_date(_slot(ctx))
+    if refused:
+        return refused
     host.merge(project, number)
     return ActionResult("ok", {"pr": number})
 
 
 def publish_issues(ctx: "ActionContext") -> "ActionResult":
-    """Crée les issues des drafts, dépendances d'abord, et note key -> numéro dans `published`."""
+    """Crée les issues des drafts, dépendances d'abord (avec le lien vers leur spec), et note key -> numéro dans `published`."""
     context, host = ctx.state.context, ctx.ports.code_host
     published = context.setdefault("published", {})
+    spec_base = f"https://github.com/{_host_project(ctx)}/blob/main"
     for draft in _in_dependency_order(context.get("drafts") or []):
         if draft["key"] not in published:
-            published[draft["key"]] = _publish_one(host, ctx.state.project, draft, published)
+            published[draft["key"]] = _publish_one(host, ctx.state.project, draft, published, spec_base)
     return ActionResult("ok", {"published": dict(published)})
 
 
@@ -157,14 +164,64 @@ def _known(repo: dict, key: str) -> dict:
 
 
 def _open(ctx: "ActionContext", project: str, branch: str):
+    title, body = _pull_request_text(ctx, project)
+    return ctx.ports.code_host.open_pull_request(project, branch, title, body)
+
+
+def _pull_request_text(ctx: "ActionContext", project: str) -> tuple[str, str]:
+    """Titre et corps de la PR : un building ferme son issue ; un shaping propose ses specs, sans rien fermer."""
+    if _is_shaping(ctx):
+        title = _subject(ctx)
+        return title, f"Specs proposed by the shaping run {ctx.state.id}.\n\nSource: {title}"
     issue = ctx.ports.code_host.get_issue(ctx.state.project, ctx.state.issue)
     closes = f"#{issue.number}" if project == ctx.state.project else f"{ctx.state.project}#{issue.number}"
-    return ctx.ports.code_host.open_pull_request(project, branch, issue.title, f"{issue.title}\n\nCloses {closes}")
+    return issue.title, f"{issue.title}\n\nCloses {closes}"
 
 
 def _branch_name(ctx: "ActionContext") -> str:
+    """`adze/<issue>-<slug>` ; un shaping : `adze/shape-<issue ou id court du run>-<slug>`."""
+    if _is_shaping(ctx):
+        reference = ctx.state.issue if ctx.state.issue is not None else ctx.state.id.rsplit("-", 1)[-1]
+        return f"adze/shape-{reference}-{_slug(_subject(ctx))}"
     issue = ctx.ports.code_host.get_issue(ctx.state.project, ctx.state.issue)
     return f"adze/{ctx.state.issue}-{_slug(issue.title)}"
+
+
+def _is_shaping(ctx: "ActionContext") -> bool:
+    return getattr(ctx.state, "family", None) == "shaping"
+
+
+def _subject(ctx: "ActionContext") -> str:
+    """Ce que le shaping met en forme : le titre de son issue, sinon sa demande."""
+    if ctx.state.issue is not None:
+        return ctx.ports.code_host.get_issue(ctx.state.project, ctx.state.issue).title
+    return " ".join((ctx.state.request or "specs").split())
+
+
+def _bring_up_to_date(mine: dict) -> "ActionResult | None":
+    """Rebase la branche sur la branche par défaut si elle est en retard, puis la repousse ; `None` si elle est à jour."""
+    worktree = mine.get("worktree")
+    if not worktree:
+        return None
+    _run(["git", "fetch", "origin"], worktree)
+    base = _default_ref(worktree)
+    behind, _ = _run(["git", "merge-base", "--is-ancestor", base, "HEAD"], worktree)
+    if behind == 0:
+        return None
+    code, output = _run(["git", "rebase", base], worktree)
+    if code != 0:
+        _run(["git", "rebase", "--abort"], worktree)
+        return ActionResult("conflict", {"branch": mine["branch"], "base": base, "output": output[-OUTPUT_TAIL:]})
+    code, output = _run(["git", "push", "--force-with-lease", "origin", mine["branch"]], worktree)
+    if code != 0:
+        return ActionResult("red", {"branch": mine["branch"], "output": output[-OUTPUT_TAIL:]})
+    return None
+
+
+def _default_ref(worktree: str) -> str:
+    """`origin/<branche par défaut>` : lue dans le repo, sinon `origin/main`."""
+    code, output = _run(["git", "symbolic-ref", "--short", "refs/remotes/origin/HEAD"], worktree)
+    return output.strip() if code == 0 and output.strip() else "origin/main"
 
 
 def _slug(title: str) -> str:
@@ -188,21 +245,24 @@ def _in_dependency_order(drafts: list[dict]) -> list[dict]:
     return ordered
 
 
-def _publish_one(host, project: str, draft: dict, published: dict) -> int:
+def _publish_one(host, project: str, draft: dict, published: dict, spec_base: str) -> int:
     issue = host.find_issue_by_title(project, draft["title"])
     if issue is None:
         blockers = [published[b] if b in published else b for b in draft.get("blocked_by") or []]
-        issue = host.create_issue(project, draft["title"], _body_with_block(draft), type=draft.get("type"),
+        issue = host.create_issue(project, draft["title"], _body_with_block(draft, spec_base), type=draft.get("type"),
                                   milestone=draft.get("milestone"), blocked_by=blockers)
     if draft.get("size"):
         host.set_field(project, issue.number, "Size", draft["size"])
     return issue.number
 
 
-def _body_with_block(draft: dict) -> str:
-    """Le corps du draft, avec le bloc `toml # adze` de ses repos et de sa taille s'il en porte."""
+def _body_with_block(draft: dict, spec_base: str) -> str:
+    """Le corps du draft, avec le lien vers sa spec et le bloc `toml # adze` de ses repos et de sa taille s'il en porte."""
+    body = draft.get("body", "")
+    if draft.get("spec"):
+        body = f"{body}\n\nSpec: {spec_base}/{draft['spec']}".strip()
     data = {key: draft[key] for key in ("repos", "size") if draft.get(key)}
-    return issue_block.write(draft.get("body", ""), data) if data else draft.get("body", "")
+    return issue_block.write(body, data) if data else body
 
 
 def _last_report(reports):

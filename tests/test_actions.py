@@ -69,8 +69,9 @@ class _Orch:
         self.removed.append(path)
 
 
-def _ctx(config=None, issue=42, context=None):
-    state = SimpleNamespace(id="r1", project="acme/app", issue=issue, request=None, context=context or {})
+def _ctx(config=None, issue=42, context=None, family="building", request=None):
+    state = SimpleNamespace(id="r1", project="acme/app", issue=issue, request=request, family=family,
+                            context=context or {})
     ports = SimpleNamespace(code_host=_Host(), orchestrator=_Orch(), store=None, config=config or {})
     return SimpleNamespace(state=state, ports=ports, config=config or {}, repo={"name": "app", "path": "/repo"})
 
@@ -139,6 +140,19 @@ class TestActions(unittest.TestCase):
         self.assertTrue(again.data["reused"])
         self.assertNotIn("reused", first.data)
 
+    def test_worktree_d_un_shaping_sans_issue_nomme_la_branche_avec_l_id_court_et_la_demande(self):
+        ctx = _ctx(issue=None, family="shaping", request="Une liste de souhaits")
+        ctx.state.id = "shape-req-ab12"
+        actions.worktree(ctx)
+        self.assertEqual("adze/shape-ab12-une-liste-de-souhaits", ctx.state.context["repos"]["app"]["branch"])
+
+    def test_open_pull_request_d_un_shaping_ne_ferme_rien(self):
+        ctx = _ctx(issue=None, family="shaping", request="Wishlist", context={"repos": {"app": {"branch": "b"}}})
+        actions.open_pull_request(ctx)
+        pr = ctx.ports.code_host.prs["b"]
+        self.assertEqual("Wishlist", pr.title)
+        self.assertNotIn("Closes", pr.body)
+
     def test_wait_ci_traduit_les_statuts(self):
         ctx = _ctx(context={"repos": {"app": {"pr": 7}}})
         for statut, attendu in (("green", "ok"), ("none", "ok"), ("red", "red"), ("pending", "wait")):
@@ -150,6 +164,53 @@ class TestActions(unittest.TestCase):
         actions.merge(ctx)
         actions.merge(ctx)
         self.assertEqual(ctx.ports.code_host.merged, [7])
+
+    def test_merge_en_retard_rebase_puis_repousse_avant_de_merger(self):
+        ctx = _ctx(context={"repos": {"app": {"pr": 7, "branch": "adze/1-x", "worktree": "/wt"}}})
+        appels = []
+
+        def faux(args, cwd, **_):
+            appels.append(args)
+            if args[:2] == ["git", "symbolic-ref"]:
+                return 0, "origin/trunk\n"
+            return (1 if args[:2] == ["git", "merge-base"] else 0), ""
+
+        with mock.patch.object(actions, "_run", faux):
+            r = actions.merge(ctx)
+        self.assertEqual("ok", r.result)
+        self.assertEqual(["git", "rebase", "origin/trunk"], appels[3])
+        self.assertEqual(["git", "push", "--force-with-lease", "origin", "adze/1-x"], appels[4])
+        self.assertEqual([7], ctx.ports.code_host.merged)
+
+    def test_merge_a_jour_ne_rebase_pas(self):
+        ctx = _ctx(context={"repos": {"app": {"pr": 7, "branch": "b", "worktree": "/wt"}}})
+        with mock.patch.object(actions, "_run", return_value=(0, "")) as run:
+            actions.merge(ctx)
+        self.assertNotIn("rebase", [c.args[0][1] for c in run.call_args_list])
+        self.assertEqual([7], ctx.ports.code_host.merged)
+
+    def test_merge_en_conflit_abandonne_le_rebase_et_rend_conflict(self):
+        ctx = _ctx(context={"repos": {"app": {"pr": 7, "branch": "b", "worktree": "/wt"}}})
+        appels = []
+
+        def faux(args, cwd, **_):
+            appels.append(args)
+            return (1, "CONFLICT") if args[:2] in (["git", "merge-base"], ["git", "rebase"]) and "--abort" not in args else (0, "")
+
+        with mock.patch.object(actions, "_run", faux):
+            r = actions.merge(ctx)
+        self.assertEqual("conflict", r.result)
+        self.assertIn(["git", "rebase", "--abort"], appels)
+        self.assertEqual([], ctx.ports.code_host.merged)
+
+    def test_publish_issues_met_le_lien_de_la_spec_dans_le_corps(self):
+        draft = {"key": "a", "title": "A", "body": "Do it", "size": "S", "spec": "features/wishlist.md"}
+        ctx = _ctx(context={"drafts": [draft]})
+        r = actions.publish_issues(ctx)
+        body = ctx.ports.code_host.issues[r.data["published"]["a"]].body
+        self.assertIn("Spec: https://github.com/acme/app/blob/main/features/wishlist.md", body)
+        self.assertEqual({"size": "S"}, issue_block.read(body))
+        self.assertEqual(ctx.state.context["published"], r.data["published"])
 
     def test_publish_issues_resout_les_dependances_et_pose_la_taille(self):
         drafts = [

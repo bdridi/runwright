@@ -1,6 +1,17 @@
 # Release notes
 
-## 0.2.0 — en cours
+## 0.3.0
+
+- Du shaping au building : un run qui finit (`done`, `parked`, `failed`) envoie le fait `run.done` à son propriétaire, avec `published` (clé -> numéro) ; un envoi qui échoue est journalisé (`run_done_undelivered`) et ne change pas l'issue du run (`adze/finish.py`).
+- La règle de lancement : `[launch.by_size]` (`S = "quick"`, `M = "build"`), `workflow = "..."` dans le bloc de l'issue y déroge ; `launch.workflow_for(issue, config)`.
+- `adze next --project <p> [--issue N ...]` : lance les issues publiées en attente (ou celles données) par la règle, une ligne par issue (`launched <run> (<workflow>)` ou `waiting: <raison>`) ; en mission, seulement le milestone et son captain (`adze/building.py`).
+- Sonde du monitor `issue.unblocked` : une issue publiée, sans run, dont les bloqueurs viennent de se fermer, est signalée une fois à son propriétaire.
+- Les skills `first-mate` et `captain` appellent `adze next` à `run.done` et `issue.unblocked`.
+- Le shaping en worktree : `shape` et `frame` jouent `worktree` → rôles → `push` + `open_pull_request` (PR des specs) → gate `ready` → `merge` → `publish_issues` → `cleanup` ; branche `adze/shape-<issue ou id court>-<slug>` ; en shaping, `scope.resolve_in_play` rend le seul repo home.
+- Plus de numéros inventés : le fichier d'une feature est `features/<slug>.md`, le draft porte `spec`, `publish_issues` lie la spec dans l'issue et garde `published` (key → numéro).
+- `merge` met la branche à jour (rebase sur la branche par défaut, `push --force-with-lease`) ; un conflit rend `conflict`, que les quatre workflows escaladent (`merge.conflict`).
+
+## 0.2.0
 
 - Multi-repo en building : les repos d'une issue (`repos = [...]` de son bloc, corrigés par le plan de l'architect, sinon l'unique repo de code, sinon escalade `repos.unknown`) ; un repo `role = "home"` sert au shaping et au plan.
 - Un état par repo (`context["repos"][<nom>]` : branche, worktree, PR, URL de la PR) à la place de `branch`/`worktree`/`pr` à plat ; PR ouverte dans le repo GitHub du repo (clé `project`).

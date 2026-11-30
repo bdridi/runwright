@@ -69,6 +69,16 @@ def config_of_mission(config: dict, mission: dict | None) -> dict:
     return _config_of(config, mission)
 
 
+def workflow_for(issue, config: dict) -> str:
+    """Le workflow d'une issue : son bloc (`workflow = ...`), sinon sa Size (champ, sinon bloc) dans `[launch.by_size]`."""
+    block = issue_block.read(issue.body)
+    if block.get("workflow"):
+        return block["workflow"]
+    by_size = config.get("launch", {}).get("by_size", {})
+    size = str(issue.fields.get("Size") or block.get("size") or "M").upper()
+    return by_size.get(size) or by_size.get("M", "build")
+
+
 # ---------- les missions ----------
 
 def start_mission(ports: Ports, config: dict, project: str, milestone: str) -> str:

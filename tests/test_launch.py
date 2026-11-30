@@ -8,7 +8,7 @@ from adze.adapters.fake_code_host import FakeCodeHost
 from adze.adapters.fake_orchestrator import FakeOrchestrator
 from adze.adapters.sqlite_store import SqliteStore
 from adze.engine import Ports
-from adze.launch import LaunchRefused, close_mission, launch, mission_report, resume, start_mission
+from adze.launch import LaunchRefused, close_mission, launch, mission_report, resume, start_mission, workflow_for
 
 ROOT = Path(__file__).resolve().parent.parent
 PROJECT = "acme/app"
@@ -240,3 +240,28 @@ class ResumeTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class WorkflowForTest(unittest.TestCase):
+    def setUp(self):
+        _, self.config = make_ports()
+        self.host = FakeCodeHost()
+
+    def _for(self, **fields):
+        return workflow_for(self.host.add_issue(PROJECT, 1, **fields), self.config)
+
+    def test_la_size_du_champ_choisit_le_workflow(self):
+        self.assertEqual(self._for(fields={"Size": "S"}), "quick")
+        self.assertEqual(self._for(fields={"Size": "M"}), "build")
+
+    def test_sans_size_c_est_m(self):
+        self.assertEqual(self._for(), "build")
+
+    def test_la_size_du_bloc_sert_quand_le_champ_manque(self):
+        self.assertEqual(self._for(body='```toml # adze\nsize = "S"\n```'), "quick")
+
+    def test_le_champ_prime_sur_la_size_du_bloc(self):
+        self.assertEqual(self._for(fields={"Size": "M"}, body='```toml # adze\nsize = "S"\n```'), "build")
+
+    def test_le_workflow_du_bloc_deroge_a_la_regle(self):
+        self.assertEqual(self._for(fields={"Size": "S"}, body='```toml # adze\nworkflow = "build"\n```'), "build")

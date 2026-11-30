@@ -10,7 +10,7 @@ import sys
 import time
 from datetime import datetime, timezone
 
-from adze import escalations, routing
+from adze import building, escalations, routing
 
 AGENT_NAME = "monitor"
 SENDER = "monitor"
@@ -172,7 +172,42 @@ def run_probes(ports, config, now, probes) -> list[str]:
     return done
 
 
-PROBES: list = []  # aucune sonde pour l'instant
+def probe_unblocked(ports, config, now) -> list[str]:
+    """`issue.unblocked` : une issue publiée, sans run, dont les bloqueurs (ouverts au tour d'avant) sont fermés."""
+    done = []
+    for project in sorted({run["project"] for run in ports.store.runs() if run["status"] == "done"}):
+        for issue in building.waiting_issues(ports, project):
+            try:
+                done += _signal_unblocked(ports, project, issue)
+            except Exception as error:  # une issue illisible ne doit pas arrêter les autres
+                done.append(f"error on {project}#{issue.number}: {error}")
+    return done
+
+
+def _signal_unblocked(ports, project: str, issue) -> list[str]:
+    if not issue.blocked_by:
+        return []
+    publisher = _publisher_of(ports.store, project, issue.number)
+    key = f"issue.unblocked:{project}#{issue.number}"
+    if any(ports.code_host.get_issue(project, n).state == "open" for n in issue.blocked_by):
+        if _last_fact(ports.store, publisher, key) != "issue.blocked":
+            _remember_fact(ports.store, publisher, key, "issue.blocked")
+        return []
+    if _last_fact(ports.store, publisher, key) != "issue.blocked":
+        return []  # jamais vue bloquée, ou déjà signalée
+    owner = routing.owner_of(ports.store, ports.code_host, project, issue.number)
+    _send_fact(ports, publisher, key, owner, "issue.unblocked", f"{project}#{issue.number}",
+               {"project": project, "issue": issue.number, "title": issue.title})
+    return [f"sent issue.unblocked to {owner}"]
+
+
+def _publisher_of(store, project: str, number: int) -> str:
+    """Le run `done` qui a publié l'issue : c'est à lui que le dédoublonnage en base s'accroche."""
+    return next(run["id"] for run in store.runs(project)
+                if run["status"] == "done" and number in ((run.get("context") or {}).get("published") or {}).values())
+
+
+PROBES: list = [probe_unblocked]
 
 
 # ---------- envoi dédoublonné ----------

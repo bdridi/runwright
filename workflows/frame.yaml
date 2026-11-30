@@ -1,30 +1,49 @@
 name: frame
 family: shaping
 input: request
-description: A capability or a large request to several features and their slices, agreed by product and architect.
-start: split
+description: A capability or a large request to several features and their slices, agreed by product and architect, written in a worktree, proposed as a pull request of specs.
+start: worktree
 nodes:
+  worktree:
+    action: worktree
+    on:
+      ok: split
   split:
     role: product
-    prompt: Cut the capability into small features, each with its spec. Take the architect's objections into account if any.
+    prompt: Cut the capability into small features, each with its spec in `features/<slug>.md` (a slug of your own, never a number), committed one commit per feature, never pushed. Give each draft's `spec` (the file's path). Take the architect's objections into account if any.
     on:
       done: slice
       blocked: escalate
   slice:
     role: architect
-    prompt: Propose the slices of each feature, their Blocked by dependencies and the strategic ADRs. Return agreed if the cut holds, or objections the product must address.
+    prompt: Propose the slices of each feature, their Blocked by dependencies and the strategic ADRs (committed, never pushed). Return agreed if the cut holds, or objections the product must address.
     on:
-      agreed: ready
+      agreed: propose
       objections:
         next: split
         max: 2
       blocked: escalate
+  propose:
+    action:
+      - push
+      - open_pull_request
+    on:
+      ok: ready
   ready:
     gate: ready
     on:
-      approve: publish
+      approve: merge
       revise: split
+  merge:
+    action: merge
+    on:
+      ok: publish
+      conflict: escalate
   publish:
     action: publish_issues
+    on:
+      ok: cleanup
+  cleanup:
+    action: cleanup
     on:
       ok: done

@@ -22,7 +22,7 @@ class CliTest(unittest.TestCase):
     def call(self, *argv, env=None):
         out, err = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err), \
-                mock.patch.dict(os.environ, env or {}):
+                mock.patch.dict(os.environ, env or {}), mock.patch("adze.actions._run", return_value=(0, "")):
             code = cli.main(list(argv), wiring=lambda _dir: (self.ports, self.config))
         return code, out.getvalue(), err.getvalue()
 
@@ -174,7 +174,8 @@ class CliTest(unittest.TestCase):
         run_id = launch(self.ports, self.config, "shape", PROJECT, request="idea")
         self.ports.orchestrator.script("product", [{"result": "done", "summary": "ready"}])
         state = self.ports.store.load_run(run_id)
-        state.update(status="failed", node="advice", passes={"frame": 1, "advice": 1})
+        state.update(status="failed", node="advice", passes={"frame": 1, "advice": 1},
+                     context={"repos": {PROJECT: {"branch": "adze/shape-x", "worktree": "/work/app-wt"}}})
         self.ports.store.save_run(state)
         self.ports.orchestrator.script("architect", [{"result": "agreed", "summary": "S"}])
         code, out, err = self.call("run", run_id)
@@ -213,6 +214,13 @@ class CliTest(unittest.TestCase):
             code = cli.main(["launch", "shape", "--project", PROJECT, "--request", "an idea"])
         self.assertEqual(code, 0)
         self.assertIn("Launched run shape-req-", out.getvalue())
+
+    def test_un_run_qui_plante_envoie_run_done_failed(self):
+        run_id = self.launched()
+        with mock.patch("adze.cli.Run.play", side_effect=RuntimeError("boom")):
+            code, _, _ = self.call("run", run_id)
+        (fait,) = [m for m in self.ports.orchestrator.messages_to("first-mate", "fact") if m.body["fact"] == "run.done"]
+        self.assertEqual((code, fait.body["detail"]["status"]), (1, "failed"))
 
 
 if __name__ == "__main__":

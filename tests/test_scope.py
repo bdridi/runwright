@@ -43,6 +43,17 @@ class TestRepoEnJeu(unittest.TestCase):
         self.assertEqual(["specs", "api"], scope.resolve_in_play(REPOS, ["api", "specs"]))
 
 
+class TestRepoEnJeuDuShaping(unittest.TestCase):
+    def test_un_shaping_joue_le_seul_repo_home_meme_si_l_issue_en_nomme_d_autres(self):
+        self.assertEqual(["specs"], scope.resolve_in_play(REPOS, ["api"], None, family="shaping"))
+
+    def test_un_shaping_sans_repo_home_joue_le_premier_repo(self):
+        self.assertEqual(["api"], scope.resolve_in_play([API, WEB], None, family="shaping"))
+
+    def test_un_building_ne_change_pas(self):
+        self.assertEqual(["api", "web"], scope.resolve_in_play(REPOS, ["web", "api"], family="building"))
+
+
 class TestRepoAJouer(unittest.TestCase):
     def test_sans_focus_tous_les_repos_en_jeu(self):
         self.assertEqual([API, WEB], scope.repos_to_play(REPOS, ["api", "web"], []))

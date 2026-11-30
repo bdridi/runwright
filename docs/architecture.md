@@ -246,3 +246,33 @@ PR, défaut : le projet du run) et `url`. Sans `repos` : un seul repo, le dossie
   incluent le repo.
 - `publish_issues` écrit dans le corps de chaque issue le bloc avec `repos` et `size` du draft ; `launch` lit `mode`
   dans ce bloc quand le champ `Mode` est absent.
+
+## 12. Shaping en worktree
+
+Le shaping travaille comme le building : jamais en place sur la branche par défaut du repo home. `shape` et `frame` jouent
+`worktree` (repo home) → rôles (product, architect) dans ce worktree → `push` + `open_pull_request` (la PR des specs) →
+gate `ready` (la relecture du propriétaire est la PR) → `merge` → `publish_issues` → `cleanup`. Les nœuds n'ont pas de
+`for_each` : une action hors `for_each` joue le repo home, et `scope.resolve_in_play(..., family="shaping")` rend
+`[home]` (sinon le premier repo), sans issue ni bloc.
+
+- **Branche** : `adze/shape-<issue ou id court du run>-<slug>` (sans issue : le slug de la demande). La PR ne ferme rien.
+- **Commits** : les rôles commitent leurs specs dans le worktree (un commit par feature), jamais de push.
+- **Pas de numéros inventés** : un élément = une issue. Le fichier d'une feature est `features/<slug>.md` ; le draft porte
+  `spec` (ce chemin). `publish_issues` met dans le corps de l'issue `Spec: https://github.com/<project>/blob/main/<spec>`
+  avant le bloc, et garde `context["published"]` (key → numéro de l'issue) que le fait `run.done` lit.
+- **Conflits au merge** : `merge` met d'abord la branche à jour : `git fetch`, et si `origin/<défaut>` n'est pas un
+  ancêtre de la branche, `git rebase origin/<défaut>` puis `git push --force-with-lease` ; un conflit de rebase →
+  `git rebase --abort` et résultat `conflict`. Dans `shape`, `frame`, `build` et `quick`, `conflict` → `escalate` (cause
+  `merge.conflict`).
+- **Fichiers d'index partagés** (ex. `features/README.md`) : rien de codé pour eux. Un projet les régénère par une action
+  (`[actions.reindex] command = "..."`, qui commite le résultat) qu'il place dans son propre workflow
+  (`.adze/workflows/shape.yaml`) avant `merge` ; sinon il ne les commite pas dans les branches de specs.
+
+## 13. Du shaping au building
+
+Le monitor observe et envoie des faits ; le first-mate (ou le captain) lance ; `launch` garde la capacité.
+
+- **`run.done`** : à sa fin (`done`, `parked`, `failed`), un run envoie à son propriétaire (`routing.owner_of`) le fait `run.done` : `{run, workflow, family, status, project, issue, published}` (`published` : key -> numéro, posé par `publish_issues`). Un envoi qui échoue est journalisé (`run_done_undelivered`), le run garde son issue (`adze/finish.py`).
+- **La règle** : `launch.workflow_for(issue, config)` : `workflow` du bloc ```` ```toml # adze ````, sinon la Size (champ, sinon `size` du bloc, sinon `M`) dans `[launch.by_size]` (`S = "quick"`, `M = "build"`).
+- **`adze next --project <p> [--issue N ...]`** : sans `--issue`, les issues ouvertes publiées par un run `done` du projet et sans run ; une ligne par issue, `launched <run> (<workflow>)` ou `waiting: <raison de refus de launch>`. En mission active, le captain ne reçoit que les issues de son milestone, et ses ordres limitent les workflows (`adze/building.py`).
+- **`issue.unblocked`** : sonde du monitor sur ces seules issues en attente ; quand les bloqueurs, ouverts au tour précédent, sont tous fermés, un fait au propriétaire, une seule fois (dédoublonné en base sur le run publieur).
