@@ -63,11 +63,46 @@ class CliTest(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("unknown run", err)
 
+    def test_report_et_ask_renvoient_la_cle_d_unite(self):
+        run_id = self.launched()
+        self.call("report", "--run", run_id, "--unit", "u:1", "--result", "done", "--summary", "ok")
+        self.call("ask", "--run", run_id, "--unit", "u:1", "--to", "owner", "?")
+        orch = self.ports.orchestrator
+        self.assertEqual(orch.messages_to(f"run:{run_id}", "report")[0].body["unit"], "u:1")
+        self.assertEqual(orch.messages_to(f"run:{run_id}", "question")[0].body["unit"], "u:1")
+
+    def test_ask_affiche_la_reponse(self):
+        run_id = self.launched()
+        self.ports.orchestrator.answers_to_ask.append("use sqlite")
+        code, out, _ = self.call("ask", "--run", run_id, "--to", "architect", "which db?")
+        self.assertEqual((code, out.strip()), (0, "use sqlite"))
+
+    def test_ask_sans_reponse_le_dit_et_sort_en_1(self):
+        run_id = self.launched()
+        code, out, _ = self.call("ask", "--run", run_id, "--to", "architect", "which db?")
+        self.assertEqual(code, 1)
+        self.assertIn("No answer yet", out)
+
+    def test_monitor_joue_une_boucle(self):
+        self.config["monitor"] = {"interval_seconds": 0}
+        loops = iter([True, False])
+        with mock.patch.object(cli, "_monitor_keep_going", lambda: next(loops)):
+            code, _, _ = self.call("monitor")
+        self.assertEqual(code, 0)
+        self.assertEqual([a["name"] for a in self.ports.store.agents()], ["monitor"])
+
+    def test_dashboard_sert_la_base_sur_le_port_demande(self):
+        with mock.patch("adze.dashboard.server.serve") as serve:
+            code, _, _ = self.call("dashboard", "--port", "7911")
+        self.assertEqual(code, 0)
+        self.assertEqual(serve.call_args.args[1], 7911)
+
     def test_ask_envoie_une_question_avec_son_ask_id(self):
         run_id = self.launched()
         code, _, _ = self.call("ask", "--run", run_id, "--to", "architect", "how?")
+        self.assertEqual(code, 1)
         body = self.ports.orchestrator.messages_to(f"run:{run_id}", "question")[0].body
-        self.assertEqual((code, body["to"], body["question"]), (0, "architect", "how?"))
+        self.assertEqual((code, body["to"], body["question"]), (1, "architect", "how?"))
         self.assertTrue(body["ask_id"])
 
     def test_ask_refuse_un_destinataire_inconnu(self):

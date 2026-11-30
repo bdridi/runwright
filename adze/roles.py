@@ -23,7 +23,7 @@ def load_roles(config: dict) -> dict[str, Role]:
     return roles
 
 
-def prompt(role: Role, state, node, instruction: str) -> str:
+def prompt(role: Role, state, node, instruction: str, unit_key: str = "") -> str:
     """Le prompt d'un tour : le skill, l'élément, le nœud, la consigne, les rapports utiles, comment rendre."""
     sections = [
         f"Load the skill /adze:{role.skill} and play the role {role.name}.",
@@ -32,7 +32,7 @@ def prompt(role: Role, state, node, instruction: str) -> str:
         f"You may write: {role.writes}." if role.writes else "",
         f"Instruction: {instruction}" if instruction else "",
         _reports(state.context.get("reports") or {}),
-        _how_to_answer(role, state),
+        _how_to_answer(role, state, unit_key),
     ]
     return "\n\n".join(section for section in sections if section)
 
@@ -50,12 +50,13 @@ def _reports(reports: dict) -> str:
     return "Reports so far:\n" + "\n".join(lines)
 
 
-def _how_to_answer(role: Role, state) -> str:
+def _how_to_answer(role: Role, state, unit_key: str) -> str:
+    unit = f" --unit {unit_key}" if unit_key else ""
     results = ", ".join(role.results)
     return (
         "When you are done, report once:\n"
-        f'  adze report --run {state.id} --result <result> --summary "<what you did>" [--data-file data.json]\n'
+        f'  adze report --run {state.id}{unit} --result <result> --summary "<what you did>" [--data-file data.json]\n'
         f"Allowed results: {results}.\n"
-        "If you are blocked by a question, ask and wait for the answer:\n"
-        f'  adze ask --run {state.id} --to <role|owner> "<question>"'
+        "If you are blocked by a question, ask: the command waits and prints the answer:\n"
+        f'  adze ask --run {state.id}{unit} --to <role|owner> "<question>"'
     )

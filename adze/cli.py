@@ -72,7 +72,7 @@ def _run(args, wiring) -> int:
 def _report(args, wiring) -> int:
     ports, _ = wiring(args.project_dir)
     _require_run(ports, args.run)
-    body = {"result": args.result, "summary": args.summary}
+    body = {"result": args.result, "summary": args.summary, **_unit_of(args)}
     if args.data_file:
         body["data"] = _read_json(args.data_file)
     ports.orchestrator.send(f"run:{args.run}", "report", body, _worker_identity())
@@ -85,10 +85,12 @@ def _ask(args, wiring) -> int:
     _require_run(ports, args.run)
     if args.to != "owner" and args.to not in config.get("roles", {}):
         raise CommandError(f"unknown addressee {args.to!r}: use `owner` or one of {', '.join(config.get('roles', {}))}")
-    ask_id = uuid.uuid4().hex[:8]
-    body = {"to": args.to, "question": args.question, "ask_id": ask_id}
-    ports.orchestrator.send(f"run:{args.run}", "question", body, _worker_identity())
-    print(f"Question {ask_id} sent to {args.to} through run {args.run}. The answer is delivered to this terminal.")
+    body = {"to": args.to, "question": args.question, "ask_id": uuid.uuid4().hex[:8], **_unit_of(args)}
+    answer = ports.orchestrator.ask(f"run:{args.run}", body, _worker_identity())
+    if answer is None:
+        print(f"No answer yet to question {body['ask_id']} (sent to {args.to}). Do not guess: ask again later.")
+        return 1
+    print(answer)
     return 0
 
 
@@ -153,7 +155,13 @@ def _mission_close(args, wiring) -> int:
 def _monitor(args, wiring) -> int:
     from adze import monitor  # écrit à part : import paresseux
     ports, config = wiring(args.project_dir)
-    return monitor.main(ports, config) or 0
+    monitor.main(ports, config, keep_going=_monitor_keep_going)
+    return 0
+
+
+def _monitor_keep_going() -> bool:
+    """Le monitor tourne sans fin ; les tests remplacent cette fonction pour ne jouer qu'une boucle."""
+    return True
 
 
 def _dashboard(args, wiring) -> int:
@@ -169,7 +177,7 @@ def _workflows(args, wiring) -> int:
     for name, path in sorted(workflows.discover(args.project_dir).items()):
         try:
             flow = workflows.load(path, roles=set(config.get("roles", {})), actions=set(actions.registry(config)))
-            print(f"{name}: ok ({flow.family}, plays an {flow.input}) {flow.description}".rstrip())
+            print(f"{name}: ok ({flow.family}, input: {flow.input}) {flow.description}".rstrip())
         except workflows.WorkflowError as error:
             invalid += 1
             print(f"{name}: INVALID, {error}")
@@ -215,6 +223,10 @@ def _workflow_of(config: dict, name: str):
 def _require_run(ports: Ports, run_id: str) -> None:
     if ports.store.load_run(run_id) is None:
         raise CommandError(f"unknown run {run_id!r}")
+
+
+def _unit_of(args) -> dict:
+    return {"unit": args.unit} if args.unit else {}
 
 
 def _worker_identity() -> str:
@@ -357,11 +369,13 @@ def _add_run_commands(commands) -> None:
 def _add_messaging(commands) -> None:
     sub = _command(commands, "report", _report, "A worker reports its result to its run.")
     sub.add_argument("--run", required=True)
+    sub.add_argument("--unit", help="the unit key given in your prompt")
     sub.add_argument("--result", required=True)
     sub.add_argument("--summary", required=True)
     sub.add_argument("--data-file")
     sub = _command(commands, "ask", _ask, "A worker asks a role (or the owner) a question through its run.")
     sub.add_argument("--run", required=True)
+    sub.add_argument("--unit", help="the unit key given in your prompt")
     sub.add_argument("--to", required=True)
     sub.add_argument("question")
     sub = _command(commands, "check", _check, "Read and acknowledge the unread messages of an agent's mailbox.")

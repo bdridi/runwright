@@ -45,6 +45,11 @@ class TestPrompt(unittest.TestCase):
         self.assertIn("adze ask --run r7 --to", text)
         self.assertIn("done, blocked", text)
 
+    def test_la_commande_porte_la_cle_d_unite(self):
+        text = prompt(self.role, self.state, FakeNode("code"), "", "r7:code:2:api")
+        self.assertIn("adze report --run r7 --unit r7:code:2:api --result", text)
+        self.assertIn("adze ask --run r7 --unit r7:code:2:api --to", text)
+
     def test_inclut_les_rapports_utiles(self):
         self.state.context["reports"] = {"plan": {"result": "done", "summary": "three tasks"}}
         self.assertIn("plan: done - three tasks", prompt(self.role, self.state, FakeNode("code"), ""))

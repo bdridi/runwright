@@ -5,6 +5,7 @@ Une entrée `{"result", "summary", "data"?}` est un rapport ; `{"question", "to"
 quand le worker reçoit sa réponse) ; `{"silent": True}` ne dépose rien.
 """
 
+import re
 from datetime import datetime, timezone
 
 from adze.messages import Message
@@ -17,12 +18,15 @@ class FakeOrchestrator:
         self.sent: list[Message] = []
         self.started: list[dict] = []
         self.answers: list[tuple[str, str, str]] = []
+        self.asked: list[dict] = []
+        self.answers_to_ask: list[str] = []  # les réponses que `ask` rend, dans l'ordre (rien -> None)
         self.nudges: list[tuple[str, str]] = []
         self.stopped: list[str] = []
         self.worktrees: list[str] = []
         self.on_timeout = None  # appelé quand une attente avec délai expire (les tests y avancent l'horloge)
         self._scripts: dict[str, list[dict]] = {}
         self._workers: dict[str, Worker] = {}
+        self._prompts: dict[str, str] = {}
         self._counter = 0
 
     def script(self, role: str, entries: list[dict]) -> None:
@@ -53,6 +57,11 @@ class FakeOrchestrator:
             self.on_timeout()
         return []
 
+    def ask(self, run, body, sender):
+        self.asked.append(body)
+        self.send(run, "question", body, sender)
+        return self.answers_to_ask.pop(0) if self.answers_to_ask else None
+
     def ack(self, address, message_id):
         self.boxes[address] = [m for m in self.boxes.get(address, []) if m.id != message_id]
 
@@ -77,6 +86,7 @@ class FakeOrchestrator:
         self._workers[worker.id] = worker
         self.started.append({"worker": worker.id, "run": run, "role": role, "prompt": prompt, "cwd": cwd,
                              "cli": cli, "model": model})
+        self._prompts[worker.id] = prompt
         self._play_next(worker)
         return worker
 
@@ -104,9 +114,14 @@ class FakeOrchestrator:
         if "question" in entry:
             body = {"to": entry.get("to", "owner"), "question": entry["question"],
                     "ask_id": entry.get("ask_id", f"ask-{worker.id}")}
-            self.send(worker.run, "question", body, worker.id)
+            self.send(worker.run, "question", {**body, **self._unit_of(worker)}, worker.id)
         else:
-            self.send(worker.run, "report", dict(entry), worker.id)
+            self.send(worker.run, "report", {**entry, **self._unit_of(worker)}, worker.id)
+
+    def _unit_of(self, worker: Worker) -> dict:
+        """Comme un vrai worker : la clé d'unité lue dans `--unit` du prompt est rendue dans le corps du message."""
+        found = re.search(r"--unit (\S+)", self._prompts.get(worker.id, ""))
+        return {"unit": found.group(1)} if found else {}
 
     # ---------- terminaux ----------
 

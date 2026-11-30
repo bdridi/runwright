@@ -90,27 +90,40 @@ Remèdes (`remedy`) : `answer`, `retry`, `send_back`, `consult`, `reask`, `resum
 
 ```python
 class Run:
-    def __init__(self, workflow, state, ports: Ports, actions, roles, mode): ...
-    def play(self) -> str:   # joue jusqu'à une fin ou une attente ; rend le statut
+    def __init__(self, workflow, state, ports: Ports, actions, roles, mode=None, clock=time.time): ...
+    def play(self, wait: bool = True) -> str:   # joue jusqu'à une fin ; rend le statut
 ```
 
 `Ports` est un dataclass `(code_host, orchestrator, store, config)`. `RunState` (dataclass, sérialisé en JSON dans
-la base) : `id, workflow, family, project, issue (int|None), request (str|None), mission (str|None), mode, node,
-status, passes: dict[str,int], context: dict, waiting: dict|None, history: list[dict]`.
+la base) : `id, workflow, family, project, issue (int|None), request (str|None), mission (str|None), owner
+(str|None : à qui vont ses escalades, posé au début du run), mode, node, status, passes: dict[str,int], context: dict,
+waiting: dict|None, history: list[dict]`.
+
+- `clock` (secondes) est injectable : les tests avancent le temps sans attendre.
+- `passes` compte les passages par nœud (`passes["build"]`) et, pour un retour plafonné par `max`, par résultat
+  (`passes["proof.red"]`) ; dépasser `max` escalade `<nœud>.loop`.
+- `waiting` (le pas en cours, `None` entre deux pas) : `{"units": [...], "escalation": {"cause", ...} | None,
+  "consult": {"worker", "role"}?}`. Une unité : `{"node", "repo", "result", "worker", "relay", "rounds", "nudges",
+  "active_at"}`, une par worker, par repo (`for_each`) ou par branche (`parallel`).
 
 Statuts : `running`, `waiting` (un worker, un gate, un remède), `escalated`, `done`, `parked`, `failed`.
 
 L'histoire de `play()` :
-1. lire le non-lu de sa boîte (`orchestrator.check(address, peek=True)`) ; pour chaque message jamais journalisé
-   (`store.seen`) : l'appliquer, le journaliser (`store.record_message`), l'acquitter (`orchestrator.ack`) ;
+1. lire le non-lu de sa boîte (`orchestrator.check(address)`, qui ne consomme pas) ; pour chaque message jamais
+   journalisé (`store.seen`) : l'appliquer, le journaliser (`store.record_message`), l'acquitter (`orchestrator.ack`) ;
 2. tant que le statut est `running` : jouer le nœud courant, sauvegarder (`store.save_run`) après chaque pas ;
-3. quand il attend : `orchestrator.check(address, wait=True)` puis retour en 1. `adze run <id>` boucle ainsi
-   jusqu'à `done`/`parked`/`failed`. Un run relancé reprend sur son état sauvegardé.
+3. surveiller le silence des workers ; si le run attend et que sa boîte est vide : avec `wait=True`,
+   `orchestrator.check(address, wait=True, timeout=<prochaine échéance de silence>)` puis retour en 1 ; avec
+   `wait=False`, `play` rend le statut (les tests jouent ainsi pas à pas). `adze run <id>` appelle `play()` et boucle
+   donc jusqu'à `done`/`parked`/`failed`. Un run relancé reprend sur son état sauvegardé ; un run qui plante est
+   noté `failed` et se reprend de même.
 
 Le protocole, dans le run et jamais dans le YAML : relais des questions (une `question` à un rôle → un tour de ce
 rôle avec la question, puis `answer` au demandeur ; à `owner` → escalade `question`) ; plafond de tours (config
 `max_exchange_rounds`) ; relance d'un worker silencieux (`reask`, `resume`) ; idempotence : une action d'un pas
-(clé `run:nœud:passage`) déjà notée `action_done` dans le journal n'est pas rejouée, son résultat est relu ;
+(clé `<run>:<nœud>:<passage>`, suivie de `:<repo>` pour un `for_each` et de `:<action>` quand le nœud en enchaîne
+plusieurs) déjà notée `action_done` dans le journal n'est pas rejouée, son résultat est relu ; un résultat `wait`
+n'est pas noté (l'action est rejouée au prochain réveil) ;
 `decided_alone` d'un remède est journalisé et posé sur l'issue (champ ou commentaire).
 
 Gates et modes (config `[modes]`) : pour chaque mode, une politique par gate `ask` | `skip` | `park`
@@ -139,12 +152,12 @@ charger, l'élément (issue/demande), le nœud, la consigne, les rapports utiles
 ## 6. Adresses et routage (`adze/routing.py`)
 
 Adresses : `run:<id>`, `first-mate`, `captain:<projet>:<milestone>`, `director` (le first-mate la porte).
-`owner_of(store, project, issue) -> str` : le captain de la mission active qui contient l'issue, sinon `first-mate`.
-`address_for_fact(store, fact) -> str` : sujet → issue → run vivant de l'issue (`store.live_run_for_issue`) → sinon
+`owner_of(store, code_host, project, issue) -> str` : le captain de la mission active qui contient l'issue, sinon `first-mate`.
+`address_for_fact(store, code_host, fact) -> str` : sujet → issue → run vivant de l'issue (`store.live_run_for_issue`) → sinon
 `owner_of` ; un fait de machine ou de projet → `first-mate`. Un run sans issue est joint par ses workers (le registre
 worker → run de l'orchestrator).
 
-## 7. La base (`adapters/sqlite_store.py`, fichier `~/.adze/adze.db`, env `ADZE_DB` pour le changer)
+## 7. La base (`adapters/sqlite_store.py`, fichier `~/.adze/adze.db`, env `ADZE_DB` pour le changer ; `SqliteStore(path).close()` ferme la connexion)
 
 ```sql
 runs(id TEXT PRIMARY KEY, workflow TEXT, family TEXT, project TEXT, issue INTEGER, request TEXT,
@@ -168,10 +181,11 @@ que ces tables.
 
 | Commande | Qui | Fait |
 |---|---|---|
-| `adze launch <workflow> --project <p> [--issue N \| --request "..."] [--mode m]` | first-mate, captain | vérifie la capacité et le propriétaire, crée le run, l'ouvre dans un terminal Orca (`adze run <id>`) ; refuse en anglais avec la raison |
+| `adze launch <workflow> --project <p> [--issue N \| --request "..."] [--mode m] [--caller c]` | first-mate, captain | vérifie la capacité et le propriétaire, crée le run, l'ouvre dans un terminal Orca (`adze run <id>`) ; refuse en anglais avec la raison |
 | `adze run <id>` | le terminal du run | joue le run jusqu'à sa fin |
 | `adze report ...`, `adze ask ...` | un worker | envoie son rapport / sa question à son run |
-| `adze remedy <run> <remède> [--node n] [--instruction t] [--decided-alone]` | first-mate, captain | envoie un remède |
+| `adze remedy <run> <remède> [--node n] [--instruction t] [--role r] [--answer a] [--decided-alone] [--caller c]` | first-mate, captain | envoie un remède |
+| `adze check [--as <adresse>]` | first-mate, captain | lit et acquitte sa boîte (`first-mate` ou `captain:<projet>:<milestone>`) |
 | `adze status [--project p]` | tous | runs vivants, escalades ouvertes |
 | `adze mission start\|report\|close --project p --milestone m` | first-mate, captain | une mission (ordres en bloc ```` ```toml # adze ```` du milestone) |
 | `adze monitor` | le terminal du monitor | la boucle |
@@ -186,3 +200,14 @@ que ces tables.
 | `frame.yaml` | shaping | une capability ou une grosse demande → plusieurs features et leurs slices, par consensus product + architect (aller-retour plafonné), ADR stratégiques → gate `ready` → `publish_issues` | — |
 | `build.yaml` | building | une issue → `worktree` → plan (architect) → gate `plan` → code (developer) → `proof` → `push` + `open_pull_request` → review (reviewer) → `wait_ci` → `merge` → `cleanup` | Rehearsal |
 | `quick.yaml` | building | une issue → `worktree` → code (developer) → `proof` → `push` + `open_pull_request` → `merge` → `cleanup` | — |
+
+## 10. Environnement et appelant
+
+| Variable | Rôle |
+|---|---|
+| `ADZE_CALLER` | qui parle pour `launch`, `remedy`, `check` (défaut `first-mate`) ; `--caller` / `--as` la remplace. `launch` refuse un appelant qui n'est pas le propriétaire de l'issue |
+| `ADZE_FAKE` | si posée, `bin/adze` branche `FakeCodeHost`, `FakeOrchestrator` et un store SQLite (`ADZE_DB`, sinon `:memory:`) : aucun appel à GitHub ni à Orca |
+| `ADZE_HOME` | le dossier de la machine (défaut `~/.adze` : `config.toml`, `adze.db`, `orca-boxes.json`) |
+| `ADZE_DB` | le chemin de la base |
+| `ADZE_WORKER` | l'identité d'un worker pour `report` et `ask` (sinon `ORCA_DISPATCH_ID`) |
+| `--project-dir` | le dossier du projet (défaut : le dossier courant) : config du projet et `.adze/workflows/` |

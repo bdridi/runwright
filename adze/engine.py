@@ -13,6 +13,7 @@ from adze.messages import SUCCESS, Escalation, Remedy
 from adze.roles import prompt as role_prompt
 
 FINAL = ("done", "parked", "failed")
+RELAY = ":relay"  # suffixe de la clé d'unité du worker qui répond à la question d'un autre
 NUDGES = ("Are you still working? Reply with a short status, then continue.",
           "Resume your task where you stopped, then report with `adze report`.")
 
@@ -136,15 +137,15 @@ class Run:
     def _on_report(self, message) -> None:
         waiting = self.state.waiting or {}
         consult = waiting.get("consult")
-        if consult and message.sender == consult["worker"]:
+        if consult and _comes_from(message, consult["unit"], consult["worker"]):
             summary = message.body.get("summary", "")
             waiting["consult"] = None
             return self._restart(self.state.node, f"Answer of the {consult['role']}: {summary}")
-        unit = self._unit_of(message.sender)
+        unit = self._unit_of(message)
         if unit is None:
             return self._log("fact", self.state.node, ignored="report", sender=message.sender)
         unit["active_at"] = self.clock()
-        if unit["relay"] and message.sender == unit["relay"]["worker"]:
+        if self._from_relay(unit, message):
             return self._end_relay(unit, message)
         self._accept_report(unit, message.body)
 
@@ -161,18 +162,17 @@ class Run:
             self.state.context["drafts"] = drafts
 
     def _on_question(self, message) -> None:
-        unit = self._unit_of(message.sender)
+        unit = self._unit_of(message)
         if unit is None:
             return self._log("fact", self.state.node, ignored="question", sender=message.sender)
         unit["active_at"] = self.clock()
         body = message.body
         self._log("question", unit["node"], body)
-        from_worker = message.sender == unit["worker"]
-        if body.get("to") in self.roles and from_worker:
-            self._relay_question(unit, body)
-        else:
-            self._escalate("question", body.get("question", ""),
-                           {"worker": message.sender, "ask_id": body.get("ask_id")})
+        relayed = self._from_relay(unit, message)
+        if body.get("to") in self.roles and not relayed:
+            return self._relay_question(unit, body)
+        asker = unit["relay"]["worker"] if relayed else unit["worker"]
+        self._escalate("question", body.get("question", ""), {"worker": asker, "ask_id": body.get("ask_id")})
 
     def _relay_question(self, unit: dict, body: dict) -> None:
         node = self.workflow.nodes[unit["node"]]
@@ -181,7 +181,7 @@ class Run:
             return self._escalate(f"{node.name}.loop", f"too many questions: {body.get('question', '')}")
         asker = self.roles[node.target].name
         instruction = f"Answer this question from the {asker}: {body.get('question', '')}"
-        worker = self._start_worker(self.roles[body["to"]], node, instruction, self._cwd(unit))
+        worker = self._start_worker(self.roles[body["to"]], node, instruction, self._cwd(unit), unit["key"] + RELAY)
         unit["relay"] = {"worker": worker.id, "ask_id": body.get("ask_id"), "role": body["to"]}
 
     def _end_relay(self, unit: dict, message) -> None:
@@ -239,9 +239,10 @@ class Run:
 
     def _consult(self, remedy: Remedy, node) -> None:
         role = self.roles[remedy.role]
-        worker = self._start_worker(role, node, remedy.instruction or "", self._cwd(None))
+        key = f"{self.state.id}:{node.name}:{self.state.passes.get(node.name, 1)}:consult"
+        worker = self._start_worker(role, node, remedy.instruction or "", self._cwd(None), key)
         self.state.waiting = self.state.waiting or {"units": []}
-        self.state.waiting.update(consult={"worker": worker.id, "role": role.name}, escalation=None)
+        self.state.waiting.update(consult={"worker": worker.id, "role": role.name, "unit": key}, escalation=None)
         self.state.status = "waiting"
 
     def _nudge(self, text: str) -> None:
@@ -263,11 +264,14 @@ class Run:
     # ---------- les nœuds ----------
 
     def _units(self, node) -> list[dict]:
-        if node.kind == "parallel":
-            return [_unit(name, None) for name in node.target]
-        if node.for_each:
-            return [_unit(node.name, repo) for repo in self._repos()]
-        return [_unit(node.name, None)]
+        passage = self.state.passes.get(self.state.node, 1)
+        branches = ([(name, None) for name in node.target] if node.kind == "parallel"
+                    else [(node.name, repo) for repo in self._repos()] if node.for_each else [(node.name, None)])
+        return [_unit(name, repo, self._unit_key(name, passage, repo)) for name, repo in branches]
+
+    def _unit_key(self, node: str, passage: int, repo: dict | None) -> str:
+        """La clé opaque et déterministe d'une unité : `<run>:<nœud>:<passage>[:<dépôt>]`."""
+        return ":".join([self.state.id, node, str(passage)] + ([repo["name"]] if repo else []))
 
     def _advance_units(self, node) -> None:
         units = self.state.waiting["units"]
@@ -294,11 +298,11 @@ class Run:
 
     def _start_turn(self, unit: dict, node) -> None:
         instruction = self._instruction(node, unit)
-        worker = self._start_worker(self.roles[node.target], node, instruction, self._cwd(unit))
+        worker = self._start_worker(self.roles[node.target], node, instruction, self._cwd(unit), unit["key"])
         unit.update(worker=worker.id, active_at=self.clock(), nudges=0)
 
-    def _start_worker(self, role, node, instruction: str, cwd: str):
-        text = role_prompt(role, self.state, node, instruction)
+    def _start_worker(self, role, node, instruction: str, cwd: str, unit_key: str):
+        text = role_prompt(role, self.state, node, instruction, unit_key)
         worker = self.orch.start_worker(self.address, role.name, text, cwd, role.cli, role.model)
         self._log("worker_started", node.name, worker=worker.id, role=role.name)
         return worker
@@ -320,9 +324,7 @@ class Run:
             unit["result"] = result
 
     def _run_action(self, unit: dict, name: str, suffix: str) -> str:
-        parts = [self.state.id, unit["node"], str(self.state.passes.get(self.state.node, 1))]
-        parts += [unit["repo"]["name"]] if unit["repo"] else []
-        key = ":".join(parts + ([suffix] if suffix else []))
+        key = unit["key"] + (f":{suffix}" if suffix else "")
         noted = self.store.action_done(key)
         if noted:
             return noted["result"]
@@ -441,13 +443,21 @@ class Run:
 
     # ---------- petits outils ----------
 
-    def _unit_of(self, sender: str) -> dict | None:
+    def _unit_of(self, message) -> dict | None:
+        """L'unité d'un message : par la clé `unit` de son corps, sinon par son expéditeur, sinon l'unique démarrée."""
         units = (self.state.waiting or {}).get("units", [])
+        if key := message.body.get("unit"):
+            return next((u for u in units if key in (u["key"], u["key"] + RELAY)), None)
         for unit in units:
-            if sender in (unit["worker"], (unit["relay"] or {}).get("worker")):
+            if message.sender in (unit["worker"], (unit["relay"] or {}).get("worker")):
                 return unit
         started = [u for u in units if u["worker"] and u["result"] is None]
         return started[0] if len(started) == 1 else None
+
+    def _from_relay(self, unit: dict, message) -> bool:
+        if message.body.get("unit"):
+            return message.body["unit"] == unit["key"] + RELAY
+        return bool(unit["relay"]) and message.sender == unit["relay"]["worker"]
 
     def _repos(self) -> list[dict]:
         repos = self.ports.config.get("repos")
@@ -466,8 +476,12 @@ class Run:
         self.store.save_run(asdict(self.state))
 
 
-def _unit(node: str, repo: dict | None) -> dict:
-    return {"node": node, "repo": repo, "result": None, "worker": None, "relay": None, "rounds": 0,
+def _comes_from(message, key: str, worker: str) -> bool:
+    return message.body.get("unit") == key or (not message.body.get("unit") and message.sender == worker)
+
+
+def _unit(node: str, repo: dict | None, key: str) -> dict:
+    return {"key": key, "node": node, "repo": repo, "result": None, "worker": None, "relay": None, "rounds": 0,
             "nudges": 0, "active_at": 0}
 
 

@@ -82,6 +82,27 @@ class OrcaAdapterTest(unittest.TestCase):
         self.assertEqual(self.runner.last()[:2], ["orchestration", "ask"])
         self.assertIn("run:run_abc", self.runner.last())
 
+    def test_ask_bloque_et_rend_la_reponse(self):
+        orca = self.orca({"orchestration run-create": {"id": "run_abc"},
+                          "orchestration ask": {"result": {"answer": "use sqlite"}}})
+        orca.open_box("run:r1", "Run r1")
+        answer = orca.ask("run:r1", {"question": "which db?", "unit": "r1:code:1"}, "worker:d1")
+        self.assertEqual(answer, "use sqlite")
+        self.assertIn("--wait", self.runner.last())
+        self.assertIn("run:run_abc", self.runner.last())
+
+    def test_ask_sans_reponse_avant_le_delai_rend_none(self):
+        orca = self.orca({"orchestration run-create": {"id": "run_abc"},
+                          "orchestration ask": OrcaError("orca orchestration ask failed: timed out")})
+        orca.open_box("run:r1", "Run r1")
+        self.assertIsNone(orca.ask("run:r1", {"question": "q"}, "worker:d1"))
+
+    def test_une_question_adze_a_pour_ask_id_l_id_du_message_orca(self):
+        header = {"adze": "message", "kind": "question", "from": "worker:d1", "to": "run:r1"}
+        text = json.dumps(header) + "\n" + json.dumps({"to": "owner", "question": "q", "ask_id": "abc"})
+        message = decode_message({"id": "msg_9", "body": text}, "run:r1")
+        self.assertEqual(message.body["ask_id"], "msg_9")
+
     def test_envoyer_a_une_adresse_inconnue_est_refuse(self):
         with self.assertRaisesRegex(OrcaError, "unknown address"):
             self.orca().send("captain:x:m1", "fact", {}, "monitor")

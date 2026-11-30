@@ -28,6 +28,7 @@ from adze.ports.orchestrator import Worker
 
 DEFAULT_BOXES_PATH = "~/.adze/orca-boxes.json"
 TERMINAL_ID_PREFIX = "term_"
+ASK_TIMEOUT_MS = 1_800_000  # le maximum d'Orca pour une attente : 30 minutes
 DONE_STATES = ("done", "completed", "complete", "succeeded", "finished")
 DEAD_STATES = ("failed", "stopped", "fenced", "abandoned", "dead", "cancelled", "released")
 
@@ -78,6 +79,18 @@ class Orca:
             command = ["orchestration", "send", "--to", f"run:{run}", "--type", "status",
                        "--subject", f"{kind} from {sender}", "--body", text, "--json"]
         return _first_text(self._json(command), ("messageId", "id")) or ""
+
+    def ask(self, run: str, body: dict, sender: str) -> str | None:
+        """Pose la question d'un worker par le `ask` natif d'Orca, qui bloque (`--wait`) et rend la réponse."""
+        text = encode_message("question", body, sender, run)
+        command = ["orchestration", "ask", "--question", text, "--to", f"run:{self._box(run)['run']}",
+                   "--wait", "--timeout-ms", str(ASK_TIMEOUT_MS), "--json"]
+        try:
+            return _first_text(self._json(command), ("answer", "reply", "body"))
+        except OrcaError as error:
+            if "timed out" in str(error).lower() or "timeout" in str(error).lower():
+                return None  # la question reste en attente côté Orca
+            raise
 
     def check(self, address: str, wait: bool = False, timeout: int = 0) -> list[Message]:
         """Les messages non lus de la boîte, sans les consommer (`--peek`), moins ceux déjà acquittés."""
@@ -254,8 +267,10 @@ def decode_message(item: dict, address: str) -> Message:
     header = _header_of(first)
     at = str(item.get("createdAt") or item.get("created_at") or item.get("at") or "")
     if header:
-        return Message(id=item["id"], sender=header.get("from", ""), to=address, kind=header["kind"],
-                       body=_body_of(rest), at=at)
+        body = _body_of(rest)
+        if header["kind"] == "question":
+            body["ask_id"] = item["id"]  # c'est l'id du message Orca que `reply` attend
+        return Message(id=item["id"], sender=header.get("from", ""), to=address, kind=header["kind"], body=body, at=at)
     kind, body = _native(item, text)
     return Message(id=item["id"], sender=_native_sender(item), to=address, kind=kind, body=body, at=at)
 

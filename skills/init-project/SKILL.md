@@ -10,8 +10,12 @@ You bootstrap the current project, from its home folder. Ask the director only w
 1. **`.adze/config.toml`**:
 
 ```toml
-project = "<alias>"
-repos = ["<name>"]            # one entry per repo; a multi-repo project lists all, in the order their developers usually play
+project = "<owner>/<repo>"     # the GitHub repo that holds the issues
+# Without `repos`, the project is one repo: this folder. A multi-repo project lists each, in the order its developers
+# usually play:
+# [[repos]]
+# name = "<name>"
+# path = "<absolute path of its clone>"
 
 [proof]
 command = "<the command whose success means green, e.g. make test>"

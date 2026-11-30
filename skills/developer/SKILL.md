@@ -25,8 +25,8 @@ In the plan's order, for each unchecked task: write the failing test for its one
 
 A choice the plan does not settle, a task that contradicts the code or another task, a forbidden file to touch, a scenario the plan cannot pass: do not improvise. Ask, with the reference (task, criterion, file) and your recommendation, then wait, working on no other task:
 
-- technical: `adze ask --run <id> --to architect "..."`
-- product (what the feature means): `adze ask --run <id> --to product "..."`
+- technical: `adze ask --run <id> --unit <unit> --to architect "..."`
+- product (what the feature means): `adze ask --run <id> --unit <unit> --to product "..."`
 
 Re-read the issue if the answer changed the plan.
 
@@ -36,4 +36,4 @@ Read the review. Fix each blocking point, one commit per point with its tests gr
 
 ## Finish
 
-Every task committed, tree clean, nothing pushed, nothing out of scope. The proof runs after you; if it is red on code you did not touch, say so. End with `adze report --run <id> --result <done|blocked> --summary "..."`: tasks done with their commits, questions asked and what they changed, anything surprising for the reviewer.
+Every task committed, tree clean, nothing pushed, nothing out of scope. The proof runs after you; if it is red on code you did not touch, say so. End with `adze report --run <id> --unit <unit> --result <done|blocked> --summary "..."`: tasks done with their commits, questions asked and what they changed, anything surprising for the reviewer.

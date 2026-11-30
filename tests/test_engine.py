@@ -292,6 +292,50 @@ class TestComposition(EngineCase):
         self.assertEqual(len(self.calls), 1)
 
 
+class TestCleDUnite(EngineCase):
+    """Le rapport d'un worker est retrouvé par la clé d'unité de son prompt, pas par son identité."""
+
+    def test_le_prompt_porte_la_cle_d_unite(self):
+        self.orch.script("developer", [{"result": "done"}])
+        self.run_of(quick()).play()
+        self.assertIn("--unit r1:code:1 ", self.orch.started[0]["prompt"])
+
+    def test_deux_branches_paralleles_apparies_par_unite_malgre_des_senders_inconnus(self):
+        wf = workflow("both", node("both", "parallel", ["plan", "check"], {"ok": "done", "rejected": "park"}),
+                      node("plan", "role", "architect"), node("check", "role", "reviewer"))
+        self.orch.script("architect", [{"silent": True}])
+        self.orch.script("reviewer", [{"silent": True}])
+        run = self.run_of(wf)
+        self.assertEqual(run.play(wait=False), "waiting")
+        self.say("report", {"result": "rejected", "unit": "r1:check:1"}, sender="worker:unknown")
+        self.say("report", {"result": "agreed", "unit": "r1:plan:1"}, sender="worker:unknown")
+        self.assertEqual(run.play(wait=False), "parked")
+        self.assertEqual(self.state_.context["reports"]["plan"]["result"], "agreed")
+
+    def test_for_each_chaque_repo_a_sa_cle(self):
+        self.config["repos"] = [{"name": "api", "path": "/r/api"}, {"name": "web", "path": "/r/web"}]
+        wf = workflow("go", node("go", "role", "developer", {"ok": "done"}, for_each="repos"))
+        self.orch.script("developer", [{"result": "done"}, {"result": "done"}])
+        self.run_of(wf).play()
+        self.assertIn("--unit r1:go:1:api ", self.orch.started[0]["prompt"])
+        self.assertIn("--unit r1:go:1:web ", self.orch.started[1]["prompt"])
+
+    def test_un_rapport_d_un_passage_precedent_est_ignore(self):
+        self.orch.script("developer", [{"silent": True}])
+        run = self.run_of(quick())
+        run.play(wait=False)
+        self.say("report", {"result": "done", "unit": "r1:code:0"}, sender="w1")
+        self.assertEqual(run.play(wait=False), "waiting")
+        self.assertEqual(self.store.kinds("fact")[-1]["data"]["ignored"], "report")
+
+    def test_sans_cle_le_sender_sert_de_repli(self):
+        self.orch.script("developer", [{"silent": True}])
+        run = self.run_of(quick())
+        run.play(wait=False)
+        self.say("report", {"result": "done"}, sender="w1")
+        self.assertEqual(run.play(), "done")
+
+
 class TestRemedes(EngineCase):
     def escalated_run(self):
         self.outcomes["proof"] = ["red", "red", "red"]
