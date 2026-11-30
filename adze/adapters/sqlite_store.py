@@ -84,8 +84,9 @@ class SqliteStore:
             conditions.append(f"status IN ({_placeholders(LIVE_STATUSES)})")
             params.extend(LIVE_STATUSES)
         where = f"WHERE {' AND '.join(conditions)}" if conditions else ""
-        rows = self._db.execute(f"SELECT state_json FROM runs {where} ORDER BY started_at, id", params)
-        return [json.loads(row["state_json"]) for row in rows]
+        rows = self._db.execute(
+            f"SELECT state_json, pid, terminal FROM runs {where} ORDER BY started_at, id", params)
+        return [_with_process(row) for row in rows]
 
     def live_run_for_issue(self, project: str, issue: int) -> dict | None:
         row = self._db.execute(
@@ -277,3 +278,9 @@ def _mission(row: sqlite3.Row) -> dict:
     mission = dict(row)
     mission["orders"] = json.loads(mission.pop("orders_json") or "[]")
     return mission
+
+
+def _with_process(row) -> dict:
+    """L'état d'un run, avec le pid et le terminal de son processus (colonnes hors de `state_json`) pour le monitor."""
+    process = {key: row[key] for key in ("pid", "terminal") if row[key] is not None}
+    return {**json.loads(row["state_json"]), **process}

@@ -1,0 +1,192 @@
+"""Le monitor : il observe et envoie des faits, il ne décide ni ne lance jamais (vision §5.1, architecture §3, §6).
+
+Au repos aucun token n'est consommé : le monitor regarde les boîtes sans les consommer, réveille dans son terminal
+l'agent qui juge (first-mate, captains) une seule fois par lot, et signale aux bonnes adresses ce qui change dans
+le monde (processus mort, CI, PR).
+"""
+
+import os
+import sys
+import time
+from datetime import datetime, timezone
+
+from adze import routing
+
+AGENT_NAME = "monitor"
+SENDER = "monitor"
+WAKE_TEXT = "You have unread messages in your adze mailbox. Check it now with `adze check` and handle them."
+JUDGING_AGENTS = (routing.FIRST_MATE, "captain:")  # un nom exact, ou un préfixe qui finit par ":"
+
+
+def tick(ports, config, now, memory: dict | None = None, pid_alive=None, probes=None) -> list[str]:
+    """Un tour : réveille les agents, surveille les runs vivants, passe les sondes de projet ; rend ce qui a été fait.
+
+    `memory` garde d'un tour à l'autre les lots déjà réveillés ; `pid_alive` et `probes` sont injectables.
+    """
+    memory = memory if memory is not None else {}
+    pid_alive = pid_alive or _pid_alive
+    done = wake_agents(ports, memory)
+    done += watch_runs(ports, pid_alive)
+    done += run_probes(ports, config, now, PROBES if probes is None else probes)
+    return done
+
+
+def main(ports, config, sleep=time.sleep, keep_going=lambda: True) -> None:
+    """La boucle du monitor : s'enregistre comme agent, puis un tour par intervalle, journal sur la sortie."""
+    interval = config["monitor"]["interval_seconds"]
+    ports.store.save_agent(AGENT_NAME, "", "running")
+    memory: dict = {}
+    while keep_going():
+        _run_one_tick(ports, config, memory)
+        sleep(interval)
+
+
+# ---------- 1. réveiller les agents qui jugent ----------
+
+def wake_agents(ports, memory: dict) -> list[str]:
+    """Réveille chaque agent dont la boîte a du non-lu, une seule fois pour le même lot."""
+    done = []
+    for agent in _judging_agents(ports):
+        lot = _unread_lot(ports, agent["name"])
+        if not lot:
+            memory.pop(agent["name"], None)  # boîte vidée : le prochain lot réveillera
+        elif memory.get(agent["name"]) != lot:
+            ports.orchestrator.send_to_terminal(agent["terminal"], WAKE_TEXT)
+            memory[agent["name"]] = lot
+            done.append(f"woke {agent['name']} ({len(lot)} unread)")
+    return done
+
+
+def _judging_agents(ports) -> list[dict]:
+    return [a for a in ports.store.agents() if a.get("terminal") and _judges(a["name"])]
+
+
+def _judges(name: str) -> bool:
+    return any(name == rule or (rule.endswith(":") and name.startswith(rule)) for rule in JUDGING_AGENTS)
+
+
+def _unread_lot(ports, address: str) -> tuple:
+    """L'empreinte du non-lu (les ids des messages), vide si la boîte est lue."""
+    if not ports.orchestrator.has_unread(address):
+        return ()
+    return tuple(message.id for message in ports.orchestrator.check(address))
+
+
+# ---------- 2. les runs vivants ----------
+
+def watch_runs(ports, pid_alive) -> list[str]:
+    """Pour chaque run vivant : signale sa mort, ou ce que devient la PR qu'il attend."""
+    done = []
+    for run in ports.store.runs(live_only=True):
+        try:
+            done += _signal_death(ports, run, pid_alive) or _signal_pull_request(ports, run)
+        except Exception as error:  # un run illisible ne doit pas arrêter la surveillance des autres
+            done.append(f"error on run:{run['id']}: {error}")
+    return done
+
+
+def _signal_death(ports, run: dict, pid_alive) -> list[str]:
+    reason = _death_of(ports, run, pid_alive)
+    if not reason:
+        return []
+    owner = routing.owner_of(ports.store, ports.code_host, run["project"], run.get("issue"))
+    key = f"run.dead:{run['id']}:{run.get('pid')}"
+    detail = {"reason": reason, "run": run["id"], "project": run["project"], "issue": run.get("issue")}
+    return _send_once(ports, key, run["id"], owner, "run.dead", f"run:{run['id']}", detail)
+
+
+def _death_of(ports, run: dict, pid_alive) -> str | None:
+    pid, terminal = _process_of(run)
+    if pid is not None and not pid_alive(pid):
+        return f"process {pid} is gone"
+    if terminal and not ports.orchestrator.terminal_alive(terminal):
+        return f"terminal {terminal} is gone"
+    return None
+
+
+def _process_of(run: dict) -> tuple[int | None, str | None]:
+    """Le pid et le terminal du run, là où le store les expose (haut du run, sinon son contexte)."""
+    context = run.get("context") or {}
+    return run.get("pid", context.get("pid")), run.get("terminal", context.get("terminal"))
+
+
+def _signal_pull_request(ports, run: dict) -> list[str]:
+    pr = (run.get("context") or {}).get("pr")
+    if run["status"] != "waiting" or pr is None:
+        return []
+    fact = _pull_request_fact(ports.code_host, run["project"], pr)
+    key = f"pr:{run['id']}:{pr}"
+    if _last_fact(ports.store, run["id"], key) == fact:
+        return []
+    if fact == "ci.pending":
+        _remember_fact(ports.store, run["id"], key, fact)  # la CI repart : le prochain rouge compte à nouveau
+        return []
+    address = routing.address_for_fact(ports.store, ports.code_host, {"run": run["id"]})
+    detail = {"pr": pr, "project": run["project"], "issue": run.get("issue")}
+    _send_fact(ports, run["id"], key, address, fact, f"pr:{pr}", detail)
+    return [f"sent {fact} to {address}"]
+
+
+def _pull_request_fact(code_host, project: str, pr: int) -> str:
+    """Le fait qui décrit la PR : sa clôture d'abord, sinon l'état de sa CI."""
+    state = code_host.pull_request(project, pr).state
+    if state in ("merged", "closed"):
+        return f"pr.{state}"
+    return {"green": "ci.green", "red": "ci.red"}.get(code_host.ci_status(project, pr), "ci.pending")
+
+
+# ---------- 3. les faits de projet (machine) ----------
+
+def run_probes(ports, config, now, probes) -> list[str]:
+    """Point d'extension : chaque sonde `(ports, config, now) -> list[str]` observe le projet et envoie ses faits."""
+    done = []
+    for probe in probes:
+        done += probe(ports, config, now)
+    return done
+
+
+PROBES: list = []  # aucune sonde pour l'instant
+
+
+# ---------- envoi dédoublonné ----------
+
+def _send_once(ports, key: str, run_id: str, address: str, fact: str, subject: str, detail: dict) -> list[str]:
+    if _last_fact(ports.store, run_id, key) == fact:
+        return []
+    _send_fact(ports, run_id, key, address, fact, subject, detail)
+    return [f"sent {fact} to {address}"]
+
+
+def _send_fact(ports, run_id: str, key: str, address: str, fact: str, subject: str, detail: dict) -> None:
+    ports.orchestrator.send(address, "fact", {"fact": fact, "subject": subject, "detail": detail}, SENDER)
+    _remember_fact(ports.store, run_id, key, fact)
+
+
+def _remember_fact(store, run_id: str, key: str, fact: str) -> None:
+    store.append(run_id, "fact", None, {"key": key, "fact": fact, "by": SENDER})
+
+
+def _last_fact(store, run_id: str, key: str) -> str | None:
+    """Le dernier fait noté sous cette clé dans la base (survit à un redémarrage du monitor)."""
+    noted = [e["data"]["fact"] for e in store.events(run_id=run_id, kind="fact") if e["data"].get("key") == key]
+    return noted[-1] if noted else None
+
+
+# ---------- détails ----------
+
+def _pid_alive(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True  # le processus existe, il est à un autre utilisateur
+    return True
+
+
+def _run_one_tick(ports, config, memory: dict) -> None:
+    try:
+        for line in tick(ports, config, datetime.now(timezone.utc), memory):
+            print(f"[monitor] {line}", flush=True)
+    except Exception as error:  # la boucle ne s'arrête jamais sur une panne passagère
+        print(f"[monitor] tick failed: {error}", file=sys.stderr, flush=True)

@@ -32,6 +32,12 @@ class ContratStoreTests:
         self.store.save_run(state)
         self.assertEqual(self.store.load_run("r1"), state)
 
+    def test_la_liste_des_runs_porte_le_pid_et_le_terminal_du_processus(self):
+        self.store.save_run(_run())
+        self.store.set_run_process("r1", 4242, "term_1")
+        run = self.store.runs()[0]
+        self.assertEqual((run["pid"], run["terminal"]), (4242, "term_1"))
+
     def test_un_run_inconnu_rend_none(self):
         self.assertIsNone(self.store.load_run("nope"))
 

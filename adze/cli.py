@@ -1,0 +1,391 @@
+"""Les sous-commandes de `bin/adze` (docs/architecture.md §8) : chacune assemble les ports et raconte son histoire."""
+
+import argparse
+import json
+import os
+import sys
+import uuid
+from dataclasses import asdict
+
+from adze import actions, launch as launching, workflow as workflows
+from adze.adapters.fake_code_host import FakeCodeHost
+from adze.adapters.fake_orchestrator import FakeOrchestrator
+from adze.adapters.github import GitHub
+from adze.adapters.orca import Orca
+from adze.adapters.sqlite_store import SqliteStore, default_path
+from adze.config import adze_home, load_config
+from adze.engine import FINAL, Ports, Run, RunState
+from adze.launch import LaunchRefused
+from adze.messages import Remedy
+from adze.roles import load_roles
+
+
+class CommandError(Exception):
+    """Une commande qui ne peut pas aboutir ; le message est affiché tel quel, en anglais."""
+
+
+# ---------- l'assemblage ----------
+
+def wire(project_dir: str) -> tuple[Ports, dict]:
+    """Assemble les vrais adapters (ou les fakes avec `ADZE_FAKE=1`) et la config du projet."""
+    config = load_config(project_dir)
+    config["project_dir"] = os.path.abspath(project_dir)
+    if os.environ.get("ADZE_FAKE"):
+        store = SqliteStore(os.environ.get("ADZE_DB") or ":memory:")
+        return Ports(FakeCodeHost(), FakeOrchestrator(), store, config), config
+    orca = Orca(boxes_path=str(adze_home() / "orca-boxes.json"))
+    return Ports(GitHub(), orca, SqliteStore(default_path()), config), config
+
+
+def main(argv: list[str] | None = None, wiring=None) -> int:
+    """Lit la ligne de commande, joue la sous-commande, rend le code de sortie."""
+    args = _parser().parse_args(argv)
+    try:
+        return args.handler(args, wiring or wire)
+    except (LaunchRefused, CommandError, workflows.WorkflowError) as error:
+        print(f"refused: {error}" if isinstance(error, LaunchRefused) else f"error: {error}", file=sys.stderr)
+        return 1
+
+
+# ---------- les sous-commandes ----------
+
+def _launch(args, wiring) -> int:
+    ports, config = wiring(args.project_dir)
+    run_id = launching.launch(ports, config, args.workflow, args.project, args.issue, args.request, args.mode,
+                              args.caller)
+    print(f"Launched run {run_id}. Follow it with `adze status --project {args.project}`.")
+    return 0
+
+
+def _run(args, wiring) -> int:
+    ports, config = wiring(args.project_dir)
+    state = _load_state(ports, args.run_id)
+    if state.status in FINAL:
+        print(f"Run {state.id} is already {state.status}.")
+        return 0
+    _note_process(ports, state)
+    status = _play(ports, config, state)
+    print(f"Run {state.id} finished: {status}.")
+    return 0 if status in ("done", "parked") else 1
+
+
+def _report(args, wiring) -> int:
+    ports, _ = wiring(args.project_dir)
+    _require_run(ports, args.run)
+    body = {"result": args.result, "summary": args.summary}
+    if args.data_file:
+        body["data"] = _read_json(args.data_file)
+    ports.orchestrator.send(f"run:{args.run}", "report", body, _worker_identity())
+    print(f"Report {args.result!r} sent to run {args.run}.")
+    return 0
+
+
+def _ask(args, wiring) -> int:
+    ports, config = wiring(args.project_dir)
+    _require_run(ports, args.run)
+    if args.to != "owner" and args.to not in config.get("roles", {}):
+        raise CommandError(f"unknown addressee {args.to!r}: use `owner` or one of {', '.join(config.get('roles', {}))}")
+    ask_id = uuid.uuid4().hex[:8]
+    body = {"to": args.to, "question": args.question, "ask_id": ask_id}
+    ports.orchestrator.send(f"run:{args.run}", "question", body, _worker_identity())
+    print(f"Question {ask_id} sent to {args.to} through run {args.run}. The answer is delivered to this terminal.")
+    return 0
+
+
+def _remedy(args, wiring) -> int:
+    ports, _ = wiring(args.project_dir)
+    _require_run(ports, args.run)
+    body = _remedy_body(args)
+    try:
+        Remedy.from_body(body)
+    except ValueError as error:
+        raise CommandError(str(error)) from error
+    ports.orchestrator.send(f"run:{args.run}", "remedy", body, args.caller)
+    print(f"Remedy {args.remedy!r} sent to run {args.run}.")
+    return 0
+
+
+def _status(args, wiring) -> int:
+    ports, _ = wiring(args.project_dir)
+    for section in (_live_runs_section(ports, args.project), _escalations_section(ports, args.project),
+                    _missions_section(ports, args.project)):
+        print(section)
+    return 0
+
+
+def _check(args, wiring) -> int:
+    ports, _ = wiring(args.project_dir)
+    messages = ports.orchestrator.check(args.caller)
+    if not messages:
+        print(f"No unread messages for {args.caller}.")
+        return 0
+    print(f"{len(messages)} unread message(s) for {args.caller}:")
+    for message in messages:
+        print(_describe_message(message))
+        ports.orchestrator.ack(args.caller, message.id)
+    return 0
+
+
+def _mission_start(args, wiring) -> int:
+    ports, config = wiring(args.project_dir)
+    mission = launching.start_mission(ports, config, args.project, args.milestone)
+    print(f"Started mission {mission}; its captain is {launching.captain_address(args.project, args.milestone)}.")
+    return 0
+
+
+def _mission_report(args, wiring) -> int:
+    ports, _ = wiring(args.project_dir)
+    text = args.text if args.text is not None else sys.stdin.read()
+    if not text.strip():
+        raise CommandError("the report is empty: pass --text or pipe it on the standard input")
+    launching.mission_report(ports, args.project, args.milestone, text)
+    print(f"Report of mission {launching.mission_id(args.project, args.milestone)} saved.")
+    return 0
+
+
+def _mission_close(args, wiring) -> int:
+    ports, _ = wiring(args.project_dir)
+    launching.close_mission(ports, args.project, args.milestone)
+    print(f"Mission {launching.mission_id(args.project, args.milestone)} closed.")
+    return 0
+
+
+def _monitor(args, wiring) -> int:
+    from adze import monitor  # écrit à part : import paresseux
+    ports, config = wiring(args.project_dir)
+    return monitor.main(ports, config) or 0
+
+
+def _dashboard(args, wiring) -> int:
+    from adze.dashboard import server
+    config = load_config(args.project_dir)
+    server.serve(default_path(), args.port or config.get("dashboard", {}).get("port", 7800))
+    return 0
+
+
+def _workflows(args, wiring) -> int:
+    _, config = wiring(args.project_dir)
+    invalid = 0
+    for name, path in sorted(workflows.discover(args.project_dir).items()):
+        try:
+            flow = workflows.load(path, roles=set(config.get("roles", {})), actions=set(actions.registry(config)))
+            print(f"{name}: ok ({flow.family}, plays an {flow.input}) {flow.description}".rstrip())
+        except workflows.WorkflowError as error:
+            invalid += 1
+            print(f"{name}: INVALID, {error}")
+    return 1 if invalid else 0
+
+
+# ---------- le run ----------
+
+def _load_state(ports: Ports, run_id: str) -> RunState:
+    saved = ports.store.load_run(run_id)
+    if saved is None:
+        raise CommandError(f"unknown run {run_id!r}")
+    return RunState(**saved)
+
+
+def _note_process(ports: Ports, state: RunState) -> None:
+    terminal = os.environ.get("ORCA_TERMINAL_HANDLE") or state.context.get("terminal")
+    ports.store.set_run_process(state.id, os.getpid(), terminal)
+
+
+def _play(ports: Ports, config: dict, state: RunState) -> str:
+    flow = _workflow_of(config, state.workflow)
+    run = Run(flow, state, ports, actions.registry(config), load_roles(config), state.mode)
+    try:
+        return run.play()
+    except Exception as error:  # un run qui plante est noté, pas perdu : `adze run` le reprend
+        state.status = "failed"
+        ports.store.save_run(asdict(state))
+        ports.store.append(state.id, "run_finished", state.node, {"status": "failed", "error": str(error)})
+        print(f"Run {state.id} crashed: {error}", file=sys.stderr)
+        return "failed"
+
+
+def _workflow_of(config: dict, name: str):
+    found = workflows.discover(config.get("project_dir"))
+    if name not in found:
+        raise CommandError(f"workflow {name!r} is not found any more")
+    return workflows.load(found[name], roles=set(config.get("roles", {})), actions=set(actions.registry(config)))
+
+
+# ---------- les messages ----------
+
+def _require_run(ports: Ports, run_id: str) -> None:
+    if ports.store.load_run(run_id) is None:
+        raise CommandError(f"unknown run {run_id!r}")
+
+
+def _worker_identity() -> str:
+    return os.environ.get("ADZE_WORKER") or os.environ.get("ORCA_DISPATCH_ID") or "worker:unknown"
+
+
+def _read_json(path: str):
+    try:
+        with open(path, encoding="utf-8") as handle:
+            return json.load(handle)
+    except (OSError, json.JSONDecodeError) as error:
+        raise CommandError(f"cannot read the data file {path}: {error}") from error
+
+
+def _remedy_body(args) -> dict:
+    body = {"remedy": args.remedy, "node": args.node, "instruction": args.instruction, "role": args.role,
+            "answer": args.answer}
+    body = {key: value for key, value in body.items() if value is not None}
+    return {**body, "decided_alone": True} if args.decided_alone else body
+
+
+def _describe_message(message) -> str:
+    body = message.body
+    lines = [f"- [{message.kind}] from {message.sender} (id {message.id})"]
+    if message.kind == "escalation":
+        lines += [f"    run {body.get('run')} at node {body.get('node')}, cause {body.get('cause')}",
+                  f"    item: {body.get('item')}", f"    context: {body.get('context')}",
+                  f"    tried: {body.get('tried')}"]
+        lines += [f"    recommendation: {body['recommendation']}"] if body.get("recommendation") else []
+        lines.append(f"    answer with: adze remedy {body.get('run')} <remedy>")
+    elif message.kind == "fact":
+        lines.append(f"    {body.get('fact')} on {body.get('subject')}: {json.dumps(body.get('detail', {}))}")
+    else:
+        lines.append(f"    {json.dumps(body)}")
+    return "\n".join(lines)
+
+
+# ---------- le statut ----------
+
+def _live_runs_section(ports: Ports, project: str | None) -> str:
+    runs = ports.store.runs(project, live_only=True)
+    lines = [f"Live runs ({len(runs)}):"]
+    for run in runs:
+        item = f"{run['project']}#{run['issue']}" if run["issue"] is not None else f"request in {run['project']}"
+        lines.append(f"  {run['id']}  {run['workflow']} ({run['family']})  {item}  node {run['node']}  "
+                     f"{run['status']}  mode {run['mode']}")
+    return "\n".join(lines + (["  none"] if not runs else []))
+
+
+def _escalations_section(ports: Ports, project: str | None) -> str:
+    escalated = [run for run in ports.store.runs(project, live_only=True) if run["status"] == "escalated"]
+    lines = [f"Open escalations ({len(escalated)}):"]
+    for run in escalated:
+        event = _last_escalation(ports, run["id"])
+        lines.append(f"  {run['id']}  node {run['node']}  cause {event.get('cause', '?')}")
+        lines.append(f"    context: {event.get('context', '')}")
+        lines.append(f"    tried: {event.get('tried', {})}   to: {event.get('to', '?')}")
+    return "\n".join(lines + (["  none"] if not escalated else []))
+
+
+def _last_escalation(ports: Ports, run_id: str) -> dict:
+    events = ports.store.events(run_id, "escalation")
+    return events[-1]["data"] if events else {}
+
+
+def _missions_section(ports: Ports, project: str | None) -> str:
+    active = [m for m in ports.store.missions() if m["status"] == "active" and project in (None, m["project"])]
+    lines = [f"Active missions ({len(active)}):"]
+    for mission in active:
+        orders = mission.get("orders") or {}
+        budget = f"{mission['spent_usd'] or 0:.2f}/{mission['budget_usd']} USD" if mission["budget_usd"] else "no budget"
+        lines.append(f"  {mission['id']}  captain {mission['captain']}  {budget}  objective: {orders.get('objective', '')}")
+        lines += _milestone_lines(ports, mission) if project else []
+    return "\n".join(lines + (["  none"] if not active else []))
+
+
+def _milestone_lines(ports: Ports, mission: dict) -> list[str]:
+    try:
+        issues = ports.code_host.milestone_issues(mission["project"], mission["milestone"])
+    except Exception as error:
+        return [f"    (cannot list the milestone's issues: {error})"]
+    lines = []
+    for issue in issues:
+        live = ports.store.live_run_for_issue(mission["project"], issue.number)
+        blocked = f"  blocked by {issue.blocked_by}" if issue.blocked_by else ""
+        played = f"  run {live['id']}" if live else ""
+        lines.append(f"    #{issue.number} {issue.state}  {issue.title}{blocked}{played}")
+    return lines
+
+
+# ---------- la ligne de commande ----------
+
+def _parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="adze", description="Adze: runs workflows with agents, on Orca and GitHub.")
+    parser.add_argument("--project-dir", default=os.getcwd(), help="the project's folder (default: the current one)")
+    commands = parser.add_subparsers(dest="command", required=True, metavar="command")
+    _add_launch(commands)
+    _add_run_commands(commands)
+    _add_messaging(commands)
+    _add_mission(commands)
+    _add_machine(commands)
+    return parser
+
+
+def _command(commands, name: str, handler, help: str) -> argparse.ArgumentParser:
+    sub = commands.add_parser(name, help=help, description=help)
+    sub.set_defaults(handler=handler)
+    sub.add_argument("--project-dir", default=argparse.SUPPRESS, help=argparse.SUPPRESS)
+    return sub
+
+
+def _add_launch(commands) -> None:
+    sub = _command(commands, "launch", _launch, "Launch a workflow on an issue or a request, in its own terminal.")
+    sub.add_argument("workflow")
+    sub.add_argument("--project", required=True, help="owner/repo")
+    sub.add_argument("--issue", type=int)
+    sub.add_argument("--request")
+    sub.add_argument("--mode", choices=launching.MODES)
+    sub.add_argument("--caller", default=_caller(), help="who launches (default: $ADZE_CALLER or first-mate)")
+    run = _command(commands, "run", _run, "Play a run until it ends (the terminal of a run).")
+    run.add_argument("run_id")
+
+
+def _add_run_commands(commands) -> None:
+    sub = _command(commands, "status", _status, "Show the live runs, the open escalations and the active missions.")
+    sub.add_argument("--project")
+    sub = _command(commands, "workflows", _workflows, "List and validate the workflows.")
+    sub.add_argument("--project", help="accepted for compatibility; the project is the current folder")
+    sub = _command(commands, "remedy", _remedy, "Send a remedy to a run.")
+    sub.add_argument("run")
+    sub.add_argument("remedy")
+    sub.add_argument("--node")
+    sub.add_argument("--instruction")
+    sub.add_argument("--role")
+    sub.add_argument("--answer")
+    sub.add_argument("--decided-alone", action="store_true")
+    sub.add_argument("--caller", default=_caller())
+
+
+def _add_messaging(commands) -> None:
+    sub = _command(commands, "report", _report, "A worker reports its result to its run.")
+    sub.add_argument("--run", required=True)
+    sub.add_argument("--result", required=True)
+    sub.add_argument("--summary", required=True)
+    sub.add_argument("--data-file")
+    sub = _command(commands, "ask", _ask, "A worker asks a role (or the owner) a question through its run.")
+    sub.add_argument("--run", required=True)
+    sub.add_argument("--to", required=True)
+    sub.add_argument("question")
+    sub = _command(commands, "check", _check, "Read and acknowledge the unread messages of an agent's mailbox.")
+    sub.add_argument("--as", dest="caller", default=_caller(), help="first-mate or captain:<project>:<milestone>")
+
+
+def _add_mission(commands) -> None:
+    mission = _command(commands, "mission", lambda *_: 2, "Start, report or close a mission (a milestone).")
+    steps = mission.add_subparsers(dest="step", required=True, metavar="step")
+    for name, handler in (("start", _mission_start), ("report", _mission_report), ("close", _mission_close)):
+        sub = steps.add_parser(name, help=f"{name} a mission")
+        sub.set_defaults(handler=handler)
+        sub.add_argument("--project", required=True)
+        sub.add_argument("--milestone", required=True)
+        sub.add_argument("--project-dir", default=argparse.SUPPRESS, help=argparse.SUPPRESS)
+        if name == "report":
+            sub.add_argument("--text", help="the report (default: the standard input)")
+
+
+def _add_machine(commands) -> None:
+    _command(commands, "monitor", _monitor, "Run the monitor loop.")
+    sub = _command(commands, "dashboard", _dashboard, "Serve the dashboard on 127.0.0.1.")
+    sub.add_argument("--port", type=int)
+
+
+def _caller() -> str:
+    return os.environ.get("ADZE_CALLER") or "first-mate"

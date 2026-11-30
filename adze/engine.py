@@ -26,6 +26,7 @@ class RunState:
     issue: int | None = None
     request: str | None = None
     mission: str | None = None
+    owner: str | None = None  # à qui vont ses escalades : posé au début du run, lu par le dashboard
     mode: str = "autopilot"
     node: str = ""
     status: str = "running"  # running | waiting | escalated | done | parked | failed
@@ -86,6 +87,7 @@ class Run:
         if self.state.node:
             return
         self.orch.open_box(self.address, f"{self.state.workflow} {self.state.id}")
+        self.state.owner = self.state.owner or self._owner("")
         self.state.node = self.workflow.start
         self.state.passes[self.workflow.start] = 1
         self._log("run_started", None, workflow=self.state.workflow, mode=self.state.mode)

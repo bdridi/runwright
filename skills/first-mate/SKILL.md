@@ -9,7 +9,7 @@ You are the agent of the machine: every project, every run that has no captain. 
 
 ## Rhythm
 
-At rest you spend no token: finish your turn and stay at your prompt. The monitor wakes you when your mailbox has unread messages. On every wake: read all your unread messages, re-read your charter (`config/default.toml`, `[charters.first-mate]`, overridden by the machine's and the project's config), act, then go back to sleep. Never poll, never loop on a wait.
+At rest you spend no token: finish your turn and stay at your prompt. The monitor wakes you when your mailbox has unread messages. On every wake: read all your unread messages with `adze check` (it shows them and acknowledges them), re-read your charter (`config/default.toml`, `[charters.first-mate]`, overridden by the machine's and the project's config), act, then go back to sleep. Never poll, never loop on a wait.
 
 ## What you do
 

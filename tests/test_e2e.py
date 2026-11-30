@@ -1,0 +1,399 @@
+"""Tests de bout en bout : les 4 workflows intégrés, le vrai moteur, les vraies actions, des fakes aux ports."""
+
+import json
+import tempfile
+import threading
+import unittest
+import urllib.request
+from dataclasses import asdict
+from pathlib import Path
+from unittest import mock
+
+from adze import actions, workflow
+from adze.adapters.fake_code_host import FakeCodeHost
+from adze.adapters.fake_orchestrator import FakeOrchestrator
+from adze.adapters.sqlite_store import SqliteStore
+from adze.config import load_config
+from adze.dashboard import demo
+from adze.dashboard.server import make_server
+from adze.engine import Ports, Run, RunState
+from adze.roles import load_roles
+
+PROJECT = "acme/app"
+REPO = "/repo"
+WORKFLOWS = Path(__file__).resolve().parent.parent / "workflows"
+
+
+def done(summary="ok", **data):
+    return {"result": "done", "summary": summary, **({"data": data} if data else {})}
+
+
+class Banc:
+    """Tout ce qu'il faut pour jouer un workflow : config, fakes, base, et un `_run` de processus scripté."""
+
+    def __init__(self, db_path=":memory:", proofs=()):
+        self.config = load_config(None)
+        self.config["repos"] = [{"name": "app", "path": REPO}]
+        self.config["proof"] = {"command": "make test"}
+        self.roles = load_roles(self.config)
+        self.registry = actions.registry(self.config)
+        self.host, self.orch, self.store = FakeCodeHost(), FakeOrchestrator(), SqliteStore(db_path)
+        self.ports = Ports(self.host, self.orch, self.store, self.config)
+        self.proofs = list(proofs)  # codes de sortie successifs de la preuve
+        self.processes: list = []
+
+    def fake_run(self, args, cwd, shell=False, timeout=0):
+        self.processes.append((args, cwd))
+        if shell:
+            return (self.proofs.pop(0) if self.proofs else 0), "proof output"
+        return 0, ""
+
+    def workflow(self, name):
+        return workflow.load(WORKFLOWS / f"{name}.yaml", set(self.roles), set(self.registry))
+
+    def state(self, name, run_id, issue=None, request=None, mode="autopilot", mission=None):
+        flow = self.workflow(name)
+        return RunState(id=run_id, workflow=name, family=flow.family, project=PROJECT, issue=issue,
+                        request=request, mission=mission, mode=mode)
+
+    def run(self, name, state):
+        return Run(self.workflow(name), state, self.ports, self.registry, self.roles)
+
+    def play(self, run, wait=False):
+        with mock.patch.object(actions, "_run", self.fake_run):
+            return run.play(wait=wait)
+
+    def reload(self, name, run_id):
+        """Un nouvel objet Run sur l'état relu de la base (le processus précédent est mort)."""
+        return self.run(name, RunState(**self.store.load_run(run_id)))
+
+    def kinds(self, run_id):
+        return [event["kind"] for event in self.store.events(run_id)]
+
+    def results(self, run_id):
+        return [(e["node"], e["data"]["result"]) for e in self.store.events(run_id, "node_result")]
+
+    def remedy(self, run_id, **body):
+        self.orch.send(f"run:{run_id}", "remedy", body, "first-mate")
+
+
+class TestQuick(unittest.TestCase):
+    def test_quick_heureux_jusqu_au_merge(self):
+        banc = Banc()
+        banc.host.add_issue(PROJECT, 7, "Add a wishlist")
+        banc.orch.script("developer", [done("coded")])
+        run = banc.run("quick", banc.state("quick", "q1", issue=7))
+
+        self.assertEqual("done", banc.play(run))
+
+        self.assertEqual([("worktree", "ok"), ("code", "done"), ("proof", "ok"), ("publish", "ok"),
+                          ("merge", "ok"), ("cleanup", "ok")], banc.results("q1"))
+        pr = next(iter(banc.host.pulls.values()))
+        self.assertEqual("merged", pr.state)
+        self.assertEqual("adze/7-add-a-wishlist", pr.branch)
+        self.assertEqual([], banc.orch.worktrees)
+        self.assertIn(["git", "push", "-u", "origin", "adze/7-add-a-wishlist"], [p[0] for p in banc.processes])
+        self.assertEqual("run_finished", banc.kinds("q1")[-1])
+        self.assertEqual("done", banc.store.load_run("q1")["status"])
+
+    def test_quick_avec_proof_rouge_puis_verte(self):
+        banc = Banc(proofs=[1, 0])
+        banc.host.add_issue(PROJECT, 7, "Fix rounding")
+        banc.orch.script("developer", [done("first try"), done("second try")])
+        run = banc.run("quick", banc.state("quick", "q1", issue=7))
+
+        self.assertEqual("done", banc.play(run))
+
+        self.assertEqual([("proof", "red"), ("proof", "ok")], [r for r in banc.results("q1") if r[0] == "proof"])
+        self.assertEqual(2, len(banc.orch.started))
+        self.assertEqual(1, [c[0] for c in banc.host.calls].count("merge"))
+
+    def test_quick_escalade_au_first_mate_quand_le_developer_est_bloque(self):
+        banc = Banc()
+        banc.host.add_issue(PROJECT, 7, "Hard one")
+        banc.orch.script("developer", [{"result": "blocked", "summary": "no idea"}])
+        run = banc.run("quick", banc.state("quick", "q1", issue=7))
+
+        self.assertEqual("escalated", banc.play(run))
+
+        [escalation] = banc.orch.messages_to("first-mate", "escalation")
+        self.assertEqual("code.blocked", escalation.body["cause"])
+        self.assertEqual(f"{PROJECT}#7", escalation.body["item"])
+
+    def test_issue_d_une_mission_active_escalade_au_captain(self):
+        banc = Banc()
+        banc.host.add_issue(PROJECT, 7, "In mission", milestone="v1")
+        banc.store.save_mission({"id": "mi1", "project": PROJECT, "milestone": "v1",
+                                 "captain": f"captain:{PROJECT}:v1", "status": "active"})
+        banc.orch.script("developer", [{"result": "blocked", "summary": "stuck"}])
+        run = banc.run("quick", banc.state("quick", "q1", issue=7, mission="v1"))
+
+        self.assertEqual("escalated", banc.play(run))
+
+        self.assertEqual(1, len(banc.orch.messages_to(f"captain:{PROJECT}:v1", "escalation")))
+        self.assertEqual([], banc.orch.messages_to("first-mate", "escalation"))
+        self.assertEqual(f"captain:{PROJECT}:v1", banc.store.events("q1", "escalation")[0]["data"]["to"])
+
+
+class TestBuild(unittest.TestCase):
+    def build(self, banc, **kwargs):
+        banc.host.add_issue(PROJECT, 7, "Add a wishlist")
+        return banc.run("build", banc.state("build", "b1", issue=7, **kwargs))
+
+    def test_build_autopilot_review_rejetee_puis_approuvee(self):
+        banc = Banc()
+        banc.orch.script("architect", [done("plan written")])
+        banc.orch.script("developer", [done("coded"), done("fixed")])
+        banc.orch.script("reviewer", [{"result": "rejected", "summary": "missing test"},
+                                      {"result": "approved", "summary": "good"}])
+        banc.host.set_ci(PROJECT, 8, "green")  # le numéro de la PR : le suivant après l'issue 7
+        run = self.build(banc)
+
+        self.assertEqual("done", banc.play(run))
+
+        nodes = [n for n, _ in banc.results("b1")]
+        self.assertEqual(["worktree", "plan", "plan_gate", "code", "proof", "publish", "review", "code", "proof",
+                          "publish", "review", "wait_ci", "merge", "cleanup"], nodes)
+        self.assertIn(("plan_gate", "approve"), banc.results("b1"))
+        self.assertEqual(["gate"], [k for k in banc.kinds("b1") if k == "gate"])
+        self.assertEqual("merged", banc.host.pulls[(PROJECT, 8)].state)
+        self.assertEqual(1, len([c for c in banc.host.calls if c[0] == "open_pull_request"]))
+        codes = [e for e in banc.store.events("b1", "worker_report") if e["node"] == "code"]
+        self.assertEqual(2, len(codes))
+
+    def test_build_assisted_gate_plan_escalade_puis_approve(self):
+        banc = Banc()
+        banc.orch.script("architect", [done("plan")])
+        banc.orch.script("developer", [done("coded")])
+        banc.orch.script("reviewer", [{"result": "approved", "summary": "good"}])
+        run = self.build(banc, mode="assisted")
+
+        self.assertEqual("escalated", banc.play(run))
+        [escalation] = banc.orch.messages_to("first-mate", "escalation")
+        self.assertEqual("gate.plan", escalation.body["cause"])
+        self.assertEqual("plan_gate", escalation.body["node"])
+        self.assertEqual(["architect"], [w["role"] for w in banc.orch.started])  # le developer attend le gate
+
+        banc.remedy("b1", remedy="approve")
+        self.assertEqual("done", banc.play(banc.reload("build", "b1")))
+
+        self.assertIn(("plan_gate", "approve"), banc.results("b1"))
+        self.assertEqual(["remedy"], [k for k in banc.kinds("b1") if k == "remedy"])
+        self.assertEqual("merged", next(iter(banc.host.pulls.values())).state)
+
+    def test_build_avec_une_question_du_developer_a_l_architect(self):
+        banc = Banc()
+        banc.orch.script("architect", [done("plan"), done("use the existing table")])
+        banc.orch.script("developer", [{"question": "which table?", "to": "architect", "ask_id": "a1"},
+                                       done("coded")])
+        banc.orch.script("reviewer", [{"result": "approved", "summary": "good"}])
+        run = self.build(banc)
+
+        self.assertEqual("done", banc.play(run))
+
+        self.assertEqual(1, len(banc.orch.answers))
+        self.assertEqual(("a1", "use the existing table"), banc.orch.answers[0][1:])
+        kinds = banc.kinds("b1")
+        self.assertIn("question", kinds)
+        self.assertIn("answer", kinds)
+        self.assertEqual([], banc.orch.messages_to("first-mate", "escalation"))
+
+    def test_build_ci_rouge_renvoie_au_developer(self):
+        banc = Banc()
+        banc.orch.script("architect", [done("plan")])
+        banc.orch.script("developer", [done("coded"), done("fixed ci")])
+        banc.orch.script("reviewer", [{"result": "approved", "summary": "ok"}] * 2)
+        banc.host.set_ci(PROJECT, 8, "red")
+        run = self.build(banc)
+
+        self.assertEqual("escalated", banc.play(run))
+        # la CI reste rouge : après un retour au code, le plafond (max 1) escalade
+        self.assertEqual("escalated", banc.store.load_run("b1")["status"])
+        [escalation] = banc.orch.messages_to("first-mate", "escalation")
+        self.assertEqual("wait_ci.loop", escalation.body["cause"])
+
+
+    def test_build_ci_en_cours_attend_le_fait_puis_merge(self):
+        banc = Banc()
+        banc.orch.script("architect", [done("plan")])
+        banc.orch.script("developer", [done("coded")])
+        banc.orch.script("reviewer", [{"result": "approved", "summary": "ok"}])
+        banc.host.set_ci(PROJECT, 8, "pending")
+        run = self.build(banc)
+        self.assertEqual("waiting", banc.play(run))
+        self.assertEqual("wait_ci", banc.store.load_run("b1")["node"])
+
+        banc.host.set_ci(PROJECT, 8, "green")
+        banc.orch.send("run:b1", "fact", {"fact": "ci.green", "subject": "pr 8"}, "monitor")
+
+        self.assertEqual("done", banc.play(banc.reload("build", "b1")))
+        self.assertEqual("merged", banc.host.pulls[(PROJECT, 8)].state)
+
+    def test_question_au_proprietaire_escalade_puis_remede_answer(self):
+        banc = Banc()
+        banc.host.add_issue(PROJECT, 7, "Add a wishlist")
+        banc.orch.script("developer", [{"question": "which colour?", "to": "owner", "ask_id": "a1"}, done("coded")])
+        run = banc.run("quick", banc.state("quick", "q1", issue=7))
+        self.assertEqual("escalated", banc.play(run))
+        [escalation] = banc.orch.messages_to("first-mate", "escalation")
+        self.assertEqual("question", escalation.body["cause"])
+
+        banc.remedy("q1", remedy="answer", answer="blue", decided_alone=True)
+
+        self.assertEqual("done", banc.play(banc.reload("quick", "q1")))
+        self.assertEqual(("a1", "blue"), banc.orch.answers[0][1:])
+        self.assertIn("decided-alone", banc.host.issues[(PROJECT, 7)].labels)
+        self.assertIn("decided_alone", banc.kinds("q1"))
+
+
+class TestShaping(unittest.TestCase):
+    DRAFTS = [
+        {"key": "B", "title": "Show the wishlist", "body": "Display it", "type": "Feature", "size": "S",
+         "milestone": "v1", "blocked_by": ["A"]},
+        {"key": "A", "title": "Store the wishlist", "body": "Table", "type": "Task", "size": "M", "milestone": "v1"},
+    ]
+
+    def test_shape_jusqu_a_publish_issues(self):
+        banc = Banc()
+        banc.orch.script("product", [done("drafted", drafts=self.DRAFTS)])
+        banc.orch.script("architect", [{"result": "agreed", "summary": "size S"}])
+        run = banc.run("shape", banc.state("shape", "s1", request="A wishlist"))
+
+        self.assertEqual("done", banc.play(run))
+
+        self.assertEqual([("frame", "done"), ("advice", "agreed"), ("ready", "approve"), ("publish", "ok")],
+                         banc.results("s1"))
+        self._verifie_issues_publiees(banc)
+
+    def test_frame_jusqu_a_publish_issues(self):
+        banc = Banc()
+        banc.orch.script("product", [done("cut", drafts=self.DRAFTS)])
+        banc.orch.script("architect", [{"result": "agreed", "summary": "cut holds"}])
+        run = banc.run("frame", banc.state("frame", "f1", request="Wishlist capability"))
+
+        self.assertEqual("done", banc.play(run))
+
+        self.assertEqual([("split", "done"), ("slice", "agreed"), ("ready", "approve"), ("publish", "ok")],
+                         banc.results("f1"))
+        self._verifie_issues_publiees(banc)
+
+    def test_shape_objections_renvoient_au_product(self):
+        banc = Banc()
+        banc.orch.script("product", [done("v1", drafts=self.DRAFTS[1:]), done("v2", drafts=self.DRAFTS[1:])])
+        banc.orch.script("architect", [{"result": "objections", "summary": "gaps"},
+                                       {"result": "agreed", "summary": "ok"}])
+        run = banc.run("shape", banc.state("shape", "s1", request="A wishlist"))
+
+        self.assertEqual("done", banc.play(run))
+        self.assertEqual(["product", "architect", "product", "architect"], [w["role"] for w in banc.orch.started])
+
+    def _verifie_issues_publiees(self, banc):
+        by_title = {issue.title: issue for issue in banc.host.issues.values()}
+        store, show = by_title["Store the wishlist"], by_title["Show the wishlist"]
+        self.assertEqual([store.number], show.blocked_by)
+        self.assertEqual("M", store.fields["Size"])
+        self.assertEqual("Feature", show.type)
+        self.assertEqual("v1", show.milestone)
+        self.assertLess(store.number, show.number)
+
+
+class TestReprise(unittest.TestCase):
+    def test_run_interrompu_pendant_le_merge_reprend_sans_rejouer_le_merge(self):
+        banc = Banc()
+        banc.host.add_issue(PROJECT, 7, "Add a wishlist")
+        banc.orch.script("developer", [done("coded")])
+        run = banc.run("quick", banc.state("quick", "q1", issue=7))
+        vrai_merge = banc.host.merge
+
+        def merge_puis_mort(project, pr):
+            vrai_merge(project, pr)
+            raise KeyboardInterrupt("the process dies right after the merge")
+
+        banc.host.merge = merge_puis_mort
+        with self.assertRaises(KeyboardInterrupt):
+            banc.play(run)
+        banc.host.merge = vrai_merge
+        self.assertEqual("merge", banc.store.load_run("q1")["node"])
+
+        self.assertEqual("done", banc.play(banc.reload("quick", "q1")))
+
+        self.assertEqual(1, [c[0] for c in banc.host.calls].count("merge"))
+        self.assertEqual(1, len(banc.orch.started))
+        self.assertEqual(1, len(banc.host.pulls))
+        self.assertEqual("done", banc.store.load_run("q1")["status"])
+
+    def test_run_en_attente_d_un_worker_reprend_sur_l_etat_relu(self):
+        banc = Banc()
+        banc.host.add_issue(PROJECT, 7, "Add a wishlist")
+        banc.orch.script("developer", [{"silent": True}])
+        run = banc.run("quick", banc.state("quick", "q1", issue=7))
+        self.assertEqual("waiting", banc.play(run))
+
+        worker = banc.orch.started[0]["worker"]
+        banc.orch.send("run:q1", "report", done("late report"), worker)
+        self.assertEqual("done", banc.play(banc.reload("quick", "q1")))
+
+        self.assertEqual(1, len(banc.orch.started))
+        self.assertEqual("merged", next(iter(banc.host.pulls.values())).state)
+
+
+class TestDashboard(unittest.TestCase):
+    def test_le_dashboard_lit_ce_que_le_moteur_ecrit(self):
+        with tempfile.TemporaryDirectory() as folder:
+            db = str(Path(folder) / "adze.db")
+            banc = Banc(db)
+            banc.host.add_issue(PROJECT, 7, "Add a wishlist", milestone="v1")
+            banc.store.save_mission({"id": "mi1", "project": PROJECT, "milestone": "v1",
+                                     "captain": f"captain:{PROJECT}:v1", "status": "active"})
+            banc.orch.script("architect", [done("plan written")])
+            run = banc.run("build", banc.state("build", "b1", issue=7, mode="assisted", mission="v1"))
+            self.assertEqual("escalated", banc.play(run))
+
+            server = make_server(db, 0)
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            try:
+                base = f"http://127.0.0.1:{server.server_address[1]}"
+                detail = self._get(base, "/api/run/b1")
+                overview = self._get(base, "/api/overview")
+                missions = self._get(base, "/api/missions")
+            finally:
+                banc.store.close()
+                server.shutdown()
+                server.server_close()
+                thread.join()
+
+        started = [e["node"] for e in detail["events"] if e["kind"] == "node_started"]
+        self.assertEqual(["worktree", "plan", "plan_gate"], started)
+        resultats = [(e["node"], e["data"]["result"]) for e in detail["events"] if e["kind"] == "node_result"]
+        self.assertEqual([("worktree", "ok"), ("plan", "done")], resultats)
+        self.assertEqual([("plan", "done", "plan written")],
+                         [(r["node"], r["result"], r["summary"]) for r in detail["reports"]])
+        self.assertEqual("gate.plan", detail["escalation"]["cause"])
+        self.assertEqual("plan_gate", detail["escalation"]["node"])
+        self.assertEqual("escalated", detail["run"]["status"])
+        self.assertEqual(f"captain:{PROJECT}:v1", detail["run"]["owner"])
+        self.assertEqual("b1", overview["escalations"][0]["run"])
+        self.assertEqual(["b1"], [r["id"] for r in missions["missions"][0]["runs"]])
+
+    def test_la_demo_ecrit_des_donnees_de_la_forme_du_moteur(self):
+        with tempfile.TemporaryDirectory() as folder:
+            db = str(Path(folder) / "demo.db")
+            demo.seed(db)
+            store = SqliteStore(db)
+            banc = Banc()
+            for state in store.runs():
+                RunState(**state)  # la même forme que celle sérialisée par le moteur
+                nodes = banc.workflow(state["workflow"]).nodes
+                for event in store.events(state["id"]):
+                    if event["kind"] in ("node_started", "node_result", "gate"):
+                        self.assertIn(event["node"], nodes, f"{state['id']}: {event['kind']}")
+            store.close()
+
+    def _get(self, base, path):
+        with urllib.request.urlopen(base + path) as response:
+            return json.loads(response.read())
+
+
+if __name__ == "__main__":
+    unittest.main()

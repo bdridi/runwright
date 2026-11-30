@@ -1,0 +1,149 @@
+"""Tests de la CLI : `main([...])` avec des ports injectés, ou avec `ADZE_FAKE=1`."""
+
+import contextlib
+import io
+import json
+import os
+import tempfile
+import unittest
+from unittest import mock
+
+from adze import cli
+from adze.launch import launch
+from tests.test_launch import ORDERS, PROJECT, make_ports
+
+
+class CliTest(unittest.TestCase):
+    def setUp(self):
+        self.ports, self.config = make_ports()
+        self.addCleanup(self.ports.store.close)
+        self.ports.code_host.add_issue(PROJECT, 42, "Fix it")
+
+    def call(self, *argv, env=None):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err), \
+                mock.patch.dict(os.environ, env or {}):
+            code = cli.main(list(argv), wiring=lambda _dir: (self.ports, self.config))
+        return code, out.getvalue(), err.getvalue()
+
+    def launched(self):
+        return launch(self.ports, self.config, "quick", PROJECT, issue=42)
+
+    def test_launch_affiche_l_id_du_run(self):
+        code, out, _ = self.call("launch", "quick", "--project", PROJECT, "--issue", "42")
+        self.assertEqual(code, 0)
+        self.assertIn("Launched run quick-42-", out)
+
+    def test_launch_refuse_en_anglais_avec_un_code_1(self):
+        code, _, err = self.call("launch", "quick", "--project", PROJECT)
+        self.assertEqual(code, 1)
+        self.assertIn("refused:", err)
+
+    def test_report_envoie_au_run_avec_l_identite_du_worker(self):
+        run_id = self.launched()
+        data = tempfile.NamedTemporaryFile("w", suffix=".json", delete=False)
+        json.dump({"drafts": []}, data)
+        data.close()
+        self.addCleanup(os.unlink, data.name)
+        code, _, _ = self.call("report", "--run", run_id, "--result", "done", "--summary", "ok",
+                               "--data-file", data.name, env={"ADZE_WORKER": "w9"})
+        sent = self.ports.orchestrator.messages_to(f"run:{run_id}", "report")[0]
+        self.assertEqual((code, sent.sender, sent.body["data"]), (0, "w9", {"drafts": []}))
+
+    def test_report_sans_identite_signe_worker_unknown(self):
+        run_id = self.launched()
+        with mock.patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("ADZE_WORKER", None)
+            os.environ.pop("ORCA_DISPATCH_ID", None)
+            self.call("report", "--run", run_id, "--result", "done", "--summary", "ok")
+        self.assertEqual(self.ports.orchestrator.messages_to(f"run:{run_id}")[0].sender, "worker:unknown")
+
+    def test_report_d_un_run_inconnu_est_une_erreur(self):
+        code, _, err = self.call("report", "--run", "ghost", "--result", "done", "--summary", "x")
+        self.assertEqual(code, 1)
+        self.assertIn("unknown run", err)
+
+    def test_ask_envoie_une_question_avec_son_ask_id(self):
+        run_id = self.launched()
+        code, _, _ = self.call("ask", "--run", run_id, "--to", "architect", "how?")
+        body = self.ports.orchestrator.messages_to(f"run:{run_id}", "question")[0].body
+        self.assertEqual((code, body["to"], body["question"]), (0, "architect", "how?"))
+        self.assertTrue(body["ask_id"])
+
+    def test_ask_refuse_un_destinataire_inconnu(self):
+        run_id = self.launched()
+        self.assertEqual(self.call("ask", "--run", run_id, "--to", "wizard", "?")[0], 1)
+
+    def test_remedy_envoie_un_remede_valide(self):
+        run_id = self.launched()
+        code, _, _ = self.call("remedy", run_id, "retry", "--instruction", "again", "--decided-alone")
+        body = self.ports.orchestrator.messages_to(f"run:{run_id}", "remedy")[0].body
+        self.assertEqual((code, body), (0, {"remedy": "retry", "instruction": "again", "decided_alone": True}))
+
+    def test_remedy_refuse_un_remede_inconnu(self):
+        run_id = self.launched()
+        code, _, err = self.call("remedy", run_id, "explode")
+        self.assertEqual(code, 1)
+        self.assertIn("unknown remedy", err)
+
+    def test_status_montre_runs_escalades_et_missions(self):
+        run_id = self.launched()
+        state = self.ports.store.load_run(run_id)
+        state.update(status="escalated")
+        self.ports.store.save_run(state)
+        self.ports.store.append(run_id, "escalation", "code", {"cause": "code.blocked", "context": "stuck",
+                                                              "tried": {"passes": 1}, "to": "first-mate"})
+        self.ports.code_host.add_milestone(PROJECT, "CAP-1", ORDERS)
+        self.call("mission", "start", "--project", PROJECT, "--milestone", "CAP-1")
+        _, out, _ = self.call("status", "--project", PROJECT)
+        for text in (run_id, "cause code.blocked", "stuck", "acme/app:CAP-1", "ship CAP-1"):
+            self.assertIn(text, out)
+
+    def test_check_affiche_puis_acquitte_le_non_lu(self):
+        self.ports.orchestrator.send("first-mate", "fact", {"fact": "ci.red", "subject": "pr 3"}, "monitor")
+        _, out, _ = self.call("check")
+        self.assertIn("ci.red", out)
+        self.assertFalse(self.ports.orchestrator.has_unread("first-mate"))
+        self.assertIn("No unread", self.call("check")[1])
+
+    def test_check_lit_la_boite_d_un_captain(self):
+        address = "captain:acme/app:CAP-1"
+        self.ports.orchestrator.send(address, "escalation", {"run": "r1", "node": "code", "cause": "x",
+                                                             "context": "c", "tried": {}}, "run:r1")
+        _, out, _ = self.call("check", "--as", address)
+        self.assertIn("cause x", out)
+
+    def test_mission_start_report_close(self):
+        self.ports.code_host.add_milestone(PROJECT, "CAP-1", ORDERS)
+        self.assertEqual(self.call("mission", "start", "--project", PROJECT, "--milestone", "CAP-1")[0], 0)
+        self.assertEqual(self.call("mission", "report", "--project", PROJECT, "--milestone", "CAP-1",
+                                   "--text", "done")[0], 0)
+        self.assertEqual(self.call("mission", "close", "--project", PROJECT, "--milestone", "CAP-1")[0], 0)
+        self.assertEqual(self.ports.store.mission("acme/app:CAP-1")["status"], "closed")
+
+    def test_workflows_valide_les_workflows_integres(self):
+        code, out, _ = self.call("workflows")
+        self.assertEqual(code, 0)
+        self.assertIn("quick: ok", out)
+
+    def test_run_joue_un_run_jusqu_a_sa_fin_et_note_son_processus(self):
+        run_id = launch(self.ports, self.config, "shape", PROJECT, request="idea")
+        self.ports.orchestrator.script("product", [{"result": "done", "summary": "ready"}])
+        self.ports.orchestrator.script("architect", [{"result": "agreed", "summary": "S"}])
+        code, out, _ = self.call("run", run_id, env={"ORCA_TERMINAL_HANDLE": "term_9"})
+        self.assertEqual(self.ports.store.load_run(run_id)["status"], "done", out)
+        self.assertEqual(code, 0)
+        self.assertEqual(self.ports.store.events(run_id, "run_finished")[0]["data"]["status"], "done")
+
+    def test_run_inconnu_est_une_erreur(self):
+        self.assertEqual(self.call("run", "ghost")[0], 1)
+
+    def test_adze_fake_assemble_les_fakes(self):
+        with mock.patch.dict(os.environ, {"ADZE_FAKE": "1"}), contextlib.redirect_stdout(io.StringIO()) as out:
+            code = cli.main(["launch", "shape", "--project", PROJECT, "--request", "an idea"])
+        self.assertEqual(code, 0)
+        self.assertIn("Launched run shape-req-", out.getvalue())
+
+
+if __name__ == "__main__":
+    unittest.main()

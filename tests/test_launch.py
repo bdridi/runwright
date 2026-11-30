@@ -1,0 +1,187 @@
+"""Tests du lancement et des missions : refus, création du run, ordres d'une mission."""
+
+import tomllib
+import unittest
+from pathlib import Path
+
+from adze.adapters.fake_code_host import FakeCodeHost
+from adze.adapters.fake_orchestrator import FakeOrchestrator
+from adze.adapters.sqlite_store import SqliteStore
+from adze.engine import Ports
+from adze.launch import LaunchRefused, close_mission, launch, mission_report, start_mission
+
+ROOT = Path(__file__).resolve().parent.parent
+PROJECT = "acme/app"
+ORDERS = '''Finish the thing.
+
+```toml # adze
+objective = "ship CAP-1"
+budget_usd = 20.0
+workflows = ["quick"]
+workflow = "quick"
+```
+'''
+
+
+def make_ports():
+    config = tomllib.loads((ROOT / "config" / "default.toml").read_text())
+    config["project_dir"] = "/work/app"
+    host = FakeCodeHost()
+    ports = Ports(host, FakeOrchestrator(), SqliteStore(":memory:"), config)
+    return ports, config
+
+
+class LaunchTest(unittest.TestCase):
+    def setUp(self):
+        self.ports, self.config = make_ports()
+        self.addCleanup(self.ports.store.close)
+        self.host = self.ports.code_host
+        self.host.add_issue(PROJECT, 42, "Fix it", type="Task")
+
+    def _launch(self, workflow="quick", **kwargs):
+        kwargs.setdefault("issue", 42)
+        return launch(self.ports, self.config, workflow, PROJECT, **kwargs)
+
+    def _refused(self, **kwargs):
+        with self.assertRaises(LaunchRefused) as raised:
+            self._launch(**kwargs)
+        return str(raised.exception)
+
+    def test_lance_un_run_et_ouvre_son_terminal(self):
+        run_id = self._launch()
+        state = self.ports.store.load_run(run_id)
+        self.assertTrue(run_id.startswith("quick-42-"))
+        self.assertEqual((state["status"], state["issue"]), ("running", 42))
+        self.assertTrue(state["node"])
+        self.assertEqual(state["mode"], "autopilot")
+        self.assertIn(f"run:{run_id}", self.ports.orchestrator.boxes)
+        self.assertEqual(self.ports.store.events(run_id, "run_started")[0]["data"]["workflow"], "quick")
+        self.assertEqual(state["context"]["terminal"], f"terminal:run {run_id}")
+
+    def test_le_mode_vient_de_l_option_puis_du_champ_de_l_issue(self):
+        self.host.issues[(PROJECT, 42)].fields["Mode"] = "assisted"
+        self.assertEqual(self.ports.store.load_run(self._launch())["mode"], "assisted")
+        self.host.add_issue(PROJECT, 43, "Other", fields={"Mode": "assisted"})
+        run_id = self._launch(issue=43, mode="autopilot")
+        self.assertEqual(self.ports.store.load_run(run_id)["mode"], "autopilot")
+
+    def test_refuse_un_workflow_inconnu(self):
+        self.assertIn("unknown workflow", self._refused(workflow="nope"))
+
+    def test_refuse_une_entree_manquante(self):
+        self.assertIn("--issue", self._refused(issue=None))
+        with self.assertRaises(LaunchRefused):
+            launch(self.ports, self.config, "shape", PROJECT)
+
+    def test_lance_un_shaping_sur_une_demande(self):
+        run_id = launch(self.ports, self.config, "shape", PROJECT, request="a feature")
+        self.assertEqual(self.ports.store.load_run(run_id)["request"], "a feature")
+
+    def test_refuse_une_issue_deja_jouee(self):
+        run_id = self._launch()
+        self.assertIn(run_id, self._refused())
+
+    def test_refuse_une_issue_bloquee_par_une_issue_ouverte(self):
+        self.host.add_issue(PROJECT, 7, "Blocker")
+        self.host.issues[(PROJECT, 42)].blocked_by = [7]
+        self.assertIn("blocked by the open issue #7", self._refused())
+        self.host.issues[(PROJECT, 7)].state = "closed"
+        self._launch()
+
+    def test_refuse_quand_les_couloirs_du_projet_sont_pleins(self):
+        for number in (1, 2):
+            self.host.add_issue(PROJECT, number)
+            self._launch(issue=number)
+        self.assertIn("no free lane", self._refused())
+
+    def test_refuse_quand_les_couloirs_de_la_machine_sont_pleins(self):
+        self.config["capacity"] = {"lanes": 9, "machine_lanes": 1}
+        self._launch()
+        self.host.add_issue("acme/other", 1)
+        with self.assertRaises(LaunchRefused) as raised:
+            launch(self.ports, self.config, "quick", "acme/other", issue=1)
+        self.assertIn("machine", str(raised.exception))
+
+    def test_un_shaping_ne_prend_pas_de_couloir(self):
+        self.config["capacity"] = {"lanes": 0, "machine_lanes": 0}
+        launch(self.ports, self.config, "shape", PROJECT, request="idea")
+
+    def test_refuse_une_issue_d_une_mission_pour_le_first_mate(self):
+        self._start_mission()
+        self.host.add_issue(PROJECT, 50, "In mission", milestone="CAP-1")
+        self.assertIn("belongs to captain:acme/app:CAP-1", self._refused(issue=50))
+
+    def test_le_captain_lance_une_issue_de_sa_mission(self):
+        self._start_mission()
+        self.host.add_issue(PROJECT, 50, "In mission", milestone="CAP-1")
+        run_id = self._launch(issue=50, caller="captain:acme/app:CAP-1")
+        self.assertEqual(self.ports.store.load_run(run_id)["mission"], "acme/app:CAP-1")
+
+    def test_le_captain_ne_lance_pas_une_issue_hors_mission(self):
+        self._start_mission()
+        self.assertIn("belongs to first-mate", self._refused(caller="captain:acme/app:CAP-1"))
+
+    def test_le_captain_respecte_les_workflows_autorises(self):
+        self._start_mission()
+        self.host.add_issue(PROJECT, 50, "In mission", milestone="CAP-1")
+        self.assertIn("not allowed", self._refused(workflow="build", issue=50, caller="captain:acme/app:CAP-1"))
+
+    def test_le_first_mate_ne_lance_rien_tant_qu_un_couloir_est_pris_pendant_une_mission(self):
+        self._start_mission()
+        self.host.add_issue(PROJECT, 50, "In mission", milestone="CAP-1")
+        self._launch(issue=50, caller="captain:acme/app:CAP-1")
+        self.assertIn("holds the lanes", self._refused())
+
+    def test_un_terminal_qui_echoue_laisse_un_run_failed_et_un_refus(self):
+        def broken(*_):
+            raise RuntimeError("orca is down")
+        self.ports.orchestrator.open_terminal = broken
+        self.assertIn("orca is down", self._refused())
+        self.assertEqual(self.ports.store.runs()[0]["status"], "failed")
+
+    def _start_mission(self):
+        self.host.add_milestone(PROJECT, "CAP-1", ORDERS)
+        return start_mission(self.ports, self.config, PROJECT, "CAP-1")
+
+
+class MissionTest(unittest.TestCase):
+    def setUp(self):
+        self.ports, self.config = make_ports()
+        self.addCleanup(self.ports.store.close)
+        self.ports.code_host.add_milestone(PROJECT, "CAP-1", ORDERS)
+
+    def test_demarre_une_mission_et_son_captain(self):
+        mission_id = start_mission(self.ports, self.config, PROJECT, "CAP-1")
+        mission = self.ports.store.mission(mission_id)
+        self.assertEqual((mission["status"], mission["budget_usd"]), ("active", 20.0))
+        self.assertEqual(mission["orders"]["objective"], "ship CAP-1")
+        agent = self.ports.store.agents()[0]
+        self.assertEqual((agent["name"], agent["model"]), ("captain:acme/app:CAP-1", "opus"))
+        self.assertIn("captain:acme/app:CAP-1", self.ports.orchestrator.boxes)
+
+    def test_refuse_une_deuxieme_mission_active(self):
+        start_mission(self.ports, self.config, PROJECT, "CAP-1")
+        self.ports.code_host.add_milestone(PROJECT, "CAP-2", ORDERS)
+        with self.assertRaises(LaunchRefused) as raised:
+            start_mission(self.ports, self.config, PROJECT, "CAP-2")
+        self.assertIn("already has the active mission", str(raised.exception))
+
+    def test_refuse_un_milestone_sans_ordres_ou_inconnu(self):
+        self.ports.code_host.add_milestone(PROJECT, "Bare", "nothing here")
+        for title in ("Bare", "Ghost"):
+            with self.assertRaises(LaunchRefused):
+                start_mission(self.ports, self.config, PROJECT, title)
+
+    def test_range_le_rapport_puis_cloture(self):
+        start_mission(self.ports, self.config, PROJECT, "CAP-1")
+        mission_report(self.ports, PROJECT, "CAP-1", "all delivered")
+        close_mission(self.ports, PROJECT, "CAP-1")
+        mission = self.ports.store.mission("acme/app:CAP-1")
+        self.assertEqual((mission["report"], mission["status"]), ("all delivered", "closed"))
+        self.assertIsNone(self.ports.store.active_mission(PROJECT))
+        with self.assertRaises(LaunchRefused):
+            close_mission(self.ports, PROJECT, "CAP-1")
+
+
+if __name__ == "__main__":
+    unittest.main()

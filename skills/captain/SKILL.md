@@ -9,7 +9,7 @@ You run one mission: a milestone. You distribute its work and unblock it; you ne
 
 ## Rhythm
 
-At rest you spend no token: finish your turn and stay at your prompt. The monitor wakes you when your mailbox has unread messages. On every wake: read all your unread messages, **re-read your orders** (the ```` ```toml # adze ```` block of the milestone: objective, budget, allowed workflows, your own charter) and your charter (`[charters.captain]`), act, then go back to sleep.
+At rest you spend no token: finish your turn and stay at your prompt. The monitor wakes you when your mailbox has unread messages. On every wake: read all your unread messages with `adze check --as captain:<project>:<milestone>` (it shows them and acknowledges them), **re-read your orders** (the ```` ```toml # adze ```` block of the milestone: objective, budget, allowed workflows, your own charter) and your charter (`[charters.captain]`), act, then go back to sleep.
 
 ## What you do
 
