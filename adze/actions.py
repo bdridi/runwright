@@ -5,6 +5,8 @@ import subprocess
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
+from adze import issue_block, scope
+
 if TYPE_CHECKING:
     from adze.engine import ActionContext, ActionResult
 else:
@@ -34,60 +36,55 @@ def _run(args, cwd, shell=False, timeout=GIT_TIMEOUT_SECONDS) -> tuple[int, str]
 # --- actions intégrées -------------------------------------------------------------------------
 
 def worktree(ctx: "ActionContext") -> "ActionResult":
-    """Crée la branche et le worktree du run, une seule fois."""
-    context = ctx.state.context
-    if context.get("worktree"):
-        return ActionResult("ok", {"worktree": context["worktree"], "reused": True})
-    branch = context.get("branch") or _branch_name(ctx)
+    """Crée la branche et le worktree du repo, une seule fois."""
+    mine = _slot(ctx)
+    if mine.get("worktree"):
+        return ActionResult("ok", {"worktree": mine["worktree"], "reused": True})
+    branch = mine.get("branch") or _branch_name(ctx)
     path = ctx.ports.orchestrator.create_worktree(ctx.repo["path"], branch)
-    context.update(branch=branch, worktree=path, repo_path=ctx.repo["path"])
+    mine.update(branch=branch, worktree=path, project=_host_project(ctx), **_known(ctx.repo, "url"))
     return ActionResult("ok", {"branch": branch, "worktree": path})
 
 
 def proof(ctx: "ActionContext") -> "ActionResult":
-    """Lance la commande de preuve du repo (sa clé `proof`), sinon celle du projet, dans le worktree."""
+    """Lance la commande de preuve du repo (sa clé `proof`), sinon celle du projet, dans son worktree."""
     command = (ctx.repo.get("proof") or (ctx.config.get("proof") or {}).get("command", "")).strip()
     if not command:
         return ActionResult("red", {"reason": "no proof command configured ([proof] command is empty)"})
-    code, output = _run(command, ctx.state.context.get("worktree"), shell=True, timeout=PROOF_TIMEOUT_SECONDS)
+    code, output = _run(command, _slot(ctx).get("worktree"), shell=True, timeout=PROOF_TIMEOUT_SECONDS)
     return ActionResult("ok" if code == 0 else "red", {"command": command, "exit_code": code,
                                                        "output": output[-OUTPUT_TAIL:]})
 
 
 def push(ctx: "ActionContext") -> "ActionResult":
-    """Pousse la branche du run (un push répété est sans effet)."""
-    context = ctx.state.context
-    code, output = _run(["git", "push", "-u", "origin", context["branch"]], context.get("worktree"))
-    return ActionResult("ok" if code == 0 else "red", {"branch": context["branch"], "output": output[-OUTPUT_TAIL:]})
+    """Pousse la branche du repo (un push répété est sans effet)."""
+    mine = _slot(ctx)
+    code, output = _run(["git", "push", "-u", "origin", mine["branch"]], mine.get("worktree"))
+    return ActionResult("ok" if code == 0 else "red", {"branch": mine["branch"], "output": output[-OUTPUT_TAIL:]})
 
 
 def open_pull_request(ctx: "ActionContext") -> "ActionResult":
-    """Réutilise la PR de la branche si elle existe, sinon l'ouvre."""
-    context, host = ctx.state.context, ctx.ports.code_host
-    existing = host.find_pull_request(ctx.state.project, context["branch"])
-    if existing:
-        context["pr"] = existing.number
-        return ActionResult("ok", {"pr": existing.number, "reused": True})
-    issue = host.get_issue(ctx.state.project, ctx.state.issue)
-    pr = host.open_pull_request(ctx.state.project, context["branch"], issue.title,
-                                f"{issue.title}\n\nCloses #{issue.number}")
-    context["pr"] = pr.number
-    return ActionResult("ok", {"pr": pr.number})
+    """Réutilise la PR de la branche si elle existe, sinon l'ouvre dans le repo GitHub du repo."""
+    mine, host, project = _slot(ctx), ctx.ports.code_host, _host_project(ctx)
+    existing = host.find_pull_request(project, mine["branch"])
+    pr, reused = existing or _open(ctx, project, mine["branch"]), existing is not None
+    mine.update(pr=pr.number, pr_url=getattr(pr, "url", "") or "")
+    return ActionResult("ok", {"pr": pr.number, **({"reused": True} if reused else {})})
 
 
 def wait_ci(ctx: "ActionContext") -> "ActionResult":
     """Traduit l'état de la CI : vert ou absente = ok, rouge = red, en cours = attendre un fait `ci.*`."""
-    status = ctx.ports.code_host.ci_status(ctx.state.project, ctx.state.context["pr"])
+    status = ctx.ports.code_host.ci_status(_host_project(ctx), _slot(ctx)["pr"])
     outcome = {"green": "ok", "none": "ok", "red": "red"}.get(status, "wait")
     return ActionResult(outcome, {"ci": status})
 
 
 def merge(ctx: "ActionContext") -> "ActionResult":
-    """Merge la PR, sauf si elle l'est déjà."""
-    host, number = ctx.ports.code_host, ctx.state.context["pr"]
-    if host.pull_request(ctx.state.project, number).state == "merged":
+    """Merge la PR du repo, sauf si elle l'est déjà."""
+    host, number, project = ctx.ports.code_host, _slot(ctx)["pr"], _host_project(ctx)
+    if host.pull_request(project, number).state == "merged":
         return ActionResult("ok", {"pr": number, "already_merged": True})
-    host.merge(ctx.state.project, number)
+    host.merge(project, number)
     return ActionResult("ok", {"pr": number})
 
 
@@ -111,9 +108,8 @@ def comment_report(ctx: "ActionContext") -> "ActionResult":
 
 
 def cleanup(ctx: "ActionContext") -> "ActionResult":
-    """Retire le worktree s'il y en a un."""
-    context = ctx.state.context
-    path = context.pop("worktree", None)
+    """Retire le worktree du repo s'il y en a un."""
+    path = _slot(ctx).pop("worktree", None)
     if path:
         ctx.ports.orchestrator.remove_worktree(path)
     return ActionResult("ok", {"removed": path})
@@ -139,13 +135,32 @@ def registry(config: dict) -> dict:
 
 def _command_action(command: str):
     def action(ctx: "ActionContext") -> "ActionResult":
-        code, output = _run(command, ctx.state.context.get("worktree") or ctx.repo["path"], shell=True)
+        code, output = _run(command, scope.working_dir(ctx.state.context, ctx.repo), shell=True)
         return ActionResult("ok" if code == 0 else "red", {"command": command, "exit_code": code,
                                                            "output": output[-OUTPUT_TAIL:]})
     return action
 
 
 # --- détails privés ----------------------------------------------------------------------------
+
+def _slot(ctx: "ActionContext") -> dict:
+    return scope.slot(ctx.state.context, ctx.repo["name"])
+
+
+def _host_project(ctx: "ActionContext") -> str:
+    """Le repo GitHub (`owner/repo`) du repo : sa clé `project`, sinon le projet du run."""
+    return ctx.repo.get("project") or ctx.state.project
+
+
+def _known(repo: dict, key: str) -> dict:
+    return {key: repo[key]} if repo.get(key) else {}
+
+
+def _open(ctx: "ActionContext", project: str, branch: str):
+    issue = ctx.ports.code_host.get_issue(ctx.state.project, ctx.state.issue)
+    closes = f"#{issue.number}" if project == ctx.state.project else f"{ctx.state.project}#{issue.number}"
+    return ctx.ports.code_host.open_pull_request(project, branch, issue.title, f"{issue.title}\n\nCloses {closes}")
+
 
 def _branch_name(ctx: "ActionContext") -> str:
     issue = ctx.ports.code_host.get_issue(ctx.state.project, ctx.state.issue)
@@ -177,11 +192,17 @@ def _publish_one(host, project: str, draft: dict, published: dict) -> int:
     issue = host.find_issue_by_title(project, draft["title"])
     if issue is None:
         blockers = [published[b] if b in published else b for b in draft.get("blocked_by") or []]
-        issue = host.create_issue(project, draft["title"], draft.get("body", ""), type=draft.get("type"),
+        issue = host.create_issue(project, draft["title"], _body_with_block(draft), type=draft.get("type"),
                                   milestone=draft.get("milestone"), blocked_by=blockers)
     if draft.get("size"):
         host.set_field(project, issue.number, "Size", draft["size"])
     return issue.number
+
+
+def _body_with_block(draft: dict) -> str:
+    """Le corps du draft, avec le bloc `toml # adze` de ses repos et de sa taille s'il en porte."""
+    data = {key: draft[key] for key in ("repos", "size") if draft.get(key)}
+    return issue_block.write(draft.get("body", ""), data) if data else draft.get("body", "")
 
 
 def _last_report(reports):

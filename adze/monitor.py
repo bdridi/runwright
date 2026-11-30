@@ -111,18 +111,32 @@ def _process_of(run: dict) -> tuple[int | None, str | None]:
 
 
 def _signal_pull_request(ports, run: dict) -> list[str]:
-    pr = (run.get("context") or {}).get("pr")
-    if run["status"] != "waiting" or pr is None:
+    if run["status"] != "waiting":
         return []
-    fact = _pull_request_fact(ports.code_host, run["project"], pr)
-    key = f"pr:{run['id']}:{pr}"
+    sent = []
+    for project, pr in _pull_requests(run):
+        sent += _signal_one_pull_request(ports, run, project, pr)
+    return sent
+
+
+def _pull_requests(run: dict) -> list[tuple[str, int]]:
+    """Les PR du run, une par repo (`context["repos"]`), ou l'ancienne PR à plat."""
+    context = run.get("context") or {}
+    found = [(repo.get("project") or run["project"], repo["pr"]) for repo in (context.get("repos") or {}).values()
+             if repo.get("pr") is not None]
+    return found or ([(run["project"], context["pr"])] if context.get("pr") is not None else [])
+
+
+def _signal_one_pull_request(ports, run: dict, project: str, pr: int) -> list[str]:
+    fact = _pull_request_fact(ports.code_host, project, pr)
+    key = f"pr:{run['id']}:{project}:{pr}"
     if _last_fact(ports.store, run["id"], key) == fact:
         return []
     if fact == "ci.pending":
         _remember_fact(ports.store, run["id"], key, fact)  # la CI repart : le prochain rouge compte à nouveau
         return []
     address = routing.address_for_fact(ports.store, ports.code_host, {"run": run["id"]})
-    detail = {"pr": pr, "project": run["project"], "issue": run.get("issue")}
+    detail = {"pr": pr, "project": project, "issue": run.get("issue")}
     _send_fact(ports, run["id"], key, address, fact, f"pr:{pr}", detail)
     return [f"sent {fact} to {address}"]
 

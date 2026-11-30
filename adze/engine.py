@@ -8,7 +8,7 @@ import math
 import time
 from dataclasses import asdict, dataclass, field
 
-from adze import routing
+from adze import issue_block, routing, scope, units as unit_tools
 from adze.messages import SUCCESS, Escalation, Remedy
 from adze.roles import prompt as role_prompt
 
@@ -114,7 +114,11 @@ class Run:
     def _step(self) -> None:
         node = self.workflow.nodes[self.state.node]
         if self.state.waiting is None:
-            self.state.waiting = {"units": self._units(node), "escalation": None}
+            try:
+                units = self._units(node)
+            except ValueError as error:  # repos de l'issue inconnus ou ambigus
+                return self._escalate("repos.unknown", str(error))
+            self.state.waiting = {"units": units, "escalation": None}
             self._log("node_started", node.name, passage=self.state.passes.get(node.name, 1))
         if node.kind == "gate":
             self._play_gate(node)
@@ -125,7 +129,7 @@ class Run:
 
     def _apply(self, message) -> None:
         handlers = {"report": self._on_report, "question": self._on_question, "remedy": self._on_remedy,
-                    "fact": self._on_fact}
+                    "fact": lambda m: self._log("fact", self.state.node, m.body)}
         handler = handlers.get(message.kind)
         if handler and self.state.status not in FINAL:
             handler(message)
@@ -133,13 +137,10 @@ class Run:
         if self.state.status == "waiting" and not consulting:
             self.state.status = "running"  # le pas suivant décide s'il faut encore attendre
 
-    def _on_fact(self, message) -> None:
-        self._log("fact", self.state.node, message.body)
-
     def _on_report(self, message) -> None:
         waiting = self.state.waiting or {}
         consult = waiting.get("consult")
-        if consult and _comes_from(message, consult["unit"], consult["worker"]):
+        if consult and unit_tools.comes_from(message, consult["unit"], consult["worker"]):
             summary = message.body.get("summary", "")
             waiting["consult"] = None
             return self._restart(self.state.node, f"Answer of the {consult['role']}: {summary}")
@@ -159,9 +160,17 @@ class Run:
             return self._escalate(f"{node.name}.bad_report", f"result {result!r} is not one of {role.results}")
         unit["result"] = result
         self.state.context.setdefault("reports", {})[node.name] = body
-        drafts = (body.get("data") or {}).get("drafts")
-        if drafts:
-            self.state.context["drafts"] = drafts
+        data = body.get("data") or {}
+        if data.get("drafts"):
+            self.state.context["drafts"] = data["drafts"]
+        if data.get("repos"):
+            self._correct_repos(data["repos"])
+
+    def _correct_repos(self, reported: list) -> None:
+        try:
+            self.state.context["in_play"] = scope.resolve_in_play(self._configured(), None, list(reported))
+        except ValueError as error:
+            self._escalate("repos.unknown", str(error))
 
     def _on_question(self, message) -> None:
         unit = self._unit_of(message)
@@ -205,8 +214,9 @@ class Run:
         node, name = self.workflow.nodes[self.state.node], remedy.remedy
         if name in ("approve", "revise"):
             return self._finish_node(node, name) if node.kind == "gate" else None
-        simple = {"retry": lambda: self._restart(node.name, remedy.instruction),
-                  "send_back": lambda: self._send_back(remedy),
+        simple = {"retry": lambda: self._restart(node.name, remedy.instruction, remedy.repo),
+                  "send_back": lambda: remedy.node in self.workflow.nodes
+                  and self._restart(remedy.node, remedy.instruction, remedy.repo),
                   "answer": lambda: self._answer(remedy),
                   "consult": lambda: self._consult(remedy, node),
                   "reask": lambda: self._nudge(NUDGES[0]), "resume": lambda: self._nudge(NUDGES[1]),
@@ -220,16 +230,14 @@ class Run:
         if self.state.issue is not None:
             self.ports.code_host.add_label(self.state.project, self.state.issue, "decided-alone")
 
-    def _restart(self, name: str, instruction: str | None) -> None:
+    def _restart(self, name: str, instruction: str | None, repo: str | None = None) -> None:
         self._stop_workers()
+        if repo:  # un remède `--repo` ne rejoue que ce repo
+            scope.focus_on(self.state.context, self.state.node, repo)
         if instruction:
             self.state.context.setdefault("instructions", {})[name] = instruction
         self.state.node, self.state.waiting, self.state.status = name, None, "running"
         self.state.passes[name] = self.state.passes.get(name, 0) + 1
-
-    def _send_back(self, remedy: Remedy) -> None:
-        if remedy.node in self.workflow.nodes:
-            self._restart(remedy.node, remedy.instruction)
 
     def _answer(self, remedy: Remedy) -> None:
         escalation = (self.state.waiting or {}).get("escalation")
@@ -251,12 +259,13 @@ class Run:
         for unit in self._pending_workers():
             self.orch.nudge_worker(unit["worker"], text)
             unit["active_at"] = self.clock()
-        if self.state.waiting:
-            self.state.waiting["escalation"] = None
+        self.state.waiting = self.state.waiting and {**self.state.waiting, "escalation": None}
         self.state.status = "running"
 
     def _rerun_ci(self, remedy: Remedy, node) -> None:
-        self.ports.code_host.rerun_ci(self.state.project, self.state.context["pr"])
+        for repo in self._in_play():
+            if (pr := scope.slot(self.state.context, repo["name"]).get("pr")) is not None:
+                self.ports.code_host.rerun_ci(repo.get("project") or self.state.project, pr)
         self._restart(node.name, remedy.instruction)
 
     def _override(self, remedy: Remedy, node) -> None:
@@ -268,8 +277,8 @@ class Run:
     def _units(self, node) -> list[dict]:
         passage = self.state.passes.get(self.state.node, 1)
         branches = ([(name, None) for name in node.target] if node.kind == "parallel"
-                    else [(node.name, repo) for repo in self._repos()] if node.for_each else [(node.name, None)])
-        return [_unit(name, repo, self._unit_key(name, passage, repo)) for name, repo in branches]
+                    else [(node.name, repo) for repo in self._in_play()] if node.for_each else [(node.name, None)])
+        return [unit_tools.new_unit(name, repo, self._unit_key(name, passage, repo)) for name, repo in branches]
 
     def _unit_key(self, node: str, passage: int, repo: dict | None) -> str:
         """La clé opaque et déterministe d'une unité : `<run>:<nœud>:<passage>[:<dépôt>]`."""
@@ -285,7 +294,7 @@ class Run:
                 return
             if sequential and (unit["result"] is None or unit["result"] not in SUCCESS and len(units) > 1):
                 break
-        result = _combine(node, units, sequential)
+        result = unit_tools.combine(node, units, sequential)
         if result is None:
             self.state.status = "waiting"
         else:
@@ -330,7 +339,7 @@ class Run:
         noted = self.store.action_done(key)
         if noted:
             return noted["result"]
-        context = ActionContext(self.state, self.ports, self.ports.config, unit["repo"] or self._repos()[0])
+        context = ActionContext(self.state, self.ports, self.ports.config, unit["repo"] or scope.home_repo(self._configured()))
         try:
             outcome = self.actions[name](context)
         except Exception as error:  # une action qui plante remonte au propriétaire
@@ -358,10 +367,11 @@ class Run:
     def _finish_node(self, node, result: str) -> None:
         self._log("node_result", node.name, result=result)
         self.state.history.append({"node": node.name, "result": result, "at": self.clock()})
+        units = (self.state.waiting or {}).get("units", [])
         self.state.waiting = None
-        self._take(node, result)
+        self._take(node, result, units)
 
-    def _take(self, node, result: str) -> None:
+    def _take(self, node, result: str, units: list[dict]) -> None:
         transition = node.on.get(result)
         if transition is None:
             return self._escalate(f"{node.name}.{result}", f"node {node.name} returned {result!r}")
@@ -370,6 +380,7 @@ class Run:
             self.state.passes[key] = self.state.passes.get(key, 0) + 1
             if self.state.passes[key] > transition.max:
                 return self._escalate(f"{node.name}.loop", f"{key} came back more than {transition.max} times")
+        scope.update_focus(self.state.context, node.name, result, bool(transition.max), units)
         target = transition.next
         if target == "done":
             self._end("done")
@@ -461,38 +472,27 @@ class Run:
             return message.body["unit"] == unit["key"] + RELAY
         return bool(unit["relay"]) and message.sender == unit["relay"]["worker"]
 
-    def _repos(self) -> list[dict]:
+    def _configured(self) -> list[dict]:
         repos = self.ports.config.get("repos")
         return repos or [{"name": self.state.project, "path": self.state.context.get("repo_path", "")}]
 
-    def _cwd(self, unit: dict | None) -> str:
-        if unit and unit["repo"]:
-            return unit["repo"]["path"]
+    def _in_play(self) -> list[dict]:
+        """Les repos qu'un nœud `for_each` joue maintenant (les repos de l'issue, restreints par le focus)."""
         context = self.state.context
-        return context.get("worktree") or context.get("repo_path") or self._repos()[0]["path"]
+        if "in_play" not in context:
+            context["in_play"] = scope.resolve_in_play(self._configured(), self._issue_repos())
+        return scope.repos_to_play(self._configured(), context["in_play"], context.get("focus") or [])
+
+    def _issue_repos(self) -> list[str]:
+        issue = self.state.issue and self.ports.code_host.get_issue(self.state.project, self.state.issue)
+        return list(issue_block.read(issue.body).get("repos") or []) if issue else []
+
+    def _cwd(self, unit: dict | None) -> str:
+        repo = (unit or {}).get("repo") or scope.home_repo(self._configured())
+        return scope.working_dir(self.state.context, repo)
 
     def _log(self, kind: str, node: str | None, data: dict | None = None, **extra) -> None:
         self.store.append(self.state.id, kind, node, {**(data or {}), **extra})
 
     def _save(self) -> None:
         self.store.save_run(asdict(self.state))
-
-
-def _comes_from(message, key: str, worker: str) -> bool:
-    return message.body.get("unit") == key or (not message.body.get("unit") and message.sender == worker)
-
-
-def _unit(node: str, repo: dict | None, key: str) -> dict:
-    return {"key": key, "node": node, "repo": repo, "result": None, "worker": None, "relay": None, "rounds": 0,
-            "nudges": 0, "active_at": 0}
-
-
-def _combine(node, units: list[dict], sequential: bool) -> str | None:
-    """Le résultat du nœud, ou None s'il reste des unités à attendre."""
-    done = [u["result"] for u in units if u["result"] is not None]
-    failed = [r for r in done if r not in SUCCESS]
-    if len(units) == 1 and node.kind != "parallel":
-        return done[0] if done else None
-    if len(done) < len(units) and not (sequential and failed):
-        return None
-    return failed[0] if failed else "ok"

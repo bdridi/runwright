@@ -92,14 +92,34 @@ def run_detail(connection, run_id):
     events = _events(connection, run_id)
     costs = _rows(connection, "SELECT node, role, model, tokens_in, tokens_out, usd, at FROM costs WHERE run_id = ? ORDER BY id", [run_id])
     run = {key: row[key] for key in row.keys() if key != "state_json"}
+    state = _json(row["state_json"])
     return {
         "run": run | {"cost_usd": _sum_usd(costs)},
-        "state": _json(row["state_json"]),
+        "state": state,
+        "repos": _repos(state.get("context") or {}),
         "events": events,
         "reports": [_report(event) for event in events if event["kind"] == "worker_report"],
         "escalation": _open_escalation(events) if row["status"] == "escalated" else None,
         "costs": costs,
     }
+
+
+def _repos(context):
+    """Une ligne par repo du run (branche, PR, jeu en cours) ; un run à l'ancienne forme (`pr` à plat) donne une ligne sans nom."""
+    if not isinstance(context.get("repos"), dict):
+        return [{"name": None, "branch": context.get("branch"), "pr": context.get("pr"), "pr_url": None,
+                 "in_play": False, "focus": False}] if context.get("pr") or context.get("branch") else []
+    in_play, focus = context.get("in_play") or [], context.get("focus") or []
+    return [{"name": name, "branch": (repo or {}).get("branch"), "pr": (repo or {}).get("pr"), "pr_url": _pr_url(repo or {}),
+             "in_play": name in in_play, "focus": name in focus} for name, repo in context["repos"].items()]
+
+
+def _pr_url(repo):
+    """Le lien de la PR : celui gardé par le run (`pr_url`), sinon construit sur l'URL du repo (`url`), sinon rien."""
+    if repo.get("pr_url"):
+        return repo["pr_url"]
+    base, pr = str(repo.get("url") or "").rstrip("/"), repo.get("pr")
+    return f"{base}/pull/{pr}" if base and isinstance(pr, int) else None
 
 
 def missions(connection):

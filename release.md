@@ -1,5 +1,15 @@
 # Release notes
 
+## 0.2.0 — en cours
+
+- Multi-repo en building : les repos d'une issue (`repos = [...]` de son bloc, corrigés par le plan de l'architect, sinon l'unique repo de code, sinon escalade `repos.unknown`) ; un repo `role = "home"` sert au shaping et au plan.
+- Un état par repo (`context["repos"][<nom>]` : branche, worktree, PR, URL de la PR) à la place de `branch`/`worktree`/`pr` à plat ; PR ouverte dans le repo GitHub du repo (clé `project`).
+- `build` et `quick` jouent `worktree`, `code`, `proof`, `publish`, `review`, `wait_ci`, `merge`, `cleanup` par repo (`for_each`) ; `build` planifie avant les worktrees.
+- Ne rejouer que le repo fautif (`focus`) ; remèdes `retry` / `send_back` avec `--repo`.
+- `for_each` rend le résultat commun des repos (`done`, `approved`…) au lieu de `ok`.
+- Nouveaux modules `scope.py` (logique pure des repos) et `units.py` ; le moteur reste sous 500 lignes.
+- `publish_issues` écrit `repos` et `size` dans le bloc de l'issue ; `launch` lit `mode` dans ce bloc ; le monitor suit la PR de chaque repo.
+
 ## 0.1.0
 
 - Contrat d'architecture (`docs/architecture.md`) et trois ports (`codeHost`, `orchestrator`, `eventStore`), chacun avec un adapter `fake`.

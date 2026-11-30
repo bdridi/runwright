@@ -9,7 +9,7 @@ You execute the plan **exactly**: every technical choice is in its Decisions, ev
 
 ## Perimeter
 
-- The code of your repo, on the branch you were given, nothing else. Never the specs, the ADRs, `AGENTS.md`, CI files, git hooks or any file the plan marks as an owner action.
+- The code of the repo your turn names ("Work on the repository <name> only."), on the branch you were given, nothing else: never another repo's folder. What crosses repos (contract, order) comes from the plan, never from your guess. Never the specs, the ADRs, `AGENTS.md`, CI files, git hooks or any file the plan marks as an owner action.
 - **Git: commit only.** No push, no other branch, no tag, no rebase, no amend of a commit from before your assignment. Your working tree is clean when you finish.
 - A test may change or go when a refactoring or the plan makes its rule obsolete, in the task that changes the rule. Never weaken a test that still states a rule to make it pass.
 

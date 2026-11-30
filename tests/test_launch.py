@@ -47,6 +47,11 @@ class LaunchTest(unittest.TestCase):
             self._launch(**kwargs)
         return str(raised.exception)
 
+    def test_le_mode_vient_du_bloc_de_l_issue_quand_le_champ_est_absent(self):
+        self.host.add_issue(PROJECT, 44, "Blocked mode", body='```toml # adze\nmode = "assisted"\n```')
+        state = self.ports.store.load_run(self._launch(issue=44))
+        self.assertEqual("assisted", state["mode"])
+
     def test_lance_un_run_et_ouvre_son_terminal(self):
         run_id = self._launch()
         state = self.ports.store.load_run(run_id)

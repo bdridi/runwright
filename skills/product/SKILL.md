@@ -33,10 +33,10 @@ When the node asks for issues, write the files for the features, then report the
 
 ```json
 {"drafts": [{"key": "a", "title": "FEAT-012 · Sign in", "body": "<markdown: source, context, criteria, out of scope>",
-             "type": "Feature", "size": "M", "milestone": "optional", "blocked_by": ["b"]}]}
+             "type": "Feature", "size": "M", "repos": ["api", "web"], "milestone": "optional", "blocked_by": ["b"]}]}
 ```
 
-`key` is yours, local to the file; `blocked_by` lists keys. Slices come from the consensus with the architect, never from a later planning. Cover every business rule of the capability with at least one criterion: a rule no feature takes up is a hole.
+`key` is yours, local to the file; `blocked_by` lists keys. `repos` lists the repos the feature touches, only when you know them from the specs or the glossary; otherwise leave it out, the architect sets it. Slices come from the consensus with the architect, never from a later planning. Cover every business rule of the capability with at least one criterion: a rule no feature takes up is a hole.
 
 ## Finish
 

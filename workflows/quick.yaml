@@ -6,16 +6,19 @@ start: worktree
 nodes:
   worktree:
     action: worktree
+    for_each: repos
     on:
       ok: code
   code:
     role: developer
     prompt: Implement the issue as described, one commit per task, tests green. Never push.
+    for_each: repos
     on:
       done: proof
       blocked: escalate
   proof:
     action: proof
+    for_each: repos
     on:
       ok: publish
       red:
@@ -25,13 +28,16 @@ nodes:
     action:
       - push
       - open_pull_request
+    for_each: repos
     on:
       ok: merge
   merge:
     action: merge
+    for_each: repos
     on:
       ok: cleanup
   cleanup:
     action: cleanup
+    for_each: repos
     on:
       ok: done

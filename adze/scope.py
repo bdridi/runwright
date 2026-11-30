@@ -1,0 +1,86 @@
+"""Quels repos un run joue : l'ensemble en jeu, le focus, le repo home, l'emplacement d'état de chaque repo.
+
+Logique pure (aucun port) : le moteur et les actions la partagent. Un repo est une entrée de `config["repos"]`
+(`name`, `path`, et optionnellement `role = "home"`, `proof`, `project`, `url`). L'état d'un repo vit dans
+`context["repos"][<nom>]` : `branch`, `worktree`, `pr`, `pr_url`.
+"""
+
+from adze.messages import SUCCESS
+
+
+class ScopeError(ValueError):
+    """Les repos d'une issue sont inconnus ou ambigus ; le message est en anglais."""
+
+
+def code_repos(repos: list[dict]) -> list[dict]:
+    """Les repos où l'on code : tous sauf le repo home (sauf si l'issue le nomme)."""
+    return [repo for repo in repos if repo.get("role") != "home"]
+
+
+def home_repo(repos: list[dict]) -> dict:
+    """Le dossier de travail du shaping et du plan : le repo home, sinon le premier."""
+    return next((repo for repo in repos if repo.get("role") == "home"), repos[0])
+
+
+def resolve_in_play(repos: list[dict], named: list[str] | None, reported: list[str] | None = None) -> list[str]:
+    """Les repos de l'issue, dans l'ordre de la config : le rapport de l'architect, sinon le bloc, sinon l'unique repo de code."""
+    wanted = reported or named
+    if wanted:
+        return _known_names(repos, wanted)
+    code = code_repos(repos)
+    if len(code) == 1:
+        return [code[0]["name"]]
+    names = ", ".join(repo["name"] for repo in code)
+    raise ScopeError(f"the issue does not say which repositories it touches ({names}): "
+                     f"add `repos = [...]` to its ```toml # adze block")
+
+
+def repos_to_play(repos: list[dict], in_play: list[str], focus: list[str]) -> list[dict]:
+    """Les repos qu'un nœud `for_each` joue : le focus s'il y en a un, sinon tous ceux en jeu, dans l'ordre de la config."""
+    names = [name for name in focus if name in in_play] or in_play
+    return [repo for repo in repos if repo["name"] in names]
+
+
+def slot(context: dict, name: str) -> dict:
+    """L'emplacement d'état d'un repo (créé à la demande)."""
+    return context.setdefault("repos", {}).setdefault(name, {})
+
+
+def working_dir(context: dict, repo: dict) -> str:
+    """Là où un rôle ou une commande travaille : le worktree du repo s'il existe, sinon son dossier."""
+    return (context.get("repos") or {}).get(repo["name"], {}).get("worktree") or repo["path"]
+
+
+def failed_repo(units: list[dict]) -> str | None:
+    """Le premier repo dont l'unité n'a pas réussi."""
+    return next((u["repo"]["name"] for u in units if u["repo"] and u["result"] not in (None, *SUCCESS)), None)
+
+
+def focus_on(context: dict, node: str, repo: str) -> None:
+    """Ne rejouer que ce repo, jusqu'à ce que `node` repasse en succès (un focus déjà posé garde son nœud)."""
+    if not context.get("focus"):
+        context.update(focus=[repo], focus_node=node)
+
+
+def update_focus(context: dict, node: str, result: str, goes_back: bool, units: list[dict]) -> None:
+    """Un retour en arrière après l'échec d'un repo ne rejoue que ce repo ; le succès du nœud fautif rend tous les repos."""
+    if result in SUCCESS:
+        return release_focus(context, node)
+    failed = failed_repo(units)
+    if goes_back and failed:
+        focus_on(context, node, failed)
+
+
+def release_focus(context: dict, node: str) -> None:
+    """Le nœud qui avait échoué repasse en succès : tous les repos rejouent."""
+    if context.get("focus_node") == node:
+        context["focus"] = []
+        context.pop("focus_node")
+
+
+def _known_names(repos: list[dict], names: list[str]) -> list[str]:
+    configured = [repo["name"] for repo in repos]
+    unknown = [name for name in names if name not in configured]
+    if unknown:
+        raise ScopeError(f"unknown repositories {unknown}; configured: {configured}")
+    return [name for name in configured if name in names]

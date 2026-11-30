@@ -432,12 +432,20 @@ function eventLine(e) {
   }
 }
 const opened = new Set();
+/* Les repos d'un run : une ligne par repo (branche, PR avec lien si l'URL du repo est connue), `in_play` et `focus` en étiquettes. */
+function reposPanel(repos) {
+  if (!repos || !repos.length) return '';
+  const pr = x => x.pr == null ? '<span class="muted">pas de PR</span>' : x.pr_url ? `<a href="${esc(x.pr_url)}" target="_blank" rel="noopener">#${esc(x.pr)}</a>` : `#${esc(x.pr)}`;
+  return `<div class="panel" style="margin-bottom:12px"><div class="panel-h"><b>Repos</b></div><div class="panel-b"><table class="list"><tbody>${repos.map(x =>
+    `<tr><td class="mono">${esc(x.name || 'repo')}</td><td class="mono">${esc(x.branch || '—')}</td><td>${pr(x)}</td>
+     <td>${x.in_play ? '<span class="tag">en jeu</span> ' : ''}${x.focus ? '<span class="tag">à rejouer</span>' : ''}</td></tr>`).join('')}</tbody></table></div></div>`;
+}
 function timeline(events, start) {
   if (!events.length) return '<p class="empty">Aucun événement.</p>';
   return `<ol class="fil">${events.map(e => {
     const [icon, color] = KIND_LOOK[e.kind] || ['fa-circle', '--script'], open = opened.has(e.id);
     return `<li><button class="er" data-open="${e.id}" aria-expanded="${open}" style="--c:var(${color})"><span class="at">${clock(e.at)}</span><span class="ic"><i class="fa-solid ${icon}"></i></span>
-      <span class="who"><b>${esc(e.kind)}</b> <span>${esc(e.node || '')}</span></span><span class="sm">${esc(eventLine(e))}</span><span class="bd"></span><i class="fa-solid fa-chevron-right ch"></i></button>
+      <span class="who"><b>${esc(e.kind)}</b> <span>${esc(e.node || '')}${(e.data.body || e.data).repo ? ' · ' + esc((e.data.body || e.data).repo) : ''}</span></span><span class="sm">${esc(eventLine(e))}</span><span class="bd"></span><i class="fa-solid fa-chevron-right ch"></i></button>
       ${open ? `<div class="ex"><div class="hint">${esc(stamp(e.at))} · +${dur(secs(start, e.at))}</div><pre class="text">${esc(JSON.stringify(e.data, null, 2))}</pre></div>` : ''}</li>`;
   }).join('')}</ol>`;
 }
@@ -495,6 +503,7 @@ function runPage() {
     ${d.escalation ? escalationCard({...d.escalation, run:r.id, workflow:r.workflow, project:r.project, issue:r.issue}) : ''}
     <div class="metrics">${metric('Nœud courant', `<span class="mono">${esc(r.node)}</span>`)}${metric('Durée', dur(secs(r.started_at, ENDED.has(r.status) ? r.updated_at : null)))}
       ${metric('Nœuds parcourus', nodes)}${metric('Coût', money(r.cost_usd))}</div>
+    ${reposPanel(d.repos)}
     <div class="panel"><div class="panel-h"><b>Run</b><div class="ptabs" role="tablist">${RUN_TABS.map(([k, l]) => `<button role="tab" data-tab="${k}" aria-selected="${tab === k}">${l}</button>`).join('')}</div></div>
       <div class="panel-b">${body}</div></div>`;
 }

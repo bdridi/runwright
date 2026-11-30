@@ -2,31 +2,34 @@ name: build
 family: building
 input: issue
 description: An issue to a merged pull request, with a plan, a proof, a review and the CI.
-start: worktree
+start: plan
 nodes:
-  worktree:
-    action: worktree
-    on:
-      ok: plan
   plan:
     role: architect
-    prompt: Read the issue and the code, settle every technical choice, then write the technical plan on the issue, cut into slices only if one developer session is not enough.
+    prompt: Read the issue and the code, settle every technical choice, then write the technical plan on the issue, cut into slices only if one developer session is not enough. If the issue's block lacks `repos` or lists the wrong ones, give the repositories it touches as `repos` in your report data.
     on:
       done: plan_gate
       blocked: escalate
   plan_gate:
     gate: plan
     on:
-      approve: code
+      approve: worktree
       revise: plan
+  worktree:
+    action: worktree
+    for_each: repos
+    on:
+      ok: code
   code:
     role: developer
     prompt: Execute the plan task by task, one commit per task with its tests green. Never push and never improvise a technical choice, ask instead.
+    for_each: repos
     on:
       done: proof
       blocked: escalate
   proof:
     action: proof
+    for_each: repos
     on:
       ok: publish
       red:
@@ -36,11 +39,13 @@ nodes:
     action:
       - push
       - open_pull_request
+    for_each: repos
     on:
       ok: review
   review:
     role: reviewer
     prompt: Review the branch against the issue and its plan, read-only. Return approved, or rejected with all blocking points in one batch, or escalate.
+    for_each: repos
     on:
       approved: wait_ci
       rejected:
@@ -49,6 +54,7 @@ nodes:
       escalate: escalate
   wait_ci:
     action: wait_ci
+    for_each: repos
     on:
       ok: merge
       red:
@@ -56,9 +62,11 @@ nodes:
         max: 1
   merge:
     action: merge
+    for_each: repos
     on:
       ok: cleanup
   cleanup:
     action: cleanup
+    for_each: repos
     on:
       ok: done

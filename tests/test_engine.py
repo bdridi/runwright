@@ -89,6 +89,10 @@ class EngineCase(unittest.TestCase):
         self.config = dict(CONFIG)
         self.actions = {name: self._action(name) for name in ("proof", "push", "open_pull_request", "merge", "x")}
 
+    def deux_repos(self):
+        self.config["repos"] = [{"name": "api", "path": "/r/api"}, {"name": "web", "path": "/r/web"}]
+        self.host.issues[(PROJECT, 7)].body = '```toml # adze\nrepos = ["api", "web"]\n```'
+
     def _action(self, name):
         def run(ctx):
             self.calls.append((name, ctx.repo["name"]))
@@ -274,17 +278,28 @@ class TestComposition(EngineCase):
         self.assertEqual(self.run_of(wf).play(), "parked")
 
     def test_for_each_repos_un_tour_par_repo(self):
-        self.config["repos"] = [{"name": "api", "path": "/r/api"}, {"name": "web", "path": "/r/web"}]
+        self.deux_repos()
         wf = workflow("go", node("go", "action", "x", {"ok": "done"}, for_each="repos"))
         self.assertEqual(self.run_of(wf).play(), "done")
         self.assertEqual(self.calls, [("x", "api"), ("x", "web")])
 
     def test_for_each_repos_avec_un_role(self):
-        self.config["repos"] = [{"name": "api", "path": "/r/api"}, {"name": "web", "path": "/r/web"}]
-        wf = workflow("go", node("go", "role", "developer", {"ok": "done"}, for_each="repos"))
+        self.deux_repos()
+        wf = workflow("go", node("go", "role", "developer", {"done": "done"}, for_each="repos"))
         self.orch.script("developer", [{"result": "done"}, {"result": "done"}])
         self.assertEqual(self.run_of(wf).play(), "done")
         self.assertEqual([s["cwd"] for s in self.orch.started], ["/r/api", "/r/web"])
+
+    def test_remede_retry_avec_repo_ne_rejoue_que_ce_repo(self):
+        self.deux_repos()
+        self.outcomes["x"] = ["ok", "wrong"]
+        wf = workflow("go", node("go", "action", "x", {"ok": "done"}, for_each="repos"))
+        run = self.run_of(wf)
+        self.assertEqual(run.play(wait=False), "escalated")
+        self.say("remedy", {"remedy": "retry", "repo": "web"})
+        self.assertEqual(run.play(wait=False), "done")
+        self.assertEqual(self.calls, [("x", "api"), ("x", "web"), ("x", "web")])
+        self.assertEqual(self.state_.context["focus"], [])  # le nœud réussi rend tous les repos
 
     def test_un_seul_repo_par_defaut(self):
         wf = workflow("go", node("go", "action", "x", {"ok": "done"}, for_each="repos"))
@@ -313,8 +328,8 @@ class TestCleDUnite(EngineCase):
         self.assertEqual(self.state_.context["reports"]["plan"]["result"], "agreed")
 
     def test_for_each_chaque_repo_a_sa_cle(self):
-        self.config["repos"] = [{"name": "api", "path": "/r/api"}, {"name": "web", "path": "/r/web"}]
-        wf = workflow("go", node("go", "role", "developer", {"ok": "done"}, for_each="repos"))
+        self.deux_repos()
+        wf = workflow("go", node("go", "role", "developer", {"done": "done"}, for_each="repos"))
         self.orch.script("developer", [{"result": "done"}, {"result": "done"}])
         self.run_of(wf).play()
         self.assertIn("--unit r1:go:1:api ", self.orch.started[0]["prompt"])
@@ -371,7 +386,7 @@ class TestRemedes(EngineCase):
 
     def test_remede_rerun_ci(self):
         self.state_ = None
-        state = self.state(node="merge", passes={"merge": 1}, context={"pr": 3})
+        state = self.state(node="merge", passes={"merge": 1}, context={"repos": {PROJECT: {"pr": 3}}})
         self.outcomes["merge"] = ["red", "ok"]
         run = self.run_of(quick(), state)
         self.assertEqual(run.play(wait=False), "escalated")

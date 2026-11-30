@@ -31,9 +31,10 @@ def done(summary="ok", **data):
 class Banc:
     """Tout ce qu'il faut pour jouer un workflow : config, fakes, base, et un `_run` de processus scripté."""
 
-    def __init__(self, db_path=":memory:", proofs=()):
+    def __init__(self, db_path=":memory:", proofs=(), repos=None, red_in=None):
         self.config = load_config(None)
-        self.config["repos"] = [{"name": "app", "path": REPO}]
+        self.config["repos"] = repos or [{"name": "app", "path": REPO}]
+        self.red_in = dict(red_in or {})  # préfixe de dossier -> nombre de preuves rouges restantes
         self.config["proof"] = {"command": "make test"}
         self.roles = load_roles(self.config)
         self.registry = actions.registry(self.config)
@@ -44,9 +45,18 @@ class Banc:
 
     def fake_run(self, args, cwd, shell=False, timeout=0):
         self.processes.append((args, cwd))
+        if shell and self._is_red_here(cwd):
+            return 1, "proof output"
         if shell:
             return (self.proofs.pop(0) if self.proofs else 0), "proof output"
         return 0, ""
+
+    def _is_red_here(self, cwd):
+        for prefix, left in self.red_in.items():
+            if cwd.startswith(prefix) and left > 0:
+                self.red_in[prefix] = left - 1
+                return True
+        return False
 
     def workflow(self, name):
         return workflow.load(WORKFLOWS / f"{name}.yaml", set(self.roles), set(self.registry))
@@ -152,7 +162,7 @@ class TestBuild(unittest.TestCase):
         self.assertEqual("done", banc.play(run))
 
         nodes = [n for n, _ in banc.results("b1")]
-        self.assertEqual(["worktree", "plan", "plan_gate", "code", "proof", "publish", "review", "code", "proof",
+        self.assertEqual(["plan", "plan_gate", "worktree", "code", "proof", "publish", "review", "code", "proof",
                           "publish", "review", "wait_ci", "merge", "cleanup"], nodes)
         self.assertIn(("plan_gate", "approve"), banc.results("b1"))
         self.assertEqual(["gate"], [k for k in banc.kinds("b1") if k == "gate"])
@@ -244,6 +254,90 @@ class TestBuild(unittest.TestCase):
         self.assertEqual(("a1", "blue"), banc.orch.answers[0][1:])
         self.assertIn("decided-alone", banc.host.issues[(PROJECT, 7)].labels)
         self.assertIn("decided_alone", banc.kinds("q1"))
+
+
+SPECS = {"name": "specs", "path": "/specs", "role": "home", "project": "acme/specs"}
+API = {"name": "api", "path": "/api", "project": "acme/api"}
+WEB = {"name": "web", "path": "/web", "project": "acme/web"}
+BLOCK = '```toml # adze\nrepos = {}\n```'
+
+
+class TestMultiRepo(unittest.TestCase):
+    def banc(self, repos_of_issue='["api", "web"]', **kwargs):
+        banc = Banc(repos=[SPECS, API, WEB], **kwargs)
+        body = BLOCK.format(repos_of_issue) if repos_of_issue else ""
+        banc.host.add_issue(PROJECT, 7, "Add a wishlist", body=body)
+        return banc
+
+    def started(self, banc, role):
+        return [w["cwd"] for w in banc.orch.started if w["role"] == role]
+
+    def test_build_sur_api_et_web_ouvre_deux_pr_et_merge_api_puis_web(self):
+        banc = self.banc()
+        banc.orch.script("architect", [done("plan")])
+        banc.orch.script("developer", [done("api coded"), done("web coded")])
+        banc.orch.script("reviewer", [{"result": "approved", "summary": "ok"}] * 2)
+        run = banc.run("build", banc.state("build", "b1", issue=7))
+
+        self.assertEqual("done", banc.play(run))
+
+        merges = [c[1:] for c in banc.host.calls if c[0] == "merge"]
+        self.assertEqual([("acme/api", 8), ("acme/web", 9)], merges)
+        self.assertEqual(["/specs"], self.started(banc, "architect"))  # le plan travaille dans le repo home
+        self.assertEqual(["/api/.worktrees/adze/7-add-a-wishlist", "/web/.worktrees/adze/7-add-a-wishlist"],
+                         self.started(banc, "developer"))
+        self.assertEqual([], banc.orch.worktrees)
+        repos = banc.store.load_run("b1")["context"]["repos"]
+        self.assertEqual({"api", "web"}, set(repos))  # le repo home n'est jamais un repo de code
+        self.assertEqual([8, 9], [repos["api"]["pr"], repos["web"]["pr"]])
+
+    def test_proof_rouge_sur_web_ne_relance_que_web(self):
+        banc = self.banc(red_in={"/web": 1})
+        banc.orch.script("architect", [done("plan")])
+        banc.orch.script("developer", [done("api"), done("web"), done("web fixed")])
+        banc.orch.script("reviewer", [{"result": "approved", "summary": "ok"}] * 2)
+        run = banc.run("build", banc.state("build", "b1", issue=7))
+
+        self.assertEqual("done", banc.play(run))
+
+        coded = self.started(banc, "developer")
+        self.assertEqual(["/api", "/web", "/web"], [c[:c.index("/.")] for c in coded])
+        proofs = [cwd for args, cwd in banc.processes if args == "make test"]
+        self.assertEqual(1, len([c for c in proofs if c.startswith("/api")]))
+        self.assertEqual(2, len([c for c in proofs if c.startswith("/web")]))
+        self.assertEqual([], banc.store.load_run("b1")["context"]["focus"])
+        self.assertEqual(["merged", "merged"], [pr.state for pr in banc.host.pulls.values()])
+
+    def test_issue_sans_repos_dans_un_projet_a_deux_repos_de_code_escalade(self):
+        banc = self.banc(repos_of_issue=None)
+        run = banc.run("quick", banc.state("quick", "q1", issue=7))
+
+        self.assertEqual("escalated", banc.play(run))
+
+        [escalation] = banc.orch.messages_to("first-mate", "escalation")
+        self.assertEqual("repos.unknown", escalation.body["cause"])
+        self.assertEqual([], banc.orch.started)
+
+    def test_le_plan_de_l_architect_corrige_les_repos(self):
+        banc = self.banc(repos_of_issue='["api"]')
+        banc.orch.script("architect", [done("plan", repos=["web"])])
+        banc.orch.script("developer", [done("web coded")])
+        banc.orch.script("reviewer", [{"result": "approved", "summary": "ok"}])
+        run = banc.run("build", banc.state("build", "b1", issue=7))
+
+        self.assertEqual("done", banc.play(run))
+
+        self.assertEqual(["/web/.worktrees/adze/7-add-a-wishlist"], self.started(banc, "developer"))
+        self.assertEqual(["acme/web"], [project for (project, _) in banc.host.pulls])
+
+    def test_issue_qui_nomme_le_repo_home_le_joue_comme_un_repo_de_code(self):
+        banc = self.banc(repos_of_issue='["specs", "api"]')
+        banc.orch.script("developer", [done("specs"), done("api")])
+        run = banc.run("quick", banc.state("quick", "q1", issue=7))
+
+        self.assertEqual("done", banc.play(run))
+
+        self.assertEqual(["/specs", "/api"], [c[:c.index("/.")] for c in self.started(banc, "developer")])
 
 
 class TestShaping(unittest.TestCase):
@@ -364,9 +458,9 @@ class TestDashboard(unittest.TestCase):
                 thread.join()
 
         started = [e["node"] for e in detail["events"] if e["kind"] == "node_started"]
-        self.assertEqual(["worktree", "plan", "plan_gate"], started)
+        self.assertEqual(["plan", "plan_gate"], started)
         resultats = [(e["node"], e["data"]["result"]) for e in detail["events"] if e["kind"] == "node_result"]
-        self.assertEqual([("worktree", "ok"), ("plan", "done")], resultats)
+        self.assertEqual([("plan", "done")], resultats)
         self.assertEqual([("plan", "done", "plan written")],
                          [(r["node"], r["result"], r["summary"]) for r in detail["reports"]])
         self.assertEqual("gate.plan", detail["escalation"]["cause"])

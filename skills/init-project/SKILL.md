@@ -14,8 +14,13 @@ project = "<owner>/<repo>"     # the GitHub repo that holds the issues
 # Without `repos`, the project is one repo: this folder. A multi-repo project lists each, in the order its developers
 # usually play:
 # [[repos]]
-# name = "<name>"
+# name = "specs"                     # the home: specs and plans, never code unless an issue names it
 # path = "<absolute path of its clone>"
+# role = "home"
+# [[repos]]
+# name = "api"
+# path = "<absolute path of its clone>"
+# proof = "<the proof command of this repo>"
 
 [proof]
 command = "<the command whose success means green, e.g. make test>"

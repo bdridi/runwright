@@ -11,7 +11,7 @@ import shlex
 import tomllib
 from dataclasses import asdict
 
-from adze import actions, routing, workflow as workflows
+from adze import actions, issue_block, routing, workflow as workflows
 from adze.config import merge
 from adze.engine import Ports, RunState
 
@@ -186,13 +186,23 @@ def _building_runs(ports: Ports, project: str | None) -> list[dict]:
 def _new_state(ports: Ports, config: dict, flow, project: str, item, request: str | None, mode: str | None,
                mission: dict | None) -> RunState:
     issue = item.number if item else None
-    chosen = mode or (item.fields.get("Mode") if item else None) or config.get("modes", {}).get("default")
+    chosen = mode or _mode_of(item) or config.get("modes", {}).get("default")
     chosen = (chosen or "autopilot").lower()
     if chosen not in MODES:
         raise LaunchRefused(f"unknown mode {chosen!r}; expected one of {', '.join(MODES)}")
     return RunState(id=_run_id(flow.name, issue), workflow=flow.name, family=flow.family, project=project,
                     issue=issue, request=request, mission=mission["id"] if mission else None, mode=chosen,
                     context={"repo_path": _project_dir(config)})
+
+
+def _mode_of(item) -> str | None:
+    """Le mode de l'issue : son champ `Mode`, sinon `mode = ...` de son bloc `toml # adze`."""
+    if item is None:
+        return None
+    try:
+        return item.fields.get("Mode") or issue_block.read(item.body).get("mode")
+    except ValueError as error:
+        raise LaunchRefused(f"{error} (in {item.number})") from error
 
 
 def _run_id(workflow: str, issue: int | None) -> str:

@@ -243,7 +243,7 @@ def _read_json(path: str):
 
 def _remedy_body(args) -> dict:
     body = {"remedy": args.remedy, "node": args.node, "instruction": args.instruction, "role": args.role,
-            "answer": args.answer}
+            "answer": args.answer, "repo": args.repo}
     body = {key: value for key, value in body.items() if value is not None}
     return {**body, "decided_alone": True} if args.decided_alone else body
 
@@ -362,6 +362,7 @@ def _add_run_commands(commands) -> None:
     sub.add_argument("--instruction")
     sub.add_argument("--role")
     sub.add_argument("--answer")
+    sub.add_argument("--repo", help="replay only this repository (retry, send_back)")
     sub.add_argument("--decided-alone", action="store_true")
     sub.add_argument("--caller", default=_caller())
 

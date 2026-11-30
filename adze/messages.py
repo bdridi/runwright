@@ -38,11 +38,12 @@ class Remedy:
     instruction: str | None = None
     role: str | None = None
     answer: str | None = None
+    repo: str | None = None
     decided_alone: bool = False
 
     @classmethod
     def from_body(cls, body: dict) -> "Remedy":
         if body.get("remedy") not in REMEDIES:
             raise ValueError(f"unknown remedy: {body.get('remedy')!r} (expected one of {', '.join(REMEDIES)})")
-        return cls(**{k: body.get(k) for k in ("remedy", "node", "instruction", "role", "answer")},
+        return cls(**{k: body.get(k) for k in ("remedy", "node", "instruction", "role", "answer", "repo")},
                    decided_alone=bool(body.get("decided_alone")))

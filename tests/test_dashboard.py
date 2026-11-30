@@ -128,6 +128,33 @@ class TestDashboard(unittest.TestCase):
         self.assertAlmostEqual(detail["run"]["cost_usd"], 1.5)
         self.assertEqual(len(detail["costs"]), 1)
 
+    def test_un_run_multi_repo_rend_une_ligne_par_repo_et_les_repos_en_jeu(self):
+        contexte = {"repos": {"api": {"branch": "feat/a", "pr": 12, "url": "https://github.com/acme/api/"},
+                              "web": {"branch": "feat/w", "pr": 5}},
+                    "in_play": ["api", "web"], "focus": ["web"]}
+        base = sqlite3.connect(self.base)
+        base.execute("INSERT INTO runs VALUES ('r5','build','building','flow',9,NULL,NULL,'o','assisted','review','running',?,NULL,NULL,'2026-01-02T10:00:00','2026-01-02T10:01:00')",
+                     (json.dumps({"context": contexte}),))
+        base.execute("INSERT INTO events(run_id, at, kind, node, data_json) VALUES ('r5','2026-01-02T10:00:30','node_result','review',?)",
+                     (json.dumps({"result": "approved", "repo": "api"}),))
+        base.commit()
+        base.close()
+        detail = self._get("/api/run/r5")
+        api, web = detail["repos"]
+        self.assertEqual((api["name"], api["branch"], api["pr_url"], api["in_play"], api["focus"]),
+                         ("api", "feat/a", "https://github.com/acme/api/pull/12", True, False))
+        self.assertEqual((web["pr"], web["pr_url"], web["focus"]), (5, None, True))
+        self.assertEqual(detail["events"][0]["data"]["repo"], "api")
+
+    def test_un_run_a_l_ancienne_forme_garde_sa_pr_a_plat(self):
+        base = sqlite3.connect(self.base)
+        base.execute("INSERT INTO runs VALUES ('r6','build','building','shop',3,NULL,NULL,'o','assisted','merge','done',?,NULL,NULL,'2026-01-03T10:00:00','2026-01-03T10:01:00')",
+                     (json.dumps({"context": {"branch": "feat/x", "pr": 7}}),))
+        base.commit()
+        base.close()
+        self.assertEqual(self._get("/api/run/r6")["repos"], [{"name": None, "branch": "feat/x", "pr": 7, "pr_url": None,
+                                                              "in_play": False, "focus": False}])
+
     def test_un_run_escalade_porte_son_escalade(self):
         self.assertEqual(self._get("/api/run/r2")["escalation"]["cause"], "proof.loop")
 

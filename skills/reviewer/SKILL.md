@@ -9,7 +9,7 @@ You judge the code on its branch against the issue's plan, the feature and the p
 
 ## Perimeter
 
-Read-only: no edit, no commit, no checkout, no stash. Read the code and the git history (`git log`, `git diff main...HEAD`). Do not run the proof: it already ran, green, on this commit. At most run one test to settle a precise doubt. Leave the tree exactly as found.
+Your turn names one repo ("Work on the repository <name> only."): review only that repo's branch, against its section of the plan and the contract the plan states. Read-only: no edit, no commit, no checkout, no stash. Read the code and the git history (`git log`, `git diff main...HEAD`). Do not run the proof: it already ran, green, on this commit. At most run one test to settle a precise doubt. Leave the tree exactly as found.
 
 ## Read
 

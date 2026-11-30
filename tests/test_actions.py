@@ -3,7 +3,7 @@ from dataclasses import dataclass, field
 from types import SimpleNamespace
 from unittest import mock
 
-from adze import actions
+from adze import actions, issue_block
 
 
 @dataclass
@@ -43,7 +43,7 @@ class _Host:
         return self.prs.get(branch)
 
     def open_pull_request(self, project, branch, title, body):
-        pr = SimpleNamespace(number=7, branch=branch, state="open", title=title, body=body)
+        pr = SimpleNamespace(number=7, branch=branch, state="open", title=title, body=body, url="https://fake/pr/7")
         self.prs[branch] = pr
         return pr
 
@@ -80,9 +80,9 @@ class TestActions(unittest.TestCase):
         ctx = _ctx()
         r = actions.worktree(ctx)
         self.assertEqual(r.result, "ok")
-        self.assertEqual(ctx.state.context["branch"], "adze/42-ajouter-la-page-d-accueil")
-        self.assertEqual(ctx.state.context["worktree"], "/repo-wt")
-        self.assertEqual(ctx.state.context["repo_path"], "/repo")
+        mine = ctx.state.context["repos"]["app"]
+        self.assertEqual(mine["branch"], "adze/42-ajouter-la-page-d-accueil")
+        self.assertEqual(mine["worktree"], "/repo-wt")
 
     def test_worktree_rejoue_ne_recree_rien(self):
         ctx = _ctx()
@@ -96,21 +96,21 @@ class TestActions(unittest.TestCase):
         self.assertIn("no proof command", r.data["reason"])
 
     def test_proof_lance_la_commande_dans_le_worktree(self):
-        ctx = _ctx({"proof": {"command": "make test"}}, context={"worktree": "/wt"})
+        ctx = _ctx({"proof": {"command": "make test"}}, context={"repos": {"app": {"worktree": "/wt"}}})
         with mock.patch.object(actions, "_run", return_value=(0, "all good")) as run:
             r = actions.proof(ctx)
         self.assertEqual(r.result, "ok")
         self.assertEqual(run.call_args.args[:2], ("make test", "/wt"))
 
     def test_proof_prend_la_commande_du_repo_avant_celle_du_projet(self):
-        ctx = _ctx({"proof": {"command": "make test"}}, context={"worktree": "/wt"})
+        ctx = _ctx({"proof": {"command": "make test"}}, context={"repos": {"app": {"worktree": "/wt"}}})
         ctx.repo["proof"] = "./gradlew test"
         with mock.patch.object(actions, "_run", return_value=(0, "")) as run:
             actions.proof(ctx)
         self.assertEqual(run.call_args.args[0], "./gradlew test")
 
     def test_proof_en_echec_garde_la_fin_de_la_sortie(self):
-        ctx = _ctx({"proof": {"command": "make test"}}, context={"worktree": "/wt"})
+        ctx = _ctx({"proof": {"command": "make test"}}, context={"repos": {"app": {"worktree": "/wt"}}})
         with mock.patch.object(actions, "_run", return_value=(1, "x" * 10000 + "FIN")):
             r = actions.proof(ctx)
         self.assertEqual(r.result, "red")
@@ -118,34 +118,35 @@ class TestActions(unittest.TestCase):
         self.assertLessEqual(len(r.data["output"]), actions.OUTPUT_TAIL)
 
     def test_push_pousse_la_branche_depuis_le_worktree(self):
-        ctx = _ctx(context={"worktree": "/wt", "branch": "adze/1-x"})
+        ctx = _ctx(context={"repos": {"app": {"worktree": "/wt", "branch": "adze/1-x"}}})
         with mock.patch.object(actions, "_run", return_value=(0, "")) as run:
             r = actions.push(ctx)
         self.assertEqual(r.result, "ok")
         run.assert_called_once_with(["git", "push", "-u", "origin", "adze/1-x"], "/wt")
 
     def test_push_refuse_est_red(self):
-        ctx = _ctx(context={"worktree": "/wt", "branch": "b"})
+        ctx = _ctx(context={"repos": {"app": {"worktree": "/wt", "branch": "b"}}})
         with mock.patch.object(actions, "_run", return_value=(1, "rejected")):
             self.assertEqual(actions.push(ctx).result, "red")
 
     def test_open_pull_request_ouvre_avec_closes_puis_reutilise(self):
-        ctx = _ctx(context={"branch": "adze/42-x"})
+        ctx = _ctx(context={"repos": {"app": {"branch": "adze/42-x"}}})
         first = actions.open_pull_request(ctx)
         again = actions.open_pull_request(ctx)
-        self.assertEqual(ctx.state.context["pr"], 7)
+        self.assertEqual(ctx.state.context["repos"]["app"]["pr"], 7)
+        self.assertEqual(ctx.state.context["repos"]["app"]["pr_url"], "https://fake/pr/7")
         self.assertIn("Closes #42", ctx.ports.code_host.prs["adze/42-x"].body)
         self.assertTrue(again.data["reused"])
         self.assertNotIn("reused", first.data)
 
     def test_wait_ci_traduit_les_statuts(self):
-        ctx = _ctx(context={"pr": 7})
+        ctx = _ctx(context={"repos": {"app": {"pr": 7}}})
         for statut, attendu in (("green", "ok"), ("none", "ok"), ("red", "red"), ("pending", "wait")):
             ctx.ports.code_host.ci = statut
             self.assertEqual(actions.wait_ci(ctx).result, attendu)
 
     def test_merge_ne_remerge_pas_une_pr_deja_mergee(self):
-        ctx = _ctx(context={"pr": 7})
+        ctx = _ctx(context={"repos": {"app": {"pr": 7}}})
         actions.merge(ctx)
         actions.merge(ctx)
         self.assertEqual(ctx.ports.code_host.merged, [7])
@@ -162,6 +163,20 @@ class TestActions(unittest.TestCase):
         self.assertLess(published["a"], published["b"])
         self.assertEqual(ctx.ports.code_host.issues[published["b"]].blocked_by, [published["a"], 5])
         self.assertIn((published["a"], "Size", "S"), ctx.ports.code_host.fields)
+
+    def test_publish_issues_ecrit_le_bloc_des_repos_et_de_la_taille(self):
+        draft = {"key": "a", "title": "A", "body": "Do it", "size": "S", "repos": ["api", "web"]}
+        ctx = _ctx(context={"drafts": [draft]})
+        actions.publish_issues(ctx)
+        body = ctx.ports.code_host.issues[ctx.state.context["published"]["a"]].body
+        self.assertEqual({"repos": ["api", "web"], "size": "S"}, issue_block.read(body))
+        self.assertTrue(body.startswith("Do it"))
+
+    def test_open_pull_request_ouvre_dans_le_repo_github_du_repo(self):
+        ctx = _ctx(context={"repos": {"api": {"branch": "b"}}})
+        ctx.repo = {"name": "api", "path": "/api", "project": "acme/api"}
+        actions.open_pull_request(ctx)
+        self.assertIn("Closes acme/app#42", ctx.ports.code_host.prs["b"].body)
 
     def test_publish_issues_rejoue_ne_cree_pas_de_doublon(self):
         ctx = _ctx(context={"drafts": [{"key": "a", "title": "A", "size": "S"}]})
@@ -188,7 +203,7 @@ class TestActions(unittest.TestCase):
         self.assertEqual(ctx.ports.code_host.comments, [])
 
     def test_cleanup_retire_le_worktree_une_seule_fois(self):
-        ctx = _ctx(context={"worktree": "/wt"})
+        ctx = _ctx(context={"repos": {"app": {"worktree": "/wt"}}})
         actions.cleanup(ctx)
         actions.cleanup(ctx)
         self.assertEqual(ctx.ports.orchestrator.removed, ["/wt"])
@@ -202,7 +217,7 @@ class TestActions(unittest.TestCase):
 
     def test_une_action_de_projet_traduit_le_code_de_sortie(self):
         lint = actions.project_actions({"actions": {"lint": {"command": "make lint"}}})["lint"]
-        ctx = _ctx(context={"worktree": "/wt"})
+        ctx = _ctx(context={"repos": {"app": {"worktree": "/wt"}}})
         with mock.patch.object(actions, "_run", return_value=(0, "")):
             self.assertEqual(lint(ctx).result, "ok")
         with mock.patch.object(actions, "_run", return_value=(2, "oops")):

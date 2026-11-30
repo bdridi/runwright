@@ -18,6 +18,9 @@ adze/
   yamlish.py                    parseur du sous-ensemble YAML (blocs indentés seulement)
   workflow.py                   charge et valide un workflow -> Workflow (graphe)
   engine.py                     le run : exécute bêtement un workflow (< 500 lignes, n'importe ni GitHub ni Orca)
+  scope.py                      logique pure du multi-repo : repos en jeu, focus, repo home, emplacements (§11)
+  units.py                      les unités d'un nœud (par repo ou par branche) et leur combinaison
+  issue_block.py                lit et écrit le bloc ```` ```toml # adze ```` d'une issue ou d'un milestone
   messages.py                   enveloppes : Message, Report, Escalation, Remedy ; leur (dé)sérialisation
   actions.py                    les actions déterministes intégrées, par nom
   roles.py                      la table des rôles (skill, cli, modèle, résultats permis) et le prompt d'un tour
@@ -130,8 +133,8 @@ Gates et modes (config `[modes]`) : pour chaque mode, une politique par gate `as
 (`assisted` : tout `ask` ; `autopilot` : `skip` sauf la liste de la config). `ask` → escalade `gate.<nom>` au
 propriétaire, attente d'un remède `approve`/`revise`. Dans une mission, le propriétaire est le captain.
 
-Le contexte d'un run (`state.context`) porte ce que les actions et les rôles se passent : `branch`, `worktree`,
-`repo_path`, `pr` (numéro), `reports` (le dernier rapport par nœud), `drafts` (issues proposées par le shaping).
+Le contexte d'un run (`state.context`) porte ce que les actions et les rôles se passent : `repos` (un état par
+repo, §11), `in_play`, `focus`, `repo_path`, `reports` (le dernier rapport par nœud), `drafts` (issues proposées par le shaping).
 
 ## 5. Actions (`adze/actions.py`) et rôles (`adze/roles.py`)
 
@@ -211,3 +214,27 @@ que ces tables.
 | `ADZE_DB` | le chemin de la base |
 | `ADZE_WORKER` | l'identité d'un worker pour `report` et `ask` (sinon `ORCA_DISPATCH_ID`) |
 | `--project-dir` | le dossier du projet (défaut : le dossier courant) : config du projet et `.adze/workflows/` |
+
+## 11. Multi-repo (`adze/scope.py`)
+
+Un projet a une ou plusieurs entrées `[[repos]]` dans sa config : `name`, `path`, et optionnellement `role = "home"`
+(le dossier de travail du shaping et du plan, ex. specs), `proof`, `project` (le repo GitHub `owner/repo` où ouvrir la
+PR, défaut : le projet du run) et `url`. Sans `repos` : un seul repo, le dossier du projet.
+
+- **Repos en jeu** (`context["in_play"]`, noms dans l'ordre de la config), résolus au premier nœud `for_each` : le bloc
+  `repos = [...]` de l'issue ; corrigé par le rapport de l'architect (`data.repos`) ; sinon l'unique repo de code ;
+  sinon escalade `repos.unknown`. Le repo `home` n'est jamais un repo de code sauf si l'issue le nomme.
+- **Un état par repo** : `context["repos"][<nom>] = {branch, worktree, pr, pr_url, project, url}` ; la branche est
+  `adze/<issue>-<slug>` dans chaque repo. Un rôle `for_each` travaille dans le worktree de son repo ; un rôle hors
+  `for_each` (plan, shaping) dans le repo `home`, sinon le premier. Les actions lisent l'emplacement de `ctx.repo`.
+- **`for_each: repos`** joue les repos en jeu, en suite, et s'arrête au premier échec ; si tous réussissent il rend le
+  résultat commun (`done`, `approved`, `ok`). `build` et `quick` l'appliquent à `worktree`, `code`, `proof`, `publish`,
+  `review`, `wait_ci`, `merge`, `cleanup` ; le plan se joue une fois (avant les worktrees : l'architect peut corriger
+  `repos`).
+- **Ne rejouer que le repo fautif** : quand un nœud `for_each` échoue sur X et que sa transition revient en arrière
+  (`next` + `max`), `context["focus"] = [X]` ; tant qu'il n'est pas vide, les nœuds `for_each` ne jouent que ces repos ;
+  il se vide quand le nœud fautif (`context["focus_node"]`) repasse en succès. Les remèdes `retry` et `send_back`
+  portent `repo` (`adze remedy ... --repo X`) pour poser le même focus. Les clés d'unité (`<run>:<nœud>:<passage>:<repo>`)
+  incluent le repo.
+- `publish_issues` écrit dans le corps de chaque issue le bloc avec `repos` et `size` du draft ; `launch` lit `mode`
+  dans ce bloc quand le champ `Mode` est absent.

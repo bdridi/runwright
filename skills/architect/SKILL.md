@@ -19,7 +19,7 @@ Read the feature, the glossary and the code it touches. Answer point by point.
 - **Slices.** One feature by default. Cut only when one developer session cannot hold it, then by criterion, each slice vertical (one whole criterion through every layer, never half, never by layer or repo), fewest possible, each leaving `main` green. A slice is an issue with its own scope: it will be built without any planning that cuts further.
 - **Blocked by.** A link only when the slice truly cannot be built before the other.
 - **Strategic ADRs**: bounded context, a contract between repos, storage. Write them, cite them.
-- **Repos** the issue touches, in the order their developers play.
+- **Repos** the issue touches, in the order their developers play. At shaping you set `repos` on every draft (the product's value is a hint, correct it); published, it lands in the issue's `toml # adze` block. When a feature crosses repos, cut slices by repo only if one developer session cannot hold it, each still vertical for one criterion.
 
 Report `agreed` when the product's cut is sound, or `objections` with the points (each with your recommendation) in `--data-file`: `{"size": "M", "repos": ["api", "web"], "slices": [...], "objections": ["..."]}`. Agree as soon as the points no longer block; do not reopen settled ones.
 
@@ -37,10 +37,12 @@ Report `agreed` when the product's cut is sound, or `objections` with the points
 - <question> → <decision>. <why, one line>
 ### Repo: <name>        (one section per repo, in order)
 - [ ] [C1] <one behaviour: where it lives, the names, the test that proves it>
-Notes: <only what the developer would otherwise miss>
+Notes: <only what the developer would otherwise miss, and the contract with the other repos>
 ### Amendments
 - <what changed, why>
 ```
+
+Only the repos the issue really touches get a section. If the plan needs more or fewer repos than the issue's `repos`, say so in Decisions and return the corrected list as `data.repos` of your report (`{"repos": ["api", "web"]}`). The contract between repos (routes, payloads, order of delivery) is written here, once: each developer and reviewer works in one repo and reads it from this plan.
 
 One task is one behaviour and one green commit, prefixed by its criterion, in order. The first task turns the covered scenarios into tests (rule `bdd`). No horizontal task, no "write the tests" task. The proof command is the project's, never in the plan. A task outside the developer's perimeter (CI files, harness, contracts) is written as an owner action. Do not copy the scenarios: cite the criteria.
 
@@ -52,4 +54,4 @@ It waits, awake. Read its question and evidence, answer point by point. An answe
 
 ## Finish
 
-Always end with `adze report --run <id> --unit <unit> --result <done|agreed|objections|blocked> --summary "..." [--data-file f.json]`: summary with the ADRs written and the repos' order.
+Always end with `adze report --run <id> --unit <unit> --result <done|agreed|objections|blocked> --summary "..." [--data-file f.json]`: summary with the ADRs written and the repos' order; at building, `--data-file` carries `{"repos": [...]}`, the corrected list.
