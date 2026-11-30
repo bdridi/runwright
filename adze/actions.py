@@ -45,8 +45,8 @@ def worktree(ctx: "ActionContext") -> "ActionResult":
 
 
 def proof(ctx: "ActionContext") -> "ActionResult":
-    """Lance la commande de preuve du projet dans le worktree."""
-    command = (ctx.config.get("proof") or {}).get("command", "").strip()
+    """Lance la commande de preuve du repo (sa clé `proof`), sinon celle du projet, dans le worktree."""
+    command = (ctx.repo.get("proof") or (ctx.config.get("proof") or {}).get("command", "")).strip()
     if not command:
         return ActionResult("red", {"reason": "no proof command configured ([proof] command is empty)"})
     code, output = _run(command, ctx.state.context.get("worktree"), shell=True, timeout=PROOF_TIMEOUT_SECONDS)

@@ -102,6 +102,13 @@ class TestActions(unittest.TestCase):
         self.assertEqual(r.result, "ok")
         self.assertEqual(run.call_args.args[:2], ("make test", "/wt"))
 
+    def test_proof_prend_la_commande_du_repo_avant_celle_du_projet(self):
+        ctx = _ctx({"proof": {"command": "make test"}}, context={"worktree": "/wt"})
+        ctx.repo["proof"] = "./gradlew test"
+        with mock.patch.object(actions, "_run", return_value=(0, "")) as run:
+            actions.proof(ctx)
+        self.assertEqual(run.call_args.args[0], "./gradlew test")
+
     def test_proof_en_echec_garde_la_fin_de_la_sortie(self):
         ctx = _ctx({"proof": {"command": "make test"}}, context={"worktree": "/wt"})
         with mock.patch.object(actions, "_run", return_value=(1, "x" * 10000 + "FIN")):

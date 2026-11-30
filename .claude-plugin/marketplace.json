@@ -1,0 +1,11 @@
+{
+  "name": "adze-local",
+  "owner": { "name": "Bilel Dridi" },
+  "plugins": [
+    {
+      "name": "adze",
+      "source": "./",
+      "description": "Adze (Ballet V2): agent workflows in YAML, run by a dumb engine, on Orca and GitHub."
+    }
+  ]
+}
