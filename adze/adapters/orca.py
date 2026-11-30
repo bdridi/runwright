@@ -1,0 +1,345 @@
+"""L'adapter Orca du port orchestrator : worktrees, workers, terminaux et boîtes de messages, par la CLI `orca`.
+
+Adresses (architecture §6) -> Orca. Orca route le courrier vers une Run (`run:<id Orca>`), un dispatch ou un terminal.
+- `run:<id>`            : une Run Orca par run Adze ; `open_box` la crée (`orchestration run-create`).
+- `first-mate`, `captain:...` : une boîte nommée = un terminal titré + une Run Orca liée à ce terminal (comme la boîte
+  de Maestro en V1). On y écrit par `--to run:<id Orca>`, on la lit par `check --terminal <t> --run <r>`.
+La table adresse -> identifiants Orca vit dans un fichier JSON (`~/.adze/orca-boxes.json`, chemin injectable) :
+`{"boxes": {adresse: {"run", "terminal"?}}, "workers": {dispatch: {"run", "role", "terminal"}}, "acked": {adresse: [ids]}}`.
+
+Format d'un message dans le texte Orca (`--body`) : une ligne d'en-tête JSON, puis le corps JSON de l'enveloppe :
+    {"adze": "message", "kind": "report", "from": "worker:d1", "to": "run:r1"}
+    {"result": "done", "summary": "..."}
+Le sujet Orca est `<kind> from <sender>`. Un message sans cet en-tête (venu de `orca orchestration ask`/`worker_done`
+natifs) est traduit : worker_done -> report, question -> question (`ask_id` = id du message Orca), escalation ->
+escalation, le reste -> fact.
+
+Orca n'a pas d'accusé par message : `ack` est tenu ici (liste `acked` du fichier) et `check` lit toujours en `--peek`.
+"""
+
+import json
+import os
+import subprocess
+import tempfile
+from pathlib import Path
+
+from adze.messages import Message
+from adze.ports.orchestrator import Worker
+
+DEFAULT_BOXES_PATH = "~/.adze/orca-boxes.json"
+TERMINAL_ID_PREFIX = "term_"
+DONE_STATES = ("done", "completed", "complete", "succeeded", "finished")
+DEAD_STATES = ("failed", "stopped", "fenced", "abandoned", "dead", "cancelled", "released")
+
+
+class OrcaError(Exception):
+    pass
+
+
+def subprocess_runner(args: list[str], input: str | None = None) -> str:
+    """Lance `orca <args>` et rend sa sortie ; une commande qui échoue lève OrcaError."""
+    try:
+        done = subprocess.run(["orca", *args], input=input, capture_output=True, text=True)
+    except FileNotFoundError:
+        raise OrcaError("the orca CLI was not found on PATH") from None
+    if done.returncode != 0:
+        raise OrcaError(f"orca {' '.join(args[:3])} failed: {(done.stderr or done.stdout).strip()}")
+    return done.stdout
+
+
+class Orca:
+    def __init__(self, runner=subprocess_runner, boxes_path: str = DEFAULT_BOXES_PATH,
+                 base_branch: str = "origin/main"):
+        self._runner = runner
+        self._path = Path(boxes_path).expanduser()
+        self._base_branch = base_branch
+
+    # --- boîtes ---------------------------------------------------------------------------------------------
+
+    def open_box(self, address: str, title: str) -> None:
+        """Crée la boîte de l'adresse (idempotent) : une Run Orca, avec un terminal titré pour une boîte nommée."""
+        state = self._load()
+        if address in state["boxes"]:
+            return
+        box = {}
+        if not address.startswith("run:"):
+            box["terminal"] = self._create_box_terminal(title)
+        box["run"] = self._create_run(title, box.get("terminal"))
+        state["boxes"][address] = box
+        self._save(state)
+
+    def send(self, to: str, kind: str, body: dict, sender: str) -> str:
+        """Écrit un message dans la boîte `to` et rend l'id Orca du message."""
+        run = self._box(to)["run"]
+        text = encode_message(kind, body, sender, to)
+        if kind == "question":
+            command = ["orchestration", "ask", "--question", text, "--to", f"run:{run}", "--json"]
+        else:
+            command = ["orchestration", "send", "--to", f"run:{run}", "--type", "status",
+                       "--subject", f"{kind} from {sender}", "--body", text, "--json"]
+        return _first_text(self._json(command), ("messageId", "id")) or ""
+
+    def check(self, address: str, wait: bool = False, timeout: int = 0) -> list[Message]:
+        """Les messages non lus de la boîte, sans les consommer (`--peek`), moins ceux déjà acquittés."""
+        command = ["orchestration", "check", *self._mailbox_options(address), "--peek", "--json"]
+        if wait:
+            command += ["--wait", *(["--timeout-ms", str(timeout * 1000)] if timeout else [])]
+        acked = set(self._load()["acked"].get(address, []))
+        raw = self._messages_of(command)
+        return [decode_message(item, address) for item in raw if item.get("id") not in acked]
+
+    def ack(self, address: str, message_id: str) -> None:
+        state = self._load()
+        known = state["acked"].setdefault(address, [])
+        if message_id not in known:
+            known.append(message_id)
+            self._save(state)
+
+    def has_unread(self, address: str) -> bool:
+        return bool(self.check(address))
+
+    # --- worktrees ------------------------------------------------------------------------------------------
+
+    def create_worktree(self, repo_path: str, branch: str) -> str:
+        """Crée le worktree de la branche et rend son chemin."""
+        receipt = self._json(["worktree", "create", "--name", branch.replace("/", "-").replace(".", "-"),
+                              "--repo", f"path:{repo_path}", "--base-branch", self._base_branch,
+                              "--branch", branch, "--no-parent", "--json"])
+        path = _first_text(receipt, ("path", "worktreePath"))
+        if not path:
+            shown = self._json(["worktree", "show", "--worktree", f"branch:{branch}", "--json"])
+            path = _first_text(shown, ("path", "worktreePath"))
+        if not path:
+            raise OrcaError(f"orca did not report the path of the worktree for branch {branch}")
+        return path
+
+    def remove_worktree(self, path: str) -> None:
+        self._runner(["worktree", "rm", "--worktree", f"path:{path}", "--force", "--json"], None)
+
+    # --- workers --------------------------------------------------------------------------------------------
+
+    def start_worker(self, run: str, role: str, prompt: str, cwd: str, cli: str, model: str) -> Worker:
+        """Lance un worker supervisé sous la Run du run, dans `cwd` ; le prompt part par l'entrée standard."""
+        command = ["orchestration", "worker-start", "--spec-file", "-", "--run", self._box(run)["run"],
+                   "--worktree", f"path:{cwd}", "--agent", cli, "--task-title", role, "--json"]
+        if model:
+            command += ["--model", model]
+        receipt = self._json(command, prompt)
+        dispatch = _first_text(receipt, ("dispatchId",))
+        if not dispatch:
+            raise OrcaError(f"orca worker-start returned no dispatch id: {json.dumps(receipt)[:300]}")
+        terminal = _first_text(receipt, ("terminalHandle", "terminal", "handle")) or ""
+        self._remember_worker(dispatch, run, role, terminal)
+        return Worker(id=dispatch, run=run, role=role, terminal=terminal)
+
+    def worker(self, worker_id: str) -> Worker:
+        known = self._load()["workers"].get(worker_id, {})
+        shown = self._json(["orchestration", "worker-show", "--dispatch", worker_id, "--json"])
+        terminal = _first_text(shown, ("terminalHandle", "terminal", "handle")) or known.get("terminal", "")
+        return Worker(id=worker_id, run=known.get("run", ""), role=known.get("role", ""), terminal=terminal,
+                      status=_status_of(_first_text(shown, ("status", "state")) or ""))
+
+    def stop_worker(self, worker_id: str) -> None:
+        self._runner(["orchestration", "worker-stop", "--dispatch", worker_id, "--json"], None)
+
+    def answer_worker(self, worker_id: str, ask_id: str, answer: str) -> None:
+        """Répond à la question d'un worker par le `reply` natif d'Orca (le worker est réveillé avec la réponse)."""
+        command = ["orchestration", "reply", "--id", ask_id, "--body", answer]
+        run = self._load()["workers"].get(worker_id, {}).get("run")
+        if run:
+            command += ["--run", self._box(run)["run"]]
+        self._runner(command + ["--json"], None)
+
+    def nudge_worker(self, worker_id: str, text: str) -> None:
+        terminal = self.worker(worker_id).terminal
+        if not terminal:
+            raise OrcaError(f"worker {worker_id} has no known terminal to nudge")
+        self.send_to_terminal(terminal, text)
+
+    # --- terminaux ------------------------------------------------------------------------------------------
+
+    def open_terminal(self, title: str, command: str, cwd: str) -> str:
+        args = ["terminal", "create", "--title", title, "--keep-open", "--json"]
+        if command:
+            args += ["--command", command]
+        if cwd:
+            args += ["--worktree", f"path:{cwd}"]
+        return self._terminal_handle(self._json(args))
+
+    def send_to_terminal(self, terminal: str, text: str) -> None:
+        self._runner(["terminal", "send", "--terminal", terminal, "--text", text, "--enter"], None)
+
+    def terminal_alive(self, terminal: str) -> bool:
+        return terminal in _texts(self._json(["terminal", "list", "--json"]))
+
+    # --- détails privés -------------------------------------------------------------------------------------
+
+    def _create_box_terminal(self, title: str) -> str:
+        return self._terminal_handle(self._json(["terminal", "create", "--title", title, "--json"]))
+
+    def _create_run(self, title: str, terminal: str | None) -> str:
+        command = ["orchestration", "run-create", "--objective", title]
+        if terminal:
+            command += ["--from", terminal]
+        command.append("--json")
+        run = next((t for t in _texts(self._json(command)) if t.startswith("run_")), None)
+        if not run:
+            raise OrcaError("orca run-create returned no run_… id")
+        return run
+
+    def _terminal_handle(self, receipt) -> str:
+        handle = next((t for t in _texts(receipt) if t.startswith(TERMINAL_ID_PREFIX)), None)
+        if not handle:
+            raise OrcaError(f"orca terminal create returned no {TERMINAL_ID_PREFIX}… handle")
+        return handle
+
+    def _mailbox_options(self, address: str) -> list[str]:
+        box = self._box(address)
+        terminal = ["--terminal", box["terminal"]] if box.get("terminal") else []
+        return [*terminal, "--run", box["run"]]
+
+    def _box(self, address: str) -> dict:
+        box = self._load()["boxes"].get(address)
+        if not box:
+            raise OrcaError(f"unknown address {address!r}: open its box first")
+        return box
+
+    def _messages_of(self, command: list[str]) -> list[dict]:
+        try:
+            return _find_list(self._json(command), "messages")
+        except OrcaError as error:
+            if "timed out" in str(error).lower() or "timeout" in str(error).lower():
+                return []  # une attente qui expire n'est pas une panne
+            raise
+
+    def _remember_worker(self, dispatch: str, run: str, role: str, terminal: str) -> None:
+        state = self._load()
+        state["workers"][dispatch] = {"run": run, "role": role, "terminal": terminal}
+        self._save(state)
+
+    def _json(self, command: list[str], input: str | None = None):
+        output = self._runner(command, input)
+        try:
+            return json.loads(output)
+        except json.JSONDecodeError:
+            raise OrcaError(f"orca {' '.join(command[:3])} did not return JSON: {output[:200]!r}") from None
+
+    def _load(self) -> dict:
+        try:
+            state = json.loads(self._path.read_text())
+        except (FileNotFoundError, json.JSONDecodeError):
+            state = {}
+        return {"boxes": state.get("boxes", {}), "workers": state.get("workers", {}),
+                "acked": state.get("acked", {})}
+
+    def _save(self, state: dict) -> None:
+        self._path.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.NamedTemporaryFile("w", dir=self._path.parent, delete=False, suffix=".tmp") as tmp:
+            json.dump(state, tmp, indent=1)
+        os.replace(tmp.name, self._path)
+
+
+# --- encodage des messages ------------------------------------------------------------------------------------
+
+def encode_message(kind: str, body: dict, sender: str, to: str) -> str:
+    """Le texte Orca d'un message : la ligne d'en-tête JSON, puis le corps JSON."""
+    header = {"adze": "message", "kind": kind, "from": sender, "to": to}
+    return json.dumps(header) + "\n" + json.dumps(body)
+
+
+def decode_message(item: dict, address: str) -> Message:
+    """Un message Orca devient un Message ; sans en-tête Adze, on le traduit depuis son type natif."""
+    text = item.get("body") or ""
+    first, _, rest = text.partition("\n")
+    header = _header_of(first)
+    at = str(item.get("createdAt") or item.get("created_at") or item.get("at") or "")
+    if header:
+        return Message(id=item["id"], sender=header.get("from", ""), to=address, kind=header["kind"],
+                       body=_body_of(rest), at=at)
+    kind, body = _native(item, text)
+    return Message(id=item["id"], sender=_native_sender(item), to=address, kind=kind, body=body, at=at)
+
+
+def _header_of(line: str) -> dict | None:
+    try:
+        header = json.loads(line)
+    except json.JSONDecodeError:
+        return None
+    return header if isinstance(header, dict) and header.get("adze") == "message" and header.get("kind") else None
+
+
+def _body_of(text: str) -> dict:
+    try:
+        body = json.loads(text)
+    except json.JSONDecodeError:
+        return {"text": text}
+    return body if isinstance(body, dict) else {"text": text}
+
+
+def _native(item: dict, text: str) -> tuple[str, dict]:
+    kind = item.get("type")
+    payload = _payload_of(item)
+    if kind == "worker_done":
+        failed = payload.get("outcome") == "failed"
+        return "report", {"result": "failed" if failed else "done", "summary": text}
+    if kind == "question":
+        return "question", {"to": "owner", "question": text, "ask_id": item["id"]}
+    if kind == "escalation":
+        return "escalation", {"cause": "worker.escalation", "context": text}
+    return "fact", {"fact": f"orca.{kind}", "subject": _native_sender(item), "detail": {"text": text}}
+
+
+def _native_sender(item: dict) -> str:
+    dispatch = _payload_of(item).get("dispatchId")
+    return f"worker:{dispatch}" if dispatch else item.get("from_handle") or ""
+
+
+def _payload_of(item: dict) -> dict:
+    payload = item.get("payload")
+    if isinstance(payload, str):
+        try:
+            payload = json.loads(payload)
+        except json.JSONDecodeError:
+            return {}
+    return payload if isinstance(payload, dict) else {}
+
+
+def _status_of(state: str) -> str:
+    state = state.lower()
+    if state in DONE_STATES:
+        return "done"
+    return "dead" if state in DEAD_STATES else "running"
+
+
+# --- lecture des reçus JSON d'Orca ------------------------------------------------------------------------------
+
+def _texts(value):
+    """Toutes les chaînes d'un reçu JSON, où qu'elles soient."""
+    if isinstance(value, str):
+        yield value
+    elif isinstance(value, dict):
+        for item in value.values():
+            yield from _texts(item)
+    elif isinstance(value, list):
+        for item in value:
+            yield from _texts(item)
+
+
+def _first_text(value, keys: tuple[str, ...]) -> str | None:
+    """La première valeur texte d'une des clés, où qu'elle soit dans le reçu."""
+    if isinstance(value, dict):
+        for key in keys:
+            if isinstance(value.get(key), str):
+                return value[key]
+        value = list(value.values())
+    if isinstance(value, list):
+        return next((found for item in value if (found := _first_text(item, keys))), None)
+    return None
+
+
+def _find_list(value, key: str) -> list:
+    if isinstance(value, dict):
+        if isinstance(value.get(key), list):
+            return value[key]
+        return next((found for item in value.values() if (found := _find_list(item, key))), [])
+    return []

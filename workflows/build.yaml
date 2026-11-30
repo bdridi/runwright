@@ -1,0 +1,64 @@
+name: build
+family: building
+input: issue
+description: An issue to a merged pull request, with a plan, a proof, a review and the CI.
+start: worktree
+nodes:
+  worktree:
+    action: worktree
+    on:
+      ok: plan
+  plan:
+    role: architect
+    prompt: Read the issue and the code, settle every technical choice, then write the technical plan on the issue, cut into slices only if one developer session is not enough.
+    on:
+      done: plan_gate
+      blocked: escalate
+  plan_gate:
+    gate: plan
+    on:
+      approve: code
+      revise: plan
+  code:
+    role: developer
+    prompt: Execute the plan task by task, one commit per task with its tests green. Never push and never improvise a technical choice, ask instead.
+    on:
+      done: proof
+      blocked: escalate
+  proof:
+    action: proof
+    on:
+      ok: publish
+      red:
+        next: code
+        max: 2
+  publish:
+    action:
+      - push
+      - open_pull_request
+    on:
+      ok: review
+  review:
+    role: reviewer
+    prompt: Review the branch against the issue and its plan, read-only. Return approved, or rejected with all blocking points in one batch, or escalate.
+    on:
+      approved: wait_ci
+      rejected:
+        next: code
+        max: 2
+      escalate: escalate
+  wait_ci:
+    action: wait_ci
+    on:
+      ok: merge
+      red:
+        next: code
+        max: 1
+  merge:
+    action: merge
+    on:
+      ok: cleanup
+  cleanup:
+    action: cleanup
+    on:
+      ok: done

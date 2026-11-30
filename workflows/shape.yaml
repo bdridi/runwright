@@ -1,0 +1,30 @@
+name: shape
+family: shaping
+input: request
+description: A request or a backlog line to one ready feature, published as an issue.
+start: frame
+nodes:
+  frame:
+    role: product
+    prompt: Frame the request into one small feature with concrete examples (Given / When / Then) and write its spec.
+    on:
+      done: advice
+      blocked: escalate
+  advice:
+    role: architect
+    prompt: Read the feature spec with the code. Give its size (S or M) and the technical points to settle, or list the gaps in the spec as objections.
+    on:
+      agreed: ready
+      objections:
+        next: frame
+        max: 2
+      blocked: escalate
+  ready:
+    gate: ready
+    on:
+      approve: publish
+      revise: frame
+  publish:
+    action: publish_issues
+    on:
+      ok: done

@@ -1,0 +1,405 @@
+"""Tests du run : le protocole de docs/architecture.md §4, avec des doubles en mémoire."""
+
+import tomllib
+import unittest
+from dataclasses import asdict, dataclass, field
+from pathlib import Path
+
+from adze.adapters.fake_code_host import FakeCodeHost
+from adze.adapters.fake_orchestrator import FakeOrchestrator
+from adze.engine import ActionResult, Ports, Run, RunState
+from adze.roles import load_roles
+
+CONFIG = tomllib.loads((Path(__file__).resolve().parent.parent / "config" / "default.toml").read_text())
+PROJECT = "acme/app"
+
+
+@dataclass
+class T:
+    next: str
+    max: int | None = None
+
+
+@dataclass
+class N:
+    name: str
+    kind: str
+    target: object
+    prompt: str | None = None
+    for_each: str | None = None
+    on: dict = field(default_factory=dict)
+
+
+@dataclass
+class W:
+    name: str
+    family: str
+    input: str
+    start: str
+    nodes: dict
+
+
+def node(name, kind, target, on=None, **extra):
+    transitions = {r: (T(*t) if isinstance(t, tuple) else T(t)) for r, t in (on or {}).items()}
+    return N(name, kind, target, on=transitions, **extra)
+
+
+def workflow(start, *nodes):
+    return W("test", "building", "issue", start, {n.name: n for n in nodes})
+
+
+def quick():
+    return workflow(
+        "code",
+        node("code", "role", "developer", {"done": "proof", "blocked": "escalate"}),
+        node("proof", "action", "proof", {"ok": "push", "red": ("code", 2)}),
+        node("push", "action", ["push", "open_pull_request"], {"ok": "merge"}),
+        node("merge", "action", "merge", {"ok": "done"}),
+    )
+
+
+class MemoryStore:
+    """Un double en mémoire du port eventStore (juste ce que le run utilise)."""
+
+    def __init__(self):
+        self.runs, self.events_, self.messages, self.mission = {}, [], set(), None
+
+    def save_run(self, state): self.runs[state["id"]] = state
+    def load_run(self, run_id): return self.runs.get(run_id)
+    def append(self, run_id, kind, node, data): self.events_.append({"run": run_id, "kind": kind, "node": node, "data": data})
+    def seen(self, message_id): return message_id in self.messages
+    def record_message(self, message_id, run_id): self.messages.add(message_id)
+    def active_mission(self, project): return self.mission
+    def action_done(self, key):
+        found = [e["data"] for e in self.events_ if e["kind"] == "action_done" and e["data"].get("key") == key]
+        return found[-1] if found else None
+    def kinds(self, kind): return [e for e in self.events_ if e["kind"] == kind]
+
+
+class Clock:
+    def __init__(self): self.now = 1000.0
+    def __call__(self): return self.now
+
+
+class EngineCase(unittest.TestCase):
+    def setUp(self):
+        self.host, self.orch, self.store, self.clock = FakeCodeHost(), FakeOrchestrator(), MemoryStore(), Clock()
+        self.host.add_issue(PROJECT, 7, "Add search")
+        self.calls, self.outcomes = [], {}
+        self.config = dict(CONFIG)
+        self.actions = {name: self._action(name) for name in ("proof", "push", "open_pull_request", "merge", "x")}
+
+    def _action(self, name):
+        def run(ctx):
+            self.calls.append((name, ctx.repo["name"]))
+            queue = self.outcomes.get(name)
+            return ActionResult(queue.pop(0) if queue else "ok", {})
+        return run
+
+    def state(self, **kw):
+        return RunState(id="r1", workflow="test", family="building", project=PROJECT, issue=7, **kw)
+
+    def run_of(self, wf, state=None, mode=None):
+        ports = Ports(self.host, self.orch, self.store, self.config)
+        self.state_ = state or self.state(mode=mode or "autopilot")
+        return Run(wf, self.state_, ports, self.actions, load_roles(self.config), mode, clock=self.clock)
+
+    def say(self, kind, body, sender="first-mate"):
+        self.orch.send("run:r1", kind, body, sender)
+
+    def escalations(self):
+        return [m.body for m in self.orch.sent if m.kind == "escalation"]
+
+
+class TestChemins(EngineCase):
+    def test_chemin_heureux_quick(self):
+        self.orch.script("developer", [{"result": "done", "summary": "coded"}])
+        status = self.run_of(quick()).play()
+        self.assertEqual(status, "done")
+        self.assertEqual([c[0] for c in self.calls], ["proof", "push", "open_pull_request", "merge"])
+        self.assertEqual(self.state_.context["reports"]["code"]["summary"], "coded")
+        self.assertEqual(self.store.runs["r1"]["status"], "done")
+        self.assertEqual(len(self.store.kinds("run_finished")), 1)
+
+    def test_proof_rouge_puis_vert(self):
+        self.outcomes["proof"] = ["red", "ok"]
+        self.orch.script("developer", [{"result": "done"}, {"result": "done"}])
+        self.assertEqual(self.run_of(quick()).play(), "done")
+        self.assertEqual(len(self.orch.started), 2)
+        self.assertEqual([c[0] for c in self.calls].count("proof"), 2)
+
+    def test_plafond_max_escalade_loop(self):
+        self.outcomes["proof"] = ["red"] * 5
+        self.orch.script("developer", [{"result": "done"}] * 5)
+        self.assertEqual(self.run_of(quick()).play(wait=False), "escalated")
+        self.assertEqual(self.escalations()[0]["cause"], "proof.loop")
+        self.assertEqual(len(self.orch.started), 3)  # le premier passage + 2 retours permis
+        self.assertEqual(self.orch.messages_to("first-mate", "escalation")[0].sender, "run:r1")
+
+    def test_resultat_inconnu_escalade(self):
+        self.outcomes["merge"] = ["weird"]
+        self.orch.script("developer", [{"result": "done"}])
+        self.assertEqual(self.run_of(quick()).play(wait=False), "escalated")
+        self.assertEqual(self.escalations()[0]["cause"], "merge.weird")
+
+    def test_resultat_hors_contrat_du_role_est_un_bad_report(self):
+        self.orch.script("developer", [{"result": "approved"}])
+        self.assertEqual(self.run_of(quick()).play(wait=False), "escalated")
+        self.assertEqual(self.escalations()[0]["cause"], "code.bad_report")
+
+    def test_fin_escalate_du_workflow(self):
+        self.orch.script("developer", [{"result": "blocked"}])
+        self.assertEqual(self.run_of(quick()).play(wait=False), "escalated")
+        self.assertEqual(self.escalations()[0]["cause"], "code.blocked")
+
+    def test_prompt_et_lancement_du_worker(self):
+        self.orch.script("developer", [{"result": "done"}])
+        self.run_of(quick()).play()
+        started = self.orch.started[0]
+        self.assertEqual((started["role"], started["run"], started["cli"]), ("developer", "run:r1", "claude"))
+        self.assertIn("/adze:developer", started["prompt"])
+
+    def test_escalation_va_au_captain_de_la_mission(self):
+        self.host.issues[(PROJECT, 7)].milestone = "M1"
+        self.store.mission = {"milestone": "M1"}
+        self.orch.script("developer", [{"result": "blocked"}])
+        self.run_of(quick()).play(wait=False)
+        self.assertEqual(len(self.orch.messages_to(f"captain:{PROJECT}:M1", "escalation")), 1)
+
+
+class TestGates(EngineCase):
+    def gated(self):
+        return workflow("plan", node("plan", "gate", "plan", {"approve": "merge", "revise": "plan"}),
+                        node("merge", "action", "merge", {"ok": "done"}))
+
+    def test_gate_ask_escalade_puis_remede_approve(self):
+        run = self.run_of(self.gated(), mode="assisted")
+        self.assertEqual(run.play(wait=False), "escalated")
+        self.assertEqual(self.escalations()[0]["cause"], "gate.plan")
+        self.say("remedy", {"remedy": "approve"})
+        self.assertEqual(run.play(wait=False), "done")
+
+    def test_gate_skip_en_autopilot(self):
+        self.assertEqual(self.run_of(self.gated(), mode="autopilot").play(), "done")
+        self.assertEqual(self.escalations(), [])
+
+    def test_politique_de_gate_dans_la_config(self):
+        self.config["modes"] = {"autopilot": {"plan": "park"}}
+        self.assertEqual(self.run_of(self.gated(), mode="autopilot").play(), "parked")
+        self.config["modes"] = {"autopilot": {"plan": "ask"}}
+        self.assertEqual(self.run_of(self.gated(), mode="autopilot").play(wait=False), "escalated")
+
+    def test_remede_revise_rejoue_le_gate(self):
+        run = self.run_of(self.gated(), mode="assisted")
+        run.play(wait=False)
+        self.say("remedy", {"remedy": "revise"})
+        run.play(wait=False)
+        self.assertEqual(len(self.escalations()), 2)
+
+
+class TestQuestions(EngineCase):
+    def test_question_entre_roles_relayee(self):
+        self.orch.script("developer", [{"question": "which lib?", "to": "architect", "ask_id": "a1"},
+                                       {"result": "done"}])
+        self.orch.script("architect", [{"result": "done", "summary": "use sqlite"}])
+        self.assertEqual(self.run_of(quick()).play(), "done")
+        self.assertEqual(self.orch.answers, [("w1", "a1", "use sqlite")])
+        self.assertIn("which lib?", self.orch.started[1]["prompt"])
+
+    def test_plafond_de_tours_de_questions(self):
+        self.config["max_exchange_rounds"] = 1
+        ask = {"question": "again?", "to": "architect"}
+        self.orch.script("developer", [ask, ask])
+        self.orch.script("architect", [{"result": "done", "summary": "yes"}] * 2)
+        self.assertEqual(self.run_of(quick()).play(wait=False), "escalated")
+        self.assertEqual(self.escalations()[0]["cause"], "code.loop")
+
+    def test_question_au_owner_escalade_puis_remede_answer(self):
+        self.orch.script("developer", [{"question": "monolith or split?", "to": "owner", "ask_id": "q9"},
+                                       {"result": "done"}])
+        run = self.run_of(quick())
+        self.assertEqual(run.play(wait=False), "escalated")
+        self.assertEqual(self.escalations()[0]["cause"], "question")
+        self.assertIn("monolith", self.escalations()[0]["context"])
+        self.say("remedy", {"remedy": "answer", "answer": "monolith"})
+        self.assertEqual(run.play(), "done")
+        self.assertEqual(self.orch.answers[0][1:], ("q9", "monolith"))
+
+
+class TestReprise(EngineCase):
+    def test_reprise_sans_rejouer_une_action_deja_faite(self):
+        state = self.state(node="merge", passes={"merge": 1})
+        self.store.append("r1", "action_done", "merge", {"key": "r1:merge:1", "result": "ok", "data": {}})
+        self.assertEqual(self.run_of(quick(), state).play(), "done")
+        self.assertEqual(self.calls, [])
+
+    def test_reprise_apres_redemarrage_pendant_un_worker(self):
+        self.orch.script("developer", [{"silent": True}])
+        self.assertEqual(self.run_of(quick()).play(wait=False), "waiting")
+        reloaded = RunState(**self.store.load_run("r1"))
+        self.say("report", {"result": "done"}, sender="w1")
+        self.assertEqual(self.run_of(quick(), reloaded).play(), "done")
+        self.assertEqual(len(self.orch.started), 1)
+
+    def test_message_deja_vu_ignore(self):
+        self.orch.script("developer", [{"silent": True}])
+        run = self.run_of(quick())
+        run.play(wait=False)
+        self.say("report", {"result": "done"}, sender="w1")
+        self.store.record_message(self.orch.sent[-1].id, "r1")
+        self.assertEqual(run.play(wait=False), "waiting")
+        self.assertFalse(self.orch.has_unread("run:r1"))  # acquitté quand même
+
+    def test_message_acquitte_apres_application(self):
+        self.orch.script("developer", [{"result": "done"}])
+        self.run_of(quick()).play()
+        self.assertFalse(self.orch.has_unread("run:r1"))
+        self.assertEqual(len(self.store.messages), 1)
+
+
+class TestComposition(EngineCase):
+    def test_parallel_combine_les_resultats(self):
+        wf = workflow("both", node("both", "parallel", ["plan", "check"], {"ok": "done", "rejected": "escalate"}),
+                      node("plan", "role", "architect"), node("check", "role", "reviewer"))
+        self.orch.script("architect", [{"result": "agreed"}])
+        self.orch.script("reviewer", [{"result": "approved"}])
+        self.assertEqual(self.run_of(wf).play(), "done")
+        self.assertEqual(len(self.orch.started), 2)
+
+    def test_parallel_rend_le_premier_echec_dans_l_ordre(self):
+        wf = workflow("both", node("both", "parallel", ["plan", "check"], {"ok": "done", "rejected": "park"}),
+                      node("plan", "role", "architect"), node("check", "role", "reviewer"))
+        self.orch.script("architect", [{"result": "agreed"}])
+        self.orch.script("reviewer", [{"result": "rejected"}])
+        self.assertEqual(self.run_of(wf).play(), "parked")
+
+    def test_for_each_repos_un_tour_par_repo(self):
+        self.config["repos"] = [{"name": "api", "path": "/r/api"}, {"name": "web", "path": "/r/web"}]
+        wf = workflow("go", node("go", "action", "x", {"ok": "done"}, for_each="repos"))
+        self.assertEqual(self.run_of(wf).play(), "done")
+        self.assertEqual(self.calls, [("x", "api"), ("x", "web")])
+
+    def test_for_each_repos_avec_un_role(self):
+        self.config["repos"] = [{"name": "api", "path": "/r/api"}, {"name": "web", "path": "/r/web"}]
+        wf = workflow("go", node("go", "role", "developer", {"ok": "done"}, for_each="repos"))
+        self.orch.script("developer", [{"result": "done"}, {"result": "done"}])
+        self.assertEqual(self.run_of(wf).play(), "done")
+        self.assertEqual([s["cwd"] for s in self.orch.started], ["/r/api", "/r/web"])
+
+    def test_un_seul_repo_par_defaut(self):
+        wf = workflow("go", node("go", "action", "x", {"ok": "done"}, for_each="repos"))
+        self.run_of(wf).play()
+        self.assertEqual(len(self.calls), 1)
+
+
+class TestRemedes(EngineCase):
+    def escalated_run(self):
+        self.outcomes["proof"] = ["red", "red", "red"]
+        self.orch.script("developer", [{"result": "done"}] * 4)
+        run = self.run_of(quick())
+        run.play(wait=False)
+        return run
+
+    def test_remede_send_back(self):
+        run = self.escalated_run()
+        self.say("remedy", {"remedy": "send_back", "node": "code", "instruction": "fix the flaky test"})
+        self.outcomes["proof"] = ["ok"]
+        self.assertEqual(run.play(), "done")
+        self.assertIn("fix the flaky test", self.orch.started[-1]["prompt"])
+
+    def test_remede_park(self):
+        run = self.escalated_run()
+        self.say("remedy", {"remedy": "park"})
+        self.assertEqual(run.play(), "parked")
+
+    def test_remede_retry_rejoue_l_action_avec_un_nouveau_passage(self):
+        run = self.escalated_run()
+        self.outcomes["proof"] = ["ok"]
+        self.say("remedy", {"remedy": "retry"})
+        self.assertEqual(run.play(), "done")
+
+    def test_remede_override_marque_le_contexte(self):
+        run = self.escalated_run()
+        self.outcomes["proof"] = ["ok"]
+        self.say("remedy", {"remedy": "override"})
+        run.play()
+        self.assertTrue(self.state_.context["overrides"]["proof"])
+
+    def test_remede_rerun_ci(self):
+        self.state_ = None
+        state = self.state(node="merge", passes={"merge": 1}, context={"pr": 3})
+        self.outcomes["merge"] = ["red", "ok"]
+        run = self.run_of(quick(), state)
+        self.assertEqual(run.play(wait=False), "escalated")
+        self.host.open_pull_request(PROJECT, "b", "t", "b")
+        self.say("remedy", {"remedy": "rerun_ci"})
+        self.assertEqual(run.play(), "done")
+        self.assertIn(("rerun_ci", PROJECT, 3), self.host.calls)
+
+    def test_remede_consult_fait_repondre_un_autre_role(self):
+        self.orch.script("developer", [{"result": "blocked"}, {"result": "done"}])
+        self.orch.script("architect", [{"result": "done", "summary": "use a queue"}])
+        run = self.run_of(quick())
+        run.play(wait=False)
+        self.say("remedy", {"remedy": "consult", "role": "architect", "instruction": "how to cut it?"})
+        self.assertEqual(run.play(), "done")
+        self.assertIn("use a queue", self.orch.started[-1]["prompt"])
+
+    def test_decided_alone_journalise_et_pose_sur_l_issue(self):
+        run = self.run_of(self.gate_only(), mode="assisted")
+        run.play(wait=False)
+        self.say("remedy", {"remedy": "approve", "decided_alone": True})
+        self.assertEqual(run.play(), "done")
+        self.assertEqual(len(self.store.kinds("decided_alone")), 1)
+        self.assertIn("decided-alone", self.host.issues[(PROJECT, 7)].labels)
+
+    def test_remede_inconnu_ignore(self):
+        run = self.run_of(self.gate_only(), mode="assisted")
+        run.play(wait=False)
+        self.say("remedy", {"remedy": "dance"})
+        self.assertEqual(run.play(wait=False), "escalated")
+
+    def gate_only(self):
+        return workflow("g", node("g", "gate", "ready", {"approve": "done", "revise": "park"}))
+
+
+class TestSilence(EngineCase):
+    def test_worker_silencieux_reask_resume_puis_worker_dead(self):
+        self.orch.script("developer", [{"silent": True}])
+        run = self.run_of(quick())
+        self.assertEqual(run.play(wait=False), "waiting")
+        self.clock.now += 20 * 60 - 1
+        run.play(wait=False)
+        self.assertEqual(self.orch.nudges, [])  # pas encore au-delà du délai
+        for expected in (1, 2):
+            self.clock.now += 20 * 60 + 1
+            self.assertEqual(run.play(wait=False), "waiting")
+            self.assertEqual(len(self.orch.nudges), expected)
+        self.clock.now += 20 * 60 + 1
+        self.assertEqual(run.play(wait=False), "escalated")
+        self.assertEqual(self.escalations()[0]["cause"], "worker.dead")
+
+    def test_attente_bornee_par_le_delai_de_silence(self):
+        self.orch.script("developer", [{"silent": True}, {"result": "done"}])
+        self.orch.on_timeout = lambda: setattr(self.clock, "now", self.clock.now + 20 * 60 + 5)
+        run = self.run_of(quick())
+        run.play(wait=False)
+        self.orch.script("developer", [])
+        self.clock.now += 20 * 60 + 1
+        run.play(wait=False)
+        self.assertEqual(len(self.orch.nudges), 1)
+
+    def test_remede_reask_apres_worker_dead(self):
+        self.orch.script("developer", [{"silent": True}])
+        run = self.run_of(quick())
+        run.play(wait=False)
+        for _ in range(3):
+            self.clock.now += 20 * 60 + 1
+            run.play(wait=False)
+        self.say("remedy", {"remedy": "reask"})
+        self.assertEqual(run.play(wait=False), "waiting")
+        self.assertEqual(len(self.orch.nudges), 3)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,65 @@
+import os
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+from adze import config as cfg
+
+
+def _ecrire(dossier: Path, contenu: str) -> None:
+    dossier.mkdir(parents=True, exist_ok=True)
+    (dossier / "config.toml").write_text(contenu)
+
+
+class TestConfig(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.home = self.tmp / "home"
+        self.projet = self.tmp / "mon-projet"
+        self.projet.mkdir()
+        patcher = mock.patch.dict(os.environ, {"ADZE_HOME": str(self.home)})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_les_defauts_du_repo_sont_charges(self):
+        c = cfg.load_config(None)
+        self.assertEqual(c["max_exchange_rounds"], 3)
+        self.assertEqual(c["roles"]["developer"]["model"], "sonnet")
+
+    def test_adze_home_suit_la_variable_denvironnement(self):
+        self.assertEqual(cfg.adze_home(), self.home)
+
+    def test_la_machine_surcharge_les_defauts_en_profondeur(self):
+        _ecrire(self.home, '[roles.developer]\nmodel = "opus"\n')
+        c = cfg.load_config(None)
+        self.assertEqual(c["roles"]["developer"]["model"], "opus")
+        self.assertEqual(c["roles"]["developer"]["cli"], "claude")
+
+    def test_le_projet_surcharge_la_machine(self):
+        _ecrire(self.home, "[capacity]\nlanes = 3\n")
+        _ecrire(self.projet / ".adze", 'project = "acme/app"\n[capacity]\nlanes = 5\n')
+        c = cfg.load_config(str(self.projet))
+        self.assertEqual(c["capacity"], {"lanes": 5, "machine_lanes": 4})
+        self.assertEqual(c["project"], "acme/app")
+
+    def test_un_projet_sans_repos_a_un_repo_nomme_comme_son_dossier(self):
+        c = cfg.load_config(str(self.projet))
+        self.assertEqual(c["repos"], [{"name": "mon-projet", "path": str(self.projet)}])
+
+    def test_les_repos_du_projet_sont_gardes(self):
+        _ecrire(self.projet / ".adze", '[[repos]]\nname = "api"\npath = "/x/api"\n')
+        self.assertEqual(cfg.load_config(str(self.projet))["repos"], [{"name": "api", "path": "/x/api"}])
+
+    def test_merge_ne_modifie_pas_ses_entrees(self):
+        base = {"a": {"b": 1}}
+        resultat = cfg.merge(base, {"a": {"c": 2}, "d": 3})
+        self.assertEqual(resultat, {"a": {"b": 1, "c": 2}, "d": 3})
+        self.assertEqual(base, {"a": {"b": 1}})
+
+    def test_merge_remplace_les_listes(self):
+        self.assertEqual(cfg.merge({"x": [1, 2]}, {"x": [3]}), {"x": [3]})
+
+
+if __name__ == "__main__":
+    unittest.main()

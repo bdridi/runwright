@@ -1,0 +1,206 @@
+import unittest
+from dataclasses import dataclass, field
+from types import SimpleNamespace
+from unittest import mock
+
+from adze import actions
+
+
+@dataclass
+class _Issue:
+    number: int
+    title: str
+    body: str = ""
+    blocked_by: list = field(default_factory=list)
+
+
+class _Host:
+    """Double minimal du code_host."""
+
+    def __init__(self):
+        self.issues, self.fields, self.comments, self.prs = {}, [], [], {}
+        self.ci, self.merged, self.next = "green", [], 1
+
+    def get_issue(self, project, number):
+        return self.issues.setdefault(number, _Issue(number, "Ajouter la Page d'accueil é"))
+
+    def find_issue_by_title(self, project, title):
+        return next((i for i in self.issues.values() if i.title == title), None)
+
+    def create_issue(self, project, title, body, type=None, milestone=None, blocked_by=None):
+        issue = _Issue(self.next + 100, title, body, list(blocked_by or []))
+        self.next += 1
+        self.issues[issue.number] = issue
+        return issue
+
+    def set_field(self, project, number, name, value):
+        self.fields.append((number, name, value))
+
+    def comment(self, project, number, body):
+        self.comments.append((number, body))
+
+    def find_pull_request(self, project, branch):
+        return self.prs.get(branch)
+
+    def open_pull_request(self, project, branch, title, body):
+        pr = SimpleNamespace(number=7, branch=branch, state="open", title=title, body=body)
+        self.prs[branch] = pr
+        return pr
+
+    def ci_status(self, project, pr):
+        return self.ci
+
+    def pull_request(self, project, pr):
+        return SimpleNamespace(number=pr, state="merged" if pr in self.merged else "open")
+
+    def merge(self, project, pr):
+        self.merged.append(pr)
+
+
+class _Orch:
+    def __init__(self):
+        self.created, self.removed = [], []
+
+    def create_worktree(self, repo_path, branch):
+        self.created.append((repo_path, branch))
+        return f"{repo_path}-wt"
+
+    def remove_worktree(self, path):
+        self.removed.append(path)
+
+
+def _ctx(config=None, issue=42, context=None):
+    state = SimpleNamespace(id="r1", project="acme/app", issue=issue, request=None, context=context or {})
+    ports = SimpleNamespace(code_host=_Host(), orchestrator=_Orch(), store=None, config=config or {})
+    return SimpleNamespace(state=state, ports=ports, config=config or {}, repo={"name": "app", "path": "/repo"})
+
+
+class TestActions(unittest.TestCase):
+    def test_worktree_nomme_la_branche_avec_le_numero_et_un_slug_ascii(self):
+        ctx = _ctx()
+        r = actions.worktree(ctx)
+        self.assertEqual(r.result, "ok")
+        self.assertEqual(ctx.state.context["branch"], "adze/42-ajouter-la-page-d-accueil")
+        self.assertEqual(ctx.state.context["worktree"], "/repo-wt")
+        self.assertEqual(ctx.state.context["repo_path"], "/repo")
+
+    def test_worktree_rejoue_ne_recree_rien(self):
+        ctx = _ctx()
+        actions.worktree(ctx)
+        actions.worktree(ctx)
+        self.assertEqual(len(ctx.ports.orchestrator.created), 1)
+
+    def test_proof_sans_commande_est_red_avec_la_raison(self):
+        r = actions.proof(_ctx({"proof": {"command": ""}}))
+        self.assertEqual(r.result, "red")
+        self.assertIn("no proof command", r.data["reason"])
+
+    def test_proof_lance_la_commande_dans_le_worktree(self):
+        ctx = _ctx({"proof": {"command": "make test"}}, context={"worktree": "/wt"})
+        with mock.patch.object(actions, "_run", return_value=(0, "all good")) as run:
+            r = actions.proof(ctx)
+        self.assertEqual(r.result, "ok")
+        self.assertEqual(run.call_args.args[:2], ("make test", "/wt"))
+
+    def test_proof_en_echec_garde_la_fin_de_la_sortie(self):
+        ctx = _ctx({"proof": {"command": "make test"}}, context={"worktree": "/wt"})
+        with mock.patch.object(actions, "_run", return_value=(1, "x" * 10000 + "FIN")):
+            r = actions.proof(ctx)
+        self.assertEqual(r.result, "red")
+        self.assertTrue(r.data["output"].endswith("FIN"))
+        self.assertLessEqual(len(r.data["output"]), actions.OUTPUT_TAIL)
+
+    def test_push_pousse_la_branche_depuis_le_worktree(self):
+        ctx = _ctx(context={"worktree": "/wt", "branch": "adze/1-x"})
+        with mock.patch.object(actions, "_run", return_value=(0, "")) as run:
+            r = actions.push(ctx)
+        self.assertEqual(r.result, "ok")
+        run.assert_called_once_with(["git", "push", "-u", "origin", "adze/1-x"], "/wt")
+
+    def test_push_refuse_est_red(self):
+        ctx = _ctx(context={"worktree": "/wt", "branch": "b"})
+        with mock.patch.object(actions, "_run", return_value=(1, "rejected")):
+            self.assertEqual(actions.push(ctx).result, "red")
+
+    def test_open_pull_request_ouvre_avec_closes_puis_reutilise(self):
+        ctx = _ctx(context={"branch": "adze/42-x"})
+        first = actions.open_pull_request(ctx)
+        again = actions.open_pull_request(ctx)
+        self.assertEqual(ctx.state.context["pr"], 7)
+        self.assertIn("Closes #42", ctx.ports.code_host.prs["adze/42-x"].body)
+        self.assertTrue(again.data["reused"])
+        self.assertNotIn("reused", first.data)
+
+    def test_wait_ci_traduit_les_statuts(self):
+        ctx = _ctx(context={"pr": 7})
+        for statut, attendu in (("green", "ok"), ("none", "ok"), ("red", "red"), ("pending", "wait")):
+            ctx.ports.code_host.ci = statut
+            self.assertEqual(actions.wait_ci(ctx).result, attendu)
+
+    def test_merge_ne_remerge_pas_une_pr_deja_mergee(self):
+        ctx = _ctx(context={"pr": 7})
+        actions.merge(ctx)
+        actions.merge(ctx)
+        self.assertEqual(ctx.ports.code_host.merged, [7])
+
+    def test_publish_issues_resout_les_dependances_et_pose_la_taille(self):
+        drafts = [
+            {"key": "b", "title": "B", "blocked_by": ["a", 5], "size": "M"},
+            {"key": "a", "title": "A", "type": "Task", "size": "S"},
+        ]
+        ctx = _ctx(context={"drafts": drafts})
+        r = actions.publish_issues(ctx)
+        published = ctx.state.context["published"]
+        self.assertEqual(r.result, "ok")
+        self.assertLess(published["a"], published["b"])
+        self.assertEqual(ctx.ports.code_host.issues[published["b"]].blocked_by, [published["a"], 5])
+        self.assertIn((published["a"], "Size", "S"), ctx.ports.code_host.fields)
+
+    def test_publish_issues_rejoue_ne_cree_pas_de_doublon(self):
+        ctx = _ctx(context={"drafts": [{"key": "a", "title": "A", "size": "S"}]})
+        actions.publish_issues(ctx)
+        ctx.state.context.pop("published")
+        actions.publish_issues(ctx)
+        self.assertEqual(len([i for i in ctx.ports.code_host.issues.values() if i.title == "A"]), 1)
+
+    def test_publish_issues_refuse_un_cycle(self):
+        drafts = [{"key": "a", "title": "A", "blocked_by": ["b"]}, {"key": "b", "title": "B", "blocked_by": ["a"]}]
+        with self.assertRaises(ValueError):
+            actions.publish_issues(_ctx(context={"drafts": drafts}))
+
+    def test_comment_report_commente_le_dernier_rapport(self):
+        reports = {"plan": {"result": "done", "summary": "ancien"}, "build": {"result": "done", "summary": "fini"}}
+        ctx = _ctx(context={"reports": reports})
+        actions.comment_report(ctx)
+        self.assertEqual(len(ctx.ports.code_host.comments), 1)
+        self.assertIn("fini", ctx.ports.code_host.comments[0][1])
+
+    def test_comment_report_sans_rapport_ne_fait_rien(self):
+        ctx = _ctx()
+        self.assertEqual(actions.comment_report(ctx).result, "ok")
+        self.assertEqual(ctx.ports.code_host.comments, [])
+
+    def test_cleanup_retire_le_worktree_une_seule_fois(self):
+        ctx = _ctx(context={"worktree": "/wt"})
+        actions.cleanup(ctx)
+        actions.cleanup(ctx)
+        self.assertEqual(ctx.ports.orchestrator.removed, ["/wt"])
+
+    def test_les_actions_du_projet_sont_ajoutees_au_registre(self):
+        config = {"actions": {"lint": {"command": "make lint"}, "vide": {}}}
+        reg = actions.registry(config)
+        self.assertIn("lint", reg)
+        self.assertNotIn("vide", reg)
+        self.assertIn("worktree", reg)
+
+    def test_une_action_de_projet_traduit_le_code_de_sortie(self):
+        lint = actions.project_actions({"actions": {"lint": {"command": "make lint"}}})["lint"]
+        ctx = _ctx(context={"worktree": "/wt"})
+        with mock.patch.object(actions, "_run", return_value=(0, "")):
+            self.assertEqual(lint(ctx).result, "ok")
+        with mock.patch.object(actions, "_run", return_value=(2, "oops")):
+            self.assertEqual(lint(ctx).result, "red")
+
+
+if __name__ == "__main__":
+    unittest.main()

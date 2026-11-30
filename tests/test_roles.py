@@ -1,0 +1,58 @@
+"""Tests de la table des rôles et du prompt d'un tour."""
+
+import tomllib
+import unittest
+from dataclasses import dataclass
+from pathlib import Path
+
+from adze.engine import RunState
+from adze.roles import Role, load_roles, prompt
+
+CONFIG = tomllib.loads((Path(__file__).resolve().parent.parent / "config" / "default.toml").read_text())
+
+
+@dataclass
+class FakeNode:
+    name: str
+    prompt: str | None = None
+
+
+class TestLoadRoles(unittest.TestCase):
+    def test_charge_les_quatre_roles_integres(self):
+        roles = load_roles(CONFIG)
+        self.assertEqual(set(roles), {"product", "architect", "developer", "reviewer"})
+        self.assertEqual(roles["developer"].results, ["done", "blocked"])
+        self.assertEqual(roles["developer"].model, "sonnet")
+
+    def test_valeurs_par_defaut(self):
+        role = load_roles({"roles": {"qa": {"results": ["done"]}}})["qa"]
+        self.assertEqual((role.skill, role.cli), ("qa", "claude"))
+
+
+class TestPrompt(unittest.TestCase):
+    def setUp(self):
+        self.role = Role("developer", "developer", "claude", "sonnet", ["done", "blocked"], "code in its worktree")
+        self.state = RunState(id="r7", workflow="build", family="building", project="acme/app", issue=12)
+
+    def test_dit_le_skill_l_element_et_le_noeud(self):
+        text = prompt(self.role, self.state, FakeNode("code"), "Implement the plan.")
+        for expected in ("/adze:developer", "acme/app#12", "node: code", "Implement the plan."):
+            self.assertIn(expected, text)
+
+    def test_dit_comment_rendre_et_les_resultats_permis(self):
+        text = prompt(self.role, self.state, FakeNode("code"), "")
+        self.assertIn("adze report --run r7 --result", text)
+        self.assertIn("adze ask --run r7 --to", text)
+        self.assertIn("done, blocked", text)
+
+    def test_inclut_les_rapports_utiles(self):
+        self.state.context["reports"] = {"plan": {"result": "done", "summary": "three tasks"}}
+        self.assertIn("plan: done - three tasks", prompt(self.role, self.state, FakeNode("code"), ""))
+
+    def test_une_demande_sans_issue(self):
+        state = RunState(id="r8", workflow="shape", family="shaping", project="acme/app", request="add search")
+        self.assertIn("request for acme/app: add search", prompt(self.role, state, FakeNode("n"), ""))
+
+
+if __name__ == "__main__":
+    unittest.main()

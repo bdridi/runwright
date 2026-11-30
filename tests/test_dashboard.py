@@ -1,0 +1,184 @@
+"""Tests du dashboard : une base temporaire au schéma de l'architecture §7, le serveur dans un thread, les réponses JSON."""
+
+import json
+import sqlite3
+import tempfile
+import threading
+import unittest
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+from adze.dashboard import demo
+from adze.dashboard.server import make_server
+
+SCHEMA = """
+CREATE TABLE runs(id TEXT PRIMARY KEY, workflow TEXT, family TEXT, project TEXT, issue INTEGER, request TEXT,
+    mission TEXT, owner TEXT, mode TEXT, node TEXT, status TEXT, state_json TEXT, pid INTEGER, terminal TEXT,
+    started_at TEXT, updated_at TEXT);
+CREATE TABLE events(id INTEGER PRIMARY KEY AUTOINCREMENT, run_id TEXT, at TEXT, kind TEXT, node TEXT, data_json TEXT);
+CREATE TABLE messages(id TEXT PRIMARY KEY, run_id TEXT, at TEXT);
+CREATE TABLE missions(id TEXT PRIMARY KEY, project TEXT, milestone TEXT, captain TEXT, status TEXT, orders_json TEXT,
+    budget_usd REAL, spent_usd REAL, report TEXT, started_at TEXT, updated_at TEXT);
+CREATE TABLE costs(id INTEGER PRIMARY KEY AUTOINCREMENT, run_id TEXT, node TEXT, role TEXT, model TEXT,
+    tokens_in INTEGER, tokens_out INTEGER, usd REAL, at TEXT);
+CREATE TABLE agents(name TEXT PRIMARY KEY, terminal TEXT, status TEXT, model TEXT, updated_at TEXT);
+CREATE TABLE schema_version(version INTEGER);
+"""
+
+
+def _remplir(chemin):
+    base = sqlite3.connect(chemin)
+    base.executescript(SCHEMA)
+    runs = [
+        ("r1", "build", "building", "shop", 41, None, "v1", "captain:shop:v1", "assisted", "merge", "done", "2026-01-01T10:00:00", "2026-01-01T11:00:00"),
+        ("r2", "build", "building", "shop", 42, None, "v1", "captain:shop:v1", "assisted", "proof", "escalated", "2026-01-01T12:00:00", "2026-01-01T12:30:00"),
+        ("r3", "shape", "shaping", "blog", None, "Une idée", None, "first-mate", "autopilot", "product", "running", "2026-01-01T13:00:00", "2026-01-01T13:01:00"),
+        ("r4", "deploy", "building", "blog", 7, None, None, "first-mate", "assisted", "ship", "done", "2026-01-01T09:00:00", "2026-01-01T09:30:00"),
+    ]
+    base.executemany("INSERT INTO runs VALUES (?,?,?,?,?,?,?,?,?,?,?,'{\"id\":\"x\"}',NULL,NULL,?,?)", runs)
+    evenements = [
+        ("r1", "node_started", "code", {}), ("r1", "worker_report", "code", {"result": "done", "summary": "Fait."}),
+        ("r1", "node_result", "code", {"result": "done"}),
+        ("r2", "node_started", "proof", {}),
+        ("r2", "escalation", "proof", {"cause": "proof.loop", "context": "Rouge deux fois.", "tried": {"retries": 2}, "recommendation": "Revoir le plan."}),
+        ("r1", "decided_alone", "code", {"decision": "Arrondi au centime."}),
+    ]
+    base.executemany("INSERT INTO events(run_id, at, kind, node, data_json) VALUES (?, '2026-01-01T10:05:00', ?, ?, ?)",
+                     [(run, kind, noeud, json.dumps(data)) for run, kind, noeud, data in evenements])
+    base.execute("INSERT INTO costs(run_id, node, role, model, tokens_in, tokens_out, usd, at) VALUES ('r1','code','developer','m',100,50,1.5,'2026-01-01T10:10:00')")
+    base.execute("INSERT INTO missions VALUES ('v1','shop','v1','captain:shop:v1','active','{\"issues\":[41,42]}',20.0,1.5,'Rapport','2026-01-01T08:00:00','2026-01-01T12:00:00')")
+    base.execute("INSERT INTO agents VALUES ('first-mate','t1','running','opus','2026-01-01T12:00:00')")
+    base.commit()
+    base.close()
+
+
+class TestDashboard(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.dossier = tempfile.TemporaryDirectory()
+        cls.base = str(Path(cls.dossier.name) / "adze.db")
+        _remplir(cls.base)
+        cls.serveur = make_server(cls.base, 0)
+        cls.port = cls.serveur.server_address[1]
+        threading.Thread(target=cls.serveur.serve_forever, daemon=True).start()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.serveur.shutdown()
+        cls.serveur.server_close()
+        cls.dossier.cleanup()
+
+    def _get(self, chemin, brut=False):
+        with urllib.request.urlopen(f"http://127.0.0.1:{self.port}{chemin}") as reponse:
+            corps = reponse.read()
+            return corps if brut else json.loads(corps)
+
+    def test_le_serveur_n_ecoute_que_sur_127_0_0_1(self):
+        self.assertEqual(self.serveur.server_address[0], "127.0.0.1")
+
+    def test_la_vue_d_ensemble_donne_les_runs_vivants_et_les_agents(self):
+        vue = self._get("/api/overview")
+        self.assertEqual({r["id"] for r in vue["live"]}, {"r2", "r3"})
+        self.assertEqual(vue["agents"][0]["name"], "first-mate")
+        self.assertEqual(vue["projects"], ["blog", "shop"])
+
+    def test_une_escalade_ouverte_porte_sa_cause_et_sa_recommandation(self):
+        escalades = self._get("/api/overview")["escalations"]
+        self.assertEqual(len(escalades), 1)
+        self.assertEqual(escalades[0]["run"], "r2")
+        self.assertEqual(escalades[0]["cause"], "proof.loop")
+        self.assertEqual(escalades[0]["recommendation"], "Revoir le plan.")
+        self.assertEqual(escalades[0]["tried"], {"retries": 2})
+
+    def test_les_workflows_viennent_de_la_base_sans_nom_ecrit_en_dur(self):
+        noms = {w["name"]: w for w in self._get("/api/overview")["workflows"]}
+        self.assertEqual(set(noms), {"build", "shape", "deploy"})
+        self.assertEqual(noms["build"]["runs"], 2)
+        self.assertEqual(noms["build"]["escalated"], 1)
+
+    def test_les_couts_disent_combien_de_runs_sont_chiffres(self):
+        couts = self._get("/api/overview")["costs"]
+        self.assertEqual((couts["priced"], couts["runs"]), (1, 4))
+        self.assertAlmostEqual(couts["usd"], 1.5)
+
+    def test_la_version_ne_change_pas_tant_que_la_base_n_a_pas_bouge(self):
+        version = self._get("/api/overview")["version"]
+        self.assertEqual(self._get(f"/api/overview?since={version}"), {"version": version, "unchanged": True})
+
+    def test_la_version_change_quand_la_base_bouge(self):
+        version = self._get("/api/overview")["version"]
+        base = sqlite3.connect(self.base)
+        base.execute("INSERT INTO events(run_id, at, kind, node, data_json) VALUES ('r3','2026-01-01T13:02:00','node_started','product','{}')")
+        base.commit()
+        base.close()
+        self.assertNotEqual(self._get(f"/api/overview?since={version}")["version"], version)
+
+    def test_les_runs_se_filtrent_par_workflow_et_par_projet(self):
+        self.assertEqual({r["id"] for r in self._get("/api/runs?workflow=build")["runs"]}, {"r1", "r2"})
+        self.assertEqual({r["id"] for r in self._get("/api/runs?workflow=deploy&project=blog")["runs"]}, {"r4"})
+        self.assertEqual(self._get("/api/runs?workflow=build&project=blog")["runs"], [])
+
+    def test_un_run_rend_son_etat_ses_evenements_ses_rapports_et_ses_couts(self):
+        detail = self._get("/api/run/r1")
+        self.assertEqual(detail["run"]["status"], "done")
+        self.assertEqual(detail["state"], {"id": "x"})
+        self.assertIn("worker_report", [e["kind"] for e in detail["events"]])
+        self.assertEqual(detail["reports"][0]["summary"], "Fait.")
+        self.assertAlmostEqual(detail["run"]["cost_usd"], 1.5)
+        self.assertEqual(len(detail["costs"]), 1)
+
+    def test_un_run_escalade_porte_son_escalade(self):
+        self.assertEqual(self._get("/api/run/r2")["escalation"]["cause"], "proof.loop")
+
+    def test_un_run_inconnu_est_refuse(self):
+        with self.assertRaises(urllib.error.HTTPError) as erreur:
+            self._get("/api/run/absent")
+        erreur.exception.close()
+        self.assertEqual(erreur.exception.code, 404)
+
+    def test_une_mission_rend_son_avancement_son_budget_et_ses_decisions_seul(self):
+        mission = self._get("/api/missions")["missions"][0]
+        self.assertEqual(mission["progress"], {"done": 1, "total": 2})
+        self.assertEqual((mission["budget_usd"], mission["spent_usd"]), (20.0, 1.5))
+        self.assertEqual(mission["report"], "Rapport")
+        self.assertEqual(mission["decided_alone"][0]["data"]["decision"], "Arrondi au centime.")
+
+    def test_la_page_et_les_fichiers_vendor_sont_servis(self):
+        self.assertIn(b"Adze", self._get("/", brut=True))
+        self.assertGreater(len(self._get("/vendor/mermaid.min.js", brut=True)), 1000)
+
+    def test_un_chemin_hors_de_la_page_et_de_vendor_est_refuse(self):
+        for chemin in ("/server.py", "/vendor/../server.py"):
+            with self.assertRaises(urllib.error.HTTPError) as erreur:
+                self._get(chemin)
+            erreur.exception.close()
+            self.assertEqual(erreur.exception.code, 404)
+
+    def test_la_base_est_lue_en_lecture_seule(self):
+        serveur_base = self.serveur.db_path
+        from adze.dashboard.server import _read_only
+        connexion = _read_only(serveur_base)
+        with self.assertRaises(sqlite3.OperationalError):
+            connexion.execute("DELETE FROM runs")
+        connexion.close()
+
+    def test_la_base_de_demonstration_donne_les_quatre_workflows_et_une_escalade(self):
+        with tempfile.TemporaryDirectory() as dossier:
+            chemin = str(Path(dossier) / "demo.db")
+            demo.seed(chemin)
+            serveur = make_server(chemin, 0)
+            threading.Thread(target=serveur.serve_forever, daemon=True).start()
+            try:
+                with urllib.request.urlopen(f"http://127.0.0.1:{serveur.server_address[1]}/api/overview") as reponse:
+                    vue = json.loads(reponse.read())
+            finally:
+                serveur.shutdown()
+                serveur.server_close()
+        self.assertEqual({w["name"] for w in vue["workflows"]}, {"shape", "frame", "build", "quick"})
+        self.assertEqual(len(vue["escalations"]), 1)
+        self.assertEqual(len(vue["missions"]), 1)
+
+
+if __name__ == "__main__":
+    unittest.main()

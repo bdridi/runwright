@@ -1,0 +1,197 @@
+"""Tests de l'adapter Orca avec un runner factice : commandes construites et sorties JSON lues."""
+
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+from adze.adapters.orca import Orca, OrcaError, decode_message, encode_message
+
+
+class FauxRunner:
+    """Enregistre les commandes ; répond par la première réponse dont le préfixe correspond."""
+
+    def __init__(self, answers=None):
+        self.calls = []
+        self.answers = answers or {}
+
+    def __call__(self, args, input=None):
+        self.calls.append((list(args), input))
+        for prefix, answer in self.answers.items():
+            if " ".join(args).startswith(prefix):
+                if isinstance(answer, Exception):
+                    raise answer
+                return answer if isinstance(answer, str) else json.dumps(answer)
+        return "{}"
+
+    def last(self):
+        return self.calls[-1][0]
+
+
+class OrcaAdapterTest(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.dir.cleanup)
+        self.boxes = str(Path(self.dir.name) / "boxes.json")
+
+    def orca(self, answers=None):
+        self.runner = FauxRunner(answers)
+        return Orca(self.runner, boxes_path=self.boxes)
+
+    def test_une_boite_de_run_cree_une_run_orca_sans_terminal(self):
+        orca = self.orca({"orchestration run-create": {"result": {"run": {"id": "run_abc"}}}})
+        orca.open_box("run:r1", "Run r1")
+        self.assertEqual(self.runner.last(), ["orchestration", "run-create", "--objective", "Run r1", "--json"])
+        self.assertEqual(json.loads(Path(self.boxes).read_text())["boxes"], {"run:r1": {"run": "run_abc"}})
+
+    def test_une_boite_nommee_cree_un_terminal_puis_une_run_liee(self):
+        orca = self.orca({"terminal create": {"result": {"terminal": {"handle": "term_9"}}},
+                          "orchestration run-create": {"result": {"id": "run_fm"}}})
+        orca.open_box("first-mate", "First mate")
+        self.assertEqual(self.runner.calls[0][0], ["terminal", "create", "--title", "First mate", "--json"])
+        self.assertEqual(self.runner.last(), ["orchestration", "run-create", "--objective", "First mate",
+                                              "--from", "term_9", "--json"])
+
+    def test_ouvrir_deux_fois_la_meme_boite_ne_recree_rien(self):
+        orca = self.orca({"orchestration run-create": {"id": "run_abc"}})
+        orca.open_box("run:r1", "Run r1")
+        orca.open_box("run:r1", "Run r1")
+        self.assertEqual(len(self.runner.calls), 1)
+
+    def test_le_message_est_encode_avec_une_ligne_d_en_tete(self):
+        text = encode_message("report", {"result": "done"}, "worker:d1", "run:r1")
+        first, second = text.split("\n")
+        self.assertEqual(json.loads(first), {"adze": "message", "kind": "report", "from": "worker:d1", "to": "run:r1"})
+        self.assertEqual(json.loads(second), {"result": "done"})
+
+    def test_send_ecrit_dans_la_run_orca_de_l_adresse(self):
+        orca = self.orca({"orchestration run-create": {"id": "run_abc"},
+                          "orchestration send": {"result": {"message": {"id": "msg_1"}}}})
+        orca.open_box("run:r1", "Run r1")
+        message_id = orca.send("run:r1", "report", {"result": "done"}, "worker:d1")
+        command = self.runner.last()
+        self.assertEqual(message_id, "msg_1")
+        self.assertEqual(command[:6], ["orchestration", "send", "--to", "run:run_abc", "--type", "status"])
+        self.assertIn("report from worker:d1", command)
+        self.assertEqual(json.loads(command[command.index("--body") + 1].split("\n")[1]), {"result": "done"})
+
+    def test_une_question_passe_par_le_ask_natif(self):
+        orca = self.orca({"orchestration run-create": {"id": "run_abc"}, "orchestration ask": {"id": "msg_q"}})
+        orca.open_box("run:r1", "Run r1")
+        orca.send("run:r1", "question", {"question": "why?"}, "worker:d1")
+        self.assertEqual(self.runner.last()[:2], ["orchestration", "ask"])
+        self.assertIn("run:run_abc", self.runner.last())
+
+    def test_envoyer_a_une_adresse_inconnue_est_refuse(self):
+        with self.assertRaisesRegex(OrcaError, "unknown address"):
+            self.orca().send("captain:x:m1", "fact", {}, "monitor")
+
+    def test_check_lit_en_peek_et_decode_les_messages_adze(self):
+        header = {"adze": "message", "kind": "report", "from": "worker:d1", "to": "run:r1"}
+        inbox = {"result": {"messages": [{"id": "m1", "body": json.dumps(header) + '\n{"result": "done"}',
+                                           "createdAt": "2026-11-30T10:00:00Z"}]}}
+        orca = self.orca({"orchestration run-create": {"id": "run_abc"}, "orchestration check": inbox})
+        orca.open_box("run:r1", "Run r1")
+        messages = orca.check("run:r1")
+        self.assertEqual(self.runner.last(), ["orchestration", "check", "--run", "run_abc", "--peek", "--json"])
+        self.assertEqual((messages[0].id, messages[0].sender, messages[0].kind, messages[0].body, messages[0].at),
+                         ("m1", "worker:d1", "report", {"result": "done"}, "2026-11-30T10:00:00Z"))
+
+    def test_check_d_une_boite_nommee_nomme_son_terminal_et_son_attente(self):
+        orca = self.orca({"terminal create": {"handle": "term_9"}, "orchestration run-create": {"id": "run_fm"},
+                          "orchestration check": {"result": {"messages": []}}})
+        orca.open_box("first-mate", "First mate")
+        orca.check("first-mate", wait=True, timeout=30)
+        self.assertEqual(self.runner.last(), ["orchestration", "check", "--terminal", "term_9", "--run", "run_fm",
+                                              "--peek", "--json", "--wait", "--timeout-ms", "30000"])
+
+    def test_une_attente_expiree_rend_une_liste_vide(self):
+        orca = self.orca({"orchestration run-create": {"id": "run_abc"},
+                          "orchestration check": OrcaError("orca check failed: timed out")})
+        orca.open_box("run:r1", "Run r1")
+        self.assertEqual(orca.check("run:r1", wait=True, timeout=1), [])
+
+    def test_un_message_acquitte_n_est_plus_rendu(self):
+        inbox = {"result": {"messages": [{"id": "m1", "type": "status", "body": "hello"}]}}
+        orca = self.orca({"orchestration run-create": {"id": "run_abc"}, "orchestration check": inbox})
+        orca.open_box("run:r1", "Run r1")
+        self.assertTrue(orca.has_unread("run:r1"))
+        orca.ack("run:r1", "m1")
+        self.assertFalse(orca.has_unread("run:r1"))
+
+    def test_les_messages_natifs_d_orca_sont_traduits(self):
+        done = decode_message({"id": "m1", "type": "worker_done", "body": "all good",
+                               "payload": json.dumps({"dispatchId": "d1", "outcome": "succeeded"})}, "run:r1")
+        self.assertEqual((done.kind, done.sender, done.body), ("report", "worker:d1",
+                                                               {"result": "done", "summary": "all good"}))
+        question = decode_message({"id": "m2", "type": "question", "body": "which db?", "from_handle": "h"}, "run:r1")
+        self.assertEqual((question.kind, question.body["ask_id"]), ("question", "m2"))
+
+    def test_create_worktree_lit_le_chemin_du_recu(self):
+        orca = self.orca({"worktree create": {"result": {"worktree": {"path": "/tmp/wt"}}}})
+        self.assertEqual(orca.create_worktree("/repo", "feat/x.1"), "/tmp/wt")
+        self.assertEqual(self.runner.last(), ["worktree", "create", "--name", "feat-x-1", "--repo", "path:/repo",
+                                              "--base-branch", "origin/main", "--branch", "feat/x.1",
+                                              "--no-parent", "--json"])
+
+    def test_create_worktree_retombe_sur_worktree_show(self):
+        orca = self.orca({"worktree create": {"ok": True}, "worktree show": {"worktree": {"path": "/tmp/wt2"}}})
+        self.assertEqual(orca.create_worktree("/repo", "b"), "/tmp/wt2")
+
+    def test_remove_worktree_vise_le_chemin(self):
+        self.orca().remove_worktree("/tmp/wt")
+        self.assertEqual(self.runner.last(), ["worktree", "rm", "--worktree", "path:/tmp/wt", "--force", "--json"])
+
+    def test_start_worker_envoie_le_prompt_et_retient_le_dispatch(self):
+        orca = self.orca({"orchestration run-create": {"id": "run_abc"},
+                          "orchestration worker-start": {"result": {"dispatchId": "d1", "terminalHandle": "term_w"}}})
+        orca.open_box("run:r1", "Run r1")
+        worker = orca.start_worker("run:r1", "developer", "do it", "/tmp/wt", "claude", "opus")
+        command, stdin = self.runner.calls[-1]
+        self.assertEqual(stdin, "do it")
+        self.assertEqual(command, ["orchestration", "worker-start", "--spec-file", "-", "--run", "run_abc",
+                                   "--worktree", "path:/tmp/wt", "--agent", "claude", "--task-title", "developer",
+                                   "--json", "--model", "opus"])
+        self.assertEqual((worker.id, worker.run, worker.role, worker.terminal), ("d1", "run:r1", "developer", "term_w"))
+
+    def test_worker_traduit_l_etat_d_orca(self):
+        orca = self.orca({"orchestration worker-show": {"dispatch": {"status": "completed"}}})
+        self.assertEqual(orca.worker("d1").status, "done")
+        orca = self.orca({"orchestration worker-show": {"dispatch": {"status": "fenced"}}})
+        self.assertEqual(orca.worker("d1").status, "dead")
+        orca = self.orca({"orchestration worker-show": {"dispatch": {"status": "running"}}})
+        self.assertEqual(orca.worker("d1").status, "running")
+
+    def test_answer_worker_utilise_le_reply_natif(self):
+        self.orca().answer_worker("d1", "msg_q", "use sqlite")
+        self.assertEqual(self.runner.last(), ["orchestration", "reply", "--id", "msg_q", "--body", "use sqlite",
+                                              "--json"])
+
+    def test_stop_worker_vise_le_dispatch(self):
+        self.orca().stop_worker("d1")
+        self.assertEqual(self.runner.last(), ["orchestration", "worker-stop", "--dispatch", "d1", "--json"])
+
+    def test_nudge_worker_ecrit_dans_son_terminal(self):
+        orca = self.orca({"orchestration worker-show": {"terminalHandle": "term_w", "status": "running"}})
+        orca.nudge_worker("d1", "resume")
+        self.assertEqual(self.runner.last(), ["terminal", "send", "--terminal", "term_w", "--text", "resume",
+                                              "--enter"])
+
+    def test_nudge_d_un_worker_sans_terminal_est_refuse(self):
+        with self.assertRaisesRegex(OrcaError, "no known terminal"):
+            self.orca().nudge_worker("d1", "resume")
+
+    def test_open_terminal_rend_le_handle(self):
+        orca = self.orca({"terminal create": {"result": {"terminal": {"handle": "term_7"}}}})
+        self.assertEqual(orca.open_terminal("Monitor", "adze monitor", "/work"), "term_7")
+        self.assertEqual(self.runner.last(), ["terminal", "create", "--title", "Monitor", "--keep-open", "--json",
+                                              "--command", "adze monitor", "--worktree", "path:/work"])
+
+    def test_terminal_alive_cherche_le_handle_dans_la_liste(self):
+        orca = self.orca({"terminal list": {"result": {"terminals": [{"handle": "term_1"}]}}})
+        self.assertTrue(orca.terminal_alive("term_1"))
+        self.assertFalse(orca.terminal_alive("term_2"))
+
+
+if __name__ == "__main__":
+    unittest.main()

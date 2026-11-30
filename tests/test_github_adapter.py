@@ -1,0 +1,213 @@
+"""Tests de l'adapter GitHub : un runner factice enregistre les commandes et rend des réponses préparées."""
+
+import json
+import unittest
+
+from adze.adapters.github import GitHub, GitHubError
+
+ISSUE_NODE = {
+    "number": 7, "title": "FEAT-001", "body": "corps", "state": "OPEN", "url": "https://github.com/o/r/issues/7",
+    "labels": {"nodes": [{"name": "bug"}]}, "milestone": {"title": "M1"}, "issueType": {"name": "Feature"},
+    "blockedBy": {"nodes": [{"number": 3}]},
+    "issueFieldValues": {"nodes": [{"name": "M", "field": {"name": "Size"}}, {}]},
+}
+
+
+def graphql(data):
+    return json.dumps({"data": data})
+
+
+class FakeRunner:
+    """Rend la première réponse dont le motif apparaît dans la commande ; enregistre tout."""
+
+    def __init__(self, *responses):
+        self.responses = list(responses)
+        self.calls = []
+
+    def __call__(self, args, input=None):
+        self.calls.append((args, input))
+        text = " ".join(args)
+        for pattern, answer in self.responses:
+            if pattern in text:
+                if isinstance(answer, Exception):
+                    raise answer
+                return answer
+        return ""
+
+    def commands(self):
+        return [" ".join(args) for args, _ in self.calls]
+
+
+class GitHubTest(unittest.TestCase):
+    def test_get_issue_lit_type_champs_labels_et_blocages(self):
+        runner = FakeRunner(("graphql", graphql({"repository": {"issue": ISSUE_NODE}})))
+        issue = GitHub(runner).get_issue("o/r", 7)
+        self.assertEqual((issue.title, issue.state, issue.type, issue.milestone), ("FEAT-001", "open", "Feature", "M1"))
+        self.assertEqual(issue.labels, ["bug"])
+        self.assertEqual(issue.fields, {"Size": "M"})
+        self.assertEqual(issue.blocked_by, [3])
+        args = runner.calls[0][0]
+        self.assertIn("owner=o", args)
+        self.assertIn("name=r", args)
+        self.assertIn("number=7", args)
+
+    def test_get_issue_absente_leve_une_erreur_en_anglais(self):
+        runner = FakeRunner(("graphql", graphql({"repository": {"issue": None}})))
+        with self.assertRaisesRegex(GitHubError, "not found"):
+            GitHub(runner).get_issue("o/r", 9)
+
+    def test_une_erreur_graphql_est_levee(self):
+        runner = FakeRunner(("graphql", json.dumps({"errors": [{"message": "boom"}]})))
+        with self.assertRaisesRegex(GitHubError, "boom"):
+            GitHub(runner).get_issue("o/r", 1)
+
+    def test_create_issue_construit_la_commande_et_pose_les_blocages(self):
+        runner = FakeRunner(
+            ("issue create", "https://github.com/o/r/issues/7\n"),
+            ("blocker: issue", graphql({"repository": {"issue": {"id": "I7"}, "blocker": {"id": "I3"}}})),
+            ("addBlockedBy", graphql({"addBlockedBy": {}})),
+            ("issueType", graphql({"repository": {"issue": ISSUE_NODE}})))
+        issue = GitHub(runner).create_issue("o/r", "FEAT-001", "corps", "Feature", "M1", [3])
+        self.assertEqual(issue.number, 7)
+        create, create_input = runner.calls[0]
+        self.assertEqual(create, ["issue", "create", "--repo", "o/r", "--title", "FEAT-001", "--body-file", "-",
+                                  "--type", "Feature", "--milestone", "M1"])
+        self.assertEqual(create_input, "corps")
+        link = [args for args, _ in runner.calls if "addBlockedBy" in " ".join(args)][0]
+        self.assertIn("issue=I7", link)
+        self.assertIn("blocker=I3", link)
+
+    def test_create_issue_sans_type_ni_milestone_les_omet(self):
+        runner = FakeRunner(("issue create", "https://github.com/o/r/issues/7"),
+                            ("issueType", graphql({"repository": {"issue": ISSUE_NODE}})))
+        GitHub(runner).create_issue("o/r", "t", "b")
+        self.assertNotIn("--type", runner.calls[0][0])
+        self.assertNotIn("--milestone", runner.calls[0][0])
+
+    def test_create_issue_refuse_de_se_bloquer_soi_meme(self):
+        runner = FakeRunner(("issue create", "https://github.com/o/r/issues/7"))
+        with self.assertRaisesRegex(GitHubError, "itself"):
+            GitHub(runner).create_issue("o/r", "t", "b", blocked_by=[7])
+
+    def test_find_issue_by_title_cherche_ouvertes_et_fermees_avec_titre_exact(self):
+        runner = FakeRunner(
+            ("issue list", json.dumps([{"number": 9, "title": "FEAT-001 bis"}, {"number": 7, "title": "FEAT-001"}])),
+            ("issueType", graphql({"repository": {"issue": ISSUE_NODE}})))
+        issue = GitHub(runner).find_issue_by_title("o/r", "FEAT-001")
+        self.assertEqual(issue.number, 7)
+        self.assertIn("--state all", runner.commands()[0])
+
+    def test_find_issue_by_title_sans_correspondance_rend_none(self):
+        runner = FakeRunner(("issue list", json.dumps([{"number": 9, "title": "autre"}])))
+        self.assertIsNone(GitHub(runner).find_issue_by_title("o/r", "FEAT-001"))
+
+    def test_comment_envoie_le_corps_sur_l_entree_standard(self):
+        runner = FakeRunner()
+        GitHub(runner).comment("o/r", 7, "salut")
+        self.assertEqual(runner.calls[0], (["issue", "comment", "7", "--repo", "o/r", "--body-file", "-"], "salut"))
+
+    def test_set_field_pose_le_champ_d_issue(self):
+        fields = {"repository": {"issue": {"id": "I7"}}, "repositoryOwner": {"issueFields": {"nodes": [
+            {}, {"id": "F1", "name": "Size", "options": [{"id": "O1", "name": "S"}, {"id": "O2", "name": "M"}]}]}}}
+        runner = FakeRunner(("issueFields", graphql(fields)), ("setIssueFieldValue", graphql({})))
+        GitHub(runner).set_field("o/r", 7, "Size", "M")
+        mutation = runner.calls[1][0]
+        self.assertIn("issue=I7", mutation)
+        self.assertIn("field=F1", mutation)
+        self.assertIn("option=O2", mutation)
+
+    def test_set_field_inexistant_se_replie_sur_un_label(self):
+        fields = {"repository": {"issue": {"id": "I7"}}, "repositoryOwner": {"issueFields": {"nodes": []}}}
+        runner = FakeRunner(("issueFields", graphql(fields)))
+        GitHub(runner).set_field("o/r", 7, "Size", "M")
+        self.assertEqual(runner.commands()[1], "label create Size:M --repo o/r --force")
+        self.assertEqual(runner.commands()[2], "issue edit 7 --repo o/r --add-label Size:M")
+
+    def test_set_field_avec_option_inconnue_est_refuse(self):
+        fields = {"repository": {"issue": {"id": "I7"}}, "repositoryOwner": {"issueFields": {"nodes": [
+            {"id": "F1", "name": "Size", "options": [{"id": "O1", "name": "S"}]}]}}}
+        runner = FakeRunner(("issueFields", graphql(fields)))
+        with self.assertRaisesRegex(GitHubError, "no option 'XL'"):
+            GitHub(runner).set_field("o/r", 7, "Size", "XL")
+
+    def test_add_label_cree_puis_pose(self):
+        runner = FakeRunner()
+        GitHub(runner).add_label("o/r", 7, "ready")
+        self.assertEqual(runner.commands(), ["label create ready --repo o/r --force",
+                                             "issue edit 7 --repo o/r --add-label ready"])
+
+    def test_get_milestone_trouve_par_titre_ou_rend_none(self):
+        listed = json.dumps([{"title": "M1", "description": "d", "state": "closed"}, {"title": "M2"}])
+        runner = FakeRunner(("milestones", listed))
+        milestone = GitHub(runner).get_milestone("o/r", "M1")
+        self.assertEqual((milestone.title, milestone.description, milestone.state), ("M1", "d", "closed"))
+        self.assertIsNone(GitHub(runner).get_milestone("o/r", "M9"))
+
+    def test_milestone_issues_lit_les_issues_du_milestone(self):
+        data = {"repository": {"milestones": {"nodes": [
+            {"title": "M10", "issues": {"nodes": []}}, {"title": "M1", "issues": {"nodes": [ISSUE_NODE]}}]}}}
+        runner = FakeRunner(("milestones(", graphql(data)))
+        issues = GitHub(runner).milestone_issues("o/r", "M1")
+        self.assertEqual([issue.number for issue in issues], [7])
+        self.assertEqual(GitHub(FakeRunner(("milestones(", graphql(data)))).milestone_issues("o/r", "M2"), [])
+
+    def test_find_pull_request_filtre_par_branche(self):
+        listed = json.dumps([{"number": 4, "headRefName": "adze/7", "state": "MERGED", "url": "u"}])
+        runner = FakeRunner(("pr list", listed))
+        pr = GitHub(runner).find_pull_request("o/r", "adze/7")
+        self.assertEqual((pr.number, pr.branch, pr.state), (4, "adze/7", "merged"))
+        self.assertIn("--head adze/7", runner.commands()[0])
+        self.assertIsNone(GitHub(FakeRunner(("pr list", "[]"))).find_pull_request("o/r", "x"))
+
+    def test_open_pull_request_cree_puis_relit(self):
+        listed = json.dumps([{"number": 4, "headRefName": "adze/7", "state": "OPEN", "url": "u"}])
+        runner = FakeRunner(("pr list", listed))
+        pr = GitHub(runner).open_pull_request("o/r", "adze/7", "titre", "corps")
+        self.assertEqual(pr.number, 4)
+        self.assertEqual(runner.calls[0], (["pr", "create", "--repo", "o/r", "--head", "adze/7", "--title", "titre",
+                                            "--body-file", "-"], "corps"))
+
+    def _ci(self, checks):
+        runner = FakeRunner(("statusCheckRollup", json.dumps({"statusCheckRollup": checks})))
+        return GitHub(runner).ci_status("o/r", 4)
+
+    def test_ci_status_none_sans_check(self):
+        self.assertEqual(self._ci([]), "none")
+
+    def test_ci_status_green(self):
+        self.assertEqual(self._ci([{"status": "COMPLETED", "conclusion": "SUCCESS"},
+                                   {"__typename": "StatusContext", "state": "SUCCESS"}]), "green")
+
+    def test_ci_status_red_prime_sur_pending(self):
+        self.assertEqual(self._ci([{"status": "IN_PROGRESS"}, {"status": "COMPLETED", "conclusion": "FAILURE"}]), "red")
+
+    def test_ci_status_pending(self):
+        self.assertEqual(self._ci([{"status": "COMPLETED", "conclusion": "SUCCESS"}, {"status": "QUEUED"}]), "pending")
+
+    def test_rerun_ci_relance_les_runs_en_echec_de_la_branche(self):
+        runner = FakeRunner(
+            ("pr view", json.dumps({"number": 4, "headRefName": "adze/7", "state": "OPEN", "url": ""})),
+            ("run list", json.dumps([{"databaseId": 11, "conclusion": "failure"},
+                                     {"databaseId": 12, "conclusion": "success"}])))
+        GitHub(runner).rerun_ci("o/r", 4)
+        self.assertEqual(runner.commands()[-1], "run rerun 11 --repo o/r --failed")
+        self.assertEqual(len([c for c in runner.commands() if c.startswith("run rerun")]), 1)
+
+    def test_merge_en_squash_avec_suppression_de_branche(self):
+        runner = FakeRunner()
+        GitHub(runner).merge("o/r", 4)
+        self.assertEqual(runner.calls[0][0], ["pr", "merge", "4", "--repo", "o/r", "--squash", "--delete-branch"])
+
+    def test_pull_request_lit_une_pr(self):
+        runner = FakeRunner(("pr view", json.dumps({"number": 4, "headRefName": "b", "state": "CLOSED", "url": "u"})))
+        pr = GitHub(runner).pull_request("o/r", 4)
+        self.assertEqual((pr.number, pr.branch, pr.state, pr.url), (4, "b", "closed", "u"))
+
+    def test_l_erreur_du_runner_remonte(self):
+        runner = FakeRunner(("pr merge", GitHubError("merge refused")))
+        with self.assertRaisesRegex(GitHubError, "merge refused"):
+            GitHub(runner).merge("o/r", 4)
+
+
+if __name__ == "__main__":
+    unittest.main()

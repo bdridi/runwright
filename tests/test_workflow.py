@@ -1,0 +1,153 @@
+import tempfile
+import unittest
+from pathlib import Path
+
+from adze import workflow, yamlish
+from adze.workflow import WorkflowError
+
+ROLES = {"product", "architect", "developer", "reviewer"}
+ACTIONS = set(workflow.BUILTIN_ACTIONS)
+
+MINIMAL = """\
+name: mini
+family: building
+input: issue
+start: code
+nodes:
+  code:
+    role: developer
+    on:
+      done: proof
+      blocked: escalate
+  proof:
+    action: proof
+    on:
+      ok: done
+      red:
+        next: code
+        max: 2
+"""
+
+
+def _validate(text):
+    return workflow.validate(yamlish.parse(text), ROLES, ACTIONS)
+
+
+class TestWorkflow(unittest.TestCase):
+    def test_valide_un_workflow_minimal(self):
+        """Le graphe est construit : genres, cibles, transitions et plafonds."""
+        flow = _validate(MINIMAL)
+        self.assertEqual((flow.name, flow.family, flow.input, flow.start), ("mini", "building", "issue", "code"))
+        self.assertEqual(flow.nodes["code"].kind, "role")
+        self.assertEqual(flow.nodes["code"].target, "developer")
+        self.assertEqual(flow.nodes["proof"].target, ["proof"])
+        self.assertEqual(flow.nodes["proof"].on["red"], workflow.Transition(next="code", max=2))
+        self.assertEqual(flow.nodes["proof"].on["ok"], workflow.Transition(next="done", max=None))
+
+    def test_les_builtins_se_chargent_avec_la_config_par_defaut(self):
+        """Les quatre workflows intégrés sont valides avec les rôles de config/default.toml et les 9 actions."""
+        found = workflow.discover(None)
+        self.assertEqual(set(found), {"shape", "frame", "build", "quick"})
+        for name, path in found.items():
+            with self.subTest(workflow=name):
+                flow = workflow.load(path)
+                self.assertEqual(flow.name, name)
+
+    def test_build_renvoie_au_code_avec_les_bons_plafonds(self):
+        """Review rejetée et proof rouge : 2 retours au code ; CI rouge : 1."""
+        nodes = workflow.load(workflow.discover(None)["build"]).nodes
+        self.assertEqual(nodes["review"].on["rejected"], workflow.Transition("code", 2))
+        self.assertEqual(nodes["proof"].on["red"], workflow.Transition("code", 2))
+        self.assertEqual(nodes["wait_ci"].on["red"], workflow.Transition("code", 1))
+
+    def test_les_shapings_finissent_par_publish_issues(self):
+        for name in ("shape", "frame"):
+            with self.subTest(workflow=name):
+                flow = workflow.load(workflow.discover(None)[name])
+                self.assertEqual(flow.family, "shaping")
+                self.assertEqual(flow.nodes["publish"].target, ["publish_issues"])
+
+    def test_refuse_une_cle_inconnue_avec_sa_ligne(self):
+        error = self._refuse(MINIMAL.replace("    role: developer\n", "    role: developer\n    colour: red\n"))
+        self.assertIn("unknown key 'colour'", error.message)
+        self.assertEqual(error.line, 8)
+
+    def test_refuse_une_cle_inconnue_dans_l_entete(self):
+        self.assertIn("unknown key 'foo'", self._refuse("foo: 1\n" + MINIMAL).message)
+
+    def test_refuse_un_noeud_cible_inconnu(self):
+        error = self._refuse(MINIMAL.replace("done: proof", "done: nowhere"))
+        self.assertIn("unknown target node 'nowhere'", error.message)
+        self.assertEqual(error.line, 9)
+
+    def test_refuse_un_noeud_inatteignable(self):
+        error = self._refuse(MINIMAL + "  orphan:\n    action: merge\n")
+        self.assertIn("unreachable", error.message)
+        self.assertEqual(error.line, 18)
+
+    def test_refuse_un_start_absent(self):
+        self.assertIn("start", self._refuse(MINIMAL.replace("start: code\n", "")).message)
+
+    def test_refuse_un_start_inexistant(self):
+        self.assertIn("start node 'ghost'", self._refuse(MINIMAL.replace("start: code", "start: ghost")).message)
+
+    def test_refuse_un_role_inconnu(self):
+        self.assertIn("unknown role 'wizard'", self._refuse(MINIMAL.replace("developer", "wizard")).message)
+
+    def test_refuse_une_action_inconnue(self):
+        self.assertIn("unknown action 'fly'", self._refuse(MINIMAL.replace("action: proof", "action: fly")).message)
+
+    def test_refuse_un_noeud_sans_cle_de_genre(self):
+        error = self._refuse(MINIMAL.replace("    role: developer\n", "    prompt: hi\n"))
+        self.assertIn("exactly one", error.message)
+
+    def test_refuse_un_noeud_avec_deux_cles_de_genre(self):
+        error = self._refuse(MINIMAL.replace("    role: developer\n", "    role: developer\n    gate: plan\n"))
+        self.assertIn("exactly one", error.message)
+
+    def test_refuse_une_branche_de_parallel_avec_on(self):
+        text = MINIMAL.replace("done: proof", "done: both") + (
+            "  both:\n    parallel:\n      - left\n    on:\n      ok: done\n"
+            "  left:\n    action: merge\n    on:\n      ok: done\n"
+        )
+        error = self._refuse(text)
+        self.assertIn("cannot have 'on'", error.message)
+
+    def test_accepte_un_parallel_dont_les_branches_n_ont_pas_de_on(self):
+        text = MINIMAL.replace("done: proof", "done: both") + (
+            "  both:\n    parallel:\n      - left\n      - right\n    on:\n      ok: proof\n"
+            "  left:\n    action: merge\n  right:\n    role: reviewer\n"
+        )
+        flow = _validate(text)
+        self.assertEqual(flow.nodes["both"].target, ["left", "right"])
+
+    def test_refuse_un_max_non_entier(self):
+        self.assertIn("max", self._refuse(MINIMAL.replace("max: 2", "max: many")).message)
+
+    def test_refuse_un_yaml_mal_forme_avec_sa_ligne(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "bad.yaml"
+            path.write_text("name: x\nnodes: {a: 1}\n", encoding="utf-8")
+            with self.assertRaises(WorkflowError) as caught:
+                workflow.load(path)
+        self.assertEqual(caught.exception.line, 2)
+
+    def test_un_workflow_du_projet_remplace_l_integre_du_meme_nom(self):
+        with tempfile.TemporaryDirectory() as folder:
+            custom = Path(folder) / ".adze" / "workflows"
+            custom.mkdir(parents=True)
+            (custom / "quick.yaml").write_text(MINIMAL, encoding="utf-8")
+            (custom / "mine.yaml").write_text(MINIMAL, encoding="utf-8")
+            found = workflow.discover(folder)
+            self.assertEqual(found["quick"], custom / "quick.yaml")
+            self.assertEqual(found["build"], workflow.BUILTIN_DIR / "build.yaml")
+            self.assertIn("mine", found)
+
+    def _refuse(self, text) -> WorkflowError:
+        with self.assertRaises(WorkflowError) as caught:
+            _validate(text)
+        return caught.exception
+
+
+if __name__ == "__main__":
+    unittest.main()

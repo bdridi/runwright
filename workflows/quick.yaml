@@ -1,0 +1,37 @@
+name: quick
+family: building
+input: issue
+description: A small issue straight to a merged pull request, without a plan or a review.
+start: worktree
+nodes:
+  worktree:
+    action: worktree
+    on:
+      ok: code
+  code:
+    role: developer
+    prompt: Implement the issue as described, one commit per task, tests green. Never push.
+    on:
+      done: proof
+      blocked: escalate
+  proof:
+    action: proof
+    on:
+      ok: publish
+      red:
+        next: code
+        max: 2
+  publish:
+    action:
+      - push
+      - open_pull_request
+    on:
+      ok: merge
+  merge:
+    action: merge
+    on:
+      ok: cleanup
+  cleanup:
+    action: cleanup
+    on:
+      ok: done

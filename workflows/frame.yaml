@@ -1,0 +1,30 @@
+name: frame
+family: shaping
+input: request
+description: A capability or a large request to several features and their slices, agreed by product and architect.
+start: split
+nodes:
+  split:
+    role: product
+    prompt: Cut the capability into small features, each with its spec. Take the architect's objections into account if any.
+    on:
+      done: slice
+      blocked: escalate
+  slice:
+    role: architect
+    prompt: Propose the slices of each feature, their Blocked by dependencies and the strategic ADRs. Return agreed if the cut holds, or objections the product must address.
+    on:
+      agreed: ready
+      objections:
+        next: split
+        max: 2
+      blocked: escalate
+  ready:
+    gate: ready
+    on:
+      approve: publish
+      revise: split
+  publish:
+    action: publish_issues
+    on:
+      ok: done
