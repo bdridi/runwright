@@ -37,10 +37,22 @@ class OrcaError(Exception):
     pass
 
 
+AGENT_SESSION_IDENTITY = ("ORCA_AGENT_SESSION_ID", "ORCA_AGENT_SESSION_SPAWN_TOKEN", "ORCA_STRUCTURED_SESSION")
+
+
+def caller_env(args: list[str], env) -> dict:
+    """L'environnement d'une commande orca : celle qui nomme son appelant (`--from`) n'emporte pas l'identité de la
+    session agent qui lance adze, sinon Orca la refuse (`consumer_fenced`)."""
+    if "--from" not in args:
+        return dict(env)
+    return {name: value for name, value in env.items() if name not in AGENT_SESSION_IDENTITY}
+
+
 def subprocess_runner(args: list[str], input: str | None = None) -> str:
     """Lance `orca <args>` et rend sa sortie ; une commande qui échoue lève OrcaError."""
     try:
-        done = subprocess.run(["orca", *args], input=input, capture_output=True, text=True)
+        done = subprocess.run(["orca", *args], input=input, capture_output=True, text=True,
+                              env=caller_env(args, os.environ))
     except FileNotFoundError:
         raise OrcaError("the orca CLI was not found on PATH") from None
     if done.returncode != 0:
@@ -65,7 +77,11 @@ class Orca:
         box = {}
         if not address.startswith("run:"):
             box["terminal"] = self._create_box_terminal(title)
-        box["run"] = self._create_run(title, box.get("terminal"))
+        try:
+            box["run"] = self._create_run(title, box.get("terminal"))
+        except OrcaError:
+            self._close_orphan_terminal(box.get("terminal"))
+            raise
         state["boxes"][address] = box
         self._save(state)
 
@@ -189,6 +205,11 @@ class Orca:
 
     def _create_box_terminal(self, title: str) -> str:
         return self._terminal_handle(self._json(["terminal", "create", "--title", title, "--json"]))
+
+    def _close_orphan_terminal(self, terminal: str | None) -> None:
+        """Un terminal de boîte dont la Run n'a pas pu naître n'est rattaché à rien : un nouvel essai en recréerait un."""
+        if terminal:
+            self._json(["terminal", "close", "--terminal", terminal, "--json"])
 
     def _create_run(self, title: str, terminal: str | None) -> str:
         command = ["orchestration", "run-create", "--objective", title]

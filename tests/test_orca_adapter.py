@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from adze.adapters.orca import Orca, OrcaError, decode_message, encode_message
+from adze.adapters.orca import Orca, OrcaError, caller_env, decode_message, encode_message
 
 
 class FauxRunner:
@@ -51,6 +51,20 @@ class OrcaAdapterTest(unittest.TestCase):
         self.assertEqual(self.runner.calls[0][0], ["terminal", "create", "--title", "First mate", "--json"])
         self.assertEqual(self.runner.last(), ["orchestration", "run-create", "--objective", "First mate",
                                               "--from", "term_9", "--json"])
+
+    def test_une_boite_nommee_ratee_ferme_son_terminal_et_n_est_pas_retenue(self):
+        orca = self.orca({"terminal create": {"result": {"terminal": {"handle": "term_9"}}},
+                          "orchestration run-create": OrcaError("consumer_fenced")})
+        with self.assertRaises(OrcaError):
+            orca.open_box("first-mate", "First mate")
+        self.assertEqual(self.runner.last(), ["terminal", "close", "--terminal", "term_9", "--json"])
+        self.assertFalse(Path(self.boxes).exists() and "first-mate" in Path(self.boxes).read_text())
+
+    def test_une_commande_qui_nomme_son_appelant_ne_porte_pas_l_identite_de_la_session_agent(self):
+        session = {"PATH": "/bin", "ORCA_AGENT_SESSION_ID": "s1", "ORCA_AGENT_SESSION_SPAWN_TOKEN": "t",
+                   "ORCA_STRUCTURED_SESSION": "1"}
+        self.assertEqual(caller_env(["orchestration", "run-create", "--from", "term_9"], session), {"PATH": "/bin"})
+        self.assertEqual(caller_env(["orchestration", "check", "--run", "run_fm"], session), session)
 
     def test_ouvrir_deux_fois_la_meme_boite_ne_recree_rien(self):
         orca = self.orca({"orchestration run-create": {"id": "run_abc"}})

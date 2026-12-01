@@ -1,5 +1,10 @@
 # Release notes
 
+## 0.4.1
+
+- Adapter Orca : une commande qui nomme son appelant (`run-create --from <terminal>`) part sans l'identité de la session agent qui lance adze (`ORCA_AGENT_SESSION_ID`…) ; `adze setup` lancé depuis une session agent (le skill `/adze:setup`) n'est plus refusé par Orca (`consumer_fenced`).
+- Une boîte nommée dont la Run Orca n'a pas pu naître ferme son terminal au lieu de le laisser orphelin ; un nouvel essai n'empile plus les terminaux.
+
 ## 0.4.0
 
 - La file `[queue]` (`field`, `proposed`, `ready`, `publish_as`, `in_progress`) : le passage de `proposed` à `ready` est le seul déclencheur du building ; un projet change le champ (`field = "Ballet status"`).
