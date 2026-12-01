@@ -2,7 +2,12 @@
 
 import contextlib
 import io
+import os
+import shutil
+import tempfile
 import unittest
+from pathlib import Path
+from unittest import mock
 from datetime import datetime, timezone
 
 from adze import building, cli, monitor
@@ -14,6 +19,11 @@ CAPTAIN = f"captain:{PROJECT}:CAP-1"
 
 class BuildingCase(unittest.TestCase):
     def setUp(self):
+        home = tempfile.TemporaryDirectory()  # jamais le registre de la vraie machine
+        self.addCleanup(home.cleanup)
+        patcher = mock.patch.dict(os.environ, {"ADZE_HOME": home.name})
+        patcher.start()
+        self.addCleanup(patcher.stop)
         self.ports, self.config = make_ports()
         self.addCleanup(self.ports.store.close)
         self.host, self.orch, self.store = self.ports.code_host, self.ports.orchestrator, self.ports.store
@@ -158,7 +168,7 @@ class UnblockedProbeTest(BuildingCase):
         self.host.add_issue(PROJECT, 1)
         self.host.add_issue(PROJECT, 2, blocked_by=[1])
         self.ready(1, 2)
-        self.config["projects"] = [PROJECT]  # le projet est listé par la config de la machine, sans aucun run
+        self.config["projects"] = {"app": {"project": PROJECT}}  # inscrit par la machine, sans aucun run
 
     def probe(self):
         return monitor.probe_unblocked(self.ports, self.config, NOW)
@@ -222,6 +232,17 @@ class ReadyProbeTest(BuildingCase):
     def probe(self, config=None):
         return monitor.probe_ready(self.ports, config or self.config, NOW)
 
+    def other_dir(self) -> str:
+        """Un projet inscrit sur une machine isolée : son dossier porte sa config (le champ de sa file)."""
+        root = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, root)
+        (root / "other" / ".adze").mkdir(parents=True)
+        (root / "other" / ".adze" / "config.toml").write_text('[queue]\nfield = "Ballet status"\n')
+        patcher = mock.patch.dict(os.environ, {"ADZE_HOME": str(root / "home")})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        return str(root / "other")
+
     def facts(self, address="first-mate"):
         return [m for m in self.orch.messages_to(address, "fact") if m.body["fact"] == "issue.ready"]
 
@@ -263,10 +284,10 @@ class ReadyProbeTest(BuildingCase):
         self.probe()
         self.assertEqual(len(self.facts(CAPTAIN)), 1)
 
-    def test_les_projets_de_la_config_de_la_machine_sont_sondes(self):
+    def test_les_projets_inscrits_sont_sondes_avec_le_champ_de_leur_propre_config(self):
         self.host.add_issue("acme/other", 5)
-        self.host.set_field("acme/other", 5, "Status", "ready")
-        self.probe({**self.config, "projects": ["acme/other"]})
+        self.host.set_field("acme/other", 5, "Ballet status", "ready")
+        self.probe({**self.config, "projects": {"other": {"project": "acme/other", "path": self.other_dir()}}})
         self.assertEqual([m.body["detail"]["project"] for m in self.facts()], ["acme/other"])
 
     def test_un_appel_de_lecture_par_projet_et_par_tour(self):
@@ -277,7 +298,7 @@ class ReadyProbeTest(BuildingCase):
 
     def test_un_projet_illisible_n_arrete_pas_les_autres(self):
         self.host.add_issue("acme/other", 5)
-        self.host.set_field("acme/other", 5, "Status", "ready")
+        self.host.set_field("acme/other", 5, "Ballet status", "ready")
         lire = self.host.issues_with_field
 
         def capricieux(project, field, value):
@@ -285,7 +306,7 @@ class ReadyProbeTest(BuildingCase):
                 raise RuntimeError("gh down")
             return lire(project, field, value)
         self.host.issues_with_field = capricieux
-        lines = self.probe({**self.config, "projects": ["acme/other"]})
+        lines = self.probe({**self.config, "projects": {"other": {"project": "acme/other", "path": self.other_dir()}}})
         self.assertIn("sent issue.ready to first-mate", lines)
         self.assertTrue(any(line.startswith(f"error on {PROJECT}") for line in lines))
 

@@ -16,10 +16,12 @@ class SetupTest(unittest.TestCase):
         self.orch = self.ports.orchestrator
         self.opened: list[tuple[str, str]] = []
         self.dead: set[str] = set()
-        self.orch.open_terminal = lambda title, command, cwd: self._open(title, command)
+        self.cwds: set[str] = set()
+        self.orch.open_terminal = lambda title, command, cwd: self.cwds.add(cwd) or self._open(title, command)
         self.orch.terminal_alive = lambda terminal: terminal not in self.dead
         home = tempfile.TemporaryDirectory()
         self.addCleanup(home.cleanup)
+        self.home = home.name
         patcher = mock.patch.dict(os.environ, {"ADZE_HOME": home.name})
         patcher.start()
         self.addCleanup(patcher.stop)
@@ -39,6 +41,11 @@ class SetupTest(unittest.TestCase):
         self.assertEqual((agents["first-mate"]["terminal"], agents["monitor"]["terminal"]), ("term-1", "term-2"))
         self.assertEqual(agents["first-mate"]["model"], "sonnet")
         self.assertTrue(any("first-mate terminal: created" in line for line in report))
+
+    def test_le_first_mate_et_le_monitor_vivent_dans_le_dossier_d_adze_et_non_dans_un_projet(self):
+        machine.setup(self.ports, {**self.config, "project_dir": "/work/app"})
+        self.assertEqual(self.orch.folders, [self.home])
+        self.assertEqual(self.cwds, {self.home})
 
     def test_relancer_ne_recree_pas_un_terminal_vivant(self):
         machine.setup(self.ports, self.config)

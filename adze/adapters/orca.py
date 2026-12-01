@@ -187,6 +187,11 @@ class Orca:
 
     # --- terminaux ------------------------------------------------------------------------------------------
 
+    def open_folder(self, path: str) -> None:
+        """Inscrit le dossier dans Orca (un dossier simple, pas un repo) : Orca n'ouvre un terminal que là où il connaît
+        le dossier. `repo add` d'un dossier déjà inscrit rend l'inscription existante."""
+        self._json(["repo", "add", "--path", path, "--kind", "folder", "--json"])
+
     def open_terminal(self, title: str, command: str, cwd: str) -> str:
         args = ["terminal", "create", "--title", title, "--keep-open", "--json"]
         if command:

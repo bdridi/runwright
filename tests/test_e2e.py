@@ -1,6 +1,7 @@
 """Tests de bout en bout : les 4 workflows intégrés, le vrai moteur, les vraies actions, des fakes aux ports."""
 
 import json
+import os
 import tempfile
 import threading
 import unittest
@@ -36,7 +37,8 @@ class Banc:
     """Tout ce qu'il faut pour jouer un workflow : config, fakes, base, et un `_run` de processus scripté."""
 
     def __init__(self, db_path=":memory:", proofs=(), repos=None, red_in=None):
-        self.config = load_config(None)
+        with tempfile.TemporaryDirectory() as home, mock.patch.dict(os.environ, {"ADZE_HOME": home}):
+            self.config = load_config(None)  # les défauts du plugin, jamais la config de la vraie machine
         self.config["repos"] = repos or [{"name": "app", "path": REPO}]
         self.red_in = dict(red_in or {})  # préfixe de dossier -> nombre de preuves rouges restantes
         self.config["proof"] = {"command": "make test"}

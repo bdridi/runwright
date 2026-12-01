@@ -23,7 +23,29 @@ def load_config(project_dir: str | None) -> dict:
     return config
 
 
-QUEUE_DEFAULTS = {"field": "Status", "proposed": "proposed", "ready": "ready", "publish_as": "proposed",
+def registered_dir(project: str | None, config: dict) -> str | None:
+    """Le dossier que le registre de la machine (`[projects.<alias>]`, `project` et `path`) inscrit pour un projet,
+    nommé par son repo GitHub ou par son alias ; None s'il n'est pas inscrit."""
+    for alias, entry in (config.get("projects") or {}).items():
+        if project in (alias, entry.get("project")):
+            return entry.get("path")
+    return None
+
+
+def registered_projects(config: dict) -> list[str]:
+    """Les repos GitHub des projets que le registre de la machine inscrit."""
+    return [entry["project"] for entry in (config.get("projects") or {}).values() if entry.get("project")]
+
+
+def project_config(project: str, config: dict) -> dict:
+    """La config d'un projet inscrit, lue dans son dossier ; sinon la config donnée."""
+    path = registered_dir(project, config)
+    if not path:
+        return config
+    return {**load_config(path), "project_dir": path}
+
+
+QUEUE_DEFAULTS ={"field": "Status", "proposed": "proposed", "ready": "ready", "publish_as": "proposed",
                   "in_progress": ""}
 
 

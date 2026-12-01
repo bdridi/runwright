@@ -24,7 +24,8 @@ adze/
   messages.py                   enveloppes : Message, Report, Escalation, Remedy ; leur (dé)sérialisation
   actions.py                    les actions déterministes intégrées, par nom
   roles.py                      la table des rôles (skill, cli, modèle, résultats permis) et le prompt d'un tour
-  config.py                     lit config/default.toml + ~/.adze/config.toml + <projet>/.adze/config.toml (fusion)
+  config.py                     lit config/default.toml + ~/.adze/config.toml + <projet>/.adze/config.toml (fusion) ;
+                                le registre des projets de la machine (`[projects.<alias>]` : `project`, `path`)
   routing.py                    la règle unique d'adresse (§6)
   launch.py                     la commande de lancement (capacité, propriétaire, Blocked by) ; missions
   monitor.py                    la boucle du monitor
@@ -194,7 +195,7 @@ que ces tables.
 | `adze launch <workflow> --project <p> [--issue N \| --request "..."] [--mode m] [--caller c]` | first-mate, captain | vérifie la capacité et le propriétaire, crée le run, l'ouvre dans un terminal Orca (`adze run <id>`) ; refuse en anglais avec la raison |
 | `adze run <id>` | le terminal du run | joue le run jusqu'à sa fin ; sur un run `failed`, le remet d'abord sur son dernier état (le nœud où il était, sans rejouer les nœuds passés) et renvoie son escalade s'il était en gate |
 | `adze resume <id>` | first-mate, captain | reprend un run `failed` dans un nouveau terminal Orca (`adze run <id>`), mêmes garde-fous que `launch` (un seul run vivant par issue) |
-| `adze setup` | director (via `/adze:setup`) | crée `~/.adze/`, ouvre la boîte `first-mate`, ouvre les terminaux du first-mate et du monitor (sauf s'ils sont vivants) et les inscrit en base ; relançable sans risque |
+| `adze setup` | director (via `/adze:setup`) | crée `~/.adze/` et l'inscrit dans Orca comme dossier, ouvre la boîte `first-mate`, ouvre les terminaux du first-mate et du monitor dans `~/.adze/` (sauf s'ils sont vivants ; ils sont ceux de la machine, pas d'un projet) et les inscrit en base ; relançable sans risque |
 | `adze report ...`, `adze ask ...` | un worker | envoie son rapport / sa question à son run |
 | `adze remedy <run> <remède> [--node n] [--instruction t] [--role r] [--answer a] [--decided-alone] [--caller c]` | first-mate, captain | envoie un remède |
 | `adze check [--as <adresse>]` | first-mate, captain | lit et acquitte sa boîte (`first-mate` ou `captain:<projet>:<milestone>`) |
@@ -226,7 +227,7 @@ des runs `escalated` dès que l'envoi passe, une seule fois, et journalise `esca
 | `ADZE_HOME` | le dossier de la machine (défaut `~/.adze` : `config.toml`, `adze.db`, `orca-boxes.json`) |
 | `ADZE_DB` | le chemin de la base |
 | `ADZE_WORKER` | l'identité d'un worker pour `report` et `ask` (sinon `ORCA_DISPATCH_ID`) |
-| `--project-dir` | le dossier du projet (défaut : le dossier courant) : config du projet et `.adze/workflows/` |
+| `--project-dir` | le dossier du projet (défaut : celui que le registre de la machine inscrit pour `--project`, sinon le dossier courant) : config du projet et `.adze/workflows/` |
 
 ## 11. Multi-repo (`adze/scope.py`)
 
@@ -281,7 +282,7 @@ Le monitor observe et envoie des faits ; le first-mate (ou le captain) lance ; `
 - **La règle** : `launch.workflow_for(issue, config)` : `workflow` du bloc ```` ```toml # adze ````, sinon la Size (champ, sinon `size` du bloc, sinon `M`) dans `[launch.by_size]` (`S = "quick"`, `M = "build"`).
 - **La file** : `[queue]` (`field = "Status"`, `proposed`, `ready`, `publish_as = "proposed"`, `in_progress = ""`) ; un projet change le champ (`"Ballet status"`). **Le passage de `proposed` à `ready` est le seul déclencheur du building.** `publish_issues` pose `publish_as` (`proposed` par défaut, `ready` si le contexte du run ou la config le dit) sur chaque issue qu'elle crée ; le director les passe `ready` sur GitHub ; une issue écrite à la main passée `ready` part aussi. Port codeHost : `issues_with_field(project, field, value)` (issues ouvertes).
 - **`adze next --project <p> [--issue N ...]`** : sans `--issue`, les issues ouvertes `ready` du projet sans run vivant ni terminé avec succès ; une lancée passe à `in_progress` si la config le définit ; une ligne par issue, `launched <run> (<workflow>)` ou `waiting: <raison de refus de launch>`. En mission active, le captain ne reçoit que les issues de son milestone, et ses ordres limitent les workflows (`adze/building.py`).
-- **`issue.ready`** : sonde du monitor ; pour chaque projet connu (runs en base, plus `projects = [...]` de la config machine), un seul appel `issues_with_field` par tour ; une issue `ready` sans run vivant ni terminé fait `issue.ready` à son propriétaire, une fois par essai (clé = nombre de runs de l'issue ; journal `issue:<projet>#<n>`), donc re-signalée si elle redevient `ready` après un échec.
+- **`issue.ready`** : sonde du monitor ; pour chaque projet connu (runs en base, plus le registre `[projects.<alias>]` de la config machine), un seul appel `issues_with_field` par tour, avec la file (`[queue]`) de la config du projet lue dans son dossier ; une issue `ready` sans run vivant ni terminé fait `issue.ready` à son propriétaire, une fois par essai (clé = nombre de runs de l'issue ; journal `issue:<projet>#<n>`), donc re-signalée si elle redevient `ready` après un échec.
 - **`issue.unblocked`** : même sonde, sur ces mêmes issues `ready` en attente ; quand les bloqueurs, ouverts au tour précédent, sont tous fermés, un fait au propriétaire, une seule fois (dédoublonné en base sur le run publieur).
 
 ## 14. Shaping interactif (hors moteur)

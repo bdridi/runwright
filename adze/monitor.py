@@ -11,6 +11,7 @@ import time
 from datetime import datetime, timezone
 
 from adze import building, escalations, routing
+from adze.config import project_config, registered_projects
 
 AGENT_NAME = "monitor"
 SENDER = "monitor"
@@ -188,15 +189,15 @@ def probe_unblocked(ports, config, now) -> list[str]:
 
 
 def known_projects(ports, config) -> list[str]:
-    """Les projets des runs en base, plus ceux que la config de la machine liste (`projects = [...]`)."""
-    return sorted({run["project"] for run in ports.store.runs()} | set(config.get("projects") or []))
+    """Les projets des runs en base, plus ceux que le registre de la machine inscrit (`[projects.<alias>]`)."""
+    return sorted({run["project"] for run in ports.store.runs()} | set(registered_projects(config)))
 
 
 def _probe_ready_issues(ports, config, signals) -> list[str]:
     done = []
     for project in known_projects(ports, config):
         try:
-            issues = building.waiting_issues(ports, config, project)
+            issues = building.waiting_issues(ports, project_config(project, config), project)
         except Exception as error:  # un projet illisible ne doit pas arrêter les autres
             done.append(f"error on {project}: {error}")
             continue

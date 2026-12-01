@@ -1,5 +1,13 @@
 # Release notes
 
+## 0.4.2
+
+- Le registre des projets de la machine : `[projects.<alias>]` (`project` = le repo GitHub des issues, `path` = le dossier du projet) dans `~/.adze/config.toml`, à la place de la liste `projects = [...]`.
+- Une commande qui nomme son projet (`--project`) trouve son dossier dans le registre (sa config, ses `.adze/workflows/`) ; `--project-dir` y déroge, le dossier courant reste le repli.
+- Le monitor sonde les projets inscrits avec la file (`[queue]`) de la config de chacun, lue dans son dossier, et non plus avec celle de son propre dossier.
+- `adze setup` inscrit `~/.adze/` dans Orca comme dossier (port `open_folder`) et y ouvre les terminaux du first-mate et du monitor, qui sont ceux de la machine et non plus du projet d'où l'on lance le setup.
+- Les tests ne lisent plus la config de la vraie machine (`ADZE_HOME` isolé).
+
 ## 0.4.1
 
 - Adapter Orca : une commande qui nomme son appelant (`run-create --from <terminal>`) part sans l'identité de la session agent qui lance adze (`ORCA_AGENT_SESSION_ID`…) ; `adze setup` lancé depuis une session agent (le skill `/adze:setup`) n'est plus refusé par Orca (`consumer_fenced`).

@@ -29,6 +29,7 @@ class FakeOrchestrator:
         self._prompts: dict[str, str] = {}
         self._counter = 0
         self.opened: list[str] = []  # les boîtes ouvertes par open_box
+        self.folders: list[str] = []  # les dossiers ouverts par open_folder
 
     def script(self, role: str, entries: list[dict]) -> None:
         self._scripts.setdefault(role, []).extend(entries)
@@ -126,6 +127,10 @@ class FakeOrchestrator:
         return {"unit": found.group(1)} if found else {}
 
     # ---------- terminaux ----------
+
+    def open_folder(self, path):
+        if path not in self.folders:
+            self.folders.append(path)
 
     def open_terminal(self, title, command, cwd):
         return f"terminal:{title}"

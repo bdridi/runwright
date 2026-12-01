@@ -14,7 +14,7 @@ from adze.adapters.fake_orchestrator import FakeOrchestrator
 from adze.adapters.github import GitHub
 from adze.adapters.orca import Orca
 from adze.adapters.sqlite_store import SqliteStore, default_path
-from adze.config import adze_home, load_config
+from adze.config import adze_home, load_config, registered_dir
 from adze.engine import FINAL, Ports, Run, RunState
 from adze.launch import LaunchRefused
 from adze.messages import Remedy
@@ -41,11 +41,21 @@ def wire(project_dir: str) -> tuple[Ports, dict]:
 def main(argv: list[str] | None = None, wiring=None) -> int:
     """Lit la ligne de commande, joue la sous-commande, rend le code de sortie."""
     args = _parser().parse_args(argv)
+    args.project_dir = _project_dir(args)
     try:
         return args.handler(args, wiring or wire)
     except (LaunchRefused, CommandError, workflows.WorkflowError) as error:
         print(f"refused: {error}" if isinstance(error, LaunchRefused) else f"error: {error}", file=sys.stderr)
         return 1
+
+
+def _project_dir(args) -> str:
+    """Le dossier du projet : `--project-dir` s'il est donné, sinon celui que le registre de la machine inscrit pour
+    `--project`, sinon le dossier courant. Le first-mate vit dans `~/.adze/` et sert tous les projets inscrits."""
+    project = getattr(args, "project", None)
+    if args.project_dir or not project:
+        return args.project_dir or os.getcwd()
+    return registered_dir(project, load_config(None)) or os.getcwd()
 
 
 # ---------- les sous-commandes ----------
@@ -373,7 +383,8 @@ def _milestone_lines(ports: Ports, mission: dict) -> list[str]:
 
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="adze", description="Adze: runs workflows with agents, on Orca and GitHub.")
-    parser.add_argument("--project-dir", default=os.getcwd(), help="the project's folder (default: the current one)")
+    parser.add_argument("--project-dir", help="the project's folder (default: the one the machine registers for "
+                                                "--project, else the current one)")
     commands = parser.add_subparsers(dest="command", required=True, metavar="command")
     _add_launch(commands)
     _add_run_commands(commands)

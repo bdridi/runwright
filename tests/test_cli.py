@@ -18,6 +18,11 @@ class CliTest(unittest.TestCase):
         self.ports, self.config = make_ports()
         self.addCleanup(self.ports.store.close)
         self.ports.code_host.add_issue(PROJECT, 42, "Fix it")
+        home = tempfile.TemporaryDirectory()  # jamais le registre de la vraie machine
+        self.addCleanup(home.cleanup)
+        patcher = mock.patch.dict(os.environ, {"ADZE_HOME": home.name})
+        patcher.start()
+        self.addCleanup(patcher.stop)
 
     def call(self, *argv, env=None):
         out, err = io.StringIO(), io.StringIO()
@@ -205,6 +210,19 @@ class CliTest(unittest.TestCase):
             _, again, _ = self.call("setup", env={"ADZE_HOME": home})
             self.assertIn("first-mate terminal: already alive", again)
             self.assertIn("already there", again)
+
+    def test_project_trouve_le_dossier_du_projet_dans_le_registre_de_la_machine(self):
+        with tempfile.TemporaryDirectory() as home:
+            with open(os.path.join(home, "config.toml"), "w") as handle:
+                handle.write(f'[projects.app]\nproject = "{PROJECT}"\npath = "/work/app"\n')
+            dirs = []
+            with mock.patch.dict(os.environ, {"ADZE_HOME": home}), contextlib.redirect_stdout(io.StringIO()):
+                cli.main(["next", "--project", PROJECT], wiring=lambda d: dirs.append(d) or (self.ports, self.config))
+                cli.main(["--project-dir", "/elsewhere", "next", "--project", PROJECT],
+                         wiring=lambda d: dirs.append(d) or (self.ports, self.config))
+                cli.main(["next", "--project", "acme/unknown"],
+                         wiring=lambda d: dirs.append(d) or (self.ports, self.config))
+        self.assertEqual(dirs, ["/work/app", "/elsewhere", os.getcwd()])
 
     def test_run_inconnu_est_une_erreur(self):
         self.assertEqual(self.call("run", "ghost")[0], 1)

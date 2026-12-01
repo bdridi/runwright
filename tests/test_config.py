@@ -51,6 +51,23 @@ class TestConfig(unittest.TestCase):
         _ecrire(self.projet / ".adze", '[[repos]]\nname = "api"\npath = "/x/api"\n')
         self.assertEqual(cfg.load_config(str(self.projet))["repos"], [{"name": "api", "path": "/x/api"}])
 
+    def test_le_registre_rend_le_dossier_d_un_projet_par_son_repo_ou_son_alias(self):
+        _ecrire(self.home, f'[projects.app]\nproject = "acme/app"\npath = "{self.projet}"\n')
+        machine = cfg.load_config(None)
+        self.assertEqual(cfg.registered_dir("acme/app", machine), str(self.projet))
+        self.assertEqual(cfg.registered_dir("app", machine), str(self.projet))
+        self.assertIsNone(cfg.registered_dir("acme/other", machine))
+        self.assertIsNone(cfg.registered_dir(None, machine))
+
+    def test_la_config_d_un_projet_inscrit_est_lue_dans_son_dossier(self):
+        _ecrire(self.home, f'[projects.app]\nproject = "acme/app"\npath = "{self.projet}"\n')
+        _ecrire(self.projet / ".adze", '[queue]\nfield = "Ballet status"\n')
+        machine = cfg.load_config(None)
+        projet = cfg.project_config("acme/app", machine)
+        self.assertEqual(projet["queue"]["field"], "Ballet status")
+        self.assertEqual(projet["project_dir"], str(self.projet))
+        self.assertIs(cfg.project_config("acme/other", machine), machine)
+
     def test_merge_ne_modifie_pas_ses_entrees(self):
         base = {"a": {"b": 1}}
         resultat = cfg.merge(base, {"a": {"c": 2}, "d": 3})
