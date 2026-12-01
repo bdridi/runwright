@@ -209,7 +209,10 @@ class Orca:
     # --- détails privés -------------------------------------------------------------------------------------
 
     def _create_box_terminal(self, title: str) -> str:
-        return self._terminal_handle(self._json(["terminal", "create", "--title", title, "--json"]))
+        """Le terminal d'une boîte nommée naît à côté du fichier des boîtes (`~/.adze/`), jamais dans le dossier d'où
+        l'on lance : la boîte est celle de la machine, pas d'un projet."""
+        command = ["terminal", "create", "--title", title, "--worktree", f"path:{self._path.parent}", "--json"]
+        return self._terminal_handle(self._json(command))
 
     def _close_orphan_terminal(self, terminal: str | None) -> None:
         """Un terminal de boîte dont la Run n'a pas pu naître n'est rattaché à rien : un nouvel essai en recréerait un."""

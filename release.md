@@ -1,5 +1,9 @@
 # Release notes
 
+## 0.4.3
+
+- Le terminal d'une boîte nommée (`first-mate`, captain) naît dans le dossier du fichier des boîtes (`~/.adze/`) et non plus dans le dossier d'où l'on lance `adze setup`.
+
 ## 0.4.2
 
 - Le registre des projets de la machine : `[projects.<alias>]` (`project` = le repo GitHub des issues, `path` = le dossier du projet) dans `~/.adze/config.toml`, à la place de la liste `projects = [...]`.

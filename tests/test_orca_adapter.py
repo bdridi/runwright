@@ -48,7 +48,8 @@ class OrcaAdapterTest(unittest.TestCase):
         orca = self.orca({"terminal create": {"result": {"terminal": {"handle": "term_9"}}},
                           "orchestration run-create": {"result": {"id": "run_fm"}}})
         orca.open_box("first-mate", "First mate")
-        self.assertEqual(self.runner.calls[0][0], ["terminal", "create", "--title", "First mate", "--json"])
+        self.assertEqual(self.runner.calls[0][0], ["terminal", "create", "--title", "First mate",
+                                                   "--worktree", f"path:{self.dir.name}", "--json"])
         self.assertEqual(self.runner.last(), ["orchestration", "run-create", "--objective", "First mate",
                                               "--from", "term_9", "--json"])
 
