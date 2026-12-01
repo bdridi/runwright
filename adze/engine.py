@@ -8,14 +8,14 @@ import math
 import time
 from dataclasses import asdict, dataclass, field
 
-from adze import escalations, finish, issue_block, routing, scope, units as unit_tools
-from adze.messages import SUCCESS, Escalation, Remedy
+from adze import escalations, finish, issue_block, scope, units as unit_tools
+from adze.messages import SUCCESS, Remedy
 from adze.roles import prompt as role_prompt
 
 FINAL = ("done", "parked", "failed")
 RELAY = ":relay"  # suffixe de la clé d'unité du worker qui répond à la question d'un autre
-NUDGES = ("Are you still working? Reply with a short status, then continue.",
-          "Resume your task where you stopped, then report with `adze report`.")
+NUDGES = {"reask": "Are you still working? Reply with a short status, then continue.",
+          "resume": "Resume your task where you stopped, then report with `adze report`."}
 
 
 @dataclass
@@ -90,9 +90,8 @@ class Run:
         self.orch.open_box(self.address, f"{self.state.workflow} {self.state.id}")
         if self.state.node:
             return
-        self.state.owner = self.state.owner or self._owner("")
-        self.state.node = self.workflow.start
-        self.state.passes[self.workflow.start] = 1
+        self.state.owner = self.state.owner or escalations.owner(self.ports, self.state)
+        self._enter(self.workflow.start)
         self._log("run_started", None, workflow=self.state.workflow, mode=self.state.mode)
         self._save()
 
@@ -129,27 +128,32 @@ class Run:
 
     def _apply(self, message) -> None:
         handlers = {"report": self._on_report, "question": self._on_question, "remedy": self._on_remedy,
-                    "fact": lambda m: self._log("fact", self.state.node, m.body)}
-        handler = handlers.get(message.kind)
-        if handler and self.state.status not in FINAL:
-            handler(message)
-        consulting = (self.state.waiting or {}).get("consult")
-        if self.state.status == "waiting" and not consulting:
+                    "fact": lambda fact: self._log("fact", self.state.node, fact.body)}
+        if message.kind in handlers and self.state.status not in FINAL:
+            handlers[message.kind](message)
+        if self.state.status == "waiting" and not (self.state.waiting or {}).get("consult"):
             self.state.status = "running"  # le pas suivant décide s'il faut encore attendre
 
-    def _on_report(self, message) -> None:
-        waiting = self.state.waiting or {}
-        consult = waiting.get("consult")
-        if consult and unit_tools.comes_from(message, consult["unit"], consult["worker"]):
-            summary = message.body.get("summary", "")
-            waiting["consult"] = None
-            return self._restart(self.state.node, f"Answer of the {consult['role']}: {summary}")
-        unit = self._unit_of(message)
+    def _live_unit(self, message) -> dict | None:
+        """L'unité du pas en cours que désigne la clé `unit` du message (ou de son relais) ; sinon il est ignoré."""
+        key, units = message.body.get("unit"), (self.state.waiting or {}).get("units", [])
+        unit = next((u for u in units if key in (u["key"], u["key"] + RELAY)), None)
         if unit is None:
-            return self._log("fact", self.state.node, ignored="report", sender=message.sender)
-        unit["active_at"] = self.clock()
-        if self._from_relay(unit, message):
-            return self._end_relay(unit, message)
+            self._log("fact", self.state.node, ignored=message.kind, sender=message.sender)
+        else:
+            unit["active_at"] = self.clock()
+        return unit
+
+    def _on_report(self, message) -> None:
+        consult = (self.state.waiting or {}).get("consult")
+        if consult and message.body.get("unit") == consult["unit"]:
+            self.state.waiting["consult"] = None
+            return self._restart(self.state.node, f"Answer of the {consult['role']}: {message.body.get('summary', '')}")
+        unit = self._live_unit(message)
+        if unit is None:
+            return
+        if message.body["unit"].endswith(RELAY):
+            return self._end_relay(unit, message.body.get("summary", ""))
         self._accept_report(unit, message.body)
 
     def _accept_report(self, unit: dict, body: dict) -> None:
@@ -173,13 +177,11 @@ class Run:
             self._escalate("repos.unknown", str(error))
 
     def _on_question(self, message) -> None:
-        unit = self._unit_of(message)
+        unit, body = self._live_unit(message), message.body
         if unit is None:
-            return self._log("fact", self.state.node, ignored="question", sender=message.sender)
-        unit["active_at"] = self.clock()
-        body = message.body
+            return
         self._log("question", unit["node"], body)
-        relayed = self._from_relay(unit, message)
+        relayed = body["unit"].endswith(RELAY)
         if body.get("to") in self.roles and not relayed:
             return self._relay_question(unit, body)
         asker = unit["relay"]["worker"] if relayed else unit["worker"]
@@ -190,15 +192,14 @@ class Run:
         unit["rounds"] += 1
         if unit["rounds"] > self.ports.config.get("max_exchange_rounds", 3):
             return self._escalate(f"{node.name}.loop", f"too many questions: {body.get('question', '')}")
-        asker = self.roles[node.target].name
-        instruction = f"Answer this question from the {asker}: {body.get('question', '')}"
+        instruction = f"Answer this question from the {self.roles[node.target].name}: {body.get('question', '')}"
         worker = self._start_worker(self.roles[body["to"]], node, instruction, self._cwd(unit), unit["key"] + RELAY)
         unit["relay"] = {"worker": worker.id, "ask_id": body.get("ask_id"), "role": body["to"]}
 
-    def _end_relay(self, unit: dict, message) -> None:
-        answer = message.body.get("summary", "")
-        self.orch.answer_worker(unit["worker"], unit["relay"]["ask_id"], answer)
-        self._log("answer", unit["node"], ask_id=unit["relay"]["ask_id"], answer=answer, by=unit["relay"]["role"])
+    def _end_relay(self, unit: dict, answer: str) -> None:
+        relay = unit["relay"]
+        self.orch.answer_worker(unit["worker"], relay["ask_id"], answer)
+        self._log("answer", unit["node"], ask_id=relay["ask_id"], answer=answer, by=relay["role"])
         unit["relay"] = None
 
     # ---------- les remèdes ----------
@@ -210,25 +211,27 @@ class Run:
             return self._log("remedy", self.state.node, ignored=str(error))
         self._log("remedy", self.state.node, message.body)
         if remedy.decided_alone:
-            self._record_decided_alone(remedy)
-        node, name = self.workflow.nodes[self.state.node], remedy.remedy
-        if name in ("approve", "revise"):
-            return self._finish_node(node, name) if node.kind == "gate" else None
-        simple = {"retry": lambda: self._restart(node.name, remedy.instruction, remedy.repo),
-                  "send_back": lambda: remedy.node in self.workflow.nodes
-                  and self._restart(remedy.node, remedy.instruction, remedy.repo),
-                  "answer": lambda: self._answer(remedy),
-                  "consult": lambda: self._consult(remedy, node),
-                  "reask": lambda: self._nudge(NUDGES[0]), "resume": lambda: self._nudge(NUDGES[1]),
-                  "rerun_ci": lambda: self._rerun_ci(remedy, node),
-                  "override": lambda: self._override(remedy, node),
-                  "park": lambda: self._end("parked")}
-        simple[name]()
+            self._log("decided_alone", self.state.node, remedy=remedy.remedy, instruction=remedy.instruction)
+            if self.state.issue is not None:
+                self.ports.code_host.add_label(self.state.project, self.state.issue, "decided-alone")
+        effects = {"approve": self._decide, "revise": self._decide, "retry": self._retry, "send_back": self._send_back,
+                   "answer": self._answer, "consult": self._consult, "reask": self._nudge, "resume": self._nudge,
+                   "rerun_ci": self._rerun_ci, "override": self._override, "park": self._park}
+        effects[remedy.remedy](remedy, self.workflow.nodes[self.state.node])
 
-    def _record_decided_alone(self, remedy: Remedy) -> None:
-        self._log("decided_alone", self.state.node, remedy=remedy.remedy, instruction=remedy.instruction)
-        if self.state.issue is not None:
-            self.ports.code_host.add_label(self.state.project, self.state.issue, "decided-alone")
+    def _decide(self, remedy: Remedy, node) -> None:
+        if node.kind == "gate":
+            self._finish_node(node, remedy.remedy)
+
+    def _retry(self, remedy: Remedy, node) -> None:
+        self._restart(node.name, remedy.instruction, remedy.repo)
+
+    def _send_back(self, remedy: Remedy, node) -> None:
+        if remedy.node in self.workflow.nodes:
+            self._restart(remedy.node, remedy.instruction, remedy.repo)
+
+    def _park(self, remedy: Remedy, node) -> None:
+        self._end("parked")
 
     def _restart(self, name: str, instruction: str | None, repo: str | None = None) -> None:
         self._stop_workers()
@@ -236,15 +239,14 @@ class Run:
             scope.focus_on(self.state.context, self.state.node, repo)
         if instruction:
             self.state.context.setdefault("instructions", {})[name] = instruction
-        self.state.node, self.state.waiting, self.state.status = name, None, "running"
-        self.state.passes[name] = self.state.passes.get(name, 0) + 1
+        self._enter(name)
 
-    def _answer(self, remedy: Remedy) -> None:
+    def _answer(self, remedy: Remedy, node) -> None:
         escalation = (self.state.waiting or {}).get("escalation")
         if not escalation or escalation["cause"] != "question":
             return
         self.orch.answer_worker(escalation["worker"], escalation["ask_id"], remedy.answer or "")
-        self._log("answer", self.state.node, ask_id=escalation["ask_id"], answer=remedy.answer, by="owner")
+        self._log("answer", node.name, ask_id=escalation["ask_id"], answer=remedy.answer, by="owner")
         self.state.waiting["escalation"], self.state.status = None, "running"
 
     def _consult(self, remedy: Remedy, node) -> None:
@@ -255,12 +257,16 @@ class Run:
         self.state.waiting.update(consult={"worker": worker.id, "role": role.name, "unit": key}, escalation=None)
         self.state.status = "waiting"
 
-    def _nudge(self, text: str) -> None:
+    def _nudge(self, remedy: Remedy, node) -> None:
         for unit in self._pending_workers():
-            self.orch.nudge_worker(unit["worker"], text)
-            unit["active_at"] = self.clock()
-        self.state.waiting = self.state.waiting and {**self.state.waiting, "escalation": None}
+            self._nudge_worker(unit, remedy.remedy)
+        if self.state.waiting:
+            self.state.waiting["escalation"] = None
         self.state.status = "running"
+
+    def _nudge_worker(self, unit: dict, nudge: str) -> None:
+        self.orch.nudge_worker(unit["worker"], NUDGES[nudge])
+        unit["active_at"] = self.clock()
 
     def _rerun_ci(self, remedy: Remedy, node) -> None:
         for repo in self._in_play():
@@ -272,29 +278,28 @@ class Run:
         self.state.context.setdefault("overrides", {})[node.name] = True
         self._restart(node.name, remedy.instruction)
 
-    # ---------- les nœuds ----------
+    # ---------- les nœuds : une même suite d'unités, une par worker, par repo ou par branche ----------
 
     def _units(self, node) -> list[dict]:
-        passage = self.state.passes.get(self.state.node, 1)
-        branches = ([(name, None) for name in node.target] if node.kind == "parallel"
-                    else [(node.name, repo) for repo in self._in_play()] if node.for_each else [(node.name, None)])
-        return [unit_tools.new_unit(name, repo, self._unit_key(name, passage, repo)) for name, repo in branches]
-
-    def _unit_key(self, node: str, passage: int, repo: dict | None) -> str:
-        """La clé opaque et déterministe d'une unité : `<run>:<nœud>:<passage>[:<dépôt>]`."""
-        return ":".join([self.state.id, node, str(passage)] + ([repo["name"]] if repo else []))
+        if node.kind == "parallel":
+            branches = [(name, None) for name in node.target]
+        elif node.for_each:
+            branches = [(node.name, repo) for repo in self._in_play()]
+        else:
+            branches = [(node.name, None)]
+        passage = self.state.passes.get(node.name, 1)
+        return [unit_tools.new_unit(self.state.id, name, passage, repo) for name, repo in branches]
 
     def _advance_units(self, node) -> None:
         units = self.state.waiting["units"]
-        sequential = node.kind != "parallel"
         for unit in units:
             if unit["result"] is None:
                 self._play_unit(unit)
             if self.state.status != "running":
                 return
-            if sequential and (unit["result"] is None or unit["result"] not in SUCCESS and len(units) > 1):
+            if node.kind != "parallel" and unit["result"] not in SUCCESS:
                 break
-        result = unit_tools.combine(node, units, sequential)
+        result = unit_tools.combine(node, units)
         if result is None:
             self.state.status = "waiting"
         else:
@@ -305,12 +310,9 @@ class Run:
         if node.kind == "action":
             self._run_actions(unit, node)
         elif unit["worker"] is None:
-            self._start_turn(unit, node)
-
-    def _start_turn(self, unit: dict, node) -> None:
-        instruction = self._instruction(node, unit)
-        worker = self._start_worker(self.roles[node.target], node, instruction, self._cwd(unit), unit["key"])
-        unit.update(worker=worker.id, active_at=self.clock(), nudges=0)
+            worker = self._start_worker(self.roles[node.target], node, self._instruction(node, unit),
+                                        self._cwd(unit), unit["key"])
+            unit.update(worker=worker.id, active_at=self.clock(), nudges=0)
 
     def _start_worker(self, role, node, instruction: str, cwd: str, unit_key: str):
         text = role_prompt(role, self.state, node, instruction, unit_key)
@@ -336,12 +338,11 @@ class Run:
 
     def _run_action(self, unit: dict, name: str, suffix: str) -> str:
         key = unit["key"] + (f":{suffix}" if suffix else "")
-        noted = self.store.action_done(key)
-        if noted:
+        if noted := self.store.action_done(key):
             return noted["result"]
-        context = ActionContext(self.state, self.ports, self.ports.config, unit["repo"] or scope.home_repo(self._configured()))
+        repo = unit["repo"] or scope.home_repo(self._configured())
         try:
-            outcome = self.actions[name](context)
+            outcome = self.actions[name](ActionContext(self.state, self.ports, self.ports.config, repo))
         except Exception as error:  # une action qui plante remonte au propriétaire
             self._escalate("action.error", f"{name}: {error}")
             return "error"
@@ -351,7 +352,8 @@ class Run:
         return outcome.result
 
     def _play_gate(self, node) -> None:
-        policy = self._gate_policy(node.target)
+        modes = self.ports.config.get("modes", {}).get(self.state.mode, {})
+        policy = modes.get(node.target) or ("ask" if self.state.mode == "assisted" else "skip")
         self._log("gate", node.name, gate=node.target, policy=policy)
         if policy == "skip":
             self._finish_node(node, "approve")
@@ -359,10 +361,6 @@ class Run:
             self._end("parked")
         else:
             self._escalate(f"gate.{node.target}", f"decision needed at gate {node.target}: approve or revise")
-
-    def _gate_policy(self, gate: str) -> str:
-        modes = self.ports.config.get("modes", {}).get(self.state.mode, {})
-        return modes.get(gate) or ("ask" if self.state.mode == "assisted" else "skip")
 
     def _finish_node(self, node, result: str) -> None:
         self._log("node_result", node.name, result=result)
@@ -381,37 +379,26 @@ class Run:
             if self.state.passes[key] > transition.max:
                 return self._escalate(f"{node.name}.loop", f"{key} came back more than {transition.max} times")
         scope.update_focus(self.state.context, node.name, result, bool(transition.max), units)
-        target = transition.next
-        if target == "done":
+        if transition.next == "done":
             self._end("done")
-        elif target == "park":
+        elif transition.next == "park":
             self._end("parked")
-        elif target == "escalate":
+        elif transition.next == "escalate":
             self._escalate(f"{node.name}.{result}", f"workflow sends {node.name}.{result} to the owner")
         else:
-            self.state.node, self.state.status = target, "running"
-            self.state.passes[target] = self.state.passes.get(target, 0) + 1
+            self._enter(transition.next)
+
+    def _enter(self, name: str) -> None:
+        self.state.node, self.state.waiting, self.state.status = name, None, "running"
+        self.state.passes[name] = self.state.passes.get(name, 0) + 1
 
     # ---------- escalade, silence, fin ----------
 
     def _escalate(self, cause: str, context: str = "", extra: dict | None = None) -> None:
-        state = self.state
-        state.waiting = state.waiting or {"units": []}
-        state.waiting["escalation"] = {"cause": cause, **(extra or {})}
-        state.status = "escalated"
-        item = f"{state.project}#{state.issue}" if state.issue is not None else f"run:{state.id}"
-        body = Escalation(item, state.id, state.node, cause, context,
-                          {"passes": state.passes.get(state.node, 1)}).body()
-        owner = self._owner(cause)
-        delivery = escalations.send(self.orch, owner, body, self.address)  # non livrée : le monitor relivre
-        self._log("escalation", state.node, body, to=owner, **delivery)
-
-    def _owner(self, cause: str) -> str:
-        if cause == "integrity":
-            return "director"
-        if self.state.issue is None:
-            return "first-mate"
-        return routing.owner_of(self.store, self.ports.code_host, self.state.project, self.state.issue)
+        self.state.waiting = self.state.waiting or {"units": []}
+        self.state.waiting["escalation"] = {"cause": cause, **(extra or {})}
+        self.state.status = "escalated"
+        escalations.escalate(self.ports, self.state, cause, context, self.address)
 
     def _watch_silence(self) -> None:
         if self.state.status != "waiting":
@@ -420,10 +407,10 @@ class Run:
             if self.clock() - unit["active_at"] <= self._silence_seconds():
                 continue
             if unit["nudges"] < len(NUDGES):
-                self.orch.nudge_worker(unit["worker"], NUDGES[unit["nudges"]])
-                self._log("remedy", unit["node"], remedy=("reask", "resume")[unit["nudges"]], by="run")
+                nudge = tuple(NUDGES)[unit["nudges"]]
+                self._nudge_worker(unit, nudge)
+                self._log("remedy", unit["node"], remedy=nudge, by="run")
                 unit["nudges"] += 1
-                unit["active_at"] = self.clock()
             else:
                 self._escalate("worker.dead", f"worker {unit['worker']} is silent", {"worker": unit["worker"]})
                 break
@@ -456,22 +443,6 @@ class Run:
                     self.orch.stop_worker(worker)
 
     # ---------- petits outils ----------
-
-    def _unit_of(self, message) -> dict | None:
-        """L'unité d'un message : par la clé `unit` de son corps, sinon par son expéditeur, sinon l'unique démarrée."""
-        units = (self.state.waiting or {}).get("units", [])
-        if key := message.body.get("unit"):
-            return next((u for u in units if key in (u["key"], u["key"] + RELAY)), None)
-        for unit in units:
-            if message.sender in (unit["worker"], (unit["relay"] or {}).get("worker")):
-                return unit
-        started = [u for u in units if u["worker"] and u["result"] is None]
-        return started[0] if len(started) == 1 else None
-
-    def _from_relay(self, unit: dict, message) -> bool:
-        if message.body.get("unit"):
-            return message.body["unit"] == unit["key"] + RELAY
-        return bool(unit["relay"]) and message.sender == unit["relay"]["worker"]
 
     def _configured(self) -> list[dict]:
         repos = self.ports.config.get("repos")

@@ -17,7 +17,7 @@ skills/<nom>/SKILL.md           rôles (product, architect, developer, reviewer)
 adze/
   yamlish.py                    parseur du sous-ensemble YAML (blocs indentés seulement)
   workflow.py                   charge et valide un workflow -> Workflow (graphe)
-  engine.py                     le run : exécute bêtement un workflow (< 500 lignes, n'importe ni GitHub ni Orca)
+  engine.py                     le run : exécute bêtement un workflow (budget de 500 lignes avec ses satellites, `tests/test_engine_budget.py` ; n'importe ni GitHub ni Orca)
   scope.py                      logique pure du multi-repo : repos en jeu, focus, repo home, emplacements (§11)
   units.py                      les unités d'un nœud (par repo ou par branche) et leur combinaison
   issue_block.py                lit et écrit le bloc ```` ```toml # adze ```` d'une issue ou d'un milestone
@@ -110,6 +110,11 @@ waiting: dict|None, history: list[dict]`.
 - `waiting` (le pas en cours, `None` entre deux pas) : `{"units": [...], "escalation": {"cause", ...} | None,
   "consult": {"worker", "role"}?}`. Une unité : `{"node", "repo", "result", "worker", "relay", "rounds", "nudges",
   "active_at"}`, une par worker, par repo (`for_each`) ou par branche (`parallel`).
+
+Un `report` ou une `question` est rattaché à son unité par la seule clé `unit` de son corps (celle du prompt du worker,
+`<clé>:relay` pour le worker d'un relais, `<run>:<nœud>:<passage>:consult` pour une consultation) : sans clé, ou avec la
+clé d'un passage précédent, le message est journalisé en `fact` (`ignored`) et sans effet. Le nom de l'expéditeur ne
+sert plus à l'apparier.
 
 Statuts : `running`, `waiting` (un worker, un gate, un remède), `escalated`, `done`, `parked`, `failed`.
 

@@ -1,16 +1,14 @@
 # Release notes
 
-## 0.4.0 — en cours
+## 0.4.0
 
 - La file `[queue]` (`field`, `proposed`, `ready`, `publish_as`, `in_progress`) : le passage de `proposed` à `ready` est le seul déclencheur du building ; un projet change le champ (`field = "Ballet status"`).
 - `publish_issues` pose `publish_as` (`proposed` par défaut, `ready` si `context["publish_as"]` ou la config le dit) sur chaque issue publiée.
 - Port codeHost `issues_with_field(project, field, value)` : GitHub (GraphQL paginé, repli sur le label `<champ>:<valeur>`) et fake.
 - Sonde du monitor `issue.ready` (un appel par projet et par tour, projets des runs plus `projects` de la config machine), une fois par issue et par essai ; `issue.unblocked` porte désormais sur les issues `ready`.
 - `adze next` lance les issues `ready` sans run vivant ni terminé (et non plus celles publiées par un run) ; pose `in_progress` si la config le définit.
+- Le run tient dans son budget (`tests/test_engine_budget.py` : 500 lignes de code pour `engine`, `units`, `escalations`, `finish`, lignes de 120 caractères, une instruction par ligne), 595 lignes avant, 445 après : un seul chemin pour les unités, une table remède → effet, l'escalade construite en un seul endroit ; un rapport ou une question n'est plus apparié que par la clé `unit` (plus par l'expéditeur ni par « l'unique unité »), l'owner `director` de la cause `integrity`, que rien n'émettait, disparaît.
 - Skills `first-mate` et `captain` : `adze next` à `issue.ready` / `issue.unblocked` ; à `run.done` d'un shaping, rendre compte des issues `proposed` en attente du director.
-
-## 0.4.0 — en cours
-
 - Shaping interactif hors moteur : `adze workspace "<sujet>"` (branche, worktree, run `shape` en mode `interactive` sans processus) et `adze publish <id> --drafts drafts.json` (push, PR des specs, merge, issues, nettoyage ; journalisé comme un run, relançable après une erreur) ; modules `adze/workspace.py` et `adze/publish.py`, le moteur ne change pas.
 - Skill `/adze:shape` : la session du director cadre avec le product en direct, prend l'avis de l'architect par un sous-agent Claude, publie ; `/adze:launch` y renvoie pour l'interactif.
 

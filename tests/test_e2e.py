@@ -533,7 +533,8 @@ class TestReprise(unittest.TestCase):
         self.assertEqual("waiting", banc.play(run))
 
         worker = banc.orch.started[0]["worker"]
-        banc.orch.send("run:q1", "report", done("late report"), worker)
+        unit = banc.orch.started[0]["prompt"].split("--unit ")[1].split()[0]
+        banc.orch.send("run:q1", "report", {**done("late report"), "unit": unit}, worker)
         self.assertEqual("done", banc.play(banc.reload("quick", "q1")))
 
         self.assertEqual(1, len(banc.orch.started))

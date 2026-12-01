@@ -262,7 +262,7 @@ class TestReprise(EngineCase):
         self.orch.script("developer", [{"silent": True}])
         self.assertEqual(self.run_of(quick()).play(wait=False), "waiting")
         reloaded = RunState(**self.store.load_run("r1"))
-        self.say("report", {"result": "done"}, sender="w1")
+        self.say("report", {"result": "done", "unit": "r1:code:1"}, sender="w1")
         self.assertEqual(self.run_of(quick(), reloaded).play(), "done")
         self.assertEqual(len(self.orch.started), 1)
 
@@ -270,7 +270,7 @@ class TestReprise(EngineCase):
         self.orch.script("developer", [{"silent": True}])
         run = self.run_of(quick())
         run.play(wait=False)
-        self.say("report", {"result": "done"}, sender="w1")
+        self.say("report", {"result": "done", "unit": "r1:code:1"}, sender="w1")
         self.store.record_message(self.orch.sent[-1].id, "r1")
         self.assertEqual(run.play(wait=False), "waiting")
         self.assertFalse(self.orch.has_unread("run:r1"))  # acquitté quand même
@@ -364,11 +364,14 @@ class TestCleDUnite(EngineCase):
         self.assertEqual(run.play(wait=False), "waiting")
         self.assertEqual(self.store.kinds("fact")[-1]["data"]["ignored"], "report")
 
-    def test_sans_cle_le_sender_sert_de_repli(self):
+    def test_sans_cle_le_sender_ne_sert_pas_de_repli(self):
         self.orch.script("developer", [{"silent": True}])
         run = self.run_of(quick())
         run.play(wait=False)
         self.say("report", {"result": "done"}, sender="w1")
+        self.assertEqual(run.play(wait=False), "waiting")
+        self.assertEqual(self.store.kinds("fact")[-1]["data"]["ignored"], "report")
+        self.say("report", {"result": "done", "unit": "r1:code:1"}, sender="w1")
         self.assertEqual(run.play(), "done")
 
 

@@ -45,7 +45,7 @@ class CliTest(unittest.TestCase):
         json.dump({"drafts": []}, data)
         data.close()
         self.addCleanup(os.unlink, data.name)
-        code, _, _ = self.call("report", "--run", run_id, "--result", "done", "--summary", "ok",
+        code, _, _ = self.call("report", "--run", run_id, "--unit", "u:1", "--result", "done", "--summary", "ok",
                                "--data-file", data.name, env={"ADZE_WORKER": "w9"})
         sent = self.ports.orchestrator.messages_to(f"run:{run_id}", "report")[0]
         self.assertEqual((code, sent.sender, sent.body["data"]), (0, "w9", {"drafts": []}))
@@ -55,11 +55,11 @@ class CliTest(unittest.TestCase):
         with mock.patch.dict(os.environ, {}, clear=False):
             os.environ.pop("ADZE_WORKER", None)
             os.environ.pop("ORCA_DISPATCH_ID", None)
-            self.call("report", "--run", run_id, "--result", "done", "--summary", "ok")
+            self.call("report", "--run", run_id, "--unit", "u:1", "--result", "done", "--summary", "ok")
         self.assertEqual(self.ports.orchestrator.messages_to(f"run:{run_id}")[0].sender, "worker:unknown")
 
     def test_report_d_un_run_inconnu_est_une_erreur(self):
-        code, _, err = self.call("report", "--run", "ghost", "--result", "done", "--summary", "x")
+        code, _, err = self.call("report", "--run", "ghost", "--unit", "u:1", "--result", "done", "--summary", "x")
         self.assertEqual(code, 1)
         self.assertIn("unknown run", err)
 
@@ -74,12 +74,12 @@ class CliTest(unittest.TestCase):
     def test_ask_affiche_la_reponse(self):
         run_id = self.launched()
         self.ports.orchestrator.answers_to_ask.append("use sqlite")
-        code, out, _ = self.call("ask", "--run", run_id, "--to", "architect", "which db?")
+        code, out, _ = self.call("ask", "--run", run_id, "--unit", "u:1", "--to", "architect", "which db?")
         self.assertEqual((code, out.strip()), (0, "use sqlite"))
 
     def test_ask_sans_reponse_le_dit_et_sort_en_1(self):
         run_id = self.launched()
-        code, out, _ = self.call("ask", "--run", run_id, "--to", "architect", "which db?")
+        code, out, _ = self.call("ask", "--run", run_id, "--unit", "u:1", "--to", "architect", "which db?")
         self.assertEqual(code, 1)
         self.assertIn("No answer yet", out)
 
@@ -99,7 +99,7 @@ class CliTest(unittest.TestCase):
 
     def test_ask_envoie_une_question_avec_son_ask_id(self):
         run_id = self.launched()
-        code, _, _ = self.call("ask", "--run", run_id, "--to", "architect", "how?")
+        code, _, _ = self.call("ask", "--run", run_id, "--unit", "u:1", "--to", "architect", "how?")
         self.assertEqual(code, 1)
         body = self.ports.orchestrator.messages_to(f"run:{run_id}", "question")[0].body
         self.assertEqual((code, body["to"], body["question"]), (1, "architect", "how?"))
@@ -107,7 +107,7 @@ class CliTest(unittest.TestCase):
 
     def test_ask_refuse_un_destinataire_inconnu(self):
         run_id = self.launched()
-        self.assertEqual(self.call("ask", "--run", run_id, "--to", "wizard", "?")[0], 1)
+        self.assertEqual(self.call("ask", "--run", run_id, "--unit", "u:1", "--to", "wizard", "?")[0], 1)
 
     def test_remedy_envoie_un_remede_valide(self):
         run_id = self.launched()
