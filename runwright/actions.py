@@ -1,0 +1,292 @@
+"""Les actions intégrées d'un run (architecture §5) : toutes idempotentes, rejouables après un crash."""
+
+import re
+import subprocess
+from dataclasses import dataclass, field
+from typing import TYPE_CHECKING
+
+from runwright import issue_block, scope
+from runwright.config import queue_settings
+
+if TYPE_CHECKING:
+    from runwright.engine import ActionContext, ActionResult
+else:
+    try:
+        from runwright.engine import ActionResult
+    except ImportError:
+        @dataclass
+        class ActionResult:
+            result: str
+            data: dict = field(default_factory=dict)
+
+PROOF_TIMEOUT_SECONDS = 1800
+GIT_TIMEOUT_SECONDS = 300
+OUTPUT_TAIL = 4000
+SLUG_MAX = 40
+
+
+def _run(args, cwd, shell=False, timeout=GIT_TIMEOUT_SECONDS) -> tuple[int, str]:
+    """Lance un processus et rend (code de sortie, sortie fusionnée). Les tests remplacent cette fonction."""
+    try:
+        done = subprocess.run(args, cwd=cwd, shell=shell, capture_output=True, text=True, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        return 124, f"timeout after {timeout}s"
+    return done.returncode, (done.stdout or "") + (done.stderr or "")
+
+
+# --- actions intégrées -------------------------------------------------------------------------
+
+def worktree(ctx: "ActionContext") -> "ActionResult":
+    """Crée la branche et le worktree du repo, une seule fois."""
+    mine = _slot(ctx)
+    if mine.get("worktree"):
+        return ActionResult("ok", {"worktree": mine["worktree"], "reused": True})
+    branch = mine.get("branch") or _branch_name(ctx)
+    path = ctx.ports.orchestrator.create_worktree(ctx.repo["path"], branch)
+    mine.update(branch=branch, worktree=path, project=_host_project(ctx), **_known(ctx.repo, "url"))
+    return ActionResult("ok", {"branch": branch, "worktree": path})
+
+
+def proof(ctx: "ActionContext") -> "ActionResult":
+    """Lance la commande de preuve du repo (sa clé `proof`), sinon celle du projet, dans son worktree."""
+    command = (ctx.repo.get("proof") or (ctx.config.get("proof") or {}).get("command", "")).strip()
+    if not command:
+        return ActionResult("red", {"reason": "no proof command configured ([proof] command is empty)"})
+    code, output = _run(command, _slot(ctx).get("worktree"), shell=True, timeout=PROOF_TIMEOUT_SECONDS)
+    return ActionResult("ok" if code == 0 else "red", {"command": command, "exit_code": code,
+                                                       "output": output[-OUTPUT_TAIL:]})
+
+
+def push(ctx: "ActionContext") -> "ActionResult":
+    """Pousse la branche du repo (un push répété est sans effet)."""
+    mine = _slot(ctx)
+    code, output = _run(["git", "push", "-u", "origin", mine["branch"]], mine.get("worktree"))
+    return ActionResult("ok" if code == 0 else "red", {"branch": mine["branch"], "output": output[-OUTPUT_TAIL:]})
+
+
+def open_pull_request(ctx: "ActionContext") -> "ActionResult":
+    """Réutilise la PR de la branche si elle existe, sinon l'ouvre dans le repo GitHub du repo."""
+    mine, host, project = _slot(ctx), ctx.ports.code_host, _host_project(ctx)
+    existing = host.find_pull_request(project, mine["branch"])
+    pr, reused = existing or _open(ctx, project, mine["branch"]), existing is not None
+    mine.update(pr=pr.number, pr_url=getattr(pr, "url", "") or "")
+    return ActionResult("ok", {"pr": pr.number, **({"reused": True} if reused else {})})
+
+
+def wait_ci(ctx: "ActionContext") -> "ActionResult":
+    """Traduit l'état de la CI : vert ou absente = ok, rouge = red, en cours = attendre un fait `ci.*`."""
+    status = ctx.ports.code_host.ci_status(_host_project(ctx), _slot(ctx)["pr"])
+    outcome = {"green": "ok", "none": "ok", "red": "red"}.get(status, "wait")
+    return ActionResult(outcome, {"ci": status})
+
+
+def merge(ctx: "ActionContext") -> "ActionResult":
+    """Met la branche à jour si elle est en retard, puis merge la PR du repo (rien si elle l'est déjà).
+
+    Un conflit de rebase rend `conflict` : le workflow l'escalade.
+    """
+    host, number, project = ctx.ports.code_host, _slot(ctx)["pr"], _host_project(ctx)
+    if host.pull_request(project, number).state == "merged":
+        return ActionResult("ok", {"pr": number, "already_merged": True})
+    refused = _bring_up_to_date(_slot(ctx))
+    if refused:
+        return refused
+    host.merge(project, number)
+    return ActionResult("ok", {"pr": number})
+
+
+def publish_issues(ctx: "ActionContext") -> "ActionResult":
+    """Crée les issues des drafts, dépendances d'abord (avec le lien vers leur spec), en `proposed` (le director les valide), ou en `ready`
+    si `publish_as` le dit : `context["publish_as"]` d'abord (ordres d'une mission), sinon `[queue] publish_as`.
+
+    Note key -> numéro dans `published`. Un rejeu ne repose pas `proposed` sur une issue qui a déjà une valeur de file.
+    """
+    context, host = ctx.state.context, ctx.ports.code_host
+    published = context.setdefault("published", {})
+    spec_base = f"https://github.com/{_host_project(ctx)}/blob/main"
+    queue = {**queue_settings(ctx.config), "publish_as": context.get("publish_as") or queue_settings(ctx.config)["publish_as"]}
+    for draft in _in_dependency_order(context.get("drafts") or []):
+        if draft["key"] not in published:
+            published[draft["key"]] = _publish_one(host, ctx.state.project, draft, published, spec_base, queue)
+    return ActionResult("ok", {"published": dict(published)})
+
+
+def comment_report(ctx: "ActionContext") -> "ActionResult":
+    """Commente sur l'issue le dernier rapport du run."""
+    report = _last_report(ctx.state.context.get("reports"))
+    if report is None or ctx.state.issue is None:
+        return ActionResult("ok", {"skipped": True})
+    ctx.ports.code_host.comment(ctx.state.project, ctx.state.issue, _report_text(report))
+    return ActionResult("ok", {})
+
+
+def cleanup(ctx: "ActionContext") -> "ActionResult":
+    """Retire le worktree du repo s'il y en a un."""
+    path = _slot(ctx).pop("worktree", None)
+    if path:
+        ctx.ports.orchestrator.remove_worktree(path)
+    return ActionResult("ok", {"removed": path})
+
+
+ACTIONS = {"worktree": worktree, "proof": proof, "push": push, "open_pull_request": open_pull_request,
+           "wait_ci": wait_ci, "merge": merge, "publish_issues": publish_issues,
+           "comment_report": comment_report, "cleanup": cleanup}
+
+
+# --- actions du projet -------------------------------------------------------------------------
+
+def project_actions(config: dict) -> dict:
+    """Une action par `[actions.<nom>] command = "..."` : code de sortie 0 = ok, sinon red."""
+    return {name: _command_action(spec["command"]) for name, spec in (config.get("actions") or {}).items()
+            if isinstance(spec, dict) and spec.get("command")}
+
+
+def registry(config: dict) -> dict:
+    """Les actions intégrées, puis celles du projet (qui peuvent les remplacer)."""
+    return {**ACTIONS, **project_actions(config)}
+
+
+def _command_action(command: str):
+    def action(ctx: "ActionContext") -> "ActionResult":
+        code, output = _run(command, scope.working_dir(ctx.state.context, ctx.repo), shell=True)
+        return ActionResult("ok" if code == 0 else "red", {"command": command, "exit_code": code,
+                                                           "output": output[-OUTPUT_TAIL:]})
+    return action
+
+
+# --- détails privés ----------------------------------------------------------------------------
+
+def _slot(ctx: "ActionContext") -> dict:
+    return scope.slot(ctx.state.context, ctx.repo["name"])
+
+
+def _host_project(ctx: "ActionContext") -> str:
+    """Le repo GitHub (`owner/repo`) du repo : sa clé `project`, sinon le projet du run."""
+    return ctx.repo.get("project") or ctx.state.project
+
+
+def _known(repo: dict, key: str) -> dict:
+    return {key: repo[key]} if repo.get(key) else {}
+
+
+def _open(ctx: "ActionContext", project: str, branch: str):
+    title, body = _pull_request_text(ctx, project)
+    return ctx.ports.code_host.open_pull_request(project, branch, title, body)
+
+
+def _pull_request_text(ctx: "ActionContext", project: str) -> tuple[str, str]:
+    """Titre et corps de la PR : un building ferme son issue ; un shaping propose ses specs, sans rien fermer."""
+    if _is_shaping(ctx):
+        title = _subject(ctx)
+        return title, f"Specs proposed by the shaping run {ctx.state.id}.\n\nSource: {title}"
+    issue = ctx.ports.code_host.get_issue(ctx.state.project, ctx.state.issue)
+    closes = f"#{issue.number}" if project == ctx.state.project else f"{ctx.state.project}#{issue.number}"
+    return issue.title, f"{issue.title}\n\nCloses {closes}"
+
+
+def _branch_name(ctx: "ActionContext") -> str:
+    """`runwright/<issue>-<slug>` ; un shaping : `runwright/shape-<issue ou id court du run>-<slug>`."""
+    if _is_shaping(ctx):
+        reference = ctx.state.issue if ctx.state.issue is not None else ctx.state.id.rsplit("-", 1)[-1]
+        return f"runwright/shape-{reference}-{_slug(_subject(ctx))}"
+    issue = ctx.ports.code_host.get_issue(ctx.state.project, ctx.state.issue)
+    return f"runwright/{ctx.state.issue}-{_slug(issue.title)}"
+
+
+def _is_shaping(ctx: "ActionContext") -> bool:
+    return getattr(ctx.state, "family", None) == "shaping"
+
+
+def _subject(ctx: "ActionContext") -> str:
+    """Ce que le shaping met en forme : le titre de son issue, sinon sa demande."""
+    if ctx.state.issue is not None:
+        return ctx.ports.code_host.get_issue(ctx.state.project, ctx.state.issue).title
+    return " ".join((ctx.state.request or "specs").split())
+
+
+def _bring_up_to_date(mine: dict) -> "ActionResult | None":
+    """Rebase la branche sur la branche par défaut si elle est en retard, puis la repousse ; `None` si elle est à jour."""
+    worktree = mine.get("worktree")
+    if not worktree:
+        return None
+    _run(["git", "fetch", "origin"], worktree)
+    base = _default_ref(worktree)
+    behind, _ = _run(["git", "merge-base", "--is-ancestor", base, "HEAD"], worktree)
+    if behind == 0:
+        return None
+    code, output = _run(["git", "rebase", base], worktree)
+    if code != 0:
+        _run(["git", "rebase", "--abort"], worktree)
+        return ActionResult("conflict", {"branch": mine["branch"], "base": base, "output": output[-OUTPUT_TAIL:]})
+    code, output = _run(["git", "push", "--force-with-lease", "origin", mine["branch"]], worktree)
+    if code != 0:
+        return ActionResult("red", {"branch": mine["branch"], "output": output[-OUTPUT_TAIL:]})
+    return None
+
+
+def _default_ref(worktree: str) -> str:
+    """`origin/<branche par défaut>` : lue dans le repo, sinon `origin/main`."""
+    code, output = _run(["git", "symbolic-ref", "--short", "refs/remotes/origin/HEAD"], worktree)
+    return output.strip() if code == 0 and output.strip() else "origin/main"
+
+
+def _slug(title: str) -> str:
+    ascii_title = title.encode("ascii", "ignore").decode().lower()
+    return re.sub(r"[^a-z0-9]+", "-", ascii_title).strip("-")[:SLUG_MAX].strip("-") or "work"
+
+
+def _in_dependency_order(drafts: list[dict]) -> list[dict]:
+    """Tri topologique : un draft passe après les drafts dont il dépend (les numéros n'imposent rien)."""
+    keys = {d["key"] for d in drafts}
+    ordered, placed = [], set()
+    pending = list(drafts)
+    while pending:
+        ready = [d for d in pending if all(b not in keys or b in placed for b in d.get("blocked_by") or [])]
+        if not ready:
+            raise ValueError("circular dependency between drafts: " + ", ".join(d["key"] for d in pending))
+        for draft in ready:
+            ordered.append(draft)
+            placed.add(draft["key"])
+            pending.remove(draft)
+    return ordered
+
+
+def _publish_one(host, project: str, draft: dict, published: dict, spec_base: str, queue: dict) -> int:
+    issue = host.find_issue_by_title(project, draft["title"])
+    if issue is None:
+        blockers = [published[b] if b in published else b for b in draft.get("blocked_by") or []]
+        issue = host.create_issue(project, draft["title"], _body_with_block(draft, spec_base), type=draft.get("type"),
+                                  milestone=draft.get("milestone"), blocked_by=blockers)
+    if not issue.fields.get(queue["field"]):  # neuve, ou le crash a eu lieu avant `proposed` ; jamais sur une issue déjà avancée
+        host.set_field(project, issue.number, queue["field"], _published_state(queue))
+    if draft.get("size"):
+        host.set_field(project, issue.number, "Size", draft["size"])
+    return issue.number
+
+
+def _published_state(queue: dict) -> str:
+    """La valeur de file des issues publiées : `publish_as` (`proposed` ou `ready`) donne la clé, sinon la valeur telle quelle."""
+    return queue.get(queue["publish_as"], queue["publish_as"])
+
+
+def _body_with_block(draft: dict, spec_base: str) -> str:
+    """Le corps du draft, avec le lien vers sa spec et le bloc `toml # runwright` de ses repos et de sa taille s'il en porte."""
+    body = draft.get("body", "")
+    if draft.get("spec"):
+        body = f"{body}\n\nSpec: {spec_base}/{draft['spec']}".strip()
+    data = {key: draft[key] for key in ("repos", "size") if draft.get(key)}
+    return issue_block.write(body, data) if data else body
+
+
+def _last_report(reports):
+    if not reports:
+        return None
+    return list(reports.values())[-1] if isinstance(reports, dict) else reports[-1]
+
+
+def _report_text(report) -> str:
+    if isinstance(report, str):
+        return report
+    summary = report.get("summary") or ""
+    result = report.get("result")
+    return f"**{result}** — {summary}".strip(" —") if result else summary or str(report)

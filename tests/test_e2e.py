@@ -10,15 +10,15 @@ from dataclasses import asdict
 from pathlib import Path
 from unittest import mock
 
-from adze import actions, building, monitor, workflow
-from adze.adapters.fake_code_host import FakeCodeHost
-from adze.adapters.fake_orchestrator import FakeOrchestrator
-from adze.adapters.sqlite_store import SqliteStore
-from adze.config import load_config
-from adze.dashboard import demo
-from adze.dashboard.server import make_server
-from adze.engine import Ports, Run, RunState
-from adze.roles import load_roles
+from runwright import actions, building, monitor, workflow
+from runwright.adapters.fake_code_host import FakeCodeHost
+from runwright.adapters.fake_orchestrator import FakeOrchestrator
+from runwright.adapters.sqlite_store import SqliteStore
+from runwright.config import load_config
+from runwright.dashboard import demo
+from runwright.dashboard.server import make_server
+from runwright.engine import Ports, Run, RunState
+from runwright.roles import load_roles
 
 PROJECT = "acme/app"
 REPO = "/repo"
@@ -37,7 +37,7 @@ class Banc:
     """Tout ce qu'il faut pour jouer un workflow : config, fakes, base, et un `_run` de processus scripté."""
 
     def __init__(self, db_path=":memory:", proofs=(), repos=None, red_in=None):
-        with tempfile.TemporaryDirectory() as home, mock.patch.dict(os.environ, {"ADZE_HOME": home}):
+        with tempfile.TemporaryDirectory() as home, mock.patch.dict(os.environ, {"RUNWRIGHT_HOME": home}):
             self.config = load_config(None)  # les défauts du plugin, jamais la config de la vraie machine
         self.config["repos"] = repos or [{"name": "app", "path": REPO}]
         self.red_in = dict(red_in or {})  # préfixe de dossier -> nombre de preuves rouges restantes
@@ -112,9 +112,9 @@ class TestQuick(unittest.TestCase):
                           ("merge", "ok"), ("cleanup", "ok")], banc.results("q1"))
         pr = next(iter(banc.host.pulls.values()))
         self.assertEqual("merged", pr.state)
-        self.assertEqual("adze/7-add-a-wishlist", pr.branch)
+        self.assertEqual("runwright/7-add-a-wishlist", pr.branch)
         self.assertEqual([], banc.orch.worktrees)
-        self.assertIn(["git", "push", "-u", "origin", "adze/7-add-a-wishlist"], [p[0] for p in banc.processes])
+        self.assertIn(["git", "push", "-u", "origin", "runwright/7-add-a-wishlist"], [p[0] for p in banc.processes])
         self.assertEqual("run_finished", banc.kinds("q1")[-1])
         self.assertEqual("done", banc.store.load_run("q1")["status"])
 
@@ -271,7 +271,7 @@ class TestBuild(unittest.TestCase):
 SPECS = {"name": "specs", "path": "/specs", "role": "home", "project": "acme/specs"}
 API = {"name": "api", "path": "/api", "project": "acme/api"}
 WEB = {"name": "web", "path": "/web", "project": "acme/web"}
-BLOCK = '```toml # adze\nrepos = {}\n```'
+BLOCK = '```toml # runwright\nrepos = {}\n```'
 
 
 class TestMultiRepo(unittest.TestCase):
@@ -296,7 +296,7 @@ class TestMultiRepo(unittest.TestCase):
         merges = [c[1:] for c in banc.host.calls if c[0] == "merge"]
         self.assertEqual([("acme/api", 8), ("acme/web", 9)], merges)
         self.assertEqual(["/specs"], self.started(banc, "architect"))  # le plan travaille dans le repo home
-        self.assertEqual(["/api/.worktrees/adze/7-add-a-wishlist", "/web/.worktrees/adze/7-add-a-wishlist"],
+        self.assertEqual(["/api/.worktrees/runwright/7-add-a-wishlist", "/web/.worktrees/runwright/7-add-a-wishlist"],
                          self.started(banc, "developer"))
         self.assertEqual([], banc.orch.worktrees)
         repos = banc.store.load_run("b1")["context"]["repos"]
@@ -339,7 +339,7 @@ class TestMultiRepo(unittest.TestCase):
 
         self.assertEqual("done", banc.play(run))
 
-        self.assertEqual(["/web/.worktrees/adze/7-add-a-wishlist"], self.started(banc, "developer"))
+        self.assertEqual(["/web/.worktrees/runwright/7-add-a-wishlist"], self.started(banc, "developer"))
         self.assertEqual(["acme/web"], [project for (project, _) in banc.host.pulls])
 
     def test_issue_qui_nomme_le_repo_home_le_joue_comme_un_repo_de_code(self):
@@ -424,7 +424,7 @@ class TestShaping(unittest.TestCase):
 
         self.assertEqual("done", banc.play(run))
 
-        branch = "adze/shape-ab12-a-wishlist"
+        branch = "runwright/shape-ab12-a-wishlist"
         self.assertEqual([f"{REPO}/.worktrees/{branch}"] * 2, [w["cwd"] for w in banc.orch.started])
         [pr] = banc.host.pulls.values()
         self.assertEqual((branch, "merged"), (pr.branch, pr.state))
@@ -443,17 +443,17 @@ class TestShaping(unittest.TestCase):
         self.assertEqual("escalated", banc.play(second))
 
         self.assertEqual(2, len(banc.orch.worktrees))
-        self.assertEqual({"adze/shape-aaaa-one", "adze/shape-bbbb-two"}, {pr.branch for pr in banc.host.pulls.values()})
-        banc.behind.add(f"{REPO}/.worktrees/adze/shape-bbbb-two")  # le premier merge fait prendre du retard au second
+        self.assertEqual({"runwright/shape-aaaa-one", "runwright/shape-bbbb-two"}, {pr.branch for pr in banc.host.pulls.values()})
+        banc.behind.add(f"{REPO}/.worktrees/runwright/shape-bbbb-two")  # le premier merge fait prendre du retard au second
         for run_id, name in (("shape-req-aaaa", "first"), ("shape-req-bbbb", "second")):
             banc.remedy(run_id, remedy="approve")
             self.assertEqual("done", banc.play(banc.reload("shape", run_id)), name)
 
         self.assertEqual(["merged", "merged"], [pr.state for pr in banc.host.pulls.values()])
         rebases = [(args, cwd) for args, cwd in banc.processes if args[:2] == ["git", "rebase"]]
-        self.assertEqual([(["git", "rebase", "origin/main"], f"{REPO}/.worktrees/adze/shape-bbbb-two")], rebases)
+        self.assertEqual([(["git", "rebase", "origin/main"], f"{REPO}/.worktrees/runwright/shape-bbbb-two")], rebases)
         pushes = [args for args, _ in banc.processes if args[:3] == ["git", "push", "--force-with-lease"]]
-        self.assertEqual([["git", "push", "--force-with-lease", "origin", "adze/shape-bbbb-two"]], pushes)
+        self.assertEqual([["git", "push", "--force-with-lease", "origin", "runwright/shape-bbbb-two"]], pushes)
         issues = {i.title: i for i in banc.host.issues.values()}
         self.assertIn("Spec: https://github.com/acme/app/blob/main/features/two.md", issues["Two"].body)
         self.assertEqual({"a": issues["One"].number}, banc.store.load_run("shape-req-aaaa")["context"]["published"])
@@ -462,8 +462,8 @@ class TestShaping(unittest.TestCase):
         banc = Banc()
         banc.orch.script("product", [done("one", drafts=[self._draft("a", "One", "features/one.md")])])
         banc.orch.script("architect", [{"result": "agreed", "summary": "ok"}])
-        banc.behind.add(f"{REPO}/.worktrees/adze/shape-aaaa-one")
-        banc.conflicts.add(f"{REPO}/.worktrees/adze/shape-aaaa-one")
+        banc.behind.add(f"{REPO}/.worktrees/runwright/shape-aaaa-one")
+        banc.conflicts.add(f"{REPO}/.worktrees/runwright/shape-aaaa-one")
         run = banc.run("shape", banc.state("shape", "shape-req-aaaa", request="One"))
 
         self.assertEqual("escalated", banc.play(run))
@@ -478,7 +478,7 @@ class TestShaping(unittest.TestCase):
         banc = Banc()
         banc.host.add_issue(PROJECT, 7, "Add a wishlist")
         banc.orch.script("developer", [done("coded")])
-        worktree = f"{REPO}/.worktrees/adze/7-add-a-wishlist"
+        worktree = f"{REPO}/.worktrees/runwright/7-add-a-wishlist"
         banc.behind.add(worktree)
         banc.conflicts.add(worktree)
         run = banc.run("quick", banc.state("quick", "q1", issue=7))
@@ -546,7 +546,7 @@ class TestReprise(unittest.TestCase):
 class TestDashboard(unittest.TestCase):
     def test_le_dashboard_lit_ce_que_le_moteur_ecrit(self):
         with tempfile.TemporaryDirectory() as folder:
-            db = str(Path(folder) / "adze.db")
+            db = str(Path(folder) / "runwright.db")
             banc = Banc(db)
             banc.host.add_issue(PROJECT, 7, "Add a wishlist", milestone="v1")
             banc.store.save_mission({"id": "mi1", "project": PROJECT, "milestone": "v1",

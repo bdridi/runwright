@@ -5,10 +5,10 @@ import unittest
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
-from adze.adapters.fake_code_host import FakeCodeHost
-from adze.adapters.fake_orchestrator import FakeOrchestrator
-from adze.engine import ActionResult, Ports, Run, RunState
-from adze.roles import load_roles
+from runwright.adapters.fake_code_host import FakeCodeHost
+from runwright.adapters.fake_orchestrator import FakeOrchestrator
+from runwright.engine import ActionResult, Ports, Run, RunState
+from runwright.roles import load_roles
 
 CONFIG = tomllib.loads((Path(__file__).resolve().parent.parent / "config" / "default.toml").read_text())
 PROJECT = "acme/app"
@@ -91,7 +91,7 @@ class EngineCase(unittest.TestCase):
 
     def deux_repos(self):
         self.config["repos"] = [{"name": "api", "path": "/r/api"}, {"name": "web", "path": "/r/web"}]
-        self.host.issues[(PROJECT, 7)].body = '```toml # adze\nrepos = ["api", "web"]\n```'
+        self.host.issues[(PROJECT, 7)].body = '```toml # runwright\nrepos = ["api", "web"]\n```'
 
     def _action(self, name):
         def run(ctx):
@@ -161,7 +161,7 @@ class TestChemins(EngineCase):
         self.run_of(quick()).play()
         started = self.orch.started[0]
         self.assertEqual((started["role"], started["run"], started["cli"]), ("developer", "run:r1", "claude"))
-        self.assertIn("/adze:developer", started["prompt"])
+        self.assertIn("/runwright:developer", started["prompt"])
 
     def test_escalation_va_au_captain_de_la_mission(self):
         self.host.issues[(PROJECT, 7)].milestone = "M1"

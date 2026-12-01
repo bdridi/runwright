@@ -1,5 +1,19 @@
 # Release notes
 
+## 0.6.0
+
+Adze devient **Runwright**, et une nouvelle version s'installe en une commande.
+
+- **Le renommage, partout** : le plugin `runwright` (marketplace `runwright-local`), le paquet `runwright/`, la commande `runwright`, les skills `/runwright:…`, `~/.runwright/` (base `runwright.db`), `.runwright/` dans les projets, les variables `RUNWRIGHT_*` (`RUNWRIGHT_CALLER`, `RUNWRIGHT_HOME`, `RUNWRIGHT_DB`, `RUNWRIGHT_FAKE`, `RUNWRIGHT_WORKER`), les branches `runwright/…` et le bloc ```` ```toml # runwright ````. Un bloc ```` ```toml # adze ```` d'une issue ou d'un milestone déjà publié est encore relu, et réécrit sous le nouveau nom. Rien d'autre ne relit l'ancien nom : la machine et les projets se migrent à la main (voir le README, *Migration depuis adze*).
+- **Le lanceur `~/.local/bin/runwright`** (`bin/runwright-launcher`) remplace le lien vers un worktree tenu à la main : il exécute le `bin/runwright` de la version la plus haute du plugin que Claude Code a installé (`~/.claude/plugins/cache/*/runwright/<X.Y.Z>/`, ordre numérique, `CLAUDE_CONFIG_DIR` honoré, nom du marketplace indifférent). Le CLI et les skills viennent donc de la même copie. Il ne remplace qu'un lien symbolique ou un fichier qui porte son marqueur.
+- **`runwright upgrade`** : après `/plugin update runwright@runwright-local`, une commande passe la machine sur la nouvelle version. Refusé depuis une session d'agent (`RUNWRIGHT_CALLER`), et tant qu'un run vit (pas de `--force` : un worker lancé avant parlerait à un code plus récent que son run). Pose `~/.runwright/upgrade.lock` (`launch` et `resume` refusent tant qu'il existe, retiré même en cas d'erreur), réinstalle le lanceur, note la version dans `~/.runwright/version`, relance le dashboard puis le monitor dans leurs terminaux (Ctrl-C puis la commande) et finit par les notes de release entre les deux versions. Sur la même version : `already on X`, le lanceur est rafraîchi, rien d'autre.
+- **Notifier sans redémarrer** : le first-mate et les captains des missions actives reçoivent le fait `runwright.upgraded` (`from`, `to`, `notes`, `reload`, `skills`) ; le monitor les réveille, ils rechargent leur skill et leur charte, disent une ligne au director et ne relancent rien.
+- **`runwright upgrade --restart-sessions`**, quand une notification ne suffit pas (un skill renommé, un prompt changé, comme ici) : au lieu de notifier, ferme le terminal du first-mate et de chaque captain actif et en ouvre un neuf avec la commande du premier lancement. Session neuve : la conversation est perdue. Port Orchestrator : `close_terminal` et `restart_in_terminal`.
+- **Le dashboard a son terminal** : `runwright setup` l'ouvre dans `~/.runwright/` comme le monitor (il s'était arrêté seul, lancé détaché). Ni réveillé ni compté comme anormal.
+- **Le skill `/runwright:upgrade`**, à lancer depuis la session du director : mettre à jour le plugin dans Claude Code, `runwright upgrade`, rapporter ses lignes telles quelles, et sur un refus dire quoi faire sans forcer.
+- **La première installation en trois gestes** : ajouter le marketplace, installer le plugin, `/runwright:setup` ; sans `runwright` dans le `PATH`, le skill lance la copie du plugin (`${CLAUDE_PLUGIN_ROOT}/bin/runwright setup`), qui installe le lanceur.
+- **Le README** explique le fonctionnement, l'installation, l'upgrade et la migration depuis adze.
+
 ## 0.5.5
 
 Défauts relevés sur le build #44 de Flownest (2026-12-01).

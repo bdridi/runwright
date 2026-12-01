@@ -36,7 +36,7 @@ On a later round, check each previous point one by one, then review only what ch
 
 ## Finish
 
-End with `adze report --run <id> --unit <unit> --result <approved|rejected|escalate> --summary "..."`. The summary is the review, as below; the run publishes it.
+End with `runwright report --run <id> --unit <unit> --result <approved|rejected|escalate> --summary "..."`. The summary is the review, as below; the run publishes it.
 
 ```
 Previous points: 1 fixed, 2 not fixed: <why> | first round

@@ -2,8 +2,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from adze import workflow, yamlish
-from adze.workflow import WorkflowError
+from runwright import workflow, yamlish
+from runwright.workflow import WorkflowError
 
 ROLES = {"product", "architect", "developer", "reviewer"}
 ACTIONS = set(workflow.BUILTIN_ACTIONS)
@@ -134,7 +134,7 @@ class TestWorkflow(unittest.TestCase):
 
     def test_un_workflow_du_projet_remplace_l_integre_du_meme_nom(self):
         with tempfile.TemporaryDirectory() as folder:
-            custom = Path(folder) / ".adze" / "workflows"
+            custom = Path(folder) / ".runwright" / "workflows"
             custom.mkdir(parents=True)
             (custom / "quick.yaml").write_text(MINIMAL, encoding="utf-8")
             (custom / "mine.yaml").write_text(MINIMAL, encoding="utf-8")

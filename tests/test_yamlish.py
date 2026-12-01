@@ -1,7 +1,7 @@
 import unittest
 
-from adze import yamlish
-from adze.yamlish import YamlishError
+from runwright import yamlish
+from runwright.yamlish import YamlishError
 
 
 class TestYamlish(unittest.TestCase):

@@ -1,13 +1,13 @@
-"""Tests du shaping interactif hors moteur : `adze workspace` puis `adze publish`, avec des fakes."""
+"""Tests du shaping interactif hors moteur : `runwright workspace` puis `runwright publish`, avec des fakes."""
 
 import unittest
 from unittest import mock
 
-from adze import actions, publish, workspace
-from adze.adapters.fake_code_host import FakeCodeHost
-from adze.adapters.fake_orchestrator import FakeOrchestrator
-from adze.adapters.sqlite_store import SqliteStore
-from adze.engine import Ports
+from runwright import actions, publish, workspace
+from runwright.adapters.fake_code_host import FakeCodeHost
+from runwright.adapters.fake_orchestrator import FakeOrchestrator
+from runwright.adapters.sqlite_store import SqliteStore
+from runwright.engine import Ports
 
 PROJECT = "acme/app"
 DRAFTS = [{"key": "b", "title": "Pay", "body": "Pay.", "spec": "features/pay.md", "size": "S", "blocked_by": ["a"]},
@@ -51,7 +51,7 @@ class TestPublish(unittest.TestCase):
         saved = self.store.runs(PROJECT, live_only=True)[0]
         self.assertEqual((saved["id"], saved["mode"], saved["status"]), (state.id, "interactive", "running"))
         self.assertIsNone(saved.get("pid"))
-        self.assertRegex(state.context["repos"]["app"]["branch"], r"^adze/shape-[0-9a-f]{4}-let-users-sign-in$")
+        self.assertRegex(state.context["repos"]["app"]["branch"], r"^runwright/shape-[0-9a-f]{4}-let-users-sign-in$")
         self.assertIn(state.context["repos"]["app"]["worktree"], self.ports.orchestrator.worktrees)
 
     def test_workspace_refuse_sans_projet(self):
@@ -85,7 +85,7 @@ class TestPublish(unittest.TestCase):
     def test_publish_reprend_apres_un_echec_au_merge_sans_repousser_ni_rouvrir_la_pr(self):
         state = self._ouvrir()
         with mock.patch.object(self.host, "merge", side_effect=RuntimeError("not mergeable")):
-            with self.assertRaisesRegex(publish.PublishError, "merge failed .*not mergeable.*adze publish"):
+            with self.assertRaisesRegex(publish.PublishError, "merge failed .*not mergeable.*runwright publish"):
                 publish.publish(self.ports, self.config, state.id, DRAFTS)
         self.assertEqual(self.store.load_run(state.id)["status"], "failed")
         publish.publish(self.ports, self.config, state.id, DRAFTS)

@@ -1,0 +1,382 @@
+"""Le dashboard : une page locale, en lecture seule, de tout ce que les runs jouent sur la machine.
+
+    python3 -m runwright.dashboard.server ~/.runwright/runwright.db --port 7800
+
+Il lit la base (schéma de `docs/architecture.md` §7), par une connexion `mode=ro` : aucun journal d'agent,
+aucun appel à GitHub ni à Orca. N'écoute que sur 127.0.0.1.
+
+API JSON :
+- `/api/overview?since=<version>` : runs vivants, escalades ouvertes, agents, workflows, missions, coûts ;
+  `{"version", "unchanged": true}` quand la base n'a pas bougé depuis `since` ;
+- `/api/runs?workflow=&project=` : les runs d'un workflow (le plus récent d'abord) ;
+- `/api/run/<id>` : un run (état, workflow dessiné d'avance, événements, rapports, coûts) ;
+- `/api/missions` : les missions, leur avancement, leur budget, leur rapport et les décisions prises seul ;
+- `/api/costs?project=` : le Box Office (les runs, le pilotage) et le quota de Claude.
+
+Hors de la base, il ne lit que le quota que `runwright statusline` note à côté d'elle (`capacity/claude.json`).
+"""
+
+import hashlib
+import json
+import mimetypes
+import sqlite3
+import sys
+from contextlib import closing
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from datetime import datetime, timezone
+from urllib.parse import parse_qs, unquote, urlparse
+
+from runwright import quota
+from runwright.dashboard import box_office
+from runwright.dashboard.flow import flow_of
+
+ROOT = Path(__file__).resolve().parent
+DEFAULT_PORT = 7800
+LOCAL_HOSTS = {"127.0.0.1", "localhost"}
+LIVE = ("running", "waiting", "escalated")
+RUNS_LIMIT = 300   # les runs rendus pour un onglet de workflow
+EVENTS_LIMIT = 2000   # les événements rendus pour un run
+
+
+class NotFound(Exception):
+    """Ce qui est demandé n'existe pas dans la base."""
+
+
+def serve(db_path, port=DEFAULT_PORT):
+    """Sert le dashboard jusqu'à l'interruption."""
+    server = make_server(db_path, port)
+    print(f"The dashboard is on http://127.0.0.1:{server.server_address[1]}")
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.server_close()
+
+
+def make_server(db_path, port=DEFAULT_PORT):
+    """Le serveur prêt à servir (port 0 : un port libre) ; l'appelant lance `serve_forever`."""
+    server = ThreadingHTTPServer(("127.0.0.1", port), _Handler)
+    server.db_path = str(db_path)
+    return server
+
+
+# --- les réponses de l'API ------------------------------------------------------------------------------------------
+
+def overview(connection, since="", capacity=None):
+    """Ce que la page d'ensemble affiche ; `unchanged` quand ni la base ni le quota n'ont bougé depuis `since`."""
+    gauge = quota.read(capacity) if capacity else None
+    version = _version(connection) + (gauge or {}).get("captured_at", "")
+    if version == since:
+        return {"version": version, "unchanged": True}
+    runs = _runs(connection, "status IN ('running','waiting','escalated')")
+    return {
+        "version": version,
+        "projects": _projects(connection),
+        "agents": _rows(connection, "SELECT name, terminal, status, model, updated_at FROM agents ORDER BY name"),
+        "live": runs,
+        "escalations": _escalations(connection, runs),
+        "workflows": _workflows(connection),
+        "missions": missions(connection),
+        "costs": _cost_totals(connection),
+        "quota": gauge,
+    }
+
+
+def costs_report(connection, project="", capacity=None, today=None):
+    """La page Coûts : le Box Office des runs (du projet, ou de tous) et celui du pilotage, avec le quota.
+
+    Le first-mate sert toute la machine : il compte dans le pilotage quel que soit le projet ; un captain, dans le sien."""
+    today = today or datetime.now(timezone.utc).date().isoformat()
+    where, values = ("WHERE project = ?", [project]) if project else ("", [])
+    runs = _rows(connection, f"SELECT id, workflow, status, mode, project, issue, request FROM runs {where}", values)
+    rows = _rows(connection, f"""SELECT c.* FROM costs c JOIN runs r ON r.id = c.run_id
+                                  {where.replace('project', 'r.project')}""", values)
+    piloting = _rows(connection, """SELECT * FROM costs WHERE agent IS NOT NULL
+                                    AND (? = '' OR agent NOT LIKE 'captain:%' OR agent LIKE 'captain:' || ? || ':%')""",
+                     [project, project])
+    report = box_office.runs_report(runs, rows, today)
+    return {"runs": report, "piloting": box_office.piloting_report(piloting, report["totals"]["usd"], today),
+            "quota": quota.read(capacity) if capacity else None}
+
+
+def runs_of(connection, workflow="", project=""):
+    """Les runs d'un workflow (tous si vide), éventuellement d'un projet."""
+    clauses, values = [], []
+    for column, value in (("workflow", workflow), ("project", project)):
+        if value:
+            clauses.append(f"{column} = ?")
+            values.append(value)
+    return _runs(connection, " AND ".join(clauses) or "1", values, RUNS_LIMIT)
+
+
+def run_detail(connection, run_id):
+    """Un run : son état, ses événements, ses rapports et ses coûts."""
+    row = connection.execute("SELECT * FROM runs WHERE id = ?", (run_id,)).fetchone()
+    if row is None:
+        raise NotFound(run_id)
+    events = _events(connection, run_id)
+    costs = _rows(connection, f"""SELECT node, role, model, {TOKEN_SUMS}, sum(usd) AS usd, sum(responses) AS responses,
+                                         max(at) AS at FROM costs WHERE run_id = ? GROUP BY node, role, model
+                                  ORDER BY min(at)""", [run_id])
+    run = {key: row[key] for key in row.keys() if key != "state_json"}
+    state = _json(row["state_json"])
+    return {
+        "run": run | {"cost_usd": _sum_usd(costs)},
+        "state": state,
+        "repos": _repos(state.get("context") or {}),
+        "flow": flow_of(row["workflow"], row["project"]),
+        "events": events,
+        "reports": [_report(event) for event in events if event["kind"] == "worker_report"],
+        "escalation": _open_escalation(events) if row["status"] == "escalated" else None,
+        "costs": costs,
+    }
+
+
+def _repos(context):
+    """Une ligne par repo du run (branche, PR, jeu en cours) ; un run à l'ancienne forme (`pr` à plat) donne une ligne sans nom."""
+    if not isinstance(context.get("repos"), dict):
+        return [{"name": None, "branch": context.get("branch"), "pr": context.get("pr"), "pr_url": None,
+                 "in_play": False, "focus": False}] if context.get("pr") or context.get("branch") else []
+    in_play, focus = context.get("in_play") or [], context.get("focus") or []
+    return [{"name": name, "branch": (repo or {}).get("branch"), "pr": (repo or {}).get("pr"), "pr_url": _pr_url(repo or {}),
+             "in_play": name in in_play, "focus": name in focus} for name, repo in context["repos"].items()]
+
+
+def _pr_url(repo):
+    """Le lien de la PR : celui gardé par le run (`pr_url`), sinon construit sur l'URL du repo (`url`), sinon rien."""
+    if repo.get("pr_url"):
+        return repo["pr_url"]
+    base, pr = str(repo.get("url") or "").rstrip("/"), repo.get("pr")
+    return f"{base}/pull/{pr}" if base and isinstance(pr, int) else None
+
+
+def missions(connection):
+    """Les missions : milestone, avancement, budget, rapport du captain, décisions prises seul à revoir."""
+    rows = _rows(connection, "SELECT * FROM missions ORDER BY started_at DESC")
+    return [_mission(connection, row) for row in rows]
+
+
+# --- les runs et leurs événements -----------------------------------------------------------------------------------
+
+def _runs(connection, where, values=(), limit=1000):
+    sql = f"""SELECT id, workflow, family, project, issue, request, mission, owner, mode, node, status, started_at, updated_at,
+                     (SELECT sum(usd) FROM costs WHERE run_id = runs.id) AS cost_usd,
+                     (SELECT count(*) FROM costs WHERE run_id = runs.id AND usd IS NOT NULL) AS priced
+              FROM runs WHERE {where} ORDER BY started_at DESC, id DESC LIMIT {int(limit)}"""
+    return _rows(connection, sql, values)
+
+
+def _events(connection, run_id):
+    rows = connection.execute("SELECT id, at, kind, node, data_json FROM events WHERE run_id = ? ORDER BY id LIMIT ?",
+                              (run_id, EVENTS_LIMIT))
+    return [{"id": r["id"], "at": r["at"], "kind": r["kind"], "node": r["node"], "data": _json(r["data_json"])} for r in rows]
+
+
+def _report(event):
+    """Le rapport d'un worker, tel que son événement le porte (le corps du message ou la donnée seule)."""
+    body = event["data"].get("body", event["data"])
+    return {"at": event["at"], "node": event["node"], "result": body.get("result"), "summary": body.get("summary"),
+            "data": body.get("data")}
+
+
+def _escalations(connection, live_runs):
+    """Chaque run `escalated` avec son dernier événement `escalation` : cause, nœud, tentatives, recommandation."""
+    found = []
+    for run in live_runs:
+        if run["status"] != "escalated":
+            continue
+        escalation = _open_escalation(_events(connection, run["id"]))
+        found.append({"run": run["id"], "workflow": run["workflow"], "project": run["project"], "issue": run["issue"],
+                      "node": run["node"], **(escalation or {})})
+    return found
+
+
+def _open_escalation(events):
+    last = next((e for e in reversed(events) if e["kind"] == "escalation"), None)
+    if last is None:
+        return None
+    body = last["data"].get("body", last["data"])
+    return {"at": last["at"], "cause": body.get("cause"), "context": body.get("context"),
+            "tried": body.get("tried"), "recommendation": body.get("recommendation"), "node": body.get("node") or last["node"]}
+
+
+def _workflows(connection):
+    """Un workflow par nom trouvé dans les runs : aucun nom écrit en dur."""
+    return _rows(connection, """SELECT workflow AS name, max(family) AS family, count(*) AS runs,
+                                       sum(status IN ('running','waiting','escalated')) AS live,
+                                       sum(status = 'escalated') AS escalated, max(started_at) AS last_at
+                                FROM runs GROUP BY workflow ORDER BY workflow""")
+
+
+def _projects(connection):
+    rows = connection.execute("SELECT project FROM runs UNION SELECT project FROM missions ORDER BY 1")
+    return [r[0] for r in rows if r[0]]
+
+
+# --- les missions ---------------------------------------------------------------------------------------------------
+
+def _mission(connection, row):
+    runs = _rows(connection, "SELECT id, workflow, issue, status FROM runs WHERE mission IN (?, ?) ORDER BY started_at",
+                 [row["id"], row["milestone"]])
+    return {
+        **{key: value for key, value in row.items() if key != "orders_json"},
+        "orders": _json(row["orders_json"]),
+        "runs": runs,
+        "progress": {"done": sum(r["status"] == "done" for r in runs), "total": len(runs)},
+        "decided_alone": _decided_alone(connection, [row["id"], row["milestone"]]),
+    }
+
+
+def _decided_alone(connection, mission_keys):
+    rows = connection.execute("""SELECT e.id, e.run_id, e.at, e.node, e.data_json FROM events e JOIN runs r ON r.id = e.run_id
+                                 WHERE e.kind = 'decided_alone' AND r.mission IN (?, ?) ORDER BY e.id""", mission_keys)
+    return [{"id": r["id"], "run": r["run_id"], "at": r["at"], "node": r["node"], "data": _json(r["data_json"])} for r in rows]
+
+
+# --- les coûts ------------------------------------------------------------------------------------------------------
+
+TOKEN_SUMS = ("sum(tokens_in) AS tokens_in, sum(tokens_out) AS tokens_out, sum(cache_read) AS cache_read, "
+              "sum(cache_write) AS cache_write")
+PERIODS = (("today", 0), ("week", 6), ("month", 29))  # le jour même, 7 jours, 30 jours (jours UTC des réponses)
+PILOTING = "pilotage"  # first-mate et captains : ce que coûte l'orchestration, hors de tout run
+
+
+def _cost_totals(connection):
+    """Les coûts connus seulement : « N sur M chiffrés » dit combien de runs ont un coût ; le pilotage est à part."""
+    totals = connection.execute(f"SELECT coalesce(sum(usd), 0) AS usd, {TOKEN_SUMS} FROM costs").fetchone()
+    return {
+        **{key: totals[key] or 0 for key in totals.keys()},
+        "runs": connection.execute("SELECT count(*) FROM runs").fetchone()[0],
+        "priced": connection.execute("SELECT count(DISTINCT run_id) FROM costs WHERE usd IS NOT NULL").fetchone()[0],
+        "periods": {name: _period(connection, days) for name, days in PERIODS},
+        "by_role": _grouped(connection, "c.role"), "by_model": _grouped(connection, "c.model"),
+        "by_workflow": _grouped(connection, f"coalesce(r.workflow, CASE WHEN c.agent IS NOT NULL THEN '{PILOTING}' END)"),
+        "by_project": _grouped(connection, "r.project"),
+    }
+
+
+def _period(connection, days):
+    """Ce qui a été dépensé depuis `days` jours (0 : aujourd'hui), dont le pilotage."""
+    row = connection.execute("""SELECT coalesce(sum(usd), 0) AS usd,
+                                       coalesce(sum(CASE WHEN agent IS NOT NULL THEN usd END), 0) AS piloting
+                                FROM costs WHERE day >= date('now', ?)""", (f"-{days} days",)).fetchone()
+    return {"usd": row["usd"], "piloting": row["piloting"]}
+
+
+def _grouped(connection, expression):
+    return _rows(connection, f"""SELECT coalesce({expression}, '—') AS name, sum(c.usd) AS usd, sum(c.tokens_in) AS tokens_in,
+                                        sum(c.tokens_out) AS tokens_out, sum(c.responses) AS turns
+                                 FROM costs c LEFT JOIN runs r ON r.id = c.run_id GROUP BY 1 ORDER BY usd DESC""")
+
+
+def _sum_usd(costs):
+    known = [c["usd"] for c in costs if c["usd"] is not None]
+    return sum(known) if known else None
+
+
+# --- la version et les petits outils --------------------------------------------------------------------------------
+
+def _version(connection):
+    """Une empreinte de ce qui est lu : elle ne change que si la base a bougé."""
+    queries = ("SELECT max(id), count(*) FROM events", "SELECT max(updated_at), count(*) FROM runs",
+               "SELECT max(updated_at), count(*) FROM missions", "SELECT max(updated_at), count(*) FROM agents",
+               "SELECT max(id), count(*) FROM costs")
+    stamps = [tuple(connection.execute(sql).fetchone()) for sql in queries]
+    return hashlib.sha1(json.dumps(stamps).encode()).hexdigest()[:16]
+
+
+def _rows(connection, sql, values=()):
+    return [dict(row) for row in connection.execute(sql, list(values))]
+
+
+def _json(text):
+    try:
+        value = json.loads(text) if text else {}
+    except json.JSONDecodeError:
+        return {"raw": text}
+    return value
+
+
+def _read_only(db_path):
+    connection = sqlite3.connect(f"file:{Path(db_path).as_posix()}?mode=ro", uri=True)
+    connection.row_factory = sqlite3.Row
+    return connection
+
+
+# --- HTTP -----------------------------------------------------------------------------------------------------------
+
+class _Handler(BaseHTTPRequestHandler):
+    def do_GET(self):
+        if not _is_local(self.headers.get("Host", "")):
+            return self._reply(403, "text/plain", b"forbidden")
+        url = urlparse(self.path)
+        if url.path.startswith("/api/"):
+            return self._reply_api(url)
+        return self._reply_file(url.path)
+
+    def _reply_api(self, url):
+        query = {key: values[0] for key, values in parse_qs(url.query).items()}
+        try:
+            with closing(_read_only(self.server.db_path)) as connection:
+                body = _api(connection, url.path, query, _capacity_of(self.server.db_path))
+        except NotFound:
+            return self._reply_json(404, {"error": "not found"})
+        except (sqlite3.Error, OSError) as error:
+            return self._reply_json(503, {"error": str(error)})
+        self._reply_json(200, body)
+
+    def _reply_file(self, path):
+        name = "index.html" if path in ("/", "/index.html") else path.lstrip("/")
+        file = (ROOT / name).resolve()
+        servable = file.is_file() and (file.name == "index.html" and file.parent == ROOT or file.is_relative_to(ROOT / "vendor"))
+        if not servable:
+            return self._reply(404, "text/plain", b"not found")
+        content_type = mimetypes.guess_type(file.name)[0] or "application/octet-stream"
+        self._reply(200, content_type, file.read_bytes())
+
+    def _reply_json(self, status, body):
+        self._reply(status, "application/json", json.dumps(body, ensure_ascii=False).encode())
+
+    def _reply(self, status, content_type, body):
+        self.send_response(status)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, *_):
+        pass
+
+
+def _capacity_of(db_path):
+    """Le quota de Claude est noté à côté de la base (`~/.runwright/capacity/claude.json`, par `runwright statusline`)."""
+    return Path(db_path).parent / "capacity" / "claude.json"
+
+
+def _api(connection, path, query, capacity=None):
+    if path == "/api/overview":
+        return overview(connection, query.get("since", ""), capacity)
+    if path == "/api/costs":
+        return costs_report(connection, query.get("project", ""), capacity)
+    if path == "/api/runs":
+        return {"runs": runs_of(connection, query.get("workflow", ""), query.get("project", ""))}
+    if path.startswith("/api/run/"):
+        return run_detail(connection, unquote(path[len("/api/run/"):]))
+    if path == "/api/missions":
+        return {"missions": missions(connection)}
+    raise NotFound(path)
+
+
+def _is_local(host_header):
+    host = host_header.rsplit(":", 1)[0] if ":" in host_header else host_header
+    return host in LOCAL_HOSTS
+
+
+if __name__ == "__main__":
+    args = sys.argv[1:]
+    if not args:
+        sys.exit("usage: python3 -m runwright.dashboard.server <db> [--port N]")
+    serve(args[0], int(args[args.index("--port") + 1]) if "--port" in args else DEFAULT_PORT)

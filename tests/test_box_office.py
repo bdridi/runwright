@@ -2,7 +2,7 @@
 
 import unittest
 
-from adze.dashboard import box_office
+from runwright.dashboard import box_office
 
 
 def run(run_id, workflow="build", status="done", mode="autopilot", issue=1):

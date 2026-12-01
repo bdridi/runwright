@@ -10,8 +10,8 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-from adze.dashboard import demo
-from adze.dashboard.server import make_server
+from runwright.dashboard import demo
+from runwright.dashboard.server import make_server
 
 SCHEMA = """
 CREATE TABLE runs(id TEXT PRIMARY KEY, workflow TEXT, family TEXT, project TEXT, issue INTEGER, request TEXT,
@@ -63,7 +63,7 @@ class TestDashboard(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.dossier = tempfile.TemporaryDirectory()
-        cls.base = str(Path(cls.dossier.name) / "adze.db")
+        cls.base = str(Path(cls.dossier.name) / "runwright.db")
         _remplir(cls.base)
         cls.serveur = make_server(cls.base, 0)
         cls.port = cls.serveur.server_address[1]
@@ -223,7 +223,7 @@ class TestDashboard(unittest.TestCase):
         self.assertEqual(mission["decided_alone"][0]["data"]["decision"], "Arrondi au centime.")
 
     def test_la_page_et_les_fichiers_vendor_sont_servis(self):
-        self.assertIn(b"Adze", self._get("/", brut=True))
+        self.assertIn(b"Runwright", self._get("/", brut=True))
         self.assertGreater(len(self._get("/vendor/mermaid.min.js", brut=True)), 1000)
 
     def test_un_chemin_hors_de_la_page_et_de_vendor_est_refuse(self):
@@ -235,7 +235,7 @@ class TestDashboard(unittest.TestCase):
 
     def test_la_base_est_lue_en_lecture_seule(self):
         serveur_base = self.serveur.db_path
-        from adze.dashboard.server import _read_only
+        from runwright.dashboard.server import _read_only
         connexion = _read_only(serveur_base)
         with self.assertRaises(sqlite3.OperationalError):
             connexion.execute("DELETE FROM runs")

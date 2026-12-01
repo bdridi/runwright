@@ -3,11 +3,11 @@
 import unittest
 from datetime import datetime, timezone
 
-from adze import monitor
-from adze.adapters.fake_code_host import FakeCodeHost
-from adze.adapters.fake_orchestrator import FakeOrchestrator
-from adze.adapters.sqlite_store import SqliteStore
-from adze.engine import Ports
+from runwright import monitor
+from runwright.adapters.fake_code_host import FakeCodeHost
+from runwright.adapters.fake_orchestrator import FakeOrchestrator
+from runwright.adapters.sqlite_store import SqliteStore
+from runwright.engine import Ports
 
 PROJECT = "acme/app"
 NOW = datetime(2026, 11, 30, tzinfo=timezone.utc)

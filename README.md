@@ -1,15 +1,13 @@
-# Adze
+# Runwright
 
-Adze (la V2 de Ballet) fait travailler des agents sur un projet GitHub, avec Orca, sans session qui relaie : fiable,
-légère, flexible, extensible.
+Runwright (la V2 de Ballet, nom de travail *Adze* jusqu'à 0.5.5) fait travailler des agents Claude sur un projet
+GitHub, dans Orca, sans session qui relaie : fiable, légère, flexible, extensible.
 
-- Un **workflow** est un fichier YAML (des nœuds `role`, `action`, `gate`, `parallel`) ; un **run** l'exécute bêtement,
-  en Python, sans LLM pour ce qui est mécanique.
-- Un run reprend où il s'est arrêté : son état est sauvegardé après chaque pas, ses actions sont idempotentes.
-- Les agents qui jugent (**first-mate** pour la machine, **captain** pour une mission) dorment à leur invite : le
-  **monitor** les réveille quand leur boîte Orca a du non-lu. Le **director** n'est que le dernier recours.
-- Le journal (SQLite) est la mémoire ; le **dashboard** le lit.
-- Un projet ajoute ses workflows et ses rôles sans toucher au core.
+L'idée tient en une phrase : **ce qui est mécanique est joué par du Python, ce qui demande du jugement est confié à un
+agent**. Un workflow décrit en YAML ce qu'il faut faire ; un moteur bête l'exécute pas à pas ; les agents n'écrivent
+que ce qui demande de réfléchir (une spec, un plan, du code, une relecture, une décision).
+
+## Comment ça marche
 
 ```
    director ◄── first-mate ─────── lance ───────┐
@@ -24,62 +22,181 @@ légère, flexible, extensible.
                                                  └─► codeHost (GitHub) · orchestrator (Orca)
 ```
 
-## Les workflows intégrés
+### Les pièces
+
+- **Workflow** : un fichier YAML, un graphe de nœuds. Un nœud est un tour d'agent (`role`), une action déterministe
+  (`action` : créer le worktree, lancer la preuve, pousser, ouvrir la PR, attendre la CI, merger…), une décision
+  (`gate`) ou un groupe joué ensemble (`parallel`). Chaque résultat mène au nœud suivant (`on:`), avec des retours
+  plafonnés (`max`) ; un résultat imprévu escalade.
+- **Run** : l'exécution d'un workflow sur une issue (building) ou une demande (shaping). Il tourne dans son propre
+  terminal Orca (`runwright run <id>`), sauvegarde son état après chaque pas et reprend où il s'est arrêté ; ses actions
+  sont idempotentes. Il lance les **workers** (des sessions Claude, une par tour de rôle) et lit leurs rapports.
+- **Rôles** : `product` (cadre le besoin), `architect` (le plan technique), `developer` (le code), `reviewer` (la
+  relecture). Chacun a son skill, son modèle et la liste des résultats qu'il peut rendre.
+- **Agents qui jugent** : le **first-mate** (un par machine, l'unique interlocuteur du director) et un **captain** par
+  **mission** (un milestone GitHub). Ils lancent les runs, répondent aux escalades par des remèdes (`retry`, `send_back`,
+  `answer`, `park`…) sous leur **charter**, et notent ce qu'ils ont décidé seuls. Au repos, ils ne consomment rien.
+- **Monitor** : un seul par machine. Il observe (GitHub, les runs, les workers), envoie des **faits** (`issue.ready`,
+  `run.done`, `ci.red`, `worker.dead`…) et réveille un agent dès que sa boîte Orca a du non-lu.
+- **Director** : vous. Le dernier recours, pas la première question. Vous validez ce qui est publié (`proposed` →
+  `ready`), démarrez les missions, tranchez ce que la charte interdit.
+- **Journal** : une base SQLite (`~/.runwright/runwright.db`) : runs, événements, missions, coûts. Le **dashboard**
+  (`http://127.0.0.1:7800`) la lit : graphe de chaque run, escalades, missions, coûts et quota de Claude.
+
+### Le chemin d'une feature
+
+1. **Shaping** : `/runwright:shape "<demande>"` dans votre session (interactif), ou le workflow `shape` / `frame`
+   (autonome). Le product écrit la feature, l'architect donne son avis (taille S ou M, slices) ; les specs sont mergées
+   par une PR et les issues publiées en `proposed`.
+2. **Validation** : vous passez l'issue à `ready` sur GitHub. C'est le seul déclencheur du building.
+3. **Building** : le monitor envoie `issue.ready` ; le first-mate (ou le captain) lance `runwright next`, qui choisit le
+   workflow par la taille (`S` → `quick`, `M` → `build`). Le run crée le worktree, fait écrire le plan puis le code,
+   lance la preuve, ouvre la PR, la fait relire, attend la CI et merge.
+4. **Escalade** : quand un run bloque (preuve rouge en boucle, question au propriétaire, gate), il écrit au first-mate
+   ou au captain, qui répond par un remède ; seul ce qui sort de la charte remonte jusqu'à vous.
+
+### Les workflows intégrés
 
 | Workflow | Famille | Ce qu'il fait |
 |---|---|---|
-| `shape` | shaping | une demande ou une ligne de backlog devient une feature prête (ex-Workshop) |
+| `shape` | shaping | une demande ou une ligne de backlog devient une feature prête |
 | `frame` | shaping | une capability devient des features et leurs slices, par consensus product + architect |
-| `build` | building | une issue devient une PR mergée : plan, code, preuve, review, CI (ex-Rehearsal) |
+| `build` | building | une issue devient une PR mergée : plan, code, preuve, review, CI |
 | `quick` | building | une issue devient une PR mergée : developer, preuve, merge, sans plan ni review |
+
+Un projet ajoute les siens dans `<projet>/.runwright/workflows/*.yaml` (un fichier du même nom remplace l'intégré).
 
 ## Installation
 
-1. Plugin Claude Code, depuis ce repo (pas encore de marketplace) : `claude --plugin-dir <chemin de ce repo>`,
-   ou l'installation locale de plugin de votre version de Claude Code.
-2. `bin/adze` dans le `PATH` (par exemple `ln -s "$PWD/bin/adze" ~/.local/bin/adze`). Python récent, bibliothèque
-   standard seulement ; `git`, `gh` (connecté), `claude` et l'application Orca ouverte.
-3. Dans Claude Code : `/adze:setup` (une fois par machine), puis `/adze:init-project` dans chaque projet.
+Prérequis : macOS ou Linux, `python3` récent (bibliothèque standard seulement), `git`, `gh` connecté (scope `repo`),
+`claude` (Claude Code) et l'application **Orca ouverte**.
 
-Le pas à pas du premier essai est dans `docs/getting-started.md`.
+Trois gestes, depuis un clone de ce repo :
+
+```
+claude plugin marketplace add /chemin/vers/le/clone     # 1. le marketplace local `runwright-local`
+claude plugin install runwright@runwright-local         # 2. le plugin (ou `/plugin install runwright@runwright-local`)
+```
+
+3. Dans une nouvelle session Claude Code : **`/runwright:setup`**. Le skill vérifie les outils, puis lance `runwright
+   setup` (la copie du plugin, `${CLAUDE_PLUGIN_ROOT}/bin/runwright setup`, tant que `runwright` n'est pas dans le
+   `PATH`). Cette commande :
+   - crée `~/.runwright/` ;
+   - installe le **lanceur** `~/.local/bin/runwright` (et avertit si `~/.local/bin` n'est pas dans le `PATH`) ;
+   - ouvre la boîte du first-mate et trois terminaux Orca dans `~/.runwright/` : le **first-mate**, le **monitor** et le
+     **dashboard** (jamais en double : relancer la commande ne recrée que ce qui est mort).
+
+   Le skill inscrit ensuite vos projets dans `~/.runwright/config.toml` et vous donne l'adresse du dashboard.
+
+Puis, dans chaque projet : **`/runwright:init-project`** (sa config `.runwright/config.toml` avec la commande de preuve,
+son `AGENTS.md`, les types d'issue et les champs `Size` et `Mode` sur GitHub). Le pas à pas d'un premier essai est
+dans `docs/getting-started.md`.
+
+### Le lanceur
+
+`~/.local/bin/runwright` ne contient aucune logique : il cherche dans le cache de Claude Code
+(`~/.claude/plugins/cache/*/runwright/<X.Y.Z>/`, ou sous `CLAUDE_CONFIG_DIR`) la version la plus haute du plugin et lui
+passe la main. Le CLI et les skills viennent donc toujours de la même copie, celle que Claude Code a installée, quel
+que soit le marketplace. Sans plugin installé, il le dit et sort avec 1. Il ne remplace jamais un fichier `runwright`
+qui n'est pas le sien.
+
+## Mettre à jour
+
+Depuis **votre** session Claude Code (jamais celle du first-mate ou d'un captain) : **`/runwright:upgrade`**. Ou à la
+main :
+
+```
+git -C /chemin/vers/le/clone pull                        # le clone sur la version publiée
+claude plugin marketplace update runwright-local
+claude plugin update runwright@runwright-local           # ou `/plugin update runwright@runwright-local`
+runwright upgrade
+```
+
+Claude Code range chaque version dans son propre dossier du cache : sans nouvelle version dans
+`.claude-plugin/plugin.json`, rien ne change. `runwright upgrade` fait ensuite, dans l'ordre :
+
+1. **refuse** depuis une session d'agent (`RUNWRIGHT_CALLER` posée) ;
+2. **refuse** tant qu'un run vit (`running`, `waiting`, `escalated`), en donnant leurs ids : le lanceur prend la
+   nouvelle version à chaque appel, et un worker lancé avant l'upgrade rapporterait à un code plus récent que celui de
+   son run. Laissez-les finir ou parquez-les ; il n'y a pas de `--force` ;
+3. pose `~/.runwright/upgrade.lock` : `runwright launch` refuse tant qu'il existe (retiré à la fin, même en cas
+   d'erreur) ;
+4. réinstalle le lanceur ;
+5. **prévient sans redémarrer** le first-mate et les captains actifs (fait `runwright.upgraded`, avec les notes de
+   release) : le monitor les réveille, ils rechargent leur skill et leur charte et vous le disent en une ligne ;
+6. relance le **dashboard** puis le **monitor** dans leurs terminaux (leur code Python reste chargé tant qu'on ne les
+   relance pas) ; un terminal mort est recréé ;
+7. note la version dans `~/.runwright/version` et affiche le rapport, une ligne par étape, puis les notes de release
+   entre l'ancienne et la nouvelle version.
+
+Sur la même version, il dit `already on X`, rafraîchit le lanceur et ne prévient personne.
+
+**`runwright upgrade --restart-sessions`** : quand une notification ne suffit pas (un skill renommé, un prompt de
+lancement changé, une session qui garde l'ancien skill), au lieu de prévenir, il ferme le terminal du first-mate et de
+chaque captain actif et en ouvre un neuf, avec la même commande qu'au premier lancement. Les sessions repartent de
+zéro : leur conversation est perdue, leur boîte et leur charte les remettent au travail.
+
+## Migration depuis adze (0.5.x → 0.6.0)
+
+0.6.0 renomme tout : le plugin, la commande, les skills (`/runwright:…`), `~/.adze` → `~/.runwright`, `.adze/` →
+`.runwright/` dans les projets, `ADZE_*` → `RUNWRIGHT_*`. Seuls les blocs ```` ```toml # adze ```` déjà écrits dans les
+issues et milestones sont encore relus. La migration se fait une fois, à la main, sans run vivant (`adze status`) :
+
+1. **Arrêter l'ancienne pile** : fermer dans Orca les terminaux du first-mate et du monitor, arrêter le dashboard
+   (`adze dashboard`, port 7800).
+2. **Retirer l'ancienne installation** : depuis le clone, `git worktree remove ~/.adze/release`, puis
+   `rm ~/.local/bin/adze` (le lien vers ce worktree).
+3. **Déplacer l'état de la machine** : `mv ~/.adze ~/.runwright`, puis
+   `mv ~/.runwright/adze.db ~/.runwright/runwright.db` (la config, le registre des projets, les boîtes Orca et le
+   quota suivent).
+4. **Renommer la config de chaque projet** : `git mv .adze .runwright` (avec ses `workflows/`), remplacer `adze` par
+   `runwright` dans son `AGENTS.md` s'il le nomme, commit et merge.
+5. **Changer de plugin** : `claude plugin uninstall adze@adze-local`, `claude plugin marketplace remove adze-local`,
+   puis les gestes 1 et 2 de l'installation (le clone sur 0.6.0).
+6. **Remonter la machine** : dans une nouvelle session Claude Code, `/runwright:setup` (installe le lanceur, rouvre le
+   first-mate, le monitor et le dashboard), puis `runwright upgrade` une fois pour noter la version.
+7. Retirer de la barre d'Orca l'ancien dossier `~/.adze` s'il y figure encore.
 
 ## Commandes
 
 | Commande | Fait |
 |---|---|
-| `adze launch <workflow> --project owner/repo [--issue N \| --request "..."] [--mode assisted\|autopilot]` | vérifie la capacité, le propriétaire et les *Blocked by*, crée le run, l'ouvre dans un terminal Orca |
-| `adze run <id>` | joue un run (le terminal d'un run), reprend un run interrompu |
-| `adze status [--project p]` | runs vivants, escalades ouvertes, missions actives |
-| `adze check [--as <adresse>]` | lit et acquitte la boîte de l'agent |
-| `adze remedy <run> <remède> [--node --instruction --role --answer --decided-alone]` | répond à une escalade |
-| `adze mission start\|report\|close --project p --milestone m` | une mission (un milestone) |
-| `adze monitor` · `adze dashboard [--port 7800]` | la boucle du monitor ; la page, sur 127.0.0.1 |
-| `adze workflows` | liste et valide les workflows (intégrés et du projet) |
-| `adze report`, `adze ask` | pour les workers : rapport et question à leur run |
+| `runwright launch <workflow> --project owner/repo [--issue N \| --request "..."] [--mode assisted\|autopilot]` | vérifie la capacité, le propriétaire et les *Blocked by*, crée le run, l'ouvre dans un terminal Orca |
+| `runwright next --project p [--issue N ...]` | lance les issues `ready` sans run, par la règle de taille |
+| `runwright run <id>` · `runwright resume <id>` | joue un run (son terminal) ; reprend un run `failed` dans un nouveau terminal |
+| `runwright status [--project p]` | runs vivants, workers attendus, escalades ouvertes, missions actives |
+| `runwright check [--as <adresse>]` | lit et acquitte la boîte d'un agent |
+| `runwright remedy <run> <remède> [--node --instruction --role --answer --repo --decided-alone]` | répond à une escalade |
+| `runwright mission start\|report\|close --project p --milestone m` | une mission (un milestone) |
+| `runwright workspace "<sujet>"` · `runwright publish <id> --drafts f.json` | le shaping interactif (`/runwright:shape`) |
+| `runwright setup` · `runwright upgrade [--restart-sessions]` | installer la machine ; passer à la version installée |
+| `runwright monitor` · `runwright dashboard [--port 7800]` | la boucle du monitor ; la page, sur 127.0.0.1 |
+| `runwright workflows` | liste et valide les workflows (intégrés et du projet) |
+| `runwright report`, `runwright ask`, `runwright progress` | pour les workers : rapport, question, note de progrès |
+| `runwright statusline` | la statusline des sessions d'agent : note le quota de Claude |
 
-`ADZE_CALLER` (ou `--caller`) dit qui parle (`first-mate` par défaut, ou `captain:<projet>:<milestone>`) ;
-`ADZE_FAKE=1` branche les adapters en mémoire, sans GitHub ni Orca ; `ADZE_HOME` (défaut `~/.adze`) et `ADZE_DB`
-déplacent la config de la machine et la base.
+Variables : `RUNWRIGHT_CALLER` (ou `--caller`) dit qui parle (`first-mate` par défaut, ou
+`captain:<projet>:<milestone>`) ; `RUNWRIGHT_FAKE=1` branche les adapters en mémoire, sans GitHub ni Orca ;
+`RUNWRIGHT_HOME` (défaut `~/.runwright`) et `RUNWRIGHT_DB` déplacent la config de la machine et la base.
 
 ## Configuration
 
 Fusion en couches, la plus proche gagne :
 
-1. `config/default.toml` (le plugin : rôles, modes, charters, capacité) ;
-2. `~/.adze/config.toml` (la machine) ;
-3. `<projet>/.adze/config.toml` (le projet : `proof`, `repos`, rôles surchargés, actions) ;
-4. les ordres d'une mission (bloc ```` ```toml # adze ```` de la description du milestone, table `[config]`).
+1. `config/default.toml` (le plugin : rôles, modes, charters, capacité, file) ;
+2. `~/.runwright/config.toml` (la machine, et le registre des projets `[projects.<alias>]`) ;
+3. `<projet>/.runwright/config.toml` (le projet : `proof`, `repos`, rôles surchargés, actions, `[queue]`) ;
+4. les ordres d'une mission (bloc ```` ```toml # runwright ```` de la description du milestone, table `[config]`).
 
-Les workflows du projet vivent dans `<projet>/.adze/workflows/*.yaml` ; un fichier du même nom remplace l'intégré.
-
-## Tests
+## Développer
 
 ```
 python3 -m unittest discover -s tests
 ```
 
-Les tests n'appellent jamais le vrai GitHub ni le vrai Orca (chaque port a un adapter `fake`).
+Python 3.15, bibliothèque standard seulement. Les tests n'appellent jamais le vrai GitHub ni le vrai Orca (chaque port
+a un adapter `fake`), ni le vrai `~/.runwright` ou `~/.local/bin`. Le moteur (`runwright/engine.py` et ses satellites)
+a un budget de 500 lignes, vérifié par `tests/test_engine_budget.py`. Les règles du repo sont dans `AGENTS.md`.
 
-## Pour aller plus loin
-
-`docs/vision.md` (le pourquoi), `docs/architecture.md` (le contrat), `docs/getting-started.md`, `release.md`.
+Pour aller plus loin : `docs/vision.md` (le pourquoi), `docs/architecture.md` (le contrat entre modules),
+`docs/getting-started.md` (le premier essai), `release.md` (ce qui est livré).

@@ -1,8 +1,8 @@
-"""Tests de la logique pure « quels repos jouer » (adze/scope.py)."""
+"""Tests de la logique pure « quels repos jouer » (runwright/scope.py)."""
 
 import unittest
 
-from adze import scope
+from runwright import scope
 
 SPECS = {"name": "specs", "path": "/specs", "role": "home"}
 API = {"name": "api", "path": "/api"}

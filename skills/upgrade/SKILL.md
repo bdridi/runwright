@@ -1,0 +1,18 @@
+---
+name: upgrade
+description: Moves the machine to a new version of Runwright, from the director's own session (never from an agent): updates the plugin in Claude Code, then runs `runwright upgrade` (launcher, first-mate and captains notified, monitor and dashboard restarted; refused while a run is live).
+---
+
+# upgrade
+
+You run in the director's own Claude Code session. Never from the first-mate's or a captain's session: `runwright upgrade` refuses an agent (`RUNWRIGHT_CALLER` set), because the agent would cut the ground under its own feet. If you are one, stop and say so.
+
+1. **Update the plugin in Claude Code.** Ask the director to run, in Claude Code, `/plugin update runwright@runwright-local`, or run it yourself from a shell: `claude plugin marketplace update runwright-local`, then `claude plugin update runwright@runwright-local`. The local marketplace reads the director's clone of the repo as it is checked out: it must be on the released commit. Claude Code keeps one cache folder per version (`~/.claude/plugins/cache/<marketplace>/runwright/<X.Y.Z>/`); without a new version in `plugin.json`, nothing changes. The launcher `~/.local/bin/runwright` always runs the newest of them.
+2. **Apply it.** Run `runwright upgrade`. Add `--restart-sessions` only when the director asks for it, or when the release notes say the agents' sessions must be restarted (a renamed skill, a changed prompt): it closes the first-mate's and the active captains' terminals and opens fresh sessions, which lose their conversation. Without it, they are only notified (`runwright.upgraded`) and reload their skill and charter themselves.
+3. **Report.** Give the director the lines `runwright upgrade` printed, as they are, without rewording them (version from -> to, launcher, who was notified or restarted, monitor and dashboard, release notes).
+4. **On a refusal, force nothing.** There is no `--force`.
+   - *Runs still live* (it lists their ids): a worker started before the upgrade would report to newer code than its run. Tell the director which runs; they let them finish, or park them (`runwright remedy <run> park`, by the first-mate or the run's captain), then run this skill again.
+   - *An upgrade already in progress* (`~/.runwright/upgrade.lock`): wait for it. If none is running (a crashed upgrade), the director removes the file, then reruns.
+   - *Launched from an agent*: rerun from the director's own session.
+
+Rerunning is safe: on the same version, `runwright upgrade` says `already on X`, refreshes the launcher and notifies no one.

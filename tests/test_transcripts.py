@@ -6,7 +6,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from adze import transcripts
+from runwright import transcripts
 
 
 def user(text, at="2026-12-01T10:00:00Z"):
@@ -34,7 +34,7 @@ class TranscriptsTest(unittest.TestCase):
         self.root = Path(tempfile.mkdtemp())
 
     def test_le_dossier_d_un_chemin_remplace_tout_sauf_lettres_et_chiffres(self):
-        self.assertEqual(transcripts.folder_name("/Users/me/.adze"), "-Users-me--adze")
+        self.assertEqual(transcripts.folder_name("/Users/me/.runwright"), "-Users-me--runwright")
         self.assertEqual(transcripts.folder_name("/w/flownest-specs"), "-w-flownest-specs")
 
     def test_les_journaux_recents_d_un_dossier_seulement(self):
@@ -67,7 +67,7 @@ class TranscriptsTest(unittest.TestCase):
 
     def test_les_marques_d_un_motif_dans_les_resultats_d_outil(self):
         path = write_journal(self.root / "-a" / "s.jsonl", [
-            tool_result("Workspace shape-1 on branch adze/x", "2026-12-01T10:00:00Z"),
+            tool_result("Workspace shape-1 on branch runwright/x", "2026-12-01T10:00:00Z"),
             answer("m1", "2026-12-01T10:10:00Z"),
             tool_result("Run shape-1 done. Published 1 issue(s):", "2026-12-01T10:30:00Z")])
         self.assertEqual(transcripts.marks(path, r"Run (\S+) done\."), [("2026-12-01T10:30:00Z", "shape-1")])

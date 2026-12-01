@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from adze.adapters.sqlite_store import SqliteStore, default_path
+from runwright.adapters.sqlite_store import SqliteStore, default_path
 
 
 def _run(id="r1", **changes):
@@ -186,7 +186,7 @@ class FichierTests(ContratStoreTests, unittest.TestCase):
     def make_store(self):
         self._dir = tempfile.TemporaryDirectory()
         self.addCleanup(self._dir.cleanup)
-        self.path = str(Path(self._dir.name) / "adze.db")
+        self.path = str(Path(self._dir.name) / "runwright.db")
         return SqliteStore(self.path)
 
     def test_deux_connexions_voient_les_memes_donnees(self):
@@ -212,19 +212,19 @@ class FichierTests(ContratStoreTests, unittest.TestCase):
 
 
 class ChemainParDefautTests(unittest.TestCase):
-    def test_adze_db_l_emporte_et_cree_le_dossier(self):
+    def test_runwright_db_l_emporte_et_cree_le_dossier(self):
         with tempfile.TemporaryDirectory() as tmp:
             target = os.path.join(tmp, "sub", "x.db")
-            with mock.patch.dict(os.environ, {"ADZE_DB": target}):
+            with mock.patch.dict(os.environ, {"RUNWRIGHT_DB": target}):
                 self.assertEqual(default_path(), target)
             self.assertTrue(os.path.isdir(os.path.join(tmp, "sub")))
 
-    def test_sans_env_le_fichier_est_dans_le_dossier_adze_du_home(self):
+    def test_sans_env_le_fichier_est_dans_le_dossier_runwright_du_home(self):
         with tempfile.TemporaryDirectory() as home:
             with mock.patch.dict(os.environ, {"HOME": home}, clear=False):
-                os.environ.pop("ADZE_DB", None)
-                self.assertEqual(default_path(), str(Path(home) / ".adze" / "adze.db"))
-            self.assertTrue((Path(home) / ".adze").is_dir())
+                os.environ.pop("RUNWRIGHT_DB", None)
+                self.assertEqual(default_path(), str(Path(home) / ".runwright" / "runwright.db"))
+            self.assertTrue((Path(home) / ".runwright").is_dir())
 
 
 if __name__ == "__main__":

@@ -1,4 +1,4 @@
-# Adze (Ballet V2) — règles du repo
+# Runwright (Ballet V2) — règles du repo
 
 La vision est dans `docs/vision.md`, **le contrat entre modules dans `docs/architecture.md`** (à lire avant de coder),
 ce qui est livré dans `release.md`.
@@ -14,8 +14,8 @@ building, slice, gate, action, dashboard ; rôles product, architect, developer,
 - Python 3.15, bibliothèque standard uniquement. Tests : `python3 -m unittest discover -s tests`.
 - Un module a un seul objectif. Une fonction publique se lit comme une histoire : des étapes nommées, un seul niveau
   d'abstraction ; les détails descendent dans des fonctions privées bien nommées. La lisibilité prime sur l'astuce.
-- Le moteur (`adze/engine.py`) n'importe ni `adze.adapters` ni GitHub ni Orca.
-- **Le budget du moteur est un signal, pas une contrainte à contourner.** Le run, c'est `adze/engine.py` plus tout
+- Le moteur (`runwright/engine.py`) n'importe ni `runwright.adapters` ni GitHub ni Orca.
+- **Le budget du moteur est un signal, pas une contrainte à contourner.** Le run, c'est `runwright/engine.py` plus tout
   module écrit pour lui (`units.py`, `escalations.py`, `finish.py`…) : sa taille se compte sur l'ensemble
   (`tests/test_engine_budget.py`). Cible ~400 lignes, plafond 500. Quand on s'en approche, **on s'arrête et on
   simplifie** : on ne sort pas des morceaux dans un nouveau module, on ne tasse pas le code (lignes longues, plusieurs

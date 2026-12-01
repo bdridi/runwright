@@ -309,7 +309,7 @@ La Scène d'aujourd'hui devient le dashboard, renommée, sans être refaite. Ce 
 ## 12. Questions ouvertes
 
 1. Le nom du plugin : *Ballet* est pris par un produit d'orchestration d'agents (Brainfish, plugin Claude Code et
-   connecteur Claude depuis août 2026). Shapewright écarté (long et lourd). Proposé 🟡 : **Adze**.
+   connecteur Claude depuis août 2026). Shapewright écarté (long et lourd). Fermée 🟢 : **Runwright** (0.6.0, après le nom de travail *Adze*).
 2. Un deuxième plugin : la V2 comme plugin neuf, dans un repo neuf, à côté de Ballet gelé ? Proposé 🟡.
 
 Le chemin de livraison (par étapes, chacune validée sur un vrai projet) s'écrira une fois ces questions fermées.

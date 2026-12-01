@@ -1,0 +1,55 @@
+#!/usr/bin/env python3
+# runwright-launcher
+"""Le lanceur de runwright, copié dans `~/.local/bin/runwright` par `runwright setup` et `runwright upgrade`.
+
+Il ne contient aucune logique de runwright : il trouve la version la plus haute du plugin que Claude Code a installée
+(`<config de Claude>/plugins/cache/<marketplace>/runwright/<X.Y.Z>/bin/runwright`) et lui passe la main. Le CLI et les
+skills viennent donc de la même copie, celle du plugin ; le nom du marketplace n'y joue aucun rôle.
+
+Autonome : bibliothèque standard seulement, aucun import de runwright. La deuxième ligne est son marqueur : on ne
+remplace jamais un fichier `runwright` qui ne le porte pas.
+"""
+
+import os
+import re
+import sys
+from pathlib import Path
+
+PLUGIN = "runwright"
+VERSION = re.compile(r"\d+\.\d+\.\d+")
+NOT_INSTALLED = ("runwright: the runwright plugin is not installed in Claude Code.\n"
+                 "Install it from Claude Code (`/plugin install runwright@runwright-local`), then try again.")
+
+
+def main(argv: list[str]) -> int:
+    """Passe la main au `bin/runwright` du plugin le plus récent ; sans plugin, le dit et sort avec 1."""
+    entry = newest_entry(claude_dir())
+    if entry is None:
+        print(NOT_INSTALLED, file=sys.stderr)
+        return 1
+    os.execv(sys.executable, [sys.executable, str(entry), *argv])
+
+
+def claude_dir() -> Path:
+    """Le dossier de configuration de Claude Code : `CLAUDE_CONFIG_DIR`, sinon `~/.claude`."""
+    return Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude")
+
+
+def newest_entry(claude: Path) -> Path | None:
+    """Le `bin/runwright` de la version la plus haute du cache (ordre numérique) ; None s'il n'y en a aucune."""
+    found = [(_version_key(entry), entry) for entry in _entries(claude) if _version_key(entry)]
+    return max(found)[1] if found else None
+
+
+def _entries(claude: Path) -> list[Path]:
+    return list((claude / "plugins" / "cache").glob(f"*/{PLUGIN}/*/bin/{PLUGIN}"))
+
+
+def _version_key(entry: Path) -> tuple[int, ...] | None:
+    """`(0, 5, 10)` pour un dossier `0.5.10` ; None pour un dossier qui n'est pas une version."""
+    version = entry.parent.parent.name
+    return tuple(int(part) for part in version.split(".")) if VERSION.fullmatch(version) else None
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

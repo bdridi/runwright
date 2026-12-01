@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from adze import config as cfg
+from runwright import config as cfg
 
 
 def _ecrire(dossier: Path, contenu: str) -> None:
@@ -18,7 +18,7 @@ class TestConfig(unittest.TestCase):
         self.home = self.tmp / "home"
         self.projet = self.tmp / "mon-projet"
         self.projet.mkdir()
-        patcher = mock.patch.dict(os.environ, {"ADZE_HOME": str(self.home)})
+        patcher = mock.patch.dict(os.environ, {"RUNWRIGHT_HOME": str(self.home)})
         patcher.start()
         self.addCleanup(patcher.stop)
 
@@ -27,8 +27,8 @@ class TestConfig(unittest.TestCase):
         self.assertEqual(c["max_exchange_rounds"], 3)
         self.assertEqual(c["roles"]["developer"]["model"], "sonnet")
 
-    def test_adze_home_suit_la_variable_denvironnement(self):
-        self.assertEqual(cfg.adze_home(), self.home)
+    def test_runwright_home_suit_la_variable_denvironnement(self):
+        self.assertEqual(cfg.runwright_home(), self.home)
 
     def test_la_machine_surcharge_les_defauts_en_profondeur(self):
         _ecrire(self.home, '[roles.developer]\nmodel = "opus"\n')
@@ -38,7 +38,7 @@ class TestConfig(unittest.TestCase):
 
     def test_le_projet_surcharge_la_machine(self):
         _ecrire(self.home, "[capacity]\nlanes = 3\n")
-        _ecrire(self.projet / ".adze", 'project = "acme/app"\n[capacity]\nlanes = 5\n')
+        _ecrire(self.projet / ".runwright", 'project = "acme/app"\n[capacity]\nlanes = 5\n')
         c = cfg.load_config(str(self.projet))
         self.assertEqual(c["capacity"], {"lanes": 5, "machine_lanes": 4})
         self.assertEqual(c["project"], "acme/app")
@@ -48,7 +48,7 @@ class TestConfig(unittest.TestCase):
         self.assertEqual(c["repos"], [{"name": "mon-projet", "path": str(self.projet)}])
 
     def test_les_repos_du_projet_sont_gardes(self):
-        _ecrire(self.projet / ".adze", '[[repos]]\nname = "api"\npath = "/x/api"\n')
+        _ecrire(self.projet / ".runwright", '[[repos]]\nname = "api"\npath = "/x/api"\n')
         self.assertEqual(cfg.load_config(str(self.projet))["repos"], [{"name": "api", "path": "/x/api"}])
 
     def test_le_registre_rend_le_dossier_d_un_projet_par_son_repo_ou_son_alias(self):
@@ -61,7 +61,7 @@ class TestConfig(unittest.TestCase):
 
     def test_la_config_d_un_projet_inscrit_est_lue_dans_son_dossier(self):
         _ecrire(self.home, f'[projects.app]\nproject = "acme/app"\npath = "{self.projet}"\n')
-        _ecrire(self.projet / ".adze", '[queue]\nfield = "Ballet status"\n')
+        _ecrire(self.projet / ".runwright", '[queue]\nfield = "Ballet status"\n')
         machine = cfg.load_config(None)
         projet = cfg.project_config("acme/app", machine)
         self.assertEqual(projet["queue"]["field"], "Ballet status")

@@ -5,8 +5,8 @@ import unittest
 from dataclasses import dataclass
 from pathlib import Path
 
-from adze.engine import RunState
-from adze.roles import Role, load_roles, prompt
+from runwright.engine import RunState
+from runwright.roles import Role, load_roles, prompt
 
 CONFIG = tomllib.loads((Path(__file__).resolve().parent.parent / "config" / "default.toml").read_text())
 
@@ -36,19 +36,19 @@ class TestPrompt(unittest.TestCase):
 
     def test_dit_le_skill_l_element_et_le_noeud(self):
         text = prompt(self.role, self.state, FakeNode("code"), "Implement the plan.")
-        for expected in ("/adze:developer", "acme/app#12", "node: code", "Implement the plan."):
+        for expected in ("/runwright:developer", "acme/app#12", "node: code", "Implement the plan."):
             self.assertIn(expected, text)
 
     def test_dit_comment_rendre_et_les_resultats_permis(self):
         text = prompt(self.role, self.state, FakeNode("code"), "")
-        self.assertIn("adze report --run r7 --result", text)
-        self.assertIn("adze ask --run r7 --to", text)
+        self.assertIn("runwright report --run r7 --result", text)
+        self.assertIn("runwright ask --run r7 --to", text)
         self.assertIn("done, blocked", text)
 
     def test_la_commande_porte_la_cle_d_unite(self):
         text = prompt(self.role, self.state, FakeNode("code"), "", "r7:code:2:api")
-        self.assertIn("adze report --run r7 --unit r7:code:2:api --result", text)
-        self.assertIn("adze ask --run r7 --unit r7:code:2:api --to", text)
+        self.assertIn("runwright report --run r7 --unit r7:code:2:api --result", text)
+        self.assertIn("runwright ask --run r7 --unit r7:code:2:api --to", text)
 
     def test_inclut_les_rapports_utiles(self):
         self.state.context["reports"] = {"plan": {"result": "done", "summary": "three tasks"}}

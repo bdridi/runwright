@@ -2,8 +2,8 @@
 
 import unittest
 
-from adze.adapters.fake_code_host import FakeCodeHost
-from adze.routing import address_for_fact, owner_of
+from runwright.adapters.fake_code_host import FakeCodeHost
+from runwright.routing import address_for_fact, owner_of
 
 PROJECT = "acme/app"
 

@@ -3,7 +3,7 @@
 import json
 import unittest
 
-from adze.adapters.github import GitHub, GitHubError
+from runwright.adapters.github import GitHub, GitHubError
 
 ISSUE_NODE = {
     "number": 7, "title": "FEAT-001", "body": "corps", "state": "OPEN", "url": "https://github.com/o/r/issues/7",
@@ -165,19 +165,19 @@ class GitHubTest(unittest.TestCase):
         self.assertEqual(len(runner.calls), 2)
 
     def test_find_pull_request_filtre_par_branche(self):
-        listed = json.dumps([{"number": 4, "headRefName": "adze/7", "state": "MERGED", "url": "u"}])
+        listed = json.dumps([{"number": 4, "headRefName": "runwright/7", "state": "MERGED", "url": "u"}])
         runner = FakeRunner(("pr list", listed))
-        pr = GitHub(runner).find_pull_request("o/r", "adze/7")
-        self.assertEqual((pr.number, pr.branch, pr.state), (4, "adze/7", "merged"))
-        self.assertIn("--head adze/7", runner.commands()[0])
+        pr = GitHub(runner).find_pull_request("o/r", "runwright/7")
+        self.assertEqual((pr.number, pr.branch, pr.state), (4, "runwright/7", "merged"))
+        self.assertIn("--head runwright/7", runner.commands()[0])
         self.assertIsNone(GitHub(FakeRunner(("pr list", "[]"))).find_pull_request("o/r", "x"))
 
     def test_open_pull_request_cree_puis_relit(self):
-        listed = json.dumps([{"number": 4, "headRefName": "adze/7", "state": "OPEN", "url": "u"}])
+        listed = json.dumps([{"number": 4, "headRefName": "runwright/7", "state": "OPEN", "url": "u"}])
         runner = FakeRunner(("pr list", listed))
-        pr = GitHub(runner).open_pull_request("o/r", "adze/7", "titre", "corps")
+        pr = GitHub(runner).open_pull_request("o/r", "runwright/7", "titre", "corps")
         self.assertEqual(pr.number, 4)
-        self.assertEqual(runner.calls[0], (["pr", "create", "--repo", "o/r", "--head", "adze/7", "--title", "titre",
+        self.assertEqual(runner.calls[0], (["pr", "create", "--repo", "o/r", "--head", "runwright/7", "--title", "titre",
                                             "--body-file", "-"], "corps"))
 
     def _ci(self, checks):
@@ -199,7 +199,7 @@ class GitHubTest(unittest.TestCase):
 
     def test_rerun_ci_relance_les_runs_en_echec_de_la_branche(self):
         runner = FakeRunner(
-            ("pr view", json.dumps({"number": 4, "headRefName": "adze/7", "state": "OPEN", "url": ""})),
+            ("pr view", json.dumps({"number": 4, "headRefName": "runwright/7", "state": "OPEN", "url": ""})),
             ("run list", json.dumps([{"databaseId": 11, "conclusion": "failure"},
                                      {"databaseId": 12, "conclusion": "success"}])))
         GitHub(runner).rerun_ci("o/r", 4)

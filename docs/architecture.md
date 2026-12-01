@@ -2,29 +2,32 @@
 
 > Ce document est **le contrat** entre les modules. La vision (le pourquoi) est dans `docs/vision.md`. Un module
 > implémente ce qui est écrit ici ; s'il lui faut changer le contrat, il le dit dans son rapport au lieu de l'inventer.
-> Nom de travail du plugin : **adze** (question ouverte §12 de la vision ; renommer = le dossier `adze/`, `bin/adze`,
-> `.adze/`, `~/.adze/` et `plugin.json`).
+> Le plugin s'appelle **runwright** depuis 0.6.0 (nom de travail *adze* avant : `runwright/`, `bin/runwright`,
+> `.runwright/`, `~/.runwright/`, `plugin.json`, `RUNWRIGHT_*`). Un bloc ```` ```toml # adze ```` d'une issue ou d'un
+> milestone écrit avant le renommage est encore relu.
 
 ## 1. L'arbre du repo
 
 ```
-.claude-plugin/plugin.json      name "adze"
-bin/adze                        le seul point d'entrée (CLI) : python3, ajoute la racine du repo au sys.path
+.claude-plugin/plugin.json      name "runwright"
+bin/runwright                   le point d'entrée du CLI : python3, ajoute la racine du repo au sys.path
+bin/runwright-launcher          le lanceur copié dans ~/.local/bin/runwright : exécute le bin/runwright de la version la
+                                plus haute du cache de Claude Code (autonome, aucun import de runwright)
 config/default.toml             la configuration par défaut (rôles, modes, charters, capacité)
 workflows/*.yaml                les workflows intégrés : shape, frame, build, quick
 skills/<nom>/SKILL.md           rôles (product, architect, developer, reviewer), agents (first-mate, captain),
-                                règles (tdd, bdd, ddd, clean-code, ux), setup, init-project
-adze/
+                                règles (tdd, bdd, ddd, clean-code, ux), setup, upgrade, init-project
+runwright/
   yamlish.py                    parseur du sous-ensemble YAML (blocs indentés seulement)
   workflow.py                   charge et valide un workflow -> Workflow (graphe)
   engine.py                     le run : exécute bêtement un workflow (budget de 500 lignes avec ses satellites, `tests/test_engine_budget.py` ; n'importe ni GitHub ni Orca)
   scope.py                      logique pure du multi-repo : repos en jeu, focus, repo home, emplacements (§11)
   units.py                      les unités d'un nœud (par repo ou par branche) et leur combinaison
-  issue_block.py                lit et écrit le bloc ```` ```toml # adze ```` d'une issue ou d'un milestone
+  issue_block.py                lit et écrit le bloc ```` ```toml # runwright ```` d'une issue ou d'un milestone
   messages.py                   enveloppes : Message, Report, Escalation, Remedy ; leur (dé)sérialisation
   actions.py                    les actions déterministes intégrées, par nom
   roles.py                      la table des rôles (skill, cli, modèle, résultats permis) et le prompt d'un tour
-  config.py                     lit config/default.toml + ~/.adze/config.toml + <projet>/.adze/config.toml (fusion) ;
+  config.py                     lit config/default.toml + ~/.runwright/config.toml + <projet>/.runwright/config.toml (fusion) ;
                                 le registre des projets de la machine (`[projects.<alias>]` : `project`, `path`)
   routing.py                    la règle unique d'adresse (§6)
   launch.py                     la commande de lancement (capacité, propriétaire, Blocked by) ; missions
@@ -32,10 +35,13 @@ adze/
   costs.py                      le coût des sessions : workers d'un run, shaping interactif, pilotage (§7.1)
   transcripts.py                lit les journaux de Claude Code (~/.claude/projects) : premier prompt, réponses, marques
   pricing.py                    le prix d'une réponse au tarif de l'API, ses tokens par type
-  quota.py                      le quota de Claude (fenêtres 5 h / 7 j) noté par `adze statusline` ; sa lecture
+  quota.py                      le quota de Claude (fenêtres 5 h / 7 j) noté par `runwright statusline` ; sa lecture
   escalations.py                livraison d'une escalade ; relivraison des non livrées
-  machine.py                    `adze setup` : ~/.adze, boîte et terminaux du first-mate et du monitor
-  cli.py                        les sous-commandes de bin/adze
+  machine.py                    `runwright setup` : ~/.runwright, le lanceur, boîte et terminal du first-mate, terminaux
+                                du monitor et du dashboard
+  upgrade.py                    `runwright upgrade` : gardes, verrou, version, notification (ou redémarrage) des agents,
+                                relance du dashboard et du monitor, notes de release
+  cli.py                        les sous-commandes de bin/runwright
   ports/code_host.py            Protocol CodeHost + dataclasses
   ports/orchestrator.py         Protocol Orchestrator + dataclasses
   ports/event_store.py          Protocol EventStore + dataclasses
@@ -77,7 +83,7 @@ Sous-ensemble YAML (`yamlish.py`) : mappings et listes `- ` en blocs indentés p
 ou entre guillemets, entiers, `true`/`false` ; commentaires `#` ; chaînes multilignes `|`. Refusé avec numéro de
 ligne : tabulations, `{`, `[`, ancres, tags, documents multiples. `parse(text) -> dict | list`.
 
-## 3. Les messages (`adze/messages.py`)
+## 3. Les messages (`runwright/messages.py`)
 
 Tout ce qui circule est un `Message` : `id: str`, `sender: str`, `to: str` (une adresse, §6), `kind: str`,
 `body: dict`, `at: str` (ISO). Les `kind` :
@@ -97,7 +103,7 @@ Remèdes (`remedy`) : `answer`, `retry`, `send_back`, `consult`, `reask`, `resum
 `<nœud>.loop` : `question` (un worker demande au propriétaire), `gate.<nom>`, `worker.dead`, `action.error`,
 `integrity` (toujours au director).
 
-## 4. Le run (`adze/engine.py`)
+## 4. Le run (`runwright/engine.py`)
 
 ```python
 class Run:
@@ -130,7 +136,7 @@ L'histoire de `play()` :
 2. tant que le statut est `running` : jouer le nœud courant, sauvegarder (`store.save_run`) après chaque pas ;
 3. surveiller le silence des workers ; si le run attend et que sa boîte est vide : avec `wait=True`,
    `orchestrator.check(address, wait=True, timeout=<prochaine échéance de silence>)` puis retour en 1 ; avec
-   `wait=False`, `play` rend le statut (les tests jouent ainsi pas à pas). `adze run <id>` appelle `play()` et boucle
+   `wait=False`, `play` rend le statut (les tests jouent ainsi pas à pas). `runwright run <id>` appelle `play()` et boucle
    donc jusqu'à `done`/`parked`/`failed`. Un run relancé reprend sur son état sauvegardé ; un run qui plante est
    noté `failed` et se reprend de même.
 
@@ -149,11 +155,11 @@ propriétaire, attente d'un remède `approve`/`revise`. Dans une mission, le pro
 Le contexte d'un run (`state.context`) porte ce que les actions et les rôles se passent : `repos` (un état par
 repo, §11), `in_play`, `focus`, `repo_path`, `reports` (le dernier rapport par nœud), `drafts` (issues proposées par le shaping).
 
-## 5. Actions (`adze/actions.py`) et rôles (`adze/roles.py`)
+## 5. Actions (`runwright/actions.py`) et rôles (`runwright/roles.py`)
 
 Une action : `def name(ctx: ActionContext) -> ActionResult` ; `ActionResult(result: str, data: dict)`. Le registre
 `ACTIONS: dict[str, callable]`. `ActionContext` donne `state`, `ports`, `config`, `repo` (pour `for_each`). Intégrées :
-`worktree` (branche `adze/<issue>-<slug>` + worktree via orchestrator), `proof` (la commande `proof` du projet dans le
+`worktree` (branche `runwright/<issue>-<slug>` + worktree via orchestrator), `proof` (la commande `proof` du projet dans le
 worktree, `ok`/`red`), `push` (git push de la branche), `open_pull_request` (réutilise une PR existante), `wait_ci`
 (`ok`/`red`/attente d'un fait `ci.*`), `merge` (rien si déjà mergée), `publish_issues` (crée les `drafts` du
 contexte, avec type, taille, milestone et *Blocked by* ; idempotent par titre), `comment_report` (le dernier rapport
@@ -163,9 +169,9 @@ sur l'issue), `cleanup` (retire le worktree). Un projet ajoute une action par un
 Un rôle (config `[roles.<nom>]`) : `skill`, `cli` (`claude` par défaut), `model`, `results` (liste permise),
 `writes` (périmètre, texte pour le prompt). `roles.prompt(role, state, node, instruction) -> str` dit : le skill à
 charger, l'élément (issue/demande), le nœud, la consigne, les rapports utiles, et **comment rendre** :
-`adze report --result <r> --summary "..." [--data-file f.json]`, `adze ask --to <rôle|owner> "question"`.
+`runwright report --result <r> --summary "..." [--data-file f.json]`, `runwright ask --to <rôle|owner> "question"`.
 
-## 6. Adresses et routage (`adze/routing.py`)
+## 6. Adresses et routage (`runwright/routing.py`)
 
 Adresses : `run:<id>`, `first-mate`, `captain:<projet>:<milestone>`, `director` (le first-mate la porte).
 `owner_of(store, code_host, project, issue) -> str` : le captain de la mission active qui contient l'issue, sinon `first-mate`.
@@ -173,7 +179,7 @@ Adresses : `run:<id>`, `first-mate`, `captain:<projet>:<milestone>`, `director` 
 `owner_of` ; un fait de machine ou de projet → `first-mate`. Un run sans issue est joint par ses workers (le registre
 worker → run de l'orchestrator).
 
-## 7. La base (`adapters/sqlite_store.py`, fichier `~/.adze/adze.db`, env `ADZE_DB` pour le changer ; `SqliteStore(path).close()` ferme la connexion)
+## 7. La base (`adapters/sqlite_store.py`, fichier `~/.runwright/runwright.db`, env `RUNWRIGHT_DB` pour le changer ; `SqliteStore(path).close()` ferme la connexion)
 
 ```sql
 runs(id TEXT PRIMARY KEY, workflow TEXT, family TEXT, project TEXT, issue INTEGER, request TEXT,
@@ -200,40 +206,71 @@ que ces tables.
 Le monitor les mesure (sonde `probe_costs`, `[costs] transcripts`) dans les journaux de Claude Code ; le moteur n'y
 touche pas. Chaque journal écrit depuis le premier run est rangé une fois par son premier prompt :
 `run:<id>` (un worker : `--run <id> --unit <clé>`, `play the role <rôle>`), une adresse d'agent (`first-mate`,
-`captain:...` : le pilotage, `run_id` vide), `shaping` (une session `/adze:shape` : chaque run ouvert par
-`adze workspace` y a sa tranche, du `publish` précédent au sien) ou vide (étranger, jamais relu). Un journal dont
+`captain:...` : le pilotage, `run_id` vide), `shaping` (une session `/runwright:shape` : chaque run ouvert par
+`runwright workspace` y a sa tranche, du `publish` précédent au sien) ou vide (étranger, jamais relu). Un journal dont
 l'instant d'écriture change est rechiffré : ses lignes sont remplacées d'un bloc (`replace_costs`). Les sous-agents
 d'une session comptent avec elle. Le dollar est un équivalent au tarif de l'API (`pricing.PRICES`) ; un modèle sans
 prix garde ses tokens et un `usd` vide.
 
 Le budget d'une mission (`budget_usd` de ses ordres) : la sonde `probe_budgets` tient `spent_usd` (ses runs et son
 captain, `mission_spent`) et envoie au captain `mission.budget_warning` à 80 %, puis `mission.budget_spent`, une fois
-chacun ; un budget dépensé fait refuser par `adze launch` tout nouveau run de la mission.
+chacun ; un budget dépensé fait refuser par `runwright launch` tout nouveau run de la mission.
 
-Le quota de Claude n'est pas un coût : global au compte, il ne s'attribue à aucun run. `adze statusline` le note, le
-dashboard en fait une jauge (périmée au-delà de 45 minutes sans session d'adze).
+Le quota de Claude n'est pas un coût : global au compte, il ne s'attribue à aucun run. `runwright statusline` le note, le
+dashboard en fait une jauge (périmée au-delà de 45 minutes sans session de runwright).
 
-## 8. La CLI (`bin/adze` → `adze/cli.py`)
+## 8. La CLI (`bin/runwright` → `runwright/cli.py`)
 
 | Commande | Qui | Fait |
 |---|---|---|
-| `adze launch <workflow> --project <p> [--issue N \| --request "..."] [--mode m] [--caller c]` | first-mate, captain | vérifie la capacité et le propriétaire, crée le run, l'ouvre dans un terminal Orca (`adze run <id>`) ; refuse en anglais avec la raison |
-| `adze run <id>` | le terminal du run | joue le run jusqu'à sa fin ; sur un run `failed`, le remet d'abord sur son dernier état (le nœud où il était, sans rejouer les nœuds passés) et renvoie son escalade s'il était en gate |
-| `adze resume <id>` | first-mate, captain | reprend un run `failed` dans un nouveau terminal Orca (`adze run <id>`), mêmes garde-fous que `launch` (un seul run vivant par issue) |
-| `adze setup` | director (via `/adze:setup`) | crée `~/.adze/` et l'inscrit dans Orca comme dossier, ouvre la boîte `first-mate`, ouvre les terminaux du first-mate et du monitor dans `~/.adze/` (sauf s'ils sont vivants ; ils sont ceux de la machine, pas d'un projet) et les inscrit en base ; relançable sans risque |
-| `adze report ...`, `adze ask ...` | un worker | envoie son rapport / sa question à son run |
-| `adze remedy <run> <remède> [--node n] [--instruction t] [--role r] [--answer a] [--decided-alone] [--caller c]` | first-mate, captain | envoie un remède |
-| `adze check [--as <adresse>]` | first-mate, captain | lit et acquitte sa boîte (`first-mate` ou `captain:<projet>:<milestone>`) |
-| `adze status [--project p]` | tous | runs vivants, escalades ouvertes |
-| `adze mission start\|report\|close --project p --milestone m` | first-mate, captain | une mission (ordres en bloc ```` ```toml # adze ```` du milestone) |
-| `adze monitor` | le terminal du monitor | la boucle |
-| `adze statusline` | Claude Code (`--settings` du first-mate et des captains) | note le quota de Claude dans `~/.adze/capacity/claude.json`, chaîne la statusline de l'utilisateur ; ne lève jamais |
-| `adze dashboard [--port 7800]` | director | la page |
-| `adze workflows` | tous | liste et valide les workflows (intégrés + `.adze/workflows/` du projet) |
+| `runwright launch <workflow> --project <p> [--issue N \| --request "..."] [--mode m] [--caller c]` | first-mate, captain | vérifie la capacité et le propriétaire, crée le run, l'ouvre dans un terminal Orca (`runwright run <id>`) ; refuse en anglais avec la raison |
+| `runwright run <id>` | le terminal du run | joue le run jusqu'à sa fin ; sur un run `failed`, le remet d'abord sur son dernier état (le nœud où il était, sans rejouer les nœuds passés) et renvoie son escalade s'il était en gate |
+| `runwright resume <id>` | first-mate, captain | reprend un run `failed` dans un nouveau terminal Orca (`runwright run <id>`), mêmes garde-fous que `launch` (un seul run vivant par issue) |
+| `runwright setup` | director (via `/runwright:setup`) | crée `~/.runwright/` et l'inscrit dans Orca comme dossier, installe le lanceur (`~/.local/bin/runwright`), ouvre la boîte `first-mate`, ouvre les terminaux du first-mate, du monitor et du dashboard dans `~/.runwright/` (sauf s'ils sont vivants ; ils sont ceux de la machine, pas d'un projet) et les inscrit en base ; relançable sans risque |
+| `runwright upgrade [--restart-sessions]` | director (via `/runwright:upgrade`), jamais un agent | passe la machine sur la version du plugin qui s'exécute (§8.1) |
+| `runwright report ...`, `runwright ask ...` | un worker | envoie son rapport / sa question à son run |
+| `runwright remedy <run> <remède> [--node n] [--instruction t] [--role r] [--answer a] [--decided-alone] [--caller c]` | first-mate, captain | envoie un remède |
+| `runwright check [--as <adresse>]` | first-mate, captain | lit et acquitte sa boîte (`first-mate` ou `captain:<projet>:<milestone>`) |
+| `runwright status [--project p]` | tous | runs vivants, escalades ouvertes |
+| `runwright mission start\|report\|close --project p --milestone m` | first-mate, captain | une mission (ordres en bloc ```` ```toml # runwright ```` du milestone) |
+| `runwright monitor` | le terminal du monitor | la boucle |
+| `runwright statusline` | Claude Code (`--settings` du first-mate et des captains) | note le quota de Claude dans `~/.runwright/capacity/claude.json`, chaîne la statusline de l'utilisateur ; ne lève jamais |
+| `runwright dashboard [--port 7800]` | director | la page |
+| `runwright workflows` | tous | liste et valide les workflows (intégrés + `.runwright/workflows/` du projet) |
 
 Une escalade dont l'envoi échoue (boîte du propriétaire pas encore ouverte, Orca injoignable) ne tue pas le run : il reste
 `escalated` et l'événement `escalation` porte `undelivered: true` et `error`. À chaque tour, le monitor relivre l'escalade
-des runs `escalated` dès que l'envoi passe, une seule fois, et journalise `escalation_delivered` (`adze/escalations.py`).
+des runs `escalated` dès que l'envoi passe, une seule fois, et journalise `escalation_delivered` (`runwright/escalations.py`).
+
+
+### 8.1 Le lanceur et l'upgrade
+
+Le CLI et les skills ont une seule source : le plugin que Claude Code installe (`/plugin install|update`), copié par
+version dans `<CLAUDE_CONFIG_DIR ou ~/.claude>/plugins/cache/<marketplace>/runwright/<X.Y.Z>/`. Le **lanceur**
+(`bin/runwright-launcher`, copié dans `~/.local/bin/runwright` par `setup` et `upgrade`) garde les dossiers dont le nom
+est une version `X.Y.Z`, prend la plus haute (ordre numérique) et fait `execv` de son `bin/runwright` ; aucun plugin →
+code 1 et la commande d'installation. Il ne dépend jamais du nom du marketplace. Sa deuxième ligne, `# runwright-launcher`,
+est son marqueur : `install_launcher` ne remplace qu'un lien symbolique ou un fichier qui le porte, sinon il ne touche
+à rien et le dit ; il avertit si `~/.local/bin` n'est pas dans le `PATH`.
+
+`runwright upgrade` (`runwright/upgrade.py`), dans cet ordre, et rien n'est modifié avant que les gardes passent :
+
+1. refus si `RUNWRIGHT_CALLER` est posée (un agent se couperait sous lui-même) ;
+2. refus s'il existe un run vivant (`running`, `waiting`, `escalated`), avec leurs ids, sans `--force` : le lanceur résout
+   la version à chaque appel, un worker lancé avant l'upgrade rapporterait à un code plus récent que celui de son run ;
+3. verrou `~/.runwright/upgrade.lock` (`launch` et `resume` refusent tant qu'il existe), retiré même en cas d'erreur ;
+4. version : celle du code qui s'exécute (`.claude-plugin/plugin.json`), la précédente dans `~/.runwright/version`
+   (absente = inconnue), écrite à la fin ; identiques → `already on X`, lanceur rafraîchi, rien d'autre ;
+5. réinstalle le lanceur ;
+6. notifie sans redémarrer : fait `runwright.upgraded` au first-mate et aux captains inscrits `running`, `detail` =
+   `{from, to, notes, reload: ["skill", "charter"], skills}` (`skills` : le dossier des skills de la nouvelle version) ;
+   le monitor les réveille. Avec `--restart-sessions`, au lieu de notifier : ferme leur terminal (`close_terminal`) et en
+   ouvre un neuf avec la commande du premier lancement (session neuve, conversation perdue) ;
+7. relance le dashboard puis le monitor dans leurs terminaux (`restart_in_terminal` : Ctrl-C, pause, commande) ; un
+   terminal mort ou absent est recréé comme par `setup` ;
+8. rapport, une ligne par étape, puis les notes de release (sections `## X.Y.Z` de `release.md` entre les deux versions).
+
+Le port Orchestrator porte pour cela `restart_in_terminal(terminal, command)` et `close_terminal(terminal)`.
 
 ## 9. Les quatre workflows intégrés
 
@@ -248,14 +285,14 @@ des runs `escalated` dès que l'envoi passe, une seule fois, et journalise `esca
 
 | Variable | Rôle |
 |---|---|
-| `ADZE_CALLER` | qui parle pour `launch`, `remedy`, `check` (défaut `first-mate`) ; `--caller` / `--as` la remplace. `launch` refuse un appelant qui n'est pas le propriétaire de l'issue |
-| `ADZE_FAKE` | si posée, `bin/adze` branche `FakeCodeHost`, `FakeOrchestrator` et un store SQLite (`ADZE_DB`, sinon `:memory:`) : aucun appel à GitHub ni à Orca |
-| `ADZE_HOME` | le dossier de la machine (défaut `~/.adze` : `config.toml`, `adze.db`, `orca-boxes.json`) |
-| `ADZE_DB` | le chemin de la base |
-| `ADZE_WORKER` | l'identité d'un worker pour `report` et `ask` (sinon `ORCA_DISPATCH_ID`) |
-| `--project-dir` | le dossier du projet (défaut : celui que le registre de la machine inscrit pour `--project`, sinon le dossier courant) : config du projet et `.adze/workflows/` |
+| `RUNWRIGHT_CALLER` | qui parle pour `launch`, `remedy`, `check` (défaut `first-mate`) ; `--caller` / `--as` la remplace. `launch` refuse un appelant qui n'est pas le propriétaire de l'issue |
+| `RUNWRIGHT_FAKE` | si posée, `bin/runwright` branche `FakeCodeHost`, `FakeOrchestrator` et un store SQLite (`RUNWRIGHT_DB`, sinon `:memory:`) : aucun appel à GitHub ni à Orca |
+| `RUNWRIGHT_HOME` | le dossier de la machine (défaut `~/.runwright` : `config.toml`, `runwright.db`, `orca-boxes.json`) |
+| `RUNWRIGHT_DB` | le chemin de la base |
+| `RUNWRIGHT_WORKER` | l'identité d'un worker pour `report` et `ask` (sinon `ORCA_DISPATCH_ID`) |
+| `--project-dir` | le dossier du projet (défaut : celui que le registre de la machine inscrit pour `--project`, sinon le dossier courant) : config du projet et `.runwright/workflows/` |
 
-## 11. Multi-repo (`adze/scope.py`)
+## 11. Multi-repo (`runwright/scope.py`)
 
 Un projet a une ou plusieurs entrées `[[repos]]` dans sa config : `name`, `path`, et optionnellement `role = "home"`
 (le dossier de travail du shaping et du plan, ex. specs), `proof`, `project` (le repo GitHub `owner/repo` où ouvrir la
@@ -265,7 +302,7 @@ PR, défaut : le projet du run) et `url`. Sans `repos` : un seul repo, le dossie
   `repos = [...]` de l'issue ; corrigé par le rapport de l'architect (`data.repos`) ; sinon l'unique repo de code ;
   sinon escalade `repos.unknown`. Le repo `home` n'est jamais un repo de code sauf si l'issue le nomme.
 - **Un état par repo** : `context["repos"][<nom>] = {branch, worktree, pr, pr_url, project, url}` ; la branche est
-  `adze/<issue>-<slug>` dans chaque repo. Un rôle `for_each` travaille dans le worktree de son repo ; un rôle hors
+  `runwright/<issue>-<slug>` dans chaque repo. Un rôle `for_each` travaille dans le worktree de son repo ; un rôle hors
   `for_each` (plan, shaping) dans le repo `home`, sinon le premier. Les actions lisent l'emplacement de `ctx.repo`.
 - **`for_each: repos`** joue les repos en jeu, en suite, et s'arrête au premier échec ; si tous réussissent il rend le
   résultat commun (`done`, `approved`, `ok`). `build` et `quick` l'appliquent à `worktree`, `code`, `proof`, `publish`,
@@ -274,7 +311,7 @@ PR, défaut : le projet du run) et `url`. Sans `repos` : un seul repo, le dossie
 - **Ne rejouer que le repo fautif** : quand un nœud `for_each` échoue sur X et que sa transition revient en arrière
   (`next` + `max`), `context["focus"] = [X]` ; tant qu'il n'est pas vide, les nœuds `for_each` ne jouent que ces repos ;
   il se vide quand le nœud fautif (`context["focus_node"]`) repasse en succès. Les remèdes `retry` et `send_back`
-  portent `repo` (`adze remedy ... --repo X`) pour poser le même focus. Les clés d'unité (`<run>:<nœud>:<passage>:<repo>`)
+  portent `repo` (`runwright remedy ... --repo X`) pour poser le même focus. Les clés d'unité (`<run>:<nœud>:<passage>:<repo>`)
   incluent le repo.
 - `publish_issues` écrit dans le corps de chaque issue le bloc avec `repos` et `size` du draft ; `launch` lit `mode`
   dans ce bloc quand le champ `Mode` est absent.
@@ -287,7 +324,7 @@ gate `ready` (la relecture du propriétaire est la PR) → `merge` → `publish_
 `for_each` : une action hors `for_each` joue le repo home, et `scope.resolve_in_play(..., family="shaping")` rend
 `[home]` (sinon le premier repo), sans issue ni bloc.
 
-- **Branche** : `adze/shape-<issue ou id court du run>-<slug>` (sans issue : le slug de la demande). La PR ne ferme rien.
+- **Branche** : `runwright/shape-<issue ou id court du run>-<slug>` (sans issue : le slug de la demande). La PR ne ferme rien.
 - **Commits** : les rôles commitent leurs specs dans le worktree (un commit par feature), jamais de push.
 - **Pas de numéros inventés** : un élément = une issue. Le fichier d'une feature est `features/<slug>.md` ; le draft porte
   `spec` (ce chemin). `publish_issues` met dans le corps de l'issue `Spec: https://github.com/<project>/blob/main/<spec>`
@@ -298,22 +335,22 @@ gate `ready` (la relecture du propriétaire est la PR) → `merge` → `publish_
   `merge.conflict`).
 - **Fichiers d'index partagés** (ex. `features/README.md`) : rien de codé pour eux. Un projet les régénère par une action
   (`[actions.reindex] command = "..."`, qui commite le résultat) qu'il place dans son propre workflow
-  (`.adze/workflows/shape.yaml`) avant `merge` ; sinon il ne les commite pas dans les branches de specs.
+  (`.runwright/workflows/shape.yaml`) avant `merge` ; sinon il ne les commite pas dans les branches de specs.
 
 ## 13. Du shaping au building
 
 Le monitor observe et envoie des faits ; le first-mate (ou le captain) lance ; `launch` garde la capacité.
 
-- **`run.done`** : à sa fin (`done`, `parked`, `failed`), un run envoie à son propriétaire (`routing.owner_of`) le fait `run.done` : `{run, workflow, family, status, project, issue, published}` (`published` : key -> numéro, posé par `publish_issues`). Un envoi qui échoue est journalisé (`run_done_undelivered`), le run garde son issue (`adze/finish.py`).
-- **La règle** : `launch.workflow_for(issue, config)` : `workflow` du bloc ```` ```toml # adze ````, sinon la Size (champ, sinon `size` du bloc, sinon `M`) dans `[launch.by_size]` (`S = "quick"`, `M = "build"`).
+- **`run.done`** : à sa fin (`done`, `parked`, `failed`), un run envoie à son propriétaire (`routing.owner_of`) le fait `run.done` : `{run, workflow, family, status, project, issue, published}` (`published` : key -> numéro, posé par `publish_issues`). Un envoi qui échoue est journalisé (`run_done_undelivered`), le run garde son issue (`runwright/finish.py`).
+- **La règle** : `launch.workflow_for(issue, config)` : `workflow` du bloc ```` ```toml # runwright ````, sinon la Size (champ, sinon `size` du bloc, sinon `M`) dans `[launch.by_size]` (`S = "quick"`, `M = "build"`).
 - **La file** : `[queue]` (`field = "Status"`, `proposed`, `ready`, `publish_as = "proposed"`, `in_progress = ""`) ; un projet change le champ (`"Ballet status"`). **Le passage de `proposed` à `ready` est le seul déclencheur du building.** `publish_issues` pose `publish_as` (`proposed` par défaut, `ready` si le contexte du run ou la config le dit) sur chaque issue qu'elle crée ; le director les passe `ready` sur GitHub ; une issue écrite à la main passée `ready` part aussi. Port codeHost : `issues_with_field(project, field, value)` (issues ouvertes).
-- **`adze next --project <p> [--issue N ...]`** : sans `--issue`, les issues ouvertes `ready` du projet sans run vivant ni terminé avec succès ; une lancée passe à `in_progress` si la config le définit ; une ligne par issue, `launched <run> (<workflow>)` ou `waiting: <raison de refus de launch>`. En mission active, le captain ne reçoit que les issues de son milestone, et ses ordres limitent les workflows (`adze/building.py`).
+- **`runwright next --project <p> [--issue N ...]`** : sans `--issue`, les issues ouvertes `ready` du projet sans run vivant ni terminé avec succès ; une lancée passe à `in_progress` si la config le définit ; une ligne par issue, `launched <run> (<workflow>)` ou `waiting: <raison de refus de launch>`. En mission active, le captain ne reçoit que les issues de son milestone, et ses ordres limitent les workflows (`runwright/building.py`).
 - **`issue.ready`** : sonde du monitor ; pour chaque projet connu (runs en base, plus le registre `[projects.<alias>]` de la config machine), un seul appel `issues_with_field` par tour, avec la file (`[queue]`) de la config du projet lue dans son dossier ; une issue `ready` sans run vivant ni terminé fait `issue.ready` à son propriétaire, une fois par essai (clé = nombre de runs de l'issue ; journal `issue:<projet>#<n>`), donc re-signalée si elle redevient `ready` après un échec.
 - **`issue.unblocked`** : même sonde, sur ces mêmes issues `ready` en attente ; quand les bloqueurs, ouverts au tour précédent, sont tous fermés, un fait au propriétaire, une seule fois (dédoublonné en base sur le run publieur).
 
 ## 14. Shaping interactif (hors moteur)
 
-`/adze:shape` (skill `shape`) cadre en direct dans la session du director, sans run joué ni moteur. Deux commandes, deux petits modules :
+`/runwright:shape` (skill `shape`) cadre en direct dans la session du director, sans run joué ni moteur. Deux commandes, deux petits modules :
 
-- **`adze workspace "<sujet>"`** (`adze/workspace.py`) : `actions.worktree` sur le repo home (branche `adze/shape-<id court>-<slug>`), puis inscrit en base un run `shape` en mode `interactive`, `running`, sans pid ni terminal (le monitor ne le juge donc pas mort), avec ses événements `run_started`, `node_started`, `action_done`, `node_result` ; affiche l'id et le chemin du worktree. Un workspace par sujet, autant que l'on veut en parallèle.
-- **`adze publish <id> --drafts <fichier>`** (`adze/publish.py`) : sur l'état du run, joue `push`, `open_pull_request`, `merge`, `publish_issues`, `cleanup` (les actions de §5), chacune journalisée comme par un run et notée par `action_done` (clé `<run>:<action>:1`) : relancée après une erreur, elle reprend où elle s'était arrêtée, sans repousser ni rouvrir la PR. Une action qui échoue (conflit, PR, merge) arrête la publication avec la raison en anglais et met le run `failed` ; le succès le met `done`. Les issues sont publiées comme le fait `publish_issues` ; l'avis de l'architect vient d'un sous-agent de la session, jamais du run.
+- **`runwright workspace "<sujet>"`** (`runwright/workspace.py`) : `actions.worktree` sur le repo home (branche `runwright/shape-<id court>-<slug>`), puis inscrit en base un run `shape` en mode `interactive`, `running`, sans pid ni terminal (le monitor ne le juge donc pas mort), avec ses événements `run_started`, `node_started`, `action_done`, `node_result` ; affiche l'id et le chemin du worktree. Un workspace par sujet, autant que l'on veut en parallèle.
+- **`runwright publish <id> --drafts <fichier>`** (`runwright/publish.py`) : sur l'état du run, joue `push`, `open_pull_request`, `merge`, `publish_issues`, `cleanup` (les actions de §5), chacune journalisée comme par un run et notée par `action_done` (clé `<run>:<action>:1`) : relancée après une erreur, elle reprend où elle s'était arrêtée, sans repousser ni rouvrir la PR. Une action qui échoue (conflit, PR, merge) arrête la publication avec la raison en anglais et met le run `failed` ; le succès le met `done`. Les issues sont publiées comme le fait `publish_issues` ; l'avis de l'architect vient d'un sous-agent de la session, jamais du run.

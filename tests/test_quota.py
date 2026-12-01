@@ -1,11 +1,11 @@
-"""Tests du quota : les fenêtres de la statusline de Claude Code, notées dans ~/.adze, et la statusline chaînée."""
+"""Tests du quota : les fenêtres de la statusline de Claude Code, notées dans ~/.runwright, et la statusline chaînée."""
 
 import json
 import tempfile
 import unittest
 from pathlib import Path
 
-from adze import quota
+from runwright import quota
 
 PAYLOAD = json.dumps({"rate_limits": {"five_hour": {"used_percentage": 42.4, "resets_at": 1796158800},
                                       "seven_day": {"utilization": 8, "resets_at": 1796612400000}}})
@@ -32,15 +32,15 @@ class QuotaTest(unittest.TestCase):
         self.assertEqual(noted["windows"]["seven_day"]["used_percent"], 8.0)
         self.assertTrue(noted["windows"]["seven_day"]["resets_at"].startswith("2026-12-"))  # millisecondes comprises
 
-    def test_sans_statusline_de_l_utilisateur_la_ligne_est_celle_d_adze(self):
+    def test_sans_statusline_de_l_utilisateur_la_ligne_est_celle_d_runwright(self):
         self.assertEqual(self.run_line(), "5h 42% · 7d 8%")
 
     def test_la_statusline_de_l_utilisateur_est_chainee_avec_la_meme_entree(self):
         self.users_statusline("python3 -c 'import sys,json; print(\"orca\", len(json.load(sys.stdin)))'")
         self.assertEqual(self.run_line(), "orca 1")
 
-    def test_la_statusline_d_adze_ne_se_chaine_pas_elle_meme(self):
-        self.users_statusline("adze statusline")
+    def test_la_statusline_d_runwright_ne_se_chaine_pas_elle_meme(self):
+        self.users_statusline("runwright statusline")
         self.assertEqual(self.run_line(), "5h 42% · 7d 8%")
 
     def test_sans_rate_limits_rien_n_est_note_et_rien_ne_casse(self):

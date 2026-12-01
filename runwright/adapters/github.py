@@ -1,0 +1,277 @@
+"""L'adapter GitHub du port codeHost, par la CLI `gh` (REST et GraphQL).
+
+Le `runner` rend la sortie standard d'une commande `gh` (les arguments sans `gh`) ; il lève `GitHubError` si le
+code de sortie n'est pas 0. Les tests le remplacent par un runner factice : aucun appel au vrai GitHub.
+"""
+
+import json
+import subprocess
+
+from runwright.ports.code_host import Issue, Milestone, PullRequest
+
+NEXT_GLOBAL_ID = "X-Github-Next-Global-ID: 1"  # les ID d'issue et de champ au format actuel
+GREEN_CONCLUSIONS = {"SUCCESS", "NEUTRAL", "SKIPPED"}
+FAILED_STATES = {"FAILURE", "ERROR"}
+
+ISSUE_FIELDS = """number title body state url
+    labels(first: 50) { nodes { name } }
+    milestone { title }
+    issueType { name }
+    blockedBy(first: 100) { nodes { number } }
+    issueFieldValues(first: 20) { nodes {
+      ... on IssueFieldSingleSelectValue { name field { ... on IssueFieldSingleSelect { name } } }
+    } }"""
+GET_ISSUE = ("query($owner: String!, $name: String!, $number: Int!) {\n"
+             "  repository(owner: $owner, name: $name) { issue(number: $number) { " + ISSUE_FIELDS + " } }\n}")
+MILESTONE_ISSUES = ("query($owner: String!, $name: String!, $title: String!) {\n"
+                    "  repository(owner: $owner, name: $name) {\n"
+                    "    milestones(first: 20, query: $title) { nodes { title issues(first: 100) { nodes { "
+                    + ISSUE_FIELDS + " } } } }\n  }\n}")
+OPEN_ISSUES = ("query($owner: String!, $name: String!, $after: String) {\n"
+               "  repository(owner: $owner, name: $name) {\n"
+               "    issues(first: 100, states: OPEN, after: $after) {\n"
+               "      pageInfo { hasNextPage endCursor }\n      nodes { " + ISSUE_FIELDS + " }\n    }\n  }\n}")
+ISSUE_AND_FIELDS = """query($owner: String!, $name: String!, $number: Int!) {
+  repository(owner: $owner, name: $name) { issue(number: $number) { id } }
+  repositoryOwner(login: $owner) {
+    ... on User { issueFields(first: 50) { nodes { ... on IssueFieldSingleSelect { id name options { id name } } } } }
+    ... on Organization { issueFields(first: 50) { nodes { ... on IssueFieldSingleSelect { id name options { id name } } } } }
+  }
+}"""
+SET_FIELD = """mutation($issue: ID!, $field: ID!, $option: ID!) {
+  setIssueFieldValue(input: {issueId: $issue, issueFields: [{fieldId: $field, singleSelectOptionId: $option}]}) { issue { id } }
+}"""
+ISSUE_IDS = """query($owner: String!, $name: String!, $issue: Int!, $blocker: Int!) {
+  repository(owner: $owner, name: $name) {
+    issue(number: $issue) { id }
+    blocker: issue(number: $blocker) { id }
+  }
+}"""
+ADD_BLOCKED_BY = ("mutation($issue: ID!, $blocker: ID!) { addBlockedBy(input: {issueId: $issue, "
+                  "blockingIssueId: $blocker}) { issue { number } } }")
+
+
+class GitHubError(Exception):
+    """Une commande `gh` a échoué, ou GitHub a répondu une erreur."""
+
+
+def subprocess_runner(args: list[str], input: str | None = None) -> str:
+    """Lance `gh <args>` ; rend la sortie standard, ou lève GitHubError."""
+    completed = subprocess.run(["gh", *args], input=input, capture_output=True, text=True)
+    if completed.returncode != 0:
+        raise GitHubError(completed.stderr.strip() or f"gh {args[0]} failed")
+    return completed.stdout
+
+
+class GitHub:
+    def __init__(self, runner=subprocess_runner):
+        self._run = runner
+
+    # --- issues --------------------------------------------------------------
+
+    def get_issue(self, project: str, number: int) -> Issue:
+        answer = self._graphql(project, GET_ISSUE, {"number": number})
+        node = answer["data"]["repository"]["issue"]
+        if node is None:
+            raise GitHubError(f"issue #{number} not found in {project}")
+        return _issue_from(node)
+
+    def create_issue(self, project: str, title: str, body: str, type: str | None = None,
+                     milestone: str | None = None, blocked_by: list[int] | None = None) -> Issue:
+        number = self._create_issue(project, title, body, type, milestone)
+        for blocker in blocked_by or []:
+            self._add_blocked_by(project, number, blocker)
+        return self.get_issue(project, number)
+
+    def issues_with_field(self, project: str, field: str, value: str) -> list[Issue]:
+        found = []
+        for issue in self._open_issues(project):
+            if issue.fields.get(field) == value or f"{field}:{value}" in issue.labels:  # le label : repli de set_field
+                found.append(issue)
+        return found
+
+    def find_issue_by_title(self, project: str, title: str) -> Issue | None:
+        candidates = self._search_issues_by_title(project, title)
+        exact = [candidate for candidate in candidates if candidate["title"] == title]
+        if not exact:
+            return None
+        return self.get_issue(project, min(candidate["number"] for candidate in exact))
+
+    def comment(self, project: str, number: int, body: str) -> None:
+        self._run(["issue", "comment", str(number), "--repo", project, "--body-file", "-"], body)
+
+    def set_field(self, project: str, number: int, name: str, value: str) -> None:
+        found = self._issue_field(project, number, name)
+        if found is None:
+            self.add_label(project, number, f"{name}:{value}")
+            return
+        issue_id, field_id, options = found
+        if value not in options:
+            raise GitHubError(f"the '{name}' field has no option '{value}'")
+        self._graphql(project, SET_FIELD, {"issue": issue_id, "field": field_id, "option": options[value]},
+                      with_repo=False)
+
+    def add_label(self, project: str, number: int, label: str) -> None:
+        self._run(["label", "create", label, "--repo", project, "--force"])
+        self._run(["issue", "edit", str(number), "--repo", project, "--add-label", label])
+
+    # --- milestones ----------------------------------------------------------
+
+    def get_milestone(self, project: str, title: str) -> Milestone | None:
+        listed = json.loads(self._run(["api", f"repos/{project}/milestones?state=all&per_page=100"]))
+        for item in listed:
+            if item["title"] == title:
+                return Milestone(title=item["title"], description=item.get("description") or "",
+                                 state=item.get("state", "open"))
+        return None
+
+    def milestone_issues(self, project: str, title: str) -> list[Issue]:
+        answer = self._graphql(project, MILESTONE_ISSUES, {"title": title})
+        for milestone in answer["data"]["repository"]["milestones"]["nodes"]:
+            if milestone["title"] == title:
+                return [_issue_from(node) for node in milestone["issues"]["nodes"]]
+        return []
+
+    # --- pull requests, CI, merge --------------------------------------------
+
+    def find_pull_request(self, project: str, branch: str) -> PullRequest | None:
+        output = self._run(["pr", "list", "--repo", project, "--head", branch, "--state", "all",
+                            "--json", "number,headRefName,state,url", "--limit", "1"])
+        found = json.loads(output)
+        return _pull_request_from(found[0]) if found else None
+
+    def open_pull_request(self, project: str, branch: str, title: str, body: str) -> PullRequest:
+        self._run(["pr", "create", "--repo", project, "--head", branch, "--title", title, "--body-file", "-"], body)
+        found = self.find_pull_request(project, branch)
+        if found is None:
+            raise GitHubError(f"pull request for branch {branch} not found after creation")
+        return found
+
+    def ci_status(self, project: str, pr: int) -> str:
+        output = self._run(["pr", "view", str(pr), "--repo", project, "--json", "statusCheckRollup"])
+        checks = json.loads(output).get("statusCheckRollup") or []
+        return _ci_verdict(checks)
+
+    def rerun_ci(self, project: str, pr: int) -> None:
+        branch = self.pull_request(project, pr).branch
+        for run_id in self._failed_run_ids(project, branch):
+            self._run(["run", "rerun", str(run_id), "--repo", project, "--failed"])
+
+    def merge(self, project: str, pr: int) -> None:
+        self._run(["pr", "merge", str(pr), "--repo", project, "--squash", "--delete-branch"])
+
+    def pull_request(self, project: str, pr: int) -> PullRequest:
+        output = self._run(["pr", "view", str(pr), "--repo", project, "--json", "number,headRefName,state,url"])
+        return _pull_request_from(json.loads(output))
+
+    # --- détails privés ------------------------------------------------------
+
+    def _create_issue(self, project, title, body, type, milestone) -> int:
+        command = ["issue", "create", "--repo", project, "--title", title, "--body-file", "-"]
+        if type:
+            command += ["--type", type]
+        if milestone:
+            command += ["--milestone", milestone]
+        url = self._run(command, body).strip()
+        return int(url.rsplit("/", 1)[-1])
+
+    def _open_issues(self, project: str) -> list[Issue]:
+        """Toutes les issues ouvertes du repo, page par page (100 par appel GraphQL)."""
+        issues, cursor = [], None
+        while True:
+            page = self._graphql(project, OPEN_ISSUES, {"after": cursor} if cursor else {})
+            listed = page["data"]["repository"]["issues"]
+            issues += [_issue_from(node) for node in listed["nodes"]]
+            if not listed["pageInfo"]["hasNextPage"]:
+                return issues
+            cursor = listed["pageInfo"]["endCursor"]
+
+    def _search_issues_by_title(self, project, title) -> list[dict]:
+        output = self._run(["issue", "list", "--repo", project, "--state", "all", "--search", f'"{title}" in:title',
+                            "--json", "number,title", "--limit", "100"])
+        return json.loads(output)
+
+    def _add_blocked_by(self, project, number, blocker) -> None:
+        if number == blocker:
+            raise GitHubError(f"#{number} cannot be blocked by itself")
+        repository = self._graphql(project, ISSUE_IDS, {"issue": number, "blocker": blocker})["data"]["repository"]
+        if repository["issue"] is None or repository["blocker"] is None:
+            raise GitHubError(f"cannot link #{number} to #{blocker}: issue not found in {project}")
+        self._graphql(project, ADD_BLOCKED_BY, {"issue": repository["issue"]["id"],
+                                                "blocker": repository["blocker"]["id"]}, with_repo=False)
+
+    def _issue_field(self, project, number, name):
+        """(id de l'issue, id du champ, options nom -> id), ou None si le champ n'existe pas."""
+        data = self._graphql(project, ISSUE_AND_FIELDS, {"number": number})["data"]
+        nodes = data["repositoryOwner"]["issueFields"]["nodes"]
+        for node in nodes:
+            if node and node.get("name") == name:
+                options = {option["name"]: option["id"] for option in node["options"]}
+                return data["repository"]["issue"]["id"], node["id"], options
+        return None
+
+    def _failed_run_ids(self, project, branch) -> list[int]:
+        output = self._run(["run", "list", "--repo", project, "--branch", branch,
+                            "--json", "databaseId,conclusion", "--limit", "20"])
+        return [item["databaseId"] for item in json.loads(output) if item.get("conclusion") == "failure"]
+
+    def _graphql(self, project, query, variables, with_repo=True) -> dict:
+        command = ["api", "graphql", "-H", NEXT_GLOBAL_ID, "-f", f"query={query}"]
+        if with_repo:
+            owner, name = project.split("/", 1)
+            command += ["-F", f"owner={owner}", "-F", f"name={name}"]
+        for key, value in variables.items():
+            command += ["-F" if isinstance(value, int) else "-f", f"{key}={value}"]
+        answer = json.loads(self._run(command))
+        if answer.get("errors"):
+            raise GitHubError(answer["errors"][0]["message"])
+        return answer
+
+
+def _issue_from(node: dict) -> Issue:
+    return Issue(
+        number=node["number"], title=node["title"], body=node.get("body") or "",
+        state=node["state"].lower(),
+        labels=[label["name"] for label in node["labels"]["nodes"]],
+        milestone=(node.get("milestone") or {}).get("title"),
+        type=(node.get("issueType") or {}).get("name"),
+        fields=_field_values(node),
+        blocked_by=[blocker["number"] for blocker in node["blockedBy"]["nodes"]],
+        url=node.get("url", ""))
+
+
+def _field_values(node: dict) -> dict[str, str]:
+    values = {}
+    for value in (node.get("issueFieldValues") or {}).get("nodes") or []:
+        if value and value.get("field"):
+            values[value["field"]["name"]] = value["name"]
+    return values
+
+
+def _pull_request_from(item: dict) -> PullRequest:
+    return PullRequest(number=item["number"], branch=item["headRefName"], state=item["state"].lower(),
+                       url=item.get("url", ""))
+
+
+def _ci_verdict(checks: list[dict]) -> str:
+    """none sans check ; red si l'un a échoué ; pending si l'un n'est pas fini ; sinon green."""
+    if not checks:
+        return "none"
+    if any(_is_failed(check) for check in checks):
+        return "red"
+    if any(not _is_green(check) for check in checks):
+        return "pending"
+    return "green"
+
+
+def _is_green(check: dict) -> bool:
+    if check.get("__typename") == "StatusContext":
+        return check.get("state") == "SUCCESS"
+    return check.get("status") == "COMPLETED" and check.get("conclusion") in GREEN_CONCLUSIONS
+
+
+def _is_failed(check: dict) -> bool:
+    """Rouge, et non simplement pas fini : attendre n'y changerait rien."""
+    if check.get("__typename") == "StatusContext":
+        return check.get("state") in FAILED_STATES
+    return check.get("status") == "COMPLETED" and check.get("conclusion") not in GREEN_CONCLUSIONS

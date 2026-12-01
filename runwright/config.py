@@ -1,0 +1,85 @@
+"""La configuration de runwright : défauts du repo < machine < projet, puis les ordres d'une mission."""
+
+import copy
+import os
+import tomllib
+from pathlib import Path
+
+_DEFAULT = Path(__file__).resolve().parent.parent / "config" / "default.toml"
+
+
+def runwright_home() -> Path:
+    """Le dossier de runwright sur la machine : `RUNWRIGHT_HOME`, sinon `~/.runwright`."""
+    return Path(os.environ.get("RUNWRIGHT_HOME") or Path.home() / ".runwright")
+
+
+def upgrade_lock() -> Path:
+    """Le verrou que pose `runwright upgrade` le temps de son travail ; `runwright launch` refuse tant qu'il existe."""
+    return runwright_home() / "upgrade.lock"
+
+
+def load_config(project_dir: str | None) -> dict:
+    """Fusionne défauts, config de la machine et config du projet (la plus proche gagne)."""
+    config = _read(_DEFAULT)
+    config = merge(config, _read(runwright_home() / "config.toml"))
+    if project_dir:
+        config = merge(config, _read(Path(project_dir) / ".runwright" / "config.toml"))
+        config = _with_project_defaults(config, project_dir)
+    return config
+
+
+def registered_dir(project: str | None, config: dict) -> str | None:
+    """Le dossier que le registre de la machine (`[projects.<alias>]`, `project` et `path`) inscrit pour un projet,
+    nommé par son repo GitHub ou par son alias ; None s'il n'est pas inscrit."""
+    for alias, entry in (config.get("projects") or {}).items():
+        if project in (alias, entry.get("project")):
+            return entry.get("path")
+    return None
+
+
+def registered_projects(config: dict) -> list[str]:
+    """Les repos GitHub des projets que le registre de la machine inscrit."""
+    return [entry["project"] for entry in (config.get("projects") or {}).values() if entry.get("project")]
+
+
+def project_config(project: str, config: dict) -> dict:
+    """La config d'un projet inscrit, lue dans son dossier ; sinon la config donnée."""
+    path = registered_dir(project, config)
+    if not path:
+        return config
+    return {**load_config(path), "project_dir": path}
+
+
+QUEUE_DEFAULTS ={"field": "Status", "proposed": "proposed", "ready": "ready", "publish_as": "proposed",
+                  "in_progress": ""}
+
+
+def queue_settings(config: dict) -> dict:
+    """La file du projet (`[queue]`) : le champ d'issue et ses valeurs, avec les défauts pour ce qui manque."""
+    return {**QUEUE_DEFAULTS, **(config.get("queue") or {})}
+
+
+def merge(config: dict, overrides: dict) -> dict:
+    """Fusion profonde : rend une nouvelle config, les tables fusionnent, le reste est remplacé."""
+    result = copy.deepcopy(config)
+    for key, value in (overrides or {}).items():
+        if isinstance(value, dict) and isinstance(result.get(key), dict):
+            result[key] = merge(result[key], value)
+        else:
+            result[key] = copy.deepcopy(value)
+    return result
+
+
+def _read(path: Path) -> dict:
+    if not path.is_file():
+        return {}
+    with path.open("rb") as handle:
+        return tomllib.load(handle)
+
+
+def _with_project_defaults(config: dict, project_dir: str) -> dict:
+    """Sans `repos`, le projet a un seul repo : son propre dossier."""
+    if not config.get("repos"):
+        config["repos"] = [{"name": Path(project_dir).resolve().name, "path": str(project_dir)}]
+    config.setdefault("project", "")
+    return config

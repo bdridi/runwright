@@ -1,20 +1,23 @@
 """Tests du lancement et des missions : refus, création du run, ordres d'une mission."""
 
+import os
+import tempfile
 import tomllib
 import unittest
 from pathlib import Path
+from unittest import mock
 
-from adze.adapters.fake_code_host import FakeCodeHost
-from adze.adapters.fake_orchestrator import FakeOrchestrator
-from adze.adapters.sqlite_store import SqliteStore
-from adze.engine import Ports
-from adze.launch import LaunchRefused, close_mission, launch, mission_report, resume, start_mission, workflow_for
+from runwright.adapters.fake_code_host import FakeCodeHost
+from runwright.adapters.fake_orchestrator import FakeOrchestrator
+from runwright.adapters.sqlite_store import SqliteStore
+from runwright.engine import Ports
+from runwright.launch import LaunchRefused, close_mission, launch, mission_report, resume, start_mission, workflow_for
 
 ROOT = Path(__file__).resolve().parent.parent
 PROJECT = "acme/app"
 ORDERS = '''Finish the thing.
 
-```toml # adze
+```toml # runwright
 objective = "ship CAP-1"
 budget_usd = 20.0
 workflows = ["quick"]
@@ -48,7 +51,7 @@ class LaunchTest(unittest.TestCase):
         return str(raised.exception)
 
     def test_le_mode_vient_du_bloc_de_l_issue_quand_le_champ_est_absent(self):
-        self.host.add_issue(PROJECT, 44, "Blocked mode", body='```toml # adze\nmode = "assisted"\n```')
+        self.host.add_issue(PROJECT, 44, "Blocked mode", body='```toml # runwright\nmode = "assisted"\n```')
         state = self.ports.store.load_run(self._launch(issue=44))
         self.assertEqual("assisted", state["mode"])
 
@@ -59,7 +62,7 @@ class LaunchTest(unittest.TestCase):
         self.assertEqual((state["status"], state["issue"]), ("running", 42))
         self.assertTrue(state["node"])
         self.assertEqual(state["mode"], "autopilot")
-        self.assertNotIn(f"run:{run_id}", self.ports.orchestrator.opened)  # Orca lie une Run à qui la crée : `adze run`
+        self.assertNotIn(f"run:{run_id}", self.ports.orchestrator.opened)  # Orca lie une Run à qui la crée : `runwright run`
         self.assertEqual(self.ports.store.events(run_id, "run_started")[0]["data"]["workflow"], "quick")
         self.assertEqual(state["context"]["terminal"], f"terminal:run {run_id}")
 
@@ -106,6 +109,20 @@ class LaunchTest(unittest.TestCase):
         with self.assertRaises(LaunchRefused) as raised:
             launch(self.ports, self.config, "quick", "acme/other", issue=1)
         self.assertIn("machine", str(raised.exception))
+
+    def test_refuse_de_lancer_ou_de_reprendre_pendant_un_upgrade(self):
+        home = tempfile.TemporaryDirectory()
+        self.addCleanup(home.cleanup)
+        with mock.patch.dict(os.environ, {"RUNWRIGHT_HOME": home.name}):
+            run_id = self._launch()
+            self.ports.store.save_run({**self.ports.store.load_run(run_id), "status": "failed"})
+            Path(home.name, "upgrade.lock").write_text("1")
+            self.host.add_issue(PROJECT, 43, "Other")
+            self.assertIn("being upgraded", self._refused(issue=43))
+            with self.assertRaisesRegex(LaunchRefused, "being upgraded"):
+                resume(self.ports, self.config, run_id)
+            Path(home.name, "upgrade.lock").unlink()
+            self._launch(issue=43)
 
     def test_un_shaping_ne_prend_pas_de_couloir(self):
         self.config["capacity"] = {"lanes": 0, "machine_lanes": 0}
@@ -166,7 +183,7 @@ class MissionTest(unittest.TestCase):
         self.ports.orchestrator.open_terminal = lambda title, command, cwd: opened.append(command) or "t1"
         start_mission(self.ports, self.config, PROJECT, "CAP-1")
         self.assertIn("--settings", opened[0])
-        self.assertIn("adze statusline", opened[0])
+        self.assertIn("runwright statusline", opened[0])
 
     def test_demarre_une_mission_et_son_captain(self):
         mission_id = start_mission(self.ports, self.config, PROJECT, "CAP-1")
@@ -271,10 +288,10 @@ class WorkflowForTest(unittest.TestCase):
         self.assertEqual(self._for(), "build")
 
     def test_la_size_du_bloc_sert_quand_le_champ_manque(self):
-        self.assertEqual(self._for(body='```toml # adze\nsize = "S"\n```'), "quick")
+        self.assertEqual(self._for(body='```toml # runwright\nsize = "S"\n```'), "quick")
 
     def test_le_champ_prime_sur_la_size_du_bloc(self):
-        self.assertEqual(self._for(fields={"Size": "M"}, body='```toml # adze\nsize = "S"\n```'), "build")
+        self.assertEqual(self._for(fields={"Size": "M"}, body='```toml # runwright\nsize = "S"\n```'), "build")
 
     def test_le_workflow_du_bloc_deroge_a_la_regle(self):
-        self.assertEqual(self._for(fields={"Size": "S"}, body='```toml # adze\nworkflow = "build"\n```'), "build")
+        self.assertEqual(self._for(fields={"Size": "S"}, body='```toml # runwright\nworkflow = "build"\n```'), "build")

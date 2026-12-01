@@ -1,0 +1,116 @@
+"""L'installation de la machine : `~/.runwright/`, le lanceur `runwright`, la boîte et le terminal du first-mate, les
+terminaux du monitor et du dashboard.
+
+Le first-mate, le monitor et le dashboard sont ceux de la machine, pas d'un projet : leurs terminaux vivent dans
+`~/.runwright/`, et une commande nomme son projet (`--project`), dont le registre de la machine donne le dossier.
+
+Déterministe et relançable sans risque : ce qui vit déjà n'est pas recréé (architecture §8).
+"""
+
+import os
+import shlex
+from pathlib import Path
+
+from runwright import monitor, quota, routing
+from runwright.config import runwright_home
+
+FIRST_MATE_PROMPT = ("Load the skill /runwright:first-mate. You are the first-mate of this machine. "
+                     "Your mailbox address is first-mate. Check it now with `runwright check`, then go back to sleep.")
+DASHBOARD = "dashboard"  # le nom de l'agent et du terminal du dashboard : ni réveillé, ni jugé
+MONITOR_COMMAND = "runwright monitor"
+DASHBOARD_COMMAND = "runwright dashboard"
+LAUNCHER_SOURCE = Path(__file__).resolve().parent.parent / "bin" / "runwright-launcher"
+LAUNCHER_MARK = "# runwright-launcher"
+
+
+def setup(ports, config: dict, launcher: Path | None = None, path_env: str | None = None) -> list[str]:
+    """Prépare la machine ; rend un rapport, une ligne par élément (créé ou déjà là), en anglais."""
+    report = [_ensure_home()]
+    report += install_launcher(launcher, path_env)
+    ports.orchestrator.open_folder(str(runwright_home()))  # idempotent
+    ports.orchestrator.open_box(routing.FIRST_MATE, "first-mate")  # idempotent
+    report.append(f"mailbox {routing.FIRST_MATE}: ready")
+    model = first_mate_model(config)
+    report.append(ensure_terminal(ports, routing.FIRST_MATE, first_mate_command(model), model))
+    report.append(ensure_terminal(ports, monitor.AGENT_NAME, MONITOR_COMMAND, ""))
+    report.append(ensure_terminal(ports, DASHBOARD, DASHBOARD_COMMAND, ""))
+    return report
+
+
+def install_launcher(target: Path | None = None, path_env: str | None = None) -> list[str]:
+    """Copie le lanceur dans `~/.local/bin/runwright` (exécutable) ; remplace un lien symbolique (l'ancienne installation)
+    ou un lanceur précédent, jamais un fichier étranger. Rend le rapport, plus un avertissement si son dossier n'est
+    pas dans le PATH."""
+    target = Path(target or Path.home() / ".local" / "bin" / "runwright")
+    if target.exists() and not target.is_symlink() and not _is_launcher(target):
+        return [f"launcher: {target} exists and is not runwright's launcher: left alone (move it away, then rerun)"]
+    report = [f"launcher {target}: {_write_launcher(target)}"]
+    return report + _path_warning(target.parent, os.environ.get("PATH", "") if path_env is None else path_env)
+
+
+def ensure_terminal(ports, name: str, command: str, model: str) -> str:
+    """Ouvre le terminal de l'agent `name` dans `~/.runwright/`, sauf s'il vit déjà ; l'inscrit en base."""
+    alive = living_terminal(ports, name)
+    if alive:
+        return f"{name} terminal: already alive ({alive})"
+    terminal = ports.orchestrator.open_terminal(name, command, str(runwright_home()))
+    ports.store.save_agent(name, terminal, "running", model)
+    return f"{name} terminal: created ({terminal})"
+
+
+def living_terminal(ports, name: str) -> str | None:
+    """Le terminal inscrit de l'agent `name` s'il vit encore ; sinon None."""
+    for agent in ports.store.agents():
+        if agent["name"] == name and agent.get("terminal") and ports.orchestrator.terminal_alive(agent["terminal"]):
+            return agent["terminal"]
+    return None
+
+
+def first_mate_model(config: dict) -> str:
+    return config.get("agents", {}).get(routing.FIRST_MATE, {}).get("model", "")
+
+
+def first_mate_command(model: str) -> str:
+    """La commande qui lance la session du first-mate (avec la statusline qui note le quota de Claude)."""
+    model_option = f"--model {shlex.quote(model)} " if model else ""
+    settings = f"--settings {shlex.quote(quota.SETTINGS)} "
+    return f"RUNWRIGHT_CALLER={routing.FIRST_MATE} claude {model_option}{settings}{shlex.quote(FIRST_MATE_PROMPT)}"
+
+
+# ---------- les détails ----------
+
+def _ensure_home() -> str:
+    home = runwright_home()
+    existed = home.is_dir()
+    home.mkdir(parents=True, exist_ok=True)
+    return f"{home}: {'already there' if existed else 'created'}"
+
+
+def _is_launcher(path: Path) -> bool:
+    try:
+        return LAUNCHER_MARK in path.read_text(errors="replace").splitlines()[:2]
+    except OSError:
+        return False
+
+
+def _write_launcher(target: Path) -> str:
+    """Écrit le lanceur à côté puis le met en place d'un coup (`os.replace`) : un appel en cours n'est jamais coupé."""
+    source = LAUNCHER_SOURCE.read_text()
+    if target.is_symlink():
+        outcome = f"installed (replaced the link to {os.readlink(target)})"
+    elif target.exists():
+        outcome = "already up to date" if target.read_text() == source else "updated"
+    else:
+        outcome = "installed"
+    target.parent.mkdir(parents=True, exist_ok=True)
+    staging = target.with_name(f".{target.name}.new")
+    staging.write_text(source)
+    staging.chmod(0o755)
+    os.replace(staging, target)
+    return outcome
+
+
+def _path_warning(folder: Path, path_env: str) -> list[str]:
+    if str(folder) in path_env.split(os.pathsep):
+        return []
+    return [f"warning: {folder} is not in your PATH: add `export PATH=\"{folder}:$PATH\"` to your shell profile"]

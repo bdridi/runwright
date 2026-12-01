@@ -1,4 +1,4 @@
-"""Tests du passage du shaping au building : la file `proposed` -> `ready`, `adze next` et les sondes du monitor."""
+"""Tests du passage du shaping au building : la file `proposed` -> `ready`, `runwright next` et les sondes du monitor."""
 
 import contextlib
 import io
@@ -10,7 +10,7 @@ from pathlib import Path
 from unittest import mock
 from datetime import datetime, timezone
 
-from adze import building, cli, monitor
+from runwright import building, cli, monitor
 from tests.test_launch import ORDERS, PROJECT, make_ports
 
 NOW = datetime(2026, 12, 1, tzinfo=timezone.utc)
@@ -21,7 +21,7 @@ class BuildingCase(unittest.TestCase):
     def setUp(self):
         home = tempfile.TemporaryDirectory()  # jamais le registre de la vraie machine
         self.addCleanup(home.cleanup)
-        patcher = mock.patch.dict(os.environ, {"ADZE_HOME": home.name})
+        patcher = mock.patch.dict(os.environ, {"RUNWRIGHT_HOME": home.name})
         patcher.start()
         self.addCleanup(patcher.stop)
         self.ports, self.config = make_ports()
@@ -132,7 +132,7 @@ class NextTest(BuildingCase):
         self.host.add_milestone(PROJECT, "CAP-1", ORDERS)
         self.host.add_issue(PROJECT, 1, milestone="CAP-1", fields={"Size": "S"})
         self.host.add_issue(PROJECT, 2, fields={"Size": "S"})
-        from adze.launch import start_mission
+        from runwright.launch import start_mission
         start_mission(self.ports, self.config, PROJECT, "CAP-1")
         self.ready(1, 2)
         lines = self.next_lines(caller=CAPTAIN)
@@ -142,14 +142,14 @@ class NextTest(BuildingCase):
     def test_en_mission_le_first_mate_n_a_pas_les_issues_du_milestone(self):
         self.host.add_milestone(PROJECT, "CAP-1", ORDERS)
         self.host.add_issue(PROJECT, 1, milestone="CAP-1", fields={"Size": "S"})
-        from adze.launch import start_mission
+        from runwright.launch import start_mission
         start_mission(self.ports, self.config, PROJECT, "CAP-1")
         self.assertIn(f"belongs to {CAPTAIN}", self.next_lines(1)[0])
 
     def test_les_ordres_de_la_mission_limitent_les_workflows(self):
         self.host.add_milestone(PROJECT, "CAP-1", ORDERS)  # n'autorise que quick
         self.host.add_issue(PROJECT, 1, milestone="CAP-1")  # Size M -> build
-        from adze.launch import start_mission
+        from runwright.launch import start_mission
         start_mission(self.ports, self.config, PROJECT, "CAP-1")
         self.assertIn("not allowed by the mission's orders", self.next_lines(1, caller=CAPTAIN)[0])
 
@@ -202,7 +202,7 @@ class UnblockedProbeTest(BuildingCase):
         self.assertEqual(self.facts(), [])
 
     def test_le_fait_va_au_captain_quand_l_issue_est_dans_son_milestone(self):
-        from adze.launch import start_mission
+        from runwright.launch import start_mission
         self.host.add_milestone(PROJECT, "CAP-1", ORDERS)
         self.host.issues[(PROJECT, 2)].milestone = "CAP-1"
         start_mission(self.ports, self.config, PROJECT, "CAP-1")
@@ -236,9 +236,9 @@ class ReadyProbeTest(BuildingCase):
         """Un projet inscrit sur une machine isolée : son dossier porte sa config (le champ de sa file)."""
         root = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, root)
-        (root / "other" / ".adze").mkdir(parents=True)
-        (root / "other" / ".adze" / "config.toml").write_text('[queue]\nfield = "Ballet status"\n')
-        patcher = mock.patch.dict(os.environ, {"ADZE_HOME": str(root / "home")})
+        (root / "other" / ".runwright").mkdir(parents=True)
+        (root / "other" / ".runwright" / "config.toml").write_text('[queue]\nfield = "Ballet status"\n')
+        patcher = mock.patch.dict(os.environ, {"RUNWRIGHT_HOME": str(root / "home")})
         patcher.start()
         self.addCleanup(patcher.stop)
         return str(root / "other")
@@ -276,7 +276,7 @@ class ReadyProbeTest(BuildingCase):
         self.assertEqual(len(self.facts()), 2)
 
     def test_le_fait_va_au_captain_quand_l_issue_est_dans_son_milestone(self):
-        from adze.launch import start_mission
+        from runwright.launch import start_mission
         self.host.add_milestone(PROJECT, "CAP-1", ORDERS)
         self.host.issues[(PROJECT, 1)].milestone = "CAP-1"
         start_mission(self.ports, self.config, PROJECT, "CAP-1")
@@ -324,7 +324,7 @@ class FakeQueueTest(BuildingCase):
 class PublieReadyTest(BuildingCase):
     def test_une_issue_publiee_ready_est_signalee_directement_au_monitor(self):
         from types import SimpleNamespace
-        from adze import actions
+        from runwright import actions
         state = SimpleNamespace(project=PROJECT, id="shape-1", context={"drafts": [{"key": "a", "title": "A"}],
                                                                        "publish_as": "ready"})
         ctx = SimpleNamespace(state=state, ports=self.ports, config=self.config, repo={"name": "app", "path": "/x"})

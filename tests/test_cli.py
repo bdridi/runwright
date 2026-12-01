@@ -1,4 +1,4 @@
-"""Tests de la CLI : `main([...])` avec des ports injectés, ou avec `ADZE_FAKE=1`."""
+"""Tests de la CLI : `main([...])` avec des ports injectés, ou avec `RUNWRIGHT_FAKE=1`."""
 
 import contextlib
 import io
@@ -8,8 +8,8 @@ import tempfile
 import unittest
 from unittest import mock
 
-from adze import cli
-from adze.launch import launch
+from runwright import cli
+from runwright.launch import launch
 from tests.test_launch import ORDERS, PROJECT, make_ports
 
 
@@ -18,16 +18,16 @@ class CliTest(unittest.TestCase):
         self.ports, self.config = make_ports()
         self.addCleanup(self.ports.store.close)
         self.ports.code_host.add_issue(PROJECT, 42, "Fix it")
-        home = tempfile.TemporaryDirectory()  # jamais le registre de la vraie machine
+        home = tempfile.TemporaryDirectory()  # jamais le registre ni le ~/.local/bin de la vraie machine
         self.addCleanup(home.cleanup)
-        patcher = mock.patch.dict(os.environ, {"ADZE_HOME": home.name})
+        patcher = mock.patch.dict(os.environ, {"RUNWRIGHT_HOME": home.name, "HOME": home.name})
         patcher.start()
         self.addCleanup(patcher.stop)
 
     def call(self, *argv, env=None):
         out, err = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err), \
-                mock.patch.dict(os.environ, env or {}), mock.patch("adze.actions._run", return_value=(0, "")):
+                mock.patch.dict(os.environ, env or {}), mock.patch("runwright.actions._run", return_value=(0, "")):
             code = cli.main(list(argv), wiring=lambda _dir: (self.ports, self.config))
         return code, out.getvalue(), err.getvalue()
 
@@ -51,14 +51,14 @@ class CliTest(unittest.TestCase):
         data.close()
         self.addCleanup(os.unlink, data.name)
         code, _, _ = self.call("report", "--run", run_id, "--unit", "u:1", "--result", "done", "--summary", "ok",
-                               "--data-file", data.name, env={"ADZE_WORKER": "w9"})
+                               "--data-file", data.name, env={"RUNWRIGHT_WORKER": "w9"})
         sent = self.ports.orchestrator.messages_to(f"run:{run_id}", "report")[0]
         self.assertEqual((code, sent.sender, sent.body["data"]), (0, "w9", {"drafts": []}))
 
     def test_report_sans_identite_signe_worker_unknown(self):
         run_id = self.launched()
         with mock.patch.dict(os.environ, {}, clear=False):
-            os.environ.pop("ADZE_WORKER", None)
+            os.environ.pop("RUNWRIGHT_WORKER", None)
             os.environ.pop("ORCA_DISPATCH_ID", None)
             self.call("report", "--run", run_id, "--unit", "u:1", "--result", "done", "--summary", "ok")
         self.assertEqual(self.ports.orchestrator.messages_to(f"run:{run_id}")[0].sender, "worker:unknown")
@@ -97,7 +97,7 @@ class CliTest(unittest.TestCase):
         self.assertEqual([a["name"] for a in self.ports.store.agents()], ["monitor"])
 
     def test_dashboard_sert_la_base_sur_le_port_demande(self):
-        with mock.patch("adze.dashboard.server.serve") as serve:
+        with mock.patch("runwright.dashboard.server.serve") as serve:
             code, _, _ = self.call("dashboard", "--port", "7911")
         self.assertEqual(code, 0)
         self.assertEqual(serve.call_args.args[1], 7911)
@@ -198,7 +198,7 @@ class CliTest(unittest.TestCase):
         self.ports.orchestrator.script("product", [{"result": "done", "summary": "ready"}])
         state = self.ports.store.load_run(run_id)
         state.update(status="failed", node="advice", passes={"frame": 1, "advice": 1},
-                     context={"repos": {PROJECT: {"branch": "adze/shape-x", "worktree": "/work/app-wt"}}})
+                     context={"repos": {PROJECT: {"branch": "runwright/shape-x", "worktree": "/work/app-wt"}}})
         self.ports.store.save_run(state)
         self.ports.orchestrator.script("architect", [{"result": "agreed", "summary": "S"}])
         code, out, err = self.call("run", run_id)
@@ -222,19 +222,33 @@ class CliTest(unittest.TestCase):
 
     def test_setup_affiche_ce_qui_est_cree_puis_ce_qui_existait(self):
         with tempfile.TemporaryDirectory() as home:
-            code, out, _ = self.call("setup", env={"ADZE_HOME": home})
+            code, out, _ = self.call("setup", env={"RUNWRIGHT_HOME": home})
             self.assertEqual(code, 0)
             self.assertIn("first-mate terminal: created", out)
-            _, again, _ = self.call("setup", env={"ADZE_HOME": home})
+            self.assertIn(f"launcher {os.environ['HOME']}/.local/bin/runwright: installed", out)
+            _, again, _ = self.call("setup", env={"RUNWRIGHT_HOME": home})
             self.assertIn("first-mate terminal: already alive", again)
             self.assertIn("already there", again)
+
+    def test_upgrade_affiche_son_rapport_puis_refuse_depuis_un_agent(self):
+        code, out, _ = self.call("upgrade")
+        self.assertEqual(code, 0)
+        self.assertIn("version: unknown -> ", out)
+        code, _, err = self.call("upgrade", env={"RUNWRIGHT_CALLER": "first-mate"})
+        self.assertEqual(code, 1)
+        self.assertIn("refused: runwright upgrade must run from the director's own session", err)
+
+    def test_upgrade_restart_sessions_rouvre_la_session_du_first_mate(self):
+        code, out, _ = self.call("upgrade", "--restart-sessions")
+        self.assertEqual(code, 0)
+        self.assertIn("first-mate: session restarted in a new terminal", out)
 
     def test_project_trouve_le_dossier_du_projet_dans_le_registre_de_la_machine(self):
         with tempfile.TemporaryDirectory() as home:
             with open(os.path.join(home, "config.toml"), "w") as handle:
                 handle.write(f'[projects.app]\nproject = "{PROJECT}"\npath = "/work/app"\n')
             dirs = []
-            with mock.patch.dict(os.environ, {"ADZE_HOME": home}), contextlib.redirect_stdout(io.StringIO()):
+            with mock.patch.dict(os.environ, {"RUNWRIGHT_HOME": home}), contextlib.redirect_stdout(io.StringIO()):
                 cli.main(["next", "--project", PROJECT], wiring=lambda d: dirs.append(d) or (self.ports, self.config))
                 cli.main(["--project-dir", "/elsewhere", "next", "--project", PROJECT],
                          wiring=lambda d: dirs.append(d) or (self.ports, self.config))
@@ -250,15 +264,15 @@ class CliTest(unittest.TestCase):
     def test_run_inconnu_est_une_erreur(self):
         self.assertEqual(self.call("run", "ghost")[0], 1)
 
-    def test_adze_fake_assemble_les_fakes(self):
-        with mock.patch.dict(os.environ, {"ADZE_FAKE": "1"}), contextlib.redirect_stdout(io.StringIO()) as out:
+    def test_runwright_fake_assemble_les_fakes(self):
+        with mock.patch.dict(os.environ, {"RUNWRIGHT_FAKE": "1"}), contextlib.redirect_stdout(io.StringIO()) as out:
             code = cli.main(["launch", "shape", "--project", PROJECT, "--request", "an idea"])
         self.assertEqual(code, 0)
         self.assertIn("Launched run shape-req-", out.getvalue())
 
     def test_un_run_qui_plante_envoie_run_done_failed(self):
         run_id = self.launched()
-        with mock.patch("adze.cli.Run.play", side_effect=RuntimeError("boom")):
+        with mock.patch("runwright.cli.Run.play", side_effect=RuntimeError("boom")):
             code, _, _ = self.call("run", run_id)
         (fait,) = [m for m in self.ports.orchestrator.messages_to("first-mate", "fact") if m.body["fact"] == "run.done"]
         self.assertEqual((code, fait.body["detail"]["status"]), (1, "failed"))

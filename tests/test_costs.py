@@ -5,18 +5,18 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from adze import costs
-from adze.adapters.sqlite_store import SqliteStore
+from runwright import costs
+from runwright.adapters.sqlite_store import SqliteStore
 from tests.test_transcripts import answer, tool_result, user, write_journal
 
-WORKER_PROMPT = ("You are working inside Orca, a multi-agent IDE.\nLoad the skill /adze:developer and play the role "
-                 "developer.\n\n  adze report --run build-7 --unit build-7:code:2:api --result <result>")
-FIRST_MATE_PROMPT = ("Load the skill /adze:first-mate. You are the first-mate of this machine. "
-                     "Your mailbox address is first-mate. Check it now with `adze check`, then go back to sleep.")
-CAPTAIN_PROMPT = ("Load the skill /adze:captain. You are the captain of mission m1: project acme/app, milestone "
+WORKER_PROMPT = ("You are working inside Orca, a multi-agent IDE.\nLoad the skill /runwright:developer and play the role "
+                 "developer.\n\n  runwright report --run build-7 --unit build-7:code:2:api --result <result>")
+FIRST_MATE_PROMPT = ("Load the skill /runwright:first-mate. You are the first-mate of this machine. "
+                     "Your mailbox address is first-mate. Check it now with `runwright check`, then go back to sleep.")
+CAPTAIN_PROMPT = ("Load the skill /runwright:captain. You are the captain of mission m1: project acme/app, milestone "
                   "'CAP-1'. Your mailbox address is captain:acme/app:CAP-1. Read your orders in the milestone's "
                   "description, then distribute its issues.")
-SHAPE_PROMPT = "<command-message>adze:shape</command-message>\n<command-name>/adze:shape</command-name>"
+SHAPE_PROMPT = "<command-message>runwright:shape</command-message>\n<command-name>/runwright:shape</command-name>"
 
 
 def run_state(run_id, mode="autopilot"):
@@ -110,11 +110,11 @@ class CostsTest(unittest.TestCase):
         self.journal("director", [
             user(SHAPE_PROMPT, "2026-12-01T10:00:00Z"),
             answer("m1", "2026-12-01T10:01:00Z"),
-            tool_result("Workspace shape-a on branch adze/shape-a-x.", "2026-12-01T10:02:00Z"),
+            tool_result("Workspace shape-a on branch runwright/shape-a-x.", "2026-12-01T10:02:00Z"),
             answer("m2", "2026-12-01T10:10:00Z"),
             tool_result("Run shape-a done. Published 1 issue(s):", "2026-12-01T10:20:00Z"),
             answer("m3", "2026-12-01T10:21:00Z"),
-            tool_result("Workspace shape-b on branch adze/shape-b-y.", "2026-12-01T10:22:00Z"),
+            tool_result("Workspace shape-b on branch runwright/shape-b-y.", "2026-12-01T10:22:00Z"),
             answer("m4", "2026-12-01T10:30:00Z"),
             tool_result("Run shape-b done. Published 2 issue(s):", "2026-12-01T10:40:00Z"),
             answer("m5", "2026-12-01T10:50:00Z")])  # la conversation continue après : à personne
@@ -126,7 +126,7 @@ class CostsTest(unittest.TestCase):
     def test_un_shaping_pas_encore_publie_court_jusqu_a_maintenant(self):
         self.store.save_run(run_state("shape-a", mode="interactive"))
         self.journal("director", [user(SHAPE_PROMPT, "2026-12-01T10:00:00Z"), answer("m1", "2026-12-01T10:01:00Z"),
-                                  tool_result("Workspace shape-a on branch adze/x.", "2026-12-01T10:02:00Z"),
+                                  tool_result("Workspace shape-a on branch runwright/x.", "2026-12-01T10:02:00Z"),
                                   answer("m2", "2026-12-01T10:10:00Z")])
         self.collect()
         self.assertEqual([r["responses"] for r in self.store.costs("shape-a")], [2])
@@ -135,7 +135,7 @@ class CostsTest(unittest.TestCase):
 class SondeTest(unittest.TestCase):
     def test_la_sonde_du_monitor_chiffre_le_dossier_regle_et_rien_sans_reglage(self):
         from types import SimpleNamespace
-        from adze import monitor
+        from runwright import monitor
         root = Path(tempfile.mkdtemp())
         store = SqliteStore(":memory:")
         self.addCleanup(store.close)
@@ -150,7 +150,7 @@ class SondeTest(unittest.TestCase):
 
 class BudgetTest(unittest.TestCase):
     def setUp(self):
-        from adze.launch import start_mission
+        from runwright.launch import start_mission
         from tests.test_launch import ORDERS, PROJECT, make_ports
         self.ports, self.config = make_ports()
         self.addCleanup(self.ports.store.close)
@@ -163,7 +163,7 @@ class BudgetTest(unittest.TestCase):
         self.ports.store.replace_costs(source, [{"run_id": "build-1", "day": "2026-12-01", "usd": usd}])
 
     def probe(self):
-        from adze import monitor
+        from runwright import monitor
         return monitor.probe_budgets(self.ports, self.config, None)
 
     def facts(self):
@@ -186,7 +186,7 @@ class BudgetTest(unittest.TestCase):
         self.assertEqual(self.facts(), ["mission.budget_warning", "mission.budget_spent"])
 
     def test_une_mission_fermee_n_est_plus_suivie(self):
-        from adze.launch import close_mission
+        from runwright.launch import close_mission
         from tests.test_launch import PROJECT
         close_mission(self.ports, PROJECT, "CAP-1")
         self.spend(30)

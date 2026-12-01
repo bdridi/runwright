@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from adze.adapters.orca import Orca, OrcaError, caller_env, decode_message, encode_message
+from runwright.adapters.orca import Orca, OrcaError, caller_env, decode_message, encode_message
 
 
 class FauxRunner:
@@ -85,7 +85,7 @@ class OrcaAdapterTest(unittest.TestCase):
     def test_le_message_est_encode_avec_une_ligne_d_en_tete(self):
         text = encode_message("report", {"result": "done"}, "worker:d1", "run:r1")
         first, second = text.split("\n")
-        self.assertEqual(json.loads(first), {"adze": "message", "kind": "report", "from": "worker:d1", "to": "run:r1"})
+        self.assertEqual(json.loads(first), {"runwright": "message", "kind": "report", "from": "worker:d1", "to": "run:r1"})
         self.assertEqual(json.loads(second), {"result": "done"})
 
     def test_send_ecrit_dans_la_run_orca_de_l_adresse(self):
@@ -121,8 +121,8 @@ class OrcaAdapterTest(unittest.TestCase):
         orca.open_box("run:r1", "Run r1")
         self.assertIsNone(orca.ask("run:r1", {"question": "q"}, "worker:d1"))
 
-    def test_une_question_adze_a_pour_ask_id_l_id_du_message_orca(self):
-        header = {"adze": "message", "kind": "question", "from": "worker:d1", "to": "run:r1"}
+    def test_une_question_runwright_a_pour_ask_id_l_id_du_message_orca(self):
+        header = {"runwright": "message", "kind": "question", "from": "worker:d1", "to": "run:r1"}
         text = json.dumps(header) + "\n" + json.dumps({"to": "owner", "question": "q", "ask_id": "abc"})
         message = decode_message({"id": "msg_9", "body": text}, "run:r1")
         self.assertEqual(message.body["ask_id"], "msg_9")
@@ -131,8 +131,8 @@ class OrcaAdapterTest(unittest.TestCase):
         with self.assertRaisesRegex(OrcaError, "unknown address"):
             self.orca().send("captain:x:m1", "fact", {}, "monitor")
 
-    def test_check_lit_en_peek_et_decode_les_messages_adze(self):
-        header = {"adze": "message", "kind": "report", "from": "worker:d1", "to": "run:r1"}
+    def test_check_lit_en_peek_et_decode_les_messages_runwright(self):
+        header = {"runwright": "message", "kind": "report", "from": "worker:d1", "to": "run:r1"}
         inbox = {"result": {"messages": [{"id": "m1", "body": json.dumps(header) + '\n{"result": "done"}',
                                            "createdAt": "2026-11-30T10:00:00Z"}]}}
         orca = self.orca({"orchestration run-create": {"id": "run_abc"}, "orchestration check": inbox})
@@ -234,14 +234,29 @@ class OrcaAdapterTest(unittest.TestCase):
 
     def test_open_terminal_rend_le_handle(self):
         orca = self.orca({"terminal create": {"result": {"terminal": {"handle": "term_7"}}}})
-        self.assertEqual(orca.open_terminal("Monitor", "adze monitor", "/work"), "term_7")
+        self.assertEqual(orca.open_terminal("Monitor", "runwright monitor", "/work"), "term_7")
         self.assertEqual(self.runner.last(), ["terminal", "create", "--title", "Monitor", "--keep-open", "--json",
-                                              "--command", "adze monitor", "--worktree", "path:/work"])
+                                              "--command", "runwright monitor", "--worktree", "path:/work"])
 
     def test_terminal_alive_cherche_le_handle_dans_la_liste(self):
         orca = self.orca({"terminal list": {"result": {"terminals": [{"handle": "term_1"}]}}})
         self.assertTrue(orca.terminal_alive("term_1"))
         self.assertFalse(orca.terminal_alive("term_2"))
+
+    def test_restart_in_terminal_interrompt_laisse_la_main_au_shell_puis_relance(self):
+        pauses = []
+        orca = Orca(FauxRunner(), boxes_path=self.boxes, sleep=pauses.append)
+        runner = orca._runner
+        orca.restart_in_terminal("term_9", "runwright monitor")
+        self.assertEqual([call[0] for call in runner.calls], [
+            ["terminal", "send", "--terminal", "term_9", "--interrupt", "--text", "\x03"],
+            ["terminal", "send", "--terminal", "term_9", "--text", "runwright monitor", "--enter"]])
+        self.assertEqual(pauses, [2])
+
+    def test_close_terminal_ferme_le_terminal_par_orca(self):
+        orca = Orca(FauxRunner(), boxes_path=self.boxes)
+        orca.close_terminal("term_9")
+        self.assertEqual([call[0] for call in orca._runner.calls], [["terminal", "close", "--terminal", "term_9"]])
 
 
 if __name__ == "__main__":

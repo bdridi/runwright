@@ -1,11 +1,13 @@
-"""Tests de `adze setup` : la boîte et les deux terminaux, relançable sans rien recréer."""
+"""Tests de `runwright setup` (la boîte, les trois terminaux, le lanceur ; relançable sans rien recréer) et de
+l'installation du lanceur (jamais dans le vrai `~/.local/bin` : la cible est injectée)."""
 
 import os
 import tempfile
 import unittest
+from pathlib import Path
 from unittest import mock
 
-from adze import machine
+from runwright import machine, monitor
 from tests.test_launch import make_ports
 
 
@@ -22,7 +24,8 @@ class SetupTest(unittest.TestCase):
         home = tempfile.TemporaryDirectory()
         self.addCleanup(home.cleanup)
         self.home = home.name
-        patcher = mock.patch.dict(os.environ, {"ADZE_HOME": home.name})
+        self.launcher = Path(home.name, "bin", "runwright")
+        patcher = mock.patch.dict(os.environ, {"RUNWRIGHT_HOME": home.name})
         patcher.start()
         self.addCleanup(patcher.stop)
 
@@ -30,36 +33,101 @@ class SetupTest(unittest.TestCase):
         self.opened.append((title, command))
         return f"term-{len(self.opened)}"
 
-    def test_ouvre_la_boite_et_les_deux_terminaux_et_les_inscrit(self):
-        report = machine.setup(self.ports, self.config)
+    def _setup(self, config=None):
+        return machine.setup(self.ports, config or self.config, launcher=self.launcher,
+                             path_env=str(self.launcher.parent))
+
+    def test_ouvre_la_boite_et_les_trois_terminaux_et_les_inscrit(self):
+        report = self._setup()
         self.assertIn("first-mate", self.orch.opened)
         commands = dict(self.opened)
-        self.assertIn("ADZE_CALLER=first-mate claude --model sonnet", commands["first-mate"])
-        self.assertIn("/adze:first-mate", commands["first-mate"])
+        self.assertIn("RUNWRIGHT_CALLER=first-mate claude --model sonnet", commands["first-mate"])
+        self.assertIn("/runwright:first-mate", commands["first-mate"])
         self.assertIn("--settings", commands["first-mate"])
-        self.assertIn("adze statusline", commands["first-mate"])  # sa statusline note le quota
-        self.assertEqual(commands["monitor"], "adze monitor")
+        self.assertIn("runwright statusline", commands["first-mate"])  # sa statusline note le quota
+        self.assertEqual(commands["monitor"], "runwright monitor")
+        self.assertEqual(commands["dashboard"], "runwright dashboard")
         agents = {a["name"]: a for a in self.ports.store.agents()}
-        self.assertEqual((agents["first-mate"]["terminal"], agents["monitor"]["terminal"]), ("term-1", "term-2"))
+        self.assertEqual([agents[name]["terminal"] for name in ("first-mate", "monitor", "dashboard")],
+                         ["term-1", "term-2", "term-3"])
         self.assertEqual(agents["first-mate"]["model"], "sonnet")
         self.assertTrue(any("first-mate terminal: created" in line for line in report))
 
-    def test_le_first_mate_et_le_monitor_vivent_dans_le_dossier_d_adze_et_non_dans_un_projet(self):
-        machine.setup(self.ports, {**self.config, "project_dir": "/work/app"})
+    def test_installe_le_lanceur_avant_les_terminaux(self):
+        report = self._setup()
+        self.assertTrue(os.access(self.launcher, os.X_OK))
+        self.assertLess(next(i for i, line in enumerate(report) if line.startswith("launcher")),
+                        next(i for i, line in enumerate(report) if "terminal" in line))
+
+    def test_le_first_mate_et_les_services_vivent_dans_le_dossier_de_runwright_et_non_dans_un_projet(self):
+        self._setup({**self.config, "project_dir": "/work/app"})
         self.assertEqual(self.orch.folders, [self.home])
         self.assertEqual(self.cwds, {self.home})
 
     def test_relancer_ne_recree_pas_un_terminal_vivant(self):
-        machine.setup(self.ports, self.config)
-        report = machine.setup(self.ports, self.config)
-        self.assertEqual(len(self.opened), 2)
+        self._setup()
+        report = self._setup()
+        self.assertEqual(len(self.opened), 3)
         self.assertTrue(any("monitor terminal: already alive" in line for line in report))
+        self.assertTrue(any("dashboard terminal: already alive" in line for line in report))
 
     def test_recree_un_terminal_mort(self):
-        machine.setup(self.ports, self.config)
-        self.dead.add("term-2")
-        machine.setup(self.ports, self.config)
-        self.assertEqual([title for title, _ in self.opened], ["first-mate", "monitor", "monitor"])
+        self._setup()
+        self.dead.add("term-3")
+        self._setup()
+        self.assertEqual([title for title, _ in self.opened], ["first-mate", "monitor", "dashboard", "dashboard"])
+
+    def test_le_dashboard_n_est_ni_reveille_ni_juge(self):
+        self.assertFalse(monitor._judges(machine.DASHBOARD))
+        index = Path(machine.__file__).parent / "dashboard" / "index.html"
+        self._setup()
+        status = next(a["status"] for a in self.ports.store.agents() if a["name"] == machine.DASHBOARD)
+        self.assertIn(f"'{status}'", next(line for line in index.read_text().splitlines()
+                                          if line.startswith("const AGENT_OK")))
+
+
+class InstallLauncherTest(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.bin = Path(folder.name, "bin")
+        self.target = self.bin / "runwright"
+
+    def _install(self, path_env=None):
+        return machine.install_launcher(self.target, str(self.bin) if path_env is None else path_env)
+
+    def test_copie_le_lanceur_executable(self):
+        self.assertEqual(self._install(), [f"launcher {self.target}: installed"])
+        self.assertEqual(self.target.read_text(), machine.LAUNCHER_SOURCE.read_text())
+        self.assertTrue(os.access(self.target, os.X_OK))
+        self.assertEqual(self._install(), [f"launcher {self.target}: already up to date"])
+
+    def test_remplace_un_ancien_lanceur_qui_porte_le_marqueur(self):
+        self.bin.mkdir()
+        self.target.write_text(f"#!/usr/bin/env python3\n{machine.LAUNCHER_MARK}\nold\n")
+        self.assertEqual(self._install(), [f"launcher {self.target}: updated"])
+        self.assertEqual(self.target.read_text(), machine.LAUNCHER_SOURCE.read_text())
+
+    def test_remplace_le_lien_de_l_ancienne_installation_sans_toucher_sa_cible(self):
+        old = self.bin.parent / "release" / "bin" / "runwright"
+        old.parent.mkdir(parents=True)
+        old.write_text("old entry point")
+        self.bin.mkdir()
+        self.target.symlink_to(old)
+        self.assertIn("replaced the link to", self._install()[0])
+        self.assertFalse(self.target.is_symlink())
+        self.assertEqual(old.read_text(), "old entry point")
+
+    def test_laisse_intact_un_fichier_etranger_et_le_dit(self):
+        self.bin.mkdir()
+        self.target.write_text("#!/bin/sh\necho mine\n")
+        report = self._install()
+        self.assertIn("is not runwright's launcher: left alone", report[0])
+        self.assertEqual(self.target.read_text(), "#!/bin/sh\necho mine\n")
+
+    def test_avertit_quand_le_dossier_n_est_pas_dans_le_path(self):
+        report = self._install(path_env="/usr/bin:/bin")
+        self.assertIn(f"warning: {self.bin} is not in your PATH", report[-1])
 
 
 if __name__ == "__main__":

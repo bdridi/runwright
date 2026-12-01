@@ -1,6 +1,6 @@
 """Le budget du moteur : le run tient en 500 lignes de code, satellites compris (AGENTS.md, « Le budget du moteur »).
 
-Le run, c'est `adze/engine.py` plus tout module de `adze/` qu'il importe et qui n'existe que pour lui. Les modules
+Le run, c'est `runwright/engine.py` plus tout module de `runwright/` qu'il importe et qui n'existe que pour lui. Les modules
 importés par le moteur mais qui servent ailleurs sont déclarés dans PARTAGES : ils ont leur propre objectif et d'autres
 lecteurs (actions, publish, launch, monitor, cli). Tout autre module importé par le moteur compte dans le budget : on
 ne peut donc pas le soustraire en sortant du code dans un nouveau module (le test le voit).
@@ -12,7 +12,7 @@ import tokenize
 import unittest
 from pathlib import Path
 
-ADZE = Path(__file__).resolve().parent.parent / "adze"
+RUNWRIGHT = Path(__file__).resolve().parent.parent / "runwright"
 PLAFOND = 500
 LARGEUR = 120
 # Importés par le moteur, mais écrits pour tout le monde : scope (actions, publish, workspace), messages (enveloppes
@@ -22,16 +22,16 @@ PARTAGES = {"scope", "messages", "roles", "routing", "issue_block"}
 
 
 def modules_du_run() -> list[Path]:
-    """engine.py et les modules de `adze/` qu'il importe, hors PARTAGES."""
-    arbre = ast.parse((ADZE / "engine.py").read_text())
+    """engine.py et les modules de `runwright/` qu'il importe, hors PARTAGES."""
+    arbre = ast.parse((RUNWRIGHT / "engine.py").read_text())
     noms = set()
     for noeud in ast.walk(arbre):
-        if isinstance(noeud, ast.ImportFrom) and noeud.module == "adze":
+        if isinstance(noeud, ast.ImportFrom) and noeud.module == "runwright":
             noms.update(alias.name for alias in noeud.names)
-        elif isinstance(noeud, ast.ImportFrom) and noeud.module and noeud.module.startswith("adze."):
+        elif isinstance(noeud, ast.ImportFrom) and noeud.module and noeud.module.startswith("runwright."):
             noms.add(noeud.module.split(".")[1])
-    satellites = sorted(n for n in noms if (ADZE / f"{n}.py").exists() and n not in PARTAGES and n != "engine")
-    return [ADZE / "engine.py"] + [ADZE / f"{n}.py" for n in satellites]
+    satellites = sorted(n for n in noms if (RUNWRIGHT / f"{n}.py").exists() and n not in PARTAGES and n != "engine")
+    return [RUNWRIGHT / "engine.py"] + [RUNWRIGHT / f"{n}.py" for n in satellites]
 
 
 def lignes_de_code(chemin: Path) -> int:

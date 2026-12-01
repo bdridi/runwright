@@ -3,7 +3,7 @@ from dataclasses import dataclass, field
 from types import SimpleNamespace
 from unittest import mock
 
-from adze import actions, issue_block
+from runwright import actions, issue_block
 
 
 @dataclass
@@ -83,7 +83,7 @@ class TestActions(unittest.TestCase):
         r = actions.worktree(ctx)
         self.assertEqual(r.result, "ok")
         mine = ctx.state.context["repos"]["app"]
-        self.assertEqual(mine["branch"], "adze/42-ajouter-la-page-d-accueil")
+        self.assertEqual(mine["branch"], "runwright/42-ajouter-la-page-d-accueil")
         self.assertEqual(mine["worktree"], "/repo-wt")
 
     def test_worktree_rejoue_ne_recree_rien(self):
@@ -120,11 +120,11 @@ class TestActions(unittest.TestCase):
         self.assertLessEqual(len(r.data["output"]), actions.OUTPUT_TAIL)
 
     def test_push_pousse_la_branche_depuis_le_worktree(self):
-        ctx = _ctx(context={"repos": {"app": {"worktree": "/wt", "branch": "adze/1-x"}}})
+        ctx = _ctx(context={"repos": {"app": {"worktree": "/wt", "branch": "runwright/1-x"}}})
         with mock.patch.object(actions, "_run", return_value=(0, "")) as run:
             r = actions.push(ctx)
         self.assertEqual(r.result, "ok")
-        run.assert_called_once_with(["git", "push", "-u", "origin", "adze/1-x"], "/wt")
+        run.assert_called_once_with(["git", "push", "-u", "origin", "runwright/1-x"], "/wt")
 
     def test_push_refuse_est_red(self):
         ctx = _ctx(context={"repos": {"app": {"worktree": "/wt", "branch": "b"}}})
@@ -132,12 +132,12 @@ class TestActions(unittest.TestCase):
             self.assertEqual(actions.push(ctx).result, "red")
 
     def test_open_pull_request_ouvre_avec_closes_puis_reutilise(self):
-        ctx = _ctx(context={"repos": {"app": {"branch": "adze/42-x"}}})
+        ctx = _ctx(context={"repos": {"app": {"branch": "runwright/42-x"}}})
         first = actions.open_pull_request(ctx)
         again = actions.open_pull_request(ctx)
         self.assertEqual(ctx.state.context["repos"]["app"]["pr"], 7)
         self.assertEqual(ctx.state.context["repos"]["app"]["pr_url"], "https://fake/pr/7")
-        self.assertIn("Closes #42", ctx.ports.code_host.prs["adze/42-x"].body)
+        self.assertIn("Closes #42", ctx.ports.code_host.prs["runwright/42-x"].body)
         self.assertTrue(again.data["reused"])
         self.assertNotIn("reused", first.data)
 
@@ -145,7 +145,7 @@ class TestActions(unittest.TestCase):
         ctx = _ctx(issue=None, family="shaping", request="Une liste de souhaits")
         ctx.state.id = "shape-req-ab12"
         actions.worktree(ctx)
-        self.assertEqual("adze/shape-ab12-une-liste-de-souhaits", ctx.state.context["repos"]["app"]["branch"])
+        self.assertEqual("runwright/shape-ab12-une-liste-de-souhaits", ctx.state.context["repos"]["app"]["branch"])
 
     def test_open_pull_request_d_un_shaping_ne_ferme_rien(self):
         ctx = _ctx(issue=None, family="shaping", request="Wishlist", context={"repos": {"app": {"branch": "b"}}})
@@ -167,7 +167,7 @@ class TestActions(unittest.TestCase):
         self.assertEqual(ctx.ports.code_host.merged, [7])
 
     def test_merge_en_retard_rebase_puis_repousse_avant_de_merger(self):
-        ctx = _ctx(context={"repos": {"app": {"pr": 7, "branch": "adze/1-x", "worktree": "/wt"}}})
+        ctx = _ctx(context={"repos": {"app": {"pr": 7, "branch": "runwright/1-x", "worktree": "/wt"}}})
         appels = []
 
         def faux(args, cwd, **_):
@@ -180,7 +180,7 @@ class TestActions(unittest.TestCase):
             r = actions.merge(ctx)
         self.assertEqual("ok", r.result)
         self.assertEqual(["git", "rebase", "origin/trunk"], appels[3])
-        self.assertEqual(["git", "push", "--force-with-lease", "origin", "adze/1-x"], appels[4])
+        self.assertEqual(["git", "push", "--force-with-lease", "origin", "runwright/1-x"], appels[4])
         self.assertEqual([7], ctx.ports.code_host.merged)
 
     def test_merge_a_jour_ne_rebase_pas(self):
