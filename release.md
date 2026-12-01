@@ -1,5 +1,9 @@
 # Release notes
 
+## 0.5.3
+
+- **Le graphe d'un run reprend le style de la Scène de Ballet** (0.5.2 l'avait dessiné en Mermaid, de haut en bas, avec toutes les transitions) : de gauche à droite, des cartes à icône, des flèches courbes, `×N` sur les passages répétés. Seul le scénario nominal est tracé d'avance (grisé, en pointillé tant qu'il n'est pas pris) ; un retour (arche rouge `retour ×N`) ou une escalade (carte sous le nœud d'où l'on part, avec sa cause) n'apparaissent que s'ils ont eu lieu. Le nœud en cours est cerclé d'orange qui clignote, un nœud bloqué de rouge ; un nœud `for_each` liste ses repos (`✓` `●` `○`). La scène s'ouvre centrée sur le nœud en cours et garde son défilement d'un rafraîchissement à l'autre.
+
 ## 0.5.2
 
 - **Le graphe d'un run dessine tout le workflow dès le départ** : les nœuds à venir sont grisés, les faits en vert, le nœud en cours a un fond orange et un contour orange qui clignote (rouge fixe si le run est escaladé ou en échec) ; les flèches déjà prises sont en orange et les boucles portent leur plafond (`red · max 2`). Un nœud `for_each` liste ses repos avec leur état : `✓` fait, `●` en cours, `○` à venir. Le dessin vient du YAML du workflow (`dashboard/flow.py`, champ `flow` de `/api/run/<id>`) ; sans lui, la page garde l'ancien graphe des nœuds parcourus.

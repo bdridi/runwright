@@ -145,14 +145,11 @@ pre.text { white-space:pre-wrap; word-break:break-word; margin:6px 0 0; padding:
   .diag { background:var(--card); border:1px solid var(--line); border-radius:var(--radius); padding:12px 14px; overflow:auto; }
   .diag .mermaid { display:flex; justify-content:center; } .diag svg { max-width:100%; height:auto; }
   .diag-note { font-size:12px; color:var(--muted); margin-top:4px; }
-  /* le workflow d'avance : à venir grisé, fait en couleur, en cours orange qui clignote (!important : Mermaid style ses formes) */
-  .flow .node.pending > :is(rect, polygon, circle, path) { fill:var(--soft) !important; stroke:var(--line) !important; }
-  .flow .node.pending .label, .flow .node.pending .nodeLabel { color:var(--faint) !important; }
-  .flow .node.done > :is(rect, polygon, circle, path) { fill:var(--ok-bg) !important; stroke:var(--ok) !important; }
-  .flow .node.done .nodeLabel { color:var(--fg) !important; }
-  .flow .node.current > :is(rect, polygon, circle, path) { fill:var(--q-bg) !important; stroke:var(--q-dot) !important; stroke-width:3px !important; animation:pulse 1.2s ease-in-out infinite; }
-  .flow .node.stuck > :is(rect, polygon, circle, path) { fill:var(--bad-bg) !important; stroke:var(--bad) !important; stroke-width:3px !important; }
-  @keyframes pulse { 50% { stroke-opacity:.2; } }
+  /* la scène d'un workflow : en cours cerclé d'orange qui clignote, bloqué cerclé de rouge ; son SVG garde sa taille */
+  .diag.stage svg { max-width:none; }
+  .gn.now { border-color:var(--q-dot); background:color-mix(in srgb, var(--q-dot) 16%, var(--card)); box-shadow:0 0 0 3px var(--q-dot); animation:ring 1.4s infinite; }
+  .gn.stuck { border-color:var(--bad); background:var(--bad-bg); box-shadow:0 0 0 3px var(--bad); }
+  .gn .gr { font-size:10.5px; color:var(--muted); white-space:nowrap; line-height:1.2; }
   /* dashboard */
   .health-grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:10px; }
   .hcard { display:grid; gap:4px; } .hcard .st { display:flex; align-items:center; gap:8px; font-weight:600; }
@@ -278,7 +275,6 @@ pre.text { white-space:pre-wrap; word-break:break-word; margin:6px 0 0; padding:
   .graph > svg { position:absolute; inset:0; overflow:visible; }
   .gn { position:absolute; box-sizing:border-box; display:flex; align-items:center; gap:9px; padding:0 10px; border-radius:12px; border:1.5px solid var(--c); background:color-mix(in srgb, var(--c) 14%, var(--card)); }
   .gn.idle { border-style:dashed; background:color-mix(in srgb, var(--c) 4%, var(--card)); opacity:.5; }
-  .gn.now { box-shadow:0 0 0 4px var(--run-dot); animation:ring 1.6s infinite; }
   .gn .gi { width:26px; height:26px; flex:none; border-radius:8px; display:grid; place-items:center; background:var(--c); color:var(--card); font-size:12px; }
   .gn .gt { display:flex; flex-direction:column; min-width:0; line-height:1.25; } .gn b { font-weight:600; font-size:12.5px; white-space:nowrap; } .gn small { color:var(--muted); font-size:11px; white-space:nowrap; }
   .gl { position:absolute; transform:translate(-50%, -50%); font-family:"Geist Mono", ui-monospace, monospace; font-size:11px; font-weight:600; padding:1px 7px; border-radius:999px; background:var(--card); border:1.5px solid var(--c); color:var(--c); white-space:nowrap; }
@@ -481,48 +477,131 @@ function transitionsOf(events, run) {
   if (end && path.length) add(path.at(-1), end, results[path.length - 1] ?? '');
   return {path, edges:[...edges.values()], end};
 }
-/* Le workflow connu d'avance (d.flow) : tout est dessiné grisé, les nœuds faits en couleur, le nœud en cours en orange qui clignote.
-   Un nœud `for_each` porte une ligne par repo : ✓ fait, ● en cours, ○ à venir. */
-const SHAPES = {role:['["', '"]'], action:['("', '")'], gate:['{"', '"}'], parallel:['[["', '"]]']};
-const END_NODES = ['done', 'escalate', 'park'];
-const END_OF = {done:'done', escalate:'escalated', park:'parked'};
+/* Le workflow connu d'avance (d.flow), dessiné comme la Scène de Ballet, de gauche à droite : le scénario nominal est tracé
+   grisé, les nœuds faits prennent leur couleur, celui en cours est cerclé d'orange qui clignote. Un retour (boucle) ou une
+   escalade n'apparaissent que s'ils ont eu lieu. Un nœud `for_each` porte une ligne par repo : ✓ fait, ● en cours, ○ à venir. */
+const NOMINAL_OK = new Set(['ok', 'done', 'approved', 'agreed', 'approve']);
+const STAGE = {gap:64, minWidth:138, below:60};
+let NODE_H = 58;
+const round1 = x => Math.round(x * 10) / 10;
+/* Le scénario nominal : depuis `start`, la première sortie de succès qui ne revient pas en arrière, jusqu'à `done`. */
+function nominalPath(flow) {
+  const by = Object.fromEntries(flow.nodes.map(n => [n.name, n])), path = [];
+  for (let name = flow.start; by[name] && !path.includes(name);) {
+    path.push(name);
+    const ahead = by[name].on.filter(t => !path.includes(t.next) && !['escalate', 'park'].includes(t.next));
+    const pick = ahead.find(t => NOMINAL_OK.has(t.result)) || ahead[0];
+    if (!pick) break;
+    if (pick.next === 'done') { path.push('done'); break; }
+    name = pick.next;
+  }
+  return path;
+}
 function nodeStateOf(d) {
   const finished = new Set(d.events.filter(e => e.kind === 'node_result').map(e => e.node)), run = d.run;
-  return name => name === run.node && run.status !== 'done' && run.status !== 'parked' ? (run.status === 'running' || run.status === 'waiting' ? 'current' : 'stuck')
-    : finished.has(name) ? 'done' : 'pending';
+  return name => name === run.node && run.status !== 'done' && run.status !== 'parked' ? (run.status === 'running' || run.status === 'waiting' ? 'now' : 'stuck')
+    : finished.has(name) ? 'done' : 'idle';
 }
 function repoNames(d) {
   const inPlay = d.repos.filter(r => r.in_play);
   return (inPlay.length ? inPlay : d.repos).map(r => r.name).filter(Boolean);
 }
-function repoLines(node, state, d) {
-  if (!node.for_each) return '';
-  const units = state === 'pending' || state === 'done' ? [] : (d.state.waiting?.units || []).filter(u => u.node === node.name);
+function repoMarks(node, state, d) {
+  if (!node?.for_each) return [];
+  const units = state === 'now' || state === 'stuck' ? (d.state.waiting?.units || []).filter(u => u.node === node.name) : [];
   const mark = name => { const unit = units.find(u => u.repo?.name === name); return state === 'done' || unit?.result != null ? '✓' : unit ? '●' : '○'; };
-  const names = repoNames(d);
-  return '<br/>' + (names.length ? names.map(n => `${mark(n)} ${n}`).join('<br/>') : 'par repo');
+  return repoNames(d).map(name => `${mark(name)} ${name}`);
 }
-function flowChart(d) {
-  const label = s => String(s).replace(/"/g, "'"), stateOf = nodeStateOf(d);
-  const taken = new Set(transitionsOf(d.events, d.run).edges.map(x => `${x.a}|${x.b}|${x.label}`));
-  const lines = ['flowchart TD'], classes = [], marked = [];
-  for (const n of d.flow.nodes) {
-    const [open, close] = SHAPES[n.kind], state = stateOf(n.name), who = [].concat(n.target).join(n.kind === 'parallel' ? ' ‖ ' : ' + ');
-    const detail = who === n.name ? '' : '<br/>' + label(n.kind === 'gate' ? 'gate ' + who : who);
-    lines.push(`  ${n.name}${open}<b>${label(n.name)}</b>${detail}${label(repoLines(n, state, d))}${close}`);
-    classes.push(`  class ${n.name} ${state}`);
-  }
-  const ends = END_NODES.filter(e => d.flow.nodes.some(n => n.on.some(t => t.next === e)));
-  for (const e of ends) { lines.push(`  ${e}(("${e}"))`); classes.push(`  class ${e} ${END_OF[e] === d.run.status ? 'done' : 'pending'}`); }
-  let edge = 0;
-  for (const n of d.flow.nodes) for (const t of n.on) {
-    lines.push(`  ${n.name} -->|"${label(t.result)}${t.max ? ' · max ' + t.max : ''}"| ${t.next}`);
-    if (taken.has(`${n.name}|${t.next}|${t.result}`)) marked.push(edge);
-    edge++;
-  }
-  if (marked.length) classes.push(`  linkStyle ${marked.join(',')} stroke:#ea580c,stroke-width:2.5px`);
-  return lines.concat(classes).join('\n');
+/* Ce que dit chaque nœud : sa couleur, son icône, sa mention. */
+function stepLook(node, name, cause) {
+  const fixed = {done:{c:'ok', icon:'fa-flag-checkered', sub:'terminé'}, escalate:{c:'director', icon:'fa-user', sub:cause || 'escalade'}, park:{c:'script', icon:'fa-pause', sub:'parqué'}}[name];
+  if (fixed) return fixed;
+  if (node.kind === 'role') return {c:node.target, icon:'fa-robot', sub:node.target};
+  if (node.kind === 'gate') return {c:'policy', icon:'fa-scale-balanced', sub:'gate'};
+  return {c:'script', icon:node.kind === 'parallel' ? 'fa-code-branch' : 'fa-gear', sub:node.kind === 'parallel' ? 'en parallèle' : 'script'};
 }
+/* Les données de la scène : le nominal, les nœuds hors nominal réellement joués, les flèches comptées. */
+function stageOf(d) {
+  const nominal = nominalPath(d.flow), by = Object.fromEntries(d.flow.nodes.map(n => [n.name, n]));
+  const path = d.events.filter(e => e.kind === 'node_started').map(e => e.node), count = {}, visits = {}, causes = {};
+  const hop = (a, b) => { count[`${a}>${b}`] = (count[`${a}>${b}`] || 0) + 1; };
+  path.forEach((n, i) => { visits[n] = (visits[n] || 0) + 1; if (i && path[i - 1] !== n) hop(path[i - 1], n); });
+  for (const e of d.events.filter(x => x.kind === 'escalation')) {
+    hop(e.node || d.run.node, 'escalate'); visits.escalate = (visits.escalate || 0) + 1; causes.escalate = (e.data.body || e.data).cause;
+  }
+  if (d.run.status === 'done') { hop(d.run.node, 'done'); visits.done = 1; }
+  if (d.run.status === 'parked') { hop(d.run.node, 'park'); visits.park = 1; }
+  const extras = Object.keys(visits).filter(n => !nominal.includes(n)).map(n => ({name:n, from:Object.keys(count).find(k => k.endsWith('>' + n))?.split('>')[0]}));
+  const edges = [...new Set([...nominal.slice(1).map((n, i) => `${nominal[i]}>${n}`), ...Object.keys(count)])].map(k => k.split('>')).map(([a, b]) => ({a, b, n:count[`${a}>${b}`] || 0}));
+  return {nominal, extras, edges, visits, causes, by};
+}
+/* Un retour : vers un nœud du nominal déjà passé, ou depuis un nœud hors nominal. */
+const isBack = (e, stage) => { const a = stage.nominal.indexOf(e.a), b = stage.nominal.indexOf(e.b); return b !== -1 && (a === -1 || b <= a); };
+/* Où chaque nœud se pose : le nominal sur une ligne, les autres dessous, sous celui d'où l'on y est allé. */
+function placeSteps(d, stage) {
+  const stateOf = nodeStateOf(d), placed = {};
+  const make = name => {
+    const node = stage.by[name], state = ['done', 'escalate', 'park'].includes(name) ? (stage.visits[name] ? 'done' : 'idle') : stateOf(name);
+    const look = stepLook(node, name, stage.causes[name]), repos = repoMarks(node, state, d);
+    const text = Math.max(name.length, look.sub.length + 4, ...repos.map(r => r.length));
+    return {name, node, state, look, repos, w:Math.max(STAGE.minWidth, Math.round(text * 7.4) + 62), visits:stage.visits[name] || 0};
+  };
+  const jump = e => Math.abs(stage.nominal.indexOf(e.a) - stage.nominal.indexOf(e.b)) * (STAGE.minWidth + STAGE.gap);
+  const arches = stage.edges.filter(e => e.n && isBack(e, stage) && stage.nominal.includes(e.a)).map(e => 30 + jump(e) * .14);
+  const y0 = Math.max(24, Math.max(0, ...arches) + 34);
+  let x = 0, right = 0;
+  for (const name of stage.nominal) { placed[name] = {...make(name), x, y:y0}; x += placed[name].w + STAGE.gap; }
+  for (const extra of stage.extras) {
+    const step = make(extra.name);
+    placed[extra.name] = {...step, x:Math.max(placed[extra.from]?.x || 0, right), y:y0 + NODE_H + STAGE.below};
+    right = placed[extra.name].x + step.w + 30;
+  }
+  return placed;
+}
+/* Le dessin d'une flèche entre deux nœuds posés : la courbe, sa pointe, et où poser sa pastille (celui de la Scène de Ballet). */
+function curve(a, b, back) {
+  const H = NODE_H, acx = a.x + a.w / 2, bcx = b.x + b.w / 2, sameRow = a.y === b.y;
+  let p0, p1, p2, p3;
+  if (sameRow && back) {            // un retour sur la même ligne : une arche au-dessus, d'autant plus haute que le saut est long
+    const lift = (30 + Math.abs(acx - bcx) * .14) / .75;
+    p0 = [acx - 20, a.y]; p3 = [bcx + 20, b.y]; p1 = [p0[0], a.y - lift]; p2 = [p3[0], b.y - lift];
+  } else if (Math.abs(acx - bcx) < Math.max(a.w, b.w) && !sameRow) {   // l'un sous l'autre : une verticale, décalée selon le sens
+    const down = b.y > a.y, off = down ? -14 : 14;
+    p0 = [acx + off, down ? a.y + H : a.y]; p3 = [bcx + off, down ? b.y : b.y + H];
+    p1 = [p0[0], (p0[1] + p3[1]) / 2]; p2 = [p3[0], (p0[1] + p3[1]) / 2];
+  } else if (back && !sameRow) {    // un retour depuis le dessous : sortir par le côté, arriver par en dessous
+    p0 = [a.x, a.y + H / 2]; p3 = [bcx + 18, b.y + H]; p1 = [a.x - 70, a.y + H / 2]; p2 = [p3[0], b.y + H + 50];
+  } else {                          // le cas courant : de la droite d'un nœud à la gauche du suivant
+    const forward = b.x >= a.x;
+    p0 = forward ? [a.x + a.w, a.y + H / 2] : [a.x, a.y + H / 2]; p3 = forward ? [b.x, b.y + H / 2] : [b.x + b.w, b.y + H / 2];
+    const k = Math.max(30, Math.abs(p3[0] - p0[0]) / 2) * (forward ? 1 : -1); p1 = [p0[0] + k, p0[1]]; p2 = [p3[0] - k, p3[1]];
+  }
+  const dx = p3[0] - p2[0], dy = p3[1] - p2[1], len = Math.hypot(dx, dy) || 1, ux = dx / len, uy = dy / len, base = [p3[0] - ux * 9, p3[1] - uy * 9];
+  return {
+    d:`M ${round1(p0[0])} ${round1(p0[1])} C ${round1(p1[0])} ${round1(p1[1])}, ${round1(p2[0])} ${round1(p2[1])}, ${round1(p3[0] - ux * 7)} ${round1(p3[1] - uy * 7)}`,
+    head:`M ${round1(p3[0])} ${round1(p3[1])} L ${round1(base[0] - uy * 4.5)} ${round1(base[1] + ux * 4.5)} L ${round1(base[0] + uy * 4.5)} ${round1(base[1] - ux * 4.5)} Z`,
+    mid:[(p0[0] + 3 * p1[0] + 3 * p2[0] + p3[0]) / 8, (p0[1] + 3 * p1[1] + 3 * p2[1] + p3[1]) / 8],
+  };
+}
+function stage(d) {
+  const model = stageOf(d);
+  NODE_H = 58 + (model.nominal.some(n => model.by[n]?.for_each) ? 14 * repoNames(d).length : 0);
+  const placed = placeSteps(d, model), forward = e => model.nominal.includes(e.a) && model.nominal.includes(e.b) && !isBack(e, model);
+  const edges = model.edges.filter(e => placed[e.a] && placed[e.b] && (e.n || forward(e)))
+    .map(e => ({...e, back:isBack(e, model), ...curve(placed[e.a], placed[e.b], isBack(e, model))}));
+  const color = e => e.back ? 'var(--back)' : `var(--${placed[e.a].look.c}, var(--script))`;
+  const paths = edges.map(e => e.n ? `<path d="${e.d}" fill="none" style="stroke:${color(e)};stroke-width:${e.n > 1 ? 3 : 2.2}"/><path d="${e.head}" style="fill:${color(e)}"/>`
+    : `<path d="${e.d}" fill="none" style="stroke:var(--muted);stroke-width:1.5;stroke-dasharray:5 4;opacity:.45"/><path d="${e.head}" style="fill:var(--muted);opacity:.45"/>`).join('');
+  const labels = edges.filter(e => e.n && (e.n > 1 || e.back)).map(e => `<span class="gl" style="--c:${color(e)};left:${round1(e.mid[0])}px;top:${round1(e.mid[1])}px">${e.back ? `retour ×${e.n}` : `×${e.n}`}</span>`).join('');
+  const nodes = Object.values(placed).map(n => `<div class="gn ${n.state}" style="--c:${n.state === 'idle' ? 'var(--faint)' : `var(--${n.look.c}, var(--script))`};left:${n.x}px;top:${n.y}px;width:${n.w}px;height:${NODE_H}px">
+      <span class="gi"><i class="fa-solid ${n.look.icon}"></i></span>
+      <span class="gt"><b>${esc(n.name)}</b><small>${esc([n.look.sub, n.visits > 1 ? `×${n.visits}` : ''].filter(Boolean).join(' · '))}</small>${n.repos.map(r => `<small class="gr">${esc(r)}</small>`).join('')}</span></div>`).join('');
+  const width = Math.max(...Object.values(placed).map(n => n.x + n.w)) + 20, height = Math.max(...Object.values(placed).map(n => n.y)) + NODE_H + 70;
+  return `<div class="gwrap"><div class="graph" style="width:${width}px;height:${height}px"><svg width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" aria-hidden="true">${paths}</svg>${labels}${nodes}</div></div>`;
+}
+const graphLegend = () => `<div class="glegend">
+  <span><i class="ln" style="background:var(--developer)"></i>passage, de la couleur de son départ</span><span><i class="ln" style="background:var(--back)"></i>retour (rejet, boucle)</span>
+  <span><i class="ln" style="height:0;border-top:2px dashed var(--muted)"></i>pas emprunté</span><span><i style="width:10px;height:10px;border-radius:3px;box-shadow:0 0 0 3px var(--q-dot);display:inline-block"></i>en cours</span><span>×N : nombre de passages</span></div>`;
 function pathChart(events, run) {
   const {path, edges, end} = transitionsOf(events, run);
   if (!path.length) return '';
@@ -537,7 +616,7 @@ function pathChart(events, run) {
   return lines.join('\n');
 }
 function graphTab(d) {
-  if (d.flow) return `<div class="diag flow"><div class="mermaid" data-diagram="${esc(flowChart(d))}"></div></div><div class="graph-note">Le workflow en entier : grisé à venir, en couleur fait, orange clignotant en cours. Les flèches orange sont celles déjà prises.</div>`;
+  if (d.flow) return `<div class="diag stage">${stage(d)}</div>${graphLegend()}`;
   const text = pathChart(d.events, d.run);
   return text ? `<div class="diag"><div class="mermaid" data-diagram="${esc(text)}"></div></div><div class="graph-note">Les nœuds parcourus, dans l'ordre ; chaque flèche porte le résultat du nœud (×N : passages répétés).</div>` : '<p class="empty">Aucun nœud parcouru.</p>';
 }
@@ -711,8 +790,18 @@ async function render() {
   paintFrame(rt);
   const ok = !OV.escalations.length && OV.agents.every(a => AGENT_OK.has(a.status));
   const h = document.getElementById('health'); h.className = 'health' + (ok ? '' : ' warn'); h.innerHTML = `<i class="dot"></i><span>${ok ? 'Adze OK' : 'Adze à vérifier'}</span>`;
+  const scrolled = document.querySelector('.gwrap')?.scrollLeft;
   document.getElementById('page').innerHTML = PAGES[rt.page](rt);
+  keepStageScroll(scrolled, location.hash);
   await drawDiagrams();
+}
+/* La scène d'un run est plus large que la page : elle garde son défilement d'un rafraîchissement à l'autre, et s'ouvre centrée sur le nœud en cours. */
+let stageKey = null;
+function keepStageScroll(scrolled, key) {
+  const wrap = document.querySelector('.gwrap'); if (!wrap) return;
+  const live = wrap.querySelector('.gn.now, .gn.stuck');
+  wrap.scrollLeft = key === stageKey && scrolled != null ? scrolled : live ? Math.max(0, live.offsetLeft + live.offsetWidth / 2 - wrap.clientWidth / 2) : 0;
+  stageKey = key;
 }
 /* Ce que la route demande en plus de la vue d'ensemble : les runs d'un workflow, le détail d'un run. */
 async function loadRoute() {
