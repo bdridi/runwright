@@ -65,7 +65,10 @@ class OrcaAdapterTest(unittest.TestCase):
         session = {"PATH": "/bin", "ORCA_AGENT_SESSION_ID": "s1", "ORCA_AGENT_SESSION_SPAWN_TOKEN": "t",
                    "ORCA_STRUCTURED_SESSION": "1"}
         self.assertEqual(caller_env(["orchestration", "run-create", "--from", "term_9"], session), {"PATH": "/bin"})
+        self.assertEqual(caller_env(["orchestration", "check", "--terminal", "term_9", "--run", "run_fm"], session),
+                         {"PATH": "/bin"})
         self.assertEqual(caller_env(["orchestration", "check", "--run", "run_fm"], session), session)
+        self.assertEqual(caller_env(["terminal", "read", "--terminal", "term_9"], session), session)
 
     def test_ouvrir_deux_fois_la_meme_boite_ne_recree_rien(self):
         orca = self.orca({"orchestration run-create": {"id": "run_abc"}})

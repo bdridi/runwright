@@ -40,10 +40,13 @@ class OrcaError(Exception):
 AGENT_SESSION_IDENTITY = ("ORCA_AGENT_SESSION_ID", "ORCA_AGENT_SESSION_SPAWN_TOKEN", "ORCA_STRUCTURED_SESSION")
 
 
+CALLER_OPTIONS = ("--from", "--terminal")  # une commande d'orchestration qui les passe nomme elle-même son appelant
+
+
 def caller_env(args: list[str], env) -> dict:
-    """L'environnement d'une commande orca : celle qui nomme son appelant (`--from`) n'emporte pas l'identité de la
-    session agent qui lance adze, sinon Orca la refuse (`consumer_fenced`)."""
-    if "--from" not in args:
+    """L'environnement d'une commande orca : une commande d'orchestration qui nomme son appelant (`--from`,
+    `--terminal`) n'emporte pas l'identité de la session agent qui lance adze, sinon Orca la refuse (`consumer_fenced`)."""
+    if args[:1] != ["orchestration"] or not set(CALLER_OPTIONS) & set(args):
         return dict(env)
     return {name: value for name, value in env.items() if name not in AGENT_SESSION_IDENTITY}
 

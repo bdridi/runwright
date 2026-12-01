@@ -1,5 +1,9 @@
 # Release notes
 
+## 0.4.4
+
+- Adapter Orca : toute commande d'orchestration qui nomme son appelant (`--from`, et désormais `--terminal` de `check`) part sans l'identité de la session agent qui lance adze ; `adze check --as first-mate` depuis une session agent n'est plus refusé (`consumer_fenced`).
+
 ## 0.4.3
 
 - Le terminal d'une boîte nommée (`first-mate`, captain) naît dans le dossier du fichier des boîtes (`~/.adze/`) et non plus dans le dossier d'où l'on lance `adze setup`.
