@@ -159,7 +159,8 @@ class Run:
     def _accept_report(self, unit: dict, body: dict) -> None:
         node = self.workflow.nodes[unit["node"]]
         role, result = self.roles[node.target], body.get("result")
-        self._log("worker_report", node.name, result=result, summary=body.get("summary", ""))
+        self._log("worker_report", node.name, result=result, summary=body.get("summary", ""),
+                  repo=(unit["repo"] or {}).get("name"))
         if result not in role.results:
             return self._escalate(f"{node.name}.bad_report", f"result {result!r} is not one of {role.results}")
         unit["result"] = result
@@ -193,7 +194,8 @@ class Run:
         if unit["rounds"] > self.ports.config.get("max_exchange_rounds", 3):
             return self._escalate(f"{node.name}.loop", f"too many questions: {body.get('question', '')}")
         instruction = f"Answer this question from the {self.roles[node.target].name}: {body.get('question', '')}"
-        worker = self._start_worker(self.roles[body["to"]], node, instruction, self._cwd(unit), unit["key"] + RELAY)
+        worker = self._start_worker(self.roles[body["to"]], node, instruction, self._cwd(unit),
+                                    unit["key"] + RELAY, unit["repo"])
         unit["relay"] = {"worker": worker.id, "ask_id": body.get("ask_id"), "role": body["to"]}
 
     def _end_relay(self, unit: dict, answer: str) -> None:
@@ -311,13 +313,13 @@ class Run:
             self._run_actions(unit, node)
         elif unit["worker"] is None:
             worker = self._start_worker(self.roles[node.target], node, self._instruction(node, unit),
-                                        self._cwd(unit), unit["key"])
+                                        self._cwd(unit), unit["key"], unit["repo"])
             unit.update(worker=worker.id, active_at=self.clock(), nudges=0)
 
-    def _start_worker(self, role, node, instruction: str, cwd: str, unit_key: str):
+    def _start_worker(self, role, node, instruction: str, cwd: str, unit_key: str, repo: dict | None = None):
         text = role_prompt(role, self.state, node, instruction, unit_key)
         worker = self.orch.start_worker(self.address, role.name, text, cwd, role.cli, role.model)
-        self._log("worker_started", node.name, worker=worker.id, role=role.name)
+        self._log("worker_started", node.name, worker=worker.id, role=role.name, repo=(repo or {}).get("name"))
         return worker
 
     def _instruction(self, node, unit: dict) -> str:
@@ -346,7 +348,8 @@ class Run:
         except Exception as error:  # une action qui plante remonte au propriétaire
             self._escalate("action.error", f"{name}: {error}")
             return "error"
-        self._log("action_result", unit["node"], action=name, result=outcome.result)
+        self._log("action_result", unit["node"], action=name, result=outcome.result,
+                  repo=(unit["repo"] or {}).get("name"))
         if outcome.result != "wait":
             self._log("action_done", unit["node"], key=key, result=outcome.result, data=outcome.data)
         return outcome.result

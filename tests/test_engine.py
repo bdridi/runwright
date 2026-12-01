@@ -356,6 +356,14 @@ class TestCleDUnite(EngineCase):
         self.assertIn("--unit r1:go:1:api ", self.orch.started[0]["prompt"])
         self.assertIn("--unit r1:go:1:web ", self.orch.started[1]["prompt"])
 
+    def test_le_journal_dit_sur_quel_repo_chaque_worker_travaille(self):
+        self.deux_repos()
+        wf = workflow("go", node("go", "role", "developer", {"done": "done"}, for_each="repos"))
+        self.orch.script("developer", [{"result": "done"}, {"result": "done"}])
+        self.run_of(wf).play()
+        self.assertEqual([e["data"]["repo"] for e in self.store.kinds("worker_started")], ["api", "web"])
+        self.assertEqual([e["data"]["repo"] for e in self.store.kinds("worker_report")], ["api", "web"])
+
     def test_un_rapport_d_un_passage_precedent_est_ignore(self):
         self.orch.script("developer", [{"silent": True}])
         run = self.run_of(quick())

@@ -145,6 +145,14 @@ pre.text { white-space:pre-wrap; word-break:break-word; margin:6px 0 0; padding:
   .diag { background:var(--card); border:1px solid var(--line); border-radius:var(--radius); padding:12px 14px; overflow:auto; }
   .diag .mermaid { display:flex; justify-content:center; } .diag svg { max-width:100%; height:auto; }
   .diag-note { font-size:12px; color:var(--muted); margin-top:4px; }
+  /* le workflow d'avance : à venir grisé, fait en couleur, en cours orange qui clignote (!important : Mermaid style ses formes) */
+  .flow .node.pending > :is(rect, polygon, circle, path) { fill:var(--soft) !important; stroke:var(--line) !important; }
+  .flow .node.pending .label, .flow .node.pending .nodeLabel { color:var(--faint) !important; }
+  .flow .node.done > :is(rect, polygon, circle, path) { fill:var(--ok-bg) !important; stroke:var(--ok) !important; }
+  .flow .node.done .nodeLabel { color:var(--fg) !important; }
+  .flow .node.current > :is(rect, polygon, circle, path) { fill:var(--q-bg) !important; stroke:var(--q-dot) !important; stroke-width:3px !important; animation:pulse 1.2s ease-in-out infinite; }
+  .flow .node.stuck > :is(rect, polygon, circle, path) { fill:var(--bad-bg) !important; stroke:var(--bad) !important; stroke-width:3px !important; }
+  @keyframes pulse { 50% { stroke-opacity:.2; } }
   /* dashboard */
   .health-grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:10px; }
   .hcard { display:grid; gap:4px; } .hcard .st { display:flex; align-items:center; gap:8px; font-weight:600; }
@@ -418,7 +426,7 @@ function workflowPage(name) {
 /* --- un run : graphe, chronologie, rapports, coût -------------------------------------------- */
 const KIND_LOOK = {run_started:['fa-play', '--script'], node_started:['fa-circle-notch', '--script'], node_result:['fa-flag-checkered', '--script'],
   worker_started:['fa-robot', '--developer'], worker_report:['fa-file-lines', '--developer'], question:['fa-circle-question', '--q-dot'], answer:['fa-comment', '--architect'],
-  action_done:['fa-gear', '--script'], gate:['fa-scale-balanced', '--policy'], escalation:['fa-triangle-exclamation', '--q-dot'], remedy:['fa-life-ring', '--ok'],
+  action_done:['fa-gear', '--script'], action_result:['fa-gear', '--script'], gate:['fa-scale-balanced', '--policy'], escalation:['fa-triangle-exclamation', '--q-dot'], remedy:['fa-life-ring', '--ok'],
   fact:['fa-bolt', '--monitor'], decided_alone:['fa-user-secret', '--q-dot'], run_finished:['fa-flag', '--ok']};
 function eventLine(e) {
   const d = e.data.body || e.data;
@@ -426,8 +434,9 @@ function eventLine(e) {
     case 'run_started': return 'Run démarré';
     case 'node_started': return `Nœud ${e.node} démarré`;
     case 'node_result': return `${e.node} → ${d.result ?? '?'}`;
-    case 'worker_started': return `Worker lancé${d.role ? ' (' + d.role + ')' : ''}`;
-    case 'worker_report': return `${d.result ? '[' + d.result + '] ' : ''}${d.summary || 'Rapport'}`;
+    case 'worker_started': return `Worker lancé${d.role ? ' (' + d.role + ')' : ''}${d.repo ? ' sur ' + d.repo : ''}`;
+    case 'worker_report': return `${d.repo ? d.repo + ' · ' : ''}${d.result ? '[' + d.result + '] ' : ''}${d.summary || 'Rapport'}`;
+    case 'action_result': return `${d.action || e.node} → ${d.result ?? '?'}${d.repo ? ' sur ' + d.repo : ''}`;
     case 'question': return d.question || 'Question';
     case 'answer': return d.answer || 'Réponse';
     case 'action_done': return `Action ${e.node || ''} faite`;
@@ -472,7 +481,49 @@ function transitionsOf(events, run) {
   if (end && path.length) add(path.at(-1), end, results[path.length - 1] ?? '');
   return {path, edges:[...edges.values()], end};
 }
-function flowchart(events, run) {
+/* Le workflow connu d'avance (d.flow) : tout est dessiné grisé, les nœuds faits en couleur, le nœud en cours en orange qui clignote.
+   Un nœud `for_each` porte une ligne par repo : ✓ fait, ● en cours, ○ à venir. */
+const SHAPES = {role:['["', '"]'], action:['("', '")'], gate:['{"', '"}'], parallel:['[["', '"]]']};
+const END_NODES = ['done', 'escalate', 'park'];
+const END_OF = {done:'done', escalate:'escalated', park:'parked'};
+function nodeStateOf(d) {
+  const finished = new Set(d.events.filter(e => e.kind === 'node_result').map(e => e.node)), run = d.run;
+  return name => name === run.node && run.status !== 'done' && run.status !== 'parked' ? (run.status === 'running' || run.status === 'waiting' ? 'current' : 'stuck')
+    : finished.has(name) ? 'done' : 'pending';
+}
+function repoNames(d) {
+  const inPlay = d.repos.filter(r => r.in_play);
+  return (inPlay.length ? inPlay : d.repos).map(r => r.name).filter(Boolean);
+}
+function repoLines(node, state, d) {
+  if (!node.for_each) return '';
+  const units = state === 'pending' || state === 'done' ? [] : (d.state.waiting?.units || []).filter(u => u.node === node.name);
+  const mark = name => { const unit = units.find(u => u.repo?.name === name); return state === 'done' || unit?.result != null ? '✓' : unit ? '●' : '○'; };
+  const names = repoNames(d);
+  return '<br/>' + (names.length ? names.map(n => `${mark(n)} ${n}`).join('<br/>') : 'par repo');
+}
+function flowChart(d) {
+  const label = s => String(s).replace(/"/g, "'"), stateOf = nodeStateOf(d);
+  const taken = new Set(transitionsOf(d.events, d.run).edges.map(x => `${x.a}|${x.b}|${x.label}`));
+  const lines = ['flowchart TD'], classes = [], marked = [];
+  for (const n of d.flow.nodes) {
+    const [open, close] = SHAPES[n.kind], state = stateOf(n.name), who = [].concat(n.target).join(n.kind === 'parallel' ? ' ‖ ' : ' + ');
+    const detail = who === n.name ? '' : '<br/>' + label(n.kind === 'gate' ? 'gate ' + who : who);
+    lines.push(`  ${n.name}${open}<b>${label(n.name)}</b>${detail}${label(repoLines(n, state, d))}${close}`);
+    classes.push(`  class ${n.name} ${state}`);
+  }
+  const ends = END_NODES.filter(e => d.flow.nodes.some(n => n.on.some(t => t.next === e)));
+  for (const e of ends) { lines.push(`  ${e}(("${e}"))`); classes.push(`  class ${e} ${END_OF[e] === d.run.status ? 'done' : 'pending'}`); }
+  let edge = 0;
+  for (const n of d.flow.nodes) for (const t of n.on) {
+    lines.push(`  ${n.name} -->|"${label(t.result)}${t.max ? ' · max ' + t.max : ''}"| ${t.next}`);
+    if (taken.has(`${n.name}|${t.next}|${t.result}`)) marked.push(edge);
+    edge++;
+  }
+  if (marked.length) classes.push(`  linkStyle ${marked.join(',')} stroke:#ea580c,stroke-width:2.5px`);
+  return lines.concat(classes).join('\n');
+}
+function pathChart(events, run) {
   const {path, edges, end} = transitionsOf(events, run);
   if (!path.length) return '';
   const names = [...new Set([...path, ...(end ? [end] : [])])], id = n => 'n' + names.indexOf(n), label = s => String(s).replace(/"/g, "'");
@@ -486,7 +537,8 @@ function flowchart(events, run) {
   return lines.join('\n');
 }
 function graphTab(d) {
-  const text = flowchart(d.events, d.run);
+  if (d.flow) return `<div class="diag flow"><div class="mermaid" data-diagram="${esc(flowChart(d))}"></div></div><div class="graph-note">Le workflow en entier : grisé à venir, en couleur fait, orange clignotant en cours. Les flèches orange sont celles déjà prises.</div>`;
+  const text = pathChart(d.events, d.run);
   return text ? `<div class="diag"><div class="mermaid" data-diagram="${esc(text)}"></div></div><div class="graph-note">Les nœuds parcourus, dans l'ordre ; chaque flèche porte le résultat du nœud (×N : passages répétés).</div>` : '<p class="empty">Aucun nœud parcouru.</p>';
 }
 function reportsTab(d) {

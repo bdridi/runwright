@@ -9,7 +9,7 @@ API JSON :
 - `/api/overview?since=<version>` : runs vivants, escalades ouvertes, agents, workflows, missions, coûts ;
   `{"version", "unchanged": true}` quand la base n'a pas bougé depuis `since` ;
 - `/api/runs?workflow=&project=` : les runs d'un workflow (le plus récent d'abord) ;
-- `/api/run/<id>` : un run (état, événements, rapports, coûts) ;
+- `/api/run/<id>` : un run (état, workflow dessiné d'avance, événements, rapports, coûts) ;
 - `/api/missions` : les missions, leur avancement, leur budget, leur rapport et les décisions prises seul ;
 - `/api/costs?project=` : le Box Office (les runs, le pilotage) et le quota de Claude.
 
@@ -29,6 +29,7 @@ from urllib.parse import parse_qs, unquote, urlparse
 
 from adze import quota
 from adze.dashboard import box_office
+from adze.dashboard.flow import flow_of
 
 ROOT = Path(__file__).resolve().parent
 DEFAULT_PORT = 7800
@@ -125,6 +126,7 @@ def run_detail(connection, run_id):
         "run": run | {"cost_usd": _sum_usd(costs)},
         "state": state,
         "repos": _repos(state.get("context") or {}),
+        "flow": flow_of(row["workflow"], row["project"]),
         "events": events,
         "reports": [_report(event) for event in events if event["kind"] == "worker_report"],
         "escalation": _open_escalation(events) if row["status"] == "escalated" else None,

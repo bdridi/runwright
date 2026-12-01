@@ -169,6 +169,16 @@ class TestDashboard(unittest.TestCase):
         (ligne,) = detail["costs"]  # les jours d'un même nœud, rôle et modèle sont regroupés
         self.assertEqual((ligne["node"], ligne["responses"], ligne["cache_read"]), ("code", 5, 2000))
 
+    def test_un_run_rend_son_workflow_dessine_d_avance(self):
+        flow = self._get("/api/run/r1")["flow"]
+        noeuds = {n["name"]: n for n in flow["nodes"]}
+        self.assertEqual(flow["start"], "plan")
+        self.assertEqual(noeuds["code"]["for_each"], "repos")
+        self.assertIn({"result": "red", "next": "code", "max": 2}, noeuds["proof"]["on"])
+
+    def test_un_workflow_introuvable_n_a_pas_de_dessin(self):
+        self.assertIsNone(self._get("/api/run/r4")["flow"])
+
     def test_un_run_multi_repo_rend_une_ligne_par_repo_et_les_repos_en_jeu(self):
         contexte = {"repos": {"api": {"branch": "feat/a", "pr": 12, "url": "https://github.com/acme/api/"},
                               "web": {"branch": "feat/w", "pr": 5}},
