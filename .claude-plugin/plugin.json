@@ -1,6 +1,6 @@
 {
   "name": "adze",
-  "version": "0.5.1",
+  "version": "0.5.2",
   "description": "Adze (Ballet V2): reliable, light, flexible agent workflows in YAML, run by a dumb engine, on Orca and GitHub.",
   "author": { "name": "Bilel Dridi" }
 }

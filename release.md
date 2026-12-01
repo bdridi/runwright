@@ -1,5 +1,10 @@
 # Release notes
 
+## 0.5.2
+
+- **Le graphe d'un run dessine tout le workflow dès le départ** : les nœuds à venir sont grisés, les faits en vert, le nœud en cours a un fond orange et un contour orange qui clignote (rouge fixe si le run est escaladé ou en échec) ; les flèches déjà prises sont en orange et les boucles portent leur plafond (`red · max 2`). Un nœud `for_each` liste ses repos avec leur état : `✓` fait, `●` en cours, `○` à venir. Le dessin vient du YAML du workflow (`dashboard/flow.py`, champ `flow` de `/api/run/<id>`) ; sans lui, la page garde l'ancien graphe des nœuds parcourus.
+- **Le journal dit le repo** : les événements `worker_started`, `worker_report` et `action_result` portent `repo` (« Worker lancé (developer) sur shop-web »). Les runs d'avant ne l'ont pas.
+
 ## 0.5.1
 
 - **La page Coûts, deux onglets** (comme Workflows) : *Runs*, le Box Office (couverture, dépensé, réponses et coût d'une réponse, part du cache lu, par jour sur 30 jours, par workflow avec médiane, moyenne et max des runs finis, distribution des runs finis, par rôle, par modèle, tokens par type, shaping par mode, les dix runs les plus chers) et *Pilotage* (total et part du tout, par agent, par jour, tokens par type). Le sélecteur de projet filtre les runs et les captains ; le first-mate, qui sert la machine, reste compté. API `/api/costs?project=`, module `dashboard/box_office.py`.
