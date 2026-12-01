@@ -9,8 +9,9 @@ import os
 import sys
 import time
 from datetime import datetime, timezone
+from pathlib import Path
 
-from adze import building, escalations, routing
+from adze import building, costs, escalations, routing
 from adze.config import project_config, registered_projects
 
 AGENT_NAME = "monitor"
@@ -244,7 +245,13 @@ def _journal_of(project: str, number: int) -> str:
     return f"issue:{project}#{number}"
 
 
-PROBES: list = [probe_issues]
+def probe_costs(ports, config, now) -> list[str]:
+    """Chiffre les journaux de Claude Code qui ont bougé (`[costs] transcripts`) ; sans ce réglage, rien n'est lu."""
+    root = (config.get("costs") or {}).get("transcripts")
+    return costs.collect(ports.store, Path(root).expanduser()) if root else []
+
+
+PROBES: list = [probe_issues, probe_costs]
 
 
 # ---------- envoi dédoublonné ----------

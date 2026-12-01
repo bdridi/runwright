@@ -71,6 +71,9 @@ never = ["start a mission without the director's word", "exceed the machine's bu
 [monitor]
 interval_seconds = 30
 
+[costs]
+transcripts = "~/.claude/projects"   # les journaux de Claude Code que le monitor chiffre ; vide = aucun coût mesuré
+
 [dashboard]
 port = 7800
 

@@ -17,6 +17,13 @@ def _run(id="r1", **changes):
     return {**state, **changes}
 
 
+def _cost(**changes):
+    row = {"run_id": None, "agent": None, "unit": "", "node": "code", "role": "developer",
+           "model": "claude-sonnet-5-5", "day": "2026-12-01", "tokens_in": 100, "tokens_out": 50, "cache_read": 0,
+           "cache_write": 0, "usd": 0.1, "responses": 1, "at": "2026-12-01T10:00:00Z"}
+    return {**row, **changes}
+
+
 class ContratStoreTests:
     """Comportements communs à la base en mémoire et à la base sur fichier."""
 
@@ -141,18 +148,24 @@ class ContratStoreTests:
         self.assertEqual((agents["first-mate"]["terminal"], agents["first-mate"]["status"]), ("t2", "busy"))
         self.assertEqual(agents["first-mate"]["model"], "")
 
-    def test_les_couts_se_filtrent_par_run_et_acceptent_un_usd_inconnu(self):
-        self.store.add_cost("r1", "code", "developer", "sonnet", 100, 50, 0.25)
-        self.store.add_cost("r2", "plan", "architect", "opus", 10, 5, None)
+    def test_les_couts_d_une_source_sont_remplaces_et_acceptent_un_usd_inconnu(self):
+        self.store.replace_costs("s1.jsonl", [_cost(run_id="r1", usd=0.25), _cost(run_id="r1", day="2026-12-02")])
+        self.store.replace_costs("s2.jsonl", [_cost(run_id="r2", usd=None, tokens_in=10)])
+        self.store.replace_costs("s1.jsonl", [_cost(run_id="r1", usd=0.5)])
         self.assertEqual(len(self.store.costs()), 2)
-        costs = self.store.costs("r2")
-        self.assertEqual(len(costs), 1)
-        self.assertIsNone(costs[0]["usd"])
-        self.assertEqual(self.store.costs("r1")[0]["tokens_in"], 100)
+        self.assertEqual([c["usd"] for c in self.store.costs("r1")], [0.5])
+        self.assertIsNone(self.store.costs("r2")[0]["usd"])
+        self.assertEqual(self.store.costs("r2")[0]["tokens_in"], 10)
 
-    def test_le_schema_est_en_version_1(self):
+    def test_une_session_chiffree_garde_son_proprietaire_et_son_instant(self):
+        self.assertIsNone(self.store.cost_session("s1.jsonl"))
+        self.store.save_cost_session("s1.jsonl", "run:r1", 1000.5)
+        self.store.save_cost_session("s1.jsonl", "run:r1", 2000.0)
+        self.assertEqual(self.store.cost_session("s1.jsonl"), {"path": "s1.jsonl", "owner": "run:r1", "mtime": 2000.0})
+
+    def test_le_schema_est_en_version_2(self):
         rows = self.store._db.execute("SELECT version FROM schema_version").fetchall()
-        self.assertEqual([r[0] for r in rows], [1])
+        self.assertEqual([r[0] for r in rows], [1, 2])
 
 
 class MemoireTests(ContratStoreTests, unittest.TestCase):
@@ -186,7 +199,7 @@ class FichierTests(ContratStoreTests, unittest.TestCase):
         conn = sqlite3.connect(self.path)
         self.addCleanup(conn.close)
         rows = conn.execute("SELECT version FROM schema_version").fetchall()
-        self.assertEqual(rows, [(1,)])
+        self.assertEqual(rows, [(1,), (2,)])
 
 
 class ChemainParDefautTests(unittest.TestCase):

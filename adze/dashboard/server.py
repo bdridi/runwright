@@ -90,7 +90,9 @@ def run_detail(connection, run_id):
     if row is None:
         raise NotFound(run_id)
     events = _events(connection, run_id)
-    costs = _rows(connection, "SELECT node, role, model, tokens_in, tokens_out, usd, at FROM costs WHERE run_id = ? ORDER BY id", [run_id])
+    costs = _rows(connection, f"""SELECT node, role, model, {TOKEN_SUMS}, sum(usd) AS usd, sum(responses) AS responses,
+                                         max(at) AS at FROM costs WHERE run_id = ? GROUP BY node, role, model
+                                  ORDER BY min(at)""", [run_id])
     run = {key: row[key] for key in row.keys() if key != "state_json"}
     state = _json(row["state_json"])
     return {
@@ -207,23 +209,37 @@ def _decided_alone(connection, mission_keys):
 
 # --- les coûts ------------------------------------------------------------------------------------------------------
 
+TOKEN_SUMS = ("sum(tokens_in) AS tokens_in, sum(tokens_out) AS tokens_out, sum(cache_read) AS cache_read, "
+              "sum(cache_write) AS cache_write")
+PERIODS = (("today", 0), ("week", 6), ("month", 29))  # le jour même, 7 jours, 30 jours (jours UTC des réponses)
+PILOTING = "pilotage"  # first-mate et captains : ce que coûte l'orchestration, hors de tout run
+
+
 def _cost_totals(connection):
-    """Les coûts connus seulement : « N sur M chiffrés » dit combien de runs ont un coût."""
-    total = connection.execute("SELECT count(*) FROM runs").fetchone()[0]
-    priced = connection.execute("SELECT count(DISTINCT run_id) FROM costs WHERE usd IS NOT NULL").fetchone()[0]
+    """Les coûts connus seulement : « N sur M chiffrés » dit combien de runs ont un coût ; le pilotage est à part."""
+    totals = connection.execute(f"SELECT coalesce(sum(usd), 0) AS usd, {TOKEN_SUMS} FROM costs").fetchone()
     return {
-        "usd": connection.execute("SELECT coalesce(sum(usd), 0) FROM costs").fetchone()[0],
-        "runs": total, "priced": priced,
-        "tokens_in": connection.execute("SELECT coalesce(sum(tokens_in), 0) FROM costs").fetchone()[0],
-        "tokens_out": connection.execute("SELECT coalesce(sum(tokens_out), 0) FROM costs").fetchone()[0],
+        **{key: totals[key] or 0 for key in totals.keys()},
+        "runs": connection.execute("SELECT count(*) FROM runs").fetchone()[0],
+        "priced": connection.execute("SELECT count(DISTINCT run_id) FROM costs WHERE usd IS NOT NULL").fetchone()[0],
+        "periods": {name: _period(connection, days) for name, days in PERIODS},
         "by_role": _grouped(connection, "c.role"), "by_model": _grouped(connection, "c.model"),
-        "by_workflow": _grouped(connection, "r.workflow"), "by_project": _grouped(connection, "r.project"),
+        "by_workflow": _grouped(connection, f"coalesce(r.workflow, CASE WHEN c.agent IS NOT NULL THEN '{PILOTING}' END)"),
+        "by_project": _grouped(connection, "r.project"),
     }
+
+
+def _period(connection, days):
+    """Ce qui a été dépensé depuis `days` jours (0 : aujourd'hui), dont le pilotage."""
+    row = connection.execute("""SELECT coalesce(sum(usd), 0) AS usd,
+                                       coalesce(sum(CASE WHEN agent IS NOT NULL THEN usd END), 0) AS piloting
+                                FROM costs WHERE day >= date('now', ?)""", (f"-{days} days",)).fetchone()
+    return {"usd": row["usd"], "piloting": row["piloting"]}
 
 
 def _grouped(connection, expression):
     return _rows(connection, f"""SELECT coalesce({expression}, '—') AS name, sum(c.usd) AS usd, sum(c.tokens_in) AS tokens_in,
-                                        sum(c.tokens_out) AS tokens_out, count(*) AS turns
+                                        sum(c.tokens_out) AS tokens_out, sum(c.responses) AS turns
                                  FROM costs c LEFT JOIN runs r ON r.id = c.run_id GROUP BY 1 ORDER BY usd DESC""")
 
 

@@ -1,5 +1,16 @@
 # Release notes
 
+## 0.5.0
+
+Les coûts mesurés (la table `costs` existait, rien ne l'écrivait).
+
+- Le monitor chiffre les journaux de Claude Code (`~/.claude/projects`, `[costs] transcripts`) à chaque tour, sans toucher au moteur : sonde `probe_costs`, modules `costs.py` (à qui appartient une session), `transcripts.py` (lire les journaux), `pricing.py` (le tarif de l'API, repris de la V1).
+- Chaque journal est rangé une fois par son premier prompt : un worker (`--run <id> --unit <clé>`, son rôle), le pilotage (`first-mate`, `captain:...`, sans run), une session `/adze:shape` (chaque run ouvert par `adze workspace` y a sa tranche, du `publish` précédent au sien), ou étranger (jamais relu). Un journal qui grandit est rechiffré ; ses sous-agents comptent avec lui.
+- Le coût d'un run vivant monte tour après tour.
+- En dollars, équivalent au tarif de l'API, avec les tokens par type : entrée, sortie, cache lu, cache écrit ; un modèle sans prix connu garde ses tokens, sans dollar.
+- Base en version 2 : `costs` refaite (source, run ou agent, unité, nœud, rôle, modèle, jour, tokens par type, dollars, réponses) et `cost_sessions` (chaque journal vu, son propriétaire, son instant) ; `replace_costs` remplace `add_cost` ; `first_run_at`.
+- Dashboard : la vue d'ensemble montre aujourd'hui / 7 jours / 30 jours / depuis le début, dont le pilotage ; le détail d'un run donne son coût par nœud, rôle et modèle (réponses, entrée, sortie, cache lu, cache écrit) ; le pilotage est un poste des coûts par workflow.
+
 ## 0.4.4
 
 - Adapter Orca : toute commande d'orchestration qui nomme son appelant (`--from`, et désormais `--terminal` de `check`) part sans l'identité de la session agent qui lance adze ; `adze check --as first-mate` depuis une session agent n'est plus refusé (`consumer_fenced`).

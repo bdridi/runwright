@@ -260,6 +260,7 @@ pre.text { white-space:pre-wrap; word-break:break-word; margin:6px 0 0; padding:
   .kv .mono { font-size:12px; }
   pre.term { margin:0; padding:10px 12px; border-radius:8px; background:#0a0a0a; color:#e5e5e5; border:1px solid rgba(255,255,255,.09); font-size:12px; line-height:1.5; white-space:pre-wrap; word-break:break-word; overflow:auto; max-height:360px; }
   /* Transitions : un graphe en HTML et SVG */
+  .tscroll { overflow-x:auto; }
   .gwrap { overflow-x:auto; padding-top:4px; } .graph { position:relative; }
   .graph > svg { position:absolute; inset:0; overflow:visible; }
   .gn { position:absolute; box-sizing:border-box; display:flex; align-items:center; gap:9px; padding:0 10px; border-radius:12px; border:1.5px solid var(--c); background:color-mix(in srgb, var(--c) 14%, var(--card)); }
@@ -390,8 +391,10 @@ function overviewPage() {
     <div class="kpis">
       <div class="kpi"><small>Runs vivants</small><b>${runs.length}</b></div>
       <div class="kpi"><small>Escalades ouvertes</small><b>${esc_.length}</b></div>
-      <div class="kpi"><small>Missions actives</small><b>${ms.length}</b></div>
-      <div class="kpi"><small>Dépensé</small><b>${usd(all.usd)}</b><em>${known(all.runs, all.priced)}</em></div></div>
+      <div class="kpi"><small>Missions actives</small><b>${ms.length}</b></div></div>
+    <section><h3>Coûts <a class="more" href="#/costs">détail</a></h3><div class="kpis">
+      ${[['today', "Aujourd'hui"], ['week', '7 jours'], ['month', '30 jours']].map(([k, l]) => `<div class="kpi"><small>${l}</small><b>${usd(all.periods[k].usd)}</b><em>dont pilotage ${usd(all.periods[k].piloting)}</em></div>`).join('')}
+      <div class="kpi"><small>Depuis le début</small><b>${usd(all.usd)}</b><em>${known(all.runs, all.priced)}</em></div></div></section>
     <section><h3>Runs vivants</h3>${runs.length ? runTable(runs, 'live') : '<p class="empty">Rien ne tourne.</p>'}</section>
     <section><h3>Workflows</h3><div class="now-grid">${workflows().map(w => `<a class="card now-card" href="#/wf/${encodeURIComponent(w.name)}">
       <div class="now-big"><b>${esc(w.name)}</b><span class="tag">${esc(w.family)}</span></div>
@@ -486,10 +489,10 @@ function reportsTab(d) {
     ${r.summary ? `<pre class="text">${esc(r.summary)}</pre>` : ''}${r.data ? `<pre class="text">${esc(JSON.stringify(r.data, null, 2))}</pre>` : ''}</div>`).join('');
 }
 function costTab(d) {
-  if (!d.costs.length) return '<p class="empty">Aucun coût noté pour ce run.</p>';
-  return `<table class="list costs"><thead><tr><th>Nœud</th><th>Rôle</th><th>Modèle</th><th class="num">Entrée</th><th class="num">Sortie</th><th class="num">Coût</th></tr></thead><tbody>
-    ${d.costs.map(c => `<tr><td class="mono">${esc(c.node)}</td><td>${esc(c.role)}</td><td>${esc(c.model)}</td><td class="num">${tok(c.tokens_in)}</td><td class="num">${tok(c.tokens_out)}</td><td class="num">${money(c.usd)}</td></tr>`).join('')}
-    <tr class="grp"><td colspan="5">Total</td><td class="num">${money(d.run.cost_usd)}</td></tr></tbody></table>`;
+  if (!d.costs.length) return '<p class="empty">Aucun coût noté pour ce run (le monitor le mesure dans les journaux de Claude Code, tour après tour).</p>';
+  return `<div class="tscroll"><table class="list costs"><thead><tr><th>Nœud</th><th>Rôle</th><th>Modèle</th><th class="num">Réponses</th><th class="num">Entrée</th><th class="num">Sortie</th><th class="num">Cache lu</th><th class="num">Cache écrit</th><th class="num">Coût</th></tr></thead><tbody>
+    ${d.costs.map(c => `<tr><td class="mono">${esc(c.node)}</td><td>${esc(c.role)}</td><td>${esc(c.model)}</td><td class="num">${c.responses ?? '—'}</td><td class="num">${tok(c.tokens_in)}</td><td class="num">${tok(c.tokens_out)}</td><td class="num">${tok(c.cache_read)}</td><td class="num">${tok(c.cache_write)}</td><td class="num">${money(c.usd)}</td></tr>`).join('')}
+    <tr class="grp"><td colspan="8">Total · équivalent au tarif de l'API</td><td class="num">${money(d.run.cost_usd)}</td></tr></tbody></table></div>`;
 }
 const RUN_TABS = [['graph', 'Graphe'], ['timeline', 'Chronologie'], ['reports', 'Rapports'], ['cost', 'Coût']];
 function runPage() {

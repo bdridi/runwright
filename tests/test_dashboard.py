@@ -1,6 +1,7 @@
 """Tests du dashboard : une base temporaire au schéma de l'architecture §7, le serveur dans un thread, les réponses JSON."""
 
 import json
+from datetime import datetime, timezone
 import sqlite3
 import tempfile
 import threading
@@ -20,8 +21,9 @@ CREATE TABLE events(id INTEGER PRIMARY KEY AUTOINCREMENT, run_id TEXT, at TEXT, 
 CREATE TABLE messages(id TEXT PRIMARY KEY, run_id TEXT, at TEXT);
 CREATE TABLE missions(id TEXT PRIMARY KEY, project TEXT, milestone TEXT, captain TEXT, status TEXT, orders_json TEXT,
     budget_usd REAL, spent_usd REAL, report TEXT, started_at TEXT, updated_at TEXT);
-CREATE TABLE costs(id INTEGER PRIMARY KEY AUTOINCREMENT, run_id TEXT, node TEXT, role TEXT, model TEXT,
-    tokens_in INTEGER, tokens_out INTEGER, usd REAL, at TEXT);
+CREATE TABLE costs(id INTEGER PRIMARY KEY AUTOINCREMENT, source TEXT, run_id TEXT, agent TEXT, unit TEXT, node TEXT,
+    role TEXT, model TEXT, day TEXT, tokens_in INTEGER, tokens_out INTEGER, cache_read INTEGER, cache_write INTEGER,
+    usd REAL, responses INTEGER, at TEXT);
 CREATE TABLE agents(name TEXT PRIMARY KEY, terminal TEXT, status TEXT, model TEXT, updated_at TEXT);
 CREATE TABLE schema_version(version INTEGER);
 """
@@ -46,7 +48,11 @@ def _remplir(chemin):
     ]
     base.executemany("INSERT INTO events(run_id, at, kind, node, data_json) VALUES (?, '2026-01-01T10:05:00', ?, ?, ?)",
                      [(run, kind, noeud, json.dumps(data)) for run, kind, noeud, data in evenements])
-    base.execute("INSERT INTO costs(run_id, node, role, model, tokens_in, tokens_out, usd, at) VALUES ('r1','code','developer','m',100,50,1.5,'2026-01-01T10:10:00')")
+    aujourd_hui = datetime.now(timezone.utc).date().isoformat()
+    couts = [("s1", "r1", None, "code", "developer", "2026-01-01", 1.0, 3), ("s1", "r1", None, "code", "developer", aujourd_hui, 0.5, 2),
+             ("s2", None, "first-mate", "", "first-mate", aujourd_hui, 0.25, 4)]
+    base.executemany("""INSERT INTO costs(source, run_id, agent, unit, node, role, model, day, tokens_in, tokens_out,
+                        cache_read, cache_write, usd, responses, at) VALUES (?,?,?,'',?,?,'m',?,100,50,1000,200,?,?,'2026-01-01T10:10:00')""", couts)
     base.execute("INSERT INTO missions VALUES ('v1','shop','v1','captain:shop:v1','active','{\"issues\":[41,42]}',20.0,1.5,'Rapport','2026-01-01T08:00:00','2026-01-01T12:00:00')")
     base.execute("INSERT INTO agents VALUES ('first-mate','t1','running','opus','2026-01-01T12:00:00')")
     base.commit()
@@ -100,7 +106,19 @@ class TestDashboard(unittest.TestCase):
     def test_les_couts_disent_combien_de_runs_sont_chiffres(self):
         couts = self._get("/api/overview")["costs"]
         self.assertEqual((couts["priced"], couts["runs"]), (1, 4))
-        self.assertAlmostEqual(couts["usd"], 1.5)
+        self.assertAlmostEqual(couts["usd"], 1.75)
+        self.assertEqual((couts["cache_read"], couts["cache_write"]), (3000, 600))
+
+    def test_les_periodes_comptent_les_jours_recents_et_le_pilotage_a_part(self):
+        periodes = self._get("/api/overview")["costs"]["periods"]
+        self.assertAlmostEqual(periodes["today"]["usd"], 0.75)
+        self.assertAlmostEqual(periodes["today"]["piloting"], 0.25)
+        self.assertAlmostEqual(periodes["month"]["usd"], 0.75)
+
+    def test_le_pilotage_est_un_poste_des_workflows(self):
+        par_workflow = {g["name"]: g for g in self._get("/api/overview")["costs"]["by_workflow"]}
+        self.assertAlmostEqual(par_workflow["pilotage"]["usd"], 0.25)
+        self.assertEqual(par_workflow["build"]["turns"], 5)
 
     def test_la_version_ne_change_pas_tant_que_la_base_n_a_pas_bouge(self):
         version = self._get("/api/overview")["version"]
@@ -126,7 +144,8 @@ class TestDashboard(unittest.TestCase):
         self.assertIn("worker_report", [e["kind"] for e in detail["events"]])
         self.assertEqual(detail["reports"][0]["summary"], "Fait.")
         self.assertAlmostEqual(detail["run"]["cost_usd"], 1.5)
-        self.assertEqual(len(detail["costs"]), 1)
+        (ligne,) = detail["costs"]  # les jours d'un même nœud, rôle et modèle sont regroupés
+        self.assertEqual((ligne["node"], ligne["responses"], ligne["cache_read"]), ("code", 5, 2000))
 
     def test_un_run_multi_repo_rend_une_ligne_par_repo_et_les_repos_en_jeu(self):
         contexte = {"repos": {"api": {"branch": "feat/a", "pr": 12, "url": "https://github.com/acme/api/"},

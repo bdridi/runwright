@@ -11,6 +11,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 LIVE_STATUSES = ("running", "waiting", "escalated")
+COST_COLUMNS = ("run_id", "agent", "unit", "node", "role", "model", "day", "tokens_in", "tokens_out", "cache_read",
+                "cache_write", "usd", "responses", "at")
 
 # Migrations ordonnées : l'index + 1 est la version du schéma.
 _MIGRATIONS = [
@@ -29,6 +31,17 @@ _MIGRATIONS = [
         id INTEGER PRIMARY KEY AUTOINCREMENT, run_id TEXT, node TEXT, role TEXT, model TEXT,
         tokens_in INTEGER, tokens_out INTEGER, usd REAL, at TEXT);
     CREATE TABLE agents(name TEXT PRIMARY KEY, terminal TEXT, status TEXT, model TEXT, updated_at TEXT);
+    """,
+    # 2 : les coûts lus dans les journaux de Claude Code (une ligne par source, modèle, jour), et ces journaux.
+    """
+    DROP TABLE costs;
+    CREATE TABLE costs(
+        id INTEGER PRIMARY KEY AUTOINCREMENT, source TEXT, run_id TEXT, agent TEXT, unit TEXT, node TEXT, role TEXT,
+        model TEXT, day TEXT, tokens_in INTEGER, tokens_out INTEGER, cache_read INTEGER, cache_write INTEGER,
+        usd REAL, responses INTEGER, at TEXT);
+    CREATE INDEX costs_run ON costs(run_id);
+    CREATE INDEX costs_source ON costs(source);
+    CREATE TABLE cost_sessions(path TEXT PRIMARY KEY, owner TEXT, mtime REAL);
     """,
 ]
 
@@ -87,6 +100,10 @@ class SqliteStore:
         rows = self._db.execute(
             f"SELECT state_json, pid, terminal FROM runs {where} ORDER BY started_at, id", params)
         return [_with_process(row) for row in rows]
+
+    def first_run_at(self) -> str | None:
+        """L'instant de départ du tout premier run (ISO), None si la base n'en a aucun."""
+        return self._db.execute("SELECT min(started_at) FROM runs").fetchone()[0]
 
     def live_run_for_issue(self, project: str, issue: int) -> dict | None:
         row = self._db.execute(
@@ -212,18 +229,33 @@ class SqliteStore:
 
     # ---------- coûts ----------
 
-    def add_cost(self, run_id: str, node: str, role: str, model: str, tokens_in: int, tokens_out: int,
-                 usd: float | None) -> None:
-        self._db.execute(
-            "INSERT INTO costs(run_id, node, role, model, tokens_in, tokens_out, usd, at) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-            (run_id, node, role, model, tokens_in, tokens_out, usd, _now()),
-        )
+    def replace_costs(self, source: str, rows: list[dict]) -> None:
+        """Remplace, d'un bloc, les lignes de coût d'une source (un journal de session)."""
+        with self._db:
+            self._db.execute("BEGIN")
+            self._db.execute("DELETE FROM costs WHERE source = ?", (source,))
+            self._db.executemany(
+                f"INSERT INTO costs(source, {', '.join(COST_COLUMNS)}) "
+                f"VALUES (:source, {', '.join(':' + column for column in COST_COLUMNS)})",
+                [{column: row.get(column) for column in COST_COLUMNS} | {"source": source} for row in rows],
+            )
 
     def costs(self, run_id: str | None = None) -> list[dict]:
         where, params = ("WHERE run_id = ?", (run_id,)) if run_id is not None else ("", ())
         rows = self._db.execute(f"SELECT * FROM costs {where} ORDER BY id", params)
         return [dict(row) for row in rows]
+
+    def cost_session(self, path: str) -> dict | None:
+        """Un journal déjà vu : son propriétaire (`run:<id>`, une adresse d'agent, `shaping`, ou vide) et son instant."""
+        row = self._db.execute("SELECT * FROM cost_sessions WHERE path = ?", (path,)).fetchone()
+        return dict(row) if row else None
+
+    def save_cost_session(self, path: str, owner: str, mtime: float) -> None:
+        self._db.execute(
+            "INSERT INTO cost_sessions(path, owner, mtime) VALUES (?, ?, ?) "
+            "ON CONFLICT(path) DO UPDATE SET owner = excluded.owner, mtime = excluded.mtime",
+            (path, owner, mtime),
+        )
 
     # ---------- migrations ----------
 

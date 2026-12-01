@@ -29,6 +29,9 @@ adze/
   routing.py                    la règle unique d'adresse (§6)
   launch.py                     la commande de lancement (capacité, propriétaire, Blocked by) ; missions
   monitor.py                    la boucle du monitor
+  costs.py                      le coût des sessions : workers d'un run, shaping interactif, pilotage (§7.1)
+  transcripts.py                lit les journaux de Claude Code (~/.claude/projects) : premier prompt, réponses, marques
+  pricing.py                    le prix d'une réponse au tarif de l'API, ses tokens par type
   escalations.py                livraison d'une escalade ; relivraison des non livrées
   machine.py                    `adze setup` : ~/.adze, boîte et terminaux du first-mate et du monitor
   cli.py                        les sous-commandes de bin/adze
@@ -178,8 +181,10 @@ events(id INTEGER PRIMARY KEY AUTOINCREMENT, run_id TEXT, at TEXT, kind TEXT, no
 messages(id TEXT PRIMARY KEY, run_id TEXT, at TEXT)          -- les messages déjà appliqués (dédoublonnage)
 missions(id TEXT PRIMARY KEY, project TEXT, milestone TEXT, captain TEXT, status TEXT, orders_json TEXT,
          budget_usd REAL, spent_usd REAL, report TEXT, started_at TEXT, updated_at TEXT)
-costs(id INTEGER PRIMARY KEY AUTOINCREMENT, run_id TEXT, node TEXT, role TEXT, model TEXT,
-      tokens_in INTEGER, tokens_out INTEGER, usd REAL, at TEXT)
+costs(id INTEGER PRIMARY KEY AUTOINCREMENT, source TEXT, run_id TEXT, agent TEXT, unit TEXT, node TEXT, role TEXT,
+      model TEXT, day TEXT, tokens_in INTEGER, tokens_out INTEGER, cache_read INTEGER, cache_write INTEGER,
+      usd REAL, responses INTEGER, at TEXT)   -- une ligne par journal (source), attribution, modèle et jour
+cost_sessions(path TEXT PRIMARY KEY, owner TEXT, mtime REAL)  -- chaque journal vu : son propriétaire, son instant
 agents(name TEXT PRIMARY KEY, terminal TEXT, status TEXT, model TEXT, updated_at TEXT)  -- first-mate, captains, monitor
 schema_version(version INTEGER)
 ```
@@ -187,6 +192,17 @@ schema_version(version INTEGER)
 Kinds d'événements : `run_started`, `node_started`, `node_result`, `worker_started`, `worker_report`, `question`,
 `answer`, `action_done`, `gate`, `escalation`, `remedy`, `fact`, `decided_alone`, `run_finished`. Le dashboard ne lit
 que ces tables.
+
+### 7.1 Les coûts
+
+Le monitor les mesure (sonde `probe_costs`, `[costs] transcripts`) dans les journaux de Claude Code ; le moteur n'y
+touche pas. Chaque journal écrit depuis le premier run est rangé une fois par son premier prompt :
+`run:<id>` (un worker : `--run <id> --unit <clé>`, `play the role <rôle>`), une adresse d'agent (`first-mate`,
+`captain:...` : le pilotage, `run_id` vide), `shaping` (une session `/adze:shape` : chaque run ouvert par
+`adze workspace` y a sa tranche, du `publish` précédent au sien) ou vide (étranger, jamais relu). Un journal dont
+l'instant d'écriture change est rechiffré : ses lignes sont remplacées d'un bloc (`replace_costs`). Les sous-agents
+d'une session comptent avec elle. Le dollar est un équivalent au tarif de l'API (`pricing.PRICES`) ; un modèle sans
+prix garde ses tokens et un `usd` vide.
 
 ## 8. La CLI (`bin/adze` → `adze/cli.py`)
 

@@ -121,8 +121,11 @@ def _run(connection, clock, run_id, workflow, family, project, issue, request, s
     for kind, event_node, data, ago in events:
         _event(connection, run_id, clock.at(ago), kind, event_node, data)
     for role, model, tokens_in, tokens_out, usd in costs:
-        connection.execute("INSERT INTO costs(run_id, node, role, model, tokens_in, tokens_out, usd, at) VALUES (?,?,?,?,?,?,?,?)",
-                           (run_id, role, role, model, tokens_in, tokens_out, usd, clock.at(started - 1)))
+        at = clock.at(started - 1)
+        connection.execute("""INSERT INTO costs(source, run_id, node, role, model, day, tokens_in, tokens_out, cache_read,
+                              cache_write, usd, responses, at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                           (f"demo:{run_id}:{role}", run_id, role, role, model, at[:10], tokens_in, tokens_out,
+                            tokens_in * 20, tokens_in * 2, usd, max(1, tokens_out // 2000), at))
 
 
 def _event(connection, run_id, at, kind, node, data):
