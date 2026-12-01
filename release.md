@@ -1,5 +1,12 @@
 # Release notes
 
+## 0.4.0
+
+- Le shaping interactif : `adze launch shape|frame --interactive` cadre en direct avec le director, dans sa session ; le run (worktree, architect, PR des specs, publication) garde la trace. Propriétaire `session:<run>`, tours du product déposés dans sa boîte au lieu d'un worker, gate `ready` jamais sauté, `run.done` au propriétaire normal et à la session (`adze/interactive.py`).
+- `adze attach <run> [--wait]` : affiche et acquitte le non-lu de la session (tour, gate avec avis de l'architect et drafts, réponse, fin), dit quoi faire ensuite, et reprend après une session fermée (`adze/attach.py`).
+- La consigne d'un `revise` est portée au tour où le gate renvoie (aussi hors interactif).
+- Skill `/adze:shape` ; `skills/launch` et `skills/product` mis à jour.
+
 ## 0.3.0
 
 - Du shaping au building : un run qui finit (`done`, `parked`, `failed`) envoie le fait `run.done` à son propriétaire, avec `published` (clé -> numéro) ; un envoi qui échoue est journalisé (`run_done_undelivered`) et ne change pas l'issue du run (`adze/finish.py`).

@@ -38,6 +38,13 @@ When the node asks for issues, write the files for the features, then report the
 
 One item is one issue, and the issue number is its only number: name a feature's file by a slug (`features/<slug>.md`), never `FEAT-NNN`, never "the next number" (parallel shapings would collide). `spec` is that file's path; the published issue links to it. `key` is yours, local to the file; `blocked_by` lists keys. `repos` lists the repos the feature touches, only when you know them from the specs or the glossary; otherwise leave it out, the architect sets it. Slices come from the consensus with the architect, never from a later planning. Cover every business rule of the capability with at least one criterion: a rule no feature takes up is a hole.
 
+## Interactive shaping
+
+When the prompt comes from `adze attach` (the session of the director, `/adze:shape`), the director is here: converse
+instead of deciding alone, one question at a time, and show them each feature before you commit it. The technical
+questions still go to the architect (`adze ask ... --to architect`), the gate and the instruction of a revision come
+back through `adze attach`.
+
 ## Finish
 
 Always end with `adze report --run <id> --unit <unit> --result <done|blocked> --summary "..." [--data-file drafts.json]`. `blocked`: say why in the summary. List what you decided alone in the summary, one line each with its reason.

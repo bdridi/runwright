@@ -8,12 +8,12 @@ import math
 import time
 from dataclasses import asdict, dataclass, field
 
-from adze import escalations, finish, issue_block, routing, scope, units as unit_tools
+from adze import escalations, finish, interactive, issue_block, routing, scope, units as unit_tools
 from adze.messages import SUCCESS, Escalation, Remedy
 from adze.roles import prompt as role_prompt
 
 FINAL = ("done", "parked", "failed")
-RELAY = ":relay"  # suffixe de la clé d'unité du worker qui répond à la question d'un autre
+RELAY = unit_tools.RELAY
 NUDGES = ("Are you still working? Reply with a short status, then continue.",
           "Resume your task where you stopped, then report with `adze report`.")
 
@@ -148,7 +148,7 @@ class Run:
         if unit is None:
             return self._log("fact", self.state.node, ignored="report", sender=message.sender)
         unit["active_at"] = self.clock()
-        if self._from_relay(unit, message):
+        if unit_tools.from_relay(unit, message):
             return self._end_relay(unit, message)
         self._accept_report(unit, message.body)
 
@@ -179,7 +179,7 @@ class Run:
         unit["active_at"] = self.clock()
         body = message.body
         self._log("question", unit["node"], body)
-        relayed = self._from_relay(unit, message)
+        relayed = unit_tools.from_relay(unit, message)
         if body.get("to") in self.roles and not relayed:
             return self._relay_question(unit, body)
         asker = unit["relay"]["worker"] if relayed else unit["worker"]
@@ -197,7 +197,7 @@ class Run:
 
     def _end_relay(self, unit: dict, message) -> None:
         answer = message.body.get("summary", "")
-        self.orch.answer_worker(unit["worker"], unit["relay"]["ask_id"], answer)
+        interactive.answer(self.orch, unit["worker"], unit["relay"]["ask_id"], answer, self.address)
         self._log("answer", unit["node"], ask_id=unit["relay"]["ask_id"], answer=answer, by=unit["relay"]["role"])
         unit["relay"] = None
 
@@ -213,7 +213,10 @@ class Run:
             self._record_decided_alone(remedy)
         node, name = self.workflow.nodes[self.state.node], remedy.remedy
         if name in ("approve", "revise"):
-            return self._finish_node(node, name) if node.kind == "gate" else None
+            if node.kind != "gate":
+                return None
+            self._carry_revision(node, remedy)
+            return self._finish_node(node, name)
         simple = {"retry": lambda: self._restart(node.name, remedy.instruction, remedy.repo),
                   "send_back": lambda: remedy.node in self.workflow.nodes
                   and self._restart(remedy.node, remedy.instruction, remedy.repo),
@@ -224,6 +227,12 @@ class Run:
                   "override": lambda: self._override(remedy, node),
                   "park": lambda: self._end("parked")}
         simple[name]()
+
+    def _carry_revision(self, node, remedy: Remedy) -> None:
+        """La consigne d'un `revise` est portée au tour du nœud où le gate renvoie."""
+        back = node.on.get("revise")
+        if remedy.remedy == "revise" and remedy.instruction and back:
+            self.state.context.setdefault("instructions", {})[back.next] = remedy.instruction
 
     def _record_decided_alone(self, remedy: Remedy) -> None:
         self._log("decided_alone", self.state.node, remedy=remedy.remedy, instruction=remedy.instruction)
@@ -243,7 +252,7 @@ class Run:
         escalation = (self.state.waiting or {}).get("escalation")
         if not escalation or escalation["cause"] != "question":
             return
-        self.orch.answer_worker(escalation["worker"], escalation["ask_id"], remedy.answer or "")
+        interactive.answer(self.orch, escalation["worker"], escalation["ask_id"], remedy.answer or "", self.address)
         self._log("answer", self.state.node, ask_id=escalation["ask_id"], answer=remedy.answer, by="owner")
         self.state.waiting["escalation"], self.state.status = None, "running"
 
@@ -256,7 +265,7 @@ class Run:
         self.state.status = "waiting"
 
     def _nudge(self, text: str) -> None:
-        for unit in self._pending_workers():
+        for unit in unit_tools.pending_workers(self.state.waiting):
             self.orch.nudge_worker(unit["worker"], text)
             unit["active_at"] = self.clock()
         self.state.waiting = self.state.waiting and {**self.state.waiting, "escalation": None}
@@ -309,8 +318,13 @@ class Run:
 
     def _start_turn(self, unit: dict, node) -> None:
         instruction = self._instruction(node, unit)
-        worker = self._start_worker(self.roles[node.target], node, instruction, self._cwd(unit), unit["key"])
-        unit.update(worker=worker.id, active_at=self.clock(), nudges=0)
+        role, cwd = self.roles[node.target], self._cwd(unit)
+        if interactive.plays_in_session(self.state, role.name):
+            text = role_prompt(role, self.state, node, instruction, unit["key"])
+            worker = interactive.deposit_turn(self.ports, self.state, node.name, unit, text, cwd, self.address)
+        else:
+            worker = self._start_worker(role, node, instruction, cwd, unit["key"]).id
+        unit.update(worker=worker, active_at=self.clock(), nudges=0)
 
     def _start_worker(self, role, node, instruction: str, cwd: str, unit_key: str):
         text = role_prompt(role, self.state, node, instruction, unit_key)
@@ -362,7 +376,7 @@ class Run:
 
     def _gate_policy(self, gate: str) -> str:
         modes = self.ports.config.get("modes", {}).get(self.state.mode, {})
-        return modes.get(gate) or ("ask" if self.state.mode == "assisted" else "skip")
+        return interactive.forced_policy(self.state, gate) or modes.get(gate) or ("ask" if self.state.mode == "assisted" else "skip")
 
     def _finish_node(self, node, result: str) -> None:
         self._log("node_result", node.name, result=result)
@@ -409,6 +423,8 @@ class Run:
     def _owner(self, cause: str) -> str:
         if cause == "integrity":
             return "director"
+        if interactive.is_interactive(self.state):
+            return interactive.address(self.state.id)
         if self.state.issue is None:
             return "first-mate"
         return routing.owner_of(self.store, self.ports.code_host, self.state.project, self.state.issue)
@@ -416,7 +432,7 @@ class Run:
     def _watch_silence(self) -> None:
         if self.state.status != "waiting":
             return
-        for unit in self._pending_workers():
+        for unit in unit_tools.pending_workers(self.state.waiting):
             if self.clock() - unit["active_at"] <= self._silence_seconds():
                 continue
             if unit["nudges"] < len(NUDGES):
@@ -430,7 +446,7 @@ class Run:
         self._save()
 
     def _next_deadline(self) -> int:
-        pending = self._pending_workers()
+        pending = unit_tools.pending_workers(self.state.waiting)
         if not pending:
             return 0
         left = min(unit["active_at"] + self._silence_seconds() - self.clock() for unit in pending)
@@ -438,10 +454,6 @@ class Run:
 
     def _silence_seconds(self) -> float:
         return self.ports.config.get("worker_silence_minutes", 20) * 60
-
-    def _pending_workers(self) -> list[dict]:
-        units = (self.state.waiting or {}).get("units", [])
-        return [u for u in units if u["worker"] and u["result"] is None and not u["relay"]]
 
     def _end(self, status: str) -> None:
         self._stop_workers()
@@ -452,26 +464,13 @@ class Run:
     def _stop_workers(self) -> None:
         for unit in (self.state.waiting or {}).get("units", []):
             for worker in (unit["worker"], (unit["relay"] or {}).get("worker")):
-                if worker and unit["result"] is None:
+                if worker and unit["result"] is None and not interactive.in_session(worker):
                     self.orch.stop_worker(worker)
 
     # ---------- petits outils ----------
 
     def _unit_of(self, message) -> dict | None:
-        """L'unité d'un message : par la clé `unit` de son corps, sinon par son expéditeur, sinon l'unique démarrée."""
-        units = (self.state.waiting or {}).get("units", [])
-        if key := message.body.get("unit"):
-            return next((u for u in units if key in (u["key"], u["key"] + RELAY)), None)
-        for unit in units:
-            if message.sender in (unit["worker"], (unit["relay"] or {}).get("worker")):
-                return unit
-        started = [u for u in units if u["worker"] and u["result"] is None]
-        return started[0] if len(started) == 1 else None
-
-    def _from_relay(self, unit: dict, message) -> bool:
-        if message.body.get("unit"):
-            return message.body["unit"] == unit["key"] + RELAY
-        return bool(unit["relay"]) and message.sender == unit["relay"]["worker"]
+        return unit_tools.of_message((self.state.waiting or {}).get("units", []), message)
 
     def _configured(self) -> list[dict]:
         repos = self.ports.config.get("repos")

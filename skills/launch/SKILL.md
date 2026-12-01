@@ -21,6 +21,10 @@ adze launch <workflow> --project <owner/repo> (--issue <n> | --request "<text>")
    http://127.0.0.1:7800). A refusal is printed in English with its reason (capacity, owner, *Blocked by*, unknown
    workflow): give it to the director as is, never work around it.
 
+**Interactive shaping**: with `--interactive` (a shaping workflow only), the run is owned by this session instead of the
+first-mate: the director frames live with the product, and decides the `ready` gate even in `autopilot`. Do not play it
+by hand: use `/adze:shape "<request>"` (or `/adze:shape frame "<capability>"`), and `adze attach <run>` to pick it up again.
+
 In `assisted` mode, every gate (the plan of a `build`, the `ready` of a `shape` or `frame`) waits for the director:
 the run escalates to the first-mate, who asks them; the answer goes back with
 `adze remedy <run> approve|revise [--instruction "..."]`. You never play the workflow's roles yourself.
