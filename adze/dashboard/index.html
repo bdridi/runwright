@@ -790,10 +790,19 @@ async function render() {
   paintFrame(rt);
   const ok = !OV.escalations.length && OV.agents.every(a => AGENT_OK.has(a.status));
   const h = document.getElementById('health'); h.className = 'health' + (ok ? '' : ' warn'); h.innerHTML = `<i class="dot"></i><span>${ok ? 'Adze OK' : 'Adze à vérifier'}</span>`;
-  const scrolled = document.querySelector('.gwrap')?.scrollLeft;
-  document.getElementById('page').innerHTML = PAGES[rt.page](rt);
-  keepStageScroll(scrolled, location.hash);
+  paintPage(PAGES[rt.page](rt));
   await drawDiagrams();
+}
+/* Le rafraîchissement ne touche pas à la page quand rien n'a changé (l'animation du nœud en cours ne repart pas) ; sinon il la
+   réécrit en gardant le défilement, vertical et celui de la scène. */
+let painted = '', paintedAt = '';
+function paintPage(html) {
+  if (html === painted && paintedAt === location.hash) return;
+  const main = document.querySelector('main'), same = paintedAt === location.hash, top = main.scrollTop, scrolled = document.querySelector('.gwrap')?.scrollLeft;
+  document.getElementById('page').innerHTML = html;
+  main.scrollTop = same ? top : 0;
+  keepStageScroll(scrolled, location.hash);
+  painted = html; paintedAt = location.hash;
 }
 /* La scène d'un run est plus large que la page : elle garde son défilement d'un rafraîchissement à l'autre, et s'ouvre centrée sur le nœud en cours. */
 let stageKey = null;

@@ -1,5 +1,9 @@
 # Release notes
 
+## 0.5.4
+
+- **Le dashboard ne saute plus tout seul** : un run vivant écrit sans cesse dans la base, et toutes les 3 secondes la page entière était réécrite (le défilement se recalait, l'animation du nœud en cours repartait de zéro). Désormais la page n'est pas touchée quand son contenu n'a pas changé, et, quand il change, le défilement vertical et celui de la scène sont gardés ; il ne revient en haut que lorsqu'on change de page.
+
 ## 0.5.3
 
 - **Le graphe d'un run reprend le style de la Scène de Ballet** (0.5.2 l'avait dessiné en Mermaid, de haut en bas, avec toutes les transitions) : de gauche à droite, des cartes à icône, des flèches courbes, `×N` sur les passages répétés. Seul le scénario nominal est tracé d'avance (grisé, en pointillé tant qu'il n'est pas pris) ; un retour (arche rouge `retour ×N`) ou une escalade (carte sous le nœud d'où l'on part, avec sa cause) n'apparaissent que s'ils ont eu lieu. Le nœud en cours est cerclé d'orange qui clignote, un nœud bloqué de rouge ; un nœud `for_each` liste ses repos (`✓` `●` `○`). La scène s'ouvre centrée sur le nœud en cours et garde son défilement d'un rafraîchissement à l'autre.
