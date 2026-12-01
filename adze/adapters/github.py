@@ -27,6 +27,10 @@ MILESTONE_ISSUES = ("query($owner: String!, $name: String!, $title: String!) {\n
                     "  repository(owner: $owner, name: $name) {\n"
                     "    milestones(first: 20, query: $title) { nodes { title issues(first: 100) { nodes { "
                     + ISSUE_FIELDS + " } } } }\n  }\n}")
+OPEN_ISSUES = ("query($owner: String!, $name: String!, $after: String) {\n"
+               "  repository(owner: $owner, name: $name) {\n"
+               "    issues(first: 100, states: OPEN, after: $after) {\n"
+               "      pageInfo { hasNextPage endCursor }\n      nodes { " + ISSUE_FIELDS + " }\n    }\n  }\n}")
 ISSUE_AND_FIELDS = """query($owner: String!, $name: String!, $number: Int!) {
   repository(owner: $owner, name: $name) { issue(number: $number) { id } }
   repositoryOwner(login: $owner) {
@@ -78,6 +82,13 @@ class GitHub:
         for blocker in blocked_by or []:
             self._add_blocked_by(project, number, blocker)
         return self.get_issue(project, number)
+
+    def issues_with_field(self, project: str, field: str, value: str) -> list[Issue]:
+        found = []
+        for issue in self._open_issues(project):
+            if issue.fields.get(field) == value or f"{field}:{value}" in issue.labels:  # le label : repli de set_field
+                found.append(issue)
+        return found
 
     def find_issue_by_title(self, project: str, title: str) -> Issue | None:
         candidates = self._search_issues_by_title(project, title)
@@ -163,6 +174,17 @@ class GitHub:
             command += ["--milestone", milestone]
         url = self._run(command, body).strip()
         return int(url.rsplit("/", 1)[-1])
+
+    def _open_issues(self, project: str) -> list[Issue]:
+        """Toutes les issues ouvertes du repo, page par page (100 par appel GraphQL)."""
+        issues, cursor = [], None
+        while True:
+            page = self._graphql(project, OPEN_ISSUES, {"after": cursor} if cursor else {})
+            listed = page["data"]["repository"]["issues"]
+            issues += [_issue_from(node) for node in listed["nodes"]]
+            if not listed["pageInfo"]["hasNextPage"]:
+                return issues
+            cursor = listed["pageInfo"]["endCursor"]
 
     def _search_issues_by_title(self, project, title) -> list[dict]:
         output = self._run(["issue", "list", "--repo", project, "--state", "all", "--search", f'"{title}" in:title',

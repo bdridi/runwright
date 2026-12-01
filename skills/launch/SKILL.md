@@ -24,3 +24,5 @@ adze launch <workflow> --project <owner/repo> (--issue <n> | --request "<text>")
 In `assisted` mode, every gate (the plan of a `build`, the `ready` of a `shape` or `frame`) waits for the director:
 the run escalates to the first-mate, who asks them; the answer goes back with
 `adze remedy <run> approve|revise [--instruction "..."]`. You never play the workflow's roles yourself.
+
+To shape **live with the director** instead of in a run, do not launch `shape`: use `/adze:shape "<request>"`, which frames in your session and publishes with `adze publish`.

@@ -49,6 +49,10 @@ class FakeCodeHost:
                 return issue
         return None
 
+    def issues_with_field(self, project, field, value):
+        self.calls.append(("issues_with_field", project, field, value))
+        return [i for (p, _), i in self.issues.items() if p == project and i.state == "open" and _has_value(i, field, value)]
+
     def comment(self, project, number, body):
         self.calls.append(("comment", project, number))
         self.comments.append((project, number, body))
@@ -95,3 +99,8 @@ class FakeCodeHost:
 
     def pull_request(self, project, pr):
         return self.pulls[(project, pr)]
+
+
+def _has_value(issue: Issue, field: str, value: str) -> bool:
+    """Le champ vaut `value`, ou, faute de champ sur le projet, le label `<champ>:<valeur>` (comme `set_field`)."""
+    return issue.fields.get(field) == value or f"{field}:{value}" in issue.labels

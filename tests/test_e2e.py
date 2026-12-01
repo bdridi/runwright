@@ -9,7 +9,7 @@ from dataclasses import asdict
 from pathlib import Path
 from unittest import mock
 
-from adze import actions, workflow
+from adze import actions, building, monitor, workflow
 from adze.adapters.fake_code_host import FakeCodeHost
 from adze.adapters.fake_orchestrator import FakeOrchestrator
 from adze.adapters.sqlite_store import SqliteStore
@@ -26,6 +26,10 @@ WORKFLOWS = Path(__file__).resolve().parent.parent / "workflows"
 
 def done(summary="ok", **data):
     return {"result": "done", "summary": summary, **({"data": data} if data else {})}
+
+
+def _size_order(line):
+    return 0 if line.endswith("(quick)") else 1
 
 
 class Banc:
@@ -365,6 +369,27 @@ class TestShaping(unittest.TestCase):
                           ("ready", "approve"), ("merge", "ok"), ("publish", "ok"), ("cleanup", "ok")],
                          banc.results("s1"))
         self._verifie_issues_publiees(banc)
+
+    def test_shape_publie_en_proposed_puis_ready_declenche_le_building_selon_la_taille(self):
+        from datetime import datetime, timezone
+        banc = Banc()
+        banc.orch.script("product", [done("drafted", drafts=self.DRAFTS)])
+        banc.orch.script("architect", [{"result": "agreed", "summary": "size S"}])
+        banc.play(banc.run("shape", banc.state("shape", "s1", request="A wishlist")))
+        by_title = {issue.title: issue for issue in banc.host.issues.values()}
+        small, big = by_title["Show the wishlist"], by_title["Store the wishlist"]
+        now = datetime(2026, 12, 1, tzinfo=timezone.utc)
+
+        self.assertEqual(["proposed", "proposed"], [small.fields["Status"], big.fields["Status"]])
+        self.assertEqual([], monitor.probe_ready(banc.ports, banc.config, now))
+        self.assertEqual([], building.start_next(banc.ports, banc.config, PROJECT, None, "first-mate"))
+
+        for issue in (small, big):  # le oui du director, sur GitHub
+            banc.host.set_field(PROJECT, issue.number, "Status", "ready")
+        small.blocked_by = []  # le bloqueur n'est pas l'objet du test
+        self.assertEqual(["sent issue.ready to first-mate"] * 2, monitor.probe_ready(banc.ports, banc.config, now))
+        lines = building.start_next(banc.ports, banc.config, PROJECT, None, "first-mate")
+        self.assertEqual(["quick", "build"], [line.rsplit("(", 1)[1].rstrip(")") for line in sorted(lines, key=_size_order)])
 
     def test_frame_jusqu_a_publish_issues(self):
         banc = Banc()

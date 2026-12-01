@@ -23,6 +23,15 @@ def load_config(project_dir: str | None) -> dict:
     return config
 
 
+QUEUE_DEFAULTS = {"field": "Status", "proposed": "proposed", "ready": "ready", "publish_as": "proposed",
+                  "in_progress": ""}
+
+
+def queue_settings(config: dict) -> dict:
+    """La file du projet (`[queue]`) : le champ d'issue et ses valeurs, avec les défauts pour ce qui manque."""
+    return {**QUEUE_DEFAULTS, **(config.get("queue") or {})}
+
+
 def merge(config: dict, overrides: dict) -> dict:
     """Fusion profonde : rend une nouvelle config, les tables fusionnent, le reste est remplacé."""
     result = copy.deepcopy(config)

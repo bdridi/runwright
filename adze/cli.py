@@ -7,7 +7,8 @@ import sys
 import uuid
 from dataclasses import asdict
 
-from adze import actions, building, finish, launch as launching, machine, workflow as workflows
+from adze import (actions, building, finish, launch as launching, machine, publish as publishing, scope,
+                  workflow as workflows, workspace as workspaces)
 from adze.adapters.fake_code_host import FakeCodeHost
 from adze.adapters.fake_orchestrator import FakeOrchestrator
 from adze.adapters.github import GitHub
@@ -61,6 +62,32 @@ def _next(args, wiring) -> int:
     ports, config = wiring(args.project_dir)
     lines = building.start_next(ports, config, args.project, args.issue, args.caller)
     print("\n".join(lines) if lines else f"Nothing waiting in {args.project}.")
+    return 0
+
+
+def _workspace(args, wiring) -> int:
+    ports, config = wiring(args.project_dir)
+    try:
+        state = workspaces.open_workspace(ports, config, " ".join(args.subject))
+    except workspaces.WorkspaceError as error:
+        raise CommandError(str(error)) from error
+    slot = state.context["repos"][scope.home_repo(config["repos"])["name"]]
+    print(f"Workspace {state.id} on branch {slot['branch']}.\nWorktree: {slot['worktree']}\n"
+          f"Write the specs there (one commit per feature, never push), then `adze publish {state.id} --drafts <file>`.")
+    return 0
+
+
+def _publish(args, wiring) -> int:
+    ports, config = wiring(args.project_dir)
+    drafts = _read_json(args.drafts)
+    try:
+        published = publishing.publish(ports, config, args.run_id, drafts["drafts"] if isinstance(drafts, dict) else drafts,
+                                     args.publish_as)
+    except publishing.PublishError as error:
+        raise CommandError(str(error)) from error
+    print(f"Run {args.run_id} done. Published {len(published)} issue(s):")
+    for key, number in published.items():
+        print(f"  #{number}  ({key})")
     return 0
 
 
@@ -377,6 +404,13 @@ def _add_launch(commands) -> None:
     sub.add_argument("--caller", default=_caller(), help="who launches (default: $ADZE_CALLER or first-mate)")
     run = _command(commands, "run", _run, "Play a run until it ends (the terminal of a run).")
     run.add_argument("run_id")
+    sub = _command(commands, "workspace", _workspace, "Open an interactive shaping: a branch and its worktree on the home repo.")
+    sub.add_argument("subject", nargs="+", help="what to shape")
+    sub = _command(commands, "publish", _publish, "Publish an interactive shaping: PR of the specs, merge, issues, cleanup (rerunnable).")
+    sub.add_argument("run_id")
+    sub.add_argument("--drafts", required=True, help="a JSON file: the product's drafts (`{\"drafts\": [...]}` or a list)")
+    sub.add_argument("--as", dest="publish_as", choices=("ready", "proposed"),
+                     help="the state the issues are published in (default: [queue] publish_as of the config)")
     resume = _command(commands, "resume", _resume, "Resume a failed run in a new terminal (same guards as launch).")
     resume.add_argument("run_id")
 

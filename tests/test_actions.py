@@ -12,6 +12,7 @@ class _Issue:
     title: str
     body: str = ""
     blocked_by: list = field(default_factory=list)
+    fields: dict = field(default_factory=dict)
 
 
 class _Host:
@@ -224,6 +225,23 @@ class TestActions(unittest.TestCase):
         self.assertLess(published["a"], published["b"])
         self.assertEqual(ctx.ports.code_host.issues[published["b"]].blocked_by, [published["a"], 5])
         self.assertIn((published["a"], "Size", "S"), ctx.ports.code_host.fields)
+
+    def _etat_publie(self, config=None, context=None):
+        ctx = _ctx(config=config, context={"drafts": [{"key": "a", "title": "A"}], **(context or {})})
+        actions.publish_issues(ctx)
+        return [value for _, name, value in ctx.ports.code_host.fields if name == "Status"]
+
+    def test_publish_issues_pose_proposed_par_defaut(self):
+        self.assertEqual(["proposed"], self._etat_publie())
+
+    def test_publish_issues_pose_la_valeur_de_publish_as_de_la_config(self):
+        self.assertEqual(["ready"], self._etat_publie(config={"queue": {"publish_as": "ready"}}))
+
+    def test_publish_issues_prefere_publish_as_du_contexte_a_la_config(self):
+        config = {"queue": {"field": "Ballet status", "publish_as": "proposed"}}
+        ctx = _ctx(config=config, context={"drafts": [{"key": "a", "title": "A"}], "publish_as": "ready"})
+        actions.publish_issues(ctx)
+        self.assertEqual([("Ballet status", "ready")], [(n, v) for _, n, v in ctx.ports.code_host.fields])
 
     def test_publish_issues_ecrit_le_bloc_des_repos_et_de_la_taille(self):
         draft = {"key": "a", "title": "A", "body": "Do it", "size": "S", "repos": ["api", "web"]}

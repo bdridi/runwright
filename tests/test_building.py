@@ -1,4 +1,4 @@
-"""Tests du passage du shaping au building : `adze next` et la sonde `issue.unblocked`."""
+"""Tests du passage du shaping au building : la file `proposed` -> `ready`, `adze next` et les sondes du monitor."""
 
 import contextlib
 import io
@@ -18,30 +18,37 @@ class BuildingCase(unittest.TestCase):
         self.addCleanup(self.ports.store.close)
         self.host, self.orch, self.store = self.ports.code_host, self.ports.orchestrator, self.ports.store
 
-    def shaped(self, published: dict, run_id="shape-1", status="done"):
-        """Un run de shaping fini, qui a publié des issues (clé -> numéro)."""
-        self.store.save_run({"id": run_id, "workflow": "shape", "family": "shaping", "project": PROJECT, "issue": None,
-                             "mode": "autopilot", "node": "publish", "status": status,
-                             "context": {"published": published}})
+    def ready(self, *numbers):
+        """Le oui du director : ces issues passent `ready` sur GitHub (le champ de la file)."""
+        for number in numbers:
+            self.host.set_field(PROJECT, number, "Status", "ready")
+
+    def run_of(self, number, status, run_id=None):
+        """Un run de building d'une issue, dans l'état donné."""
+        self.store.save_run({"id": run_id or f"build-{number}-{status}", "workflow": "build", "family": "building",
+                             "project": PROJECT, "issue": number, "mode": "autopilot", "node": "code",
+                             "status": status, "context": {}})
 
     def next_lines(self, *issues, caller="first-mate"):
         return building.start_next(self.ports, self.config, PROJECT, list(issues) or None, caller)
 
 
 class NextTest(BuildingCase):
-    def test_lance_les_issues_publiees_selon_leur_size(self):
+    def test_lance_les_issues_ready_selon_leur_size(self):
         self.host.add_issue(PROJECT, 1, fields={"Size": "S"})
         self.host.add_issue(PROJECT, 2)
-        self.shaped({"a": 1, "b": 2})
+        self.ready(1, 2)
         first, second = self.next_lines()
         self.assertTrue(first.startswith("launched quick-1-") and first.endswith("(quick)"))
         self.assertTrue(second.startswith("launched build-2-") and second.endswith("(build)"))
 
-    def test_ignore_les_issues_fermees_et_celles_qui_ont_deja_un_run(self):
+    def test_ignore_les_issues_proposed_fermees_et_celles_qui_ont_deja_un_run(self):
         self.host.add_issue(PROJECT, 1, state="closed")
         self.host.add_issue(PROJECT, 2)
         self.host.add_issue(PROJECT, 3)
-        self.shaped({"a": 1, "b": 2, "c": 3})
+        self.host.add_issue(PROJECT, 4)
+        self.ready(1, 2, 3)
+        self.host.set_field(PROJECT, 4, "Status", "proposed")
         self.next_lines(3)
         lines = self.next_lines()
         self.assertEqual(len(lines), 1)
@@ -50,7 +57,7 @@ class NextTest(BuildingCase):
     def test_une_issue_bloquee_attend_avec_la_raison(self):
         self.host.add_issue(PROJECT, 1)
         self.host.add_issue(PROJECT, 2, blocked_by=[1])
-        self.shaped({"a": 1, "b": 2})
+        self.ready(1, 2)
         _, second = self.next_lines()
         self.assertEqual(second, f"waiting: {PROJECT}#2 is blocked by the open issue #1")
 
@@ -61,7 +68,53 @@ class NextTest(BuildingCase):
         self.assertEqual([line.split()[0] for line in lines], ["launched", "launched", "waiting:"])
         self.assertIn("no free lane", lines[2])
 
-    def test_les_issues_donnees_sont_lancees_meme_sans_run_publieur(self):
+    def test_une_issue_non_ready_n_est_jamais_lancee_sans_demande(self):
+        self.host.add_issue(PROJECT, 1, fields={"Status": "proposed"})
+        self.host.add_issue(PROJECT, 2)
+        self.assertEqual(self.next_lines(), [])
+
+    def test_une_issue_ecrite_a_la_main_puis_passee_ready_part(self):
+        self.host.add_issue(PROJECT, 8, fields={"Size": "S"})
+        self.ready(8)
+        self.assertIn("(quick)", self.next_lines()[0])
+
+    def test_un_echec_passe_puis_ready_de_nouveau_repart_mais_pas_un_run_vivant_ou_reussi(self):
+        for number in (1, 2, 3):
+            self.host.add_issue(PROJECT, number)
+        self.ready(1, 2, 3)
+        self.run_of(1, "failed")
+        self.run_of(2, "done")
+        self.run_of(3, "running")
+        self.assertEqual([i.number for i in building.waiting_issues(self.ports, self.config, PROJECT)], [1])
+
+    def test_le_champ_de_la_file_vient_de_la_config(self):
+        self.config["queue"] = {"field": "Ballet status"}
+        self.host.add_issue(PROJECT, 1, fields={"Status": "ready"})
+        self.host.add_issue(PROJECT, 2, fields={"Ballet status": "ready"})
+        self.assertEqual([i.number for i in building.waiting_issues(self.ports, self.config, PROJECT)], [2])
+
+    def test_lancer_ne_touche_pas_au_champ_sans_in_progress(self):
+        self.host.add_issue(PROJECT, 1)
+        self.ready(1)
+        self.next_lines()
+        self.assertEqual(self.host.issues[(PROJECT, 1)].fields["Status"], "ready")
+
+    def test_lancer_pose_in_progress_quand_la_config_le_definit(self):
+        self.config["queue"] = {"in_progress": "in-progress"}
+        self.host.add_issue(PROJECT, 1)
+        self.ready(1)
+        self.next_lines()
+        self.assertEqual(self.host.issues[(PROJECT, 1)].fields["Status"], "in-progress")
+
+    def test_une_issue_refusee_reste_ready(self):
+        self.config["queue"] = {"in_progress": "in-progress"}
+        self.host.add_issue(PROJECT, 1)
+        self.host.add_issue(PROJECT, 2, blocked_by=[1])
+        self.ready(1, 2)
+        self.next_lines()
+        self.assertEqual(self.host.issues[(PROJECT, 2)].fields["Status"], "ready")
+
+    def test_les_issues_donnees_sont_lancees_meme_sans_etre_ready(self):
         self.host.add_issue(PROJECT, 5, fields={"Size": "S"})
         self.assertIn("(quick)", self.next_lines(5)[0])
 
@@ -71,7 +124,7 @@ class NextTest(BuildingCase):
         self.host.add_issue(PROJECT, 2, fields={"Size": "S"})
         from adze.launch import start_mission
         start_mission(self.ports, self.config, PROJECT, "CAP-1")
-        self.shaped({"a": 1, "b": 2})
+        self.ready(1, 2)
         lines = self.next_lines(caller=CAPTAIN)
         self.assertEqual(len(lines), 1)
         self.assertIn("quick-1-", lines[0])
@@ -104,7 +157,8 @@ class UnblockedProbeTest(BuildingCase):
         super().setUp()
         self.host.add_issue(PROJECT, 1)
         self.host.add_issue(PROJECT, 2, blocked_by=[1])
-        self.shaped({"a": 1, "b": 2})
+        self.ready(1, 2)
+        self.config["projects"] = [PROJECT]  # le projet est listé par la config de la machine, sans aucun run
 
     def probe(self):
         return monitor.probe_unblocked(self.ports, self.config, NOW)
@@ -147,5 +201,114 @@ class UnblockedProbeTest(BuildingCase):
         self.probe()
         self.assertEqual(len(self.orch.messages_to(CAPTAIN, "fact")), 1)
 
+    def test_une_issue_proposed_n_est_pas_signalee(self):
+        self.host.set_field(PROJECT, 2, "Status", "proposed")
+        self.probe()
+        self.host.issues[(PROJECT, 1)].state = "closed"
+        self.probe()
+        self.assertEqual(self.facts(), [])
+
     def test_la_sonde_est_branchee_sur_le_tour_du_monitor(self):
-        self.assertIn(monitor.probe_unblocked, monitor.PROBES)
+        self.assertIn(monitor.probe_issues, monitor.PROBES)
+
+
+class ReadyProbeTest(BuildingCase):
+    def setUp(self):
+        super().setUp()
+        self.host.add_issue(PROJECT, 1, "Wishlist")
+        self.host.set_field(PROJECT, 1, "Status", "proposed")
+        self.run_of(9, "done", "shape-1")  # un run en base : le projet est connu
+
+    def probe(self, config=None):
+        return monitor.probe_ready(self.ports, config or self.config, NOW)
+
+    def facts(self, address="first-mate"):
+        return [m for m in self.orch.messages_to(address, "fact") if m.body["fact"] == "issue.ready"]
+
+    def test_une_issue_proposed_ne_declenche_rien(self):
+        self.probe()
+        self.assertEqual(self.facts(), [])
+
+    def test_le_passage_a_ready_envoie_issue_ready_une_seule_fois(self):
+        self.ready(1)
+        self.assertEqual(self.probe(), ["sent issue.ready to first-mate"])
+        self.probe()
+        (fait,) = self.facts()
+        self.assertEqual(fait.body["detail"], {"project": PROJECT, "issue": 1, "title": "Wishlist"})
+
+    def test_une_issue_avec_un_run_vivant_ou_reussi_n_est_pas_signalee(self):
+        self.host.add_issue(PROJECT, 2)
+        self.host.add_issue(PROJECT, 3)
+        self.ready(2, 3)
+        self.run_of(2, "running")
+        self.run_of(3, "done")
+        self.probe()
+        self.assertEqual(self.facts(), [])
+
+    def test_une_issue_relancee_apres_un_echec_puis_ready_de_nouveau_est_re_signalee(self):
+        self.ready(1)
+        self.probe()
+        self.run_of(1, "failed")  # lancée puis échouée
+        self.probe()
+        self.assertEqual(len(self.facts()), 2)
+        self.probe()
+        self.assertEqual(len(self.facts()), 2)
+
+    def test_le_fait_va_au_captain_quand_l_issue_est_dans_son_milestone(self):
+        from adze.launch import start_mission
+        self.host.add_milestone(PROJECT, "CAP-1", ORDERS)
+        self.host.issues[(PROJECT, 1)].milestone = "CAP-1"
+        start_mission(self.ports, self.config, PROJECT, "CAP-1")
+        self.ready(1)
+        self.probe()
+        self.assertEqual(len(self.facts(CAPTAIN)), 1)
+
+    def test_les_projets_de_la_config_de_la_machine_sont_sondes(self):
+        self.host.add_issue("acme/other", 5)
+        self.host.set_field("acme/other", 5, "Status", "ready")
+        self.probe({**self.config, "projects": ["acme/other"]})
+        self.assertEqual([m.body["detail"]["project"] for m in self.facts()], ["acme/other"])
+
+    def test_un_appel_de_lecture_par_projet_et_par_tour(self):
+        self.ready(1)
+        monitor.probe_issues(self.ports, self.config, NOW)
+        reads = [call for call in self.host.calls if call[0] == "issues_with_field"]
+        self.assertEqual(reads, [("issues_with_field", PROJECT, "Status", "ready")])
+
+    def test_un_projet_illisible_n_arrete_pas_les_autres(self):
+        self.host.add_issue("acme/other", 5)
+        self.host.set_field("acme/other", 5, "Status", "ready")
+        lire = self.host.issues_with_field
+
+        def capricieux(project, field, value):
+            if project == PROJECT:
+                raise RuntimeError("gh down")
+            return lire(project, field, value)
+        self.host.issues_with_field = capricieux
+        lines = self.probe({**self.config, "projects": ["acme/other"]})
+        self.assertIn("sent issue.ready to first-mate", lines)
+        self.assertTrue(any(line.startswith(f"error on {PROJECT}") for line in lines))
+
+
+class FakeQueueTest(BuildingCase):
+    def test_issues_with_field_ne_rend_que_les_ouvertes_de_la_valeur(self):
+        self.host.add_issue(PROJECT, 1, fields={"Status": "ready"})
+        self.host.add_issue(PROJECT, 2, fields={"Status": "proposed"})
+        self.host.add_issue(PROJECT, 3, fields={"Status": "ready"}, state="closed")
+        self.host.add_issue(PROJECT, 4, labels=["Status:ready"])
+        found = self.host.issues_with_field(PROJECT, "Status", "ready")
+        self.assertEqual([i.number for i in found], [1, 4])
+
+
+class PublieReadyTest(BuildingCase):
+    def test_une_issue_publiee_ready_est_signalee_directement_au_monitor(self):
+        from types import SimpleNamespace
+        from adze import actions
+        state = SimpleNamespace(project=PROJECT, id="shape-1", context={"drafts": [{"key": "a", "title": "A"}],
+                                                                       "publish_as": "ready"})
+        ctx = SimpleNamespace(state=state, ports=self.ports, config=self.config, repo={"name": "app", "path": "/x"})
+        actions.publish_issues(ctx)
+        self.run_of(9, "done", "shape-1")
+        monitor.probe_ready(self.ports, self.config, NOW)
+        (fait,) = [m for m in self.orch.messages_to("first-mate", "fact") if m.body["fact"] == "issue.ready"]
+        self.assertEqual(fait.body["detail"]["title"], "A")

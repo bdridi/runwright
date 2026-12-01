@@ -151,6 +151,19 @@ class GitHubTest(unittest.TestCase):
         self.assertEqual([issue.number for issue in issues], [7])
         self.assertEqual(GitHub(FakeRunner(("milestones(", graphql(data)))).milestone_issues("o/r", "M2"), [])
 
+    def test_issues_with_field_rend_les_issues_ouvertes_de_la_valeur_sur_toutes_les_pages(self):
+        other = {**ISSUE_NODE, "number": 8, "issueFieldValues": {"nodes": [
+            {"name": "ready", "field": {"name": "Status"}}]}}
+        labelled = {**ISSUE_NODE, "number": 9, "labels": {"nodes": [{"name": "Status:ready"}]}}
+        first = {"repository": {"issues": {"pageInfo": {"hasNextPage": True, "endCursor": "C1"},
+                                           "nodes": [ISSUE_NODE, other]}}}
+        second = {"repository": {"issues": {"pageInfo": {"hasNextPage": False, "endCursor": None},
+                                            "nodes": [labelled]}}}
+        runner = FakeRunner(("after=C1", graphql(second)), ("states: OPEN", graphql(first)))
+        found = GitHub(runner).issues_with_field("o/r", "Status", "ready")
+        self.assertEqual([issue.number for issue in found], [8, 9])
+        self.assertEqual(len(runner.calls), 2)
+
     def test_find_pull_request_filtre_par_branche(self):
         listed = json.dumps([{"number": 4, "headRefName": "adze/7", "state": "MERGED", "url": "u"}])
         runner = FakeRunner(("pr list", listed))

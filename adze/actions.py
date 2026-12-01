@@ -6,6 +6,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 from adze import issue_block, scope
+from adze.config import queue_settings
 
 if TYPE_CHECKING:
     from adze.engine import ActionContext, ActionResult
@@ -95,13 +96,18 @@ def merge(ctx: "ActionContext") -> "ActionResult":
 
 
 def publish_issues(ctx: "ActionContext") -> "ActionResult":
-    """Crée les issues des drafts, dépendances d'abord (avec le lien vers leur spec), et note key -> numéro dans `published`."""
+    """Crée les issues des drafts, dépendances d'abord (avec le lien vers leur spec), en `proposed` (le director les valide), ou en `ready`
+    si `publish_as` le dit : `context["publish_as"]` d'abord (ordres d'une mission), sinon `[queue] publish_as`.
+
+    Note key -> numéro dans `published`. Un rejeu ne repose pas `proposed` sur une issue qui a déjà une valeur de file.
+    """
     context, host = ctx.state.context, ctx.ports.code_host
     published = context.setdefault("published", {})
     spec_base = f"https://github.com/{_host_project(ctx)}/blob/main"
+    queue = {**queue_settings(ctx.config), "publish_as": context.get("publish_as") or queue_settings(ctx.config)["publish_as"]}
     for draft in _in_dependency_order(context.get("drafts") or []):
         if draft["key"] not in published:
-            published[draft["key"]] = _publish_one(host, ctx.state.project, draft, published, spec_base)
+            published[draft["key"]] = _publish_one(host, ctx.state.project, draft, published, spec_base, queue)
     return ActionResult("ok", {"published": dict(published)})
 
 
@@ -245,15 +251,22 @@ def _in_dependency_order(drafts: list[dict]) -> list[dict]:
     return ordered
 
 
-def _publish_one(host, project: str, draft: dict, published: dict, spec_base: str) -> int:
+def _publish_one(host, project: str, draft: dict, published: dict, spec_base: str, queue: dict) -> int:
     issue = host.find_issue_by_title(project, draft["title"])
     if issue is None:
         blockers = [published[b] if b in published else b for b in draft.get("blocked_by") or []]
         issue = host.create_issue(project, draft["title"], _body_with_block(draft, spec_base), type=draft.get("type"),
                                   milestone=draft.get("milestone"), blocked_by=blockers)
+    if not issue.fields.get(queue["field"]):  # neuve, ou le crash a eu lieu avant `proposed` ; jamais sur une issue déjà avancée
+        host.set_field(project, issue.number, queue["field"], _published_state(queue))
     if draft.get("size"):
         host.set_field(project, issue.number, "Size", draft["size"])
     return issue.number
+
+
+def _published_state(queue: dict) -> str:
+    """La valeur de file des issues publiées : `publish_as` (`proposed` ou `ready`) donne la clé, sinon la valeur telle quelle."""
+    return queue.get(queue["publish_as"], queue["publish_as"])
 
 
 def _body_with_block(draft: dict, spec_base: str) -> str:

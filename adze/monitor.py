@@ -172,42 +172,78 @@ def run_probes(ports, config, now, probes) -> list[str]:
     return done
 
 
+def probe_issues(ports, config, now) -> list[str]:
+    """`issue.ready` et `issue.unblocked` : une lecture de la file par projet et par tour, pour les deux faits."""
+    return _probe_ready_issues(ports, config, (_signal_ready, _signal_unblocked))
+
+
+def probe_ready(ports, config, now) -> list[str]:
+    """`issue.ready` : une issue passée `ready` (par le director), sans run vivant ni terminé, est signalée une fois."""
+    return _probe_ready_issues(ports, config, (_signal_ready,))
+
+
 def probe_unblocked(ports, config, now) -> list[str]:
-    """`issue.unblocked` : une issue publiée, sans run, dont les bloqueurs (ouverts au tour d'avant) sont fermés."""
+    """`issue.unblocked` : une issue `ready`, sans run, dont les bloqueurs (ouverts au tour d'avant) sont fermés."""
+    return _probe_ready_issues(ports, config, (_signal_unblocked,))
+
+
+def known_projects(ports, config) -> list[str]:
+    """Les projets des runs en base, plus ceux que la config de la machine liste (`projects = [...]`)."""
+    return sorted({run["project"] for run in ports.store.runs()} | set(config.get("projects") or []))
+
+
+def _probe_ready_issues(ports, config, signals) -> list[str]:
     done = []
-    for project in sorted({run["project"] for run in ports.store.runs() if run["status"] == "done"}):
-        for issue in building.waiting_issues(ports, project):
-            try:
-                done += _signal_unblocked(ports, project, issue)
-            except Exception as error:  # une issue illisible ne doit pas arrêter les autres
-                done.append(f"error on {project}#{issue.number}: {error}")
+    for project in known_projects(ports, config):
+        try:
+            issues = building.waiting_issues(ports, config, project)
+        except Exception as error:  # un projet illisible ne doit pas arrêter les autres
+            done.append(f"error on {project}: {error}")
+            continue
+        for issue in issues:
+            for signal in signals:
+                done += _safely(ports, project, issue, signal)
     return done
+
+
+def _safely(ports, project: str, issue, signal) -> list[str]:
+    try:
+        return signal(ports, project, issue)
+    except Exception as error:  # une issue illisible ne doit pas arrêter les autres
+        return [f"error on {project}#{issue.number}: {error}"]
+
+
+def _signal_ready(ports, project: str, issue) -> list[str]:
+    """Une fois par issue et par essai : une issue relancée après un échec, puis de nouveau `ready`, est re-signalée."""
+    owner = routing.owner_of(ports.store, ports.code_host, project, issue.number)
+    key = f"issue.ready:{project}#{issue.number}:{building.attempts(ports.store, project, issue.number)}"
+    return _send_once(ports, key, _journal_of(project, issue.number), owner, "issue.ready", f"{project}#{issue.number}",
+                      {"project": project, "issue": issue.number, "title": issue.title})
 
 
 def _signal_unblocked(ports, project: str, issue) -> list[str]:
     if not issue.blocked_by:
         return []
-    publisher = _publisher_of(ports.store, project, issue.number)
+    journal = _journal_of(project, issue.number)
     key = f"issue.unblocked:{project}#{issue.number}"
     if any(ports.code_host.get_issue(project, n).state == "open" for n in issue.blocked_by):
-        if _last_fact(ports.store, publisher, key) != "issue.blocked":
-            _remember_fact(ports.store, publisher, key, "issue.blocked")
+        if _last_fact(ports.store, journal, key) != "issue.blocked":
+            _remember_fact(ports.store, journal, key, "issue.blocked")
         return []
-    if _last_fact(ports.store, publisher, key) != "issue.blocked":
+    if _last_fact(ports.store, journal, key) != "issue.blocked":
         return []  # jamais vue bloquée, ou déjà signalée
     owner = routing.owner_of(ports.store, ports.code_host, project, issue.number)
-    _send_fact(ports, publisher, key, owner, "issue.unblocked", f"{project}#{issue.number}",
+    _send_fact(ports, journal, key, owner, "issue.unblocked", f"{project}#{issue.number}",
                {"project": project, "issue": issue.number, "title": issue.title})
     return [f"sent issue.unblocked to {owner}"]
 
 
-def _publisher_of(store, project: str, number: int) -> str:
-    """Le run `done` qui a publié l'issue : c'est à lui que le dédoublonnage en base s'accroche."""
-    return next(run["id"] for run in store.runs(project)
-                if run["status"] == "done" and number in ((run.get("context") or {}).get("published") or {}).values())
+def _journal_of(project: str, number: int) -> str:
+    """Le journal d'une issue sans run : c'est là que le dédoublonnage de ses faits s'accroche en base."""
+    return f"issue:{project}#{number}"
 
 
-PROBES: list = [probe_unblocked]
+PROBES: list = [probe_issues]
 
 
 # ---------- envoi dédoublonné ----------
