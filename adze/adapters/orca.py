@@ -69,6 +69,7 @@ class Orca:
         self._runner = runner
         self._path = Path(boxes_path).expanduser()
         self._base_branch = base_branch
+        self._claimed: set[str] = set()  # les Runs Orca déjà rattachées au terminal de ce process
 
     # --- boîtes ---------------------------------------------------------------------------------------------
 
@@ -76,7 +77,7 @@ class Orca:
         """Crée la boîte de l'adresse (idempotent) : une Run Orca, avec un terminal titré pour une boîte nommée."""
         state = self._load()
         if address in state["boxes"]:
-            return
+            return self._claim_run(address, state["boxes"][address])
         box = {}
         if not address.startswith("run:"):
             box["terminal"] = self._create_box_terminal(title)
@@ -87,6 +88,13 @@ class Orca:
             raise
         state["boxes"][address] = box
         self._save(state)
+
+    def _claim_run(self, address: str, box: dict) -> None:
+        """Une Run reprise dans un nouveau terminal est rattachée à ce terminal (`run-use`), sinon Orca la refuse
+        (`consumer_fenced`) : elle reste liée à l'ancien appelant."""
+        if address.startswith("run:") and address not in self._claimed:
+            self._runner(["orchestration", "run-use", "--id", box["run"], "--json"], None)
+            self._claimed.add(address)
 
     def send(self, to: str, kind: str, body: dict, sender: str) -> str:
         """Écrit un message dans la boîte `to` et rend l'id Orca du message."""
@@ -183,10 +191,22 @@ class Orca:
         self._runner(command + ["--json"], None)
 
     def nudge_worker(self, worker_id: str, text: str) -> None:
+        """Relance un worker : par son terminal, ou par un message Orca quand c'est un worker de chat (sans terminal)."""
         terminal = self.worker(worker_id).terminal
-        if not terminal:
-            raise OrcaError(f"worker {worker_id} has no known terminal to nudge")
-        self.send_to_terminal(terminal, text)
+        if terminal.startswith(TERMINAL_ID_PREFIX):
+            try:
+                return self.send_to_terminal(terminal, text)
+            except OrcaError as error:
+                if "chat worker" not in str(error):
+                    raise
+        self._send_to_dispatch(worker_id, text)
+
+    def _send_to_dispatch(self, worker_id: str, text: str) -> None:
+        run = self._load()["workers"].get(worker_id, {}).get("run")
+        command = ["orchestration", "send", "--to", f"dispatch:{worker_id}", "--subject", "nudge", "--body", text]
+        if run:
+            command += ["--run", self._box(run)["run"]]
+        self._runner(command + ["--json"], None)
 
     # --- terminaux ------------------------------------------------------------------------------------------
 

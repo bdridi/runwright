@@ -470,6 +470,18 @@ class TestSilence(EngineCase):
         self.assertEqual(run.play(wait=False), "escalated")
         self.assertEqual(self.escalations()[0]["cause"], "worker.dead")
 
+    def test_une_note_de_progres_repousse_la_relance(self):
+        self.orch.script("developer", [{"silent": True}])
+        run = self.run_of(quick())
+        run.play(wait=False)
+        self.clock.now += 20 * 60 - 1
+        self.say("fact", {"fact": "worker.progress", "text": "starting Docker", "unit": "r1:code:1"}, sender="w1")
+        run.play(wait=False)
+        self.clock.now += 20 * 60 - 1
+        self.assertEqual(run.play(wait=False), "waiting")
+        self.assertEqual(self.orch.nudges, [])
+        self.assertEqual(self.store.kinds("fact")[-1]["data"]["text"], "starting Docker")
+
     def test_attente_bornee_par_le_delai_de_silence(self):
         self.orch.script("developer", [{"silent": True}, {"result": "done"}])
         self.orch.on_timeout = lambda: setattr(self.clock, "now", self.clock.now + 20 * 60 + 5)

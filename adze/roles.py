@@ -58,5 +58,8 @@ def _how_to_answer(role: Role, state, unit_key: str) -> str:
         f'  adze report --run {state.id}{unit} --result <result> --summary "<what you did>" [--data-file data.json]\n'
         f"Allowed results: {results}.\n"
         "If you are blocked by a question, ask: the command waits and prints the answer:\n"
-        f'  adze ask --run {state.id}{unit} --to <role|owner> "<question>"'
+        f'  adze ask --run {state.id}{unit} --to <role|owner> "<question>"\n'
+        "Before a long step (starting Docker or a database, a long build), say what you are doing, so the run knows\n"
+        "you are not stuck:\n"
+        f'  adze progress --run {state.id}{unit} "<what you are waiting for>"'
     )

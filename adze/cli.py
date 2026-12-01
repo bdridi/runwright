@@ -4,6 +4,7 @@ import argparse
 import json
 import os
 import sys
+import time
 import uuid
 from dataclasses import asdict
 
@@ -152,6 +153,15 @@ def _ask(args, wiring) -> int:
         print(f"No answer yet to question {body['ask_id']} (sent to {args.to}). Do not guess: ask again later.")
         return 1
     print(answer)
+    return 0
+
+
+def _progress(args, wiring) -> int:
+    ports, _ = wiring(args.project_dir)
+    _require_run(ports, args.run)
+    body = {"fact": "worker.progress", "text": args.text, **_unit_of(args)}
+    ports.orchestrator.send(f"run:{args.run}", "fact", body, _worker_identity())
+    print(f"Progress noted on run {args.run}.")
     return 0
 
 
@@ -344,7 +354,23 @@ def _live_runs_section(ports: Ports, project: str | None) -> str:
         item = f"{run['project']}#{run['issue']}" if run["issue"] is not None else f"request in {run['project']}"
         lines.append(f"  {run['id']}  {run['workflow']} ({run['family']})  {item}  node {run['node']}  "
                      f"{run['status']}  mode {run['mode']}")
+        lines += _awaited_workers(ports, run)
     return "\n".join(lines + (["  none"] if not runs else []))
+
+
+def _awaited_workers(ports: Ports, run: dict) -> list[str]:
+    """Les workers qu'un run attend : depuis quand il n'a rien dit, et sa dernière note de progrès."""
+    units = (run.get("waiting") or {}).get("units", [])
+    awaited = [u for u in units if u.get("worker") and u.get("result") is None]
+    notes = {e["data"].get("unit"): e["data"].get("text") for e in ports.store.events(run["id"], "fact")
+             if e["data"].get("fact") == "worker.progress"}
+    lines = []
+    for unit in awaited:
+        silent = int((time.time() - unit.get("active_at", time.time())) // 60)
+        repo = f" on {unit['repo']['name']}" if unit.get("repo") else ""
+        lines.append(f"    waiting for worker {unit['worker']}{repo}, silent {silent} min"
+                     + (f" - last progress: {notes[unit['key']]}" if notes.get(unit["key"]) else ""))
+    return lines
 
 
 def _escalations_section(ports: Ports, project: str | None) -> str:
@@ -464,6 +490,10 @@ def _add_messaging(commands) -> None:
     sub.add_argument("--unit", required=True, help="the unit key given in your prompt")
     sub.add_argument("--to", required=True)
     sub.add_argument("question")
+    sub = _command(commands, "progress", _progress, "A worker says what it is doing on a long step (not silent).")
+    sub.add_argument("--run", required=True)
+    sub.add_argument("--unit", required=True, help="the unit key given in your prompt")
+    sub.add_argument("text")
     sub = _command(commands, "check", _check, "Read and acknowledge the unread messages of an agent's mailbox.")
     sub.add_argument("--as", dest="caller", default=_caller(), help="first-mate or captain:<project>:<milestone>")
 

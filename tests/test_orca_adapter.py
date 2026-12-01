@@ -74,7 +74,13 @@ class OrcaAdapterTest(unittest.TestCase):
         orca = self.orca({"orchestration run-create": {"id": "run_abc"}})
         orca.open_box("run:r1", "Run r1")
         orca.open_box("run:r1", "Run r1")
-        self.assertEqual(len(self.runner.calls), 1)
+        self.assertEqual(len(self.runner.calls), 2)
+
+    def test_une_run_reprise_dans_un_nouveau_process_se_rattache_au_nouveau_terminal(self):
+        self.orca({"orchestration run-create": {"id": "run_abc"}}).open_box("run:r1", "Run r1")
+        self.runner.calls.clear()
+        self.orca().open_box("run:r1", "Run r1")
+        self.assertEqual(self.runner.last(), ["orchestration", "run-use", "--id", "run_abc", "--json"])
 
     def test_le_message_est_encode_avec_une_ligne_d_en_tete(self):
         text = encode_message("report", {"result": "done"}, "worker:d1", "run:r1")
@@ -216,9 +222,15 @@ class OrcaAdapterTest(unittest.TestCase):
         self.assertEqual(self.runner.last(), ["terminal", "send", "--terminal", "term_w", "--text", "resume",
                                               "--enter"])
 
-    def test_nudge_d_un_worker_sans_terminal_est_refuse(self):
-        with self.assertRaisesRegex(OrcaError, "no known terminal"):
-            self.orca().nudge_worker("d1", "resume")
+    def test_nudge_d_un_worker_de_chat_passe_par_orchestration_send(self):
+        orca = self.orca({"orchestration worker-show": {"terminalHandle": "structworker_1", "status": "running"}})
+        orca.nudge_worker("d1", "resume")
+        self.assertEqual(self.runner.last(), ["orchestration", "send", "--to", "dispatch:d1", "--subject", "nudge",
+                                              "--body", "resume", "--json"])
+
+    def test_nudge_d_un_worker_sans_terminal_passe_par_orchestration_send(self):
+        self.orca().nudge_worker("d1", "resume")
+        self.assertEqual(self.runner.last()[:4], ["orchestration", "send", "--to", "dispatch:d1"])
 
     def test_open_terminal_rend_le_handle(self):
         orca = self.orca({"terminal create": {"result": {"terminal": {"handle": "term_7"}}}})

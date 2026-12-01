@@ -1,5 +1,14 @@
 # Release notes
 
+## 0.5.5
+
+Défauts relevés sur le build #44 de Flownest (2026-12-01).
+
+- **Relancer un worker de chat ne tue plus le run** : un worker sans terminal (`structworker_…`) refuse `terminal send` ; le nudge passe alors par `orchestration send --to dispatch:<id>`.
+- **`adze resume` relit la boîte du run** : la Run Orca restait liée au terminal qui l'avait créée, et le nouveau terminal était refusé (`consumer_fenced`). À l'ouverture d'une boîte de run déjà connue, le process la rattache à son terminal (`orchestration run-use`). Un rapport arrivé pendant que le moteur était mort est donc lu à la reprise (il restait dans la boîte, lue sans être vidée).
+- **`adze progress --run <id> --unit <clé> "<texte>"`** : un worker dit ce qu'il attend (Docker, une base, un long build) ; la note remet à zéro son délai de silence (pas de relance pendant qu'il attend la machine). Le prompt des workers le demande avant une étape longue.
+- **`adze status` dit quels workers un run attend** : depuis combien de minutes ils n'ont rien dit, et leur dernière note de progrès.
+
 ## 0.5.4
 
 - **Le dashboard ne saute plus tout seul** : un run vivant écrit sans cesse dans la base, et toutes les 3 secondes la page entière était réécrite (le défilement se recalait, l'animation du nœud en cours repartait de zéro). Désormais la page n'est pas touchée quand son contenu n'a pas changé, et, quand il change, le défilement vertical et celui de la scène sont gardés ; il ne revient en haut que lorsqu'on change de page.

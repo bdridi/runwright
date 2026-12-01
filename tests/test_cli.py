@@ -139,6 +139,24 @@ class CliTest(unittest.TestCase):
         for text in (run_id, "cause code.blocked", "stuck", "acme/app:CAP-1", "ship CAP-1"):
             self.assertIn(text, out)
 
+    def test_progress_envoie_une_note_au_run(self):
+        run_id = self.launched()
+        code, _, _ = self.call("progress", "--run", run_id, "--unit", "u:1", "starting Docker")
+        sent = self.ports.orchestrator.messages_to(f"run:{run_id}", "fact")[0]
+        self.assertEqual((code, sent.body), (0, {"fact": "worker.progress", "text": "starting Docker", "unit": "u:1"}))
+
+    def test_status_dit_quel_worker_le_run_attend_et_sa_derniere_note(self):
+        run_id = self.launched()
+        state = self.ports.store.load_run(run_id)
+        state.update(status="waiting", waiting={"units": [
+            {"key": "u:1", "worker": "w7", "result": None, "repo": {"name": "web"}, "active_at": 0}]})
+        self.ports.store.save_run(state)
+        self.ports.store.append(run_id, "fact", "code", {"fact": "worker.progress", "text": "starting Docker",
+                                                         "unit": "u:1"})
+        _, out, _ = self.call("status", "--project", PROJECT)
+        self.assertIn("waiting for worker w7 on web, silent", out)
+        self.assertIn("last progress: starting Docker", out)
+
     def test_check_affiche_puis_acquitte_le_non_lu(self):
         self.ports.orchestrator.send("first-mate", "fact", {"fact": "ci.red", "subject": "pr 3"}, "monitor")
         _, out, _ = self.call("check")

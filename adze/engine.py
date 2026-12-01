@@ -128,11 +128,16 @@ class Run:
 
     def _apply(self, message) -> None:
         handlers = {"report": self._on_report, "question": self._on_question, "remedy": self._on_remedy,
-                    "fact": lambda fact: self._log("fact", self.state.node, fact.body)}
+                    "fact": self._on_fact}
         if message.kind in handlers and self.state.status not in FINAL:
             handlers[message.kind](message)
         if self.state.status == "waiting" and not (self.state.waiting or {}).get("consult"):
             self.state.status = "running"  # le pas suivant décide s'il faut encore attendre
+
+    def _on_fact(self, message) -> None:
+        if message.body.get("unit"):  # une note de progrès d'un worker : il n'est pas silencieux
+            self._live_unit(message)
+        self._log("fact", self.state.node, message.body)
 
     def _live_unit(self, message) -> dict | None:
         """L'unité du pas en cours que désigne la clé `unit` du message (ou de son relais) ; sinon il est ignoré."""
