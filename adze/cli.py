@@ -7,7 +7,7 @@ import sys
 import uuid
 from dataclasses import asdict
 
-from adze import (actions, building, finish, launch as launching, machine, publish as publishing, scope,
+from adze import (actions, building, finish, launch as launching, machine, publish as publishing, quota, scope,
                   workflow as workflows, workspace as workspaces)
 from adze.adapters.fake_code_host import FakeCodeHost
 from adze.adapters.fake_orchestrator import FakeOrchestrator
@@ -210,6 +210,15 @@ def _mission_close(args, wiring) -> int:
     ports, _ = wiring(args.project_dir)
     launching.close_mission(ports, args.project, args.milestone)
     print(f"Mission {launching.mission_id(args.project, args.milestone)} closed.")
+    return 0
+
+
+def _statusline(args, wiring) -> int:
+    """La statusline des sessions d'adze : note le quota, rend la ligne ; ne lève jamais, sort toujours avec 0."""
+    try:
+        print(quota.statusline(sys.stdin.read(), quota.default_path()))
+    except Exception:  # une statusline ne doit jamais casser une session : pas de ligne plutôt qu'une trace
+        print("")
     return 0
 
 
@@ -475,6 +484,7 @@ def _add_mission(commands) -> None:
 def _add_machine(commands) -> None:
     _command(commands, "setup", _setup, "Prepare the machine: ~/.adze, the first-mate and the monitor (safe to rerun).")
     _command(commands, "monitor", _monitor, "Run the monitor loop.")
+    _command(commands, "statusline", _statusline, "Claude Code's status line for adze's sessions: records the quota.")
     sub = _command(commands, "dashboard", _dashboard, "Serve the dashboard on 127.0.0.1.")
     sub.add_argument("--port", type=int)
 

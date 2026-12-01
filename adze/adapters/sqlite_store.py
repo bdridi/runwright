@@ -245,6 +245,13 @@ class SqliteStore:
         rows = self._db.execute(f"SELECT * FROM costs {where} ORDER BY id", params)
         return [dict(row) for row in rows]
 
+    def mission_spent(self, mission_id: str, captain: str) -> float:
+        """Ce qu'a coûté une mission : ses runs et son captain (les coûts connus seulement)."""
+        return self._db.execute(
+            "SELECT coalesce(sum(usd), 0) FROM costs WHERE run_id IN (SELECT id FROM runs WHERE mission = ?) OR agent = ?",
+            (mission_id, captain),
+        ).fetchone()[0]
+
     def cost_session(self, path: str) -> dict | None:
         """Un journal déjà vu : son propriétaire (`run:<id>`, une adresse d'agent, `shaping`, ou vide) et son instant."""
         row = self._db.execute("SELECT * FROM cost_sessions WHERE path = ?", (path,)).fetchone()

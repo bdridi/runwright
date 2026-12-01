@@ -8,7 +8,7 @@ Déterministe et relançable sans risque : ce qui vit déjà n'est pas recréé 
 
 import shlex
 
-from adze import monitor, routing
+from adze import monitor, quota, routing
 from adze.config import adze_home
 
 FIRST_MATE_PROMPT = ("Load the skill /adze:first-mate. You are the first-mate of this machine. "
@@ -54,4 +54,5 @@ def _living_terminal(ports, name: str) -> str | None:
 
 def _first_mate_command(model: str) -> str:
     model_option = f"--model {shlex.quote(model)} " if model else ""
-    return f"ADZE_CALLER={routing.FIRST_MATE} claude {model_option}{shlex.quote(FIRST_MATE_PROMPT)}"
+    settings = f"--settings {shlex.quote(quota.SETTINGS)} "  # sa statusline note le quota de Claude
+    return f"ADZE_CALLER={routing.FIRST_MATE} claude {model_option}{settings}{shlex.quote(FIRST_MATE_PROMPT)}"

@@ -32,6 +32,7 @@ adze/
   costs.py                      le coût des sessions : workers d'un run, shaping interactif, pilotage (§7.1)
   transcripts.py                lit les journaux de Claude Code (~/.claude/projects) : premier prompt, réponses, marques
   pricing.py                    le prix d'une réponse au tarif de l'API, ses tokens par type
+  quota.py                      le quota de Claude (fenêtres 5 h / 7 j) noté par `adze statusline` ; sa lecture
   escalations.py                livraison d'une escalade ; relivraison des non livrées
   machine.py                    `adze setup` : ~/.adze, boîte et terminaux du first-mate et du monitor
   cli.py                        les sous-commandes de bin/adze
@@ -44,6 +45,7 @@ adze/
   adapters/orca.py              par `orca` (subprocess)
   adapters/sqlite_store.py      SQLite ; `:memory:` sert de fake
   dashboard/server.py           http.server, lecture seule de la base, 127.0.0.1
+  dashboard/box_office.py       la page Coûts : runs (workflow, rôle, modèle, distribution, jour, top) et pilotage
   dashboard/index.html          la page (la Scène reprise)
 tests/test_*.py                 unittest, `python3 -m unittest discover -s tests`
 ```
@@ -204,6 +206,13 @@ l'instant d'écriture change est rechiffré : ses lignes sont remplacées d'un b
 d'une session comptent avec elle. Le dollar est un équivalent au tarif de l'API (`pricing.PRICES`) ; un modèle sans
 prix garde ses tokens et un `usd` vide.
 
+Le budget d'une mission (`budget_usd` de ses ordres) : la sonde `probe_budgets` tient `spent_usd` (ses runs et son
+captain, `mission_spent`) et envoie au captain `mission.budget_warning` à 80 %, puis `mission.budget_spent`, une fois
+chacun ; un budget dépensé fait refuser par `adze launch` tout nouveau run de la mission.
+
+Le quota de Claude n'est pas un coût : global au compte, il ne s'attribue à aucun run. `adze statusline` le note, le
+dashboard en fait une jauge (périmée au-delà de 45 minutes sans session d'adze).
+
 ## 8. La CLI (`bin/adze` → `adze/cli.py`)
 
 | Commande | Qui | Fait |
@@ -218,6 +227,7 @@ prix garde ses tokens et un `usd` vide.
 | `adze status [--project p]` | tous | runs vivants, escalades ouvertes |
 | `adze mission start\|report\|close --project p --milestone m` | first-mate, captain | une mission (ordres en bloc ```` ```toml # adze ```` du milestone) |
 | `adze monitor` | le terminal du monitor | la boucle |
+| `adze statusline` | Claude Code (`--settings` du first-mate et des captains) | note le quota de Claude dans `~/.adze/capacity/claude.json`, chaîne la statusline de l'utilisateur ; ne lève jamais |
 | `adze dashboard [--port 7800]` | director | la page |
 | `adze workflows` | tous | liste et valide les workflows (intégrés + `.adze/workflows/` du projet) |
 

@@ -224,6 +224,11 @@ class CliTest(unittest.TestCase):
                          wiring=lambda d: dirs.append(d) or (self.ports, self.config))
         self.assertEqual(dirs, ["/work/app", "/elsewhere", os.getcwd()])
 
+    def test_statusline_ne_casse_jamais_et_sort_avec_0(self):
+        with mock.patch("sys.stdin", io.StringIO("pas du json")):
+            code, out, err = self.call("statusline")
+        self.assertEqual((code, err), (0, ""))
+
     def test_run_inconnu_est_une_erreur(self):
         self.assertEqual(self.call("run", "ghost")[0], 1)
 

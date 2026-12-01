@@ -36,6 +36,8 @@ class SetupTest(unittest.TestCase):
         commands = dict(self.opened)
         self.assertIn("ADZE_CALLER=first-mate claude --model sonnet", commands["first-mate"])
         self.assertIn("/adze:first-mate", commands["first-mate"])
+        self.assertIn("--settings", commands["first-mate"])
+        self.assertIn("adze statusline", commands["first-mate"])  # sa statusline note le quota
         self.assertEqual(commands["monitor"], "adze monitor")
         agents = {a["name"]: a for a in self.ports.store.agents()}
         self.assertEqual((agents["first-mate"]["terminal"], agents["monitor"]["terminal"]), ("term-1", "term-2"))

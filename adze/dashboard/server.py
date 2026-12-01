@@ -2,7 +2,7 @@
 
     python3 -m adze.dashboard.server ~/.adze/adze.db --port 7800
 
-Il ne lit que la base (schéma de `docs/architecture.md` §7), par une connexion `mode=ro` : aucun journal d'agent,
+Il lit la base (schéma de `docs/architecture.md` §7), par une connexion `mode=ro` : aucun journal d'agent,
 aucun appel à GitHub ni à Orca. N'écoute que sur 127.0.0.1.
 
 API JSON :
@@ -10,7 +10,10 @@ API JSON :
   `{"version", "unchanged": true}` quand la base n'a pas bougé depuis `since` ;
 - `/api/runs?workflow=&project=` : les runs d'un workflow (le plus récent d'abord) ;
 - `/api/run/<id>` : un run (état, événements, rapports, coûts) ;
-- `/api/missions` : les missions, leur avancement, leur budget, leur rapport et les décisions prises seul.
+- `/api/missions` : les missions, leur avancement, leur budget, leur rapport et les décisions prises seul ;
+- `/api/costs?project=` : le Box Office (les runs, le pilotage) et le quota de Claude.
+
+Hors de la base, il ne lit que le quota que `adze statusline` note à côté d'elle (`capacity/claude.json`).
 """
 
 import hashlib
@@ -21,7 +24,11 @@ import sys
 from contextlib import closing
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from datetime import datetime, timezone
 from urllib.parse import parse_qs, unquote, urlparse
+
+from adze import quota
+from adze.dashboard import box_office
 
 ROOT = Path(__file__).resolve().parent
 DEFAULT_PORT = 7800
@@ -56,9 +63,10 @@ def make_server(db_path, port=DEFAULT_PORT):
 
 # --- les réponses de l'API ------------------------------------------------------------------------------------------
 
-def overview(connection, since=""):
-    """Ce que la page d'ensemble affiche ; `unchanged` quand la base n'a pas bougé depuis `since`."""
-    version = _version(connection)
+def overview(connection, since="", capacity=None):
+    """Ce que la page d'ensemble affiche ; `unchanged` quand ni la base ni le quota n'ont bougé depuis `since`."""
+    gauge = quota.read(capacity) if capacity else None
+    version = _version(connection) + (gauge or {}).get("captured_at", "")
     if version == since:
         return {"version": version, "unchanged": True}
     runs = _runs(connection, "status IN ('running','waiting','escalated')")
@@ -71,7 +79,25 @@ def overview(connection, since=""):
         "workflows": _workflows(connection),
         "missions": missions(connection),
         "costs": _cost_totals(connection),
+        "quota": gauge,
     }
+
+
+def costs_report(connection, project="", capacity=None, today=None):
+    """La page Coûts : le Box Office des runs (du projet, ou de tous) et celui du pilotage, avec le quota.
+
+    Le first-mate sert toute la machine : il compte dans le pilotage quel que soit le projet ; un captain, dans le sien."""
+    today = today or datetime.now(timezone.utc).date().isoformat()
+    where, values = ("WHERE project = ?", [project]) if project else ("", [])
+    runs = _rows(connection, f"SELECT id, workflow, status, mode, project, issue, request FROM runs {where}", values)
+    rows = _rows(connection, f"""SELECT c.* FROM costs c JOIN runs r ON r.id = c.run_id
+                                  {where.replace('project', 'r.project')}""", values)
+    piloting = _rows(connection, """SELECT * FROM costs WHERE agent IS NOT NULL
+                                    AND (? = '' OR agent NOT LIKE 'captain:%' OR agent LIKE 'captain:' || ? || ':%')""",
+                     [project, project])
+    report = box_office.runs_report(runs, rows, today)
+    return {"runs": report, "piloting": box_office.piloting_report(piloting, report["totals"]["usd"], today),
+            "quota": quota.read(capacity) if capacity else None}
 
 
 def runs_of(connection, workflow="", project=""):
@@ -292,7 +318,7 @@ class _Handler(BaseHTTPRequestHandler):
         query = {key: values[0] for key, values in parse_qs(url.query).items()}
         try:
             with closing(_read_only(self.server.db_path)) as connection:
-                body = _api(connection, url.path, query)
+                body = _api(connection, url.path, query, _capacity_of(self.server.db_path))
         except NotFound:
             return self._reply_json(404, {"error": "not found"})
         except (sqlite3.Error, OSError) as error:
@@ -323,9 +349,16 @@ class _Handler(BaseHTTPRequestHandler):
         pass
 
 
-def _api(connection, path, query):
+def _capacity_of(db_path):
+    """Le quota de Claude est noté à côté de la base (`~/.adze/capacity/claude.json`, par `adze statusline`)."""
+    return Path(db_path).parent / "capacity" / "claude.json"
+
+
+def _api(connection, path, query, capacity=None):
     if path == "/api/overview":
-        return overview(connection, query.get("since", ""))
+        return overview(connection, query.get("since", ""), capacity)
+    if path == "/api/costs":
+        return costs_report(connection, query.get("project", ""), capacity)
     if path == "/api/runs":
         return {"runs": runs_of(connection, query.get("workflow", ""), query.get("project", ""))}
     if path.startswith("/api/run/"):

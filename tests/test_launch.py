@@ -137,6 +137,12 @@ class LaunchTest(unittest.TestCase):
         self._launch(issue=50, caller="captain:acme/app:CAP-1")
         self.assertIn("holds the lanes", self._refused())
 
+    def test_le_captain_ne_lance_plus_rien_quand_le_budget_de_la_mission_est_depense(self):
+        mission_id = self._start_mission()
+        self.host.add_issue(PROJECT, 50, "In mission", milestone="CAP-1")
+        self.ports.store.save_mission({**self.ports.store.mission(mission_id), "spent_usd": 20.4})
+        self.assertIn("spent its budget (20.40 of 20.00 USD)", self._refused(issue=50, caller="captain:acme/app:CAP-1"))
+
     def test_un_terminal_qui_echoue_laisse_un_run_failed_et_un_refus(self):
         def broken(*_):
             raise RuntimeError("orca is down")
@@ -154,6 +160,13 @@ class MissionTest(unittest.TestCase):
         self.ports, self.config = make_ports()
         self.addCleanup(self.ports.store.close)
         self.ports.code_host.add_milestone(PROJECT, "CAP-1", ORDERS)
+
+    def test_le_captain_est_lance_avec_la_statusline_qui_note_le_quota(self):
+        opened = []
+        self.ports.orchestrator.open_terminal = lambda title, command, cwd: opened.append(command) or "t1"
+        start_mission(self.ports, self.config, PROJECT, "CAP-1")
+        self.assertIn("--settings", opened[0])
+        self.assertIn("adze statusline", opened[0])
 
     def test_demarre_une_mission_et_son_captain(self):
         mission_id = start_mission(self.ports, self.config, PROJECT, "CAP-1")

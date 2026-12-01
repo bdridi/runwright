@@ -148,5 +148,50 @@ class SondeTest(unittest.TestCase):
         self.assertIn(monitor.probe_costs, monitor.PROBES)
 
 
+class BudgetTest(unittest.TestCase):
+    def setUp(self):
+        from adze.launch import start_mission
+        from tests.test_launch import ORDERS, PROJECT, make_ports
+        self.ports, self.config = make_ports()
+        self.addCleanup(self.ports.store.close)
+        self.ports.code_host.add_milestone(PROJECT, "CAP-1", ORDERS)  # budget de 20 USD
+        self.mission = start_mission(self.ports, self.config, PROJECT, "CAP-1")
+        self.captain = f"captain:{PROJECT}:CAP-1"
+        self.ports.store.save_run({**run_state("build-1"), "mission": self.mission})
+
+    def spend(self, usd, source="w1"):
+        self.ports.store.replace_costs(source, [{"run_id": "build-1", "day": "2026-12-01", "usd": usd}])
+
+    def probe(self):
+        from adze import monitor
+        return monitor.probe_budgets(self.ports, self.config, None)
+
+    def facts(self):
+        return [m.body["fact"] for m in self.ports.orchestrator.messages_to(self.captain, "fact")]
+
+    def test_le_depense_suit_les_couts_de_la_mission(self):
+        self.spend(3.5)
+        self.ports.store.replace_costs("cap", [{"agent": self.captain, "day": "2026-12-01", "usd": 0.5}])
+        self.probe()
+        self.assertAlmostEqual(self.ports.store.mission(self.mission)["spent_usd"], 4.0)
+        self.assertEqual(self.facts(), [])
+
+    def test_le_captain_est_prevenu_une_fois_a_80_pourcent_puis_une_fois_au_budget(self):
+        self.spend(16.5)
+        self.assertEqual(self.probe(), [f"sent mission.budget_warning to {self.captain}"])
+        self.probe()
+        self.spend(20.1)
+        self.probe()
+        self.probe()
+        self.assertEqual(self.facts(), ["mission.budget_warning", "mission.budget_spent"])
+
+    def test_une_mission_fermee_n_est_plus_suivie(self):
+        from adze.launch import close_mission
+        from tests.test_launch import PROJECT
+        close_mission(self.ports, PROJECT, "CAP-1")
+        self.spend(30)
+        self.assertEqual(self.probe(), [])
+
+
 if __name__ == "__main__":
     unittest.main()

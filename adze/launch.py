@@ -11,7 +11,7 @@ import shlex
 import tomllib
 from dataclasses import asdict
 
-from adze import actions, escalations, issue_block, routing, workflow as workflows
+from adze import actions, escalations, issue_block, quota, routing, workflow as workflows
 from adze.config import merge
 from adze.engine import Ports, RunState
 
@@ -36,6 +36,7 @@ def launch(ports: Ports, config: dict, workflow: str, project: str, issue: int |
     owner = _check_owner(ports, project, item, caller)
     mission = ports.store.active_mission(project) if owner.startswith("captain:") else None
     _check_workflow_allowed(flow, mission, caller)
+    _check_budget(mission)
     _check_capacity(ports, _config_of(config, mission), flow, project, caller)
     state = _new_state(ports, config, flow, project, item, request, mode, mission)
     _start(ports, state, flow)
@@ -187,6 +188,14 @@ def _check_workflow_allowed(flow, mission: dict | None, caller: str) -> None:
                             f"(allowed: {', '.join(allowed)})")
 
 
+def _check_budget(mission: dict | None) -> None:
+    """Une mission qui a dépensé son budget ne lance plus rien : son captain le rapporte au director."""
+    budget, spent = (mission or {}).get("budget_usd"), (mission or {}).get("spent_usd") or 0
+    if budget and spent >= budget:
+        raise LaunchRefused(f"mission {mission['id']} spent its budget ({spent:.2f} of {budget:.2f} USD): "
+                            f"report to the director")
+
+
 def _allowed_workflows(mission: dict | None) -> list[str]:
     orders = (mission or {}).get("orders") or {}
     listed = list(orders.get("workflows") or [])
@@ -309,7 +318,8 @@ def _captain_command(mission: dict, model: str) -> str:
               f"Your mailbox address is {mission['captain']}. Read your orders in the milestone's description, "
               f"then distribute its issues.")
     model_option = f"--model {shlex.quote(model)} " if model else ""
-    return f"ADZE_CALLER={shlex.quote(mission['captain'])} claude {model_option}{shlex.quote(prompt)}"
+    settings = f"--settings {shlex.quote(quota.SETTINGS)} "  # sa statusline note le quota de Claude
+    return f"ADZE_CALLER={shlex.quote(mission['captain'])} claude {model_option}{settings}{shlex.quote(prompt)}"
 
 
 def _known_mission(ports: Ports, project: str, milestone: str) -> dict:

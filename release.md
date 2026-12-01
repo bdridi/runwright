@@ -1,5 +1,11 @@
 # Release notes
 
+## 0.5.1
+
+- **La page Coûts, deux onglets** (comme Workflows) : *Runs*, le Box Office (couverture, dépensé, réponses et coût d'une réponse, part du cache lu, par jour sur 30 jours, par workflow avec médiane, moyenne et max des runs finis, distribution des runs finis, par rôle, par modèle, tokens par type, shaping par mode, les dix runs les plus chers) et *Pilotage* (total et part du tout, par agent, par jour, tokens par type). Le sélecteur de projet filtre les runs et les captains ; le first-mate, qui sert la machine, reste compté. API `/api/costs?project=`, module `dashboard/box_office.py`.
+- **Le budget des missions** : la sonde `probe_budgets` du monitor tient `spent_usd` (les runs de la mission et son captain) ; le captain reçoit `mission.budget_warning` à 80 % et `mission.budget_spent` au budget, une fois chacun ; `adze launch` refuse tout nouveau run d'une mission qui a dépensé son budget. Le skill `captain` dit quoi faire.
+- **Le quota de Claude** : `adze statusline` note les fenêtres de 5 h et de 7 jours (`~/.adze/capacity/claude.json`) et chaîne la statusline de l'utilisateur (celle d'Orca continue) ; le first-mate et les captains sont lancés avec (`--settings`). Jauge dans la vue d'ensemble et sur la page Coûts, marquée « à confirmer » au-delà de 45 minutes. Module `quota.py`.
+
 ## 0.5.0
 
 Les coûts mesurés (la table `costs` existait, rien ne l'écrivait).

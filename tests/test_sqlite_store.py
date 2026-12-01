@@ -157,6 +157,15 @@ class ContratStoreTests:
         self.assertIsNone(self.store.costs("r2")[0]["usd"])
         self.assertEqual(self.store.costs("r2")[0]["tokens_in"], 10)
 
+    def test_le_cout_d_une_mission_est_celui_de_ses_runs_et_de_son_captain(self):
+        self.store.save_run(_run("r1", mission="m1"))
+        self.store.save_run(_run("r2", mission=None))
+        self.store.replace_costs("a", [_cost(run_id="r1", usd=1.5), _cost(run_id="r1", usd=None)])
+        self.store.replace_costs("b", [_cost(run_id="r2", usd=9.0)])
+        self.store.replace_costs("c", [_cost(agent="captain:acme:m1", usd=0.25), _cost(agent="first-mate", usd=3.0)])
+        self.assertAlmostEqual(self.store.mission_spent("m1", "captain:acme:m1"), 1.75)
+        self.assertEqual(self.store.mission_spent("m9", "captain:acme:m9"), 0)
+
     def test_une_session_chiffree_garde_son_proprietaire_et_son_instant(self):
         self.assertIsNone(self.store.cost_session("s1.jsonl"))
         self.store.save_cost_session("s1.jsonl", "run:r1", 1000.5)

@@ -261,6 +261,11 @@ pre.text { white-space:pre-wrap; word-break:break-word; margin:6px 0 0; padding:
   pre.term { margin:0; padding:10px 12px; border-radius:8px; background:#0a0a0a; color:#e5e5e5; border:1px solid rgba(255,255,255,.09); font-size:12px; line-height:1.5; white-space:pre-wrap; word-break:break-word; overflow:auto; max-height:360px; }
   /* Transitions : un graphe en HTML et SVG */
   .tscroll { overflow-x:auto; }
+  .quota .stack { grid-template-columns:140px minmax(0,1fr) 52px; } .quota .small { font-size:11.5px; margin:-2px 0 6px 150px; }
+  .quota .track { position:relative; height:12px; background:var(--soft); border-radius:3px; overflow:hidden; }
+  .quota .track i { position:absolute; left:0; top:0; bottom:0; border-radius:3px; background:var(--strong); } .quota .track i.over { background:var(--warn); }
+  .quota.stale .track i { opacity:.45; }
+  .bo-x.ends { justify-content:space-between; } .bo-x.ends span { flex:none; }
   .gwrap { overflow-x:auto; padding-top:4px; } .graph { position:relative; }
   .graph > svg { position:absolute; inset:0; overflow:visible; }
   .gn { position:absolute; box-sizing:border-box; display:flex; align-items:center; gap:9px; padding:0 10px; border-radius:12px; border:1.5px solid var(--c); background:color-mix(in srgb, var(--c) 14%, var(--card)); }
@@ -394,7 +399,8 @@ function overviewPage() {
       <div class="kpi"><small>Missions actives</small><b>${ms.length}</b></div></div>
     <section><h3>Coûts <a class="more" href="#/costs">détail</a></h3><div class="kpis">
       ${[['today', "Aujourd'hui"], ['week', '7 jours'], ['month', '30 jours']].map(([k, l]) => `<div class="kpi"><small>${l}</small><b>${usd(all.periods[k].usd)}</b><em>dont pilotage ${usd(all.periods[k].piloting)}</em></div>`).join('')}
-      <div class="kpi"><small>Depuis le début</small><b>${usd(all.usd)}</b><em>${known(all.runs, all.priced)}</em></div></div></section>
+      <div class="kpi"><small>Depuis le début</small><b>${usd(all.usd)}</b><em>${known(all.runs, all.priced)}</em></div></div>
+      <div class="dgrid" style="margin-top:8px">${quotaGauge(OV.quota)}</div></section>
     <section><h3>Runs vivants</h3>${runs.length ? runTable(runs, 'live') : '<p class="empty">Rien ne tourne.</p>'}</section>
     <section><h3>Workflows</h3><div class="now-grid">${workflows().map(w => `<a class="card now-card" href="#/wf/${encodeURIComponent(w.name)}">
       <div class="now-big"><b>${esc(w.name)}</b><span class="tag">${esc(w.family)}</span></div>
@@ -531,12 +537,68 @@ function breakdown(title, rows) {
   const max = Math.max(...rows.map(r => r.usd || 0), 0.0001);
   return `<div class="card"><h3>${title}</h3>${rows.length ? rows.map(r => `<div class="stack"><span>${esc(r.name)}</span><span class="segs"><i style="width:${100 * (r.usd || 0) / max}%;background:var(--k1)"></i></span><b class="num">${money(r.usd)}</b></div>`).join('') : '<span class="muted">Rien.</span>'}</div>`;
 }
-function costsPage() {
-  const c = OV.costs;
-  return `<div class="hero-line"><h1 style="margin:0">Coûts</h1><span>${known(c.runs, c.priced)} — les totaux ne comptent que les coûts connus</span></div>
-    <div class="bigs"><div class="card big"><small>Dépensé</small><b>${usd(c.usd)}</b><em>${known(c.runs, c.priced)}</em></div>
-      <div class="card big"><small>Tokens en entrée</small><b>${tok(c.tokens_in)}</b></div><div class="card big"><small>Tokens en sortie</small><b>${tok(c.tokens_out)}</b></div></div>
-    <div class="dgrid">${breakdown('Par workflow', c.by_workflow)}${breakdown('Par rôle', c.by_role)}${breakdown('Par modèle', c.by_model)}${breakdown('Par projet', c.by_project)}</div>`;
+/* --- la page Coûts : le Box Office des runs, le pilotage ; le quota de Claude en tête --- */
+const COST_TABS = [['runs', 'Runs'], ['pilotage', 'Pilotage']];
+const costTabOf = rt => COST_TABS.some(([k]) => k === rt.id) ? rt.id : 'runs';
+const pct = x => `${Math.round(100 * (x || 0))} %`;
+const at2 = iso => iso ? new Date(iso).toLocaleString('fr-FR', {weekday:'short', hour:'2-digit', minute:'2-digit'}) : '—';
+function quotaGauge(q) {
+  if (!q) return `<div class="card quota"><h3>Quota de Claude</h3><p class="muted">Inconnu : il est noté par la statusline des sessions d'adze (first-mate, captains) dès qu'elles tournent.</p></div>`;
+  const line = ([k, l]) => { const w = q.windows[k]; if (!w) return ''; const v = Math.round(w.used_percent);
+    return `<div class="stack"><span>${l}</span><span class="track" title="${l} : ${v} % utilisés, repart ${at2(w.resets_at)}"><i class="${v >= 90 ? 'over' : ''}" style="width:${v}%"></i></span><b class="num">${v} %</b></div>
+      <div class="muted small">repart ${at2(w.resets_at)}</div>`; };
+  return `<div class="card quota ${q.stale ? 'stale' : ''}"><h3>Quota de Claude <em>${q.stale ? '· noté ' + ago(q.captured_at) + ', à confirmer' : '· ' + ago(q.captured_at)}</em></h3>
+    ${[['five_hour', 'Fenêtre de 5 h'], ['seven_day', 'Fenêtre de 7 jours']].map(line).join('')}</div>`;
+}
+function dayBars(days, label) {
+  const max = Math.max(...days.map(d => d.usd), 0.0001), short = d => d.slice(8, 10) + '/' + d.slice(5, 7);
+  return `<div class="bo-days" role="img" aria-label="${label} sur 30 jours">${days.map(d => `<div title="${short(d.day)} · ${usd(d.usd)}"><i class="r" style="height:${100 * d.usd / max}%"></i></div>`).join('')}</div>
+    <div class="bo-x ends"><span>${short(days[0].day)}</span><span>${short(days[days.length - 1].day)}</span></div>`;
+}
+const KINDS = [['tokens_in', 'Entrée', 'k1'], ['tokens_out', 'Sortie', 'k2'], ['cache_read', 'Cache lu', 'k3'], ['cache_write', 'Cache écrit', 'k4']];
+function tokenSplit(t) {
+  const all = KINDS.reduce((n, [k]) => n + (t[k] || 0), 0) || 1;
+  return `<div class="bo-split" role="img" aria-label="Tokens par type">${KINDS.map(([k, l, c]) => `<i title="${l} : ${tok(t[k])} (${pct(t[k] / all)})" style="width:${100 * t[k] / all}%;background:var(--${c})"></i>`).join('')}</div>
+    <table class="list costs" style="margin-top:10px"><tbody>${KINDS.map(([k, l, c]) => `<tr><td><span class="sw"><i style="background:var(--${c})"></i>${l}</span></td><td class="num">${tok(t[k])}</td><td class="num">${pct(t[k] / all)}</td></tr>`).join('')}</tbody></table>`;
+}
+const perResponse = rows => `<table class="list costs"><thead><tr><th></th><th class="num">Réponses</th><th class="num">Une réponse</th><th class="num">Total</th></tr></thead><tbody>
+  ${rows.map(r => `<tr><td>${esc(r.name)}</td><td class="num">${r.responses}</td><td class="num">${money(r.per_response)}</td><td class="num">${money(r.usd)}</td></tr>`).join('') || '<tr><td colspan="4" class="muted">Rien.</td></tr>'}</tbody></table>`;
+function runsCosts(r) {
+  const c = r.coverage, t = r.totals, it = x => x.issue ? '#' + x.issue : esc((x.request || '').slice(0, 40));
+  return `<div class="kpis">
+      <div class="kpi"><small>Dépensé par les runs</small><b>${usd(t.usd)}</b><em>${known(c.runs, c.costed)}${c.unpriced_rows ? ` · ${c.unpriced_rows} ligne(s) sans prix` : ''}</em></div>
+      <div class="kpi"><small>Réponses</small><b>${t.responses}</b><em>${money(t.responses ? t.usd / t.responses : null)} la réponse</em></div>
+      <div class="kpi"><small>Cache lu</small><b>${pct(t.cache_read / ((t.tokens_in + t.tokens_out + t.cache_read + t.cache_write) || 1))}</b><em>des tokens</em></div></div>
+    <div class="dgrid" style="margin-top:14px">
+      <div class="card"><h3>Par jour <em>· 30 jours</em></h3>${dayBars(r.by_day, 'Coût des runs')}</div>
+      <div class="card"><h3>Par workflow <em>· médiane d'un run fini</em></h3><table class="list costs"><thead><tr><th></th><th class="num">Runs</th><th class="num">Finis</th><th class="num">Médiane</th><th class="num">Moyenne</th><th class="num">Max</th><th class="num">Total</th></tr></thead><tbody>
+        ${r.by_workflow.map(w => `<tr><td>${esc(w.name)}</td><td class="num">${w.runs}</td><td class="num">${w.finished}</td><td class="num">${money(w.median)}</td><td class="num">${money(w.mean)}</td><td class="num">${money(w.max)}</td><td class="num">${money(w.usd)}</td></tr>`).join('')}</tbody></table></div>
+      <div class="card"><h3>Distribution <em>· runs finis et chiffrés</em></h3><div class="bo-hist" role="img" aria-label="Distribution des runs finis">${r.distribution.map(b => `<div title="${b.label} : ${b.count} run(s)">${b.count || ''}<i style="height:${100 * b.count / Math.max(...r.distribution.map(x => x.count), 1)}%"></i></div>`).join('')}</div>
+        <div class="bo-x">${r.distribution.map(b => `<span>${b.label}</span>`).join('')}</div></div>
+      <div class="card"><h3>Par rôle</h3>${perResponse(r.by_role)}</div>
+      ${breakdown('Par modèle', r.by_model)}
+      <div class="card"><h3>Tokens par type</h3>${tokenSplit(t)}</div>
+      <div class="card"><h3>Shaping <em>· médiane d'un run, par mode</em></h3>${r.shaping.length ? `<table class="list costs"><tbody>${r.shaping.map(m => `<tr><td>${esc(m.name)}</td><td class="num">${m.runs} run(s)</td><td class="num">${money(m.median)}</td></tr>`).join('')}</tbody></table>` : '<span class="muted">Aucun shaping fini et chiffré.</span>'}</div>
+      <div class="card"><h3>Les plus chers</h3><table class="list costs"><tbody>${r.top.map(x => `<tr data-href="#/run/${encodeURIComponent(x.id)}"><td class="mono">${esc(x.id)}</td><td>${it(x)}</td><td>${pill(x.status)}</td><td class="num">${money(x.usd)}</td></tr>`).join('') || '<tr><td class="muted">Rien.</td></tr>'}</tbody></table></div>
+    </div>`;
+}
+function pilotingCosts(p) {
+  const t = p.totals;
+  return `<div class="kpis">
+      <div class="kpi"><small>Pilotage</small><b>${usd(p.usd)}</b><em>${pct(p.share)} du total</em></div>
+      <div class="kpi"><small>Réponses</small><b>${t.responses}</b><em>${money(t.responses ? p.usd / t.responses : null)} la réponse</em></div></div>
+    <div class="dgrid" style="margin-top:14px">
+      <div class="card"><h3>Par agent <em>· le first-mate sert toute la machine</em></h3>${perResponse(p.by_agent)}</div>
+      <div class="card"><h3>Par jour <em>· 30 jours</em></h3>${dayBars(p.by_day, 'Coût du pilotage')}</div>
+      <div class="card"><h3>Tokens par type</h3>${tokenSplit(t)}</div>
+    </div>`;
+}
+function costsPage(rt) {
+  if (!DATA?.runs) return '<p class="loading" role="status">Lecture des coûts…</p>';
+  const on = costTabOf(rt), all = DATA.runs.totals.usd + DATA.piloting.usd;
+  return `<div class="hero-line"><h1 style="margin:0">Coûts</h1><span>${usd(all)} dont pilotage ${usd(DATA.piloting.usd)} · équivalent au tarif de l'API</span></div>
+    <div class="dgrid" style="margin-bottom:14px">${quotaGauge(DATA.quota)}</div>
+    ${on === 'pilotage' ? pilotingCosts(DATA.piloting) : runsCosts(DATA.runs)}`;
 }
 
 /* --- le menu : la vue d'ensemble, les workflows (un onglet chacun), les missions, les coûts --- */
@@ -544,7 +606,7 @@ const SECTIONS = [['overview', "Vue d'ensemble"], ['wf', 'Workflows'], ['mission
 const route = () => { const [page = 'overview', id = ''] = location.hash.slice(2).split('/').map(decodeURIComponent); return {page:['overview', 'wf', 'run', 'missions', 'costs'].includes(page) ? page : 'overview', id}; };
 const sectionOf = rt => rt.page === 'run' ? 'wf' : rt.page;
 const lastWorkflow = () => stored('adze-workflow');
-const sectionHref = k => k === 'wf' ? (OV?.workflows.length ? `#/wf/${encodeURIComponent(OV.workflows.find(w => w.name === lastWorkflow())?.name || OV.workflows[0].name)}` : '#/overview') : `#/${k}`;
+const sectionHref = k => k === 'costs' ? '#/costs/runs' : k === 'wf' ? (OV?.workflows.length ? `#/wf/${encodeURIComponent(OV.workflows.find(w => w.name === lastWorkflow())?.name || OV.workflows[0].name)}` : '#/overview') : `#/${k}`;
 const sectionBadge = k => !OV ? {n:0, cls:''} : k === 'overview' ? (escalations().length ? {n:escalations().length, cls:'q'} : {n:live().length, cls:'run'})
   : k === 'missions' ? {n:missions().filter(m => m.status === 'active').length, cls:''} : {n:0, cls:''};
 const TAB_ICON = {
@@ -557,7 +619,8 @@ function menu(rt) {
   return {
     nav:SECTIONS.map(([k, l]) => `<a href="${sectionHref(k)}" class="${k === on ? 'on' : ''}" ${k === on ? 'aria-current="page"' : ''}>${l}${badgeOf(k)}</a>`).join(''),
     tabs:SECTIONS.map(([k, l]) => `<a href="${sectionHref(k)}" class="${k === on ? 'on' : ''}"><span class="ti"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">${TAB_ICON[k]}</svg>${badgeOf(k)}</span><span>${l}</span></a>`).join(''),
-    sub:on === 'wf' && OV ? OV.workflows.map(w => `<a href="#/wf/${encodeURIComponent(w.name)}" role="tab" class="${w.name === current ? 'on' : ''}" aria-selected="${w.name === current}">${esc(w.name)} <small>${w.runs}</small></a>`).join('') : '',
+    sub:on === 'wf' && OV ? OV.workflows.map(w => `<a href="#/wf/${encodeURIComponent(w.name)}" role="tab" class="${w.name === current ? 'on' : ''}" aria-selected="${w.name === current}">${esc(w.name)} <small>${w.runs}</small></a>`).join('')
+      : on === 'costs' ? COST_TABS.map(([k, l]) => `<a href="#/costs/${k}" role="tab" class="${k === costTabOf(rt) ? 'on' : ''}" aria-selected="${k === costTabOf(rt)}">${l}</a>`).join('') : '',
   };
 }
 
@@ -605,6 +668,7 @@ async function loadRoute() {
   try {
     if (rt.page === 'wf') { store('adze-workflow', rt.id); DATA = await (await fetch(`/api/runs?workflow=${encodeURIComponent(rt.id)}&project=${project === 'all' ? '' : encodeURIComponent(project)}`, {cache:'no-store'})).json(); }
     else if (rt.page === 'run') DATA = await (await fetch('/api/run/' + encodeURIComponent(rt.id), {cache:'no-store'})).json();
+    else if (rt.page === 'costs') DATA = await (await fetch(`/api/costs?project=${project === 'all' ? '' : encodeURIComponent(project)}`, {cache:'no-store'})).json();
   } catch { DATA = null; }
 }
 const reload = async () => { await loadRoute(); await render(); };

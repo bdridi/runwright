@@ -17,6 +17,7 @@ from adze.config import project_config, registered_projects
 AGENT_NAME = "monitor"
 SENDER = "monitor"
 WAKE_TEXT = "You have unread messages in your adze mailbox. Check it now with `adze check` and handle them."
+BUDGET_WARNING = 0.8  # la part du budget d'une mission à laquelle son captain est prévenu
 JUDGING_AGENTS = (routing.FIRST_MATE, "captain:")  # un nom exact, ou un préfixe qui finit par ":"
 
 
@@ -251,7 +252,30 @@ def probe_costs(ports, config, now) -> list[str]:
     return costs.collect(ports.store, Path(root).expanduser()) if root else []
 
 
-PROBES: list = [probe_issues, probe_costs]
+def probe_budgets(ports, config, now) -> list[str]:
+    """Le budget des missions actives : `spent_usd` suit les coûts ; le captain est prévenu à 80 %, puis quand il est
+    dépensé, une fois chacun (après quoi `adze launch` refuse tout nouveau run de la mission)."""
+    done = []
+    for mission in ports.store.missions():
+        if mission["status"] == "active":
+            spent = ports.store.mission_spent(mission["id"], mission["captain"])
+            if spent != mission.get("spent_usd"):
+                ports.store.save_mission({**mission, "spent_usd": spent})
+            done += _budget_fact(ports, mission, spent)
+    return done
+
+
+def _budget_fact(ports, mission: dict, spent: float) -> list[str]:
+    budget = mission.get("budget_usd")
+    if not budget or spent < BUDGET_WARNING * budget:
+        return []
+    fact = "mission.budget_spent" if spent >= budget else "mission.budget_warning"
+    subject = f"mission {mission['id']} has spent {spent:.2f} of its {budget:.2f} USD"
+    return _send_once(ports, f"budget:{mission['id']}", f"mission:{mission['id']}", mission["captain"], fact, subject,
+                      {"mission": mission["id"], "spent_usd": round(spent, 2), "budget_usd": budget})
+
+
+PROBES: list = [probe_issues, probe_costs, probe_budgets]
 
 
 # ---------- envoi dédoublonné ----------

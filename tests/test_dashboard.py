@@ -115,6 +115,28 @@ class TestDashboard(unittest.TestCase):
         self.assertAlmostEqual(periodes["today"]["piloting"], 0.25)
         self.assertAlmostEqual(periodes["month"]["usd"], 0.75)
 
+    def test_la_page_couts_rend_le_box_office_des_runs_et_du_pilotage(self):
+        couts = self._get("/api/costs")
+        self.assertEqual(couts["runs"]["coverage"]["costed"], 1)
+        self.assertAlmostEqual(couts["runs"]["totals"]["usd"], 1.5)
+        self.assertAlmostEqual(couts["piloting"]["usd"], 0.25)
+        self.assertEqual(len(couts["runs"]["by_day"]), 30)
+
+    def test_la_page_couts_d_un_projet_garde_le_first_mate_de_la_machine(self):
+        couts = self._get("/api/costs?project=blog")
+        self.assertEqual((couts["runs"]["coverage"]["runs"], couts["runs"]["totals"]["usd"]), (2, 0))
+        self.assertAlmostEqual(couts["piloting"]["usd"], 0.25)
+
+    def test_le_quota_note_a_cote_de_la_base_est_rendu(self):
+        self.assertIsNone(self._get("/api/costs")["quota"])
+        capacite = Path(self.base).parent / "capacity"
+        capacite.mkdir(exist_ok=True)
+        (capacite / "claude.json").write_text(json.dumps({"captured_at": "2026-01-01T10:00:00+00:00",
+                                                          "windows": {"five_hour": {"used_percent": 42.0, "resets_at": ""}}}))
+        self.addCleanup((capacite / "claude.json").unlink)
+        quota = self._get("/api/overview")["quota"]
+        self.assertEqual((quota["windows"]["five_hour"]["used_percent"], quota["stale"]), (42.0, True))
+
     def test_le_pilotage_est_un_poste_des_workflows(self):
         par_workflow = {g["name"]: g for g in self._get("/api/overview")["costs"]["by_workflow"]}
         self.assertAlmostEqual(par_workflow["pilotage"]["usd"], 0.25)
