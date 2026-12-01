@@ -27,7 +27,6 @@ adze/
   config.py                     lit config/default.toml + ~/.adze/config.toml + <projet>/.adze/config.toml (fusion)
   routing.py                    la règle unique d'adresse (§6)
   launch.py                     la commande de lancement (capacité, propriétaire, Blocked by) ; missions
-  interactive.py                les règles du shaping interactif (§14) ; attach.py : `adze attach`
   monitor.py                    la boucle du monitor
   escalations.py                livraison d'une escalade ; relivraison des non livrées
   machine.py                    `adze setup` : ~/.adze, boîte et terminaux du first-mate et du monitor
@@ -187,12 +186,11 @@ que ces tables.
 
 | Commande | Qui | Fait |
 |---|---|---|
-| `adze launch <workflow> --project <p> [--issue N \| --request "..."] [--mode m] [--caller c] [--interactive]` | first-mate, captain | vérifie la capacité et le propriétaire, crée le run, l'ouvre dans un terminal Orca (`adze run <id>`) ; refuse en anglais avec la raison |
+| `adze launch <workflow> --project <p> [--issue N \| --request "..."] [--mode m] [--caller c]` | first-mate, captain | vérifie la capacité et le propriétaire, crée le run, l'ouvre dans un terminal Orca (`adze run <id>`) ; refuse en anglais avec la raison |
 | `adze run <id>` | le terminal du run | joue le run jusqu'à sa fin ; sur un run `failed`, le remet d'abord sur son dernier état (le nœud où il était, sans rejouer les nœuds passés) et renvoie son escalade s'il était en gate |
 | `adze resume <id>` | first-mate, captain | reprend un run `failed` dans un nouveau terminal Orca (`adze run <id>`), mêmes garde-fous que `launch` (un seul run vivant par issue) |
 | `adze setup` | director (via `/adze:setup`) | crée `~/.adze/`, ouvre la boîte `first-mate`, ouvre les terminaux du first-mate et du monitor (sauf s'ils sont vivants) et les inscrit en base ; relançable sans risque |
-| `adze report ...`, `adze ask ...` | un worker, ou la session d'un run interactif | envoie son rapport / sa question à son run |
-| `adze attach <run> [--wait] [--timeout s]` | la session d'un run interactif (§14) | affiche et acquitte le non-lu de `session:<run>`, dit quoi faire ensuite |
+| `adze report ...`, `adze ask ...` | un worker | envoie son rapport / sa question à son run |
 | `adze remedy <run> <remède> [--node n] [--instruction t] [--role r] [--answer a] [--decided-alone] [--caller c]` | first-mate, captain | envoie un remède |
 | `adze check [--as <adresse>]` | first-mate, captain | lit et acquitte sa boîte (`first-mate` ou `captain:<projet>:<milestone>`) |
 | `adze status [--project p]` | tous | runs vivants, escalades ouvertes |
@@ -278,13 +276,3 @@ Le monitor observe et envoie des faits ; le first-mate (ou le captain) lance ; `
 - **La règle** : `launch.workflow_for(issue, config)` : `workflow` du bloc ```` ```toml # adze ````, sinon la Size (champ, sinon `size` du bloc, sinon `M`) dans `[launch.by_size]` (`S = "quick"`, `M = "build"`).
 - **`adze next --project <p> [--issue N ...]`** : sans `--issue`, les issues ouvertes publiées par un run `done` du projet et sans run ; une ligne par issue, `launched <run> (<workflow>)` ou `waiting: <raison de refus de launch>`. En mission active, le captain ne reçoit que les issues de son milestone, et ses ordres limitent les workflows (`adze/building.py`).
 - **`issue.unblocked`** : sonde du monitor sur ces seules issues en attente ; quand les bloqueurs, ouverts au tour précédent, sont tous fermés, un fait au propriétaire, une seule fois (dédoublonné en base sur le run publieur).
-
-## 14. Shaping interactif
-
-`adze launch shape|frame ... --interactive` (shaping seulement) cadre en direct avec le director, dans sa session Claude, sans perdre la trace du run : `state.context["interactive"] = True`, `owner = session:<run>`, boîte `session:<run>` ouverte au lancement (`interactive.py`).
-
-- **Routage** : escalades, gates, questions à `owner` vont à `session:<run>`, pas au first-mate (une cause `integrity` va toujours au director). `run.done` part au propriétaire normal (le first-mate ou le captain lance le building par `adze next`) **et** à la session.
-- **Tours du product** : pas de worker. L'unité est créée avec la session pour « worker » (`session:<run>`, jamais surveillée ni relancée) ; le prompt du tour est déposé dans la boîte de la session (`kind: turn`, corps `{prompt, unit, node, cwd, role}`, journalisé `turn_deposited`). Le nœud finit au `adze report --run --unit` de la session. Les autres rôles (architect) restent des workers.
-- **Consultation** : `adze ask --run --unit --to architect` depuis la session passe par le relais ordinaire (un worker architect, puis la réponse) ; la réponse est rendue à l'`ask` et aussi déposée (`kind: answer`) dans la boîte de la session.
-- **Gate `ready`** : politique `ask` quel que soit le mode, après le nœud architect. `approve` / `revise [--instruction]` ; la consigne d'un `revise` est portée au tour du nœud où le gate renvoie (le prompt du tour de la session).
-- **`adze attach <run>`** lit la boîte de la session, acquitte, et dit quoi faire (tour product, gate avec avis de l'architect, drafts et PR, réponse, fin et issues publiées) ; `--wait` attend le prochain message. Sans non-lu, il remontre ce que le run attend (tour ou escalade en cours, relu du journal) : c'est la reprise d'une session fermée.

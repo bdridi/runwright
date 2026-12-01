@@ -12,7 +12,6 @@ import tomllib
 from dataclasses import asdict
 
 from adze import actions, escalations, issue_block, routing, workflow as workflows
-from adze.interactive import address as session_address
 from adze.config import merge
 from adze.engine import Ports, RunState
 
@@ -27,13 +26,10 @@ class LaunchRefused(Exception):
 # ---------- lancer un run ----------
 
 def launch(ports: Ports, config: dict, workflow: str, project: str, issue: int | None = None,
-           request: str | None = None, mode: str | None = None, caller: str = "first-mate",
-           interactive: bool = False) -> str:
-    """Vérifie tout, crée le run, l'ouvre dans un terminal ; rend l'id du run. `interactive` : le shaping se joue
-    en direct avec le director, dans sa session (propriétaire `session:<run>`, `adze attach`)."""
+           request: str | None = None, mode: str | None = None, caller: str = "first-mate") -> str:
+    """Vérifie tout, crée le run, l'ouvre dans un terminal ; rend l'id du run."""
     flow = _known_workflow(config, workflow)
     _check_input(flow, issue, request)
-    _check_interactive(flow, interactive)
     item = _read_issue(ports, project, issue)
     _check_not_already_played(ports, project, issue)
     _check_not_blocked(ports, project, item)
@@ -41,9 +37,7 @@ def launch(ports: Ports, config: dict, workflow: str, project: str, issue: int |
     mission = ports.store.active_mission(project) if owner.startswith("captain:") else None
     _check_workflow_allowed(flow, mission, caller)
     _check_capacity(ports, _config_of(config, mission), flow, project, caller)
-    state = _new_state(ports, config, flow, project, item, request, mode, mission, interactive)
-    if interactive:
-        _open_session_box(ports, state)
+    state = _new_state(ports, config, flow, project, item, request, mode, mission)
     _start(ports, state, flow)
     _open_terminal(ports, config, state)
     return state.id
@@ -134,18 +128,6 @@ def _known_workflow(config: dict, name: str):
         raise LaunchRefused(f"workflow {name!r} is invalid: {error}") from error
 
 
-def _check_interactive(flow, interactive: bool) -> None:
-    if interactive and flow.family != "shaping":
-        raise LaunchRefused(f"workflow {flow.name!r} is a {flow.family} workflow: only shaping can be interactive")
-
-
-def _open_session_box(ports: Ports, state: RunState) -> None:
-    try:
-        ports.orchestrator.open_box(session_address(state.id), f"session {state.id}")
-    except Exception as error:
-        raise LaunchRefused(f"could not open the session mailbox of run {state.id}: {error}") from error
-
-
 def _check_input(flow, issue: int | None, request: str | None) -> None:
     if flow.input == "issue" and issue is None:
         raise LaunchRefused(f"workflow {flow.name!r} plays an issue: pass --issue N")
@@ -233,18 +215,15 @@ def _building_runs(ports: Ports, project: str | None) -> list[dict]:
 # ---------- créer et ouvrir le run ----------
 
 def _new_state(ports: Ports, config: dict, flow, project: str, item, request: str | None, mode: str | None,
-               mission: dict | None, interactive: bool = False) -> RunState:
+               mission: dict | None) -> RunState:
     issue = item.number if item else None
     chosen = mode or _mode_of(item) or config.get("modes", {}).get("default")
     chosen = (chosen or "autopilot").lower()
     if chosen not in MODES:
         raise LaunchRefused(f"unknown mode {chosen!r}; expected one of {', '.join(MODES)}")
-    context = {"repo_path": _project_dir(config), **({"interactive": True} if interactive else {})}
-    state = RunState(id=_run_id(flow.name, issue), workflow=flow.name, family=flow.family, project=project,
-                     issue=issue, request=request, mission=mission["id"] if mission else None, mode=chosen,
-                     context=context)
-    state.owner = session_address(state.id) if interactive else None
-    return state
+    return RunState(id=_run_id(flow.name, issue), workflow=flow.name, family=flow.family, project=project,
+                    issue=issue, request=request, mission=mission["id"] if mission else None, mode=chosen,
+                    context={"repo_path": _project_dir(config)})
 
 
 def _mode_of(item) -> str | None:

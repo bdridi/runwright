@@ -7,7 +7,7 @@ import sys
 import uuid
 from dataclasses import asdict
 
-from adze import actions, attach as attaching, building, finish, launch as launching, machine, workflow as workflows
+from adze import actions, building, finish, launch as launching, machine, workflow as workflows
 from adze.adapters.fake_code_host import FakeCodeHost
 from adze.adapters.fake_orchestrator import FakeOrchestrator
 from adze.adapters.github import GitHub
@@ -52,20 +52,8 @@ def main(argv: list[str] | None = None, wiring=None) -> int:
 def _launch(args, wiring) -> int:
     ports, config = wiring(args.project_dir)
     run_id = launching.launch(ports, config, args.workflow, args.project, args.issue, args.request, args.mode,
-                              args.caller, args.interactive)
+                              args.caller)
     print(f"Launched run {run_id}. Follow it with `adze status --project {args.project}`.")
-    if args.interactive:
-        print(f"Interactive: you are the owner. Take the floor with `adze attach {run_id} --wait`.")
-    return 0
-
-
-def _attach(args, wiring) -> int:
-    ports, _ = wiring(args.project_dir)
-    try:
-        lines = attaching.attach(ports, args.run, args.wait, args.timeout)
-    except ValueError as error:
-        raise CommandError(str(error)) from error
-    print("\n".join(lines))
     return 0
 
 
@@ -382,8 +370,6 @@ def _add_launch(commands) -> None:
     sub.add_argument("--issue", type=int)
     sub.add_argument("--request")
     sub.add_argument("--mode", choices=launching.MODES)
-    sub.add_argument("--interactive", action="store_true",
-                     help="shaping only: frame it live with the director, in their session (see `adze attach`)")
     sub.add_argument("--caller", default=_caller(), help="who launches (default: $ADZE_CALLER or first-mate)")
     sub = _command(commands, "next", _next, "Launch the issues a run published (or the given ones), by the size rule.")
     sub.add_argument("--project", required=True, help="owner/repo")
@@ -424,10 +410,6 @@ def _add_messaging(commands) -> None:
     sub.add_argument("--unit", help="the unit key given in your prompt")
     sub.add_argument("--to", required=True)
     sub.add_argument("question")
-    sub = _command(commands, "attach", _attach, "The session of an interactive run: show what it waits for, then say what to do.")
-    sub.add_argument("run")
-    sub.add_argument("--wait", action="store_true", help="wait for the next message when there is none")
-    sub.add_argument("--timeout", type=int, default=attaching.DEFAULT_WAIT_SECONDS, help="seconds to wait (default 300)")
     sub = _command(commands, "check", _check, "Read and acknowledge the unread messages of an agent's mailbox.")
     sub.add_argument("--as", dest="caller", default=_caller(), help="first-mate or captain:<project>:<milestone>")
 

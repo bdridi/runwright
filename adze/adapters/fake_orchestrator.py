@@ -57,7 +57,7 @@ class FakeOrchestrator:
             raise RuntimeError(f"check(wait=True) on {address!r}: the box is empty and nothing will ever arrive")
         if self.on_timeout:
             self.on_timeout()
-        return list(self.boxes.get(address, []))
+        return []
 
     def ask(self, run, body, sender):
         self.asked.append(body)
@@ -101,8 +101,7 @@ class FakeOrchestrator:
 
     def answer_worker(self, worker_id, ask_id, answer):
         self.answers.append((worker_id, ask_id, answer))
-        if worker_id in self._workers:  # la session d'un run interactif n'est pas un worker : rien à rejouer
-            self._play_next(self._workers[worker_id])
+        self._play_next(self._workers[worker_id])
 
     def nudge_worker(self, worker_id, text):
         self.nudges.append((worker_id, text))
