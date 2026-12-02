@@ -81,6 +81,7 @@ def overview(connection, since="", capacity=None):
         "missions": missions(connection),
         "costs": _cost_totals(connection),
         "quota": gauge,
+        "plugin_version": _plugin_version(),
     }
 
 
@@ -208,6 +209,14 @@ def _workflows(connection):
                                        sum(status IN ('running','waiting','escalated')) AS live,
                                        sum(status = 'escalated') AS escalated, max(started_at) AS last_at
                                 FROM runs GROUP BY workflow ORDER BY workflow""")
+
+
+def _plugin_version():
+    """La version du plugin qui sert le dashboard (`.claude-plugin/plugin.json`) ; None si on ne la lit pas."""
+    try:
+        return json.loads((ROOT.parent.parent / ".claude-plugin" / "plugin.json").read_text())["version"]
+    except (OSError, ValueError, KeyError):
+        return None
 
 
 def _projects(connection):

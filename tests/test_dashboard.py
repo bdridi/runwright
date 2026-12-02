@@ -89,6 +89,11 @@ class TestDashboard(unittest.TestCase):
         self.assertEqual(vue["agents"][0]["name"], "first-mate")
         self.assertEqual(vue["projects"], ["blog", "shop"])
 
+    def test_la_vue_d_ensemble_donne_la_version_du_plugin_qui_la_sert(self):
+        racine = Path(__file__).resolve().parent.parent
+        attendue = json.loads((racine / ".claude-plugin" / "plugin.json").read_text())["version"]
+        self.assertEqual(self._get("/api/overview")["plugin_version"], attendue)
+
     def test_une_escalade_ouverte_porte_sa_cause_et_sa_recommandation(self):
         escalades = self._get("/api/overview")["escalations"]
         self.assertEqual(len(escalades), 1)

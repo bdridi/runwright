@@ -94,7 +94,6 @@ pre.text { white-space:pre-wrap; word-break:break-word; margin:6px 0 0; padding:
   body { display:flex; flex-direction:column; min-height:100%; }
   .top { min-height:44px; display:flex; align-items:center; gap:16px; padding:0 16px; border-bottom:1px solid var(--line); background:var(--bg); position:sticky; top:0; z-index:5; flex-wrap:wrap; }
   .brand { display:flex; align-items:baseline; gap:6px; } .brand b { font-size:14px; font-weight:600; } .brand span { color:var(--muted); }
-  select.project { font:inherit; font-size:12.5px; height:28px; padding:0 8px; border:1px solid var(--line); border-radius:8px; background:var(--card); color:var(--fg); }
   .top nav { display:flex; gap:2px; margin-left:8px; }
   .top nav a { display:flex; align-items:center; gap:6px; height:30px; padding:0 10px; border-radius:8px; color:var(--muted); font-size:13px; white-space:nowrap; }
   .top nav a:hover { color:var(--fg); } .top nav a.on { background:var(--soft); color:var(--fg); font-weight:500; }
@@ -115,7 +114,7 @@ pre.text { white-space:pre-wrap; word-break:break-word; margin:6px 0 0; padding:
   .proj { font-size:10.5px; font-weight:700; color:var(--muted); border:1px solid var(--line); border-radius:4px; padding:0 5px; }
   .sim { font-size:10px; font-weight:700; color:#a16207; border:1px dashed #a16207; border-radius:4px; padding:0 4px; }
   .legacy { font-size:10px; color:var(--muted); border:1px dotted var(--faint); border-radius:4px; padding:0 4px; }
-  main { overflow:auto; background:var(--surface); padding:20px clamp(16px, 3vw, 40px) 60px; }
+  main { overflow:auto; overflow-anchor:none; background:var(--surface); padding:20px clamp(16px, 3vw, 40px) 60px; }
   .wrap { max-width:1200px; margin:0 auto; display:grid; grid-template-columns:minmax(0, 1fr); gap:18px; }
   .crumbs { font-size:13px; color:var(--muted); display:flex; gap:6px; flex-wrap:wrap; align-items:center; } .crumbs a { text-decoration:underline; text-underline-offset:3px; text-decoration-color:var(--line); } .crumbs a:hover { color:var(--fg); } .crumbs b { color:var(--fg); font-weight:500; }
   .hero-line { display:flex; flex-wrap:wrap; align-items:center; gap:10px; color:var(--muted); font-size:13px; }
@@ -271,7 +270,7 @@ pre.text { white-space:pre-wrap; word-break:break-word; margin:6px 0 0; padding:
   .quota .track i { position:absolute; left:0; top:0; bottom:0; border-radius:3px; background:var(--strong); } .quota .track i.over { background:var(--warn); }
   .quota.stale .track i { opacity:.45; }
   .bo-x.ends { justify-content:space-between; } .bo-x.ends span { flex:none; }
-  .gwrap { overflow-x:auto; padding-top:4px; } .graph { position:relative; }
+  .gwrap { overflow-x:auto; overflow-anchor:none; padding-top:4px; } .graph { position:relative; }
   .graph > svg { position:absolute; inset:0; overflow:visible; }
   .gn { position:absolute; box-sizing:border-box; display:flex; align-items:center; gap:9px; padding:0 10px; border-radius:12px; border:1.5px solid var(--c); background:color-mix(in srgb, var(--c) 14%, var(--card)); }
   .gn.idle { border-style:dashed; background:color-mix(in srgb, var(--c) 4%, var(--card)); opacity:.5; }
@@ -288,7 +287,7 @@ pre.text { white-space:pre-wrap; word-break:break-word; margin:6px 0 0; padding:
   @media (max-width:900px) {
     html, body { height:auto; }
     body { padding-bottom:72px; }
-    .top { min-height:52px; flex-wrap:nowrap; gap:10px; } .top nav, .clock, .brand span, .health span { display:none; } .health { margin-left:auto; }
+    .top { min-height:52px; flex-wrap:nowrap; gap:10px; } .top nav, .clock, .brand span:not(.mark), .health span { display:none; } .health { margin-left:auto; }
     .subnav { gap:6px; padding:10px 16px; top:52px; align-items:center; }
     .subnav a { height:32px; padding:0 12px; border:1px solid var(--line); border-radius:999px; color:var(--fg); } .subnav a small { display:none; }
     .subnav a.on { background:var(--strong); border-color:var(--strong); color:var(--on-strong); }
@@ -314,19 +313,70 @@ pre.text { white-space:pre-wrap; word-break:break-word; margin:6px 0 0; padding:
   .rec { padding:8px 10px; border-radius:8px; background:var(--soft); }
   .mission { display:grid; gap:12px; }
   .graph-note { font-size:12px; color:var(--muted); }
+
+  /* La sidebar : les projets avec leurs signaux (runs vivants, escalades), puis la santé, le thème, l'horloge et la
+     version du plugin. Une couleur d'accent marque où l'on est ; un chiffre en couleur demande qu'on le regarde. */
+  :root { --accent:#4f46e5; --accent-bg:#eef2ff; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --accent:#a5b4fc; --accent-bg:rgba(99,102,241,.18); } }
+  :root[data-theme="dark"] { --accent:#a5b4fc; --accent-bg:rgba(99,102,241,.18); }
+  body { display:grid; grid-template-columns:232px minmax(0, 1fr); height:100%; }
+  .shell { display:flex; flex-direction:column; min-width:0; min-height:0; }
+  .side { display:flex; flex-direction:column; gap:14px; min-height:0; overflow:auto; padding:14px 10px; border-right:1px solid var(--line); background:var(--bg); }
+  .side .brand { display:flex; align-items:center; gap:8px; padding:2px 8px 4px; }
+  .brand .mark { width:24px; height:24px; border-radius:7px; display:grid; place-items:center; background:var(--accent); color:#fff; font-size:12px; font-weight:700; }
+  :root[data-theme="dark"] .brand .mark { color:#1e1b4b; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .brand .mark { color:#1e1b4b; } }
+  .side-h { padding:0 8px; font-size:11px; font-weight:600; text-transform:uppercase; letter-spacing:.07em; color:var(--faint); margin-bottom:-8px; }
+  .plist { display:grid; gap:2px; }
+  .pi { position:relative; display:flex; align-items:center; gap:9px; width:100%; padding:6px 8px; border:0; border-radius:8px; background:none; color:var(--muted); font-size:13px; text-align:left; }
+  .pi:hover { background:var(--soft); color:var(--fg); }
+  .pi.on { background:var(--accent-bg); color:var(--accent); font-weight:600; }
+  .pi.on::before { content:""; position:absolute; left:-10px; top:6px; bottom:6px; width:3px; border-radius:0 3px 3px 0; background:var(--accent); }
+  .pi .av { flex:none; width:22px; height:22px; border-radius:6px; display:grid; place-items:center; font-size:11px; font-weight:700; color:var(--c); background:color-mix(in srgb, var(--c) 16%, transparent); }
+  .pi .pn { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .side-foot { margin-top:auto; display:grid; gap:8px; padding:12px 8px 0; border-top:1px solid var(--line); }
+  .side-foot .health { margin-left:0; }
+  .side-row { display:flex; align-items:center; justify-content:space-between; }
+  .ver { font-family:"Geist Mono", ui-monospace, monospace; font-size:11.5px; color:var(--faint); }
+  .top nav { margin-left:0; }
+  .top nav a.on { background:var(--accent-bg); color:var(--accent); }
+  .top nav a.on .cnt:not(.q):not(.run) { background:color-mix(in srgb, var(--accent) 20%, transparent); color:var(--accent); }
+  .subnav a.on { border-bottom-color:var(--accent); color:var(--accent); }
+  .more { color:var(--accent); }
+  .kpi b.run, .metric b.run { color:var(--run); } .kpi b.q, .metric b.q { color:var(--q); } .kpi b.accent { color:var(--accent); } .kpi b.bad { color:var(--bad); }
+  /* téléphone : la sidebar devient le bandeau du haut, les projets une rangée de pastilles qu'on fait défiler */
+  @media (max-width:900px) {
+    body { display:block; }
+    .top { display:none; }
+    .side { position:sticky; top:0; z-index:5; flex-direction:row; flex-wrap:wrap; align-items:center; gap:8px; padding:8px 16px 10px; overflow:visible; border-right:0; border-bottom:1px solid var(--line); }
+    .side .brand { padding:0; } .side-h, .ver, .side .clock { display:none; }
+    .side-foot { order:2; margin:0 0 0 auto; padding:0; border:0; display:flex; align-items:center; gap:6px; }
+    .plist { order:3; flex-basis:100%; display:flex; gap:6px; overflow-x:auto; }
+    .pi { width:auto; flex:none; padding:3px 10px 3px 3px; border:1px solid var(--line); border-radius:999px; }
+    .pi.on { border-color:color-mix(in srgb, var(--accent) 45%, transparent); } .pi.on::before { display:none; }
+    .pi .av { width:22px; height:22px; border-radius:999px; }
+    .subnav { position:static; }
+    .tabbar a.on { color:var(--accent); }
+    .subnav a.on { background:var(--accent); border-color:var(--accent); color:#fff; }
+  }
 </style>
 </head>
 <body>
-<header class="top">
-  <div class="brand"><b>Runwright</b><span>Dashboard</span></div>
-  <select class="project" id="project" aria-label="Projet"></select>
-  <nav id="nav" aria-label="Sections"></nav>
-  <a class="health" id="health" href="#/overview"></a>
-  <button class="theme" id="theme" title="Thème"></button>
-  <span class="clock" id="clock"></span>
-</header>
-<div class="subnav" id="subnav" role="tablist" aria-label="Workflows"></div>
-<div class="layout"><main><div class="wrap" id="page"></div></main></div>
+<aside class="side">
+  <div class="brand"><span class="mark">R</span><b>Runwright</b><span>Dashboard</span></div>
+  <div class="side-h">Projets</div>
+  <nav class="plist" id="projects" aria-label="Projets"></nav>
+  <div class="side-foot">
+    <a class="health" id="health" href="#/overview"></a>
+    <div class="side-row"><button class="theme" id="theme" title="Thème"></button><span class="clock" id="clock"></span></div>
+    <div class="ver" id="ver"></div>
+  </div>
+</aside>
+<div class="shell">
+  <header class="top"><nav id="nav" aria-label="Sections"></nav></header>
+  <div class="subnav" id="subnav" role="tablist" aria-label="Workflows"></div>
+  <div class="layout"><main><div class="wrap" id="page"></div></main></div>
+</div>
 <nav class="tabbar" id="tabbar" aria-label="Sections"></nav>
 <div class="offline" id="offline" hidden></div>
 <script>
@@ -339,6 +389,9 @@ const stamp = at => new Date(at).toLocaleString('fr-FR', {day:'numeric', month:'
 const secs = (a, b) => Math.max(0, Math.round(((b ? +new Date(b) : now()) - +new Date(a)) / 1000));
 const dur = s => s < 60 ? `${s} s` : s < 3600 ? `${Math.floor(s / 60)} min${s < 600 ? ' ' + String(s % 60).padStart(2, '0') : ''}` : s < 172800 ? `${Math.floor(s / 3600)} h ${String(Math.floor(s % 3600 / 60)).padStart(2, '0')}` : `${Math.round(s / 86400)} j`;
 const ago = at => at ? `il y a ${dur(secs(at))}` : '—';
+/* Le temps relatif n'est pas dans le HTML peint : un tick le remplit, et une minute de plus ne reconstruit pas la page. */
+const when = at => at ? `<time class="tick" data-at="${esc(at)}"></time>` : '—';
+const liveDur = (from, to) => to ? dur(secs(from, to)) : `<time class="tick" data-from="${esc(from)}"></time>`;
 const tok = n => n >= 1e6 ? `${(n / 1e6).toFixed(1).replace('.', ',')} M` : n >= 1e3 ? `${Math.round(n / 1e3)} k` : String(n ?? 0);
 const usd = x => `$${x.toFixed(2)}`;
 const money = x => x == null ? '<span class="faint">—</span>' : usd(x);
@@ -373,13 +426,13 @@ const AGENT_OK = new Set(['running', 'idle', 'ready', 'alive']);
 function agentsStrip() {
   if (!OV.agents.length) return '<p class="empty">Aucun agent noté dans la base.</p>';
   return `<div class="hstrip">${OV.agents.map(a => `<div class="hmini"><div class="st"><i class="dot ${AGENT_OK.has(a.status) ? '' : 'warn'}"></i>${role(a.name)}</div>
-    <small>${esc(a.status)}${a.model ? ' · ' + esc(a.model) : ''}</small><small>${ago(a.updated_at)}</small></div>`).join('')}</div>`;
+    <small>${esc(a.status)}${a.model ? ' · ' + esc(a.model) : ''}</small><small>${when(a.updated_at)}</small></div>`).join('')}</div>`;
 }
 function escalationCard(e) {
   return `<div class="card esc-card"><div class="head"><span class="sp q big"><i class="dot"></i>escalade</span>
     <b>${esc(e.cause || 'cause inconnue')}</b><span class="muted">nœud <span class="mono">${esc(e.node)}</span></span>
     <a class="more" href="#/run/${encodeURIComponent(e.run)}">${esc(e.workflow)} ${e.issue ? '#' + e.issue : ''} · ${esc(e.run)}</a><span class="proj">${esc(e.project)}</span>
-    <span class="muted" style="margin-left:auto">${ago(e.at)}</span></div>
+    <span class="muted" style="margin-left:auto">${when(e.at)}</span></div>
     ${e.context ? `<div>${esc(e.context)}</div>` : ''}
     ${e.tried && Object.keys(e.tried).length ? `<div><h3>Ce qui a été tenté</h3>${kv(e.tried)}</div>` : ''}
     ${e.recommendation ? `<div class="rec"><b>Recommandation</b> · ${esc(e.recommendation)}</div>` : ''}</div>`;
@@ -389,7 +442,7 @@ function runTable(runs, key) {
   const {rows, pager} = paged(key, runs);
   return pager + `<table class="list"><thead><tr><th>Run</th><th>Workflow</th><th>Élément</th><th>Projet</th><th>Nœud</th><th>Statut</th><th>Mode</th><th>Durée</th><th class="num">Coût</th></tr></thead><tbody>
     ${rows.map(r => `<tr data-href="#/run/${encodeURIComponent(r.id)}"><td class="mono">${esc(r.id)}</td><td>${esc(r.workflow)}</td><td>${itemOf(r)}</td><td><span class="proj">${esc(r.project)}</span></td>
-    <td class="mono">${esc(r.node)}</td><td>${pill(r.status)}</td><td>${esc(r.mode)}</td><td class="elapsed num">${dur(secs(r.started_at, ENDED.has(r.status) ? r.updated_at : null))}</td><td class="num">${money(r.cost_usd)}</td></tr>`).join('')}</tbody></table>`;
+    <td class="mono">${esc(r.node)}</td><td>${pill(r.status)}</td><td>${esc(r.mode)}</td><td class="elapsed num">${liveDur(r.started_at, ENDED.has(r.status) ? r.updated_at : null)}</td><td class="num">${money(r.cost_usd)}</td></tr>`).join('')}</tbody></table>`;
 }
 function overviewPage() {
   const esc_ = escalations(), runs = live(), ms = missions().filter(m => m.status === 'active');
@@ -398,9 +451,9 @@ function overviewPage() {
     <section><h3>Santé · agents</h3>${agentsStrip()}</section>
     ${esc_.length ? `<section><h3>Escalades ouvertes <span class="cnt q">${esc_.length}</span></h3><div class="diagrams">${esc_.map(escalationCard).join('')}</div></section>` : ''}
     <div class="kpis">
-      <div class="kpi"><small>Runs vivants</small><b>${runs.length}</b></div>
-      <div class="kpi"><small>Escalades ouvertes</small><b>${esc_.length}</b></div>
-      <div class="kpi"><small>Missions actives</small><b>${ms.length}</b></div></div>
+      <div class="kpi"><small>Runs vivants</small><b class="${runs.length ? 'run' : ''}">${runs.length}</b></div>
+      <div class="kpi"><small>Escalades ouvertes</small><b class="${esc_.length ? 'q' : ''}">${esc_.length}</b></div>
+      <div class="kpi"><small>Missions actives</small><b class="${ms.length ? 'accent' : ''}">${ms.length}</b></div></div>
     <section><h3>Coûts <a class="more" href="#/costs">détail</a></h3><div class="kpis">
       ${[['today', "Aujourd'hui"], ['week', '7 jours'], ['month', '30 jours']].map(([k, l]) => `<div class="kpi"><small>${l}</small><b>${usd(all.periods[k].usd)}</b><em>dont pilotage ${usd(all.periods[k].piloting)}</em></div>`).join('')}
       <div class="kpi"><small>Depuis le début</small><b>${usd(all.usd)}</b><em>${known(all.runs, all.priced)}</em></div></div>
@@ -408,7 +461,7 @@ function overviewPage() {
     <section><h3>Runs vivants</h3>${runs.length ? runTable(runs, 'live') : '<p class="empty">Rien ne tourne.</p>'}</section>
     <section><h3>Workflows</h3><div class="now-grid">${workflows().map(w => `<a class="card now-card" href="#/wf/${encodeURIComponent(w.name)}">
       <div class="now-big"><b>${esc(w.name)}</b><span class="tag">${esc(w.family)}</span></div>
-      <div class="muted">${w.runs} run(s)${w.live ? ` · ${w.live} vivant(s)` : ''}${w.escalated ? ` · <span style="color:var(--warn)">${w.escalated} escaladé(s)</span>` : ''}${w.last_at ? ' · dernier ' + ago(w.last_at) : ''}</div></a>`).join('') || '<p class="empty">Aucun run dans la base.</p>'}</div></section>`;
+      <div class="muted">${w.runs} run(s)${w.live ? ` · ${w.live} vivant(s)` : ''}${w.escalated ? ` · <span style="color:var(--warn)">${w.escalated} escaladé(s)</span>` : ''}${w.last_at ? ' · dernier ' + when(w.last_at) : ''}</div></a>`).join('') || '<p class="empty">Aucun run dans la base.</p>'}</div></section>`;
 }
 
 /* --- un workflow : un onglet par nom trouvé dans la base ------------------------------------ */
@@ -641,7 +694,7 @@ function runPage() {
     <div class="d-head"><div><h1><span>${esc(r.workflow)}</span> ${itemOf(r)}</h1><div class="pills">${pill(r.status)}<span class="tag">${esc(r.family)}</span><span class="proj">${esc(r.project)}</span><span class="tag">${esc(r.mode)}</span>
       <span class="tag">propriétaire : ${esc(r.owner || '—')}</span>${r.mission ? `<a class="tag" href="#/missions">mission ${esc(r.mission)}</a>` : ''}</div></div></div>
     ${d.escalation ? escalationCard({...d.escalation, run:r.id, workflow:r.workflow, project:r.project, issue:r.issue}) : ''}
-    <div class="metrics">${metric('Nœud courant', `<span class="mono">${esc(r.node)}</span>`)}${metric('Durée', dur(secs(r.started_at, ENDED.has(r.status) ? r.updated_at : null)))}
+    <div class="metrics">${metric('Nœud courant', `<span class="mono">${esc(r.node)}</span>`)}${metric('Durée', liveDur(r.started_at, ENDED.has(r.status) ? r.updated_at : null))}
       ${metric('Nœuds parcourus', nodes)}${metric('Coût', money(r.cost_usd))}</div>
     ${reposPanel(d.repos)}
     <div class="panel"><div class="panel-h"><b>Run</b><div class="ptabs" role="tablist">${RUN_TABS.map(([k, l]) => `<button role="tab" data-tab="${k}" aria-selected="${tab === k}">${l}</button>`).join('')}</div></div>
@@ -651,13 +704,13 @@ function runPage() {
 /* --- missions -------------------------------------------------------------------------------- */
 function missionCard(m) {
   const {done, total} = m.progress, over = m.budget_usd && m.spent_usd > m.budget_usd;
-  return `<div class="card mission"><div class="pills"><h2>${esc(m.milestone)}</h2>${pill(m.status === 'active' ? 'running' : m.status)}<span class="proj">${esc(m.project)}</span>${role(m.captain)}<span class="muted">démarrée ${ago(m.started_at)}</span></div>
+  return `<div class="card mission"><div class="pills"><h2>${esc(m.milestone)}</h2>${pill(m.status === 'active' ? 'running' : m.status)}<span class="proj">${esc(m.project)}</span>${role(m.captain)}<span class="muted">démarrée ${when(m.started_at)}</span></div>
     <div class="metrics"><div class="metric prog"><small>Avancement</small><b>${done}<em> / ${total} runs terminés</em></b>${bar(done, total)}</div>
       <div class="metric prog"><small>Budget</small><b>${usd(m.spent_usd || 0)}<em> / ${m.budget_usd != null ? usd(m.budget_usd) : '—'}</em></b>${bar(m.spent_usd || 0, m.budget_usd || 0, over ? 'over' : '')}</div></div>
     <div><h3>Rapport du captain</h3>${m.report ? `<pre class="text">${esc(m.report)}</pre>` : '<span class="muted">Pas encore de rapport.</span>'}</div>
     ${m.runs.length ? `<div><h3>Runs</h3><div class="chips">${m.runs.map(r => `<a class="chip" href="#/run/${encodeURIComponent(r.id)}">${esc(r.workflow)} ${r.issue ? '#' + r.issue : ''} ${pill(r.status)}</a>`).join('')}</div></div>` : ''}
     <div><h3>Décisions prises seul, à revoir <span class="cnt ${m.decided_alone.length ? 'q' : ''}">${m.decided_alone.length}</span></h3>
-      ${m.decided_alone.length ? m.decided_alone.map(x => `<div class="callout info" style="margin-bottom:6px"><a class="more" href="#/run/${encodeURIComponent(x.run)}">${esc(x.run)}</a><span class="mono">${esc(x.node || '')}</span><span class="muted">${ago(x.at)}</span>
+      ${m.decided_alone.length ? m.decided_alone.map(x => `<div class="callout info" style="margin-bottom:6px"><a class="more" href="#/run/${encodeURIComponent(x.run)}">${esc(x.run)}</a><span class="mono">${esc(x.node || '')}</span><span class="muted">${when(x.at)}</span>
         <div style="flex-basis:100%">${kv(x.data)}</div></div>`).join('') : '<span class="muted">Aucune.</span>'}</div>
     ${m.orders && Object.keys(m.orders).length ? `<div><h3>Ordres</h3>${kv(m.orders)}</div>` : ''}</div>`;
 }
@@ -678,7 +731,7 @@ function quotaGauge(q) {
   const line = ([k, l]) => { const w = q.windows[k]; if (!w) return ''; const v = Math.round(w.used_percent);
     return `<div class="stack"><span>${l}</span><span class="track" title="${l} : ${v} % utilisés, repart ${at2(w.resets_at)}"><i class="${v >= 90 ? 'over' : ''}" style="width:${v}%"></i></span><b class="num">${v} %</b></div>
       <div class="muted small">repart ${at2(w.resets_at)}</div>`; };
-  return `<div class="card quota ${q.stale ? 'stale' : ''}"><h3>Quota de Claude <em>${q.stale ? '· noté ' + ago(q.captured_at) + ', à confirmer' : '· ' + ago(q.captured_at)}</em></h3>
+  return `<div class="card quota ${q.stale ? 'stale' : ''}"><h3>Quota de Claude <em>${q.stale ? '· noté ' + when(q.captured_at) + ', à confirmer' : '· ' + when(q.captured_at)}</em></h3>
     ${[['five_hour', 'Fenêtre de 5 h'], ['seven_day', 'Fenêtre de 7 jours']].map(line).join('')}</div>`;
 }
 function dayBars(days, label) {
@@ -783,26 +836,73 @@ function paintFrame(rt) {
   const m = menu(rt);
   document.getElementById('nav').innerHTML = m.nav; document.getElementById('tabbar').innerHTML = m.tabs; document.getElementById('subnav').innerHTML = m.sub;
 }
+/* La sidebar : chaque projet porte ses runs vivants (jaune) et ses escalades ouvertes (orange) ; sa couleur vient de son nom. */
+const PROJECT_HUES = ['--developer', '--product', '--architect', '--reviewer', '--mutation', '--policy', '--size'];
+const hueOf = name => PROJECT_HUES[[...name].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % PROJECT_HUES.length];
+function projectItem([key, label]) {
+  const mine = x => key === 'all' || x.project === key;
+  const running = OV.live.filter(r => mine(r) && r.status !== 'escalated').length, open = OV.escalations.filter(mine).length;
+  const avatar = key === 'all' ? '<span class="av" style="--c:var(--accent)"><i class="fa-solid fa-layer-group"></i></span>'
+    : `<span class="av" style="--c:var(${hueOf(key)})">${esc(key[0].toUpperCase())}</span>`;
+  return `<button class="pi ${project === key ? 'on' : ''}" data-project="${esc(key)}" aria-pressed="${project === key}">${avatar}<span class="pn">${esc(label)}</span>
+    ${running ? `<span class="cnt run" title="${running} run(s) vivant(s)">${running}</span>` : ''}${open ? `<span class="cnt q" title="${open} escalade(s) ouverte(s)">${open}</span>` : ''}</button>`;
+}
+let paintedSide = '';
+function paintSide() {
+  const html = [['all', 'Tous les projets'], ...OV.projects.map(p => [p, p])].map(projectItem).join('');
+  if (html !== paintedSide) { document.getElementById('projects').innerHTML = html; paintedSide = html; }
+  document.getElementById('ver').textContent = OV.plugin_version ? `Runwright v${OV.plugin_version}` : '';
+}
 const PAGES = {overview:overviewPage, wf:rt => workflowPage(rt.id), run:runPage, missions:missionsPage, costs:costsPage};
 async function render() {
   const rt = route();
-  document.getElementById('project').innerHTML = [['all', 'Tous les projets'], ...OV.projects.map(p => [p, p])].map(([k, l]) => `<option value="${esc(k)}" ${project === k ? 'selected' : ''}>${esc(l)}</option>`).join('');
+  paintSide();
   paintFrame(rt);
   const ok = !OV.escalations.length && OV.agents.every(a => AGENT_OK.has(a.status));
   const h = document.getElementById('health'); h.className = 'health' + (ok ? '' : ' warn'); h.innerHTML = `<i class="dot"></i><span>${ok ? 'Runwright OK' : 'Runwright à vérifier'}</span>`;
-  paintPage(PAGES[rt.page](rt));
-  await drawDiagrams();
+  const paintedNow = paintPage(PAGES[rt.page](rt));
+  const dark = isDark();
+  if (paintedNow || drawnDark !== dark) {
+    const saved = paintedNow || {top:document.querySelector('main').scrollTop, scrolled:document.querySelector('.gwrap')?.scrollLeft ?? null, key:location.hash};
+    await drawDiagrams();
+    drawnDark = dark;
+    restoreScroll(saved);
+  }
+  paintTicks();
 }
-/* Le rafraîchissement ne touche pas à la page quand rien n'a changé (l'animation du nœud en cours ne repart pas) ; sinon il la
-   réécrit en gardant le défilement, vertical et celui de la scène. */
+let drawnDark = null;
+/* Le HTML peint ne contient pas le temps relatif. On ne réécrit #page qu'au changement de route, ou quand la structure
+   change. Un nœud qui reste le nœud courant garde son élément, donc son clignotement. */
 let painted = '', paintedAt = '';
+function graphSignature(wrap) {
+  const names = [...wrap.querySelectorAll('.gn b')].map(n => n.textContent).join('|');
+  return names + '##' + (wrap.querySelector('svg')?.innerHTML || '');
+}
+function keepGraph(page, html) {
+  const tpl = document.createElement('template');
+  tpl.innerHTML = html;
+  const oldWrap = page.querySelector('.gwrap'), newWrap = tpl.content.querySelector('.gwrap');
+  if (!oldWrap || !newWrap || graphSignature(oldWrap) !== graphSignature(newWrap)) return null;
+  const news = [...newWrap.querySelectorAll('.gn')];
+  [...oldWrap.querySelectorAll('.gn')].forEach((node, i) => {
+    if (!news[i]) return;
+    if (node.className !== news[i].className) node.className = news[i].className;
+    const text = node.querySelector('.gt'), next = news[i].querySelector('.gt');
+    if (text && next && text.innerHTML !== next.innerHTML) text.innerHTML = next.innerHTML;
+  });
+  return oldWrap;
+}
 function paintPage(html) {
-  if (html === painted && paintedAt === location.hash) return;
-  const main = document.querySelector('main'), same = paintedAt === location.hash, top = main.scrollTop, scrolled = document.querySelector('.gwrap')?.scrollLeft;
-  document.getElementById('page').innerHTML = html;
-  main.scrollTop = same ? top : 0;
-  keepStageScroll(scrolled, location.hash);
+  if (html === painted && paintedAt === location.hash) return null;
+  const page = document.getElementById('page'), main = document.querySelector('main');
+  const same = paintedAt === location.hash;
+  const top = same ? main.scrollTop : 0;
+  const scrolled = document.querySelector('.gwrap')?.scrollLeft ?? null;
+  const kept = same ? keepGraph(page, html) : null;
+  page.innerHTML = html;
+  if (kept) page.querySelector('.gwrap')?.replaceWith(kept);
   painted = html; paintedAt = location.hash;
+  return {same, top, scrolled, key:location.hash};
 }
 /* La scène d'un run est plus large que la page : elle garde son défilement d'un rafraîchissement à l'autre, et s'ouvre centrée sur le nœud en cours. */
 let stageKey = null;
@@ -811,6 +911,12 @@ function keepStageScroll(scrolled, key) {
   const live = wrap.querySelector('.gn.now, .gn.stuck');
   wrap.scrollLeft = key === stageKey && scrolled != null ? scrolled : live ? Math.max(0, live.offsetLeft + live.offsetWidth / 2 - wrap.clientWidth / 2) : 0;
   stageKey = key;
+}
+function restoreScroll(saved) {
+  requestAnimationFrame(() => {
+    document.querySelector('main').scrollTop = saved.top;
+    keepStageScroll(saved.scrolled, saved.key);
+  });
 }
 /* Ce que la route demande en plus de la vue d'ensemble : les runs d'un workflow, le détail d'un run. */
 async function loadRoute() {
@@ -822,19 +928,26 @@ async function loadRoute() {
   } catch { DATA = null; }
 }
 const reload = async () => { await loadRoute(); await render(); };
+function paintTicks() {
+  for (const el of document.querySelectorAll('time.tick')) {
+    const text = el.dataset.at ? ago(el.dataset.at) : dur(secs(el.dataset.from));
+    if (el.textContent !== text) el.textContent = text;
+  }
+}
 function tick() {
   document.getElementById('clock').textContent = clock(new Date(now()).toISOString());
+  paintTicks();
 }
 document.addEventListener('click', e => {
   const tb = e.target.closest('[data-tab]'); if (tb) { tab = tb.dataset.tab; render(); return; }
   if (e.target.closest('#theme')) { theme = {auto:'light', light:'dark', dark:'auto'}[theme]; store('runwright-theme', theme); applyTheme(); render(); return; }
   const op = e.target.closest('[data-open]'); if (op) { const id = +op.dataset.open; opened.has(id) ? opened.delete(id) : opened.add(id); render(); return; }
   const pg = e.target.closest('[data-page]'); if (pg) { const [k, n] = pg.dataset.page.split(/:(?=[^:]*$)/); pages[k] = +n; render(); return; }
+  const pj = e.target.closest('[data-project]'); if (pj) { project = pj.dataset.project; reload(); return; }
   if (e.target.closest('a')) return;
   const tr = e.target.closest('tr[data-href]'); if (tr) location.hash = tr.dataset.href;
 });
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if (theme === 'auto') { applyTheme(); render(); } });
-document.getElementById('project').addEventListener('change', e => { project = e.target.value; reload(); });
 addEventListener('hashchange', () => { if (route().page === 'run') tab = 'graph'; if (OV) reload(); document.querySelector('main').scrollTop = 0; });
 /* Les données : /api/overview, relu toutes les 3 secondes ; la page ne se redessine que quand la base a bougé. */
 async function refresh() {
