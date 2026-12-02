@@ -345,7 +345,8 @@ def _header_of(line: str) -> dict | None:
         header = json.loads(line)
     except json.JSONDecodeError:
         return None
-    return header if isinstance(header, dict) and header.get("runwright") == "message" and header.get("kind") else None
+    tagged = isinstance(header, dict) and "message" in (header.get("runwright"), header.get("adze"))  # adze : avant 0.6.0
+    return header if tagged and header.get("kind") else None
 
 
 def _body_of(text: str) -> dict:

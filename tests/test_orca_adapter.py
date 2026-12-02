@@ -121,6 +121,12 @@ class OrcaAdapterTest(unittest.TestCase):
         orca.open_box("run:r1", "Run r1")
         self.assertIsNone(orca.ask("run:r1", {"question": "q"}, "worker:d1"))
 
+    def test_un_message_ecrit_avant_le_renommage_en_tete_adze_est_encore_decode(self):
+        header = {"adze": "message", "kind": "escalation", "from": "run:r1", "to": "first-mate"}
+        item = {"id": "m1", "body": json.dumps(header) + "\n" + json.dumps({"cause": "review.ok"})}
+        message = decode_message(item, "first-mate")
+        self.assertEqual((message.kind, message.sender, message.body), ("escalation", "run:r1", {"cause": "review.ok"}))
+
     def test_une_question_runwright_a_pour_ask_id_l_id_du_message_orca(self):
         header = {"runwright": "message", "kind": "question", "from": "worker:d1", "to": "run:r1"}
         text = json.dumps(header) + "\n" + json.dumps({"to": "owner", "question": "q", "ask_id": "abc"})

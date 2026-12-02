@@ -1,5 +1,9 @@
 # Release notes
 
+## 0.6.1
+
+- **Les messages d'avant le renommage sont encore lus** : un message Orca dont l'en-tête dit `"adze": "message"` (écrit par 0.5.x, encore dans une boîte au moment de la migration) était lu comme un message natif d'Orca, et perdait son type (escalade, rapport, fait). Il est relu comme avant. Vu en migrant la machine de Flownest.
+
 ## 0.6.0
 
 Adze devient **Runwright**, et une nouvelle version s'installe en une commande.
