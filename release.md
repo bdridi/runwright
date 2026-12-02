@@ -1,5 +1,13 @@
 # Release notes
 
+## 0.6.3
+
+Le dashboard, plus lisible et plus calme.
+
+- **Une sidebar des projets** remplace la liste déroulante : « Tous les projets » puis chaque projet, avec une pastille à sa couleur et ses signaux, les runs en cours (jaune) et les escalades ouvertes (orange). En bas : la santé, le thème, l'horloge et la version du plugin qui sert le dashboard (`plugin_version` dans `/api/overview`). Sur téléphone, elle devient le bandeau du haut et les projets une rangée de pastilles.
+- **Une couleur d'accent** (indigo) marque l'onglet, le sous-onglet et le projet actifs, et les liens. Les chiffres de la vue d'ensemble prennent la couleur de leur sens quand ils ne sont pas nuls : runs vivants, escalades, missions actives.
+- **Le rafraîchissement ne reconstruit plus la page** : le temps relatif (« il y a… », durées des runs vivants) est mis à jour à part, chaque seconde ; le graphe d'un run garde ses nœuds tant que sa structure ne change pas (le nœud courant continue de clignoter) ; les défilements vertical et horizontal sont gardés.
+
 ## 0.6.2
 
 Le défaut D6 du build #44 de Flownest (`proof`, `publish` et `review` rendaient `ok` en 2 ms sans rien exécuter).
