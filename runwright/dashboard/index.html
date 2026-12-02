@@ -311,7 +311,31 @@ pre.text { white-space:pre-wrap; word-break:break-word; margin:6px 0 0; padding:
   .esc-card { display:grid; gap:8px; border-color:color-mix(in srgb, var(--warn) 50%, var(--line)); }
   .esc-card .head { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
   .rec { padding:8px 10px; border-radius:8px; background:var(--soft); }
-  .mission { display:grid; gap:12px; }
+  /* La mission : le titre, l'objectif et sa cible, le voyage (une nuit étoilée dans les deux thèmes), les deux phases. */
+  .mission { display:grid; gap:12px; margin-bottom:28px; }
+  .mission > *, .phases > *, .m-side > * { min-width:0; } .pg-t { overflow-wrap:anywhere; } .goal p { overflow-wrap:anywhere; }
+  .m-title { font-size:clamp(28px, 4.6vw, 48px); font-weight:800; line-height:1.04; letter-spacing:-.035em; margin:10px 0 0; }
+  .goal { display:grid; grid-template-columns:auto minmax(0, 1fr); gap:16px; align-items:center; margin-top:14px; padding:14px 16px; background:var(--soft); border:1px solid var(--line); border-radius:12px; }
+  .goal .target { width:52px; height:52px; } .goal small { display:block; color:#ef4444; font-weight:700; font-size:12px; margin-bottom:2px; }
+  .goal p { margin:0; font-size:16px; line-height:1.45; font-weight:600; letter-spacing:-.01em; } .goal p b { font-weight:800; }
+  .voyage { padding:0; overflow:hidden; } .v-fig { line-height:0; } .v-svg { display:block; width:100%; height:auto; }
+  .v-lbl { fill:#fff; font-size:13px; font-weight:600; paint-order:stroke; stroke:#0f1630; stroke-width:4px; } .v-lbl.dim { fill:#cfe0ff; font-weight:500; font-size:12px; }
+  .v-flame { animation:flame .25s infinite alternate; transform-box:fill-box; transform-origin:right center; } @keyframes flame { to { transform:scaleX(.6); } }
+  .v-bar { display:flex; flex-wrap:wrap; gap:6px 20px; align-items:baseline; padding:10px 16px; border-top:1px solid var(--line); }
+  .v-big { font-size:24px; font-weight:700; letter-spacing:-.02em; font-variant-numeric:tabular-nums; } .v-big em { font-style:normal; font-size:13px; color:var(--muted); font-weight:500; }
+  .phases { display:grid; grid-template-columns:minmax(0, 1fr) minmax(0, 2fr); gap:12px; }
+  .m-side { display:grid; grid-template-columns:repeat(auto-fit, minmax(min(260px, 100%), 1fr)); gap:12px; }
+  .ph-h { display:flex; align-items:center; gap:8px; margin-bottom:10px; font-size:14px; } .ph-h small { margin-left:auto; color:var(--muted); font-size:12px; }
+  .ph-n { width:22px; height:22px; border-radius:50%; display:grid; place-items:center; font-size:12px; font-weight:700; background:var(--soft); }
+  .prep { display:grid; gap:6px; padding:10px 12px; border:1px solid var(--line); border-radius:10px; background:var(--bg); margin-bottom:6px; } .prep:hover { border-color:var(--faint); }
+  .pg { display:grid; gap:6px; }
+  .pg-row { display:grid; grid-template-columns:48px minmax(0, 1fr) auto; gap:2px 12px; align-items:center; padding:9px 12px; border:1px solid var(--line); border-radius:10px; background:var(--bg); }
+  .pg-row.later { background:transparent; border-style:dashed; } .pg-num { font-variant-numeric:tabular-nums; } .pg-t { font-weight:500; }
+  .pg-sub { grid-column:2 / 4; display:flex; flex-wrap:wrap; gap:4px 10px; color:var(--muted); font-size:12px; } .pg-sub:empty { display:none; }
+  details.card summary { cursor:pointer; } details.card[open] summary { margin-bottom:8px; }
+  @media (max-width:820px) { .phases { grid-template-columns:minmax(0, 1fr); } }
+  @media (max-width:520px) { .goal .target { width:38px; height:38px; } .goal p { font-size:15px; } .pg-row { grid-template-columns:40px minmax(0, 1fr); } .pg-row > .sp { grid-column:2; justify-self:start; } }
+  @media (prefers-reduced-motion: reduce) { .v-flame { animation:none; } }
   .graph-note { font-size:12px; color:var(--muted); }
 
   /* La sidebar : les projets avec leurs signaux (runs vivants, escalades), puis la santé, le thème, l'horloge et la
@@ -698,21 +722,98 @@ function runPage() {
       ${metric('Nœuds parcourus', nodes)}${metric('Coût', money(r.cost_usd))}</div>
     ${reposPanel(d.repos)}
     <div class="panel"><div class="panel-h"><b>Run</b><div class="ptabs" role="tablist">${RUN_TABS.map(([k, l]) => `<button role="tab" data-tab="${k}" aria-selected="${tab === k}">${l}</button>`).join('')}</div></div>
-      <div class="panel-b">${body}</div></div>`;
+      <div class="panel-b">${body}</div></div>
+    ${d.outcome ? `<div class="card"><h3>Aboutissement</h3><p class="muted" style="margin:0 0 10px">Ce que ce cadrage a produit, et où en est chaque issue.</p>${programmeRows(d.outcome, true)}</div>` : ''}`;
 }
 
-/* --- missions -------------------------------------------------------------------------------- */
+/* --- missions : l'objectif, le voyage (l'avancement du programme), la préparation et la navigation --------------- */
+/* Une ligne du programme : l'issue (ou le draft pas encore publié), son état, le run building qui la porte. */
+const STEP = {done:['ok', 'terminée'], running:['run', 'en cours'], waiting:['run', 'en attente'], escalated:['q', 'escaladée'],
+  stopped:['bad', 'arrêtée'], blocked:['park', 'bloquée'], draft:['park', 'brouillon'], todo:['park', 'prête']};
+function stepPill(row) {
+  const [cls, text] = STEP[row.state] || ['', row.state], node = ['running', 'waiting', 'escalated'].includes(row.state) && row.node ? ` · ${row.node}` : '';
+  return `<span class="sp ${cls}"><i class="dot"></i>${esc(text + node)}</span>`;
+}
+const issueOf = n => typeof n === 'number' ? `#${n}` : `draft ${esc(n)}`;
+function programmeRows(rows, withKey = false) {
+  if (!rows.length) return '<p class="muted pg-empty">Le programme apparaît dès que la préparation a rendu ses drafts.</p>';
+  return `<div class="pg">${rows.map(row => `<div class="pg-row ${row.state === 'blocked' || row.state === 'draft' ? 'later' : ''}">
+    <b class="pg-num">${row.issue != null ? `#${row.issue}` : '—'}</b><span class="pg-t">${row.title ? esc(row.title) : '<span class="muted">issue ajoutée en route</span>'}</span>${stepPill(row)}
+    <span class="pg-sub">${withKey && row.key ? `<span class="mono faint">draft ${esc(row.key)}</span>` : ''}${row.run ? `<a class="more" href="#/run/${encodeURIComponent(row.run)}">${esc(row.run)} →</a>` : ''}
+      ${row.state === 'done' ? '<span>mergée</span>' : ''}${row.blocked_by.length && row.state !== 'done' ? `<span>bloquée par ${row.blocked_by.map(issueOf).join(', ')}</span>` : ''}</span></div>`).join('')}</div>`;
+}
+/* L'objectif des ordres : ce qui précède le premier « : » ou « ( » en très gras. */
+function objectiveText(text) {
+  const cut = text.search(/[:(]/);
+  return cut > 0 ? `<b>${esc(text.slice(0, cut).trim())}</b> ${esc(text.slice(cut))}` : esc(text);
+}
+const TARGET = `<svg class="target" viewBox="0 0 56 56" aria-hidden="true"><circle cx="28" cy="28" r="26" fill="#ef4444"/><circle cx="28" cy="28" r="19" fill="var(--card)"/><circle cx="28" cy="28" r="12" fill="#ef4444"/><circle cx="28" cy="28" r="5" fill="var(--card)"/>
+  <path d="M28 28 L50 6" stroke="var(--fg)" stroke-width="2.5" stroke-linecap="round"/><path d="M50 6 l-7 1 m7 -1 l-1 7 M46 10 l-6 1 m6 -1 l-1 6" stroke="var(--fg)" stroke-width="2" stroke-linecap="round"/><circle cx="28" cy="28" r="2.5" fill="var(--fg)"/></svg>`;
+/* Le voyage : une fusée sur sa trajectoire, de la préparation à l'objectif ; une escale par issue du programme, les
+   terminées d'abord, et la fusée à (terminées / issues). Elle part de sa dernière position quand l'avancement change. */
+const flown = {};
+const svgId = id => String(id).replace(/[^A-Za-z0-9_-]/g, c => '_' + c.codePointAt(0).toString(16));  // un id d'url(#…) sûr
+function voyage(m) {
+  const W = Math.max(320, Math.round(document.getElementById('page')?.clientWidth || 900)), H = W < 560 ? 190 : 230;
+  const rows = [...m.programme.filter(r => r.state === 'done'), ...m.programme.filter(r => r.state !== 'done')];
+  const N = rows.length, p = N ? m.progress.done / N : 0, from = flown[m.id] ?? p, key = svgId(m.id);
+  flown[m.id] = p;
+  const x0 = Math.max(44, W * .07), x1 = W - Math.max(44, W * .07), at = t => x0 + (x1 - x0) * t;
+  const y = t => H * .72 - Math.sin(t * Math.PI) * H * .42 - t * H * .06;
+  const route = Array.from({length:61}, (_, k) => `${k ? 'L' : 'M'}${at(k / 60).toFixed(1)} ${y(k / 60).toFixed(1)}`).join('');
+  let seed = 7; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+  const stars = Array.from({length:Math.round(W / 14)}, () => `<circle cx="${(rnd() * W).toFixed(0)}" cy="${(rnd() * H).toFixed(0)}" r="${(rnd() * 1.3 + .3).toFixed(1)}" fill="#fff" opacity="${(rnd() * .6 + .2).toFixed(2)}"/>`).join('');
+  const labelled = N && (x1 - x0) / N >= 40;
+  const stops = rows.map((row, i) => {
+    const t = (i + 1) / N, ok = row.state === 'done', live = ['running', 'waiting', 'escalated'].includes(row.state);
+    return `<circle cx="${at(t).toFixed(1)}" cy="${y(t).toFixed(1)}" r="${i === N - 1 ? 12 : 7}" fill="${ok ? '#4ade80' : '#1b2550'}" stroke="${ok ? '#4ade80' : live ? '#facc15' : '#cfe0ff'}" stroke-width="${live ? 2.5 : 1.5}"/>
+      ${labelled ? `<text x="${at(t).toFixed(1)}" y="${(y(t) - 18).toFixed(1)}" text-anchor="middle" class="v-lbl">${row.issue != null ? '#' + row.issue : esc(row.key || '')}</text>` : ''}`;
+  }).join('');
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches || from === p;
+  const flight = still ? '' : `<animateMotion dur="1.6s" fill="freeze" rotate="auto" keyPoints="${from.toFixed(4)};${p.toFixed(4)}" keyTimes="0;1" calcMode="spline" keySplines=".4 0 .2 1"><mpath href="#route-${key}"/></animateMotion>`;
+  const angle = Math.atan2(y(Math.min(1, p + .01)) - y(Math.max(0, p - .01)), (x1 - x0) * .02) * 180 / Math.PI;
+  const place = still ? `transform="translate(${at(p).toFixed(1)} ${y(p).toFixed(1)}) rotate(${angle.toFixed(1)})"` : '';
+  const rocket = `<g ${place}>${flight}<path d="M-16 -6 L10 -6 Q22 0 10 6 L-16 6 Z" fill="#f4f4f5"/><path d="M-16 -6 L-22 -12 L-10 -6Z M-16 6 L-22 12 L-10 6Z" fill="#ef4444"/><circle cx="4" cy="0" r="3" fill="#60a5fa"/><path class="v-flame" d="M-17 -4 L-30 0 L-17 4Z" fill="#fbbf24"/></g>`;
+  return `<svg class="v-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="${m.progress.done} issues terminées sur ${N}">
+    <defs><linearGradient id="sky-${key}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0f1630"/><stop offset="1" stop-color="#283a78"/></linearGradient></defs>
+    <rect width="${W}" height="${H}" fill="url(#sky-${key})"/>${stars}<circle cx="${x1}" cy="${y(1)}" r="34" fill="#f97316" opacity=".25"/>
+    <path id="route-${key}" d="${route}" fill="none" stroke="#cfe0ff" stroke-opacity=".35" stroke-width="2" stroke-dasharray="4 6"/>
+    <path d="${route}" fill="none" stroke="#4ade80" stroke-width="3" pathLength="1" stroke-dasharray="${p.toFixed(4)} 1"/>
+    <circle cx="${x0}" cy="${y(0)}" r="20" fill="#3b82f6"/><path d="M${x0 - 20} ${y(0)} a20 20 0 0 0 40 0" fill="#1e40af" opacity=".5"/>
+    <text x="${x0}" y="${y(0) + 38}" text-anchor="middle" class="v-lbl dim">Préparation</text>${stops}
+    <text x="${x1}" y="${y(1) + 34}" text-anchor="middle" class="v-lbl dim">Objectif</text>${rocket}</svg>`;
+}
+function voyageNote(m) {
+  const left = m.programme.filter(r => r.state !== 'done'), count = s => left.filter(r => s.includes(r.state)).length;
+  if (!m.programme.length) return 'En attente du programme de la préparation';
+  if (!left.length) return 'Programme accompli';
+  return [[count(['running', 'waiting']), 'en route'], [count(['escalated']), 'escaladée(s)'], [count(['blocked']), 'en attente d\'un bloquant'],
+    [count(['todo', 'draft']), 'à lancer'], [count(['stopped']), 'arrêtée(s)']].filter(([n]) => n).map(([n, l]) => `${n} ${l}`).join(' · ');
+}
+function preparation(runs) {
+  if (!runs.length) return '<p class="muted">Aucune préparation rattachée à cette mission.</p>';
+  return runs.map(r => `<a class="prep" href="#/run/${encodeURIComponent(r.id)}"><div class="pills"><b>${esc(r.workflow)}</b><span class="mono faint">${esc(r.id)}</span>${pill(r.status)}</div>
+    <div class="muted">${r.drafts} draft${r.drafts > 1 ? 's' : ''} rendu${r.drafts > 1 ? 's' : ''} · nœud <span class="mono">${esc(r.node || '—')}</span> · ${when(r.started_at)}</div>
+    <span class="more">Voir le détail du run →</span></a>`).join('');
+}
 function missionCard(m) {
   const {done, total} = m.progress, over = m.budget_usd && m.spent_usd > m.budget_usd;
-  return `<div class="card mission"><div class="pills"><h2>${esc(m.milestone)}</h2>${pill(m.status === 'active' ? 'running' : m.status)}<span class="proj">${esc(m.project)}</span>${role(m.captain)}<span class="muted">démarrée ${when(m.started_at)}</span></div>
-    <div class="metrics"><div class="metric prog"><small>Avancement</small><b>${done}<em> / ${total} runs terminés</em></b>${bar(done, total)}</div>
-      <div class="metric prog"><small>Budget</small><b>${usd(m.spent_usd || 0)}<em> / ${m.budget_usd != null ? usd(m.budget_usd) : '—'}</em></b>${bar(m.spent_usd || 0, m.budget_usd || 0, over ? 'over' : '')}</div></div>
-    <div><h3>Rapport du captain</h3>${m.report ? `<pre class="text">${esc(m.report)}</pre>` : '<span class="muted">Pas encore de rapport.</span>'}</div>
-    ${m.runs.length ? `<div><h3>Runs</h3><div class="chips">${m.runs.map(r => `<a class="chip" href="#/run/${encodeURIComponent(r.id)}">${esc(r.workflow)} ${r.issue ? '#' + r.issue : ''} ${pill(r.status)}</a>`).join('')}</div></div>` : ''}
-    <div><h3>Décisions prises seul, à revoir <span class="cnt ${m.decided_alone.length ? 'q' : ''}">${m.decided_alone.length}</span></h3>
-      ${m.decided_alone.length ? m.decided_alone.map(x => `<div class="callout info" style="margin-bottom:6px"><a class="more" href="#/run/${encodeURIComponent(x.run)}">${esc(x.run)}</a><span class="mono">${esc(x.node || '')}</span><span class="muted">${when(x.at)}</span>
-        <div style="flex-basis:100%">${kv(x.data)}</div></div>`).join('') : '<span class="muted">Aucune.</span>'}</div>
-    ${m.orders && Object.keys(m.orders).length ? `<div><h3>Ordres</h3>${kv(m.orders)}</div>` : ''}</div>`;
+  return `<section class="mission">
+  <div class="card"><div class="pills">${pill(m.status === 'active' ? 'running' : m.status)}<span class="proj">${esc(m.project)}</span>${role(m.captain)}<span class="muted">démarrée ${when(m.started_at)}</span></div>
+    <h1 class="m-title">${esc(m.milestone)}</h1>
+    ${m.objective ? `<div class="goal">${TARGET}<div><small>Objectif</small><p>${objectiveText(m.objective)}</p></div></div>` : ''}</div>
+  <div class="card voyage"><div class="v-fig">${voyage(m)}</div>
+    <div class="v-bar"><b class="v-big">${done}<em> / ${total} issue${total > 1 ? 's' : ''} terminée${total > 1 ? 's' : ''}</em></b><span class="muted">${voyageNote(m)}</span></div></div>
+  <div class="phases">
+    <div class="card"><div class="ph-h"><span class="ph-n">1</span><b>Préparation</b><small>shaping</small></div>${preparation(m.phases.shaping)}</div>
+    <div class="card"><div class="ph-h"><span class="ph-n">2</span><b>Navigation</b><small>building · le programme</small></div>${programmeRows(m.programme)}</div></div>
+  <div class="m-side">
+    <div class="card"><h3>Budget</h3><b class="v-big">${usd(m.spent_usd || 0)}<em> / ${m.budget_usd != null ? usd(m.budget_usd) : '—'}</em></b>${bar(m.spent_usd || 0, m.budget_usd || 0, over ? 'over' : '')}</div>
+    <div class="card"><h3>Rapport du captain</h3>${m.report ? `<pre class="text">${esc(m.report)}</pre>` : '<span class="muted">Pas encore de rapport.</span>'}</div></div>
+  <div class="card"><h3>Décisions prises seul, à revoir <span class="cnt ${m.decided_alone.length ? 'q' : ''}">${m.decided_alone.length}</span></h3>
+    ${m.decided_alone.length ? m.decided_alone.map(x => `<div class="callout info" style="margin-bottom:6px"><a class="more" href="#/run/${encodeURIComponent(x.run)}">${esc(x.run)}</a><span class="mono">${esc(x.node || '')}</span><span class="muted">${when(x.at)}</span>
+      <div style="flex-basis:100%">${kv(x.data)}</div></div>`).join('') : '<span class="muted">Aucune.</span>'}</div>
+  ${m.orders && Object.keys(m.orders).length ? `<details class="card"><summary><b>Ordres</b></summary>${kv(m.orders)}</details>` : ''}</section>`;
 }
 const missionsPage = () => `<div class="hero-line"><h1 style="margin:0">Missions</h1></div>${missions().map(missionCard).join('') || '<p class="empty">Aucune mission.</p>'}`;
 
@@ -948,6 +1049,8 @@ document.addEventListener('click', e => {
   const tr = e.target.closest('tr[data-href]'); if (tr) location.hash = tr.dataset.href;
 });
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if (theme === 'auto') { applyTheme(); render(); } });
+let resized = null;
+addEventListener('resize', () => { clearTimeout(resized); resized = setTimeout(() => { if (OV && route().page === 'missions') render(); }, 200); });
 addEventListener('hashchange', () => { if (route().page === 'run') tab = 'graph'; if (OV) reload(); document.querySelector('main').scrollTop = 0; });
 /* Les données : /api/overview, relu toutes les 3 secondes ; la page ne se redessine que quand la base a bougé. */
 async function refresh() {

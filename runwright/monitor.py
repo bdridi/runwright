@@ -105,7 +105,7 @@ def _signal_death(ports, run: dict, pid_alive) -> list[str]:
     reason = _death_of(ports, run, pid_alive)
     if not reason:
         return []
-    owner = routing.owner_of(ports.store, ports.code_host, run["project"], run.get("issue"))
+    owner = routing.owner_of(ports.store, ports.code_host, run["project"], run.get("issue"), run.get("mission"))
     key = f"run.dead:{run['id']}:{run.get('pid')}"
     detail = {"reason": reason, "run": run["id"], "project": run["project"], "issue": run.get("issue")}
     return _send_once(ports, key, run["id"], owner, "run.dead", f"run:{run['id']}", detail)

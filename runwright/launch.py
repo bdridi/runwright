@@ -172,7 +172,7 @@ def _check_not_blocked(ports: Ports, project: str, item) -> None:
 def _check_owner(ports: Ports, project: str, item, caller: str) -> str:
     """Rend le propriétaire ; refuse un autre appelant que lui (vision §4 : une issue, un seul propriétaire)."""
     mission = ports.store.active_mission(project)
-    owner = _owner(ports, project, item)
+    owner = _owner(ports, project, item, caller, mission)
     if item is not None and owner != caller:
         raise LaunchRefused(f"{project}#{item.number} belongs to {owner}, not to {caller}")
     if mission and caller == routing.FIRST_MATE and _building_runs(ports, project):
@@ -183,9 +183,10 @@ def _check_owner(ports: Ports, project: str, item, caller: str) -> str:
     return owner
 
 
-def _owner(ports: Ports, project: str, item) -> str:
+def _owner(ports: Ports, project: str, item, caller: str, mission: dict | None) -> str:
+    """Une issue a le propriétaire de sa mission ; un run sans issue lancé par le captain actif entre dans sa mission."""
     if item is None:
-        return routing.FIRST_MATE
+        return caller if mission and caller == mission["captain"] else routing.FIRST_MATE
     return routing.owner_of(ports.store, ports.code_host, project, item.number)
 
 

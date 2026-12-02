@@ -7,8 +7,8 @@ DELIVERY_FIELDS = ("to", "undelivered", "error", "resent")
 
 
 def owner(ports, state) -> str:
-    """À qui vont les escalades du run : le captain de la mission de l'issue, sinon le first-mate."""
-    return routing.owner_of(ports.store, ports.code_host, state.project, state.issue)
+    """À qui vont les escalades du run : le captain de sa mission (de l'issue, ou du shaping), sinon le first-mate."""
+    return routing.owner_of(ports.store, ports.code_host, state.project, state.issue, state.mission)
 
 
 def escalate(ports, state, cause: str, context: str, sender: str) -> None:

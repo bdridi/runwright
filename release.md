@@ -1,5 +1,29 @@
 # Release notes
 
+## 0.7.0
+
+La page Mission du dashboard montre le programme : ce que la préparation a produit et où en est chaque issue.
+
+- **L'objectif en tête** : le titre du milestone, puis l'objectif des ordres avec sa cible. Ce qui précède le premier
+  « : » ou « ( » est en très gras. Les ordres complets sont repliés en bas de la carte.
+- **Le voyage** : une fusée part de la Préparation et va vers l'Objectif. Chaque issue du programme est une escale,
+  les terminées d'abord, et la fusée est à « issues terminées / issues du programme ». Elle repart de sa dernière
+  position quand l'avancement change. L'animation est coupée si le système demande de réduire les mouvements.
+- **Deux phases, Préparation et Navigation**, d'après la famille des workflows (`shaping`, `building`). La Préparation
+  liste les runs de shaping de la mission, avec un lien vers leur page. La Navigation est le programme : une ligne par
+  draft (son issue une fois publiée, ses bloquants, le run building qui la porte et son nœud), plus chaque issue
+  ajoutée en route par le captain dès qu'un run building est lancé dessus. Tout se lit dans la base : le dashboard
+  n'appelle pas GitHub (`runwright/dashboard/programme.py`).
+- **L'avancement compte des issues, plus des runs** : `progress` de `/api/missions` vaut issues terminées (un run
+  building `done`) sur issues du programme. La réponse gagne `objective`, `phases` et `programme`.
+- **L'aboutissement d'un shaping** : la page d'un run frame ou shape finit par ses drafts, l'issue publiée de chacun et
+  où en est sa construction (`outcome` de `/api/run/<id>`).
+- **Un shaping lancé par le captain entre dans sa mission** : `runwright launch` sur une requête, appelé par le captain
+  de la mission active, rattache le run à la mission. Ses escalades et son `run.done` vont au captain (avant, ils
+  allaient au first-mate), et les ordres s'appliquent : le workflow doit être autorisé, le budget compte.
+  `routing.owner_of` prend le `mission_id` du run. Un frame lancé avant cette version est retrouvé par le dashboard
+  grâce au milestone de ses drafts.
+
 ## 0.6.5
 
 Le monorepo (specs, contrat et code dans le même repo), avec le même workflow `build`.

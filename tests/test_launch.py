@@ -139,6 +139,23 @@ class LaunchTest(unittest.TestCase):
         run_id = self._launch(issue=50, caller="captain:acme/app:CAP-1")
         self.assertEqual(self.ports.store.load_run(run_id)["mission"], "acme/app:CAP-1")
 
+    def test_un_shaping_lance_par_le_captain_entre_dans_sa_mission(self):
+        mission_id = self._start_mission()
+        mission = self.ports.store.mission(mission_id)
+        self.ports.store.save_mission({**mission, "orders": {**mission["orders"], "workflows": ["quick", "shape"]}})
+        run_id = launch(self.ports, self.config, "shape", PROJECT, request="frame CAP-1", caller="captain:acme/app:CAP-1")
+        self.assertEqual(self.ports.store.load_run(run_id)["mission"], "acme/app:CAP-1")
+
+    def test_un_shaping_du_captain_respecte_les_workflows_autorises(self):
+        self._start_mission()
+        with self.assertRaisesRegex(LaunchRefused, "not allowed"):
+            launch(self.ports, self.config, "shape", PROJECT, request="frame CAP-1", caller="captain:acme/app:CAP-1")
+
+    def test_un_shaping_lance_par_le_first_mate_reste_hors_mission(self):
+        self._start_mission()
+        run_id = launch(self.ports, self.config, "shape", PROJECT, request="an idea")
+        self.assertIsNone(self.ports.store.load_run(run_id)["mission"])
+
     def test_le_captain_ne_lance_pas_une_issue_hors_mission(self):
         self._start_mission()
         self.assertIn("belongs to first-mate", self._refused(caller="captain:acme/app:CAP-1"))

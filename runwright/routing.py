@@ -3,14 +3,18 @@
 FIRST_MATE = "first-mate"
 
 
-def owner_of(store, code_host, project: str, issue: int | None) -> str:
-    """Le captain de la mission active qui contient l'issue, sinon le first-mate."""
+def owner_of(store, code_host, project: str, issue: int | None, mission_id: str | None = None) -> str:
+    """Le captain de la mission active qui contient l'issue, sinon le first-mate.
+
+    Un run sans issue (un shaping) appartient au captain quand il est rattaché à la mission active (`mission_id`)."""
     mission = store.active_mission(project)
-    if mission is None or issue is None:
+    if mission is None:
         return FIRST_MATE
-    if code_host.get_issue(project, issue).milestone == mission["milestone"]:
-        return f"captain:{project}:{mission['milestone']}"
-    return FIRST_MATE
+    if issue is None:
+        in_mission = mission_id is not None and mission_id == mission["id"]
+    else:
+        in_mission = code_host.get_issue(project, issue).milestone == mission["milestone"]
+    return f"captain:{project}:{mission['milestone']}" if in_mission else FIRST_MATE
 
 
 def address_for_fact(store, code_host, fact: dict) -> str:

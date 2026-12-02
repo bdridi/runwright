@@ -52,6 +52,7 @@ runwright/
   adapters/sqlite_store.py      SQLite ; `:memory:` sert de fake
   dashboard/server.py           http.server, lecture seule de la base, 127.0.0.1
   dashboard/box_office.py       la page Coûts : runs (workflow, rôle, modèle, distribution, jour, top) et pilotage
+  dashboard/programme.py        le programme d'une mission : les drafts de sa préparation, les issues de sa navigation
   dashboard/index.html          la page (la Scène reprise)
 tests/test_*.py                 unittest, `python3 -m unittest discover -s tests`
 ```
@@ -174,7 +175,9 @@ charger, l'élément (issue/demande), le nœud, la consigne, les rapports utiles
 ## 6. Adresses et routage (`runwright/routing.py`)
 
 Adresses : `run:<id>`, `first-mate`, `captain:<projet>:<milestone>`, `director` (le first-mate la porte).
-`owner_of(store, code_host, project, issue) -> str` : le captain de la mission active qui contient l'issue, sinon `first-mate`.
+`owner_of(store, code_host, project, issue, mission_id=None) -> str` : le captain de la mission active qui contient l'issue, sinon
+`first-mate`. Un run sans issue (un shaping) va au captain s'il est rattaché à la mission active (`mission_id`) : c'est le cas
+quand le captain l'a lancé (`runwright launch`), et ses ordres (workflows autorisés, budget) s'appliquent alors.
 `address_for_fact(store, code_host, fact) -> str` : sujet → issue → run vivant de l'issue (`store.live_run_for_issue`) → sinon
 `owner_of` ; un fait de machine ou de projet → `first-mate`. Un run sans issue est joint par ses workers (le registre
 worker → run de l'orchestrator).

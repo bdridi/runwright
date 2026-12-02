@@ -29,6 +29,14 @@ CREATE TABLE schema_version(version INTEGER);
 """
 
 
+# Un frame lancé hors de la mission (comme avant 0.7.0), dont les drafts visent son milestone : a et b publiés, c pas encore.
+FRAME_STATE = {"context": {
+    "drafts": [{"key": "a", "title": "Panier", "milestone": "v1"},
+               {"key": "b", "title": "Paiement", "milestone": "v1", "blocked_by": ["a"]},
+               {"key": "c", "title": "Reçu", "milestone": "v1", "blocked_by": ["b"]}],
+    "published": {"a": 41, "b": 43}}}
+
+
 def _remplir(chemin):
     base = sqlite3.connect(chemin)
     base.executescript(SCHEMA)
@@ -39,6 +47,8 @@ def _remplir(chemin):
         ("r4", "deploy", "building", "blog", 7, None, None, "first-mate", "assisted", "ship", "done", "2026-01-01T09:00:00", "2026-01-01T09:30:00"),
     ]
     base.executemany("INSERT INTO runs VALUES (?,?,?,?,?,?,?,?,?,?,?,'{\"id\":\"x\"}',NULL,NULL,?,?)", runs)
+    base.execute("INSERT INTO runs VALUES ('f1','frame','shaping','shop',NULL,'Cadrer v1',NULL,NULL,'autopilot','cleanup','done',?,"
+                 "NULL,NULL,'2026-01-01T07:00:00','2026-01-01T07:30:00')", [json.dumps(FRAME_STATE)])
     evenements = [
         ("r1", "node_started", "code", {}), ("r1", "worker_report", "code", {"result": "done", "summary": "Fait."}),
         ("r1", "node_result", "code", {"result": "done"}),
@@ -53,7 +63,7 @@ def _remplir(chemin):
              ("s2", None, "first-mate", "", "first-mate", aujourd_hui, 0.25, 4)]
     base.executemany("""INSERT INTO costs(source, run_id, agent, unit, node, role, model, day, tokens_in, tokens_out,
                         cache_read, cache_write, usd, responses, at) VALUES (?,?,?,'',?,?,'m',?,100,50,1000,200,?,?,'2026-01-01T10:10:00')""", couts)
-    base.execute("INSERT INTO missions VALUES ('v1','shop','v1','captain:shop:v1','active','{\"issues\":[41,42]}',20.0,1.5,'Rapport','2026-01-01T08:00:00','2026-01-01T12:00:00')")
+    base.execute("INSERT INTO missions VALUES ('v1','shop','v1','captain:shop:v1','active','{\"objective\":\"Livrer v1\",\"issues\":[41,42]}',20.0,1.5,'Rapport','2026-01-01T08:00:00','2026-01-01T12:00:00')")
     base.execute("INSERT INTO agents VALUES ('first-mate','t1','running','opus','2026-01-01T12:00:00')")
     base.commit()
     base.close()
@@ -104,13 +114,13 @@ class TestDashboard(unittest.TestCase):
 
     def test_les_workflows_viennent_de_la_base_sans_nom_ecrit_en_dur(self):
         noms = {w["name"]: w for w in self._get("/api/overview")["workflows"]}
-        self.assertEqual(set(noms), {"build", "shape", "deploy"})
+        self.assertEqual(set(noms), {"build", "shape", "deploy", "frame"})
         self.assertEqual(noms["build"]["runs"], 2)
         self.assertEqual(noms["build"]["escalated"], 1)
 
     def test_les_couts_disent_combien_de_runs_sont_chiffres(self):
         couts = self._get("/api/overview")["costs"]
-        self.assertEqual((couts["priced"], couts["runs"]), (1, 4))
+        self.assertEqual((couts["priced"], couts["runs"]), (1, 5))
         self.assertAlmostEqual(couts["usd"], 1.75)
         self.assertEqual((couts["cache_read"], couts["cache_write"]), (3000, 600))
 
@@ -222,10 +232,36 @@ class TestDashboard(unittest.TestCase):
 
     def test_une_mission_rend_son_avancement_son_budget_et_ses_decisions_seul(self):
         mission = self._get("/api/missions")["missions"][0]
-        self.assertEqual(mission["progress"], {"done": 1, "total": 2})
+        self.assertEqual(mission["progress"], {"done": 1, "total": 4})
         self.assertEqual((mission["budget_usd"], mission["spent_usd"]), (20.0, 1.5))
         self.assertEqual(mission["report"], "Rapport")
         self.assertEqual(mission["decided_alone"][0]["data"]["decision"], "Arrondi au centime.")
+
+    def test_une_mission_rend_son_objectif_et_ses_deux_phases(self):
+        mission = self._get("/api/missions")["missions"][0]
+        self.assertEqual(mission["objective"], "Livrer v1")
+        self.assertEqual([run["id"] for run in mission["phases"]["shaping"]], ["f1"])
+        self.assertEqual(mission["phases"]["shaping"][0]["drafts"], 3)
+        self.assertEqual([run["id"] for run in mission["phases"]["building"]], ["r1", "r2"])
+
+    def test_le_programme_suit_les_drafts_du_frame_puis_les_issues_ajoutees_en_route(self):
+        lignes = self._get("/api/missions")["missions"][0]["programme"]
+        self.assertEqual([(l["issue"], l["title"], l["state"]) for l in lignes],
+                         [(41, "Panier", "done"), (43, "Paiement", "todo"), (None, "Reçu", "draft"), (42, None, "escalated")])
+
+    def test_une_ligne_du_programme_est_bloquee_tant_que_son_bloquant_n_est_pas_termine(self):
+        lignes = self._get("/api/missions")["missions"][0]["programme"]
+        self.assertEqual(lignes[1]["blocked_by"], [41])
+        self.assertEqual(lignes[2]["blocked_by"], [43])
+        self.assertEqual(lignes[2]["state"], "draft")
+
+    def test_le_run_d_un_frame_rend_l_aboutissement_de_ses_drafts(self):
+        aboutissement = self._get("/api/run/f1")["outcome"]
+        self.assertEqual([(l["issue"], l["state"], l["run"]) for l in aboutissement],
+                         [(41, "done", "r1"), (43, "todo", None), (None, "draft", None)])
+
+    def test_un_run_building_n_a_pas_d_aboutissement(self):
+        self.assertIsNone(self._get("/api/run/r1")["outcome"])
 
     def test_la_page_et_les_fichiers_vendor_sont_servis(self):
         self.assertIn(b"Runwright", self._get("/", brut=True))

@@ -41,6 +41,11 @@ class TestOwnerOf(unittest.TestCase):
     def test_sans_issue_first_mate(self):
         self.assertEqual(owner_of(StoreDouble({"milestone": "M1"}), self.host, PROJECT, None), "first-mate")
 
+    def test_un_shaping_rattache_a_la_mission_active_va_au_captain(self):
+        store = StoreDouble({"id": f"{PROJECT}:M1", "milestone": "M1"})
+        self.assertEqual(owner_of(store, self.host, PROJECT, None, f"{PROJECT}:M1"), f"captain:{PROJECT}:M1")
+        self.assertEqual(owner_of(store, self.host, PROJECT, None, f"{PROJECT}:M0"), "first-mate")
+
 
 class TestAddressForFact(unittest.TestCase):
     def setUp(self):

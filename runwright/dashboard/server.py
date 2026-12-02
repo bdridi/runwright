@@ -9,8 +9,10 @@ API JSON :
 - `/api/overview?since=<version>` : runs vivants, escalades ouvertes, agents, workflows, missions, coûts ;
   `{"version", "unchanged": true}` quand la base n'a pas bougé depuis `since` ;
 - `/api/runs?workflow=&project=` : les runs d'un workflow (le plus récent d'abord) ;
-- `/api/run/<id>` : un run (état, workflow dessiné d'avance, événements, rapports, coûts) ;
-- `/api/missions` : les missions, leur avancement, leur budget, leur rapport et les décisions prises seul ;
+- `/api/run/<id>` : un run (état, workflow dessiné d'avance, événements, rapports, coûts ; pour un shaping, l'aboutissement
+  de ses drafts) ;
+- `/api/missions` : les missions, leur objectif, leurs phases (préparation, navigation), leur programme et son
+  avancement, leur budget, leur rapport et les décisions prises seul ;
 - `/api/costs?project=` : le Box Office (les runs, le pilotage) et le quota de Claude.
 
 Hors de la base, il ne lit que le quota que `runwright statusline` note à côté d'elle (`capacity/claude.json`).
@@ -28,7 +30,7 @@ from datetime import datetime, timezone
 from urllib.parse import parse_qs, unquote, urlparse
 
 from runwright import quota
-from runwright.dashboard import box_office
+from runwright.dashboard import box_office, programme
 from runwright.dashboard.flow import flow_of
 
 ROOT = Path(__file__).resolve().parent
@@ -132,7 +134,17 @@ def run_detail(connection, run_id):
         "reports": [_report(event) for event in events if event["kind"] == "worker_report"],
         "escalation": _open_escalation(events) if row["status"] == "escalated" else None,
         "costs": costs,
+        "outcome": _outcome(connection, row, state),
     }
+
+
+def _outcome(connection, row, state):
+    """L'aboutissement d'un shaping : ses drafts, l'issue publiée de chacun et où en est sa construction ; None sinon."""
+    if row["family"] != "shaping" or not programme.drafts_of(state):
+        return None
+    published = set(((state.get("context") or {}).get("published") or {}).values())
+    building = [run for run in _building_runs(connection, "project = ?", [row["project"]]) if run["issue"] in published]
+    return programme.items([{"id": row["id"], "state": state}], building)
 
 
 def _repos(context):
@@ -227,15 +239,45 @@ def _projects(connection):
 # --- les missions ---------------------------------------------------------------------------------------------------
 
 def _mission(connection, row):
-    runs = _rows(connection, "SELECT id, workflow, issue, status FROM runs WHERE mission IN (?, ?) ORDER BY started_at",
-                 [row["id"], row["milestone"]])
+    """Une mission : sa préparation (les runs de shaping), sa navigation (les runs building) et le programme qui en sort."""
+    keys = [row["id"], row["milestone"]]
+    orders = _json(row["orders_json"])
+    shaping = _preparation(connection, row, keys)
+    building = _building_runs(connection, "mission IN (?, ?)", keys)
+    planned = programme.items(shaping, building)
+    shaping = [{key: value for key, value in run.items() if key != "state"} for run in shaping]
     return {
         **{key: value for key, value in row.items() if key != "orders_json"},
-        "orders": _json(row["orders_json"]),
-        "runs": runs,
-        "progress": {"done": sum(r["status"] == "done" for r in runs), "total": len(runs)},
-        "decided_alone": _decided_alone(connection, [row["id"], row["milestone"]]),
+        "orders": orders,
+        "objective": orders.get("objective") if isinstance(orders, dict) else None,
+        "runs": sorted(shaping + building, key=lambda run: run["started_at"] or ""),
+        "phases": {"shaping": shaping, "building": building},
+        "programme": planned,
+        "progress": programme.progress(planned),
+        "decided_alone": _decided_alone(connection, keys),
     }
+
+
+def _preparation(connection, mission, keys):
+    """Les runs de shaping de la mission : rattachés à elle, ou (lancés hors d'elle) dont les drafts visent son milestone."""
+    rows = connection.execute(f"""SELECT {RUN_COLUMNS}, mission, state_json FROM runs
+                                  WHERE family = 'shaping' AND project = ? ORDER BY started_at""", [mission["project"]])
+    runs = []
+    for row in rows:
+        state = _json(row["state_json"])
+        drafts = programme.drafts_of(state)
+        if row["mission"] in keys or any(draft.get("milestone") == mission["milestone"] for draft in drafts):
+            runs.append({**{key: row[key] for key in row.keys() if key not in ("state_json", "mission")},
+                         "drafts": len(drafts), "state": state})
+    return runs
+
+
+def _building_runs(connection, where, values):
+    return _rows(connection, f"""SELECT {RUN_COLUMNS} FROM runs WHERE family != 'shaping' AND {where}
+                                 ORDER BY started_at, id""", values)
+
+
+RUN_COLUMNS = "id, workflow, family, issue, node, status, started_at, updated_at"
 
 
 def _decided_alone(connection, mission_keys):
