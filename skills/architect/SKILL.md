@@ -36,6 +36,8 @@ Report `agreed` when the product's cut is sound, or `objections` with the points
    - give it a `### Repo: <home>` section with no task (`Notes: the contract is committed by the architect, <commit>; nothing to do`);
    - make task 1 of every repo that copies the contract "sync the contract", with the repo's sync command as its `AGENTS.md` names it. A repo with no such command: say so in Decisions and report `blocked`, never ask for a hand copy.
 
+   **One repo only** (a monorepo: the specs, the contract and the code live together): the home is also the code repo, already in play, and your worktree is the developer's. The contract and the code leave in one pull request. Its section keeps its tasks (never "nothing to do"); a "sync the contract" task exists only if the repo holds a copy of the contract (a generated file, a copy in another package), with the sync command its `AGENTS.md` names; otherwise the code reads the contract where it is.
+
    Anything you commit in the home worktree (ADR, contract, `AGENTS.md`) reaches `main` only if the home is in `data.repos`: put it there whenever you committed, else the worktree is removed at the end of the run with your commits.
 6. **Write the plan** on the issue:
 

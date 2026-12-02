@@ -274,6 +274,42 @@ WEB = {"name": "web", "path": "/web", "project": "acme/web"}
 BLOCK = '```toml # runwright\nrepos = {}\n```'
 
 
+class TestMonorepo(unittest.TestCase):
+    """Un seul repo, specs et code ensemble : le plan et le code partagent le worktree, une seule PR."""
+
+    def test_contrat_et_code_partent_dans_une_seule_pr_avec_ou_sans_role_home(self):
+        for repo in ({"name": "app", "path": REPO}, {"name": "app", "path": REPO, "role": "home"}):
+            with self.subTest(role=repo.get("role")):
+                banc = Banc(repos=[repo])
+                banc.host.add_issue(PROJECT, 7, "Add a wishlist")
+                banc.orch.script("architect", [done("plan, contract committed", repos=["app"])])
+                banc.orch.script("developer", [done("contract synced, coded")])
+                banc.orch.script("reviewer", [{"result": "approved", "summary": "ok"}])
+                run = banc.run("build", banc.state("build", "b1", issue=7))
+
+                self.assertEqual("done", banc.play(run))
+
+                worktree = f"{REPO}/.worktrees/runwright/7-add-a-wishlist"
+                self.assertEqual([("architect", worktree), ("developer", worktree), ("reviewer", worktree)],
+                                 [(w["role"], w["cwd"]) for w in banc.orch.started])
+                reused = [e["data"].get("reused") for e in banc.store.events("b1", "action_done")
+                          if e["node"] == "worktree"]
+                self.assertEqual([True], reused)
+                self.assertEqual([(PROJECT, 8)], list(banc.host.pulls))
+                self.assertEqual(1, len([c for c in banc.host.calls if c[0] == "merge"]))
+                self.assertEqual([], banc.orch.worktrees)
+
+    def test_un_repo_home_seul_sans_repos_dans_l_issue_ne_escalade_plus(self):
+        banc = Banc(repos=[{"name": "app", "path": REPO, "role": "home"}])
+        banc.host.add_issue(PROJECT, 7, "Add a wishlist")
+        banc.orch.script("architect", [done("plan")])
+        banc.orch.script("developer", [done("coded")])
+        banc.orch.script("reviewer", [{"result": "approved", "summary": "ok"}])
+
+        self.assertEqual("done", banc.play(banc.run("build", banc.state("build", "b1", issue=7))))
+        self.assertEqual([], banc.orch.messages_to("first-mate", "escalation"))
+
+
 class TestMultiRepo(unittest.TestCase):
     def banc(self, repos_of_issue='["api", "web"]', **kwargs):
         banc = Banc(repos=[SPECS, API, WEB], **kwargs)

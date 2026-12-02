@@ -1,5 +1,18 @@
 # Release notes
 
+## 0.6.5
+
+Le monorepo (specs, contrat et code dans le même repo), avec le même workflow `build`.
+
+- **Un repo home seul est aussi le repo de code** : un projet à un seul repo marqué `role = "home"` escaladait
+  `repos.unknown` après le plan quand l'issue ne nommait pas ses repos (`scope.code_repos` excluait toujours le home).
+  Il est maintenant joué comme l'unique repo de code. En multi-repo, rien ne change.
+- **Le plan et le code partagent le worktree** : `home_worktree` ouvre le worktree du repo, le nœud `worktree` le
+  réutilise ; l'architect, le developer et le reviewer y travaillent sur la même branche, le contrat et le code partent
+  dans une seule PR.
+- **Le skill architect traite le monorepo** : la section du repo garde ses tâches (jamais « nothing to do ») ; une
+  tâche « synchroniser le contrat » n'existe que si le repo en contient une copie, avec la commande de son `AGENTS.md`.
+
 ## 0.6.4
 
 Un contrat entre repos (écrit dans le home, copié dans les repos de code) arrive sur `main` dans le bon ordre, sans copie

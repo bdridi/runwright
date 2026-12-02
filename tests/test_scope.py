@@ -14,6 +14,10 @@ class TestRepoHome(unittest.TestCase):
     def test_le_repo_home_n_est_pas_un_repo_de_code(self):
         self.assertEqual([API, WEB], scope.code_repos(REPOS))
 
+    def test_un_repo_home_seul_est_aussi_le_repo_de_code(self):
+        self.assertEqual([SPECS], scope.code_repos([SPECS]))
+        self.assertEqual(["specs"], scope.resolve_in_play([SPECS], None))
+
     def test_le_repo_home_est_celui_du_plan_sinon_le_premier(self):
         self.assertEqual(SPECS, scope.home_repo(REPOS))
         self.assertEqual(API, scope.home_repo([API, WEB]))

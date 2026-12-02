@@ -300,7 +300,8 @@ PR, défaut : le projet du run) et `url`. Sans `repos` : un seul repo, le dossie
 
 - **Repos en jeu** (`context["in_play"]`, noms dans l'ordre de la config), résolus au premier nœud `for_each` : le bloc
   `repos = [...]` de l'issue ; corrigé par le rapport de l'architect (`data.repos`) ; sinon l'unique repo de code ;
-  sinon escalade `repos.unknown`. Le repo `home` n'est jamais un repo de code sauf si l'issue le nomme.
+  sinon escalade `repos.unknown`. Le repo `home` n'est jamais un repo de code sauf si l'issue le nomme, ou s'il est le
+  seul repo du projet.
 - **Un état par repo** : `context["repos"][<nom>] = {branch, worktree, pr, pr_url, project, url}` ; la branche est
   `runwright/<issue>-<slug>` dans chaque repo. Un rôle `for_each` travaille dans le worktree de son repo ; un rôle hors
   `for_each` (plan, shaping) dans le repo `home`, sinon le premier. Les actions lisent l'emplacement de `ctx.repo`.
@@ -310,7 +311,9 @@ PR, défaut : le projet du run) et `url`. Sans `repos` : un seul repo, le dossie
   `repos`). Dans `build`, le plan travaille dans le worktree du repo home, ouvert par `home_worktree` (action
   `worktree` hors `for_each`) et retiré par `home_cleanup` : jamais dans le dossier du repo. Quand l'architect y commite
   (un ADR, un contrat lu par les autres repos), il ajoute le home à `data.repos` ; le home joue alors tout le cycle
-  `for_each` dans l'ordre de la config (son `worktree` est réutilisé), donc il merge avant les repos de code.
+  `for_each` dans l'ordre de la config (son `worktree` est réutilisé), donc il merge avant les repos de code. Un
+  monorepo (un seul repo, `home` ou non) est son propre repo de code : le plan et le code partagent le worktree et
+  partent dans une seule PR.
 - **Contrats entre repos** : le moteur n'en sait rien. L'architect écrit le contrat dans le home ; chaque repo de code
   a sa commande de synchro (dans son `AGENTS.md`), lancée par le developer comme une tâche du plan, qui lit dans le
   clone du home la branche du même nom que la sienne, sinon `origin/main` ; sa CI vérifie la copie de la même façon.

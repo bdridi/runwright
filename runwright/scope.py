@@ -13,8 +13,8 @@ class ScopeError(ValueError):
 
 
 def code_repos(repos: list[dict]) -> list[dict]:
-    """Les repos où l'on code : tous sauf le repo home (sauf si l'issue le nomme)."""
-    return [repo for repo in repos if repo.get("role") != "home"]
+    """Les repos où l'on code : tous sauf le repo home (sauf si l'issue le nomme) ; un home seul (un monorepo) code."""
+    return [repo for repo in repos if repo.get("role") != "home"] or list(repos)
 
 
 def home_repo(repos: list[dict]) -> dict:
