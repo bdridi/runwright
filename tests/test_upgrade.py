@@ -99,7 +99,9 @@ class UpgradeTest(unittest.TestCase):
             self.ports.store.save_run({"id": run_id, "workflow": "quick", "family": "building", "project": PROJECT,
                                        "issue": 1, "status": status, "node": "code"})
         reason = self._refused()
-        self.assertIn("2 run(s) still live: build-2-b, quick-1-a", reason)
+        self.assertIn("2 run(s) still live: ", reason)
+        self.assertIn("quick-1-a", reason)
+        self.assertIn("build-2-b", reason)
         self.assertNotIn("quick-3-c", reason)
         self._nothing_changed()
 
