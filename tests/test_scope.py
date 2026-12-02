@@ -61,6 +61,10 @@ class TestRepoAJouer(unittest.TestCase):
     def test_le_focus_restreint_les_repos(self):
         self.assertEqual([WEB], scope.repos_to_play(REPOS, ["api", "web"], ["web"]))
 
+    def test_des_repos_en_jeu_absents_de_la_config_levent_au_lieu_de_ne_rien_jouer(self):
+        with self.assertRaisesRegex(ValueError, "none of the repositories in play"):
+            scope.repos_to_play([{"name": ".runwright", "path": "/home/.runwright"}], ["api", "web"], [])
+
 
 class TestFocus(unittest.TestCase):
     def test_un_retour_arriere_apres_l_echec_d_un_repo_pose_le_focus(self):

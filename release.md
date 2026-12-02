@@ -1,5 +1,12 @@
 # Release notes
 
+## 0.6.2
+
+Le défaut D6 du build #44 de Flownest (`proof`, `publish` et `review` rendaient `ok` en 2 ms sans rien exécuter).
+
+- **Un run se joue avec la config de son projet, d'où qu'on le lance** : `runwright run` et `runwright resume` chargeaient la config du dossier courant. Un run repris par le first-mate (qui vit dans `~/.runwright/`) s'ouvrait dans ce dossier, ne connaissait pas les repos du projet, et ses nœuds `for_each` n'avaient aucune unité à jouer. Ils lisent maintenant la config du projet du run dans le registre de la machine (`[projects.<alias>]`), et `resume` ouvre le terminal dans le dossier du projet.
+- **Un nœud `for_each` sans repo à jouer escalade** (`repos.unknown`, avec les repos en jeu et ceux de la config) au lieu de rendre `ok` sans rien faire.
+
 ## 0.6.1
 
 - **Les messages d'avant le renommage sont encore lus** : un message Orca dont l'en-tête dit `"adze": "message"` (écrit par 0.5.x, encore dans une boîte au moment de la migration) était lu comme un message natif d'Orca, et perdait son type (escalade, rapport, fait). Il est relu comme avant. Vu en migrant la machine de Flownest.

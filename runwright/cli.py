@@ -6,7 +6,7 @@ import os
 import sys
 import time
 import uuid
-from dataclasses import asdict
+from dataclasses import asdict, replace
 
 from runwright import (actions, building, finish, launch as launching, machine, publish as publishing, quota, scope,
                        upgrade as upgrading, workflow as workflows, workspace as workspaces)
@@ -15,7 +15,7 @@ from runwright.adapters.fake_orchestrator import FakeOrchestrator
 from runwright.adapters.github import GitHub
 from runwright.adapters.orca import Orca
 from runwright.adapters.sqlite_store import SqliteStore, default_path
-from runwright.config import runwright_home, load_config, registered_dir
+from runwright.config import load_config, project_config, registered_dir, runwright_home
 from runwright.engine import FINAL, Ports, Run, RunState
 from runwright.launch import LaunchRefused
 from runwright.messages import Remedy
@@ -104,8 +104,7 @@ def _publish(args, wiring) -> int:
 
 
 def _run(args, wiring) -> int:
-    ports, config = wiring(args.project_dir)
-    state = _load_state(ports, args.run_id)
+    ports, config, state = _wire_for_run(args, wiring)
     if state.status == "failed":
         launching.revive(ports, state)
         print(f"Run {state.id} resumed at node {state.node}.")
@@ -119,7 +118,7 @@ def _run(args, wiring) -> int:
 
 
 def _resume(args, wiring) -> int:
-    ports, config = wiring(args.project_dir)
+    ports, config, _ = _wire_for_run(args, wiring)
     run_id = launching.resume(ports, config, args.run_id)
     print(f"Resumed run {run_id} in a new terminal. Follow it with `runwright status`.")
     return 0
@@ -273,6 +272,16 @@ def _workflows(args, wiring) -> int:
 
 
 # ---------- le run ----------
+
+def _wire_for_run(args, wiring) -> tuple[Ports, dict, RunState]:
+    """Un run se joue avec la config de son projet (le registre de la machine donne son dossier), d'où qu'on le lance :
+    le first-mate, qui vit dans `~/.runwright/`, reprend les runs de tous les projets. Sans elle, le run ne connaîtrait
+    pas les repos du projet et ses nœuds `for_each` n'auraient rien à jouer."""
+    ports, config = wiring(args.project_dir)
+    state = _load_state(ports, args.run_id)
+    config = project_config(state.project, config)
+    return replace(ports, config=config), config, state
+
 
 def _load_state(ports: Ports, run_id: str) -> RunState:
     saved = ports.store.load_run(run_id)

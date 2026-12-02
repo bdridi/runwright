@@ -322,6 +322,14 @@ class TestComposition(EngineCase):
         self.assertEqual(self.calls, [("x", "api"), ("x", "web"), ("x", "web")])
         self.assertEqual(self.state_.context["focus"], [])  # le nœud réussi rend tous les repos
 
+    def test_des_repos_en_jeu_absents_de_la_config_escaladent_au_lieu_de_rendre_ok(self):
+        # le défaut de #44 : un run repris hors du dossier de son projet sautait ses nœuds for_each
+        wf = workflow("go", node("go", "action", "x", {"ok": "done"}, for_each="repos"))
+        run = self.run_of(wf, self.state(mode="autopilot", context={"in_play": ["api", "web"]}))
+        self.assertEqual(run.play(wait=False), "escalated")
+        self.assertEqual(self.calls, [])
+        self.assertEqual(self.escalations()[0]["cause"], "repos.unknown")
+
     def test_un_seul_repo_par_defaut(self):
         wf = workflow("go", node("go", "action", "x", {"ok": "done"}, for_each="repos"))
         self.run_of(wf).play()

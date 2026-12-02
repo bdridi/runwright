@@ -43,9 +43,16 @@ def resolve_in_play(repos: list[dict], named: list[str] | None, reported: list[s
 
 
 def repos_to_play(repos: list[dict], in_play: list[str], focus: list[str]) -> list[dict]:
-    """Les repos qu'un nœud `for_each` joue : le focus s'il y en a un, sinon tous ceux en jeu, dans l'ordre de la config."""
+    """Les repos qu'un nœud `for_each` joue : le focus s'il y en a un, sinon tous ceux en jeu, dans l'ordre de la config.
+    Des repos en jeu dont aucun n'est dans la config : ValueError (le run escalade `repos.unknown`), jamais une liste
+    vide, qui ferait rendre `ok` au nœud sans rien jouer."""
     names = [name for name in focus if name in in_play] or in_play
-    return [repo for repo in repos if repo["name"] in names]
+    playing = [repo for repo in repos if repo["name"] in names]
+    if names and not playing:
+        raise ValueError(f"none of the repositories in play ({', '.join(names)}) is in the project's config "
+                         f"(configured: {', '.join(repo['name'] for repo in repos)}): is the run played from its "
+                         f"project's folder?")
+    return playing
 
 
 def slot(context: dict, name: str) -> dict:

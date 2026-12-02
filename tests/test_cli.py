@@ -206,6 +206,22 @@ class CliTest(unittest.TestCase):
         self.assertEqual((code, self.ports.store.load_run(run_id)["status"]), (0, "done"), err)
         self.assertEqual([w["role"] for w in self.ports.orchestrator.started], ["architect"])
 
+    def test_run_et_resume_prennent_la_config_du_projet_du_run_meme_lances_depuis_la_machine(self):
+        with tempfile.TemporaryDirectory() as project_dir:
+            os.makedirs(os.path.join(project_dir, ".runwright"))
+            with open(os.path.join(project_dir, ".runwright", "config.toml"), "w") as handle:
+                handle.write(f'project = "{PROJECT}"\n[[repos]]\nname = "api"\npath = "/r/api"\n')
+            self.config["projects"] = {"app": {"project": PROJECT, "path": project_dir}}
+            run_id = launch(self.ports, self.config, "shape", PROJECT, request="idea")
+            self.ports.store.save_run({**self.ports.store.load_run(run_id), "status": "failed"})
+            cwds, configs = [], []
+            self.ports.orchestrator.open_terminal = lambda title, command, cwd: cwds.append(cwd) or "term_1"
+            self.assertEqual(self.call("resume", run_id)[0], 0)
+            self.assertEqual(cwds, [project_dir])
+            with mock.patch("runwright.cli._play", lambda ports, config, state: configs.append(ports.config) or "done"):
+                self.call("run", run_id)
+            self.assertEqual([repo["name"] for repo in configs[0]["repos"]], ["api"])
+
     def test_resume_ouvre_un_terminal_pour_un_run_failed(self):
         run_id = launch(self.ports, self.config, "shape", PROJECT, request="idea")
         state = self.ports.store.load_run(run_id)
