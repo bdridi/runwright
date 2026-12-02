@@ -716,7 +716,7 @@ function runPage() {
   const body = {graph:graphTab, timeline:x => timeline(x.events, r.started_at), reports:reportsTab, cost:costTab}[tab](d);
   return `<div class="crumbs"><a href="#/wf/${encodeURIComponent(r.workflow)}">${esc(r.workflow)}</a> › <b>${esc(r.id)}</b></div>
     <div class="d-head"><div><h1><span>${esc(r.workflow)}</span> ${itemOf(r)}</h1><div class="pills">${pill(r.status)}<span class="tag">${esc(r.family)}</span><span class="proj">${esc(r.project)}</span><span class="tag">${esc(r.mode)}</span>
-      <span class="tag">propriétaire : ${esc(r.owner || '—')}</span>${r.mission ? `<a class="tag" href="#/missions">mission ${esc(r.mission)}</a>` : ''}</div></div></div>
+      <span class="tag">propriétaire : ${esc(r.owner || '—')}</span>${r.mission ? `<a class="tag" href="${missionHref(r.mission)}">mission ${esc(r.mission)}</a>` : ''}</div></div></div>
     ${d.escalation ? escalationCard({...d.escalation, run:r.id, workflow:r.workflow, project:r.project, issue:r.issue}) : ''}
     <div class="metrics">${metric('Nœud courant', `<span class="mono">${esc(r.node)}</span>`)}${metric('Durée', liveDur(r.started_at, ENDED.has(r.status) ? r.updated_at : null))}
       ${metric('Nœuds parcourus', nodes)}${metric('Coût', money(r.cost_usd))}</div>
