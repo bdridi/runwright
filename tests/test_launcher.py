@@ -86,7 +86,7 @@ class LauncherRunTest(unittest.TestCase):
     def test_sans_plugin_sort_avec_1_et_dit_comment_l_installer(self):
         done = self._run("status")
         self.assertEqual(done.returncode, 1)
-        self.assertIn("/plugin install runwright@runwright-local", done.stderr)
+        self.assertIn("/plugin install runwright@runwright", done.stderr)
 
 
 if __name__ == "__main__":

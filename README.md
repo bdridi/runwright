@@ -71,12 +71,15 @@ Un projet ajoute les siens dans `<projet>/.runwright/workflows/*.yaml` (un fichi
 Prérequis : macOS ou Linux, `python3` récent (bibliothèque standard seulement), `git`, `gh` connecté (scope `repo`),
 `claude` (Claude Code) et l'application **Orca ouverte**.
 
-Trois gestes, depuis un clone de ce repo :
+Trois gestes (le repo est privé : `gh` ou git doit pouvoir le cloner) :
 
 ```
-claude plugin marketplace add /chemin/vers/le/clone     # 1. le marketplace local `runwright-local`
-claude plugin install runwright@runwright-local         # 2. le plugin (ou `/plugin install runwright@runwright-local`)
+claude plugin marketplace add bdridi/runwright          # 1. le marketplace `runwright`, suivi sur GitHub (main)
+claude plugin install runwright@runwright               # 2. le plugin (ou `/plugin install runwright@runwright`)
 ```
+
+Pour essayer une branche non publiée, un marketplace local reste possible : `claude plugin marketplace add
+/chemin/vers/le/clone` déclare le même nom `runwright` (retirer d'abord celui de GitHub).
 
 3. Dans une nouvelle session Claude Code : **`/runwright:setup`**. Le skill vérifie les outils, puis lance `runwright
    setup` (la copie du plugin, `${CLAUDE_PLUGIN_ROOT}/bin/runwright setup`, tant que `runwright` n'est pas dans le
@@ -106,9 +109,8 @@ Depuis **votre** session Claude Code (jamais celle du first-mate ou d'un captain
 main :
 
 ```
-git -C /chemin/vers/le/clone pull                        # le clone sur la version publiée
-claude plugin marketplace update runwright-local
-claude plugin update runwright@runwright-local           # ou `/plugin update runwright@runwright-local`
+claude plugin marketplace update runwright               # relit main sur GitHub
+claude plugin update runwright@runwright                 # ou `/plugin update runwright@runwright`
 runwright upgrade
 ```
 

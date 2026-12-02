@@ -18,7 +18,7 @@ from pathlib import Path
 PLUGIN = "runwright"
 VERSION = re.compile(r"\d+\.\d+\.\d+")
 NOT_INSTALLED = ("runwright: the runwright plugin is not installed in Claude Code.\n"
-                 "Install it from Claude Code (`/plugin install runwright@runwright-local`), then try again.")
+                 "Install it from Claude Code (`/plugin install runwright@runwright`), then try again.")
 
 
 def main(argv: list[str]) -> int:

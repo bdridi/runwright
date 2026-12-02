@@ -1,5 +1,5 @@
 {
-  "name": "runwright-local",
+  "name": "runwright",
   "owner": { "name": "Bilel Dridi" },
   "plugins": [
     {
