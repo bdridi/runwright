@@ -11,8 +11,8 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
-from runwright import building, costs, escalations, routing
-from runwright.config import project_config, registered_projects
+from runwright import building, costs, defects, escalations, routing
+from runwright.config import project_config, queue_settings, registered_projects, release_notes
 
 AGENT_NAME = "monitor"
 SENDER = "monitor"
@@ -30,7 +30,7 @@ def tick(ports, config, now, memory: dict | None = None, pid_alive=None, probes=
     pid_alive = pid_alive or _pid_alive
     done = wake_agents(ports, memory)
     done += redeliver_escalations(ports)
-    done += watch_runs(ports, pid_alive)
+    done += watch_runs(ports, pid_alive, config)
     done += run_probes(ports, config, now, PROBES if probes is None else probes)
     return done
 
@@ -90,12 +90,13 @@ def redeliver_escalations(ports) -> list[str]:
 
 # ---------- 2. les runs vivants ----------
 
-def watch_runs(ports, pid_alive) -> list[str]:
-    """Pour chaque run vivant : signale sa mort, ou ce que devient la PR qu'il attend."""
+def watch_runs(ports, pid_alive, config: dict | None = None) -> list[str]:
+    """Pour chaque run vivant : signale sa mort, ou ce que devient la PR qu'il attend, ou la décision de merge."""
     done = []
     for run in ports.store.runs(live_only=True):
         try:
-            done += _signal_death(ports, run, pid_alive) or _signal_pull_request(ports, run)
+            done += (_signal_death(ports, run, pid_alive) or _signal_pull_request(ports, run)
+                     or _merge_decision(ports, config or {}, run))
         except Exception as error:  # un run illisible ne doit pas arrêter la surveillance des autres
             done.append(f"error on run:{run['id']}: {error}")
     return done
@@ -163,6 +164,37 @@ def _pull_request_fact(code_host, project: str, pr: int) -> str:
     if state in ("merged", "closed"):
         return f"pr.{state}"
     return {"green": "ci.green", "red": "ci.red"}.get(code_host.ci_status(project, pr), "ci.pending")
+
+
+# ---------- 2 bis. le gate `merge` qui attend le director ----------
+
+def _merge_decision(ports, config: dict, run: dict) -> list[str]:
+    """Un run arrêté au gate `merge` : l'issue passe à la valeur `review` de la file (une fois) ; quand le director a
+    mergé toutes ses PR sur GitHub, c'est son oui : le monitor envoie le remède `approve` au run (une fois)."""
+    if ((run.get("waiting") or {}).get("escalation") or {}).get("cause") != "gate.merge":
+        return []
+    done = _mark_in_review(ports, config, run)
+    prs = _pull_requests(run)
+    if prs and all(ports.code_host.pull_request(project, pr).state == "merged" for project, pr in prs):
+        key = f"merge.approved:{run['id']}:{run.get('passes', {}).get(run['node'], 1)}"
+        if _last_fact(ports.store, run["id"], key) != "merge.approved":
+            ports.orchestrator.send(f"run:{run['id']}", "remedy", {"remedy": "approve"}, SENDER)
+            _remember_fact(ports.store, run["id"], key, "merge.approved")
+            done.append(f"approved the merge gate of run:{run['id']}: the director merged its pull requests")
+    return done
+
+
+def _mark_in_review(ports, config: dict, run: dict) -> list[str]:
+    queue = queue_settings(project_config(run["project"], config))
+    key = f"queue.review:{run['id']}"
+    if not queue["review"] or run.get("issue") is None or _last_fact(ports.store, run["id"], key):
+        return []
+    _remember_fact(ports.store, run["id"], key, "queue.review")
+    try:
+        ports.code_host.set_field(run["project"], run["issue"], queue["field"], queue["review"])
+    except Exception as error:  # le champ n'a pas cette valeur : la file ne bouge pas, le run non plus
+        return [f"cannot mark {run['project']}#{run['issue']} {queue['review']!r}: {error}"]
+    return [f"marked {run['project']}#{run['issue']} {queue['review']!r}"]
 
 
 # ---------- 3. les faits de projet (machine) ----------
@@ -275,7 +307,52 @@ def _budget_fact(ports, mission: dict, spent: float) -> list[str]:
                       {"mission": mission["id"], "spent_usd": round(spent, 2), "budget_usd": budget})
 
 
-PROBES: list = [probe_issues, probe_costs, probe_budgets]
+def probe_defects(ports, config, now) -> list[str]:
+    """`defect.recurred` : une escalade dont la signature est celle d'un défaut de Runwright déjà fermé, vue sur une
+    version qui porte son correctif (ou dont le correctif est inconnu). Une fois par issue et par run, au first-mate,
+    qui la redépose (`runwright file-issue` la rouvre). Les signatures connues sont relues toutes les
+    `[defects] recheck_minutes`."""
+    settings = config.get("defects") or {}
+    if not settings.get("home"):
+        return []
+    known = _known_defects(ports, settings, now)
+    done = []
+    for event in ports.store.events(kind="escalation", since_id=_DEFECTS["last_event"]):
+        _DEFECTS["last_event"] = max(_DEFECTS["last_event"], event["id"])
+        done += _recurrence(ports, settings["home"], known, event)
+    return done
+
+
+def _known_defects(ports, settings: dict, now) -> dict:
+    """{signature: issue fermée} des défauts de Runwright, relus au plus toutes les `recheck_minutes`."""
+    read_at, every = _DEFECTS["read_at"], 60 * settings.get("recheck_minutes", 60)
+    if read_at is None or (now - read_at).total_seconds() >= every:
+        issues = ports.code_host.issues_with_label(settings["home"], defects.LABEL)
+        _DEFECTS["known"] = {defects.block_of(i).get("signature"): i for i in issues if i.state == "closed"}
+        _DEFECTS["read_at"] = now
+    return _DEFECTS["known"]
+
+
+def _recurrence(ports, home: str, known: dict, event: dict) -> list[str]:
+    run = ports.store.load_run(event["run_id"]) or {}
+    signature = defects.signature_of(event["data"].get("cause"), run.get("workflow"), event["node"])
+    issue = known.get(signature)
+    if issue is None:
+        return []
+    version = defects.run_context(ports, event["run_id"]).get("version") or ""
+    fixed = defects.fixed_in(release_notes(), issue.number)
+    if fixed and version and defects.version_key(version) < defects.version_key(fixed):
+        return []  # vu sur une version d'avant le correctif : ce n'est pas une récidive
+    detail = {"issue": issue.number, "project": home, "signature": signature, "run": event["run_id"],
+              "version": version, "fixed_in": fixed}
+    return _send_once(ports, f"defect.recurred:{home}#{issue.number}:{event['run_id']}", event["run_id"],
+                      routing.FIRST_MATE, "defect.recurred", f"{home}#{issue.number}", detail)
+
+
+_DEFECTS: dict = {"read_at": None, "known": {}, "last_event": 0}  # le cache de la sonde, le temps du processus
+
+
+PROBES: list = [probe_issues, probe_costs, probe_budgets, probe_defects]
 
 
 # ---------- envoi dédoublonné ----------

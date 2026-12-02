@@ -10,7 +10,11 @@ from pathlib import Path
 from unittest import mock
 from datetime import datetime, timezone
 
-from runwright import building, cli, monitor
+from runwright import building, cli, launch as launching, monitor
+from runwright.adapters.fake_code_host import FakeCodeHost
+from runwright.adapters.fake_orchestrator import FakeOrchestrator
+from runwright.adapters.sqlite_store import SqliteStore
+from runwright.engine import Ports
 from tests.test_launch import ORDERS, PROJECT, make_ports
 
 NOW = datetime(2026, 12, 1, tzinfo=timezone.utc)
@@ -31,7 +35,7 @@ class BuildingCase(unittest.TestCase):
     def ready(self, *numbers):
         """Le oui du director : ces issues passent `ready` sur GitHub (le champ de la file)."""
         for number in numbers:
-            self.host.set_field(PROJECT, number, "Status", "ready")
+            self.host.set_field(PROJECT, number, "Runwright status", "ready")
 
     def run_of(self, number, status, run_id=None):
         """Un run de building d'une issue, dans l'état donné."""
@@ -58,7 +62,7 @@ class NextTest(BuildingCase):
         self.host.add_issue(PROJECT, 3)
         self.host.add_issue(PROJECT, 4)
         self.ready(1, 2, 3)
-        self.host.set_field(PROJECT, 4, "Status", "proposed")
+        self.host.set_field(PROJECT, 4, "Runwright status", "proposed")
         self.next_lines(3)
         lines = self.next_lines()
         self.assertEqual(len(lines), 1)
@@ -79,7 +83,7 @@ class NextTest(BuildingCase):
         self.assertIn("no free lane", lines[2])
 
     def test_une_issue_non_ready_n_est_jamais_lancee_sans_demande(self):
-        self.host.add_issue(PROJECT, 1, fields={"Status": "proposed"})
+        self.host.add_issue(PROJECT, 1, fields={"Runwright status": "proposed"})
         self.host.add_issue(PROJECT, 2)
         self.assertEqual(self.next_lines(), [])
 
@@ -99,22 +103,32 @@ class NextTest(BuildingCase):
 
     def test_le_champ_de_la_file_vient_de_la_config(self):
         self.config["queue"] = {"field": "Ballet status"}
-        self.host.add_issue(PROJECT, 1, fields={"Status": "ready"})
+        self.host.add_issue(PROJECT, 1, fields={"Runwright status": "ready"})
         self.host.add_issue(PROJECT, 2, fields={"Ballet status": "ready"})
         self.assertEqual([i.number for i in building.waiting_issues(self.ports, self.config, PROJECT)], [2])
 
     def test_lancer_ne_touche_pas_au_champ_sans_in_progress(self):
+        self.config["queue"] = {"in_progress": ""}
         self.host.add_issue(PROJECT, 1)
         self.ready(1)
         self.next_lines()
-        self.assertEqual(self.host.issues[(PROJECT, 1)].fields["Status"], "ready")
+        self.assertEqual(self.host.issues[(PROJECT, 1)].fields["Runwright status"], "ready")
 
     def test_lancer_pose_in_progress_quand_la_config_le_definit(self):
         self.config["queue"] = {"in_progress": "in-progress"}
         self.host.add_issue(PROJECT, 1)
         self.ready(1)
         self.next_lines()
-        self.assertEqual(self.host.issues[(PROJECT, 1)].fields["Status"], "in-progress")
+        self.assertEqual(self.host.issues[(PROJECT, 1)].fields["Runwright status"], "in-progress")
+
+    def test_un_champ_qui_refuse_la_valeur_n_empeche_pas_le_lancement(self):
+        self.config["queue"] = {"in_progress": "running"}
+        self.host.add_issue(PROJECT, 1)
+        self.ready(1)
+        self.host.set_field = mock.Mock(side_effect=RuntimeError("the field has no option 'running'"))
+        (line,) = self.next_lines()
+        self.assertTrue(line.startswith("launched "), line)
+        self.assertIn("cannot mark it 'running'", line)
 
     def test_une_issue_refusee_reste_ready(self):
         self.config["queue"] = {"in_progress": "in-progress"}
@@ -122,7 +136,7 @@ class NextTest(BuildingCase):
         self.host.add_issue(PROJECT, 2, blocked_by=[1])
         self.ready(1, 2)
         self.next_lines()
-        self.assertEqual(self.host.issues[(PROJECT, 2)].fields["Status"], "ready")
+        self.assertEqual(self.host.issues[(PROJECT, 2)].fields["Runwright status"], "ready")
 
     def test_les_issues_donnees_sont_lancees_meme_sans_etre_ready(self):
         self.host.add_issue(PROJECT, 5, fields={"Size": "S"})
@@ -212,7 +226,7 @@ class UnblockedProbeTest(BuildingCase):
         self.assertEqual(len(self.orch.messages_to(CAPTAIN, "fact")), 1)
 
     def test_une_issue_proposed_n_est_pas_signalee(self):
-        self.host.set_field(PROJECT, 2, "Status", "proposed")
+        self.host.set_field(PROJECT, 2, "Runwright status", "proposed")
         self.probe()
         self.host.issues[(PROJECT, 1)].state = "closed"
         self.probe()
@@ -226,7 +240,7 @@ class ReadyProbeTest(BuildingCase):
     def setUp(self):
         super().setUp()
         self.host.add_issue(PROJECT, 1, "Wishlist")
-        self.host.set_field(PROJECT, 1, "Status", "proposed")
+        self.host.set_field(PROJECT, 1, "Runwright status", "proposed")
         self.run_of(9, "done", "shape-1")  # un run en base : le projet est connu
 
     def probe(self, config=None):
@@ -294,7 +308,7 @@ class ReadyProbeTest(BuildingCase):
         self.ready(1)
         monitor.probe_issues(self.ports, self.config, NOW)
         reads = [call for call in self.host.calls if call[0] == "issues_with_field"]
-        self.assertEqual(reads, [("issues_with_field", PROJECT, "Status", "ready")])
+        self.assertEqual(reads, [("issues_with_field", PROJECT, "Runwright status", "ready")])
 
     def test_un_projet_illisible_n_arrete_pas_les_autres(self):
         self.host.add_issue("acme/other", 5)
@@ -313,11 +327,11 @@ class ReadyProbeTest(BuildingCase):
 
 class FakeQueueTest(BuildingCase):
     def test_issues_with_field_ne_rend_que_les_ouvertes_de_la_valeur(self):
-        self.host.add_issue(PROJECT, 1, fields={"Status": "ready"})
-        self.host.add_issue(PROJECT, 2, fields={"Status": "proposed"})
-        self.host.add_issue(PROJECT, 3, fields={"Status": "ready"}, state="closed")
-        self.host.add_issue(PROJECT, 4, labels=["Status:ready"])
-        found = self.host.issues_with_field(PROJECT, "Status", "ready")
+        self.host.add_issue(PROJECT, 1, fields={"Runwright status": "ready"})
+        self.host.add_issue(PROJECT, 2, fields={"Runwright status": "proposed"})
+        self.host.add_issue(PROJECT, 3, fields={"Runwright status": "ready"}, state="closed")
+        self.host.add_issue(PROJECT, 4, labels=["Runwright status:ready"])
+        found = self.host.issues_with_field(PROJECT, "Runwright status", "ready")
         self.assertEqual([i.number for i in found], [1, 4])
 
 
@@ -333,3 +347,30 @@ class PublieReadyTest(BuildingCase):
         monitor.probe_ready(self.ports, self.config, NOW)
         (fait,) = [m for m in self.orch.messages_to("first-mate", "fact") if m.body["fact"] == "issue.ready"]
         self.assertEqual(fait.body["detail"]["title"], "A")
+
+
+class MigrateFieldsTest(unittest.TestCase):
+    def setUp(self):
+        self.host = FakeCodeHost()
+        self.store = SqliteStore(":memory:")
+        self.addCleanup(self.store.close)
+        self.ports = Ports(self.host, FakeOrchestrator(), self.store, {})
+
+    def test_recopie_la_file_et_le_mode_des_issues_ouvertes(self):
+        self.host.add_issue(PROJECT, 1, fields={"Ballet status": "ready", "Mode": "assisted"})
+        self.host.add_issue(PROJECT, 2, fields={"Ballet status": "proposed"})
+        self.host.add_issue(PROJECT, 3, fields={"Ballet status": "ready"}, state="closed")
+        lines = building.migrate_fields(self.ports, {"queue": {"field": "Ballet status"}}, PROJECT, "Ballet status")
+        fields = {n: i.fields for (_, n), i in self.host.issues.items()}
+        self.assertEqual(fields[1]["Runwright status"], "ready")
+        self.assertEqual(fields[1]["Trust"], "supervised")
+        self.assertEqual(fields[2]["Runwright status"], "proposed")
+        self.assertNotIn("Runwright status", fields[3])
+        self.assertIn("remove `field = 'Ballet status'`", lines[-1])
+
+    def test_refuse_tant_qu_un_run_est_vivant(self):
+        self.store.save_run({"id": "r1", "workflow": "quick", "family": "building", "project": PROJECT, "issue": 1,
+                             "node": "code", "status": "running"})
+        with self.assertRaises(launching.LaunchRefused):
+            building.migrate_fields(self.ports, {}, PROJECT, "Ballet status")
+

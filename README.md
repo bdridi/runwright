@@ -161,8 +161,10 @@ issues et milestones sont encore relus. La migration se fait une fois, à la mai
 
 | Commande | Fait |
 |---|---|
-| `runwright launch <workflow> --project owner/repo [--issue N \| --request "..."] [--mode assisted\|autopilot]` | vérifie la capacité, le propriétaire et les *Blocked by*, crée le run, l'ouvre dans un terminal Orca |
-| `runwright next --project p [--issue N ...]` | lance les issues `ready` sans run, par la règle de taille |
+| `runwright launch <workflow> --project owner/repo [--issue N \| --request "..."] [--trust <niveau>] [--gate <gate>=ask]` | vérifie la capacité, le propriétaire et les *Blocked by*, fige la confiance et les gates, crée le run, l'ouvre dans un terminal Orca |
+| `runwright next --project p [--issue N ...]` | lance les issues `ready` sans run, par la règle (bloc, type : Bug → `heal`, taille) |
+| `runwright file-issue (--runwright \| --project p) --type Bug\|Task ...` | dépose un défaut vu par un agent, dédoublonné par sa signature |
+| `runwright migrate-fields --project p --status-from "Ballet status"` | recopie une ancienne file dans `Runwright status`, et `Mode` dans `Trust` |
 | `runwright run <id>` · `runwright resume <id>` | joue un run (son terminal) ; reprend un run `failed` dans un nouveau terminal |
 | `runwright status [--project p]` | runs vivants, workers attendus, escalades ouvertes, missions actives |
 | `runwright check [--as <adresse>]` | lit et acquitte la boîte d'un agent |
@@ -183,16 +185,25 @@ Variables : `RUNWRIGHT_CALLER` (ou `--caller`) dit qui parle (`first-mate` par d
 
 Fusion en couches, la plus proche gagne :
 
-1. `config/default.toml` (le plugin : rôles, modes, charters, capacité, file) ;
+1. `config/default.toml` (le plugin : rôles, niveaux de confiance, charters, capacité, file, défauts) ;
 2. `~/.runwright/config.toml` (la machine, et le registre des projets `[projects.<alias>]`) ;
 3. `<projet>/.runwright/config.toml` (le projet : `proof`, `repos`, rôles surchargés, actions, `[queue]`) ;
 4. les ordres d'une mission (bloc ```` ```toml # runwright ```` de la description du milestone, table `[config]`).
+
+Les instructions d'un rôle, en plus de son skill, vivent dans `~/.runwright/roles/<rôle>.md` (la machine) puis
+`<projet>/.runwright/roles/<rôle>.md` (le projet) : le prompt d'un tour les cite quand elles existent ; le first-mate et
+le captain les lisent à chaque réveil.
 
 ## Développer
 
 ```
 python3 -m unittest discover -s tests
 ```
+
+Une PR n'écrit ni la version ni `release.md` : elle ajoute un fragment `changes/<fix|feat>-<issue>-<slug>.md` (une
+note en anglais, voir `changes/README.md`). Au merge sur `main`, le workflow GitHub `release` sort la version, la
+tague `vX.Y.Z` et publie la release. Runwright est aussi un projet Runwright (`.runwright/`) : ses défauts, déposés par
+le first-mate ou un captain (`runwright file-issue --runwright`), partent en `heal`.
 
 Python 3.15, bibliothèque standard seulement. Les tests n'appellent jamais le vrai GitHub ni le vrai Orca (chaque port
 a un adapter `fake`), ni le vrai `~/.runwright` ou `~/.local/bin`. Le moteur (`runwright/engine.py` et ses satellites)

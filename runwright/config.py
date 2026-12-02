@@ -1,6 +1,7 @@
 """La configuration de runwright : défauts du repo < machine < projet, puis les ordres d'une mission."""
 
 import copy
+import json
 import os
 import tomllib
 from pathlib import Path
@@ -11,6 +12,20 @@ _DEFAULT = Path(__file__).resolve().parent.parent / "config" / "default.toml"
 def runwright_home() -> Path:
     """Le dossier de runwright sur la machine : `RUNWRIGHT_HOME`, sinon `~/.runwright`."""
     return Path(os.environ.get("RUNWRIGHT_HOME") or Path.home() / ".runwright")
+
+
+def plugin_version() -> str:
+    """La version du plugin qui s'exécute (`.claude-plugin/plugin.json`) ; vide si on ne la lit pas."""
+    try:
+        return json.loads((_DEFAULT.parent.parent / ".claude-plugin" / "plugin.json").read_text())["version"]
+    except (OSError, ValueError, KeyError):
+        return ""
+
+
+def release_notes() -> str:
+    """Les notes de release du plugin qui s'exécute (`release.md`) ; vide si on ne les lit pas."""
+    path = _DEFAULT.parent.parent / "release.md"
+    return path.read_text() if path.is_file() else ""
 
 
 def upgrade_lock() -> Path:
@@ -50,8 +65,8 @@ def project_config(project: str, config: dict) -> dict:
     return {**load_config(path), "project_dir": path}
 
 
-QUEUE_DEFAULTS ={"field": "Status", "proposed": "proposed", "ready": "ready", "publish_as": "proposed",
-                  "in_progress": ""}
+QUEUE_DEFAULTS = {"field": "Runwright status", "proposed": "proposed", "ready": "ready", "publish_as": "proposed",
+                  "in_progress": "", "review": "", "file_as": {}}
 
 
 def queue_settings(config: dict) -> dict:

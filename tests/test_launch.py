@@ -50,10 +50,16 @@ class LaunchTest(unittest.TestCase):
             self._launch(**kwargs)
         return str(raised.exception)
 
-    def test_le_mode_vient_du_bloc_de_l_issue_quand_le_champ_est_absent(self):
-        self.host.add_issue(PROJECT, 44, "Blocked mode", body='```toml # runwright\nmode = "assisted"\n```')
+    def test_la_confiance_vient_du_bloc_de_l_issue_quand_le_champ_est_absent(self):
+        self.host.add_issue(PROJECT, 44, "Reviewed", body='```toml # runwright\ntrust = "review"\n```')
         state = self.ports.store.load_run(self._launch(issue=44))
-        self.assertEqual("assisted", state["mode"])
+        self.assertEqual(("review", {"merge": "ask"}), (state["trust"], state["gates"]))
+
+    def test_un_ancien_mode_de_l_issue_est_relu_comme_un_niveau(self):
+        self.host.add_issue(PROJECT, 44, "Old", body='```toml # runwright\nmode = "assisted"\n```')
+        self.assertEqual("supervised", self.ports.store.load_run(self._launch(issue=44))["trust"])
+        self.host.add_issue(PROJECT, 45, "Old field", fields={"Mode": "autopilot"})
+        self.assertEqual("full", self.ports.store.load_run(self._launch(issue=45))["trust"])
 
     def test_lance_un_run_et_ouvre_son_terminal(self):
         run_id = self._launch()
@@ -61,17 +67,45 @@ class LaunchTest(unittest.TestCase):
         self.assertTrue(run_id.startswith("quick-42-"))
         self.assertEqual((state["status"], state["issue"]), ("running", 42))
         self.assertTrue(state["node"])
-        self.assertEqual(state["mode"], "autopilot")
+        self.assertEqual((state["trust"], state["gates"]), ("full", {"merge": "skip"}))
+        self.assertEqual(self.ports.store.events(run_id, "run_started")[0]["data"]["gates"], {"merge": "skip"})
         self.assertNotIn(f"run:{run_id}", self.ports.orchestrator.opened)  # Orca lie une Run à qui la crée : `runwright run`
         self.assertEqual(self.ports.store.events(run_id, "run_started")[0]["data"]["workflow"], "quick")
         self.assertEqual(state["context"]["terminal"], f"terminal:run {run_id}")
 
-    def test_le_mode_vient_de_l_option_puis_du_champ_de_l_issue(self):
-        self.host.issues[(PROJECT, 42)].fields["Mode"] = "assisted"
-        self.assertEqual(self.ports.store.load_run(self._launch())["mode"], "assisted")
-        self.host.add_issue(PROJECT, 43, "Other", fields={"Mode": "assisted"})
-        run_id = self._launch(issue=43, mode="autopilot")
-        self.assertEqual(self.ports.store.load_run(run_id)["mode"], "autopilot")
+    def test_le_lanceur_ne_peut_que_serrer_la_confiance_de_l_issue(self):
+        self.host.issues[(PROJECT, 42)].fields["Trust"] = "review"
+        self.assertEqual({"merge": "ask"}, self.ports.store.load_run(self._launch(trust="full"))["gates"])
+        self.host.add_issue(PROJECT, 43, "Other", fields={"Trust": "full"})
+        state = self.ports.store.load_run(self._launch(issue=43, trust="review"))
+        self.assertEqual(("full", {"merge": "ask"}), (state["trust"], state["gates"]))
+
+    def test_un_gate_peut_etre_serre_au_lancement(self):
+        state = self.ports.store.load_run(self._launch(gates={"merge": "ask", "unknown": "ask"}))
+        self.assertEqual({"merge": "ask"}, state["gates"])
+
+    def test_l_issue_deroge_gate_par_gate_dans_son_bloc(self):
+        self.host.add_issue(PROJECT, 44, "Trusted", fields={"Trust": "review"},
+                            body='```toml # runwright\ngates = { merge = "skip" }\n```')
+        self.assertEqual({"merge": "skip"}, self.ports.store.load_run(self._launch(issue=44))["gates"])
+
+    def test_la_politique_la_plus_precise_gagne_workflow_puis_gate_puis_etoile(self):
+        self.config["trust"]["review"]["quick"] = {"merge": "park"}
+        self.host.issues[(PROJECT, 42)].fields["Trust"] = "review"
+        self.assertEqual({"merge": "park"}, self.ports.store.load_run(self._launch())["gates"])
+
+    def test_la_mission_donne_le_niveau_de_ses_issues(self):
+        self.host.issues[(PROJECT, 42)].milestone = "v1"
+        self.ports.store.save_mission({"id": f"{PROJECT}:v1", "project": PROJECT, "milestone": "v1",
+                                       "captain": f"captain:{PROJECT}:v1", "status": "active",
+                                       "orders": {"objective": "ship", "trust": "review"}, "budget_usd": None,
+                                       "spent_usd": 0.0, "report": None})
+        state = self.ports.store.load_run(self._launch(caller=f"captain:{PROJECT}:v1"))
+        self.assertEqual("review", state["trust"])
+
+    def test_refuse_un_niveau_ou_une_politique_inconnus(self):
+        self.assertIn("unknown trust level 'blind'", self._refused(trust="blind"))
+        self.assertIn("unknown policy 'maybe'", self._refused(gates={"merge": "maybe"}))
 
     def test_refuse_un_workflow_inconnu(self):
         self.assertIn("unknown workflow", self._refused(workflow="nope"))
@@ -309,6 +343,13 @@ class WorkflowForTest(unittest.TestCase):
 
     def test_le_champ_prime_sur_la_size_du_bloc(self):
         self.assertEqual(self._for(fields={"Size": "M"}, body='```toml # runwright\nsize = "S"\n```'), "build")
+
+    def test_un_bug_part_en_heal_quelle_que_soit_sa_size(self):
+        self.assertEqual(self._for(type="Bug", fields={"Size": "S"}), "heal")
+        self.assertEqual(self._for(type="Task", fields={"Size": "S"}), "quick")
+
+    def test_le_workflow_du_bloc_deroge_aussi_au_type(self):
+        self.assertEqual(self._for(type="Bug", body='```toml # runwright\nworkflow = "quick"\n```'), "quick")
 
     def test_le_workflow_du_bloc_deroge_a_la_regle(self):
         self.assertEqual(self._for(fields={"Size": "S"}, body='```toml # runwright\nworkflow = "build"\n```'), "build")

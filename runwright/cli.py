@@ -8,14 +8,14 @@ import time
 import uuid
 from dataclasses import asdict, replace
 
-from runwright import (actions, building, finish, launch as launching, machine, publish as publishing, quota, scope,
-                       upgrade as upgrading, workflow as workflows, workspace as workspaces)
+from runwright import (actions, building, defects, finish, launch as launching, machine, publish as publishing, quota,
+                       scope, upgrade as upgrading, workflow as workflows, workspace as workspaces)
 from runwright.adapters.fake_code_host import FakeCodeHost
 from runwright.adapters.fake_orchestrator import FakeOrchestrator
 from runwright.adapters.github import GitHub
 from runwright.adapters.orca import Orca
 from runwright.adapters.sqlite_store import SqliteStore, default_path
-from runwright.config import load_config, project_config, registered_dir, runwright_home
+from runwright.config import load_config, project_config, registered_dir, release_notes, runwright_home
 from runwright.engine import FINAL, Ports, Run, RunState
 from runwright.launch import LaunchRefused
 from runwright.messages import Remedy
@@ -45,8 +45,9 @@ def main(argv: list[str] | None = None, wiring=None) -> int:
     args.project_dir = _project_dir(args)
     try:
         return args.handler(args, wiring or wire)
-    except (LaunchRefused, upgrading.UpgradeRefused, CommandError, workflows.WorkflowError) as error:
-        refused = isinstance(error, (LaunchRefused, upgrading.UpgradeRefused))
+    except (LaunchRefused, upgrading.UpgradeRefused, defects.DefectRefused, CommandError,
+            workflows.WorkflowError) as error:
+        refused = isinstance(error, (LaunchRefused, upgrading.UpgradeRefused, defects.DefectRefused))
         print(f"refused: {error}" if refused else f"error: {error}", file=sys.stderr)
         return 1
 
@@ -64,8 +65,8 @@ def _project_dir(args) -> str:
 
 def _launch(args, wiring) -> int:
     ports, config = wiring(args.project_dir)
-    run_id = launching.launch(ports, config, args.workflow, args.project, args.issue, args.request, args.mode,
-                              args.caller)
+    run_id = launching.launch(ports, config, args.workflow, args.project, args.issue, args.request, args.trust,
+                              args.caller, _gate_options(args.gate))
     print(f"Launched run {run_id}. Follow it with `runwright status --project {args.project}`.")
     return 0
 
@@ -74,6 +75,26 @@ def _next(args, wiring) -> int:
     ports, config = wiring(args.project_dir)
     lines = building.start_next(ports, config, args.project, args.issue, args.caller)
     print("\n".join(lines) if lines else f"Nothing waiting in {args.project}.")
+    return 0
+
+
+def _file_issue(args, wiring) -> int:
+    ports, config = wiring(args.project_dir)
+    project = args.project or (config.get("defects") or {}).get("home")
+    if not project:
+        raise CommandError("pass --project <owner/repo>, or --runwright with [defects] home in the config")
+    defect = defects.Defect(project=project, type=args.type, title=args.title,
+                            observation=_read_text(args.observation_file), recommendation=_read_text(args.recommendation_file),
+                            run=args.run, signature=args.signature, trust=args.trust, repos=args.repos or [],
+                            caller=args.caller)
+    print(defects.file_issue(ports, config, defect, release_notes()))
+    return 0
+
+
+def _migrate_fields(args, wiring) -> int:
+    ports, config = wiring(args.project_dir)
+    for line in building.migrate_fields(ports, config, args.project, args.status_from, args.mode_from):
+        print(line)
     return 0
 
 
@@ -297,7 +318,7 @@ def _note_process(ports: Ports, state: RunState) -> None:
 
 def _play(ports: Ports, config: dict, state: RunState) -> str:
     flow = _workflow_of(config, state.workflow)
-    run = Run(flow, state, ports, actions.registry(config), load_roles(config), state.mode)
+    run = Run(flow, state, ports, actions.registry(config), load_roles(config))
     try:
         return run.play()
     except Exception as error:  # un run qui plante est noté, pas perdu : `runwright run` le reprend
@@ -331,12 +352,31 @@ def _worker_identity() -> str:
     return os.environ.get("RUNWRIGHT_WORKER") or os.environ.get("ORCA_DISPATCH_ID") or "worker:unknown"
 
 
+def _read_text(path: str) -> str:
+    try:
+        with open(path, encoding="utf-8") as handle:
+            return handle.read()
+    except OSError as error:
+        raise CommandError(f"cannot read {path}: {error}") from error
+
+
 def _read_json(path: str):
     try:
         with open(path, encoding="utf-8") as handle:
             return json.load(handle)
     except (OSError, json.JSONDecodeError) as error:
         raise CommandError(f"cannot read the data file {path}: {error}") from error
+
+
+def _gate_options(options: list[str]) -> dict:
+    """`--gate merge=ask` répété : {gate: politique}."""
+    gates = {}
+    for option in options:
+        gate, _, policy = option.partition("=")
+        if not gate or not policy:
+            raise CommandError(f"--gate expects GATE=POLICY, got {option!r}")
+        gates[gate.strip()] = policy.strip()
+    return gates
 
 
 def _remedy_body(args) -> dict:
@@ -370,7 +410,7 @@ def _live_runs_section(ports: Ports, project: str | None) -> str:
     for run in runs:
         item = f"{run['project']}#{run['issue']}" if run["issue"] is not None else f"request in {run['project']}"
         lines.append(f"  {run['id']}  {run['workflow']} ({run['family']})  {item}  node {run['node']}  "
-                     f"{run['status']}  mode {run['mode']}")
+                     f"{run['status']}  trust {run.get('trust', '?')}")
         lines += _awaited_workers(ports, run)
     return "\n".join(lines + (["  none"] if not runs else []))
 
@@ -459,8 +499,31 @@ def _add_launch(commands) -> None:
     sub.add_argument("--project", required=True, help="owner/repo")
     sub.add_argument("--issue", type=int)
     sub.add_argument("--request")
-    sub.add_argument("--mode", choices=launching.MODES)
+    sub.add_argument("--trust", help="a stricter trust level than the issue's (full, review, supervised…); it can only "
+                                     "tighten: loosen by editing the issue or the config")
+    sub.add_argument("--gate", action="append", default=[], metavar="GATE=POLICY",
+                     help="tighten one gate (skip, park, ask), e.g. --gate merge=ask; repeatable")
     sub.add_argument("--caller", default=_caller(), help="who launches (default: $RUNWRIGHT_CALLER or first-mate)")
+    sub = _command(commands, "file-issue", _file_issue, "File a defect (Bug) or an improvement (Task) an agent observed: "
+                                                        "deduplicated by its signature, queued by [queue] file_as.")
+    target = sub.add_mutually_exclusive_group(required=True)
+    target.add_argument("--project", help="owner/repo of the project the defect is in")
+    target.add_argument("--runwright", action="store_const", const=None, dest="project_from_config",
+                        help="a defect of Runwright itself: the repo of [defects] home")
+    sub.add_argument("--type", required=True, choices=defects.TYPES)
+    sub.add_argument("--title", required=True)
+    sub.add_argument("--observation-file", required=True, help="what you saw (markdown, in English)")
+    sub.add_argument("--recommendation-file", required=True, help="what you recommend (markdown, in English)")
+    sub.add_argument("--run", help="the run where you saw it: its context and escalation are attached")
+    sub.add_argument("--signature", help="<cause>@<workflow>.<node>; default: the run's last escalation")
+    sub.add_argument("--trust", help="a trust level for the fix, never looser than the project's default")
+    sub.add_argument("--repos", nargs="+", help="the repositories the fix touches (a project with several repos)")
+    sub.add_argument("--caller", default=_caller(), help="who files (default: $RUNWRIGHT_CALLER or first-mate)")
+    sub = _command(commands, "migrate-fields", _migrate_fields, "Copy an older queue field (e.g. 'Ballet status') into "
+                                                                "'Runwright status', and Mode into Trust (open issues).")
+    sub.add_argument("--project", required=True, help="owner/repo")
+    sub.add_argument("--status-from", required=True, help="the older queue field, e.g. 'Ballet status'")
+    sub.add_argument("--mode-from", default="Mode", help="the older mode field (default: Mode)")
     sub = _command(commands, "next", _next, "Launch the issues a run published (or the given ones), by the size rule.")
     sub.add_argument("--project", required=True, help="owner/repo")
     sub.add_argument("--issue", type=int, nargs="+")

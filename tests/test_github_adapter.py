@@ -38,6 +38,18 @@ class FakeRunner:
         return [" ".join(args) for args, _ in self.calls]
 
 
+class SequenceRunner(FakeRunner):
+    """Rend les réponses dans l'ordre des appels."""
+
+    def __init__(self, *answers):
+        super().__init__()
+        self.answers = list(answers)
+
+    def __call__(self, args, input=None):
+        self.calls.append((args, input))
+        return self.answers.pop(0)
+
+
 class GitHubTest(unittest.TestCase):
     def test_get_issue_lit_type_champs_labels_et_blocages(self):
         runner = FakeRunner(("graphql", graphql({"repository": {"issue": ISSUE_NODE}})))
@@ -101,6 +113,18 @@ class GitHubTest(unittest.TestCase):
         runner = FakeRunner(("issue list", json.dumps([{"number": 9, "title": "autre"}])))
         self.assertIsNone(GitHub(runner).find_issue_by_title("o/r", "FEAT-001"))
 
+    def test_issues_with_label_lit_ouvertes_et_fermees_avec_leur_corps(self):
+        listed = [{"number": 3, "title": "Defect", "body": "b", "state": "CLOSED", "labels": [{"name": "x"}], "url": "u"}]
+        runner = FakeRunner(("issue list", json.dumps(listed)))
+        [issue] = GitHub(runner).issues_with_label("o/r", "runwright:defect")
+        self.assertEqual((issue.number, issue.state, issue.body, issue.labels), (3, "closed", "b", ["x"]))
+        self.assertIn("--label runwright:defect --state all", runner.commands()[0])
+
+    def test_reopen_issue(self):
+        runner = FakeRunner()
+        GitHub(runner).reopen_issue("o/r", 3)
+        self.assertEqual(runner.commands(), ["issue reopen 3 --repo o/r"])
+
     def test_comment_envoie_le_corps_sur_l_entree_standard(self):
         runner = FakeRunner()
         GitHub(runner).comment("o/r", 7, "salut")
@@ -116,12 +140,24 @@ class GitHubTest(unittest.TestCase):
         self.assertIn("field=F1", mutation)
         self.assertIn("option=O2", mutation)
 
-    def test_set_field_inexistant_se_replie_sur_un_label(self):
+    def test_set_field_inconnu_de_runwright_se_replie_sur_un_label(self):
         fields = {"repository": {"issue": {"id": "I7"}}, "repositoryOwner": {"issueFields": {"nodes": []}}}
         runner = FakeRunner(("issueFields", graphql(fields)))
-        GitHub(runner).set_field("o/r", 7, "Size", "M")
-        self.assertEqual(runner.commands()[1], "label create Size:M --repo o/r --force")
-        self.assertEqual(runner.commands()[2], "issue edit 7 --repo o/r --add-label Size:M")
+        GitHub(runner).set_field("o/r", 7, "Priority", "high")
+        self.assertEqual(runner.commands()[1], "label create Priority:high --repo o/r --force")
+        self.assertEqual(runner.commands()[2], "issue edit 7 --repo o/r --add-label Priority:high")
+
+    def test_un_champ_de_runwright_absent_est_cree_au_premier_usage_puis_pose(self):
+        missing = {"repository": {"issue": {"id": "I7"}}, "repositoryOwner": {"id": "U1", "issueFields": {"nodes": []}}}
+        created = {"repository": {"issue": {"id": "I7"}}, "repositoryOwner": {"id": "U1", "issueFields": {"nodes": [
+            {"id": "F9", "name": "Trust", "options": [{"id": "O1", "name": "full"}, {"id": "O2", "name": "review"}]}]}}}
+        runner = SequenceRunner(graphql(missing), graphql(missing), graphql({}), graphql(created), graphql({}))
+        GitHub(runner).set_field("o/r", 7, "Trust", "review")
+        create = " ".join(runner.calls[2][0])
+        self.assertIn("createIssueField", create)
+        self.assertIn('name: "supervised"', create)
+        self.assertIn("owner=U1", create)
+        self.assertIn("option=O2", " ".join(runner.calls[4][0]))
 
     def test_set_field_avec_option_inconnue_est_refuse(self):
         fields = {"repository": {"issue": {"id": "I7"}}, "repositoryOwner": {"issueFields": {"nodes": [

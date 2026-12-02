@@ -1,6 +1,6 @@
 ---
 name: init-project
-description: Bootstraps a project for Runwright, once: its `.runwright/config.toml` (project, repos, proof command, overridden roles), its AGENTS.md, and the GitHub issue types and fields (Size, Mode) of its queue. Use in a project's home folder before the first launch, or when `runwright launch` refuses for lack of a config.
+description: Bootstraps a project for Runwright, once: its `.runwright/config.toml` (project, repos, proof command, overridden roles), its AGENTS.md, and the GitHub issue types and fields (Runwright status, Size, Trust) of its queue. Use in a project's home folder before the first launch, or when `runwright launch` refuses for lack of a config.
 ---
 
 # init-project
@@ -25,14 +25,22 @@ project = "<owner>/<repo>"     # the GitHub repo that holds the issues
 [proof]
 command = "<the command whose success means green, e.g. make test>"
 
+# optional: the trust level of a run whose issue gives none (full, review, supervised), and per-workflow exceptions
+# [trust]
+# default = "review"
+# [trust.review]
+# heal.diagnosis = "ask"
+
 # optional: override a role, or add a project workflow in .runwright/workflows/
 [roles.reviewer]
 model = "opus"
 ```
 
+   Instructions for a role, on top of its built-in skill, go in `.runwright/roles/<role>.md` (diagnoser, developer, reviewer, architect, product): how this project reproduces a bug, runs its harness, names its tests. Create them only when the director has something to say.
+
    The proof is the project's: it reads only its own worktree, never another repo's folder. Merging rules: `config/default.toml`, then the machine, then this file.
 2. **`AGENTS.md`**: create it, or add to the existing one (never overwrite) the project's technical rules and its domain notes, the common rules to load (`tdd`, `bdd`, `ddd`, `clean-code`, `ux` when it has screens), and, for a UI, how to run a preview. Rules say what, never with what.
-3. **GitHub**: the issue types `Feature`, `Bug`, `Task`, `Slice`, and the fields `Size` (S, M) and `Mode` (assisted, autopilot) on the repo owner's issues. If GitHub refuses (a personal account needs `gh auth refresh -h github.com -s user`), give the director the message as is.
+3. **GitHub**: the issue types `Feature`, `Bug`, `Task`, `Slice`, and the single-select fields `Runwright status` (proposed, ready, running, review), `Size` (S, M) and `Trust` (full, review, supervised) on the repo owner's issues (Runwright also creates `Runwright status`, `Trust` and `Size` the first time it sets one that is missing). A project that still queues on an older field (`[queue] field = "Ballet status"`): once the fields exist and no run is live, `runwright migrate-fields --project <p> --status-from "Ballet status"`, then remove the `field` line. If GitHub refuses (a personal account needs `gh auth refresh -h github.com -s user`), give the director the message as is.
 4. **Check**: `runwright workflows --project <alias>`, and tell the director what was created, what already existed (never modified), and what is left for them.
 
 Change only these files, plus `.gitignore`; on GitHub only the types and fields.

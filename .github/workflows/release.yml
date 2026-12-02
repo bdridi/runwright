@@ -1,0 +1,47 @@
+# Au merge sur main : les fragments de changes/ deviennent une version (runwright/release.py), commitée, taguée
+# vX.Y.Z et publiée comme release GitHub. Sans fragment, rien ne se passe. Le commit du bot (GITHUB_TOKEN) ne
+# redéclenche aucun workflow.
+name: release
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.15"
+          allow-prereleases: true
+      - name: Tests
+        run: python3 -m unittest discover -s tests
+      - name: Release the change fragments
+        id: release
+        run: |
+          version=$(python3 bin/release "$RUNNER_TEMP/notes.md")
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: Commit, tag and publish
+        if: steps.release.outputs.version != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A .claude-plugin/plugin.json release.md changes
+          git commit -m "chore: release $VERSION"
+          git tag "v$VERSION"
+          git push origin HEAD:main "v$VERSION"
+          gh release create "v$VERSION" --title "v$VERSION" --notes-file "$RUNNER_TEMP/notes.md"

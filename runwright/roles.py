@@ -1,6 +1,9 @@
 """Les rôles (config `[roles.<nom>]`) et le prompt d'un tour de rôle (docs/architecture.md §5)."""
 
 from dataclasses import dataclass, field
+from pathlib import Path
+
+from runwright.config import runwright_home
 
 
 @dataclass
@@ -30,11 +33,27 @@ def prompt(role: Role, state, node, instruction: str, unit_key: str = "") -> str
         f"Item: {_item(state)}",
         f"Workflow: {state.workflow}, node: {node.name}.",
         f"You may write: {role.writes}." if role.writes else "",
+        _custom_instructions(role.name, state.context.get("repo_path")),
         f"Instruction: {instruction}" if instruction else "",
         _reports(state.context.get("reports") or {}),
         _how_to_answer(role, state, unit_key),
     ]
     return "\n\n".join(section for section in sections if section)
+
+
+def instruction_files(role: str, project_dir: str | None) -> list[Path]:
+    """Les instructions propres à un rôle, de la plus générale à la plus précise : la machine, puis le projet."""
+    places = [runwright_home() / "roles"] + ([Path(project_dir) / ".runwright" / "roles"] if project_dir else [])
+    return [place / f"{role}.md" for place in places if (place / f"{role}.md").is_file()]
+
+
+def _custom_instructions(role: str, project_dir: str | None) -> str:
+    files = instruction_files(role, project_dir)
+    if not files:
+        return ""
+    listed = "\n".join(f"- {path}" for path in files)
+    return (f"Read these instructions for your role before you start; they add to your skill, and the later one wins "
+            f"when they disagree:\n{listed}")
 
 
 def _item(state) -> str:

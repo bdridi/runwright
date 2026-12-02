@@ -8,9 +8,10 @@ import math
 import time
 from dataclasses import asdict, dataclass, field
 
-from runwright import escalations, finish, issue_block, scope, units as unit_tools
+from runwright import escalations, finish, issue_block, scope, trust, units as unit_tools
 from runwright.messages import SUCCESS, Remedy
 from runwright.roles import prompt as role_prompt
+from runwright.trust import POLICIES
 
 FINAL = ("done", "parked", "failed")
 RELAY = ":relay"  # suffixe de la clé d'unité du worker qui répond à la question d'un autre
@@ -28,7 +29,8 @@ class RunState:
     request: str | None = None
     mission: str | None = None
     owner: str | None = None  # à qui vont ses escalades : posé au début du run, lu par le dashboard
-    mode: str = "autopilot"
+    trust: str = "full"  # le niveau de confiance, figé au lancement (runwright/trust.py)
+    gates: dict = field(default_factory=dict)  # la politique de chaque gate : skip | park | ask
     node: str = ""
     status: str = "running"  # running | waiting | escalated | done | parked | failed
     passes: dict = field(default_factory=dict)
@@ -60,13 +62,11 @@ class ActionResult:
 
 
 class Run:
-    def __init__(self, workflow, state: RunState, ports: Ports, actions: dict, roles: dict, mode: str | None = None,
-                 clock=time.time):
+    def __init__(self, workflow, state: RunState, ports: Ports, actions: dict, roles: dict, clock=time.time):
         self.workflow, self.state, self.ports = workflow, state, ports
         self.actions, self.roles, self.clock = actions, roles, clock
         self.orch, self.store = ports.orchestrator, ports.store
         self.address = f"run:{state.id}"
-        state.mode = mode or state.mode
 
     def play(self, wait: bool = True) -> str:
         """Joue jusqu'à une fin ; avec `wait=False`, rend la main dès que le run attend et que sa boîte est vide."""
@@ -92,7 +92,7 @@ class Run:
             return
         self.state.owner = self.state.owner or escalations.owner(self.ports, self.state)
         self._enter(self.workflow.start)
-        self._log("run_started", None, workflow=self.state.workflow, mode=self.state.mode)
+        self._log("run_started", None, workflow=self.state.workflow, trust=self.state.trust, gates=self.state.gates)
         self._save()
 
     def _read_mailbox(self) -> None:
@@ -175,6 +175,14 @@ class Run:
             self.state.context["drafts"] = data["drafts"]
         if data.get("repos"):
             self._correct_repos(data["repos"])
+        if isinstance(data.get("gates"), dict):
+            self._tighten_gates(data["gates"])
+
+    def _tighten_gates(self, wanted: dict) -> None:
+        """Un rôle peut serrer les gates qui restent (skip < park < ask), jamais les desserrer."""
+        known = {gate: policy for gate, policy in wanted.items() if gate in self.state.gates and policy in POLICIES}
+        self.state.gates = trust.tighten(self.state.gates, known)
+        self._log("gates", self.state.node, gates=self.state.gates)
 
     def _correct_repos(self, reported: list) -> None:
         try:
@@ -227,8 +235,12 @@ class Run:
         effects[remedy.remedy](remedy, self.workflow.nodes[self.state.node])
 
     def _decide(self, remedy: Remedy, node) -> None:
-        if node.kind == "gate":
-            self._finish_node(node, remedy.remedy)
+        if node.kind != "gate":
+            return
+        target = node.on[remedy.remedy].next if remedy.remedy in node.on else None
+        if remedy.instruction and target:  # la consigne d'un `revise` va au nœud qui reprend
+            self.state.context.setdefault("instructions", {})[target] = remedy.instruction
+        self._finish_node(node, remedy.remedy)
 
     def _retry(self, remedy: Remedy, node) -> None:
         self._restart(node.name, remedy.instruction, remedy.repo)
@@ -360,8 +372,8 @@ class Run:
         return outcome.result
 
     def _play_gate(self, node) -> None:
-        modes = self.ports.config.get("modes", {}).get(self.state.mode, {})
-        policy = modes.get(node.target) or ("ask" if self.state.mode == "assisted" else "skip")
+        gates = self.state.gates  # `*` : un run d'avant 0.8.0 ; un gate que le lancement n'a pas résolu attend
+        policy = gates.get(node.target) or gates.get("*", "ask")
         self._log("gate", node.name, gate=node.target, policy=policy)
         if policy == "skip":
             self._finish_node(node, "approve")

@@ -62,10 +62,17 @@ nodes:
     action: wait_ci
     for_each: repos
     on:
-      ok: merge
+      ok: merge_gate
       red:
         next: code
         max: 1
+  merge_gate:
+    # Selon la confiance du run : `skip` merge seul ; `ask` attend le director (il merge la PR sur GitHub, ou répond
+    # approve ; revise renvoie au code avec sa consigne).
+    gate: merge
+    on:
+      approve: merge
+      revise: code
   merge:
     action: merge
     for_each: repos

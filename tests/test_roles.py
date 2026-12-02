@@ -1,12 +1,15 @@
 """Tests de la table des rôles et du prompt d'un tour."""
 
+import os
+import tempfile
 import tomllib
 import unittest
 from dataclasses import dataclass
 from pathlib import Path
+from unittest import mock
 
 from runwright.engine import RunState
-from runwright.roles import Role, load_roles, prompt
+from runwright.roles import Role, instruction_files, load_roles, prompt
 
 CONFIG = tomllib.loads((Path(__file__).resolve().parent.parent / "config" / "default.toml").read_text())
 
@@ -18,15 +21,44 @@ class FakeNode:
 
 
 class TestLoadRoles(unittest.TestCase):
-    def test_charge_les_quatre_roles_integres(self):
+    def test_charge_les_cinq_roles_integres(self):
         roles = load_roles(CONFIG)
-        self.assertEqual(set(roles), {"product", "architect", "developer", "reviewer"})
+        self.assertEqual(set(roles), {"product", "architect", "developer", "diagnoser", "reviewer"})
+        self.assertEqual(roles["diagnoser"].results, ["reproduced", "not_reproduced", "not_a_bug", "blocked"])
         self.assertEqual(roles["developer"].results, ["done", "blocked"])
         self.assertEqual(roles["developer"].model, "sonnet")
 
     def test_valeurs_par_defaut(self):
         role = load_roles({"roles": {"qa": {"results": ["done"]}}})["qa"]
         self.assertEqual((role.skill, role.cli), ("qa", "claude"))
+
+
+class TestInstructionsDuRole(unittest.TestCase):
+    """`.runwright/roles/<rôle>.md` : la machine, puis le projet ; le prompt les cite s'ils existent."""
+
+    def setUp(self):
+        self.home, self.project = tempfile.mkdtemp(), tempfile.mkdtemp()
+        patcher = mock.patch.dict(os.environ, {"RUNWRIGHT_HOME": self.home})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.role = Role("diagnoser", "diagnoser", results=["reproduced"])
+        self.state = RunState(id="r7", workflow="heal", family="building", project="acme/app", issue=12,
+                              context={"repo_path": self.project})
+
+    def write(self, root, text):
+        path = Path(root) / ("roles" if root == self.home else ".runwright/roles") / "diagnoser.md"
+        path.parent.mkdir(parents=True)
+        path.write_text(text)
+        return path
+
+    def test_sans_fichier_le_prompt_n_en_parle_pas(self):
+        self.assertNotIn("instructions for your role", prompt(self.role, self.state, FakeNode("diagnose"), ""))
+
+    def test_la_machine_puis_le_projet_dans_cet_ordre(self):
+        machine, project = self.write(self.home, "a"), self.write(self.project, "b")
+        text = prompt(self.role, self.state, FakeNode("diagnose"), "")
+        self.assertLess(text.index(str(machine)), text.index(str(project)))
+        self.assertEqual(instruction_files("diagnoser", self.project), [machine, project])
 
 
 class TestPrompt(unittest.TestCase):

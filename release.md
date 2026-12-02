@@ -1,5 +1,44 @@
 # Release notes
 
+## 0.8.0
+
+The healing loop: Runwright fixes its own defects (and a project's bugs) with Runwright, and every gate follows the
+trust the director gives a run.
+
+- **Trust replaces modes.** A run's trust level sets its gates: `full` (nothing waits), `review` (the merge waits for
+  the director), `supervised` (every gate waits), or a project's own level (`[trust.<level>]`). The most precise
+  policy wins: `"<workflow>.<gate>"`, then `<gate>`, then `"*"`. Resolved once at launch and frozen in the run
+  (`trust`, `gates`): issue field `Trust` (or `trust =` and `gates = {...}` in its block), else the mission's orders,
+  else `[trust] default`. `runwright launch --trust` and `--gate merge=ask` only tighten, and so does a role's report
+  (`data.gates`): only the director loosens, on the issue or in the config. `--mode` is gone; the older `Mode` field,
+  `mode =` in a block and the runs saved before 0.8.0 are read again (`assisted` -> `supervised`, `autopilot` ->
+  `full`). A `revise` remedy now carries its instruction to the node that resumes.
+- **A `merge` gate** in `build` and `quick`. When it waits, the monitor marks the issue `review` in the queue, and the
+  director's merge of the pull request on GitHub is their yes: the monitor approves the gate.
+- **The `heal` workflow** and the **diagnoser** role: diagnose (qualify, reproduce with a test committed red, root
+  cause, remedy; the report goes on the issue), gate `diagnosis`, remedy (developer), proof, retest and validate
+  (reviewer replays the reproduction), pull request, gate `merge`. `not_reproduced` and `not_a_bug` end with the
+  report on the issue. A Bug issue goes to `heal` (`[launch.by_type]`).
+- **`runwright file-issue`**: the first-mate and the captains file the defects they see (in a project with
+  `--project`, in Runwright with `--runwright`), never fix them. Signature `<cause>@<workflow>.<node>` (from the
+  run's last escalation, or given), deduplicated: open -> a comment, closed -> reopened as a recurrence (or "upgrade"
+  when the fix shipped after the version that saw it). Fixed template, the run's version, node, escalation and
+  journal attached, labels `runwright:defect` and `filed-by:<agent>`. The queue state comes from the project's
+  `[queue] file_as` (`proposed` by default; Runwright's own config sends a Bug `ready`), with a daily breaker
+  (`[defects] daily_ready`). The monitor's `probe_defects` sends `defect.recurred` to the first-mate when a closed
+  defect's signature shows up again on a version that has its fix.
+- **Instructions per role**: `~/.runwright/roles/<role>.md`, then `<project>/.runwright/roles/<role>.md`, cited in
+  every turn's prompt and read by the first-mate and the captains on each wake.
+- **The queue field is `Runwright status`** (proposed, ready, running, review), with `Trust` beside it. The GitHub
+  adapter creates `Runwright status`, `Trust` and `Size` on the repo owner the first time it sets a missing one.
+  `runwright migrate-fields --project <p> --status-from "Ballet status"` copies an older queue (and `Mode`) once the
+  fields exist; setting `running` or `review` never stops a launch.
+- **Release on merge**: a pull request adds `changes/<fix|feat>-<issue>-<slug>.md` instead of editing the version;
+  the `release` GitHub workflow turns the fragments into the next version, tags it and publishes the release. A
+  `tests` workflow runs the suite on every pull request.
+- **Runwright is a Runwright project** (`.runwright/`: proof, trust `review`, instructions for the diagnoser and the
+  developer). Release notes and the plugin's documentation are written in English from now on.
+
 ## 0.7.0
 
 La page Mission du dashboard montre le programme : ce que la préparation a produit et où en est chaque issue.

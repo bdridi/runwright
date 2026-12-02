@@ -40,7 +40,7 @@ def _load_publishable(ports, run_id: str) -> RunState:
     if saved is None:
         raise PublishError(f"unknown run {run_id!r}")
     state = RunState(**saved)
-    if state.mode != "interactive":
+    if state.trust != "interactive":
         raise PublishError(f"run {run_id} is not an interactive shaping: only `runwright workspace` runs are published here")
     if state.status not in ("running", "failed"):
         raise PublishError(f"run {run_id} is already {state.status}")

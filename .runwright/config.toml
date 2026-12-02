@@ -1,0 +1,14 @@
+# Runwright joué par Runwright : ses défauts (déposés par le first-mate et les captains avec `runwright file-issue
+# --runwright`) partent en `heal` sur ce repo. Fusion : config/default.toml < ~/.runwright/config.toml < ce fichier.
+# Sans `repos` : un seul repo, ce dossier.
+
+project = "bdridi/runwright"
+
+[proof]
+command = "python3 -m unittest discover -s tests"
+
+[queue]
+file_as = { Bug = "ready", Task = "proposed" }  # un défaut de Runwright part seul en heal ; une amélioration attend
+
+[trust]
+default = "review"             # une correction du moteur se relit : le merge attend le director

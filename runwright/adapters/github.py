@@ -34,9 +34,17 @@ OPEN_ISSUES = ("query($owner: String!, $name: String!, $after: String) {\n"
 ISSUE_AND_FIELDS = """query($owner: String!, $name: String!, $number: Int!) {
   repository(owner: $owner, name: $name) { issue(number: $number) { id } }
   repositoryOwner(login: $owner) {
+    id
     ... on User { issueFields(first: 50) { nodes { ... on IssueFieldSingleSelect { id name options { id name } } } } }
     ... on Organization { issueFields(first: 50) { nodes { ... on IssueFieldSingleSelect { id name options { id name } } } } }
   }
+}"""
+# Les champs de Runwright et leurs options : créés sur le propriétaire du repo au premier usage s'ils manquent.
+KNOWN_FIELDS = {"Runwright status": ["proposed", "ready", "running", "review"], "Trust": ["full", "review", "supervised"],
+                "Size": ["S", "M"]}
+OPTION_COLORS = ("GRAY", "BLUE", "YELLOW", "PURPLE", "GREEN", "ORANGE", "PINK", "RED")
+CREATE_FIELD = """mutation($owner: ID!, $name: String!) {
+  createIssueField(input: {ownerId: $owner, name: $name, dataType: SINGLE_SELECT, options: [%s]}) { clientMutationId }
 }"""
 SET_FIELD = """mutation($issue: ID!, $field: ID!, $option: ID!) {
   setIssueFieldValue(input: {issueId: $issue, issueFields: [{fieldId: $field, singleSelectOptionId: $option}]}) { issue { id } }
@@ -97,11 +105,24 @@ class GitHub:
             return None
         return self.get_issue(project, min(candidate["number"] for candidate in exact))
 
+    def issues_with_label(self, project: str, label: str) -> list[Issue]:
+        output = self._run(["issue", "list", "--repo", project, "--label", label, "--state", "all", "--limit", "500",
+                            "--json", "number,title,body,state,labels,url"])
+        return [Issue(number=item["number"], title=item["title"], body=item.get("body") or "",
+                      state=item["state"].lower(), labels=[label["name"] for label in item.get("labels") or []],
+                      url=item.get("url", "")) for item in json.loads(output)]
+
+    def reopen_issue(self, project: str, number: int) -> None:
+        self._run(["issue", "reopen", str(number), "--repo", project])
+
     def comment(self, project: str, number: int, body: str) -> None:
         self._run(["issue", "comment", str(number), "--repo", project, "--body-file", "-"], body)
 
     def set_field(self, project: str, number: int, name: str, value: str) -> None:
         found = self._issue_field(project, number, name)
+        if found is None and name in KNOWN_FIELDS:
+            self._create_field(project, number, name)
+            found = self._issue_field(project, number, name)
         if found is None:
             self.add_label(project, number, f"{name}:{value}")
             return
@@ -199,6 +220,13 @@ class GitHub:
             raise GitHubError(f"cannot link #{number} to #{blocker}: issue not found in {project}")
         self._graphql(project, ADD_BLOCKED_BY, {"issue": repository["issue"]["id"],
                                                 "blocker": repository["blocker"]["id"]}, with_repo=False)
+
+    def _create_field(self, project, number, name) -> None:
+        """Crée le champ (single select, options connues) sur le propriétaire du repo : user ou organisation."""
+        owner = self._graphql(project, ISSUE_AND_FIELDS, {"number": number})["data"]["repositoryOwner"]["id"]
+        options = ", ".join(f'{{name: "{option}", color: {OPTION_COLORS[index % len(OPTION_COLORS)]}, priority: {index}}}'
+                            for index, option in enumerate(KNOWN_FIELDS[name]))
+        self._graphql(project, CREATE_FIELD % options, {"owner": owner, "name": name}, with_repo=False)
 
     def _issue_field(self, project, number, name):
         """(id de l'issue, id du champ, options nom -> id), ou None si le champ n'existe pas."""

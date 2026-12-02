@@ -229,7 +229,7 @@ class TestActions(unittest.TestCase):
     def _etat_publie(self, config=None, context=None):
         ctx = _ctx(config=config, context={"drafts": [{"key": "a", "title": "A"}], **(context or {})})
         actions.publish_issues(ctx)
-        return [value for _, name, value in ctx.ports.code_host.fields if name == "Status"]
+        return [value for _, name, value in ctx.ports.code_host.fields if name == "Runwright status"]
 
     def test_publish_issues_pose_proposed_par_defaut(self):
         self.assertEqual(["proposed"], self._etat_publie())

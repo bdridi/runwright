@@ -86,7 +86,7 @@ class SqliteStore:
 
     def load_run(self, run_id: str) -> dict | None:
         row = self._db.execute("SELECT state_json FROM runs WHERE id = ?", (run_id,)).fetchone()
-        return json.loads(row["state_json"]) if row else None
+        return _state(row["state_json"]) if row else None
 
     def runs(self, project: str | None = None, live_only: bool = False) -> list[dict]:
         conditions, params = [], []
@@ -114,7 +114,7 @@ class SqliteStore:
             """,
             (project, issue, *LIVE_STATUSES),
         ).fetchone()
-        return json.loads(row["state_json"]) if row else None
+        return _state(row["state_json"]) if row else None
 
     def set_run_process(self, run_id: str, pid: int | None, terminal: str | None) -> None:
         self._db.execute(
@@ -302,9 +302,8 @@ def _placeholders(values: tuple) -> str:
 
 
 def _run_columns(state: dict) -> dict:
-    columns = ("id", "workflow", "family", "project", "issue", "request", "mission", "owner", "mode",
-               "node", "status")
-    return {name: state.get(name) for name in columns}
+    columns = ("id", "workflow", "family", "project", "issue", "request", "mission", "owner", "node", "status")
+    return {**{name: state.get(name) for name in columns}, "mode": state.get("trust")}  # la colonne `mode` : la confiance
 
 
 def _event(row: sqlite3.Row) -> dict:
@@ -322,4 +321,17 @@ def _mission(row: sqlite3.Row) -> dict:
 def _with_process(row) -> dict:
     """L'état d'un run, avec le pid et le terminal de son processus (colonnes hors de `state_json`) pour le monitor."""
     process = {key: row[key] for key in ("pid", "terminal") if row[key] is not None}
-    return {**json.loads(row["state_json"]), **process}
+    return {**_state(row["state_json"]), **process}
+
+
+LEGACY_MODES = {"autopilot": "full", "assisted": "supervised"}
+
+
+def _state(state_json: str) -> dict:
+    """L'état d'un run ; celui d'un run d'avant 0.8.0 (`mode`) est relu avec son niveau de confiance (`trust`)."""
+    state = json.loads(state_json)
+    if "mode" in state:
+        mode = state.pop("mode")
+        state.setdefault("trust", LEGACY_MODES.get(mode, mode))
+        state.setdefault("gates", {"*": "ask" if mode == "assisted" else "skip"})  # la règle de l'ancien mode
+    return state

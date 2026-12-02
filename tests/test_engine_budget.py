@@ -17,8 +17,9 @@ PLAFOND = 500
 LARGEUR = 120
 # Importés par le moteur, mais écrits pour tout le monde : scope (actions, publish, workspace), messages (enveloppes
 # du contrat), roles (config et prompts, lus par le CLI), routing (adressage, lu par le monitor et la machine),
-# issue_block (bloc TOML des issues, lu par actions et launch).
-PARTAGES = {"scope", "messages", "roles", "routing", "issue_block"}
+# issue_block (bloc TOML des issues, lu par actions et launch), trust (niveaux et politiques des gates, résolus par
+# launch et par file-issue ; le run ne fait que serrer).
+PARTAGES = {"scope", "messages", "roles", "routing", "issue_block", "trust"}
 
 
 def modules_du_run() -> list[Path]:

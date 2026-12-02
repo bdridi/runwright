@@ -38,14 +38,14 @@ def _check_ready(config: dict, subject: str) -> None:
 def _new_run(config: dict, subject: str) -> RunState:
     run_id = f"{WORKFLOW}-req-{secrets.token_hex(2)}"
     return RunState(id=run_id, workflow=WORKFLOW, family="shaping", project=config["project"], request=subject.strip(),
-                    owner=OWNER, mode=MODE, node=NODE, context={"repo_path": config.get("project_dir")})
+                    owner=OWNER, trust=MODE, node=NODE, context={"repo_path": config.get("project_dir")})
 
 
 def _record(ports, state: RunState, worktree: dict) -> None:
     """Inscrit le run et son journal comme le ferait un run, pour que le dashboard l'affiche."""
     store = ports.store
     store.save_run(asdict(state))
-    store.append(state.id, "run_started", None, {"workflow": state.workflow, "mode": state.mode})
+    store.append(state.id, "run_started", None, {"workflow": state.workflow, "trust": state.trust})
     store.append(state.id, "node_started", NODE, {"passage": 1})
     store.append(state.id, "action_done", NODE, {"key": f"{state.id}:{NODE}:1", "result": "ok", "data": worktree})
     store.append(state.id, "node_result", NODE, {"result": "ok"})

@@ -11,11 +11,10 @@ import shlex
 import tomllib
 from dataclasses import asdict
 
-from runwright import actions, escalations, issue_block, quota, routing, workflow as workflows
-from runwright.config import merge, upgrade_lock
+from runwright import actions, escalations, issue_block, quota, routing, trust as trusting, workflow as workflows
+from runwright.config import merge, plugin_version, upgrade_lock
 from runwright.engine import Ports, RunState
 
-MODES = ("assisted", "autopilot")
 ORDERS_BLOCK = re.compile(r"```toml[ \t]+#[ \t]*(?:runwright|adze)[ \t]*\n(.*?)```", re.DOTALL)  # adze : avant 0.6.0
 
 
@@ -26,8 +25,11 @@ class LaunchRefused(Exception):
 # ---------- lancer un run ----------
 
 def launch(ports: Ports, config: dict, workflow: str, project: str, issue: int | None = None,
-           request: str | None = None, mode: str | None = None, caller: str = "first-mate") -> str:
-    """Vérifie tout, crée le run, l'ouvre dans un terminal ; rend l'id du run."""
+           request: str | None = None, trust: str | None = None, caller: str = "first-mate",
+           gates: dict | None = None) -> str:
+    """Vérifie tout, crée le run, l'ouvre dans un terminal ; rend l'id du run.
+
+    `trust` et `gates` (le lanceur) ne peuvent que serrer ce que disent la config, la mission et l'issue."""
     _check_not_upgrading()
     flow = _known_workflow(config, workflow)
     _check_input(flow, issue, request)
@@ -38,8 +40,9 @@ def launch(ports: Ports, config: dict, workflow: str, project: str, issue: int |
     mission = ports.store.active_mission(project) if owner.startswith("captain:") else None
     _check_workflow_allowed(flow, mission, caller)
     _check_budget(mission)
-    _check_capacity(ports, _config_of(config, mission), flow, project, caller)
-    state = _new_state(ports, config, flow, project, item, request, mode, mission)
+    config = _config_of(config, mission)
+    _check_capacity(ports, config, flow, project, caller)
+    state = _new_state(config, flow, project, item, request, mission, trust, gates)
     _start(ports, state, flow)
     _open_terminal(ports, config, state)
     return state.id
@@ -73,10 +76,14 @@ def config_of_mission(config: dict, mission: dict | None) -> dict:
 
 
 def workflow_for(issue, config: dict) -> str:
-    """Le workflow d'une issue : son bloc (`workflow = ...`), sinon sa Size (champ, sinon bloc) dans `[launch.by_size]`."""
+    """Le workflow d'une issue : son bloc (`workflow = ...`), sinon son type dans `[launch.by_type]` (un Bug : heal),
+    sinon sa Size (champ, sinon bloc) dans `[launch.by_size]`."""
     block = issue_block.read(issue.body)
     if block.get("workflow"):
         return block["workflow"]
+    by_type = config.get("launch", {}).get("by_type", {})
+    if issue.type in by_type:
+        return by_type[issue.type]
     by_size = config.get("launch", {}).get("by_size", {})
     size = str(issue.fields.get("Size") or block.get("size") or "M").upper()
     return by_size.get(size) or by_size.get("M", "build")
@@ -232,26 +239,17 @@ def _building_runs(ports: Ports, project: str | None) -> list[dict]:
 
 # ---------- créer et ouvrir le run ----------
 
-def _new_state(ports: Ports, config: dict, flow, project: str, item, request: str | None, mode: str | None,
-               mission: dict | None) -> RunState:
+def _new_state(config: dict, flow, project: str, item, request: str | None, mission: dict | None,
+               launcher_trust: str | None, launcher_gates: dict | None) -> RunState:
     issue = item.number if item else None
-    chosen = mode or _mode_of(item) or config.get("modes", {}).get("default")
-    chosen = (chosen or "autopilot").lower()
-    if chosen not in MODES:
-        raise LaunchRefused(f"unknown mode {chosen!r}; expected one of {', '.join(MODES)}")
-    return RunState(id=_run_id(flow.name, issue), workflow=flow.name, family=flow.family, project=project,
-                    issue=issue, request=request, mission=mission["id"] if mission else None, mode=chosen,
-                    context={"repo_path": _project_dir(config)})
-
-
-def _mode_of(item) -> str | None:
-    """Le mode de l'issue : son champ `Mode`, sinon `mode = ...` de son bloc `toml # runwright`."""
-    if item is None:
-        return None
     try:
-        return item.fields.get("Mode") or issue_block.read(item.body).get("mode")
-    except ValueError as error:
-        raise LaunchRefused(f"{error} (in {item.number})") from error
+        level = trusting.level_of(config, item, mission)
+        gates = trusting.gates_for(flow, level, config, item, launcher_trust, launcher_gates)
+    except ValueError as error:  # niveau ou politique inconnus, bloc de l'issue illisible
+        raise LaunchRefused(f"{error}" + (f" (in {project}#{issue})" if issue else "")) from error
+    return RunState(id=_run_id(flow.name, issue), workflow=flow.name, family=flow.family, project=project,
+                    issue=issue, request=request, mission=mission["id"] if mission else None, trust=level,
+                    gates=gates, context={"repo_path": _project_dir(config)})
 
 
 def _run_id(workflow: str, issue: int | None) -> str:
@@ -264,7 +262,8 @@ def _start(ports: Ports, state: RunState, flow) -> None:
     state.node = flow.start
     state.passes[flow.start] = 1
     ports.store.save_run(asdict(state))
-    ports.store.append(state.id, "run_started", None, {"workflow": state.workflow, "mode": state.mode,
+    ports.store.append(state.id, "run_started", None, {"workflow": state.workflow, "trust": state.trust,
+                                                       "gates": state.gates, "version": plugin_version(),
                                                        "launched": True})
 
 

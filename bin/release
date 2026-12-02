@@ -1,0 +1,19 @@
+#!/usr/bin/env python3
+"""Sort une version des fragments de `changes/` (runwright/release.py) ; écrit `X.Y.Z` sur la sortie et les notes dans
+le fichier donné en argument. Sans fragment : n'écrit rien, sort avec 0."""
+
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+
+from runwright.release import release  # noqa: E402
+
+if __name__ == "__main__":
+    released = release(ROOT)
+    if released:
+        version, notes = released
+        if len(sys.argv) > 1:
+            Path(sys.argv[1]).write_text(notes + "\n")
+        print(version)

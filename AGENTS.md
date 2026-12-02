@@ -6,8 +6,8 @@ ce qui est livré dans `release.md`.
 ## Vocabulaire
 
 Celui de la V2 (vision §10), partout : director, first-mate, captain, mission, charter, run, monitor, shaping /
-building, slice, gate, action, dashboard ; rôles product, architect, developer, reviewer ; modes `assisted`,
-`autopilot`. Plus aucun nom du ballet (Conductor, Dancer, Scène…).
+building, slice, gate, action, dashboard ; rôles product, architect, developer, diagnoser, reviewer ; niveaux de
+confiance (`trust`) `full`, `review`, `supervised`. Plus aucun nom du ballet (Conductor, Dancer, Scène…).
 
 ## Code
 
@@ -22,11 +22,13 @@ building, slice, gate, action, dashboard ; rôles product, architect, developer,
   instructions par ligne, noms abrégés). Un cas particulier (un mode, un type de session, un workflow) n'entre jamais
   dans le moteur : c'est un nœud, une action, une politique de config, une règle de routage ou un adapter. Si une
   fonctionnalité ne tient pas sans grossir le moteur, on le dit et on revoit le design avant de coder.
-- Messages affichés (erreurs, refus, rapports, aide) en anglais ; docstrings, commentaires et noms de tests en
-  français.
+- Messages affichés (erreurs, refus, rapports, aide), notes de release et documentation du plugin en anglais ;
+  docstrings, commentaires et noms de tests en français.
 - Chaque port a un adapter `fake` ; les tests ne touchent jamais au vrai GitHub ni au vrai Orca.
 
 ## Versions
 
-Chaque version de `.claude-plugin/plugin.json` a son entrée en tête de `release.md`. La version est commitée puis
-taguée `vX.Y.Z`.
+Une PR n'écrit ni `.claude-plugin/plugin.json` ni `release.md` : elle ajoute un fragment
+`changes/<fix|feat>-<issue>-<slug>.md` (sa note, en anglais ; voir `changes/README.md`). Au merge sur `main`, le
+workflow GitHub `release` sort la version (patch, ou minor s'il y a un `feat`), l'écrit en tête de `release.md`, la
+commite et la tague `vX.Y.Z`, et publie la release GitHub.

@@ -12,7 +12,7 @@ from runwright.adapters.sqlite_store import SqliteStore, default_path
 
 def _run(id="r1", **changes):
     state = {"id": id, "workflow": "building", "family": "building", "project": "acme", "issue": 12,
-             "request": None, "mission": None, "mode": "assisted", "node": "plan", "status": "running",
+             "request": None, "mission": None, "trust": "supervised", "gates": {"plan": "ask"}, "node": "plan", "status": "running",
              "passes": {}, "context": {}, "waiting": None, "history": []}
     return {**state, **changes}
 
@@ -38,6 +38,13 @@ class ContratStoreTests:
         state = _run(context={"pr": 3}, passes={"plan": 2}, owner="captain-1")
         self.store.save_run(state)
         self.assertEqual(self.store.load_run("r1"), state)
+
+    def test_un_run_d_avant_la_confiance_est_relu_avec_son_niveau(self):
+        old = {key: value for key, value in _run().items() if key not in ("trust", "gates")}
+        self.store.save_run({**old, "mode": "assisted"})
+        self.assertEqual("supervised", self.store.load_run("r1")["trust"])
+        self.assertEqual({"*": "ask"}, self.store.load_run("r1")["gates"])
+        self.assertNotIn("mode", self.store.runs()[0])
 
     def test_la_liste_des_runs_porte_le_pid_et_le_terminal_du_processus(self):
         self.store.save_run(_run())

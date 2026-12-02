@@ -103,10 +103,13 @@ class EngineCase(unittest.TestCase):
     def state(self, **kw):
         return RunState(id="r1", workflow="test", family="building", project=PROJECT, issue=7, **kw)
 
-    def run_of(self, wf, state=None, mode=None):
+    def run_of(self, wf, state=None, mode=None, gates=None):
+        """`mode` dit la politique de tous les gates du workflow (assisted : ask, sinon skip) ; `gates` y déroge."""
         ports = Ports(self.host, self.orch, self.store, self.config)
-        self.state_ = state or self.state(mode=mode or "autopilot")
-        return Run(wf, self.state_, ports, self.actions, load_roles(self.config), mode, clock=self.clock)
+        self.state_ = state or self.state()
+        policy = "ask" if mode == "assisted" else "skip"
+        self.state_.gates = {n.target: policy for n in wf.nodes.values() if n.kind == "gate"} | (gates or {})
+        return Run(wf, self.state_, ports, self.actions, load_roles(self.config), clock=self.clock)
 
     def say(self, kind, body, sender="first-mate"):
         self.orch.send("run:r1", kind, body, sender)
@@ -208,11 +211,37 @@ class TestGates(EngineCase):
         self.assertEqual(self.run_of(self.gated(), mode="autopilot").play(), "done")
         self.assertEqual(self.escalations(), [])
 
-    def test_politique_de_gate_dans_la_config(self):
-        self.config["modes"] = {"autopilot": {"plan": "park"}}
-        self.assertEqual(self.run_of(self.gated(), mode="autopilot").play(), "parked")
-        self.config["modes"] = {"autopilot": {"plan": "ask"}}
-        self.assertEqual(self.run_of(self.gated(), mode="autopilot").play(wait=False), "escalated")
+    def test_le_run_suit_la_politique_figee_de_chaque_gate(self):
+        self.assertEqual(self.run_of(self.gated(), gates={"plan": "park"}).play(), "parked")
+        self.assertEqual(self.run_of(self.gated(), gates={"plan": "ask"}).play(wait=False), "escalated")
+
+    def test_un_run_d_avant_la_confiance_suit_la_regle_de_son_ancien_mode(self):
+        self.assertEqual(self.run_of(self.gated(), gates={"*": "skip"}).play(), "done")
+
+    def test_un_gate_sans_politique_resolue_attend(self):
+        run = self.run_of(self.gated())
+        self.state_.gates = {}
+        self.assertEqual(run.play(wait=False), "escalated")
+
+    def test_la_consigne_d_un_revise_va_au_noeud_qui_reprend(self):
+        wf = workflow("plan", node("plan", "role", "architect", {"done": "gate"}),
+                      node("gate", "gate", "plan", {"approve": "done", "revise": "plan"}))
+        self.orch.script("architect", [{"result": "done"}, {"result": "done"}])
+        run = self.run_of(wf, mode="assisted")
+        run.play(wait=False)
+        self.say("remedy", {"remedy": "revise", "instruction": "split the migration"})
+        run.play(wait=False)
+        self.assertIn("split the migration", self.orch.started[-1]["prompt"])
+
+    def test_un_role_peut_serrer_un_gate_jamais_le_desserrer(self):
+        wf = workflow("diagnose", node("diagnose", "role", "architect", {"done": "gate"}),
+                      node("gate", "gate", "merge", {"approve": "done"}))
+        self.orch.script("architect", [{"result": "done", "data": {"gates": {"merge": "ask", "plan": "skip"}}}])
+        self.assertEqual(self.run_of(wf).play(wait=False), "escalated")
+        self.assertEqual(self.state_.gates, {"merge": "ask"})
+        self.orch.script("architect", [{"result": "done", "data": {"gates": {"merge": "skip"}}}])
+        run = self.run_of(wf, gates={"merge": "ask"})
+        self.assertEqual(run.play(wait=False), "escalated")
 
     def test_remede_revise_rejoue_le_gate(self):
         run = self.run_of(self.gated(), mode="assisted")
@@ -325,7 +354,7 @@ class TestComposition(EngineCase):
     def test_des_repos_en_jeu_absents_de_la_config_escaladent_au_lieu_de_rendre_ok(self):
         # le défaut de #44 : un run repris hors du dossier de son projet sautait ses nœuds for_each
         wf = workflow("go", node("go", "action", "x", {"ok": "done"}, for_each="repos"))
-        run = self.run_of(wf, self.state(mode="autopilot", context={"in_play": ["api", "web"]}))
+        run = self.run_of(wf, self.state(context={"in_play": ["api", "web"]}))
         self.assertEqual(run.play(wait=False), "escalated")
         self.assertEqual(self.calls, [])
         self.assertEqual(self.escalations()[0]["cause"], "repos.unknown")
@@ -518,7 +547,7 @@ if __name__ == "__main__":
 
 class BoxTest(EngineCase):
     def test_un_run_lance_ouvre_sa_boite_lui_meme_car_orca_la_lie_a_qui_la_cree(self):
-        run = self.run_of(quick(), self.state(node="code", passes={"code": 1}, mode="autopilot"))
+        run = self.run_of(quick(), self.state(node="code", passes={"code": 1}))
         run.play(wait=False)
         self.assertIn("run:r1", self.orch.opened)
 
@@ -529,7 +558,7 @@ class TestRunDone(EngineCase):
 
     def test_un_run_qui_finit_envoie_run_done_avec_ce_qu_il_a_publie(self):
         self.orch.script("developer", [{"result": "done"}])
-        state = self.state(mode="autopilot")
+        state = self.state()
         state.context["published"] = {"a": 11, "b": 12}
         self.run_of(quick(), state).play()
         (fait,) = self._fait()
@@ -540,8 +569,7 @@ class TestRunDone(EngineCase):
 
     def test_un_run_parque_envoie_aussi_run_done(self):
         wf = workflow("plan", node("plan", "gate", "plan", {"approve": "done"}))
-        self.config["modes"] = {"autopilot": {"plan": "park"}}
-        self.run_of(wf, mode="autopilot").play()
+        self.run_of(wf, gates={"plan": "park"}).play()
         self.assertEqual(self._fait()[0].body["detail"]["status"], "parked")
 
     def test_un_envoi_qui_echoue_ne_change_pas_l_issue_du_run(self):

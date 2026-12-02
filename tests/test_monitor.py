@@ -1,6 +1,7 @@
 """Tests du monitor : réveil par lot, faits sur les runs vivants, dédoublonnage en base."""
 
 import unittest
+from unittest import mock
 from datetime import datetime, timezone
 
 from runwright import monitor
@@ -259,6 +260,91 @@ class TestPullRequest(MonitorTestCase):
         self.host.set_ci(PROJECT, self.pr.number, "red")
         self.tick()
         self.assertEqual([c for c in self.host.calls if c[0] in ("merge", "rerun_ci")], [])
+
+
+class TestGateMerge(MonitorTestCase):
+    """Le gate `merge` attend le director : merger la PR sur GitHub, c'est son oui."""
+
+    def setUp(self):
+        super().setUp()
+        self.host.add_issue(PROJECT, 1, "Fix it")
+        self.pr = self.host.open_pull_request(PROJECT, "runwright/1-fix-it", "t", "b")
+        self.add_run(status="escalated", node="merge_gate", passes={"merge_gate": 1},
+                     waiting={"units": [], "escalation": {"cause": "gate.merge"}},
+                     context={"repos": {"app": {"pr": self.pr.number}}})
+
+    def remedies(self):
+        return [m.body for m in self.orch.messages_to("run:r1", "remedy")]
+
+    def test_tant_que_la_pr_est_ouverte_rien_n_est_approuve(self):
+        self.tick()
+        self.assertEqual(self.remedies(), [])
+
+    def test_la_pr_mergee_par_le_director_approuve_le_gate_une_seule_fois(self):
+        self.host.merge(PROJECT, self.pr.number)
+        self.tick()
+        self.tick()
+        self.assertEqual(self.remedies(), [{"remedy": "approve"}])
+
+    def test_l_issue_passe_en_review_une_fois_si_la_file_le_definit(self):
+        config = {**CONFIG, "queue": {"review": "review"}}
+        monitor.tick(self.ports, config, NOW, self.memory, pid_alive=lambda pid: True)
+        self.host.set_field(PROJECT, 1, "Runwright status", "other")
+        monitor.tick(self.ports, config, NOW, self.memory, pid_alive=lambda pid: True)
+        self.assertEqual(self.host.issues[(PROJECT, 1)].fields["Runwright status"], "other")
+        self.assertEqual(1, len([c for c in self.host.calls if c[0] == "set_field" and c[4] == "review"]))
+
+    def test_un_autre_gate_n_est_pas_concerne(self):
+        self.add_run(status="escalated", waiting={"units": [], "escalation": {"cause": "gate.plan"}},
+                     context={"repos": {"app": {"pr": self.pr.number}}})
+        self.host.merge(PROJECT, self.pr.number)
+        self.tick()
+        self.assertEqual(self.remedies(), [])
+
+
+class TestRecidive(MonitorTestCase):
+    """Une escalade qui porte la signature d'un défaut de Runwright fermé : `defect.recurred` au first-mate."""
+
+    HOME = "bdridi/runwright"
+
+    def setUp(self):
+        super().setUp()
+        monitor._DEFECTS.update(read_at=None, known={}, last_event=0)
+        self.addCleanup(monitor._DEFECTS.update, read_at=None, known={}, last_event=0)
+        self.config = {**CONFIG, "defects": {"home": self.HOME, "recheck_minutes": 60}}
+        self.host.add_issue(self.HOME, 900, "repos unknown", state="closed", labels=["runwright:defect"],
+                            body='```toml # runwright\nsignature = "repos.unknown@build.code"\n```')
+
+    def escalate(self, run_id="r1", cause="repos.unknown", version="9.9.9"):
+        self.add_run(run_id, status="escalated", node="code")
+        self.store.append(run_id, "run_started", None, {"version": version})
+        self.store.append(run_id, "escalation", "code", {"cause": cause})
+
+    def probe(self):
+        return monitor.probe_defects(self.ports, self.config, NOW)
+
+    def test_la_meme_signature_apres_le_correctif_previent_le_first_mate_une_fois(self):
+        self.escalate()
+        self.probe()
+        self.probe()
+        [fact] = self.orch.messages_to("first-mate", "fact")
+        self.assertEqual((fact.body["fact"], fact.body["detail"]["issue"]), ("defect.recurred", 900))
+
+    def test_une_autre_cause_ne_dit_rien(self):
+        self.escalate(cause="gate.merge")
+        self.probe()
+        self.assertEqual(self.facts_to("first-mate"), [])
+
+    def test_vu_sur_une_version_d_avant_le_correctif_ce_n_est_pas_une_recidive(self):
+        self.escalate(version="0.0.1")
+        with mock.patch.object(monitor, "release_notes", return_value="## 0.0.2\n\n- fix (#900)\n"):
+            self.probe()
+        self.assertEqual(self.facts_to("first-mate"), [])
+
+    def test_les_signatures_ne_sont_relues_qu_a_l_intervalle(self):
+        self.probe()
+        self.probe()
+        self.assertEqual(1, len([c for c in self.host.calls if c[0] == "issues_with_label"]))
 
 
 class TestSondesEtBoucle(MonitorTestCase):

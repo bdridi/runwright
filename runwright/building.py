@@ -40,16 +40,47 @@ def _start_one(ports, config: dict, project: str, number: int, caller: str) -> s
         issue = ports.code_host.get_issue(project, number)
         workflow = launching.workflow_for(issue, config)
         run_id = launching.launch(ports, config, workflow, project, number, caller=caller)
-        _mark_in_progress(ports, config, project, number)
+        note = _mark_in_progress(ports, config, project, number)
     except launching.LaunchRefused as error:
         return f"waiting: {error}"
     except Exception as error:  # issue illisible, bloc mal formé
         return f"waiting: cannot start {project}#{number}: {error}"
-    return f"launched {run_id} ({workflow})"
+    return f"launched {run_id} ({workflow}){note}"
 
 
-def _mark_in_progress(ports, config: dict, project: str, number: int) -> None:
-    """Pose la valeur `in_progress` de la file, si le projet en définit une."""
+def _mark_in_progress(ports, config: dict, project: str, number: int) -> str:
+    """Pose la valeur `in_progress` de la file, si le projet en définit une ; le run part même si le champ refuse."""
     queue = queue_settings(config)
-    if queue["in_progress"]:
+    if not queue["in_progress"]:
+        return ""
+    try:
         ports.code_host.set_field(project, number, queue["field"], queue["in_progress"])
+    except Exception as error:
+        return f" (cannot mark it {queue['in_progress']!r}: {error})"
+    return ""
+
+
+# ---------- migrer la file vers les champs de Runwright ----------
+
+LEGACY_TRUST = {"autopilot": "full", "assisted": "supervised"}
+
+
+def migrate_fields(ports, config: dict, project: str, status_from: str, mode_from: str = "Mode") -> list[str]:
+    """Recopie la file d'un ancien champ (`Ballet status`) dans `Runwright status`, et `Mode` dans `Trust`, pour les
+    issues ouvertes ; refuse tant qu'un run du projet est vivant. Une ligne par issue recopiée, puis la suite."""
+    live = ports.store.runs(project, live_only=True)
+    if live:
+        raise launching.LaunchRefused(f"{project} has live runs ({', '.join(r['id'] for r in live)}): "
+                                      f"migrate once they are finished")
+    queue = queue_settings({**config, "queue": {k: v for k, v in (config.get("queue") or {}).items() if k != "field"}})
+    lines = []
+    for value in sorted({queue[key] for key in ("proposed", "ready", "in_progress", "review") if queue[key]}):
+        for issue in ports.code_host.issues_with_field(project, status_from, value):
+            ports.code_host.set_field(project, issue.number, queue["field"], value)
+            lines.append(f"#{issue.number}: {queue['field']} = {value}")
+    for old, level in LEGACY_TRUST.items():
+        for issue in ports.code_host.issues_with_field(project, mode_from, old):
+            ports.code_host.set_field(project, issue.number, "Trust", level)
+            lines.append(f"#{issue.number}: Trust = {level}")
+    return lines + [f"Done. Now remove `field = {status_from!r}` from [queue] in the project's .runwright/config.toml."]
+

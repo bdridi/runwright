@@ -1,0 +1,214 @@
+"""Déposer une issue de défaut (`runwright file-issue`) : un Bug ou une Task qu'un agent a observé, dédoublonné par sa
+signature, rédigé d'un gabarit fixe, posé dans la file selon `[queue] file_as` (docs/architecture.md §8.2).
+
+La signature d'un défaut est `<cause>@<workflow>.<nœud>` (ex. `repos.unknown@build.code`) : la cause d'escalade
+qu'un run journalise, ou celle que l'agent choisit pour un défaut silencieux. Une issue fermée qui porte la même
+signature est une récidive : elle est rouverte, sauf si le correctif est sorti dans une version plus récente que
+celle qui a vu le défaut (il suffit alors de mettre la machine à jour).
+"""
+
+import re
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+
+from runwright import issue_block, trust as trusting
+from runwright.config import plugin_version, project_config, queue_settings
+
+LABEL = "runwright:defect"
+SOURCE_LABEL = "filed-by:{}"  # qui a déposé : first-mate ou captain
+TYPES = ("Bug", "Task")
+JOURNAL_EVENTS = 12  # les derniers événements du run, joints à l'issue
+
+
+class DefectRefused(Exception):
+    """Un dépôt refusé ; le message est la raison, en anglais."""
+
+
+@dataclass
+class Defect:
+    project: str
+    type: str
+    title: str
+    observation: str
+    recommendation: str
+    run: str | None = None
+    signature: str | None = None
+    trust: str | None = None
+    repos: list = field(default_factory=list)
+    caller: str = "first-mate"
+
+
+def file_issue(ports, config: dict, defect: Defect, release_text: str = "", now: datetime | None = None) -> str:
+    """Dépose le défaut ou le rattache à l'issue qui porte déjà sa signature ; rend une ligne qui dit ce qui est fait."""
+    _check(defect)
+    context = run_context(ports, defect.run)
+    signature = defect.signature or context.get("signature")
+    known = same_signature(ports, defect.project, signature) if signature else None
+    if known is not None:
+        return _seen_again(ports, defect, known, context, release_text)
+    return _create(ports, project_config(defect.project, config), defect, signature, context, now)
+
+
+def run_context(ports, run_id: str | None) -> dict:
+    """Ce qu'un run dit du défaut : workflow, nœud, version, sa dernière escalade et sa signature, ses derniers événements."""
+    if not run_id:
+        return {"version": plugin_version()}
+    state = ports.store.load_run(run_id)
+    if state is None:
+        raise DefectRefused(f"unknown run {run_id!r}")
+    events = ports.store.events(run_id)
+    started = next((e["data"] for e in events if e["kind"] == "run_started"), {})
+    escalation = next((e for e in reversed(events) if e["kind"] == "escalation"), None)
+    context = {"run": run_id, "workflow": state["workflow"], "node": state["node"], "project": state["project"],
+               "issue": state.get("issue"), "version": started.get("version") or plugin_version(),
+               "journal": [_event_line(e) for e in events[-JOURNAL_EVENTS:]]}
+    if escalation:
+        cause, node = escalation["data"].get("cause"), escalation["node"]
+        context.update(cause=cause, cause_context=escalation["data"].get("context", ""),
+                       signature=signature_of(cause, state["workflow"], node))
+    return context
+
+
+def signature_of(cause: str, workflow: str, node: str) -> str:
+    return f"{cause}@{workflow}.{node}"
+
+
+def same_signature(ports, project: str, signature: str):
+    """L'issue de défaut qui porte la signature : une ouverte d'abord, sinon la plus récente des fermées."""
+    found = [issue for issue in ports.code_host.issues_with_label(project, LABEL)
+             if block_of(issue).get("signature") == signature]
+    found.sort(key=lambda issue: (issue.state == "open", issue.number), reverse=True)
+    return found[0] if found else None
+
+
+def fixed_in(release_text: str, number: int) -> str | None:
+    """La première version dont les notes citent `#<numéro>` : celle qui porte le correctif ; None sinon."""
+    versions = [version for version, body in _sections(release_text) if re.search(rf"#{number}\b", body)]
+    return min(versions, key=version_key) if versions else None
+
+
+def version_key(version: str) -> tuple:
+    return tuple(int(part) for part in re.findall(r"\d+", version or "0"))
+
+
+# ---------- une signature déjà connue ----------
+
+def _seen_again(ports, defect: Defect, known, context: dict, release_text: str) -> str:
+    seen_on, fixed = context.get("version") or "", fixed_in(release_text, known.number)
+    note = _seen_again_text(defect, context)
+    if known.state == "open":
+        ports.code_host.comment(defect.project, known.number, note)
+        return f"Seen again: commented #{known.number} (same signature, still open)."
+    if fixed and seen_on and version_key(seen_on) < version_key(fixed):
+        ports.code_host.comment(defect.project, known.number,
+                                note + f"\n\nSeen on {seen_on}; the fix shipped in {fixed}: upgrade the machine.")
+        return f"Already fixed: #{known.number} shipped in {fixed}, the defect was seen on {seen_on}. Upgrade."
+    ports.code_host.reopen_issue(defect.project, known.number)
+    ports.code_host.comment(defect.project, known.number, "**Recurred.** " + note)
+    return f"Recurred: reopened #{known.number}" + (f" (fixed in {fixed}, seen on {seen_on})." if fixed else ".")
+
+
+def _seen_again_text(defect: Defect, context: dict) -> str:
+    where = f" in run {context['run']} ({context['workflow']}, node {context['node']})" if context.get("run") else ""
+    return f"Seen again by {defect.caller}{where}, Runwright {context.get('version') or '?'}.\n\n{defect.observation}"
+
+
+# ---------- une issue neuve ----------
+
+def _create(ports, config: dict, defect: Defect, signature: str | None, context: dict, now) -> str:
+    level = _checked_trust(config, defect.trust)
+    block = {key: value for key, value in (("signature", signature), ("run", context.get("run")),
+                                           ("trust", level), ("repos", list(defect.repos))) if value}
+    body = issue_block.write(_body(defect, context), block) if block else _body(defect, context)
+    issue = ports.code_host.create_issue(defect.project, defect.title, body, type=defect.type)
+    ports.code_host.add_label(defect.project, issue.number, LABEL)
+    ports.code_host.add_label(defect.project, issue.number, SOURCE_LABEL.format(defect.caller.split(":")[0]))
+    state = _queue_state(ports, config, defect, now)
+    note = _set_state(ports, config, defect.project, issue.number, state)
+    ports.store.append(_journal(defect.project), "issue_filed", None,
+                       {"issue": issue.number, "type": defect.type, "state": state, "by": defect.caller,
+                        "signature": signature, "day": _day(now)})
+    return f"Filed #{issue.number} ({defect.type}, {state}){note}: {issue.url or defect.title}"
+
+
+def _body(defect: Defect, context: dict) -> str:
+    lines = [f"## Observation\n\n{defect.observation.strip()}", f"## Recommendation\n\n{defect.recommendation.strip()}",
+             "## Context\n", f"- Filed by: {defect.caller}", f"- Runwright: {context.get('version') or '?'}"]
+    if context.get("run"):
+        item = f" on {context['project']}#{context['issue']}" if context.get("issue") is not None else ""
+        lines.append(f"- Run: `{context['run']}` ({context['workflow']}, node `{context['node']}`){item}")
+    if context.get("cause"):
+        lines.append(f"- Escalation: `{context['cause']}` - {context.get('cause_context', '')}")
+    if context.get("journal"):
+        journal = "\n".join(context["journal"])
+        lines.append(f"\n<details><summary>Journal (last events)</summary>\n\n```\n{journal}\n```\n</details>")
+    return "\n".join(lines) + "\n"
+
+
+def _queue_state(ports, config: dict, defect: Defect, now) -> str:
+    """`[queue] file_as` du type ; au-delà de `[defects] daily_ready` issues `ready` déposées le même jour, `proposed`."""
+    wanted = ((queue_settings(config).get("file_as") or {}).get(defect.type) or "proposed")
+    if wanted != "ready":
+        return wanted
+    limit = (config.get("defects") or {}).get("daily_ready", 3)
+    today = [e for e in ports.store.events(_journal(defect.project), "issue_filed")
+             if e["data"].get("day") == _day(now) and e["data"].get("state") == "ready"]
+    return "ready" if len(today) < limit else "proposed"
+
+
+def _set_state(ports, config: dict, project: str, number: int, state: str) -> str:
+    queue = queue_settings(config)
+    try:
+        ports.code_host.set_field(project, number, queue["field"], queue.get(state) or state)
+    except Exception as error:  # le champ manque ou refuse : l'issue existe, la file le dira
+        return f" (cannot set {queue['field']!r}: {error})"
+    return ""
+
+
+def _checked_trust(config: dict, level: str | None) -> str | None:
+    """Un agent ne dépose jamais une issue plus lâche que le niveau par défaut du projet."""
+    if not level:
+        return None
+    try:
+        chosen, default = trusting.known_level(config, level), trusting.level_of(config, None, None)
+    except ValueError as error:
+        raise DefectRefused(str(error)) from error
+    if not trusting.at_least_as_strict(config, chosen, default):
+        raise DefectRefused(f"trust {chosen!r} is looser than the project's default {default!r}: "
+                            f"only the director loosens, by editing the issue")
+    return chosen
+
+
+# ---------- détails ----------
+
+def _check(defect: Defect) -> None:
+    if defect.type not in TYPES:
+        raise DefectRefused(f"unknown type {defect.type!r}; expected one of {', '.join(TYPES)}")
+    if not defect.title.strip() or not defect.observation.strip():
+        raise DefectRefused("a defect needs a title and an observation")
+
+
+def block_of(issue) -> dict:
+    try:
+        return issue_block.read(issue.body)
+    except ValueError:
+        return {}
+
+
+def _event_line(event: dict) -> str:
+    data = event.get("data") or {}
+    detail = data.get("result") or data.get("cause") or data.get("status") or data.get("action") or ""
+    return f"{event.get('at', '')[:19]} {event['kind']} {event.get('node') or ''} {detail}".rstrip()
+
+
+def _sections(text: str) -> list[tuple[str, str]]:
+    parts = re.split(r"^## (\d+\.\d+\.\d+)\s*$", text or "", flags=re.MULTILINE)
+    return list(zip(parts[1::2], parts[2::2]))
+
+
+def _journal(project: str) -> str:
+    return f"defects:{project}"
+
+
+def _day(now: datetime | None) -> str:
+    return (now or datetime.now(timezone.utc)).date().isoformat()

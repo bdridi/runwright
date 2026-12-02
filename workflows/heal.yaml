@@ -1,0 +1,101 @@
+name: heal
+family: building
+input: issue
+description: A bug to a fix in a pull request - qualify and reproduce it with a red test, remedy it, then retest and validate it, each report on the issue.
+start: worktree
+nodes:
+  worktree:
+    action: worktree
+    for_each: repos
+    on:
+      ok: diagnose
+  diagnose:
+    # Qualifier et reproduire : un test rouge commité, et le rapport (symptôme, cause, remède proposé). Dans un projet
+    # à plusieurs repos, le diagnoser du premier repo en jeu décide : l'issue nomme ses repos.
+    role: diagnoser
+    prompt: Qualify the issue (a real bug, the expected behaviour, a duplicate), reproduce it with a test committed red, find the root cause and propose the remedy. Never fix it. If the fix needs the director's eyes, tighten the merge gate with `gates` in your report data.
+    for_each: repos
+    on:
+      reproduced: report_diagnosis
+      not_reproduced: report_outcome
+      not_a_bug: report_outcome
+      blocked: escalate
+  report_diagnosis:
+    action: comment_report
+    on:
+      ok: diagnosis_gate
+  diagnosis_gate:
+    gate: diagnosis
+    on:
+      approve: remedy
+      revise: diagnose
+  remedy:
+    role: developer
+    prompt: Apply the remedy of the diagnosis report (on the issue and in the reports below), one commit per task. The reproduction test must turn green; never weaken or delete it. Never push, and ask instead of improvising.
+    for_each: repos
+    on:
+      done: proof
+      blocked: escalate
+  proof:
+    action: proof
+    for_each: repos
+    on:
+      ok: validate
+      red:
+        next: remedy
+        max: 2
+  validate:
+    role: reviewer
+    prompt: Retest and validate, read-only. Replay the reproduction of the diagnosis report - its test was red before the remedy and is green now - check that the remedy fixes the root cause rather than the symptom and breaks nothing else, then write the validation report. Return approved, or rejected with every blocking point, or escalate.
+    for_each: repos
+    on:
+      approved: publish
+      rejected:
+        next: remedy
+        max: 2
+      escalate: escalate
+  publish:
+    action:
+      - push
+      - open_pull_request
+    for_each: repos
+    on:
+      ok: report_validation
+  report_validation:
+    action: comment_report
+    on:
+      ok: wait_ci
+  wait_ci:
+    action: wait_ci
+    for_each: repos
+    on:
+      ok: merge_gate
+      red:
+        next: remedy
+        max: 1
+  merge_gate:
+    gate: merge
+    on:
+      approve: merge
+      revise: remedy
+  merge:
+    action: merge
+    for_each: repos
+    on:
+      ok: cleanup
+      conflict: escalate
+  cleanup:
+    action: cleanup
+    for_each: repos
+    on:
+      ok: done
+  report_outcome:
+    # Pas de bug à réparer : le rapport sur l'issue, qui reste ouverte ; le propriétaire décide (fermer, préciser).
+    action: comment_report
+    on:
+      ok: drop_worktree
+  drop_worktree:
+    action: cleanup
+    for_each: repos
+    on:
+      ok: done

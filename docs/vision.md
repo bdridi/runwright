@@ -250,15 +250,36 @@ fait de machine ou de projet (capacité, Orca, main rouge) ──► first-mate
 - Le run n'a qu'un point d'attente : rapports, remèdes et faits arrivent dans la même boîte.
 - Personne ne trie le flux : l'adresse est posée à l'envoi.
 
-## 7. Les modes 🟡
+## 7. La confiance ✅
 
-Le mode règle les gates : `ask` (attendre le décideur), `skip` (passer), `park` (mettre de côté).
+La confiance (`trust`) que le director accorde à un run règle ses gates : `ask` (attendre le décideur), `skip`
+(passer), `park` (mettre de côté). Un seul workflow sert tous les cas : on ne multiplie pas les variantes.
 
-| Mode | Qui répond aux gates |
+| Niveau livré | Ce qui attend le director |
 |---|---|
-| `assisted` | le director |
-| `autopilot` | la règle, sinon le director |
-| dans une mission | le captain sous son charter |
+| `full` | rien : confiance totale |
+| `review` | le merge : il relit la PR (et la merge lui-même) |
+| `supervised` | chaque gate |
+
+- **Deux axes** : le niveau (choisi par issue, champ `Trust`) dit combien on fait confiance ; une clé qualifiée
+  (`heal.merge`) dit la différence entre workflows sous un même niveau. Seules les exceptions s'écrivent.
+- **Les couches** : plugin < machine < projet < mission < issue (`Trust`, bloc `gates`) < lanceur, figé au lancement.
+- **L'asymétrie** : le lanceur (first-mate, captain) et les rôles pendant le run ne peuvent que **serrer** (le
+  diagnoser demande le merge en `ask` pour un remède risqué). Seul le director desserre, sur l'issue ou dans la config.
+- Dans une mission, le captain répond aux gates sous son charter, sauf le `merge` : il le porte au director.
+
+## 7.1 La boucle de correction (`heal`) ✅
+
+Runwright se répare avec Runwright. Le first-mate ou un captain voit un défaut (de Runwright, ou d'un projet) : il le
+dépose (`runwright file-issue`), avec son observation, sa recommandation et la signature de la cause ; il ne le
+corrige jamais lui-même. Un Bug part en `heal` : **diagnose** (le diagnoser qualifie, reproduit par un test commité
+rouge, trouve la cause, propose le remède ; rapport sur l'issue), **remedy** (le developer), **retest and validate**
+(le reviewer rejoue la reproduction), puis la PR avec les rapports. La confiance dit si le director relit.
+
+La boucle se ferme sur la machine : au merge, la release sort seule (`changes/` → version, tag, release GitHub) ; le
+director fait l'upgrade ; si la même signature réapparaît sur une version qui porte le correctif, le monitor le dit
+au first-mate, qui redépose le défaut : l'issue est rouverte comme récidive. Les instructions propres à un projet
+s'ajoutent à chaque rôle dans `.runwright/roles/<rôle>.md`.
 
 ## 8. Ce qui disparaît
 
@@ -293,7 +314,7 @@ Un seul nom par concept, partout : doc, skills, clés de config, commandes.
 | une action déterministe | brique | **action** |
 | le tableau de bord | Scène | **dashboard** |
 | rôles | Dramaturg, Choreographer, Dancer, Critic | **product, architect, developer, reviewer** |
-| modes | assisted / autopilot | **assisted / autopilot** |
+| modes | assisted / autopilot | **trust** : full / review / supervised |
 
 ## 11. Le dashboard : la Scène, gardée 🟡
 

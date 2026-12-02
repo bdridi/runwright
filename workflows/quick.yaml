@@ -30,7 +30,12 @@ nodes:
       - open_pull_request
     for_each: repos
     on:
-      ok: merge
+      ok: merge_gate
+  merge_gate:
+    gate: merge
+    on:
+      approve: merge
+      revise: code
   merge:
     action: merge
     for_each: repos

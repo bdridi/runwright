@@ -11,20 +11,37 @@ command = ""                   # la commande de preuve du projet (ex. "make test
 lanes = 2                      # runs de building vivants par projet
 machine_lanes = 4              # tous projets confondus
 
+[launch.by_type]               # le workflow d'une issue selon son type ; passe avant la Size, `workflow = "..."` y déroge
+Bug = "heal"
+
 [launch.by_size]               # le workflow de building d'une issue selon sa Size ; `workflow = "..."` dans son bloc y déroge
 S = "quick"
 M = "build"
 
 [queue]                        # la file : un champ d'issue GitHub ; proposed -> ready est le seul déclencheur du building
-field = "Status"               # le champ qui porte la file (un projet le change : "Ballet status")
+field = "Runwright status"     # le champ qui porte la file (créé par /runwright:init-project)
 proposed = "proposed"          # posé par le shaping sur chaque issue publiée ; attend le oui du director
 ready = "ready"                # le oui du director : l'issue part (issue.ready -> runwright next)
 publish_as = "proposed"        # l'état des issues publiées par le shaping : "proposed" (le director valide) ou "ready" (elles partent)
-in_progress = ""               # posé quand `runwright next` lance l'issue ; vide = rien n'est écrit
+in_progress = "running"        # posé quand `runwright next` lance l'issue ; vide = rien n'est écrit
+review = "review"              # posé quand le gate `merge` attend le director ; vide = rien n'est écrit
+file_as = { Bug = "proposed", Task = "proposed" }  # l'état d'une issue déposée par un agent (`runwright file-issue`) ;
+                               # un projet qui fait confiance à son `heal` met `Bug = "ready"` (Runwright le fait)
 
-[modes]
-default = "autopilot"
-# [modes.assisted] et [modes.autopilot] : une table gate = "ask" | "skip" | "park"
+[trust]                        # la confiance accordée à un run : la politique de ses gates (ask | skip | park)
+default = "full"               # le niveau d'un run quand ni l'issue (champ Trust) ni la mission n'en donnent
+# Un niveau est une table : `"<workflow>.<gate>"` (ou la table `[trust.<niveau>.<workflow>]`), sinon `<gate>`,
+# sinon `"*"`, sinon ask. Un projet ajoute ses niveaux ou déroge, ex. `[trust.review] build.merge = "skip"`.
+
+[trust.full]                   # confiance totale : tout passe
+"*" = "skip"
+
+[trust.review]                 # le director relit la PR : le merge attend son oui
+"*" = "skip"
+merge = "ask"
+
+[trust.supervised]             # le director voit tout : chaque gate attend
+"*" = "ask"
 
 
 [roles.product]
@@ -48,6 +65,13 @@ model = "sonnet"
 results = ["done", "blocked"]
 writes = "code and tests in its worktree, one commit per task; never pushes"
 
+[roles.diagnoser]
+skill = "diagnoser"
+cli = "claude"
+model = "opus"
+results = ["reproduced", "not_reproduced", "not_a_bug", "blocked"]
+writes = "a reproduction test committed red, and its report; never the fix"
+
 [roles.reviewer]
 skill = "reviewer"
 cli = "claude"
@@ -68,6 +92,11 @@ never = ["merge without a green proof", "contradict the validated spec", "leave 
 [charters.first-mate]
 never = ["start a mission without the director's word", "exceed the machine's budget"]
 
+[defects]                      # les défauts que le first-mate et les captains déposent (`runwright file-issue`)
+home = "bdridi/runwright"      # le repo des défauts de Runwright lui-même (`--runwright`)
+daily_ready = 3                # au-delà, par projet et par jour, un Bug déposé arrive `proposed` (disjoncteur)
+recheck_minutes = 60           # le monitor relit les signatures des défauts connus à cet intervalle
+
 [monitor]
 interval_seconds = 30
 
@@ -77,8 +106,3 @@ transcripts = "~/.claude/projects"   # les journaux de Claude Code que le monito
 [dashboard]
 port = 7800
 
-[modes.assisted]
-# vide : tous les gates en ask
-
-[modes.autopilot]
-# vide : tous les gates en skip ; un gate listé ici prend sa politique (ex. ready = "ask")

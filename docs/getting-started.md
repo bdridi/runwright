@@ -75,16 +75,18 @@ Remèdes : `answer`, `retry`, `send_back`, `consult`, `reask`, `resume`, `rerun_
 `revise` pour un gate. Ajoute `--decided-alone` quand un agent tranche seul : c'est journalisé et marqué `decided-alone`
 sur l'issue. Une cause `integrity` va toujours au director.
 
-## 7. Un `build` en assisted
+## 7. Un `build` supervisé
 
 ```
-runwright launch build --project owner/repo --issue 14 --mode assisted
+runwright launch build --project owner/repo --issue 14 --trust supervised
 ```
 
-En `assisted`, tous les gates sont `ask` : le run s'arrête au gate `plan` (après le plan de l'architect) et escalade
-`gate.plan`. Lis le plan sur l'issue, puis `runwright remedy <run> approve` (ou `revise --instruction "..."`). Le run enchaîne
-code, preuve, PR, review du reviewer, CI, merge. Le mode par défaut (`autopilot`) saute les gates, sauf ceux que la
-config `[modes.autopilot]` liste.
+En `supervised`, tous les gates sont `ask` : le run s'arrête au gate `plan` (après le plan de l'architect) et escalade
+`gate.plan`. Lis le plan sur l'issue, puis `runwright remedy <run> approve` (ou `revise --instruction "..."`). Le run
+enchaîne code, preuve, PR, review du reviewer, CI, puis s'arrête au gate `merge` : merge la PR sur GitHub (le monitor
+approuve le gate) ou `runwright remedy <run> approve`. En `review`, seul le merge attend ; en `full` (le défaut),
+rien n'attend. Le niveau vient du champ `Trust` de l'issue, sinon de `[trust] default` ; `--trust` et `--gate` ne
+peuvent que serrer.
 
 ## 8. Un `shape`
 

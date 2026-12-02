@@ -10,7 +10,7 @@ from dataclasses import asdict
 from pathlib import Path
 from unittest import mock
 
-from runwright import actions, building, monitor, workflow
+from runwright import trust, actions, building, monitor, workflow
 from runwright.adapters.fake_code_host import FakeCodeHost
 from runwright.adapters.fake_orchestrator import FakeOrchestrator
 from runwright.adapters.sqlite_store import SqliteStore
@@ -74,9 +74,12 @@ class Banc:
         return workflow.load(WORKFLOWS / f"{name}.yaml", set(self.roles), set(self.registry))
 
     def state(self, name, run_id, issue=None, request=None, mode="autopilot", mission=None):
+        """`mode` : un ancien nom (autopilot, assisted) ou un niveau de confiance ; les gates sont résolus comme au
+        lancement, avec la config du banc."""
         flow = self.workflow(name)
+        level = trust.known_level(self.config, mode)
         return RunState(id=run_id, workflow=name, family=flow.family, project=PROJECT, issue=issue,
-                        request=request, mission=mission, mode=mode)
+                        request=request, mission=mission, trust=level, gates=trust.gates_for(flow, level, self.config))
 
     def run(self, name, state):
         return Run(self.workflow(name), state, self.ports, self.registry, self.roles)
@@ -99,6 +102,62 @@ class Banc:
         self.orch.send(f"run:{run_id}", "remedy", body, "first-mate")
 
 
+class TestHeal(unittest.TestCase):
+    """La boucle de correction : diagnostic (test rouge), remède, revalidation, PR ; les rapports sur l'issue."""
+
+    def setUp(self):
+        self.banc = Banc()
+        self.banc.host.add_issue(PROJECT, 9, "Proof returns ok in 2 ms", type="Bug")
+
+    def diagnosis(self, result="reproduced", **data):
+        return {"result": result, "summary": f"Qualification: defect. {result}", **({"data": data} if data else {})}
+
+    def test_reproduit_corrige_revalide_puis_merge_en_confiance_totale(self):
+        banc = self.banc
+        banc.orch.script("diagnoser", [self.diagnosis()])
+        banc.orch.script("developer", [done("fixed")])
+        banc.orch.script("reviewer", [{"result": "approved", "summary": "red before, green now"}])
+
+        self.assertEqual("done", banc.play(banc.run("heal", banc.state("heal", "h1", issue=9))))
+
+        self.assertEqual([n for n, _ in banc.results("h1")],
+                         ["worktree", "diagnose", "report_diagnosis", "diagnosis_gate", "remedy", "proof", "validate",
+                          "publish", "report_validation", "wait_ci", "merge_gate", "merge", "cleanup"])
+        comments = [body for _, number, body in banc.host.comments if number == 9]
+        self.assertEqual(["**reproduced** — Qualification: defect. reproduced", "**approved** — red before, green now"],
+                         comments)
+        self.assertEqual("merged", next(iter(banc.host.pulls.values())).state)
+
+    def test_en_review_la_pr_attend_le_director(self):
+        banc = self.banc
+        banc.orch.script("diagnoser", [self.diagnosis()])
+        banc.orch.script("developer", [done("fixed")])
+        banc.orch.script("reviewer", [{"result": "approved", "summary": "ok"}])
+
+        self.assertEqual("escalated", banc.play(banc.run("heal", banc.state("heal", "h1", issue=9, mode="review"))))
+        self.assertEqual("gate.merge", banc.orch.messages_to("first-mate", "escalation")[-1].body["cause"])
+        self.assertEqual("open", next(iter(banc.host.pulls.values())).state)
+
+    def test_le_diagnoser_serre_le_merge_d_un_run_en_confiance_totale(self):
+        banc = self.banc
+        banc.orch.script("diagnoser", [self.diagnosis(gates={"merge": "ask"})])
+        banc.orch.script("developer", [done("fixed")])
+        banc.orch.script("reviewer", [{"result": "approved", "summary": "ok"}])
+
+        self.assertEqual("escalated", banc.play(banc.run("heal", banc.state("heal", "h1", issue=9))))
+        self.assertEqual("merge_gate", banc.store.load_run("h1")["node"])
+
+    def test_non_reproduit_le_rapport_va_sur_l_issue_et_rien_n_est_corrige(self):
+        banc = self.banc
+        banc.orch.script("diagnoser", [self.diagnosis("not_reproduced")])
+
+        self.assertEqual("done", banc.play(banc.run("heal", banc.state("heal", "h1", issue=9))))
+        self.assertEqual(["diagnoser"], [w["role"] for w in banc.orch.started])
+        self.assertEqual([], list(banc.host.pulls.values()))
+        self.assertIn("not_reproduced", banc.host.comments[-1][2])
+        self.assertEqual([], banc.orch.worktrees)
+
+
 class TestQuick(unittest.TestCase):
     def test_quick_heureux_jusqu_au_merge(self):
         banc = Banc()
@@ -109,7 +168,7 @@ class TestQuick(unittest.TestCase):
         self.assertEqual("done", banc.play(run))
 
         self.assertEqual([("worktree", "ok"), ("code", "done"), ("proof", "ok"), ("publish", "ok"),
-                          ("merge", "ok"), ("cleanup", "ok")], banc.results("q1"))
+                          ("merge_gate", "approve"), ("merge", "ok"), ("cleanup", "ok")], banc.results("q1"))
         pr = next(iter(banc.host.pulls.values()))
         self.assertEqual("merged", pr.state)
         self.assertEqual("runwright/7-add-a-wishlist", pr.branch)
@@ -175,9 +234,9 @@ class TestBuild(unittest.TestCase):
 
         nodes = [n for n, _ in banc.results("b1")]
         self.assertEqual(["home_worktree", "plan", "plan_gate", "worktree", "code", "proof", "publish", "review",
-                          "code", "proof", "publish", "review", "wait_ci", "merge", "cleanup", "home_cleanup"], nodes)
+                          "code", "proof", "publish", "review", "wait_ci", "merge_gate", "merge", "cleanup", "home_cleanup"], nodes)
         self.assertIn(("plan_gate", "approve"), banc.results("b1"))
-        self.assertEqual(["gate"], [k for k in banc.kinds("b1") if k == "gate"])
+        self.assertEqual(["gate", "gate"], [k for k in banc.kinds("b1") if k == "gate"])  # plan et merge, passés
         self.assertEqual("merged", banc.host.pulls[(PROJECT, 8)].state)
         self.assertEqual(1, len([c for c in banc.host.calls if c[0] == "open_pull_request"]))
         codes = [e for e in banc.store.events("b1", "worker_report") if e["node"] == "code"]
@@ -197,10 +256,14 @@ class TestBuild(unittest.TestCase):
         self.assertEqual(["architect"], [w["role"] for w in banc.orch.started])  # le developer attend le gate
 
         banc.remedy("b1", remedy="approve")
-        self.assertEqual("done", banc.play(banc.reload("build", "b1")))
+        self.assertEqual("escalated", banc.play(banc.reload("build", "b1")))  # supervised : le merge attend aussi
+        self.assertEqual("gate.merge", banc.orch.messages_to("first-mate", "escalation")[-1].body["cause"])
+        self.assertEqual("open", next(iter(banc.host.pulls.values())).state)
 
+        banc.remedy("b1", remedy="approve")
+        self.assertEqual("done", banc.play(banc.reload("build", "b1")))
         self.assertIn(("plan_gate", "approve"), banc.results("b1"))
-        self.assertEqual(["remedy"], [k for k in banc.kinds("b1") if k == "remedy"])
+        self.assertEqual(["remedy", "remedy"], [k for k in banc.kinds("b1") if k == "remedy"])
         self.assertEqual("merged", next(iter(banc.host.pulls.values())).state)
 
     def test_build_avec_une_question_du_developer_a_l_architect(self):
@@ -452,12 +515,12 @@ class TestShaping(unittest.TestCase):
         small, big = by_title["Show the wishlist"], by_title["Store the wishlist"]
         now = datetime(2026, 12, 1, tzinfo=timezone.utc)
 
-        self.assertEqual(["proposed", "proposed"], [small.fields["Status"], big.fields["Status"]])
+        self.assertEqual(["proposed", "proposed"], [small.fields["Runwright status"], big.fields["Runwright status"]])
         self.assertEqual([], monitor.probe_ready(banc.ports, banc.config, now))
         self.assertEqual([], building.start_next(banc.ports, banc.config, PROJECT, None, "first-mate"))
 
         for issue in (small, big):  # le oui du director, sur GitHub
-            banc.host.set_field(PROJECT, issue.number, "Status", "ready")
+            banc.host.set_field(PROJECT, issue.number, "Runwright status", "ready")
         small.blocked_by = []  # le bloqueur n'est pas l'objet du test
         self.assertEqual(["sent issue.ready to first-mate"] * 2, monitor.probe_ready(banc.ports, banc.config, now))
         lines = building.start_next(banc.ports, banc.config, PROJECT, None, "first-mate")
