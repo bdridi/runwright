@@ -716,7 +716,7 @@ function runPage() {
   const body = {graph:graphTab, timeline:x => timeline(x.events, r.started_at), reports:reportsTab, cost:costTab}[tab](d);
   return `<div class="crumbs"><a href="#/wf/${encodeURIComponent(r.workflow)}">${esc(r.workflow)}</a> › <b>${esc(r.id)}</b></div>
     <div class="d-head"><div><h1><span>${esc(r.workflow)}</span> ${itemOf(r)}</h1><div class="pills">${pill(r.status)}<span class="tag">${esc(r.family)}</span><span class="proj">${esc(r.project)}</span><span class="tag">${esc(r.mode)}</span>
-      <span class="tag">propriétaire : ${esc(r.owner || '—')}</span>${r.mission ? `<a class="tag" href="#/missions">mission ${esc(r.mission)}</a>` : ''}</div></div></div>
+      <span class="tag">propriétaire : ${esc(r.owner || '—')}</span>${r.mission ? `<a class="tag" href="${missionHref(r.mission)}">mission ${esc(r.mission)}</a>` : ''}</div></div></div>
     ${d.escalation ? escalationCard({...d.escalation, run:r.id, workflow:r.workflow, project:r.project, issue:r.issue}) : ''}
     <div class="metrics">${metric('Nœud courant', `<span class="mono">${esc(r.node)}</span>`)}${metric('Durée', liveDur(r.started_at, ENDED.has(r.status) ? r.updated_at : null))}
       ${metric('Nœuds parcourus', nodes)}${metric('Coût', money(r.cost_usd))}</div>
@@ -815,7 +815,30 @@ function missionCard(m) {
       <div style="flex-basis:100%">${kv(x.data)}</div></div>`).join('') : '<span class="muted">Aucune.</span>'}</div>
   ${m.orders && Object.keys(m.orders).length ? `<details class="card"><summary><b>Ordres</b></summary>${kv(m.orders)}</details>` : ''}</section>`;
 }
-const missionsPage = () => `<div class="hero-line"><h1 style="margin:0">Missions</h1></div>${missions().map(missionCard).join('') || '<p class="empty">Aucune mission.</p>'}`;
+/* La page : sans id, la liste (ou la seule mission) ; #/missions/<id>, la fiche de cette mission seule. */
+const missionHref = key => `#/missions/${encodeURIComponent(key)}`;
+/* Un run désigne sa mission par son id ou par son milestone ; l'id l'emporte. */
+const missionOf = key => missions().find(m => m.id === key) || missions().find(m => m.milestone === key);
+const shownMission = key => key ? missionOf(key) : missions().length === 1 ? missions()[0] : null;
+function missionList() {
+  const all = missions();
+  if (!all.length) return '<p class="empty">Aucune mission.</p>';
+  return `<div class="tscroll"><table class="list"><thead><tr><th>Mission</th><th>État</th><th>Projet</th><th class="num">Terminées</th><th class="num">Budget</th></tr></thead><tbody>
+    ${all.map(m => `<tr data-href="${missionHref(m.id)}"><td><a href="${missionHref(m.id)}">${esc(m.milestone)}</a></td><td>${pill(m.status === 'active' ? 'running' : m.status)}</td><td><span class="proj">${esc(m.project)}</span></td>
+      <td class="num">${m.progress.done} / ${m.progress.total}</td><td class="num">${usd(m.spent_usd || 0)} / ${m.budget_usd != null ? usd(m.budget_usd) : '—'}</td></tr>`).join('')}</tbody></table></div>`;
+}
+function missionDetail(key) {
+  const m = shownMission(key);
+  return `<div class="crumbs"><a href="#/missions">Missions</a> › <b>${esc(m ? m.milestone : key)}</b></div>
+    ${m ? missionCard(m) : '<p class="empty">Mission introuvable.</p>'}`;
+}
+const missionsPage = key => key || shownMission(key) ? missionDetail(key) : `<div class="hero-line"><h1 style="margin:0">Missions</h1></div>${missionList()}`;
+/* Sur une fiche, le sous-menu passe d'une mission à l'autre. */
+function missionTabs(key) {
+  const on = shownMission(key);
+  if (!on || missions().length < 2) return '';
+  return missions().map(m => `<a href="${missionHref(m.id)}" role="tab" class="${m.id === on.id ? 'on' : ''}" aria-selected="${m.id === on.id}">${esc(m.milestone)}</a>`).join('');
+}
 
 /* --- coûts : ce qui est chiffré seulement, « N sur M chiffrés » ------------------------------ */
 function breakdown(title, rows) {
@@ -905,6 +928,7 @@ function menu(rt) {
     nav:SECTIONS.map(([k, l]) => `<a href="${sectionHref(k)}" class="${k === on ? 'on' : ''}" ${k === on ? 'aria-current="page"' : ''}>${l}${badgeOf(k)}</a>`).join(''),
     tabs:SECTIONS.map(([k, l]) => `<a href="${sectionHref(k)}" class="${k === on ? 'on' : ''}"><span class="ti"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">${TAB_ICON[k]}</svg>${badgeOf(k)}</span><span>${l}</span></a>`).join(''),
     sub:on === 'wf' && OV ? OV.workflows.map(w => `<a href="#/wf/${encodeURIComponent(w.name)}" role="tab" class="${w.name === current ? 'on' : ''}" aria-selected="${w.name === current}">${esc(w.name)} <small>${w.runs}</small></a>`).join('')
+      : on === 'missions' && OV ? missionTabs(rt.id)
       : on === 'costs' ? COST_TABS.map(([k, l]) => `<a href="#/costs/${k}" role="tab" class="${k === costTabOf(rt) ? 'on' : ''}" aria-selected="${k === costTabOf(rt)}">${l}</a>`).join('') : '',
   };
 }
@@ -954,7 +978,7 @@ function paintSide() {
   if (html !== paintedSide) { document.getElementById('projects').innerHTML = html; paintedSide = html; }
   document.getElementById('ver').textContent = OV.plugin_version ? `Runwright v${OV.plugin_version}` : '';
 }
-const PAGES = {overview:overviewPage, wf:rt => workflowPage(rt.id), run:runPage, missions:missionsPage, costs:costsPage};
+const PAGES = {overview:overviewPage, wf:rt => workflowPage(rt.id), run:runPage, missions:rt => missionsPage(rt.id), costs:costsPage};
 async function render() {
   const rt = route();
   paintSide();
