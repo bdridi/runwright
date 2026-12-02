@@ -177,7 +177,7 @@ class TestDashboard(unittest.TestCase):
     def test_un_run_rend_son_workflow_dessine_d_avance(self):
         flow = self._get("/api/run/r1")["flow"]
         noeuds = {n["name"]: n for n in flow["nodes"]}
-        self.assertEqual(flow["start"], "plan")
+        self.assertEqual(flow["start"], "home_worktree")
         self.assertEqual(noeuds["code"]["for_each"], "repos")
         self.assertIn({"result": "red", "next": "code", "max": 2}, noeuds["proof"]["on"])
 

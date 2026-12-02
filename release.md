@@ -1,5 +1,25 @@
 # Release notes
 
+## 0.6.4
+
+Un contrat entre repos (écrit dans le home, copié dans les repos de code) arrive sur `main` dans le bon ordre, sans copie
+à la main. Vu sur un build de Flownest : les copies avaient été faites depuis une branche non mergée. Le moteur n'en sait
+rien : tout passe par le workflow `build` et les skills.
+
+- **Le plan s'écrit dans le worktree du home** : `build` commence par `home_worktree` (action `worktree` hors
+  `for_each`, sur le repo home) et finit par `home_cleanup`. L'architect ne travaille plus dans le dossier du home sur
+  la branche checkoutée par le director. Si le plan met le home en jeu, le nœud `worktree` réutilise ce worktree.
+- **L'architect écrit le contrat, seul** : il le commite dans le worktree du home, ajoute le home à `data.repos`, lui
+  donne une section sans tâche, et met « synchroniser le contrat » en tâche 1 de chaque repo qui le copie, avec la
+  commande du repo (citée dans son `AGENTS.md`). Le contrat n'est plus une « owner action ». Tout ce qu'il commite
+  dans le home exige le home dans `data.repos`, sinon le worktree est retiré en fin de run avec ses commits.
+- **Le developer ne touche jamais un contrat ni sa copie à la main** : il lance la commande de synchro du repo quand
+  le plan le demande ; une section sans tâche (le home) se rend `done` sans commit.
+- **L'ordre de merge est celui de la config** : le home en jeu joue tout le cycle (tour de code vide, sa propre
+  `proof`, PR, review, CI, merge) avant les repos de code, et `for_each` s'arrête au premier échec. Côté projet : une
+  commande de synchro par repo de code (branche du même nom dans le clone du home, sinon `origin/main`), la même
+  vérification en CI, et une clé `proof` sur le repo home.
+
 ## 0.6.3
 
 Le dashboard, plus lisible et plus calme.

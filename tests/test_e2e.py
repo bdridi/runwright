@@ -174,8 +174,8 @@ class TestBuild(unittest.TestCase):
         self.assertEqual("done", banc.play(run))
 
         nodes = [n for n, _ in banc.results("b1")]
-        self.assertEqual(["plan", "plan_gate", "worktree", "code", "proof", "publish", "review", "code", "proof",
-                          "publish", "review", "wait_ci", "merge", "cleanup"], nodes)
+        self.assertEqual(["home_worktree", "plan", "plan_gate", "worktree", "code", "proof", "publish", "review",
+                          "code", "proof", "publish", "review", "wait_ci", "merge", "cleanup", "home_cleanup"], nodes)
         self.assertIn(("plan_gate", "approve"), banc.results("b1"))
         self.assertEqual(["gate"], [k for k in banc.kinds("b1") if k == "gate"])
         self.assertEqual("merged", banc.host.pulls[(PROJECT, 8)].state)
@@ -295,13 +295,15 @@ class TestMultiRepo(unittest.TestCase):
 
         merges = [c[1:] for c in banc.host.calls if c[0] == "merge"]
         self.assertEqual([("acme/api", 8), ("acme/web", 9)], merges)
-        self.assertEqual(["/specs"], self.started(banc, "architect"))  # le plan travaille dans le repo home
+        # le plan s'écrit dans le worktree du repo home, sur la branche du run, jamais dans son dossier
+        self.assertEqual(["/specs/.worktrees/runwright/7-add-a-wishlist"], self.started(banc, "architect"))
         self.assertEqual(["/api/.worktrees/runwright/7-add-a-wishlist", "/web/.worktrees/runwright/7-add-a-wishlist"],
                          self.started(banc, "developer"))
-        self.assertEqual([], banc.orch.worktrees)
+        self.assertEqual([], banc.orch.worktrees)  # celui du home aussi, retiré par `home_cleanup`
         repos = banc.store.load_run("b1")["context"]["repos"]
-        self.assertEqual({"api", "web"}, set(repos))  # le repo home n'est jamais un repo de code
+        self.assertNotIn("pr", repos["specs"])  # hors jeu, le repo home n'est jamais un repo de code
         self.assertEqual([8, 9], [repos["api"]["pr"], repos["web"]["pr"]])
+        self.assertEqual(["acme/api", "acme/web"], [project for (project, _) in banc.host.pulls])
 
     def test_proof_rouge_sur_web_ne_relance_que_web(self):
         banc = self.banc(red_in={"/web": 1})
@@ -341,6 +343,38 @@ class TestMultiRepo(unittest.TestCase):
 
         self.assertEqual(["/web/.worktrees/runwright/7-add-a-wishlist"], self.started(banc, "developer"))
         self.assertEqual(["acme/web"], [project for (project, _) in banc.host.pulls])
+
+    def test_le_plan_qui_ecrit_un_contrat_met_le_home_en_jeu_et_le_merge_en_premier(self):
+        """L'architect commite le contrat dans le worktree du home et l'ajoute à ses repos : le home joue tout le
+        cycle (tour de code vide, sa propre preuve, PR, review, CI, merge) avant les repos de code."""
+        specs = {**SPECS, "proof": "make check-contract"}
+        banc = Banc(repos=[specs, API, WEB])
+        banc.host.add_issue(PROJECT, 7, "Add a wishlist", body=BLOCK.format('["api", "web"]'))
+        banc.orch.script("architect", [done("plan, contract committed", repos=["api", "web", "specs"])])
+        banc.orch.script("developer", [done("nothing to do"), done("api"), done("web")])
+        banc.orch.script("reviewer", [{"result": "approved", "summary": "ok"}] * 3)
+        run = banc.run("build", banc.state("build", "b1", issue=7))
+
+        self.assertEqual("done", banc.play(run))
+
+        branch = "runwright/7-add-a-wishlist"
+        self.assertEqual(["specs", "api", "web"], banc.store.load_run("b1")["context"]["in_play"])
+        self.assertEqual([f"/specs/.worktrees/{branch}"], self.started(banc, "architect"))
+        self.assertEqual([f"/{name}/.worktrees/{branch}" for name in ("specs", "api", "web")],
+                         self.started(banc, "developer"))
+        reused = [e["data"].get("reused") for e in banc.store.events("b1", "action_done") if e["node"] == "worktree"]
+        self.assertEqual([True, None, None], reused)  # le worktree du plan est celui du home, pas un second
+        proofs = [(args, cwd) for args, cwd in banc.processes if isinstance(args, str)]
+        self.assertEqual([("make check-contract", f"/specs/.worktrees/{branch}"),
+                          ("make test", f"/api/.worktrees/{branch}"), ("make test", f"/web/.worktrees/{branch}")],
+                         proofs)
+        pushes = [cwd for args, cwd in banc.processes if args[:2] == ["git", "push"]]
+        self.assertEqual([f"/{name}/.worktrees/{branch}" for name in ("specs", "api", "web")], pushes)
+        self.assertEqual(3, len(self.started(banc, "reviewer")))
+        self.assertEqual(3, len([e for e in banc.store.events("b1", "action_done") if e["node"] == "wait_ci"]))
+        merges = [c[1] for c in banc.host.calls if c[0] == "merge"]
+        self.assertEqual(["acme/specs", "acme/api", "acme/web"], merges)  # le contrat d'abord
+        self.assertEqual([], banc.orch.worktrees)
 
     def test_issue_qui_nomme_le_repo_home_le_joue_comme_un_repo_de_code(self):
         banc = self.banc(repos_of_issue='["specs", "api"]')
@@ -570,9 +604,9 @@ class TestDashboard(unittest.TestCase):
                 thread.join()
 
         started = [e["node"] for e in detail["events"] if e["kind"] == "node_started"]
-        self.assertEqual(["plan", "plan_gate"], started)
+        self.assertEqual(["home_worktree", "plan", "plan_gate"], started)
         resultats = [(e["node"], e["data"]["result"]) for e in detail["events"] if e["kind"] == "node_result"]
-        self.assertEqual([("plan", "done")], resultats)
+        self.assertEqual([("home_worktree", "ok"), ("plan", "done")], resultats)
         self.assertEqual([("plan", "done", "plan written")],
                          [(r["node"], r["result"], r["summary"]) for r in detail["reports"]])
         self.assertEqual("gate.plan", detail["escalation"]["cause"])

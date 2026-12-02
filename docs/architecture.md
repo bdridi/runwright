@@ -307,7 +307,13 @@ PR, défaut : le projet du run) et `url`. Sans `repos` : un seul repo, le dossie
 - **`for_each: repos`** joue les repos en jeu, en suite, et s'arrête au premier échec ; si tous réussissent il rend le
   résultat commun (`done`, `approved`, `ok`). `build` et `quick` l'appliquent à `worktree`, `code`, `proof`, `publish`,
   `review`, `wait_ci`, `merge`, `cleanup` ; le plan se joue une fois (avant les worktrees : l'architect peut corriger
-  `repos`).
+  `repos`). Dans `build`, le plan travaille dans le worktree du repo home, ouvert par `home_worktree` (action
+  `worktree` hors `for_each`) et retiré par `home_cleanup` : jamais dans le dossier du repo. Quand l'architect y commite
+  (un ADR, un contrat lu par les autres repos), il ajoute le home à `data.repos` ; le home joue alors tout le cycle
+  `for_each` dans l'ordre de la config (son `worktree` est réutilisé), donc il merge avant les repos de code.
+- **Contrats entre repos** : le moteur n'en sait rien. L'architect écrit le contrat dans le home ; chaque repo de code
+  a sa commande de synchro (dans son `AGENTS.md`), lancée par le developer comme une tâche du plan, qui lit dans le
+  clone du home la branche du même nom que la sienne, sinon `origin/main` ; sa CI vérifie la copie de la même façon.
 - **Ne rejouer que le repo fautif** : quand un nœud `for_each` échoue sur X et que sa transition revient en arrière
   (`next` + `max`), `context["focus"] = [X]` ; tant qu'il n'est pas vide, les nœuds `for_each` ne jouent que ces repos ;
   il se vide quand le nœud fautif (`context["focus_node"]`) repasse en succès. Les remèdes `retry` et `send_back`

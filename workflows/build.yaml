@@ -2,11 +2,17 @@ name: build
 family: building
 input: issue
 description: An issue to a merged pull request, with a plan, a proof, a review and the CI.
-start: plan
+start: home_worktree
 nodes:
+  home_worktree:
+    # Sans for_each : le worktree du repo home. Le plan s'y écrit, sur la branche du run, jamais dans le dossier du
+    # repo ; le nœud `worktree` le réutilise si le plan met le home en jeu.
+    action: worktree
+    on:
+      ok: plan
   plan:
     role: architect
-    prompt: Read the issue and the code, settle every technical choice, then write the technical plan on the issue, cut into slices only if one developer session is not enough. If the issue's block lacks `repos` or lists the wrong ones, give the repositories it touches as `repos` in your report data.
+    prompt: Read the issue and the code, settle every technical choice, then write the technical plan on the issue, cut into slices only if one developer session is not enough. If the issue's block lacks `repos` or lists the wrong ones, give the repositories it touches as `repos` in your report data. You work in the home repo's worktree: if you commit there (a contract the other repos copy, an ADR), add the home repo to `repos`.
     on:
       done: plan_gate
       blocked: escalate
@@ -69,5 +75,10 @@ nodes:
   cleanup:
     action: cleanup
     for_each: repos
+    on:
+      ok: home_cleanup
+  home_cleanup:
+    # Le worktree du home, quand le plan ne l'a pas mis en jeu (déjà retiré sinon).
+    action: cleanup
     on:
       ok: done
