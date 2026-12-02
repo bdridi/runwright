@@ -1,5 +1,11 @@
 # Release notes
 
+## 0.8.1
+
+### Fixes
+
+- The dashboard's Missions page lists the missions and shows one at `#/missions/<id>`; a run's mission tag links to its mission. (#1)
+
 ## 0.8.0
 
 The healing loop: Runwright fixes its own defects (and a project's bugs) with Runwright, and every gate follows the
