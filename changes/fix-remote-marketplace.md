@@ -1,1 +1,0 @@
-- The plugin is installed from GitHub: the marketplace is `runwright` (`claude plugin marketplace add bdridi/runwright`, then `runwright@runwright`), replacing the local `runwright-local`. Machines installed from the clone switch once (see README, Install).
