@@ -299,5 +299,27 @@ class TestDashboard(unittest.TestCase):
         self.assertEqual(len(vue["missions"]), 1)
 
 
+class PageMissionsTest(unittest.TestCase):
+    """#1 : la page Missions doit mener à une mission par son id (#/missions/<id>), pas empiler toutes les fiches.
+
+    Pas de moteur JavaScript en bibliothèque standard : on lit le source de la page, là où se décide le routage."""
+
+    def setUp(self):
+        self.page = (Path(make_server.__code__.co_filename).parent / "index.html").read_text()
+
+    def _ligne(self, debut):
+        return next(ligne for ligne in self.page.splitlines() if ligne.startswith(debut))
+
+    def test_la_page_missions_lit_l_id_de_sa_route(self):
+        pages = self._ligne("const PAGES")
+        self.assertNotIn("missions:missionsPage", pages, "the Missions page ignores the mission id of #/missions/<id>")
+
+    def test_la_page_missions_n_empile_pas_la_fiche_complete_de_chaque_mission(self):
+        self.assertFalse("missions().map(missionCard)" in self.page, "the Missions page stacks every mission's full card")
+
+    def test_le_tag_mission_d_un_run_mene_a_sa_mission(self):
+        self.assertFalse('href="#/missions">mission' in self.page, "the run's mission tag links to the bare #/missions")
+
+
 if __name__ == "__main__":
     unittest.main()
