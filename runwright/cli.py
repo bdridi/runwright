@@ -149,6 +149,7 @@ def _setup(args, wiring) -> int:
     ports, config = wiring(args.project_dir)
     for line in machine.setup(ports, config):
         print(line)
+    _append_doctor(ports, config)
     return 0
 
 
@@ -156,7 +157,18 @@ def _upgrade(args, wiring) -> int:
     ports, config = wiring(args.project_dir)
     for line in upgrading.upgrade(ports, config, restart_sessions=args.restart_sessions):
         print(line)
+    _append_doctor(ports, config)
     return 0
+
+
+def _append_doctor(ports: Ports, config: dict) -> None:
+    """Le rapport du doctor après celui de setup ou d'upgrade : il informe, il ne bloque jamais."""
+    print()
+    _print_doctor(doctoring.doctor(ports, config))
+
+
+def _print_doctor(checks: list) -> None:
+    print("\n".join(doctoring.format_report(checks)))
 
 
 def _doctor(args, wiring) -> int:
@@ -166,7 +178,7 @@ def _doctor(args, wiring) -> int:
         checks = doctoring.doctor(ports, config, args.project)
     except doctoring.UnknownProject as error:
         raise CommandError(str(error)) from error
-    print("\n".join(doctoring.format_report(checks)))
+    _print_doctor(checks)
     return 1 if doctoring.has_failure(checks) else 0
 
 
