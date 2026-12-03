@@ -85,6 +85,22 @@ def _arrive(ports, state: dict) -> list[str]:
     return ["machine docked"] + _tell(ports, [routing.FIRST_MATE], "machine.docked", detail)
 
 
+def describe(ports) -> str:
+    """La ligne d'état de `runwright status`, en anglais."""
+    state = dock_state().get("state")
+    if not state:
+        return "sailing"
+    if state == "docked":
+        return "docked (idle, ready to upgrade: run /runwright:upgrade)"
+    return f"docking ({_finishing(ports.store.runs(live_only=True))})"
+
+
+def _finishing(live: list[dict]) -> str:
+    runs = [run["id"] + (f" (waits on {_gate_of(run)})" if _gate_of(run) else "") for run in live]
+    count = f"{len(runs)} run{'' if len(runs) == 1 else 's'} finishing"
+    return f"{count}: {', '.join(runs)}" if runs else count
+
+
 # ---------- parquer les runs qui attendent le director ----------
 
 def _park_gated_runs(ports, state: dict, by: str) -> list[str]:

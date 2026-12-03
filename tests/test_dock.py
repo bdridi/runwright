@@ -234,7 +234,6 @@ class PersistenceTest(DockTestCase):
 
 
 class DescribeTest(DockTestCase):
-    @unittest.expectedFailure  # C6
     def test_l_etat_en_une_ligne(self):
         self.assertEqual("sailing", dock.describe(self.ports))
         gated = self.gated()

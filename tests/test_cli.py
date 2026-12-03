@@ -187,7 +187,6 @@ class CliTest(unittest.TestCase):
         for text in (run_id, "cause code.blocked", "stuck", "acme/app:CAP-1", "ship CAP-1"):
             self.assertIn(text, out)
 
-    @unittest.expectedFailure  # C6
     def test_dock_et_sail_affichent_leur_rapport_et_status_dit_l_etat(self):
         _, out, _ = self.call("status")
         self.assertTrue(out.startswith("Machine: sailing\n"), out)
@@ -200,7 +199,6 @@ class CliTest(unittest.TestCase):
         self.assertEqual(0, code)
         self.assertIn("Machine: sailing", self.call("status")[1])
 
-    @unittest.expectedFailure  # C6
     def test_dock_est_refuse_a_un_captain(self):
         code, _, err = self.call("dock", "--park-gated", env={"RUNWRIGHT_CALLER": "captain:acme/app:CAP-1"})
         self.assertEqual(1, code)
