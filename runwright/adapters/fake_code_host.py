@@ -101,6 +101,7 @@ class FakeCodeHost:
 
     def set_field(self, project, number, name, value):
         self.calls.append(("set_field", project, number, name, value))
+        _refuse_like_github(name)
         self.get_issue(project, number).fields[name] = value
 
     def add_label(self, project, number, label):
@@ -161,6 +162,12 @@ class FakeCodeHost:
         return [replace(review, body=without_prefix(review.body))
                 for state, by_author, review in self.reviews.get((project, pr), [])
                 if asks_for_changes(state, review.body, by_author)]
+
+
+def _refuse_like_github(name: str) -> None:
+    """GitHub refuse de créer un champ d'issue dont le nom porte ces caractères ; le fake aussi."""
+    if any(char in name for char in ":\"'@"):
+        raise RuntimeError(f"cannot create the field '{name}': Quotes, colons, and @ are not allowed.")
 
 
 def _has_value(issue: Issue, field: str, value: str) -> bool:

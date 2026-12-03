@@ -51,7 +51,7 @@ Architect's view (size tiny/small/medium/large, risk, approach, objections)
 Suggested: Type <t>, Size <s>, Trust <t>
 ```
 
-Your report data is `{"verdict": ..., "type": ..., "size": ..., "trust": ...}`, informative only: the run sets the status `qualified`, the director sets Type, `Runwright: Size`, `Runwright: Trust` and `ready`.
+Your report data is `{"verdict": ..., "type": ..., "size": ..., "trust": ...}`, informative only: the run sets the status `qualified`, the director sets Type, `Runwright Size`, `Runwright Trust` and `ready`.
 
 ## Finish
 

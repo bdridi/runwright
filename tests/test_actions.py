@@ -89,7 +89,7 @@ class TestMarkQualified(unittest.TestCase):
     def test_pose_qualified_et_se_rejoue_sans_changer_d_avis(self):
         ctx = _ctx()
         self.assertEqual(["ok", "ok"], [actions.mark_qualified(ctx).result for _ in range(2)])
-        self.assertEqual({(42, "Runwright: Status", "qualified")}, set(ctx.ports.code_host.fields))
+        self.assertEqual({(42, "Runwright Status", "qualified")}, set(ctx.ports.code_host.fields))
 
     def test_un_champ_qui_refuse_la_valeur_rend_red_avec_le_message(self):
         ctx = _ctx()
@@ -313,12 +313,12 @@ class TestActions(unittest.TestCase):
         self.assertEqual(r.result, "ok")
         self.assertLess(published["a"], published["b"])
         self.assertEqual(ctx.ports.code_host.issues[published["b"]].blocked_by, [published["a"], 5])
-        self.assertIn((published["a"], "Runwright: Size", "small"), ctx.ports.code_host.fields)
+        self.assertIn((published["a"], "Runwright Size", "small"), ctx.ports.code_host.fields)
 
     def _etat_publie(self, config=None, context=None):
         ctx = _ctx(config=config, context={"drafts": [{"key": "a", "title": "A"}], **(context or {})})
         actions.publish_issues(ctx)
-        return [value for _, name, value in ctx.ports.code_host.fields if name == "Runwright: Status"]
+        return [value for _, name, value in ctx.ports.code_host.fields if name == "Runwright Status"]
 
     def test_publish_issues_pose_proposed_par_defaut(self):
         self.assertEqual(["proposed"], self._etat_publie())

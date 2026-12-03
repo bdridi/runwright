@@ -270,9 +270,9 @@ La confiance (`trust`) que le director accorde à un run règle ses gates : `ask
 
 Le défaut est `review` partout : chaque projet ou chaque issue desserre s'il le veut.
 
-- **Deux axes** : le niveau (choisi par issue, champ `Runwright: Trust`) dit combien on fait confiance ; une clé qualifiée
+- **Deux axes** : le niveau (choisi par issue, champ `Runwright Trust`) dit combien on fait confiance ; une clé qualifiée
   (`heal.merge`) dit la différence entre workflows sous un même niveau. Seules les exceptions s'écrivent.
-- **Les couches** : plugin < machine < projet < mission < issue (`Runwright: Trust`, bloc `gates`) < lanceur, figé au lancement.
+- **Les couches** : plugin < machine < projet < mission < issue (`Runwright Trust`, bloc `gates`) < lanceur, figé au lancement.
 - **L'asymétrie** : le lanceur (first-mate, captain) et les rôles pendant le run ne peuvent que **serrer** (le
   diagnoser demande le merge en `ask` pour un remède risqué). Seul le director desserre, sur l'issue ou dans la config.
 - Dans une mission, le captain répond aux gates sous son charter, sauf le `merge` : il le porte au director.
