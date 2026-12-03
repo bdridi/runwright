@@ -132,13 +132,13 @@ def _notify(ports, address: str, detail: dict) -> str:
 
 def _restart_sessions(ports, config: dict) -> list[str]:
     model = machine.first_mate_model(config)
-    report = [_restart_session(ports, routing.FIRST_MATE, routing.FIRST_MATE, machine.first_mate_command(model),
+    report = [_restart_session(ports, routing.FIRST_MATE, routing.FIRST_MATE, machine.first_mate_command(model, machine.remote_control(config)),
                                str(runwright_home()), model)]
     for mission in routing.missions_with_a_running_captain(ports.store):
         model = _agent(ports, mission["captain"]).get("model", "")
         cwd = registered_dir(mission["project"], config) or config.get("project_dir") or os.getcwd()
         report.append(_restart_session(ports, mission["captain"], f"captain {mission['milestone']}",
-                                       launch.captain_command(mission, model), cwd, model))
+                                       launch.captain_command(mission, model, machine.remote_control(config)), cwd, model))
     return report
 
 

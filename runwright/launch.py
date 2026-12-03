@@ -13,7 +13,7 @@ from dataclasses import asdict
 from datetime import UTC, datetime
 from typing import NamedTuple
 
-from runwright import actions, escalations, issue_block, quota, routing, scope, trust as trusting, workflow as workflows
+from runwright import actions, escalations, issue_block, machine, quota, routing, scope, trust as trusting, workflow as workflows
 from runwright.config import dock_state, field_names, merge, plugin_version, project_config, registered_dir, upgrade_lock
 from runwright.engine import Ports, RunState
 
@@ -559,19 +559,20 @@ def _notify_captain(ports: Ports, mission: dict, changed: list[str], caller: str
 def _open_captain(ports: Ports, config: dict, mission: dict) -> None:
     address, model = mission["captain"], config.get("agents", {}).get("captain", {}).get("model", "")
     ports.orchestrator.open_box(address, f"captain {mission['milestone']}")
-    command = captain_command(mission, model)
+    command = captain_command(mission, model, machine.remote_control(config))
     terminal = ports.orchestrator.open_terminal(f"captain {mission['milestone']}", command, _project_dir(config))
     ports.store.save_agent(address, terminal, "running", model)
 
 
-def captain_command(mission: dict, model: str) -> str:
+def captain_command(mission: dict, model: str, remote: bool = True) -> str:
     prompt = (f"Load the skill /runwright:captain. You are the captain of mission {mission['id']}: "
               f"project {mission['project']}, milestone {mission['milestone']!r}. "
               f"Your mailbox address is {mission['captain']}. Read your orders in the milestone's description, "
               f"then distribute its issues.")
     model_option = f"--model {shlex.quote(model)} " if model else ""
     settings = f"--settings {shlex.quote(quota.SETTINGS)} "  # sa statusline note le quota de Claude
-    return f"RUNWRIGHT_CALLER={shlex.quote(mission['captain'])} claude {model_option}{settings}{shlex.quote(prompt)}"
+    remote_option = f"--remote-control {shlex.quote(mission['captain'])} " if remote else ""
+    return f"RUNWRIGHT_CALLER={shlex.quote(mission['captain'])} claude {model_option}{remote_option}{settings}{shlex.quote(prompt)}"
 
 
 def _known_mission(ports: Ports, project: str, milestone: str) -> dict:

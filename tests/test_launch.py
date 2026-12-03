@@ -266,6 +266,13 @@ class MissionTest(unittest.TestCase):
         self.assertIn("--settings", opened[0])
         self.assertIn("runwright statusline", opened[0])
 
+    def test_le_captain_demarre_sans_remote_control_quand_le_reglage_le_coupe(self):
+        opened = []
+        self.ports.orchestrator.open_terminal = lambda title, command, cwd: opened.append(command) or "t1"
+        self.config["agents"]["remote_control"] = False
+        start_mission(self.ports, self.config, PROJECT, "CAP-1")
+        self.assertNotIn("--remote-control", opened[0])
+
     def test_demarre_une_mission_et_son_captain(self):
         mission_id = start_mission(self.ports, self.config, PROJECT, "CAP-1")
         mission = self.ports.store.mission(mission_id)
