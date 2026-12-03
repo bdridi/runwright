@@ -53,6 +53,10 @@ class SetupTest(unittest.TestCase):
         self.assertEqual(agents["first-mate"]["model"], "sonnet")
         self.assertTrue(any("first-mate terminal: created" in line for line in report))
 
+    def test_le_first_mate_demarre_sans_remote_control_quand_le_reglage_le_coupe(self):
+        self._setup({**self.config, "agents": {**self.config.get("agents", {}), "remote_control": False}})
+        self.assertNotIn("--remote-control", dict(self.opened)["first-mate"])
+
     def test_installe_le_lanceur_avant_les_terminaux(self):
         report = self._setup()
         self.assertTrue(os.access(self.launcher, os.X_OK))

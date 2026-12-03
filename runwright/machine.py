@@ -31,7 +31,7 @@ def setup(ports, config: dict, launcher: Path | None = None, path_env: str | Non
     ports.orchestrator.open_box(routing.FIRST_MATE, "first-mate")  # idempotent
     report.append(f"mailbox {routing.FIRST_MATE}: ready")
     model = first_mate_model(config)
-    report.append(ensure_terminal(ports, routing.FIRST_MATE, first_mate_command(model), model))
+    report.append(ensure_terminal(ports, routing.FIRST_MATE, first_mate_command(model, remote_control(config)), model))
     report.append(ensure_terminal(ports, monitor.AGENT_NAME, MONITOR_COMMAND, ""))
     report.append(ensure_terminal(ports, DASHBOARD, DASHBOARD_COMMAND, ""))
     return report
@@ -83,11 +83,17 @@ def first_mate_model(config: dict) -> str:
     return config.get("agents", {}).get(routing.FIRST_MATE, {}).get("model", "")
 
 
-def first_mate_command(model: str) -> str:
+def remote_control(config: dict) -> bool:
+    """Le réglage `[agents] remote_control` : les sessions longues démarrent avec Remote Control, sauf à `false`."""
+    return config.get("agents", {}).get("remote_control", True)
+
+
+def first_mate_command(model: str, remote: bool = True) -> str:
     """La commande qui lance la session du first-mate (avec la statusline qui note le quota de Claude)."""
     model_option = f"--model {shlex.quote(model)} " if model else ""
     settings = f"--settings {shlex.quote(quota.SETTINGS)} "
-    return f"RUNWRIGHT_CALLER={routing.FIRST_MATE} claude {model_option}{settings}{shlex.quote(FIRST_MATE_PROMPT)}"
+    remote_option = f"--remote-control {routing.FIRST_MATE} " if remote else ""
+    return f"RUNWRIGHT_CALLER={routing.FIRST_MATE} claude {model_option}{remote_option}{settings}{shlex.quote(FIRST_MATE_PROMPT)}"
 
 
 # ---------- les détails ----------
