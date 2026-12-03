@@ -15,9 +15,10 @@ def render(run: dict | None, journal_id: str, events: list[dict], full: bool) ->
     return lines
 
 
-def select(events: list[dict], node: str | None) -> list[dict]:
-    """Les événements du nœud demandé, tous sans nœud demandé."""
-    return [event for event in events if node is None or event["node"] == node]
+def select(events: list[dict], node: str | None, last: int | None) -> list[dict]:
+    """Les événements du nœud demandé, puis les `last` plus récents d'entre eux (au moins 1) ; None ne filtre pas."""
+    kept = [event for event in events if node is None or event["node"] == node]
+    return kept if last is None else kept[-last:]
 
 
 def _header(run: dict | None, journal_id: str, count: int) -> str:

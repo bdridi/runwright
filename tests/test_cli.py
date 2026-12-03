@@ -236,6 +236,17 @@ class CliTest(unittest.TestCase):
         self.assertEqual([line.split("  ")[2:4] for line in lines],
                          [["node_started", "plan"], ["node_result", "plan"]])
 
+    def test_journal_ne_montre_que_les_derniers_evenements_apres_les_filtres(self):
+        run_id = self.journaled(*(("remedy" if n % 7 == 0 else "node_result", "code", {"remedy": "retry"})
+                                  for n in range(29)))
+        ids = [event["id"] for event in self.ports.store.events(run_id)]
+        remedies = [event["id"] for event in self.ports.store.events(run_id, "remedy")]
+        for options, expected in ((("--last", "5"), ids[-5:]), (("--kind", "remedy", "--last", "2"), remedies[-2:])):
+            _, out, _ = self.call("journal", run_id, *options)
+            header, *lines = out.splitlines()
+            self.assertTrue(header.endswith(f", {len(expected)} event(s)"), header)
+            self.assertEqual([int(line.split("  ")[0]) for line in lines], expected)
+
     def test_progress_envoie_une_note_au_run(self):
         run_id = self.launched()
         code, _, _ = self.call("progress", "--run", run_id, "--unit", "u:1", "starting Docker")
