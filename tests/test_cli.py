@@ -257,6 +257,18 @@ class CliTest(unittest.TestCase):
         _, out, _ = self.call("check", "--as", address)
         self.assertIn("\n    note from director: Pause the build of #50, I review it first\n", out)
 
+    def test_tell_refuse_une_adresse_inconnue_ou_un_message_vide(self):
+        self.ports.store.save_agent("first-mate", "term_f", "running")
+        self.ports.store.save_agent("monitor", "term_m", "running")
+        self.ports.store.save_agent("captain:acme/app:OLD", "term_o", "closed")
+        for address in ("captain:acme/app:OLD", "captain:acme/app:NEVER", "run:improve-1", "monitor"):
+            code, _, err = self.call("tell", address, "hi")
+            self.assertEqual((code, err), (1, f"refused: unknown agent {address}: tell reaches the first-mate or "
+                                              f"the captain of an active mission\n"))
+        code, _, err = self.call("tell", "first-mate", "  ")
+        self.assertEqual((code, err), (1, "refused: the message is empty\n"))
+        self.assertEqual(self.ports.orchestrator.sent, [])
+
     def test_workflows_valide_les_workflows_integres(self):
         code, out, _ = self.call("workflows")
         self.assertEqual(code, 0)

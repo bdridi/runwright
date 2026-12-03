@@ -9,7 +9,7 @@ import uuid
 from dataclasses import asdict, replace
 
 from runwright import (actions, building, defects, finish, launch as launching, machine, publish as publishing, quota,
-                       effective, scope, upgrade as upgrading, workflow as workflows, workspace as workspaces)
+                       effective, routing, scope, upgrade as upgrading, workflow as workflows, workspace as workspaces)
 from runwright.adapters.fake_code_host import FakeCodeHost
 from runwright.adapters.fake_orchestrator import FakeOrchestrator
 from runwright.adapters.github import GitHub
@@ -256,6 +256,7 @@ def _check(args, wiring) -> int:
 
 def _tell(args, wiring) -> int:
     ports, _ = wiring(args.project_dir)
+    _check_note(ports, args.address, args.text)
     body = {"fact": "note", "subject": args.sender, "detail": {"text": args.text}}
     ports.orchestrator.send(args.address, "fact", body, args.sender)
     print(f"Told {args.address}.")
@@ -446,6 +447,16 @@ def _describe_message(message) -> str:
     else:
         lines.append(f"    {json.dumps(body)}")
     return "\n".join(lines)
+
+
+def _check_note(ports: Ports, address: str, text: str) -> None:
+    """Une note a un texte et va au first-mate ou au captain d'une mission, inscrit `running`."""
+    if not text.strip():
+        raise LaunchRefused("the message is empty")
+    reachable = address == routing.FIRST_MATE or address.startswith("captain:")
+    running = any(agent["name"] == address and agent["status"] == "running" for agent in ports.store.agents())
+    if not (reachable and running):
+        raise LaunchRefused(f"unknown agent {address}: tell reaches the first-mate or the captain of an active mission")
 
 
 # ---------- le statut ----------
