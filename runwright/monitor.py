@@ -432,9 +432,17 @@ def probe_milestones(ports, config, now) -> list[str]:
     """Les issues du milestone de chaque mission active, notées sur la mission pour le programme du dashboard."""
     done = []
     for mission in ports.store.missions():
-        if mission["status"] == "active" and launch.record_milestone_issues(ports, mission):
-            done.append(f"milestone {mission['id']}: {len(mission['issues'])} issues")
+        if mission["status"] == "active":
+            done += _record_milestone(ports, mission)
     return done
+
+
+def _record_milestone(ports, mission: dict) -> list[str]:
+    try:
+        changed = launch.record_milestone_issues(ports, mission)
+    except Exception as error:  # un milestone illisible garde sa liste et n'arrête pas les autres
+        return [f"error on {mission['id']}: {error}"]
+    return [f"milestone {mission['id']}: {len(mission['issues'])} issues"] if changed else []
 
 
 def probe_defects(ports, config, now) -> list[str]:

@@ -489,6 +489,13 @@ class TestIssuesDuMilestone(MonitorTestCase):
             self.assertEqual(self.probe(), [])
         save.assert_not_called()
 
+    def test_une_erreur_de_github_garde_la_liste_et_laisse_passer_les_autres_sondes(self):
+        after = lambda ports, config, now: ["next probe ran"]
+        with mock.patch.object(self.host, "milestone_issues", side_effect=RuntimeError("down")):
+            done = monitor.run_probes(self.ports, CONFIG, NOW, [monitor.probe_milestones, after])
+        self.assertEqual(done, [f"error on {self.MISSION}: down", "next probe ran"])
+        self.assertEqual(self.numbers(), [49])
+
     def test_une_mission_close_n_est_pas_relue(self):
         self.store.save_mission({**self.store.mission(self.MISSION), "status": "closed"})
         self.host.add_issue(PROJECT, 61, "Late", milestone="M1")
