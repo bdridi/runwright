@@ -34,11 +34,24 @@ def dock(ports, by: str, park_gated: bool = False) -> list[str]:
 
 
 def settle(ports) -> list[str]:
-    """Le tour du monitor pendant le quai : parque les runs arrivés à un gate depuis ; rend ce qui a été fait."""
+    """Le tour du monitor pendant le quai : parque les runs arrivés à un gate depuis, puis constate le quai quand plus
+    aucun run ne vit ; rend ce qui a été fait."""
     state = dock_state()
     if state.get("state") != "docking":
         return []
-    return _park_gated_runs(ports, state, SENDER) if state["park_gated"] else []
+    report = _park_gated_runs(ports, state, SENDER) if state["park_gated"] else []
+    return report if ports.store.runs(live_only=True) else report + _arrive(ports, state)
+
+
+# ---------- à quai ----------
+
+def _arrive(ports, state: dict) -> list[str]:
+    """`docking` -> `docked`, une seule fois (le changement d'état fait le dédoublonnage), et le first-mate l'apprend."""
+    docked = {**state, "state": "docked"}
+    _write(docked)
+    _journal(ports, docked, docked["by"])
+    detail = {"since": docked["at"], "by": docked["by"]}
+    return ["machine docked"] + _tell(ports, [routing.FIRST_MATE], "machine.docked", detail)
 
 
 # ---------- parquer les runs qui attendent le director ----------

@@ -1,5 +1,7 @@
 """Tests du monitor : réveil par lot, faits sur les runs vivants, dédoublonnage en base."""
 
+import os
+import tempfile
 import unittest
 from unittest import mock
 from datetime import datetime, timezone
@@ -33,6 +35,11 @@ class FakeTerminals(FakeOrchestrator):
 
 class MonitorTestCase(unittest.TestCase):
     def setUp(self):
+        home = tempfile.TemporaryDirectory()  # chaque test a son quai
+        self.addCleanup(home.cleanup)
+        patcher = mock.patch.dict(os.environ, {"RUNWRIGHT_HOME": home.name})
+        patcher.start()
+        self.addCleanup(patcher.stop)
         self.host, self.orch, self.store = FakeCodeHost(), FakeTerminals(), SqliteStore(":memory:")
         self.ports = Ports(self.host, self.orch, self.store, CONFIG)
         self.memory: dict = {}

@@ -139,7 +139,6 @@ class ParkGatedTest(DockTestCase):
 
 
 class DockedTest(DockTestCase):
-    @unittest.expectedFailure  # C2
     def test_docked_quand_plus_aucun_run_ne_vit_annonce_une_fois_au_first_mate(self):
         run_id = self.launched()
         self.captain()
@@ -156,7 +155,6 @@ class DockedTest(DockTestCase):
         self.assertEqual([], dock.settle(self.ports))
         self.assertEqual([], self.orch.sent)
 
-    @unittest.expectedFailure  # C2
     def test_le_monitor_constate_le_docked(self):
         run_id = self.launched()
         dock.dock(self.ports, by="director")
