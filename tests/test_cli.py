@@ -12,6 +12,7 @@ import warnings
 from unittest import mock
 
 from runwright import cli, monitor
+from runwright.adapters.sqlite_store import SqliteStore
 from runwright.dashboard import server
 from runwright.launch import launch
 from tests.test_launch import ORDERS, PROJECT, make_ports
@@ -61,6 +62,17 @@ class CliTest(unittest.TestCase):
                 mock.patch.dict(os.environ, env or {}), mock.patch("runwright.actions._run", return_value=(0, "")):
             code = cli.main(list(argv), wiring=lambda _dir: (self.ports, self.config))
         return code, out.getvalue(), err.getvalue()
+
+    def close_wired_stores(self):
+        """`cli.wire` ouvre sa base et ne la ferme pas (le processus s'arrête après) : le test ferme les siennes."""
+        def opened(path):
+            store = SqliteStore(path)
+            self.addCleanup(store.close)
+            return store
+
+        patcher = mock.patch.object(cli, "SqliteStore", opened)
+        patcher.start()
+        self.addCleanup(patcher.stop)
 
     def launched(self):
         return launch(self.ports, self.config, "quick", PROJECT, issue=42)
@@ -543,6 +555,7 @@ class CliTest(unittest.TestCase):
 
     def test_doctor_sans_dossier_runwright_le_dit_et_ne_cree_rien(self):
         # le vrai assemblage (`cli.wire`), sur un HOME vide ; seuls les outils sont simulés
+        self.close_wired_stores()
         with tempfile.TemporaryDirectory() as home, mock.patch.dict(os.environ, {"HOME": home}), \
                 mock.patch("runwright.adapters.orca.subprocess") as orca, \
                 contextlib.redirect_stdout(io.StringIO()) as out:
@@ -612,6 +625,7 @@ class CliTest(unittest.TestCase):
         self.assertEqual(self.call("run", "ghost")[0], 1)
 
     def test_runwright_fake_assemble_les_fakes(self):
+        self.close_wired_stores()
         with mock.patch.dict(os.environ, {"RUNWRIGHT_FAKE": "1"}), contextlib.redirect_stdout(io.StringIO()) as out:
             code = cli.main(["launch", "shape", "--project", PROJECT, "--request", "an idea"])
         self.assertEqual(code, 0)
