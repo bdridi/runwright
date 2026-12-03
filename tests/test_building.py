@@ -203,6 +203,16 @@ class FallbackTest(BuildingCase):
         self.assertTrue(line.endswith("(build: default, unknown Size 'XL')"), line)
         self.assertEqual(events, [{"workflow": "build", "reason": "unknown Size 'XL'"}])
 
+    def test_une_size_connue_un_bug_ou_le_bloc_ne_changent_ni_la_ligne_ni_le_journal(self):
+        self.config["capacity"] = {"lanes": 9, "machine_lanes": 9}
+        for number, fields, workflow in ((1, {"fields": {"Size": "S"}}, "quick"), (2, {"type": "Bug"}, "heal"),
+                                         (3, {"body": '```toml # runwright\nworkflow = "build"\n```'}, "build")):
+            with self.subTest(workflow=workflow):
+                self.host.add_issue(PROJECT, number, **fields)
+                (line,) = self.next_lines(number)
+                self.assertTrue(line.endswith(f"({workflow})"), line)
+        self.assertEqual(self.store.events(kind="workflow_defaulted"), [])
+
 
 class UnblockedProbeTest(BuildingCase):
     def setUp(self):

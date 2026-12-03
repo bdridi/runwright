@@ -390,3 +390,10 @@ class RouteForTest(unittest.TestCase):
     def test_une_size_inconnue_le_defaut_se_dit(self):
         route = self._route(fields={"Size": "XL"})
         self.assertEqual((route.workflow, route.fallback), ("build", "unknown Size 'XL'"))
+
+    def test_la_size_le_type_ou_le_bloc_ne_sont_pas_un_defaut(self):
+        for fields, workflow in (({"fields": {"Size": "S"}}, "quick"), ({"type": "Bug"}, "heal"),
+                                 ({"body": '```toml # runwright\nworkflow = "build"\n```'}, "build")):
+            with self.subTest(fields=fields):
+                route = self._route(**fields)
+                self.assertEqual((route.workflow, route.fallback), (workflow, None))
