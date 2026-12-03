@@ -49,13 +49,13 @@ class Banc:
         self.proofs = list(proofs)  # codes de sortie successifs de la preuve
         self.processes: list = []
         self.behind: set = set()  # dossiers dont la branche est en retard sur la branche par défaut
-        self.conflicts: set = set()  # dossiers dont le rebase tombe en conflit
+        self.conflicts: set = set()  # dossiers dont le merge de la base tombe en conflit
 
     def fake_run(self, args, cwd, shell=False, timeout=0, env=None):
         self.processes.append((args, cwd))
         if not shell and args[:2] == ["git", "merge-base"]:
             return (1 if cwd in self.behind else 0), ""
-        if not shell and args[:2] == ["git", "rebase"] and args[2] != "--abort" and cwd in self.conflicts:
+        if not shell and args[:2] == ["git", "merge"] and args[2] != "--abort" and cwd in self.conflicts:
             return 1, "CONFLICT (content)"
         if shell and self._is_red_here(cwd):
             return 1, "proof output"
@@ -661,7 +661,7 @@ class TestShaping(unittest.TestCase):
         self.assertEqual([], banc.orch.worktrees)
         self.assertNotIn("Closes", [c for c in banc.host.calls if c[0] == "open_pull_request"][0][-1])
 
-    def test_deux_shapes_en_parallele_deux_worktrees_deux_pr_le_second_apres_rebase(self):
+    def test_deux_shapes_en_parallele_deux_worktrees_deux_pr_le_second_apres_merge_de_la_base(self):
         banc = Banc()
         banc.orch.script("product", [done("one", drafts=[self._draft("a", "One", "features/one.md")]),
                                      done("two", drafts=[self._draft("b", "Two", "features/two.md")])])
@@ -680,10 +680,10 @@ class TestShaping(unittest.TestCase):
             self.assertEqual("done", banc.play(banc.reload("shape", run_id)), name)
 
         self.assertEqual(["merged", "merged"], [pr.state for pr in banc.host.pulls.values()])
-        rebases = [(args, cwd) for args, cwd in banc.processes if args[:2] == ["git", "rebase"]]
-        self.assertEqual([(["git", "rebase", "origin/main"], f"{REPO}/.worktrees/runwright/shape-bbbb-two")], rebases)
-        pushes = [args for args, _ in banc.processes if args[:3] == ["git", "push", "--force-with-lease"]]
-        self.assertEqual([["git", "push", "--force-with-lease", "origin", "runwright/shape-bbbb-two"]], pushes)
+        merges = [(args, cwd) for args, cwd in banc.processes if args[:2] == ["git", "merge"]]
+        self.assertEqual([(["git", "merge", "--no-edit", "origin/main"], f"{REPO}/.worktrees/runwright/shape-bbbb-two")], merges)
+        pushes = [args for args, _ in banc.processes if args[:3] == ["git", "push", "origin"]]
+        self.assertEqual([["git", "push", "origin", "runwright/shape-bbbb-two"]], pushes)
         issues = {i.title: i for i in banc.host.issues.values()}
         self.assertIn("Spec: https://github.com/acme/app/blob/main/features/two.md", issues["Two"].body)
         self.assertEqual({"a": issues["One"].number}, banc.store.load_run("shape-req-aaaa")["context"]["published"])
@@ -701,7 +701,7 @@ class TestShaping(unittest.TestCase):
         [escalation] = banc.orch.messages_to("first-mate", "escalation")
         self.assertEqual("merge.conflict", escalation.body["cause"])
         self.assertEqual("open", next(iter(banc.host.pulls.values())).state)
-        self.assertIn(["git", "rebase", "--abort"], [args for args, _ in banc.processes])
+        self.assertIn(["git", "merge", "--abort"], [args for args, _ in banc.processes])
         self.assertEqual([], [c for c in banc.host.calls if c[0] == "create_issue"])
 
     def test_conflit_au_merge_d_un_quick_escalade_aussi(self):

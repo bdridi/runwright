@@ -187,7 +187,7 @@ class TestActions(unittest.TestCase):
         actions.merge(ctx)
         self.assertEqual(ctx.ports.code_host.merged, [7])
 
-    def test_merge_en_retard_rebase_puis_repousse_avant_de_merger(self):
+    def test_merge_en_retard_merge_la_base_puis_pousse_avant_de_merger(self):
         ctx = _ctx(context={"repos": {"app": {"pr": 7, "branch": "runwright/1-x", "worktree": "/wt"}}})
         appels = []
 
@@ -200,29 +200,29 @@ class TestActions(unittest.TestCase):
         with mock.patch.object(actions, "_run", faux):
             r = actions.merge(ctx)
         self.assertEqual("ok", r.result)
-        self.assertEqual(["git", "rebase", "origin/trunk"], appels[3])
-        self.assertEqual(["git", "push", "--force-with-lease", "origin", "runwright/1-x"], appels[4])
+        self.assertEqual(["git", "merge", "--no-edit", "origin/trunk"], appels[3])
+        self.assertEqual(["git", "push", "origin", "runwright/1-x"], appels[4])
         self.assertEqual([7], ctx.ports.code_host.merged)
 
-    def test_merge_a_jour_ne_rebase_pas(self):
+    def test_merge_a_jour_ne_merge_pas_la_base(self):
         ctx = _ctx(context={"repos": {"app": {"pr": 7, "branch": "b", "worktree": "/wt"}}})
         with mock.patch.object(actions, "_run", return_value=(0, "")) as run:
             actions.merge(ctx)
-        self.assertNotIn("rebase", [c.args[0][1] for c in run.call_args_list])
+        self.assertNotIn("merge", [c.args[0][1] for c in run.call_args_list])
         self.assertEqual([7], ctx.ports.code_host.merged)
 
-    def test_merge_en_conflit_abandonne_le_rebase_et_rend_conflict(self):
+    def test_merge_en_conflit_abandonne_le_merge_et_rend_conflict(self):
         ctx = _ctx(context={"repos": {"app": {"pr": 7, "branch": "b", "worktree": "/wt"}}})
         appels = []
 
         def faux(args, cwd, **_):
             appels.append(args)
-            return (1, "CONFLICT") if args[:2] in (["git", "merge-base"], ["git", "rebase"]) and "--abort" not in args else (0, "")
+            return (1, "CONFLICT") if args[:2] in (["git", "merge-base"], ["git", "merge"]) and "--abort" not in args else (0, "")
 
         with mock.patch.object(actions, "_run", faux):
             r = actions.merge(ctx)
         self.assertEqual("conflict", r.result)
-        self.assertIn(["git", "rebase", "--abort"], appels)
+        self.assertIn(["git", "merge", "--abort"], appels)
         self.assertEqual([], ctx.ports.code_host.merged)
 
     def test_publish_issues_met_le_lien_de_la_spec_dans_le_corps(self):

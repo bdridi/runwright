@@ -96,7 +96,7 @@ class TestPublish(unittest.TestCase):
 
     def test_publish_un_conflit_arrete_avec_la_raison(self):
         state = self._ouvrir()
-        self.git.late, self.git.failing = True, {("git", "rebase")}
+        self.git.late, self.git.failing = True, {("git", "merge")}
         with self.assertRaisesRegex(publish.PublishError, "conflict"):
             publish.publish(self.ports, self.config, state.id, DRAFTS)
         self.assertEqual(self.store.load_run(state.id)["status"], "failed")
