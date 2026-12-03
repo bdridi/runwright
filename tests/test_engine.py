@@ -296,6 +296,38 @@ class TestQuestions(EngineCase):
         self.assertEqual(self.orch.answers[0][1:], ("q9", "monolith"))
 
 
+class TestQuestionEnAttente(EngineCase):
+    """#56 : le developer redemande puis rapporte `blocked` avant la réponse du product, qui est jetée."""
+
+    def _developer_redemande_puis_bloque(self):
+        ask = {"question": "C3 cannot pass?", "to": "product", "ask_id": "q1"}
+        self.orch.script("developer", [ask])
+        self.orch.script("product", [{"silent": True}, {"silent": True}])
+        run = self.run_of(quick())
+        run.play(wait=False)
+        unit = self.orch.messages_to("run:r1", "question")[0].body["unit"]
+        self.orch.send("run:r1", "question", {**ask, "question": "asking again", "unit": unit}, "w1")
+        self.orch.send("run:r1", "report", {"result": "blocked", "summary": "two asks unanswered", "unit": unit}, "w1")
+        status = run.play(wait=False)
+        return run, unit, status
+
+    def test_une_redemande_ne_lance_pas_un_second_worker_product(self):
+        self._developer_redemande_puis_bloque()
+        self.assertEqual([s["role"] for s in self.orch.started].count("product"), 1)
+
+    def test_un_blocked_pendant_une_question_en_attente_n_escalade_pas(self):
+        _, _, status = self._developer_redemande_puis_bloque()
+        self.assertNotIn("code.blocked", [e["cause"] for e in self.escalations()])
+        self.assertNotEqual(status, "escalated")
+
+    def test_la_reponse_tardive_du_product_parvient_au_developer(self):
+        run, unit, _ = self._developer_redemande_puis_bloque()
+        product = next(s["worker"] for s in self.orch.started if s["role"] == "product")
+        self.orch.send("run:r1", "report", {"result": "done", "summary": "restate C3", "unit": unit + ":relay"}, product)
+        run.play(wait=False)
+        self.assertIn("restate C3", [a[2] for a in self.orch.answers])
+
+
 class ReponseRefusee(FakeOrchestrator):
     """Comme Orca : une réponse vide est refusée (`orchestration reply` sans `--body`)."""
 
