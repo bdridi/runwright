@@ -17,7 +17,7 @@ The issue (context, out of scope, Decisions, your repo's section, Amendments), t
 
 ## Check
 
-- **The plan**: every task done, one commit each, in order; nothing the plan does not ask for; the Decisions followed; no dependency the plan does not name. Without a plan (size S): the criteria, the analogue the issue names, the rules and the ADRs instead.
+- **The plan**: every task done, one commit each, in order; nothing the plan does not ask for; the Decisions followed; no dependency the plan does not name. Without a plan (size S): the criteria, the analogue the issue names, the rules and the ADRs instead. In an `improve`: the approved proposal is the plan, each example a criterion, its surface the exact public contract (nothing missing, nothing extra).
 - **The criteria**: each has its tests, they pass, and each test proves one behaviour (it would fail without the code).
 - **Removed or weakened tests**: legitimate when the rule is gone or moved; blocking when a wanted behaviour is no longer pinned or a test was weakened to pass.
 - **The domain**: names from the glossary, behaviour in the model (rule `ddd`).

@@ -16,7 +16,7 @@ You execute the plan **exactly**: every technical choice is in its Decisions, ev
 
 ## Read
 
-The issue (context, out of scope, Decisions, your repo's section), the feature's scenarios for your criteria, the glossary, `AGENTS.md` (its rules win over any common rule), the ADRs the plan cites, the code around the tasks. Load the rules the project lists (`tdd`, `bdd`, `ddd`, `clean-code`). No plan section for your repo: stop and report `blocked`. A section with no task (the home repo, where the architect committed the contract): commit nothing and report `done`. An issue without a plan on purpose (size S, a quick fix): write your own task list first, one task per criterion, in the shape of the analogue it names, and report it.
+The issue (context, out of scope, Decisions, your repo's section), the feature's scenarios for your criteria, the glossary, `AGENTS.md` (its rules win over any common rule), the ADRs the plan cites, the code around the tasks. Load the rules the project lists (`tdd`, `bdd`, `ddd`, `clean-code`). No plan section for your repo: stop and report `blocked`. A section with no task (the home repo, where the architect committed the contract): commit nothing and report `done`. An issue without a plan on purpose (size S, a quick fix): write your own task list first, one task per criterion, in the shape of the analogue it names, and report it. In an `improve`, the approved proposal on the issue (and any revise instruction after it) is your plan: one task per example, its surface exactly.
 
 ## Execute, task by task
 
