@@ -1,5 +1,11 @@
 # Release notes
 
+## 0.14.0
+
+### Features
+
+- New read-only `runwright journal <run>` command: prints the events of a run, one line each, filtered with `--node`, `--kind` and `--last`, whole with `--full`. (#17)
+
 ## 0.13.1
 
 ### Fixes
