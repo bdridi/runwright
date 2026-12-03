@@ -10,6 +10,7 @@ import warnings
 from unittest import mock
 
 from runwright import cli, monitor
+from runwright.dashboard import server
 from runwright.launch import launch
 from tests.test_launch import ORDERS, PROJECT, make_ports
 
@@ -185,6 +186,51 @@ class CliTest(unittest.TestCase):
         self.call("mission", "start", "--project", PROJECT, "--milestone", "CAP-1")
         _, out, _ = self.call("status", "--project", PROJECT)
         for text in (run_id, "cause code.blocked", "stuck", "acme/app:CAP-1", "ship CAP-1"):
+            self.assertIn(text, out)
+
+    def test_dock_et_sail_affichent_leur_rapport_et_status_dit_l_etat(self):
+        _, out, _ = self.call("status")
+        self.assertTrue(out.startswith("Machine: sailing\n"), out)
+        run_id = self.launched()
+        code, out, _ = self.call("dock", "--caller", "director")
+        self.assertEqual(0, code)
+        self.assertIn(run_id, out)
+        self.assertIn(f"Machine: docking (1 run finishing: {run_id})", self.call("status")[1])
+        code, out, _ = self.call("sail", "--caller", "director")
+        self.assertEqual(0, code)
+        self.assertIn("Machine: sailing", self.call("status")[1])
+
+    def test_sans_appelant_dock_et_sail_sont_du_director_et_le_first_mate_l_apprend(self):
+        with mock.patch.dict(os.environ):
+            os.environ.pop("RUNWRIGHT_CALLER", None)
+            self.call("dock")
+            self.call("sail")
+        facts = [(m.to, m.body["fact"]) for m in self.ports.orchestrator.sent if m.kind == "fact"]
+        self.assertEqual([("first-mate", "machine.docking"), ("first-mate", "machine.sailing")], facts)
+        self.assertEqual(["director", "director"], [e["data"]["by"] for e in self.ports.store.events("machine", "dock")])
+
+    def test_les_boutons_du_dashboard_jouent_dock_et_sail_et_traduisent_le_refus(self):
+        commands = cli._dock_commands(self.home, lambda _dir: (self.ports, self.config), server.Refused)
+        run_id = self.launched()
+        self.assertIn(run_id, commands["dock"](True)[0])
+        self.assertEqual("sailing", commands["sail"]()[0])
+        by = [e["data"]["by"] for e in self.ports.store.events("machine", "dock")]
+        self.assertEqual(["director (dashboard)"] * 2, by)
+        with mock.patch.object(cli.docking, "dock", side_effect=cli.docking.DockRefused("no")):
+            with self.assertRaisesRegex(server.Refused, "no"):
+                commands["dock"](False)
+
+    def test_dock_est_refuse_a_un_captain(self):
+        code, _, err = self.call("dock", "--park-gated", env={"RUNWRIGHT_CALLER": "captain:acme/app:CAP-1"})
+        self.assertEqual(1, code)
+        self.assertTrue(err.startswith("refused: a captain cannot dock or sail"), err)
+
+    def test_le_journal_de_la_machine_dit_qui_a_mis_a_quai(self):
+        self.call("dock", "--caller", "director")
+        self.call("sail", "--caller", "first-mate")
+        code, out, _ = self.call("journal", "machine", "--full")
+        self.assertEqual(0, code)
+        for text in ("dock", "docking", "director", "sailing", "first-mate"):
             self.assertIn(text, out)
 
     def journaled(self, *events):

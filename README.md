@@ -50,9 +50,9 @@ que ce qui demande de réfléchir (une spec, un plan, du code, une relecture, un
    par une PR et les issues publiées en `proposed`.
 2. **Validation** : vous passez l'issue à `ready` sur GitHub. C'est le seul déclencheur du building.
 3. **Building** : le monitor envoie `issue.ready` ; le first-mate (ou le captain) lance `runwright next`, qui choisit le
-   workflow par le type (`Bug` → `heal`, `Task` → `improve`), sinon par la taille (`S` → `strict-quick`, `M` → `build` ; un projet garde le `quick` nu pour ses issues S avec
-   `[launch.by_size] S = "quick"`). Le run crée le worktree, fait écrire le plan puis le code,
-   lance la preuve, ouvre la PR, la fait relire, attend la CI et merge.
+   workflow par le type (`Bug` → `heal`, `Task` → `improve`), sinon par la taille (`S` → `strict-quick`, `M` → `build` ;
+   un projet garde le `quick` nu pour ses issues S avec `[launch.by_size] S = "quick"`). Le run crée le worktree,
+   fait écrire le plan puis le code, lance la preuve, ouvre la PR, la fait relire, attend la CI et merge.
 4. **Escalade** : quand un run bloque (preuve rouge en boucle, question au propriétaire, gate), il écrit au first-mate
    ou au captain, qui répond par un remède ; seul ce qui sort de la charte remonte jusqu'à vous.
 
@@ -124,7 +124,9 @@ Claude Code range chaque version dans son propre dossier du cache : sans nouvell
 1. **refuse** depuis une session d'agent (`RUNWRIGHT_CALLER` posée) ;
 2. **refuse** tant qu'un run vit (`running`, `waiting`, `escalated`), en donnant leurs ids : le lanceur prend la
    nouvelle version à chaque appel, et un worker lancé avant l'upgrade rapporterait à un code plus récent que celui de
-   son run. Laissez-les finir ou parquez-les ; il n'y a pas de `--force` ;
+   son run. Ce refus **met la machine à quai** (`docking` : rien de neuf ne part, les runs vivants finissent) ; relancez
+   l'upgrade quand le first-mate annonce `machine docked`. `runwright dock --park-gated` parque les runs qui attendent
+   un gate du director, `runwright sail` renonce ; il n'y a pas de `--force` ;
 3. pose `~/.runwright/upgrade.lock` : `runwright launch` refuse tant qu'il existe (retiré à la fin, même en cas
    d'erreur) ;
 4. réinstalle le lanceur ;
@@ -133,7 +135,8 @@ Claude Code range chaque version dans son propre dossier du cache : sans nouvell
 6. relance le **dashboard** puis le **monitor** dans leurs terminaux (leur code Python reste chargé tant qu'on ne les
    relance pas) ; un terminal mort est recréé ;
 7. note la version dans `~/.runwright/version` et affiche le rapport, une ligne par étape, puis les notes de release
-   entre l'ancienne et la nouvelle version.
+   entre l'ancienne et la nouvelle version ;
+8. **fait repartir** une machine à quai (`sail`) : les runs parqués par le quai sont relancés.
 
 Sur la même version, il dit `already on X`, rafraîchit le lanceur et ne prévient personne.
 
@@ -179,13 +182,14 @@ issues et milestones sont encore relus. La migration se fait une fois, à la mai
 | `runwright mission start\|report\|close --project p --milestone m` | une mission (un milestone) |
 | `runwright workspace "<sujet>"` · `runwright publish <id> --drafts f.json` | le shaping interactif (`/runwright:shape`) |
 | `runwright setup` · `runwright upgrade [--restart-sessions]` | installer la machine ; passer à la version installée |
+| `runwright dock [--park-gated]` · `runwright sail` | mettre la machine à quai avant un upgrade ; la faire repartir (jamais un captain) |
 | `runwright monitor` · `runwright dashboard [--port 7800]` | la boucle du monitor ; la page, sur 127.0.0.1 |
 | `runwright workflows` | liste et valide les workflows (intégrés et du projet) |
 | `runwright report`, `runwright ask`, `runwright progress` | pour les workers : rapport, question, note de progrès |
 | `runwright statusline` | la statusline des sessions d'agent : note le quota de Claude |
 
 Variables : `RUNWRIGHT_CALLER` (ou `--caller`) dit qui parle (`first-mate` par défaut, ou
-`captain:<projet>:<milestone>`) ; `RUNWRIGHT_FAKE=1` branche les adapters en mémoire, sans GitHub ni Orca ;
+`captain:<projet>:<milestone>` ; pour `dock` et `sail`, `director` par défaut) ; `RUNWRIGHT_FAKE=1` branche les adapters en mémoire, sans GitHub ni Orca ;
 `RUNWRIGHT_HOME` (défaut `~/.runwright`) et `RUNWRIGHT_DB` déplacent la config de la machine et la base.
 
 ## Configuration

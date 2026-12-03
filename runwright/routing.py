@@ -17,6 +17,19 @@ def owner_of(store, code_host, project: str, issue: int | None, mission_id: str 
     return f"captain:{project}:{mission['milestone']}" if in_mission else FIRST_MATE
 
 
+def judging_agents(store) -> list[str]:
+    """Le first-mate et les captains des missions actives (inscrits `running` ; un captain `closed` n'a plus rien)."""
+    captains = [agent["name"] for agent in store.agents()
+                if agent["name"].startswith("captain:") and agent["status"] == "running"]
+    return [FIRST_MATE, *captains]
+
+
+def missions_with_a_running_captain(store) -> list[dict]:
+    """Les missions dont le captain est inscrit `running`."""
+    running = set(judging_agents(store)) - {FIRST_MATE}
+    return [mission for mission in store.missions() if mission["captain"] in running]
+
+
 def address_for_fact(store, code_host, fact: dict) -> str:
     """Un run connu, sinon le run vivant de l'issue du sujet, sinon son propriétaire, sinon le first-mate."""
     detail = fact.get("detail") or {}

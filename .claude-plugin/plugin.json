@@ -1,6 +1,6 @@
 {
   "name": "runwright",
-  "version": "0.16.0",
+  "version": "0.17.0",
   "description": "Runwright (Ballet V2): reliable, light, flexible agent workflows in YAML, run by a dumb engine, on Orca and GitHub.",
   "author": { "name": "Bilel Dridi" }
 }
