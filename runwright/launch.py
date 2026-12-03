@@ -318,7 +318,8 @@ def reload_mission(ports: Ports, project: str, milestone: str, caller: str) -> l
     _check_active(mission)
     orders = _read_orders(ports, project, milestone)
     changed = _changed_keys(mission["orders"], orders)
-    ports.store.save_mission({**mission, "orders": orders, "budget_usd": orders.get("budget_usd")})
+    issues = _milestone_issues(ports, project, milestone)
+    ports.store.save_mission({**mission, "orders": orders, "budget_usd": orders.get("budget_usd"), "issues": issues})
     if changed and caller != mission["captain"]:
         _notify_captain(ports, mission, changed, caller)
     return changed
@@ -554,9 +555,23 @@ def _read_orders(ports: Ports, project: str, milestone: str) -> dict:
 def _new_mission(ports: Ports, project: str, milestone: str, orders: dict) -> dict:
     mission = {"id": mission_id(project, milestone), "project": project, "milestone": milestone,
                "captain": captain_address(project, milestone), "status": "active", "orders": orders,
-               "budget_usd": orders.get("budget_usd"), "spent_usd": 0.0, "report": None}
+               "budget_usd": orders.get("budget_usd"), "spent_usd": 0.0, "report": None,
+               "issues": _first_milestone_issues(ports, project, milestone)}
     ports.store.save_mission(mission)
     return mission
+
+
+def _first_milestone_issues(ports: Ports, project: str, milestone: str) -> list[dict]:
+    """Au démarrage, une lecture en échec ne refuse rien : la sonde du monitor remplira la liste."""
+    try:
+        return _milestone_issues(ports, project, milestone)
+    except Exception:
+        return []
+
+
+def _milestone_issues(ports: Ports, project: str, milestone: str) -> list[dict]:
+    return [{"number": issue.number, "title": issue.title, "state": issue.state, "blocked_by": list(issue.blocked_by)}
+            for issue in ports.code_host.milestone_issues(project, milestone)]
 
 
 def _changed_keys(old: dict, new: dict) -> list[str]:
