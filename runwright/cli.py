@@ -686,7 +686,7 @@ def _add_launch(commands) -> None:
                      help="the state the issues are published in (default: [queue] publish_as of the config)")
     resume = _command(commands, "resume", _resume, "Resume a parked or failed run on its node, in a new terminal.")
     resume.add_argument("run_id")
-    resume.add_argument("--instruction", help="given to the worker of the node it resumes")
+    resume.add_argument("--instruction", help="given to the worker of the node it resumes (ignored on a gate or an action node)")
     sub = _command(commands, "abandon", _abandon, "Give up a parked or failed run: remove its worktrees.")
     sub.add_argument("run_id")
     sub.add_argument("--caller", default=_caller(), help="who abandons (default: $RUNWRIGHT_CALLER or first-mate)")

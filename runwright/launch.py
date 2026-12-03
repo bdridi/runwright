@@ -106,7 +106,7 @@ def resume_refusal(state: RunState, config: dict) -> str | None:
     if state.status not in ("parked", "failed"):
         return f"run {state.id} is {state.status}: only a parked or failed run can be resumed"
     if state.context.get("abandoned"):
-        return f"run {state.id} was abandoned: launch the issue again"
+        return _abandoned(state)
     try:
         flow = known_workflow(config, state.workflow)
     except LaunchRefused as error:
@@ -115,6 +115,10 @@ def resume_refusal(state: RunState, config: dict) -> str | None:
         return (f"run {state.id} is at node {state.node}, which is no longer in workflow {state.workflow}: "
                 f"nothing to resume; abandon it")
     return _parked_by_workflow(state, flow) if state.status == "parked" else None
+
+
+def _abandoned(state: RunState) -> str:
+    return f"run {state.id} was abandoned: launch the issue again"
 
 
 def _parked_by_workflow(state: RunState, flow) -> str | None:
@@ -224,7 +228,11 @@ def resumable_run(store, config: dict, project: str, issue: int) -> dict | None:
 
 
 def revive(ports: Ports, state: RunState) -> None:
-    """Remet un run `failed` ou parqué sur le nœud où il était, sans rejouer les nœuds passés ; renvoie l'escalade d'un gate."""
+    """Remet un run `failed` ou parqué sur le nœud où il était, sans rejouer les nœuds passés ; renvoie l'escalade d'un gate.
+
+    Un run abandonné n'a plus ses worktrees : il est refusé."""
+    if state.context.get("abandoned"):
+        raise LaunchRefused(_abandoned(state))
     _check_not_already_played(ports, state.project, state.issue)
     left = state.status
     escalated = bool((state.waiting or {}).get("escalation"))

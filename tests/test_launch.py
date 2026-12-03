@@ -14,7 +14,7 @@ from runwright import actions
 from runwright.engine import Ports, Run, RunState
 from runwright.roles import load_roles
 from runwright.launch import (LaunchRefused, abandon, close_mission, known_workflow, launch, mission_report, reload_mission, resume,
-                              resumable_run, route_for, start_mission)
+                              resumable_run, revive, route_for, start_mission)
 from runwright.cli import _parked_runs_section
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -588,6 +588,13 @@ class AbandonTest(ParkedCase):
         self.assertEqual(f"run {run_id} was abandoned: launch the issue again", self.refused(run_id))
         with self.assertRaisesRegex(LaunchRefused, f"run {run_id} is already abandoned"):
             abandon(self.ports, run_id, "director")
+
+    def test_un_run_abandonne_n_est_pas_ranime_par_run(self):
+        run_id = self.parked_run(status="failed")
+        abandon(self.ports, run_id, "director")
+        with self.assertRaisesRegex(LaunchRefused, f"run {run_id} was abandoned: launch the issue again"):
+            revive(self.ports, RunState(**self.store.load_run(run_id)))
+        self.assertEqual("failed", self.store.load_run(run_id)["status"])
 
     def test_un_run_vivant_ne_s_abandonne_pas(self):
         run_id = launch(self.ports, self.config, "build", PROJECT, issue=12)
