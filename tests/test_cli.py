@@ -10,6 +10,7 @@ import warnings
 from unittest import mock
 
 from runwright import cli, monitor
+from runwright.dashboard import server
 from runwright.launch import launch
 from tests.test_launch import ORDERS, PROJECT, make_ports
 
@@ -207,6 +208,17 @@ class CliTest(unittest.TestCase):
         facts = [(m.to, m.body["fact"]) for m in self.ports.orchestrator.sent if m.kind == "fact"]
         self.assertEqual([("first-mate", "machine.docking"), ("first-mate", "machine.sailing")], facts)
         self.assertEqual(["director", "director"], [e["data"]["by"] for e in self.ports.store.events("machine", "dock")])
+
+    def test_les_boutons_du_dashboard_jouent_dock_et_sail_et_traduisent_le_refus(self):
+        commands = cli._dock_commands(self.home, lambda _dir: (self.ports, self.config), server.Refused)
+        run_id = self.launched()
+        self.assertIn(run_id, commands["dock"](True)[0])
+        self.assertEqual("sailing", commands["sail"]()[0])
+        by = [e["data"]["by"] for e in self.ports.store.events("machine", "dock")]
+        self.assertEqual(["director (dashboard)"] * 2, by)
+        with mock.patch.object(cli.docking, "dock", side_effect=cli.docking.DockRefused("no")):
+            with self.assertRaisesRegex(server.Refused, "no"):
+                commands["dock"](False)
 
     def test_dock_est_refuse_a_un_captain(self):
         code, _, err = self.call("dock", "--park-gated", env={"RUNWRIGHT_CALLER": "captain:acme/app:CAP-1"})
