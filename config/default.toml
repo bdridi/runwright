@@ -93,6 +93,9 @@ model = "sonnet"
 results = ["approved", "rejected", "escalate"]
 writes = "nothing (read-only)"
 
+[agents]
+remote_control = true          # le first-mate et les captains démarrent avec Remote Control (`claude --remote-control`)
+
 [agents.first-mate]
 model = "sonnet"
 
