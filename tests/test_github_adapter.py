@@ -3,7 +3,7 @@
 import json
 import unittest
 
-from runwright.adapters.github import GitHub, GitHubError
+from runwright.adapters.github import KNOWN_FIELDS, GitHub, GitHubError
 from runwright.ports.code_host import ReviewComment
 
 ISSUE_NODE = {
@@ -149,6 +149,11 @@ class GitHubTest(unittest.TestCase):
         GitHub(runner).reopen_issue("o/r", 3)
         self.assertEqual(runner.commands(), ["issue reopen 3 --repo o/r"])
 
+    def test_close_issue(self):
+        runner = FakeRunner(("issue close", ""))
+        GitHub(runner).close_issue("o/r", 3)
+        self.assertEqual(runner.commands(), ["issue close 3 --repo o/r"])
+
     def test_comment_envoie_le_corps_sur_l_entree_standard(self):
         runner = FakeRunner()
         GitHub(runner).comment("o/r", 7, "salut")
@@ -182,6 +187,10 @@ class GitHubTest(unittest.TestCase):
         self.assertIn('name: "supervised"', create)
         self.assertIn("owner=U1", create)
         self.assertIn("option=O2", " ".join(runner.calls[4][0]))
+
+    def test_les_champs_de_runwright_offrent_qualified_et_la_taille_l(self):
+        self.assertEqual(KNOWN_FIELDS["Runwright status"], ["proposed", "qualified", "ready", "running", "review"])
+        self.assertEqual(KNOWN_FIELDS["Size"], ["S", "M", "L"])
 
     def test_set_field_avec_option_inconnue_est_refuse(self):
         fields = {"repository": {"issue": {"id": "I7"}}, "repositoryOwner": {"issueFields": {"nodes": [

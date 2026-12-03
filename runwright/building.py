@@ -16,11 +16,20 @@ def start_next(ports, config: dict, project: str, issues: list[int] | None, call
 
 
 def waiting_issues(ports, config: dict, project: str) -> list:
-    """Les issues ouvertes `ready` du projet sans run vivant ni terminé avec succès (un échec peut être relancé)."""
+    """Les issues ouvertes `ready` du projet sans run vivant ni building terminé avec succès (un échec peut être relancé ;
+    un shaping terminé sur l'issue, comme sa qualification, ne la cache pas)."""
     queue = queue_settings(config)
-    finished = {run["issue"] for run in ports.store.runs(project) if run["status"] == "done"}
+    finished = {run["issue"] for run in ports.store.runs(project) if run["status"] == "done" and run.get("family") == "building"}
     return [issue for issue in ports.code_host.issues_with_field(project, queue["field"], queue["ready"])
             if issue.number not in finished and ports.store.live_run_for_issue(project, issue.number) is None]
+
+
+def opportunities_to_qualify(ports, config: dict, project: str) -> list:
+    """Les Opportunities ouvertes `proposed` qu'aucun run `qualify`, vivant ou fini, n'a encore prises."""
+    queue = queue_settings(config)
+    taken = {run["issue"] for run in ports.store.runs(project) if run["workflow"] == "qualify"}
+    return [issue for issue in ports.code_host.issues_with_field(project, queue["field"], queue["proposed"])
+            if issue.type == "Opportunity" and issue.number not in taken]
 
 
 def attempts(store, project: str, number: int) -> int:

@@ -41,8 +41,8 @@ ISSUE_AND_FIELDS = ("query($owner: String!, $name: String!, $number: Int!) {\n"
                     "  repository(owner: $owner, name: $name) { issue(number: $number) { id } }\n" + OWNER_FIELDS + "\n}")
 FIELDS_OF_OWNER = "query($owner: String!) {\n" + OWNER_FIELDS + "\n}"
 # Les champs de Runwright et leurs options : créés sur le propriétaire du repo au premier usage s'ils manquent.
-KNOWN_FIELDS = {"Runwright status": ["proposed", "ready", "running", "review"], "Trust": ["full", "review", "supervised"],
-                "Size": ["S", "M"]}
+KNOWN_FIELDS = {"Runwright status": ["proposed", "qualified", "ready", "running", "review"], "Trust": ["full", "review", "supervised"],
+                "Size": ["S", "M", "L"]}
 OPTION_COLORS = ("GRAY", "BLUE", "YELLOW", "PURPLE", "GREEN", "ORANGE", "PINK", "RED")
 CREATE_FIELD = """mutation($owner: ID!, $name: String!) {
   createIssueField(input: {ownerId: $owner, name: $name, dataType: SINGLE_SELECT, options: [%s]}) { clientMutationId }
@@ -115,6 +115,9 @@ class GitHub:
 
     def reopen_issue(self, project: str, number: int) -> None:
         self._run(["issue", "reopen", str(number), "--repo", project])
+
+    def close_issue(self, project: str, number: int) -> None:
+        self._run(["issue", "close", str(number), "--repo", project])
 
     def comment(self, project: str, number: int, body: str) -> None:
         self._run(["issue", "comment", str(number), "--repo", project, "--body-file", "-"], body)

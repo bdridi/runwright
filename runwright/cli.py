@@ -9,7 +9,7 @@ import uuid
 from dataclasses import asdict, replace
 
 from runwright import (actions, building, defects, dock as docking, finish, launch as launching, machine, publish as publishing, quota,
-                       doctor as doctoring, effective, journal, routing, scope, upgrade as upgrading,
+                       doctor as doctoring, effective, filing, journal, routing, scope, upgrade as upgrading,
                        workflow as workflows, workspace as workspaces)
 from runwright.adapters.fake_code_host import FakeCodeHost
 from runwright.adapters.fake_orchestrator import FakeOrchestrator
@@ -91,12 +91,35 @@ def _file_issue(args, wiring) -> int:
     project = args.project or (config.get("defects") or {}).get("home")
     if not project:
         raise CommandError("pass --project <owner/repo>, or --runwright with [defects] home in the config")
+    file = _file_defect if args.observation_file else _file_plain
+    print(file(ports, config, project, args))
+    return 0
+
+
+def _file_defect(ports, config: dict, project: str, args) -> str:
+    _refuse_options(args, ("body", "body_file", "status", "size", "milestone"), "a defect (--observation-file)")
+    if not args.recommendation_file:
+        raise CommandError("a defect needs --recommendation-file")
     defect = defects.Defect(project=project, type=args.type, title=args.title,
                             observation=_read_text(args.observation_file), recommendation=_read_text(args.recommendation_file),
                             run=args.run, signature=args.signature, trust=args.trust, repos=args.repos or [],
                             caller=args.caller)
-    print(defects.file_issue(ports, config, defect, release_notes()))
-    return 0
+    return defects.file_issue(ports, config, defect, release_notes())
+
+
+def _file_plain(ports, config: dict, project: str, args) -> str:
+    _refuse_options(args, ("recommendation_file", "run", "signature", "repos"), "a plain issue (no --observation-file)")
+    plain = filing.Plain(project=project, type=args.type, title=args.title,
+                         body=_read_text(args.body_file) if args.body_file else args.body or "",
+                         state=args.status or "proposed", size=args.size, milestone=args.milestone, trust=args.trust,
+                         caller=args.caller)
+    return filing.file_plain(ports, config, plain)
+
+
+def _refuse_options(args, names: tuple, what: str) -> None:
+    given = [f"--{name.replace('_', '-')}" for name in names if getattr(args, name)]
+    if given:
+        raise CommandError(f"{what} does not take {', '.join(given)}")
 
 
 def _migrate_fields(args, wiring) -> int:
@@ -651,19 +674,26 @@ def _add_launch(commands) -> None:
     sub.add_argument("--gate", action="append", default=[], metavar="GATE=POLICY",
                      help="tighten one gate (skip, park, ask), e.g. --gate merge=ask; repeatable")
     sub.add_argument("--caller", default=_caller(), help="who launches (default: $RUNWRIGHT_CALLER or first-mate)")
-    sub = _command(commands, "file-issue", _file_issue, "File a defect (Bug) or an improvement (Task) an agent observed: "
-                                                        "deduplicated by its signature, queued by [queue] file_as.")
+    sub = _command(commands, "file-issue", _file_issue, "File an issue of any type. With --observation-file, a defect "
+                                                        "(Bug or Task): deduplicated by its signature, queued by "
+                                                        "[queue] file_as.")
     target = sub.add_mutually_exclusive_group(required=True)
     target.add_argument("--project", help="owner/repo of the project the defect is in")
     target.add_argument("--runwright", action="store_const", const=None, dest="project_from_config",
                         help="a defect of Runwright itself: the repo of [defects] home")
-    sub.add_argument("--type", required=True, choices=defects.TYPES)
+    sub.add_argument("--type", required=True, choices=filing.TYPES)
     sub.add_argument("--title", required=True)
-    sub.add_argument("--observation-file", required=True, help="what you saw (markdown, in English)")
-    sub.add_argument("--recommendation-file", required=True, help="what you recommend (markdown, in English)")
+    sub.add_argument("--observation-file", help="defect: what you saw (markdown, in English)")
+    sub.add_argument("--recommendation-file", help="defect: what you recommend (markdown, in English)")
+    words = sub.add_mutually_exclusive_group()
+    words.add_argument("--body", help="plain issue: its text, kept verbatim")
+    words.add_argument("--body-file", help="plain issue: its text, from a file")
+    sub.add_argument("--status", choices=filing.STATES, help="plain issue: its queue state (default: proposed)")
+    sub.add_argument("--size", choices=filing.SIZES, help="plain issue: its Size")
+    sub.add_argument("--milestone", help="plain issue: its milestone")
     sub.add_argument("--run", help="the run where you saw it: its context and escalation are attached")
     sub.add_argument("--signature", help="<cause>@<workflow>.<node>; default: the run's last escalation")
-    sub.add_argument("--trust", help="a trust level for the fix, never looser than the project's default")
+    sub.add_argument("--trust", help="a trust level for the work, never looser than the project's default")
     sub.add_argument("--repos", nargs="+", help="the repositories the fix touches (a project with several repos)")
     sub.add_argument("--caller", default=_caller(), help="who files (default: $RUNWRIGHT_CALLER or first-mate)")
     sub = _command(commands, "migrate-fields", _migrate_fields, "Copy an older queue field (e.g. 'Ballet status') into "

@@ -10,7 +10,7 @@ from pathlib import Path
 from unittest import mock
 from datetime import datetime, timezone
 
-from runwright import building, cli, launch as launching, monitor
+from runwright import building, cli, dock, launch as launching, monitor
 from runwright.adapters.fake_code_host import FakeCodeHost
 from runwright.adapters.fake_orchestrator import FakeOrchestrator
 from runwright.adapters.sqlite_store import SqliteStore
@@ -374,6 +374,52 @@ class UnblockedProbeTest(BuildingCase):
         self.assertIn(monitor.probe_issues, monitor.PROBES)
 
 
+class OpportunityProbeTest(BuildingCase):
+    def setUp(self):
+        super().setUp()
+        self.opportunity(1)
+        self.run_of(9, "done", "shape-1")  # un run en base : le projet est connu
+
+    def opportunity(self, number, kind="Opportunity", state="proposed"):
+        self.host.add_issue(PROJECT, number, "Dark mode", type=kind)
+        self.host.set_field(PROJECT, number, "Runwright status", state)
+
+    def probe(self):
+        return monitor.probe_opportunities(self.ports, self.config, NOW)
+
+    def test_une_opportunity_proposed_est_signalee_une_seule_fois(self):
+        self.assertEqual(self.probe(), ["sent issue.to_qualify to first-mate"])
+        self.assertEqual(self.probe(), [])
+        [fact] = self.orch.messages_to("first-mate", "fact")
+        self.assertEqual((fact.body["fact"], fact.body["detail"]),
+                         ("issue.to_qualify", {"project": PROJECT, "issue": 1, "title": "Dark mode"}))
+
+    def test_une_opportunity_vue_a_quai_est_signalee_apres_sail(self):
+        dock.dock(self.ports, by="director")
+        self.assertEqual(self.probe(), [])  # docking
+        dock.settle(self.ports)
+        self.assertEqual(self.probe(), [])  # docked
+        dock.sail(self.ports, self.config, by="director")
+        self.assertEqual(self.probe(), ["sent issue.to_qualify to first-mate"])
+
+    def test_ni_une_feature_ni_une_opportunity_qualifiee_ou_deja_lancee(self):
+        self.host.set_field(PROJECT, 1, "Runwright status", "qualified")
+        self.opportunity(2, kind="Feature")
+        self.opportunity(3)
+        self.store.save_run({"id": "qualify-3", "workflow": "qualify", "family": "shaping", "project": PROJECT,
+                             "issue": 3, "node": "draft", "status": "failed", "context": {}})
+        self.assertEqual(self.probe(), [])
+
+    def test_un_shaping_termine_ne_cache_pas_une_issue_ready(self):
+        self.ready(1)
+        self.store.save_run({"id": "qualify-1", "workflow": "qualify", "family": "shaping", "project": PROJECT,
+                             "issue": 1, "node": "mark", "status": "done", "context": {}})
+        self.assertEqual([i.number for i in building.waiting_issues(self.ports, self.config, PROJECT)], [1])
+
+    def test_la_sonde_est_branchee_sur_le_tour_du_monitor(self):
+        self.assertIn(monitor.probe_opportunities, monitor.PROBES)
+
+
 class ReadyProbeTest(BuildingCase):
     def setUp(self):
         super().setUp()
@@ -477,7 +523,7 @@ class PublieReadyTest(BuildingCase):
     def test_une_issue_publiee_ready_est_signalee_directement_au_monitor(self):
         from types import SimpleNamespace
         from runwright import actions
-        state = SimpleNamespace(project=PROJECT, id="shape-1", context={"drafts": [{"key": "a", "title": "A"}],
+        state = SimpleNamespace(project=PROJECT, id="shape-1", issue=None, context={"drafts": [{"key": "a", "title": "A"}],
                                                                        "publish_as": "ready"})
         ctx = SimpleNamespace(state=state, ports=self.ports, config=self.config, repo={"name": "app", "path": "/x"})
         actions.publish_issues(ctx)

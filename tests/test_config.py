@@ -90,5 +90,10 @@ class TestConfig(unittest.TestCase):
         self.assertEqual(cfg.merge({"x": [1, 2]}, {"x": [3]}), {"x": [3]})
 
 
+class TestFile(unittest.TestCase):
+    def test_la_file_connait_la_valeur_qualified(self):
+        self.assertEqual(cfg.queue_settings({})["qualified"], "qualified")
+
+
 if __name__ == "__main__":
     unittest.main()

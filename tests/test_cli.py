@@ -77,6 +77,27 @@ class CliTest(unittest.TestCase):
     def launched(self):
         return launch(self.ports, self.config, "quick", PROJECT, issue=42)
 
+    def test_file_issue_sans_observation_depose_une_issue_ordinaire(self):
+        code, out, _ = self.call("file-issue", "--project", PROJECT, "--type", "Opportunity", "--title", "Dark mode",
+                                 "--body", "I want it dark.", "--size", "L", "--status", "ready", "--milestone", "v1")
+        self.assertEqual(code, 0, out)
+        issue = self.ports.code_host.find_issue_by_title(PROJECT, "Dark mode")
+        self.assertEqual((issue.type, issue.milestone, issue.fields["Size"], issue.fields["Runwright status"]),
+                         ("Opportunity", "v1", "L", "ready"))
+
+    def test_file_issue_refuse_un_run_sans_observation(self):
+        code, _, err = self.call("file-issue", "--project", PROJECT, "--type", "Task", "--title", "t", "--run", "x")
+        self.assertEqual((code, err), (1, "error: a plain issue (no --observation-file) does not take --run\n"))
+
+    def test_file_issue_refuse_un_defaut_d_un_autre_type(self):
+        path = os.path.join(self.home, "o.md")
+        with open(path, "w") as file:
+            file.write("seen")
+        code, _, err = self.call("file-issue", "--project", PROJECT, "--type", "Feature", "--title", "t",
+                                 "--observation-file", path, "--recommendation-file", path)
+        self.assertEqual(code, 1)
+        self.assertIn("unknown type 'Feature'", err)
+
     def test_launch_affiche_l_id_du_run(self):
         code, out, _ = self.call("launch", "quick", "--project", PROJECT, "--issue", "42")
         self.assertEqual(code, 0)

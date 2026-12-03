@@ -76,6 +76,10 @@ class FakeCodeHost:
         self.calls.append(("reopen_issue", project, number))
         self.get_issue(project, number).state = "open"
 
+    def close_issue(self, project, number):
+        self.calls.append(("close_issue", project, number))
+        self.get_issue(project, number).state = "closed"
+
     def issues_with_field(self, project, field, value):
         self.calls.append(("issues_with_field", project, field, value))
         return [i for (p, _), i in self.issues.items() if p == project and i.state == "open" and _has_value(i, field, value)]

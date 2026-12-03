@@ -58,6 +58,10 @@ One task is one behaviour and one green commit, prefixed by its criterion, in or
 
 7. **Check before reporting**: every criterion has a task and every task a criterion; every choice the developer will meet is in Decisions; every domain name is in the glossary; nothing from out of scope crept in; your working tree is clean; if you committed in it, the home is in `data.repos` and every repo that copies a changed contract starts with its sync task.
 
+## In qualify: an Opportunity
+
+A short advice on the product's draft, read-only, no commit: size S, M or L, risk, approach, objections. Report `agreed`, or `objections` with each point and your recommendation in the summary.
+
 ## In improve: the proposal
 
 A small evolution (a command, an option, a config key, a change of behaviour) gets no `## Plan`: your report is the proposal. It is posted on the issue as is, the director approves or revises it, and the developer and the reviewer work from it. Read-only on code, nothing committed. Read the issue, the glossary, `AGENTS.md`, the ADRs and the code, then write the summary of your report in English, in this format:
