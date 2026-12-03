@@ -656,3 +656,24 @@ class TestRunDone(EngineCase):
         event = self.store.kinds("run_done_undelivered")[0]["data"]
         self.assertTrue(event["undelivered"])
         self.assertIn("open its box first", event["error"])
+
+
+class TestRapportCommente(EngineCase):
+    """#40 : `comment_report` commente le rapport du nœud qui vient de finir, pas un plus ancien."""
+
+    def test_apres_un_renvoi_a_propose_report_proposal_commente_la_nouvelle_proposition(self):
+        from runwright import actions
+        self.actions["comment_report"] = actions.comment_report
+        wf = workflow(
+            "propose",
+            node("propose", "role", "architect", {"done": "report_proposal", "blocked": "escalate"}),
+            node("report_proposal", "action", "comment_report", {"ok": "validate"}),
+            node("validate", "role", "reviewer", {"approved": "done", "rejected": ("propose", 1)}),
+        )
+        self.orch.script("architect", [{"result": "done", "summary": "proposal 1"},
+                                       {"result": "done", "summary": "proposal 2"}])
+        self.orch.script("reviewer", [{"result": "rejected", "summary": "old verdict"},
+                                      {"result": "approved", "summary": "ok"}])
+        self.assertEqual(self.run_of(wf).play(), "done")
+        posted = [body for _, number, body in self.host.comments if number == 7]
+        self.assertEqual(posted, ["**done** — proposal 1", "**done** — proposal 2"])
