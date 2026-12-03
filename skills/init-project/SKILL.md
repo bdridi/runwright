@@ -35,6 +35,7 @@ command = "<the command whose success means green, e.g. make test>"
 # default = "review"
 # [trust.review]
 # heal.diagnosis = "ask"
+# improve.proposal = "skip"     # the way to loosen it: review waits for the proposal of an improve by default
 
 # optional: override a role, or add a project workflow in .runwright/workflows/
 [roles.reviewer]

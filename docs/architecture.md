@@ -14,7 +14,7 @@ bin/runwright                   le point d'entrée du CLI : python3, ajoute la r
 bin/runwright-launcher          le lanceur copié dans ~/.local/bin/runwright : exécute le bin/runwright de la version la
                                 plus haute du cache de Claude Code (autonome, aucun import de runwright)
 config/default.toml             la configuration par défaut (rôles, niveaux de confiance, charters, capacité, défauts)
-workflows/*.yaml                les workflows intégrés : shape, frame, build, quick, heal
+workflows/*.yaml                les workflows intégrés : shape, frame, build, quick, heal, improve
 skills/<nom>/SKILL.md           rôles (product, architect, developer, diagnoser, reviewer), agents (first-mate, captain),
                                 règles (tdd, bdd, ddd, clean-code, ux), setup, upgrade, init-project
 runwright/
@@ -340,7 +340,7 @@ sur `main`, le workflow GitHub `release` lance les tests puis `bin/release` : ve
 `(#<issue>)`), fragments retirés ; le workflow commite `chore: release X.Y.Z`, tague `vX.Y.Z` et publie la release
 GitHub. Sans fragment, rien. Les machines ne bougent qu'au `/runwright:upgrade` du director.
 
-## 9. Les cinq workflows intégrés
+## 9. Les six workflows intégrés
 
 | Fichier | Famille | Ce qu'il fait | Ex-Ballet |
 |---|---|---|---|
@@ -349,6 +349,7 @@ GitHub. Sans fragment, rien. Les machines ne bougent qu'au `/runwright:upgrade` 
 | `build.yaml` | building | une issue → `worktree` → plan (architect) → gate `plan` → code (developer) → `proof` → `push` + `open_pull_request` → review (reviewer) → `wait_ci` → gate `merge` → `merge` → `cleanup` | Rehearsal |
 | `quick.yaml` | building | une issue → `worktree` → code (developer) → `proof` → `push` + `open_pull_request` → gate `merge` → `merge` → `cleanup` | — |
 | `heal.yaml` | building | un Bug → `worktree` → diagnose (diagnoser : qualifie, reproduit par un test commité rouge, cause, remède) → `comment_report` → gate `diagnosis` → remedy (developer) → `proof` → validate (reviewer : rejoue la repro) → `push` + `open_pull_request` → `comment_report` → `wait_ci` → gate `merge` → `merge` → `cleanup` ; `not_reproduced`/`not_a_bug` : le rapport sur l'issue, qui reste ouverte | — |
+| `improve.yaml` | building | une petite évolution (Task) → `worktree` du home → propose (architect : changement, surface publique, exemples, décisions, risques) → `comment_report` → gate `proposal` → `worktree` → code (developer) → `proof` → validate (reviewer : chaque exemple prouvé, la surface annoncée et elle seule) → `push` + `open_pull_request` → `comment_report` → `wait_ci` → gate `merge` → `merge` → `cleanup` | — |
 
 Le gate `merge` attend selon la confiance du run. Quand il attend (`gate.merge`), le monitor passe l'issue à la valeur
 `review` de la file (une fois) ; dès que toutes les PR du run sont mergées sur GitHub (le geste du director), il envoie
@@ -443,7 +444,7 @@ gate `ready` (la relecture du propriétaire est la PR) → `merge` → `publish_
 Le monitor observe et envoie des faits ; le first-mate (ou le captain) lance ; `launch` garde la capacité.
 
 - **`run.done`** : à sa fin (`done`, `parked`, `failed`), un run envoie à son propriétaire (`routing.owner_of`) le fait `run.done` : `{run, workflow, family, status, project, issue, published}` (`published` : key -> numéro, posé par `publish_issues`). Un envoi qui échoue est journalisé (`run_done_undelivered`), le run garde son issue (`runwright/finish.py`).
-- **La règle** : `launch.workflow_for(issue, config)` : `workflow` du bloc ```` ```toml # runwright ````, sinon le type dans `[launch.by_type]` (`Bug = "heal"`), sinon la Size (champ, sinon `size` du bloc, sinon `M`) dans `[launch.by_size]` (`S = "quick"`, `M = "build"`).
+- **La règle** : `launch.workflow_for(issue, config)` : `workflow` du bloc ```` ```toml # runwright ````, sinon le type dans `[launch.by_type]` (`Bug = "heal"`, `Task = "improve"`), sinon la Size (champ, sinon `size` du bloc, sinon `M`) dans `[launch.by_size]` (`S = "quick"`, `M = "build"`).
 - **La file** : `[queue]` (`field = "Runwright status"`, `proposed`, `ready`, `publish_as = "proposed"`, `in_progress = "running"`, `review = "review"`, `file_as`) ; un projet peut garder un ancien champ (`"Ballet status"`) jusqu'à `runwright migrate-fields`. Poser `in_progress` ou `review` n'arrête jamais rien : un champ qui refuse la valeur est signalé, le run part. L'adapter GitHub crée `Runwright status`, `Trust` et `Size` (single select, options connues) sur le propriétaire du repo la première fois qu'il en pose un absent (`createIssueField`) ; un autre champ absent devient un label `<champ>:<valeur>`. **Le passage de `proposed` à `ready` est le seul déclencheur du building.** `publish_issues` pose `publish_as` (`proposed` par défaut, `ready` si le contexte du run ou la config le dit) sur chaque issue qu'elle crée ; le director les passe `ready` sur GitHub ; une issue écrite à la main passée `ready` part aussi. Port codeHost : `issues_with_field(project, field, value)` (issues ouvertes).
 - **`runwright next --project <p> [--issue N ...]`** : sans `--issue`, les issues ouvertes `ready` du projet sans run vivant ni terminé avec succès ; une lancée passe à `in_progress` si la config le définit ; une ligne par issue, `launched <run> (<workflow>)` ou `waiting: <raison de refus de launch>`. En mission active, le captain ne reçoit que les issues de son milestone, et ses ordres limitent les workflows (`runwright/building.py`).
 - **`issue.ready`** : sonde du monitor ; pour chaque projet connu (runs en base, plus le registre `[projects.<alias>]` de la config machine), un seul appel `issues_with_field` par tour, avec la file (`[queue]`) de la config du projet lue dans son dossier ; une issue `ready` sans run vivant ni terminé fait `issue.ready` à son propriétaire, une fois par essai (clé = nombre de runs de l'issue ; journal `issue:<projet>#<n>`), donc re-signalée si elle redevient `ready` après un échec.

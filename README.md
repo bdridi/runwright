@@ -164,7 +164,7 @@ issues et milestones sont encore relus. La migration se fait une fois, à la mai
 | Commande | Fait |
 |---|---|
 | `runwright launch <workflow> --project owner/repo [--issue N \| --request "..."] [--trust <niveau>] [--gate <gate>=ask]` | vérifie la capacité, le propriétaire et les *Blocked by*, fige la confiance et les gates, crée le run, l'ouvre dans un terminal Orca |
-| `runwright next --project p [--issue N ...]` | lance les issues `ready` sans run, par la règle (bloc, type : Bug → `heal`, taille) |
+| `runwright next --project p [--issue N ...]` | lance les issues `ready` sans run, par la règle (bloc, type : Bug → `heal`, Task → `improve`, taille) |
 | `runwright file-issue (--runwright \| --project p) --type Bug\|Task ...` | dépose un défaut vu par un agent, dédoublonné par sa signature |
 | `runwright migrate-fields --project p --status-from "Ballet status"` | recopie une ancienne file dans `Runwright status`, et `Mode` dans `Trust` |
 | `runwright run <id>` · `runwright resume <id>` | joue un run (son terminal) ; reprend un run `failed` dans un nouveau terminal |

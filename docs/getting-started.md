@@ -19,7 +19,7 @@ Orca (un seul de chaque). Chaque étape se rejoue
 sans danger. Vérifie ensuite :
 
 ```
-runwright workflows        # les quatre workflows intégrés doivent être "ok"
+runwright workflows        # les six workflows intégrés doivent être "ok"
 runwright status           # "Live runs (0)", "Open escalations (0)"
 ```
 
