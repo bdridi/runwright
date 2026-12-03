@@ -407,6 +407,9 @@ L'état vit dans `~/.runwright/dock.json` (absent : `sailing`) : `{"state": "doc
 | `improve.yaml` | building | une petite évolution (Task) → `worktree` du home → propose (architect : changement, surface publique, exemples, décisions, risques) → `comment_report` → gate `proposal` → `worktree` → code (developer) → `proof` → validate (reviewer : chaque exemple prouvé, la surface annoncée et elle seule) → `push` + `open_pull_request` → `comment_report` → `wait_ci` → gate `merge` → `merge` → `cleanup` | — |
 | `qualify.yaml` | shaping | une Opportunity `proposed` → brouillon (product) → avis (architect) → verdict (product, une seule reprise de l'avis) → `comment_report` → `mark_qualified` (statut `qualified`, jamais `ready` ni fermeture) ; sans worktree, sans gate | — |
 
+Dans `build`, `heal`, `improve`, `quick` et `strict-quick`, un `wait_ci` en `conflict` (PR en conflit avec sa base)
+mène à `resolve` (developer : merge la branche par défaut, une seule fois) → `proof`, puis la suite du workflow.
+
 Le gate `merge` attend selon la confiance du run. Quand il attend (`gate.merge`), le monitor passe l'issue à la valeur
 `review` de la file (une fois) ; dès que toutes les PR du run sont mergées sur GitHub (le geste du director), il envoie
 le remède `approve` au run (une fois) ; l'action `merge` voit la PR déjà mergée et passe.
