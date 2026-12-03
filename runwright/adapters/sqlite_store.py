@@ -43,6 +43,8 @@ _MIGRATIONS = [
     CREATE INDEX costs_source ON costs(source);
     CREATE TABLE cost_sessions(path TEXT PRIMARY KEY, owner TEXT, mtime REAL);
     """,
+    # 3 : les issues du milestone d'une mission, telles que GitHub les donnait à la dernière lecture.
+    "ALTER TABLE missions ADD COLUMN issues_json TEXT",
 ]
 
 
@@ -182,13 +184,13 @@ class SqliteStore:
         self._db.execute(
             """
             INSERT INTO missions(id, project, milestone, captain, status, orders_json,
-                                 budget_usd, spent_usd, report, started_at, updated_at)
+                                 budget_usd, spent_usd, report, issues_json, started_at, updated_at)
             VALUES (:id, :project, :milestone, :captain, :status, :orders_json,
-                    :budget_usd, :spent_usd, :report, :now, :now)
+                    :budget_usd, :spent_usd, :report, :issues_json, :now, :now)
             ON CONFLICT(id) DO UPDATE SET
                 project=:project, milestone=:milestone, captain=:captain, status=:status,
                 orders_json=:orders_json, budget_usd=:budget_usd, spent_usd=:spent_usd,
-                report=:report, updated_at=:now
+                report=:report, issues_json=:issues_json, updated_at=:now
             """,
             {
                 "id": mission["id"],
@@ -200,6 +202,7 @@ class SqliteStore:
                 "budget_usd": mission.get("budget_usd"),
                 "spent_usd": mission.get("spent_usd", 0.0),
                 "report": mission.get("report"),
+                "issues_json": json.dumps(mission.get("issues", [])),
                 "now": now,
             },
         )
@@ -325,6 +328,7 @@ def _event(row: sqlite3.Row) -> dict:
 def _mission(row: sqlite3.Row) -> dict:
     mission = dict(row)
     mission["orders"] = json.loads(mission.pop("orders_json") or "[]")
+    mission["issues"] = json.loads(mission.pop("issues_json") or "[]")
     return mission
 
 

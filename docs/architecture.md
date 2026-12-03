@@ -243,7 +243,8 @@ runs(id TEXT PRIMARY KEY, workflow TEXT, family TEXT, project TEXT, issue INTEGE
 events(id INTEGER PRIMARY KEY AUTOINCREMENT, run_id TEXT, at TEXT, kind TEXT, node TEXT, data_json TEXT)
 messages(id TEXT PRIMARY KEY, run_id TEXT, at TEXT)          -- les messages déjà appliqués (dédoublonnage)
 missions(id TEXT PRIMARY KEY, project TEXT, milestone TEXT, captain TEXT, status TEXT, orders_json TEXT,
-         budget_usd REAL, spent_usd REAL, report TEXT, started_at TEXT, updated_at TEXT)
+         budget_usd REAL, spent_usd REAL, report TEXT, started_at TEXT, updated_at TEXT,
+         issues_json TEXT)   -- les issues du milestone : [{number, title, state, blocked_by}] ; NULL se lit []
 costs(id INTEGER PRIMARY KEY AUTOINCREMENT, source TEXT, run_id TEXT, agent TEXT, unit TEXT, node TEXT, role TEXT,
       model TEXT, day TEXT, tokens_in INTEGER, tokens_out INTEGER, cache_read INTEGER, cache_write INTEGER,
       usd REAL, responses INTEGER, at TEXT)   -- une ligne par journal (source), attribution, modèle et jour
@@ -256,6 +257,12 @@ Kinds d'événements : `run_started`, `node_started`, `node_result`, `worker_sta
 `answer`, `action_done`, `gate`, `escalation`, `remedy`, `fact`, `decided_alone`, `run_finished`, `dock` (les
 transitions du quai, §8.4, sur le journal `machine` : `{state, by, park_gated, parked}`). Le dashboard ne lit que ces
 tables et, hors de la base, deux fichiers à côté d'elle ou dans `~/.runwright/` (le quota, §7.1, et le quai).
+
+`missions.issues_json` (le champ `issues` du dict mission, dans l'ordre du milestone, `state` : `open` ou `closed`) est
+noté par `mission start` (un échec de GitHub sur cette lecture ne refuse rien : la liste reste vide), par `mission
+reload` et par la sonde `probe_milestones` du monitor (chaque mission active, à chaque tour ; la mission n'est
+resauvegardée que si la liste a changé, aucun fait n'est envoyé ; une erreur de GitHub garde la liste). Le dashboard en
+tire le programme d'une mission : drafts, puis issues du milestone, puis issues des runs building encore absentes.
 
 `run_resumed` porte `{status, from: "parked"|"failed"}` ; `run_abandoned` porte `{by, removed: [chemins]}`.
 
