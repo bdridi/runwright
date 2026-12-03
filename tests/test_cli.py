@@ -505,6 +505,14 @@ class CliTest(unittest.TestCase):
         self.assertEqual(code, 0, out)
         self.assertEqual(self.ports.store.load_run(run_id)["status"], "running")
 
+    def test_resume_transmet_son_instruction_au_noeud_repris(self):
+        run_id = self.launched()
+        self.ports.store.save_run({**self.ports.store.load_run(run_id), "status": "parked", "node": "code"})
+        code, _, err = self.call("resume", run_id, "--instruction", "apply the review on X")
+        self.assertEqual(0, code, err)
+        state = self.ports.store.load_run(run_id)
+        self.assertIn("apply the review on X", state["context"]["instructions"]["code"])
+
     def test_resume_d_un_run_vivant_est_refuse(self):
         run_id = launch(self.ports, self.config, "shape", PROJECT, request="idea")
         code, _, err = self.call("resume", run_id)

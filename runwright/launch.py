@@ -60,11 +60,13 @@ def launch(ports: Ports, config: dict, workflow: str, project: str, issue: int |
     return state.id
 
 
-def resume(ports: Ports, config: dict, run_id: str) -> str:
-    """Reprend un run parqué ou `failed` : le remet en vie sur son nœud, puis l'ouvre dans un terminal ; rend l'id."""
+def resume(ports: Ports, config: dict, run_id: str, instruction: str | None = None) -> str:
+    """Reprend un run parqué ou `failed` : le remet en vie sur son nœud, puis l'ouvre dans un terminal ; rend l'id.
+
+    `instruction` va au worker du nœud repris."""
     _check_not_upgrading()
     _check_not_docked()
-    return _resume(ports, config, _known_run(ports, run_id))
+    return _resume(ports, config, _known_run(ports, run_id), instruction)
 
 
 def relaunch_parked(ports: Ports, config: dict, run_id: str) -> str:
@@ -92,22 +94,21 @@ def resume_refusal(state: RunState, config: dict) -> str | None:
     return None
 
 
-def _resume(ports: Ports, config: dict, state: RunState) -> str:
+def _resume(ports: Ports, config: dict, state: RunState, instruction: str | None = None) -> str:
     refusal = resume_refusal(state, config)
     if refusal:
         raise LaunchRefused(refusal)
-    _prepare(ports, state, known_workflow(config, state.workflow))
+    _prepare(ports, state, known_workflow(config, state.workflow), instruction)
     revive(ports, state)
     _open_terminal(ports, config, state)
     return state.id
 
 
-def _prepare(ports: Ports, state: RunState, flow) -> None:
+def _prepare(ports: Ports, state: RunState, flow, instruction: str | None) -> None:
     """Ce qu'il faut changer à l'état avant de le remettre en vie."""
     node = flow.nodes[state.node]
     _ask_instead_of_parking(ports, state, node)
-    if state.status == "parked":
-        _brief_workers(state, node, [RESUMED])
+    _brief_workers(state, node, [RESUMED if state.status == "parked" else None, instruction])
 
 
 def _ask_instead_of_parking(ports: Ports, state: RunState, node) -> None:
@@ -121,9 +122,10 @@ def _ask_instead_of_parking(ports: Ports, state: RunState, node) -> None:
 def _brief_workers(state: RunState, node, parts: list[str]) -> None:
     """Range la consigne pour les workers du nœud (ses branches s'il est parallèle), après celle qui attend déjà."""
     names = node.target if node.kind == "parallel" else [node.name] if node.kind == "role" else []
-    pending = state.context.setdefault("instructions", {})
-    for name in names:
-        pending[name] = "\n".join(part for part in [pending.get(name), *parts] if part)
+    given = [part for part in parts if part]
+    for name in names if given else []:
+        pending = state.context.setdefault("instructions", {})
+        pending[name] = "\n".join(part for part in [pending.get(name), *given] if part)
 
 
 def revive(ports: Ports, state: RunState) -> None:

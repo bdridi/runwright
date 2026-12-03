@@ -148,7 +148,7 @@ def _run(args, wiring) -> int:
 
 def _resume(args, wiring) -> int:
     ports, config, _ = _wire_for_run(args, wiring)
-    run_id = launching.resume(ports, config, args.run_id)
+    run_id = launching.resume(ports, config, args.run_id, args.instruction)
     print(f"Resumed run {run_id} in a new terminal. Follow it with `runwright status`.")
     return 0
 
@@ -664,8 +664,9 @@ def _add_launch(commands) -> None:
     sub.add_argument("--drafts", required=True, help="a JSON file: the product's drafts (`{\"drafts\": [...]}` or a list)")
     sub.add_argument("--as", dest="publish_as", choices=("ready", "proposed"),
                      help="the state the issues are published in (default: [queue] publish_as of the config)")
-    resume = _command(commands, "resume", _resume, "Resume a failed run in a new terminal (same guards as launch).")
+    resume = _command(commands, "resume", _resume, "Resume a parked or failed run on its node, in a new terminal.")
     resume.add_argument("run_id")
+    resume.add_argument("--instruction", help="given to the worker of the node it resumes")
 
 
 def _add_run_commands(commands) -> None:

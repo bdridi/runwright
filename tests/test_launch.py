@@ -473,7 +473,6 @@ class ResumeParkedTest(ParkedCase):
         run_id = launch(self.ports, self.config, "build", PROJECT, issue=12)
         self.assertEqual(f"run {run_id} is running: only a parked or failed run can be resumed", self.refused(run_id))
 
-
     def test_un_noeud_de_worker_repart_dans_le_meme_worktree_avec_la_consigne_de_reprise(self):
         run_id = self.parked_run(node="code", context={"repos": {PROJECT: {"worktree": "/work/w"}}})
         resume(self.ports, self.config, run_id)
@@ -491,6 +490,12 @@ class ResumeParkedTest(ParkedCase):
         self.assertEqual(("escalated", "gate.merge", "ask"),
                          (state.status, state.waiting["escalation"]["cause"], state.gates["merge"]))
         self.assertEqual({"merge": "ask", "plan": "skip"}, self.events(run_id, "gates")[0]["gates"])
+
+    def test_l_instruction_de_la_reprise_arrive_au_worker(self):
+        run_id = self.parked_run(node="code")
+        resume(self.ports, self.config, run_id, instruction="apply the review on X")
+        self.play(run_id)
+        self.assertIn("apply the review on X", self.orch.started[0]["prompt"])
 
 
 class RouteForTest(unittest.TestCase):
