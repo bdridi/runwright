@@ -449,6 +449,18 @@ class TestEscaladeCacheeDerriereDuCourrierAcquitte(unittest.TestCase):
         orca = self.boite_pleine_d_acquitte()
         self.assertTrue(orca.has_unread("run:fm"), "the monitor would never wake the agent for this escalation")
 
+    def test_le_courrier_acquitte_reste_non_lu_est_compte_avec_la_panne_de_consommation(self):
+        orca = self.boite_pleine_d_acquitte()
+        nombre, panne = orca.unread_acked("run:fm")
+        self.assertEqual(nombre, 100)
+        self.assertIn("fenced", panne)
+
+    def test_une_consommation_qui_reprend_efface_la_panne_notee(self):
+        orca = self.boite_pleine_d_acquitte()
+        orca._runner.consommation_refusee = None
+        orca.ack("run:fm", "escalade")
+        self.assertEqual(orca.unread_acked("run:fm")[1], "")
+
     def test_un_message_deja_lu_cote_orca_ne_revient_pas(self):
         boite = BoiteOrcaFenetree([{"id": "neuf", "type": "status", "body": "neuf"}])
         boite.lus = [{"id": "ancien", "type": "status", "body": "traité avant la liste des acquittés"}]

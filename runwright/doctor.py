@@ -181,6 +181,12 @@ def _terminal(ports, name: str) -> Check:
 
 def _mailbox(ports, address: str) -> Check:
     ports.orchestrator.check(address)  # lecture seule : ni attente ni accusé
+    stuck, error = ports.orchestrator.unread_acked(address)
+    if stuck:
+        cause = f" (last error: {error})" if error else ""
+        return Check(WARNING, MACHINE, f"mailbox {address}", f"{stuck} acked message(s) still unread in Orca{cause}",
+                     "new mail is still delivered; check the box terminal's binding to its Run "
+                     "(`orca orchestration run-use`)")
     return Check(OK, MACHINE, f"mailbox {address}", "readable")
 
 

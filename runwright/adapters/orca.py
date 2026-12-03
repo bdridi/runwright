@@ -6,7 +6,7 @@ Adresses (architecture §6) -> Orca. Orca route le courrier vers une Run (`run:<
   de Maestro en V1). On y écrit par `--to run:<id Orca>`, on la lit par `check --terminal <t> --run <r>`.
 La table adresse -> identifiants Orca vit dans un fichier JSON (`~/.runwright/orca-boxes.json`, chemin injectable) :
 `{"boxes": {adresse: {"run", "terminal"?}}, "workers": {dispatch: {"run", "role", "terminal"}}, "acked": {adresse: [ids]},
-"held": {adresse: [messages Orca]}}`. Il est partagé par tous les process de la machine : toute modification passe par
+"held": {adresse: [messages Orca]}, "failures": {adresse: dernière erreur de consommation}}`. Il est partagé par tous les process de la machine : toute modification passe par
 `_updating`, sous un verrou (`orca-boxes.json.lock`).
 
 Format d'un message dans le texte Orca (`--body`) : une ligne d'en-tête JSON, puis le corps JSON de l'enveloppe :
@@ -163,6 +163,16 @@ class Orca:
             self._consume_batch(address)
         except OrcaError as error:
             print(f"warning: could not mark mail of {address} as read in Orca: {error}", file=sys.stderr)
+            self._record_failure(address, str(error))
+        else:
+            self._record_failure(address, "")
+
+    def unread_acked(self, address: str) -> tuple[int, str]:
+        """Le nombre de messages acquittés qu'Orca tient encore pour non lus, et la dernière erreur de consommation."""
+        state = self._load()
+        acked = set(state["acked"].get(address, []))
+        stuck = sum(item.get("id") in acked for item in self._recent_unread(address))
+        return stuck, state["failures"].get(address, "")
 
     def _recent_unread(self, address: str) -> list[dict]:
         """Les non lus parmi les messages les plus récents de la boîte, dans leur ordre d'arrivée, même ceux que la
@@ -184,6 +194,13 @@ class Orca:
             if message_id not in known:
                 known.append(message_id)
             state["held"][address] = _pending(state["held"].get(address, []), known)
+
+    def _record_failure(self, address: str, error: str) -> None:
+        with self._updating() as state:
+            if error:
+                state["failures"][address] = error
+            else:
+                state["failures"].pop(address, None)
 
     def _consume_batch(self, address: str) -> None:
         """Garde le non lu avant de le consommer : une réponse perdue ne perd alors rien de ce qui était déjà là."""
@@ -375,7 +392,8 @@ class Orca:
         except (FileNotFoundError, json.JSONDecodeError):
             state = {}
         return {"boxes": state.get("boxes", {}), "workers": state.get("workers", {}),
-                "acked": state.get("acked", {}), "held": state.get("held", {})}
+                "acked": state.get("acked", {}), "held": state.get("held", {}),
+                "failures": state.get("failures", {})}
 
     def _save(self, state: dict) -> None:
         with tempfile.NamedTemporaryFile("w", dir=self._path.parent, delete=False, suffix=".tmp") as tmp:

@@ -73,6 +73,9 @@ class FakeOrchestrator:
     def has_unread(self, address):
         return bool(self.boxes.get(address))
 
+    def unread_acked(self, address):
+        return 0, ""  # un acquittement du fake consomme toujours
+
     # ---------- worktrees ----------
 
     def create_worktree(self, repo_path, branch):
