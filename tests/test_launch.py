@@ -14,7 +14,8 @@ from runwright import actions
 from runwright.engine import Ports, Run, RunState
 from runwright.roles import load_roles
 from runwright.launch import (LaunchRefused, abandon, close_mission, known_workflow, launch, mission_report, reload_mission, resume,
-                              route_for, start_mission)
+                              resumable_run, route_for, start_mission)
+from runwright.cli import _parked_runs_section
 
 ROOT = Path(__file__).resolve().parent.parent
 PROJECT = "acme/app"
@@ -548,6 +549,18 @@ class ResumeParkedTest(ParkedCase):
         self.assertEqual(f"{PROJECT}#12 has the parked run {run_id} (at node merge_gate): resume it with "
                          f"runwright resume {run_id}, or runwright abandon {run_id} to start over",
                          str(raised.exception))
+
+    def test_un_noeud_disparu_du_workflow_est_un_refus_et_non_une_erreur(self):
+        for status in ("parked", "failed"):
+            with self.subTest(status):
+                run_id = self.parked_run(node="old_node", status=status)
+                self.assertEqual(f"run {run_id} is at node old_node, which is no longer in workflow build: "
+                                 f"nothing to resume; abandon it", self.refused(run_id))
+                self.assertIsNone(resumable_run(self.store, self.config, PROJECT, 12))
+                self.assertNotIn(run_id, _parked_runs_section(self.ports, self.config, None))
+                other = launch(self.ports, self.config, "build", PROJECT, issue=12)
+                self.assertNotEqual(run_id, other)
+                self.store.save_run({**self.store.load_run(other), "status": "done"})
 
     def test_launch_n_est_pas_refuse_par_un_run_parque_par_son_workflow(self):
         run_id = self.parked_by_its_workflow()

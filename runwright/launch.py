@@ -111,6 +111,9 @@ def resume_refusal(state: RunState, config: dict) -> str | None:
         flow = known_workflow(config, state.workflow)
     except LaunchRefused as error:
         return str(error)
+    if state.node not in flow.nodes:
+        return (f"run {state.id} is at node {state.node}, which is no longer in workflow {state.workflow}: "
+                f"nothing to resume; abandon it")
     return _parked_by_workflow(state, flow) if state.status == "parked" else None
 
 
