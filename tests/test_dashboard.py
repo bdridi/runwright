@@ -299,6 +299,88 @@ class TestDashboard(unittest.TestCase):
         self.assertEqual(len(vue["missions"]), 1)
 
 
+class DockDashboardTest(unittest.TestCase):
+    """C8 : l'état du quai dans la vue d'ensemble, les deux seules écritures du dashboard, et la page."""
+
+    def setUp(self):
+        dossier = tempfile.TemporaryDirectory()
+        self.addCleanup(dossier.cleanup)
+        self.base = str(Path(dossier.name) / "runwright.db")
+        self.dock = Path(dossier.name) / "dock.json"
+        _remplir(self.base)
+        self.calls = []
+
+    def _serve(self, **kwargs):
+        serveur = make_server(self.base, 0, **kwargs)
+        threading.Thread(target=serveur.serve_forever, daemon=True).start()
+        self.addCleanup(serveur.server_close)
+        self.addCleanup(serveur.shutdown)
+        self.url = f"http://127.0.0.1:{serveur.server_address[1]}"
+
+    def _commands(self):
+        return {"dock": lambda park_gated: self.calls.append(("dock", park_gated)) or ["docking"],
+                "sail": lambda: self.calls.append(("sail",)) or ["sailing again"]}
+
+    def _post(self, path, body=None, origin="http://127.0.0.1:7800", kind="application/json"):
+        headers = {"Content-Type": kind, **({"Origin": origin} if origin else {})}
+        request = urllib.request.Request(self.url + path, json.dumps(body or {}).encode(), headers)
+        try:
+            with urllib.request.urlopen(request) as response:
+                return response.status, json.loads(response.read())
+        except urllib.error.HTTPError as error:
+            with error:
+                return error.code, error.read()
+
+    def _overview(self, since=""):
+        with urllib.request.urlopen(f"{self.url}/api/overview?since={since}") as response:
+            return json.loads(response.read())
+
+    @unittest.expectedFailure  # C8
+    def test_la_vue_d_ensemble_suit_le_fichier_du_quai(self):
+        self._serve(dock_path=self.dock)
+        before = self._overview()
+        self.assertEqual({"state": "sailing"}, before["dock"])
+        self.dock.write_text(json.dumps({"state": "docking", "by": "director"}))
+        after = self._overview(before["version"])
+        self.assertEqual("docking", after["dock"]["state"])
+
+    @unittest.expectedFailure  # C8
+    def test_post_appelle_la_commande_et_rend_ses_lignes(self):
+        self._serve(commands=self._commands())
+        self.assertEqual((200, {"lines": ["docking"]}), self._post("/api/dock", {"park_gated": True}))
+        self.assertEqual((200, {"lines": ["sailing again"]}), self._post("/api/sail"))
+        self.assertEqual([("dock", True), ("sail",)], self.calls)
+
+    @unittest.expectedFailure  # C8
+    def test_post_refuse_sans_origin_locale_ni_json(self):
+        self._serve(commands=self._commands())
+        for kwargs in ({"origin": None}, {"origin": "https://evil.example"}, {"kind": "text/plain"}):
+            self.assertEqual(403, self._post("/api/dock", **kwargs)[0], kwargs)
+        self.assertEqual([], self.calls)
+
+    @unittest.expectedFailure  # C8
+    def test_post_sans_commandes_rend_404(self):
+        self._serve()
+        self.assertEqual(404, self._post("/api/sail")[0])
+
+    @unittest.expectedFailure  # C8
+    def test_un_refus_rend_409_et_sa_raison(self):
+        from runwright.dashboard.server import Refused
+
+        def refuse():
+            raise Refused("not now")
+        self._serve(commands={"sail": refuse})
+        status, body = self._post("/api/sail")
+        self.assertEqual((409, {"error": "not now"}), (status, json.loads(body)))
+
+    @unittest.expectedFailure  # C8
+    def test_la_page_porte_la_banniere_les_boutons_et_les_tags_des_missions(self):
+        page = (Path(make_server.__code__.co_filename).parent / "index.html").read_text()
+        for marker in ('id="dockbar"', "Docked — ready to upgrade", "/runwright:upgrade", "/api/dock", "/api/sail",
+                       "park runs waiting on a gate", "confirm(", "function dockTag"):
+            self.assertIn(marker, page)
+
+
 class PageMissionsTest(unittest.TestCase):
     """#1 : la page Missions doit mener à une mission par son id (#/missions/<id>), pas empiler toutes les fiches.
 

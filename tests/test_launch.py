@@ -16,6 +16,8 @@ from runwright.launch import (LaunchRefused, close_mission, launch, mission_repo
 
 ROOT = Path(__file__).resolve().parent.parent
 PROJECT = "acme/app"
+# La suite ne lit jamais le `~/.runwright` de la vraie machine : à quai, tous les lancements des tests seraient refusés.
+os.environ["RUNWRIGHT_HOME"] = tempfile.mkdtemp(prefix="runwright-tests-")
 ORDERS = '''Finish the thing.
 
 ```toml # runwright

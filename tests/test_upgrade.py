@@ -11,6 +11,7 @@ from pathlib import Path
 from unittest import mock
 
 from runwright import upgrade
+from runwright import config as configuring
 from runwright.launch import captain_address
 from tests.test_launch import PROJECT, make_ports
 
@@ -125,6 +126,25 @@ class UpgradeTest(unittest.TestCase):
             self._upgrade()
         self.assertFalse((self.home / "upgrade.lock").exists())
         self.assertFalse((self.home / "version").exists())  # pas notée : relancer l'upgrade refait tout
+
+    # ---------- le quai ----------
+
+    @unittest.expectedFailure  # C5
+    def test_des_runs_vivants_mettent_la_machine_a_quai_et_le_disent(self):
+        self.ports.store.save_run({"id": "quick-1-a", "workflow": "quick", "family": "building", "project": PROJECT,
+                                   "issue": 1, "status": "running", "node": "code"})
+        reason = self._refused()
+        self.assertIn("The machine is now docking", reason)
+        self.assertEqual(("docking", "upgrade"), (configuring.dock_state()["state"], configuring.dock_state()["by"]))
+
+    @unittest.expectedFailure  # C5
+    def test_un_upgrade_reussi_remet_la_machine_en_mer(self):
+        (self.home / "dock.json").write_text(json.dumps({"state": "docked", "by": "director", "at": "2026-01-01",
+                                                         "park_gated": False, "parked": []}))
+        self._upgrade()
+        self.assertEqual({}, configuring.dock_state())
+        facts = [message.body["fact"] for message in self.orch.messages_to("first-mate", "fact")]
+        self.assertEqual(["runwright.upgraded", "machine.sailing"], facts)
 
     # ---------- la version ----------
 
