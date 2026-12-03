@@ -307,6 +307,19 @@ class TestAttenteSurMessagesAcquittes(unittest.TestCase):
             self.assertEqual(orca.check("run:r1", wait=True, timeout=0), [])
         self.assertEqual(boite.attentes_eveillees, 0, "each --wait woke at once on a message already acked")
 
+    def test_un_message_arrive_avant_l_ack_et_consomme_avec_lui_n_est_pas_perdu(self):
+        boxes = str(Path(self.dir.name) / "boxes.json")
+        boite = BoiteOrca([{"id": "m1", "type": "status", "body": "un"}])
+        orca = Orca(boite, boxes_path=boxes)
+        orca.open_box("run:r1", "Run r1")
+        orca.check("run:r1")
+        boite.non_lus.append({"id": "m2", "type": "status", "body": "deux"})
+        orca.ack("run:r1", "m1")
+        relu = Orca(boite, boxes_path=boxes)  # gardé sur disque : un autre process le retrouve
+        self.assertEqual([m.id for m in relu.check("run:r1", wait=True, timeout=0)], ["m2"])
+        relu.ack("run:r1", "m2")
+        self.assertEqual(relu.check("run:r1"), [])
+
 
 if __name__ == "__main__":
     unittest.main()

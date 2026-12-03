@@ -5,7 +5,8 @@ Adresses (architecture §6) -> Orca. Orca route le courrier vers une Run (`run:<
 - `first-mate`, `captain:...` : une boîte nommée = un terminal titré + une Run Orca liée à ce terminal (comme la boîte
   de Maestro en V1). On y écrit par `--to run:<id Orca>`, on la lit par `check --terminal <t> --run <r>`.
 La table adresse -> identifiants Orca vit dans un fichier JSON (`~/.runwright/orca-boxes.json`, chemin injectable) :
-`{"boxes": {adresse: {"run", "terminal"?}}, "workers": {dispatch: {"run", "role", "terminal"}}, "acked": {adresse: [ids]}}`.
+`{"boxes": {adresse: {"run", "terminal"?}}, "workers": {dispatch: {"run", "role", "terminal"}}, "acked": {adresse: [ids]},
+"held": {adresse: [messages Orca]}}`.
 
 Format d'un message dans le texte Orca (`--body`) : une ligne d'en-tête JSON, puis le corps JSON de l'enveloppe :
     {"runwright": "message", "kind": "report", "from": "worker:d1", "to": "run:r1"}
@@ -15,6 +16,8 @@ natifs) est traduit : worker_done -> report, question -> question (`ask_id` = id
 escalation, le reste -> fact.
 
 Orca n'a pas d'accusé par message : `ack` est tenu ici (liste `acked` du fichier) et `check` lit toujours en `--peek`.
+Pour qu'un message acquitté ne réveille plus les `--wait`, `ack` consomme ensuite le plus ancien lot non lu d'Orca ;
+ceux du lot pas encore acquittés sont gardés dans le fichier (`held`), d'où `check` les rend jusqu'à leur `ack`.
 """
 
 import json
@@ -123,20 +126,36 @@ class Orca:
             raise
 
     def check(self, address: str, wait: bool = False, timeout: int = 0) -> list[Message]:
-        """Les messages non lus de la boîte, sans les consommer (`--peek`), moins ceux déjà acquittés."""
+        """Les messages pas encore acquittés de la boîte, gardés ou non lus, sans rien consommer (`--peek`)."""
+        state = self._load()
+        held = state["held"].get(address, [])
+        wait = wait and not held  # un message gardé n'est plus non lu côté Orca : l'attendre bloquerait à tort
         command = ["orchestration", "check", *self._mailbox_options(address), "--peek", "--json"]
         if wait:
             command += ["--wait", *(["--timeout-ms", str(timeout * 1000)] if timeout else [])]
-        acked = set(self._load()["acked"].get(address, []))
-        raw = self._messages_of(command)
-        return [decode_message(item, address) for item in raw if item.get("id") not in acked]
+        pending = _pending(held + self._messages_of(command), state["acked"].get(address, []))
+        return [decode_message(item, address) for item in pending]
 
     def ack(self, address: str, message_id: str) -> None:
+        """Acquitte le message, puis le consomme côté Orca. Seul le lecteur de la boîte acquitte."""
+        self._record_ack(address, message_id)
+        self._consume_batch(address)
+
+    def _record_ack(self, address: str, message_id: str) -> None:
         state = self._load()
         known = state["acked"].setdefault(address, [])
         if message_id not in known:
             known.append(message_id)
-            self._save(state)
+        state["held"][address] = _pending(state["held"].get(address, []), known)
+        self._save(state)
+
+    def _consume_batch(self, address: str) -> None:
+        """Le check sans `--peek` marque lu le plus ancien lot : ce qui n'y est pas acquitté est gardé aussitôt."""
+        batch = self._messages_of(["orchestration", "check", *self._mailbox_options(address), "--json"])
+        state = self._load()  # relu après la commande : le fichier est partagé entre process
+        held = state["held"].get(address, [])
+        state["held"][address] = _pending(held + batch, state["acked"].get(address, []))
+        self._save(state)
 
     def has_unread(self, address: str) -> bool:
         return bool(self.check(address))
@@ -308,7 +327,7 @@ class Orca:
         except (FileNotFoundError, json.JSONDecodeError):
             state = {}
         return {"boxes": state.get("boxes", {}), "workers": state.get("workers", {}),
-                "acked": state.get("acked", {})}
+                "acked": state.get("acked", {}), "held": state.get("held", {})}
 
     def _save(self, state: dict) -> None:
         self._path.parent.mkdir(parents=True, exist_ok=True)
@@ -383,6 +402,12 @@ def _payload_of(item: dict) -> dict:
         except json.JSONDecodeError:
             return {}
     return payload if isinstance(payload, dict) else {}
+
+
+def _pending(items: list[dict], acked: list[str]) -> list[dict]:
+    """Les messages pas encore acquittés, une seule fois chacun, dans leur ordre d'arrivée."""
+    unique = {item.get("id"): item for item in items}
+    return [item for message_id, item in unique.items() if message_id not in acked]
 
 
 def _status_of(state: str) -> str:
