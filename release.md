@@ -1,5 +1,11 @@
 # Release notes
 
+## 0.23.0
+
+### Features
+
+- feat: a mission's programme lists every issue of its milestone from the start, with or without a run, and progress counts on that list (#72)
+
 ## 0.22.3
 
 ### Fixes
