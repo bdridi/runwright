@@ -15,9 +15,8 @@ def items(shaping_runs: list[dict], building_runs: list[dict], milestone_issues=
     """Les lignes du programme ; `shaping_runs` portent leur `state` lu, `building_runs` vont du plus ancien au plus récent,
     `milestone_issues` sont celles notées sur la mission."""
     rows = _from_drafts(shaping_runs)
-    rows += [_from_milestone(issue) for issue in milestone_issues]
-    planned = {row["issue"] for row in rows if row["issue"] is not None}
-    rows += [_added_on_the_way(issue) for issue in _issues_of(building_runs) if issue not in planned]
+    rows += [_from_milestone(issue) for issue in milestone_issues if issue["number"] not in _numbers(rows)]
+    rows += [_added_on_the_way(issue) for issue in _issues_of(building_runs) if issue not in _numbers(rows)]
     runs_by_issue = _runs_by_issue(building_runs)
     done = {issue for issue, runs in runs_by_issue.items() if any(run["status"] == "done" for run in runs)}
     done |= _closed(milestone_issues)
@@ -85,6 +84,10 @@ def _state(row: dict, latest: dict | None, done: set, pending: set) -> str:
     if row["issue"] is None:
         return "draft"
     return "blocked" if any(blocker in pending for blocker in row["blocked_by"]) else "todo"
+
+
+def _numbers(rows: list[dict]) -> set[int]:
+    return {row["issue"] for row in rows if row["issue"] is not None}
 
 
 def _closed(milestone_issues) -> set[int]:

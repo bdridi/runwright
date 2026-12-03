@@ -42,3 +42,9 @@ class ProgrammeDuMilestoneTest(unittest.TestCase):
 
     def test_un_bloquant_hors_du_programme_ne_bloque_pas(self):
         self.assertEqual(states(programme.items([], [], [issue(68, blocked_by=[12])]))[68], "todo")
+
+    def test_une_issue_publiee_par_un_draft_ne_parait_qu_une_fois(self):
+        shaping = {"id": "s1", "state": {"context": {"drafts": [{"key": "login", "title": "Login"}],
+                                                     "published": {"login": 80}}}}
+        rows = programme.items([shaping], [], [issue(80)])
+        self.assertEqual([(r["issue"], r["key"], r["source"], r["title"]) for r in rows], [(80, "login", "s1", "Login")])
