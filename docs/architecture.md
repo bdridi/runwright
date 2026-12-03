@@ -57,7 +57,7 @@ runwright/
   adapters/fake_orchestrator.py en mémoire, scriptable (réponses de workers programmées)
   adapters/orca.py              par `orca` (subprocess)
   adapters/sqlite_store.py      SQLite ; `:memory:` sert de fake
-  dashboard/server.py           http.server, lecture seule de la base, 127.0.0.1
+  dashboard/server.py           http.server, lecture seule de la base, 127.0.0.1 ; seules écritures : le quai (§8.4)
   dashboard/box_office.py       la page Coûts : runs (workflow, rôle, modèle, distribution, jour, top) et pilotage
   dashboard/programme.py        le programme d'une mission : les drafts de sa préparation, les issues de sa navigation
   dashboard/index.html          la page (la Scène reprise)
@@ -372,6 +372,8 @@ L'état vit dans `~/.runwright/dock.json` (absent : `sailing`) : `{"state": "doc
 - **`docked`** : le monitor (`probe_dock`) le constate quand plus aucun run ne vit.
 - **`sail`** : retire le fichier, relance chaque run marqué dans le dossier de son projet (`launch.relaunch_parked` : le
   run rejoue son gate, qui escalade de nouveau) ; un run qui ne peut pas l'être est dit, sans arrêter les autres.
+- **Dashboard** : une bannière (Sailing, Docking, Docked) et les boutons Dock et Sail, par `POST /api/dock` et
+  `POST /api/sail` (`Host` et `Origin` locaux, corps JSON), qui jouent le même code que la CLI.
 
 ## 9. Les six workflows intégrés
 

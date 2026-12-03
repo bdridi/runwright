@@ -16,7 +16,7 @@ from runwright.adapters.fake_orchestrator import FakeOrchestrator
 from runwright.adapters.github import GitHub
 from runwright.adapters.orca import Orca
 from runwright.adapters.sqlite_store import SqliteStore, default_path, existing_path
-from runwright.config import load_config, project_config, registered_dir, release_notes, runwright_home
+from runwright.config import dock_file, load_config, project_config, registered_dir, release_notes, runwright_home
 from runwright.engine import FINAL, Ports, Run, RunState
 from runwright.launch import LaunchRefused
 from runwright.messages import Remedy
@@ -374,8 +374,24 @@ def _monitor_keep_going() -> bool:
 def _dashboard(args, wiring) -> int:
     from runwright.dashboard import server
     config = load_config(args.project_dir)
-    server.serve(default_path(), args.port or config.get("dashboard", {}).get("port", 7800))
+    server.serve(default_path(), args.port or config.get("dashboard", {}).get("port", 7800), dock_file(),
+                 _dock_commands(args.project_dir, wiring, server.Refused))
     return 0
+
+
+def _dock_commands(project_dir: str, wiring, refused: type) -> dict:
+    """Les boutons du dashboard jouent le même code que `runwright dock` et `sail`. Chaque appel assemble ses ports : le
+    serveur répond dans un autre fil, et une connexion SQLite ne change pas de fil."""
+    def play(command) -> list[str]:
+        ports, config = wiring(project_dir)
+        try:
+            return command(ports, config)
+        except docking.DockRefused as error:
+            raise refused(str(error)) from error
+
+    by = "director (dashboard)"
+    return {"dock": lambda park_gated: play(lambda ports, _: docking.dock(ports, by, park_gated)),
+            "sail": lambda: play(lambda ports, config: docking.sail(ports, config, by))}
 
 
 def _workflows(args, wiring) -> int:

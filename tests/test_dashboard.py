@@ -335,7 +335,6 @@ class DockDashboardTest(unittest.TestCase):
         with urllib.request.urlopen(f"{self.url}/api/overview?since={since}") as response:
             return json.loads(response.read())
 
-    @unittest.expectedFailure  # C8
     def test_la_vue_d_ensemble_suit_le_fichier_du_quai(self):
         self._serve(dock_path=self.dock)
         before = self._overview()
@@ -344,26 +343,22 @@ class DockDashboardTest(unittest.TestCase):
         after = self._overview(before["version"])
         self.assertEqual("docking", after["dock"]["state"])
 
-    @unittest.expectedFailure  # C8
     def test_post_appelle_la_commande_et_rend_ses_lignes(self):
         self._serve(commands=self._commands())
         self.assertEqual((200, {"lines": ["docking"]}), self._post("/api/dock", {"park_gated": True}))
         self.assertEqual((200, {"lines": ["sailing again"]}), self._post("/api/sail"))
         self.assertEqual([("dock", True), ("sail",)], self.calls)
 
-    @unittest.expectedFailure  # C8
     def test_post_refuse_sans_origin_locale_ni_json(self):
         self._serve(commands=self._commands())
         for kwargs in ({"origin": None}, {"origin": "https://evil.example"}, {"kind": "text/plain"}):
             self.assertEqual(403, self._post("/api/dock", **kwargs)[0], kwargs)
         self.assertEqual([], self.calls)
 
-    @unittest.expectedFailure  # C8
     def test_post_sans_commandes_rend_404(self):
         self._serve()
         self.assertEqual(404, self._post("/api/sail")[0])
 
-    @unittest.expectedFailure  # C8
     def test_un_refus_rend_409_et_sa_raison(self):
         from runwright.dashboard.server import Refused
 
@@ -373,7 +368,6 @@ class DockDashboardTest(unittest.TestCase):
         status, body = self._post("/api/sail")
         self.assertEqual((409, {"error": "not now"}), (status, json.loads(body)))
 
-    @unittest.expectedFailure  # C8
     def test_la_page_porte_la_banniere_les_boutons_et_les_tags_des_missions(self):
         page = (Path(make_server.__code__.co_filename).parent / "index.html").read_text()
         for marker in ('id="dockbar"', "Docked — ready to upgrade", "/runwright:upgrade", "/api/dock", "/api/sail",
