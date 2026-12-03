@@ -654,16 +654,18 @@ function lanesOf(d) {
 }
 /* Ce que chaque repo a joué, lu au journal : ses passages par nœud (jamais comptés sur `action_result`, répété à chaque
    sondage), son dernier résultat, et les sauts du run, chacun avec le passage où il arrive. */
-function repoJournal(d, model) {
+function repoJournal(d, model, lanes) {
   const passage = {}, played = {}, results = {}, hops = [], last = {};
   const passagesOf = (repo, name) => (played[repo] ||= {})[name] ||= new Set();
   const result = (repo, name, value) => { (results[repo] ||= {})[name] = value; };
-  let current = null;
+  const done = {}, doneAt = (name, at) => done[`${name}:${at}`] ||= {};
+  let current = null, before = null;   // `before` : le dernier nœud `for_each` joué avant le nœud courant
   for (const e of d.events) {
     const data = e.data.body || e.data, node = model.by[e.node];
     if (e.kind === 'node_started') {
       passage[e.node] = String(data.passage);
       if (current && current !== e.node) hops.push({a:current, b:e.node, passage:passage[e.node]});
+      if (current !== e.node && model.by[current]?.for_each) before = current;
       current = e.node;
     } else if (e.kind === 'worker_started' && data.repo) {
       last[e.node] = data.repo;
@@ -675,15 +677,29 @@ function repoJournal(d, model) {
     } else if (e.kind === 'action_done' && node?.for_each) {
       const [, , at, repo] = data.key.split(':');
       passagesOf(repo, e.node).add(at); result(repo, e.node, data.result);
+      (doneAt(e.node, at)[repo] ||= []).push(data.result);
     } else if (e.kind === 'escalation') {
-      hops.push({a:e.node || d.run.node, b:'escalate', repo:last[e.node]});
+      const crashed = data.cause === 'action.error' && node?.for_each;   // l'unité qui plante n'a rien journalisé
+      const running = crashed && runningRepo(node, lanes, passagesBy(played, before), doneAt(e.node, passage[e.node]));
+      hops.push({a:e.node || d.run.node, b:'escalate', repo:running || last[e.node]});
     }
   }
-  const live = liveUnit(d, model);
+  const live = liveUnit(d, model), open = hops.findLast(h => h.b === 'escalate');
+  if (live && open && d.state.waiting?.escalation?.cause === 'action.error') open.repo = live.repo;
   if (live) passagesOf(live.repo, d.run.node).add(passage[d.run.node]);
   const end = {done:'done', parked:'park'}[d.run.status];
   if (end) hops.push({a:d.run.node, b:end});
   return {played, results, hops, live};
+}
+const passagesBy = (played, name) => Object.fromEntries(Object.entries(played).filter(([, nodes]) => nodes[name]).map(([repo, nodes]) => [repo, nodes[name]]));
+/* L'unité qui tournait lors d'une escalade passée, relue au journal : la première voie sans toutes ses actions, parmi
+   les repos qui ont joué le nœud `for_each` précédent (un retour ne rejoue qu'eux). */
+function runningRepo(node, lanes, before, done) {
+  const actions = Array.isArray(node.target) ? node.target.length : 1;
+  const previous = Object.values(before || {}), latest = Math.max(0, ...previous.flatMap(at => [...at].map(Number)));
+  const replayed = lane => !latest || before[lane]?.has(String(latest));
+  const finished = lane => (done[lane]?.length || 0) >= actions || (done[lane] || []).some(r => r !== 'ok');
+  return lanes.find(lane => replayed(lane) && !finished(lane));
 }
 /* L'unité en cours du nœud courant : la première sans résultat, si elle a démarré. */
 function liveUnit(d, model) {
@@ -750,7 +766,7 @@ function placeLanes(d, model, lanes, journal) {
 /* La scène : les boîtes posées et les flèches qui les relient. */
 function scene(d, model, lanes) {
   if (lanes.length) {
-    const journal = repoJournal(d, model);
+    const journal = repoJournal(d, model, lanes);
     return {placed:placeLanes(d, model, lanes, journal), arrows:model.edges.flatMap(e => laneArrows(e, model, lanes, journal))};
   }
   return {placed:placeSteps(d, model), arrows:model.edges.map(e => ({...e, from:e.a, to:e.b}))};

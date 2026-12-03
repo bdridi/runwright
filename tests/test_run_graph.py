@@ -214,6 +214,34 @@ class LaneStateGraphTest(unittest.TestCase):
         self.assertEqual(arrows["proof@web>escalate"], 1)
         self.assertNotIn("proof@api>escalate", arrows)
 
+    def test_une_action_qui_plante_leve_l_escalade_depuis_le_repo_qui_tournait(self):
+        journal = _forked_run_until_code_done().enter("proof").action("api")
+        journal._add("escalation", cause="action.error")
+        detail = _detail(journal, REPOS, status="escalated",
+                         units=[_unit("proof", "api", result="ok"), _unit("proof", "web"), _unit("proof", "mobile")])
+        detail["state"]["waiting"]["escalation"] = {"cause": "action.error"}
+        html = _draw(detail)
+        self.assertEqual(_boxes(html)["proof@web"]["state"], "stuck")
+        self.assertEqual(_arrows(html)["proof@web>escalate"], 1)
+        self.assertNotIn("proof@api>escalate", _arrows(html))
+
+    def test_une_action_plantee_puis_rejouee_garde_son_escalade_sur_son_repo(self):
+        journal = _web_goes_red().result("done").enter("proof")
+        journal._add("escalation", cause="action.error")
+        journal.enter("proof").action("web").result("ok").enter("publish")
+        arrows = _arrows(_scene(journal, "publish", "api"))
+        self.assertEqual(arrows["proof@web>escalate"], 1)
+        self.assertNotIn("proof@api>escalate", arrows)
+
+    def test_une_seconde_action_qui_plante_leve_l_escalade_depuis_son_repo(self):
+        journal = _forked_run_until_code_done().enter("publish")
+        journal.action("api", name="push").action("api", name="open_pull_request").action("web", name="push")
+        journal._add("escalation", cause="action.error")
+        journal.enter("publish")
+        arrows = _arrows(_scene(journal))
+        self.assertEqual(arrows["publish@web>escalate"], 1)
+        self.assertNotIn("publish@api>escalate", arrows)
+
     def test_un_noeud_hors_nominal_n_a_de_boite_que_pour_le_repo_qui_l_a_joue(self):
         journal = _forked_run_until_code_done().enter("wait_ci").action("api").action("web", "conflict")
         journal.result("conflict").enter("resolve").role("web", "developer")
