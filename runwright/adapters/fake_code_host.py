@@ -9,6 +9,8 @@ class FakeCodeHost:
         self.milestones: dict[tuple[str, str], Milestone] = {}
         self.pulls: dict[tuple[str, int], PullRequest] = {}
         self.ci: dict[tuple[str, int], str] = {}
+        self.ci_after_open: dict[str, str] = {}
+        self._late_ci: dict[tuple[str, int], str] = {}
         self.comments: list[tuple[str, int, str]] = []
         self.calls: list[tuple] = []
         self._next = 1
@@ -27,6 +29,10 @@ class FakeCodeHost:
 
     def set_ci(self, project: str, pr: int, status: str) -> None:
         self.ci[(project, pr)] = status
+
+    def set_ci_after_open(self, project: str, status: str) -> None:
+        """Les checks d'une PR neuve : absents à la première lecture après son ouverture, `status` ensuite."""
+        self.ci_after_open[project] = status
 
     # ---------- le port ----------
 
@@ -92,10 +98,15 @@ class FakeCodeHost:
         number = self._next
         self._next += 1
         self.pulls[(project, number)] = PullRequest(number, branch, url=f"https://fake/{project}/pull/{number}")
+        if project in self.ci_after_open:
+            self._late_ci[(project, number)] = self.ci_after_open[project]
         return self.pulls[(project, number)]
 
     def ci_status(self, project, pr):
-        return self.ci.get((project, pr), "none")
+        status = self.ci.get((project, pr), "none")
+        if (project, pr) in self._late_ci:
+            self.ci[(project, pr)] = self._late_ci.pop((project, pr))
+        return status
 
     def rerun_ci(self, project, pr):
         self.calls.append(("rerun_ci", project, pr))

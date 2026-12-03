@@ -295,6 +295,23 @@ class TestQuick(unittest.TestCase):
 
         self.assertNotEqual("merged", banc.host.pulls[(PROJECT, 8)].state)
 
+    def test_quick_ne_merge_pas_avant_ci_green_quand_les_checks_arrivent_apres_l_ouverture(self):
+        """#7 : en confiance totale, les checks d'une PR neuve ne sont pas encore là à la première lecture."""
+        banc = Banc()
+        banc.host.add_issue(PROJECT, 7, "Add a wishlist")
+        banc.orch.script("developer", [done("coded")])
+        banc.host.set_ci_after_open(PROJECT, "pending")
+
+        self.assertEqual("waiting", banc.play(banc.run("quick", banc.state("quick", "q1", issue=7, mode="full"))))
+        self.assertEqual("wait_ci", banc.store.load_run("q1")["node"])
+        self.assertNotIn("merge", [c[0] for c in banc.host.calls])
+
+        banc.host.set_ci(PROJECT, 8, "green")
+        banc.orch.send("run:q1", "fact", {"fact": "ci.green", "subject": "pr 8"}, "monitor")
+
+        self.assertEqual("done", banc.play(banc.reload("quick", "q1")))
+        self.assertEqual("merged", banc.host.pulls[(PROJECT, 8)].state)
+
 
 class TestBuild(unittest.TestCase):
     def build(self, banc, **kwargs):
