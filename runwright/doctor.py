@@ -11,7 +11,7 @@ from functools import partial
 from pathlib import Path
 
 from runwright import actions, machine, monitor, routing, upgrade, workflow as workflows
-from runwright.config import field_names, load_config, queue_settings, runwright_home
+from runwright.config import FIELD_VALUES, field_names, load_config, queue_settings, runwright_home
 
 MACHINE = "machine"
 OK, WARNING, FAILING = "ok", "warning", "failing"
@@ -263,16 +263,27 @@ def _repo(alias: str, project_dir: Path, repo: dict) -> Check:
 
 
 def _queue_fields(ports, alias: str, settings: dict) -> list[Check]:
-    found = ports.code_host.issue_field_names(settings["project"])
-    names = field_names(settings)  # sans celui de la file, le monitor ne voit jamais une issue prête
-    return [_queue_field(alias, name, name in found, FAILING if key == "status" else WARNING)
-            for key, name in names.items()]
+    found = ports.code_host.issue_field_options(settings["project"])
+    expected = {**FIELD_VALUES, "status": _status_values(settings)}
+    # sans le champ de la file, le monitor ne voit jamais une issue prête
+    return [_queue_field(alias, name, found.get(name), expected[key], FAILING if key == "status" else WARNING)
+            for key, name in field_names(settings).items()]
 
 
-def _queue_field(alias: str, name: str, present: bool, if_missing: str) -> Check:
-    if present:
-        return Check(OK, alias, f"queue field {name}", "present")
-    return Check(if_missing, alias, f"queue field {name}", "missing", INIT_PROJECT)
+def _status_values(settings: dict) -> list[str]:
+    queue = queue_settings(settings)
+    keys = ("proposed", "qualified", "ready", "in_progress", "to_approve", "approved", "blocked")
+    return [queue[key] for key in keys if queue[key]]
+
+
+def _queue_field(alias: str, name: str, options: list | None, values: list, if_wrong: str) -> Check:
+    if options is None:
+        return Check(if_wrong, alias, f"queue field {name}", "missing", INIT_PROJECT)
+    lacking = [value for value in values if value not in options]
+    if lacking:
+        return Check(if_wrong, alias, f"queue field {name}", f"lacks {', '.join(lacking)}",
+                     "add the option(s) in the owner's issue field settings on GitHub")
+    return Check(OK, alias, f"queue field {name}", "present")
 
 
 def _ci_secrets(ports, alias: str, project_dir: Path, repo: dict, settings: dict) -> list[Check]:

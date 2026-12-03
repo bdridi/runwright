@@ -198,12 +198,13 @@ class GitHub:
 
     # --- état du projet (runwright doctor) -----------------------------------
 
-    def issue_field_names(self, project: str) -> list[str]:
+    def issue_field_options(self, project: str) -> dict[str, list[str]]:
         owner = project.split("/", 1)[0]
         found = self._graphql(project, FIELDS_OF_OWNER, {"owner": owner}, with_repo=False)["data"]["repositoryOwner"]
         if found is None:
             raise GitHubError(f"owner {owner} not found")
-        return [node["name"] for node in found["issueFields"]["nodes"] if node and node.get("name")]
+        return {node["name"]: [option["name"] for option in node.get("options") or []]
+                for node in found["issueFields"]["nodes"] if node and node.get("name")}
 
     def secret_names(self, project: str) -> list[str]:
         output = self._run(["secret", "list", "-R", project, "--json", "name"])

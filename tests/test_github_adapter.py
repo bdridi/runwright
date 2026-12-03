@@ -73,10 +73,11 @@ class GitHubTest(unittest.TestCase):
         self.assertIn("name=r", args)
         self.assertIn("number=7", args)
 
-    def test_issue_field_names_lit_les_champs_du_proprietaire_sans_issue(self):
+    def test_issue_field_options_lit_les_champs_du_proprietaire_sans_issue(self):
         nodes = [{"id": "F1", "name": "Runwright: Status"}, {}, {"id": "F2", "name": "Runwright: Size"}]
         runner = FakeRunner(("graphql", graphql({"repositoryOwner": {"id": "O", "issueFields": {"nodes": nodes}}})))
-        self.assertEqual(GitHub(runner).issue_field_names("o/r"), ["Runwright: Status", "Runwright: Size"])
+        self.assertEqual(GitHub(runner).issue_field_options("o/r"),
+                         {"Runwright: Status": [], "Runwright: Size": []})
         args = runner.calls[0][0]
         self.assertIn("owner=o", args)
         self.assertNotIn("name=r", args)

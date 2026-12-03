@@ -17,7 +17,7 @@ class FakeCodeHost:
         self.comments: list[tuple[str, int, str]] = []
         self.reviews: dict[tuple[str, int], list[tuple[str, bool, Review]]] = {}  # (état, par l'auteur, review)
         self.calls: list[tuple] = []
-        self.issue_fields: dict[str, list[str]] = {}
+        self.issue_fields: dict[str, dict[str, list[str]]] = {}
         self.secrets: dict[str, list[str]] = {}
         self._next = 1
 
@@ -143,8 +143,8 @@ class FakeCodeHost:
     def pull_request(self, project, pr):
         return self.pulls[(project, pr)]
 
-    def issue_field_names(self, project):
-        return list(self.issue_fields.get(project, []))
+    def issue_field_options(self, project):
+        return dict(self.issue_fields.get(project, {}))
 
     def secret_names(self, project):
         return list(self.secrets.get(project, []))
