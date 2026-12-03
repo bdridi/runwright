@@ -298,11 +298,12 @@ code 1 et la commande d'installation. Il ne dépend jamais du nom du marketplace
 est son marqueur : `install_launcher` ne remplace qu'un lien symbolique ou un fichier qui le porte, sinon il ne touche
 à rien et le dit ; il avertit si `~/.local/bin` n'est pas dans le `PATH`.
 
-`runwright upgrade` (`runwright/upgrade.py`), dans cet ordre, et rien n'est modifié avant que les gardes passent :
+`runwright upgrade` (`runwright/upgrade.py`), dans cet ordre ; avant que les gardes passent, seul le quai du point 2 est posé :
 
 1. refus si `RUNWRIGHT_CALLER` est posée (un agent se couperait sous lui-même) ;
-2. refus s'il existe un run vivant (`running`, `waiting`, `escalated`), avec leurs ids, sans `--force` : le lanceur résout
-   la version à chaque appel, un worker lancé avant l'upgrade rapporterait à un code plus récent que celui de son run ;
+2. s'il existe un run vivant (`running`, `waiting`, `escalated`) : la machine se met à quai (`runwright dock`, §8.4 ; un
+   `--park-gated` déjà posé est gardé) puis refus, avec leurs ids et quand relancer, sans `--force` : le lanceur résout la
+   version à chaque appel, un worker lancé avant l'upgrade rapporterait à un code plus récent que celui de son run ;
 3. verrou `~/.runwright/upgrade.lock` (`launch` et `resume` refusent tant qu'il existe), retiré même en cas d'erreur ;
 4. version : celle du code qui s'exécute (`.claude-plugin/plugin.json`), la précédente dans `~/.runwright/version`
    (absente = inconnue), écrite à la fin ; identiques → `already on X`, lanceur rafraîchi, rien d'autre ;
@@ -313,7 +314,8 @@ est son marqueur : `install_launcher` ne remplace qu'un lien symbolique ou un fi
    ouvre un neuf avec la commande du premier lancement (session neuve, conversation perdue) ;
 7. relance le dashboard puis le monitor dans leurs terminaux (`restart_in_terminal` : Ctrl-C, pause, commande) ; un
    terminal mort ou absent est recréé comme par `setup` ;
-8. rapport, une ligne par étape, puis les notes de release (sections `## X.Y.Z` de `release.md` entre les deux versions).
+8. rapport, une ligne par étape, puis les notes de release (sections `## X.Y.Z` de `release.md` entre les deux versions) ;
+9. le verrou levé, la machine à quai repart (`sail`, §8.4), même si la version n'a pas changé.
 
 Le port Orchestrator porte pour cela `restart_in_terminal(terminal, command)` et `close_terminal(terminal)`.
 
@@ -347,6 +349,20 @@ sur `main`, le workflow GitHub `release` lance les tests puis `bin/release` : ve
 `feat`, sinon patch), section `## X.Y.Z` en tête de `release.md` (Features puis Fixes, chaque note suivie de
 `(#<issue>)`), fragments retirés ; le workflow commite `chore: release X.Y.Z`, tague `vX.Y.Z` et publie la release
 GitHub. Sans fragment, rien. Les machines ne bougent qu'au `/runwright:upgrade` du director.
+
+### 8.4 Le quai (`runwright/dock.py`)
+
+L'état vit dans `~/.runwright/dock.json` (absent : `sailing`) : `{"state": "docking"|"docked", "by", "at", "park_gated",
+"parked": [{"run", "owner"}]}`, écrit d'un bloc.
+
+- **`dock`** : `docking`. `launch` et `resume` (donc `next` et les captains) refusent (`docking: upgrade pending ...`) ;
+  les runs vivants continuent, les missions restent actives. Relancée, elle garde `at` et `by`. Un captain ne peut ni
+  `dock` ni `sail`.
+- **`--park-gated`** : envoie `park` à chaque run qui attend à un gate (`gate.<nom>`), maintenant ou pendant le quai, et le
+  marque dans `parked`.
+- **`docked`** : le monitor (`probe_dock`) le constate quand plus aucun run ne vit.
+- **`sail`** : retire le fichier, relance chaque run marqué dans le dossier de son projet (`launch.relaunch_parked` : le
+  run rejoue son gate, qui escalade de nouveau) ; un run qui ne peut pas l'être est dit, sans arrêter les autres.
 
 ## 9. Les six workflows intégrés
 

@@ -9,6 +9,8 @@ Pourquoi aucun run vivant, et pas de --force : le lanceur résout la version à 
 worker lancé avant l'upgrade passerait sur un code plus récent que celui de son run, dont le moteur tourne encore sur
 l'ancien : les deux bouts d'un même run ne parleraient plus la même version.
 
+Un upgrade refusé pour des runs vivants met la machine à quai (`runwright/dock.py`) ; un upgrade réussi la fait repartir.
+
 Pourquoi jamais depuis un agent : le first-mate ou un captain qui lancerait l'upgrade se couperait sous lui-même.
 
 Les agents ne sont pas redémarrés par défaut : ils reçoivent le fait `runwright.upgraded` (le monitor les réveille) et
@@ -22,8 +24,8 @@ import re
 from contextlib import contextmanager
 from pathlib import Path
 
-from runwright import launch, machine, monitor, routing
-from runwright.config import registered_dir, runwright_home, upgrade_lock
+from runwright import dock, launch, machine, monitor, routing
+from runwright.config import dock_state, registered_dir, runwright_home, upgrade_lock
 
 PLUGIN_ROOT = Path(__file__).resolve().parent.parent
 SENDER = "upgrade"
@@ -33,7 +35,7 @@ SECTION = re.compile(r"^## (\d+\.\d+\.\d+)[ \t]*$", re.MULTILINE)
 
 
 class UpgradeRefused(Exception):
-    """Un upgrade refusé ; le message est la raison, en anglais. Rien n'a été modifié."""
+    """Un upgrade refusé ; le message est la raison, en anglais. Rien n'a été installé."""
 
 
 def upgrade(ports, config: dict, restart_sessions: bool = False, environ=None, launcher: Path | None = None,
@@ -56,7 +58,7 @@ def upgrade(ports, config: dict, restart_sessions: bool = False, environ=None, l
             report += _restart_services(ports)
             report += [f"release notes {previous or 'unknown'} -> {current}:", notes or "(none)"]
         _write_installed_version(current)
-    return report
+    return report + (dock.sail(ports, config, by=SENDER) if dock_state() else [])  # feu vert : le verrou est levé
 
 
 def installed_version() -> str | None:
@@ -89,10 +91,12 @@ def _refuse_from_an_agent(environ) -> None:
 
 
 def _refuse_while_runs_live(ports) -> None:
+    """Des runs vivants : la machine se met à quai (rien de neuf ne part) et l'upgrade attendra qu'elle y soit."""
     live = [run["id"] for run in ports.store.runs(live_only=True)]
     if live:
-        raise UpgradeRefused(f"{len(live)} run(s) still live: {', '.join(live)}. Let them finish, or park them, "
-                             f"then upgrade again (a worker started before the upgrade would report to newer code)")
+        dock.dock(ports, by=SENDER)
+        raise UpgradeRefused(f"{len(live)} run(s) still live: {', '.join(live)}. The machine is now docking: nothing new "
+                             f"starts; run runwright upgrade again once it is docked (the first-mate will tell you).")
 
 
 @contextmanager
