@@ -11,7 +11,7 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
-from runwright import building, costs, defects, dock, escalations, routing
+from runwright import building, costs, defects, dock, escalations, launch, routing
 from runwright.config import dock_state, project_config, queue_settings, registered_projects, release_notes
 
 AGENT_NAME = "monitor"
@@ -428,6 +428,15 @@ def _budget_fact(ports, mission: dict, spent: float) -> list[str]:
                       {"mission": mission["id"], "spent_usd": round(spent, 2), "budget_usd": budget})
 
 
+def probe_milestones(ports, config, now) -> list[str]:
+    """Les issues du milestone de chaque mission active, notées sur la mission pour le programme du dashboard."""
+    done = []
+    for mission in ports.store.missions():
+        if mission["status"] == "active" and launch.record_milestone_issues(ports, mission):
+            done.append(f"milestone {mission['id']}: {len(mission['issues'])} issues")
+    return done
+
+
 def probe_defects(ports, config, now) -> list[str]:
     """`defect.recurred` : une escalade dont la signature est celle d'un défaut de Runwright déjà fermé, vue sur une
     version qui porte son correctif (ou dont le correctif est inconnu). Une fois par issue et par run, au first-mate,
@@ -473,7 +482,7 @@ def _recurrence(ports, home: str, known: dict, event: dict) -> list[str]:
 _DEFECTS: dict = {"read_at": None, "known": {}, "last_event": 0}  # le cache de la sonde, le temps du processus
 
 
-PROBES: list = [probe_dock, probe_issues, probe_opportunities, probe_costs, probe_budgets, probe_defects]
+PROBES: list = [probe_dock, probe_issues, probe_opportunities, probe_costs, probe_budgets, probe_milestones, probe_defects]
 
 
 # ---------- envoi dédoublonné ----------

@@ -465,6 +465,37 @@ class TestRecidive(MonitorTestCase):
         self.assertEqual(1, len([c for c in self.host.calls if c[0] == "issues_with_label"]))
 
 
+class TestIssuesDuMilestone(MonitorTestCase):
+    MISSION = f"{PROJECT}:M1"
+
+    def setUp(self):
+        super().setUp()
+        self.host.add_issue(PROJECT, 49, "A", milestone="M1")
+        recorded = [{"number": 49, "title": "A", "state": "open", "blocked_by": []}]
+        self.store.save_mission({"id": self.MISSION, "project": PROJECT, "milestone": "M1", "status": "active",
+                                 "captain": f"captain:{self.MISSION}", "orders": {}, "issues": recorded})
+
+    def probe(self):
+        return monitor.probe_milestones(self.ports, CONFIG, NOW)
+
+    def numbers(self):
+        return [issue["number"] for issue in self.store.mission(self.MISSION)["issues"]]
+
+    def test_une_issue_ajoutee_au_milestone_est_notee_une_fois(self):
+        self.host.add_issue(PROJECT, 61, "Late", milestone="M1")
+        self.assertIn(f"milestone {self.MISSION}: 2 issues", self.tick())
+        self.assertEqual(self.numbers(), [49, 61])
+        with mock.patch.object(self.store, "save_mission") as save:
+            self.assertEqual(self.probe(), [])
+        save.assert_not_called()
+
+    def test_une_mission_close_n_est_pas_relue(self):
+        self.store.save_mission({**self.store.mission(self.MISSION), "status": "closed"})
+        self.host.add_issue(PROJECT, 61, "Late", milestone="M1")
+        self.assertEqual(self.probe(), [])
+        self.assertEqual(self.numbers(), [49])
+
+
 class TestSondesEtBoucle(MonitorTestCase):
     def test_une_sonde_est_appelee_et_son_rapport_rendu(self):
         seen = []

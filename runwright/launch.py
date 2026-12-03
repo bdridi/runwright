@@ -325,6 +325,16 @@ def reload_mission(ports: Ports, project: str, milestone: str, caller: str) -> l
     return changed
 
 
+def record_milestone_issues(ports: Ports, mission: dict) -> bool:
+    """Relit les issues du milestone de la mission ; ne la sauvegarde (et ne rend vrai) que si la liste a changé."""
+    issues = _milestone_issues(ports, mission["project"], mission["milestone"])
+    if issues == mission.get("issues"):
+        return False
+    mission["issues"] = issues
+    ports.store.save_mission(mission)
+    return True
+
+
 def close_mission(ports: Ports, project: str, milestone: str) -> None:
     """Clôt la mission active : le projet peut en accueillir une autre."""
     mission = _known_mission(ports, project, milestone)
