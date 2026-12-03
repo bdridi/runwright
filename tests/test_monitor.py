@@ -340,6 +340,25 @@ class TestGateMerge(MonitorTestCase):
         self.assertEqual(self.tick(), [])
         self.assertEqual(self.remedies(), [])
 
+    def test_hors_du_gate_merge_la_review_attend_puis_declenche_une_fois(self):
+        self.host.add_review(PROJECT, self.pr.number, 31, "Rename x")
+        context = {"repos": {"app": {"pr": self.pr.number}}}
+        elsewhere = [{"node": "code", "status": "running", "waiting": None},
+                     {"node": "validate", "status": "waiting", "waiting": {"units": [], "escalation": None}},
+                     {"node": "plan_gate", "status": "escalated",
+                      "waiting": {"units": [], "escalation": {"cause": "gate.plan"}}}]
+        for place in elsewhere:
+            self.add_run(context=context, **place)
+            self.tick()
+        self.assertEqual(self.remedies(), [])
+        self.assertEqual([e for e in self.store.events("r1", "fact")
+                          if e["data"]["key"].startswith("review.handled:")], [])
+        self.add_run(status="escalated", node="merge_gate", context=context,
+                     waiting={"units": [], "escalation": {"cause": "gate.merge"}})
+        self.tick()
+        self.tick()
+        self.assertEqual([r["remedy"] for r in self.remedies()], ["revise"])
+
 
 class TestRecidive(MonitorTestCase):
     """Une escalade qui porte la signature d'un défaut de Runwright fermé : `defect.recurred` au first-mate."""
