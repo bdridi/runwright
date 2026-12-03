@@ -126,6 +126,14 @@ class CliTest(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("unknown remedy", err)
 
+    def test_remedy_answer_sans_answer_est_refuse_et_pointe_vers_answer(self):
+        """#14 : `answer --instruction` passait la CLI puis tuait le run (`Missing --body` côté Orca)."""
+        run_id = self.launched()
+        code, _, err = self.call("remedy", run_id, "answer", "--instruction", "use sqlite")
+        self.assertEqual(code, 1)
+        self.assertIn("--answer", err)
+        self.assertEqual(self.ports.orchestrator.messages_to(f"run:{run_id}", "remedy"), [])
+
     def test_status_montre_runs_escalades_et_missions(self):
         run_id = self.launched()
         state = self.ports.store.load_run(run_id)

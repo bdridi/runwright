@@ -280,6 +280,29 @@ class TestQuestions(EngineCase):
         self.assertEqual(self.orch.answers[0][1:], ("q9", "monolith"))
 
 
+class ReponseRefusee(FakeOrchestrator):
+    """Comme Orca : une réponse vide est refusée (`orchestration reply` sans `--body`)."""
+
+    def answer_worker(self, worker_id, ask_id, answer):
+        if not answer:
+            raise RuntimeError("orca orchestration reply --id failed: error: invalid_argument: Missing --body")
+        return super().answer_worker(worker_id, ask_id, answer)
+
+
+class TestRemedeAnswerNonLivrable(EngineCase):
+    def test_un_answer_sans_reponse_ne_tue_pas_le_run_et_n_est_pas_rejoue(self):
+        """#14 : le remède non livrable doit revenir au propriétaire, acquitté, au lieu de tuer le run."""
+        self.orch = ReponseRefusee()
+        self.orch.script("developer", [{"question": "monolith or split?", "to": "owner", "ask_id": "q9"},
+                                       {"result": "done"}])
+        run = self.run_of(quick())
+        self.assertEqual(run.play(wait=False), "escalated")
+        self.say("remedy", {"remedy": "answer", "instruction": "monolith"})
+        self.assertEqual(run.play(wait=False), "escalated")
+        self.assertFalse(self.orch.has_unread("run:r1"))  # acquitté : une reprise ne le rejoue pas
+        self.assertEqual(len(self.escalations()), 2)  # renvoyé au propriétaire
+
+
 class TestReprise(EngineCase):
     def test_reprise_sans_rejouer_une_action_deja_faite(self):
         state = self.state(node="merge", passes={"merge": 1})
