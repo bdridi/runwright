@@ -397,9 +397,6 @@ class PageMissionsTest(unittest.TestCase):
         self.assertFalse('href="#/missions">mission' in self.page, "the run's mission tag links to the bare #/missions")
 
 
-if __name__ == "__main__":
-    unittest.main()
-
 
 class ProgrammeDuMilestoneDashboardTest(unittest.TestCase):
     def test_la_mission_liste_les_issues_de_son_milestone(self):
@@ -432,3 +429,7 @@ def _base_de_stabilisation(chemin):
                  "VALUES ('shop:Stabilisation','shop','Stabilisation','active','{}',?)", [json.dumps(issues)])
     base.commit()
     base.close()
+
+
+if __name__ == "__main__":
+    unittest.main()
