@@ -118,7 +118,14 @@ nodes:
       - push
       - open_pull_request
     on:
+      ok: wait_ci
+  wait_ci:
+    action: wait_ci
+    on:
       ok: merge
+      red:
+        next: code
+        max: 1
   merge:
     action: merge
     on:

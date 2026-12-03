@@ -347,7 +347,7 @@ GitHub. Sans fragment, rien. Les machines ne bougent qu'au `/runwright:upgrade` 
 | `shape.yaml` | shaping | une demande ou une ligne de backlog → une feature prête (product, avis architect : taille S/M et points techniques) → gate `ready` → `publish_issues` | Workshop |
 | `frame.yaml` | shaping | une capability ou une grosse demande → plusieurs features et leurs slices, par consensus product + architect (aller-retour plafonné), ADR stratégiques → gate `ready` → `publish_issues` | — |
 | `build.yaml` | building | une issue → `worktree` → plan (architect) → gate `plan` → code (developer) → `proof` → `push` + `open_pull_request` → review (reviewer) → `wait_ci` → gate `merge` → `merge` → `cleanup` | Rehearsal |
-| `quick.yaml` | building | une issue → `worktree` → code (developer) → `proof` → `push` + `open_pull_request` → gate `merge` → `merge` → `cleanup` | — |
+| `quick.yaml` | building | une issue → `worktree` → code (developer) → `proof` → `push` + `open_pull_request` → `wait_ci` → gate `merge` → `merge` → `cleanup` | — |
 | `heal.yaml` | building | un Bug → `worktree` → diagnose (diagnoser : qualifie, reproduit par un test commité rouge, cause, remède) → `comment_report` → gate `diagnosis` → remedy (developer) → `proof` → validate (reviewer : rejoue la repro) → `push` + `open_pull_request` → `comment_report` → `wait_ci` → gate `merge` → `merge` → `cleanup` ; `not_reproduced`/`not_a_bug` : le rapport sur l'issue, qui reste ouverte | — |
 
 Le gate `merge` attend selon la confiance du run. Quand il attend (`gate.merge`), le monitor passe l'issue à la valeur
