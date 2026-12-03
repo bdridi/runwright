@@ -328,6 +328,28 @@ class TestQuestionEnAttente(EngineCase):
         self.assertIn("restate C3", [a[2] for a in self.orch.answers])
 
 
+class TestRelaisSilencieux(EngineCase):
+    def test_un_relais_muet_est_relance_puis_escalade_avec_le_blocked_retenu(self):
+        now = [0.0]
+        self.orch.script("developer", [{"question": "C3?", "to": "product", "ask_id": "q1"}])
+        self.orch.script("product", [{"silent": True}])
+        run = self.run_of(quick())
+        run.clock = lambda: now[0]
+        run.play(wait=False)
+        unit = self.orch.messages_to("run:r1", "question")[0].body["unit"]
+        self.orch.send("run:r1", "report", {"result": "blocked", "summary": "no answer", "unit": unit}, "w1")
+        run.play(wait=False)
+        self.assertGreater(run._next_deadline(), 0)
+        for _ in range(3):
+            now[0] += 3600
+            status = run.play(wait=False)
+        self.assertEqual(status, "escalated")
+        escalation = self.escalations()[0]
+        self.assertEqual(escalation["cause"], "worker.dead")
+        self.assertIn("w2", escalation["context"])
+        self.assertIn("no answer", escalation["context"])
+
+
 class TestReponseTardive(EngineCase):
     def test_une_reponse_arrivee_apres_son_noeud_est_jointe_a_l_escalade_ouverte(self):
         self.orch.script("developer", [{"question": "C3?", "to": "product", "ask_id": "q1"}])
