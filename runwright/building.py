@@ -1,7 +1,7 @@
 """Du shaping au building : les issues `ready` qui attendent, et le lancement de la suite (`runwright next`).
 
 Le passage de `proposed` à `ready` (le oui du director, sur GitHub) est le seul déclencheur du building.
-Déterministe : il choisit le workflow par la règle (`launch.workflow_for`) et laisse `launch` garder la capacité.
+Déterministe : il choisit le workflow par la règle (`launch.route_for`) et laisse `launch` garder la capacité.
 """
 
 from runwright import launch as launching
@@ -9,7 +9,8 @@ from runwright.config import queue_settings
 
 
 def start_next(ports, config: dict, project: str, issues: list[int] | None, caller: str) -> list[str]:
-    """Lance ce qui peut l'être ; rend une ligne par issue : `launched <run> (<workflow>)` ou `waiting: <raison>`."""
+    """Lance ce qui peut l'être ; rend une ligne par issue : `launched <run> (<workflow>)`
+    (`(<workflow>: default, <raison>)` quand la règle s'est rabattue sur le défaut) ou `waiting: <raison>`."""
     numbers = issues if issues else _discovered(ports, config, project, caller)
     return [_start_one(ports, config, project, number, caller) for number in numbers]
 
@@ -38,14 +39,26 @@ def _discovered(ports, config: dict, project: str, caller: str) -> list[int]:
 def _start_one(ports, config: dict, project: str, number: int, caller: str) -> str:
     try:
         issue = ports.code_host.get_issue(project, number)
-        workflow = launching.workflow_for(issue, config)
-        run_id = launching.launch(ports, config, workflow, project, number, caller=caller)
+        route = launching.route_for(issue, config)
+        run_id = launching.launch(ports, config, route.workflow, project, number, caller=caller)
+        _note_fallback(ports, run_id, route)
         note = _mark_in_progress(ports, config, project, number)
     except launching.LaunchRefused as error:
         return f"waiting: {error}"
     except Exception as error:  # issue illisible, bloc mal formé
         return f"waiting: cannot start {project}#{number}: {error}"
-    return f"launched {run_id} ({workflow}){note}"
+    return f"launched {run_id} ({_label(route)}){note}"
+
+
+def _note_fallback(ports, run_id: str, route) -> None:
+    """Un choix par défaut se lit aussi dans le journal du run."""
+    if route.fallback:
+        ports.store.append(run_id, "workflow_defaulted", None,
+                           {"workflow": route.workflow, "reason": route.fallback})
+
+
+def _label(route) -> str:
+    return f"{route.workflow}: default, {route.fallback}" if route.fallback else route.workflow
 
 
 def _mark_in_progress(ports, config: dict, project: str, number: int) -> str:

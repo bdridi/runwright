@@ -10,6 +10,7 @@ import secrets
 import shlex
 import tomllib
 from dataclasses import asdict
+from typing import NamedTuple
 
 from runwright import actions, escalations, issue_block, quota, routing, trust as trusting, workflow as workflows
 from runwright.config import merge, plugin_version, upgrade_lock
@@ -20,6 +21,12 @@ ORDERS_BLOCK = re.compile(r"```toml[ \t]+#[ \t]*(?:runwright|adze)[ \t]*\n(.*?)`
 
 class LaunchRefused(Exception):
     """Un lancement (ou une mission) refusé ; le message est la raison, en anglais."""
+
+
+class Route(NamedTuple):
+    """Le workflow choisi pour une issue ; `fallback` : la raison (en anglais) d'un choix par défaut, sinon None."""
+    workflow: str
+    fallback: str | None = None
 
 
 # ---------- lancer un run ----------
@@ -75,18 +82,20 @@ def config_of_mission(config: dict, mission: dict | None) -> dict:
     return _config_of(config, mission)
 
 
-def workflow_for(issue, config: dict) -> str:
+def route_for(issue, config: dict) -> Route:
     """Le workflow d'une issue : son bloc (`workflow = ...`), sinon son type dans `[launch.by_type]` (un Bug : heal),
-    sinon sa Size (champ, sinon bloc) dans `[launch.by_size]`."""
+    sinon sa Size (champ, sinon bloc) dans `[launch.by_size]`, sinon celui de M, par défaut."""
     block = issue_block.read(issue.body)
     if block.get("workflow"):
-        return block["workflow"]
+        return Route(block["workflow"])
     by_type = config.get("launch", {}).get("by_type", {})
     if issue.type in by_type:
-        return by_type[issue.type]
+        return Route(by_type[issue.type])
     by_size = config.get("launch", {}).get("by_size", {})
-    size = str(issue.fields.get("Size") or block.get("size") or "M").upper()
-    return by_size.get(size) or by_size.get("M", "build")
+    size = issue.fields.get("Size") or block.get("size")
+    if not size:
+        return Route(by_size.get("M", "build"), "no type nor Size")
+    return Route(by_size.get(str(size).upper()) or by_size.get("M", "build"))
 
 
 # ---------- les missions ----------

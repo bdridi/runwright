@@ -54,7 +54,7 @@ class NextTest(BuildingCase):
         self.ready(1, 2)
         first, second = self.next_lines()
         self.assertTrue(first.startswith("launched quick-1-") and first.endswith("(quick)"))
-        self.assertTrue(second.startswith("launched build-2-") and second.endswith("(build)"))
+        self.assertTrue(second.startswith("launched build-2-") and second.endswith("(build: default, no type nor Size)"))
 
     def test_ignore_les_issues_proposed_fermees_et_celles_qui_ont_deja_un_run(self):
         self.host.add_issue(PROJECT, 1, state="closed")
@@ -174,6 +174,24 @@ class NextTest(BuildingCase):
             code = cli.main(["next", "--project", PROJECT, "--issue", "1"], wiring=lambda _: (self.ports, self.config))
         self.assertEqual(code, 0)
         self.assertRegex(out.getvalue(), r"^launched quick-1-\w+ \(quick\)\n$")
+
+
+class FallbackTest(BuildingCase):
+    def next_one(self, number=170, **fields):
+        """Lance une issue `ready` ; rend sa ligne et, si un run est parti, ses événements `workflow_defaulted`."""
+        self.host.add_issue(PROJECT, number, **fields)
+        self.ready(number)
+        (line,) = self.next_lines()
+        runs = self.store.runs(PROJECT)
+        events = self.store.events(runs[0]["id"], kind="workflow_defaulted") if runs else []
+        return line, [event["data"] for event in events]
+
+    def test_sans_type_ni_size_la_ligne_et_le_journal_disent_le_defaut(self):
+        line, events = self.next_one()
+        self.assertRegex(line, r"^launched build-170-\w+ \(build: default, no type nor Size\)$")
+        self.assertEqual(events, [{"workflow": "build", "reason": "no type nor Size"}])
+        kinds = [event["kind"] for event in self.store.events(self.store.runs(PROJECT)[0]["id"])]
+        self.assertEqual(kinds[:2], ["run_started", "workflow_defaulted"])
 
 
 class UnblockedProbeTest(BuildingCase):
