@@ -30,7 +30,8 @@ runwright/
   isolation.py                  les variables qui séparent les runs parallèles d'un projet : slot et ports (§10)
   config.py                     lit config/default.toml + ~/.runwright/config.toml + <projet>/.runwright/config.toml (fusion) ;
                                 le registre des projets de la machine (`[projects.<alias>]` : `project`, `path`)
-  routing.py                    la règle unique d'adresse (§6)
+  routing.py                    la règle unique d'adresse (§6), les agents qui jugent
+  dock.py                       le quai : état de la machine avant un upgrade, ses transitions (§8.4)
   launch.py                     la commande de lancement (capacité, propriétaire, Blocked by, confiance) ; missions
   trust.py                      les niveaux de confiance et la politique de chaque gate, résolus au lancement (§4.1)
   defects.py                    `runwright file-issue` : signature, dédoublonnage, récidive, gabarit (§8.2)
@@ -56,7 +57,7 @@ runwright/
   adapters/fake_orchestrator.py en mémoire, scriptable (réponses de workers programmées)
   adapters/orca.py              par `orca` (subprocess)
   adapters/sqlite_store.py      SQLite ; `:memory:` sert de fake
-  dashboard/server.py           http.server, lecture seule de la base, 127.0.0.1
+  dashboard/server.py           http.server, lecture seule de la base, 127.0.0.1 ; seules écritures : le quai (§8.4)
   dashboard/box_office.py       la page Coûts : runs (workflow, rôle, modèle, distribution, jour, top) et pilotage
   dashboard/programme.py        le programme d'une mission : les drafts de sa préparation, les issues de sa navigation
   dashboard/index.html          la page (la Scène reprise)
@@ -104,6 +105,11 @@ Tout ce qui circule est un `Message` : `id: str`, `sender: str`, `to: str` (une 
 | `remedy` | propriétaire → run | `{"remedy": "<nom>", "node": "<nœud>"?, "instruction": "..."?, "role": "..."?, "answer": "..."?, "decided_alone": bool}` |
 | `fact` | monitor → adresse | `{"fact": "<nom>", "subject": "...", "detail": {...}}` (ex. `pr.merged`, `ci.red`, `worker.dead`, `run.dead`, `mission.orders_reloaded` envoyé par `mission reload`, `note` envoyé par `tell`) |
 | `wake` | monitor → agent (terminal) | texte seul, jamais en boîte |
+
+Les faits du quai (§8.4, expéditeur `dock`) : `machine.docking` (`by`, `at`, `park_gated`, `live`, `parked`) au
+first-mate et aux captains inscrits `running` ; `machine.docked` (`since`, `by`) au first-mate seul ; `machine.sailing`
+(`by`, `relaunched` [{run, owner}], `not_relaunched` [{run, reason}]) au first-mate et aux captains. L'appelant d'un
+`dock` ou d'un `sail` n'est pas prévenu.
 
 Remèdes (`remedy`) : `answer`, `retry`, `send_back`, `consult`, `reask`, `resume`, `rerun_ci`, `park`, `override`,
 `approve`, `revise` (ces deux derniers répondent à un gate). Causes réservées en plus de `<nœud>.<résultat>` et
@@ -237,8 +243,9 @@ schema_version(version INTEGER)
 ```
 
 Kinds d'événements : `run_started`, `node_started`, `node_result`, `worker_started`, `worker_report`, `question`,
-`answer`, `action_done`, `gate`, `escalation`, `remedy`, `fact`, `decided_alone`, `run_finished`. Le dashboard ne lit
-que ces tables.
+`answer`, `action_done`, `gate`, `escalation`, `remedy`, `fact`, `decided_alone`, `run_finished`, `dock` (les
+transitions du quai, §8.4, sur le journal `machine` : `{state, by, park_gated, parked}`). Le dashboard ne lit que ces
+tables et, hors de la base, deux fichiers à côté d'elle ou dans `~/.runwright/` (le quota, §7.1, et le quai).
 
 ### 7.1 Les coûts
 
@@ -269,11 +276,13 @@ dashboard en fait une jauge (périmée au-delà de 45 minutes sans session de ru
 | `runwright resume <id>` | first-mate, captain | reprend un run `failed` dans un nouveau terminal Orca (`runwright run <id>`), mêmes garde-fous que `launch` (un seul run vivant par issue) |
 | `runwright setup` | director (via `/runwright:setup`) | crée `~/.runwright/` et l'inscrit dans Orca comme dossier, installe le lanceur (`~/.local/bin/runwright`), ouvre la boîte `first-mate`, ouvre les terminaux du first-mate, du monitor et du dashboard dans `~/.runwright/` (sauf s'ils sont vivants ; ils sont ceux de la machine, pas d'un projet) et les inscrit en base ; relançable sans risque |
 | `runwright upgrade [--restart-sessions]` | director (via `/runwright:upgrade`), jamais un agent | passe la machine sur la version du plugin qui s'exécute (§8.1) |
+| `runwright dock [--park-gated] [--caller c]` | director, first-mate (jamais un captain) | met la machine à quai (§8.4) |
+| `runwright sail [--caller c]` | director, first-mate (jamais un captain) | la remet en mer et relance les runs parqués par le quai (§8.4) |
 | `runwright doctor [--project <alias\|owner/repo>]` | tous | lecture seule : la machine (outils, `gh auth`, lanceur, version, terminaux, boîtes lues sans acquitter, captains) et chaque projet inscrit (registre, config, workflows, repos, champs de la file, secrets de CI), une ligne `ok`/`warning`/`failing` par contrôle ; code 1 s'il y a un `failing` ; `setup` et `upgrade` l'affichent à leur fin sans changer leur code (`runwright/doctor.py`) |
 | `runwright report ...`, `runwright ask ...` | un worker | envoie son rapport / sa question à son run |
 | `runwright remedy <run> <remède> [--node n] [--instruction t] [--role r] [--answer a] [--decided-alone] [--caller c]` | first-mate, captain | envoie un remède |
 | `runwright check [--as <adresse>]` | first-mate, captain | lit et acquitte sa boîte (`first-mate` ou `captain:<projet>:<milestone>`) |
-| `runwright status [--project p]` | tous | runs vivants, escalades ouvertes |
+| `runwright status [--project p]` | tous | l'état du quai (`Machine: ...`), runs vivants, escalades ouvertes |
 | `runwright journal <run> [--node n] [--kind k] [--last N] [--full]` | tous | lecture seule : les événements d'un run (ou d'un journal comme `defects:<projet>`), une ligne chacun ; `--full` ajoute leur donnée entière (`runwright/journal.py`) |
 | `runwright mission start\|report\|close\|reload --project p --milestone m` | first-mate, captain | une mission (ordres en bloc ```` ```toml # runwright ```` du milestone) ; `reload` relit les ordres dans la mission active (statut, dépense et rapport gardés) et envoie `mission.orders_reloaded` (`mission`, `changed`, `by`) à son captain, sauf si rien n'a changé ou s'il est l'appelant ; les runs vivants gardent ce qu'ils ont figé |
 | `runwright tell <adresse> "<texte>" [--as <expéditeur>]` | director, first-mate, captain | dépose une note libre (fait `note`, `detail.text`) dans la boîte du `first-mate` ou d'un `captain:<projet>:<milestone>` inscrit `running` ; refuse un autre destinataire et un texte vide |
@@ -298,11 +307,12 @@ code 1 et la commande d'installation. Il ne dépend jamais du nom du marketplace
 est son marqueur : `install_launcher` ne remplace qu'un lien symbolique ou un fichier qui le porte, sinon il ne touche
 à rien et le dit ; il avertit si `~/.local/bin` n'est pas dans le `PATH`.
 
-`runwright upgrade` (`runwright/upgrade.py`), dans cet ordre, et rien n'est modifié avant que les gardes passent :
+`runwright upgrade` (`runwright/upgrade.py`), dans cet ordre ; avant que les gardes passent, seul le quai du point 2 est posé :
 
 1. refus si `RUNWRIGHT_CALLER` est posée (un agent se couperait sous lui-même) ;
-2. refus s'il existe un run vivant (`running`, `waiting`, `escalated`), avec leurs ids, sans `--force` : le lanceur résout
-   la version à chaque appel, un worker lancé avant l'upgrade rapporterait à un code plus récent que celui de son run ;
+2. s'il existe un run vivant (`running`, `waiting`, `escalated`) : la machine se met à quai (`runwright dock`, §8.4 ; un
+   `--park-gated` déjà posé est gardé) puis refus, avec leurs ids et quand relancer, sans `--force` : le lanceur résout la
+   version à chaque appel, un worker lancé avant l'upgrade rapporterait à un code plus récent que celui de son run ;
 3. verrou `~/.runwright/upgrade.lock` (`launch` et `resume` refusent tant qu'il existe), retiré même en cas d'erreur ;
 4. version : celle du code qui s'exécute (`.claude-plugin/plugin.json`), la précédente dans `~/.runwright/version`
    (absente = inconnue), écrite à la fin ; identiques → `already on X`, lanceur rafraîchi, rien d'autre ;
@@ -313,7 +323,8 @@ est son marqueur : `install_launcher` ne remplace qu'un lien symbolique ou un fi
    ouvre un neuf avec la commande du premier lancement (session neuve, conversation perdue) ;
 7. relance le dashboard puis le monitor dans leurs terminaux (`restart_in_terminal` : Ctrl-C, pause, commande) ; un
    terminal mort ou absent est recréé comme par `setup` ;
-8. rapport, une ligne par étape, puis les notes de release (sections `## X.Y.Z` de `release.md` entre les deux versions).
+8. rapport, une ligne par étape, puis les notes de release (sections `## X.Y.Z` de `release.md` entre les deux versions) ;
+9. le verrou levé, la machine à quai repart (`sail`, §8.4), même si la version n'a pas changé.
 
 Le port Orchestrator porte pour cela `restart_in_terminal(terminal, command)` et `close_terminal(terminal)`.
 
@@ -347,6 +358,24 @@ sur `main`, le workflow GitHub `release` lance les tests puis `bin/release` : ve
 `feat`, sinon patch), section `## X.Y.Z` en tête de `release.md` (Features puis Fixes, chaque note suivie de
 `(#<issue>)`), fragments retirés ; le workflow commite `chore: release X.Y.Z`, tague `vX.Y.Z` et publie la release
 GitHub. Sans fragment, rien. Les machines ne bougent qu'au `/runwright:upgrade` du director.
+
+### 8.4 Le quai (`runwright/dock.py`)
+
+L'état vit dans `~/.runwright/dock.json` (absent : `sailing`) : `{"state": "docking"|"docked", "by", "at", "park_gated",
+"parked": [{"run", "owner"}]}`, écrit d'un bloc. `dock`, `sail` et le tour du monitor jouent un à la fois (verrou
+`~/.runwright/dock.lock`).
+
+- **`dock`** : `docking`. `launch` et `resume` (donc `next` et les captains) refusent (`docking: upgrade pending ...`) ;
+  les runs vivants continuent, les missions restent actives. Relancée, elle garde `at` et `by`. Un captain ne peut ni
+  `dock` ni `sail`. Sans `--caller` ni `RUNWRIGHT_CALLER`, `dock` et `sail` sont du director (les agents ont toujours
+  la variable) : le first-mate est prévenu.
+- **`--park-gated`** : envoie `park` à chaque run qui attend à un gate (`gate.<nom>`), maintenant ou pendant le quai, et le
+  marque dans `parked`.
+- **`docked`** : le monitor (`probe_dock`) le constate quand plus aucun run ne vit.
+- **`sail`** : retire le fichier, relance chaque run marqué dans le dossier de son projet (`launch.relaunch_parked` : le
+  run rejoue son gate, qui escalade de nouveau) ; un run qui ne peut pas l'être est dit, sans arrêter les autres.
+- **Dashboard** : une bannière (Sailing, Docking, Docked) et les boutons Dock et Sail, par `POST /api/dock` et
+  `POST /api/sail` (`Host` et `Origin` locaux, corps JSON), qui jouent le même code que la CLI.
 
 ## 9. Les six workflows intégrés
 

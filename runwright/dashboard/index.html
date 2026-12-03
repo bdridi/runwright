@@ -90,6 +90,15 @@ table.list tr[data-href] { cursor:pointer; } table.list tr[data-href]:hover td {
 pre.text { white-space:pre-wrap; word-break:break-word; margin:6px 0 0; padding:8px 10px; border-radius:8px; background:var(--soft); font-size:12px; line-height:1.5; }
 
   /* Le dashboard : vue d'ensemble, un onglet par workflow, missions, coûts ; le graphe d'un run en Mermaid. Données : /api/*, lues dans la base. */
+  /* le quai : la bannière sous l'en-tête */
+  .dockbar { display:flex; flex-wrap:wrap; align-items:center; gap:10px; padding:7px 16px; border-bottom:1px solid var(--line); font-size:13px; }
+  .dockbar[hidden] { display:none; }
+  .dockbar.sailing { background:var(--ok-bg); } .dockbar.sailing b { color:var(--ok); }
+  .dockbar.docking { background:var(--warn-bg); } .dockbar.docking b { color:var(--warn); }
+  .dockbar.docked { background:var(--strong); color:var(--on-strong); }
+  .dockbar .dock-acts { margin-left:auto; display:flex; flex-wrap:wrap; align-items:center; gap:10px; color:var(--fg); }
+  .dockbar.docked .dock-acts { color:var(--on-strong); } .dockbar.docked .btn { color:var(--fg); }
+  .dockbar .d-err { color:var(--bad); }
   /* l'en-tête : le nom, le projet, les quatre sections ; une deuxième ligne de sous-onglets sur les pages de liste */
   body { display:flex; flex-direction:column; min-height:100%; }
   .top { min-height:44px; display:flex; align-items:center; gap:16px; padding:0 16px; border-bottom:1px solid var(--line); background:var(--bg); position:sticky; top:0; z-index:5; flex-wrap:wrap; }
@@ -398,6 +407,7 @@ pre.text { white-space:pre-wrap; word-break:break-word; margin:6px 0 0; padding:
 </aside>
 <div class="shell">
   <header class="top"><nav id="nav" aria-label="Sections"></nav></header>
+  <div id="dockbar" class="dockbar" role="status" hidden></div>
   <div class="subnav" id="subnav" role="tablist" aria-label="Workflows"></div>
   <div class="layout"><main><div class="wrap" id="page"></div></main></div>
 </div>
@@ -799,7 +809,7 @@ function preparation(runs) {
 function missionCard(m) {
   const {done, total} = m.progress, over = m.budget_usd && m.spent_usd > m.budget_usd;
   return `<section class="mission">
-  <div class="card"><div class="pills">${pill(m.status === 'active' ? 'running' : m.status)}<span class="proj">${esc(m.project)}</span>${role(m.captain)}<span class="muted">démarrée ${when(m.started_at)}</span></div>
+  <div class="card"><div class="pills">${pill(m.status === 'active' ? 'running' : m.status)}<span class="proj">${esc(m.project)}</span>${role(m.captain)}${dockTag(m)}<span class="muted">démarrée ${when(m.started_at)}</span></div>
     <h1 class="m-title">${esc(m.milestone)}</h1>
     ${m.objective ? `<div class="goal">${TARGET}<div><small>Objectif</small><p>${objectiveText(m.objective)}</p></div></div>` : ''}</div>
   <div class="card voyage"><div class="v-fig">${voyage(m)}</div>
@@ -815,6 +825,13 @@ function missionCard(m) {
       <div style="flex-basis:100%">${kv(x.data)}</div></div>`).join('') : '<span class="muted">Aucune.</span>'}</div>
   ${m.orders && Object.keys(m.orders).length ? `<details class="card"><summary><b>Ordres</b></summary>${kv(m.orders)}</details>` : ''}</section>`;
 }
+/* Le quai : où en est une mission active (sailing, docking tant qu'un de ses runs vit, docked). */
+function dockTag(m) {
+  if (m.status !== 'active' || !OV.dock) return '';
+  const machine = OV.dock.state, busy = m.runs.some(r => !ENDED.has(r.status));
+  const state = machine === 'docking' && !busy ? 'docked' : machine;
+  return ` <span class="badge ${state === 'sailing' ? 'ok' : state === 'docking' ? 'warn' : ''}">${esc(state)}</span>`;
+}
 /* La page : sans id, la liste (ou la seule mission) ; #/missions/<id>, la fiche de cette mission seule. */
 const missionHref = key => `#/missions/${encodeURIComponent(key)}`;
 /* Un run désigne sa mission par son id ou par son milestone ; l'id l'emporte. */
@@ -824,7 +841,7 @@ function missionList() {
   const all = missions();
   if (!all.length) return '<p class="empty">Aucune mission.</p>';
   return `<div class="tscroll"><table class="list"><thead><tr><th>Mission</th><th>État</th><th>Projet</th><th class="num">Terminées</th><th class="num">Budget</th></tr></thead><tbody>
-    ${all.map(m => `<tr data-href="${missionHref(m.id)}"><td><a href="${missionHref(m.id)}">${esc(m.milestone)}</a></td><td>${pill(m.status === 'active' ? 'running' : m.status)}</td><td><span class="proj">${esc(m.project)}</span></td>
+    ${all.map(m => `<tr data-href="${missionHref(m.id)}"><td><a href="${missionHref(m.id)}">${esc(m.milestone)}</a></td><td>${pill(m.status === 'active' ? 'running' : m.status)}${dockTag(m)}</td><td><span class="proj">${esc(m.project)}</span></td>
       <td class="num">${m.progress.done} / ${m.progress.total}</td><td class="num">${usd(m.spent_usd || 0)} / ${m.budget_usd != null ? usd(m.budget_usd) : '—'}</td></tr>`).join('')}</tbody></table></div>`;
 }
 function missionDetail(key) {
@@ -978,11 +995,48 @@ function paintSide() {
   if (html !== paintedSide) { document.getElementById('projects').innerHTML = html; paintedSide = html; }
   document.getElementById('ver').textContent = OV.plugin_version ? `Runwright v${OV.plugin_version}` : '';
 }
+/* La bannière du quai et ses deux boutons : les seules écritures de la page (POST /api/dock, /api/sail). */
+let paintedDock = '', dockError = '';
+function finishingRuns() {
+  const gate = id => OV.escalations.find(e => e.run === id && String(e.cause).startsWith('gate.'));
+  return OV.live.map(r => `<a class="mono" href="#/run/${encodeURIComponent(r.id)}">${esc(r.id)}</a>${gate(r.id) ? ' <span class="badge warn">waits on the director</span>' : ''}`).join(', ');
+}
+function dockBanner() {
+  const state = OV.dock?.state || 'sailing', n = OV.live.length;
+  const text = state === 'docked' ? '<b>Docked — ready to upgrade</b><span>run <code>/runwright:upgrade</code></span>'
+    : state === 'docking' ? `<b>Docking — ${n} run${n === 1 ? '' : 's'} finishing</b><span>${finishingRuns()}</span>` : '<b>Sailing</b>';
+  const buttons = state === 'sailing' ? '<label><input type="checkbox" id="park-gated"> park runs waiting on a gate</label><button class="btn" data-dock="dock">Dock</button>'
+    : '<button class="btn" data-dock="sail">Sail</button>';
+  return `${text}<span class="dock-acts">${dockError ? `<span class="d-err">${esc(dockError)}</span>` : ''}${buttons}</span>`;
+}
+function paintDock() {
+  const bar = document.getElementById('dockbar'), html = dockBanner();
+  bar.hidden = false; bar.className = `dockbar ${OV.dock?.state || 'sailing'}`;
+  if (html !== paintedDock) {
+    const parked = document.getElementById('park-gated')?.checked;
+    bar.innerHTML = html; paintedDock = html;
+    if (parked && document.getElementById('park-gated')) document.getElementById('park-gated').checked = true;
+  }
+}
+async function dockCommand(name) {
+  const parkGated = !!document.getElementById('park-gated')?.checked;
+  const question = name === 'sail' ? 'Sail: launches resume and the parked runs are relaunched. Continue?'
+    : `Dock the machine: nothing new starts, live runs finish${parkGated ? ', runs waiting on a gate are parked' : ''}. Continue?`;
+  if (!confirm(question)) return;
+  try {
+    const response = await fetch(name === 'sail' ? '/api/sail' : '/api/dock', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(name === 'sail' ? {} : {park_gated:parkGated})});
+    const answer = await response.json();
+    dockError = response.ok ? '' : answer.error || `refused (${response.status})`;
+  } catch (error) { dockError = error.message; }
+  paintDock();
+  await refresh();
+}
 const PAGES = {overview:overviewPage, wf:rt => workflowPage(rt.id), run:runPage, missions:rt => missionsPage(rt.id), costs:costsPage};
 async function render() {
   const rt = route();
   paintSide();
   paintFrame(rt);
+  paintDock();
   const ok = !OV.escalations.length && OV.agents.every(a => AGENT_OK.has(a.status));
   const h = document.getElementById('health'); h.className = 'health' + (ok ? '' : ' warn'); h.innerHTML = `<i class="dot"></i><span>${ok ? 'Runwright OK' : 'Runwright à vérifier'}</span>`;
   const paintedNow = paintPage(PAGES[rt.page](rt));
@@ -1064,6 +1118,7 @@ function tick() {
   paintTicks();
 }
 document.addEventListener('click', e => {
+  const dk = e.target.closest('[data-dock]'); if (dk) { dockCommand(dk.dataset.dock); return; }
   const tb = e.target.closest('[data-tab]'); if (tb) { tab = tb.dataset.tab; render(); return; }
   if (e.target.closest('#theme')) { theme = {auto:'light', light:'dark', dark:'auto'}[theme]; store('runwright-theme', theme); applyTheme(); render(); return; }
   const op = e.target.closest('[data-open]'); if (op) { const id = +op.dataset.open; opened.has(id) ? opened.delete(id) : opened.add(id); render(); return; }

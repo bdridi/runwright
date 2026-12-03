@@ -9,6 +9,8 @@ Pourquoi aucun run vivant, et pas de --force : le lanceur résout la version à 
 worker lancé avant l'upgrade passerait sur un code plus récent que celui de son run, dont le moteur tourne encore sur
 l'ancien : les deux bouts d'un même run ne parleraient plus la même version.
 
+Un upgrade refusé pour des runs vivants met la machine à quai (`runwright/dock.py`) ; un upgrade réussi la fait repartir.
+
 Pourquoi jamais depuis un agent : le first-mate ou un captain qui lancerait l'upgrade se couperait sous lui-même.
 
 Les agents ne sont pas redémarrés par défaut : ils reçoivent le fait `runwright.upgraded` (le monitor les réveille) et
@@ -22,8 +24,8 @@ import re
 from contextlib import contextmanager
 from pathlib import Path
 
-from runwright import launch, machine, monitor, routing
-from runwright.config import registered_dir, runwright_home, upgrade_lock
+from runwright import dock, launch, machine, monitor, routing
+from runwright.config import dock_state, registered_dir, runwright_home, upgrade_lock
 
 PLUGIN_ROOT = Path(__file__).resolve().parent.parent
 SENDER = "upgrade"
@@ -33,7 +35,7 @@ SECTION = re.compile(r"^## (\d+\.\d+\.\d+)[ \t]*$", re.MULTILINE)
 
 
 class UpgradeRefused(Exception):
-    """Un upgrade refusé ; le message est la raison, en anglais. Rien n'a été modifié."""
+    """Un upgrade refusé ; le message est la raison, en anglais. Rien n'a été installé."""
 
 
 def upgrade(ports, config: dict, restart_sessions: bool = False, environ=None, launcher: Path | None = None,
@@ -56,7 +58,7 @@ def upgrade(ports, config: dict, restart_sessions: bool = False, environ=None, l
             report += _restart_services(ports)
             report += [f"release notes {previous or 'unknown'} -> {current}:", notes or "(none)"]
         _write_installed_version(current)
-    return report
+    return report + (dock.sail(ports, config, by=SENDER) if dock_state() else [])  # feu vert : le verrou est levé
 
 
 def installed_version() -> str | None:
@@ -89,10 +91,12 @@ def _refuse_from_an_agent(environ) -> None:
 
 
 def _refuse_while_runs_live(ports) -> None:
+    """Des runs vivants : la machine se met à quai (rien de neuf ne part) et l'upgrade attendra qu'elle y soit."""
     live = [run["id"] for run in ports.store.runs(live_only=True)]
     if live:
-        raise UpgradeRefused(f"{len(live)} run(s) still live: {', '.join(live)}. Let them finish, or park them, "
-                             f"then upgrade again (a worker started before the upgrade would report to newer code)")
+        dock.dock(ports, by=SENDER)
+        raise UpgradeRefused(f"{len(live)} run(s) still live: {', '.join(live)}. The machine is now docking: nothing new "
+                             f"starts; run runwright upgrade again once it is docked (the first-mate will tell you).")
 
 
 @contextmanager
@@ -114,14 +118,7 @@ def _upgrade_lock():
 # ---------- les agents : prévenir, ou redémarrer leur session ----------
 
 def _notify_agents(ports, detail: dict) -> list[str]:
-    return [_notify(ports, address, detail) for address in judging_agents(ports)]
-
-
-def judging_agents(ports) -> list[str]:
-    """Le first-mate et les captains des missions actives (inscrits `running` ; un captain `closed` n'a plus rien)."""
-    captains = [agent["name"] for agent in ports.store.agents()
-                if agent["name"].startswith("captain:") and agent["status"] == "running"]
-    return [routing.FIRST_MATE, *captains]
+    return [_notify(ports, address, detail) for address in routing.judging_agents(ports.store)]
 
 
 def _notify(ports, address: str, detail: dict) -> str:
@@ -137,18 +134,12 @@ def _restart_sessions(ports, config: dict) -> list[str]:
     model = machine.first_mate_model(config)
     report = [_restart_session(ports, routing.FIRST_MATE, routing.FIRST_MATE, machine.first_mate_command(model),
                                str(runwright_home()), model)]
-    for mission in missions_with_a_running_captain(ports):
+    for mission in routing.missions_with_a_running_captain(ports.store):
         model = _agent(ports, mission["captain"]).get("model", "")
         cwd = registered_dir(mission["project"], config) or config.get("project_dir") or os.getcwd()
         report.append(_restart_session(ports, mission["captain"], f"captain {mission['milestone']}",
                                        launch.captain_command(mission, model), cwd, model))
     return report
-
-
-def missions_with_a_running_captain(ports) -> list[dict]:
-    """Les missions dont le captain est inscrit `running`."""
-    running = set(judging_agents(ports)) - {routing.FIRST_MATE}
-    return [mission for mission in ports.store.missions() if mission["captain"] in running]
 
 
 def _restart_session(ports, name: str, title: str, command: str, cwd: str, model: str) -> str:

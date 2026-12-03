@@ -13,7 +13,7 @@ from dataclasses import asdict
 from typing import NamedTuple
 
 from runwright import actions, escalations, issue_block, quota, routing, trust as trusting, workflow as workflows
-from runwright.config import merge, plugin_version, upgrade_lock
+from runwright.config import dock_state, merge, plugin_version, registered_dir, upgrade_lock
 from runwright.engine import Ports, RunState
 
 ORDERS_BLOCK = re.compile(r"```toml[ \t]+#[ \t]*(?:runwright|adze)[ \t]*\n(.*?)```", re.DOTALL)  # adze : avant 0.6.0
@@ -40,6 +40,7 @@ def launch(ports: Ports, config: dict, workflow: str, project: str, issue: int |
 
     `trust` et `gates` (le lanceur) ne peuvent que serrer ce que disent la config, la mission et l'issue."""
     _check_not_upgrading()
+    _check_not_docked()
     flow = known_workflow(config, workflow)
     _check_input(flow, issue, request)
     item = _read_issue(ports, project, issue)
@@ -60,6 +61,7 @@ def launch(ports: Ports, config: dict, workflow: str, project: str, issue: int |
 def resume(ports: Ports, config: dict, run_id: str) -> str:
     """Reprend un run `failed` : le remet en vie sur son dernier état, puis l'ouvre dans un terminal ; rend l'id."""
     _check_not_upgrading()
+    _check_not_docked()
     state = _known_run(ports, run_id)
     if state.status != "failed":
         raise LaunchRefused(f"run {run_id} is {state.status}: only a failed run can be resumed")
@@ -68,8 +70,19 @@ def resume(ports: Ports, config: dict, run_id: str) -> str:
     return state.id
 
 
+def relaunch_parked(ports: Ports, config: dict, run_id: str) -> str:
+    """Relance sur son gate un run que `dock --park-gated` a parqué, dans le dossier de son projet ; rend l'id."""
+    state = _known_run(ports, run_id)
+    if state.status != "parked":
+        raise LaunchRefused(f"run {run_id} is {state.status}, not parked")
+    folder = registered_dir(state.project, config) or state.context.get("repo_path") or _project_dir(config)
+    revive(ports, state)
+    _open_terminal(ports, {**config, "project_dir": folder}, state)
+    return state.id
+
+
 def revive(ports: Ports, state: RunState) -> None:
-    """Remet un run `failed` sur le nœud où il était, sans rejouer les nœuds passés ; renvoie l'escalade d'un gate."""
+    """Remet un run `failed` (ou parqué par le quai) sur le nœud où il était, sans rejouer les nœuds passés ; renvoie l'escalade d'un gate."""
     _check_not_already_played(ports, state.project, state.issue)
     escalated = bool((state.waiting or {}).get("escalation"))
     state.status = "escalated" if escalated else "running"
@@ -187,6 +200,14 @@ def _check_not_upgrading() -> None:
     """Pendant `runwright upgrade`, le code change sous les pieds : aucun run ne part avant la fin."""
     if upgrade_lock().exists():
         raise LaunchRefused(f"runwright is being upgraded ({upgrade_lock()} exists): launch again once it is done")
+
+
+def _check_not_docked() -> None:
+    """À quai (`runwright dock`) : rien de neuf ne part, les runs vivants finissent."""
+    dock = dock_state()
+    if dock:
+        raise LaunchRefused(f"docking: upgrade pending (machine {dock['state']} since {dock['at']}, by {dock['by']}): "
+                            f"launch again once it sails (runwright sail, or after runwright upgrade)")
 
 
 def _check_input(flow, issue: int | None, request: str | None) -> None:

@@ -33,6 +33,19 @@ def upgrade_lock() -> Path:
     return runwright_home() / "upgrade.lock"
 
 
+def dock_file() -> Path:
+    """L'état du quai (`runwright dock` / `runwright sail`) ; absent, la machine navigue."""
+    return runwright_home() / "dock.json"
+
+
+def dock_state() -> dict:
+    """Le contenu de `dock_file()` ; `{}` quand la machine navigue (fichier absent ou illisible)."""
+    try:
+        return json.loads(dock_file().read_text())
+    except (OSError, ValueError):
+        return {}
+
+
 def load_config(project_dir: str | None) -> dict:
     """Fusionne défauts, config de la machine et config du projet (la plus proche gagne)."""
     config = {}

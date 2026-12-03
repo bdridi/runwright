@@ -1,4 +1,4 @@
-"""Le dashboard : une page locale, en lecture seule, de tout ce que les runs jouent sur la machine.
+"""Le dashboard : une page locale de tout ce que les runs jouent sur la machine, en lecture seule hors du quai.
 
     python3 -m runwright.dashboard.server ~/.runwright/runwright.db --port 7800
 
@@ -15,7 +15,12 @@ API JSON :
   avancement, leur budget, leur rapport et les décisions prises seul ;
 - `/api/costs?project=` : le Box Office (les runs, le pilotage) et le quota de Claude.
 
-Hors de la base, il ne lit que le quota que `runwright statusline` note à côté d'elle (`capacity/claude.json`).
+Hors de la base, il ne lit que le quota que `runwright statusline` note à côté d'elle (`capacity/claude.json`) et le
+fichier du quai que l'appelant lui désigne (`dock.json`, dans la vue d'ensemble).
+
+Ses deux seules écritures, `POST /api/dock` (`{"park_gated": bool}`) et `POST /api/sail`, jouent les commandes que
+l'appelant lui donne (sans elles : 404). Elles exigent un `Host` et un `Origin` locaux et un corps JSON (sinon 403) ;
+elles rendent `{"lines": [...]}`, ou `{"error"}` (409) sur un refus. La base reste lue en `mode=ro`.
 """
 
 import hashlib
@@ -45,9 +50,13 @@ class NotFound(Exception):
     """Ce qui est demandé n'existe pas dans la base."""
 
 
-def serve(db_path, port=DEFAULT_PORT):
+class Refused(Exception):
+    """Une commande du quai refusée ; le message, en anglais, est rendu à la page."""
+
+
+def serve(db_path, port=DEFAULT_PORT, dock_path=None, commands=None):
     """Sert le dashboard jusqu'à l'interruption."""
-    server = make_server(db_path, port)
+    server = make_server(db_path, port, dock_path, commands)
     print(f"The dashboard is on http://127.0.0.1:{server.server_address[1]}")
     try:
         server.serve_forever()
@@ -57,19 +66,23 @@ def serve(db_path, port=DEFAULT_PORT):
         server.server_close()
 
 
-def make_server(db_path, port=DEFAULT_PORT):
+def make_server(db_path, port=DEFAULT_PORT, dock_path=None, commands=None):
     """Le serveur prêt à servir (port 0 : un port libre) ; l'appelant lance `serve_forever`."""
     server = ThreadingHTTPServer(("127.0.0.1", port), _Handler)
     server.db_path = str(db_path)
+    server.dock_path = dock_path
+    server.commands = commands or {}  # {"dock": fn(park_gated) -> lignes, "sail": fn() -> lignes}
     return server
 
 
 # --- les réponses de l'API ------------------------------------------------------------------------------------------
 
-def overview(connection, since="", capacity=None):
-    """Ce que la page d'ensemble affiche ; `unchanged` quand ni la base ni le quota n'ont bougé depuis `since`."""
+def overview(connection, since="", capacity=None, dock_path=None):
+    """Ce que la page d'ensemble affiche ; `unchanged` quand ni la base, ni le quota, ni le quai n'ont bougé depuis
+    `since`."""
     gauge = quota.read(capacity) if capacity else None
-    version = _version(connection) + (gauge or {}).get("captured_at", "")
+    dock = _dock_of(dock_path)
+    version = _version(connection) + (gauge or {}).get("captured_at", "") + _stamp(dock)
     if version == since:
         return {"version": version, "unchanged": True}
     runs = _runs(connection, "status IN ('running','waiting','escalated')")
@@ -83,6 +96,7 @@ def overview(connection, since="", capacity=None):
         "missions": missions(connection),
         "costs": _cost_totals(connection),
         "quota": gauge,
+        "dock": dock,
         "plugin_version": _plugin_version(),
     }
 
@@ -335,7 +349,19 @@ def _version(connection):
                "SELECT max(updated_at), count(*) FROM missions", "SELECT max(updated_at), count(*) FROM agents",
                "SELECT max(id), count(*) FROM costs")
     stamps = [tuple(connection.execute(sql).fetchone()) for sql in queries]
-    return hashlib.sha1(json.dumps(stamps).encode()).hexdigest()[:16]
+    return _stamp(stamps)
+
+
+def _stamp(value):
+    return hashlib.sha1(json.dumps(value).encode()).hexdigest()[:16]
+
+
+def _dock_of(path):
+    """Le fichier du quai tel quel ; absent ou illisible, la machine navigue."""
+    try:
+        return json.loads(Path(path).read_text()) if path else {"state": "sailing"}
+    except (OSError, ValueError):
+        return {"state": "sailing"}
 
 
 def _rows(connection, sql, values=()):
@@ -367,11 +393,40 @@ class _Handler(BaseHTTPRequestHandler):
             return self._reply_api(url)
         return self._reply_file(url.path)
 
+    def do_POST(self):
+        if not self._is_a_local_json_post():
+            return self._reply(403, "text/plain", b"forbidden")
+        name = urlparse(self.path).path.removeprefix("/api/")
+        command = self.server.commands.get(name)
+        if command is None:
+            return self._reply_json(404, {"error": "not found"})
+        self._run_command(name, command)
+
+    def _is_a_local_json_post(self):
+        """Ni un autre hôte, ni un formulaire d'un autre site : `Host` et `Origin` locaux, corps JSON."""
+        origin = urlparse(self.headers.get("Origin") or "").hostname
+        kind = (self.headers.get("Content-Type") or "").split(";")[0].strip()
+        return _is_local(self.headers.get("Host", "")) and origin in LOCAL_HOSTS and kind == "application/json"
+
+    def _run_command(self, name, command):
+        try:
+            body = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
+            arguments = [body.get("park_gated") is True] if name == "dock" else []
+        except (ValueError, AttributeError):
+            return self._reply_json(400, {"error": "the body is not a JSON object"})
+        try:
+            lines = command(*arguments)
+        except Refused as error:
+            return self._reply_json(409, {"error": str(error)})
+        except Exception as error:  # la page affiche la panne plutôt qu'une connexion coupée
+            return self._reply_json(500, {"error": str(error)})
+        self._reply_json(200, {"lines": lines})
+
     def _reply_api(self, url):
         query = {key: values[0] for key, values in parse_qs(url.query).items()}
         try:
             with closing(_read_only(self.server.db_path)) as connection:
-                body = _api(connection, url.path, query, _capacity_of(self.server.db_path))
+                body = _api(connection, url.path, query, _capacity_of(self.server.db_path), self.server.dock_path)
         except NotFound:
             return self._reply_json(404, {"error": "not found"})
         except (sqlite3.Error, OSError) as error:
@@ -407,9 +462,9 @@ def _capacity_of(db_path):
     return Path(db_path).parent / "capacity" / "claude.json"
 
 
-def _api(connection, path, query, capacity=None):
+def _api(connection, path, query, capacity=None, dock_path=None):
     if path == "/api/overview":
-        return overview(connection, query.get("since", ""), capacity)
+        return overview(connection, query.get("since", ""), capacity, dock_path)
     if path == "/api/costs":
         return costs_report(connection, query.get("project", ""), capacity)
     if path == "/api/runs":

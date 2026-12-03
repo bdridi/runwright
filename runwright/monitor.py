@@ -11,7 +11,7 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
-from runwright import building, costs, defects, escalations, routing
+from runwright import building, costs, defects, dock, escalations, routing
 from runwright.config import project_config, queue_settings, registered_projects, release_notes
 
 AGENT_NAME = "monitor"
@@ -322,6 +322,11 @@ def _journal_of(project: str, number: int) -> str:
     return f"issue:{project}#{number}"
 
 
+def probe_dock(ports, config, now) -> list[str]:
+    """Le quai : `docking` devient `docked` quand plus aucun run ne vit (`runwright/dock.py`)."""
+    return dock.settle(ports)
+
+
 def probe_costs(ports, config, now) -> list[str]:
     """Chiffre les journaux de Claude Code qui ont bougé (`[costs] transcripts`) ; sans ce réglage, rien n'est lu."""
     root = (config.get("costs") or {}).get("transcripts")
@@ -396,7 +401,7 @@ def _recurrence(ports, home: str, known: dict, event: dict) -> list[str]:
 _DEFECTS: dict = {"read_at": None, "known": {}, "last_event": 0}  # le cache de la sonde, le temps du processus
 
 
-PROBES: list = [probe_issues, probe_costs, probe_budgets, probe_defects]
+PROBES: list = [probe_dock, probe_issues, probe_costs, probe_budgets, probe_defects]
 
 
 # ---------- envoi dédoublonné ----------
