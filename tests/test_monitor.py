@@ -295,13 +295,44 @@ class TestGateMerge(MonitorTestCase):
         self.tick()
         self.assertEqual(self.remedies(), [{"remedy": "approve"}])
 
-    def test_l_issue_passe_en_review_une_fois_si_la_file_le_definit(self):
-        config = {**CONFIG, "queue": {"review": "review"}}
-        monitor.tick(self.ports, config, NOW, self.memory, pid_alive=lambda pid: True)
+    def status(self):
+        return self.host.issues[(PROJECT, 1)].fields.get("Runwright: Status")
+
+    def place(self, cause, **more):
+        escalation = {"cause": cause} if cause else None
+        self.add_run(status="escalated" if cause else "running", node="merge_gate", passes={"merge_gate": 1},
+                     waiting={"units": [], "escalation": escalation}, **more)
+
+    def test_un_gate_qui_attend_passe_l_issue_en_to_approve_une_seule_fois(self):
+        for cause in ("gate.plan", "gate.merge"):
+            self.place(cause)
+            self.tick()
+            self.assertEqual(self.status(), "to-approve")
         self.host.set_field(PROJECT, 1, "Runwright: Status", "other")
-        monitor.tick(self.ports, config, NOW, self.memory, pid_alive=lambda pid: True)
-        self.assertEqual(self.host.issues[(PROJECT, 1)].fields["Runwright: Status"], "other")
-        self.assertEqual(1, len([c for c in self.host.calls if c[0] == "set_field" and c[4] == "review"]))
+        self.tick()
+        self.assertEqual(self.status(), "other")
+
+    def test_une_escalade_bloque_l_issue_puis_running_revient(self):
+        self.place("worker.dead")
+        self.tick()
+        self.assertEqual(self.status(), "blocked")
+        self.place(None)
+        self.tick()
+        self.assertEqual(self.status(), "running")
+
+    def test_approved_pose_par_le_director_approuve_le_gate_une_seule_fois(self):
+        self.place("gate.plan")
+        self.tick()
+        self.host.set_field(PROJECT, 1, "Runwright: Status", "approved")
+        self.tick()
+        self.tick()
+        self.assertEqual(self.remedies(), [{"remedy": "approve"}])
+        self.assertEqual(self.status(), "running")
+
+    def test_un_run_de_shaping_ne_touche_pas_au_statut(self):
+        self.place("gate.ready", family="shaping")
+        self.tick()
+        self.assertIsNone(self.status())
 
     def test_un_autre_gate_n_est_pas_concerne(self):
         self.add_run(status="escalated", waiting={"units": [], "escalation": {"cause": "gate.plan"}},
@@ -345,7 +376,7 @@ class TestGateMerge(MonitorTestCase):
         self.host.add_review(PROJECT, number, 1, "great", state="APPROVED", author_is_pr_author=True)
         self.host.add_review(PROJECT, number, 2, "a thought", state="COMMENTED", author_is_pr_author=True)
         self.host.add_review(PROJECT, number, 3, "/revise not the author", state="COMMENTED")
-        self.assertEqual(self.tick(), [])
+        self.assertEqual(self.tick(), ["marked acme/app#1 'to-approve'"])
         self.assertEqual(self.remedies(), [])
 
     def test_hors_du_gate_merge_la_review_attend_puis_declenche_une_fois(self):

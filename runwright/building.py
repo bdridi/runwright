@@ -127,7 +127,7 @@ def migrate_fields(ports, config: dict, project: str, status_from: str, mode_fro
                                       f"migrate once they are finished")
     queue = queue_settings(config)
     lines = []
-    for value in sorted({queue[key] for key in ("proposed", "ready", "in_progress", "review") if queue[key]}):
+    for value in sorted({queue[key] for key in ("proposed", "ready", "in_progress", "to_approve") if queue[key]}):
         for issue in ports.code_host.issues_with_field(project, status_from, value):
             ports.code_host.set_field(project, issue.number, queue["field"], value)
             lines.append(f"#{issue.number}: {queue['field']} = {value}")

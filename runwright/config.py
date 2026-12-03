@@ -85,7 +85,7 @@ def project_config(project: str, config: dict) -> dict:
 FIELD_DEFAULTS = {"status": "Runwright: Status", "size": "Runwright: Size", "trust": "Runwright: Trust"}
 
 # Les valeurs de chaque champ, dans l'ordre de leurs options sur GitHub.
-FIELD_VALUES = {"status": ["proposed", "qualified", "ready", "running", "review"], "size": ["tiny", "small", "medium", "large"],
+FIELD_VALUES = {"status": ["proposed", "qualified", "ready", "running", "to-approve", "approved", "blocked"], "size": ["tiny", "small", "medium", "large"],
                 "trust": ["full", "review", "supervised"]}
 
 
@@ -95,7 +95,8 @@ def field_names(config: dict) -> dict:
 
 
 QUEUE_DEFAULTS = {"proposed": "proposed", "ready": "ready", "qualified": "qualified", "publish_as": "proposed",
-                  "in_progress": "", "review": "", "file_as": {}}
+                  "in_progress": "running", "to_approve": "to-approve",
+                  "approved": "approved", "blocked": "blocked", "file_as": {}}
 
 
 def queue_settings(config: dict) -> dict:

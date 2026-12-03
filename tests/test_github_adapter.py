@@ -189,7 +189,7 @@ class GitHubTest(unittest.TestCase):
         self.assertIn("option=O2", " ".join(runner.calls[4][0]))
 
     def test_les_champs_de_runwright_offrent_qualified_et_la_taille_l(self):
-        self.assertEqual(KNOWN_FIELDS["Runwright: Status"], ["proposed", "qualified", "ready", "running", "review"])
+        self.assertEqual(KNOWN_FIELDS["Runwright: Status"], ["proposed", "qualified", "ready", "running", "to-approve", "approved", "blocked"])
         self.assertEqual(KNOWN_FIELDS["Runwright: Size"], ["tiny", "small", "medium", "large"])
 
     def test_set_field_avec_option_inconnue_est_refuse(self):

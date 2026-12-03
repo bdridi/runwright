@@ -40,7 +40,9 @@ proposed = "proposed"          # posé par le shaping sur chaque issue publiée 
 ready = "ready"                # le oui du director : l'issue part (issue.ready -> runwright next)
 publish_as = "proposed"        # l'état des issues publiées par le shaping : "proposed" (le director valide) ou "ready" (elles partent)
 in_progress = "running"        # posé quand `runwright next` lance l'issue ; vide = rien n'est écrit
-review = "review"              # posé quand le gate `merge` attend le director ; vide = rien n'est écrit
+to_approve = "to-approve"      # un gate attend le director ; vide = rien n'est écrit
+approved = "approved"          # le oui du director au gate qui attend : le monitor l'approuve
+blocked = "blocked"            # une escalade ouverte ; `running` revient quand elle est répondue
 file_as = { Bug = "proposed", Task = "proposed" }  # l'état d'une issue déposée par un agent (`runwright file-issue`) ;
                                # un projet qui fait confiance à son `heal` met `Bug = "ready"` (Runwright le fait)
 
