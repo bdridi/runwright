@@ -1,0 +1,87 @@
+"""Tests de `runwright doctor` : la machine et les projets inscrits, sans jamais lancer un vrai outil."""
+
+import os
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+from runwright import doctor, machine, upgrade
+from tests.test_launch import make_ports
+
+PROJECT = "FlowNestFR/flownest"
+API = "FlowNestFR/flownest-api"
+VERSIONS = {"git": "git version 2.50.0", "python3": "Python 3.15.2", "gh": "gh version 2.80.0",
+            "claude": "2.1.0 (Claude Code)", "orca": "orca 1.4.0"}
+
+
+class DoctorCase(unittest.TestCase):
+    """Une machine saine et un projet `flownest` inscrit ; chaque test dérègle ce qu'il regarde."""
+
+    def setUp(self):
+        self.ports, self.config = make_ports()
+        self.addCleanup(self.ports.store.close)
+        self.orch, self.host = self.ports.orchestrator, self.ports.code_host
+        self.dead: set[str] = set()
+        self.orch.terminal_alive = lambda terminal: terminal not in self.dead
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name)
+        self.home = self.root / "runwright-home"
+        patcher = mock.patch.dict(os.environ, {"RUNWRIGHT_HOME": str(self.home), "HOME": str(self.root)})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.versions = dict(VERSIONS)
+        self.config["projects"] = {}
+        self.healthy_machine()
+        self.api = self.root / "flownest-api"
+        self.project_dir = self.add_project("flownest", PROJECT,
+                                            f'[[repos]]\nname = "flownest-api"\npath = "{self.api}"\nproject = "{API}"\n')
+        self.add_workflow_file(self.api, "run: echo ${{ secrets.SPECS_READ_TOKEN }} ${{ secrets.GITHUB_TOKEN }}\n")
+        self.host.secrets[API] = ["SPECS_READ_TOKEN"]
+
+    def healthy_machine(self):
+        machine.setup(self.ports, self.config, path_env="")
+        (self.home).mkdir(exist_ok=True)
+        (self.home / "version").write_text(upgrade.running_version() + "\n")
+
+    def add_project(self, alias, project, extra="", proof="make test"):
+        path = self.root / alias
+        (path / ".runwright").mkdir(parents=True)
+        (path / ".runwright" / "config.toml").write_text(
+            f'project = "{project}"\n[proof]\ncommand = "{proof}"\n{extra}')
+        self.config["projects"][alias] = {"project": project, "path": str(path)}
+        self.host.issue_fields[project] = ["Runwright status", "Size", "Trust"]
+        return path
+
+    def add_workflow_file(self, repo, text, name="ci.yml"):
+        folder = repo / ".github" / "workflows"
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / name).write_text(text)
+
+    def probe(self, args):
+        tool = args[0]
+        if tool not in self.versions:
+            return 127, "not on PATH"
+        return 0, self.versions[tool] + "\n"
+
+    def run_doctor(self, project=None):
+        checks = doctor.doctor(self.ports, self.config, project, probe=self.probe)
+        return checks, doctor.format_report(checks)
+
+
+class HealthyTest(DoctorCase):
+    def test_e1_une_machine_et_un_projet_sains_ne_rendent_que_des_ok(self):
+        _, lines = self.run_doctor()
+        self.assertEqual([line for line in lines[:-1] if not line.startswith("ok ")], [])
+        self.assertEqual(lines[-1], f"doctor: {len(lines) - 1} ok, 0 warning(s), 0 failing")
+        names = [line.split(": ")[1] for line in lines[:-1]]
+        self.assertEqual(names, ["tool git", "tool python3", "tool gh", "tool claude", "tool orca", "gh auth", "home",
+                                 "launcher", "version", "terminal first-mate", "terminal monitor",
+                                 "terminal dashboard", "mailbox first-mate", "registry", "config", "workflows",
+                                 "repo flownest-api", "queue field Runwright status", "queue field Size",
+                                 "queue field Trust", "ci secrets flownest-api"])
+
+
+if __name__ == "__main__":
+    unittest.main()

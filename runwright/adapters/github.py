@@ -32,14 +32,14 @@ OPEN_ISSUES = ("query($owner: String!, $name: String!, $after: String) {\n"
                "  repository(owner: $owner, name: $name) {\n"
                "    issues(first: 100, states: OPEN, after: $after) {\n"
                "      pageInfo { hasNextPage endCursor }\n      nodes { " + ISSUE_FIELDS + " }\n    }\n  }\n}")
-ISSUE_AND_FIELDS = """query($owner: String!, $name: String!, $number: Int!) {
-  repository(owner: $owner, name: $name) { issue(number: $number) { id } }
-  repositoryOwner(login: $owner) {
+OWNER_FIELDS = """  repositoryOwner(login: $owner) {
     id
     ... on User { issueFields(first: 50) { nodes { ... on IssueFieldSingleSelect { id name options { id name } } } } }
     ... on Organization { issueFields(first: 50) { nodes { ... on IssueFieldSingleSelect { id name options { id name } } } } }
-  }
-}"""
+  }"""
+ISSUE_AND_FIELDS = ("query($owner: String!, $name: String!, $number: Int!) {\n"
+                    "  repository(owner: $owner, name: $name) { issue(number: $number) { id } }\n" + OWNER_FIELDS + "\n}")
+FIELDS_OF_OWNER = "query($owner: String!) {\n" + OWNER_FIELDS + "\n}"
 # Les champs de Runwright et leurs options : créés sur le propriétaire du repo au premier usage s'ils manquent.
 KNOWN_FIELDS = {"Runwright status": ["proposed", "ready", "running", "review"], "Trust": ["full", "review", "supervised"],
                 "Size": ["S", "M"]}
@@ -185,6 +185,19 @@ class GitHub:
     def pull_request(self, project: str, pr: int) -> PullRequest:
         output = self._run(["pr", "view", str(pr), "--repo", project, "--json", "number,headRefName,state,url"])
         return _pull_request_from(json.loads(output))
+
+    # --- état du projet (runwright doctor) -----------------------------------
+
+    def issue_field_names(self, project: str) -> list[str]:
+        owner = project.split("/", 1)[0]
+        found = self._graphql(project, FIELDS_OF_OWNER, {"owner": owner}, with_repo=False)["data"]["repositoryOwner"]
+        if found is None:
+            raise GitHubError(f"owner {owner} not found")
+        return [node["name"] for node in found["issueFields"]["nodes"] if node and node.get("name")]
+
+    def secret_names(self, project: str) -> list[str]:
+        output = self._run(["secret", "list", "-R", project, "--json", "name"])
+        return [item["name"] for item in json.loads(output)]
 
     # --- reviews -------------------------------------------------------------
 

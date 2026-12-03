@@ -73,6 +73,20 @@ class GitHubTest(unittest.TestCase):
         self.assertIn("name=r", args)
         self.assertIn("number=7", args)
 
+    def test_issue_field_names_lit_les_champs_du_proprietaire_sans_issue(self):
+        nodes = [{"id": "F1", "name": "Runwright status"}, {}, {"id": "F2", "name": "Size"}]
+        runner = FakeRunner(("graphql", graphql({"repositoryOwner": {"id": "O", "issueFields": {"nodes": nodes}}})))
+        self.assertEqual(GitHub(runner).issue_field_names("o/r"), ["Runwright status", "Size"])
+        args = runner.calls[0][0]
+        self.assertIn("owner=o", args)
+        self.assertNotIn("name=r", args)
+        self.assertNotIn("issue(", " ".join(args))
+
+    def test_secret_names_liste_les_secrets_actions_du_repo(self):
+        runner = FakeRunner(("secret list", json.dumps([{"name": "A"}, {"name": "B"}])))
+        self.assertEqual(GitHub(runner).secret_names("o/r"), ["A", "B"])
+        self.assertEqual(runner.commands(), ["secret list -R o/r --json name"])
+
     def test_get_issue_absente_leve_une_erreur_en_anglais(self):
         runner = FakeRunner(("graphql", graphql({"repository": {"issue": None}})))
         with self.assertRaisesRegex(GitHubError, "not found"):
