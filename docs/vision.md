@@ -65,7 +65,7 @@ Trois interfaces, chacune avec un adapter `fake` pour les tests ✅ :
 | Famille | Espace | Entrée | Sortie | Workflows intégrés (exemples) |
 |---|---|---|---|---|
 | **shaping** | problème | un besoin, une ligne, un CAP | des issues prêtes (features, slices, *Blocked by*), ADR stratégiques | cadrage complet ; cadrage léger d'un CAP déjà spécifié |
-| **building** | solution | une issue | une PR mergée | planifiée (M) ; sans plan (S) ; `quick` = developer + script de preuve + merge |
+| **building** | solution | une issue | une PR mergée | planifiée (M) ; sans plan (S) ; `strict-quick` (défaut) = developer + preuve + reviewer + merge, `quick` = developer + preuve + merge |
 
 - Des workflows **adaptés**, pas des « mini » versions : chacun est le bon chemin pour son travail.
 - Un projet définit les siens dans `.<plugin>/workflows/`.

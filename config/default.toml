@@ -27,7 +27,7 @@ Bug = "heal"
 Task = "improve"               # une petite évolution : une proposition à valider, pas un plan complet
 
 [launch.by_size]               # le workflow de building d'une issue selon sa Size ; `workflow = "..."` dans son bloc y déroge
-S = "quick"
+S = "strict-quick"             # `S = "quick"` dans la config d'un projet garde le quick nu, sans reviewer
 M = "build"
 
 [queue]                        # la file : un champ d'issue GitHub ; proposed -> ready est le seul déclencheur du building

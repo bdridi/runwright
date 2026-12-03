@@ -53,8 +53,16 @@ class NextTest(BuildingCase):
         self.host.add_issue(PROJECT, 2)
         self.ready(1, 2)
         first, second = self.next_lines()
-        self.assertTrue(first.startswith("launched quick-1-") and first.endswith("(quick)"))
+        self.assertTrue(first.startswith("launched strict-quick-1-") and first.endswith("(strict-quick)"))
         self.assertTrue(second.startswith("launched build-2-") and second.endswith("(build: default, no type nor Size)"))
+
+    def test_une_issue_s_ready_part_en_strict_quick_sans_repli(self):
+        """E9 (#20)."""
+        self.host.add_issue(PROJECT, 1, fields={"Size": "S"})
+        self.ready(1)
+        (line,) = self.next_lines()
+        self.assertRegex(line, r"^launched strict-quick-1-\w+ \(strict-quick\)$")
+        self.assertEqual([], self.store.events(kind="workflow_defaulted"))
 
     def test_ignore_les_issues_proposed_fermees_et_celles_qui_ont_deja_un_run(self):
         self.host.add_issue(PROJECT, 1, state="closed")
@@ -90,7 +98,7 @@ class NextTest(BuildingCase):
     def test_une_issue_ecrite_a_la_main_puis_passee_ready_part(self):
         self.host.add_issue(PROJECT, 8, fields={"Size": "S"})
         self.ready(8)
-        self.assertIn("(quick)", self.next_lines()[0])
+        self.assertIn("(strict-quick)", self.next_lines()[0])
 
     def test_un_echec_passe_puis_ready_de_nouveau_repart_mais_pas_un_run_vivant_ou_reussi(self):
         for number in (1, 2, 3):
@@ -140,10 +148,10 @@ class NextTest(BuildingCase):
 
     def test_les_issues_donnees_sont_lancees_meme_sans_etre_ready(self):
         self.host.add_issue(PROJECT, 5, fields={"Size": "S"})
-        self.assertIn("(quick)", self.next_lines(5)[0])
+        self.assertIn("(strict-quick)", self.next_lines(5)[0])
 
     def test_en_mission_le_captain_ne_lance_que_son_milestone(self):
-        self.host.add_milestone(PROJECT, "CAP-1", ORDERS)
+        self.host.add_milestone(PROJECT, "CAP-1", ORDERS.replace('["quick"]', '["quick", "strict-quick"]'))
         self.host.add_issue(PROJECT, 1, milestone="CAP-1", fields={"Size": "S"})
         self.host.add_issue(PROJECT, 2, fields={"Size": "S"})
         from runwright.launch import start_mission
@@ -151,7 +159,7 @@ class NextTest(BuildingCase):
         self.ready(1, 2)
         lines = self.next_lines(caller=CAPTAIN)
         self.assertEqual(len(lines), 1)
-        self.assertIn("quick-1-", lines[0])
+        self.assertIn("strict-quick-1-", lines[0])
 
     def test_en_mission_le_first_mate_n_a_pas_les_issues_du_milestone(self):
         self.host.add_milestone(PROJECT, "CAP-1", ORDERS)
@@ -173,7 +181,7 @@ class NextTest(BuildingCase):
         with contextlib.redirect_stdout(out):
             code = cli.main(["next", "--project", PROJECT, "--issue", "1"], wiring=lambda _: (self.ports, self.config))
         self.assertEqual(code, 0)
-        self.assertRegex(out.getvalue(), r"^launched quick-1-\w+ \(quick\)\n$")
+        self.assertRegex(out.getvalue(), r"^launched strict-quick-1-\w+ \(strict-quick\)\n$")
 
 
 class FallbackTest(BuildingCase):
@@ -208,7 +216,7 @@ class FallbackTest(BuildingCase):
 
     def test_une_size_connue_un_bug_ou_le_bloc_ne_changent_ni_la_ligne_ni_le_journal(self):
         self.config["capacity"] = {"lanes": 9, "machine_lanes": 9}
-        for number, fields, workflow in ((1, {"fields": {"Size": "S"}}, "quick"), (2, {"type": "Bug"}, "heal"),
+        for number, fields, workflow in ((1, {"fields": {"Size": "S"}}, "strict-quick"), (2, {"type": "Bug"}, "heal"),
                                          (3, {"body": '```toml # runwright\nworkflow = "build"\n```'}, "build")):
             with self.subTest(workflow=workflow):
                 self.host.add_issue(PROJECT, number, **fields)
@@ -229,7 +237,7 @@ class FallbackTest(BuildingCase):
     def test_refuse_laisse_partir_une_issue_de_size_connue(self):
         self.config["launch"]["fallback"] = "refuse"
         line, events = self.next_one(fields={"Size": "S"})
-        self.assertTrue(line.startswith("launched quick-170-") and line.endswith("(quick)"), line)
+        self.assertTrue(line.startswith("launched strict-quick-170-") and line.endswith("(strict-quick)"), line)
         self.assertEqual(events, [])
 
     def test_un_fallback_inconnu_fait_attendre_en_le_disant(self):
