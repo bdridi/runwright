@@ -176,6 +176,41 @@ class ProjectTest(DoctorCase):
         self.assertIn("warning flownest: queue field Size: missing -> /runwright:init-project", lines)
         self.assertFalse(doctor.has_failure(checks))
 
+    def test_e7_un_projet_au_dossier_disparu_n_a_que_sa_ligne_et_le_suivant_est_controle(self):
+        self.config["projects"] = {"gone": {"project": "acme/gone", "path": str(self.root / "gone")},
+                                   **self.config["projects"]}
+        _, lines = self.run_doctor()
+        self.assertEqual([line for line in lines if " gone: " in line],
+                         [f"failing gone: registry: {self.root / 'gone'} has no .runwright/config.toml -> "
+                          "fix [projects.gone] in ~/.runwright/config.toml"])
+        self.assertIn("ok      flownest: ci secrets flownest-api: 1 secret(s) present", lines)
+
+    def test_un_projet_different_de_celui_inscrit_est_en_echec_et_ses_controles_sautes(self):
+        self.config["projects"]["flownest"]["project"] = "acme/other"
+        _, lines = self.run_doctor()
+        found = [line for line in lines if " flownest: " in line]
+        self.assertEqual(len(found), 1)
+        self.assertIn(f"failing flownest: registry: {self.project_dir} holds {PROJECT}, not acme/other", found[0])
+
+    def test_un_toml_illisible_est_un_echec_de_config(self):
+        (self.project_dir / ".runwright" / "config.toml").write_text("project =\n")
+        _, lines = self.run_doctor()
+        found = [line for line in lines if " flownest: " in line]
+        self.assertEqual(len(found), 1)
+        self.assertTrue(found[0].startswith("failing flownest: config: "), found[0])
+
+    def test_preuve_vide_workflow_invalide_et_repo_absent(self):
+        folder = self.add_project("app", "acme/app", '[[repos]]\nname = "web"\npath = "/nowhere"\n', proof="")
+        (folder / ".runwright" / "workflows").mkdir()
+        (folder / ".runwright" / "workflows" / "bad.yaml").write_text("name: bad\n")
+        _, lines = self.run_doctor()
+        self.assertIn("warning app: config: [proof] command is empty -> set [proof] command in "
+                      ".runwright/config.toml", lines)
+        self.assertTrue(any(line.startswith("failing app: workflows: bad: ") for line in lines), lines)
+        self.assertIn("failing app: repo web: /nowhere does not exist -> fix its path in .runwright/config.toml",
+                      lines)
+        self.assertFalse(any("app: ci secrets web" in line for line in lines))
+
 
 if __name__ == "__main__":
     unittest.main()

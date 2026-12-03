@@ -41,7 +41,7 @@ def doctor(ports, config: dict, project: str | None = None, probe=_probe) -> lis
     projects = config.get("projects") or {}
     checks = _machine_checks(ports, probe)
     for alias, entry in projects.items():
-        checks += _project_checks(ports, alias, entry)
+        checks += _guarded(alias, "registry", partial(_project_checks, ports, alias, entry))
     return checks
 
 
@@ -166,13 +166,33 @@ def _captain(ports, mission: dict) -> Check:
 # ---------- un projet ----------
 
 def _project_checks(ports, alias: str, entry: dict) -> list[Check]:
-    path = Path(entry.get("path", ""))
-    settings = load_config(str(path))
-    checks = [Check(OK, alias, "registry", str(path)), _config(alias, settings), _workflows(alias, path, settings)]
-    checks += [_repo(alias, repo["name"], path / repo["path"]) for repo in settings["repos"]]
-    checks += _queue_fields(ports, alias, settings)
+    """Le registre d'abord, puis la config : sans l'un ou l'autre, les autres contrôles du projet sont sautés."""
+    path = Path(entry.get("path") or "")
+    if not entry.get("path") or not (path / ".runwright" / "config.toml").is_file():
+        return [_stale_registry(alias, f"{entry.get('path') or '(no path)'} has no .runwright/config.toml")]
+    try:
+        settings = load_config(str(path))
+    except Exception as error:
+        return [Check(FAILING, alias, "config", str(error), "fix .runwright/config.toml")]
+    if settings.get("project") != entry.get("project"):
+        return [_stale_registry(alias, f"{path} holds {settings.get('project') or '(no project)'}, "
+                                       f"not {entry.get('project') or '(no project)'}")]
+    return [Check(OK, alias, "registry", str(path)), *_settings_checks(ports, alias, path, settings)]
+
+
+def _stale_registry(alias: str, problem: str) -> Check:
+    return Check(FAILING, alias, "registry", problem, f"fix [projects.{alias}] in ~/.runwright/config.toml")
+
+
+def _settings_checks(ports, alias: str, path: Path, settings: dict) -> list[Check]:
+    checks = _guarded(alias, "config", partial(_config, alias, settings))
+    checks += _guarded(alias, "workflows", partial(_workflows, alias, path, settings))
     for repo in settings["repos"]:
-        checks += _ci_secrets(ports, alias, repo, path / repo["path"], settings)
+        checks += _guarded(alias, f"repo {repo.get('name')}", partial(_repo, alias, path, repo))
+    checks += _guarded(alias, "queue fields", partial(_queue_fields, ports, alias, settings))
+    for repo in settings["repos"]:
+        checks += _guarded(alias, f"ci secrets {repo.get('name')}",
+                           partial(_ci_secrets, ports, alias, path, repo, settings))
     return checks
 
 
@@ -194,7 +214,8 @@ def _workflows(alias: str, path: Path, settings: dict) -> Check:
     return Check(OK, alias, "workflows", f"{len(found)} valid")
 
 
-def _repo(alias: str, name: str, path: Path) -> Check:
+def _repo(alias: str, project_dir: Path, repo: dict) -> Check:
+    name, path = repo["name"], project_dir / repo["path"]
     if not path.is_dir():
         return Check(FAILING, alias, f"repo {name}", f"{path} does not exist",
                      "fix its path in .runwright/config.toml")
@@ -214,8 +235,10 @@ def _queue_field(alias: str, name: str, present: bool, if_missing: str) -> Check
     return Check(if_missing, alias, f"queue field {name}", "missing", INIT_PROJECT)
 
 
-def _ci_secrets(ports, alias: str, repo: dict, path: Path, settings: dict) -> list[Check]:
-    name = f"ci secrets {repo['name']}"
+def _ci_secrets(ports, alias: str, project_dir: Path, repo: dict, settings: dict) -> list[Check]:
+    name, path = f"ci secrets {repo['name']}", project_dir / repo["path"]
+    if not path.is_dir():
+        return []  # déjà dit par le contrôle du repo
     used = _secrets_used(path)
     if not used:
         return [Check(OK, alias, name, "no secret used")]
