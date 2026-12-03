@@ -96,16 +96,26 @@ def _resume(ports: Ports, config: dict, state: RunState) -> str:
     refusal = resume_refusal(state, config)
     if refusal:
         raise LaunchRefused(refusal)
-    _prepare(state, known_workflow(config, state.workflow))
+    _prepare(ports, state, known_workflow(config, state.workflow))
     revive(ports, state)
     _open_terminal(ports, config, state)
     return state.id
 
 
-def _prepare(state: RunState, flow) -> None:
+def _prepare(ports: Ports, state: RunState, flow) -> None:
     """Ce qu'il faut changer à l'état avant de le remettre en vie."""
+    node = flow.nodes[state.node]
+    _ask_instead_of_parking(ports, state, node)
     if state.status == "parked":
-        _brief_workers(state, flow.nodes[state.node], [RESUMED])
+        _brief_workers(state, node, [RESUMED])
+
+
+def _ask_instead_of_parking(ports: Ports, state: RunState, node) -> None:
+    """Un gate à `park` reparquerait aussitôt le run repris : sa politique est serrée à `ask`."""
+    if node.kind != "gate" or (state.gates.get(node.target) or state.gates.get("*", "ask")) != "park":
+        return
+    state.gates = trusting.tighten(state.gates, {node.target: "ask"})
+    ports.store.append(state.id, "gates", node.name, {"gates": state.gates})
 
 
 def _brief_workers(state: RunState, node, parts: list[str]) -> None:

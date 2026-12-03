@@ -484,6 +484,14 @@ class ResumeParkedTest(ParkedCase):
         self.assertEqual(1, state.passes["code"])
         self.assertEqual(["code"], [event["node"] for event in self.store.events(run_id, "node_started")])
 
+    def test_un_gate_dont_la_politique_est_park_redemande_au_lieu_de_reparquer(self):
+        run_id = self.parked_run(gates={"merge": "park", "plan": "skip"})
+        resume(self.ports, self.config, run_id)
+        state = self.play(run_id)
+        self.assertEqual(("escalated", "gate.merge", "ask"),
+                         (state.status, state.waiting["escalation"]["cause"], state.gates["merge"]))
+        self.assertEqual({"merge": "ask", "plan": "skip"}, self.events(run_id, "gates")[0]["gates"])
+
 
 class RouteForTest(unittest.TestCase):
     def setUp(self):
