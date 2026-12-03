@@ -6,6 +6,7 @@ import json
 import os
 import tempfile
 import unittest
+import warnings
 from unittest import mock
 
 from runwright import cli, monitor
@@ -24,11 +25,16 @@ class CliTest(unittest.TestCase):
         patcher = mock.patch.dict(os.environ, {"RUNWRIGHT_HOME": home.name, "HOME": home.name})
         patcher.start()
         self.addCleanup(patcher.stop)
+        tools = mock.patch("runwright.doctor.subprocess")  # doctor, setup et upgrade : jamais les vrais outils
+        tools.start().run.return_value = mock.Mock(returncode=0, stdout="Python 3.15.2\n", stderr="")
+        self.addCleanup(tools.stop)
 
     def call(self, *argv, env=None):
         out, err = io.StringIO(), io.StringIO()
-        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err), \
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err), warnings.catch_warnings(), \
                 mock.patch.dict(os.environ, env or {}), mock.patch("runwright.actions._run", return_value=(0, "")):
+            # le ramasse-miettes peut passer ici sur une base qu'un autre test a laissée ouverte : pas la sortie du CLI
+            warnings.simplefilter("ignore", ResourceWarning)
             code = cli.main(list(argv), wiring=lambda _dir: (self.ports, self.config))
         return code, out.getvalue(), err.getvalue()
 
@@ -459,6 +465,62 @@ class CliTest(unittest.TestCase):
                 cli.main(["next", "--project", "acme/unknown"],
                          wiring=lambda d: dirs.append(d) or (self.ports, self.config))
         self.assertEqual(dirs, ["/work/app", "/elsewhere", os.getcwd()])
+
+    def test_doctor_sort_en_1_des_qu_un_controle_est_en_echec(self):
+        code, out, _ = self.call("doctor")
+        self.assertEqual(code, 1, out)
+        self.assertIn("failing machine: terminal monitor: not alive -> runwright setup\n", out)
+        self.assertRegex(out, r"\ndoctor: \d+ ok, \d+ warning\(s\), \d+ failing\n$")
+
+    def test_doctor_sans_dossier_runwright_le_dit_et_ne_cree_rien(self):
+        # le vrai assemblage (`cli.wire`), sur un HOME vide ; seuls les outils sont simulés
+        with tempfile.TemporaryDirectory() as home, mock.patch.dict(os.environ, {"HOME": home}), \
+                mock.patch("runwright.adapters.orca.subprocess") as orca, \
+                contextlib.redirect_stdout(io.StringIO()) as out:
+            for variable in ("RUNWRIGHT_HOME", "RUNWRIGHT_DB", "RUNWRIGHT_FAKE"):
+                os.environ.pop(variable, None)  # `patch.dict` les remet en sortant
+            orca.run.return_value = mock.Mock(returncode=1, stdout="", stderr="no orca")
+            code = cli.main(["doctor"])
+            created = os.listdir(home)
+        self.assertEqual(code, 1)
+        self.assertIn(f"failing machine: home: {home}/.runwright does not exist -> runwright setup\n", out.getvalue())
+        self.assertIn("failing machine: terminal monitor: not alive -> runwright setup\n", out.getvalue())
+        self.assertIn("failing machine: mailbox first-mate: ", out.getvalue())
+        self.assertEqual(created, [])
+
+    def two_projects(self):
+        self.config["projects"] = {"flownest": {"project": "FlowNestFR/flownest", "path": "/gone/flownest"},
+                                   "app": {"project": PROJECT, "path": "/gone/app"}}
+
+    def test_e8_doctor_project_garde_la_machine_et_ce_seul_projet(self):
+        self.two_projects()
+        for name in ("flownest", "FlowNestFR/flownest"):
+            _, out, _ = self.call("doctor", "--project", name)
+            self.assertIn(" machine: tool git: ", out)
+            self.assertIn("failing flownest: registry: ", out)
+            self.assertNotIn(" app: ", out)
+        _, out, _ = self.call("doctor")
+        self.assertIn(" app: ", out)
+
+    def test_e8_doctor_d_un_projet_inconnu_est_une_erreur(self):
+        self.two_projects()
+        self.assertEqual(self.call("doctor", "--project", "nope"),
+                         (1, "", "error: nope is not a registered project\n"))
+
+    def test_e9_setup_et_upgrade_finissent_par_le_doctor_sans_changer_leur_code(self):
+        for command, own in (("setup", "dashboard terminal: "), ("upgrade", "version: unknown -> ")):
+            with self.subTest(command), tempfile.TemporaryDirectory() as home:
+                self.ports.store.save_agent("monitor", "dead", "running", "")
+                self.ports.orchestrator.terminal_alive = lambda terminal: terminal != "dead"
+                self.two_projects()  # deux dossiers disparus : des échecs, mais un code de sortie 0
+                code, out, _ = self.call(command, env={"RUNWRIGHT_HOME": home})
+                report, doctor_lines = out.split("\n\n", 1)
+                self.assertEqual(code, 0, out)
+                self.assertIn(own, report)
+                self.assertNotIn(" machine: ", report)
+                self.assertIn("ok      machine: terminal monitor: alive", doctor_lines)
+                self.assertIn("failing app: registry: ", doctor_lines)
+                self.assertRegex(doctor_lines, r"\ndoctor: \d+ ok, \d+ warning\(s\), [1-9]\d* failing\n$")
 
     def test_statusline_ne_casse_jamais_et_sort_avec_0(self):
         with mock.patch("sys.stdin", io.StringIO("pas du json")):

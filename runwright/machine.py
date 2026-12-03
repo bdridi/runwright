@@ -41,11 +41,24 @@ def install_launcher(target: Path | None = None, path_env: str | None = None) ->
     """Copie le lanceur dans `~/.local/bin/runwright` (exécutable) ; remplace un lien symbolique (l'ancienne installation)
     ou un lanceur précédent, jamais un fichier étranger. Rend le rapport, plus un avertissement si son dossier n'est
     pas dans le PATH."""
-    target = Path(target or Path.home() / ".local" / "bin" / "runwright")
-    if target.exists() and not target.is_symlink() and not _is_launcher(target):
+    target = Path(target or launcher_path())
+    if target.exists() and not target.is_symlink() and not is_launcher(target):
         return [f"launcher: {target} exists and is not runwright's launcher: left alone (move it away, then rerun)"]
     report = [f"launcher {target}: {_write_launcher(target)}"]
     return report + _path_warning(target.parent, os.environ.get("PATH", "") if path_env is None else path_env)
+
+
+def launcher_path() -> Path:
+    """L'emplacement du lanceur sur la machine."""
+    return Path.home() / ".local" / "bin" / "runwright"
+
+
+def is_launcher(path: Path) -> bool:
+    """Vrai quand le fichier porte le marqueur du lanceur de runwright."""
+    try:
+        return LAUNCHER_MARK in path.read_text(errors="replace").splitlines()[:2]
+    except OSError:
+        return False
 
 
 def ensure_terminal(ports, name: str, command: str, model: str) -> str:
@@ -84,13 +97,6 @@ def _ensure_home() -> str:
     existed = home.is_dir()
     home.mkdir(parents=True, exist_ok=True)
     return f"{home}: {'already there' if existed else 'created'}"
-
-
-def _is_launcher(path: Path) -> bool:
-    try:
-        return LAUNCHER_MARK in path.read_text(errors="replace").splitlines()[:2]
-    except OSError:
-        return False
 
 
 def _write_launcher(target: Path) -> str:

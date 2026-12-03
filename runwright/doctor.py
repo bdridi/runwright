@@ -1,0 +1,295 @@
+"""`runwright doctor` : le contrôle de santé, en lecture seule, de la machine et de chaque projet inscrit.
+
+Une panne d'infrastructure (boîte clôturée, secret de CI absent, registre périmé, terminal mort) se voit ici avant
+qu'un run ne tombe dessus. Rien n'est réparé, acquitté ni consommé : une ligne par contrôle, avec quoi faire.
+"""
+
+import re
+import subprocess
+from dataclasses import dataclass
+from functools import partial
+from pathlib import Path
+
+from runwright import actions, machine, monitor, routing, upgrade, workflow as workflows
+from runwright.config import load_config, queue_settings, runwright_home
+
+MACHINE = "machine"
+OK, WARNING, FAILING = "ok", "warning", "failing"
+TOOLS = ("git", "python3", "gh", "claude", "orca")
+MINIMUM_PYTHON = (3, 15)
+SECRET_REFERENCE = re.compile(r"secrets\.([A-Za-z_][A-Za-z0-9_]*)")
+INIT_PROJECT = "/runwright:init-project"
+
+
+class UnknownProject(ValueError):
+    """Un `--project` que le registre n'inscrit pas ; le message est affiché tel quel, en anglais."""
+
+
+@dataclass
+class Check:
+    status: str  # ok | warning | failing
+    scope: str  # machine, ou l'alias du projet
+    name: str
+    detail: str
+    fix: str = ""
+
+
+def _probe(args: list[str]) -> tuple[int, str]:
+    """Lance un outil et rend son code de sortie et ce qu'il a écrit."""
+    try:
+        done = subprocess.run(args, capture_output=True, text=True)
+    except FileNotFoundError:
+        return 127, "not on PATH"
+    return done.returncode, done.stdout or done.stderr
+
+
+def doctor(ports, config: dict, project: str | None = None, probe=_probe) -> list[Check]:
+    """Les contrôles de la machine, puis ceux de chaque projet inscrit (ou du seul `project`)."""
+    projects = _selected(config.get("projects") or {}, project)
+    checks = _machine_checks(ports, probe)
+    for alias, entry in projects.items():
+        checks += _guarded(alias, "registry", partial(_project_checks, ports, alias, entry))
+    return checks
+
+
+def format_report(checks: list[Check]) -> list[str]:
+    """Une ligne par contrôle, puis le décompte ; en anglais."""
+    counts = {status: sum(check.status == status for check in checks) for status in (OK, WARNING, FAILING)}
+    summary = f"doctor: {counts[OK]} ok, {counts[WARNING]} warning(s), {counts[FAILING]} failing"
+    return [_line(check) for check in checks] + [summary]
+
+
+def has_failure(checks: list[Check]) -> bool:
+    """Vrai dès qu'un contrôle est en échec : `runwright doctor` sort alors en 1."""
+    return any(check.status == FAILING for check in checks)
+
+
+def _selected(projects: dict, project: str | None) -> dict:
+    """Les entrées du registre à contrôler : toutes, ou celle que `project` nomme (alias ou owner/repo)."""
+    if project is None:
+        return projects
+    found = {alias: entry for alias, entry in projects.items() if project in (alias, entry.get("project"))}
+    if not found:
+        raise UnknownProject(f"{project} is not a registered project")
+    return found
+
+
+def _line(check: Check) -> str:
+    line = f"{check.status:<7} {check.scope}: {check.name}: {' '.join(check.detail.split())}"
+    return f"{line} -> {check.fix}" if check.fix and check.status != OK else line
+
+
+def _guarded(scope: str, name: str, run) -> list[Check]:
+    """Les contrôles de `run` ; ce qu'il lève devient un échec, et n'arrête pas les contrôles suivants."""
+    try:
+        found = run()
+    except Exception as error:
+        return [Check(FAILING, scope, name, _reason(error))]
+    return found if isinstance(found, list) else [found]
+
+
+def _read_from_code_host(scope: str, name: str, run) -> list[Check]:
+    """Comme `_guarded`, mais une lecture du codeHost qui échoue ne prouve aucune panne : un simple avertissement."""
+    try:
+        return run()
+    except Exception as error:
+        return [Check(WARNING, scope, name, f"could not check: {_reason(error)}")]
+
+
+def _reason(error: Exception) -> str:
+    return str(error) or type(error).__name__
+
+
+# ---------- la machine ----------
+
+def _machine_checks(ports, probe) -> list[Check]:
+    checks = [check for tool in TOOLS for check in _guarded(MACHINE, f"tool {tool}", partial(_tool, tool, probe))]
+    for name, run in (("gh auth", partial(_gh_auth, probe)), ("home", _home), ("launcher", _launcher),
+                      ("version", _version)):
+        checks += _guarded(MACHINE, name, run)
+    for name in (routing.FIRST_MATE, monitor.AGENT_NAME, machine.DASHBOARD):
+        checks += _guarded(MACHINE, f"terminal {name}", partial(_terminal, ports, name))
+    return checks + _guarded(MACHINE, "agents", partial(_agent_checks, ports))
+
+
+def _agent_checks(ports) -> list[Check]:
+    """La boîte du first-mate et de chaque captain inscrit `running`, puis le terminal de chaque captain."""
+    checks = []
+    for address in upgrade.judging_agents(ports):
+        checks += _guarded(MACHINE, f"mailbox {address}", partial(_mailbox, ports, address))
+    for mission in upgrade.missions_with_a_running_captain(ports):
+        checks += _guarded(MACHINE, f"captain {mission['milestone']}", partial(_captain, ports, mission))
+    return checks
+
+
+def _tool(tool: str, probe) -> Check:
+    code, output = probe([tool, "--version"])
+    first = _first_line(output)
+    status = OK if code == 0 else FAILING
+    if status == OK and tool == "python3" and _python_version(first) < MINIMUM_PYTHON:
+        return Check(FAILING, MACHINE, f"tool {tool}", f"{first}: Python 3.15 or later is required")
+    return Check(status, MACHINE, f"tool {tool}", first)
+
+
+def _python_version(line: str) -> tuple[int, ...]:
+    found = re.search(r"(\d+)\.(\d+)", line)
+    return (int(found[1]), int(found[2])) if found else (0, 0)
+
+
+def _first_line(text: str) -> str:
+    return next(iter(text.strip().splitlines()), "")
+
+
+def _gh_auth(probe) -> Check:
+    code, output = probe(["gh", "auth", "status"])
+    if code != 0:
+        return Check(FAILING, MACHINE, "gh auth", _first_line(output), "gh auth login")
+    return Check(OK, MACHINE, "gh auth", "logged in")
+
+
+def _home() -> Check:
+    home = runwright_home()
+    if not home.is_dir():
+        return Check(FAILING, MACHINE, "home", f"{home} does not exist", "runwright setup")
+    return Check(OK, MACHINE, "home", str(home))
+
+
+def _launcher() -> Check:
+    path = machine.launcher_path()
+    if not machine.is_launcher(path):
+        problem = "is not runwright's launcher" if path.exists() else "is missing"
+        return Check(FAILING, MACHINE, "launcher", f"{path} {problem}", "runwright setup")
+    if path.read_text() != machine.LAUNCHER_SOURCE.read_text():
+        return Check(WARNING, MACHINE, "launcher", f"{path} differs from the plugin's launcher", "runwright upgrade")
+    return Check(OK, MACHINE, "launcher", str(path))
+
+
+def _version() -> Check:
+    installed, running = upgrade.installed_version(), upgrade.running_version()
+    if installed != running:
+        return Check(WARNING, MACHINE, "version", f"installed {installed or 'unknown'}, running {running}",
+                     "runwright upgrade")
+    return Check(OK, MACHINE, "version", running)
+
+
+def _terminal(ports, name: str) -> Check:
+    terminal = machine.living_terminal(ports, name)
+    if terminal is None:
+        return Check(FAILING, MACHINE, f"terminal {name}", "not alive", "runwright setup")
+    return Check(OK, MACHINE, f"terminal {name}", f"alive ({terminal})")
+
+
+def _mailbox(ports, address: str) -> Check:
+    ports.orchestrator.check(address)  # lecture seule : ni attente ni accusé
+    return Check(OK, MACHINE, f"mailbox {address}", "readable")
+
+
+def _captain(ports, mission: dict) -> Check:
+    name = f"captain {mission['milestone']}"
+    terminal = machine.living_terminal(ports, mission["captain"])
+    if terminal is None:
+        return Check(FAILING, MACHINE, name, "terminal not alive",
+                     "ask the first-mate to restart the captain, or `runwright upgrade --restart-sessions`")
+    return Check(OK, MACHINE, name, f"alive ({terminal})")
+
+
+# ---------- un projet ----------
+
+def _project_checks(ports, alias: str, entry: dict) -> list[Check]:
+    """Le registre d'abord, puis la config : sans l'un ou l'autre, les autres contrôles du projet sont sautés."""
+    path = Path(entry.get("path") or "")
+    if not entry.get("path") or not (path / ".runwright" / "config.toml").is_file():
+        return [_stale_registry(alias, f"{entry.get('path') or '(no path)'} has no .runwright/config.toml")]
+    try:
+        settings = load_config(str(path))
+    except Exception as error:
+        return [Check(FAILING, alias, "config", str(error), "fix .runwright/config.toml")]
+    if settings.get("project") != entry.get("project"):
+        return [_stale_registry(alias, f"{path} holds {settings.get('project') or '(no project)'}, "
+                                       f"not {entry.get('project') or '(no project)'}")]
+    return [Check(OK, alias, "registry", str(path)), *_settings_checks(ports, alias, path, settings)]
+
+
+def _stale_registry(alias: str, problem: str) -> Check:
+    return Check(FAILING, alias, "registry", problem, f"fix [projects.{alias}] in ~/.runwright/config.toml")
+
+
+def _settings_checks(ports, alias: str, path: Path, settings: dict) -> list[Check]:
+    checks = _guarded(alias, "config", partial(_config, alias, settings))
+    checks += _guarded(alias, "workflows", partial(_workflows, alias, path, settings))
+    for repo in settings["repos"]:
+        checks += _guarded(alias, f"repo {repo.get('name')}", partial(_repo, alias, path, repo))
+    checks += _read_from_code_host(alias, f"queue field {queue_settings(settings)['field']}",
+                                   partial(_queue_fields, ports, alias, settings))
+    for repo in settings["repos"]:
+        checks += _read_from_code_host(alias, f"ci secrets {repo.get('name')}",
+                                       partial(_ci_secrets, ports, alias, path, repo, settings))
+    return checks
+
+
+def _config(alias: str, settings: dict) -> Check:
+    if not (settings.get("proof") or {}).get("command", "").strip():
+        return Check(WARNING, alias, "config", "[proof] command is empty",
+                     "set [proof] command in .runwright/config.toml")
+    return Check(OK, alias, "config", "loaded")
+
+
+def _workflows(alias: str, path: Path, settings: dict) -> Check:
+    roles, known = set(settings.get("roles", {})), set(actions.registry(settings))
+    found = workflows.discover(str(path))
+    for name, file in sorted(found.items()):
+        try:
+            workflows.load(file, roles=roles, actions=known)
+        except workflows.WorkflowError as error:
+            return Check(FAILING, alias, "workflows", f"{name}: {error}", f"fix {file}")
+    return Check(OK, alias, "workflows", f"{len(found)} valid")
+
+
+def _repo(alias: str, project_dir: Path, repo: dict) -> Check:
+    name = repo["name"]
+    if not repo.get("path"):
+        return Check(FAILING, alias, f"repo {name}", "no path", "fix its [[repos]] entry in .runwright/config.toml")
+    path = project_dir / repo["path"]
+    if not path.is_dir():
+        return Check(FAILING, alias, f"repo {name}", f"{path} does not exist",
+                     "fix its path in .runwright/config.toml")
+    return Check(OK, alias, f"repo {name}", str(path))
+
+
+def _queue_fields(ports, alias: str, settings: dict) -> list[Check]:
+    found = ports.code_host.issue_field_names(settings["project"])
+    queue = queue_settings(settings)["field"]  # sans lui, le monitor ne voit jamais une issue prête
+    return [_queue_field(alias, name, name in found, FAILING if name == queue else WARNING)
+            for name in (queue, "Size", "Trust")]
+
+
+def _queue_field(alias: str, name: str, present: bool, if_missing: str) -> Check:
+    if present:
+        return Check(OK, alias, f"queue field {name}", "present")
+    return Check(if_missing, alias, f"queue field {name}", "missing", INIT_PROJECT)
+
+
+def _ci_secrets(ports, alias: str, project_dir: Path, repo: dict, settings: dict) -> list[Check]:
+    name, path = f"ci secrets {repo['name']}", project_dir / (repo.get("path") or "")
+    if not repo.get("path") or not path.is_dir():
+        return []  # déjà dit par le contrôle du repo
+    used = _secrets_used(path)
+    if not used:
+        return [Check(OK, alias, name, "no secret used")]
+    project = repo.get("project") or settings["project"]
+    known = {secret.upper() for secret in ports.code_host.secret_names(project)}  # GitHub ignore la casse
+    missing = [secret for secret in used if secret.upper() not in known]
+    if not missing:
+        return [Check(OK, alias, name, f"{len(used)} secret(s) present")]
+    return [Check(WARNING, alias, name,
+                  f"{secret} not among the repo's secrets (organization and environment secrets are not seen)",
+                  f"gh secret set {secret} -R {project}") for secret in missing]
+
+
+def _secrets_used(repo_path: Path) -> list[str]:
+    """Les `secrets.NOM` que lisent les workflows GitHub du repo, hors le jeton fourni par GitHub."""
+    folder = repo_path / ".github" / "workflows"
+    names = set()
+    for file in [*folder.glob("*.yml"), *folder.glob("*.yaml")]:
+        names.update(SECRET_REFERENCE.findall(file.read_text(errors="replace")))
+    return sorted(names - {"GITHUB_TOKEN"})

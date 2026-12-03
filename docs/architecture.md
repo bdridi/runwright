@@ -45,6 +45,7 @@ runwright/
                                 du monitor et du dashboard
   upgrade.py                    `runwright upgrade` : gardes, verrou, version, notification (ou redémarrage) des agents,
                                 relance du dashboard et du monitor, notes de release
+  doctor.py                     `runwright doctor` : le contrôle de santé, en lecture seule, de la machine et des projets
   effective.py                  `runwright config --effective` : la config couche par couche, ce qu'un lancement résoudrait
   cli.py                        les sous-commandes de bin/runwright
   ports/code_host.py            Protocol CodeHost + dataclasses
@@ -268,6 +269,7 @@ dashboard en fait une jauge (périmée au-delà de 45 minutes sans session de ru
 | `runwright resume <id>` | first-mate, captain | reprend un run `failed` dans un nouveau terminal Orca (`runwright run <id>`), mêmes garde-fous que `launch` (un seul run vivant par issue) |
 | `runwright setup` | director (via `/runwright:setup`) | crée `~/.runwright/` et l'inscrit dans Orca comme dossier, installe le lanceur (`~/.local/bin/runwright`), ouvre la boîte `first-mate`, ouvre les terminaux du first-mate, du monitor et du dashboard dans `~/.runwright/` (sauf s'ils sont vivants ; ils sont ceux de la machine, pas d'un projet) et les inscrit en base ; relançable sans risque |
 | `runwright upgrade [--restart-sessions]` | director (via `/runwright:upgrade`), jamais un agent | passe la machine sur la version du plugin qui s'exécute (§8.1) |
+| `runwright doctor [--project <alias\|owner/repo>]` | tous | lecture seule : la machine (outils, `gh auth`, lanceur, version, terminaux, boîtes lues sans acquitter, captains) et chaque projet inscrit (registre, config, workflows, repos, champs de la file, secrets de CI), une ligne `ok`/`warning`/`failing` par contrôle ; code 1 s'il y a un `failing` ; `setup` et `upgrade` l'affichent à leur fin sans changer leur code (`runwright/doctor.py`) |
 | `runwright report ...`, `runwright ask ...` | un worker | envoie son rapport / sa question à son run |
 | `runwright remedy <run> <remède> [--node n] [--instruction t] [--role r] [--answer a] [--decided-alone] [--caller c]` | first-mate, captain | envoie un remède |
 | `runwright check [--as <adresse>]` | first-mate, captain | lit et acquitte sa boîte (`first-mate` ou `captain:<projet>:<milestone>`) |
