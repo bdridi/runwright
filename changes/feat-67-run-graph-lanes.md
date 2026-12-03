@@ -1,0 +1,1 @@
+The dashboard's run graph draws a multi-repository run as one lane per repository: lanes fork before the per-repository nodes and join after them, and each box shows that repository's own state, passes and loop-backs. Single-repository runs are unchanged.
