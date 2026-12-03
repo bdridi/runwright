@@ -97,7 +97,7 @@ Pour essayer une branche non publiée, un marketplace local reste possible : `cl
    Le skill inscrit ensuite vos projets dans `~/.runwright/config.toml` et vous donne l'adresse du dashboard.
 
 Puis, dans chaque projet : **`/runwright:init-project`** (sa config `.runwright/config.toml` avec la commande de preuve,
-son `AGENTS.md`, les types d'issue et les champs `Runwright: Status`, `Runwright: Size` et `Runwright: Trust` sur GitHub). Le pas à pas d'un premier essai est
+son `AGENTS.md`, les types d'issue et les champs `Runwright Status`, `Runwright Size` et `Runwright Trust` sur GitHub). Le pas à pas d'un premier essai est
 dans `docs/getting-started.md`.
 
 ### Le lanceur
@@ -174,7 +174,7 @@ issues et milestones sont encore relus. La migration se fait une fois, à la mai
 | `runwright launch <workflow> --project owner/repo [--issue N \| --request "..."] [--trust <niveau>] [--gate <gate>=ask]` | vérifie la capacité, le propriétaire et les *Blocked by*, fige la confiance et les gates, crée le run, l'ouvre dans un terminal Orca |
 | `runwright next --project p [--issue N ...]` | lance les issues `ready` sans run, par la règle (bloc, type : Bug → `heal`, Task → `improve`, taille) |
 | `runwright file-issue (--runwright \| --project p) --type Bug\|Task\|Feature\|Capability\|Opportunity\|Spike ...` | dépose une issue ; avec `--observation-file`, un défaut vu par un agent, dédoublonné par sa signature |
-| `runwright migrate-fields --project p [--status-from "Ballet status"]` | à quai : recopie les anciens champs (statut, `Size`, `Trust`, `Mode`) et le bloc dans les champs `Runwright: …` |
+| `runwright migrate-fields --project p [--status-from "Ballet status"]` | à quai : recopie les anciens champs (statut, `Size`, `Trust`, `Mode`) et le bloc dans les champs `Runwright …` |
 | `runwright run <id>` · `runwright resume <id> [--instruction t]` | joue un run (son terminal) ; reprend un run `parked` ou `failed` sur son nœud dans un nouveau terminal |
 | `runwright abandon <id>` | renonce à un run `parked` ou `failed` : retire ses worktrees, laisse la branche distante et la PR |
 | `runwright status [--project p]` | runs vivants, workers attendus, escalades ouvertes, runs parqués qui se reprennent, missions actives |

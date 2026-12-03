@@ -35,7 +35,7 @@ class BuildingCase(unittest.TestCase):
     def ready(self, *numbers):
         """Le oui du director : ces issues passent `ready` sur GitHub (le champ de la file)."""
         for number in numbers:
-            self.host.set_field(PROJECT, number, "Runwright: Status", "ready")
+            self.host.set_field(PROJECT, number, "Runwright Status", "ready")
 
     def run_of(self, number, status, run_id=None):
         """Un run de building d'une issue, dans l'état donné."""
@@ -49,7 +49,7 @@ class BuildingCase(unittest.TestCase):
 
 class NextTest(BuildingCase):
     def test_lance_les_issues_ready_selon_leur_size(self):
-        self.host.add_issue(PROJECT, 1, fields={"Runwright: Size": "small"})
+        self.host.add_issue(PROJECT, 1, fields={"Runwright Size": "small"})
         self.host.add_issue(PROJECT, 2)
         self.ready(1, 2)
         first, second = self.next_lines()
@@ -58,7 +58,7 @@ class NextTest(BuildingCase):
 
     def test_une_issue_s_ready_part_en_strict_quick_sans_repli(self):
         """E9 (#20)."""
-        self.host.add_issue(PROJECT, 1, fields={"Runwright: Size": "small"})
+        self.host.add_issue(PROJECT, 1, fields={"Runwright Size": "small"})
         self.ready(1)
         (line,) = self.next_lines()
         self.assertRegex(line, r"^launched strict-quick-1-\w+ \(strict-quick\)$")
@@ -70,7 +70,7 @@ class NextTest(BuildingCase):
         self.host.add_issue(PROJECT, 3)
         self.host.add_issue(PROJECT, 4)
         self.ready(1, 2, 3)
-        self.host.set_field(PROJECT, 4, "Runwright: Status", "proposed")
+        self.host.set_field(PROJECT, 4, "Runwright Status", "proposed")
         self.next_lines(3)
         lines = self.next_lines()
         self.assertEqual(len(lines), 1)
@@ -91,12 +91,12 @@ class NextTest(BuildingCase):
         self.assertIn("no free lane", lines[2])
 
     def test_une_issue_non_ready_n_est_jamais_lancee_sans_demande(self):
-        self.host.add_issue(PROJECT, 1, fields={"Runwright: Status": "proposed"})
+        self.host.add_issue(PROJECT, 1, fields={"Runwright Status": "proposed"})
         self.host.add_issue(PROJECT, 2)
         self.assertEqual(self.next_lines(), [])
 
     def test_une_issue_ecrite_a_la_main_puis_passee_ready_part(self):
-        self.host.add_issue(PROJECT, 8, fields={"Runwright: Size": "small"})
+        self.host.add_issue(PROJECT, 8, fields={"Runwright Size": "small"})
         self.ready(8)
         self.assertIn("(strict-quick)", self.next_lines()[0])
 
@@ -111,7 +111,7 @@ class NextTest(BuildingCase):
 
     def test_le_champ_de_la_file_vient_de_la_config(self):
         self.config["fields"] = {"status": "Ballet status"}
-        self.host.add_issue(PROJECT, 1, fields={"Runwright: Status": "ready"})
+        self.host.add_issue(PROJECT, 1, fields={"Runwright Status": "ready"})
         self.host.add_issue(PROJECT, 2, fields={"Ballet status": "ready"})
         self.assertEqual([i.number for i in building.waiting_issues(self.ports, self.config, PROJECT)], [2])
 
@@ -120,14 +120,14 @@ class NextTest(BuildingCase):
         self.host.add_issue(PROJECT, 1)
         self.ready(1)
         self.next_lines()
-        self.assertEqual(self.host.issues[(PROJECT, 1)].fields["Runwright: Status"], "ready")
+        self.assertEqual(self.host.issues[(PROJECT, 1)].fields["Runwright Status"], "ready")
 
     def test_lancer_pose_in_progress_quand_la_config_le_definit(self):
         self.config["queue"] = {"in_progress": "in-progress"}
         self.host.add_issue(PROJECT, 1)
         self.ready(1)
         self.next_lines()
-        self.assertEqual(self.host.issues[(PROJECT, 1)].fields["Runwright: Status"], "in-progress")
+        self.assertEqual(self.host.issues[(PROJECT, 1)].fields["Runwright Status"], "in-progress")
 
     def test_un_champ_qui_refuse_la_valeur_n_empeche_pas_le_lancement(self):
         self.config["queue"] = {"in_progress": "running"}
@@ -144,16 +144,16 @@ class NextTest(BuildingCase):
         self.host.add_issue(PROJECT, 2, blocked_by=[1])
         self.ready(1, 2)
         self.next_lines()
-        self.assertEqual(self.host.issues[(PROJECT, 2)].fields["Runwright: Status"], "ready")
+        self.assertEqual(self.host.issues[(PROJECT, 2)].fields["Runwright Status"], "ready")
 
     def test_les_issues_donnees_sont_lancees_meme_sans_etre_ready(self):
-        self.host.add_issue(PROJECT, 5, fields={"Runwright: Size": "small"})
+        self.host.add_issue(PROJECT, 5, fields={"Runwright Size": "small"})
         self.assertIn("(strict-quick)", self.next_lines(5)[0])
 
     def test_en_mission_le_captain_ne_lance_que_son_milestone(self):
         self.host.add_milestone(PROJECT, "CAP-1", ORDERS.replace('["quick"]', '["quick", "strict-quick"]'))
-        self.host.add_issue(PROJECT, 1, milestone="CAP-1", fields={"Runwright: Size": "small"})
-        self.host.add_issue(PROJECT, 2, fields={"Runwright: Size": "small"})
+        self.host.add_issue(PROJECT, 1, milestone="CAP-1", fields={"Runwright Size": "small"})
+        self.host.add_issue(PROJECT, 2, fields={"Runwright Size": "small"})
         from runwright.launch import start_mission
         start_mission(self.ports, self.config, PROJECT, "CAP-1")
         self.ready(1, 2)
@@ -163,7 +163,7 @@ class NextTest(BuildingCase):
 
     def test_en_mission_le_first_mate_n_a_pas_les_issues_du_milestone(self):
         self.host.add_milestone(PROJECT, "CAP-1", ORDERS)
-        self.host.add_issue(PROJECT, 1, milestone="CAP-1", fields={"Runwright: Size": "small"})
+        self.host.add_issue(PROJECT, 1, milestone="CAP-1", fields={"Runwright Size": "small"})
         from runwright.launch import start_mission
         start_mission(self.ports, self.config, PROJECT, "CAP-1")
         self.assertIn(f"belongs to {CAPTAIN}", self.next_lines(1)[0])
@@ -176,7 +176,7 @@ class NextTest(BuildingCase):
         self.assertIn("not allowed by the mission's orders", self.next_lines(1, caller=CAPTAIN)[0])
 
     def test_la_commande_affiche_une_ligne_par_issue(self):
-        self.host.add_issue(PROJECT, 1, fields={"Runwright: Size": "small"})
+        self.host.add_issue(PROJECT, 1, fields={"Runwright Size": "small"})
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
             code = cli.main(["next", "--project", PROJECT, "--issue", "1"], wiring=lambda _: (self.ports, self.config))
@@ -268,13 +268,13 @@ class FallbackTest(BuildingCase):
         self.assertEqual(events, [{"workflow": "build", "reason": "no Size"}])
 
     def test_une_size_inconnue_est_nommee(self):
-        line, events = self.next_one(fields={"Runwright: Size": "XL"})
+        line, events = self.next_one(fields={"Runwright Size": "XL"})
         self.assertTrue(line.endswith("(build: default, unknown Size 'XL')"), line)
         self.assertEqual(events, [{"workflow": "build", "reason": "unknown Size 'XL'"}])
 
     def test_une_size_connue_un_bug_ou_le_bloc_ne_changent_ni_la_ligne_ni_le_journal(self):
         self.config["capacity"] = {"lanes": 9, "machine_lanes": 9}
-        for number, fields, workflow in ((1, {"fields": {"Runwright: Size": "small"}}, "strict-quick"), (2, {"type": "Bug"}, "heal"),
+        for number, fields, workflow in ((1, {"fields": {"Runwright Size": "small"}}, "strict-quick"), (2, {"type": "Bug"}, "heal"),
                                          (3, {"body": '```toml # runwright\nworkflow = "build"\n```'}, "build")):
             with self.subTest(workflow=workflow):
                 self.host.add_issue(PROJECT, number, **fields)
@@ -285,7 +285,7 @@ class FallbackTest(BuildingCase):
     def assert_refused(self, line):
         self.assertEqual(line, self.REFUSED)
         self.assertEqual(self.store.runs(PROJECT), [])
-        self.assertEqual(self.host.issues[(PROJECT, 170)].fields["Runwright: Status"], "ready")
+        self.assertEqual(self.host.issues[(PROJECT, 170)].fields["Runwright Status"], "ready")
 
     def test_refuse_ne_lance_pas_un_defaut_et_l_issue_reste_ready(self):
         self.config["launch"]["fallback"] = "refuse"
@@ -294,7 +294,7 @@ class FallbackTest(BuildingCase):
 
     def test_refuse_laisse_partir_une_issue_de_size_connue(self):
         self.config["launch"]["fallback"] = "refuse"
-        line, events = self.next_one(fields={"Runwright: Size": "small"})
+        line, events = self.next_one(fields={"Runwright Size": "small"})
         self.assertTrue(line.startswith("launched strict-quick-170-") and line.endswith("(strict-quick)"), line)
         self.assertEqual(events, [])
 
@@ -364,7 +364,7 @@ class UnblockedProbeTest(BuildingCase):
         self.assertEqual(len(self.orch.messages_to(CAPTAIN, "fact")), 1)
 
     def test_une_issue_proposed_n_est_pas_signalee(self):
-        self.host.set_field(PROJECT, 2, "Runwright: Status", "proposed")
+        self.host.set_field(PROJECT, 2, "Runwright Status", "proposed")
         self.probe()
         self.host.issues[(PROJECT, 1)].state = "closed"
         self.probe()
@@ -382,7 +382,7 @@ class OpportunityProbeTest(BuildingCase):
 
     def opportunity(self, number, kind="Opportunity", state="proposed"):
         self.host.add_issue(PROJECT, number, "Dark mode", type=kind)
-        self.host.set_field(PROJECT, number, "Runwright: Status", state)
+        self.host.set_field(PROJECT, number, "Runwright Status", state)
 
     def probe(self):
         return monitor.probe_opportunities(self.ports, self.config, NOW)
@@ -403,7 +403,7 @@ class OpportunityProbeTest(BuildingCase):
         self.assertEqual(self.probe(), ["sent issue.to_qualify to first-mate"])
 
     def test_ni_une_feature_ni_une_opportunity_qualifiee_ou_deja_lancee(self):
-        self.host.set_field(PROJECT, 1, "Runwright: Status", "qualified")
+        self.host.set_field(PROJECT, 1, "Runwright Status", "qualified")
         self.opportunity(2, kind="Feature")
         self.opportunity(3)
         self.store.save_run({"id": "qualify-3", "workflow": "qualify", "family": "shaping", "project": PROJECT,
@@ -424,7 +424,7 @@ class ReadyProbeTest(BuildingCase):
     def setUp(self):
         super().setUp()
         self.host.add_issue(PROJECT, 1, "Wishlist")
-        self.host.set_field(PROJECT, 1, "Runwright: Status", "proposed")
+        self.host.set_field(PROJECT, 1, "Runwright Status", "proposed")
         self.run_of(9, "done", "shape-1")  # un run en base : le projet est connu
 
     def probe(self, config=None):
@@ -492,7 +492,7 @@ class ReadyProbeTest(BuildingCase):
         self.ready(1)
         monitor.probe_issues(self.ports, self.config, NOW)
         reads = [call for call in self.host.calls if call[0] == "issues_with_field"]
-        self.assertEqual(reads, [("issues_with_field", PROJECT, "Runwright: Status", "ready")])
+        self.assertEqual(reads, [("issues_with_field", PROJECT, "Runwright Status", "ready")])
 
     def test_un_projet_illisible_n_arrete_pas_les_autres(self):
         self.host.add_issue("acme/other", 5)
@@ -511,11 +511,11 @@ class ReadyProbeTest(BuildingCase):
 
 class FakeQueueTest(BuildingCase):
     def test_issues_with_field_ne_rend_que_les_ouvertes_de_la_valeur(self):
-        self.host.add_issue(PROJECT, 1, fields={"Runwright: Status": "ready"})
-        self.host.add_issue(PROJECT, 2, fields={"Runwright: Status": "proposed"})
-        self.host.add_issue(PROJECT, 3, fields={"Runwright: Status": "ready"}, state="closed")
-        self.host.add_issue(PROJECT, 4, labels=["Runwright: Status:ready"])
-        found = self.host.issues_with_field(PROJECT, "Runwright: Status", "ready")
+        self.host.add_issue(PROJECT, 1, fields={"Runwright Status": "ready"})
+        self.host.add_issue(PROJECT, 2, fields={"Runwright Status": "proposed"})
+        self.host.add_issue(PROJECT, 3, fields={"Runwright Status": "ready"}, state="closed")
+        self.host.add_issue(PROJECT, 4, labels=["Runwright Status:ready"])
+        found = self.host.issues_with_field(PROJECT, "Runwright Status", "ready")
         self.assertEqual([i.number for i in found], [1, 4])
 
 
@@ -551,9 +551,9 @@ class MigrateFieldsTest(unittest.TestCase):
         self.host.add_issue(PROJECT, 2, fields={"Runwright status": "ready", "Trust": "full"}, state="closed")
         building.migrate_fields(self.ports, {}, PROJECT)
         fields = {n: i.fields for (_, n), i in self.host.issues.items()}
-        self.assertEqual((fields[1]["Runwright: Status"], fields[1]["Runwright: Size"], fields[1]["Runwright: Trust"]),
+        self.assertEqual((fields[1]["Runwright Status"], fields[1]["Runwright Size"], fields[1]["Runwright Trust"]),
                          ("to-approve", "small", "supervised"))
-        self.assertEqual((fields[2]["Runwright: Status"], fields[2]["Runwright: Trust"]), ("ready", "full"))
+        self.assertEqual((fields[2]["Runwright Status"], fields[2]["Runwright Trust"]), ("ready", "full"))
 
     def test_le_bloc_donne_les_champs_vides_puis_les_perd(self):
         self.host.add_issue(PROJECT, 1, body='Words.\n\n```toml # runwright\nsize = "L"\nmode = "autopilot"\n'
@@ -561,20 +561,20 @@ class MigrateFieldsTest(unittest.TestCase):
         self.host.add_issue(PROJECT, 2, body='```toml # runwright\nsize = "S"\n```', fields={"Size": "M"})
         building.migrate_fields(self.ports, {}, PROJECT)
         first, second = self.host.issues[(PROJECT, 1)], self.host.issues[(PROJECT, 2)]
-        self.assertEqual((first.fields["Runwright: Size"], first.fields["Runwright: Trust"]), ("large", "full"))
+        self.assertEqual((first.fields["Runwright Size"], first.fields["Runwright Trust"]), ("large", "full"))
         self.assertEqual(issue_block.read(first.body), {"repos": ["api"]})
-        self.assertEqual(second.fields["Runwright: Size"], "medium")
+        self.assertEqual(second.fields["Runwright Size"], "medium")
         self.assertNotIn("toml", second.body)
 
     def test_un_champ_deja_rempli_n_est_pas_ecrase(self):
-        self.host.add_issue(PROJECT, 1, fields={"Runwright status": "ready", "Runwright: Status": "proposed"})
+        self.host.add_issue(PROJECT, 1, fields={"Runwright status": "ready", "Runwright Status": "proposed"})
         self.assertEqual(building.migrate_fields(self.ports, {}, PROJECT), ["Done."])
 
     def test_un_champ_qui_refuse_garde_la_valeur_dans_le_bloc(self):
         self.host.add_issue(PROJECT, 1, body='```toml # runwright\nsize = "S"\n```')
         self.host.set_field = mock.Mock(side_effect=RuntimeError("no option"))
         [line, _] = building.migrate_fields(self.ports, {}, PROJECT)
-        self.assertIn("cannot set Runwright: Size = small", line)
+        self.assertIn("cannot set Runwright Size = small", line)
         self.assertEqual(issue_block.read(self.host.issues[(PROJECT, 1)].body), {"size": "S"})
 
     def test_refuse_quand_un_champ_renomme_n_existe_pas(self):
