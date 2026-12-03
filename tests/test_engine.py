@@ -367,7 +367,7 @@ class TestRelaisSilencieux(EngineCase):
         self.assertEqual(status, "escalated")
         escalation = self.escalations()[0]
         self.assertEqual(escalation["cause"], "worker.dead")
-        self.assertIn("w2", escalation["context"])
+        self.assertIn(self.orch.started[1]["worker"], escalation["context"])
         self.assertIn("no answer", escalation["context"])
 
 
@@ -375,12 +375,12 @@ class TestReponseTardive(EngineCase):
     def test_une_reponse_arrivee_apres_son_noeud_est_jointe_a_l_escalade_ouverte(self):
         self.orch.script("developer", [{"question": "C3?", "to": "product", "ask_id": "q1"}])
         self.orch.script("product", [{"silent": True}])
-        run = self.run_of(quick())
+        wf = workflow("code", node("code", "role", "developer", {"done": "escalate"}))
+        run = self.run_of(wf)
         run.play(wait=False)
         unit = self.orch.messages_to("run:r1", "question")[0].body["unit"]
-        self.orch.send("run:r1", "report", {"result": "nonsense", "unit": unit}, "w1")  # escalade
-        run.play(wait=False)
-        run.state.waiting["units"] = []  # le nœud est fini, l'escalade reste ouverte
+        self.orch.send("run:r1", "report", {"result": "done", "unit": unit}, "w1")  # le nœud finit et escalade
+        self.assertEqual(run.play(wait=False), "escalated")
         self.orch.send("run:r1", "report", {"result": "done", "summary": "restate C3", "unit": unit + ":relay"}, "w2")
         run.play(wait=False)
         late = run.state.waiting["escalation"]["late_answers"]
