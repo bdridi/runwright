@@ -118,6 +118,32 @@ class MachineTest(DoctorCase):
         self.assertIn("failing machine: captain M1: terminal not alive -> ask the first-mate to restart the captain, "
                       "or `runwright upgrade --restart-sessions`", lines)
 
+    def test_e4_une_version_installee_en_retard_est_un_avertissement(self):
+        (self.home / "version").write_text("0.13.1\n")
+        with mock.patch("runwright.upgrade.running_version", return_value="0.14.0"):
+            checks, lines = self.run_doctor()
+        self.assertIn("warning machine: version: installed 0.13.1, running 0.14.0 -> runwright upgrade", lines)
+        self.assertFalse(doctor.has_failure(checks))
+
+    def test_un_lanceur_absent_etranger_ou_perime(self):
+        launcher = machine.launcher_path()
+        launcher.write_text(f"#!/usr/bin/env python3\n{machine.LAUNCHER_MARK}\nold\n")
+        self.assertIn(f"warning machine: launcher: {launcher} differs from the plugin's launcher -> runwright upgrade",
+                      self.run_doctor()[1])
+        launcher.write_text("mine")
+        self.assertIn(f"failing machine: launcher: {launcher} is not runwright's launcher -> runwright setup",
+                      self.run_doctor()[1])
+        launcher.unlink()
+        self.assertIn(f"failing machine: launcher: {launcher} is missing -> runwright setup", self.run_doctor()[1])
+
+    def test_gh_non_connecte_et_python_trop_ancien_sont_en_echec(self):
+        self.versions["python3"] = "Python 3.9.6"
+        probe = self.probe
+        self.probe = lambda args: (1, "You are not logged in") if args[1] == "auth" else probe(args)
+        _, lines = self.run_doctor()
+        self.assertIn("failing machine: gh auth: You are not logged in -> gh auth login", lines)
+        self.assertIn("failing machine: tool python3: Python 3.9.6: Python 3.15 or later is required", lines)
+
 
 if __name__ == "__main__":
     unittest.main()
