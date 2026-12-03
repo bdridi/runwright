@@ -10,13 +10,16 @@ import secrets
 import shlex
 import tomllib
 from dataclasses import asdict
+from datetime import UTC, datetime
 from typing import NamedTuple
 
-from runwright import actions, escalations, issue_block, quota, routing, trust as trusting, workflow as workflows
-from runwright.config import dock_state, merge, plugin_version, registered_dir, upgrade_lock
+from runwright import actions, escalations, issue_block, quota, routing, scope, trust as trusting, workflow as workflows
+from runwright.config import dock_state, merge, plugin_version, project_config, registered_dir, upgrade_lock
 from runwright.engine import Ports, RunState
 
 ORDERS_BLOCK = re.compile(r"```toml[ \t]+#[ \t]*(?:runwright|adze)[ \t]*\n(.*?)```", re.DOTALL)  # adze : avant 0.6.0
+RESUMED = ("This run was parked and is resumed: the worktree already holds the previous attempt's work; "
+           "read git log and git status, then continue")
 
 
 class LaunchRefused(Exception):
@@ -45,49 +48,197 @@ def launch(ports: Ports, config: dict, workflow: str, project: str, issue: int |
     _check_input(flow, issue, request)
     item = _read_issue(ports, project, issue)
     _check_not_already_played(ports, project, issue)
+    _check_not_parked(ports, config, project, issue)
     _check_not_blocked(ports, project, item)
     owner = _check_owner(ports, project, item, caller)
     mission = ports.store.active_mission(project) if owner.startswith("captain:") else None
     _check_workflow_allowed(flow, mission, caller)
     _check_budget(mission)
     config = _config_of(config, mission)
-    _check_capacity(ports, config, flow, project, caller)
+    _check_capacity(ports, config, flow, project)
     state = _new_state(ports, config, flow, project, item, request, mission, trust, gates)
     _start(ports, state, flow)
     _open_terminal(ports, config, state)
     return state.id
 
 
-def resume(ports: Ports, config: dict, run_id: str) -> str:
-    """Reprend un run `failed` : le remet en vie sur son dernier état, puis l'ouvre dans un terminal ; rend l'id."""
+def resume(ports: Ports, config: dict, run_id: str, instruction: str | None = None) -> str:
+    """Reprend un run parqué ou `failed` : le remet en vie sur son nœud, puis l'ouvre dans un terminal ; rend l'id.
+
+    `instruction` va au worker du nœud repris."""
     _check_not_upgrading()
     _check_not_docked()
+    return _resume(ports, config, _known_run(ports, run_id), instruction)
+
+
+def check_playable(ports: Ports, project: str, issue: int, caller: str) -> None:
+    """Les gardes de `launch` sur l'issue elle-même, pour `next` qui reprend : ouverte, et à `caller`."""
+    _check_owner(ports, project, _read_issue(ports, project, issue), caller)
+
+
+def relaunch_parked(ports: Ports, config: dict, run_id: str) -> str:
+    """La reprise de `sail` : un run que `dock --park-gated` a parqué, dans le dossier de son projet ; rend l'id."""
+    _check_not_upgrading()
     state = _known_run(ports, run_id)
-    if state.status != "failed":
-        raise LaunchRefused(f"run {run_id} is {state.status}: only a failed run can be resumed")
+    if state.status != "parked":
+        raise LaunchRefused(f"run {run_id} is {state.status}, not parked")
+    folder = registered_dir(state.project, config) or state.context.get("repo_path") or _project_dir(config)
+    return _resume(ports, {**project_config(state.project, config), "project_dir": folder}, state)
+
+
+def abandon(ports: Ports, run_id: str, by: str) -> list[str]:
+    """Renonce à un run parqué ou `failed` : retire ses worktrees, le marque ; rend le rapport, en anglais.
+
+    La branche distante et la PR restent : elles sont nommées, pas touchées."""
+    state = _known_run(ports, run_id)
+    _check_abandonable(state)
+    removed = _remove_worktrees(ports, state)
+    state.context["abandoned"] = {"by": by, "at": datetime.now(UTC).isoformat(timespec="seconds")}
+    ports.store.save_run(asdict(state))
+    ports.store.append(state.id, "run_abandoned", state.node, {"by": by, "removed": removed})
+    return [f"Abandoned run {state.id}: removed {len(removed)} worktree(s)", *_prs_left_open(ports, state)]
+
+
+def resume_refusal(state: RunState, config: dict) -> str | None:
+    """Pourquoi ce run ne se reprend pas, quel que soit l'instant (en anglais) ; None s'il se reprend.
+
+    `config` est celle de son projet. La capacité, qui change d'un instant à l'autre, n'en fait pas partie."""
+    if state.status not in ("parked", "failed"):
+        return f"run {state.id} is {state.status}: only a parked or failed run can be resumed"
+    if state.context.get("abandoned"):
+        return _abandoned(state)
+    try:
+        flow = known_workflow(config, state.workflow)
+    except LaunchRefused as error:
+        return str(error)
+    if state.node not in flow.nodes:
+        return (f"run {state.id} is at node {state.node}, which is no longer in workflow {state.workflow}: "
+                f"nothing to resume; abandon it")
+    return _parked_by_workflow(state, flow) if state.status == "parked" else None
+
+
+def _abandoned(state: RunState) -> str:
+    return f"run {state.id} was abandoned: launch the issue again"
+
+
+def _parked_by_workflow(state: RunState, flow) -> str | None:
+    """Le refus d'un run que son workflow a terminé : le dernier nœud fini est celui où il est, et mène à `park`.
+
+    Un `park` de gate ou de remède n'écrit rien dans l'historique pour le nœud en cours."""
+    last = state.history[-1] if state.history else {}
+    if last.get("node") != state.node:
+        return None
+    transition = flow.nodes[state.node].on.get(last["result"])
+    if transition is None or transition.next != "park":
+        return None
+    return (f"run {state.id} was parked by its workflow after node {state.node} "
+            f"({state.node}.{last['result']} -> park): nothing to resume; abandon it")
+
+
+def _check_abandonable(state: RunState) -> None:
+    if state.status not in ("parked", "failed"):
+        raise LaunchRefused(f"run {state.id} is {state.status}: only a parked or failed run can be abandoned")
+    if state.context.get("abandoned"):
+        raise LaunchRefused(f"run {state.id} is already abandoned")
+
+
+def _remove_worktrees(ports: Ports, state: RunState) -> list[str]:
+    """Retire le worktree de chaque repo du run ; l'état est écrit après chacun, un échec se rejoue."""
+    removed = []
+    for slot in (state.context.get("repos") or {}).values():
+        if path := slot.get("worktree"):
+            ports.orchestrator.remove_worktree(path)
+            del slot["worktree"]
+            ports.store.save_run(asdict(state))
+            removed.append(path)
+    return removed
+
+
+def _prs_left_open(ports: Ports, state: RunState) -> list[str]:
+    configured = scope.repos_for_run(ports.config.get("repos") or [], state.context)
+    projects = {repo["name"]: repo.get("project") for repo in configured}
+    lines = []
+    for name, slot in (state.context.get("repos") or {}).items():
+        project, number = projects.get(name) or state.project, slot.get("pr")
+        if number is not None and _may_be_open(ports, project, number):
+            lines.append(f"PR {project}#{number} left open: close it on GitHub if it is not wanted")
+    return lines
+
+
+def _may_be_open(ports: Ports, project: str, number: int) -> bool:
+    """Une PR qu'on ne peut pas lire est nommée : mieux vaut la signaler à tort que l'oublier."""
+    try:
+        return ports.code_host.pull_request(project, number).state == "open"
+    except Exception:
+        return True
+
+
+def _resume(ports: Ports, config: dict, state: RunState, instruction: str | None = None) -> str:
+    refusal = resume_refusal(state, config)
+    if refusal:
+        raise LaunchRefused(refusal)
+    _check_not_already_played(ports, state.project, state.issue)
+    flow = known_workflow(config, state.workflow)
+    mission = ports.store.mission(state.mission) if state.mission else None
+    _check_capacity(ports, _config_of(config, mission), flow, state.project)
+    _prepare(ports, config, state, flow, instruction)
     revive(ports, state)
     _open_terminal(ports, config, state)
     return state.id
 
 
-def relaunch_parked(ports: Ports, config: dict, run_id: str) -> str:
-    """Relance sur son gate un run que `dock --park-gated` a parqué, dans le dossier de son projet ; rend l'id."""
-    state = _known_run(ports, run_id)
-    if state.status != "parked":
-        raise LaunchRefused(f"run {run_id} is {state.status}, not parked")
-    folder = registered_dir(state.project, config) or state.context.get("repo_path") or _project_dir(config)
-    revive(ports, state)
-    _open_terminal(ports, {**config, "project_dir": folder}, state)
-    return state.id
+def _prepare(ports: Ports, config: dict, state: RunState, flow, instruction: str | None) -> None:
+    """Ce qu'il faut changer à l'état avant de le remettre en vie."""
+    node = flow.nodes[state.node]
+    _leave_a_taken_slot(ports, config, state)
+    _ask_instead_of_parking(ports, state, node)
+    _brief_workers(state, node, [RESUMED if state.status == "parked" else None, instruction])
+
+
+def _leave_a_taken_slot(ports: Ports, config: dict, state: RunState) -> None:
+    """Un run vivant a pu prendre le slot que ce run avait libéré : il prend alors le plus petit libre."""
+    live = ports.store.runs(state.project, live_only=True)
+    if state.context.get("slot") in {run["context"].get("slot") for run in live}:
+        state.context.update(_port_range(ports, config, state.project))
+
+
+def _ask_instead_of_parking(ports: Ports, state: RunState, node) -> None:
+    """Un gate à `park` reparquerait aussitôt le run repris : sa politique est serrée à `ask`."""
+    if node.kind != "gate" or (state.gates.get(node.target) or state.gates.get("*", "ask")) != "park":
+        return
+    state.gates = trusting.tighten(state.gates, {node.target: "ask"})
+    ports.store.append(state.id, "gates", node.name, {"gates": state.gates})
+
+
+def _brief_workers(state: RunState, node, parts: list[str]) -> None:
+    """Range la consigne pour les workers du nœud (ses branches s'il est parallèle), après celle qui attend déjà."""
+    names = node.target if node.kind == "parallel" else [node.name] if node.kind == "role" else []
+    given = [part for part in parts if part]
+    for name in names if given else []:
+        pending = state.context.setdefault("instructions", {})
+        pending[name] = "\n".join(part for part in [pending.get(name), *given] if part)
+
+
+def resumable_run(store, config: dict, project: str, issue: int) -> dict | None:
+    """Le dernier run de l'issue quand il est parqué et se reprend ; `config` est celle du projet."""
+    runs = [run for run in store.runs(project) if run.get("issue") == issue]
+    if not runs or runs[-1]["status"] != "parked":
+        return None
+    return None if resume_refusal(RunState(**store.load_run(runs[-1]["id"])), config) else runs[-1]
 
 
 def revive(ports: Ports, state: RunState) -> None:
-    """Remet un run `failed` (ou parqué par le quai) sur le nœud où il était, sans rejouer les nœuds passés ; renvoie l'escalade d'un gate."""
+    """Remet un run `failed` ou parqué sur le nœud où il était, sans rejouer les nœuds passés ; renvoie l'escalade d'un gate.
+
+    Un run abandonné n'a plus ses worktrees : il est refusé."""
+    if state.context.get("abandoned"):
+        raise LaunchRefused(_abandoned(state))
     _check_not_already_played(ports, state.project, state.issue)
+    left = state.status
     escalated = bool((state.waiting or {}).get("escalation"))
     state.status = "escalated" if escalated else "running"
     ports.store.save_run(asdict(state))
-    ports.store.append(state.id, "run_resumed", state.node, {"status": state.status})
+    ports.store.append(state.id, "run_resumed", state.node, {"status": state.status, "from": left})
     if escalated:
         escalations.requeue(ports, state)
 
@@ -235,6 +386,14 @@ def _check_not_already_played(ports: Ports, project: str, issue: int | None) -> 
         raise LaunchRefused(f"{project}#{issue} is already played by run {live['id']} ({live['status']})")
 
 
+def _check_not_parked(ports: Ports, config: dict, project: str, issue: int | None) -> None:
+    parked = resumable_run(ports.store, config, project, issue) if issue is not None else None
+    if parked:
+        run_id = parked["id"]
+        raise LaunchRefused(f"{project}#{issue} has the parked run {run_id} (at node {parked['node']}): resume it with "
+                            f"runwright resume {run_id}, or runwright abandon {run_id} to start over")
+
+
 def _check_not_blocked(ports: Ports, project: str, item) -> None:
     for number in (item.blocked_by if item else []):
         blocker = ports.code_host.get_issue(project, number)
@@ -285,7 +444,7 @@ def _allowed_workflows(mission: dict | None) -> list[str]:
     return listed + ([default] if default and default not in listed else []) if listed else []
 
 
-def _check_capacity(ports: Ports, config: dict, flow, project: str, caller: str) -> None:
+def _check_capacity(ports: Ports, config: dict, flow, project: str) -> None:
     if flow.family != "building":
         return
     capacity = config.get("capacity", {})

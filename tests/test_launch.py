@@ -10,15 +10,28 @@ from unittest import mock
 from runwright.adapters.fake_code_host import FakeCodeHost
 from runwright.adapters.fake_orchestrator import FakeOrchestrator
 from runwright.adapters.sqlite_store import SqliteStore
-from runwright.engine import Ports
-from runwright.launch import (LaunchRefused, close_mission, launch, mission_report, reload_mission, resume,
-                              route_for, start_mission)
+from runwright import actions
+from runwright.engine import Ports, Run, RunState
+from runwright.roles import load_roles
+from runwright.launch import (LaunchRefused, abandon, close_mission, known_workflow, launch, mission_report, reload_mission, resume,
+                              resumable_run, revive, route_for, start_mission)
+from runwright.cli import _parked_runs_section
 
 ROOT = Path(__file__).resolve().parent.parent
 PROJECT = "acme/app"
 # La suite ne lit jamais le `~/.runwright` de la vraie machine : à quai, tous les lancements des tests seraient refusés.
 _HOME = tempfile.TemporaryDirectory(prefix="runwright-tests-")  # retiré à la fin du processus
 os.environ["RUNWRIGHT_HOME"] = _HOME.name
+PARKS = """name: parks
+family: building
+input: issue
+start: plan
+nodes:
+  plan:
+    role: architect
+    on:
+      done: park
+"""
 ORDERS = '''Finish the thing.
 
 ```toml # runwright
@@ -389,7 +402,7 @@ class ResumeTest(unittest.TestCase):
         run_id = launch(self.ports, self.config, "quick", PROJECT, issue=42)
         with self.assertRaises(LaunchRefused) as raised:
             resume(self.ports, self.config, run_id)
-        self.assertIn("only a failed run", str(raised.exception))
+        self.assertIn("only a parked or failed run", str(raised.exception))
 
     def test_refuse_quand_l_issue_a_deja_un_run_vivant(self):
         run_id = self.failed_run()
@@ -416,6 +429,179 @@ class ResumeTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ParkedCase(unittest.TestCase):
+    def setUp(self):
+        home = tempfile.TemporaryDirectory()  # jamais le registre de la vraie machine
+        self.addCleanup(home.cleanup)
+        patcher = mock.patch.dict(os.environ, {"RUNWRIGHT_HOME": home.name})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.ports, self.config = make_ports()
+        self.addCleanup(self.ports.store.close)
+        self.orch, self.store = self.ports.orchestrator, self.ports.store
+        for number in (12, 13, 14):
+            self.ports.code_host.add_issue(PROJECT, number, f"Issue {number}", type="Task")
+
+    def parked_run(self, node="merge_gate", issue=12, context=None, **changes) -> str:
+        """Un run de build parqué sur `node`, comme le laisse le moteur (`waiting` vidé)."""
+        run_id = launch(self.ports, self.config, "build", PROJECT, issue=issue, trust="review")
+        state = self.store.load_run(run_id)
+        state.update({"status": "parked", "node": node, "waiting": None, **changes})
+        state["passes"] = {**state["passes"], node: 1}
+        state["context"].update(context or {})
+        self.store.save_run(state)
+        return run_id
+
+    def play(self, run_id) -> RunState:
+        state = RunState(**self.store.load_run(run_id))
+        flow = known_workflow(self.config, state.workflow)
+        Run(flow, state, self.ports, actions.registry(self.config), load_roles(self.config)).play(wait=False)
+        return state
+
+    def events(self, run_id, kind):
+        return [event["data"] for event in self.store.events(run_id, kind)]
+
+    def refused(self, run_id, **kwargs) -> str:
+        with self.assertRaises(LaunchRefused) as raised:
+            resume(self.ports, self.config, run_id, **kwargs)
+        return str(raised.exception)
+
+    def parked_by_its_workflow(self, issue=12) -> str:
+        """Un run mené par son workflow jusqu'à `plan.done -> park` ; le workflow est celui du projet."""
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        workflows = Path(folder.name, ".runwright", "workflows")
+        workflows.mkdir(parents=True)
+        (workflows / "parks.yaml").write_text(PARKS)
+        self.config["project_dir"] = folder.name
+        run_id = launch(self.ports, self.config, "parks", PROJECT, issue=issue)
+        self.orch.script("architect", [{"result": "done", "summary": "enough"}])
+        self.assertEqual("parked", self.play(run_id).status)
+        return run_id
+
+
+class ResumeParkedTest(ParkedCase):
+    def test_un_run_parque_en_gate_reprend_sur_ce_gate_avec_sa_pr(self):
+        run_id = self.parked_run(context={"repos": {"app": {"pr": 7, "branch": "runwright/12-x"}}})
+        self.assertEqual(run_id, resume(self.ports, self.config, run_id))
+        state = self.play(run_id)
+        self.assertEqual(("escalated", "merge_gate", "gate.merge"),
+                         (state.status, state.node, state.waiting["escalation"]["cause"]))
+        self.assertEqual(7, state.context["repos"]["app"]["pr"])
+        self.assertEqual([], self.orch.worktrees)
+        self.assertEqual("parked", self.events(run_id, "run_resumed")[0]["from"])
+
+    def test_un_run_ni_parque_ni_failed_n_est_pas_repris(self):
+        run_id = launch(self.ports, self.config, "build", PROJECT, issue=12)
+        self.assertEqual(f"run {run_id} is running: only a parked or failed run can be resumed", self.refused(run_id))
+
+    def test_un_noeud_de_worker_repart_dans_le_meme_worktree_avec_la_consigne_de_reprise(self):
+        run_id = self.parked_run(node="code", context={"repos": {PROJECT: {"worktree": "/work/w"}}})
+        resume(self.ports, self.config, run_id)
+        state = self.play(run_id)
+        self.assertEqual(["/work/w"], [worker["cwd"] for worker in self.orch.started])
+        self.assertIn("This run was parked and is resumed: the worktree already holds the previous attempt's work; "
+                      "read git log and git status, then continue", self.orch.started[0]["prompt"])
+        self.assertEqual(1, state.passes["code"])
+        self.assertEqual(["code"], [event["node"] for event in self.store.events(run_id, "node_started")])
+
+    def test_un_gate_dont_la_politique_est_park_redemande_au_lieu_de_reparquer(self):
+        run_id = self.parked_run(gates={"merge": "park", "plan": "skip"})
+        resume(self.ports, self.config, run_id)
+        state = self.play(run_id)
+        self.assertEqual(("escalated", "gate.merge", "ask"),
+                         (state.status, state.waiting["escalation"]["cause"], state.gates["merge"]))
+        self.assertEqual({"merge": "ask", "plan": "skip"}, self.events(run_id, "gates")[0]["gates"])
+
+    def test_l_instruction_de_la_reprise_arrive_au_worker(self):
+        run_id = self.parked_run(node="code")
+        resume(self.ports, self.config, run_id, instruction="apply the review on X")
+        self.play(run_id)
+        self.assertIn("apply the review on X", self.orch.started[0]["prompt"])
+
+    def test_sans_couloir_libre_la_reprise_est_refusee_et_le_run_reste_parque(self):
+        run_id = self.parked_run()
+        for number in (13, 14):
+            launch(self.ports, self.config, "build", PROJECT, issue=number)
+        self.assertEqual(f"{PROJECT} has no free lane: 2 building runs alive, capacity.lanes is 2",
+                         self.refused(run_id))
+        self.assertEqual("parked", self.store.load_run(run_id)["status"])
+
+    def test_un_slot_repris_entre_temps_est_remplace_par_le_plus_petit_libre(self):
+        run_id = self.parked_run()
+        other = launch(self.ports, self.config, "build", PROJECT, issue=13)
+        self.assertEqual(0, self.store.load_run(other)["context"]["slot"])
+        resume(self.ports, self.config, run_id)
+        context = self.store.load_run(run_id)["context"]
+        self.assertEqual((1, 20020), (context["slot"], context["port_base"]))
+
+    def test_un_run_parque_par_son_workflow_ne_se_reprend_pas(self):
+        run_id = self.parked_by_its_workflow()
+        self.assertEqual(f"run {run_id} was parked by its workflow after node plan (plan.done -> park): "
+                         f"nothing to resume; abandon it", self.refused(run_id))
+
+    def test_launch_refuse_de_repartir_par_dessus_un_run_parque(self):
+        run_id = self.parked_run()
+        with self.assertRaises(LaunchRefused) as raised:
+            launch(self.ports, self.config, "build", PROJECT, issue=12)
+        self.assertEqual(f"{PROJECT}#12 has the parked run {run_id} (at node merge_gate): resume it with "
+                         f"runwright resume {run_id}, or runwright abandon {run_id} to start over",
+                         str(raised.exception))
+
+    def test_un_noeud_disparu_du_workflow_est_un_refus_et_non_une_erreur(self):
+        for status in ("parked", "failed"):
+            with self.subTest(status):
+                run_id = self.parked_run(node="old_node", status=status)
+                self.assertEqual(f"run {run_id} is at node old_node, which is no longer in workflow build: "
+                                 f"nothing to resume; abandon it", self.refused(run_id))
+                self.assertIsNone(resumable_run(self.store, self.config, PROJECT, 12))
+                self.assertNotIn(run_id, _parked_runs_section(self.ports, self.config, None))
+                other = launch(self.ports, self.config, "build", PROJECT, issue=12)
+                self.assertNotEqual(run_id, other)
+                self.store.save_run({**self.store.load_run(other), "status": "done"})
+
+    def test_launch_n_est_pas_refuse_par_un_run_parque_par_son_workflow(self):
+        run_id = self.parked_by_its_workflow()
+        self.assertNotEqual(run_id, launch(self.ports, self.config, "parks", PROJECT, issue=12))
+
+
+class AbandonTest(ParkedCase):
+    def setUp(self):
+        super().setUp()
+        self.config["repos"] = [{"name": "api", "path": "/r/api"}, {"name": "web", "path": "/r/web"}]
+        self.ports.config = self.config
+        self.ports.code_host.open_pull_request(PROJECT, "runwright/12-x", "t", "b")
+        self.pr = self.ports.code_host.find_pull_request(PROJECT, "runwright/12-x").number
+
+    def test_abandon_retire_les_worktrees_et_nomme_la_pr_laissee_ouverte(self):
+        paths = [self.orch.create_worktree(f"/r/{name}", "runwright/12-x") for name in ("api", "web")]
+        run_id = self.parked_run(context={"repos": {"api": {"worktree": paths[0], "pr": self.pr},
+                                                    "web": {"worktree": paths[1]}}})
+        self.assertEqual([f"Abandoned run {run_id}: removed 2 worktree(s)",
+                          f"PR {PROJECT}#{self.pr} left open: close it on GitHub if it is not wanted"],
+                         abandon(self.ports, run_id, "director"))
+        self.assertEqual([], self.orch.worktrees)
+        self.assertEqual("director", self.store.load_run(run_id)["context"]["abandoned"]["by"])
+        self.assertEqual([{"by": "director", "removed": paths}], self.events(run_id, "run_abandoned"))
+        self.assertEqual(f"run {run_id} was abandoned: launch the issue again", self.refused(run_id))
+        with self.assertRaisesRegex(LaunchRefused, f"run {run_id} is already abandoned"):
+            abandon(self.ports, run_id, "director")
+
+    def test_un_run_abandonne_n_est_pas_ranime_par_run(self):
+        run_id = self.parked_run(status="failed")
+        abandon(self.ports, run_id, "director")
+        with self.assertRaisesRegex(LaunchRefused, f"run {run_id} was abandoned: launch the issue again"):
+            revive(self.ports, RunState(**self.store.load_run(run_id)))
+        self.assertEqual("failed", self.store.load_run(run_id)["status"])
+
+    def test_un_run_vivant_ne_s_abandonne_pas(self):
+        run_id = launch(self.ports, self.config, "build", PROJECT, issue=12)
+        with self.assertRaises(LaunchRefused) as raised:
+            abandon(self.ports, run_id, "director")
+        self.assertEqual(f"run {run_id} is running: only a parked or failed run can be abandoned",
+                         str(raised.exception))
 
 
 class RouteForTest(unittest.TestCase):

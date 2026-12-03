@@ -184,6 +184,64 @@ class NextTest(BuildingCase):
         self.assertRegex(out.getvalue(), r"^launched strict-quick-1-\w+ \(strict-quick\)\n$")
 
 
+class ParkedNextTest(BuildingCase):
+    def setUp(self):
+        super().setUp()
+        self.host.add_issue(PROJECT, 12, "Fix it", type="Task")
+        self.ready(12)
+
+    def parked(self, **changes) -> str:
+        run_id = launching.launch(self.ports, self.config, "build", PROJECT, 12)
+        state = self.store.load_run(run_id)
+        self.store.save_run({**state, "status": "parked", "node": "merge_gate", **changes})
+        return run_id
+
+    def test_next_reprend_le_run_parque_sans_en_creer(self):
+        run_id = self.parked()
+        self.assertEqual([f"resumed {run_id} at merge_gate"], self.next_lines())
+        self.assertEqual([run_id], [run["id"] for run in self.store.runs(PROJECT)])
+        self.assertEqual("running", self.store.load_run(run_id)["status"])
+        self.assertEqual([], self.orch.worktrees)
+
+    def assert_waits(self, run_id, reason, caller="first-mate"):
+        self.assertEqual([f"waiting: {reason}"], self.next_lines(12, caller=caller))
+        self.assertEqual("parked", self.store.load_run(run_id)["status"])
+
+    def test_next_ne_reprend_pas_le_run_d_une_issue_fermee(self):
+        run_id = self.parked()
+        self.host.issues[(PROJECT, 12)].state = "closed"
+        self.assert_waits(run_id, f"{PROJECT}#12 is closed: nothing to play")
+
+    def test_next_ne_reprend_pas_le_run_d_une_issue_d_un_autre_proprietaire(self):
+        run_id = self.parked()
+        self.host.add_milestone(PROJECT, "CAP-1", ORDERS)
+        launching.start_mission(self.ports, self.config, PROJECT, "CAP-1")
+        self.assert_waits(run_id, f"{PROJECT}#12 belongs to first-mate, not to {CAPTAIN}", caller=CAPTAIN)
+        self.host.issues[(PROJECT, 12)].milestone = "CAP-1"
+        self.assert_waits(run_id, f"{PROJECT}#12 belongs to {CAPTAIN}, not to first-mate")
+
+    def test_un_run_abandonne_laisse_partir_un_run_neuf(self):
+        run_id = self.parked()
+        launching.abandon(self.ports, run_id, "director")
+        line = self.next_lines()[0]
+        self.assertRegex(line, r"^launched improve-12-\w+ \(improve")
+        self.assertNotIn(run_id, line)
+
+    def test_une_reprise_refusee_fait_attendre(self):
+        self.config["capacity"] = {"lanes": 0}
+        run_id = launching.launch(self.ports, {**self.config, "capacity": {}}, "build", PROJECT, 12)
+        self.store.save_run({**self.store.load_run(run_id), "status": "parked", "node": "merge_gate"})
+        self.assertTrue(self.next_lines()[0].startswith(f"waiting: {PROJECT} has no free lane"))
+
+    def test_un_run_parque_par_son_workflow_laisse_partir_un_run_neuf(self):
+        run_id = self.parked(history=[{"node": "merge_gate", "result": "approve", "at": 0}])
+        flow = launching.known_workflow(self.config, "build")
+        flow.nodes["merge_gate"].on["approve"].next = "park"
+        with mock.patch.object(launching, "known_workflow", return_value=flow):
+            line = self.next_lines()[0]
+        self.assertTrue(line.startswith("launched ") and run_id not in line, line)
+
+
 class FallbackTest(BuildingCase):
     REFUSED = (f"waiting: {PROJECT}#170 has no type nor Size: set its type or Size, or `workflow = \"...\"` "
                f"in its runwright block ([launch] fallback = \"refuse\")")

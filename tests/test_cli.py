@@ -11,7 +11,7 @@ import unittest
 import warnings
 from unittest import mock
 
-from runwright import cli, monitor
+from runwright import cli, launch as launching, monitor
 from runwright.adapters.sqlite_store import SqliteStore
 from runwright.dashboard import server
 from runwright.launch import launch
@@ -222,6 +222,25 @@ class CliTest(unittest.TestCase):
         _, out, _ = self.call("status", "--project", PROJECT)
         for text in (run_id, "cause code.blocked", "stuck", "acme/app:CAP-1", "ship CAP-1"):
             self.assertIn(text, out)
+
+    def test_status_liste_les_runs_parques_qui_se_reprennent(self):
+        self.assertIn("Parked runs:\n  (none)\n", self.call("status")[1])
+        run_id = self.launched()
+        parked = {**self.ports.store.load_run(run_id), "status": "parked", "node": "code"}
+        self.ports.store.save_run(parked)
+        self.assertIn(f"Parked runs:\n  {run_id} ({PROJECT}#42) at code: runwright resume {run_id}\n",
+                      self.call("status", "--project", PROJECT)[1])
+        self.ports.store.save_run({**parked, "context": {**parked["context"], "abandoned": {"by": "director"}}})
+        self.assertIn("Parked runs:\n  (none)\n", self.call("status")[1])
+
+    def test_status_tait_un_run_parque_par_son_workflow(self):
+        run_id = self.launched()
+        self.ports.store.save_run({**self.ports.store.load_run(run_id), "status": "parked", "node": "code",
+                                   "history": [{"node": "code", "result": "done", "at": 0}]})
+        flow = launching.known_workflow(self.config, "quick")
+        flow.nodes["code"].on["done"].next = "park"
+        with mock.patch.object(launching, "known_workflow", return_value=flow):
+            self.assertIn("Parked runs:\n  (none)\n", self.call("status")[1])
 
     def test_dock_et_sail_affichent_leur_rapport_et_status_dit_l_etat(self):
         _, out, _ = self.call("status")
@@ -505,11 +524,26 @@ class CliTest(unittest.TestCase):
         self.assertEqual(code, 0, out)
         self.assertEqual(self.ports.store.load_run(run_id)["status"], "running")
 
+    def test_resume_transmet_son_instruction_au_noeud_repris(self):
+        run_id = self.launched()
+        self.ports.store.save_run({**self.ports.store.load_run(run_id), "status": "parked", "node": "code"})
+        code, _, err = self.call("resume", run_id, "--instruction", "apply the review on X")
+        self.assertEqual(0, code, err)
+        state = self.ports.store.load_run(run_id)
+        self.assertIn("apply the review on X", state["context"]["instructions"]["code"])
+
+    def test_abandon_affiche_le_rapport(self):
+        run_id = self.launched()
+        self.ports.store.save_run({**self.ports.store.load_run(run_id), "status": "parked"})
+        code, out, err = self.call("abandon", run_id, "--caller", "director")
+        self.assertEqual((0, f"Abandoned run {run_id}: removed 0 worktree(s)\n"), (code, out), err)
+        self.assertEqual("director", self.ports.store.load_run(run_id)["context"]["abandoned"]["by"])
+
     def test_resume_d_un_run_vivant_est_refuse(self):
         run_id = launch(self.ports, self.config, "shape", PROJECT, request="idea")
         code, _, err = self.call("resume", run_id)
         self.assertEqual(code, 1)
-        self.assertIn("only a failed run", err)
+        self.assertIn("only a parked or failed run", err)
 
     def test_setup_affiche_ce_qui_est_cree_puis_ce_qui_existait(self):
         with tempfile.TemporaryDirectory() as home:

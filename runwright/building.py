@@ -9,7 +9,7 @@ from runwright.config import queue_settings
 
 
 def start_next(ports, config: dict, project: str, issues: list[int] | None, caller: str) -> list[str]:
-    """Lance ce qui peut l'être ; rend une ligne par issue : `launched <run> (<workflow>)`
+    """Lance ou reprend ce qui peut l'être ; rend une ligne par issue : `resumed <run> at <node>`, `launched <run> (<workflow>)`
     (`(<workflow>: default, <raison>)` quand la règle s'est rabattue sur le défaut) ou `waiting: <raison>`."""
     numbers = issues if issues else _discovered(ports, config, project, caller)
     return [_start_one(ports, config, project, number, caller) for number in numbers]
@@ -38,6 +38,8 @@ def _discovered(ports, config: dict, project: str, caller: str) -> list[int]:
 
 def _start_one(ports, config: dict, project: str, number: int, caller: str) -> str:
     try:
+        if parked := launching.resumable_run(ports.store, config, project, number):
+            return _resume_one(ports, config, parked, caller)
         issue = ports.code_host.get_issue(project, number)
         route = launching.route_for(issue, config)
         _check_fallback(route, _policy_of(ports, config, project, caller), project, number)
@@ -49,6 +51,14 @@ def _start_one(ports, config: dict, project: str, number: int, caller: str) -> s
     except Exception as error:  # issue illisible, bloc mal formé
         return f"waiting: cannot start {project}#{number}: {error}"
     return f"launched {run_id} ({_label(route)}){note}"
+
+
+def _resume_one(ports, config: dict, parked: dict, caller: str) -> str:
+    """Le run parqué repart sur son nœud au lieu d'un run neuf, sous les gardes de l'issue."""
+    launching.check_playable(ports, parked["project"], parked["issue"], caller)
+    launching.resume(ports, config, parked["id"])
+    note = _mark_in_progress(ports, config, parked["project"], parked["issue"])
+    return f"resumed {parked['id']} at {parked['node']}{note}"
 
 
 def _policy_of(ports, config: dict, project: str, caller: str) -> dict:

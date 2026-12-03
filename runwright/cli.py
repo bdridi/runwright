@@ -148,8 +148,14 @@ def _run(args, wiring) -> int:
 
 def _resume(args, wiring) -> int:
     ports, config, _ = _wire_for_run(args, wiring)
-    run_id = launching.resume(ports, config, args.run_id)
+    run_id = launching.resume(ports, config, args.run_id, args.instruction)
     print(f"Resumed run {run_id} in a new terminal. Follow it with `runwright status`.")
+    return 0
+
+
+def _abandon(args, wiring) -> int:
+    ports, _, _ = _wire_for_run(args, wiring)
+    print("\n".join(launching.abandon(ports, args.run_id, args.caller)))
     return 0
 
 
@@ -277,10 +283,10 @@ def _print_launch_view(ports: Ports, config: dict, args) -> None:
 
 
 def _status(args, wiring) -> int:
-    ports, _ = wiring(args.project_dir)
+    ports, config = wiring(args.project_dir)
     print(f"Machine: {docking.describe(ports)}")
     for section in (_live_runs_section(ports, args.project), _escalations_section(ports, args.project),
-                    _missions_section(ports, args.project)):
+                    _parked_runs_section(ports, config, args.project), _missions_section(ports, args.project)):
         print(section)
     return 0
 
@@ -573,6 +579,20 @@ def _last_escalation(ports: Ports, run_id: str) -> dict:
     return events[-1]["data"] if events else {}
 
 
+def _parked_runs_section(ports: Ports, config: dict, project: str | None) -> str:
+    """Les seuls runs parqués que `resume` accepterait, jugés avec la config de leur propre projet."""
+    lines = []
+    for run in ports.store.runs(project):
+        if run["status"] != "parked":
+            continue
+        state = RunState(**ports.store.load_run(run["id"]))
+        if launching.resume_refusal(state, project_config(state.project, config)):
+            continue
+        item = f"{state.project}#{state.issue}" if state.issue is not None else f"request in {state.project}"
+        lines.append(f"  {state.id} ({item}) at {state.node}: runwright resume {state.id}")
+    return "\n".join(["Parked runs:", *(lines or ["  (none)"])])
+
+
 def _missions_section(ports: Ports, project: str | None) -> str:
     active = [m for m in ports.store.missions() if m["status"] == "active" and project in (None, m["project"])]
     lines = [f"Active missions ({len(active)}):"]
@@ -664,13 +684,17 @@ def _add_launch(commands) -> None:
     sub.add_argument("--drafts", required=True, help="a JSON file: the product's drafts (`{\"drafts\": [...]}` or a list)")
     sub.add_argument("--as", dest="publish_as", choices=("ready", "proposed"),
                      help="the state the issues are published in (default: [queue] publish_as of the config)")
-    resume = _command(commands, "resume", _resume, "Resume a failed run in a new terminal (same guards as launch).")
+    resume = _command(commands, "resume", _resume, "Resume a parked or failed run on its node, in a new terminal.")
     resume.add_argument("run_id")
+    resume.add_argument("--instruction", help="given to the worker of the node it resumes (ignored on a gate or an action node)")
+    sub = _command(commands, "abandon", _abandon, "Give up a parked or failed run: remove its worktrees.")
+    sub.add_argument("run_id")
+    sub.add_argument("--caller", default=_caller(), help="who abandons (default: $RUNWRIGHT_CALLER or first-mate)")
 
 
 def _add_run_commands(commands) -> None:
     _add_config(commands)
-    sub = _command(commands, "status", _status, "Show the live runs, the open escalations and the active missions.")
+    sub = _command(commands, "status", _status, "Show the live runs, the open escalations, the parked runs and the active missions.")
     sub.add_argument("--project")
     _add_journal(commands)
     _add_dock(commands)

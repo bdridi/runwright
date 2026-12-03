@@ -174,8 +174,9 @@ issues et milestones sont encore relus. La migration se fait une fois, à la mai
 | `runwright next --project p [--issue N ...]` | lance les issues `ready` sans run, par la règle (bloc, type : Bug → `heal`, Task → `improve`, taille) |
 | `runwright file-issue (--runwright \| --project p) --type Bug\|Task ...` | dépose un défaut vu par un agent, dédoublonné par sa signature |
 | `runwright migrate-fields --project p --status-from "Ballet status"` | recopie une ancienne file dans `Runwright status`, et `Mode` dans `Trust` |
-| `runwright run <id>` · `runwright resume <id>` | joue un run (son terminal) ; reprend un run `failed` dans un nouveau terminal |
-| `runwright status [--project p]` | runs vivants, workers attendus, escalades ouvertes, missions actives |
+| `runwright run <id>` · `runwright resume <id> [--instruction t]` | joue un run (son terminal) ; reprend un run `parked` ou `failed` sur son nœud dans un nouveau terminal |
+| `runwright abandon <id>` | renonce à un run `parked` ou `failed` : retire ses worktrees, laisse la branche distante et la PR |
+| `runwright status [--project p]` | runs vivants, workers attendus, escalades ouvertes, runs parqués qui se reprennent, missions actives |
 | `runwright journal <run> [--node n] [--kind k] [--last N] [--full]` | les événements d'un run, une ligne lisible chacun ; `--full` montre leur donnée entière (lecture seule) |
 | `runwright check [--as <adresse>]` | lit et acquitte la boîte d'un agent |
 | `runwright remedy <run> <remède> [--node --instruction --role --answer --repo --decided-alone]` | répond à une escalade |
