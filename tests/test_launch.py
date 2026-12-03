@@ -386,3 +386,7 @@ class RouteForTest(unittest.TestCase):
     def test_un_type_non_route_sans_size_le_defaut_se_dit(self):
         route = self._route(type="Feature")
         self.assertEqual((route.workflow, route.fallback), ("build", "no Size"))
+
+    def test_une_size_inconnue_le_defaut_se_dit(self):
+        route = self._route(fields={"Size": "XL"})
+        self.assertEqual((route.workflow, route.fallback), ("build", "unknown Size 'XL'"))

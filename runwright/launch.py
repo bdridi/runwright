@@ -95,7 +95,10 @@ def route_for(issue, config: dict) -> Route:
     size = issue.fields.get("Size") or block.get("size")
     if not size:
         return Route(by_size.get("M", "build"), "no Size" if issue.type else "no type nor Size")
-    return Route(by_size.get(str(size).upper()) or by_size.get("M", "build"))
+    workflow = by_size.get(str(size).upper())
+    if workflow:
+        return Route(workflow)
+    return Route(by_size.get("M", "build"), f"unknown Size '{size}'")
 
 
 # ---------- les missions ----------

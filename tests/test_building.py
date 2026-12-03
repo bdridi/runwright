@@ -198,6 +198,11 @@ class FallbackTest(BuildingCase):
         self.assertTrue(line.endswith("(build: default, no Size)"), line)
         self.assertEqual(events, [{"workflow": "build", "reason": "no Size"}])
 
+    def test_une_size_inconnue_est_nommee(self):
+        line, events = self.next_one(fields={"Size": "XL"})
+        self.assertTrue(line.endswith("(build: default, unknown Size 'XL')"), line)
+        self.assertEqual(events, [{"workflow": "build", "reason": "unknown Size 'XL'"}])
+
 
 class UnblockedProbeTest(BuildingCase):
     def setUp(self):
