@@ -101,7 +101,7 @@ Tout ce qui circule est un `Message` : `id: str`, `sender: str`, `to: str` (une 
 | `answer` | run/propriétaire → worker | `{"ask_id": "...", "answer": "..."}` |
 | `escalation` | run → propriétaire | `Escalation` : `{"item", "run", "node", "cause", "context", "tried": {...}, "recommendation"}` |
 | `remedy` | propriétaire → run | `{"remedy": "<nom>", "node": "<nœud>"?, "instruction": "..."?, "role": "..."?, "answer": "..."?, "decided_alone": bool}` |
-| `fact` | monitor → adresse | `{"fact": "<nom>", "subject": "...", "detail": {...}}` (ex. `pr.merged`, `ci.red`, `worker.dead`, `run.dead`) |
+| `fact` | monitor → adresse | `{"fact": "<nom>", "subject": "...", "detail": {...}}` (ex. `pr.merged`, `ci.red`, `worker.dead`, `run.dead`, `mission.orders_reloaded` envoyé par `mission reload`, `note` envoyé par `tell`) |
 | `wake` | monitor → agent (terminal) | texte seul, jamais en boîte |
 
 Remèdes (`remedy`) : `answer`, `retry`, `send_back`, `consult`, `reask`, `resume`, `rerun_ci`, `park`, `override`,
@@ -273,7 +273,8 @@ dashboard en fait une jauge (périmée au-delà de 45 minutes sans session de ru
 | `runwright check [--as <adresse>]` | first-mate, captain | lit et acquitte sa boîte (`first-mate` ou `captain:<projet>:<milestone>`) |
 | `runwright status [--project p]` | tous | runs vivants, escalades ouvertes |
 | `runwright journal <run> [--node n] [--kind k] [--last N] [--full]` | tous | lecture seule : les événements d'un run (ou d'un journal comme `defects:<projet>`), une ligne chacun ; `--full` ajoute leur donnée entière (`runwright/journal.py`) |
-| `runwright mission start\|report\|close --project p --milestone m` | first-mate, captain | une mission (ordres en bloc ```` ```toml # runwright ```` du milestone) |
+| `runwright mission start\|report\|close\|reload --project p --milestone m` | first-mate, captain | une mission (ordres en bloc ```` ```toml # runwright ```` du milestone) ; `reload` relit les ordres dans la mission active (statut, dépense et rapport gardés) et envoie `mission.orders_reloaded` (`mission`, `changed`, `by`) à son captain, sauf si rien n'a changé ou s'il est l'appelant ; les runs vivants gardent ce qu'ils ont figé |
+| `runwright tell <adresse> "<texte>" [--as <expéditeur>]` | director, first-mate, captain | dépose une note libre (fait `note`, `detail.text`) dans la boîte du `first-mate` ou d'un `captain:<projet>:<milestone>` inscrit `running` ; refuse un autre destinataire et un texte vide |
 | `runwright monitor` | le terminal du monitor | la boucle |
 | `runwright statusline` | Claude Code (`--settings` du first-mate et des captains) | note le quota de Claude dans `~/.runwright/capacity/claude.json`, chaîne la statusline de l'utilisateur ; ne lève jamais |
 | `runwright dashboard [--port 7800]` | director | la page |

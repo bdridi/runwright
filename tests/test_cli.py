@@ -8,7 +8,7 @@ import tempfile
 import unittest
 from unittest import mock
 
-from runwright import cli
+from runwright import cli, monitor
 from runwright.launch import launch
 from tests.test_launch import ORDERS, PROJECT, make_ports
 
@@ -318,6 +318,54 @@ class CliTest(unittest.TestCase):
                                    "--text", "done")[0], 0)
         self.assertEqual(self.call("mission", "close", "--project", PROJECT, "--milestone", "CAP-1")[0], 0)
         self.assertEqual(self.ports.store.mission("acme/app:CAP-1")["status"], "closed")
+
+    def test_mission_reload_dit_les_cles_changees(self):
+        self.ports.code_host.add_milestone(PROJECT, "CAP-1", ORDERS)
+        self.call("mission", "start", "--project", PROJECT, "--milestone", "CAP-1")
+        self.ports.code_host.add_milestone(PROJECT, "CAP-1", ORDERS.replace('["quick"]', '["quick", "build"]'))
+        code, out, _ = self.call("mission", "reload", "--project", PROJECT, "--milestone", "CAP-1")
+        self.assertEqual((code, out), (0, "Reloaded the orders of mission acme/app:CAP-1: changed workflows.\n"))
+
+    def test_mission_reload_sans_changement_le_dit(self):
+        self.ports.code_host.add_milestone(PROJECT, "CAP-1", ORDERS)
+        self.call("mission", "start", "--project", PROJECT, "--milestone", "CAP-1")
+        code, out, _ = self.call("mission", "reload", "--project", PROJECT, "--milestone", "CAP-1")
+        self.assertEqual((code, out), (0, "Orders of mission acme/app:CAP-1 unchanged.\n"))
+
+    def test_tell_depose_une_note_que_le_monitor_signale(self):
+        address = "captain:acme/app:CAP-1"
+        self.ports.store.save_agent(address, "term_c", "running")
+        text = "Pause the build of #50, I review it first"
+        code, out, _ = self.call("tell", address, text, "--as", "director")
+        self.assertEqual((code, out), (0, f"Told {address}.\n"))
+        [note] = self.ports.orchestrator.messages_to(address)
+        self.assertEqual((note.kind, note.sender), ("fact", "director"))
+        self.assertEqual(note.body, {"fact": "note", "subject": "director", "detail": {"text": text}})
+        self.assertEqual(monitor.wake_agents(self.ports, {}), [f"woke {address} (1 unread)"])
+
+    def test_tell_parle_au_nom_de_l_appelant_par_defaut(self):
+        self.ports.store.save_agent("first-mate", "term_f", "running")
+        self.call("tell", "first-mate", "hi", env={"RUNWRIGHT_CALLER": "captain:acme/app:CAP-1"})
+        self.assertEqual(self.ports.orchestrator.messages_to("first-mate")[0].sender, "captain:acme/app:CAP-1")
+
+    def test_check_affiche_une_note_lisible(self):
+        address = "captain:acme/app:CAP-1"
+        self.ports.store.save_agent(address, "term_c", "running")
+        self.call("tell", address, "Pause the build of #50, I review it first", "--as", "director")
+        _, out, _ = self.call("check", "--as", address)
+        self.assertIn("\n    note from director: Pause the build of #50, I review it first\n", out)
+
+    def test_tell_refuse_une_adresse_inconnue_ou_un_message_vide(self):
+        self.ports.store.save_agent("first-mate", "term_f", "running")
+        self.ports.store.save_agent("monitor", "term_m", "running")
+        self.ports.store.save_agent("captain:acme/app:OLD", "term_o", "closed")
+        for address in ("captain:acme/app:OLD", "captain:acme/app:NEVER", "run:improve-1", "monitor"):
+            code, _, err = self.call("tell", address, "hi")
+            self.assertEqual((code, err), (1, f"refused: unknown agent {address}: tell reaches the first-mate or "
+                                              f"the captain of an active mission\n"))
+        code, _, err = self.call("tell", "first-mate", "  ")
+        self.assertEqual((code, err), (1, "refused: the message is empty\n"))
+        self.assertEqual(self.ports.orchestrator.sent, [])
 
     def test_workflows_valide_les_workflows_integres(self):
         code, out, _ = self.call("workflows")

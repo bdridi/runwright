@@ -11,8 +11,8 @@ from runwright.adapters.fake_code_host import FakeCodeHost
 from runwright.adapters.fake_orchestrator import FakeOrchestrator
 from runwright.adapters.sqlite_store import SqliteStore
 from runwright.engine import Ports
-from runwright.launch import (LaunchRefused, close_mission, launch, mission_report, resume, route_for,
-                              start_mission)
+from runwright.launch import (LaunchRefused, close_mission, launch, mission_report, reload_mission, resume,
+                              route_for, start_mission)
 
 ROOT = Path(__file__).resolve().parent.parent
 PROJECT = "acme/app"
@@ -282,6 +282,83 @@ class MissionTest(unittest.TestCase):
         self.assertIsNone(self.ports.store.active_mission(PROJECT))
         with self.assertRaises(LaunchRefused):
             close_mission(self.ports, PROJECT, "CAP-1")
+
+
+class ReloadMissionTest(unittest.TestCase):
+    CAPTAIN = "captain:acme/app:CAP-1"
+    MISSION = "acme/app:CAP-1"
+
+    def setUp(self):
+        self.ports, self.config = make_ports()
+        self.addCleanup(self.ports.store.close)
+        self._write_orders(workflows='["quick", "build"]')
+        start_mission(self.ports, self.config, PROJECT, "CAP-1")
+
+    def _write_orders(self, workflows='["quick", "build"]', budget="20.0"):
+        description = ORDERS.replace('workflows = ["quick"]', f"workflows = {workflows}")
+        description = description.replace("budget_usd = 20.0", f"budget_usd = {budget}")
+        self.ports.code_host.add_milestone(PROJECT, "CAP-1", description)
+
+    def _reload(self, caller="first-mate"):
+        return reload_mission(self.ports, PROJECT, "CAP-1", caller)
+
+    def _facts(self):
+        return self.ports.orchestrator.messages_to(self.CAPTAIN, "fact")
+
+    def test_relit_les_ordres_et_previent_le_captain(self):
+        self._write_orders(workflows='["quick"]')
+        self.assertEqual(self._reload(), ["workflows"])
+        self.assertEqual(self.ports.store.mission(self.MISSION)["orders"]["workflows"], ["quick"])
+        [fact] = self._facts()
+        self.assertEqual(fact.sender, "first-mate")
+        self.assertEqual(fact.body, {"fact": "mission.orders_reloaded", "subject": f"mission {self.MISSION}",
+                                     "detail": {"mission": self.MISSION, "changed": ["workflows"],
+                                                "by": "first-mate"}})
+
+    def test_un_workflow_retire_des_ordres_est_refuse_sans_redemarrer(self):
+        self.ports.code_host.add_issue(PROJECT, 50, "In mission", milestone="CAP-1")
+        self._write_orders(workflows='["quick"]')
+        self._reload()
+        with self.assertRaises(LaunchRefused) as raised:
+            launch(self.ports, self.config, "build", PROJECT, issue=50, caller=self.CAPTAIN)
+        self.assertIn("workflow 'build' is not allowed by the mission's orders", str(raised.exception))
+
+    def test_un_budget_releve_garde_la_depense_et_rouvre_les_lancements(self):
+        self.ports.code_host.add_issue(PROJECT, 50, "In mission", milestone="CAP-1")
+        self.ports.store.save_mission({**self.ports.store.mission(self.MISSION), "spent_usd": 21.0})
+        self._write_orders(budget="50.0")
+        self.assertEqual(self._reload(), ["budget_usd"])
+        mission = self.ports.store.mission(self.MISSION)
+        self.assertEqual((mission["budget_usd"], mission["spent_usd"]), (50.0, 21.0))
+        self.assertEqual(self._facts()[0].body["detail"]["changed"], ["budget_usd"])
+        self.assertTrue(launch(self.ports, self.config, "quick", PROJECT, issue=50, caller=self.CAPTAIN))
+
+    def test_des_ordres_identiques_n_envoient_rien(self):
+        self.assertEqual(self._reload(), [])
+        self.assertEqual(self._facts(), [])
+
+    def test_le_captain_qui_recharge_n_est_pas_prevenu(self):
+        self._write_orders(workflows='["quick"]')
+        self.assertEqual(self._reload(caller=self.CAPTAIN), ["workflows"])
+        self.assertEqual(self._facts(), [])
+
+    def test_des_ordres_illisibles_sont_refuses_et_les_anciens_restent(self):
+        stored = self.ports.store.mission(self.MISSION)
+        for block, reason in (("objective =", "are not valid TOML"), ("budget_usd = 5", "need an `objective`")):
+            self.ports.code_host.add_milestone(PROJECT, "CAP-1", f"```toml # runwright\n{block}\n```")
+            with self.assertRaises(LaunchRefused) as raised:
+                self._reload()
+            self.assertIn(reason, str(raised.exception))
+        self.assertEqual(self.ports.store.mission(self.MISSION), stored)
+        self.assertEqual(self._facts(), [])
+
+    def test_refuse_une_mission_close_ou_jamais_demarree(self):
+        close_mission(self.ports, PROJECT, "CAP-1")
+        for milestone, reason in (("CAP-1", "mission acme/app:CAP-1 is closed, not active"),
+                                  ("CAP-2", "no mission acme/app:CAP-2: start it first")):
+            with self.assertRaises(LaunchRefused) as raised:
+                reload_mission(self.ports, PROJECT, milestone, "first-mate")
+            self.assertEqual(str(raised.exception), reason)
 
 
 class ResumeTest(unittest.TestCase):
