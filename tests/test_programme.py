@@ -48,3 +48,8 @@ class ProgrammeDuMilestoneTest(unittest.TestCase):
                                                      "published": {"login": 80}}}}
         rows = programme.items([shaping], [], [issue(80)])
         self.assertEqual([(r["issue"], r["key"], r["source"], r["title"]) for r in rows], [(80, "login", "s1", "Login")])
+
+    def test_un_run_sur_une_issue_hors_milestone_suit_les_lignes_du_milestone(self):
+        rows = programme.items([], [run(90)], [issue(49)])
+        self.assertEqual([(r["issue"], r["title"], r["state"]) for r in rows],
+                         [(49, "Issue 49", "todo"), (90, None, "running")])

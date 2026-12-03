@@ -1,11 +1,12 @@
-"""Le programme d'une mission : les issues que sa Préparation a produites, et où en est chacune dans sa Navigation.
+"""Le programme d'une mission : les issues de sa Préparation et de son milestone, et où en est chacune.
 
-Une ligne par draft des runs de shaping (avec son numéro une fois publié), puis chaque issue d'un run building qui ne
-vient d'aucun draft (une issue ajoutée en route par le captain). Une issue est terminée quand un run building a fini
-sur elle (`done`). Tout se lit dans la base : le dashboard n'appelle jamais GitHub.
+Une ligne par draft des runs de shaping (avec son numéro une fois publié), puis chaque issue du milestone qui n'est pas
+déjà une ligne, puis chaque issue d'un run building encore absente (une issue ajoutée en route par le captain). Une issue
+est terminée quand un run building a fini sur elle (`done`) ou qu'elle est fermée sur GitHub. Tout se lit dans la base
+(les issues du milestone sont notées sur la mission) : le dashboard n'appelle jamais GitHub.
 
 États d'une ligne : done, running, waiting, escalated (le run building en cours), stopped (son dernier run a échoué ou
-est parqué), draft (pas encore publiée), blocked (publiée, un bloquant n'est pas terminé), todo (publiée, prête).
+est parqué), draft (pas encore publiée), blocked (publiée, un bloquant du programme n'est pas terminé), todo (publiée, prête).
 """
 
 LIVE = ("running", "waiting", "escalated")
