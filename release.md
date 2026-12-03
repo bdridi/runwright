@@ -1,5 +1,11 @@
 # Release notes
 
+## 0.18.0
+
+### Features
+
+- New built-in workflow `strict-quick`: a quick validated by a reviewer against the issue before it is published. It is now the default for Size S issues; set `[launch.by_size] S = "quick"` in a project's config to keep the bare quick, and add `strict-quick` to a mission's allowed `workflows`. (#20)
+
 ## 0.17.2
 
 ### Fixes
