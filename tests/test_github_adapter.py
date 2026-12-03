@@ -10,7 +10,7 @@ ISSUE_NODE = {
     "number": 7, "title": "FEAT-001", "body": "corps", "state": "OPEN", "url": "https://github.com/o/r/issues/7",
     "labels": {"nodes": [{"name": "bug"}]}, "milestone": {"title": "M1"}, "issueType": {"name": "Feature"},
     "blockedBy": {"nodes": [{"number": 3}]},
-    "issueFieldValues": {"nodes": [{"name": "M", "field": {"name": "Runwright: Size"}}, {}]},
+    "issueFieldValues": {"nodes": [{"name": "medium", "field": {"name": "Runwright: Size"}}, {}]},
 }
 
 
@@ -66,7 +66,7 @@ class GitHubTest(unittest.TestCase):
         issue = GitHub(runner).get_issue("o/r", 7)
         self.assertEqual((issue.title, issue.state, issue.type, issue.milestone), ("FEAT-001", "open", "Feature", "M1"))
         self.assertEqual(issue.labels, ["bug"])
-        self.assertEqual(issue.fields, {"Runwright: Size": "M"})
+        self.assertEqual(issue.fields, {"Runwright: Size": "medium"})
         self.assertEqual(issue.blocked_by, [3])
         args = runner.calls[0][0]
         self.assertIn("owner=o", args)
@@ -161,9 +161,9 @@ class GitHubTest(unittest.TestCase):
 
     def test_set_field_pose_le_champ_d_issue(self):
         fields = {"repository": {"issue": {"id": "I7"}}, "repositoryOwner": {"issueFields": {"nodes": [
-            {}, {"id": "F1", "name": "Runwright: Size", "options": [{"id": "O1", "name": "S"}, {"id": "O2", "name": "M"}]}]}}}
+            {}, {"id": "F1", "name": "Runwright: Size", "options": [{"id": "O1", "name": "small"}, {"id": "O2", "name": "medium"}]}]}}}
         runner = FakeRunner(("issueFields", graphql(fields)), ("setIssueFieldValue", graphql({})))
-        GitHub(runner).set_field("o/r", 7, "Runwright: Size", "M")
+        GitHub(runner).set_field("o/r", 7, "Runwright: Size", "medium")
         mutation = runner.calls[1][0]
         self.assertIn("issue=I7", mutation)
         self.assertIn("field=F1", mutation)
@@ -190,11 +190,11 @@ class GitHubTest(unittest.TestCase):
 
     def test_les_champs_de_runwright_offrent_qualified_et_la_taille_l(self):
         self.assertEqual(KNOWN_FIELDS["Runwright: Status"], ["proposed", "qualified", "ready", "running", "review"])
-        self.assertEqual(KNOWN_FIELDS["Runwright: Size"], ["S", "M", "L"])
+        self.assertEqual(KNOWN_FIELDS["Runwright: Size"], ["tiny", "small", "medium", "large"])
 
     def test_set_field_avec_option_inconnue_est_refuse(self):
         fields = {"repository": {"issue": {"id": "I7"}}, "repositoryOwner": {"issueFields": {"nodes": [
-            {"id": "F1", "name": "Runwright: Size", "options": [{"id": "O1", "name": "S"}]}]}}}
+            {"id": "F1", "name": "Runwright: Size", "options": [{"id": "O1", "name": "small"}]}]}}}
         runner = FakeRunner(("issueFields", graphql(fields)))
         with self.assertRaisesRegex(GitHubError, "no option 'XL'"):
             GitHub(runner).set_field("o/r", 7, "Runwright: Size", "XL")

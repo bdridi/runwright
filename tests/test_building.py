@@ -49,7 +49,7 @@ class BuildingCase(unittest.TestCase):
 
 class NextTest(BuildingCase):
     def test_lance_les_issues_ready_selon_leur_size(self):
-        self.host.add_issue(PROJECT, 1, fields={"Runwright: Size": "S"})
+        self.host.add_issue(PROJECT, 1, fields={"Runwright: Size": "small"})
         self.host.add_issue(PROJECT, 2)
         self.ready(1, 2)
         first, second = self.next_lines()
@@ -58,7 +58,7 @@ class NextTest(BuildingCase):
 
     def test_une_issue_s_ready_part_en_strict_quick_sans_repli(self):
         """E9 (#20)."""
-        self.host.add_issue(PROJECT, 1, fields={"Runwright: Size": "S"})
+        self.host.add_issue(PROJECT, 1, fields={"Runwright: Size": "small"})
         self.ready(1)
         (line,) = self.next_lines()
         self.assertRegex(line, r"^launched strict-quick-1-\w+ \(strict-quick\)$")
@@ -96,7 +96,7 @@ class NextTest(BuildingCase):
         self.assertEqual(self.next_lines(), [])
 
     def test_une_issue_ecrite_a_la_main_puis_passee_ready_part(self):
-        self.host.add_issue(PROJECT, 8, fields={"Runwright: Size": "S"})
+        self.host.add_issue(PROJECT, 8, fields={"Runwright: Size": "small"})
         self.ready(8)
         self.assertIn("(strict-quick)", self.next_lines()[0])
 
@@ -147,13 +147,13 @@ class NextTest(BuildingCase):
         self.assertEqual(self.host.issues[(PROJECT, 2)].fields["Runwright: Status"], "ready")
 
     def test_les_issues_donnees_sont_lancees_meme_sans_etre_ready(self):
-        self.host.add_issue(PROJECT, 5, fields={"Runwright: Size": "S"})
+        self.host.add_issue(PROJECT, 5, fields={"Runwright: Size": "small"})
         self.assertIn("(strict-quick)", self.next_lines(5)[0])
 
     def test_en_mission_le_captain_ne_lance_que_son_milestone(self):
         self.host.add_milestone(PROJECT, "CAP-1", ORDERS.replace('["quick"]', '["quick", "strict-quick"]'))
-        self.host.add_issue(PROJECT, 1, milestone="CAP-1", fields={"Runwright: Size": "S"})
-        self.host.add_issue(PROJECT, 2, fields={"Runwright: Size": "S"})
+        self.host.add_issue(PROJECT, 1, milestone="CAP-1", fields={"Runwright: Size": "small"})
+        self.host.add_issue(PROJECT, 2, fields={"Runwright: Size": "small"})
         from runwright.launch import start_mission
         start_mission(self.ports, self.config, PROJECT, "CAP-1")
         self.ready(1, 2)
@@ -163,7 +163,7 @@ class NextTest(BuildingCase):
 
     def test_en_mission_le_first_mate_n_a_pas_les_issues_du_milestone(self):
         self.host.add_milestone(PROJECT, "CAP-1", ORDERS)
-        self.host.add_issue(PROJECT, 1, milestone="CAP-1", fields={"Runwright: Size": "S"})
+        self.host.add_issue(PROJECT, 1, milestone="CAP-1", fields={"Runwright: Size": "small"})
         from runwright.launch import start_mission
         start_mission(self.ports, self.config, PROJECT, "CAP-1")
         self.assertIn(f"belongs to {CAPTAIN}", self.next_lines(1)[0])
@@ -176,7 +176,7 @@ class NextTest(BuildingCase):
         self.assertIn("not allowed by the mission's orders", self.next_lines(1, caller=CAPTAIN)[0])
 
     def test_la_commande_affiche_une_ligne_par_issue(self):
-        self.host.add_issue(PROJECT, 1, fields={"Runwright: Size": "S"})
+        self.host.add_issue(PROJECT, 1, fields={"Runwright: Size": "small"})
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
             code = cli.main(["next", "--project", PROJECT, "--issue", "1"], wiring=lambda _: (self.ports, self.config))
@@ -274,7 +274,7 @@ class FallbackTest(BuildingCase):
 
     def test_une_size_connue_un_bug_ou_le_bloc_ne_changent_ni_la_ligne_ni_le_journal(self):
         self.config["capacity"] = {"lanes": 9, "machine_lanes": 9}
-        for number, fields, workflow in ((1, {"fields": {"Runwright: Size": "S"}}, "strict-quick"), (2, {"type": "Bug"}, "heal"),
+        for number, fields, workflow in ((1, {"fields": {"Runwright: Size": "small"}}, "strict-quick"), (2, {"type": "Bug"}, "heal"),
                                          (3, {"body": '```toml # runwright\nworkflow = "build"\n```'}, "build")):
             with self.subTest(workflow=workflow):
                 self.host.add_issue(PROJECT, number, **fields)
@@ -294,7 +294,7 @@ class FallbackTest(BuildingCase):
 
     def test_refuse_laisse_partir_une_issue_de_size_connue(self):
         self.config["launch"]["fallback"] = "refuse"
-        line, events = self.next_one(fields={"Runwright: Size": "S"})
+        line, events = self.next_one(fields={"Runwright: Size": "small"})
         self.assertTrue(line.startswith("launched strict-quick-170-") and line.endswith("(strict-quick)"), line)
         self.assertEqual(events, [])
 

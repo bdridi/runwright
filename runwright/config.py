@@ -85,7 +85,7 @@ def project_config(project: str, config: dict) -> dict:
 FIELD_DEFAULTS = {"status": "Runwright: Status", "size": "Runwright: Size", "trust": "Runwright: Trust"}
 
 # Les valeurs de chaque champ, dans l'ordre de leurs options sur GitHub.
-FIELD_VALUES = {"status": ["proposed", "qualified", "ready", "running", "review"], "size": ["S", "M", "L"],
+FIELD_VALUES = {"status": ["proposed", "qualified", "ready", "running", "review"], "size": ["tiny", "small", "medium", "large"],
                 "trust": ["full", "review", "supervised"]}
 
 

@@ -266,18 +266,18 @@ class TestActions(unittest.TestCase):
         self.assertEqual([], ctx.ports.code_host.merged)
 
     def test_publish_issues_met_le_lien_de_la_spec_dans_le_corps(self):
-        draft = {"key": "a", "title": "A", "body": "Do it", "size": "S", "spec": "features/wishlist.md"}
+        draft = {"key": "a", "title": "A", "body": "Do it", "size": "small", "spec": "features/wishlist.md"}
         ctx = _ctx(context={"drafts": [draft]})
         r = actions.publish_issues(ctx)
         body = ctx.ports.code_host.issues[r.data["published"]["a"]].body
         self.assertIn("Spec: https://github.com/acme/app/blob/main/features/wishlist.md", body)
-        self.assertEqual({"size": "S"}, issue_block.read(body))
+        self.assertEqual({"size": "small"}, issue_block.read(body))
         self.assertEqual(ctx.state.context["published"], r.data["published"])
 
     def test_publish_issues_resout_les_dependances_et_pose_la_taille(self):
         drafts = [
-            {"key": "b", "title": "B", "blocked_by": ["a", 5], "size": "M"},
-            {"key": "a", "title": "A", "type": "Task", "size": "S"},
+            {"key": "b", "title": "B", "blocked_by": ["a", 5], "size": "medium"},
+            {"key": "a", "title": "A", "type": "Task", "size": "small"},
         ]
         ctx = _ctx(context={"drafts": drafts})
         r = actions.publish_issues(ctx)
@@ -285,7 +285,7 @@ class TestActions(unittest.TestCase):
         self.assertEqual(r.result, "ok")
         self.assertLess(published["a"], published["b"])
         self.assertEqual(ctx.ports.code_host.issues[published["b"]].blocked_by, [published["a"], 5])
-        self.assertIn((published["a"], "Runwright: Size", "S"), ctx.ports.code_host.fields)
+        self.assertIn((published["a"], "Runwright: Size", "small"), ctx.ports.code_host.fields)
 
     def _etat_publie(self, config=None, context=None):
         ctx = _ctx(config=config, context={"drafts": [{"key": "a", "title": "A"}], **(context or {})})
@@ -305,11 +305,11 @@ class TestActions(unittest.TestCase):
         self.assertEqual([("Ballet status", "ready")], [(n, v) for _, n, v in ctx.ports.code_host.fields])
 
     def test_publish_issues_ecrit_le_bloc_des_repos_et_de_la_taille(self):
-        draft = {"key": "a", "title": "A", "body": "Do it", "size": "S", "repos": ["api", "web"]}
+        draft = {"key": "a", "title": "A", "body": "Do it", "size": "small", "repos": ["api", "web"]}
         ctx = _ctx(context={"drafts": [draft]})
         actions.publish_issues(ctx)
         body = ctx.ports.code_host.issues[ctx.state.context["published"]["a"]].body
-        self.assertEqual({"repos": ["api", "web"], "size": "S"}, issue_block.read(body))
+        self.assertEqual({"repos": ["api", "web"], "size": "small"}, issue_block.read(body))
         self.assertTrue(body.startswith("Do it"))
 
     def test_open_pull_request_ouvre_dans_le_repo_github_du_repo(self):
@@ -319,7 +319,7 @@ class TestActions(unittest.TestCase):
         self.assertIn("Closes acme/app#42", ctx.ports.code_host.prs["b"].body)
 
     def test_publish_issues_rejoue_ne_cree_pas_de_doublon(self):
-        ctx = _ctx(context={"drafts": [{"key": "a", "title": "A", "size": "S"}]})
+        ctx = _ctx(context={"drafts": [{"key": "a", "title": "A", "size": "small"}]})
         actions.publish_issues(ctx)
         ctx.state.context.pop("published")
         actions.publish_issues(ctx)

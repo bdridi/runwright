@@ -84,7 +84,7 @@ class LaunchViewTest(EffectiveTestCase):
         self.machine('[trust]\ndefault = "full"\n')
         self.host.add_issue(PROJECT, 170)
         lines = self.view(170)
-        self.assertEqual([f"Launch of {PROJECT}#170", "workflow  build  launch.by_size.M (no type rule, no Size)",
+        self.assertEqual([f"Launch of {PROJECT}#170", "workflow  build  launch.by_size.medium (no type rule, no Size)",
                           "trust  full  trust.default (machine)"], lines[:3])
         gates = [line for line in lines if line.startswith("gate ")]
         self.assertTrue(gates)

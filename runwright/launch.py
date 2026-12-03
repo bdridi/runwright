@@ -250,8 +250,8 @@ def config_of_mission(config: dict, mission: dict | None) -> dict:
 
 def route_for(issue, config: dict) -> Route:
     """Le workflow d'une issue et ce qui le donne : son bloc (`workflow = ...`), sinon son type dans
-    `[launch.by_type]` (un Bug : heal), sinon sa Size (champ, sinon bloc) dans `[launch.by_size]`, sinon celui de M,
-    par défaut."""
+    `[launch.by_type]` (un Bug : heal), sinon sa Size (champ, sinon bloc) dans `[launch.by_size]`, sinon celui de
+    `medium`, par défaut."""
     block = issue_block.read(issue.body)
     if block.get("workflow"):
         return Route(block["workflow"], "issue block workflow")
@@ -265,15 +265,15 @@ def _route_by_size(issue, block: dict, config: dict) -> Route:
     by_size = config.get("launch", {}).get("by_size", {})
     field = issue.fields.get(field_names(config)["size"])
     given = field or block.get("size")
-    size = str(given or "M").upper()
-    rule = size if by_size.get(size) else "M"
+    size = str(given or "medium").lower()
+    rule = size if by_size.get(size) else "medium"
     if field:
         source = f"Size field {size}"
     elif given:
         source = f"block size {size}"
     else:
         source = "no type rule, no Size"
-    workflow = by_size.get(size) or by_size.get("M", "build")
+    workflow = by_size.get(size) or by_size.get("medium", "build")
     return Route(workflow, f"launch.by_size.{rule} ({source})", _fallback_of(issue, given, by_size))
 
 
@@ -281,7 +281,7 @@ def _fallback_of(issue, given, by_size: dict) -> str | None:
     """La raison (en anglais) d'un choix par défaut ; None quand une Size connue a décidé."""
     if not given:
         return "no Size" if issue.type else "no type nor Size"
-    if not by_size.get(str(given).upper()):
+    if not by_size.get(str(given).lower()):
         return f"unknown Size '{given}'"
     return None
 

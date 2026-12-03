@@ -7,11 +7,11 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from runwright import defects, issue_block
-from runwright.config import field_names, plugin_version, project_config
+from runwright.config import FIELD_VALUES, field_names, plugin_version, project_config
 
 TYPES = ("Bug", "Task", "Feature", "Capability", "Opportunity", "Spike")
 STATES = ("proposed", "ready")
-SIZES = ("S", "M", "L")
+SIZES = tuple(FIELD_VALUES["size"])
 
 
 @dataclass

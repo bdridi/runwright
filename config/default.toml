@@ -19,7 +19,7 @@ port_base = 20000              # le premier port du slot 0
 ports_per_run = 20             # la taille de la plage d'un slot
 
 [launch]
-fallback = "launch"            # `next` sur une issue sans type routé ni Size connue : "launch" part sur le défaut (M)
+fallback = "launch"            # `next` sur une issue sans type routé ni Size connue : "launch" part sur le défaut (medium)
                                # et le dit, "refuse" la laisse attendre
 
 [launch.by_type]               # le workflow d'une issue selon son type ; passe avant la Size, `workflow = "..."` y déroge
@@ -27,8 +27,8 @@ Bug = "heal"
 Task = "improve"               # une petite évolution : une proposition à valider, pas un plan complet
 
 [launch.by_size]               # le workflow de building d'une issue selon sa Size ; `workflow = "..."` dans son bloc y déroge
-S = "strict-quick"             # `S = "quick"` dans la config d'un projet garde le quick nu, sans reviewer
-M = "build"
+small = "strict-quick"         # `small = "quick"` dans la config d'un projet garde le quick nu, sans reviewer
+medium = "build"
 
 [fields]                       # les champs d'issue GitHub de Runwright (créés par /runwright:init-project)
 status = "Runwright: Status"

@@ -585,9 +585,9 @@ class TestMultiRepo(unittest.TestCase):
 
 class TestShaping(unittest.TestCase):
     DRAFTS = [
-        {"key": "B", "title": "Show the wishlist", "body": "Display it", "type": "Feature", "size": "S",
+        {"key": "B", "title": "Show the wishlist", "body": "Display it", "type": "Feature", "size": "small",
          "milestone": "v1", "blocked_by": ["A"]},
-        {"key": "A", "title": "Store the wishlist", "body": "Table", "type": "Feature", "size": "M", "milestone": "v1"},
+        {"key": "A", "title": "Store the wishlist", "body": "Table", "type": "Feature", "size": "medium", "milestone": "v1"},
     ]
 
     def test_shape_jusqu_a_publish_issues(self):
@@ -723,13 +723,13 @@ class TestShaping(unittest.TestCase):
 
     @staticmethod
     def _draft(key, title, spec):
-        return {"key": key, "title": title, "body": "Do it", "type": "Feature", "size": "S", "spec": spec}
+        return {"key": key, "title": title, "body": "Do it", "type": "Feature", "size": "small", "spec": spec}
 
     def _verifie_issues_publiees(self, banc):
         by_title = {issue.title: issue for issue in banc.host.issues.values()}
         store, show = by_title["Store the wishlist"], by_title["Show the wishlist"]
         self.assertEqual([store.number], show.blocked_by)
-        self.assertEqual("M", store.fields["Runwright: Size"])
+        self.assertEqual("medium", store.fields["Runwright: Size"])
         self.assertEqual("Feature", show.type)
         self.assertEqual("v1", show.milestone)
         self.assertLess(store.number, show.number)

@@ -617,25 +617,25 @@ class RouteForTest(unittest.TestCase):
         return route_for(self.host.add_issue(PROJECT, 1, **fields), self.config)
 
     def test_la_size_du_champ_choisit_le_workflow(self):
-        self.assertEqual(self._for(fields={"Runwright: Size": "S"}), "strict-quick")
-        self.assertEqual(self._for(fields={"Runwright: Size": "M"}), "build")
+        self.assertEqual(self._for(fields={"Runwright: Size": "small"}), "strict-quick")
+        self.assertEqual(self._for(fields={"Runwright: Size": "medium"}), "build")
 
     def test_une_issue_s_sans_workflow_part_en_strict_quick(self):
         """E7 (#20) : le défaut livré, sans repli."""
-        for fields in ({"fields": {"Runwright: Size": "S"}}, {"body": '```toml # runwright\nsize = "S"\n```'}):
+        for fields in ({"fields": {"Runwright: Size": "small"}}, {"body": '```toml # runwright\nsize = "small"\n```'}):
             with self.subTest(fields=fields):
                 route = self._route(**fields)
                 self.assertEqual((route.workflow, route.fallback), ("strict-quick", None))
-                self.assertTrue(route.reason.startswith("launch.by_size.S ("), route.reason)
+                self.assertTrue(route.reason.startswith("launch.by_size.small ("), route.reason)
 
     def test_un_projet_peut_garder_le_quick_nu_pour_s(self):
         """E8 (#20) : la config du projet ou le bloc de l'issue ; les autres routes ne bougent pas."""
-        asked = {"fields": {"Runwright: Size": "S"}, "body": '```toml # runwright\nworkflow = "quick"\n```'}
+        asked = {"fields": {"Runwright: Size": "small"}, "body": '```toml # runwright\nworkflow = "quick"\n```'}
         self.assertEqual(self._for(**asked), "quick")
-        self.config["launch"]["by_size"]["S"] = "quick"
-        self.assertEqual(self._for(fields={"Runwright: Size": "S"}), "quick")
+        self.config["launch"]["by_size"]["small"] = "quick"
+        self.assertEqual(self._for(fields={"Runwright: Size": "small"}), "quick")
         self.assertEqual(self._for(**asked), "quick")
-        self.assertEqual(self._for(fields={"Runwright: Size": "M"}), "build")
+        self.assertEqual(self._for(fields={"Runwright: Size": "medium"}), "build")
         self.assertEqual(self._for(type="Bug"), "heal")
         self.assertEqual(self._for(type="Task"), "improve")
 
@@ -643,16 +643,16 @@ class RouteForTest(unittest.TestCase):
         self.assertEqual(self._for(), "build")
 
     def test_la_size_du_bloc_sert_quand_le_champ_manque(self):
-        self.assertEqual(self._for(body='```toml # runwright\nsize = "S"\n```'), "strict-quick")
+        self.assertEqual(self._for(body='```toml # runwright\nsize = "small"\n```'), "strict-quick")
 
     def test_le_champ_prime_sur_la_size_du_bloc(self):
-        self.assertEqual(self._for(fields={"Runwright: Size": "M"}, body='```toml # runwright\nsize = "S"\n```'), "build")
+        self.assertEqual(self._for(fields={"Runwright: Size": "medium"}, body='```toml # runwright\nsize = "small"\n```'), "build")
 
     def test_un_bug_part_en_heal_quelle_que_soit_sa_size(self):
-        self.assertEqual(self._for(type="Bug", fields={"Runwright: Size": "S"}), "heal")
+        self.assertEqual(self._for(type="Bug", fields={"Runwright: Size": "small"}), "heal")
 
     def test_une_task_part_en_improve_quelle_que_soit_sa_size(self):
-        for fields in ({}, {"Runwright: Size": "S"}, {"Runwright: Size": "M"}):
+        for fields in ({}, {"Runwright: Size": "small"}, {"Runwright: Size": "medium"}):
             with self.subTest(fields=fields):
                 self.assertEqual(self._for(type="Task", fields=fields), "improve")
 
@@ -663,7 +663,7 @@ class RouteForTest(unittest.TestCase):
         self.assertEqual(self._for(type="Bug", body='```toml # runwright\nworkflow = "quick"\n```'), "quick")
 
     def test_le_workflow_du_bloc_deroge_a_la_regle(self):
-        self.assertEqual(self._for(fields={"Runwright: Size": "S"}, body='```toml # runwright\nworkflow = "build"\n```'), "build")
+        self.assertEqual(self._for(fields={"Runwright: Size": "small"}, body='```toml # runwright\nworkflow = "build"\n```'), "build")
 
     def test_sans_type_ni_size_le_defaut_se_dit(self):
         route = self._route()
@@ -678,11 +678,11 @@ class RouteForTest(unittest.TestCase):
         self.assertEqual((route.workflow, route.fallback), ("build", "unknown Size 'XL'"))
 
     def test_une_size_m_dans_le_bloc_n_est_pas_un_defaut(self):
-        route = self._route(body='```toml # runwright\nsize = "M"\n```')
+        route = self._route(body='```toml # runwright\nsize = "medium"\n```')
         self.assertEqual((route.workflow, route.fallback), ("build", None))
 
     def test_la_size_le_type_ou_le_bloc_ne_sont_pas_un_defaut(self):
-        for fields, workflow in (({"fields": {"Runwright: Size": "S"}}, "strict-quick"), ({"type": "Bug"}, "heal"),
+        for fields, workflow in (({"fields": {"Runwright: Size": "small"}}, "strict-quick"), ({"type": "Bug"}, "heal"),
                                  ({"body": '```toml # runwright\nworkflow = "build"\n```'}, "build")):
             with self.subTest(fields=fields):
                 route = self._route(**fields)
