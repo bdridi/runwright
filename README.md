@@ -50,7 +50,7 @@ que ce qui demande de réfléchir (une spec, un plan, du code, une relecture, un
    par une PR et les issues publiées en `proposed`.
 2. **Validation** : vous passez l'issue à `ready` sur GitHub. C'est le seul déclencheur du building.
 3. **Building** : le monitor envoie `issue.ready` ; le first-mate (ou le captain) lance `runwright next`, qui choisit le
-   workflow par la taille (`S` → `quick`, `M` → `build`). Le run crée le worktree, fait écrire le plan puis le code,
+   workflow par le type (`Bug` → `heal`, `Task` → `improve`), sinon par la taille (`S` → `quick`, `M` → `build`). Le run crée le worktree, fait écrire le plan puis le code,
    lance la preuve, ouvre la PR, la fait relire, attend la CI et merge.
 4. **Escalade** : quand un run bloque (preuve rouge en boucle, question au propriétaire, gate), il écrit au first-mate
    ou au captain, qui répond par un remède ; seul ce qui sort de la charte remonte jusqu'à vous.
@@ -63,6 +63,8 @@ que ce qui demande de réfléchir (une spec, un plan, du code, une relecture, un
 | `frame` | shaping | une capability devient des features et leurs slices, par consensus product + architect |
 | `build` | building | une issue devient une PR mergée : plan, code, preuve, review, CI |
 | `quick` | building | une issue devient une PR mergée : developer, preuve, merge, sans plan ni review |
+| `heal` | building | un Bug devient une PR mergée : diagnostic et test rouge, remède, preuve, validation, CI |
+| `improve` | building | une petite évolution (Task) devient une PR mergée : proposition validée, code, preuve, validation, CI |
 
 Un projet ajoute les siens dans `<projet>/.runwright/workflows/*.yaml` (un fichier du même nom remplace l'intégré).
 
