@@ -293,6 +293,45 @@ class TestActions(unittest.TestCase):
         self.assertIn(["git", "merge", "--abort"], appels)
         self.assertEqual([], ctx.ports.code_host.merged)
 
+    def test_merge_attend_que_github_ait_calcule_la_mergeabilite_avant_de_merger(self):
+        """#52 : juste après le feu vert de la CI (ou le push d'une mise à jour de la branche), GitHub recalcule la
+        mergeabilité et la rend `unknown` ; `gh pr merge` échoue alors (« Pull Request is not mergeable ») alors que
+        la PR est propre. merge doit relire la mergeabilité jusqu'à ce qu'elle soit connue, puis merger."""
+        ctx = _ctx(context={"repos": {"app": {"pr": 7}}})
+        host = ctx.ports.code_host
+        lectures = iter(["unknown", "unknown", "mergeable"])  # GitHub calcule encore, puis conclut
+        host.mergeable = lambda project, pr: host.merge_state
+        host.merge_state = next(lectures)
+
+        def merge_github(project, pr):
+            if host.merge_state != "mergeable":
+                raise RuntimeError("GraphQL: Pull Request is not mergeable (mergePullRequest)")
+            host.merged.append(pr)
+
+        def pause(_seconds):
+            host.merge_state = next(lectures, "mergeable")
+
+        host.merge = merge_github
+        with mock.patch("time.sleep", side_effect=pause):
+            r = actions.merge(ctx)
+        self.assertEqual("ok", r.result)
+        self.assertEqual([7], host.merged)
+
+    def test_merge_rend_conflict_quand_github_conclut_au_conflit_au_moment_du_merge(self):
+        """#52 : une PR que GitHub déclare `conflicting` au moment du merge suit la route `conflict` du workflow,
+        pas une exception (escalade `action.error`)."""
+        ctx = _ctx(context={"repos": {"app": {"pr": 7}}})
+        host = ctx.ports.code_host
+        host.merge_state = "conflicting"
+
+        def merge_github(project, pr):
+            raise RuntimeError("GraphQL: Pull Request is not mergeable (mergePullRequest)")
+
+        host.merge = merge_github
+        with mock.patch("time.sleep"):
+            r = actions.merge(ctx)
+        self.assertEqual("conflict", r.result)
+
     def test_publish_issues_met_le_lien_de_la_spec_dans_le_corps(self):
         draft = {"key": "a", "title": "A", "body": "Do it", "size": "small", "spec": "features/wishlist.md"}
         ctx = _ctx(context={"drafts": [draft]})
