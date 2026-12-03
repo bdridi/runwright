@@ -268,6 +268,8 @@ La confiance (`trust`) que le director accorde à un run règle ses gates : `ask
 | `review` | le merge : il relit la PR (et la merge lui-même) ; dans une `improve`, aussi la proposition (`proposal`), avant tout code |
 | `supervised` | chaque gate |
 
+Le défaut est `review` partout : chaque projet ou chaque issue desserre s'il le veut.
+
 - **Deux axes** : le niveau (choisi par issue, champ `Trust`) dit combien on fait confiance ; une clé qualifiée
   (`heal.merge`) dit la différence entre workflows sous un même niveau. Seules les exceptions s'écrivent.
 - **Les couches** : plugin < machine < projet < mission < issue (`Trust`, bloc `gates`) < lanceur, figé au lancement.

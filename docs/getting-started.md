@@ -84,7 +84,7 @@ runwright launch build --project owner/repo --issue 14 --trust supervised
 En `supervised`, tous les gates sont `ask` : le run s'arrête au gate `plan` (après le plan de l'architect) et escalade
 `gate.plan`. Lis le plan sur l'issue, puis `runwright remedy <run> approve` (ou `revise --instruction "..."`). Le run
 enchaîne code, preuve, PR, review du reviewer, CI, puis s'arrête au gate `merge` : merge la PR sur GitHub (le monitor
-approuve le gate) ou `runwright remedy <run> approve`. En `review`, seul le merge attend ; en `full` (le défaut),
+approuve le gate) ou `runwright remedy <run> approve`. En `review` (le défaut), seul le merge attend ; en `full`,
 rien n'attend. Le niveau vient du champ `Trust` de l'issue, sinon de `[trust] default` ; `--trust` et `--gate` ne
 peuvent que serrer.
 

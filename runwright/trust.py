@@ -15,7 +15,7 @@ from runwright import issue_block
 
 POLICIES = ("skip", "park", "ask")  # du plus lâche au plus strict
 LEGACY_LEVELS = {"autopilot": "full", "assisted": "supervised"}  # les modes d'avant 0.7.0, relus
-FALLBACK_LEVEL = "full"
+FALLBACK_LEVEL = "review"
 
 
 class TrustError(ValueError):

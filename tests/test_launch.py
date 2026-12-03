@@ -76,11 +76,16 @@ class LaunchTest(unittest.TestCase):
         self.assertTrue(run_id.startswith("quick-42-"))
         self.assertEqual((state["status"], state["issue"]), ("running", 42))
         self.assertTrue(state["node"])
-        self.assertEqual((state["trust"], state["gates"]), ("full", {"merge": "skip"}))
-        self.assertEqual(self.ports.store.events(run_id, "run_started")[0]["data"]["gates"], {"merge": "skip"})
+        self.assertEqual((state["trust"], state["gates"]), ("review", {"merge": "ask"}))
+        self.assertEqual(self.ports.store.events(run_id, "run_started")[0]["data"]["gates"], {"merge": "ask"})
         self.assertNotIn(f"run:{run_id}", self.ports.orchestrator.opened)  # Orca lie une Run à qui la crée : `runwright run`
         self.assertEqual(self.ports.store.events(run_id, "run_started")[0]["data"]["workflow"], "quick")
         self.assertEqual(state["context"]["terminal"], f"terminal:run {run_id}")
+
+    def test_sans_defaut_configure_le_merge_attend_le_director(self):
+        del self.config["trust"]["default"]
+        state = self.ports.store.load_run(self._launch())
+        self.assertEqual(("review", {"merge": "ask"}), (state["trust"], state["gates"]))
 
     def test_le_lanceur_ne_peut_que_serrer_la_confiance_de_l_issue(self):
         self.host.issues[(PROJECT, 42)].fields["Trust"] = "review"
