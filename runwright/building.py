@@ -61,9 +61,14 @@ def _policy_of(ports, config: dict, project: str, caller: str) -> dict:
 
 def _check_fallback(route, config: dict, project: str, number: int) -> None:
     """Avec `[launch] fallback = "refuse"`, une issue que la règle n'a pas su router attend."""
-    if route.fallback and config.get("launch", {}).get("fallback", "launch") == "refuse":
+    if not route.fallback:
+        return
+    policy = config.get("launch", {}).get("fallback", "launch")
+    if policy == "refuse":
         raise launching.LaunchRefused(f"{project}#{number} has {route.fallback}: set its type or Size, or "
                                       f'`workflow = "..."` in its runwright block ([launch] fallback = "refuse")')
+    if policy != "launch":
+        raise launching.LaunchRefused(f'unknown [launch] fallback {policy!r}: "launch" or "refuse"')
 
 
 def _note_fallback(ports, run_id: str, route) -> None:

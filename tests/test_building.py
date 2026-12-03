@@ -233,6 +233,12 @@ class FallbackTest(BuildingCase):
         self.assertTrue(line.startswith("launched quick-170-") and line.endswith("(quick)"), line)
         self.assertEqual(events, [])
 
+    def test_un_fallback_inconnu_fait_attendre_en_le_disant(self):
+        self.config["launch"]["fallback"] = "maybe"
+        line, _ = self.next_one()
+        self.assertEqual(line, 'waiting: unknown [launch] fallback \'maybe\': "launch" or "refuse"')
+        self.assertEqual(self.store.runs(PROJECT), [])
+
     def test_le_fallback_d_une_mission_vaut_pour_son_captain(self):
         from runwright.launch import start_mission
         orders = '```toml # runwright\nobjective = "ship"\nconfig = { launch = { fallback = "refuse" } }\n```'
