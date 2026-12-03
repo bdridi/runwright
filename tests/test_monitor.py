@@ -373,6 +373,13 @@ class TestGateMerge(MonitorTestCase):
         self.assertIn("revised the merge gate of run:r1: the director requested changes (review 41, 42)", done)
         self.assertEqual(self.tick(), [])
 
+    def test_le_merge_l_emporte_sur_une_review(self):
+        self.host.add_review(PROJECT, self.pr.number, 31, "Rename x")
+        self.host.merge(PROJECT, self.pr.number)
+        self.tick()
+        self.tick()
+        self.assertEqual(self.remedies(), [{"remedy": "approve"}])
+
 
 class TestRecidive(MonitorTestCase):
     """Une escalade qui porte la signature d'un défaut de Runwright fermé : `defect.recurred` au first-mate."""
