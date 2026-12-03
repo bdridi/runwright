@@ -60,7 +60,7 @@ runwright/
   adapters/sqlite_store.py      SQLite ; `:memory:` sert de fake
   dashboard/server.py           http.server, lecture seule de la base, 127.0.0.1 ; seules écritures : le quai (§8.4)
   dashboard/box_office.py       la page Coûts : runs (workflow, rôle, modèle, distribution, jour, top) et pilotage
-  dashboard/programme.py        le programme d'une mission : les drafts de sa préparation, les issues de sa navigation
+  dashboard/programme.py        le programme d'une mission : les drafts de sa préparation, les issues de son milestone et de sa navigation
   dashboard/index.html          la page (la Scène reprise)
 tests/test_*.py                 unittest, `python3 -m unittest discover -s tests`
 ```
