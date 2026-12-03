@@ -439,5 +439,39 @@ class PageMissionsTest(unittest.TestCase):
         self.assertFalse('href="#/missions">mission' in self.page, "the run's mission tag links to the bare #/missions")
 
 
+
+class ProgrammeDuMilestoneDashboardTest(unittest.TestCase):
+    def test_la_mission_liste_les_issues_de_son_milestone(self):
+        dossier = tempfile.TemporaryDirectory()
+        self.addCleanup(dossier.cleanup)
+        chemin = str(Path(dossier.name) / "runwright.db")
+        _base_de_stabilisation(chemin)
+        serveur = make_server(chemin, 0)
+        threading.Thread(target=serveur.serve_forever, daemon=True).start()
+        self.addCleanup(serveur.server_close)
+        self.addCleanup(serveur.shutdown)
+
+        with urllib.request.urlopen(f"http://127.0.0.1:{serveur.server_address[1]}/api/missions") as reponse:
+            mission = json.loads(reponse.read())["missions"][0]
+
+        self.assertEqual([(l["issue"], l["title"], l["state"]) for l in mission["programme"]],
+                         [(49, "Issue 49", "running"), (52, "Issue 52", "todo"),
+                          (60, "Issue 60", "todo"), (68, "Issue 68", "todo")])
+        self.assertEqual(mission["progress"], {"done": 0, "total": 4})
+        self.assertNotIn("issues_json", mission)
+
+
+def _base_de_stabilisation(chemin):
+    issues = [{"number": n, "title": f"Issue {n}", "state": "open", "blocked_by": []} for n in (49, 52, 60, 68)]
+    base = sqlite3.connect(chemin)
+    base.executescript(SCHEMA + "ALTER TABLE missions ADD COLUMN issues_json TEXT;")
+    base.execute("INSERT INTO runs VALUES ('r49','quick','building','shop',49,NULL,'shop:Stabilisation',NULL,'full','code',"
+                 "'running','{}',NULL,NULL,'2026-01-01T10:00:00','2026-01-01T10:00:00')")
+    base.execute("INSERT INTO missions(id, project, milestone, status, orders_json, issues_json) "
+                 "VALUES ('shop:Stabilisation','shop','Stabilisation','active','{}',?)", [json.dumps(issues)])
+    base.commit()
+    base.close()
+
+
 if __name__ == "__main__":
     unittest.main()

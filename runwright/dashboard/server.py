@@ -280,10 +280,10 @@ def _mission(connection, row):
     orders = _json(row["orders_json"])
     shaping = _preparation(connection, row, keys)
     building = _building_runs(connection, "mission IN (?, ?)", keys)
-    planned = programme.items(shaping, building)
+    planned = programme.items(shaping, building, _json(row.get("issues_json")) or [])
     shaping = [{key: value for key, value in run.items() if key != "state"} for run in shaping]
     return {
-        **{key: value for key, value in row.items() if key != "orders_json"},
+        **{key: value for key, value in row.items() if key not in ("orders_json", "issues_json")},
         "orders": orders,
         "objective": orders.get("objective") if isinstance(orders, dict) else None,
         "runs": sorted(shaping + building, key=lambda run: run["started_at"] or ""),

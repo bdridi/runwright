@@ -440,6 +440,23 @@ def _budget_fact(ports, mission: dict, spent: float) -> list[str]:
                       {"mission": mission["id"], "spent_usd": round(spent, 2), "budget_usd": budget})
 
 
+def probe_milestones(ports, config, now) -> list[str]:
+    """Les issues du milestone de chaque mission active, notées sur la mission pour le programme du dashboard."""
+    done = []
+    for mission in ports.store.missions():
+        if mission["status"] == "active":
+            done += _record_milestone(ports, mission)
+    return done
+
+
+def _record_milestone(ports, mission: dict) -> list[str]:
+    try:
+        changed = launching.record_milestone_issues(ports, mission)
+    except Exception as error:  # un milestone illisible garde sa liste et n'arrête pas les autres
+        return [f"error on {mission['id']}: {error}"]
+    return [f"milestone {mission['id']}: {len(mission['issues'])} issues"] if changed else []
+
+
 def probe_defects(ports, config, now) -> list[str]:
     """`defect.recurred` : une escalade dont la signature est celle d'un défaut de Runwright déjà fermé, vue sur une
     version qui porte son correctif (ou dont le correctif est inconnu). Une fois par issue et par run, au first-mate,
@@ -485,7 +502,7 @@ def _recurrence(ports, home: str, known: dict, event: dict) -> list[str]:
 _DEFECTS: dict = {"read_at": None, "known": {}, "last_event": 0}  # le cache de la sonde, le temps du processus
 
 
-PROBES: list = [probe_dock, probe_issues, probe_opportunities, probe_costs, probe_budgets, probe_defects]
+PROBES: list = [probe_dock, probe_issues, probe_opportunities, probe_costs, probe_budgets, probe_milestones, probe_defects]
 
 
 # ---------- envoi dédoublonné ----------
