@@ -1,0 +1,1 @@
+`runwright config --effective` shows every effective config value with the layer it comes from and the values it overrides; with `--project` and `--issue N`, it also shows the workflow, trust level and gates a launch would resolve and why, or what the live run froze.

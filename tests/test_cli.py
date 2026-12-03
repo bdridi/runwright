@@ -20,6 +20,7 @@ class CliTest(unittest.TestCase):
         self.ports.code_host.add_issue(PROJECT, 42, "Fix it")
         home = tempfile.TemporaryDirectory()  # jamais le registre ni le ~/.local/bin de la vraie machine
         self.addCleanup(home.cleanup)
+        self.home = home.name
         patcher = mock.patch.dict(os.environ, {"RUNWRIGHT_HOME": home.name, "HOME": home.name})
         patcher.start()
         self.addCleanup(patcher.stop)
@@ -45,10 +46,37 @@ class CliTest(unittest.TestCase):
         self.assertIn("refused:", err)
 
     def test_config_effective_affiche_chaque_cle_et_sa_couche(self):
-        code, out, _ = self.call("config", "--effective", "--project", PROJECT)
+        code, out, _ = self.call("config", "--effective", "--project", PROJECT, "--project-dir", self.home)
         self.assertEqual(code, 0)
         self.assertTrue(out.startswith(f"Config of {PROJECT} ("), out)
         self.assertRegex(out, r"\ncapacity\.lanes +2 +plugin\n")
+
+    def test_config_issue_sans_project_est_une_erreur(self):
+        code, _, err = self.call("config", "--effective", "--issue", "5")
+        self.assertEqual((1, "error: --issue needs --project\n"), (code, err))
+
+    def test_config_issue_au_bloc_illisible_est_une_erreur(self):
+        self.ports.code_host.add_issue(PROJECT, 43, "Broken", body="```toml # runwright\nworkflow =\n```")
+        code, _, err = self.call("config", "--effective", "--project", PROJECT, "--issue", "43")
+        self.assertEqual(code, 1)
+        self.assertTrue(err.startswith("error: unreadable ```toml # runwright block: "), err)
+
+    def test_config_issue_introuvable_est_une_erreur(self):
+        code, _, err = self.call("config", "--effective", "--project", PROJECT, "--issue", "999")
+        self.assertEqual(code, 1)
+        self.assertTrue(err.startswith(f"error: cannot read {PROJECT}#999: "), err)
+
+    def test_config_issue_au_workflow_inconnu_le_montre_puis_refuse(self):
+        self.ports.code_host.add_issue(PROJECT, 43, "Odd", body='```toml # runwright\nworkflow = "nope"\n```')
+        code, out, err = self.call("config", "--effective", "--project", PROJECT, "--issue", "43")
+        self.assertEqual(code, 1)
+        self.assertIn("workflow  nope  issue block workflow", out)
+        self.assertTrue(err.startswith("error: unknown workflow 'nope'"), err)
+
+    def test_config_issue_affiche_le_lancement_apres_la_config(self):
+        code, out, _ = self.call("config", "--effective", "--project", PROJECT, "--issue", "42")
+        self.assertEqual(code, 0)
+        self.assertLess(out.index("capacity.lanes"), out.index(f"Launch of {PROJECT}#42"))
 
     def test_report_envoie_au_run_avec_l_identite_du_worker(self):
         run_id = self.launched()

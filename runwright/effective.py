@@ -17,6 +17,14 @@ TIGHTEN_NOTE = "A launcher's --trust/--gate can only tighten these."
 NOT_LISTED = ("projects", "project_dir")  # la tuyauterie de la machine, et le dossier déjà dit dans le titre
 
 
+class LaunchViewError(Exception):
+    """Une vue de lancement qui s'arrête ; `lines` porte ce qui a pu être résolu, le message est en anglais."""
+
+    def __init__(self, message: str, lines: list[str] | None = None):
+        super().__init__(message)
+        self.lines = lines or []
+
+
 @dataclass
 class Entry:
     key: str
@@ -47,15 +55,22 @@ def launch_view(ports, config: dict, project: str, number: int) -> list[str]:
     live = ports.store.live_run_for_issue(project, number)
     if live:
         return _frozen_lines(live)
-    issue = ports.code_host.get_issue(project, number)
+    issue = _read_issue(ports, project, number)
     mission = _mission_of(ports, project, number)
     config = launching.config_of_mission(config, mission)
-    workflow, workflow_reason = launching.workflow_and_reason(issue, config)
-    level, level_reason = trusting.level_and_reason(config, issue, mission)
+    try:
+        workflow, workflow_reason = launching.workflow_and_reason(issue, config)
+        level, level_reason = trusting.level_and_reason(config, issue, mission)
+    except ValueError as error:  # bloc illisible, niveau inconnu
+        raise LaunchViewError(str(error)) from error
     head = [f"Launch of {project}#{number}", f"workflow  {workflow}  {workflow_reason}",
             f"trust  {level}  {_with_layer(level_reason, config, mission)}"]
-    flow = launching.known_workflow(config, workflow)
-    return head + _gate_lines(config, flow, level, issue) + [TIGHTEN_NOTE]
+    try:
+        flow = launching.known_workflow(config, workflow)
+        gates = _gate_lines(config, flow, level, issue)
+    except (launching.LaunchRefused, ValueError) as error:  # workflow inconnu ou invalide, politique inconnue
+        raise LaunchViewError(str(error), head) from error
+    return head + gates + [TIGHTEN_NOTE]
 
 
 # ---------- détails ----------
@@ -78,6 +93,13 @@ def _mission_layer(mission: dict | None) -> list[tuple[str, dict]]:
     """Le `[config]` des ordres de la mission, comme `launch` l'applique."""
     overrides = ((mission or {}).get("orders") or {}).get("config")
     return [(f"mission {mission['id']}", overrides)] if isinstance(overrides, dict) else []
+
+
+def _read_issue(ports, project: str, number: int):
+    try:
+        return ports.code_host.get_issue(project, number)
+    except Exception as error:  # chaque adapter a ses erreurs
+        raise LaunchViewError(f"cannot read {project}#{number}: {error}") from error
 
 
 def _frozen_lines(run: dict) -> list[str]:

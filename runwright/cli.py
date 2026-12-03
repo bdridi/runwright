@@ -207,15 +207,30 @@ def _remedy(args, wiring) -> int:
 
 
 def _config(args, wiring) -> int:
+    if args.issue is not None and not args.project:
+        raise CommandError("--issue needs --project")
     ports, config = wiring(args.project_dir)
+    _print_effective_config(ports, config, args)
+    if args.issue is not None:
+        _print_launch_view(ports, config, args)
+    return 0
+
+
+def _print_effective_config(ports: Ports, config: dict, args) -> None:
     project = args.project or config.get("project") or ""
     mission = ports.store.active_mission(project) if project else None
     folder = os.path.abspath(args.project_dir)
     print(f"Config of {project or os.path.basename(folder)} ({folder})")
     print("\n".join(effective.render(effective.layered(folder, mission))))
-    if args.issue is not None:
+
+
+def _print_launch_view(ports: Ports, config: dict, args) -> None:
+    try:
         print("\n".join(effective.launch_view(ports, config, args.project, args.issue)))
-    return 0
+    except effective.LaunchViewError as error:
+        for line in error.lines:
+            print(line)
+        raise CommandError(str(error)) from error
 
 
 def _status(args, wiring) -> int:
