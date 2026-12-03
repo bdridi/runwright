@@ -66,9 +66,9 @@ def proof(ctx: "ActionContext") -> "ActionResult":
 
 
 def push(ctx: "ActionContext") -> "ActionResult":
-    """Pousse la branche du repo (un push répété est sans effet)."""
+    """Publie le HEAD du worktree sur la branche du repo (un push répété est sans effet)."""
     mine = _slot(ctx)
-    code, output = _run(["git", "push", "-u", "origin", mine["branch"]], mine.get("worktree"))
+    code, output = _push_head(mine)
     return ActionResult("ok" if code == 0 else "red", {"branch": mine["branch"], "output": output[-OUTPUT_TAIL:]})
 
 
@@ -229,7 +229,7 @@ def _subject(ctx: "ActionContext") -> str:
 
 
 def _bring_up_to_date(mine: dict) -> "ActionResult | None":
-    """Merge la branche par défaut dans la branche si elle est en retard, puis la pousse ; `None` si elle est à jour."""
+    """Merge la branche par défaut dans la branche si elle est en retard, puis la publie ; `None` si elle est à jour."""
     worktree = mine.get("worktree")
     if not worktree:
         return None
@@ -242,10 +242,16 @@ def _bring_up_to_date(mine: dict) -> "ActionResult | None":
     if code != 0:
         _run(["git", "merge", "--abort"], worktree)
         return ActionResult("conflict", {"branch": mine["branch"], "base": base, "output": output[-OUTPUT_TAIL:]})
-    code, output = _run(["git", "push", "origin", mine["branch"]], worktree)
+    code, output = _push_head(mine)
     if code != 0:
         return ActionResult("red", {"branch": mine["branch"], "output": output[-OUTPUT_TAIL:]})
     return None
+
+
+def _push_head(mine: dict) -> tuple[int, str]:
+    """Pousse le HEAD du worktree, pas la branche locale du même nom : Orca a pu suffixer celle du worktree.
+    Sans force : un push non fast-forward reste refusé."""
+    return _run(["git", "push", "-u", "origin", f"HEAD:refs/heads/{mine['branch']}"], mine.get("worktree"))
 
 
 def _default_ref(worktree: str) -> str:
