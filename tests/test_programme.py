@@ -34,3 +34,8 @@ class ProgrammeDuMilestoneTest(unittest.TestCase):
         self.assertEqual(states(programme.items([], [run(60, "done")], milestone))[68], "todo")
         closed = [issue(60, "closed"), issue(68, blocked_by=[60])]
         self.assertEqual(states(programme.items([], [], closed))[68], "todo")
+
+    def test_une_issue_fermee_sur_github_sans_run_est_terminee(self):
+        rows = programme.items([], [], [issue(49), issue(52, "closed")])
+        self.assertEqual(states(rows)[52], "done")
+        self.assertEqual(programme.progress(rows), {"done": 1, "total": 2})
