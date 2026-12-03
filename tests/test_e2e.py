@@ -51,7 +51,7 @@ class Banc:
         self.behind: set = set()  # dossiers dont la branche est en retard sur la branche par défaut
         self.conflicts: set = set()  # dossiers dont le rebase tombe en conflit
 
-    def fake_run(self, args, cwd, shell=False, timeout=0):
+    def fake_run(self, args, cwd, shell=False, timeout=0, env=None):
         self.processes.append((args, cwd))
         if not shell and args[:2] == ["git", "merge-base"]:
             return (1 if cwd in self.behind else 0), ""

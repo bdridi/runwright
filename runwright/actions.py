@@ -1,5 +1,6 @@
 """Les actions intégrées d'un run (architecture §5) : toutes idempotentes, rejouables après un crash."""
 
+import os
 import re
 import subprocess
 from dataclasses import dataclass, field
@@ -7,6 +8,7 @@ from typing import TYPE_CHECKING
 
 from runwright import issue_block, scope
 from runwright.config import queue_settings
+from runwright.isolation import run_environment
 
 if TYPE_CHECKING:
     from runwright.engine import ActionContext, ActionResult
@@ -25,10 +27,11 @@ OUTPUT_TAIL = 4000
 SLUG_MAX = 40
 
 
-def _run(args, cwd, shell=False, timeout=GIT_TIMEOUT_SECONDS) -> tuple[int, str]:
-    """Lance un processus et rend (code de sortie, sortie fusionnée). Les tests remplacent cette fonction."""
+def _run(args, cwd, shell=False, timeout=GIT_TIMEOUT_SECONDS, env=None) -> tuple[int, str]:
+    """Lance un processus et rend (code de sortie, sortie fusionnée) ; sans `env`, il hérite du nôtre.
+    Les tests remplacent cette fonction."""
     try:
-        done = subprocess.run(args, cwd=cwd, shell=shell, capture_output=True, text=True, timeout=timeout)
+        done = subprocess.run(args, cwd=cwd, shell=shell, capture_output=True, text=True, timeout=timeout, env=env)
     except subprocess.TimeoutExpired:
         return 124, f"timeout after {timeout}s"
     return done.returncode, (done.stdout or "") + (done.stderr or "")
@@ -48,11 +51,13 @@ def worktree(ctx: "ActionContext") -> "ActionResult":
 
 
 def proof(ctx: "ActionContext") -> "ActionResult":
-    """Lance la commande de preuve du repo (sa clé `proof`), sinon celle du projet, dans son worktree."""
+    """Lance la commande de preuve du repo (sa clé `proof`), sinon celle du projet, dans son worktree, avec les variables du run."""
     command = (ctx.repo.get("proof") or (ctx.config.get("proof") or {}).get("command", "")).strip()
     if not command:
         return ActionResult("red", {"reason": "no proof command configured ([proof] command is empty)"})
-    code, output = _run(command, _slot(ctx).get("worktree"), shell=True, timeout=PROOF_TIMEOUT_SECONDS)
+    environment = {**os.environ, **run_environment(ctx.state.context)}
+    code, output = _run(command, _slot(ctx).get("worktree"), shell=True, timeout=PROOF_TIMEOUT_SECONDS,
+                        env=environment)
     return ActionResult("ok" if code == 0 else "red", {"command": command, "exit_code": code,
                                                        "output": output[-OUTPUT_TAIL:]})
 
