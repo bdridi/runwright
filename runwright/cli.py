@@ -597,12 +597,18 @@ def _add_run_commands(commands) -> None:
     sub.add_argument("--caller", default=_caller())
 
 
+def _positive(text: str) -> int:
+    if not text.isdigit() or int(text) < 1:
+        raise argparse.ArgumentTypeError(f"expected an integer >= 1, got {text!r}")
+    return int(text)
+
+
 def _add_journal(commands) -> None:
     sub = _command(commands, "journal", _journal, "Print a run's events, one line each (read-only).")
     sub.add_argument("run", help="a run id, or any journal id that has events")
     sub.add_argument("--node", help="only the events of this node")
     sub.add_argument("--kind", help="only the events of this kind (worker_report, escalation, remedy, ...)")
-    sub.add_argument("--last", type=int, metavar="N", help="only the last N events left after the filters")
+    sub.add_argument("--last", type=_positive, metavar="N", help="only the last N events left after the filters")
     sub.add_argument("--full", action="store_true", help="under each line, every field of the event's data, whole")
 
 

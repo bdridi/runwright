@@ -274,6 +274,11 @@ class CliTest(unittest.TestCase):
         self.assertEqual((code, lines), (0, ["  none"]))
         self.assertTrue(header.endswith(", 0 event(s)"), header)
 
+    def test_journal_refuse_un_last_nul(self):
+        with self.assertRaises(SystemExit) as refused:
+            self.call("journal", "r", "--last", "0")
+        self.assertEqual(refused.exception.code, 2)
+
     def test_progress_envoie_une_note_au_run(self):
         run_id = self.launched()
         code, _, _ = self.call("progress", "--run", run_id, "--unit", "u:1", "starting Docker")
