@@ -4,6 +4,7 @@ import re
 import unittest
 
 from runwright import config as cfg
+from runwright.adapters.fake_code_host import FakeCodeHost
 
 # Ce que `createIssueField` refuse : « Quotes, colons, and @ are not allowed. »
 REFUSES_PAR_GITHUB = re.compile(r"[:\"'@]")
@@ -23,6 +24,14 @@ class TestNomsDeChampsAcceptesParGitHub(unittest.TestCase):
 
     def test_les_defauts_du_code_sont_les_noms_decides_par_le_director(self):
         self.assertEqual(cfg.FIELD_DEFAULTS, NOMS_DECIDES)
+
+    def test_le_fake_refuse_comme_github_un_nom_de_champ_interdit(self):
+        host = FakeCodeHost()
+        host.add_issue("acme/app", 1)
+        for nom in ("A: B", 'A "B"', "A 'B'", "A @B"):
+            with self.subTest(nom=nom), self.assertRaises(RuntimeError):
+                host.set_field("acme/app", 1, nom, "ready")
+        self.assertEqual(host.get_issue("acme/app", 1).fields, {})
 
 
 if __name__ == "__main__":
