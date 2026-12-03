@@ -227,6 +227,12 @@ class FallbackTest(BuildingCase):
         line, _ = self.next_one()
         self.assert_refused(line)
 
+    def test_refuse_laisse_partir_une_issue_de_size_connue(self):
+        self.config["launch"]["fallback"] = "refuse"
+        line, events = self.next_one(fields={"Size": "S"})
+        self.assertTrue(line.startswith("launched quick-170-") and line.endswith("(quick)"), line)
+        self.assertEqual(events, [])
+
     def test_le_fallback_d_une_mission_vaut_pour_son_captain(self):
         from runwright.launch import start_mission
         orders = '```toml # runwright\nobjective = "ship"\nconfig = { launch = { fallback = "refuse" } }\n```'
