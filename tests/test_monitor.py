@@ -41,6 +41,7 @@ class MonitorTestCase(unittest.TestCase):
         patcher.start()
         self.addCleanup(patcher.stop)
         self.host, self.orch, self.store = FakeCodeHost(), FakeTerminals(), SqliteStore(":memory:")
+        self.addCleanup(self.store.close)
         self.ports = Ports(self.host, self.orch, self.store, CONFIG)
         self.memory: dict = {}
         self.alive_pids: set[int] = set()
