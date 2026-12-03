@@ -577,6 +577,12 @@ class MigrateFieldsTest(unittest.TestCase):
         self.assertIn("cannot set Runwright: Size = small", line)
         self.assertEqual(issue_block.read(self.host.issues[(PROJECT, 1)].body), {"size": "S"})
 
+    def test_refuse_quand_un_champ_renomme_n_existe_pas(self):
+        self.host.add_issue(PROJECT, 1, body='```toml # runwright\nsize = "S"\n```')
+        with self.assertRaisesRegex(launching.LaunchRefused, "missing issue field.*Weight"):
+            building.migrate_fields(self.ports, {"fields": {"size": "Weight"}}, PROJECT)
+        self.assertEqual(issue_block.read(self.host.issues[(PROJECT, 1)].body), {"size": "S"})
+
     def test_refuse_hors_du_quai(self):
         dock.sail(self.ports, {}, by="director")
         with self.assertRaisesRegex(launching.LaunchRefused, "dock the machine first"):

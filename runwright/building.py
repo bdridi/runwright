@@ -4,7 +4,7 @@ Le passage de `proposed` à `ready` (le oui du director, sur GitHub) est le seul
 Déterministe : il choisit le workflow par la règle (`launch.route_for`) et laisse `launch` garder la capacité.
 """
 
-from runwright import issue_block, launch as launching
+from runwright import defects, issue_block, launch as launching
 from runwright.config import dock_state, field_names, queue_settings
 
 
@@ -129,6 +129,7 @@ def migrate_fields(ports, config: dict, project: str, status_from: str = "Runwri
     Refuse hors du quai, ou tant qu'un run du projet est vivant. Une ligne par écriture ou échec, puis la fin."""
     _check_can_migrate(ports, project)
     names = field_names(config)
+    _check_targets_exist(ports, project, names)
     lines = []
     for issue in ports.code_host.all_issues(project):
         lines += _migrate_issue(ports, names, issue, project, status_from, mode_from)
@@ -142,6 +143,13 @@ def _check_can_migrate(ports, project: str) -> None:
     if live:
         raise launching.LaunchRefused(f"{project} has live runs ({', '.join(r['id'] for r in live)}): "
                                       f"migrate once they are finished")
+
+
+def _check_targets_exist(ports, project: str, names: dict) -> None:
+    missing = defects.missing_custom_fields(ports, project, names.values())
+    if missing:
+        raise launching.LaunchRefused(f"missing issue field(s) {', '.join(missing)}: create them first, "
+                                      f"the block would lose what nothing else keeps")
 
 
 def _migrate_issue(ports, names: dict, issue, project: str, status_from: str, mode_from: str) -> list[str]:
