@@ -49,3 +49,6 @@ class LayersTest(EffectiveTestCase):
     def test_e2_la_machine_l_emporte_sur_le_plugin(self):
         self.machine("[trust]\ndefault = \"full\"\n")
         self.assertEqual("trust.default  \"full\"  machine  (overrides plugin: \"review\")", self.line("trust.default"))
+
+    def test_e3_une_cle_du_plugin_seul_ne_couvre_rien(self):
+        self.assertEqual("monitor.interval_seconds  30  plugin", self.line("monitor.interval_seconds"))
