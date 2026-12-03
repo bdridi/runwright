@@ -282,7 +282,8 @@ def _mission_reload(args, wiring) -> int:
     ports, _ = wiring(args.project_dir)
     changed = launching.reload_mission(ports, args.project, args.milestone, _caller())
     mission = launching.mission_id(args.project, args.milestone)
-    print(f"Reloaded the orders of mission {mission}: changed {', '.join(changed)}.")
+    print(f"Reloaded the orders of mission {mission}: changed {', '.join(changed)}." if changed
+          else f"Orders of mission {mission} unchanged.")
     return 0
 
 

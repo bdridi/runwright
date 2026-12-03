@@ -145,7 +145,8 @@ def reload_mission(ports: Ports, project: str, milestone: str, caller: str) -> l
     orders = _read_orders(ports, project, milestone)
     changed = _changed_keys(mission["orders"], orders)
     ports.store.save_mission({**mission, "orders": orders, "budget_usd": orders.get("budget_usd")})
-    _notify_captain(ports, mission, changed, caller)
+    if changed and caller != mission["captain"]:
+        _notify_captain(ports, mission, changed, caller)
     return changed
 
 

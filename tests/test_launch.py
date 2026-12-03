@@ -333,6 +333,15 @@ class ReloadMissionTest(unittest.TestCase):
         self.assertEqual(self._facts()[0].body["detail"]["changed"], ["budget_usd"])
         self.assertTrue(launch(self.ports, self.config, "quick", PROJECT, issue=50, caller=self.CAPTAIN))
 
+    def test_des_ordres_identiques_n_envoient_rien(self):
+        self.assertEqual(self._reload(), [])
+        self.assertEqual(self._facts(), [])
+
+    def test_le_captain_qui_recharge_n_est_pas_prevenu(self):
+        self._write_orders(workflows='["quick"]')
+        self.assertEqual(self._reload(caller=self.CAPTAIN), ["workflows"])
+        self.assertEqual(self._facts(), [])
+
 
 class ResumeTest(unittest.TestCase):
     def setUp(self):

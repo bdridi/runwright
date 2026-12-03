@@ -228,6 +228,12 @@ class CliTest(unittest.TestCase):
         code, out, _ = self.call("mission", "reload", "--project", PROJECT, "--milestone", "CAP-1")
         self.assertEqual((code, out), (0, "Reloaded the orders of mission acme/app:CAP-1: changed workflows.\n"))
 
+    def test_mission_reload_sans_changement_le_dit(self):
+        self.ports.code_host.add_milestone(PROJECT, "CAP-1", ORDERS)
+        self.call("mission", "start", "--project", PROJECT, "--milestone", "CAP-1")
+        code, out, _ = self.call("mission", "reload", "--project", PROJECT, "--milestone", "CAP-1")
+        self.assertEqual((code, out), (0, "Orders of mission acme/app:CAP-1 unchanged.\n"))
+
     def test_workflows_valide_les_workflows_integres(self):
         code, out, _ = self.call("workflows")
         self.assertEqual(code, 0)
