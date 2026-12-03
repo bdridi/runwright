@@ -9,7 +9,7 @@ import uuid
 from dataclasses import asdict, replace
 
 from runwright import (actions, building, defects, finish, launch as launching, machine, publish as publishing, quota,
-                       scope, upgrade as upgrading, workflow as workflows, workspace as workspaces)
+                       effective, scope, upgrade as upgrading, workflow as workflows, workspace as workspaces)
 from runwright.adapters.fake_code_host import FakeCodeHost
 from runwright.adapters.fake_orchestrator import FakeOrchestrator
 from runwright.adapters.github import GitHub
@@ -203,6 +203,16 @@ def _remedy(args, wiring) -> int:
         raise CommandError(str(error)) from error
     ports.orchestrator.send(f"run:{args.run}", "remedy", body, args.caller)
     print(f"Remedy {args.remedy!r} sent to run {args.run}.")
+    return 0
+
+
+def _config(args, wiring) -> int:
+    ports, config = wiring(args.project_dir)
+    project = args.project or config.get("project") or ""
+    mission = ports.store.active_mission(project) if project else None
+    folder = os.path.abspath(args.project_dir)
+    print(f"Config of {project or os.path.basename(folder)} ({folder})")
+    print("\n".join(effective.render(effective.layered(folder, mission))))
     return 0
 
 
@@ -542,6 +552,7 @@ def _add_launch(commands) -> None:
 
 
 def _add_run_commands(commands) -> None:
+    _add_config(commands)
     sub = _command(commands, "status", _status, "Show the live runs, the open escalations and the active missions.")
     sub.add_argument("--project")
     sub = _command(commands, "workflows", _workflows, "List and validate the workflows.")
@@ -556,6 +567,13 @@ def _add_run_commands(commands) -> None:
     sub.add_argument("--repo", help="replay only this repository (retry, send_back)")
     sub.add_argument("--decided-alone", action="store_true")
     sub.add_argument("--caller", default=_caller())
+
+
+def _add_config(commands) -> None:
+    sub = _command(commands, "config", _config, "Show the project's config (read-only).")
+    sub.add_argument("--effective", action="store_true", required=True,
+                     help="every effective value, the layer it comes from and the values it overrides")
+    sub.add_argument("--project", help="owner/repo (default: the current folder's project)")
 
 
 def _add_messaging(commands) -> None:

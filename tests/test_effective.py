@@ -1,0 +1,47 @@
+"""Tests de `runwright config --effective` : les couches de la config et ce qu'un lancement résoudrait."""
+
+import os
+import re
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+from runwright import effective
+
+PROJECT = "acme/app"
+
+
+class EffectiveTestCase(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.home = Path(folder.name) / "home"
+        self.project_dir = Path(folder.name) / "app"
+        self.project_dir.mkdir()
+        patcher = mock.patch.dict(os.environ, {"RUNWRIGHT_HOME": str(self.home)})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def machine(self, text: str) -> None:
+        _write(self.home, text)
+
+    def project(self, text: str) -> None:
+        _write(self.project_dir / ".runwright", text)
+
+    def line(self, key: str, mission: dict | None = None) -> str:
+        """La ligne affichée d'une clé, colonnes resserrées à deux espaces."""
+        lines = effective.render(effective.layered(str(self.project_dir), mission))
+        found = next(line for line in lines if line.split()[0] == key)
+        return re.sub(r" {2,}", "  ", found)
+
+
+def _write(folder: Path, text: str) -> None:
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "config.toml").write_text(text)
+
+
+class LayersTest(EffectiveTestCase):
+    def test_e1_le_projet_l_emporte_sur_le_plugin_et_le_dit(self):
+        self.project("[capacity]\nlanes = 3\n")
+        self.assertEqual("capacity.lanes  3  project  (overrides plugin: 2)", self.line("capacity.lanes"))

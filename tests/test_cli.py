@@ -44,6 +44,12 @@ class CliTest(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("refused:", err)
 
+    def test_config_effective_affiche_chaque_cle_et_sa_couche(self):
+        code, out, _ = self.call("config", "--effective", "--project", PROJECT)
+        self.assertEqual(code, 0)
+        self.assertTrue(out.startswith(f"Config of {PROJECT} ("), out)
+        self.assertRegex(out, r"\ncapacity\.lanes +2 +plugin\n")
+
     def test_report_envoie_au_run_avec_l_identite_du_worker(self):
         run_id = self.launched()
         data = tempfile.NamedTemporaryFile("w", suffix=".json", delete=False)

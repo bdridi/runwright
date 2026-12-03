@@ -35,12 +35,16 @@ def upgrade_lock() -> Path:
 
 def load_config(project_dir: str | None) -> dict:
     """Fusionne défauts, config de la machine et config du projet (la plus proche gagne)."""
-    config = _read(_DEFAULT)
-    config = merge(config, _read(runwright_home() / "config.toml"))
-    if project_dir:
-        config = merge(config, _read(Path(project_dir) / ".runwright" / "config.toml"))
-        config = _with_project_defaults(config, project_dir)
-    return config
+    config = {}
+    for _, layer in layers(project_dir):
+        config = merge(config, layer)
+    return with_project_defaults(config, project_dir) if project_dir else config
+
+
+def layers(project_dir: str | None) -> list[tuple[str, dict]]:
+    """Les couches de la config, lues une à une, de la plus faible à la plus forte : plugin, machine, projet."""
+    project = _read(Path(project_dir) / ".runwright" / "config.toml") if project_dir else {}
+    return [("plugin", _read(_DEFAULT)), ("machine", _read(runwright_home() / "config.toml")), ("project", project)]
 
 
 def registered_dir(project: str | None, config: dict) -> str | None:
@@ -85,16 +89,17 @@ def merge(config: dict, overrides: dict) -> dict:
     return result
 
 
+def with_project_defaults(config: dict, project_dir: str) -> dict:
+    """La config complétée : sans `repos`, le projet a un seul repo, son propre dossier."""
+    result = dict(config)
+    if not result.get("repos"):
+        result["repos"] = [{"name": Path(project_dir).resolve().name, "path": str(project_dir)}]
+    result.setdefault("project", "")
+    return result
+
+
 def _read(path: Path) -> dict:
     if not path.is_file():
         return {}
     with path.open("rb") as handle:
         return tomllib.load(handle)
-
-
-def _with_project_defaults(config: dict, project_dir: str) -> dict:
-    """Sans `repos`, le projet a un seul repo : son propre dossier."""
-    if not config.get("repos"):
-        config["repos"] = [{"name": Path(project_dir).resolve().name, "path": str(project_dir)}]
-    config.setdefault("project", "")
-    return config

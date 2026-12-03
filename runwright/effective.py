@@ -1,0 +1,81 @@
+"""`runwright config --effective` : la config effective, couche par couche. En lecture seule.
+
+Un lecteur pour la CLI, hors du run. Il affiche toutes les valeurs : la config ne porte aucun secret aujourd'hui, une
+future clé qui en porterait un (un jeton) devrait être masquée ici.
+
+    layered(project_dir, mission) -> list[Entry]
+    render(entries) -> list[str]
+"""
+
+import json
+from dataclasses import dataclass, field
+
+from runwright import config as configs
+
+NOT_LISTED = ("projects", "project_dir")  # la tuyauterie de la machine, et le dossier déjà dit dans le titre
+
+
+@dataclass
+class Entry:
+    key: str
+    value: object
+    layer: str
+    overridden: list = field(default_factory=list)  # (couche, valeur), de la plus forte à la plus faible
+
+
+def layered(project_dir: str, mission: dict | None) -> list[Entry]:
+    """Chaque clé feuille de la config effective, triée, avec la couche qui la donne et celles qu'elle couvre."""
+    stack = configs.layers(project_dir)
+    effective = {}
+    for _, values in stack:
+        effective = configs.merge(effective, values)
+    leaves = _leaves({key: value for key, value in effective.items() if key not in NOT_LISTED})
+    return sorted((_entry(path, value, stack) for path, value in leaves), key=lambda entry: entry.key)
+
+
+def render(entries: list[Entry]) -> list[str]:
+    """Une ligne par clé, en colonnes : clé, valeur, couche, puis les valeurs couvertes."""
+    rows = [(entry.key, _shown(entry.value), entry.layer, _overrides(entry)) for entry in entries]
+    widths = [max((len(row[column]) for row in rows), default=0) for column in range(3)]
+    return ["  ".join([*(cell.ljust(width) for cell, width in zip(row, widths)), row[3]]).rstrip() for row in rows]
+
+
+# ---------- détails ----------
+
+def _leaves(table: dict, prefix: tuple = ()):
+    """Les (chemin, valeur) d'une table : les tables se parcourent, tout le reste est une feuille."""
+    for key, value in table.items():
+        if isinstance(value, dict):
+            yield from _leaves(value, (*prefix, key))
+        else:
+            yield (*prefix, key), value
+
+
+def _entry(path: tuple, value, stack: list) -> Entry:
+    holders = [(name, held[0]) for name, values in reversed(stack) if (held := _held(values, path))]
+    return Entry(".".join(path), value, holders[0][0], holders[1:])
+
+
+def _held(values: dict, path: tuple) -> tuple:
+    """Ce qu'une couche dit d'un chemin, en tuple d'un élément ; vide si elle n'en dit rien.
+
+    Une valeur simple posée plus haut sur le chemin compte : une couche plus forte l'a remplacée par une table."""
+    for key in path:
+        if not isinstance(values, dict):
+            break
+        if key not in values:
+            return ()
+        values = values[key]
+    return (values,)
+
+
+def _shown(value) -> str:
+    """La valeur à la façon de TOML (JSON s'accorde avec lui sur les chaînes, les nombres, les booléens, les listes)."""
+    return json.dumps(value, ensure_ascii=False, default=str)
+
+
+def _overrides(entry: Entry) -> str:
+    if not entry.overridden:
+        return ""
+    covered = ", ".join(f"{layer}: {_shown(value)}" for layer, value in entry.overridden)
+    return f"(overrides {covered})"
