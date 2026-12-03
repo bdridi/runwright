@@ -1,5 +1,11 @@
 # Release notes
 
+## 0.11.0
+
+### Features
+
+- At the `merge` gate, a submitted review asking for changes on the pull request sends the run back to `code` with the review and its inline comments: "Request changes", or, on your own pull request, a "Comment" review starting with `/revise`. (#12)
+
 ## 0.10.3
 
 ### Fixes
