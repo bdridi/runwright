@@ -359,6 +359,20 @@ class TestGateMerge(MonitorTestCase):
         self.tick()
         self.assertEqual([r["remedy"] for r in self.remedies()], ["revise"])
 
+    def test_les_reviews_d_un_meme_tour_font_un_seul_revise_les_plus_anciennes_d_abord(self):
+        other = self.host.open_pull_request("acme/web", "runwright/1-fix-it", "t", "b")
+        self.add_run(status="escalated", node="merge_gate", waiting={"units": [], "escalation": {"cause": "gate.merge"}},
+                     context={"repos": {"app": {"pr": self.pr.number},
+                                        "web": {"pr": other.number, "project": "acme/web"}}})
+        self.host.add_review("acme/web", other.number, 41, "First")
+        self.host.add_review(PROJECT, self.pr.number, 42, "Second")
+        done = self.tick()
+        self.assertEqual([r["instruction"] for r in self.remedies()], [
+            f"The director requested changes on pull request acme/web#{other.number} (review 41):\nFirst\n\n"
+            f"The director requested changes on pull request {PROJECT}#{self.pr.number} (review 42):\nSecond"])
+        self.assertIn("revised the merge gate of run:r1: the director requested changes (review 41, 42)", done)
+        self.assertEqual(self.tick(), [])
+
 
 class TestRecidive(MonitorTestCase):
     """Une escalade qui porte la signature d'un défaut de Runwright fermé : `defect.recurred` au first-mate."""
