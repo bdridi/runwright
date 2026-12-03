@@ -497,6 +497,14 @@ class ResumeParkedTest(ParkedCase):
         self.play(run_id)
         self.assertIn("apply the review on X", self.orch.started[0]["prompt"])
 
+    def test_sans_couloir_libre_la_reprise_est_refusee_et_le_run_reste_parque(self):
+        run_id = self.parked_run()
+        for number in (13, 14):
+            launch(self.ports, self.config, "build", PROJECT, issue=number)
+        self.assertEqual(f"{PROJECT} has no free lane: 2 building runs alive, capacity.lanes is 2",
+                         self.refused(run_id))
+        self.assertEqual("parked", self.store.load_run(run_id)["status"])
+
 
 class RouteForTest(unittest.TestCase):
     def setUp(self):

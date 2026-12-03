@@ -53,7 +53,7 @@ def launch(ports: Ports, config: dict, workflow: str, project: str, issue: int |
     _check_workflow_allowed(flow, mission, caller)
     _check_budget(mission)
     config = _config_of(config, mission)
-    _check_capacity(ports, config, flow, project, caller)
+    _check_capacity(ports, config, flow, project)
     state = _new_state(ports, config, flow, project, item, request, mission, trust, gates)
     _start(ports, state, flow)
     _open_terminal(ports, config, state)
@@ -98,7 +98,11 @@ def _resume(ports: Ports, config: dict, state: RunState, instruction: str | None
     refusal = resume_refusal(state, config)
     if refusal:
         raise LaunchRefused(refusal)
-    _prepare(ports, state, known_workflow(config, state.workflow), instruction)
+    _check_not_already_played(ports, state.project, state.issue)
+    flow = known_workflow(config, state.workflow)
+    mission = ports.store.mission(state.mission) if state.mission else None
+    _check_capacity(ports, _config_of(config, mission), flow, state.project)
+    _prepare(ports, state, flow, instruction)
     revive(ports, state)
     _open_terminal(ports, config, state)
     return state.id
@@ -333,7 +337,7 @@ def _allowed_workflows(mission: dict | None) -> list[str]:
     return listed + ([default] if default and default not in listed else []) if listed else []
 
 
-def _check_capacity(ports: Ports, config: dict, flow, project: str, caller: str) -> None:
+def _check_capacity(ports: Ports, config: dict, flow, project: str) -> None:
     if flow.family != "building":
         return
     capacity = config.get("capacity", {})
