@@ -12,7 +12,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from runwright import building, costs, defects, dock, escalations, routing
-from runwright.config import project_config, queue_settings, registered_projects, release_notes
+from runwright.config import dock_state, project_config, queue_settings, registered_projects, release_notes
 
 AGENT_NAME = "monitor"
 SENDER = "monitor"
@@ -267,7 +267,11 @@ def probe_unblocked(ports, config, now) -> list[str]:
 
 
 def probe_opportunities(ports, config, now) -> list[str]:
-    """`issue.to_qualify` : une Opportunity `proposed` sans run `qualify`, signalée une fois à son propriétaire."""
+    """`issue.to_qualify` : une Opportunity `proposed` sans run `qualify`, signalée une fois à son propriétaire.
+
+    À quai (`docking` ou `docked`), rien n'est envoyé ni noté : `launch` refuserait ; le signal part après `sail`."""
+    if dock_state():
+        return []
     done = []
     for project in known_projects(ports, config):
         try:

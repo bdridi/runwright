@@ -10,7 +10,7 @@ from pathlib import Path
 from unittest import mock
 from datetime import datetime, timezone
 
-from runwright import building, cli, launch as launching, monitor
+from runwright import building, cli, dock, launch as launching, monitor
 from runwright.adapters.fake_code_host import FakeCodeHost
 from runwright.adapters.fake_orchestrator import FakeOrchestrator
 from runwright.adapters.sqlite_store import SqliteStore
@@ -393,6 +393,14 @@ class OpportunityProbeTest(BuildingCase):
         [fact] = self.orch.messages_to("first-mate", "fact")
         self.assertEqual((fact.body["fact"], fact.body["detail"]),
                          ("issue.to_qualify", {"project": PROJECT, "issue": 1, "title": "Dark mode"}))
+
+    def test_une_opportunity_vue_a_quai_est_signalee_apres_sail(self):
+        dock.dock(self.ports, by="director")
+        self.assertEqual(self.probe(), [])  # docking
+        dock.settle(self.ports)
+        self.assertEqual(self.probe(), [])  # docked
+        dock.sail(self.ports, self.config, by="director")
+        self.assertEqual(self.probe(), ["sent issue.to_qualify to first-mate"])
 
     def test_ni_une_feature_ni_une_opportunity_qualifiee_ou_deja_lancee(self):
         self.host.set_field(PROJECT, 1, "Runwright status", "qualified")
