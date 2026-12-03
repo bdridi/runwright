@@ -1,6 +1,9 @@
 """Le fake du port codeHost : issues, milestones, PR et CI en mémoire, programmables, avec le journal des appels."""
 
-from runwright.ports.code_host import Issue, Milestone, PullRequest
+from dataclasses import replace
+
+from runwright.ports.code_host import (Issue, Milestone, PullRequest, Review, asks_for_changes,
+                                       without_prefix)
 
 
 class FakeCodeHost:
@@ -12,6 +15,7 @@ class FakeCodeHost:
         self.ci_after_open: dict[str, str] = {}
         self._late_ci: dict[tuple[str, int], str] = {}
         self.comments: list[tuple[str, int, str]] = []
+        self.reviews: dict[tuple[str, int], list[tuple[str, bool, Review]]] = {}  # (état, par l'auteur, review)
         self.calls: list[tuple] = []
         self._next = 1
 
@@ -33,6 +37,13 @@ class FakeCodeHost:
     def set_ci_after_open(self, project: str, status: str) -> None:
         """Les checks d'une PR neuve : absents à la première lecture après son ouverture, `status` ensuite."""
         self.ci_after_open[project] = status
+
+    def add_review(self, project: str, pr: int, id: int, body: str, state: str = "CHANGES_REQUESTED",
+                   author_is_pr_author: bool = False, comments=()) -> None:
+        """Une review soumise ; les dates suivent l'ordre des ajouts, toutes PR confondues."""
+        submitted = sum(len(found) for found in self.reviews.values())
+        review = Review(id, body, f"{submitted:06d}", list(comments))
+        self.reviews.setdefault((project, pr), []).append((state, author_is_pr_author, review))
 
     # ---------- le port ----------
 
@@ -118,6 +129,12 @@ class FakeCodeHost:
 
     def pull_request(self, project, pr):
         return self.pulls[(project, pr)]
+
+    def change_requests(self, project, pr):
+        self.calls.append(("change_requests", project, pr))
+        return [replace(review, body=without_prefix(review.body))
+                for state, by_author, review in self.reviews.get((project, pr), [])
+                if asks_for_changes(state, review.body, by_author)]
 
 
 def _has_value(issue: Issue, field: str, value: str) -> bool:

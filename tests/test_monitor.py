@@ -9,6 +9,7 @@ from runwright.adapters.fake_code_host import FakeCodeHost
 from runwright.adapters.fake_orchestrator import FakeOrchestrator
 from runwright.adapters.sqlite_store import SqliteStore
 from runwright.engine import Ports
+from runwright.ports.code_host import ReviewComment
 
 PROJECT = "acme/app"
 NOW = datetime(2026, 11, 30, tzinfo=timezone.utc)
@@ -300,6 +301,84 @@ class TestGateMerge(MonitorTestCase):
         self.host.merge(PROJECT, self.pr.number)
         self.tick()
         self.assertEqual(self.remedies(), [])
+
+    def test_une_review_request_changes_envoie_un_revise_avec_ses_commentaires(self):
+        self.host.add_review(PROJECT, self.pr.number, 31, "Rename x",
+                             comments=[ReviewComment("runwright/a.py", 12, "too long")])
+        done = self.tick()
+        self.assertEqual(self.remedies(), [{"remedy": "revise", "instruction": (
+            f"The director requested changes on pull request {PROJECT}#{self.pr.number} (review 31):\n"
+            "Rename x\nInline comments:\n- runwright/a.py:12: too long")}])
+        self.assertEqual(self.orch.messages_to("run:r1", "remedy")[0].sender, "monitor")
+        self.assertIn("revised the merge gate of run:r1: the director requested changes (review 31)", done)
+        key = f"review.handled:r1:{PROJECT}:{self.pr.number}:31"
+        self.assertEqual([e["data"]["fact"] for e in self.store.events("r1", "fact") if e["data"]["key"] == key],
+                         ["review.handled"])
+
+    def test_une_review_traitee_ne_repart_pas_meme_apres_un_redemarrage(self):
+        self.host.add_review(PROJECT, self.pr.number, 31, "Rename x")
+        self.tick()
+        self.assertEqual(self.tick(), [])
+        self.memory = {}  # un monitor redémarré n'a plus que la base
+        self.assertEqual(self.tick(), [])
+        self.assertEqual(len(self.remedies()), 1)
+
+    def test_un_revise_en_commentaire_de_l_auteur_de_la_pr_compte_sans_son_prefixe(self):
+        self.host.add_review(PROJECT, self.pr.number, 32, "/revise use the store", state="COMMENTED",
+                             author_is_pr_author=True)
+        self.tick()
+        self.assertEqual(self.remedies(), [{"remedy": "revise", "instruction": (
+            f"The director requested changes on pull request {PROJECT}#{self.pr.number} (review 32):\n"
+            "use the store")}])
+
+    def test_les_autres_commentaires_et_reviews_ne_declenchent_rien(self):
+        self.host.comment(PROJECT, self.pr.number, "/revise a plain comment")
+        number = self.pr.number
+        self.host.add_review(PROJECT, number, 1, "great", state="APPROVED", author_is_pr_author=True)
+        self.host.add_review(PROJECT, number, 2, "a thought", state="COMMENTED", author_is_pr_author=True)
+        self.host.add_review(PROJECT, number, 3, "/revise not the author", state="COMMENTED")
+        self.assertEqual(self.tick(), [])
+        self.assertEqual(self.remedies(), [])
+
+    def test_hors_du_gate_merge_la_review_attend_puis_declenche_une_fois(self):
+        self.host.add_review(PROJECT, self.pr.number, 31, "Rename x")
+        context = {"repos": {"app": {"pr": self.pr.number}}}
+        elsewhere = [{"node": "code", "status": "running", "waiting": None},
+                     {"node": "validate", "status": "waiting", "waiting": {"units": [], "escalation": None}},
+                     {"node": "plan_gate", "status": "escalated",
+                      "waiting": {"units": [], "escalation": {"cause": "gate.plan"}}}]
+        for place in elsewhere:
+            self.add_run(context=context, **place)
+            self.tick()
+        self.assertEqual(self.remedies(), [])
+        self.assertEqual([e for e in self.store.events("r1", "fact")
+                          if e["data"]["key"].startswith("review.handled:")], [])
+        self.add_run(status="escalated", node="merge_gate", context=context,
+                     waiting={"units": [], "escalation": {"cause": "gate.merge"}})
+        self.tick()
+        self.tick()
+        self.assertEqual([r["remedy"] for r in self.remedies()], ["revise"])
+
+    def test_les_reviews_d_un_meme_tour_font_un_seul_revise_les_plus_anciennes_d_abord(self):
+        other = self.host.open_pull_request("acme/web", "runwright/1-fix-it", "t", "b")
+        self.add_run(status="escalated", node="merge_gate", waiting={"units": [], "escalation": {"cause": "gate.merge"}},
+                     context={"repos": {"app": {"pr": self.pr.number},
+                                        "web": {"pr": other.number, "project": "acme/web"}}})
+        self.host.add_review("acme/web", other.number, 41, "First")
+        self.host.add_review(PROJECT, self.pr.number, 42, "Second")
+        done = self.tick()
+        self.assertEqual([r["instruction"] for r in self.remedies()], [
+            f"The director requested changes on pull request acme/web#{other.number} (review 41):\nFirst\n\n"
+            f"The director requested changes on pull request {PROJECT}#{self.pr.number} (review 42):\nSecond"])
+        self.assertIn("revised the merge gate of run:r1: the director requested changes (review 41, 42)", done)
+        self.assertEqual(self.tick(), [])
+
+    def test_le_merge_l_emporte_sur_une_review(self):
+        self.host.add_review(PROJECT, self.pr.number, 31, "Rename x")
+        self.host.merge(PROJECT, self.pr.number)
+        self.tick()
+        self.tick()
+        self.assertEqual(self.remedies(), [{"remedy": "approve"}])
 
 
 class TestRecidive(MonitorTestCase):

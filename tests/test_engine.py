@@ -235,6 +235,20 @@ class TestGates(EngineCase):
         run.play(wait=False)
         self.assertIn("split the migration", self.orch.started[-1]["prompt"])
 
+    def test_un_revise_au_gate_merge_rejoue_code_avec_la_consigne_jusqu_a_la_pr(self):
+        wf = workflow("code", node("code", "role", "developer", {"done": "proof"}),
+                      node("proof", "action", "proof", {"ok": "push"}),
+                      node("push", "action", ["push", "open_pull_request"], {"ok": "gate"}),
+                      node("gate", "gate", "merge", {"approve": "done", "revise": "code"}))
+        self.orch.script("developer", [{"result": "done"}, {"result": "done"}])
+        run = self.run_of(wf, mode="assisted")
+        run.play(wait=False)
+        instruction = "The director requested changes on pull request acme/app#5 (review 31):\nRename x"
+        self.say("remedy", {"remedy": "revise", "instruction": instruction}, sender="monitor")
+        self.assertEqual(run.play(wait=False), "escalated")
+        self.assertIn(instruction, self.orch.started[-1]["prompt"])
+        self.assertEqual([c[0] for c in self.calls], ["proof", "push", "open_pull_request"] * 2)
+
     def test_un_role_peut_serrer_un_gate_jamais_le_desserrer(self):
         wf = workflow("diagnose", node("diagnose", "role", "architect", {"done": "gate"}),
                       node("gate", "gate", "merge", {"approve": "done"}))
