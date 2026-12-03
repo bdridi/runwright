@@ -154,6 +154,14 @@ def _brief_workers(state: RunState, node, parts: list[str]) -> None:
         pending[name] = "\n".join(part for part in [pending.get(name), *given] if part)
 
 
+def resumable_run(store, config: dict, project: str, issue: int) -> dict | None:
+    """Le dernier run de l'issue quand il est parqué et se reprend ; `config` est celle du projet."""
+    runs = [run for run in store.runs(project) if run.get("issue") == issue]
+    if not runs or runs[-1]["status"] != "parked":
+        return None
+    return None if resume_refusal(RunState(**store.load_run(runs[-1]["id"])), config) else runs[-1]
+
+
 def revive(ports: Ports, state: RunState) -> None:
     """Remet un run `failed` ou parqué sur le nœud où il était, sans rejouer les nœuds passés ; renvoie l'escalade d'un gate."""
     _check_not_already_played(ports, state.project, state.issue)
