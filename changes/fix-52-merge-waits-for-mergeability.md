@@ -1,0 +1,1 @@
+`merge` waits for GitHub to settle a pull request's mergeability (up to `[ci] grace_seconds`) instead of escalating `action.error` on a clean pull request; a conflict found at that point follows the `conflict` route.
