@@ -45,13 +45,25 @@ class TestWorkflow(unittest.TestCase):
         self.assertEqual(flow.nodes["proof"].on["ok"], workflow.Transition(next="done", max=None))
 
     def test_les_builtins_se_chargent_avec_la_config_par_defaut(self):
-        """Les six workflows intégrés sont valides avec les rôles de config/default.toml et les 9 actions."""
+        """Les sept workflows intégrés sont valides avec les rôles de config/default.toml et les 9 actions."""
         found = workflow.discover(None)
-        self.assertEqual(set(found), {"shape", "frame", "build", "quick", "heal", "improve"})
+        self.assertEqual(set(found), {"shape", "frame", "build", "quick", "strict-quick", "heal", "improve"})
         for name, path in found.items():
             with self.subTest(workflow=name):
                 flow = workflow.load(path)
                 self.assertEqual(flow.name, name)
+
+    def test_le_strict_quick_valide_avant_de_publier(self):
+        """E1 (#20) : le chemin de succès depuis `start`."""
+        flow = workflow.load(workflow.discover(None)["strict-quick"], ROLES | {"diagnoser"}, ACTIONS)
+        self.assertEqual("strict-quick", flow.name)
+        path, node = [], flow.start
+        while node != "done":
+            path.append(node)
+            results = flow.nodes[node].on
+            node = next(results[r].next for r in ("ok", "done", "approved", "approve") if r in results)
+        self.assertEqual(["worktree", "code", "proof", "validate", "publish", "report_validation", "wait_ci",
+                          "merge_gate", "merge", "cleanup"], path)
 
     def test_build_renvoie_au_code_avec_les_bons_plafonds(self):
         """Review rejetée et proof rouge : 2 retours au code ; CI rouge : 1."""
