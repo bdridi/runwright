@@ -56,6 +56,14 @@ class NextTest(BuildingCase):
         self.assertTrue(first.startswith("launched strict-quick-1-") and first.endswith("(strict-quick)"))
         self.assertTrue(second.startswith("launched build-2-") and second.endswith("(build: default, no type nor Size)"))
 
+    def test_une_issue_s_ready_part_en_strict_quick_sans_repli(self):
+        """E9 (#20)."""
+        self.host.add_issue(PROJECT, 1, fields={"Size": "S"})
+        self.ready(1)
+        (line,) = self.next_lines()
+        self.assertRegex(line, r"^launched strict-quick-1-\w+ \(strict-quick\)$")
+        self.assertEqual([], self.store.events(kind="workflow_defaulted"))
+
     def test_ignore_les_issues_proposed_fermees_et_celles_qui_ont_deja_un_run(self):
         self.host.add_issue(PROJECT, 1, state="closed")
         self.host.add_issue(PROJECT, 2)
