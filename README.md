@@ -171,6 +171,7 @@ issues et milestones sont encore relus. La migration se fait une fois, à la mai
 | `runwright migrate-fields --project p --status-from "Ballet status"` | recopie une ancienne file dans `Runwright status`, et `Mode` dans `Trust` |
 | `runwright run <id>` · `runwright resume <id>` | joue un run (son terminal) ; reprend un run `failed` dans un nouveau terminal |
 | `runwright status [--project p]` | runs vivants, workers attendus, escalades ouvertes, missions actives |
+| `runwright journal <run> [--node n] [--kind k] [--last N] [--full]` | les événements d'un run, une ligne lisible chacun ; `--full` montre leur donnée entière (lecture seule) |
 | `runwright check [--as <adresse>]` | lit et acquitte la boîte d'un agent |
 | `runwright remedy <run> <remède> [--node --instruction --role --answer --repo --decided-alone]` | répond à une escalade |
 | `runwright mission start\|report\|close --project p --milestone m` | une mission (un milestone) |

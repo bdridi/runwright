@@ -181,6 +181,104 @@ class CliTest(unittest.TestCase):
         for text in (run_id, "cause code.blocked", "stuck", "acme/app:CAP-1", "ship CAP-1"):
             self.assertIn(text, out)
 
+    def journaled(self, *events):
+        """Un run lancé (son `run_started`), puis les événements donnés : (kind, node, data)."""
+        run_id = self.launched()
+        for kind, node, data in events:
+            self.ports.store.append(run_id, kind, node, data)
+        return run_id
+
+    def test_journal_affiche_l_en_tete_puis_une_ligne_par_evenement(self):
+        run_id = self.journaled(("node_started", "frame", {"passage": 1}),
+                                ("worker_started", "frame", {"worker": "w1", "role": "product", "repo": None}),
+                                ("worker_report", "frame", {"result": "done", "summary": "Framed.", "repo": None}))
+        state, last = self.ports.store.load_run(run_id), self.ports.store.events(run_id)[-1]
+        code, out, _ = self.call("journal", run_id)
+        header, *lines = out.splitlines()
+        self.assertEqual((code, header), (0, f"Journal of run {run_id}: quick on {PROJECT}#42, {state['status']} "
+                                             f"at node {state['node']}, 4 event(s)"))
+        self.assertEqual(len(lines), 4)
+        self.assertEqual(lines[-1], f"{last['id']}  {last['at']}  worker_report  frame  done: Framed.")
+
+    def test_journal_coupe_un_long_resume_sauf_avec_full(self):
+        summary = "\n".join(["a" * 133, "b" * 133, "c" * 132])
+        run_id = self.journaled(("worker_report", "frame", {"result": "done", "summary": summary}))
+        _, out, _ = self.call("journal", run_id)
+        line = out.splitlines()[-1]
+        self.assertEqual(len(out.splitlines()), 3)
+        self.assertEqual(line.split("  ", 4)[4], "done: " + "a" * 113 + "…")
+        _, out, _ = self.call("journal", run_id, "--full")
+        self.assertIn(f"    summary: {'a' * 133}\n      {'b' * 133}\n      {'c' * 132}\n", out)
+
+    def test_journal_montre_une_escalade_non_livree_entiere_avec_full(self):
+        context = "x" * 900
+        run_id = self.journaled(("escalation", "review", {"cause": "review.bad_report", "context": context,
+                                                          "tried": {"passes": 1}, "to": "first-mate",
+                                                          "undelivered": True, "error": "box closed"}))
+        _, out, _ = self.call("journal", run_id, "--kind", "escalation", "--full")
+        header, line, *block = out.splitlines()
+        self.assertIn("1 event(s)", header)
+        self.assertEqual(line.split("  ", 4)[4],
+                         f"review.bad_report to first-mate: {context} (undelivered: box closed)")
+        for expected in (f"    context: {context}", '    tried: {"passes": 1}', "    undelivered: true",
+                         "    error: box closed"):
+            self.assertIn(expected, block)
+        _, out, _ = self.call("journal", run_id, "--kind", "escalation")
+        summary = out.splitlines()[-1].split("  ", 4)[4]
+        self.assertEqual((len(summary), summary[-1]), (120, "…"))
+
+    def test_journal_ne_montre_que_les_evenements_du_noeud_demande(self):
+        run_id = self.journaled(*(("node_started", node, {"passage": 1}) for node in ("frame", "plan", "review")),
+                                ("node_result", "plan", {"result": "done"}))
+        _, out, _ = self.call("journal", run_id, "--node", "plan")
+        header, *lines = out.splitlines()
+        self.assertTrue(header.endswith(", 2 event(s)"), header)
+        self.assertEqual([line.split("  ")[2:4] for line in lines],
+                         [["node_started", "plan"], ["node_result", "plan"]])
+
+    def test_journal_ne_montre_que_les_derniers_evenements_apres_les_filtres(self):
+        run_id = self.journaled(*(("remedy" if n % 7 == 0 else "node_result", "code", {"remedy": "retry"})
+                                  for n in range(29)))
+        ids = [event["id"] for event in self.ports.store.events(run_id)]
+        remedies = [event["id"] for event in self.ports.store.events(run_id, "remedy")]
+        for options, expected in ((("--last", "5"), ids[-5:]), (("--kind", "remedy", "--last", "2"), remedies[-2:])):
+            _, out, _ = self.call("journal", run_id, *options)
+            header, *lines = out.splitlines()
+            self.assertTrue(header.endswith(f", {len(expected)} event(s)"), header)
+            self.assertEqual([int(line.split("  ")[0]) for line in lines], expected)
+
+    def test_journal_dit_ce_que_le_run_a_ignore(self):
+        run_id = self.journaled(("remedy", "code", {"ignored": "no escalation open"}),
+                                ("fact", "code", {"ignored": "report", "sender": "worker:ctx_1"}))
+        _, out, _ = self.call("journal", run_id)
+        self.assertEqual([line.split("  ", 4)[4] for line in out.splitlines()[-2:]],
+                         ["ignored: no escalation open", "ignored report from worker:ctx_1"])
+
+    def test_journal_d_un_id_inconnu_est_une_erreur(self):
+        code, out, err = self.call("journal", "nope")
+        self.assertEqual((code, out, err), (1, "", "error: unknown run 'nope'\n"))
+
+    def test_journal_lit_un_journal_qui_n_est_pas_un_run(self):
+        for issue in (1, 2):
+            self.ports.store.append("defects:o/p", "issue_filed", None, {"issue": issue})
+        code, out, _ = self.call("journal", "defects:o/p")
+        header, *lines = out.splitlines()
+        self.assertEqual((code, header), (0, "Journal defects:o/p: 2 event(s)"))
+        self.assertEqual([line.split("  ", 2)[2] for line in lines],
+                         ['issue_filed  -  {"issue":1}', 'issue_filed  -  {"issue":2}'])
+
+    def test_journal_sans_evenement_apres_les_filtres_dit_none(self):
+        run_id = self.launched()
+        code, out, _ = self.call("journal", run_id, "--kind", "nothing_like_this")
+        header, *lines = out.splitlines()
+        self.assertEqual((code, lines), (0, ["  none"]))
+        self.assertTrue(header.endswith(", 0 event(s)"), header)
+
+    def test_journal_refuse_un_last_nul(self):
+        with self.assertRaises(SystemExit) as refused:
+            self.call("journal", "r", "--last", "0")
+        self.assertEqual(refused.exception.code, 2)
+
     def test_progress_envoie_une_note_au_run(self):
         run_id = self.launched()
         code, _, _ = self.call("progress", "--run", run_id, "--unit", "u:1", "starting Docker")

@@ -272,6 +272,7 @@ dashboard en fait une jauge (périmée au-delà de 45 minutes sans session de ru
 | `runwright remedy <run> <remède> [--node n] [--instruction t] [--role r] [--answer a] [--decided-alone] [--caller c]` | first-mate, captain | envoie un remède |
 | `runwright check [--as <adresse>]` | first-mate, captain | lit et acquitte sa boîte (`first-mate` ou `captain:<projet>:<milestone>`) |
 | `runwright status [--project p]` | tous | runs vivants, escalades ouvertes |
+| `runwright journal <run> [--node n] [--kind k] [--last N] [--full]` | tous | lecture seule : les événements d'un run (ou d'un journal comme `defects:<projet>`), une ligne chacun ; `--full` ajoute leur donnée entière (`runwright/journal.py`) |
 | `runwright mission start\|report\|close\|reload --project p --milestone m` | first-mate, captain | une mission (ordres en bloc ```` ```toml # runwright ```` du milestone) ; `reload` relit les ordres dans la mission active (statut, dépense et rapport gardés) et envoie `mission.orders_reloaded` (`mission`, `changed`, `by`) à son captain, sauf si rien n'a changé ou s'il est l'appelant ; les runs vivants gardent ce qu'ils ont figé |
 | `runwright tell <adresse> "<texte>" [--as <expéditeur>]` | director, first-mate, captain | dépose une note libre (fait `note`, `detail.text`) dans la boîte du `first-mate` ou d'un `captain:<projet>:<milestone>` inscrit `running` ; refuse un autre destinataire et un texte vide |
 | `runwright monitor` | le terminal du monitor | la boucle |
