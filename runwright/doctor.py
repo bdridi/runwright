@@ -83,8 +83,20 @@ def _guarded(scope: str, name: str, run) -> list[Check]:
     try:
         found = run()
     except Exception as error:
-        return [Check(FAILING, scope, name, str(error) or type(error).__name__)]
+        return [Check(FAILING, scope, name, _reason(error))]
     return found if isinstance(found, list) else [found]
+
+
+def _read_from_code_host(scope: str, name: str, run) -> list[Check]:
+    """Comme `_guarded`, mais une lecture du codeHost qui échoue ne prouve aucune panne : un simple avertissement."""
+    try:
+        return run()
+    except Exception as error:
+        return [Check(WARNING, scope, name, f"could not check: {_reason(error)}")]
+
+
+def _reason(error: Exception) -> str:
+    return str(error) or type(error).__name__
 
 
 # ---------- la machine ----------
@@ -206,10 +218,11 @@ def _settings_checks(ports, alias: str, path: Path, settings: dict) -> list[Chec
     checks += _guarded(alias, "workflows", partial(_workflows, alias, path, settings))
     for repo in settings["repos"]:
         checks += _guarded(alias, f"repo {repo.get('name')}", partial(_repo, alias, path, repo))
-    checks += _guarded(alias, "queue fields", partial(_queue_fields, ports, alias, settings))
+    checks += _read_from_code_host(alias, f"queue field {queue_settings(settings)['field']}",
+                                   partial(_queue_fields, ports, alias, settings))
     for repo in settings["repos"]:
-        checks += _guarded(alias, f"ci secrets {repo.get('name')}",
-                           partial(_ci_secrets, ports, alias, path, repo, settings))
+        checks += _read_from_code_host(alias, f"ci secrets {repo.get('name')}",
+                                       partial(_ci_secrets, ports, alias, path, repo, settings))
     return checks
 
 

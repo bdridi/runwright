@@ -233,5 +233,17 @@ class NoOrcaTest(DoctorCase):
             self.assertIn(f"failing machine: {name}: the orca CLI was not found on PATH", lines)
 
 
+class GitHubDownTest(DoctorCase):
+    def test_e11_github_injoignable_n_est_qu_un_avertissement(self):
+        def down(project):
+            raise RuntimeError("error connecting to api.github.com")
+
+        self.host.issue_field_names = self.host.secret_names = down
+        checks, lines = self.run_doctor()
+        for name in ("queue field Runwright status", "ci secrets flownest-api"):
+            self.assertIn(f"warning flownest: {name}: could not check: error connecting to api.github.com", lines)
+        self.assertFalse(doctor.has_failure(checks))
+
+
 if __name__ == "__main__":
     unittest.main()
