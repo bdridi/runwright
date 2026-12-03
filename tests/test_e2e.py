@@ -543,7 +543,7 @@ class TestShaping(unittest.TestCase):
     DRAFTS = [
         {"key": "B", "title": "Show the wishlist", "body": "Display it", "type": "Feature", "size": "S",
          "milestone": "v1", "blocked_by": ["A"]},
-        {"key": "A", "title": "Store the wishlist", "body": "Table", "type": "Task", "size": "M", "milestone": "v1"},
+        {"key": "A", "title": "Store the wishlist", "body": "Table", "type": "Feature", "size": "M", "milestone": "v1"},
     ]
 
     def test_shape_jusqu_a_publish_issues(self):

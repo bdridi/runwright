@@ -17,6 +17,7 @@ ports_per_run = 20             # la taille de la plage d'un slot
 
 [launch.by_type]               # le workflow d'une issue selon son type ; passe avant la Size, `workflow = "..."` y déroge
 Bug = "heal"
+Task = "improve"               # une petite évolution : une proposition à valider, pas un plan complet
 
 [launch.by_size]               # le workflow de building d'une issue selon sa Size ; `workflow = "..."` dans son bloc y déroge
 S = "quick"

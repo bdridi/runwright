@@ -355,7 +355,14 @@ class WorkflowForTest(unittest.TestCase):
 
     def test_un_bug_part_en_heal_quelle_que_soit_sa_size(self):
         self.assertEqual(self._for(type="Bug", fields={"Size": "S"}), "heal")
-        self.assertEqual(self._for(type="Task", fields={"Size": "S"}), "quick")
+
+    def test_une_task_part_en_improve_quelle_que_soit_sa_size(self):
+        for fields in ({}, {"Size": "S"}, {"Size": "M"}):
+            with self.subTest(fields=fields):
+                self.assertEqual(self._for(type="Task", fields=fields), "improve")
+
+    def test_une_task_qui_demande_un_plan_complet_le_dit_dans_son_bloc(self):
+        self.assertEqual(self._for(type="Task", body='```toml # runwright\nworkflow = "build"\n```'), "build")
 
     def test_le_workflow_du_bloc_deroge_aussi_au_type(self):
         self.assertEqual(self._for(type="Bug", body='```toml # runwright\nworkflow = "quick"\n```'), "quick")
