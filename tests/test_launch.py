@@ -10,8 +10,10 @@ from unittest import mock
 from runwright.adapters.fake_code_host import FakeCodeHost
 from runwright.adapters.fake_orchestrator import FakeOrchestrator
 from runwright.adapters.sqlite_store import SqliteStore
-from runwright.engine import Ports
-from runwright.launch import (LaunchRefused, close_mission, launch, mission_report, reload_mission, resume,
+from runwright import actions
+from runwright.engine import Ports, Run, RunState
+from runwright.roles import load_roles
+from runwright.launch import (LaunchRefused, close_mission, known_workflow, launch, mission_report, reload_mission, resume,
                               route_for, start_mission)
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -389,7 +391,7 @@ class ResumeTest(unittest.TestCase):
         run_id = launch(self.ports, self.config, "quick", PROJECT, issue=42)
         with self.assertRaises(LaunchRefused) as raised:
             resume(self.ports, self.config, run_id)
-        self.assertIn("only a failed run", str(raised.exception))
+        self.assertIn("only a parked or failed run", str(raised.exception))
 
     def test_refuse_quand_l_issue_a_deja_un_run_vivant(self):
         run_id = self.failed_run()
@@ -416,6 +418,60 @@ class ResumeTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ParkedCase(unittest.TestCase):
+    def setUp(self):
+        home = tempfile.TemporaryDirectory()  # jamais le registre de la vraie machine
+        self.addCleanup(home.cleanup)
+        patcher = mock.patch.dict(os.environ, {"RUNWRIGHT_HOME": home.name})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.ports, self.config = make_ports()
+        self.addCleanup(self.ports.store.close)
+        self.orch, self.store = self.ports.orchestrator, self.ports.store
+        for number in (12, 13, 14):
+            self.ports.code_host.add_issue(PROJECT, number, f"Issue {number}", type="Task")
+
+    def parked_run(self, node="merge_gate", issue=12, context=None, **changes) -> str:
+        """Un run de build parqué sur `node`, comme le laisse le moteur (`waiting` vidé)."""
+        run_id = launch(self.ports, self.config, "build", PROJECT, issue=issue, trust="review")
+        state = self.store.load_run(run_id)
+        state.update({"status": "parked", "node": node, "waiting": None, **changes})
+        state["passes"] = {**state["passes"], node: 1}
+        state["context"].update(context or {})
+        self.store.save_run(state)
+        return run_id
+
+    def play(self, run_id) -> RunState:
+        state = RunState(**self.store.load_run(run_id))
+        flow = known_workflow(self.config, state.workflow)
+        Run(flow, state, self.ports, actions.registry(self.config), load_roles(self.config)).play(wait=False)
+        return state
+
+    def events(self, run_id, kind):
+        return [event["data"] for event in self.store.events(run_id, kind)]
+
+    def refused(self, run_id, **kwargs) -> str:
+        with self.assertRaises(LaunchRefused) as raised:
+            resume(self.ports, self.config, run_id, **kwargs)
+        return str(raised.exception)
+
+
+class ResumeParkedTest(ParkedCase):
+    def test_un_run_parque_en_gate_reprend_sur_ce_gate_avec_sa_pr(self):
+        run_id = self.parked_run(context={"repos": {"app": {"pr": 7, "branch": "runwright/12-x"}}})
+        self.assertEqual(run_id, resume(self.ports, self.config, run_id))
+        state = self.play(run_id)
+        self.assertEqual(("escalated", "merge_gate", "gate.merge"),
+                         (state.status, state.node, state.waiting["escalation"]["cause"]))
+        self.assertEqual(7, state.context["repos"]["app"]["pr"])
+        self.assertEqual([], self.orch.worktrees)
+        self.assertEqual("parked", self.events(run_id, "run_resumed")[0]["from"])
+
+    def test_un_run_ni_parque_ni_failed_n_est_pas_repris(self):
+        run_id = launch(self.ports, self.config, "build", PROJECT, issue=12)
+        self.assertEqual(f"run {run_id} is running: only a parked or failed run can be resumed", self.refused(run_id))
 
 
 class RouteForTest(unittest.TestCase):

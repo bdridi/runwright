@@ -509,7 +509,7 @@ class CliTest(unittest.TestCase):
         run_id = launch(self.ports, self.config, "shape", PROJECT, request="idea")
         code, _, err = self.call("resume", run_id)
         self.assertEqual(code, 1)
-        self.assertIn("only a failed run", err)
+        self.assertIn("only a parked or failed run", err)
 
     def test_setup_affiche_ce_qui_est_cree_puis_ce_qui_existait(self):
         with tempfile.TemporaryDirectory() as home:

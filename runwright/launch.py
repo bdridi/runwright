@@ -13,7 +13,7 @@ from dataclasses import asdict
 from typing import NamedTuple
 
 from runwright import actions, escalations, issue_block, quota, routing, trust as trusting, workflow as workflows
-from runwright.config import dock_state, merge, plugin_version, registered_dir, upgrade_lock
+from runwright.config import dock_state, merge, plugin_version, project_config, registered_dir, upgrade_lock
 from runwright.engine import Ports, RunState
 
 ORDERS_BLOCK = re.compile(r"```toml[ \t]+#[ \t]*(?:runwright|adze)[ \t]*\n(.*?)```", re.DOTALL)  # adze : avant 0.6.0
@@ -59,35 +59,54 @@ def launch(ports: Ports, config: dict, workflow: str, project: str, issue: int |
 
 
 def resume(ports: Ports, config: dict, run_id: str) -> str:
-    """Reprend un run `failed` : le remet en vie sur son dernier état, puis l'ouvre dans un terminal ; rend l'id."""
+    """Reprend un run parqué ou `failed` : le remet en vie sur son nœud, puis l'ouvre dans un terminal ; rend l'id."""
     _check_not_upgrading()
     _check_not_docked()
+    return _resume(ports, config, _known_run(ports, run_id))
+
+
+def relaunch_parked(ports: Ports, config: dict, run_id: str) -> str:
+    """La reprise de `sail` : un run que `dock --park-gated` a parqué, dans le dossier de son projet ; rend l'id."""
+    _check_not_upgrading()
     state = _known_run(ports, run_id)
-    if state.status != "failed":
-        raise LaunchRefused(f"run {run_id} is {state.status}: only a failed run can be resumed")
+    if state.status != "parked":
+        raise LaunchRefused(f"run {run_id} is {state.status}, not parked")
+    folder = registered_dir(state.project, config) or state.context.get("repo_path") or _project_dir(config)
+    return _resume(ports, {**project_config(state.project, config), "project_dir": folder}, state)
+
+
+def resume_refusal(state: RunState, config: dict) -> str | None:
+    """Pourquoi ce run ne se reprend pas, quel que soit l'instant (en anglais) ; None s'il se reprend.
+
+    `config` est celle de son projet. La capacité, qui change d'un instant à l'autre, n'en fait pas partie."""
+    if state.status not in ("parked", "failed"):
+        return f"run {state.id} is {state.status}: only a parked or failed run can be resumed"
+    if state.context.get("abandoned"):
+        return f"run {state.id} was abandoned: launch the issue again"
+    try:
+        known_workflow(config, state.workflow)
+    except LaunchRefused as error:
+        return str(error)
+    return None
+
+
+def _resume(ports: Ports, config: dict, state: RunState) -> str:
+    refusal = resume_refusal(state, config)
+    if refusal:
+        raise LaunchRefused(refusal)
     revive(ports, state)
     _open_terminal(ports, config, state)
     return state.id
 
 
-def relaunch_parked(ports: Ports, config: dict, run_id: str) -> str:
-    """Relance sur son gate un run que `dock --park-gated` a parqué, dans le dossier de son projet ; rend l'id."""
-    state = _known_run(ports, run_id)
-    if state.status != "parked":
-        raise LaunchRefused(f"run {run_id} is {state.status}, not parked")
-    folder = registered_dir(state.project, config) or state.context.get("repo_path") or _project_dir(config)
-    revive(ports, state)
-    _open_terminal(ports, {**config, "project_dir": folder}, state)
-    return state.id
-
-
 def revive(ports: Ports, state: RunState) -> None:
-    """Remet un run `failed` (ou parqué par le quai) sur le nœud où il était, sans rejouer les nœuds passés ; renvoie l'escalade d'un gate."""
+    """Remet un run `failed` ou parqué sur le nœud où il était, sans rejouer les nœuds passés ; renvoie l'escalade d'un gate."""
     _check_not_already_played(ports, state.project, state.issue)
+    left = state.status
     escalated = bool((state.waiting or {}).get("escalation"))
     state.status = "escalated" if escalated else "running"
     ports.store.save_run(asdict(state))
-    ports.store.append(state.id, "run_resumed", state.node, {"status": state.status})
+    ports.store.append(state.id, "run_resumed", state.node, {"status": state.status, "from": left})
     if escalated:
         escalations.requeue(ports, state)
 
