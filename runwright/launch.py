@@ -92,11 +92,12 @@ def abandon(ports: Ports, run_id: str, by: str) -> list[str]:
     La branche distante et la PR restent : elles sont nommées, pas touchées."""
     state = _known_run(ports, run_id)
     _check_abandonable(state)
-    removed = _remove_worktrees(ports, state)
+    removed, left_over = _remove_worktrees(ports, state)
     state.context["abandoned"] = {"by": by, "at": datetime.now(UTC).isoformat(timespec="seconds")}
     ports.store.save_run(asdict(state))
     ports.store.append(state.id, "run_abandoned", state.node, {"by": by, "removed": removed})
-    return [f"Abandoned run {state.id}: removed {len(removed)} worktree(s)", *_prs_left_open(ports, state)]
+    return [f"Abandoned run {state.id}: removed {len(removed)} worktree(s)", *left_over,
+            *_prs_left_open(ports, state)]
 
 
 def resume_refusal(state: RunState, config: dict) -> str | None:
@@ -142,16 +143,22 @@ def _check_abandonable(state: RunState) -> None:
         raise LaunchRefused(f"run {state.id} is already abandoned")
 
 
-def _remove_worktrees(ports: Ports, state: RunState) -> list[str]:
-    """Retire le worktree de chaque repo du run ; l'état est écrit après chacun, un échec se rejoue."""
-    removed = []
+def _remove_worktrees(ports: Ports, state: RunState) -> tuple[list[str], list[str]]:
+    """Retire le worktree de chaque repo du run ; rend les chemins retirés et une ligne de rapport par chemin resté.
+
+    L'état est écrit après chaque retrait ; un échec n'arrête pas les suivants et laisse son chemin dans l'état."""
+    removed, left_over = [], []
     for slot in (state.context.get("repos") or {}).values():
         if path := slot.get("worktree"):
-            ports.orchestrator.remove_worktree(path)
+            try:
+                ports.orchestrator.remove_worktree(path)
+            except Exception as error:
+                left_over.append(f"worktree {path} not removed: {error}")
+                continue
             del slot["worktree"]
             ports.store.save_run(asdict(state))
             removed.append(path)
-    return removed
+    return removed, left_over
 
 
 def _prs_left_open(ports: Ports, state: RunState) -> list[str]:
