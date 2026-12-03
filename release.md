@@ -1,5 +1,11 @@
 # Release notes
 
+## 0.22.0
+
+### Features
+
+- The dashboard's run graph draws a multi-repository run as one lane per repository: lanes fork before the per-repository nodes and join after them, and each box shows that repository's own state, passes and loop-backs. Single-repository runs are unchanged. (#67)
+
 ## 0.21.2
 
 ### Fixes
