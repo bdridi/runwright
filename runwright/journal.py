@@ -2,10 +2,17 @@
 
 import json
 
+LARGEUR_RESUME = 120
 
-def render(run: dict | None, journal_id: str, events: list[dict]) -> list[str]:
-    """L'en-tête du journal, puis ses événements dans l'ordre donné."""
-    return [_header(run, journal_id, len(events))] + [_line(event) for event in events]
+
+def render(run: dict | None, journal_id: str, events: list[dict], full: bool) -> list[str]:
+    """L'en-tête du journal, puis ses événements dans l'ordre donné ; `full` ajoute leur donnée entière."""
+    lines = [_header(run, journal_id, len(events))]
+    for event in events:
+        lines.append(_line(event, full))
+        if full:
+            lines.extend(_data_block(event.get("data") or {}))
+    return lines
 
 
 def _header(run: dict | None, journal_id: str, count: int) -> str:
@@ -14,8 +21,26 @@ def _header(run: dict | None, journal_id: str, count: int) -> str:
             f"{count} event(s)")
 
 
-def _line(event: dict) -> str:
-    return f"{event['id']}  {event['at']}  {event['kind']}  {event['node'] or '-'}  {_summary(event)}"
+def _line(event: dict, full: bool) -> str:
+    summary = " ".join(_summary(event).splitlines())
+    if not full:
+        summary = _cut(summary)
+    return f"{event['id']}  {event['at']}  {event['kind']}  {event['node'] or '-'}  {summary}"
+
+
+def _cut(summary: str) -> str:
+    return summary if len(summary) <= LARGEUR_RESUME else summary[:LARGEUR_RESUME - 1] + "…"
+
+
+def _data_block(data: dict) -> list[str]:
+    """Un champ par ligne ; une chaîne telle quelle (ses lignes suivantes indentées), le reste en JSON."""
+    block = []
+    for key, value in data.items():
+        text = value if isinstance(value, str) else json.dumps(value, ensure_ascii=False)
+        first, *others = text.splitlines() or [""]
+        block.append(f"    {key}: {first}")
+        block.extend(f"      {other}" for other in others)
+    return block
 
 
 def _summary(event: dict) -> str:

@@ -200,6 +200,16 @@ class CliTest(unittest.TestCase):
         self.assertEqual(len(lines), 4)
         self.assertEqual(lines[-1], f"{last['id']}  {last['at']}  worker_report  frame  done: Framed.")
 
+    def test_journal_coupe_un_long_resume_sauf_avec_full(self):
+        summary = "\n".join(["a" * 133, "b" * 133, "c" * 132])
+        run_id = self.journaled(("worker_report", "frame", {"result": "done", "summary": summary}))
+        _, out, _ = self.call("journal", run_id)
+        line = out.splitlines()[-1]
+        self.assertEqual(len(out.splitlines()), 3)
+        self.assertEqual(line.split("  ", 4)[4], "done: " + "a" * 113 + "…")
+        _, out, _ = self.call("journal", run_id, "--full")
+        self.assertIn(f"    summary: {'a' * 133}\n      {'b' * 133}\n      {'c' * 132}\n", out)
+
     def test_progress_envoie_une_note_au_run(self):
         run_id = self.launched()
         code, _, _ = self.call("progress", "--run", run_id, "--unit", "u:1", "starting Docker")
