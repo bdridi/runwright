@@ -428,7 +428,8 @@ run l'a pris entre-temps.
 
 Un projet a une ou plusieurs entrées `[[repos]]` dans sa config : `name`, `path`, et optionnellement `role = "home"`
 (le dossier de travail du shaping et du plan, ex. specs), `proof`, `project` (le repo GitHub `owner/repo` où ouvrir la
-PR, défaut : le projet du run) et `url`. Sans `repos` : un seul repo, le dossier du projet.
+PR, défaut : le projet du run) et `url`. Sans `repos` : un seul repo, le dossier du projet,
+nommé comme le repo GitHub de `project` (comme le dossier si `project` est vide).
 
 - **Repos en jeu** (`context["in_play"]`, noms dans l'ordre de la config), résolus au premier nœud `for_each` : le bloc
   `repos = [...]` de l'issue ; corrigé par le rapport de l'architect (`data.repos`) ; sinon l'unique repo de code ;
