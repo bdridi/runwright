@@ -10,7 +10,7 @@ from pathlib import Path
 from unittest import mock
 from datetime import datetime, timezone
 
-from runwright import building, cli, dock, launch as launching, monitor
+from runwright import building, issue_block, cli, dock, launch as launching, monitor
 from runwright.adapters.fake_code_host import FakeCodeHost
 from runwright.adapters.fake_orchestrator import FakeOrchestrator
 from runwright.adapters.sqlite_store import SqliteStore
@@ -535,21 +535,52 @@ class PublieReadyTest(BuildingCase):
 
 class MigrateFieldsTest(unittest.TestCase):
     def setUp(self):
+        home = tempfile.TemporaryDirectory()
+        self.addCleanup(home.cleanup)
+        patcher = mock.patch.dict(os.environ, {"RUNWRIGHT_HOME": home.name})
+        patcher.start()
+        self.addCleanup(patcher.stop)
         self.host = FakeCodeHost()
         self.store = SqliteStore(":memory:")
         self.addCleanup(self.store.close)
         self.ports = Ports(self.host, FakeOrchestrator(), self.store, {})
+        dock.dock(self.ports, by="director")
 
-    def test_recopie_la_file_et_le_mode_des_issues_ouvertes(self):
-        self.host.add_issue(PROJECT, 1, fields={"Ballet status": "ready", "Mode": "assisted"})
-        self.host.add_issue(PROJECT, 2, fields={"Ballet status": "proposed"})
-        self.host.add_issue(PROJECT, 3, fields={"Ballet status": "ready"}, state="closed")
-        lines = building.migrate_fields(self.ports, {}, PROJECT, "Ballet status")
+    def test_recopie_les_anciens_champs_des_issues_ouvertes_et_fermees(self):
+        self.host.add_issue(PROJECT, 1, fields={"Runwright status": "review", "Size": "S", "Mode": "assisted"})
+        self.host.add_issue(PROJECT, 2, fields={"Runwright status": "ready", "Trust": "full"}, state="closed")
+        building.migrate_fields(self.ports, {}, PROJECT)
         fields = {n: i.fields for (_, n), i in self.host.issues.items()}
-        self.assertEqual(fields[1]["Runwright: Status"], "ready")
-        self.assertEqual(fields[1]["Runwright: Trust"], "supervised")
-        self.assertEqual(fields[2]["Runwright: Status"], "proposed")
-        self.assertNotIn("Runwright: Status", fields[3])
+        self.assertEqual((fields[1]["Runwright: Status"], fields[1]["Runwright: Size"], fields[1]["Runwright: Trust"]),
+                         ("to-approve", "small", "supervised"))
+        self.assertEqual((fields[2]["Runwright: Status"], fields[2]["Runwright: Trust"]), ("ready", "full"))
+
+    def test_le_bloc_donne_les_champs_vides_puis_les_perd(self):
+        self.host.add_issue(PROJECT, 1, body='Words.\n\n```toml # runwright\nsize = "L"\nmode = "autopilot"\n'
+                                             'repos = ["api"]\n```\n')
+        self.host.add_issue(PROJECT, 2, body='```toml # runwright\nsize = "S"\n```', fields={"Size": "M"})
+        building.migrate_fields(self.ports, {}, PROJECT)
+        first, second = self.host.issues[(PROJECT, 1)], self.host.issues[(PROJECT, 2)]
+        self.assertEqual((first.fields["Runwright: Size"], first.fields["Runwright: Trust"]), ("large", "full"))
+        self.assertEqual(issue_block.read(first.body), {"repos": ["api"]})
+        self.assertEqual(second.fields["Runwright: Size"], "medium")
+        self.assertNotIn("toml", second.body)
+
+    def test_un_champ_deja_rempli_n_est_pas_ecrase(self):
+        self.host.add_issue(PROJECT, 1, fields={"Runwright status": "ready", "Runwright: Status": "proposed"})
+        self.assertEqual(building.migrate_fields(self.ports, {}, PROJECT), ["Done."])
+
+    def test_un_champ_qui_refuse_garde_la_valeur_dans_le_bloc(self):
+        self.host.add_issue(PROJECT, 1, body='```toml # runwright\nsize = "S"\n```')
+        self.host.set_field = mock.Mock(side_effect=RuntimeError("no option"))
+        [line, _] = building.migrate_fields(self.ports, {}, PROJECT)
+        self.assertIn("cannot set Runwright: Size = small", line)
+        self.assertEqual(issue_block.read(self.host.issues[(PROJECT, 1)].body), {"size": "S"})
+
+    def test_refuse_hors_du_quai(self):
+        dock.sail(self.ports, {}, by="director")
+        with self.assertRaisesRegex(launching.LaunchRefused, "dock the machine first"):
+            building.migrate_fields(self.ports, {}, PROJECT)
 
     def test_refuse_tant_qu_un_run_est_vivant(self):
         self.store.save_run({"id": "r1", "workflow": "quick", "family": "building", "project": PROJECT, "issue": 1,

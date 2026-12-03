@@ -84,6 +84,13 @@ class FakeCodeHost:
         self.calls.append(("issues_with_field", project, field, value))
         return [i for (p, _), i in self.issues.items() if p == project and i.state == "open" and _has_value(i, field, value)]
 
+    def all_issues(self, project):
+        return [i for (p, _), i in self.issues.items() if p == project]
+
+    def edit_body(self, project, number, body):
+        self.calls.append(("edit_body", project, number))
+        self.get_issue(project, number).body = body
+
     def comment(self, project, number, body):
         self.calls.append(("comment", project, number))
         self.comments.append((project, number, body))

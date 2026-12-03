@@ -4,8 +4,8 @@ Le passage de `proposed` à `ready` (le oui du director, sur GitHub) est le seul
 Déterministe : il choisit le workflow par la règle (`launch.route_for`) et laisse `launch` garder la capacité.
 """
 
-from runwright import launch as launching
-from runwright.config import field_names, queue_settings
+from runwright import issue_block, launch as launching
+from runwright.config import dock_state, field_names, queue_settings
 
 
 def start_next(ports, config: dict, project: str, issues: list[int] | None, caller: str) -> list[str]:
@@ -113,27 +113,75 @@ def _mark_in_progress(ports, config: dict, project: str, number: int) -> str:
     return ""
 
 
-# ---------- migrer la file vers les champs de Runwright ----------
+# ---------- migrer vers les champs préfixés ----------
 
 LEGACY_TRUST = {"autopilot": "full", "assisted": "supervised"}
+LEGACY_STATUS = {"review": "to-approve"}
+LEGACY_SIZE = {"s": "small", "m": "medium", "l": "large"}
+MIGRATED_KEYS = {"size": ("size",), "trust": ("trust", "mode")}  # les clés du bloc que chaque champ remplace
 
 
-def migrate_fields(ports, config: dict, project: str, status_from: str, mode_from: str = "Mode") -> list[str]:
-    """Recopie la file d'un ancien champ (`Ballet status`) dans `Runwright status`, et `Mode` dans `Trust`, pour les
-    issues ouvertes ; refuse tant qu'un run du projet est vivant. Une ligne par issue recopiée, puis la suite."""
+def migrate_fields(ports, config: dict, project: str, status_from: str = "Runwright status",
+                   mode_from: str = "Mode") -> list[str]:
+    """Recopie les anciens champs (et la taille et la confiance du bloc) dans les champs de `[fields]`, issues ouvertes
+    et fermées, puis retire du bloc ce qui est recopié. Un champ déjà rempli n'est pas écrasé : rejouable.
+
+    Refuse hors du quai, ou tant qu'un run du projet est vivant. Une ligne par écriture ou échec, puis la fin."""
+    _check_can_migrate(ports, project)
+    names = field_names(config)
+    lines = []
+    for issue in ports.code_host.all_issues(project):
+        lines += _migrate_issue(ports, names, issue, project, status_from, mode_from)
+    return lines + ["Done."]
+
+
+def _check_can_migrate(ports, project: str) -> None:
+    if not dock_state():
+        raise launching.LaunchRefused("dock the machine first (`runwright dock`): a migrated `ready` must launch nothing")
     live = ports.store.runs(project, live_only=True)
     if live:
         raise launching.LaunchRefused(f"{project} has live runs ({', '.join(r['id'] for r in live)}): "
                                       f"migrate once they are finished")
-    queue = queue_settings(config)
-    lines = []
-    for value in sorted({queue[key] for key in ("proposed", "ready", "in_progress", "to_approve") if queue[key]}):
-        for issue in ports.code_host.issues_with_field(project, status_from, value):
-            ports.code_host.set_field(project, issue.number, queue["field"], value)
-            lines.append(f"#{issue.number}: {queue['field']} = {value}")
-    for old, level in LEGACY_TRUST.items():
-        for issue in ports.code_host.issues_with_field(project, mode_from, old):
-            ports.code_host.set_field(project, issue.number, field_names(config)["trust"], level)
-            lines.append(f"#{issue.number}: {field_names(config)['trust']} = {level}")
-    return lines + ["Done."]
 
+
+def _migrate_issue(ports, names: dict, issue, project: str, status_from: str, mode_from: str) -> list[str]:
+    block = _readable_block(issue)
+    lines, kept = [], set()
+    for key, value in _legacy_values(issue, block or {}, status_from, mode_from).items():
+        if not value or issue.fields.get(names[key]):
+            continue
+        try:
+            ports.code_host.set_field(project, issue.number, names[key], value)
+        except Exception as error:  # la valeur reste dans le bloc : un rejeu la reprendra
+            kept.add(key)
+            lines.append(f"#{issue.number}: cannot set {names[key]} = {value}: {error}")
+        else:
+            lines.append(f"#{issue.number}: {names[key]} = {value}")
+    return lines + _lighten_block(ports, project, issue, block, kept)
+
+
+def _legacy_values(issue, block: dict, status_from: str, mode_from: str) -> dict:
+    status = issue.fields.get(status_from)
+    size = issue.fields.get("Size") or block.get("size")
+    trust = issue.fields.get("Trust") or issue.fields.get(mode_from) or block.get("trust") or block.get("mode")
+    return {"status": LEGACY_STATUS.get(status, status),
+            "size": LEGACY_SIZE.get(str(size).lower(), str(size).lower()) if size else None,
+            "trust": LEGACY_TRUST.get(str(trust).lower(), str(trust).lower()) if trust else None}
+
+
+def _readable_block(issue) -> dict | None:
+    try:
+        return issue_block.read(issue.body)
+    except ValueError:
+        return None
+
+
+def _lighten_block(ports, project: str, issue, block: dict | None, kept: set) -> list[str]:
+    if block is None:
+        return [f"#{issue.number}: unreadable runwright block, left as is"]
+    dropped = {name for key, names in MIGRATED_KEYS.items() if key not in kept for name in names if name in block}
+    if not dropped:
+        return []
+    rest = {key: value for key, value in block.items() if key not in dropped}
+    ports.code_host.edit_body(project, issue.number, issue_block.write(issue.body, rest))
+    return [f"#{issue.number}: removed {', '.join(sorted(dropped))} from its block"]

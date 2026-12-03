@@ -28,7 +28,9 @@ def read(body: str) -> dict:
 
 
 def write(body: str, data: dict) -> str:
-    """Le corps avec son bloc remplacé par `data` (ajouté à la fin s'il n'y en avait pas)."""
+    """Le corps avec son bloc remplacé par `data` (ajouté à la fin s'il n'y en avait pas) ; sans donnée, retiré."""
+    if not data:
+        return _BLOCK.sub("", body or "", count=1).rstrip() + "\n"
     block = "```toml # runwright\n" + "".join(f"{key} = {_value(value)}\n" for key, value in data.items()) + "```"
     if _BLOCK.search(body or ""):
         return _BLOCK.sub(lambda _: block, body, count=1)

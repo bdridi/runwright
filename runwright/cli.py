@@ -697,10 +697,11 @@ def _add_launch(commands) -> None:
     sub.add_argument("--trust", help="a trust level for the work, never looser than the project's default")
     sub.add_argument("--repos", nargs="+", help="the repositories the fix touches (a project with several repos)")
     sub.add_argument("--caller", default=_caller(), help="who files (default: $RUNWRIGHT_CALLER or first-mate)")
-    sub = _command(commands, "migrate-fields", _migrate_fields, "Copy an older queue field (e.g. 'Ballet status') into "
-                                                                "'Runwright status', and Mode into Trust (open issues).")
+    sub = _command(commands, "migrate-fields", _migrate_fields, "Copy the older fields (status, Size, Trust, Mode) into the "
+                                                                "[fields] ones, open and closed issues (docked).")
     sub.add_argument("--project", required=True, help="owner/repo")
-    sub.add_argument("--status-from", required=True, help="the older queue field, e.g. 'Ballet status'")
+    sub.add_argument("--status-from", default="Runwright status",
+                     help="the older status field (default: Runwright status)")
     sub.add_argument("--mode-from", default="Mode", help="the older mode field (default: Mode)")
     sub = _command(commands, "next", _next, "Launch the issues a run published (or the given ones), by the size rule.")
     sub.add_argument("--project", required=True, help="owner/repo")

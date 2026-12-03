@@ -341,6 +341,9 @@ def known_projects(ports, config) -> list[str]:
 
 
 def _probe_ready_issues(ports, config, signals) -> list[str]:
+    """À quai, rien n'est envoyé ni noté (la migration des champs pose des `ready`) ; le signal part après `sail`."""
+    if dock_state():
+        return []
     done = []
     for project in known_projects(ports, config):
         try:
