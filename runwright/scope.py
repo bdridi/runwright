@@ -67,6 +67,16 @@ def repos_to_play(repos: list[dict], in_play: list[str], focus: list[str]) -> li
     return playing
 
 
+def focus_of(context: dict, node, actions: dict) -> list[str]:
+    """Le focus qui s'applique à ce nœud : aucun pour une action marquée `plays_all_in_play` (`wait_ci`)."""
+    names = []
+    if node and node.kind == "action":
+        names = [node.target] if isinstance(node.target, str) else node.target
+    if any(getattr(actions.get(name), "plays_all_in_play", False) for name in names):
+        return []
+    return context.get("focus") or []
+
+
 def slot(context: dict, name: str) -> dict:
     """L'emplacement d'état d'un repo (créé à la demande)."""
     return context.setdefault("repos", {}).setdefault(name, {})
@@ -94,6 +104,8 @@ def update_focus(context: dict, node: str, result: str, goes_back: bool, units: 
         return release_focus(context, node)
     failed = failed_repo(units)
     if goes_back and failed:
+        if context.get("focus_node") == node:  # le nœud fautif échoue sur un autre repo : le focus le suit
+            context["focus"] = [failed]
         focus_on(context, node, failed)
 
 

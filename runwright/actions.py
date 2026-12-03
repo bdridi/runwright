@@ -91,6 +91,9 @@ def wait_ci(ctx: "ActionContext") -> "ActionResult":
     return ActionResult(outcome, {"ci": status})
 
 
+wait_ci.plays_all_in_play = True  # une PR hors du focus a pu rester rouge
+
+
 def merge(ctx: "ActionContext") -> "ActionResult":
     """Met la branche à jour si elle est en retard, puis merge la PR du repo (rien si elle l'est déjà).
 

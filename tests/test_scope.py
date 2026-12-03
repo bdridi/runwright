@@ -1,6 +1,7 @@
 """Tests de la logique pure « quels repos jouer » (runwright/scope.py)."""
 
 import unittest
+from types import SimpleNamespace
 
 from runwright import scope
 
@@ -119,6 +120,18 @@ class TestFocus(unittest.TestCase):
         context = {"focus": ["web"], "focus_node": "review"}
         scope.update_focus(context, "proof", "red", True, [_unit("web", "red")])
         self.assertEqual("review", context["focus_node"])
+
+    def test_le_noeud_fautif_qui_echoue_sur_un_autre_repo_deplace_le_focus(self):
+        context = {"focus": ["api"], "focus_node": "wait_ci"}
+        scope.update_focus(context, "wait_ci", "red", True, [_unit("api", "ok"), _unit("web", "red")])
+        self.assertEqual(["web"], context["focus"])
+
+    def test_une_action_qui_joue_tous_les_repos_ignore_le_focus(self):
+        def partout(ctx): ...
+        partout.plays_all_in_play = True
+        node = SimpleNamespace(kind="action", target=["partout"])
+        self.assertEqual([], scope.focus_of({"focus": ["api"]}, node, {"partout": partout}))
+        self.assertEqual(["api"], scope.focus_of({"focus": ["api"]}, None, {}))
 
 
 class TestEmplacement(unittest.TestCase):
