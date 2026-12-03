@@ -199,6 +199,7 @@ def _prepare(ports: Ports, config: dict, state: RunState, flow, instruction: str
     node = flow.nodes[state.node]
     _leave_a_taken_slot(ports, config, state)
     _ask_instead_of_parking(ports, state, node)
+    _fresh_exchanges(state)
     _brief_workers(state, node, [RESUMED if state.status == "parked" else None, instruction])
 
 
@@ -215,6 +216,12 @@ def _ask_instead_of_parking(ports: Ports, state: RunState, node) -> None:
         return
     state.gates = trusting.tighten(state.gates, {node.target: "ask"})
     ports.store.append(state.id, "gates", node.name, {"gates": state.gates})
+
+
+def _fresh_exchanges(state: RunState) -> None:
+    """Une reprise est un nouveau départ du nœud : chaque unité en cours retrouve tous ses tours de questions."""
+    for unit in (state.waiting or {}).get("units", []):
+        unit["rounds"] = 0
 
 
 def _brief_workers(state: RunState, node, parts: list[str]) -> None:

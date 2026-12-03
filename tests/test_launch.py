@@ -13,6 +13,7 @@ from runwright.adapters.sqlite_store import SqliteStore
 from runwright import actions
 from runwright.engine import Ports, Run, RunState
 from runwright.roles import load_roles
+from runwright.units import new_unit
 from runwright.launch import (LaunchRefused, abandon, close_mission, known_workflow, launch, mission_report, reload_mission, resume,
                               resumable_run, revive, route_for, start_mission)
 from runwright.cli import _parked_runs_section
@@ -426,6 +427,25 @@ class ResumeTest(unittest.TestCase):
         sent = self.ports.orchestrator.messages_to("first-mate", "escalation")
         self.assertEqual([m.body["cause"] for m in sent], ["gate.ready"])
         self.assertEqual(sent[0].sender, f"run:{run_id}")
+
+    def test_la_reprise_remet_a_zero_le_compteur_de_questions_de_l_unite(self):
+        """#60 : un run failed dont l'unité a épuisé ses tours de questions repart sur un compteur neuf ; sa première
+        question est relayée au rôle, pas escaladée en `code.loop`."""
+        run_id = self.failed_run()
+        state = self.ports.store.load_run(run_id)
+        state["node"] = "code"
+        exhausted = {**new_unit(run_id, "code", 1, None), "worker": "w-old",
+                     "rounds": self.config.get("max_exchange_rounds", 3)}
+        state["waiting"] = {"units": [exhausted], "escalation": None}  # comme l'a laissé le passage tombé
+        self.ports.store.save_run(state)
+        resume(self.ports, self.config, run_id)
+        self.ports.orchestrator.send(f"run:{run_id}", "question", {"unit": f"{run_id}:code:1", "to": "architect",
+                                                                   "question": "C2?", "ask_id": "a1"}, "w-old")
+        state = RunState(**self.ports.store.load_run(run_id))
+        flow = known_workflow(self.config, state.workflow)
+        Run(flow, state, self.ports, actions.registry(self.config), load_roles(self.config)).play(wait=False)
+        self.assertEqual([], [m.body["cause"] for m in self.ports.orchestrator.messages_to("first-mate", "escalation")])
+        self.assertIn("C2?", self.ports.orchestrator.started[-1]["prompt"])
 
     def test_une_escalade_jamais_journalisee_est_reconstruite(self):
         run_id = self.failed_run(waiting={"units": [], "escalation": {"cause": "gate.ready"}})
