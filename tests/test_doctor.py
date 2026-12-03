@@ -91,6 +91,33 @@ class MachineTest(DoctorCase):
         self.assertIn("failing machine: terminal monitor: not alive -> runwright setup", lines)
         self.assertTrue(doctor.has_failure(checks))
 
+    def test_e3_une_boite_cloturee_est_en_echec_sans_arreter_les_controles_ni_rien_consommer(self):
+        self.orch.send("first-mate", "fact", {"fact": "x"}, "monitor")
+        before = list(self.orch.boxes["first-mate"])
+
+        def check(address, wait=False, timeout=0):
+            self.assertFalse(wait)
+            raise RuntimeError("consumer_fenced: bound to\nanother caller")
+
+        self.orch.check = check
+        self.orch.ack = lambda *_: self.fail("doctor must not ack")
+        _, lines = self.run_doctor()
+        self.assertIn("failing machine: mailbox first-mate: consumer_fenced: bound to another caller", lines)
+        self.assertTrue(any(line.startswith("ok      flownest: ci secrets") for line in lines))
+        self.assertEqual(self.orch.boxes["first-mate"], before)
+
+    def test_un_captain_inscrit_a_sa_boite_et_son_terminal_controles(self):
+        address = f"captain:{PROJECT}:M1"
+        self.ports.store.save_agent(address, "terminal:captain", "running", "opus")
+        self.ports.store.save_mission({"id": f"{PROJECT}:M1", "project": PROJECT, "milestone": "M1",
+                                       "captain": address, "status": "active", "orders": {}, "budget_usd": None,
+                                       "spent_usd": 0, "report": ""})
+        self.dead.add("terminal:captain")
+        _, lines = self.run_doctor()
+        self.assertIn(f"ok      machine: mailbox {address}: readable", lines)
+        self.assertIn("failing machine: captain M1: terminal not alive -> ask the first-mate to restart the captain, "
+                      "or `runwright upgrade --restart-sessions`", lines)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -7,6 +7,7 @@ qu'un run ne tombe dessus. Rien n'est réparé, acquitté ni consommé : une lig
 import re
 import subprocess
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
 
 from runwright import actions, machine, monitor, routing, upgrade, workflow as workflows
@@ -60,14 +61,35 @@ def _line(check: Check) -> str:
     return f"{line} -> {check.fix}" if check.fix and check.status != OK else line
 
 
+def _guarded(scope: str, name: str, run) -> list[Check]:
+    """Les contrôles de `run` ; ce qu'il lève devient un échec, et n'arrête pas les contrôles suivants."""
+    try:
+        found = run()
+    except Exception as error:
+        return [Check(FAILING, scope, name, str(error) or type(error).__name__)]
+    return found if isinstance(found, list) else [found]
+
+
 # ---------- la machine ----------
 
 def _machine_checks(ports, probe) -> list[Check]:
-    checks = [_tool(tool, probe) for tool in TOOLS]
-    checks += [_gh_auth(probe), _home(), _launcher(), _version()]
-    checks += [_terminal(ports, name) for name in (routing.FIRST_MATE, monitor.AGENT_NAME, machine.DASHBOARD)]
-    checks += [_mailbox(ports, address) for address in upgrade.judging_agents(ports)]
-    return checks + [_captain(ports, mission) for mission in upgrade.missions_with_a_running_captain(ports)]
+    checks = [check for tool in TOOLS for check in _guarded(MACHINE, f"tool {tool}", partial(_tool, tool, probe))]
+    for name, run in (("gh auth", partial(_gh_auth, probe)), ("home", _home), ("launcher", _launcher),
+                      ("version", _version)):
+        checks += _guarded(MACHINE, name, run)
+    for name in (routing.FIRST_MATE, monitor.AGENT_NAME, machine.DASHBOARD):
+        checks += _guarded(MACHINE, f"terminal {name}", partial(_terminal, ports, name))
+    return checks + _guarded(MACHINE, "agents", partial(_agent_checks, ports))
+
+
+def _agent_checks(ports) -> list[Check]:
+    """La boîte du first-mate et de chaque captain inscrit `running`, puis le terminal de chaque captain."""
+    checks = []
+    for address in upgrade.judging_agents(ports):
+        checks += _guarded(MACHINE, f"mailbox {address}", partial(_mailbox, ports, address))
+    for mission in upgrade.missions_with_a_running_captain(ports):
+        checks += _guarded(MACHINE, f"captain {mission['milestone']}", partial(_captain, ports, mission))
+    return checks
 
 
 def _tool(tool: str, probe) -> Check:
