@@ -142,6 +142,7 @@ def mission_report(ports: Ports, project: str, milestone: str, text: str) -> Non
 def reload_mission(ports: Ports, project: str, milestone: str, caller: str) -> list[str]:
     """Relit les ordres du milestone dans la mission active et prévient son captain ; rend les clés changées."""
     mission = _known_mission(ports, project, milestone)
+    _check_active(mission)
     orders = _read_orders(ports, project, milestone)
     changed = _changed_keys(mission["orders"], orders)
     ports.store.save_mission({**mission, "orders": orders, "budget_usd": orders.get("budget_usd")})
@@ -338,6 +339,11 @@ def _check_no_active_mission(ports: Ports, project: str) -> None:
     active = ports.store.active_mission(project)
     if active:
         raise LaunchRefused(f"{project} already has the active mission {active['id']}: close it first")
+
+
+def _check_active(mission: dict) -> None:
+    if mission["status"] != "active":
+        raise LaunchRefused(f"mission {mission['id']} is {mission['status']}, not active")
 
 
 def _read_orders(ports: Ports, project: str, milestone: str) -> dict:

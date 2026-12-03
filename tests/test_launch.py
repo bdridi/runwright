@@ -352,6 +352,14 @@ class ReloadMissionTest(unittest.TestCase):
         self.assertEqual(self.ports.store.mission(self.MISSION), stored)
         self.assertEqual(self._facts(), [])
 
+    def test_refuse_une_mission_close_ou_jamais_demarree(self):
+        close_mission(self.ports, PROJECT, "CAP-1")
+        for milestone, reason in (("CAP-1", "mission acme/app:CAP-1 is closed, not active"),
+                                  ("CAP-2", "no mission acme/app:CAP-2: start it first")):
+            with self.assertRaises(LaunchRefused) as raised:
+                reload_mission(self.ports, PROJECT, milestone, "first-mate")
+            self.assertEqual(str(raised.exception), reason)
+
 
 class ResumeTest(unittest.TestCase):
     def setUp(self):
