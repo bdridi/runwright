@@ -21,7 +21,8 @@ def items(shaping_runs: list[dict], building_runs: list[dict], milestone_issues=
     runs_by_issue = _runs_by_issue(building_runs)
     done = {issue for issue, runs in runs_by_issue.items() if any(run["status"] == "done" for run in runs)}
     done |= _closed(milestone_issues)
-    return [_with_state(row, runs_by_issue.get(row["issue"], []), done) for row in rows]
+    pending = {_identity(row) for row in rows} - done
+    return [_with_state(row, runs_by_issue.get(row["issue"], []), done, pending) for row in rows]
 
 
 def progress(programme: list[dict]) -> dict:
@@ -62,14 +63,19 @@ def _row(issue, title, key, source, blocked_by) -> dict:
     return {"issue": issue, "title": title, "key": key, "source": source, "blocked_by": blocked_by}
 
 
-def _with_state(row: dict, runs: list[dict], done: set) -> dict:
+def _identity(row: dict):
+    """Ce par quoi une autre ligne la désigne comme bloquant : son numéro, sinon la clé de son draft."""
+    return row["key"] if row["issue"] is None else row["issue"]
+
+
+def _with_state(row: dict, runs: list[dict], done: set, pending: set) -> dict:
     latest = runs[-1] if runs else None
     run = {"run": latest["id"], "workflow": latest["workflow"], "node": latest["node"]} if latest else \
         {"run": None, "workflow": None, "node": None}
-    return {**row, **run, "state": _state(row, latest, done)}
+    return {**row, **run, "state": _state(row, latest, done, pending)}
 
 
-def _state(row: dict, latest: dict | None, done: set) -> str:
+def _state(row: dict, latest: dict | None, done: set, pending: set) -> str:
     if row["issue"] in done:
         return "done"
     if latest and latest["status"] in LIVE:
@@ -78,7 +84,7 @@ def _state(row: dict, latest: dict | None, done: set) -> str:
         return "stopped"
     if row["issue"] is None:
         return "draft"
-    return "blocked" if any(blocker not in done for blocker in row["blocked_by"]) else "todo"
+    return "blocked" if any(blocker in pending for blocker in row["blocked_by"]) else "todo"
 
 
 def _closed(milestone_issues) -> set[int]:

@@ -39,3 +39,6 @@ class ProgrammeDuMilestoneTest(unittest.TestCase):
         rows = programme.items([], [], [issue(49), issue(52, "closed")])
         self.assertEqual(states(rows)[52], "done")
         self.assertEqual(programme.progress(rows), {"done": 1, "total": 2})
+
+    def test_un_bloquant_hors_du_programme_ne_bloque_pas(self):
+        self.assertEqual(states(programme.items([], [], [issue(68, blocked_by=[12])]))[68], "todo")
