@@ -199,10 +199,20 @@ class TestActions(unittest.TestCase):
 
     def test_wait_ci_traduit_les_statuts(self):
         ctx = _ctx(context={"repos": {"app": {"pr": 7}}})
-        for statut, attendu in (("green", "ok"), ("none", "ok"), ("red", "red"), ("pending", "wait")):
+        for statut, attendu in (("green", "ok"), ("none", "no_checks"), ("red", "red"), ("pending", "wait")):
             ctx.ports.code_host.ci = statut
             with mock.patch("time.sleep"):
                 self.assertEqual(actions.wait_ci(ctx).result, attendu)
+
+    def test_wait_ci_sans_check_passe_seulement_pour_un_repo_declare_sans_ci(self):
+        for config, repo, attendu in (({}, {}, "no_checks"), ({"ci": {"required": False}}, {}, "ok"),
+                                      ({}, {"ci_required": False}, "ok"),
+                                      ({"ci": {"required": False}}, {"ci_required": True}, "no_checks")):
+            ctx = _ctx(config, context={"repos": {"app": {"pr": 7}}})
+            ctx.repo.update(repo)
+            ctx.ports.code_host.ci = "none"
+            with mock.patch("time.sleep"):
+                self.assertEqual(attendu, actions.wait_ci(ctx).result)
 
     def test_wait_ci_rend_conflict_sur_une_pr_en_conflit_sans_attendre(self):
         ctx = _ctx(context={"repos": {"app": {"pr": 7}}})
@@ -220,7 +230,7 @@ class TestActions(unittest.TestCase):
                 self.assertEqual(attendu, actions.wait_ci(ctx).result)
 
     def test_wait_ci_conclut_sans_ci_au_bout_du_delai_de_grace_configure(self):
-        ctx = _ctx({"ci": {"grace_seconds": 25}}, context={"repos": {"app": {"pr": 7}}})
+        ctx = _ctx({"ci": {"grace_seconds": 25, "required": False}}, context={"repos": {"app": {"pr": 7}}})
         ctx.ports.code_host.ci = "none"
         with mock.patch("time.sleep") as pause:
             self.assertEqual("ok", actions.wait_ci(ctx).result)

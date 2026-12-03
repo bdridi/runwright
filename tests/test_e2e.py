@@ -103,9 +103,17 @@ class Banc:
         self.orch.send(f"run:{run_id}", "remedy", body, "first-mate")
 
 
+class BancSansCi(Banc):
+    """Un projet sans CI le déclare : `[ci] required = false`, sinon `wait_ci` escalade."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.config["ci"] = {**self.config["ci"], "required": False}
+
+
 class TestPrEnConflit(unittest.TestCase):
     def test_une_pr_en_conflit_passe_par_resolve_puis_la_preuve(self):
-        banc = Banc()
+        banc = BancSansCi()
         banc.host.add_issue(PROJECT, 9, "Proof returns ok in 2 ms")
         etats = iter(["conflicting"])
         banc.host.mergeable = lambda project, pr: next(etats, "mergeable")
@@ -122,7 +130,7 @@ class TestHeal(unittest.TestCase):
     """La boucle de correction : diagnostic (test rouge), remède, revalidation, PR ; les rapports sur l'issue."""
 
     def setUp(self):
-        self.banc = Banc()
+        self.banc = BancSansCi()
         self.banc.host.add_issue(PROJECT, 9, "Proof returns ok in 2 ms", type="Bug")
 
     def diagnosis(self, result="reproduced", **data):
@@ -178,7 +186,7 @@ class TestImprove(unittest.TestCase):
     """La petite évolution : une proposition sur l'issue, puis code, preuve, validation et PR."""
 
     def setUp(self):
-        self.banc = Banc()
+        self.banc = BancSansCi()
         self.banc.host.add_issue(PROJECT, 6, "Add a doctor command", type="Task")
 
     def script(self, *proposals):
@@ -230,7 +238,7 @@ class TestImprove(unittest.TestCase):
 
 class TestQuick(unittest.TestCase):
     def test_quick_heureux_jusqu_au_merge(self):
-        banc = Banc()
+        banc = BancSansCi()
         banc.host.add_issue(PROJECT, 7, "Add a wishlist")
         banc.orch.script("developer", [done("coded")])
         run = banc.run("quick", banc.state("quick", "q1", issue=7))
@@ -249,7 +257,7 @@ class TestQuick(unittest.TestCase):
         self.assertEqual("done", banc.store.load_run("q1")["status"])
 
     def test_quick_avec_proof_rouge_puis_verte(self):
-        banc = Banc(proofs=[1, 0])
+        banc = BancSansCi(proofs=[1, 0])
         banc.host.add_issue(PROJECT, 7, "Fix rounding")
         banc.orch.script("developer", [done("first try"), done("second try")])
         run = banc.run("quick", banc.state("quick", "q1", issue=7))
@@ -261,7 +269,7 @@ class TestQuick(unittest.TestCase):
         self.assertEqual(1, [c[0] for c in banc.host.calls].count("merge"))
 
     def test_quick_escalade_au_first_mate_quand_le_developer_est_bloque(self):
-        banc = Banc()
+        banc = BancSansCi()
         banc.host.add_issue(PROJECT, 7, "Hard one")
         banc.orch.script("developer", [{"result": "blocked", "summary": "no idea"}])
         run = banc.run("quick", banc.state("quick", "q1", issue=7))
@@ -273,7 +281,7 @@ class TestQuick(unittest.TestCase):
         self.assertEqual(f"{PROJECT}#7", escalation.body["item"])
 
     def test_issue_d_une_mission_active_escalade_au_captain(self):
-        banc = Banc()
+        banc = BancSansCi()
         banc.host.add_issue(PROJECT, 7, "In mission", milestone="v1")
         banc.store.save_mission({"id": "mi1", "project": PROJECT, "milestone": "v1",
                                  "captain": f"captain:{PROJECT}:v1", "status": "active"})
@@ -288,7 +296,7 @@ class TestQuick(unittest.TestCase):
 
     def test_quick_ne_merge_pas_une_pr_dont_la_ci_est_rouge(self):
         """#5 : en confiance totale, quick merge juste après publish, sans lire la CI de la PR."""
-        banc = Banc()
+        banc = BancSansCi()
         banc.host.add_issue(PROJECT, 7, "Add a wishlist")
         banc.orch.script("developer", [done("coded"), done("fixed ci")])
         banc.host.set_ci(PROJECT, 8, "red")
@@ -301,7 +309,7 @@ class TestQuick(unittest.TestCase):
 
     def test_quick_attend_une_ci_en_cours_avant_de_merger(self):
         """#5 : une CI en cours doit faire attendre le run, pas le laisser merger."""
-        banc = Banc()
+        banc = BancSansCi()
         banc.host.add_issue(PROJECT, 7, "Add a wishlist")
         banc.orch.script("developer", [done("coded")])
         banc.host.set_ci(PROJECT, 8, "pending")
@@ -313,7 +321,7 @@ class TestQuick(unittest.TestCase):
 
     def test_quick_ne_merge_pas_avant_ci_green_quand_les_checks_arrivent_apres_l_ouverture(self):
         """#7 : en confiance totale, les checks d'une PR neuve ne sont pas encore là à la première lecture."""
-        banc = Banc()
+        banc = BancSansCi()
         banc.host.add_issue(PROJECT, 7, "Add a wishlist")
         banc.orch.script("developer", [done("coded")])
         banc.host.set_ci_after_open(PROJECT, "pending")
@@ -335,7 +343,7 @@ class TestBuild(unittest.TestCase):
         return banc.run("build", banc.state("build", "b1", issue=7, **kwargs))
 
     def test_build_autopilot_review_rejetee_puis_approuvee(self):
-        banc = Banc()
+        banc = BancSansCi()
         banc.orch.script("architect", [done("plan written")])
         banc.orch.script("developer", [done("coded"), done("fixed")])
         banc.orch.script("reviewer", [{"result": "rejected", "summary": "missing test"},
@@ -356,7 +364,7 @@ class TestBuild(unittest.TestCase):
         self.assertEqual(2, len(codes))
 
     def test_build_assisted_gate_plan_escalade_puis_approve(self):
-        banc = Banc()
+        banc = BancSansCi()
         banc.orch.script("architect", [done("plan")])
         banc.orch.script("developer", [done("coded")])
         banc.orch.script("reviewer", [{"result": "approved", "summary": "good"}])
@@ -380,7 +388,7 @@ class TestBuild(unittest.TestCase):
         self.assertEqual("merged", next(iter(banc.host.pulls.values())).state)
 
     def test_build_avec_une_question_du_developer_a_l_architect(self):
-        banc = Banc()
+        banc = BancSansCi()
         banc.orch.script("architect", [done("plan"), done("use the existing table")])
         banc.orch.script("developer", [{"question": "which table?", "to": "architect", "ask_id": "a1"},
                                        done("coded")])
@@ -397,7 +405,7 @@ class TestBuild(unittest.TestCase):
         self.assertEqual([], banc.orch.messages_to("first-mate", "escalation"))
 
     def test_build_ci_rouge_renvoie_au_developer(self):
-        banc = Banc()
+        banc = BancSansCi()
         banc.orch.script("architect", [done("plan")])
         banc.orch.script("developer", [done("coded"), done("fixed ci")])
         banc.orch.script("reviewer", [{"result": "approved", "summary": "ok"}] * 2)
@@ -412,7 +420,7 @@ class TestBuild(unittest.TestCase):
 
 
     def test_build_ci_en_cours_attend_le_fait_puis_merge(self):
-        banc = Banc()
+        banc = BancSansCi()
         banc.orch.script("architect", [done("plan")])
         banc.orch.script("developer", [done("coded")])
         banc.orch.script("reviewer", [{"result": "approved", "summary": "ok"}])
@@ -428,7 +436,7 @@ class TestBuild(unittest.TestCase):
         self.assertEqual("merged", banc.host.pulls[(PROJECT, 8)].state)
 
     def test_question_au_proprietaire_escalade_puis_remede_answer(self):
-        banc = Banc()
+        banc = BancSansCi()
         banc.host.add_issue(PROJECT, 7, "Add a wishlist")
         banc.orch.script("developer", [{"question": "which colour?", "to": "owner", "ask_id": "a1"}, done("coded")])
         run = banc.run("quick", banc.state("quick", "q1", issue=7))
@@ -456,7 +464,7 @@ class TestMonorepo(unittest.TestCase):
     def test_contrat_et_code_partent_dans_une_seule_pr_avec_ou_sans_role_home(self):
         for repo in ({"name": "app", "path": REPO}, {"name": "app", "path": REPO, "role": "home"}):
             with self.subTest(role=repo.get("role")):
-                banc = Banc(repos=[repo])
+                banc = BancSansCi(repos=[repo])
                 banc.host.add_issue(PROJECT, 7, "Add a wishlist")
                 banc.orch.script("architect", [done("plan, contract committed", repos=["app"])])
                 banc.orch.script("developer", [done("contract synced, coded")])
@@ -476,7 +484,7 @@ class TestMonorepo(unittest.TestCase):
                 self.assertEqual([], banc.orch.worktrees)
 
     def test_un_repo_home_seul_sans_repos_dans_l_issue_ne_escalade_plus(self):
-        banc = Banc(repos=[{"name": "app", "path": REPO, "role": "home"}])
+        banc = BancSansCi(repos=[{"name": "app", "path": REPO, "role": "home"}])
         banc.host.add_issue(PROJECT, 7, "Add a wishlist")
         banc.orch.script("architect", [done("plan")])
         banc.orch.script("developer", [done("coded")])
@@ -488,7 +496,7 @@ class TestMonorepo(unittest.TestCase):
 
 class TestMultiRepo(unittest.TestCase):
     def banc(self, repos_of_issue='["api", "web"]', **kwargs):
-        banc = Banc(repos=[SPECS, API, WEB], **kwargs)
+        banc = BancSansCi(repos=[SPECS, API, WEB], **kwargs)
         body = BLOCK.format(repos_of_issue) if repos_of_issue else ""
         banc.host.add_issue(PROJECT, 7, "Add a wishlist", body=body)
         return banc
@@ -560,7 +568,7 @@ class TestMultiRepo(unittest.TestCase):
         """L'architect commite le contrat dans le worktree du home et l'ajoute à ses repos : le home joue tout le
         cycle (tour de code vide, sa propre preuve, PR, review, CI, merge) avant les repos de code."""
         specs = {**SPECS, "proof": "make check-contract"}
-        banc = Banc(repos=[specs, API, WEB])
+        banc = BancSansCi(repos=[specs, API, WEB])
         banc.host.add_issue(PROJECT, 7, "Add a wishlist", body=BLOCK.format('["api", "web"]'))
         banc.orch.script("architect", [done("plan, contract committed", repos=["api", "web", "specs"])])
         banc.orch.script("developer", [done("nothing to do"), done("api"), done("web")])
@@ -606,7 +614,7 @@ class TestShaping(unittest.TestCase):
     ]
 
     def test_shape_jusqu_a_publish_issues(self):
-        banc = Banc()
+        banc = BancSansCi()
         banc.orch.script("product", [done("drafted", drafts=self.DRAFTS)])
         banc.orch.script("architect", [{"result": "agreed", "summary": "size S"}])
         run = banc.run("shape", banc.state("shape", "s1", request="A wishlist"))
@@ -620,7 +628,7 @@ class TestShaping(unittest.TestCase):
 
     def test_shape_publie_en_proposed_puis_ready_declenche_le_building_selon_la_taille(self):
         from datetime import datetime, timezone
-        banc = Banc()
+        banc = BancSansCi()
         banc.orch.script("product", [done("drafted", drafts=self.DRAFTS)])
         banc.orch.script("architect", [{"result": "agreed", "summary": "size S"}])
         banc.play(banc.run("shape", banc.state("shape", "s1", request="A wishlist")))
@@ -641,7 +649,7 @@ class TestShaping(unittest.TestCase):
         self.assertEqual(["strict-quick", "build"], launched)
 
     def test_frame_jusqu_a_publish_issues(self):
-        banc = Banc()
+        banc = BancSansCi()
         banc.orch.script("product", [done("cut", drafts=self.DRAFTS)])
         banc.orch.script("architect", [{"result": "agreed", "summary": "cut holds"}])
         run = banc.run("frame", banc.state("frame", "f1", request="Wishlist capability"))
@@ -654,7 +662,7 @@ class TestShaping(unittest.TestCase):
         self._verifie_issues_publiees(banc)
 
     def test_shape_objections_renvoient_au_product(self):
-        banc = Banc()
+        banc = BancSansCi()
         banc.orch.script("product", [done("v1", drafts=self.DRAFTS[1:]), done("v2", drafts=self.DRAFTS[1:])])
         banc.orch.script("architect", [{"result": "objections", "summary": "gaps"},
                                        {"result": "agreed", "summary": "ok"}])
@@ -664,7 +672,7 @@ class TestShaping(unittest.TestCase):
         self.assertEqual(["product", "architect", "product", "architect"], [w["role"] for w in banc.orch.started])
 
     def test_shape_travaille_dans_un_worktree_et_merge_une_pr_de_specs(self):
-        banc = Banc()
+        banc = BancSansCi()
         banc.orch.script("product", [done("drafted", drafts=self.DRAFTS[1:])])
         banc.orch.script("architect", [{"result": "agreed", "summary": "ok"}])
         run = banc.run("shape", banc.state("shape", "shape-req-ab12", request="A wishlist!"))
@@ -679,7 +687,7 @@ class TestShaping(unittest.TestCase):
         self.assertNotIn("Closes", [c for c in banc.host.calls if c[0] == "open_pull_request"][0][-1])
 
     def test_deux_shapes_en_parallele_deux_worktrees_deux_pr_le_second_apres_merge_de_la_base(self):
-        banc = Banc()
+        banc = BancSansCi()
         banc.orch.script("product", [done("one", drafts=[self._draft("a", "One", "features/one.md")]),
                                      done("two", drafts=[self._draft("b", "Two", "features/two.md")])])
         banc.orch.script("architect", [{"result": "agreed", "summary": "ok"}] * 2)
@@ -707,7 +715,7 @@ class TestShaping(unittest.TestCase):
         self.assertEqual({"a": issues["One"].number}, banc.store.load_run("shape-req-aaaa")["context"]["published"])
 
     def test_conflit_au_merge_escalade_merge_conflict_sans_merger(self):
-        banc = Banc()
+        banc = BancSansCi()
         banc.orch.script("product", [done("one", drafts=[self._draft("a", "One", "features/one.md")])])
         banc.orch.script("architect", [{"result": "agreed", "summary": "ok"}])
         banc.behind.add(f"{REPO}/.worktrees/runwright/shape-aaaa-one")
@@ -723,7 +731,7 @@ class TestShaping(unittest.TestCase):
         self.assertEqual([], [c for c in banc.host.calls if c[0] == "create_issue"])
 
     def test_conflit_au_merge_d_un_quick_escalade_aussi(self):
-        banc = Banc()
+        banc = BancSansCi()
         banc.host.add_issue(PROJECT, 7, "Add a wishlist")
         banc.orch.script("developer", [done("coded")])
         worktree = f"{REPO}/.worktrees/runwright/7-add-a-wishlist"
@@ -752,7 +760,7 @@ class TestShaping(unittest.TestCase):
 
 class TestQualify(unittest.TestCase):
     def test_brouillon_avis_verdict_commentaire_puis_qualified_sans_worktree(self):
-        banc = Banc()
+        banc = BancSansCi()
         banc.host.add_issue(PROJECT, 5, "Dark mode", type="Opportunity")
         banc.orch.script("product", [done("draft"), done("Verdict: quick win (S)")])
         banc.orch.script("architect", [{"result": "objections", "summary": "risky"}])
@@ -770,7 +778,7 @@ class TestQualify(unittest.TestCase):
 
 class TestReprise(unittest.TestCase):
     def test_run_interrompu_pendant_le_merge_reprend_sans_rejouer_le_merge(self):
-        banc = Banc()
+        banc = BancSansCi()
         banc.host.add_issue(PROJECT, 7, "Add a wishlist")
         banc.orch.script("developer", [done("coded")])
         run = banc.run("quick", banc.state("quick", "q1", issue=7))
@@ -794,7 +802,7 @@ class TestReprise(unittest.TestCase):
         self.assertEqual("done", banc.store.load_run("q1")["status"])
 
     def test_run_en_attente_d_un_worker_reprend_sur_l_etat_relu(self):
-        banc = Banc()
+        banc = BancSansCi()
         banc.host.add_issue(PROJECT, 7, "Add a wishlist")
         banc.orch.script("developer", [{"silent": True}])
         run = banc.run("quick", banc.state("quick", "q1", issue=7))
@@ -813,7 +821,7 @@ class TestDashboard(unittest.TestCase):
     def test_le_dashboard_lit_ce_que_le_moteur_ecrit(self):
         with tempfile.TemporaryDirectory() as folder:
             db = str(Path(folder) / "runwright.db")
-            banc = Banc(db)
+            banc = BancSansCi(db)
             banc.host.add_issue(PROJECT, 7, "Add a wishlist", milestone="v1")
             banc.store.save_mission({"id": "mi1", "project": PROJECT, "milestone": "v1",
                                      "captain": f"captain:{PROJECT}:v1", "status": "active"})
@@ -853,7 +861,7 @@ class TestDashboard(unittest.TestCase):
             db = str(Path(folder) / "demo.db")
             demo.seed(db)
             store = SqliteStore(db)
-            banc = Banc()
+            banc = BancSansCi()
             for state in store.runs():
                 RunState(**state)  # la même forme que celle sérialisée par le moteur
                 nodes = banc.workflow(state["workflow"]).nodes
