@@ -7,6 +7,9 @@ worker_silence_minutes = 20    # au-delà : reask, puis resume, puis escalade wo
 [proof]
 command = ""                   # la commande de preuve du projet (ex. "make test") ; vide = refus de proof
 
+[ci]
+grace_seconds = 60             # sans aucun check, wait_ci relit (toutes les 10 s) pendant ce délai avant de conclure « pas de CI »
+
 [capacity]
 lanes = 2                      # runs de building vivants par projet
 machine_lanes = 4              # tous projets confondus

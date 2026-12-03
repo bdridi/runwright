@@ -158,7 +158,28 @@ class TestActions(unittest.TestCase):
         ctx = _ctx(context={"repos": {"app": {"pr": 7}}})
         for statut, attendu in (("green", "ok"), ("none", "ok"), ("red", "red"), ("pending", "wait")):
             ctx.ports.code_host.ci = statut
-            self.assertEqual(actions.wait_ci(ctx).result, attendu)
+            with mock.patch("time.sleep"):
+                self.assertEqual(actions.wait_ci(ctx).result, attendu)
+
+    def test_wait_ci_conclut_sans_ci_au_bout_du_delai_de_grace_configure(self):
+        ctx = _ctx({"ci": {"grace_seconds": 25}}, context={"repos": {"app": {"pr": 7}}})
+        ctx.ports.code_host.ci = "none"
+        with mock.patch("time.sleep") as pause:
+            self.assertEqual("ok", actions.wait_ci(ctx).result)
+        self.assertEqual([10, 10, 5], [c.args[0] for c in pause.call_args_list])
+
+    def test_wait_ci_n_ouvre_pas_le_merge_tant_que_les_checks_d_une_pr_neuve_ne_sont_pas_enregistres(self):
+        """#7 : GitHub enregistre les checks d'une PR neuve quelques secondes après son ouverture. Lus trop tôt, ils
+        sont vides (`none`) : wait_ci ne doit pas prendre ce vide pour « pas de CI » et laisser merger."""
+        ctx = _ctx(context={"repos": {"app": {"branch": "runwright/7-x"}}})
+        host = ctx.ports.code_host
+        lectures = iter(["none", "pending"])  # vide à l'ouverture, puis les checks apparaissent
+        host.ci_status = lambda project, pr: next(lectures, "pending")
+        actions.open_pull_request(ctx)
+        with mock.patch("time.sleep"):
+            resultat = actions.wait_ci(ctx)
+        self.assertNotEqual("ok", resultat.result, "a repo whose checks register late is merged as if it had no CI")
+        self.assertEqual("wait", resultat.result)
 
     def test_merge_ne_remerge_pas_une_pr_deja_mergee(self):
         ctx = _ctx(context={"repos": {"app": {"pr": 7}}})
