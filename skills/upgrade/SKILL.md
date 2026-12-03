@@ -1,6 +1,6 @@
 ---
 name: upgrade
-description: Moves the machine to a new version of Runwright, from the director's own session (never from an agent): updates the plugin in Claude Code, then runs `runwright upgrade` (launcher, first-mate and captains notified, monitor and dashboard restarted; refused while a run is live).
+description: Moves the machine to a new version of Runwright, from the director's own session (never from an agent): updates the plugin in Claude Code, then runs `runwright upgrade` (launcher, first-mate and captains notified, monitor and dashboard restarted; while a run is live it is refused and docks the machine).
 ---
 
 # upgrade
@@ -11,8 +11,8 @@ You run in the director's own Claude Code session. Never from the first-mate's o
 2. **Apply it.** Run `runwright upgrade`. Add `--restart-sessions` only when the director asks for it, or when the release notes say the agents' sessions must be restarted (a renamed skill, a changed prompt): it closes the first-mate's and the active captains' terminals and opens fresh sessions, which lose their conversation. Without it, they are only notified (`runwright.upgraded`) and reload their skill and charter themselves.
 3. **Report.** Give the director the lines `runwright upgrade` printed, as they are, without rewording them (version from -> to, launcher, who was notified or restarted, monitor and dashboard, release notes).
 4. **On a refusal, force nothing.** There is no `--force`.
-   - *Runs still live* (it lists their ids): a worker started before the upgrade would report to newer code than its run. Tell the director which runs; they let them finish, or park them (`runwright remedy <run> park`, by the first-mate or the run's captain), then run this skill again.
+   - *Runs still live* (it lists their ids): a worker started before the upgrade would report to newer code than its run. The refusal has docked the machine: nothing new starts and the live runs finish. Tell the director which runs; they wait for the first-mate's "machine docked" and run this skill again. When runs waiting on a director gate would hold the machine, `runwright dock --park-gated` parks them; they are relaunched after the upgrade. To give up the upgrade: `runwright sail`.
    - *An upgrade already in progress* (`~/.runwright/upgrade.lock`): wait for it. If none is running (a crashed upgrade), the director removes the file, then reruns.
    - *Launched from an agent*: rerun from the director's own session.
 
-Rerunning is safe: on the same version, `runwright upgrade` says `already on X`, refreshes the launcher and notifies no one.
+A successful upgrade sails a docked machine by itself. Rerunning is safe: on the same version, `runwright upgrade` says `already on X`, refreshes the launcher and notifies no one.
