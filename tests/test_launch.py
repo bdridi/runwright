@@ -315,6 +315,14 @@ class ReloadMissionTest(unittest.TestCase):
                                      "detail": {"mission": self.MISSION, "changed": ["workflows"],
                                                 "by": "first-mate"}})
 
+    def test_un_workflow_retire_des_ordres_est_refuse_sans_redemarrer(self):
+        self.ports.code_host.add_issue(PROJECT, 50, "In mission", milestone="CAP-1")
+        self._write_orders(workflows='["quick"]')
+        self._reload()
+        with self.assertRaises(LaunchRefused) as raised:
+            launch(self.ports, self.config, "build", PROJECT, issue=50, caller=self.CAPTAIN)
+        self.assertIn("workflow 'build' is not allowed by the mission's orders", str(raised.exception))
+
 
 class ResumeTest(unittest.TestCase):
     def setUp(self):
