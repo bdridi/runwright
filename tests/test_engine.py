@@ -297,6 +297,10 @@ class EnvoiEnEchec(FakeOrchestrator):
 
 
 class TestRemedeAnswerNonLivrable(EngineCase):
+    def test_le_fake_refuse_une_reponse_vide_comme_orca(self):
+        with self.assertRaises(ValueError):
+            self.orch.answer_worker("w1", "q9", "")
+
     def test_un_answer_sans_reponse_ne_tue_pas_le_run_et_n_est_pas_rejoue(self):
         """#14 : le remède non livrable doit revenir au propriétaire, acquitté, au lieu de tuer le run."""
         self.orch = ReponseRefusee()
