@@ -62,6 +62,7 @@ que ce qui demande de réfléchir (une spec, un plan, du code, une relecture, un
 |---|---|---|
 | `shape` | shaping | une demande ou une ligne de backlog devient une feature prête |
 | `frame` | shaping | une capability devient des features et leurs slices, par consensus product + architect |
+| `qualify` | shaping | une Opportunity `proposed` reçoit un verdict (product, avis de l'architect) en commentaire et passe `qualified` |
 | `build` | building | une issue devient une PR mergée : plan, code, preuve, review, CI |
 | `quick` | building | une issue devient une PR mergée : developer, preuve, merge, sans plan ni review |
 | `strict-quick` | building | une issue devient une PR mergée : sans plan, mais validée par un reviewer avant publication (défaut des issues S) |
@@ -172,7 +173,7 @@ issues et milestones sont encore relus. La migration se fait une fois, à la mai
 |---|---|
 | `runwright launch <workflow> --project owner/repo [--issue N \| --request "..."] [--trust <niveau>] [--gate <gate>=ask]` | vérifie la capacité, le propriétaire et les *Blocked by*, fige la confiance et les gates, crée le run, l'ouvre dans un terminal Orca |
 | `runwright next --project p [--issue N ...]` | lance les issues `ready` sans run, par la règle (bloc, type : Bug → `heal`, Task → `improve`, taille) |
-| `runwright file-issue (--runwright \| --project p) --type Bug\|Task ...` | dépose un défaut vu par un agent, dédoublonné par sa signature |
+| `runwright file-issue (--runwright \| --project p) --type Bug\|Task\|Feature\|Capability\|Opportunity\|Spike ...` | dépose une issue ; avec `--observation-file`, un défaut vu par un agent, dédoublonné par sa signature |
 | `runwright migrate-fields --project p --status-from "Ballet status"` | recopie une ancienne file dans `Runwright status`, et `Mode` dans `Trust` |
 | `runwright run <id>` · `runwright resume <id> [--instruction t]` | joue un run (son terminal) ; reprend un run `parked` ou `failed` sur son nœud dans un nouveau terminal |
 | `runwright abandon <id>` | renonce à un run `parked` ou `failed` : retire ses worktrees, laisse la branche distante et la PR |
