@@ -73,10 +73,10 @@ class TestConfig(unittest.TestCase):
 
     def test_la_config_d_un_projet_inscrit_est_lue_dans_son_dossier(self):
         _ecrire(self.home, f'[projects.app]\nproject = "acme/app"\npath = "{self.projet}"\n')
-        _ecrire(self.projet / ".runwright", '[queue]\nfield = "Ballet status"\n')
+        _ecrire(self.projet / ".runwright", '[fields]\nstatus = "Ballet status"\n')
         machine = cfg.load_config(None)
         projet = cfg.project_config("acme/app", machine)
-        self.assertEqual(projet["queue"]["field"], "Ballet status")
+        self.assertEqual(projet["fields"]["status"], "Ballet status")
         self.assertEqual(projet["project_dir"], str(self.projet))
         self.assertIs(cfg.project_config("acme/other", machine), machine)
 

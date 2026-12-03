@@ -82,13 +82,25 @@ def project_config(project: str, config: dict) -> dict:
     return {**load_config(path), "project_dir": path}
 
 
-QUEUE_DEFAULTS = {"field": "Runwright status", "proposed": "proposed", "ready": "ready", "qualified": "qualified", "publish_as": "proposed",
+FIELD_DEFAULTS = {"status": "Runwright: Status", "size": "Runwright: Size", "trust": "Runwright: Trust"}
+
+# Les valeurs de chaque champ, dans l'ordre de leurs options sur GitHub.
+FIELD_VALUES = {"status": ["proposed", "qualified", "ready", "running", "review"], "size": ["S", "M", "L"],
+                "trust": ["full", "review", "supervised"]}
+
+
+def field_names(config: dict) -> dict:
+    """Les noms des champs d'issue de Runwright (`[fields]`), avec les défauts pour ce qui manque."""
+    return {**FIELD_DEFAULTS, **(config.get("fields") or {})}
+
+
+QUEUE_DEFAULTS = {"proposed": "proposed", "ready": "ready", "qualified": "qualified", "publish_as": "proposed",
                   "in_progress": "", "review": "", "file_as": {}}
 
 
 def queue_settings(config: dict) -> dict:
-    """La file du projet (`[queue]`) : le champ d'issue et ses valeurs, avec les défauts pour ce qui manque."""
-    return {**QUEUE_DEFAULTS, **(config.get("queue") or {})}
+    """La file du projet : les valeurs de `[queue]` avec leurs défauts, et son champ d'issue (`[fields] status`)."""
+    return {**QUEUE_DEFAULTS, **(config.get("queue") or {}), "field": field_names(config)["status"]}
 
 
 def merge(config: dict, overrides: dict) -> dict:

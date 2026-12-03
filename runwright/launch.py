@@ -14,7 +14,7 @@ from datetime import UTC, datetime
 from typing import NamedTuple
 
 from runwright import actions, escalations, issue_block, quota, routing, scope, trust as trusting, workflow as workflows
-from runwright.config import dock_state, merge, plugin_version, project_config, registered_dir, upgrade_lock
+from runwright.config import dock_state, field_names, merge, plugin_version, project_config, registered_dir, upgrade_lock
 from runwright.engine import Ports, RunState
 
 ORDERS_BLOCK = re.compile(r"```toml[ \t]+#[ \t]*(?:runwright|adze)[ \t]*\n(.*?)```", re.DOTALL)  # adze : avant 0.6.0
@@ -263,10 +263,11 @@ def route_for(issue, config: dict) -> Route:
 
 def _route_by_size(issue, block: dict, config: dict) -> Route:
     by_size = config.get("launch", {}).get("by_size", {})
-    given = issue.fields.get("Size") or block.get("size")
+    field = issue.fields.get(field_names(config)["size"])
+    given = field or block.get("size")
     size = str(given or "M").upper()
     rule = size if by_size.get(size) else "M"
-    if issue.fields.get("Size"):
+    if field:
         source = f"Size field {size}"
     elif given:
         source = f"block size {size}"

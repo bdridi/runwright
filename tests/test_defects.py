@@ -50,19 +50,19 @@ class TestDepot(DefectCase):
         issue = self.only_issue()
         self.assertTrue(line.startswith(f"Filed #{issue.number} (Bug, ready)"), line)
         self.assertEqual((issue.type, issue.labels), ("Bug", [defects.LABEL, "filed-by:first-mate"]))
-        self.assertEqual(issue.fields["Runwright status"], "ready")
+        self.assertEqual(issue.fields["Runwright: Status"], "ready")
         for part in ("## Observation", "## Recommendation", "- Filed by: first-mate"):
             self.assertIn(part, issue.body)
 
     def test_par_defaut_un_bug_d_un_projet_attend_le_oui_du_director(self):
         self.file(project="acme/app", caller="captain:acme/app:v1")
         [issue] = self.host.issues.values()
-        self.assertEqual(issue.fields["Runwright status"], "proposed")
+        self.assertEqual(issue.fields["Runwright: Status"], "proposed")
         self.assertIn("filed-by:captain", issue.labels)
 
     def test_une_task_attend_le_oui_du_director(self):
         self.file(type="Task")
-        self.assertEqual(self.only_issue().fields["Runwright status"], "proposed")
+        self.assertEqual(self.only_issue().fields["Runwright: Status"], "proposed")
 
     def test_le_run_donne_sa_signature_sa_version_et_son_journal(self):
         self.escalated_run()
@@ -78,7 +78,7 @@ class TestDepot(DefectCase):
         self.config["queue"] = {"file_as": {"Bug": "ready"}}
         self.file(signature="a@x.y")
         self.file(signature="b@x.y", title="another")
-        states = sorted(i.fields["Runwright status"] for i in self.host.issues.values())
+        states = sorted(i.fields["Runwright: Status"] for i in self.host.issues.values())
         self.assertEqual(states, ["proposed", "ready"])
 
     def test_refuse_un_type_inconnu_ou_une_confiance_plus_lache_que_le_defaut(self):

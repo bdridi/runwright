@@ -5,7 +5,7 @@ Déterministe : il choisit le workflow par la règle (`launch.route_for`) et lai
 """
 
 from runwright import launch as launching
-from runwright.config import queue_settings
+from runwright.config import field_names, queue_settings
 
 
 def start_next(ports, config: dict, project: str, issues: list[int] | None, caller: str) -> list[str]:
@@ -125,7 +125,7 @@ def migrate_fields(ports, config: dict, project: str, status_from: str, mode_fro
     if live:
         raise launching.LaunchRefused(f"{project} has live runs ({', '.join(r['id'] for r in live)}): "
                                       f"migrate once they are finished")
-    queue = queue_settings({**config, "queue": {k: v for k, v in (config.get("queue") or {}).items() if k != "field"}})
+    queue = queue_settings(config)
     lines = []
     for value in sorted({queue[key] for key in ("proposed", "ready", "in_progress", "review") if queue[key]}):
         for issue in ports.code_host.issues_with_field(project, status_from, value):
@@ -133,7 +133,7 @@ def migrate_fields(ports, config: dict, project: str, status_from: str, mode_fro
             lines.append(f"#{issue.number}: {queue['field']} = {value}")
     for old, level in LEGACY_TRUST.items():
         for issue in ports.code_host.issues_with_field(project, mode_from, old):
-            ports.code_host.set_field(project, issue.number, "Trust", level)
-            lines.append(f"#{issue.number}: Trust = {level}")
-    return lines + [f"Done. Now remove `field = {status_from!r}` from [queue] in the project's .runwright/config.toml."]
+            ports.code_host.set_field(project, issue.number, field_names(config)["trust"], level)
+            lines.append(f"#{issue.number}: {field_names(config)['trust']} = {level}")
+    return lines + ["Done."]
 

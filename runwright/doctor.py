@@ -11,7 +11,7 @@ from functools import partial
 from pathlib import Path
 
 from runwright import actions, machine, monitor, routing, upgrade, workflow as workflows
-from runwright.config import load_config, queue_settings, runwright_home
+from runwright.config import field_names, load_config, queue_settings, runwright_home
 
 MACHINE = "machine"
 OK, WARNING, FAILING = "ok", "warning", "failing"
@@ -264,9 +264,9 @@ def _repo(alias: str, project_dir: Path, repo: dict) -> Check:
 
 def _queue_fields(ports, alias: str, settings: dict) -> list[Check]:
     found = ports.code_host.issue_field_names(settings["project"])
-    queue = queue_settings(settings)["field"]  # sans lui, le monitor ne voit jamais une issue prête
-    return [_queue_field(alias, name, name in found, FAILING if name == queue else WARNING)
-            for name in (queue, "Size", "Trust")]
+    names = field_names(settings)  # sans celui de la file, le monitor ne voit jamais une issue prête
+    return [_queue_field(alias, name, name in found, FAILING if key == "status" else WARNING)
+            for key, name in names.items()]
 
 
 def _queue_field(alias: str, name: str, present: bool, if_missing: str) -> Check:

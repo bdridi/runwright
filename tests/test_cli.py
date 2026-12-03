@@ -82,7 +82,7 @@ class CliTest(unittest.TestCase):
                                  "--body", "I want it dark.", "--size", "L", "--status", "ready", "--milestone", "v1")
         self.assertEqual(code, 0, out)
         issue = self.ports.code_host.find_issue_by_title(PROJECT, "Dark mode")
-        self.assertEqual((issue.type, issue.milestone, issue.fields["Size"], issue.fields["Runwright status"]),
+        self.assertEqual((issue.type, issue.milestone, issue.fields["Runwright: Size"], issue.fields["Runwright: Status"]),
                          ("Opportunity", "v1", "L", "ready"))
 
     def test_file_issue_refuse_un_run_sans_observation(self):

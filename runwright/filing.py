@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from runwright import defects, issue_block
-from runwright.config import plugin_version, project_config
+from runwright.config import field_names, plugin_version, project_config
 
 TYPES = ("Bug", "Task", "Feature", "Capability", "Opportunity", "Spike")
 STATES = ("proposed", "ready")
@@ -32,7 +32,7 @@ def file_plain(ports, config: dict, plain: Plain, now: datetime | None = None) -
     _check(plain)
     config = project_config(plain.project, config)
     issue = _create(ports, config, plain)
-    note = defects.set_state(ports, config, plain.project, issue.number, plain.state) + _set_size(ports, plain, issue)
+    note = defects.set_state(ports, config, plain.project, issue.number, plain.state) + _set_size(ports, config, plain, issue)
     _journal(ports, plain, issue.number, now)
     return f"Filed #{issue.number} ({plain.type}, {plain.state}){note}: {issue.url or plain.title}"
 
@@ -58,13 +58,14 @@ def _body(plain: Plain) -> str:
     return f"{words}\n\n{context}" if words else context
 
 
-def _set_size(ports, plain: Plain, issue) -> str:
+def _set_size(ports, config: dict, plain: Plain, issue) -> str:
     if not plain.size:
         return ""
+    name = field_names(config)["size"]
     try:
-        ports.code_host.set_field(plain.project, issue.number, "Size", plain.size)
+        ports.code_host.set_field(plain.project, issue.number, name, plain.size)
     except Exception as error:  # le champ refuse la valeur : l'issue existe déjà
-        return f" (cannot set 'Size': {error})"
+        return f" (cannot set {name!r}: {error})"
     return ""
 
 

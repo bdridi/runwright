@@ -7,6 +7,7 @@ code de sortie n'est pas 0. Les tests le remplacent par un runner factice : aucu
 import json
 import subprocess
 
+from runwright.config import FIELD_DEFAULTS, FIELD_VALUES
 from runwright.ports.code_host import (Issue, Milestone, PullRequest, Review, ReviewComment,
                                        asks_for_changes, without_prefix)
 
@@ -41,8 +42,7 @@ ISSUE_AND_FIELDS = ("query($owner: String!, $name: String!, $number: Int!) {\n"
                     "  repository(owner: $owner, name: $name) { issue(number: $number) { id } }\n" + OWNER_FIELDS + "\n}")
 FIELDS_OF_OWNER = "query($owner: String!) {\n" + OWNER_FIELDS + "\n}"
 # Les champs de Runwright et leurs options : créés sur le propriétaire du repo au premier usage s'ils manquent.
-KNOWN_FIELDS = {"Runwright status": ["proposed", "qualified", "ready", "running", "review"], "Trust": ["full", "review", "supervised"],
-                "Size": ["S", "M", "L"]}
+KNOWN_FIELDS = {FIELD_DEFAULTS[key]: values for key, values in FIELD_VALUES.items()}
 OPTION_COLORS = ("GRAY", "BLUE", "YELLOW", "PURPLE", "GREEN", "ORANGE", "PINK", "RED")
 CREATE_FIELD = """mutation($owner: ID!, $name: String!) {
   createIssueField(input: {ownerId: $owner, name: $name, dataType: SINGLE_SELECT, options: [%s]}) { clientMutationId }

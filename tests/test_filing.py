@@ -17,12 +17,12 @@ class TestDepotOrdinaire(DefectCase):
             self.assertEqual((issue.type, issue.labels), (kind, ["filed-by:first-mate"]))
             self.assertTrue(issue.body.startswith("I want it dark.\n\n## Context"), issue.body)
             self.assertIn("- Filed by: first-mate", issue.body)
-            self.assertEqual(issue.fields["Runwright status"], "proposed")
+            self.assertEqual(issue.fields["Runwright: Status"], "proposed")
 
     def test_etat_taille_milestone_et_confiance_sont_poses(self):
         self.plain(state="ready", size="L", milestone="v1", trust="supervised", caller="captain:acme/app:v1")
         issue = self.only_issue()
-        self.assertEqual((issue.fields["Runwright status"], issue.fields["Size"], issue.milestone), ("ready", "L", "v1"))
+        self.assertEqual((issue.fields["Runwright: Status"], issue.fields["Runwright: Size"], issue.milestone), ("ready", "L", "v1"))
         self.assertEqual(issue_block.read(issue.body), {"trust": "supervised"})
         self.assertEqual(issue.labels, ["filed-by:captain"])
 

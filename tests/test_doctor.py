@@ -51,7 +51,7 @@ class DoctorCase(unittest.TestCase):
         (path / ".runwright" / "config.toml").write_text(
             f'project = "{project}"\n[proof]\ncommand = "{proof}"\n{extra}')
         self.config["projects"][alias] = {"project": project, "path": str(path)}
-        self.host.issue_fields[project] = ["Runwright status", "Size", "Trust"]
+        self.host.issue_fields[project] = ["Runwright: Status", "Runwright: Size", "Runwright: Trust"]
         return path
 
     def add_workflow_file(self, repo, text, name="ci.yml"):
@@ -76,12 +76,12 @@ class HealthyTest(DoctorCase):
         self.assertEqual([line for line in lines[:-1] if not line.startswith("ok ")], [])
         self.assertEqual(lines[-1], f"doctor: {len(lines) - 1} ok, 0 warning(s), 0 failing")
         self.assertFalse(doctor.has_failure(checks))
-        names = [line.split(": ")[1] for line in lines[:-1]]
+        names = [line.replace("Runwright: ", "Runwright ").split(": ")[1] for line in lines[:-1]]
         self.assertEqual(names, ["tool git", "tool python3", "tool gh", "tool claude", "tool orca", "gh auth", "home",
                                  "launcher", "version", "terminal first-mate", "terminal monitor",
                                  "terminal dashboard", "mailbox first-mate", "registry", "config", "workflows",
-                                 "repo flownest-api", "queue field Runwright status", "queue field Size",
-                                 "queue field Trust", "ci secrets flownest-api"])
+                                 "repo flownest-api", "queue field Runwright Status", "queue field Runwright Size",
+                                 "queue field Runwright Trust", "ci secrets flownest-api"])
 
 
 class MachineTest(DoctorCase):
@@ -175,13 +175,13 @@ class ProjectTest(DoctorCase):
         self.assertIn("ok      flownest: ci secrets flownest-api: no secret used", lines)
 
     def test_e6_le_champ_de_file_absent_est_en_echec_la_taille_seule_un_avertissement(self):
-        self.host.issue_fields[PROJECT] = ["Size", "Trust"]
+        self.host.issue_fields[PROJECT] = ["Runwright: Size", "Runwright: Trust"]
         checks, lines = self.run_doctor()
-        self.assertIn("failing flownest: queue field Runwright status: missing -> /runwright:init-project", lines)
+        self.assertIn("failing flownest: queue field Runwright: Status: missing -> /runwright:init-project", lines)
         self.assertTrue(doctor.has_failure(checks))
-        self.host.issue_fields[PROJECT] = ["Runwright status", "Trust"]
+        self.host.issue_fields[PROJECT] = ["Runwright: Status", "Runwright: Trust"]
         checks, lines = self.run_doctor()
-        self.assertIn("warning flownest: queue field Size: missing -> /runwright:init-project", lines)
+        self.assertIn("warning flownest: queue field Runwright: Size: missing -> /runwright:init-project", lines)
         self.assertFalse(doctor.has_failure(checks))
 
     def test_e7_un_projet_au_dossier_disparu_n_a_que_sa_ligne_et_le_suivant_est_controle(self):
@@ -255,7 +255,7 @@ class GitHubDownTest(DoctorCase):
 
         self.host.issue_field_names = self.host.secret_names = down
         checks, lines = self.run_doctor()
-        for name in ("queue field Runwright status", "ci secrets flownest-api"):
+        for name in ("queue field Runwright: Status", "ci secrets flownest-api"):
             self.assertIn(f"warning flownest: {name}: could not check: error connecting to api.github.com", lines)
         self.assertFalse(doctor.has_failure(checks))
 

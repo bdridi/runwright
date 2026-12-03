@@ -298,9 +298,9 @@ class TestGateMerge(MonitorTestCase):
     def test_l_issue_passe_en_review_une_fois_si_la_file_le_definit(self):
         config = {**CONFIG, "queue": {"review": "review"}}
         monitor.tick(self.ports, config, NOW, self.memory, pid_alive=lambda pid: True)
-        self.host.set_field(PROJECT, 1, "Runwright status", "other")
+        self.host.set_field(PROJECT, 1, "Runwright: Status", "other")
         monitor.tick(self.ports, config, NOW, self.memory, pid_alive=lambda pid: True)
-        self.assertEqual(self.host.issues[(PROJECT, 1)].fields["Runwright status"], "other")
+        self.assertEqual(self.host.issues[(PROJECT, 1)].fields["Runwright: Status"], "other")
         self.assertEqual(1, len([c for c in self.host.calls if c[0] == "set_field" and c[4] == "review"]))
 
     def test_un_autre_gate_n_est_pas_concerne(self):
