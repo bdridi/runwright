@@ -1,7 +1,10 @@
 """Tests de l'adapter Orca avec un runner factice : commandes construites et sorties JSON lues."""
 
+import contextlib
+import io
 import json
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 
@@ -263,6 +266,131 @@ class OrcaAdapterTest(unittest.TestCase):
         orca = Orca(FauxRunner(), boxes_path=self.boxes)
         orca.close_terminal("term_9")
         self.assertEqual([call[0] for call in orca._runner.calls], [["terminal", "close", "--terminal", "term_9"]])
+
+
+class BoiteOrca:
+    """Un runner qui joue la boîte d'une Run comme Orca : un message reste non lu tant qu'un check sans `--peek` ne
+    l'a pas consommé ; `--wait` rend aussitôt s'il reste du non lu, sinon expire (`timed out`)."""
+
+    def __init__(self, messages):
+        self.non_lus = list(messages)
+        self.attentes_eveillees = 0  # les `--wait` rendus aussitôt, faute de boîte vide côté Orca
+        self.reponse_perdue = None  # l'erreur du prochain check consommant : le lot est marqué lu, mais pas rendu
+
+    def __call__(self, args, input=None):
+        if args[:2] == ["orchestration", "run-create"]:
+            return json.dumps({"id": "run_abc"})
+        if args[:2] != ["orchestration", "check"]:
+            return "{}"
+        rendus = list(self.non_lus)
+        if "--wait" in args:
+            if not rendus:
+                raise OrcaError("orca check failed: timed out")
+            self.attentes_eveillees += 1
+        if "--peek" not in args and "--all" not in args:
+            self.non_lus = []
+            if self.reponse_perdue:
+                erreur, self.reponse_perdue = self.reponse_perdue, None
+                raise erreur
+        return json.dumps({"result": {"messages": rendus}})
+
+
+class TestAttenteSurMessagesAcquittes(unittest.TestCase):
+    """Issue #28 : un message appliqué puis acquitté reste non lu côté Orca, et chaque `--wait` du moteur se réveille
+    aussitôt sur lui : la boucle d'attente tourne à vide, un CLI Orca par seconde."""
+
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.dir.cleanup)
+
+    def test_un_message_acquitte_ne_reveille_plus_l_attente_de_la_boite(self):
+        header = {"runwright": "message", "kind": "report", "from": "worker:d1", "to": "run:r1"}
+        boite = BoiteOrca([{"id": "m1", "body": json.dumps(header) + '\n{"result": "done"}'}])
+        orca = Orca(boite, boxes_path=str(Path(self.dir.name) / "boxes.json"))
+        orca.open_box("run:r1", "Run r1")
+        for message in orca.check("run:r1"):  # ce que fait Run._read_mailbox
+            orca.ack("run:r1", message.id)
+        for _ in range(3):  # ce que fait Run.play quand has_unread est faux et qu'aucun worker n'est en attente
+            self.assertEqual(orca.check("run:r1", wait=True, timeout=0), [])
+        self.assertEqual(boite.attentes_eveillees, 0, "each --wait woke at once on a message already acked")
+
+    def test_un_message_arrive_avant_l_ack_et_consomme_avec_lui_n_est_pas_perdu(self):
+        boxes = str(Path(self.dir.name) / "boxes.json")
+        boite = BoiteOrca([{"id": "m1", "type": "status", "body": "un"}])
+        orca = Orca(boite, boxes_path=boxes)
+        orca.open_box("run:r1", "Run r1")
+        orca.check("run:r1")
+        boite.non_lus.append({"id": "m2", "type": "status", "body": "deux"})
+        orca.ack("run:r1", "m1")
+        relu = Orca(boite, boxes_path=boxes)  # gardé sur disque : un autre process le retrouve
+        self.assertEqual([m.id for m in relu.check("run:r1", wait=True, timeout=0)], ["m2"])
+        relu.ack("run:r1", "m2")
+        self.assertEqual(relu.check("run:r1"), [])
+
+    def test_une_consommation_dont_la_reponse_se_perd_ne_perd_pas_le_message(self):
+        for panne in ("orca orchestration check timed out", "orca orchestration check failed: socket closed"):
+            with self.subTest(panne=panne):
+                boite = BoiteOrca([{"id": "m1", "type": "status", "body": "un"}])
+                orca = Orca(boite, boxes_path=str(Path(self.dir.name) / f"{len(panne)}.json"))
+                orca.open_box("run:r1", "Run r1")
+                orca.check("run:r1")
+                boite.non_lus.append({"id": "m2", "type": "status", "body": "deux"})
+                boite.reponse_perdue = OrcaError(panne)
+                with contextlib.redirect_stderr(io.StringIO()) as avertissement:
+                    orca.ack("run:r1", "m1")
+                self.assertIn(panne, avertissement.getvalue())
+                self.assertEqual(boite.non_lus, [])  # Orca l'a bien marqué lu
+                self.assertEqual([m.id for m in orca.check("run:r1")], ["m2"])
+
+    def test_une_attente_reveillee_par_du_seul_acquitte_patiente_de_plus_en_plus(self):
+        boite, pauses = BoiteOrca([{"id": "m1", "type": "status", "body": "un"}]), []
+        boxes = Path(self.dir.name) / "boxes.json"
+        orca = Orca(boite, boxes_path=str(boxes), sleep=pauses.append)
+        orca.open_box("run:r1", "Run r1")
+        state = json.loads(boxes.read_text())
+        state["acked"] = {"run:r1": ["m1"]}  # un acquittement seulement local, comme avant le correctif
+        boxes.write_text(json.dumps(state))
+        for _ in range(6):
+            orca.check("run:r1", wait=True)
+        orca.check("run:r1", wait=True, timeout=5)
+        self.assertEqual(pauses, [2, 4, 8, 16, 30, 30, 5])
+        boite.non_lus.append({"id": "m2", "type": "status", "body": "deux"})
+        orca.check("run:r1", wait=True)
+        boite.non_lus.pop()
+        orca.check("run:r1", wait=True)
+        self.assertEqual(pauses[-1], 2)  # du courrier neuf remet la pause à son départ
+
+
+class TestFichierDesBoitesPartage(unittest.TestCase):
+    """Le fichier des boîtes sert à toute la machine : une écriture ne doit pas effacer celle d'un autre process."""
+
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.dir.cleanup)
+        self.boxes = str(Path(self.dir.name) / "boxes.json")
+
+    def test_une_modification_attend_la_fin_de_celle_en_cours(self):
+        premier, second = Orca(FauxRunner(), boxes_path=self.boxes), Orca(FauxRunner(), boxes_path=self.boxes)
+        autre = threading.Thread(target=second._remember_worker, args=("d2", "run:r2", "developer", ""))
+        with premier._updating() as state:
+            autre.start()
+            autre.join(0.2)
+            self.assertTrue(autre.is_alive())
+            state["held"]["run:r1"] = [{"id": "m1"}]
+        autre.join(5)
+        ecrit = json.loads(Path(self.boxes).read_text())
+        self.assertEqual((list(ecrit["held"]), list(ecrit["workers"])), (["run:r1"], ["d2"]))
+
+    def test_ouvrir_une_boite_garde_ce_qui_s_est_ecrit_pendant_ses_commandes(self):
+        voisin = Orca(FauxRunner(), boxes_path=self.boxes)
+
+        def runner(args, input=None):
+            voisin._remember_worker("d2", "run:r2", "developer", "")
+            return json.dumps({"id": "run_abc"})
+
+        Orca(runner, boxes_path=self.boxes).open_box("run:r1", "Run r1")
+        ecrit = json.loads(Path(self.boxes).read_text())
+        self.assertEqual((list(ecrit["boxes"]), list(ecrit["workers"])), (["run:r1"], ["d2"]))
 
 
 if __name__ == "__main__":
