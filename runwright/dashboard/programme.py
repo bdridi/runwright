@@ -11,9 +11,11 @@ est parqué), draft (pas encore publiée), blocked (publiée, un bloquant n'est 
 LIVE = ("running", "waiting", "escalated")
 
 
-def items(shaping_runs: list[dict], building_runs: list[dict]) -> list[dict]:
-    """Les lignes du programme ; `shaping_runs` portent leur `state` lu, `building_runs` vont du plus ancien au plus récent."""
+def items(shaping_runs: list[dict], building_runs: list[dict], milestone_issues=()) -> list[dict]:
+    """Les lignes du programme ; `shaping_runs` portent leur `state` lu, `building_runs` vont du plus ancien au plus récent,
+    `milestone_issues` sont celles notées sur la mission."""
     rows = _from_drafts(shaping_runs)
+    rows += [_from_milestone(issue) for issue in milestone_issues]
     planned = {row["issue"] for row in rows if row["issue"] is not None}
     rows += [_added_on_the_way(issue) for issue in _issues_of(building_runs) if issue not in planned]
     runs_by_issue = _runs_by_issue(building_runs)
@@ -45,6 +47,10 @@ def _from_drafts(shaping_runs: list[dict]) -> list[dict]:
             rows.append(_row(issue, draft.get("title"), draft.get("key"), run["id"],
                              [published.get(key, key) for key in draft.get("blocked_by") or []]))
     return rows
+
+
+def _from_milestone(issue: dict) -> dict:
+    return _row(issue["number"], issue["title"], None, "milestone", issue["blocked_by"])
 
 
 def _added_on_the_way(issue: int) -> dict:
