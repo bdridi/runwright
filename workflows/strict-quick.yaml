@@ -33,6 +33,7 @@ nodes:
       rejected:
         next: code
         max: 2
+      escalate: escalate
   publish:
     action:
       - push

@@ -58,6 +58,13 @@ class TestStrictQuick(StrictQuickCase):
         self.assertEqual("validate.loop", self.cause())
         self.assertEqual([], self.pushes())
 
+    def test_le_reviewer_escalade_sans_rien_pousser(self):
+        """E6."""
+        self.assertEqual("escalated", self.play({"result": "escalate", "summary": "sensitive zone"}))
+
+        self.assertEqual("validate.escalate", self.cause())
+        self.assertEqual([], self.pushes())
+
 
 if __name__ == "__main__":
     unittest.main()
