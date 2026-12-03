@@ -1,6 +1,6 @@
 ---
 name: launch
-description: Launches a Runwright workflow (shape, frame, build, quick, heal, or one of the project's own) on an issue or a request, from the project's home folder. Use as `/runwright:launch <workflow> #<issue> | "<request>" [full|review|supervised]`, e.g. `/runwright:launch shape "let a user export their data"` or `/runwright:launch quick #42`.
+description: Launches a Runwright workflow (shape, frame, build, quick, heal, improve, or one of the project's own) on an issue or a request, from the project's home folder. Use as `/runwright:launch <workflow> #<issue> | "<request>" [full|review|supervised]`, e.g. `/runwright:launch shape "let a user export their data"` or `/runwright:launch quick #42`.
 ---
 
 # launch
@@ -21,9 +21,9 @@ runwright launch <workflow> --project <owner/repo> (--issue <n> | --request "<te
    http://127.0.0.1:7800). A refusal is printed in English with its reason (capacity, owner, *Blocked by*, unknown
    workflow): give it to the director as is, never work around it.
 
-The run's trust level sets its gates (the `plan` of a `build`, the `diagnosis` of a `heal`, the `merge` of a building,
-the `ready` of a `shape` or `frame`): `full` passes them all, `review` waits for the director at the merge, `supervised`
-at every gate. It comes from the issue's `Trust` field (else the config's `[trust] default`); `--trust` and `--gate`
+The run's trust level sets its gates (the `plan` of a `build`, the `diagnosis` of a `heal`, the `proposal` of an `improve`,
+the `merge` of a building, the `ready` of a `shape` or `frame`): `full` passes them all, `review` waits for the director
+at the merge and at the `proposal` of an `improve`, `supervised` at every gate. It comes from the issue's `Trust` field (else the config's `[trust] default`); `--trust` and `--gate`
 can only tighten it: to loosen, edit the issue. A gate that waits escalates to the first-mate, who asks the director;
 the answer goes back with `runwright remedy <run> approve|revise [--instruction "..."]`, and merging the pull request on
 GitHub approves a `merge` gate. You never play the workflow's roles yourself.

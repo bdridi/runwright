@@ -1,4 +1,4 @@
-"""Tests de bout en bout : les 4 workflows intégrés, le vrai moteur, les vraies actions, des fakes aux ports."""
+"""Tests de bout en bout : les workflows intégrés, le vrai moteur, les vraies actions, des fakes aux ports."""
 
 import json
 import os
@@ -156,6 +156,60 @@ class TestHeal(unittest.TestCase):
         self.assertEqual([], list(banc.host.pulls.values()))
         self.assertIn("not_reproduced", banc.host.comments[-1][2])
         self.assertEqual([], banc.orch.worktrees)
+
+
+class TestImprove(unittest.TestCase):
+    """La petite évolution : une proposition sur l'issue, puis code, preuve, validation et PR."""
+
+    def setUp(self):
+        self.banc = Banc()
+        self.banc.host.add_issue(PROJECT, 6, "Add a doctor command", type="Task")
+
+    def script(self, *proposals):
+        orch = self.banc.orch
+        orch.script("architect", [done(p) for p in proposals or ("Surface: runwright doctor",)])
+        orch.script("developer", [done("coded")])
+        orch.script("reviewer", [{"result": "approved", "summary": "each example is tested"}])
+
+    def test_propose_code_valide_puis_merge_en_confiance_totale(self):
+        banc = self.banc
+        self.script()
+
+        self.assertEqual("done", banc.play(banc.run("improve", banc.state("improve", "i1", issue=6))))
+
+        self.assertEqual(["home_worktree", "propose", "report_proposal", "proposal_gate", "worktree", "code", "proof",
+                          "validate", "publish", "report_validation", "wait_ci", "merge_gate", "merge", "cleanup",
+                          "home_cleanup"], [n for n, _ in banc.results("i1")])
+        comments = [body for _, number, body in banc.host.comments if number == 6]
+        self.assertEqual(["**done** — Surface: runwright doctor", "**approved** — each example is tested"], comments)
+        self.assertEqual("merged", next(iter(banc.host.pulls.values())).state)
+
+    def test_en_review_rien_n_est_code_avant_l_accord_sur_la_proposition(self):
+        banc = self.banc
+        self.script()
+
+        run = banc.run("improve", banc.state("improve", "i1", issue=6, mode="review"))
+        self.assertEqual("escalated", banc.play(run))
+
+        self.assertEqual("gate.proposal", banc.orch.messages_to("first-mate", "escalation")[-1].body["cause"])
+        self.assertEqual("proposal_gate", banc.store.load_run("i1")["node"])
+        self.assertEqual(["**done** — Surface: runwright doctor"], [body for _, _, body in banc.host.comments])
+        self.assertEqual(["architect"], [w["role"] for w in banc.orch.started])
+
+    def test_revise_relance_la_proposition_et_approve_lance_le_code(self):
+        banc = self.banc
+        self.script("first proposal", "second proposal")
+        banc.play(banc.run("improve", banc.state("improve", "i1", issue=6, mode="review")))
+
+        banc.remedy("i1", remedy="revise", instruction="Add a --json option")
+        self.assertEqual("escalated", banc.play(banc.reload("improve", "i1")))
+        self.assertEqual(["architect", "architect"], [w["role"] for w in banc.orch.started])
+        self.assertEqual(2, [n for n, _ in banc.results("i1")].count("propose"))
+        self.assertIn("Add a --json option", banc.orch.started[-1]["prompt"])
+
+        banc.remedy("i1", remedy="approve")
+        banc.play(banc.reload("improve", "i1"))
+        self.assertIn(("code", "done"), banc.results("i1"))
 
 
 class TestQuick(unittest.TestCase):
@@ -515,7 +569,7 @@ class TestShaping(unittest.TestCase):
     DRAFTS = [
         {"key": "B", "title": "Show the wishlist", "body": "Display it", "type": "Feature", "size": "S",
          "milestone": "v1", "blocked_by": ["A"]},
-        {"key": "A", "title": "Store the wishlist", "body": "Table", "type": "Task", "size": "M", "milestone": "v1"},
+        {"key": "A", "title": "Store the wishlist", "body": "Table", "type": "Feature", "size": "M", "milestone": "v1"},
     ]
 
     def test_shape_jusqu_a_publish_issues(self):

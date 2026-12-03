@@ -5,6 +5,7 @@ from pathlib import Path
 from unittest import mock
 
 from runwright import config as cfg
+from runwright import trust
 
 
 def _ecrire(dossier: Path, contenu: str) -> None:
@@ -26,6 +27,11 @@ class TestConfig(unittest.TestCase):
         c = cfg.load_config(None)
         self.assertEqual(c["max_exchange_rounds"], 3)
         self.assertEqual(c["roles"]["developer"]["model"], "sonnet")
+
+    def test_en_review_la_proposition_d_une_improve_et_le_merge_attendent_le_director(self):
+        c = cfg.load_config(None)
+        self.assertEqual("ask", trust.policy(c, "review", "improve", "proposal"))
+        self.assertEqual("ask", trust.policy(c, "review", "improve", "merge"))
 
     def test_runwright_home_suit_la_variable_denvironnement(self):
         self.assertEqual(cfg.runwright_home(), self.home)
