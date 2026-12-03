@@ -61,5 +61,12 @@ class ResumesTest(unittest.TestCase):
                 self.assertEqual(summary("worker_report", data, full), "done: First. Second. Third.")
 
 
+class EnTeteTest(unittest.TestCase):
+    def test_un_run_sans_issue_est_une_demande_sur_son_projet(self):
+        run = {"workflow": "shape", "project": "acme/app", "issue": None, "status": "running", "node": "frame"}
+        self.assertEqual(journal.render(run, "shape-1", [], False)[0],
+                         "Journal of run shape-1: shape on request in acme/app, running at node frame, 0 event(s)")
+
+
 if __name__ == "__main__":
     unittest.main()
