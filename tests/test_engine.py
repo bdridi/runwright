@@ -328,6 +328,22 @@ class TestQuestionEnAttente(EngineCase):
         self.assertIn("restate C3", [a[2] for a in self.orch.answers])
 
 
+class TestReponseTardive(EngineCase):
+    def test_une_reponse_arrivee_apres_son_noeud_est_jointe_a_l_escalade_ouverte(self):
+        self.orch.script("developer", [{"question": "C3?", "to": "product", "ask_id": "q1"}])
+        self.orch.script("product", [{"silent": True}])
+        run = self.run_of(quick())
+        run.play(wait=False)
+        unit = self.orch.messages_to("run:r1", "question")[0].body["unit"]
+        self.orch.send("run:r1", "report", {"result": "nonsense", "unit": unit}, "w1")  # escalade
+        run.play(wait=False)
+        run.state.waiting["units"] = []  # le nœud est fini, l'escalade reste ouverte
+        self.orch.send("run:r1", "report", {"result": "done", "summary": "restate C3", "unit": unit + ":relay"}, "w2")
+        run.play(wait=False)
+        late = run.state.waiting["escalation"]["late_answers"]
+        self.assertEqual([a["answer"] for a in late], ["restate C3"])
+
+
 class ReponseRefusee(FakeOrchestrator):
     """Comme Orca : une réponse vide est refusée (`orchestration reply` sans `--body`)."""
 

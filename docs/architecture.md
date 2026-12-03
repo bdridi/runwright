@@ -140,7 +140,9 @@ waiting: dict|None, history: list[dict]`.
 
 Un `report` ou une `question` est rattaché à son unité par la seule clé `unit` de son corps (celle du prompt du worker,
 `<clé>:relay` pour le worker d'un relais, `<run>:<nœud>:<passage>:consult` pour une consultation) : sans clé, ou avec la
-clé d'un passage précédent, le message est journalisé en `fact` (`ignored`) et sans effet. Le nom de l'expéditeur ne
+clé d'un passage précédent, le message est journalisé en `fact` (`ignored`) et sans effet.
+Exception : la réponse d'un relais (`<clé>:relay`) arrivée après son nœud est journalisée en `answer` (`late`) et jointe
+à l'escalade ouverte (`late_answers`). Le nom de l'expéditeur ne
 sert plus à l'apparier.
 
 Statuts : `running`, `waiting` (un worker, un gate, un remède), `escalated`, `done`, `parked`, `failed`.

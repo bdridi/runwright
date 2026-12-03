@@ -154,10 +154,13 @@ class Run:
         if consult and message.body.get("unit") == consult["unit"]:
             self.state.waiting["consult"] = None
             return self._restart(self.state.node, f"Answer of the {consult['role']}: {message.body.get('summary', '')}")
+        relayed = str(message.body.get("unit")).endswith(RELAY)
+        if relayed and message.body["unit"] not in [u["key"] + RELAY for u in (self.state.waiting or {}).get("units", [])]:
+            return self._keep_late_answer(message)
         unit = self._live_unit(message)
         if unit is None:
             return
-        if message.body["unit"].endswith(RELAY):
+        if relayed:
             return self._end_relay(unit, message.body.get("summary", ""))
         if message.body.get("result") == "blocked" and unit["relay"]:  # il attend encore sa réponse
             return self._log("fact", unit["node"], held="blocked", summary=message.body.get("summary", ""))
@@ -222,6 +225,13 @@ class Run:
         self.orch.answer_worker(unit["worker"], relay["ask_id"], answer)
         self._log("answer", unit["node"], ask_id=relay["ask_id"], answer=answer, by=relay["role"])
         unit["relay"] = None
+
+    def _keep_late_answer(self, message) -> None:
+        """La réponse d'un relais dont le nœud est fini : gardée au journal et sur l'escalade ouverte."""
+        answer = {"answer": message.body.get("summary", ""), "by": message.sender}
+        self._log("answer", self.state.node, late=True, **answer)
+        if escalation := (self.state.waiting or {}).get("escalation"):
+            escalation.setdefault("late_answers", []).append(answer)
 
     # ---------- les remèdes ----------
 
