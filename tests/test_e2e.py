@@ -735,6 +735,24 @@ class TestShaping(unittest.TestCase):
         self.assertLess(store.number, show.number)
 
 
+class TestQualify(unittest.TestCase):
+    def test_brouillon_avis_verdict_commentaire_puis_qualified_sans_worktree(self):
+        banc = Banc()
+        banc.host.add_issue(PROJECT, 5, "Dark mode", type="Opportunity")
+        banc.orch.script("product", [done("draft"), done("Verdict: quick win (S)")])
+        banc.orch.script("architect", [{"result": "objections", "summary": "risky"}])
+
+        self.assertEqual("done", banc.play(banc.run("qualify", banc.state("qualify", "q5", issue=5))))
+
+        self.assertEqual([("draft", "done"), ("advice", "objections"), ("verdict", "done"), ("report", "ok"),
+                          ("mark", "ok")], banc.results("q5"))
+        self.assertEqual(["**done** — Verdict: quick win (S)"], [body for _, _, body in banc.host.comments])
+        self.assertEqual("qualified", banc.host.get_issue(PROJECT, 5).fields["Runwright status"])
+        self.assertEqual("open", banc.host.get_issue(PROJECT, 5).state)
+        self.assertEqual([], banc.orch.worktrees)
+        self.assertEqual([REPO] * 3, [w["cwd"] for w in banc.orch.started])
+
+
 class TestReprise(unittest.TestCase):
     def test_run_interrompu_pendant_le_merge_reprend_sans_rejouer_le_merge(self):
         banc = Banc()

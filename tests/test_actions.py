@@ -77,6 +77,19 @@ def _ctx(config=None, issue=42, context=None, family="building", request=None):
     return SimpleNamespace(state=state, ports=ports, config=config or {}, repo={"name": "app", "path": "/repo"})
 
 
+class TestMarkQualified(unittest.TestCase):
+    def test_pose_qualified_et_se_rejoue_sans_changer_d_avis(self):
+        ctx = _ctx()
+        self.assertEqual(["ok", "ok"], [actions.mark_qualified(ctx).result for _ in range(2)])
+        self.assertEqual({(42, "Runwright status", "qualified")}, set(ctx.ports.code_host.fields))
+
+    def test_un_champ_qui_refuse_la_valeur_rend_red_avec_le_message(self):
+        ctx = _ctx()
+        ctx.ports.code_host.set_field = mock.Mock(side_effect=RuntimeError("has no option 'qualified'"))
+        outcome = actions.mark_qualified(ctx)
+        self.assertEqual(("red", {"reason": "has no option 'qualified'"}), (outcome.result, outcome.data))
+
+
 class TestActions(unittest.TestCase):
     def test_worktree_nomme_la_branche_avec_le_numero_et_un_slug_ascii(self):
         ctx = _ctx()

@@ -131,6 +131,16 @@ def comment_report(ctx: "ActionContext") -> "ActionResult":
     return ActionResult("ok", {})
 
 
+def mark_qualified(ctx: "ActionContext") -> "ActionResult":
+    """Pose la valeur `qualified` de la file sur l'issue ; jamais `ready`, jamais de fermeture (le director décide)."""
+    queue = queue_settings(ctx.config)
+    try:
+        ctx.ports.code_host.set_field(ctx.state.project, ctx.state.issue, queue["field"], queue["qualified"])
+    except Exception as error:  # le champ manque d'une option : le run escalade avec le message
+        return ActionResult("red", {"reason": str(error)})
+    return ActionResult("ok", {queue["field"]: queue["qualified"]})
+
+
 def cleanup(ctx: "ActionContext") -> "ActionResult":
     """Retire le worktree du repo s'il y en a un."""
     path = _slot(ctx).pop("worktree", None)
@@ -141,7 +151,8 @@ def cleanup(ctx: "ActionContext") -> "ActionResult":
 
 ACTIONS = {"worktree": worktree, "proof": proof, "push": push, "open_pull_request": open_pull_request,
            "wait_ci": wait_ci, "merge": merge, "publish_issues": publish_issues,
-           "comment_report": comment_report, "cleanup": cleanup}
+           "comment_report": comment_report, "mark_qualified": mark_qualified,
+           "cleanup": cleanup}
 
 
 # --- actions du projet -------------------------------------------------------------------------

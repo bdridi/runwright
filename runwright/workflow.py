@@ -15,7 +15,7 @@ INPUTS = ("issue", "request")
 BUILTIN_DIR = Path(__file__).resolve().parent.parent / "workflows"
 DEFAULT_CONFIG = Path(__file__).resolve().parent.parent / "config" / "default.toml"
 BUILTIN_ACTIONS = ("worktree", "proof", "push", "open_pull_request", "wait_ci", "merge", "publish_issues",
-                   "comment_report", "cleanup")
+                   "comment_report", "mark_qualified", "cleanup")
 
 
 class WorkflowError(ValueError):
