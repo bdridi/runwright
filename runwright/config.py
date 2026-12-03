@@ -103,11 +103,13 @@ def merge(config: dict, overrides: dict) -> dict:
 
 
 def with_project_defaults(config: dict, project_dir: str) -> dict:
-    """La config complétée : sans `repos`, le projet a un seul repo, son propre dossier."""
+    """La config complétée : sans `repos`, le projet a un seul repo, son propre dossier, nommé comme le repo GitHub de
+    `project` (comme le dossier quand `project` est vide : un clone peut garder un ancien nom)."""
     result = dict(config)
-    if not result.get("repos"):
-        result["repos"] = [{"name": Path(project_dir).resolve().name, "path": str(project_dir)}]
     result.setdefault("project", "")
+    if not result.get("repos"):
+        name = result["project"].rpartition("/")[2] or Path(project_dir).resolve().name
+        result["repos"] = [{"name": name, "path": str(project_dir)}]
     return result
 
 

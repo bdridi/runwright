@@ -70,6 +70,33 @@ class TestRepoAJouer(unittest.TestCase):
             scope.repos_to_play([{"name": ".runwright", "path": "/home/.runwright"}], ["api", "web"], [])
 
 
+class TestCleDUnRunEnCours(unittest.TestCase):
+    """#36 : un run lancé quand le repo unique portait le nom de son dossier garde cette clé."""
+
+    REPO = {"name": "app", "path": "/clones/mon-projet"}
+
+    def test_un_run_range_sous_le_nom_du_dossier_se_joue_encore(self):
+        context = {"in_play": ["mon-projet"], "repos": {"mon-projet": {"worktree": "/wt"}}}
+        repos = scope.repos_for_run([self.REPO], context)
+        playing = scope.repos_to_play(repos, context["in_play"], [])
+        self.assertEqual(["mon-projet"], [repo["name"] for repo in playing])
+        self.assertEqual("/wt", scope.working_dir(context, playing[0]))
+
+    def test_un_emplacement_seul_suffit_a_garder_la_cle(self):
+        repos = scope.repos_for_run([self.REPO], {"repos": {"mon-projet": {}}})
+        self.assertEqual("mon-projet", repos[0]["name"])
+
+    def test_un_nouveau_run_prend_le_nom_de_la_config(self):
+        self.assertEqual([self.REPO], scope.repos_for_run([self.REPO], {}))
+        self.assertEqual([self.REPO], scope.repos_for_run([self.REPO], {"in_play": ["app"]}))
+
+    def test_une_autre_cle_que_le_dossier_ne_renomme_rien(self):
+        self.assertEqual([self.REPO], scope.repos_for_run([self.REPO], {"in_play": ["autre"]}))
+
+    def test_plusieurs_repos_ne_sont_jamais_renommes(self):
+        self.assertEqual(REPOS, scope.repos_for_run(REPOS, {"in_play": ["api"]}))
+
+
 class TestFocus(unittest.TestCase):
     def test_un_retour_arriere_apres_l_echec_d_un_repo_pose_le_focus(self):
         context, units = {}, [_unit("api", "ok"), _unit("web", "red")]

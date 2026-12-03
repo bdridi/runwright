@@ -53,6 +53,12 @@ class TestConfig(unittest.TestCase):
         c = cfg.load_config(str(self.projet))
         self.assertEqual(c["repos"], [{"name": "mon-projet", "path": str(self.projet)}])
 
+    def test_un_projet_sans_repos_nomme_son_repo_comme_son_repo_github(self):
+        """#36 : le clone garde un vieux nom de dossier ; la clé du repo est celle du repo GitHub de `project`."""
+        _ecrire(self.projet / ".runwright", 'project = "acme/app"\n')
+        c = cfg.load_config(str(self.projet))
+        self.assertEqual(c["repos"], [{"name": "app", "path": str(self.projet)}])
+
     def test_les_repos_du_projet_sont_gardes(self):
         _ecrire(self.projet / ".runwright", '[[repos]]\nname = "api"\npath = "/x/api"\n')
         self.assertEqual(cfg.load_config(str(self.projet))["repos"], [{"name": "api", "path": "/x/api"}])

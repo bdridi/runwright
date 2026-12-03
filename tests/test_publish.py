@@ -68,6 +68,12 @@ class TestPublish(unittest.TestCase):
                          ["open_pull_request", "merge"])
         self.assertEqual(self.ports.orchestrator.worktrees, [])
 
+    def test_publish_un_espace_ouvert_sous_le_nom_du_dossier_garde_sa_cle(self):
+        state = self._ouvrir()  # espace rangé sous « app »
+        self.config["repos"] = [{"name": "renamed", "path": "/clones/app"}]  # « app » : le nom du dossier du clone
+        publish.publish(self.ports, self.config, state.id, DRAFTS)
+        self.assertEqual(list(self.store.load_run(state.id)["context"]["repos"]), ["app"])
+
     def test_publish_pose_publish_as_dans_le_contexte_du_run(self):
         state = self._ouvrir()
         publish.publish(self.ports, self.config, state.id, DRAFTS, "ready")

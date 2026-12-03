@@ -64,7 +64,8 @@ def _play(ports, config: dict, state: RunState, step: str) -> None:
 
 
 def _run_action(ports, config: dict, state: RunState, step: str) -> tuple[str, dict]:
-    context = ActionContext(state, ports, config, scope.home_repo(config["repos"]))
+    repos = scope.repos_for_run(config["repos"], state.context)
+    context = ActionContext(state, ports, config, scope.home_repo(repos))
     try:
         outcome = registry(config)[step](context)
     except Exception as error:  # une action qui plante arrête la publication, elle ne la perd pas
