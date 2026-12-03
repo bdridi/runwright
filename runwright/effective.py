@@ -25,7 +25,7 @@ class Entry:
 
 def layered(project_dir: str, mission: dict | None) -> list[Entry]:
     """Chaque clé feuille de la config effective, triée, avec la couche qui la donne et celles qu'elle couvre."""
-    stack = configs.layers(project_dir)
+    stack = configs.layers(project_dir) + _mission_layer(mission)
     effective = {}
     for _, values in stack:
         effective = configs.merge(effective, values)
@@ -41,6 +41,12 @@ def render(entries: list[Entry]) -> list[str]:
 
 
 # ---------- détails ----------
+
+def _mission_layer(mission: dict | None) -> list[tuple[str, dict]]:
+    """Le `[config]` des ordres de la mission, comme `launch` l'applique."""
+    overrides = ((mission or {}).get("orders") or {}).get("config")
+    return [(f"mission {mission['id']}", overrides)] if isinstance(overrides, dict) else []
+
 
 def _leaves(table: dict, prefix: tuple = ()):
     """Les (chemin, valeur) d'une table : les tables se parcourent, tout le reste est une feuille."""

@@ -52,3 +52,9 @@ class LayersTest(EffectiveTestCase):
 
     def test_e3_une_cle_du_plugin_seul_ne_couvre_rien(self):
         self.assertEqual("monitor.interval_seconds  30  plugin", self.line("monitor.interval_seconds"))
+
+    def test_e4_les_ordres_de_la_mission_active_couvrent_le_projet(self):
+        self.project("[capacity]\nlanes = 3\n")
+        mission = {"id": f"{PROJECT}:v1", "orders": {"config": {"capacity": {"lanes": 1}}}}
+        self.assertEqual(f"capacity.lanes  1  mission {PROJECT}:v1  (overrides project: 3, plugin: 2)",
+                         self.line("capacity.lanes", mission))
