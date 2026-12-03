@@ -21,11 +21,13 @@ class Lanes:
 
 def layers_of(config: dict, mission: dict | None) -> list[tuple[str, dict]]:
     """Les couches de la config d'un projet, de la plus faible à la plus forte, les ordres de la mission en dernier."""
-    found = configs.layers(config.get("project_dir"))
+    return configs.layers(config.get("project_dir")) + mission_layers(mission)
+
+
+def mission_layers(mission: dict | None) -> list[tuple[str, dict]]:
+    """La couche `[config]` des ordres d'une mission, s'ils en ont une."""
     overrides = ((mission or {}).get("orders") or {}).get("config")
-    if isinstance(overrides, dict):
-        found.append(("mission", configs.migrated_capacity(overrides)))
-    return found
+    return [("mission", configs.migrated_capacity(overrides))] if isinstance(overrides, dict) else []
 
 
 def lanes_of(config: dict, layers: list, family: str) -> Lanes:
@@ -44,9 +46,28 @@ def live_runs(store, project: str | None, family: str) -> list[dict]:
 
 
 def refusal(store, config: dict, mission: dict | None, family: str, project: str) -> str | None:
-    """Pourquoi aucun run de la famille ne peut partir dans le projet (en anglais) ; None s'il y a un couloir."""
-    lanes = lanes_of(config, layers_of(config, mission), family)
+    """Pourquoi aucun run de la famille ne peut partir dans le projet (en anglais) ; None s'il y a un couloir.
+
+    Une config en erreur refuse tout lancement, quelle que soit la famille."""
+    layers = layers_of(config, mission)
+    wrong = errors(config, layers)
+    if wrong:
+        return wrong[0]
+    lanes = lanes_of(config, layers, family)
     return _project_full(store, lanes, project) or _machine_full(store, lanes)
+
+
+def errors(config: dict, layers: list) -> list[str]:
+    """Ce qui rend la config des couloirs inutilisable, en anglais."""
+    return misplaced_ceilings(layers)
+
+
+def misplaced_ceilings(layers: list) -> list[str]:
+    """Les `machine_lanes` donnés ailleurs que par le plugin ou la machine."""
+    return [f"capacity.{family}.machine_lanes is set in the {name} config: it is machine-only, "
+            f"set it in ~/.runwright/config.toml"
+            for family in FAMILIES for name, layer in layers
+            if name in ("project", "mission") and "machine_lanes" in _table(layer, family)]
 
 
 def _table(layer: dict, family: str) -> dict:

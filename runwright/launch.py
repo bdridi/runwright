@@ -536,7 +536,15 @@ def _read_orders(ports: Ports, project: str, milestone: str) -> dict:
         raise LaunchRefused(f"the orders of milestone {milestone!r} are not valid TOML: {error}") from error
     if not orders.get("objective"):
         raise LaunchRefused(f"the orders of milestone {milestone!r} need an `objective`")
+    _check_orders_capacity(orders)
     return orders
+
+
+def _check_orders_capacity(orders: dict) -> None:
+    """Refuse tôt, au `mission start` et au `reload`, des ordres qui touchent au plafond de la machine."""
+    wrong = capacity.misplaced_ceilings(capacity.mission_layers({"orders": orders}))
+    if wrong:
+        raise LaunchRefused(wrong[0])
 
 
 def _new_mission(ports: Ports, project: str, milestone: str, orders: dict) -> dict:

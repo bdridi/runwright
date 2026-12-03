@@ -280,6 +280,44 @@ class LaunchTest(unittest.TestCase):
         return start_mission(self.ports, self.config, PROJECT, "CAP-1")
 
 
+class MisplacedCeilingTest(unittest.TestCase):
+    """`capacity.<famille>.machine_lanes` est réservé à la machine : un projet ou des ordres qui le donnent sont refusés."""
+
+    def setUp(self):
+        self.ports, self.config = make_ports()
+        self.addCleanup(self.ports.store.close)
+        self.ports.code_host.add_issue(PROJECT, 42, "Fix it", type="Task")
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.project_dir = Path(folder.name)
+        (self.project_dir / ".runwright").mkdir()
+        self.config["project_dir"] = folder.name
+
+    def misplace(self):
+        (self.project_dir / ".runwright" / "config.toml").write_text("[capacity.building]\nmachine_lanes = 20\n")
+
+    def test_le_lancement_et_la_reprise_sont_refuses(self):
+        run_id = launch(self.ports, self.config, "quick", PROJECT, issue=42)
+        self.ports.store.save_run({**self.ports.store.load_run(run_id), "status": "failed", "node": "proof"})
+        self.misplace()
+        with self.assertRaisesRegex(LaunchRefused, "machine-only"):
+            resume(self.ports, self.config, run_id)
+        with self.assertRaisesRegex(LaunchRefused, "set in the project config: it is machine-only"):
+            launch(self.ports, self.config, "quick", PROJECT, issue=42)
+
+    def test_des_ordres_qui_le_donnent_sont_refuses_au_start_et_au_reload(self):
+        bad = ORDERS.replace('workflow = "quick"\n', 'workflow = "quick"\nconfig = { capacity = { building = '
+                                                     '{ machine_lanes = 20 } } }\n')
+        self.ports.code_host.add_milestone(PROJECT, "Bad", bad)
+        with self.assertRaisesRegex(LaunchRefused, "set in the mission config: it is machine-only"):
+            start_mission(self.ports, self.config, PROJECT, "Bad")
+        self.ports.code_host.add_milestone(PROJECT, "CAP-1", ORDERS)
+        start_mission(self.ports, self.config, PROJECT, "CAP-1")
+        self.ports.code_host.add_milestone(PROJECT, "CAP-1", bad)
+        with self.assertRaisesRegex(LaunchRefused, "machine-only"):
+            reload_mission(self.ports, PROJECT, "CAP-1", "director")
+
+
 class MissionTest(unittest.TestCase):
     def setUp(self):
         self.ports, self.config = make_ports()

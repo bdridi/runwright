@@ -85,3 +85,17 @@ class RefusalTest(CapacityCase):
         self.run_of(2)
         self.assertEqual([f"shaping-{PROJECT}-2"], [run["id"] for run in capacity.live_runs(self.store, None, "shaping")])
         self.assertIsNone(self.refusal())
+
+
+class MachineOnlyTest(CapacityCase):
+    def test_machine_lanes_dans_la_config_d_un_projet_refuse_le_lancement(self):
+        for text in ("[capacity.building]\nmachine_lanes = 20\n", "[capacity]\nmachine_lanes = 20\n"):
+            with self.subTest(text=text):
+                self.project(text)
+                self.assertEqual("capacity.building.machine_lanes is set in the project config: it is machine-only, "
+                                 "set it in ~/.runwright/config.toml", self.refusal("building"))
+                self.assertIn("machine-only", self.refusal("shaping"))  # toute famille du projet est refusée
+
+    def test_la_machine_peut_le_donner(self):
+        self.machine("[capacity.building]\nmachine_lanes = 20\n")
+        self.assertIsNone(self.refusal("building"))
