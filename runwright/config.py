@@ -82,7 +82,7 @@ def project_config(project: str, config: dict) -> dict:
     return {**load_config(path), "project_dir": path}
 
 
-QUEUE_DEFAULTS = {"field": "Runwright status", "proposed": "proposed", "ready": "ready", "publish_as": "proposed",
+QUEUE_DEFAULTS = {"field": "Runwright status", "proposed": "proposed", "ready": "ready", "qualified": "qualified", "publish_as": "proposed",
                   "in_progress": "", "review": "", "file_as": {}}
 
 
