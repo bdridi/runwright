@@ -54,6 +54,12 @@ class ResumesTest(unittest.TestCase):
         self.assertEqual(summary("node_result", {"result": "a" * 120}), "a" * 120)
         self.assertEqual(summary("node_result", {"result": "a" * 121}), "a" * 119 + "…")
 
+    def test_un_resume_sur_plusieurs_lignes_tient_sur_une_seule_avec_des_espaces(self):
+        data = {"result": "done", "summary": "First.\nSecond.\r\nThird."}
+        for full in (False, True):
+            with self.subTest(full=full):
+                self.assertEqual(summary("worker_report", data, full), "done: First. Second. Third.")
+
 
 if __name__ == "__main__":
     unittest.main()
