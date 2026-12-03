@@ -168,7 +168,8 @@ class TestQuick(unittest.TestCase):
         self.assertEqual("done", banc.play(run))
 
         self.assertEqual([("worktree", "ok"), ("code", "done"), ("proof", "ok"), ("publish", "ok"),
-                          ("merge_gate", "approve"), ("merge", "ok"), ("cleanup", "ok")], banc.results("q1"))
+                          ("wait_ci", "ok"), ("merge_gate", "approve"), ("merge", "ok"), ("cleanup", "ok")],
+                         banc.results("q1"))
         pr = next(iter(banc.host.pulls.values()))
         self.assertEqual("merged", pr.state)
         self.assertEqual("runwright/7-add-a-wishlist", pr.branch)
