@@ -54,7 +54,7 @@ class NextTest(BuildingCase):
         self.ready(1, 2)
         first, second = self.next_lines()
         self.assertTrue(first.startswith("launched quick-1-") and first.endswith("(quick)"))
-        self.assertTrue(second.startswith("launched build-2-") and second.endswith("(build)"))
+        self.assertTrue(second.startswith("launched build-2-") and second.endswith("(build: default, no type nor Size)"))
 
     def test_ignore_les_issues_proposed_fermees_et_celles_qui_ont_deja_un_run(self):
         self.host.add_issue(PROJECT, 1, state="closed")
@@ -174,6 +174,80 @@ class NextTest(BuildingCase):
             code = cli.main(["next", "--project", PROJECT, "--issue", "1"], wiring=lambda _: (self.ports, self.config))
         self.assertEqual(code, 0)
         self.assertRegex(out.getvalue(), r"^launched quick-1-\w+ \(quick\)\n$")
+
+
+class FallbackTest(BuildingCase):
+    def next_one(self, number=170, **fields):
+        """Lance une issue `ready` ; rend sa ligne et, si un run est parti, ses événements `workflow_defaulted`."""
+        self.host.add_issue(PROJECT, number, **fields)
+        self.ready(number)
+        (line,) = self.next_lines()
+        runs = self.store.runs(PROJECT)
+        events = self.store.events(runs[0]["id"], kind="workflow_defaulted") if runs else []
+        return line, [event["data"] for event in events]
+
+    def test_sans_type_ni_size_la_ligne_et_le_journal_disent_le_defaut(self):
+        line, events = self.next_one()
+        self.assertRegex(line, r"^launched build-170-\w+ \(build: default, no type nor Size\)$")
+        self.assertEqual(events, [{"workflow": "build", "reason": "no type nor Size"}])
+        kinds = [event["kind"] for event in self.store.events(self.store.runs(PROJECT)[0]["id"])]
+        self.assertEqual(kinds[:2], ["run_started", "workflow_defaulted"])
+
+    def test_un_type_non_route_sans_size_dit_no_size(self):
+        line, events = self.next_one(type="Feature")
+        self.assertTrue(line.endswith("(build: default, no Size)"), line)
+        self.assertEqual(events, [{"workflow": "build", "reason": "no Size"}])
+
+    def test_une_size_inconnue_est_nommee(self):
+        line, events = self.next_one(fields={"Size": "XL"})
+        self.assertTrue(line.endswith("(build: default, unknown Size 'XL')"), line)
+        self.assertEqual(events, [{"workflow": "build", "reason": "unknown Size 'XL'"}])
+
+    def test_une_size_connue_un_bug_ou_le_bloc_ne_changent_ni_la_ligne_ni_le_journal(self):
+        self.config["capacity"] = {"lanes": 9, "machine_lanes": 9}
+        for number, fields, workflow in ((1, {"fields": {"Size": "S"}}, "quick"), (2, {"type": "Bug"}, "heal"),
+                                         (3, {"body": '```toml # runwright\nworkflow = "build"\n```'}, "build")):
+            with self.subTest(workflow=workflow):
+                self.host.add_issue(PROJECT, number, **fields)
+                (line,) = self.next_lines(number)
+                self.assertTrue(line.endswith(f"({workflow})"), line)
+        self.assertEqual(self.store.events(kind="workflow_defaulted"), [])
+
+
+    REFUSED = (f"waiting: {PROJECT}#170 has no type nor Size: set its type or Size, or `workflow = \"...\"` "
+               f"in its runwright block ([launch] fallback = \"refuse\")")
+
+    def assert_refused(self, line):
+        self.assertEqual(line, self.REFUSED)
+        self.assertEqual(self.store.runs(PROJECT), [])
+        self.assertEqual(self.host.issues[(PROJECT, 170)].fields["Runwright status"], "ready")
+
+    def test_refuse_ne_lance_pas_un_defaut_et_l_issue_reste_ready(self):
+        self.config["launch"]["fallback"] = "refuse"
+        line, _ = self.next_one()
+        self.assert_refused(line)
+
+    def test_refuse_laisse_partir_une_issue_de_size_connue(self):
+        self.config["launch"]["fallback"] = "refuse"
+        line, events = self.next_one(fields={"Size": "S"})
+        self.assertTrue(line.startswith("launched quick-170-") and line.endswith("(quick)"), line)
+        self.assertEqual(events, [])
+
+    def test_un_fallback_inconnu_fait_attendre_en_le_disant(self):
+        self.config["launch"]["fallback"] = "maybe"
+        line, _ = self.next_one()
+        self.assertEqual(line, 'waiting: unknown [launch] fallback \'maybe\': "launch" or "refuse"')
+        self.assertEqual(self.store.runs(PROJECT), [])
+
+    def test_le_fallback_d_une_mission_vaut_pour_son_captain(self):
+        from runwright.launch import start_mission
+        orders = '```toml # runwright\nobjective = "ship"\nconfig = { launch = { fallback = "refuse" } }\n```'
+        self.host.add_milestone(PROJECT, "CAP-1", orders)
+        self.host.add_issue(PROJECT, 170, milestone="CAP-1")
+        self.ready(170)
+        start_mission(self.ports, self.config, PROJECT, "CAP-1")
+        (line,) = self.next_lines(caller=CAPTAIN)
+        self.assert_refused(line)
 
 
 class UnblockedProbeTest(BuildingCase):

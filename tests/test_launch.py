@@ -11,7 +11,8 @@ from runwright.adapters.fake_code_host import FakeCodeHost
 from runwright.adapters.fake_orchestrator import FakeOrchestrator
 from runwright.adapters.sqlite_store import SqliteStore
 from runwright.engine import Ports
-from runwright.launch import LaunchRefused, close_mission, launch, mission_report, resume, start_mission, workflow_for
+from runwright.launch import (LaunchRefused, close_mission, launch, mission_report, resume, route_for,
+                              start_mission)
 
 ROOT = Path(__file__).resolve().parent.parent
 PROJECT = "acme/app"
@@ -337,13 +338,16 @@ if __name__ == "__main__":
     unittest.main()
 
 
-class WorkflowForTest(unittest.TestCase):
+class RouteForTest(unittest.TestCase):
     def setUp(self):
         _, self.config = make_ports()
         self.host = FakeCodeHost()
 
     def _for(self, **fields):
-        return workflow_for(self.host.add_issue(PROJECT, 1, **fields), self.config)
+        return self._route(**fields).workflow
+
+    def _route(self, **fields):
+        return route_for(self.host.add_issue(PROJECT, 1, **fields), self.config)
 
     def test_la_size_du_champ_choisit_le_workflow(self):
         self.assertEqual(self._for(fields={"Size": "S"}), "quick")
@@ -374,3 +378,26 @@ class WorkflowForTest(unittest.TestCase):
 
     def test_le_workflow_du_bloc_deroge_a_la_regle(self):
         self.assertEqual(self._for(fields={"Size": "S"}, body='```toml # runwright\nworkflow = "build"\n```'), "build")
+
+    def test_sans_type_ni_size_le_defaut_se_dit(self):
+        route = self._route()
+        self.assertEqual((route.workflow, route.fallback), ("build", "no type nor Size"))
+
+    def test_un_type_non_route_sans_size_le_defaut_se_dit(self):
+        route = self._route(type="Feature")
+        self.assertEqual((route.workflow, route.fallback), ("build", "no Size"))
+
+    def test_une_size_inconnue_le_defaut_se_dit(self):
+        route = self._route(fields={"Size": "XL"})
+        self.assertEqual((route.workflow, route.fallback), ("build", "unknown Size 'XL'"))
+
+    def test_une_size_m_dans_le_bloc_n_est_pas_un_defaut(self):
+        route = self._route(body='```toml # runwright\nsize = "M"\n```')
+        self.assertEqual((route.workflow, route.fallback), ("build", None))
+
+    def test_la_size_le_type_ou_le_bloc_ne_sont_pas_un_defaut(self):
+        for fields, workflow in (({"fields": {"Size": "S"}}, "quick"), ({"type": "Bug"}, "heal"),
+                                 ({"body": '```toml # runwright\nworkflow = "build"\n```'}, "build")):
+            with self.subTest(fields=fields):
+                route = self._route(**fields)
+                self.assertEqual((route.workflow, route.fallback), (workflow, None))

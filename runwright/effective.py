@@ -59,14 +59,14 @@ def launch_view(ports, config: dict, project: str, number: int) -> list[str]:
     mission = _mission_of(ports, project, number)
     config = launching.config_of_mission(config, mission)
     try:
-        workflow, workflow_reason = launching.workflow_and_reason(issue, config)
+        route = launching.route_for(issue, config)
         level, level_reason = trusting.level_and_reason(config, issue, mission)
     except ValueError as error:  # bloc illisible, niveau inconnu
         raise LaunchViewError(str(error)) from error
-    head = [f"Launch of {project}#{number}", f"workflow  {workflow}  {workflow_reason}",
+    head = [f"Launch of {project}#{number}", f"workflow  {route.workflow}  {route.reason}",
             f"trust  {level}  {_with_layer(level_reason, config, mission)}"]
     try:
-        flow = launching.known_workflow(config, workflow)
+        flow = launching.known_workflow(config, route.workflow)
         gates = _gate_lines(config, flow, level, issue)
     except (launching.LaunchRefused, ValueError) as error:  # workflow inconnu ou invalide, politique inconnue
         raise LaunchViewError(str(error), head) from error
