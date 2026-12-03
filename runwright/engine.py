@@ -205,6 +205,8 @@ class Run:
 
     def _relay_question(self, unit: dict, body: dict) -> None:
         node = self.workflow.nodes[unit["node"]]
+        if unit["relay"]:  # une redemande : la question déjà relayée attend sa réponse (déjà journalisée)
+            return
         unit["rounds"] += 1
         if unit["rounds"] > self.ports.config.get("max_exchange_rounds", 3):
             return self._escalate(f"{node.name}.loop", f"too many questions: {body.get('question', '')}")

@@ -156,7 +156,8 @@ L'histoire de `play()` :
    noté `failed` et se reprend de même.
 
 Le protocole, dans le run et jamais dans le YAML : relais des questions (une `question` à un rôle → un tour de ce
-rôle avec la question, puis `answer` au demandeur ; à `owner` → escalade `question`) ; plafond de tours (config
+rôle avec la question, puis `answer` au demandeur ; une redemande pendant ce relais est seulement journalisée ;
+à `owner` → escalade `question`) ; plafond de tours (config
 `max_exchange_rounds`) ; relance d'un worker silencieux (`reask`, `resume`) ; idempotence : une action d'un pas
 (clé `<run>:<nœud>:<passage>`, suivie de `:<repo>` pour un `for_each` et de `:<action>` quand le nœud en enchaîne
 plusieurs) déjà notée `action_done` dans le journal n'est pas rejouée, son résultat est relu ; un résultat `wait`
