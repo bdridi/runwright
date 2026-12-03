@@ -254,6 +254,14 @@ def _check(args, wiring) -> int:
     return 0
 
 
+def _tell(args, wiring) -> int:
+    ports, _ = wiring(args.project_dir)
+    body = {"fact": "note", "subject": args.sender, "detail": {"text": args.text}}
+    ports.orchestrator.send(args.address, "fact", body, args.sender)
+    print(f"Told {args.address}.")
+    return 0
+
+
 def _mission_start(args, wiring) -> int:
     ports, config = wiring(args.project_dir)
     mission = launching.start_mission(ports, config, args.project, args.milestone)
@@ -621,6 +629,11 @@ def _add_messaging(commands) -> None:
     sub.add_argument("text")
     sub = _command(commands, "check", _check, "Read and acknowledge the unread messages of an agent's mailbox.")
     sub.add_argument("--as", dest="caller", default=_caller(), help="first-mate or captain:<project>:<milestone>")
+    sub = _command(commands, "tell", _tell, "Drop a free-text note in the mailbox of the first-mate or of a captain.")
+    sub.add_argument("address", help="first-mate or captain:<project>:<milestone>")
+    sub.add_argument("text")
+    sub.add_argument("--as", dest="sender", default=_caller(),
+                     help="who speaks (default: $RUNWRIGHT_CALLER or first-mate)")
 
 
 def _add_mission(commands) -> None:
