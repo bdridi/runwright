@@ -331,6 +331,15 @@ class TestGateMerge(MonitorTestCase):
             f"The director requested changes on pull request {PROJECT}#{self.pr.number} (review 32):\n"
             "use the store")}])
 
+    def test_les_autres_commentaires_et_reviews_ne_declenchent_rien(self):
+        self.host.comment(PROJECT, self.pr.number, "/revise a plain comment")
+        number = self.pr.number
+        self.host.add_review(PROJECT, number, 1, "great", state="APPROVED", author_is_pr_author=True)
+        self.host.add_review(PROJECT, number, 2, "a thought", state="COMMENTED", author_is_pr_author=True)
+        self.host.add_review(PROJECT, number, 3, "/revise not the author", state="COMMENTED")
+        self.assertEqual(self.tick(), [])
+        self.assertEqual(self.remedies(), [])
+
 
 class TestRecidive(MonitorTestCase):
     """Une escalade qui porte la signature d'un défaut de Runwright fermé : `defect.recurred` au first-mate."""

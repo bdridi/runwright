@@ -291,6 +291,13 @@ class GitHubTest(unittest.TestCase):
         self.assertEqual([r.body for r in GitHub(runner).change_requests("o/r", 5)], ["use the store"])
         self.assertIn("pr view 5 --repo o/r --json author", runner.commands())
 
+    def test_change_requests_ignore_les_autres_reviews(self):
+        reviews = [_review(1, "APPROVED", "/revise ok"), _review(2, "COMMENTED", "a thought"),
+                   _review(3, "COMMENTED", "/revise no", login="someone"), _review(4, "DISMISSED", "old")]
+        runner = FakeRunner(("pulls/5/reviews", json.dumps(reviews)),
+                            ("pr view", json.dumps({"author": {"login": "boss"}})))
+        self.assertEqual(GitHub(runner).change_requests("o/r", 5), [])
+
     def test_l_erreur_du_runner_remonte(self):
         runner = FakeRunner(("pr merge", GitHubError("merge refused")))
         with self.assertRaisesRegex(GitHubError, "merge refused"):
