@@ -541,6 +541,18 @@ class ResumeParkedTest(ParkedCase):
         self.assertEqual(f"run {run_id} was parked by its workflow after node plan (plan.done -> park): "
                          f"nothing to resume; abandon it", self.refused(run_id))
 
+    def test_launch_refuse_de_repartir_par_dessus_un_run_parque(self):
+        run_id = self.parked_run()
+        with self.assertRaises(LaunchRefused) as raised:
+            launch(self.ports, self.config, "build", PROJECT, issue=12)
+        self.assertEqual(f"{PROJECT}#12 has the parked run {run_id} (at node merge_gate): resume it with "
+                         f"runwright resume {run_id}, or runwright abandon {run_id} to start over",
+                         str(raised.exception))
+
+    def test_launch_n_est_pas_refuse_par_un_run_parque_par_son_workflow(self):
+        run_id = self.parked_by_its_workflow()
+        self.assertNotEqual(run_id, launch(self.ports, self.config, "parks", PROJECT, issue=12))
+
 
 class RouteForTest(unittest.TestCase):
     def setUp(self):

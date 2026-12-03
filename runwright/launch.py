@@ -47,6 +47,7 @@ def launch(ports: Ports, config: dict, workflow: str, project: str, issue: int |
     _check_input(flow, issue, request)
     item = _read_issue(ports, project, issue)
     _check_not_already_played(ports, project, issue)
+    _check_not_parked(ports, config, project, issue)
     _check_not_blocked(ports, project, item)
     owner = _check_owner(ports, project, item, caller)
     mission = ports.store.active_mission(project) if owner.startswith("captain:") else None
@@ -315,6 +316,14 @@ def _check_not_already_played(ports: Ports, project: str, issue: int | None) -> 
     live = ports.store.live_run_for_issue(project, issue) if issue is not None else None
     if live:
         raise LaunchRefused(f"{project}#{issue} is already played by run {live['id']} ({live['status']})")
+
+
+def _check_not_parked(ports: Ports, config: dict, project: str, issue: int | None) -> None:
+    parked = resumable_run(ports.store, config, project, issue) if issue is not None else None
+    if parked:
+        run_id = parked["id"]
+        raise LaunchRefused(f"{project}#{issue} has the parked run {run_id} (at node {parked['node']}): resume it with "
+                            f"runwright resume {run_id}, or runwright abandon {run_id} to start over")
 
 
 def _check_not_blocked(ports: Ports, project: str, item) -> None:
