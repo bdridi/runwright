@@ -31,7 +31,7 @@ def launch(ports: Ports, config: dict, workflow: str, project: str, issue: int |
 
     `trust` et `gates` (le lanceur) ne peuvent que serrer ce que disent la config, la mission et l'issue."""
     _check_not_upgrading()
-    flow = _known_workflow(config, workflow)
+    flow = known_workflow(config, workflow)
     _check_input(flow, issue, request)
     item = _read_issue(ports, project, issue)
     _check_not_already_played(ports, project, issue)
@@ -76,17 +76,34 @@ def config_of_mission(config: dict, mission: dict | None) -> dict:
 
 
 def workflow_for(issue, config: dict) -> str:
-    """Le workflow d'une issue : son bloc (`workflow = ...`), sinon son type dans `[launch.by_type]` (un Bug : heal),
-    sinon sa Size (champ, sinon bloc) dans `[launch.by_size]`."""
+    """Le workflow d'une issue (`workflow_and_reason`)."""
+    return workflow_and_reason(issue, config)[0]
+
+
+def workflow_and_reason(issue, config: dict) -> tuple[str, str]:
+    """Le workflow d'une issue et ce qui le donne : son bloc (`workflow = ...`), sinon son type dans
+    `[launch.by_type]` (un Bug : heal), sinon sa Size (champ, sinon bloc) dans `[launch.by_size]`."""
     block = issue_block.read(issue.body)
     if block.get("workflow"):
-        return block["workflow"]
+        return block["workflow"], "issue block workflow"
     by_type = config.get("launch", {}).get("by_type", {})
     if issue.type in by_type:
-        return by_type[issue.type]
+        return by_type[issue.type], f"launch.by_type.{issue.type} (type {issue.type})"
+    return _workflow_by_size(issue, block, config)
+
+
+def _workflow_by_size(issue, block: dict, config: dict) -> tuple[str, str]:
     by_size = config.get("launch", {}).get("by_size", {})
-    size = str(issue.fields.get("Size") or block.get("size") or "M").upper()
-    return by_size.get(size) or by_size.get("M", "build")
+    given = issue.fields.get("Size") or block.get("size")
+    size = str(given or "M").upper()
+    rule = size if by_size.get(size) else "M"
+    if issue.fields.get("Size"):
+        source = f"Size field {size}"
+    elif given:
+        source = f"block size {size}"
+    else:
+        source = "no type rule, no Size"
+    return by_size.get(size) or by_size.get("M", "build"), f"launch.by_size.{rule} ({source})"
 
 
 # ---------- les missions ----------
@@ -128,7 +145,8 @@ def captain_address(project: str, milestone: str) -> str:
 
 # ---------- les vérifications d'un lancement ----------
 
-def _known_workflow(config: dict, name: str):
+def known_workflow(config: dict, name: str):
+    """Le workflow du projet de ce nom, chargé et validé ; refuse un nom inconnu ou un workflow invalide."""
     found = workflows.discover(_project_dir(config))
     if name not in found:
         raise LaunchRefused(f"unknown workflow {name!r}; known workflows: {', '.join(sorted(found))}")

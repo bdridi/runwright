@@ -4,6 +4,7 @@ Tout est résolu au lancement et figé dans le run (`state.trust`, `state.gates`
 `state.gates` (docs/architecture.md §4, vision §7).
 
     level_of(config, item, mission) -> str
+    level_and_reason(config, item, mission) -> (str, str)
     gates_for(flow, level, config, item, launcher_trust, launcher_gates) -> dict
 
 Un niveau est une table de politiques (`[trust.<niveau>]`) : `"<workflow>.<gate>"` (ou la table `<workflow>`),
@@ -23,9 +24,15 @@ class TrustError(ValueError):
 
 
 def level_of(config: dict, item, mission: dict | None) -> str:
-    """Le niveau du run : celui de l'issue, sinon celui des ordres de la mission, sinon `[trust] default`."""
-    chosen = _issue_level(item) or ((mission or {}).get("orders") or {}).get("trust") or _default_level(config)
-    return known_level(config, chosen)
+    """Le niveau du run (`level_and_reason`)."""
+    return level_and_reason(config, item, mission)[0]
+
+
+def level_and_reason(config: dict, item, mission: dict | None) -> tuple[str, str]:
+    """Le niveau du run et ce qui le donne : celui de l'issue, sinon celui des ordres de la mission, sinon
+    `[trust] default`."""
+    chosen, reason = _issue_level(item) or _mission_level(mission) or _default_level(config)
+    return known_level(config, chosen), reason
 
 
 def known_level(config: dict, name: str) -> str:
@@ -45,11 +52,16 @@ def gates_for(flow, level: str, config: dict, item=None, launcher_trust: str | N
               launcher_gates: dict | None = None) -> dict:
     """La politique de chaque gate du workflow : le niveau, puis l'issue, puis le lanceur qui ne fait que serrer."""
     gates = {gate: policy(config, level, flow.name, gate) for gate in _gate_names(flow)}
-    gates.update(_checked(_issue_gates(item), gates))
+    gates.update(issue_overrides(item, gates))
     if launcher_trust:
         stricter = known_level(config, launcher_trust)
         gates = tighten(gates, {gate: policy(config, stricter, flow.name, gate) for gate in gates})
     return tighten(gates, _checked(launcher_gates or {}, gates))
+
+
+def issue_overrides(item, gates: dict) -> dict:
+    """Les dérogations de l'issue (bloc `gates`) aux gates donnés."""
+    return _checked(_issue_gates(item), gates)
 
 
 def policy(config: dict, level: str, workflow: str, gate: str) -> str:
@@ -89,12 +101,19 @@ def tighten(current: dict, wanted: dict) -> dict:
 
 # ---------- détails ----------
 
-def _issue_level(item) -> str | None:
+def _issue_level(item) -> tuple | None:
     """Le niveau de l'issue : son champ `Trust`, sinon `Mode` (avant 0.7.0), sinon `trust` ou `mode` de son bloc."""
     if item is None:
         return None
     block = issue_block.read(item.body)
-    return item.fields.get("Trust") or item.fields.get("Mode") or block.get("trust") or block.get("mode")
+    sources = ((item.fields.get("Trust"), "issue field Trust"), (item.fields.get("Mode"), "issue field Mode (legacy)"),
+               (block.get("trust"), "issue block trust"), (block.get("mode"), "issue block mode (legacy)"))
+    return next((source for source in sources if source[0]), None)
+
+
+def _mission_level(mission: dict | None) -> tuple | None:
+    level = ((mission or {}).get("orders") or {}).get("trust")
+    return (level, f"mission {mission['id']} orders") if level else None
 
 
 def _issue_gates(item) -> dict:
@@ -102,8 +121,9 @@ def _issue_gates(item) -> dict:
     return gates if isinstance(gates, dict) else {}
 
 
-def _default_level(config: dict) -> str:
-    return (config.get("trust") or {}).get("default") or FALLBACK_LEVEL
+def _default_level(config: dict) -> tuple[str, str]:
+    level = (config.get("trust") or {}).get("default")
+    return (level, "trust.default") if level else (FALLBACK_LEVEL, "fallback (no trust.default)")
 
 
 def _gate_names(flow) -> list[str]:

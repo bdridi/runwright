@@ -45,6 +45,7 @@ runwright/
                                 du monitor et du dashboard
   upgrade.py                    `runwright upgrade` : gardes, verrou, version, notification (ou redémarrage) des agents,
                                 relance du dashboard et du monitor, notes de release
+  effective.py                  `runwright config --effective` : la config couche par couche, ce qu'un lancement résoudrait
   cli.py                        les sous-commandes de bin/runwright
   ports/code_host.py            Protocol CodeHost + dataclasses
   ports/orchestrator.py         Protocol Orchestrator + dataclasses
@@ -275,6 +276,7 @@ dashboard en fait une jauge (périmée au-delà de 45 minutes sans session de ru
 | `runwright monitor` | le terminal du monitor | la boucle |
 | `runwright statusline` | Claude Code (`--settings` du first-mate et des captains) | note le quota de Claude dans `~/.runwright/capacity/claude.json`, chaîne la statusline de l'utilisateur ; ne lève jamais |
 | `runwright dashboard [--port 7800]` | director | la page |
+| `runwright config --effective [--project p] [--issue N]` | tous | lecture seule : chaque valeur effective, sa couche (plugin, machine, projet, mission, derived) et les valeurs couvertes ; avec `--issue` (et `--project`), le workflow, la confiance et les gates qu'un lancement résoudrait et pourquoi, ou ce que le run vivant a figé (`runwright/effective.py`) |
 | `runwright workflows` | tous | liste et valide les workflows (intégrés + `.runwright/workflows/` du projet) |
 
 Une escalade dont l'envoi échoue (boîte du propriétaire pas encore ouverte, Orca injoignable) ne tue pas le run : il reste
