@@ -394,15 +394,20 @@ class TestFichierDesBoitesPartage(unittest.TestCase):
 
 
 class BoiteOrcaFenetree(BoiteOrca):
-    """Comme Orca : `--peek` ne rend que les `PEEK_MAX` plus anciens non lus ; un check consommant peut être refusé."""
+    """Comme Orca : `--peek` ne rend que les `PEEK_MAX` plus anciens non lus, `inbox` tous les messages, les plus récents
+    d'abord, avec leur drapeau `read` ; un check consommant peut être refusé."""
 
     PEEK_MAX = 100
 
     def __init__(self, messages, consommation_refusee=None):
         super().__init__(messages)
         self.consommation_refusee = consommation_refusee
+        self.lus = []  # des messages déjà lus côté Orca : seul `inbox` les rend encore
 
     def __call__(self, args, input=None):
+        if args[:2] == ["orchestration", "inbox"]:
+            rows = [{**m, "read": 1} for m in self.lus] + [{**m, "read": 0} for m in self.non_lus]
+            return json.dumps({"result": {"messages": rows[::-1][:int(args[args.index("--limit") + 1])]}})
         if args[:2] == ["orchestration", "check"] and "--peek" not in args and "--all" not in args:
             if self.consommation_refusee:
                 raise self.consommation_refusee
@@ -443,6 +448,13 @@ class TestEscaladeCacheeDerriereDuCourrierAcquitte(unittest.TestCase):
     def test_une_escalade_arrivee_apres_cent_messages_acquittes_reveille_l_agent(self):
         orca = self.boite_pleine_d_acquitte()
         self.assertTrue(orca.has_unread("run:fm"), "the monitor would never wake the agent for this escalation")
+
+    def test_un_message_deja_lu_cote_orca_ne_revient_pas(self):
+        boite = BoiteOrcaFenetree([{"id": "neuf", "type": "status", "body": "neuf"}])
+        boite.lus = [{"id": "ancien", "type": "status", "body": "traité avant la liste des acquittés"}]
+        orca = Orca(boite, boxes_path=str(self.boxes))
+        orca.open_box("run:fm", "First-mate")
+        self.assertEqual([m.id for m in orca.check("run:fm")], ["neuf"])
 
 
 if __name__ == "__main__":
