@@ -1,5 +1,11 @@
 # Release notes
 
+## 0.15.0
+
+### Features
+
+- `runwright mission reload` re-reads a milestone's orders into the active mission without restarting it, and `runwright tell` drops a note in the mailbox of the first-mate or of a captain. (#18)
+
 ## 0.14.0
 
 ### Features
