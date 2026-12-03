@@ -85,7 +85,7 @@ class Banc:
         return Run(self.workflow(name), state, self.ports, self.registry, self.roles)
 
     def play(self, run, wait=False):
-        with mock.patch.object(actions, "_run", self.fake_run):
+        with mock.patch.object(actions, "_run", self.fake_run), mock.patch("time.sleep"):  # le délai de grâce de la CI
             return run.play(wait=wait)
 
     def reload(self, name, run_id):

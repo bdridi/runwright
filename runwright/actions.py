@@ -3,6 +3,7 @@
 import os
 import re
 import subprocess
+import time
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
@@ -25,6 +26,8 @@ PROOF_TIMEOUT_SECONDS = 1800
 GIT_TIMEOUT_SECONDS = 300
 OUTPUT_TAIL = 4000
 SLUG_MAX = 40
+CI_GRACE_SECONDS = 60  # sans `[ci] grace_seconds` dans la config
+CI_GRACE_STEP_SECONDS = 10
 
 
 def _run(args, cwd, shell=False, timeout=GIT_TIMEOUT_SECONDS, env=None) -> tuple[int, str]:
@@ -79,8 +82,11 @@ def open_pull_request(ctx: "ActionContext") -> "ActionResult":
 
 
 def wait_ci(ctx: "ActionContext") -> "ActionResult":
-    """Traduit l'état de la CI : vert ou absente = ok, rouge = red, en cours = attendre un fait `ci.*`."""
-    status = ctx.ports.code_host.ci_status(_host_project(ctx), _slot(ctx)["pr"])
+    """Traduit l'état de la CI : vert ou absente = ok, rouge = red, en cours = attendre un fait `ci.*`.
+
+    « Absente » n'est cru qu'après le délai de grâce `[ci] grace_seconds`.
+    """
+    status = _registered_ci_status(ctx)
     outcome = {"green": "ok", "none": "ok", "red": "red"}.get(status, "wait")
     return ActionResult(outcome, {"ci": status})
 
@@ -168,6 +174,19 @@ def _slot(ctx: "ActionContext") -> dict:
 def _host_project(ctx: "ActionContext") -> str:
     """Le repo GitHub (`owner/repo`) du repo : sa clé `project`, sinon le projet du run."""
     return ctx.repo.get("project") or ctx.state.project
+
+
+def _registered_ci_status(ctx: "ActionContext") -> str:
+    """L'état de la CI, relu tant qu'il est `none` : GitHub enregistre les checks d'une PR neuve avec du retard."""
+    project, pr = _host_project(ctx), _slot(ctx)["pr"]
+    left = (ctx.config.get("ci") or {}).get("grace_seconds", CI_GRACE_SECONDS)
+    status = ctx.ports.code_host.ci_status(project, pr)
+    while status == "none" and left > 0:
+        pause = min(CI_GRACE_STEP_SECONDS, left)
+        time.sleep(pause)
+        left -= pause
+        status = ctx.ports.code_host.ci_status(project, pr)
+    return status
 
 
 def _known(repo: dict, key: str) -> dict:

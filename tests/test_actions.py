@@ -158,7 +158,15 @@ class TestActions(unittest.TestCase):
         ctx = _ctx(context={"repos": {"app": {"pr": 7}}})
         for statut, attendu in (("green", "ok"), ("none", "ok"), ("red", "red"), ("pending", "wait")):
             ctx.ports.code_host.ci = statut
-            self.assertEqual(actions.wait_ci(ctx).result, attendu)
+            with mock.patch("time.sleep"):
+                self.assertEqual(actions.wait_ci(ctx).result, attendu)
+
+    def test_wait_ci_conclut_sans_ci_au_bout_du_delai_de_grace_configure(self):
+        ctx = _ctx({"ci": {"grace_seconds": 25}}, context={"repos": {"app": {"pr": 7}}})
+        ctx.ports.code_host.ci = "none"
+        with mock.patch("time.sleep") as pause:
+            self.assertEqual("ok", actions.wait_ci(ctx).result)
+        self.assertEqual([10, 10, 5], [c.args[0] for c in pause.call_args_list])
 
     def test_wait_ci_n_ouvre_pas_le_merge_tant_que_les_checks_d_une_pr_neuve_ne_sont_pas_enregistres(self):
         """#7 : GitHub enregistre les checks d'une PR neuve quelques secondes après son ouverture. Lus trop tôt, ils
