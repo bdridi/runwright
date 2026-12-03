@@ -13,7 +13,7 @@ from dataclasses import asdict
 from typing import NamedTuple
 
 from runwright import actions, escalations, issue_block, quota, routing, trust as trusting, workflow as workflows
-from runwright.config import dock_state, merge, plugin_version, upgrade_lock
+from runwright.config import dock_state, merge, plugin_version, registered_dir, upgrade_lock
 from runwright.engine import Ports, RunState
 
 ORDERS_BLOCK = re.compile(r"```toml[ \t]+#[ \t]*(?:runwright|adze)[ \t]*\n(.*?)```", re.DOTALL)  # adze : avant 0.6.0
@@ -70,8 +70,19 @@ def resume(ports: Ports, config: dict, run_id: str) -> str:
     return state.id
 
 
+def relaunch_parked(ports: Ports, config: dict, run_id: str) -> str:
+    """Relance sur son gate un run que `dock --park-gated` a parqué, dans le dossier de son projet ; rend l'id."""
+    state = _known_run(ports, run_id)
+    if state.status != "parked":
+        raise LaunchRefused(f"run {run_id} is {state.status}, not parked")
+    folder = registered_dir(state.project, config) or state.context.get("repo_path") or _project_dir(config)
+    revive(ports, state)
+    _open_terminal(ports, {**config, "project_dir": folder}, state)
+    return state.id
+
+
 def revive(ports: Ports, state: RunState) -> None:
-    """Remet un run `failed` sur le nœud où il était, sans rejouer les nœuds passés ; renvoie l'escalade d'un gate."""
+    """Remet un run `failed` (ou parqué par le quai) sur le nœud où il était, sans rejouer les nœuds passés ; renvoie l'escalade d'un gate."""
     _check_not_already_played(ports, state.project, state.issue)
     escalated = bool((state.waiting or {}).get("escalation"))
     state.status = "escalated" if escalated else "running"

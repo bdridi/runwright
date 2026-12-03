@@ -171,7 +171,6 @@ class SailTest(DockTestCase):
         self.set_run(run_id, status="parked", waiting=None)  # ce que le remède `park` fait dans le run
         return run_id
 
-    @unittest.expectedFailure  # C4
     def test_sail_relance_les_runs_parques_dans_le_dossier_de_leur_projet(self):
         run_id = self.parked()
         self.captain()
@@ -187,7 +186,6 @@ class SailTest(DockTestCase):
         self.assertEqual(["first-mate", CAPTAIN], [m.to for m in sailing])
         self.assertEqual([{"run": run_id, "owner": "first-mate"}], sailing[0].body["detail"]["relaunched"])
 
-    @unittest.expectedFailure  # C4
     def test_le_run_relance_escalade_de_nouveau_son_gate(self):
         run_id = self.parked()
         dock.sail(self.ports, self.config, by="director")
@@ -199,7 +197,6 @@ class SailTest(DockTestCase):
         Run(flow, state, self.ports, actions.registry(self.config), load_roles(self.config)).play(wait=False)
         self.assertEqual(("escalated", "gate.merge"), (state.status, state.waiting["escalation"]["cause"]))
 
-    @unittest.expectedFailure  # C4
     def test_un_run_pas_encore_parque_n_est_pas_relance_et_c_est_dit(self):
         run_id = self.gated()
         dock.dock(self.ports, by="director", park_gated=True)
@@ -207,19 +204,16 @@ class SailTest(DockTestCase):
         self.assertTrue(any(line.startswith(f"not relaunched {run_id}: ") for line in lines), lines)
         self.assertEqual({}, self.state())
 
-    @unittest.expectedFailure  # C4
     def test_une_issue_deja_rejouee_n_est_pas_relancee(self):
         run_id = self.parked()
         self.ports.store.save_run({**self.ports.store.load_run(run_id), "id": "other", "status": "running"})
         lines = dock.sail(self.ports, self.config, by="director")
         self.assertTrue(any("already played by run other" in line for line in lines), lines)
 
-    @unittest.expectedFailure  # C4
     def test_sail_quand_on_navigue_deja_n_envoie_rien(self):
         self.assertEqual(["already sailing"], dock.sail(self.ports, self.config, by="director"))
         self.assertEqual([], self.orch.sent)
 
-    @unittest.expectedFailure  # C4
     def test_un_captain_ne_fait_pas_repartir_la_machine(self):
         dock.dock(self.ports, by="director")
         with self.assertRaises(dock.DockRefused):
@@ -228,7 +222,6 @@ class SailTest(DockTestCase):
 
 
 class PersistenceTest(DockTestCase):
-    @unittest.expectedFailure  # C7
     def test_l_etat_survit_a_un_redemarrage_et_ses_transitions_sont_journalisees(self):
         dock.dock(self.ports, by="director")
         written = json.loads((self.home / "dock.json").read_text())

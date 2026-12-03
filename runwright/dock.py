@@ -9,7 +9,7 @@ import json
 import os
 from datetime import UTC, datetime
 
-from runwright import routing
+from runwright import launch, routing
 from runwright.config import dock_file, dock_state
 
 SENDER = "dock"
@@ -33,6 +33,21 @@ def dock(ports, by: str, park_gated: bool = False) -> list[str]:
     return report + _tell(ports, routing.judging_agents(ports.store), "machine.docking", detail, but=by)
 
 
+def sail(ports, config: dict, by: str) -> list[str]:
+    """Remet la machine en mer, relance les runs que le quai a parqués et le dit aux agents ; rend le rapport."""
+    _refuse_a_captain(by)
+    state = dock_state()
+    if not state:
+        return ["already sailing"]
+    dock_file().unlink(missing_ok=True)
+    _journal(ports, {**state, "state": "sailing"}, by)
+    relaunched, refused = _relaunch(ports, config, state["parked"])
+    report = ["sailing"] + [f"relaunched {one['run']}" for one in relaunched]
+    report += [f"not relaunched {one['run']}: {one['reason']}" for one in refused]
+    detail = {"by": by, "relaunched": relaunched, "not_relaunched": refused}
+    return report + _tell(ports, routing.judging_agents(ports.store), "machine.sailing", detail, but=by)
+
+
 def settle(ports) -> list[str]:
     """Le tour du monitor pendant le quai : parque les runs arrivés à un gate depuis, puis constate le quai quand plus
     aucun run ne vit ; rend ce qui a été fait."""
@@ -41,6 +56,22 @@ def settle(ports) -> list[str]:
         return []
     report = _park_gated_runs(ports, state, SENDER) if state["park_gated"] else []
     return report if ports.store.runs(live_only=True) else report + _arrive(ports, state)
+
+
+# ---------- repartir ----------
+
+def _relaunch(ports, config: dict, marked: list[dict]) -> tuple[list[dict], list[dict]]:
+    """Les runs marqués relancés (avec leur propriétaire) et ceux qui ne le sont pas (avec la raison) ; ne lève jamais
+    pour un run."""
+    relaunched, refused = [], []
+    for one in marked:
+        try:
+            launch.relaunch_parked(ports, config, one["run"])
+        except Exception as error:
+            refused.append({"run": one["run"], "reason": str(error)})
+        else:
+            relaunched.append(one)
+    return relaunched, refused
 
 
 # ---------- à quai ----------
