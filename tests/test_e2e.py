@@ -215,6 +215,31 @@ class TestQuick(unittest.TestCase):
         self.assertEqual([], banc.orch.messages_to("first-mate", "escalation"))
         self.assertEqual(f"captain:{PROJECT}:v1", banc.store.events("q1", "escalation")[0]["data"]["to"])
 
+    def test_quick_ne_merge_pas_une_pr_dont_la_ci_est_rouge(self):
+        """#5 : en confiance totale, quick merge juste après publish, sans lire la CI de la PR."""
+        banc = Banc()
+        banc.host.add_issue(PROJECT, 7, "Add a wishlist")
+        banc.orch.script("developer", [done("coded"), done("fixed ci")])
+        banc.host.set_ci(PROJECT, 8, "red")
+        run = banc.run("quick", banc.state("quick", "q1", issue=7))
+
+        banc.play(run)
+
+        self.assertNotEqual("merged", banc.host.pulls[(PROJECT, 8)].state)
+        self.assertNotIn("merge", [c[0] for c in banc.host.calls])
+
+    def test_quick_attend_une_ci_en_cours_avant_de_merger(self):
+        """#5 : une CI en cours doit faire attendre le run, pas le laisser merger."""
+        banc = Banc()
+        banc.host.add_issue(PROJECT, 7, "Add a wishlist")
+        banc.orch.script("developer", [done("coded")])
+        banc.host.set_ci(PROJECT, 8, "pending")
+        run = banc.run("quick", banc.state("quick", "q1", issue=7))
+
+        self.assertEqual("waiting", banc.play(run))
+
+        self.assertNotEqual("merged", banc.host.pulls[(PROJECT, 8)].state)
+
 
 class TestBuild(unittest.TestCase):
     def build(self, banc, **kwargs):
