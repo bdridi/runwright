@@ -420,6 +420,30 @@ class CliTest(unittest.TestCase):
         self.assertIn("failing machine: terminal monitor: not alive -> runwright setup\n", out)
         self.assertRegex(out, r"\ndoctor: \d+ ok, \d+ warning\(s\), \d+ failing\n$")
 
+    def two_projects(self):
+        self.config["projects"] = {"flownest": {"project": "FlowNestFR/flownest", "path": "/gone/flownest"},
+                                   "app": {"project": PROJECT, "path": "/gone/app"}}
+
+    def doctor(self, *argv):
+        with mock.patch("runwright.doctor.subprocess") as tools:  # jamais les vrais outils
+            tools.run.return_value = mock.Mock(returncode=0, stdout="Python 3.15.2\n", stderr="")
+            return self.call(*argv)
+
+    def test_e8_doctor_project_garde_la_machine_et_ce_seul_projet(self):
+        self.two_projects()
+        for name in ("flownest", "FlowNestFR/flownest"):
+            _, out, _ = self.doctor("doctor", "--project", name)
+            self.assertIn(" machine: tool git: ", out)
+            self.assertIn("failing flownest: registry: ", out)
+            self.assertNotIn(" app: ", out)
+        _, out, _ = self.doctor("doctor")
+        self.assertIn(" app: ", out)
+
+    def test_e8_doctor_d_un_projet_inconnu_est_une_erreur(self):
+        self.two_projects()
+        self.assertEqual(self.doctor("doctor", "--project", "nope"),
+                         (1, "", "error: nope is not a registered project\n"))
+
     def test_statusline_ne_casse_jamais_et_sort_avec_0(self):
         with mock.patch("sys.stdin", io.StringIO("pas du json")):
             code, out, err = self.call("statusline")

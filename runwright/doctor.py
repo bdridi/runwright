@@ -36,9 +36,13 @@ def _probe(args: list[str]) -> tuple[int, str]:
     return done.returncode, done.stdout or done.stderr
 
 
+class UnknownProject(ValueError):
+    """Un `--project` que le registre n'inscrit pas ; le message est affiché tel quel, en anglais."""
+
+
 def doctor(ports, config: dict, project: str | None = None, probe=_probe) -> list[Check]:
     """Les contrôles de la machine, puis ceux de chaque projet inscrit (ou du seul `project`)."""
-    projects = config.get("projects") or {}
+    projects = _selected(config.get("projects") or {}, project)
     checks = _machine_checks(ports, probe)
     for alias, entry in projects.items():
         checks += _guarded(alias, "registry", partial(_project_checks, ports, alias, entry))
@@ -50,6 +54,16 @@ def format_report(checks: list[Check]) -> list[str]:
     counts = {status: sum(check.status == status for check in checks) for status in (OK, WARNING, FAILING)}
     summary = f"doctor: {counts[OK]} ok, {counts[WARNING]} warning(s), {counts[FAILING]} failing"
     return [_line(check) for check in checks] + [summary]
+
+
+def _selected(projects: dict, project: str | None) -> dict:
+    """Les entrées du registre à contrôler : toutes, ou celle que `project` nomme (alias ou owner/repo)."""
+    if project is None:
+        return projects
+    found = {alias: entry for alias, entry in projects.items() if project in (alias, entry.get("project"))}
+    if not found:
+        raise UnknownProject(f"{project} is not a registered project")
+    return found
 
 
 def has_failure(checks: list[Check]) -> bool:

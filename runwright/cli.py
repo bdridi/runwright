@@ -162,7 +162,10 @@ def _upgrade(args, wiring) -> int:
 def _doctor(args, wiring) -> int:
     # le dossier de runwright, pas celui d'un projet : une config de projet cassée est un contrôle, pas une panne
     ports, config = wiring(str(runwright_home()))
-    checks = doctoring.doctor(ports, config)
+    try:
+        checks = doctoring.doctor(ports, config, args.project)
+    except doctoring.UnknownProject as error:
+        raise CommandError(str(error)) from error
     print("\n".join(doctoring.format_report(checks)))
     return 1 if doctoring.has_failure(checks) else 0
 
@@ -669,7 +672,9 @@ def _add_machine(commands) -> None:
     sub.add_argument("--restart-sessions", action="store_true",
                      help="also close and reopen the first-mate's and the captains' sessions (fresh sessions, "
                           "their conversation is lost) instead of only notifying them")
-    _command(commands, "doctor", _doctor, "Check the health of the machine and of each registered project (read-only).")
+    sub = _command(commands, "doctor", _doctor,
+                   "Check the health of the machine and of each registered project (read-only).")
+    sub.add_argument("--project", help="alias or owner/repo of a registered project (default: all of them)")
     _command(commands, "monitor", _monitor, "Run the monitor loop.")
     _command(commands, "statusline", _statusline, "Claude Code's status line for runwright's sessions: records the quota.")
     sub = _command(commands, "dashboard", _dashboard, "Serve the dashboard on 127.0.0.1.")
