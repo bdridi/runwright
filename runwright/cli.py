@@ -707,9 +707,16 @@ def _add_dock(commands) -> None:
     sub = _command(commands, "dock", _dock, "Dock the machine before an upgrade: nothing new starts, live runs finish.")
     sub.add_argument("--park-gated", action="store_true",
                      help="also park the runs waiting on a director gate; `sail` relaunches them")
-    sub.add_argument("--caller", default=_caller(), help="who asks (default: $RUNWRIGHT_CALLER or first-mate)")
+    _add_dock_caller(sub)
     sub = _command(commands, "sail", _sail, "Leave the dock: launches resume and the parked runs are relaunched.")
-    sub.add_argument("--caller", default=_caller(), help="who asks (default: $RUNWRIGHT_CALLER or first-mate)")
+    _add_dock_caller(sub)
+
+
+def _add_dock_caller(sub) -> None:
+    """Les agents ont toujours `RUNWRIGHT_CALLER` : sans lui, c'est le director dans son terminal, et le first-mate doit
+    l'apprendre."""
+    sub.add_argument("--caller", default=os.environ.get("RUNWRIGHT_CALLER") or "director",
+                     help="who asks (default: $RUNWRIGHT_CALLER or director)")
 
 
 def _add_config(commands) -> None:

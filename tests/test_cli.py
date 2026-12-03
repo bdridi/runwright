@@ -199,6 +199,15 @@ class CliTest(unittest.TestCase):
         self.assertEqual(0, code)
         self.assertIn("Machine: sailing", self.call("status")[1])
 
+    def test_sans_appelant_dock_et_sail_sont_du_director_et_le_first_mate_l_apprend(self):
+        with mock.patch.dict(os.environ):
+            os.environ.pop("RUNWRIGHT_CALLER", None)
+            self.call("dock")
+            self.call("sail")
+        facts = [(m.to, m.body["fact"]) for m in self.ports.orchestrator.sent if m.kind == "fact"]
+        self.assertEqual([("first-mate", "machine.docking"), ("first-mate", "machine.sailing")], facts)
+        self.assertEqual(["director", "director"], [e["data"]["by"] for e in self.ports.store.events("machine", "dock")])
+
     def test_dock_est_refuse_a_un_captain(self):
         code, _, err = self.call("dock", "--park-gated", env={"RUNWRIGHT_CALLER": "captain:acme/app:CAP-1"})
         self.assertEqual(1, code)

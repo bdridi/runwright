@@ -367,7 +367,8 @@ L'état vit dans `~/.runwright/dock.json` (absent : `sailing`) : `{"state": "doc
 
 - **`dock`** : `docking`. `launch` et `resume` (donc `next` et les captains) refusent (`docking: upgrade pending ...`) ;
   les runs vivants continuent, les missions restent actives. Relancée, elle garde `at` et `by`. Un captain ne peut ni
-  `dock` ni `sail`.
+  `dock` ni `sail`. Sans `--caller` ni `RUNWRIGHT_CALLER`, `dock` et `sail` sont du director (les agents ont toujours
+  la variable) : le first-mate est prévenu.
 - **`--park-gated`** : envoie `park` à chaque run qui attend à un gate (`gate.<nom>`), maintenant ou pendant le quai, et le
   marque dans `parked`.
 - **`docked`** : le monitor (`probe_dock`) le constate quand plus aucun run ne vit.
