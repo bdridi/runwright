@@ -19,6 +19,12 @@ NUDGES = {"reask": "Are you still working? Reply with a short status, then conti
           "resume": "Resume your task where you stopped, then report with `runwright report`."}
 
 
+def _is_from(relay: dict | None, sender: str) -> bool:
+    """Le message vient-il du relais attendu ? `runwright` ne sait pas toujours qui l'envoie (`worker:unknown`) ; un
+    worker nommé doit être celui du relais."""
+    return bool(relay) and sender in ("worker:unknown", relay["worker"])
+
+
 @dataclass
 class RunState:
     id: str
@@ -140,13 +146,15 @@ class Run:
         self._log("fact", self.state.node, message.body)
 
     def _live_unit(self, message) -> dict | None:
-        """L'unité du pas en cours que désigne la clé `unit` du message (ou de son relais) ; sinon il est ignoré."""
+        """L'unité du pas en cours que désigne la clé `unit` du message ; sinon il est ignoré. La clé d'un relais ne
+        la désigne que si elle attend ce relais."""
         key, units = message.body.get("unit"), (self.state.waiting or {}).get("units", [])
-        unit = next((u for u in units if key in (u["key"], u["key"] + RELAY)), None)
+        unit = next((u for u in units if key == u["key"]
+                     or key == u["key"] + RELAY and _is_from(u["relay"], message.sender)), None)
         if unit is None:
             self._log("fact", self.state.node, ignored=message.kind, sender=message.sender)
         else:  # chacun son silence : le relais et le demandeur
-            (unit["relay"] if key != unit["key"] and unit["relay"] else unit)["active_at"] = self.clock()
+            (unit["relay"] if key != unit["key"] else unit)["active_at"] = self.clock()
         return unit
 
     def _on_report(self, message) -> None:
@@ -155,12 +163,9 @@ class Run:
             self.state.waiting["consult"] = None
             return self._restart(self.state.node, f"Answer of the {consult['role']}: {message.body.get('summary', '')}")
         relayed = str(message.body.get("unit")).endswith(RELAY)
-        units = (self.state.waiting or {}).get("units", [])
-        if relayed and message.body["unit"] not in [u["key"] + RELAY for u in units]:
-            return self._keep_late_answer(message)
         unit = self._live_unit(message)
         if unit is None:
-            return
+            return self._keep_late_answer(message) if relayed else None
         if relayed:
             return self._end_relay(unit, message)
         if message.body.get("result") == "blocked" and unit["relay"]:  # il attend encore sa réponse
@@ -236,10 +241,6 @@ class Run:
 
     def _end_relay(self, unit: dict, message) -> None:
         relay, answer = unit["relay"], message.body.get("summary", "")
-        # `runwright report` ne sait pas toujours qui l'envoie (`worker:unknown`) ; un worker nommé doit être le relais
-        senders = ("worker:unknown", relay["worker"], f"worker:{relay['worker']}") if relay else ()
-        if message.sender not in senders:
-            return self._keep_late_answer(message)
         self.orch.answer_worker(unit["worker"], relay["ask_id"], answer)
         self._log("answer", unit["node"], ask_id=relay["ask_id"], answer=answer, by=relay["role"])
         unit.update(relay=None, active_at=self.clock())
