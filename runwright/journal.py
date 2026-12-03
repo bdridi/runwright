@@ -22,6 +22,8 @@ def select(events: list[dict], node: str | None, last: int | None) -> list[dict]
 
 
 def _header(run: dict | None, journal_id: str, count: int) -> str:
+    if run is None:
+        return f"Journal {journal_id}: {count} event(s)"
     item = f"{run['project']}#{run['issue']}" if run.get("issue") is not None else f"request in {run['project']}"
     return (f"Journal of run {journal_id}: {run['workflow']} on {item}, {run['status']} at node {run['node']}, "
             f"{count} event(s)")

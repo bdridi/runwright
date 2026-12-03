@@ -258,6 +258,15 @@ class CliTest(unittest.TestCase):
         code, out, err = self.call("journal", "nope")
         self.assertEqual((code, out, err), (1, "", "error: unknown run 'nope'\n"))
 
+    def test_journal_lit_un_journal_qui_n_est_pas_un_run(self):
+        for issue in (1, 2):
+            self.ports.store.append("defects:o/p", "issue_filed", None, {"issue": issue})
+        code, out, _ = self.call("journal", "defects:o/p")
+        header, *lines = out.splitlines()
+        self.assertEqual((code, header), (0, "Journal defects:o/p: 2 event(s)"))
+        self.assertEqual([line.split("  ", 2)[2] for line in lines],
+                         ['issue_filed  -  {"issue":1}', 'issue_filed  -  {"issue":2}'])
+
     def test_progress_envoie_une_note_au_run(self):
         run_id = self.launched()
         code, _, _ = self.call("progress", "--run", run_id, "--unit", "u:1", "starting Docker")
