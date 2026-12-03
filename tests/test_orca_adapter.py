@@ -393,5 +393,81 @@ class TestFichierDesBoitesPartage(unittest.TestCase):
         self.assertEqual((list(ecrit["boxes"]), list(ecrit["workers"])), (["run:r1"], ["d2"]))
 
 
+class BoiteOrcaFenetree(BoiteOrca):
+    """Comme Orca : `--peek` ne rend que les `PEEK_MAX` plus anciens non lus, `inbox` tous les messages, les plus récents
+    d'abord, avec leur drapeau `read` ; un check consommant peut être refusé."""
+
+    PEEK_MAX = 100
+
+    def __init__(self, messages, consommation_refusee=None):
+        super().__init__(messages)
+        self.consommation_refusee = consommation_refusee
+        self.lus = []  # des messages déjà lus côté Orca : seul `inbox` les rend encore
+
+    def __call__(self, args, input=None):
+        if args[:2] == ["orchestration", "inbox"]:
+            rows = [{**m, "read": 1} for m in self.lus] + [{**m, "read": 0} for m in self.non_lus]
+            return json.dumps({"result": {"messages": rows[::-1][:int(args[args.index("--limit") + 1])]}})
+        if args[:2] == ["orchestration", "check"] and "--peek" not in args and "--all" not in args:
+            if self.consommation_refusee:
+                raise self.consommation_refusee
+        if args[:2] == ["orchestration", "check"] and "--peek" in args:
+            return json.dumps({"result": {"messages": self.non_lus[:self.PEEK_MAX]}})
+        return super().__call__(args, input)
+
+
+class TestEscaladeCacheeDerriereDuCourrierAcquitte(unittest.TestCase):
+    """Issue #46 : la boîte du first-mate garde, non lus côté Orca, 100 messages que Runwright a acquittés (la
+    consommation n'a pas pris). `--peek` ne rend que les 100 plus anciens non lus : une escalade arrivée après est
+    dans la boîte Orca (`[unhandled]`), mais ni `runwright check` ni le réveil du monitor (`has_unread`) ne la voient."""
+
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.dir.cleanup)
+        self.boxes = Path(self.dir.name) / "boxes.json"
+
+    def boite_pleine_d_acquitte(self):
+        anciens = [{"id": f"m{n}", "type": "status", "body": f"fait {n}"} for n in range(100)]
+        boite = BoiteOrcaFenetree(anciens, consommation_refusee=OrcaError("orca orchestration check failed: fenced"))
+        orca = Orca(boite, boxes_path=str(self.boxes))
+        orca.open_box("run:fm", "First-mate")
+        with contextlib.redirect_stderr(io.StringIO()):
+            for message in orca.check("run:fm"):  # ce que fait `runwright check` : chaque message est acquitté
+                orca.ack("run:fm", message.id)
+        header = {"runwright": "message", "kind": "escalation", "from": "run:improve-20-02de", "to": "first-mate"}
+        escalade = {"item": "bdridi/runwright#20", "node": "merge_gate", "cause": "gate.merge"}
+        boite.non_lus.append({"id": "escalade", "type": "status",
+                              "body": json.dumps(header) + "\n" + json.dumps(escalade)})
+        return orca
+
+    def test_une_escalade_arrivee_apres_cent_messages_acquittes_est_rendue_par_check(self):
+        orca = self.boite_pleine_d_acquitte()
+        self.assertEqual([m.id for m in orca.check("run:fm")], ["escalade"],
+                         "the escalation is in Orca's mailbox but check does not return it")
+
+    def test_une_escalade_arrivee_apres_cent_messages_acquittes_reveille_l_agent(self):
+        orca = self.boite_pleine_d_acquitte()
+        self.assertTrue(orca.has_unread("run:fm"), "the monitor would never wake the agent for this escalation")
+
+    def test_le_courrier_acquitte_reste_non_lu_est_compte_avec_la_panne_de_consommation(self):
+        orca = self.boite_pleine_d_acquitte()
+        nombre, panne = orca.unread_acked("run:fm")
+        self.assertEqual(nombre, 100)
+        self.assertIn("fenced", panne)
+
+    def test_une_consommation_qui_reprend_efface_la_panne_notee(self):
+        orca = self.boite_pleine_d_acquitte()
+        orca._runner.consommation_refusee = None
+        orca.ack("run:fm", "escalade")
+        self.assertEqual(orca.unread_acked("run:fm")[1], "")
+
+    def test_un_message_deja_lu_cote_orca_ne_revient_pas(self):
+        boite = BoiteOrcaFenetree([{"id": "neuf", "type": "status", "body": "neuf"}])
+        boite.lus = [{"id": "ancien", "type": "status", "body": "traité avant la liste des acquittés"}]
+        orca = Orca(boite, boxes_path=str(self.boxes))
+        orca.open_box("run:fm", "First-mate")
+        self.assertEqual([m.id for m in orca.check("run:fm")], ["neuf"])
+
+
 if __name__ == "__main__":
     unittest.main()
