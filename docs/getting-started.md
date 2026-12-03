@@ -131,7 +131,8 @@ d'après une exécution. Au premier essai, le director surveille :
 - Le champ ou le type absent est refusé avec un message : crée-les d'abord (`/runwright:init-project`).
 - **Le milestone** : retrouvé par titre (`milestones(query:)`, 100 issues au plus) ; une mission en dépend.
 - **La CI** : l'état agrégé (`none`, `pending`, `red`, `green`) est déduit des `statusCheckRollup` ; un dépôt sans CI
-  rend `none`, que `wait_ci` traite comme vert : le merge part sans attendre.
+  rend `none`, que `wait_ci` n'accepte que s'il se déclare sans CI (`ci_required = false` dans son entrée `[[repos]]`,
+  ou `[ci] required = false`) ; sinon le run escalade `wait_ci.no_checks`.
 
 **Runwright lui-même**
 - Le `repos` de la config est lu comme une liste de `{name, path}` par le moteur, alors que `/runwright:init-project`
