@@ -250,7 +250,8 @@ def _ask(args, wiring) -> int:
     body = {"to": args.to, "question": args.question, "ask_id": uuid.uuid4().hex[:8], **_unit_of(args)}
     answer = ports.orchestrator.ask(f"run:{args.run}", body, _worker_identity())
     if answer is None:
-        print(f"No answer yet to question {body['ask_id']} (sent to {args.to}). Do not guess: ask again later.")
+        print(f"No answer yet: question {body['ask_id']} (sent to {args.to}) is pending. "
+              "Wait for the answer: do not guess, do not ask again, do not report blocked.")
         return 1
     print(answer)
     return 0

@@ -145,8 +145,8 @@ class Run:
         unit = next((u for u in units if key in (u["key"], u["key"] + RELAY)), None)
         if unit is None:
             self._log("fact", self.state.node, ignored=message.kind, sender=message.sender)
-        else:
-            unit["active_at"] = self.clock()
+        else:  # chacun son silence : le relais et le demandeur
+            (unit["relay"] if key != unit["key"] and unit["relay"] else unit)["active_at"] = self.clock()
         return unit
 
     def _on_report(self, message) -> None:
@@ -154,11 +154,18 @@ class Run:
         if consult and message.body.get("unit") == consult["unit"]:
             self.state.waiting["consult"] = None
             return self._restart(self.state.node, f"Answer of the {consult['role']}: {message.body.get('summary', '')}")
+        relayed = str(message.body.get("unit")).endswith(RELAY)
+        units = (self.state.waiting or {}).get("units", [])
+        if relayed and message.body["unit"] not in [u["key"] + RELAY for u in units]:
+            return self._keep_late_answer(message)
         unit = self._live_unit(message)
         if unit is None:
             return
-        if message.body["unit"].endswith(RELAY):
+        if relayed:
             return self._end_relay(unit, message.body.get("summary", ""))
+        if message.body.get("result") == "blocked" and unit["relay"]:  # il attend encore sa réponse
+            unit["relay"]["held"] = message.body.get("summary", "")
+            return self._log("fact", unit["node"], held="blocked", summary=message.body.get("summary", ""))
         self._accept_report(unit, message.body)
 
     def _accept_report(self, unit: dict, body: dict) -> None:
@@ -205,19 +212,40 @@ class Run:
 
     def _relay_question(self, unit: dict, body: dict) -> None:
         node = self.workflow.nodes[unit["node"]]
+        if relay := unit["relay"]:  # une seule question relayée à la fois (déjà journalisée)
+            if (body["to"], body.get("question")) != (relay["role"], relay.get("question")):
+                self._refuse_question(unit, body.get("ask_id"), relay["role"])
+            return
         unit["rounds"] += 1
         if unit["rounds"] > self.ports.config.get("max_exchange_rounds", 3):
             return self._escalate(f"{node.name}.loop", f"too many questions: {body.get('question', '')}")
         instruction = f"Answer this question from the {self.roles[node.target].name}: {body.get('question', '')}"
         worker = self._start_worker(self.roles[body["to"]], node, instruction, self._cwd(unit),
                                     unit["key"] + RELAY, unit["repo"])
-        unit["relay"] = {"worker": worker.id, "ask_id": body.get("ask_id"), "role": body["to"]}
+        unit["relay"] = {"worker": worker.id, "ask_id": body.get("ask_id"), "role": body["to"],
+                         "question": body.get("question"), "active_at": self.clock(), "nudges": 0}
+
+    def _refuse_question(self, unit: dict, ask_id: str, pending_role: str) -> None:
+        answer = (f"Not relayed: your question to {pending_role} is still pending. "
+                  "Wait for its answer, then ask this one again if you still need it.")
+        try:
+            self.orch.answer_worker(unit["worker"], ask_id, answer)
+            self._log("answer", unit["node"], ask_id=ask_id, answer=answer, by="run")
+        except Exception as error:  # une réponse non livrée ne tue pas le run
+            self._log("fact", unit["node"], undelivered=str(error))
 
     def _end_relay(self, unit: dict, answer: str) -> None:
         relay = unit["relay"]
         self.orch.answer_worker(unit["worker"], relay["ask_id"], answer)
         self._log("answer", unit["node"], ask_id=relay["ask_id"], answer=answer, by=relay["role"])
-        unit["relay"] = None
+        unit.update(relay=None, active_at=self.clock())
+
+    def _keep_late_answer(self, message) -> None:
+        """La réponse d'un relais dont le nœud est fini : gardée au journal et sur l'escalade ouverte."""
+        answer = {"answer": message.body.get("summary", ""), "by": message.sender}
+        self._log("answer", self.state.node, late=True, **answer)
+        if escalation := (self.state.waiting or {}).get("escalation"):
+            escalation.setdefault("late_answers", []).append(answer)
 
     # ---------- les remèdes ----------
 
@@ -435,15 +463,16 @@ class Run:
         if self.state.status != "waiting":
             return
         for unit in self._pending_workers():
-            if self.clock() - unit["active_at"] <= self._silence_seconds():
+            if self.clock() - unit.get("active_at", 0) <= self._silence_seconds():
                 continue
-            if unit["nudges"] < len(NUDGES):
-                nudge = tuple(NUDGES)[unit["nudges"]]
+            if unit.get("nudges", 0) < len(NUDGES):
+                nudge = tuple(NUDGES)[unit.get("nudges", 0)]
                 self._nudge_worker(unit, nudge)
-                self._log("remedy", unit["node"], remedy=nudge, by="run")
-                unit["nudges"] += 1
+                self._log("remedy", self.state.node, remedy=nudge, by="run")
+                unit["nudges"] = unit.get("nudges", 0) + 1
             else:
-                self._escalate("worker.dead", f"worker {unit['worker']} is silent", {"worker": unit["worker"]})
+                held = f"; held blocked report: {unit['held']}" if "held" in unit else ""
+                self._escalate("worker.dead", f"worker {unit['worker']} is silent{held}", {"worker": unit["worker"]})
                 break
         self._save()
 
@@ -451,7 +480,7 @@ class Run:
         pending = self._pending_workers()
         if not pending:
             return 0
-        left = min(unit["active_at"] + self._silence_seconds() - self.clock() for unit in pending)
+        left = min(unit.get("active_at", 0) + self._silence_seconds() - self.clock() for unit in pending)
         return max(1, math.ceil(left) + 1)
 
     def _silence_seconds(self) -> float:
@@ -459,7 +488,7 @@ class Run:
 
     def _pending_workers(self) -> list[dict]:
         units = (self.state.waiting or {}).get("units", [])
-        return [u for u in units if u["worker"] and u["result"] is None and not u["relay"]]
+        return [u["relay"] or u for u in units if u["worker"] and u["result"] is None]  # qui l'on attend
 
     def _end(self, status: str) -> None:
         self._stop_workers()

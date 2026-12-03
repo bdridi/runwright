@@ -29,6 +29,8 @@ A choice the plan does not settle, a task that contradicts the code or another t
 - technical: `runwright ask --run <id> --unit <unit> --to architect "..."`
 - product (what the feature means): `runwright ask --run <id> --unit <unit> --to product "..."`
 
+A question with no answer yet is still pending, even when the command returns without one: end your turn or wait, the answer comes to you. Never ask the same question twice, never report `blocked` while a question is pending.
+
 Re-read the issue if the answer changed the plan.
 
 ## When the reviewer rejected

@@ -140,7 +140,9 @@ waiting: dict|None, history: list[dict]`.
 
 Un `report` ou une `question` est rattaché à son unité par la seule clé `unit` de son corps (celle du prompt du worker,
 `<clé>:relay` pour le worker d'un relais, `<run>:<nœud>:<passage>:consult` pour une consultation) : sans clé, ou avec la
-clé d'un passage précédent, le message est journalisé en `fact` (`ignored`) et sans effet. Le nom de l'expéditeur ne
+clé d'un passage précédent, le message est journalisé en `fact` (`ignored`) et sans effet.
+Exception : la réponse d'un relais (`<clé>:relay`) arrivée après son nœud est journalisée en `answer` (`late`) et jointe
+à l'escalade ouverte (`late_answers`). Le nom de l'expéditeur ne
 sert plus à l'apparier.
 
 Statuts : `running`, `waiting` (un worker, un gate, un remède), `escalated`, `done`, `parked`, `failed`.
@@ -156,7 +158,11 @@ L'histoire de `play()` :
    noté `failed` et se reprend de même.
 
 Le protocole, dans le run et jamais dans le YAML : relais des questions (une `question` à un rôle → un tour de ce
-rôle avec la question, puis `answer` au demandeur ; à `owner` → escalade `question`) ; plafond de tours (config
+rôle avec la question, puis `answer` au demandeur ; pendant ce relais, la même question
+redemandée est seulement journalisée, une autre est refusée au demandeur (réponse « Not relayed »), son rapport
+`blocked` est retenu, et c'est le worker du relais dont le silence est surveillé (relance, puis `worker.dead` avec le
+rapport retenu) ;
+à `owner` → escalade `question`) ; plafond de tours (config
 `max_exchange_rounds`) ; relance d'un worker silencieux (`reask`, `resume`) ; idempotence : une action d'un pas
 (clé `<run>:<nœud>:<passage>`, suivie de `:<repo>` pour un `for_each` et de `:<action>` quand le nœud en enchaîne
 plusieurs) déjà notée `action_done` dans le journal n'est pas rejouée, son résultat est relu ; un résultat `wait`
