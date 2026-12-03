@@ -58,3 +58,6 @@ class LayersTest(EffectiveTestCase):
         mission = {"id": f"{PROJECT}:v1", "orders": {"config": {"capacity": {"lanes": 1}}}}
         self.assertEqual(f"capacity.lanes  1  mission {PROJECT}:v1  (overrides project: 3, plugin: 2)",
                          self.line("capacity.lanes", mission))
+
+    def test_e5_sans_repos_ils_sont_derives_du_dossier_du_projet(self):
+        self.assertRegex(self.line("repos"), r"^repos  \[\{\"name\": \"app\", .*\}\]  derived$")

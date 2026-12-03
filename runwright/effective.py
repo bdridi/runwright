@@ -25,10 +25,9 @@ class Entry:
 
 def layered(project_dir: str, mission: dict | None) -> list[Entry]:
     """Chaque clé feuille de la config effective, triée, avec la couche qui la donne et celles qu'elle couvre."""
-    stack = configs.layers(project_dir) + _mission_layer(mission)
-    effective = {}
-    for _, values in stack:
-        effective = configs.merge(effective, values)
+    files = configs.layers(project_dir)
+    stack = files + [("derived", _derived(files, project_dir))] + _mission_layer(mission)
+    effective = _merged(stack)
     leaves = _leaves({key: value for key, value in effective.items() if key not in NOT_LISTED})
     return sorted((_entry(path, value, stack) for path, value in leaves), key=lambda entry: entry.key)
 
@@ -41,6 +40,20 @@ def render(entries: list[Entry]) -> list[str]:
 
 
 # ---------- détails ----------
+
+def _merged(stack: list) -> dict:
+    merged = {}
+    for _, values in stack:
+        merged = configs.merge(merged, values)
+    return merged
+
+
+def _derived(files: list, project_dir: str) -> dict:
+    """Ce que `load_config` complète à partir du dossier du projet : les clés que les fichiers ne donnent pas."""
+    given = _merged(files)
+    completed = configs.with_project_defaults(given, project_dir)
+    return {key: value for key, value in completed.items() if value != given.get(key)}
+
 
 def _mission_layer(mission: dict | None) -> list[tuple[str, dict]]:
     """Le `[config]` des ordres de la mission, comme `launch` l'applique."""
