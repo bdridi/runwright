@@ -88,7 +88,7 @@ class NextTest(BuildingCase):
             self.host.add_issue(PROJECT, number)
         lines = self.next_lines(1, 2, 3)
         self.assertEqual([line.split()[0] for line in lines], ["launched", "launched", "waiting:"])
-        self.assertIn("no free lane", lines[2])
+        self.assertIn("no free building lane", lines[2])
 
     def test_une_issue_non_ready_n_est_jamais_lancee_sans_demande(self):
         self.host.add_issue(PROJECT, 1, fields={"Runwright Status": "proposed"})
@@ -231,7 +231,7 @@ class ParkedNextTest(BuildingCase):
         run_id = launching.launch(self.ports, self.config, "build", PROJECT, 12)
         self.config["capacity"]["building"]["lanes"] = 0
         self.store.save_run({**self.store.load_run(run_id), "status": "parked", "node": "merge_gate"})
-        self.assertTrue(self.next_lines()[0].startswith(f"waiting: {PROJECT} has no free lane"))
+        self.assertTrue(self.next_lines()[0].startswith(f"waiting: {PROJECT} has no free building lane"))
 
     def test_un_run_parque_par_son_workflow_laisse_partir_un_run_neuf(self):
         run_id = self.parked(history=[{"node": "merge_gate", "result": "approve", "at": 0}])

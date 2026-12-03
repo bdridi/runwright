@@ -165,7 +165,7 @@ class LaunchTest(unittest.TestCase):
         for number in (1, 2):
             self.host.add_issue(PROJECT, number)
             self._launch(issue=number)
-        self.assertIn("no free lane", self._refused())
+        self.assertIn("no free building lane", self._refused())
 
     def test_refuse_quand_les_couloirs_de_la_machine_sont_pleins(self):
         self.config["capacity"]["building"] = {"lanes": 9, "machine_lanes": 1}
@@ -189,9 +189,29 @@ class LaunchTest(unittest.TestCase):
             Path(home.name, "upgrade.lock").unlink()
             self._launch(issue=43)
 
-    def test_un_shaping_ne_prend_pas_de_couloir(self):
-        self.config["capacity"]["building"] = {"lanes": 0, "machine_lanes": 0}
-        launch(self.ports, self.config, "shape", PROJECT, request="idea")
+    def test_un_shaping_prend_un_couloir_de_shaping_pas_de_building(self):
+        self.config["capacity"]["building"]["lanes"] = 0
+        for number in (1, 2):
+            launch(self.ports, self.config, "shape", PROJECT, request=f"idea {number}")
+        with self.assertRaisesRegex(LaunchRefused, r"^acme/app has no free shaping lane: 2 shaping runs alive, "
+                                                   r"capacity.shaping.lanes is 2 \(plugin\)$"):
+            launch(self.ports, self.config, "frame", PROJECT, request="idea 3")
+
+    def test_la_reprise_d_un_shaping_sans_couloir_est_refusee(self):
+        run_id = launch(self.ports, self.config, "frame", PROJECT, request="idea")
+        self.ports.store.save_run({**self.ports.store.load_run(run_id), "status": "parked"})
+        for number in (1, 2):
+            launch(self.ports, self.config, "shape", PROJECT, request=f"idea {number}")
+        with self.assertRaisesRegex(LaunchRefused, "no free shaping lane"):
+            resume(self.ports, self.config, run_id)
+
+    def test_le_refus_dit_que_la_valeur_vient_de_la_mission(self):
+        mission_id = self._start_mission()
+        mission = self.ports.store.mission(mission_id)
+        orders = {**mission["orders"], "workflows": [], "config": {"capacity": {"shaping": {"lanes": 0}}}}
+        self.ports.store.save_mission({**mission, "orders": orders})
+        with self.assertRaisesRegex(LaunchRefused, r"capacity.shaping.lanes is 0 \(mission\)"):
+            launch(self.ports, self.config, "frame", PROJECT, request="x", caller="captain:acme/app:CAP-1")
 
     def test_refuse_une_issue_d_une_mission_pour_le_first_mate(self):
         self._start_mission()
@@ -551,7 +571,7 @@ class ResumeParkedTest(ParkedCase):
         run_id = self.parked_run()
         for number in (13, 14):
             launch(self.ports, self.config, "build", PROJECT, issue=number)
-        self.assertEqual(f"{PROJECT} has no free lane: 2 building runs alive, capacity.lanes is 2",
+        self.assertEqual(f"{PROJECT} has no free building lane: 2 building runs alive, capacity.building.lanes is 2 (plugin)",
                          self.refused(run_id))
         self.assertEqual("parked", self.store.load_run(run_id)["status"])
 

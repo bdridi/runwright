@@ -1,0 +1,65 @@
+"""Tests des couloirs par famille : refus, origine des valeurs, anomalies de config, vue du dashboard."""
+
+import os
+import tempfile
+import tomllib
+import unittest
+from pathlib import Path
+from unittest import mock
+
+from runwright import capacity
+from runwright.adapters.sqlite_store import SqliteStore
+from runwright.config import load_config
+
+PROJECT = "acme/app"
+
+
+class CapacityCase(unittest.TestCase):
+    """Un projet et une machine sur disque, une base en mémoire."""
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name)
+        self.home, self.project_dir = self.root / "home", self.root / "app"
+        patcher = mock.patch.dict(os.environ, {"RUNWRIGHT_HOME": str(self.home)})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.store = SqliteStore(":memory:")
+        self.addCleanup(self.store.close)
+
+    def write(self, folder: Path, text: str) -> None:
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / "config.toml").write_text(text)
+
+    def project(self, text: str) -> None:
+        self.write(self.project_dir / ".runwright", f'project = "{PROJECT}"\n{text}')
+
+    def machine(self, text: str) -> None:
+        self.write(self.home, text)
+
+    def config(self) -> dict:
+        return {**load_config(str(self.project_dir)), "project_dir": str(self.project_dir)}
+
+    def run_of(self, number: int, family: str = "shaping", project: str = PROJECT, status: str = "running", **state):
+        self.store.save_run({"id": f"{family}-{project}-{number}", "workflow": "x", "family": family,
+                             "project": project, "status": status, "context": {}, **state})
+
+    def refusal(self, family: str = "shaping", mission: dict | None = None) -> str | None:
+        return capacity.refusal(self.store, self.config(), mission, family, PROJECT)
+
+
+class RefusalTest(CapacityCase):
+    def test_un_projet_sans_couloir_libre_est_refuse_avec_la_valeur_et_sa_couche(self):
+        self.run_of(1)
+        self.assertIsNone(self.refusal())
+        self.run_of(2)
+        self.assertEqual("acme/app has no free shaping lane: 2 shaping runs alive, capacity.shaping.lanes is 2 (plugin)",
+                         self.refusal())
+
+    def test_la_couche_est_la_plus_forte_qui_donne_la_valeur(self):
+        self.run_of(1)
+        self.machine("[capacity.shaping]\nlanes = 1\n")
+        self.assertIn("is 1 (machine)", self.refusal())
+        self.project("[capacity.shaping]\nlanes = 1\n")
+        self.assertIn("is 1 (project)", self.refusal())
