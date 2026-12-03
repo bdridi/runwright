@@ -70,6 +70,19 @@ def misplaced_ceilings(layers: list) -> list[str]:
             if name in ("project", "mission") and "machine_lanes" in _table(layer, family)]
 
 
+def warnings(config: dict, layers: list) -> list[str]:
+    """Les familles, sans erreur, où un seul projet peut prendre la moitié de la machine ou plus."""
+    found = [lanes_of(config, layers, family) for family in FAMILIES if not _in_error(config, layers, family)]
+    return [f"capacity.{each.family}.lanes is {each.lanes} ({each.layer}), "
+            f"{each.lanes * 100 // each.machine_lanes}% of capacity.{each.family}.machine_lanes {each.machine_lanes}: "
+            f"one project can take half the machine"
+            for each in found if each.lanes and each.lanes * 2 >= each.machine_lanes]
+
+
+def _in_error(config: dict, layers: list, family: str) -> bool:
+    return any(reason.startswith(f"capacity.{family}.") for reason in errors(config, layers))
+
+
 def _above_ceiling(config: dict, layers: list) -> list[str]:
     found = [lanes_of(config, layers, family) for family in FAMILIES]
     return [f"capacity.{each.family}.lanes is {each.lanes} ({each.layer}), "

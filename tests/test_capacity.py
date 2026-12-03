@@ -99,3 +99,22 @@ class MachineOnlyTest(CapacityCase):
     def test_la_machine_peut_le_donner(self):
         self.machine("[capacity.building]\nmachine_lanes = 20\n")
         self.assertIsNone(self.refusal("building"))
+
+
+class FindingsTest(CapacityCase):
+    def findings(self):
+        layers = capacity.layers_of(self.config(), None)
+        return capacity.errors(self.config(), layers), capacity.warnings(self.config(), layers)
+
+    def test_au_dessus_du_plafond_est_une_erreur_sans_avertissement(self):
+        self.project("[capacity.building]\nlanes = 11\n")
+        self.assertEqual((["capacity.building.lanes is 11 (project), above capacity.building.machine_lanes 10"], []),
+                         self.findings())
+
+    def test_la_moitie_de_la_machine_ou_plus_est_un_avertissement(self):
+        self.project("[capacity.shaping]\nlanes = 5\n")
+        self.assertEqual(([], ["capacity.shaping.lanes is 5 (project), 50% of capacity.shaping.machine_lanes 10: "
+                               "one project can take half the machine"]), self.findings())
+
+    def test_les_defauts_ne_disent_rien(self):
+        self.assertEqual(([], []), self.findings())
