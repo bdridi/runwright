@@ -212,5 +212,26 @@ class ProjectTest(DoctorCase):
         self.assertFalse(any("app: ci secrets web" in line for line in lines))
 
 
+class NoOrcaTest(DoctorCase):
+    def test_e10_sans_orca_chaque_controle_qui_leve_est_un_echec_et_jamais_une_trace(self):
+        def missing(*_, **__):
+            raise RuntimeError("the orca CLI was not found on PATH")
+
+        self.orch.terminal_alive = self.orch.check = missing
+        real = doctor._probe
+
+        def run(args, **_):
+            if args[0] == "orca":
+                raise FileNotFoundError(args[0])
+            return mock.Mock(returncode=0, stdout=self.versions[args[0]], stderr="")
+
+        with mock.patch("runwright.doctor.subprocess.run", side_effect=run):
+            self.probe = real
+            _, lines = self.run_doctor()
+        self.assertIn("failing machine: tool orca: not on PATH", lines)
+        for name in ("terminal first-mate", "terminal monitor", "terminal dashboard", "mailbox first-mate"):
+            self.assertIn(f"failing machine: {name}: the orca CLI was not found on PATH", lines)
+
+
 if __name__ == "__main__":
     unittest.main()

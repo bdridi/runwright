@@ -32,7 +32,10 @@ class Check:
 
 def _probe(args: list[str]) -> tuple[int, str]:
     """Lance un outil et rend son code de sortie et ce qu'il a écrit."""
-    done = subprocess.run(args, capture_output=True, text=True)
+    try:
+        done = subprocess.run(args, capture_output=True, text=True)
+    except FileNotFoundError:
+        return 127, "not on PATH"
     return done.returncode, done.stdout or done.stderr
 
 
