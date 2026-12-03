@@ -1,5 +1,11 @@
 # Release notes
 
+## 0.22.1
+
+### Fixes
+
+- Default issue field names are now `Runwright Status`, `Runwright Size` and `Runwright Trust`: GitHub refuses the colon of the former defaults. A `[fields]` override added to work around it can be removed. (#68)
+
 ## 0.22.0
 
 ### Features

@@ -1,1 +1,0 @@
-Default issue field names are now `Runwright Status`, `Runwright Size` and `Runwright Trust`: GitHub refuses the colon of the former defaults. A `[fields]` override added to work around it can be removed.
