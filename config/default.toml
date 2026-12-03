@@ -40,9 +40,10 @@ default = "full"               # le niveau d'un run quand ni l'issue (champ Trus
 [trust.full]                   # confiance totale : tout passe
 "*" = "skip"
 
-[trust.review]                 # le director relit la PR : le merge attend son oui
+[trust.review]                 # le director relit la PR : le merge attend son oui, comme la proposition d'une improve
 "*" = "skip"
 merge = "ask"
+improve.proposal = "ask"       # un changement de surface publique se relit avant tout code
 
 [trust.supervised]             # le director voit tout : chaque gate attend
 "*" = "ask"

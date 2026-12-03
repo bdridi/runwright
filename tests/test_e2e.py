@@ -184,6 +184,33 @@ class TestImprove(unittest.TestCase):
         self.assertEqual(["**done** — Surface: runwright doctor", "**approved** — each example is tested"], comments)
         self.assertEqual("merged", next(iter(banc.host.pulls.values())).state)
 
+    def test_en_review_rien_n_est_code_avant_l_accord_sur_la_proposition(self):
+        banc = self.banc
+        self.script()
+
+        run = banc.run("improve", banc.state("improve", "i1", issue=6, mode="review"))
+        self.assertEqual("escalated", banc.play(run))
+
+        self.assertEqual("gate.proposal", banc.orch.messages_to("first-mate", "escalation")[-1].body["cause"])
+        self.assertEqual("proposal_gate", banc.store.load_run("i1")["node"])
+        self.assertEqual(["**done** — Surface: runwright doctor"], [body for _, _, body in banc.host.comments])
+        self.assertEqual(["architect"], [w["role"] for w in banc.orch.started])
+
+    def test_revise_relance_la_proposition_et_approve_lance_le_code(self):
+        banc = self.banc
+        self.script("first proposal", "second proposal")
+        banc.play(banc.run("improve", banc.state("improve", "i1", issue=6, mode="review")))
+
+        banc.remedy("i1", remedy="revise", instruction="Add a --json option")
+        self.assertEqual("escalated", banc.play(banc.reload("improve", "i1")))
+        self.assertEqual(["architect", "architect"], [w["role"] for w in banc.orch.started])
+        self.assertEqual(2, [n for n, _ in banc.results("i1")].count("propose"))
+        self.assertIn("Add a --json option", banc.orch.started[-1]["prompt"])
+
+        banc.remedy("i1", remedy="approve")
+        banc.play(banc.reload("improve", "i1"))
+        self.assertIn(("code", "done"), banc.results("i1"))
+
 
 class TestQuick(unittest.TestCase):
     def test_quick_heureux_jusqu_au_merge(self):
