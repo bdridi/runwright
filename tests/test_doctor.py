@@ -166,6 +166,16 @@ class ProjectTest(DoctorCase):
         _, lines = self.run_doctor()
         self.assertIn("ok      flownest: ci secrets flownest-api: no secret used", lines)
 
+    def test_e6_le_champ_de_file_absent_est_en_echec_la_taille_seule_un_avertissement(self):
+        self.host.issue_fields[PROJECT] = ["Size", "Trust"]
+        checks, lines = self.run_doctor()
+        self.assertIn("failing flownest: queue field Runwright status: missing -> /runwright:init-project", lines)
+        self.assertTrue(doctor.has_failure(checks))
+        self.host.issue_fields[PROJECT] = ["Runwright status", "Trust"]
+        checks, lines = self.run_doctor()
+        self.assertIn("warning flownest: queue field Size: missing -> /runwright:init-project", lines)
+        self.assertFalse(doctor.has_failure(checks))
+
 
 if __name__ == "__main__":
     unittest.main()

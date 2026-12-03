@@ -203,8 +203,15 @@ def _repo(alias: str, name: str, path: Path) -> Check:
 
 def _queue_fields(ports, alias: str, settings: dict) -> list[Check]:
     found = ports.code_host.issue_field_names(settings["project"])
-    return [Check(OK, alias, f"queue field {name}", "present")
-            for name in (queue_settings(settings)["field"], "Size", "Trust") if name in found]
+    queue = queue_settings(settings)["field"]  # sans lui, le monitor ne voit jamais une issue prête
+    return [_queue_field(alias, name, name in found, FAILING if name == queue else WARNING)
+            for name in (queue, "Size", "Trust")]
+
+
+def _queue_field(alias: str, name: str, present: bool, if_missing: str) -> Check:
+    if present:
+        return Check(OK, alias, f"queue field {name}", "present")
+    return Check(if_missing, alias, f"queue field {name}", "missing", INIT_PROJECT)
 
 
 def _ci_secrets(ports, alias: str, repo: dict, path: Path, settings: dict) -> list[Check]:
