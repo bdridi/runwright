@@ -184,6 +184,10 @@ class GitHub:
         checks = json.loads(output).get("statusCheckRollup") or []
         return _ci_verdict(checks)
 
+    def mergeable(self, project: str, pr: int) -> str:
+        output = self._run(["pr", "view", str(pr), "--repo", project, "--json", "mergeable"])
+        return (json.loads(output).get("mergeable") or "UNKNOWN").lower()
+
     def rerun_ci(self, project: str, pr: int) -> None:
         branch = self.pull_request(project, pr).branch
         for run_id in self._failed_run_ids(project, branch):

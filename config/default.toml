@@ -8,7 +8,9 @@ worker_silence_minutes = 20    # au-delà : reask, puis resume, puis escalade wo
 command = ""                   # la commande de preuve du projet (ex. "make test") ; vide = refus de proof
 
 [ci]
-grace_seconds = 60             # sans aucun check, wait_ci relit (toutes les 10 s) pendant ce délai avant de conclure « pas de CI »
+required = true                # sans aucun check, wait_ci escalade (wait_ci.no_checks) ; un repo sans CI met `ci_required = false`
+                               # dans son entrée [[repos]], un projet sans CI `required = false` ici
+grace_seconds = 60             # sans aucun check, wait_ci relit (toutes les 10 s) pendant ce délai avant de conclure qu'il n'y en a pas
 
 [capacity]
 lanes = 2                      # runs de building vivants par projet

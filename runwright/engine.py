@@ -332,7 +332,7 @@ class Run:
         unit["active_at"] = self.clock()
 
     def _rerun_ci(self, remedy: Remedy, node) -> None:
-        for repo in self._in_play():
+        for repo in self._in_play(node):
             if (pr := scope.slot(self.state.context, repo["name"]).get("pr")) is not None:
                 self.ports.code_host.rerun_ci(repo.get("project") or self.state.project, pr)
         self._restart(node.name, remedy.instruction)
@@ -347,7 +347,7 @@ class Run:
         if node.kind == "parallel":
             branches = [(name, None) for name in node.target]
         elif node.for_each:
-            branches = [(node.name, repo) for repo in self._in_play()]
+            branches = [(node.name, repo) for repo in self._in_play(node)]
         else:
             branches = [(node.name, None)]
         passage = self.state.passes.get(node.name, 1)
@@ -437,12 +437,12 @@ class Run:
         transition = node.on.get(result)
         if transition is None:
             return self._escalate(f"{node.name}.{result}", f"node {node.name} returned {result!r}")
+        scope.update_focus(self.state.context, node.name, result, bool(transition.max), units)
         if transition.max:
             key = f"{node.name}.{result}"
             self.state.passes[key] = self.state.passes.get(key, 0) + 1
             if self.state.passes[key] > transition.max:
                 return self._escalate(f"{node.name}.loop", f"{key} came back more than {transition.max} times")
-        scope.update_focus(self.state.context, node.name, result, bool(transition.max), units)
         if transition.next == "done":
             self._end("done")
         elif transition.next == "park":
@@ -513,12 +513,12 @@ class Run:
         repos = scope.repos_for_run(self.ports.config.get("repos") or [], self.state.context)
         return repos or [{"name": self.state.project, "path": self.state.context.get("repo_path", "")}]
 
-    def _in_play(self) -> list[dict]:
+    def _in_play(self, node=None) -> list[dict]:
         """Les repos qu'un nœud `for_each` joue maintenant (les repos de l'issue, restreints par le focus)."""
         context = self.state.context
         if "in_play" not in context:
             context["in_play"] = scope.resolve_in_play(self._configured(), self._issue_repos())
-        return scope.repos_to_play(self._configured(), context["in_play"], context.get("focus") or [])
+        return scope.repos_to_play(self._configured(), context["in_play"], scope.focus_of(context, node, self.actions))
 
     def _issue_repos(self) -> list[str]:
         issue = self.state.issue and self.ports.code_host.get_issue(self.state.project, self.state.issue)

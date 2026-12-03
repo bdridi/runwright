@@ -209,7 +209,10 @@ Une action : `def name(ctx: ActionContext) -> ActionResult` ; `ActionResult(resu
 `ACTIONS: dict[str, callable]`. `ActionContext` donne `state`, `ports`, `config`, `repo` (pour `for_each`). Intégrées :
 `worktree` (branche `runwright/<issue>-<slug>` + worktree via orchestrator), `proof` (la commande `proof` du projet dans le
 worktree, `ok`/`red`), `push` (git push de la branche), `open_pull_request` (réutilise une PR existante), `wait_ci`
-(`ok`/`red`/attente d'un fait `ci.*`), `merge` (rien si déjà mergée), `publish_issues` (crée les `drafts` du
+(`ok`/`red`/attente d'un fait `ci.*` ; `conflict` sur une PR en conflit, que les workflows envoient au nœud `resolve` :
+le developer y merge la branche par défaut ; sans aucun check après `[ci] grace_seconds`, `no_checks`, qui escalade,
+sauf si le repo se déclare sans CI par `ci_required = false`, ou le projet par `[ci] required = false` ;
+`unknown_mergeable` si GitHub ne dit pas la mergeabilité ; elle joue tous les repos en jeu, focus ou non), `merge` (rien si déjà mergée), `publish_issues` (crée les `drafts` du
 contexte, avec type, taille, milestone et *Blocked by* ; idempotent par titre), `comment_report` (le dernier rapport
 sur l'issue), `cleanup` (retire le worktree). Un projet ajoute une action par une commande : config
 `[actions.<nom>] command = "..."` (code de sortie 0 → `ok`, sinon `red`).
@@ -406,6 +409,9 @@ L'état vit dans `~/.runwright/dock.json` (absent : `sailing`) : `{"state": "doc
 | `improve.yaml` | building | une petite évolution (Task) → `worktree` du home → propose (architect : changement, surface publique, exemples, décisions, risques) → `comment_report` → gate `proposal` → `worktree` → code (developer) → `proof` → validate (reviewer : chaque exemple prouvé, la surface annoncée et elle seule) → `push` + `open_pull_request` → `comment_report` → `wait_ci` → gate `merge` → `merge` → `cleanup` | — |
 | `qualify.yaml` | shaping | une Opportunity `proposed` → brouillon (product) → avis (architect) → verdict (product, une seule reprise de l'avis) → `comment_report` → `mark_qualified` (statut `qualified`, jamais `ready` ni fermeture) ; sans worktree, sans gate | — |
 
+Dans `build`, `heal`, `improve`, `quick` et `strict-quick`, un `wait_ci` en `conflict` (PR en conflit avec sa base)
+mène à `resolve` (developer : merge la branche par défaut, une seule fois) → `proof`, puis la suite du workflow.
+
 Le gate `merge` attend selon la confiance du run. Quand il attend (`gate.merge`), le monitor passe l'issue à la valeur
 `to-approve` de la file (une fois) ; dès que toutes les PR du run sont mergées sur GitHub (le geste du director), il envoie
 le remède `approve` au run (une fois) ; l'action `merge` voit la PR déjà mergée et passe.
@@ -445,7 +451,7 @@ run l'a pris entre-temps.
 ## 11. Multi-repo (`runwright/scope.py`)
 
 Un projet a une ou plusieurs entrées `[[repos]]` dans sa config : `name`, `path`, et optionnellement `role = "home"`
-(le dossier de travail du shaping et du plan, ex. specs), `proof`, `project` (le repo GitHub `owner/repo` où ouvrir la
+(le dossier de travail du shaping et du plan, ex. specs), `proof`, `ci_required`, `project` (le repo GitHub `owner/repo` où ouvrir la
 PR, défaut : le projet du run) et `url`. Sans `repos` : un seul repo, le dossier du projet,
 nommé comme le repo GitHub de `project` (comme le dossier si `project` est vide).
 
@@ -470,6 +476,9 @@ nommé comme le repo GitHub de `project` (comme le dossier si `project` est vide
   clone du home la branche du même nom que la sienne, sinon `origin/main` ; sa CI vérifie la copie de la même façon.
 - **Ne rejouer que le repo fautif** : quand un nœud `for_each` échoue sur X et que sa transition revient en arrière
   (`next` + `max`), `context["focus"] = [X]` ; tant qu'il n'est pas vide, les nœuds `for_each` ne jouent que ces repos ;
+  une action marquée `plays_all_in_play` (`wait_ci`) joue
+  quand même tous les repos en jeu, et le focus suit le repo où le nœud fautif échoue à son tour,
+  même quand cet échec dépasse le `max` de la transition et escalade ;
   il se vide quand le nœud fautif (`context["focus_node"]`) repasse en succès. Les remèdes `retry` et `send_back`
   portent `repo` (`runwright remedy ... --repo X`) pour poser le même focus. Les clés d'unité (`<run>:<nœud>:<passage>:<repo>`)
   incluent le repo.

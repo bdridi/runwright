@@ -82,13 +82,15 @@ def open_pull_request(ctx: "ActionContext") -> "ActionResult":
 
 
 def wait_ci(ctx: "ActionContext") -> "ActionResult":
-    """Traduit l'état de la CI : vert ou absente = ok, rouge = red, en cours = attendre un fait `ci.*`.
+    """Traduit l'état de la PR : en conflit = conflict, CI rouge = red, en cours = attendre un fait `ci.*`, verte = ok.
 
-    « Absente » n'est cru qu'après le délai de grâce `[ci] grace_seconds`.
+    « Absente » et « mergeabilité inconnue » ne sont crues qu'après le délai de grâce `[ci] grace_seconds`.
     """
-    status = _registered_ci_status(ctx)
-    outcome = {"green": "ok", "none": "ok", "red": "red"}.get(status, "wait")
-    return ActionResult(outcome, {"ci": status})
+    status, mergeable = _settled_pull_request(ctx)
+    return ActionResult(_ci_outcome(status, mergeable, _ci_required(ctx)), {"ci": status, "mergeable": mergeable})
+
+
+wait_ci.plays_all_in_play = True  # une PR hors du focus a pu rester rouge
 
 
 def merge(ctx: "ActionContext") -> "ActionResult":
@@ -190,17 +192,34 @@ def _host_project(ctx: "ActionContext") -> str:
     return ctx.repo.get("project") or ctx.state.project
 
 
-def _registered_ci_status(ctx: "ActionContext") -> str:
-    """L'état de la CI, relu tant qu'il est `none` : GitHub enregistre les checks d'une PR neuve avec du retard."""
-    project, pr = _host_project(ctx), _slot(ctx)["pr"]
+def _settled_pull_request(ctx: "ActionContext") -> tuple[str, str]:
+    """(CI, mergeabilité), relus tant que GitHub n'a pas fini : il enregistre les checks et calcule la mergeabilité
+    d'une PR neuve avec du retard. Un conflit est définitif : GitHub n'y lancera aucune CI."""
+    host, project, pr = ctx.ports.code_host, _host_project(ctx), _slot(ctx)["pr"]
     left = (ctx.config.get("ci") or {}).get("grace_seconds", CI_GRACE_SECONDS)
-    status = ctx.ports.code_host.ci_status(project, pr)
-    while status == "none" and left > 0:
+    status, mergeable = host.ci_status(project, pr), host.mergeable(project, pr)
+    while mergeable != "conflicting" and (status == "none" or mergeable == "unknown") and left > 0:
         pause = min(CI_GRACE_STEP_SECONDS, left)
         time.sleep(pause)
         left -= pause
-        status = ctx.ports.code_host.ci_status(project, pr)
-    return status
+        status, mergeable = host.ci_status(project, pr), host.mergeable(project, pr)
+    return status, mergeable
+
+
+def _ci_required(ctx: "ActionContext") -> bool:
+    """Le repo attend-il des checks ? Sa clé `ci_required`, sinon `[ci] required`, sinon oui."""
+    return ctx.repo.get("ci_required", (ctx.config.get("ci") or {}).get("required", True))
+
+
+def _ci_outcome(status: str, mergeable: str, required: bool) -> str:
+    """`wait` seulement pour une CI en cours : seul un fait `ci.*` y met fin."""
+    if mergeable == "conflicting":
+        return "conflict"
+    if status in ("red", "pending"):
+        return {"red": "red", "pending": "wait"}[status]
+    if mergeable == "unknown":
+        return "unknown_mergeable"
+    return "no_checks" if status == "none" and required else "ok"
 
 
 def _known(repo: dict, key: str) -> dict:

@@ -21,9 +21,15 @@ project = "<owner>/<repo>"     # the GitHub repo that holds the issues
 # name = "api"
 # path = "<absolute path of its clone>"
 # proof = "<the proof command of this repo>"
+# ci_required = false                # this repo has no CI on its pull requests
 
 [proof]
 command = "<the command whose success means green, e.g. make test>"
+
+# optional: only for a project whose pull requests run no CI. Otherwise a pull request without any check
+# stops the run (`wait_ci.no_checks`).
+# [ci]
+# required = false
 
 # optional: the port range of each run (defaults below). Give each project of the machine its own `port_base`.
 # [runs]
