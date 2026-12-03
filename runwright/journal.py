@@ -2,7 +2,7 @@
 
 import json
 
-LARGEUR_RESUME = 120
+SUMMARY_WIDTH = 120
 
 
 def render(run: dict | None, journal_id: str, events: list[dict], full: bool) -> list[str]:
@@ -39,7 +39,7 @@ def _line(event: dict, full: bool) -> str:
 
 
 def _cut(summary: str) -> str:
-    return summary if len(summary) <= LARGEUR_RESUME else summary[:LARGEUR_RESUME - 1] + "…"
+    return summary if len(summary) <= SUMMARY_WIDTH else summary[:SUMMARY_WIDTH - 1] + "…"
 
 
 def _data_block(data: dict) -> list[str]:
