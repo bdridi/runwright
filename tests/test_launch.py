@@ -323,6 +323,16 @@ class ReloadMissionTest(unittest.TestCase):
             launch(self.ports, self.config, "build", PROJECT, issue=50, caller=self.CAPTAIN)
         self.assertIn("workflow 'build' is not allowed by the mission's orders", str(raised.exception))
 
+    def test_un_budget_releve_garde_la_depense_et_rouvre_les_lancements(self):
+        self.ports.code_host.add_issue(PROJECT, 50, "In mission", milestone="CAP-1")
+        self.ports.store.save_mission({**self.ports.store.mission(self.MISSION), "spent_usd": 21.0})
+        self._write_orders(budget="50.0")
+        self.assertEqual(self._reload(), ["budget_usd"])
+        mission = self.ports.store.mission(self.MISSION)
+        self.assertEqual((mission["budget_usd"], mission["spent_usd"]), (50.0, 21.0))
+        self.assertEqual(self._facts()[0].body["detail"]["changed"], ["budget_usd"])
+        self.assertTrue(launch(self.ports, self.config, "quick", PROJECT, issue=50, caller=self.CAPTAIN))
+
 
 class ResumeTest(unittest.TestCase):
     def setUp(self):
