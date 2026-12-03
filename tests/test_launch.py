@@ -505,6 +505,14 @@ class ResumeParkedTest(ParkedCase):
                          self.refused(run_id))
         self.assertEqual("parked", self.store.load_run(run_id)["status"])
 
+    def test_un_slot_repris_entre_temps_est_remplace_par_le_plus_petit_libre(self):
+        run_id = self.parked_run()
+        other = launch(self.ports, self.config, "build", PROJECT, issue=13)
+        self.assertEqual(0, self.store.load_run(other)["context"]["slot"])
+        resume(self.ports, self.config, run_id)
+        context = self.store.load_run(run_id)["context"]
+        self.assertEqual((1, 20020), (context["slot"], context["port_base"]))
+
 
 class RouteForTest(unittest.TestCase):
     def setUp(self):

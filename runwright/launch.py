@@ -102,17 +102,25 @@ def _resume(ports: Ports, config: dict, state: RunState, instruction: str | None
     flow = known_workflow(config, state.workflow)
     mission = ports.store.mission(state.mission) if state.mission else None
     _check_capacity(ports, _config_of(config, mission), flow, state.project)
-    _prepare(ports, state, flow, instruction)
+    _prepare(ports, config, state, flow, instruction)
     revive(ports, state)
     _open_terminal(ports, config, state)
     return state.id
 
 
-def _prepare(ports: Ports, state: RunState, flow, instruction: str | None) -> None:
+def _prepare(ports: Ports, config: dict, state: RunState, flow, instruction: str | None) -> None:
     """Ce qu'il faut changer à l'état avant de le remettre en vie."""
     node = flow.nodes[state.node]
+    _leave_a_taken_slot(ports, config, state)
     _ask_instead_of_parking(ports, state, node)
     _brief_workers(state, node, [RESUMED if state.status == "parked" else None, instruction])
+
+
+def _leave_a_taken_slot(ports: Ports, config: dict, state: RunState) -> None:
+    """Un run vivant a pu prendre le slot que ce run avait libéré : il prend alors le plus petit libre."""
+    live = ports.store.runs(state.project, live_only=True)
+    if state.context.get("slot") in {run["context"].get("slot") for run in live}:
+        state.context.update(_port_range(ports, config, state.project))
 
 
 def _ask_instead_of_parking(ports: Ports, state: RunState, node) -> None:
