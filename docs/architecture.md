@@ -14,7 +14,7 @@ bin/runwright                   le point d'entrée du CLI : python3, ajoute la r
 bin/runwright-launcher          le lanceur copié dans ~/.local/bin/runwright : exécute le bin/runwright de la version la
                                 plus haute du cache de Claude Code (autonome, aucun import de runwright)
 config/default.toml             la configuration par défaut (rôles, niveaux de confiance, charters, capacité, défauts)
-workflows/*.yaml                les workflows intégrés : shape, frame, build, quick, heal, improve
+workflows/*.yaml                les workflows intégrés : shape, frame, build, quick, strict-quick, heal, improve
 skills/<nom>/SKILL.md           rôles (product, architect, developer, diagnoser, reviewer), agents (first-mate, captain),
                                 règles (tdd, bdd, ddd, clean-code, ux), setup, upgrade, init-project
 runwright/
@@ -348,7 +348,7 @@ sur `main`, le workflow GitHub `release` lance les tests puis `bin/release` : ve
 `(#<issue>)`), fragments retirés ; le workflow commite `chore: release X.Y.Z`, tague `vX.Y.Z` et publie la release
 GitHub. Sans fragment, rien. Les machines ne bougent qu'au `/runwright:upgrade` du director.
 
-## 9. Les six workflows intégrés
+## 9. Les sept workflows intégrés
 
 | Fichier | Famille | Ce qu'il fait | Ex-Ballet |
 |---|---|---|---|
@@ -356,6 +356,7 @@ GitHub. Sans fragment, rien. Les machines ne bougent qu'au `/runwright:upgrade` 
 | `frame.yaml` | shaping | une capability ou une grosse demande → plusieurs features et leurs slices, par consensus product + architect (aller-retour plafonné), ADR stratégiques → gate `ready` → `publish_issues` | — |
 | `build.yaml` | building | une issue → `worktree` → plan (architect) → gate `plan` → code (developer) → `proof` → `push` + `open_pull_request` → review (reviewer) → `wait_ci` → gate `merge` → `merge` → `cleanup` | Rehearsal |
 | `quick.yaml` | building | une issue → `worktree` → code (developer) → `proof` → `push` + `open_pull_request` → `wait_ci` → gate `merge` → `merge` → `cleanup` | — |
+| `strict-quick.yaml` | building | une issue → `worktree` → code (developer) → `proof` → validate (reviewer) → `push` + `open_pull_request` → `comment_report` → `wait_ci` → gate `merge` → `merge` → `cleanup` | — |
 | `heal.yaml` | building | un Bug → `worktree` → diagnose (diagnoser : qualifie, reproduit par un test commité rouge, cause, remède) → `comment_report` → gate `diagnosis` → remedy (developer) → `proof` → validate (reviewer : rejoue la repro) → `push` + `open_pull_request` → `comment_report` → `wait_ci` → gate `merge` → `merge` → `cleanup` ; `not_reproduced`/`not_a_bug` : le rapport sur l'issue, qui reste ouverte | — |
 | `improve.yaml` | building | une petite évolution (Task) → `worktree` du home → propose (architect : changement, surface publique, exemples, décisions, risques) → `comment_report` → gate `proposal` → `worktree` → code (developer) → `proof` → validate (reviewer : chaque exemple prouvé, la surface annoncée et elle seule) → `push` + `open_pull_request` → `comment_report` → `wait_ci` → gate `merge` → `merge` → `cleanup` | — |
 
@@ -409,8 +410,8 @@ PR, défaut : le projet du run) et `url`. Sans `repos` : un seul repo, le dossie
   `runwright/<issue>-<slug>` dans chaque repo. Un rôle `for_each` travaille dans le worktree de son repo ; un rôle hors
   `for_each` (plan, shaping) dans le repo `home`, sinon le premier. Les actions lisent l'emplacement de `ctx.repo`.
 - **`for_each: repos`** joue les repos en jeu, en suite, et s'arrête au premier échec ; si tous réussissent il rend le
-  résultat commun (`done`, `approved`, `ok`). `build` et `quick` l'appliquent à `worktree`, `code`, `proof`, `publish`,
-  `review`, `wait_ci`, `merge`, `cleanup` ; le plan se joue une fois (avant les worktrees : l'architect peut corriger
+  résultat commun (`done`, `approved`, `ok`). `build`, `quick` et `strict-quick` l'appliquent à `worktree`, `code`, `proof`, `publish`,
+  `validate`, `review`, `wait_ci`, `merge`, `cleanup` ; le plan se joue une fois (avant les worktrees : l'architect peut corriger
   `repos`). Dans `build`, le plan travaille dans le worktree du repo home, ouvert par `home_worktree` (action
   `worktree` hors `for_each`) et retiré par `home_cleanup` : jamais dans le dossier du repo. Quand l'architect y commite
   (un ADR, un contrat lu par les autres repos), il ajoute le home à `data.repos` ; le home joue alors tout le cycle
@@ -444,7 +445,7 @@ gate `ready` (la relecture du propriétaire est la PR) → `merge` → `publish_
 - **Conflits au merge** : `merge` met d'abord la branche à jour : `git fetch`, et si `origin/<défaut>` n'est pas un
   ancêtre de la branche, `git merge --no-edit origin/<défaut>` puis `git push` (sans force : la résolution d'un conflit,
   commitée dans un merge et poussée, est gardée) ; un conflit de merge → `git merge --abort` et résultat `conflict`.
-  Dans `shape`, `frame`, `build` et `quick`, `conflict` → `escalate` (cause `merge.conflict`).
+  Dans `shape`, `frame`, `build`, `quick` et `strict-quick`, `conflict` → `escalate` (cause `merge.conflict`).
 - **Fichiers d'index partagés** (ex. `features/README.md`) : rien de codé pour eux. Un projet les régénère par une action
   (`[actions.reindex] command = "..."`, qui commite le résultat) qu'il place dans son propre workflow
   (`.runwright/workflows/shape.yaml`) avant `merge` ; sinon il ne les commite pas dans les branches de specs.
@@ -454,7 +455,7 @@ gate `ready` (la relecture du propriétaire est la PR) → `merge` → `publish_
 Le monitor observe et envoie des faits ; le first-mate (ou le captain) lance ; `launch` garde la capacité.
 
 - **`run.done`** : à sa fin (`done`, `parked`, `failed`), un run envoie à son propriétaire (`routing.owner_of`) le fait `run.done` : `{run, workflow, family, status, project, issue, published}` (`published` : key -> numéro, posé par `publish_issues`). Un envoi qui échoue est journalisé (`run_done_undelivered`), le run garde son issue (`runwright/finish.py`).
-- **La règle** : `launch.route_for(issue, config)` : `workflow` du bloc ```` ```toml # runwright ````, sinon le type dans `[launch.by_type]` (`Bug = "heal"`, `Task = "improve"`), sinon la Size (champ, sinon `size` du bloc, sinon `M`) dans `[launch.by_size]` (`S = "quick"`, `M = "build"`). Elle rend `Route(workflow, reason, fallback)` : `reason` dit ce qui a décidé (affiché par `config --effective --issue`), `fallback` est la raison d'un choix par défaut (`no type nor Size`, `no Size`, `unknown Size '<valeur>'`), None quand le bloc, le type ou une Size connue a décidé.
+- **La règle** : `launch.route_for(issue, config)` : `workflow` du bloc ```` ```toml # runwright ````, sinon le type dans `[launch.by_type]` (`Bug = "heal"`, `Task = "improve"`), sinon la Size (champ, sinon `size` du bloc, sinon `M`) dans `[launch.by_size]` (`S = "strict-quick"`, `M = "build"`). Elle rend `Route(workflow, reason, fallback)` : `reason` dit ce qui a décidé (affiché par `config --effective --issue`), `fallback` est la raison d'un choix par défaut (`no type nor Size`, `no Size`, `unknown Size '<valeur>'`), None quand le bloc, le type ou une Size connue a décidé.
 - **La file** : `[queue]` (`field = "Runwright status"`, `proposed`, `ready`, `publish_as = "proposed"`, `in_progress = "running"`, `review = "review"`, `file_as`) ; un projet peut garder un ancien champ (`"Ballet status"`) jusqu'à `runwright migrate-fields`. Poser `in_progress` ou `review` n'arrête jamais rien : un champ qui refuse la valeur est signalé, le run part. L'adapter GitHub crée `Runwright status`, `Trust` et `Size` (single select, options connues) sur le propriétaire du repo la première fois qu'il en pose un absent (`createIssueField`) ; un autre champ absent devient un label `<champ>:<valeur>`. **Le passage de `proposed` à `ready` est le seul déclencheur du building.** `publish_issues` pose `publish_as` (`proposed` par défaut, `ready` si le contexte du run ou la config le dit) sur chaque issue qu'elle crée ; le director les passe `ready` sur GitHub ; une issue écrite à la main passée `ready` part aussi. Port codeHost : `issues_with_field(project, field, value)` (issues ouvertes).
 - **`runwright next --project <p> [--issue N ...]`** : sans `--issue`, les issues ouvertes `ready` du projet sans run vivant ni terminé avec succès ; une lancée passe à `in_progress` si la config le définit ; une ligne par issue, `launched <run> (<workflow>)` ou `waiting: <raison de refus de launch>`. Sur un choix par défaut, la ligne est `launched <run> (<workflow>: default, <raison>)` et le journal du run reçoit `workflow_defaulted` (`{workflow, reason}`, juste après `run_started`) ; avec `[launch] fallback = "refuse"` (défaut `"launch"` ; le `[config]` d'une mission vaut pour son captain), l'issue attend (`waiting: ...`) sans run ni `in_progress` ; toute autre valeur la fait attendre aussi. En mission active, le captain ne reçoit que les issues de son milestone, et ses ordres limitent les workflows (`runwright/building.py`).
 - **`issue.ready`** : sonde du monitor ; pour chaque projet connu (runs en base, plus le registre `[projects.<alias>]` de la config machine), un seul appel `issues_with_field` par tour, avec la file (`[queue]`) de la config du projet lue dans son dossier ; une issue `ready` sans run vivant ni terminé fait `issue.ready` à son propriétaire, une fois par essai (clé = nombre de runs de l'issue ; journal `issue:<projet>#<n>`), donc re-signalée si elle redevient `ready` après un échec.
