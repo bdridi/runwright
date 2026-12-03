@@ -1,5 +1,11 @@
 # Release notes
 
+## 0.22.2
+
+### Fixes
+
+- `runwright resume` gives each unit of a failed run its full question rounds again, instead of escalating `<node>.loop` on the first new question. (#60)
+
 ## 0.22.1
 
 ### Fixes
