@@ -576,6 +576,13 @@ class AbandonTest(ParkedCase):
         with self.assertRaisesRegex(LaunchRefused, f"run {run_id} is already abandoned"):
             abandon(self.ports, run_id, "director")
 
+    def test_un_run_vivant_ne_s_abandonne_pas(self):
+        run_id = launch(self.ports, self.config, "build", PROJECT, issue=12)
+        with self.assertRaises(LaunchRefused) as raised:
+            abandon(self.ports, run_id, "director")
+        self.assertEqual(f"run {run_id} is running: only a parked or failed run can be abandoned",
+                         str(raised.exception))
+
 
 class RouteForTest(unittest.TestCase):
     def setUp(self):
