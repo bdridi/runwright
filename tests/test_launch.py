@@ -168,7 +168,7 @@ class LaunchTest(unittest.TestCase):
         self.assertIn("no free building lane", self._refused())
 
     def test_refuse_quand_les_couloirs_de_la_machine_sont_pleins(self):
-        self.config["capacity"]["building"] = {"lanes": 9, "machine_lanes": 1}
+        self.config["capacity"]["building"] = {"lanes": 1, "machine_lanes": 1}
         self._launch()
         self.host.add_issue("acme/other", 1)
         with self.assertRaises(LaunchRefused) as raised:
@@ -316,6 +316,44 @@ class MisplacedCeilingTest(unittest.TestCase):
         self.ports.code_host.add_milestone(PROJECT, "CAP-1", bad)
         with self.assertRaisesRegex(LaunchRefused, "machine-only"):
             reload_mission(self.ports, PROJECT, "CAP-1", "director")
+
+
+class MissionLanesTest(unittest.TestCase):
+    """Les ordres d'une mission montent les `lanes` du projet (un seul pool), jamais au-dessus de `machine_lanes`."""
+
+    def setUp(self):
+        self.ports, self.config = make_ports()
+        self.addCleanup(self.ports.store.close)
+        for number in range(1, 7):
+            self.ports.code_host.add_issue(PROJECT, number, f"Issue {number}", type="Task", milestone="CAP-1")
+
+    def start(self, config_line: str):
+        orders = ORDERS.replace('workflow = "quick"\n', f'workflow = "quick"\n{config_line}\n')
+        self.ports.code_host.add_milestone(PROJECT, "CAP-1", orders)
+        start_mission(self.ports, self.config, PROJECT, "CAP-1")
+
+    def play(self, number: int):
+        return launch(self.ports, self.config, "quick", PROJECT, issue=number, caller="captain:acme/app:CAP-1")
+
+    def assert_four_lanes(self):
+        for number in range(1, 5):
+            self.play(number)
+        with self.assertRaisesRegex(LaunchRefused, r"4 building runs alive, capacity.building.lanes is 4 \(mission\)"):
+            self.play(5)
+
+    def test_les_ordres_montent_les_couloirs_du_projet(self):
+        self.start("config = { capacity = { building = { lanes = 4 } } }")
+        self.assert_four_lanes()
+
+    def test_des_ordres_a_plat_font_de_meme(self):
+        self.start("config = { capacity = { lanes = 4 } }")
+        self.assert_four_lanes()
+
+    def test_jamais_au_dessus_du_plafond_de_la_machine(self):
+        self.start("config = { capacity = { building = { lanes = 12 } } }")
+        with self.assertRaisesRegex(LaunchRefused, r"^capacity.building.lanes is 12 \(mission\), "
+                                                   r"above capacity.building.machine_lanes 10$"):
+            self.play(1)
 
 
 class MissionTest(unittest.TestCase):

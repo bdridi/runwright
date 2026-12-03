@@ -14,7 +14,7 @@ from datetime import UTC, datetime
 from typing import NamedTuple
 
 from runwright import actions, capacity, escalations, issue_block, machine, quota, routing, scope, trust as trusting, workflow as workflows
-from runwright.config import dock_state, field_names, merge, plugin_version, project_config, registered_dir, upgrade_lock
+from runwright.config import dock_state, field_names, merge, migrated_capacity, plugin_version, project_config, registered_dir, upgrade_lock
 from runwright.engine import Ports, RunState
 
 ORDERS_BLOCK = re.compile(r"```toml[ \t]+#[ \t]*(?:runwright|adze)[ \t]*\n(.*?)```", re.DOTALL)  # adze : avant 0.6.0
@@ -611,7 +611,7 @@ def _agent_model(name: str, ports: Ports) -> str:
 
 def _config_of(config: dict, mission: dict | None) -> dict:
     overrides = ((mission or {}).get("orders") or {}).get("config")
-    return merge(config, overrides) if isinstance(overrides, dict) else config
+    return merge(config, migrated_capacity(overrides)) if isinstance(overrides, dict) else config
 
 
 def _project_dir(config: dict) -> str:

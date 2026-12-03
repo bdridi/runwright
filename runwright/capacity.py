@@ -59,7 +59,7 @@ def refusal(store, config: dict, mission: dict | None, family: str, project: str
 
 def errors(config: dict, layers: list) -> list[str]:
     """Ce qui rend la config des couloirs inutilisable, en anglais."""
-    return misplaced_ceilings(layers)
+    return misplaced_ceilings(layers) + _above_ceiling(config, layers)
 
 
 def misplaced_ceilings(layers: list) -> list[str]:
@@ -68,6 +68,13 @@ def misplaced_ceilings(layers: list) -> list[str]:
             f"set it in ~/.runwright/config.toml"
             for family in FAMILIES for name, layer in layers
             if name in ("project", "mission") and "machine_lanes" in _table(layer, family)]
+
+
+def _above_ceiling(config: dict, layers: list) -> list[str]:
+    found = [lanes_of(config, layers, family) for family in FAMILIES]
+    return [f"capacity.{each.family}.lanes is {each.lanes} ({each.layer}), "
+            f"above capacity.{each.family}.machine_lanes {each.machine_lanes}"
+            for each in found if each.lanes > each.machine_lanes]
 
 
 def _table(layer: dict, family: str) -> dict:
