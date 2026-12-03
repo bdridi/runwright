@@ -2,11 +2,14 @@
 
 `docking` : rien de neuf ne part (`launch` le refuse), les runs vivants finissent. L'état vit dans `~/.runwright/dock.json`
 (absent : la machine navigue), pour survivre à un redémarrage du monitor, du dashboard ou d'un agent ; chaque transition
-est journalisée sur `machine`.
+est journalisée sur `machine`. `dock`, `sail` et `settle` jouent un à la fois (verrou `dock.lock`) : aucun n'écrit
+par-dessus une transition faite pendant qu'il travaillait.
 """
 
+import fcntl
 import json
 import os
+from contextlib import contextmanager
 from datetime import UTC, datetime
 
 from runwright import launch, routing
@@ -20,6 +23,17 @@ class DockRefused(Exception):
     """Un `dock` ou un `sail` refusé ; le message est la raison, en anglais. Rien n'a été modifié."""
 
 
+@contextmanager
+def _one_transition_at_a_time():
+    """Entre processus (CLI, monitor, dashboard) comme entre fils : le suivant attend, puis lit l'état à jour."""
+    path = dock_file().with_suffix(".lock")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a") as handle:
+        fcntl.flock(handle, fcntl.LOCK_EX)  # rendu à la fermeture
+        yield
+
+
+@_one_transition_at_a_time()
 def dock(ports, by: str, park_gated: bool = False) -> list[str]:
     """Met la machine à quai et le dit aux agents ; rend le rapport, en anglais. Relançable : l'instant et l'auteur restent."""
     _refuse_a_captain(by)
@@ -33,6 +47,7 @@ def dock(ports, by: str, park_gated: bool = False) -> list[str]:
     return report + _tell(ports, routing.judging_agents(ports.store), "machine.docking", detail, but=by)
 
 
+@_one_transition_at_a_time()
 def sail(ports, config: dict, by: str) -> list[str]:
     """Remet la machine en mer, relance les runs que le quai a parqués et le dit aux agents ; rend le rapport."""
     _refuse_a_captain(by)
@@ -48,6 +63,7 @@ def sail(ports, config: dict, by: str) -> list[str]:
     return report + _tell(ports, routing.judging_agents(ports.store), "machine.sailing", detail, but=by)
 
 
+@_one_transition_at_a_time()
 def settle(ports) -> list[str]:
     """Le tour du monitor pendant le quai : parque les runs arrivés à un gate depuis, puis constate le quai quand plus
     aucun run ne vit ; rend ce qui a été fait."""

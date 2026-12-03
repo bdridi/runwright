@@ -362,7 +362,8 @@ GitHub. Sans fragment, rien. Les machines ne bougent qu'au `/runwright:upgrade` 
 ### 8.4 Le quai (`runwright/dock.py`)
 
 L'état vit dans `~/.runwright/dock.json` (absent : `sailing`) : `{"state": "docking"|"docked", "by", "at", "park_gated",
-"parked": [{"run", "owner"}]}`, écrit d'un bloc.
+"parked": [{"run", "owner"}]}`, écrit d'un bloc. `dock`, `sail` et le tour du monitor jouent un à la fois (verrou
+`~/.runwright/dock.lock`).
 
 - **`dock`** : `docking`. `launch` et `resume` (donc `next` et les captains) refusent (`docking: upgrade pending ...`) ;
   les runs vivants continuent, les missions restent actives. Relancée, elle garde `at` et `by`. Un captain ne peut ni

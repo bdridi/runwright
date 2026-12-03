@@ -5,11 +5,13 @@ Tout passe par make_ports et les fakes, avec un `RUNWRIGHT_HOME` temporaire."""
 import json
 import os
 import tempfile
+import threading
 import unittest
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from pathlib import Path
 from unittest import mock
 
+from runwright.adapters.sqlite_store import SqliteStore
 from runwright import actions, building, config as configuring, dock, monitor, workflow as workflows
 from runwright.engine import Run, RunState
 from runwright.launch import LaunchRefused, captain_address, launch, resume
@@ -231,6 +233,37 @@ class PersistenceTest(DockTestCase):
         events = self.ports.store.events("machine", "dock")
         self.assertEqual([("docking", "director"), ("docked", "director"), ("sailing", "first-mate")],
                          [(e["data"]["state"], e["data"]["by"]) for e in events])
+
+
+class ConcurrenceTest(DockTestCase):
+    def test_un_sail_arrive_pendant_le_tour_du_monitor_n_est_pas_defait(self):
+        base = str(self.home / "runs.db")
+        self.ports.store.close()
+        self.ports = replace(self.ports, store=SqliteStore(base))
+        self.addCleanup(self.ports.store.close)
+        run_id = self.launched()
+        dock.dock(self.ports, by="director", park_gated=True)
+        self.set_run(run_id, status="escalated", waiting={"units": [], "escalation": {"cause": "gate.merge"}})
+        lines, send = [], self.orch.send
+
+        def sail_meanwhile():
+            store = SqliteStore(base)  # une connexion SQLite ne change pas de fil
+            lines.extend(dock.sail(replace(self.ports, store=store), self.config, by="director"))
+            store.close()
+
+        sailing = threading.Thread(target=sail_meanwhile)
+
+        def send_while_sailing(to, kind, body, sender):
+            if kind == "remedy":
+                sailing.start()
+                sailing.join(timeout=0.5)  # sans exclusion, le sail finit ici, au milieu du tour
+            return send(to, kind, body, sender)
+
+        self.orch.send = send_while_sailing
+        dock.settle(self.ports)
+        sailing.join(timeout=10)
+        self.assertEqual({}, self.state())
+        self.assertTrue(any(line.startswith(f"not relaunched {run_id}: ") for line in lines), lines)
 
 
 class DescribeTest(DockTestCase):
