@@ -42,7 +42,11 @@ def render(entries: list[Entry]) -> list[str]:
 
 
 def launch_view(ports, config: dict, project: str, number: int) -> list[str]:
-    """Ce qu'un lancement de l'issue résoudrait (workflow, confiance, gates) et pourquoi."""
+    """Ce qu'un lancement de l'issue résoudrait (workflow, confiance, gates) et pourquoi ; si un run la joue, ce que
+    ce run a figé, sans rien recalculer."""
+    live = ports.store.live_run_for_issue(project, number)
+    if live:
+        return _frozen_lines(live)
     issue = ports.code_host.get_issue(project, number)
     mission = _mission_of(ports, project, number)
     config = launching.config_of_mission(config, mission)
@@ -74,6 +78,12 @@ def _mission_layer(mission: dict | None) -> list[tuple[str, dict]]:
     """Le `[config]` des ordres de la mission, comme `launch` l'applique."""
     overrides = ((mission or {}).get("orders") or {}).get("config")
     return [(f"mission {mission['id']}", overrides)] if isinstance(overrides, dict) else []
+
+
+def _frozen_lines(run: dict) -> list[str]:
+    gates = [f"gate {gate}  {policy}  frozen" for gate, policy in run["gates"].items()]
+    return [f"Run {run['id']} ({run['status']}) froze at its launch:", f"workflow  {run['workflow']}  frozen",
+            f"trust  {run['trust']}  frozen", *gates]
 
 
 def _mission_of(ports, project: str, number: int) -> dict | None:

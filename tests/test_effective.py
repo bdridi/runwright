@@ -4,6 +4,7 @@ import os
 import re
 import tempfile
 import unittest
+from dataclasses import asdict
 from pathlib import Path
 from unittest import mock
 
@@ -12,7 +13,7 @@ from runwright.adapters.fake_code_host import FakeCodeHost
 from runwright.adapters.fake_orchestrator import FakeOrchestrator
 from runwright.adapters.sqlite_store import SqliteStore
 from runwright.config import load_config
-from runwright.engine import Ports
+from runwright.engine import Ports, RunState
 
 PROJECT = "acme/app"
 
@@ -100,3 +101,11 @@ class LaunchViewTest(EffectiveTestCase):
         lines = self.view(13)
         self.assertIn("trust  full  issue field Trust", lines)
         self.assertIn("gate merge  ask  issue block gates", lines)
+
+    def test_e9_un_run_vivant_montre_ce_qu_il_a_fige(self):
+        self.host.add_issue(PROJECT, 14)
+        self.store.save_run(asdict(RunState(id="build-14-ab12", workflow="build", family="building", project=PROJECT,
+                                            issue=14, trust="review", gates={"merge": "ask"}, status="waiting")))
+        self.project("[trust]\ndefault = \"full\"\n")
+        self.assertEqual(["Run build-14-ab12 (waiting) froze at its launch:", "workflow  build  frozen",
+                          "trust  review  frozen", "gate merge  ask  frozen"], self.view(14))
