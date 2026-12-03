@@ -472,7 +472,8 @@ nommé comme le repo GitHub de `project` (comme le dossier si `project` est vide
 - **Ne rejouer que le repo fautif** : quand un nœud `for_each` échoue sur X et que sa transition revient en arrière
   (`next` + `max`), `context["focus"] = [X]` ; tant qu'il n'est pas vide, les nœuds `for_each` ne jouent que ces repos ;
   une action marquée `plays_all_in_play` (`wait_ci`) joue
-  quand même tous les repos en jeu, et le focus suit le repo où le nœud fautif échoue à son tour ;
+  quand même tous les repos en jeu, et le focus suit le repo où le nœud fautif échoue à son tour,
+  même quand cet échec dépasse le `max` de la transition et escalade ;
   il se vide quand le nœud fautif (`context["focus_node"]`) repasse en succès. Les remèdes `retry` et `send_back`
   portent `repo` (`runwright remedy ... --repo X`) pour poser le même focus. Les clés d'unité (`<run>:<nœud>:<passage>:<repo>`)
   incluent le repo.

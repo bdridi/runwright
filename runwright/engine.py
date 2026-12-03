@@ -437,12 +437,12 @@ class Run:
         transition = node.on.get(result)
         if transition is None:
             return self._escalate(f"{node.name}.{result}", f"node {node.name} returned {result!r}")
+        scope.update_focus(self.state.context, node.name, result, bool(transition.max), units)
         if transition.max:
             key = f"{node.name}.{result}"
             self.state.passes[key] = self.state.passes.get(key, 0) + 1
             if self.state.passes[key] > transition.max:
                 return self._escalate(f"{node.name}.loop", f"{key} came back more than {transition.max} times")
-        scope.update_focus(self.state.context, node.name, result, bool(transition.max), units)
         if transition.next == "done":
             self._end("done")
         elif transition.next == "park":

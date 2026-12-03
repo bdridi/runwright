@@ -542,6 +542,23 @@ class TestMultiRepo(unittest.TestCase):
         self.assertEqual([], banc.store.load_run("b1")["context"]["focus"])
         self.assertEqual(["merged", "merged"], [pr.state for pr in banc.host.pulls.values()])
 
+    def test_la_boucle_de_wait_ci_sur_un_second_repo_deplace_le_focus_vers_lui(self):
+        banc = self.banc()
+        states = {"acme/api": ["red", "green"], "acme/web": ["red", "green"]}  # le dernier état se répète
+        banc.host.ci_status = lambda project, pr: states[project].pop(0) if len(states[project]) > 1 else states[project][0]
+        banc.orch.script("architect", [done("plan")])
+        banc.orch.script("developer", [done("api"), done("web"), done("api fixed"), done("web fixed")])
+        banc.orch.script("reviewer", [{"result": "approved", "summary": "ok"}] * 4)
+        banc.play(banc.run("build", banc.state("build", "b1", issue=7)))
+        self.assertEqual("wait_ci.loop", banc.store.load_run("b1")["waiting"]["escalation"]["cause"])
+        self.assertEqual(["web"], banc.store.load_run("b1")["context"]["focus"])
+
+        banc.remedy("b1", remedy="send_back", node="code", repo="web")
+
+        self.assertEqual("done", banc.play(banc.reload("build", "b1")))
+        coded = [cwd[:cwd.index("/.")] for cwd in self.started(banc, "developer")]
+        self.assertEqual(["/api", "/web", "/api", "/web"], coded)
+
     def test_issue_sans_repos_dans_un_projet_a_deux_repos_de_code_escalade(self):
         banc = self.banc(repos_of_issue=None)
         run = banc.run("quick", banc.state("quick", "q1", issue=7))
