@@ -8,6 +8,8 @@ LARGEUR_RESUME = 120
 def render(run: dict | None, journal_id: str, events: list[dict], full: bool) -> list[str]:
     """L'en-tête du journal, puis ses événements dans l'ordre donné ; `full` ajoute leur donnée entière."""
     lines = [_header(run, journal_id, len(events))]
+    if not events:
+        lines.append("  none")
     for event in events:
         lines.append(_line(event, full))
         if full:

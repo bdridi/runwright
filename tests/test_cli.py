@@ -267,6 +267,13 @@ class CliTest(unittest.TestCase):
         self.assertEqual([line.split("  ", 2)[2] for line in lines],
                          ['issue_filed  -  {"issue":1}', 'issue_filed  -  {"issue":2}'])
 
+    def test_journal_sans_evenement_apres_les_filtres_dit_none(self):
+        run_id = self.launched()
+        code, out, _ = self.call("journal", run_id, "--kind", "nothing_like_this")
+        header, *lines = out.splitlines()
+        self.assertEqual((code, lines), (0, ["  none"]))
+        self.assertTrue(header.endswith(", 0 event(s)"), header)
+
     def test_progress_envoie_une_note_au_run(self):
         run_id = self.launched()
         code, _, _ = self.call("progress", "--run", run_id, "--unit", "u:1", "starting Docker")
