@@ -89,3 +89,7 @@ class LaunchViewTest(EffectiveTestCase):
         self.assertTrue(gates)
         self.assertEqual([], [line for line in gates if not line.endswith("  skip  trust.full")])
         self.assertEqual("A launcher's --trust/--gate can only tighten these.", lines[-1])
+
+    def test_e7_le_bloc_de_l_issue_bat_la_regle_du_type(self):
+        self.host.add_issue(PROJECT, 12, type="Bug", body="```toml # runwright\nworkflow = \"build\"\n```")
+        self.assertIn("workflow  build  issue block workflow", self.view(12))
