@@ -9,8 +9,8 @@ import uuid
 from dataclasses import asdict, replace
 
 from runwright import (actions, building, defects, finish, launch as launching, machine, publish as publishing, quota,
-                       doctor as doctoring, effective, journal, scope, upgrade as upgrading, workflow as workflows,
-                       workspace as workspaces)
+                       doctor as doctoring, effective, journal, routing, scope, upgrade as upgrading,
+                       workflow as workflows, workspace as workspaces)
 from runwright.adapters.fake_code_host import FakeCodeHost
 from runwright.adapters.fake_orchestrator import FakeOrchestrator
 from runwright.adapters.github import GitHub
@@ -293,6 +293,15 @@ def _check(args, wiring) -> int:
     return 0
 
 
+def _tell(args, wiring) -> int:
+    ports, _ = wiring(args.project_dir)
+    _check_note(ports, args.address, args.text)
+    body = {"fact": "note", "subject": args.sender, "detail": {"text": args.text}}
+    ports.orchestrator.send(args.address, "fact", body, args.sender)
+    print(f"Told {args.address}.")
+    return 0
+
+
 def _mission_start(args, wiring) -> int:
     ports, config = wiring(args.project_dir)
     mission = launching.start_mission(ports, config, args.project, args.milestone)
@@ -314,6 +323,15 @@ def _mission_close(args, wiring) -> int:
     ports, _ = wiring(args.project_dir)
     launching.close_mission(ports, args.project, args.milestone)
     print(f"Mission {launching.mission_id(args.project, args.milestone)} closed.")
+    return 0
+
+
+def _mission_reload(args, wiring) -> int:
+    ports, _ = wiring(args.project_dir)
+    changed = launching.reload_mission(ports, args.project, args.milestone, _caller())
+    mission = launching.mission_id(args.project, args.milestone)
+    print(f"Reloaded the orders of mission {mission}: changed {', '.join(changed)}." if changed
+          else f"Orders of mission {mission} unchanged.")
     return 0
 
 
@@ -461,11 +479,23 @@ def _describe_message(message) -> str:
                   f"    tried: {body.get('tried')}"]
         lines += [f"    recommendation: {body['recommendation']}"] if body.get("recommendation") else []
         lines.append(f"    answer with: runwright remedy {body.get('run')} <remedy>")
+    elif message.kind == "fact" and body.get("fact") == "note":
+        lines.append(f"    note from {body.get('subject')}: {body.get('detail', {}).get('text')}")
     elif message.kind == "fact":
         lines.append(f"    {body.get('fact')} on {body.get('subject')}: {json.dumps(body.get('detail', {}))}")
     else:
         lines.append(f"    {json.dumps(body)}")
     return "\n".join(lines)
+
+
+def _check_note(ports: Ports, address: str, text: str) -> None:
+    """Une note a un texte et va au first-mate ou au captain d'une mission, inscrit `running`."""
+    if not text.strip():
+        raise LaunchRefused("the message is empty")
+    reachable = address == routing.FIRST_MATE or address.startswith("captain:")
+    running = any(agent["name"] == address and agent["status"] == "running" for agent in ports.store.agents())
+    if not (reachable and running):
+        raise LaunchRefused(f"unknown agent {address}: tell reaches the first-mate or the captain of an active mission")
 
 
 # ---------- le statut ----------
@@ -667,12 +697,18 @@ def _add_messaging(commands) -> None:
     sub.add_argument("text")
     sub = _command(commands, "check", _check, "Read and acknowledge the unread messages of an agent's mailbox.")
     sub.add_argument("--as", dest="caller", default=_caller(), help="first-mate or captain:<project>:<milestone>")
+    sub = _command(commands, "tell", _tell, "Drop a free-text note in the mailbox of the first-mate or of a captain.")
+    sub.add_argument("address", help="first-mate or captain:<project>:<milestone>")
+    sub.add_argument("text")
+    sub.add_argument("--as", dest="sender", default=_caller(),
+                     help="who speaks (default: $RUNWRIGHT_CALLER or first-mate)")
 
 
 def _add_mission(commands) -> None:
-    mission = _command(commands, "mission", lambda *_: 2, "Start, report or close a mission (a milestone).")
+    mission = _command(commands, "mission", lambda *_: 2, "Start, report, close or reload a mission (a milestone).")
     steps = mission.add_subparsers(dest="step", required=True, metavar="step")
-    for name, handler in (("start", _mission_start), ("report", _mission_report), ("close", _mission_close)):
+    for name, handler in (("start", _mission_start), ("report", _mission_report), ("close", _mission_close),
+                          ("reload", _mission_reload)):
         sub = steps.add_parser(name, help=f"{name} a mission")
         sub.set_defaults(handler=handler)
         sub.add_argument("--project", required=True)

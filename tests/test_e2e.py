@@ -228,7 +228,7 @@ class TestQuick(unittest.TestCase):
         self.assertEqual("merged", pr.state)
         self.assertEqual("runwright/7-add-a-wishlist", pr.branch)
         self.assertEqual([], banc.orch.worktrees)
-        self.assertIn(["git", "push", "-u", "origin", "runwright/7-add-a-wishlist"], [p[0] for p in banc.processes])
+        self.assertIn(["git", "push", "-u", "origin", "HEAD:refs/heads/runwright/7-add-a-wishlist"], [p[0] for p in banc.processes])
         self.assertEqual("run_finished", banc.kinds("q1")[-1])
         self.assertEqual("done", banc.store.load_run("q1")["status"])
 
@@ -682,8 +682,9 @@ class TestShaping(unittest.TestCase):
         self.assertEqual(["merged", "merged"], [pr.state for pr in banc.host.pulls.values()])
         merges = [(args, cwd) for args, cwd in banc.processes if args[:2] == ["git", "merge"]]
         self.assertEqual([(["git", "merge", "--no-edit", "origin/main"], f"{REPO}/.worktrees/runwright/shape-bbbb-two")], merges)
-        pushes = [args for args, _ in banc.processes if args[:3] == ["git", "push", "origin"]]
-        self.assertEqual([["git", "push", "origin", "runwright/shape-bbbb-two"]], pushes)
+        pushes = [args for args, _ in banc.processes if args[:2] == ["git", "push"] and "runwright/shape-bbbb-two" in args[-1]]
+        # la publication de la branche, puis celle de sa mise à jour avant le merge
+        self.assertEqual([["git", "push", "-u", "origin", "HEAD:refs/heads/runwright/shape-bbbb-two"]] * 2, pushes)
         issues = {i.title: i for i in banc.host.issues.values()}
         self.assertIn("Spec: https://github.com/acme/app/blob/main/features/two.md", issues["Two"].body)
         self.assertEqual({"a": issues["One"].number}, banc.store.load_run("shape-req-aaaa")["context"]["published"])

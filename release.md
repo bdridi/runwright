@@ -1,5 +1,17 @@
 # Release notes
 
+## 0.15.1
+
+### Fixes
+
+- Publishing pushes the worktree's HEAD to the run's branch, not the local branch of that name, which could be stale when Orca had suffixed the worktree's branch. (#29)
+
+## 0.15.0
+
+### Features
+
+- `runwright mission reload` re-reads a milestone's orders into the active mission without restarting it, and `runwright tell` drops a note in the mailbox of the first-mate or of a captain. (#18)
+
 ## 0.14.0
 
 ### Features

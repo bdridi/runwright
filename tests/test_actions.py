@@ -124,7 +124,7 @@ class TestActions(unittest.TestCase):
         with mock.patch.object(actions, "_run", return_value=(0, "")) as run:
             r = actions.push(ctx)
         self.assertEqual(r.result, "ok")
-        run.assert_called_once_with(["git", "push", "-u", "origin", "runwright/1-x"], "/wt")
+        run.assert_called_once_with(["git", "push", "-u", "origin", "HEAD:refs/heads/runwright/1-x"], "/wt")
 
     def test_push_refuse_est_red(self):
         ctx = _ctx(context={"repos": {"app": {"worktree": "/wt", "branch": "b"}}})
@@ -201,7 +201,7 @@ class TestActions(unittest.TestCase):
             r = actions.merge(ctx)
         self.assertEqual("ok", r.result)
         self.assertEqual(["git", "merge", "--no-edit", "origin/trunk"], appels[3])
-        self.assertEqual(["git", "push", "origin", "runwright/1-x"], appels[4])
+        self.assertEqual(["git", "push", "-u", "origin", "HEAD:refs/heads/runwright/1-x"], appels[4])
         self.assertEqual([7], ctx.ports.code_host.merged)
 
     def test_merge_a_jour_ne_merge_pas_la_base(self):
@@ -390,3 +390,46 @@ class TestMergeBranchePublieeEnConflit(unittest.TestCase):
         _git(self.wt, "merge-base", "--is-ancestor", publiee, distante)  # la branche publiée n'est pas réécrite
         _git(self.wt, "merge-base", "--is-ancestor", "origin/main", distante)  # et elle est à jour de main
         self.assertEqual("main\nbranche\n", _git(self.wt, "show", f"{distante}:f.txt") + "\n")
+
+
+class TestPushDuneBrancheSuffixee(unittest.TestCase):
+    """#29 : la relance d'une issue dont la branche existe déjà ; Orca suffixe la branche du worktree (`-3`),
+    le slot garde le nom demandé, et `push` pousse la vieille branche locale de ce nom au lieu du HEAD validé."""
+
+    def setUp(self):
+        import tempfile
+        self.dossier = tempfile.TemporaryDirectory()
+        self.addCleanup(self.dossier.cleanup)
+        racine = self.dossier.name
+        self.origin, self.wt = f"{racine}/origin.git", f"{racine}/wt"
+        _git(racine, "init", "-q", "--bare", "-b", "main", self.origin)
+        _git(racine, "clone", "-q", self.origin, self.wt)
+        for cle, valeur in (("user.email", "t@t"), ("user.name", "t"), ("commit.gpgsign", "false")):
+            _git(self.wt, "config", cle, valeur)
+        self._commit("f.txt", "base\n", "base")
+        _git(self.wt, "push", "-q", "-u", "origin", "main")
+        # Un premier run a publié la branche (sa PR est ouverte) : la branche locale de ce nom existe.
+        _git(self.wt, "checkout", "-q", "-b", "runwright/16-x")
+        self._commit("f.txt", "ancien\n", "feat: premier passage")
+        _git(self.wt, "push", "-q", "-u", "origin", "runwright/16-x")
+        self.ancienne = _git(self.wt, "rev-parse", "HEAD")
+        # La relance : le nom est pris, Orca crée le worktree sur `runwright/16-x-3` ; le developer y travaille.
+        _git(self.wt, "checkout", "-q", "-b", "runwright/16-x-3")
+        self._commit("f.txt", "valide\n", "fix: notes de review")
+        self.validee = _git(self.wt, "rev-parse", "HEAD")
+
+    def _commit(self, fichier, contenu, message):
+        with open(f"{self.wt}/{fichier}", "w") as f:
+            f.write(contenu)
+        _git(self.wt, "add", fichier)
+        _git(self.wt, "commit", "-q", "-m", message)
+
+    def test_push_publie_le_head_du_worktree_sur_la_branche_du_slot(self):
+        ctx = _ctx(context={"repos": {"app": {"branch": "runwright/16-x", "worktree": self.wt}}})
+
+        r = actions.push(ctx)
+
+        self.assertEqual("ok", r.result, r.data.get("output", ""))
+        distante = _git(self.origin, "rev-parse", "refs/heads/runwright/16-x")
+        self.assertNotEqual(self.ancienne, distante, "push a republié la vieille branche locale du même nom")
+        self.assertEqual(self.validee, distante)

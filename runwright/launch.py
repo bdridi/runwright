@@ -139,6 +139,18 @@ def mission_report(ports: Ports, project: str, milestone: str, text: str) -> Non
     ports.store.save_mission(mission)
 
 
+def reload_mission(ports: Ports, project: str, milestone: str, caller: str) -> list[str]:
+    """Relit les ordres du milestone dans la mission active et prévient son captain ; rend les clés changées."""
+    mission = _known_mission(ports, project, milestone)
+    _check_active(mission)
+    orders = _read_orders(ports, project, milestone)
+    changed = _changed_keys(mission["orders"], orders)
+    ports.store.save_mission({**mission, "orders": orders, "budget_usd": orders.get("budget_usd")})
+    if changed and caller != mission["captain"]:
+        _notify_captain(ports, mission, changed, caller)
+    return changed
+
+
 def close_mission(ports: Ports, project: str, milestone: str) -> None:
     """Clôt la mission active : le projet peut en accueillir une autre."""
     mission = _known_mission(ports, project, milestone)
@@ -329,6 +341,11 @@ def _check_no_active_mission(ports: Ports, project: str) -> None:
         raise LaunchRefused(f"{project} already has the active mission {active['id']}: close it first")
 
 
+def _check_active(mission: dict) -> None:
+    if mission["status"] != "active":
+        raise LaunchRefused(f"mission {mission['id']} is {mission['status']}, not active")
+
+
 def _read_orders(ports: Ports, project: str, milestone: str) -> dict:
     found = ports.code_host.get_milestone(project, milestone)
     if found is None:
@@ -351,6 +368,17 @@ def _new_mission(ports: Ports, project: str, milestone: str, orders: dict) -> di
                "budget_usd": orders.get("budget_usd"), "spent_usd": 0.0, "report": None}
     ports.store.save_mission(mission)
     return mission
+
+
+def _changed_keys(old: dict, new: dict) -> list[str]:
+    """Les clés de premier niveau des ordres ajoutées, retirées ou modifiées."""
+    return sorted(key for key in old.keys() | new.keys() if old.get(key) != new.get(key))
+
+
+def _notify_captain(ports: Ports, mission: dict, changed: list[str], caller: str) -> None:
+    body = {"fact": "mission.orders_reloaded", "subject": f"mission {mission['id']}",
+            "detail": {"mission": mission["id"], "changed": changed, "by": caller}}
+    ports.orchestrator.send(mission["captain"], "fact", body, caller)
 
 
 def _open_captain(ports: Ports, config: dict, mission: dict) -> None:
