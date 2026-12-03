@@ -244,7 +244,7 @@ def _status(args, wiring) -> int:
 def _journal(args, wiring) -> int:
     ports, _ = wiring(args.project_dir)
     run = ports.store.load_run(args.run)
-    print("\n".join(journal.render(run, args.run, ports.store.events(args.run), args.full)))
+    print("\n".join(journal.render(run, args.run, ports.store.events(args.run, args.kind), args.full)))
     return 0
 
 
@@ -597,6 +597,7 @@ def _add_run_commands(commands) -> None:
 def _add_journal(commands) -> None:
     sub = _command(commands, "journal", _journal, "Print a run's events, one line each (read-only).")
     sub.add_argument("run", help="a run id, or any journal id that has events")
+    sub.add_argument("--kind", help="only the events of this kind (worker_report, escalation, remedy, ...)")
     sub.add_argument("--full", action="store_true", help="under each line, every field of the event's data, whole")
 
 

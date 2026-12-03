@@ -79,5 +79,10 @@ def _worker_report(data: dict) -> str:
     return f"{_text(data, 'result')}: {_text(data, 'summary')}" + _suffix(data, "repo", " [{}]")
 
 
+def _escalation(data: dict) -> str:
+    return (f"{_text(data, 'cause')} to {_text(data, 'to')}: {_text(data, 'context')}"
+            + _suffix(data, "error", " (undelivered: {})"))
+
+
 _SUMMARIES = {"run_started": _run_started, "node_started": _node_started, "worker_started": _worker_started,
-              "worker_report": _worker_report}
+              "worker_report": _worker_report, "escalation": _escalation}

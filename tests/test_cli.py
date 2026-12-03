@@ -210,6 +210,23 @@ class CliTest(unittest.TestCase):
         _, out, _ = self.call("journal", run_id, "--full")
         self.assertIn(f"    summary: {'a' * 133}\n      {'b' * 133}\n      {'c' * 132}\n", out)
 
+    def test_journal_montre_une_escalade_non_livree_entiere_avec_full(self):
+        context = "x" * 900
+        run_id = self.journaled(("escalation", "review", {"cause": "review.bad_report", "context": context,
+                                                          "tried": {"passes": 1}, "to": "first-mate",
+                                                          "undelivered": True, "error": "box closed"}))
+        _, out, _ = self.call("journal", run_id, "--kind", "escalation", "--full")
+        header, line, *block = out.splitlines()
+        self.assertIn("1 event(s)", header)
+        self.assertEqual(line.split("  ", 4)[4],
+                         f"review.bad_report to first-mate: {context} (undelivered: box closed)")
+        for expected in (f"    context: {context}", '    tried: {"passes": 1}', "    undelivered: true",
+                         "    error: box closed"):
+            self.assertIn(expected, block)
+        _, out, _ = self.call("journal", run_id, "--kind", "escalation")
+        summary = out.splitlines()[-1].split("  ", 4)[4]
+        self.assertEqual((len(summary), summary[-1]), (120, "…"))
+
     def test_progress_envoie_une_note_au_run(self):
         run_id = self.launched()
         code, _, _ = self.call("progress", "--run", run_id, "--unit", "u:1", "starting Docker")
