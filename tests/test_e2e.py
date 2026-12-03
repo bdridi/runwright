@@ -30,7 +30,7 @@ def done(summary="ok", **data):
 
 
 def _size_order(line):
-    return 0 if line.endswith("(quick)") else 1
+    return 0 if line.endswith("(strict-quick)") else 1
 
 
 class Banc:
@@ -621,7 +621,7 @@ class TestShaping(unittest.TestCase):
         small.blocked_by = []  # le bloqueur n'est pas l'objet du test
         self.assertEqual(["sent issue.ready to first-mate"] * 2, monitor.probe_ready(banc.ports, banc.config, now))
         lines = building.start_next(banc.ports, banc.config, PROJECT, None, "first-mate")
-        self.assertEqual(["quick", "build"], [line.rsplit("(", 1)[1].rstrip(")") for line in sorted(lines, key=_size_order)])
+        self.assertEqual(["strict-quick", "build"], [line.rsplit("(", 1)[1].rstrip(")") for line in sorted(lines, key=_size_order)])
 
     def test_frame_jusqu_a_publish_issues(self):
         banc = Banc()
