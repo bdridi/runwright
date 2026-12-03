@@ -6,7 +6,7 @@ machine (`capacity.<famille>.machine_lanes`).
 
 from dataclasses import dataclass
 
-from runwright import config as configs
+from runwright import config as configs, workspace
 
 FAMILIES = ("building", "shaping")
 
@@ -36,8 +36,11 @@ def lanes_of(config: dict, layers: list, family: str) -> Lanes:
 
 
 def live_runs(store, project: str | None, family: str) -> list[dict]:
-    """Les runs vivants de la famille, d'un projet ou de toute la machine (`project` à None)."""
-    return [run for run in store.runs(project, live_only=True) if run.get("family") == family]
+    """Les runs vivants de la famille, d'un projet ou de toute la machine (`project` à None).
+
+    L'espace d'un shaping en direct est inscrit `running`, mais c'est la session du director : il ne prend aucun couloir."""
+    return [run for run in store.runs(project, live_only=True)
+            if run.get("family") == family and run.get("trust") != workspace.MODE]
 
 
 def refusal(store, config: dict, mission: dict | None, family: str, project: str) -> str | None:

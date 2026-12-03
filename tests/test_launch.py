@@ -197,6 +197,12 @@ class LaunchTest(unittest.TestCase):
                                                    r"capacity.shaping.lanes is 2 \(plugin\)$"):
             launch(self.ports, self.config, "frame", PROJECT, request="idea 3")
 
+    def test_l_espace_d_un_shaping_en_direct_ne_prend_pas_de_couloir(self):
+        self.ports.store.save_run({"id": "shape-req-live", "workflow": "shape", "family": "shaping", "project": PROJECT,
+                                   "status": "running", "trust": "interactive", "context": {}})
+        launch(self.ports, self.config, "shape", PROJECT, request="idea 1")
+        launch(self.ports, self.config, "frame", PROJECT, request="idea 2")
+
     def test_la_reprise_d_un_shaping_sans_couloir_est_refusee(self):
         run_id = launch(self.ports, self.config, "frame", PROJECT, request="idea")
         self.ports.store.save_run({**self.ports.store.load_run(run_id), "status": "parked"})

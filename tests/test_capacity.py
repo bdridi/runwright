@@ -79,3 +79,9 @@ class RefusalTest(CapacityCase):
         for number in (1, 2):
             self.run_of(number)
         self.assertIn("no free shaping lane", self.refusal("shaping"))
+
+    def test_la_session_de_shaping_en_direct_ne_prend_aucun_couloir(self):
+        self.run_of(1, trust="interactive")
+        self.run_of(2)
+        self.assertEqual([f"shaping-{PROJECT}-2"], [run["id"] for run in capacity.live_runs(self.store, None, "shaping")])
+        self.assertIsNone(self.refusal())
