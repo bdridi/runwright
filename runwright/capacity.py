@@ -97,6 +97,41 @@ def _above_ceiling(config: dict, layers: list) -> list[str]:
             for each in found if each.lanes > each.machine_lanes]
 
 
+def view(store, machine_config: dict) -> dict:
+    """La part « config » de la capacité, pour le dashboard : le plafond de la machine, les couloirs de chaque projet
+    inscrit (mission active comprise) et les constats ; l'usage vient de la base."""
+    shown = {"machine": {family: machine_config["capacity"][family]["machine_lanes"] for family in FAMILIES},
+             "projects": {}, "findings": []}
+    for project in configs.registered_projects(machine_config):
+        try:
+            row, findings = _project_view(store, machine_config, project)
+        except Exception as error:  # un projet illisible n'a pas de ligne, et n'arrête pas les autres
+            shown["findings"].append(_finding("failing", project, str(error)))
+            continue
+        shown["projects"][project] = row
+        shown["findings"] += findings
+    return shown
+
+
+def _project_view(store, machine_config: dict, project: str) -> tuple[dict, list[dict]]:
+    mission = store.active_mission(project)
+    settings = configs.project_config(project, machine_config)
+    for _, overrides in mission_layers(mission):
+        settings = configs.merge(settings, overrides)
+    layers = layers_of(settings, mission)
+    row = {"mission": mission["id"] if mission else None}
+    for family in FAMILIES:
+        lanes = lanes_of(settings, layers, family)
+        row[family] = {"lanes": lanes.lanes, "layer": lanes.layer}
+    findings = [_finding("failing", project, detail) for detail in errors(settings, layers)]
+    findings += [_finding("warning", project, detail) for detail in warnings(settings, layers)]
+    return row, findings
+
+
+def _finding(status: str, project: str, detail: str) -> dict:
+    return {"status": status, "project": project, "detail": detail}
+
+
 def _table(layer: dict, family: str) -> dict:
     return (layer.get("capacity") or {}).get(family) or {}
 

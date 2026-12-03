@@ -118,3 +118,42 @@ class FindingsTest(CapacityCase):
 
     def test_les_defauts_ne_disent_rien(self):
         self.assertEqual(([], []), self.findings())
+
+
+class ViewTest(CapacityCase):
+    """La part « config » de la capacité du dashboard, sur les projets inscrits."""
+
+    def register(self, alias: str, text: str) -> None:
+        folder = self.root / alias
+        self.write(folder / ".runwright", f'project = "acme/{alias}"\n{text}')
+        self.registry += f'[projects.{alias}]\nproject = "acme/{alias}"\npath = "{folder}"\n'
+        self.machine(self.registry)
+
+    def setUp(self):
+        super().setUp()
+        self.registry = ""
+
+    def view(self) -> dict:
+        return capacity.view(self.store, load_config(None))
+
+    def test_une_ligne_par_projet_avec_la_valeur_la_couche_et_la_mission(self):
+        self.register("app", "")
+        self.register("web", "[capacity.shaping]\nlanes = 6\n")
+        self.store.save_mission({"id": "acme/app:v1", "project": "acme/app", "milestone": "v1", "captain": "c",
+                                 "status": "active", "orders": {"config": {"capacity": {"lanes": 4}}},
+                                 "budget_usd": None, "spent_usd": 0.0, "report": None})
+        view = self.view()
+        self.assertEqual({"building": 10, "shaping": 10}, view["machine"])
+        self.assertEqual({"mission": "acme/app:v1", "building": {"lanes": 4, "layer": "mission"},
+                          "shaping": {"lanes": 2, "layer": "plugin"}}, view["projects"]["acme/app"])
+        self.assertEqual({"mission": None, "building": {"lanes": 2, "layer": "plugin"},
+                          "shaping": {"lanes": 6, "layer": "project"}}, view["projects"]["acme/web"])
+        self.assertEqual([{"status": "warning", "project": "acme/web",
+                           "detail": "capacity.shaping.lanes is 6 (project), 60% of capacity.shaping.machine_lanes 10: "
+                                     "one project can take half the machine"}], view["findings"])
+
+    def test_un_projet_illisible_a_un_constat_et_pas_de_ligne(self):
+        self.register("bad", "[capacity\n")
+        view = self.view()
+        self.assertEqual({}, view["projects"])
+        self.assertEqual([("failing", "acme/bad")], [(f["status"], f["project"]) for f in view["findings"]])

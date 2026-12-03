@@ -8,9 +8,9 @@ import time
 import uuid
 from dataclasses import asdict, replace
 
-from runwright import (actions, building, defects, dock as docking, finish, launch as launching, machine, publish as publishing, quota,
-                       doctor as doctoring, effective, filing, journal, routing, scope, upgrade as upgrading,
-                       workflow as workflows, workspace as workspaces)
+from runwright import (actions, building, capacity, defects, dock as docking, finish, launch as launching, machine,
+                       publish as publishing, quota, doctor as doctoring, effective, filing, journal, routing, scope,
+                       upgrade as upgrading, workflow as workflows, workspace as workspaces)
 from runwright.adapters.fake_code_host import FakeCodeHost
 from runwright.adapters.fake_orchestrator import FakeOrchestrator
 from runwright.adapters.github import GitHub
@@ -405,8 +405,20 @@ def _dashboard(args, wiring) -> int:
     from runwright.dashboard import server
     config = load_config(args.project_dir)
     server.serve(default_path(), args.port or config.get("dashboard", {}).get("port", 7800), dock_file(),
-                 _dock_commands(args.project_dir, wiring, server.Refused))
+                 _dock_commands(args.project_dir, wiring, server.Refused), _lanes_view(args.project_dir, wiring))
     return 0
+
+
+def _lanes_view(project_dir: str, wiring):
+    """Les couloirs que le dashboard affiche. Comme les boutons du quai, chaque appel assemble ses ports (autre fil)."""
+    def view() -> dict:
+        ports, _ = wiring(project_dir)
+        try:
+            return capacity.view(ports.store, load_config(None))
+        finally:
+            ports.store.close()
+
+    return view
 
 
 def _dock_commands(project_dir: str, wiring, refused: type) -> dict:
