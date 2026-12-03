@@ -9,7 +9,7 @@ import uuid
 from dataclasses import asdict, replace
 
 from runwright import (actions, building, defects, finish, launch as launching, machine, publish as publishing, quota,
-                       effective, journal, scope, upgrade as upgrading, workflow as workflows, workspace as workspaces)
+                       doctor as doctoring, effective, journal, scope, upgrade as upgrading, workflow as workflows, workspace as workspaces)
 from runwright.adapters.fake_code_host import FakeCodeHost
 from runwright.adapters.fake_orchestrator import FakeOrchestrator
 from runwright.adapters.github import GitHub
@@ -157,6 +157,14 @@ def _upgrade(args, wiring) -> int:
     for line in upgrading.upgrade(ports, config, restart_sessions=args.restart_sessions):
         print(line)
     return 0
+
+
+def _doctor(args, wiring) -> int:
+    # le dossier de runwright, pas celui d'un projet : une config de projet cassée est un contrôle, pas une panne
+    ports, config = wiring(str(runwright_home()))
+    checks = doctoring.doctor(ports, config)
+    print("\n".join(doctoring.format_report(checks)))
+    return 1 if doctoring.has_failure(checks) else 0
 
 
 def _report(args, wiring) -> int:
@@ -661,6 +669,7 @@ def _add_machine(commands) -> None:
     sub.add_argument("--restart-sessions", action="store_true",
                      help="also close and reopen the first-mate's and the captains' sessions (fresh sessions, "
                           "their conversation is lost) instead of only notifying them")
+    _command(commands, "doctor", _doctor, "Check the health of the machine and of each registered project (read-only).")
     _command(commands, "monitor", _monitor, "Run the monitor loop.")
     _command(commands, "statusline", _statusline, "Claude Code's status line for runwright's sessions: records the quota.")
     sub = _command(commands, "dashboard", _dashboard, "Serve the dashboard on 127.0.0.1.")

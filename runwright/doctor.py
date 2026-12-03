@@ -51,6 +51,10 @@ def format_report(checks: list[Check]) -> list[str]:
     return [_line(check) for check in checks] + [summary]
 
 
+def has_failure(checks: list[Check]) -> bool:
+    return any(check.status == FAILING for check in checks)
+
+
 def _line(check: Check) -> str:
     line = f"{check.status:<7} {check.scope}: {check.name}: {' '.join(check.detail.split())}"
     return f"{line} -> {check.fix}" if check.fix and check.status != OK else line

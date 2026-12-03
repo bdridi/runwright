@@ -72,15 +72,24 @@ class DoctorCase(unittest.TestCase):
 
 class HealthyTest(DoctorCase):
     def test_e1_une_machine_et_un_projet_sains_ne_rendent_que_des_ok(self):
-        _, lines = self.run_doctor()
+        checks, lines = self.run_doctor()
         self.assertEqual([line for line in lines[:-1] if not line.startswith("ok ")], [])
         self.assertEqual(lines[-1], f"doctor: {len(lines) - 1} ok, 0 warning(s), 0 failing")
+        self.assertFalse(doctor.has_failure(checks))
         names = [line.split(": ")[1] for line in lines[:-1]]
         self.assertEqual(names, ["tool git", "tool python3", "tool gh", "tool claude", "tool orca", "gh auth", "home",
                                  "launcher", "version", "terminal first-mate", "terminal monitor",
                                  "terminal dashboard", "mailbox first-mate", "registry", "config", "workflows",
                                  "repo flownest-api", "queue field Runwright status", "queue field Size",
                                  "queue field Trust", "ci secrets flownest-api"])
+
+
+class MachineTest(DoctorCase):
+    def test_e2_un_terminal_mort_est_en_echec_avec_setup(self):
+        self.dead.add("terminal:monitor")
+        checks, lines = self.run_doctor()
+        self.assertIn("failing machine: terminal monitor: not alive -> runwright setup", lines)
+        self.assertTrue(doctor.has_failure(checks))
 
 
 if __name__ == "__main__":

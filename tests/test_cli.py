@@ -412,6 +412,14 @@ class CliTest(unittest.TestCase):
                          wiring=lambda d: dirs.append(d) or (self.ports, self.config))
         self.assertEqual(dirs, ["/work/app", "/elsewhere", os.getcwd()])
 
+    def test_doctor_sort_en_1_des_qu_un_controle_est_en_echec(self):
+        with mock.patch("runwright.doctor.subprocess") as tools:  # jamais les vrais outils
+            tools.run.return_value = mock.Mock(returncode=0, stdout="Python 3.15.2\n", stderr="")
+            code, out, _ = self.call("doctor")
+        self.assertEqual(code, 1, out)
+        self.assertIn("failing machine: terminal monitor: not alive -> runwright setup\n", out)
+        self.assertRegex(out, r"\ndoctor: \d+ ok, \d+ warning\(s\), \d+ failing\n$")
+
     def test_statusline_ne_casse_jamais_et_sort_avec_0(self):
         with mock.patch("sys.stdin", io.StringIO("pas du json")):
             code, out, err = self.call("statusline")
