@@ -61,6 +61,15 @@ class LaunchTest(unittest.TestCase):
         self.host.add_issue(PROJECT, 45, "Old field", fields={"Mode": "autopilot"})
         self.assertEqual("full", self.ports.store.load_run(self._launch(issue=45))["trust"])
 
+    def test_le_slot_d_un_run_fini_est_repris_et_donne_la_meme_plage(self):
+        for number in (43, 44):
+            self.host.add_issue(PROJECT, number, f"Other {number}", type="Task")
+        first = self.ports.store.load_run(self._launch())
+        self._launch(issue=43)
+        self.ports.store.save_run({**first, "status": "done"})
+        third = self.ports.store.load_run(self._launch(issue=44))["context"]
+        self.assertEqual((0, 20000, 20), (third["slot"], third["port_base"], third["ports_per_run"]))
+
     def test_lance_un_run_et_ouvre_son_terminal(self):
         run_id = self._launch()
         state = self.ports.store.load_run(run_id)

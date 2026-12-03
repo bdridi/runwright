@@ -11,6 +11,10 @@ command = ""                   # la commande de preuve du projet (ex. "make test
 lanes = 2                      # runs de building vivants par projet
 machine_lanes = 4              # tous projets confondus
 
+[runs]                         # chaque run vivant d'un projet a un slot et sa plage de ports, pour les serveurs de la preuve
+port_base = 20000              # le premier port du slot 0
+ports_per_run = 20             # la taille de la plage d'un slot
+
 [launch.by_type]               # le workflow d'une issue selon son type ; passe avant la Size, `workflow = "..."` y déroge
 Bug = "heal"
 
