@@ -159,6 +159,8 @@ class Run:
             return
         if message.body["unit"].endswith(RELAY):
             return self._end_relay(unit, message.body.get("summary", ""))
+        if message.body.get("result") == "blocked" and unit["relay"]:  # il attend encore sa réponse
+            return self._log("fact", unit["node"], held="blocked", summary=message.body.get("summary", ""))
         self._accept_report(unit, message.body)
 
     def _accept_report(self, unit: dict, body: dict) -> None:
