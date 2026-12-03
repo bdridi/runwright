@@ -439,6 +439,8 @@ def _describe_message(message) -> str:
                   f"    tried: {body.get('tried')}"]
         lines += [f"    recommendation: {body['recommendation']}"] if body.get("recommendation") else []
         lines.append(f"    answer with: runwright remedy {body.get('run')} <remedy>")
+    elif message.kind == "fact" and body.get("fact") == "note":
+        lines.append(f"    note from {body.get('subject')}: {body.get('detail', {}).get('text')}")
     elif message.kind == "fact":
         lines.append(f"    {body.get('fact')} on {body.get('subject')}: {json.dumps(body.get('detail', {}))}")
     else:

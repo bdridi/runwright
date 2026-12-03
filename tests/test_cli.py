@@ -250,6 +250,13 @@ class CliTest(unittest.TestCase):
         self.call("tell", "first-mate", "hi", env={"RUNWRIGHT_CALLER": "captain:acme/app:CAP-1"})
         self.assertEqual(self.ports.orchestrator.messages_to("first-mate")[0].sender, "captain:acme/app:CAP-1")
 
+    def test_check_affiche_une_note_lisible(self):
+        address = "captain:acme/app:CAP-1"
+        self.ports.store.save_agent(address, "term_c", "running")
+        self.call("tell", address, "Pause the build of #50, I review it first", "--as", "director")
+        _, out, _ = self.call("check", "--as", address)
+        self.assertIn("\n    note from director: Pause the build of #50, I review it first\n", out)
+
     def test_workflows_valide_les_workflows_integres(self):
         code, out, _ = self.call("workflows")
         self.assertEqual(code, 0)
