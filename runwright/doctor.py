@@ -115,9 +115,9 @@ def _machine_checks(ports, probe) -> list[Check]:
 def _agent_checks(ports) -> list[Check]:
     """La boîte du first-mate et de chaque captain inscrit `running`, puis le terminal de chaque captain."""
     checks = []
-    for address in upgrade.judging_agents(ports):
+    for address in routing.judging_agents(ports.store):
         checks += _guarded(MACHINE, f"mailbox {address}", partial(_mailbox, ports, address))
-    for mission in upgrade.missions_with_a_running_captain(ports):
+    for mission in routing.missions_with_a_running_captain(ports.store):
         checks += _guarded(MACHINE, f"captain {mission['milestone']}", partial(_captain, ports, mission))
     return checks
 

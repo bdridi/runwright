@@ -10,16 +10,12 @@ from dataclasses import asdict
 from pathlib import Path
 from unittest import mock
 
-from runwright import actions, building, config as configuring, monitor, workflow as workflows
+from runwright import actions, building, config as configuring, dock, monitor, workflow as workflows
 from runwright.engine import Run, RunState
 from runwright.launch import LaunchRefused, captain_address, launch, resume
 from runwright.roles import load_roles
 from tests.test_launch import PROJECT, ROOT, make_ports
 
-try:
-    from runwright import dock
-except ImportError:
-    dock = None
 
 CAPTAIN = captain_address(PROJECT, "CAP-1")
 NOW = None
@@ -68,13 +64,11 @@ class DockTestCase(unittest.TestCase):
 
 
 class DockingTest(DockTestCase):
-    @unittest.expectedFailure  # C1
     def test_dock_pose_l_etat_docking(self):
         dock.dock(self.ports, by="director")
         self.assertEqual(("docking", "director", False),
                          (self.state()["state"], self.state()["by"], self.state()["park_gated"]))
 
-    @unittest.expectedFailure  # C1
     def test_pendant_le_docking_launch_resume_et_next_sont_refuses(self):
         failed = self.launched(43)
         self.set_run(failed, status="failed")
@@ -85,7 +79,6 @@ class DockingTest(DockTestCase):
         lines = building.start_next(self.ports, self.config, PROJECT, [42], "first-mate")
         self.assertTrue(lines[0].startswith("waiting: docking: upgrade pending"), lines)
 
-    @unittest.expectedFailure  # C1
     def test_le_lancement_d_un_captain_est_refuse(self):
         self.captain()
         self.ports.code_host.add_issue(PROJECT, 50, "In mission", milestone="CAP-1")
@@ -94,7 +87,6 @@ class DockingTest(DockTestCase):
             launch(self.ports, self.config, "quick", PROJECT, issue=50, caller=CAPTAIN)
         self.assertEqual("active", self.ports.store.mission(f"{PROJECT}:CAP-1")["status"])
 
-    @unittest.expectedFailure  # C1
     def test_un_run_vivant_n_est_pas_touche_et_les_agents_sont_prevenus(self):
         run_id = self.launched()
         self.captain()
@@ -104,12 +96,10 @@ class DockingTest(DockTestCase):
         self.assertEqual(["first-mate", CAPTAIN], [m.to for m in self.facts("machine.docking")])
         self.assertEqual([run_id], self.facts("machine.docking")[0].body["detail"]["live"])
 
-    @unittest.expectedFailure  # C1
     def test_l_appelant_n_est_pas_prevenu(self):
         dock.dock(self.ports, by="first-mate")
         self.assertEqual([], self.facts("machine.docking"))
 
-    @unittest.expectedFailure  # C1
     def test_un_second_dock_garde_l_instant_et_l_auteur(self):
         dock.dock(self.ports, by="director")
         first = self.state()
@@ -117,7 +107,6 @@ class DockingTest(DockTestCase):
         second = self.state()
         self.assertEqual((first["at"], first["by"], True), (second["at"], second["by"], second["park_gated"]))
 
-    @unittest.expectedFailure  # C1
     def test_un_captain_ne_met_pas_la_machine_a_quai(self):
         with self.assertRaisesRegex(dock.DockRefused, "a captain cannot dock or sail"):
             dock.dock(self.ports, by=CAPTAIN)

@@ -1,0 +1,81 @@
+"""`runwright dock` : mettre la machine à quai le temps d'un upgrade ; son état et ses transitions.
+
+`docking` : rien de neuf ne part (`launch` le refuse), les runs vivants finissent. L'état vit dans `~/.runwright/dock.json`
+(absent : la machine navigue), pour survivre à un redémarrage du monitor, du dashboard ou d'un agent ; chaque transition
+est journalisée sur `machine`.
+"""
+
+import json
+import os
+from datetime import UTC, datetime
+
+from runwright import routing
+from runwright.config import dock_file, dock_state
+
+SENDER = "dock"
+JOURNAL = "machine"
+
+
+class DockRefused(Exception):
+    """Un `dock` ou un `sail` refusé ; le message est la raison, en anglais. Rien n'a été modifié."""
+
+
+def dock(ports, by: str, park_gated: bool = False) -> list[str]:
+    """Met la machine à quai et le dit aux agents ; rend le rapport, en anglais. Relançable : l'instant et l'auteur restent."""
+    _refuse_a_captain(by)
+    state = _docking_state(dock_state(), by, park_gated)
+    _write(state)
+    _journal(ports, state, by)
+    live = [run["id"] for run in ports.store.runs(live_only=True)]
+    report = [_summary(state, live)]
+    detail = {"by": by, "at": state["at"], "park_gated": state["park_gated"], "live": live,
+              "parked": [one["run"] for one in state["parked"]]}
+    return report + _tell(ports, routing.judging_agents(ports.store), "machine.docking", detail, but=by)
+
+
+# ---------- les gardes et l'état ----------
+
+def _refuse_a_captain(by: str) -> None:
+    if by.startswith("captain:"):
+        raise DockRefused("a captain cannot dock or sail the machine: ask the director")
+
+
+def _docking_state(old: dict, by: str, park_gated: bool) -> dict:
+    new = {"state": "docking", "by": by, "at": datetime.now(UTC).isoformat(timespec="seconds"), "park_gated": False,
+           "parked": []}
+    state = {**new, **old}
+    return {**state, "park_gated": state["park_gated"] or park_gated}
+
+
+def _write(state: dict) -> None:
+    """D'un bloc : un lecteur ne voit jamais un fichier à moitié écrit."""
+    path = dock_file()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    draft = path.with_name(f"{path.name}.{os.getpid()}")
+    draft.write_text(json.dumps(state))
+    os.replace(draft, path)
+
+
+def _journal(ports, state: dict, by: str) -> None:
+    data = {"state": state["state"], "by": by, "park_gated": state["park_gated"], "parked": state["parked"]}
+    ports.store.append(JOURNAL, "dock", None, data)
+
+
+# ---------- dire ----------
+
+def _summary(state: dict, live: list[str]) -> str:
+    finishing = f"{len(live)} run(s) finishing: {', '.join(live)}" if live else "no live run"
+    return f"{state['state']}: nothing new starts; {finishing}"
+
+
+def _tell(ports, addresses: list[str], fact: str, detail: dict, but: str = "") -> list[str]:
+    return [_send(ports, address, fact, detail) for address in addresses if address != but]
+
+
+def _send(ports, address: str, fact: str, detail: dict) -> str:
+    body = {"fact": fact, "subject": "machine", "detail": detail}
+    try:
+        ports.orchestrator.send(address, "fact", body, SENDER)
+    except Exception as error:  # une boîte absente n'arrête pas la transition : on le dit
+        return f"{address}: not told ({error})"
+    return f"{address}: told ({fact})"

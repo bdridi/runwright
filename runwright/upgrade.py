@@ -114,14 +114,7 @@ def _upgrade_lock():
 # ---------- les agents : prévenir, ou redémarrer leur session ----------
 
 def _notify_agents(ports, detail: dict) -> list[str]:
-    return [_notify(ports, address, detail) for address in judging_agents(ports)]
-
-
-def judging_agents(ports) -> list[str]:
-    """Le first-mate et les captains des missions actives (inscrits `running` ; un captain `closed` n'a plus rien)."""
-    captains = [agent["name"] for agent in ports.store.agents()
-                if agent["name"].startswith("captain:") and agent["status"] == "running"]
-    return [routing.FIRST_MATE, *captains]
+    return [_notify(ports, address, detail) for address in routing.judging_agents(ports.store)]
 
 
 def _notify(ports, address: str, detail: dict) -> str:
@@ -137,18 +130,12 @@ def _restart_sessions(ports, config: dict) -> list[str]:
     model = machine.first_mate_model(config)
     report = [_restart_session(ports, routing.FIRST_MATE, routing.FIRST_MATE, machine.first_mate_command(model),
                                str(runwright_home()), model)]
-    for mission in missions_with_a_running_captain(ports):
+    for mission in routing.missions_with_a_running_captain(ports.store):
         model = _agent(ports, mission["captain"]).get("model", "")
         cwd = registered_dir(mission["project"], config) or config.get("project_dir") or os.getcwd()
         report.append(_restart_session(ports, mission["captain"], f"captain {mission['milestone']}",
                                        launch.captain_command(mission, model), cwd, model))
     return report
-
-
-def missions_with_a_running_captain(ports) -> list[dict]:
-    """Les missions dont le captain est inscrit `running`."""
-    running = set(judging_agents(ports)) - {routing.FIRST_MATE}
-    return [mission for mission in ports.store.missions() if mission["captain"] in running]
 
 
 def _restart_session(ports, name: str, title: str, command: str, cwd: str, model: str) -> str:
