@@ -203,6 +203,13 @@ class ParkedNextTest(BuildingCase):
         self.assertEqual("running", self.store.load_run(run_id)["status"])
         self.assertEqual([], self.orch.worktrees)
 
+    def test_un_run_abandonne_laisse_partir_un_run_neuf(self):
+        run_id = self.parked()
+        launching.abandon(self.ports, run_id, "director")
+        line = self.next_lines()[0]
+        self.assertRegex(line, r"^launched improve-12-\w+ \(improve")
+        self.assertNotIn(run_id, line)
+
     def test_une_reprise_refusee_fait_attendre(self):
         self.config["capacity"] = {"lanes": 0}
         run_id = launching.launch(self.ports, {**self.config, "capacity": {}}, "build", PROJECT, 12)
