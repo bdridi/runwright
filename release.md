@@ -1,5 +1,11 @@
 # Release notes
 
+## 0.17.2
+
+### Fixes
+
+- The test suite closes every SQLite store it opens, so a stray `ResourceWarning` no longer makes a CLI test fail at random on CI. (#43)
+
 ## 0.17.1
 
 ### Fixes
