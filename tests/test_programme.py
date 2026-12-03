@@ -27,3 +27,10 @@ class ProgrammeDuMilestoneTest(unittest.TestCase):
                          [(49, "Issue 49", "running", "milestone", None), (52, "Issue 52", "todo", "milestone", None),
                           (60, "Issue 60", "todo", "milestone", None), (68, "Issue 68", "todo", "milestone", None)])
         self.assertEqual(programme.progress(rows), {"done": 0, "total": 4})
+
+    def test_une_issue_attend_son_bloquant_du_milestone_puis_se_libere(self):
+        milestone = [issue(60), issue(68, blocked_by=[60])]
+        self.assertEqual(states(programme.items([], [], milestone))[68], "blocked")
+        self.assertEqual(states(programme.items([], [run(60, "done")], milestone))[68], "todo")
+        closed = [issue(60, "closed"), issue(68, blocked_by=[60])]
+        self.assertEqual(states(programme.items([], [], closed))[68], "todo")
