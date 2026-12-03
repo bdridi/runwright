@@ -221,6 +221,16 @@ class LaneStateGraphTest(unittest.TestCase):
         self.assertEqual(boxes["resolve@web"]["state"], "now")
         self.assertNotIn("resolve@api", boxes)
 
+    def test_dans_un_heal_un_diagnose_reproduit_laisse_la_voie_faite(self):
+        journal = Journal().enter("worktree")
+        for repo in REPOS:
+            journal.action(repo)
+        journal.result("ok").enter("diagnose").role("api", "diagnoser", "reproduced").result("reproduced")
+        journal.enter("report_diagnosis")
+        boxes = _boxes(_draw(_detail(journal, REPOS, workflow="heal")))
+        self.assertEqual(boxes["diagnose@api"]["state"], "done")
+        self.assertEqual((boxes["diagnose@web"]["state"], boxes["diagnose@mobile"]["state"]), ("idle", "idle"))
+
 
 if __name__ == "__main__":
     unittest.main()

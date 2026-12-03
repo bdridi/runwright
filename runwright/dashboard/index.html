@@ -694,7 +694,13 @@ function liveUnit(d, model) {
 function laneStateOf(d, journal, name, lane) {
   if (name === d.run.node && journal.live?.repo === lane) return journal.live.state;
   const result = journal.results[lane]?.[name];
-  return result == null ? 'idle' : NOMINAL_OK.has(result) ? 'done' : 'stuck';
+  return result == null ? 'idle' : movesOn(d, name, result) ? 'done' : 'stuck';
+}
+/* Un résultat qui fait avancer le workflow : un succès, ou une transition qui n'est ni un retour borné (`max`) ni une
+   sortie vers le propriétaire (`reproduced` d'un heal). */
+function movesOn(d, name, result) {
+  const move = d.flow.nodes.find(n => n.name === name)?.on.find(t => t.result === result);
+  return NOMINAL_OK.has(result) || Boolean(move && !move.max && !['escalate', 'park'].includes(move.next));
 }
 const boxKey = (name, lane) => lane ? `${name}@${lane}` : name;
 /* Les boîtes qu'un nœud occupe : une par voie pour un `for_each`, sinon la sienne. */
