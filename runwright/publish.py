@@ -74,8 +74,8 @@ def _run_action(ports, config: dict, state: RunState, step: str) -> tuple[str, d
 
 def _refusal(step: str, result: str, data: dict, state: RunState) -> str:
     if result == "conflict":
-        return (f"{step} hit a conflict with the default branch: merge the default branch into the branch in the worktree and resolve it, "
-                f"then run `runwright publish {state.id}` again")
+        return (f"{step} hit a conflict with the default branch: merge the default branch into the branch "
+                f"in the worktree and resolve it, then run `runwright publish {state.id}` again")
     reason = data.get("reason") or (data.get("output") or "").strip()[-REASON_TAIL:] or "no detail"
     return f"{step} failed ({result}): {reason}. Fix it, then run `runwright publish {state.id}` again"
 
