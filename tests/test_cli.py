@@ -254,6 +254,10 @@ class CliTest(unittest.TestCase):
         self.assertEqual([line.split("  ", 4)[4] for line in out.splitlines()[-2:]],
                          ["ignored: no escalation open", "ignored report from worker:ctx_1"])
 
+    def test_journal_d_un_id_inconnu_est_une_erreur(self):
+        code, out, err = self.call("journal", "nope")
+        self.assertEqual((code, out, err), (1, "", "error: unknown run 'nope'\n"))
+
     def test_progress_envoie_une_note_au_run(self):
         run_id = self.launched()
         code, _, _ = self.call("progress", "--run", run_id, "--unit", "u:1", "starting Docker")

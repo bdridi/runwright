@@ -244,6 +244,8 @@ def _status(args, wiring) -> int:
 def _journal(args, wiring) -> int:
     ports, _ = wiring(args.project_dir)
     run = ports.store.load_run(args.run)
+    if run is None and not ports.store.events(args.run):
+        raise CommandError(f"unknown run {args.run!r}")
     events = journal.select(ports.store.events(args.run, args.kind), args.node, args.last)
     print("\n".join(journal.render(run, args.run, events, args.full)))
     return 0
