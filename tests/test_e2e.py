@@ -45,6 +45,7 @@ class Banc:
         self.roles = load_roles(self.config)
         self.registry = actions.registry(self.config)
         self.host, self.orch, self.store = FakeCodeHost(), FakeOrchestrator(), SqliteStore(db_path)
+        unittest.addModuleCleanup(self.store.close)  # un banc vit au plus le temps du module
         self.ports = Ports(self.host, self.orch, self.store, self.config)
         self.proofs = list(proofs)  # codes de sortie successifs de la preuve
         self.processes: list = []

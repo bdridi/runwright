@@ -1,18 +1,41 @@
 """Tests de la CLI : `main([...])` avec des ports injectés, ou avec `RUNWRIGHT_FAKE=1`."""
 
 import contextlib
+import gc
 import io
 import json
 import os
+import sqlite3
 import tempfile
 import unittest
 import warnings
 from unittest import mock
 
 from runwright import cli, monitor
+from runwright.adapters.sqlite_store import SqliteStore
 from runwright.dashboard import server
 from runwright.launch import launch
 from tests.test_launch import ORDERS, PROJECT, make_ports
+
+
+class _LacheUneBaseOuverte:
+    """Un env vide qui tient la seule référence à une connexion ouverte, la lâche dès qu'on le lit et fait passer le
+    ramasse-miettes à cet instant précis (une connexion SQLite n'est finalisée que par lui) : une base oubliée,
+    ramassée au mauvais moment."""
+
+    def __init__(self, connection):
+        self._connection = connection
+
+    def keys(self):
+        self._connection = None
+        gc.collect()
+        return []
+
+    def __getitem__(self, key):
+        raise KeyError(key)
+
+    def __bool__(self):
+        return True
 
 
 class CliTest(unittest.TestCase):
@@ -32,12 +55,24 @@ class CliTest(unittest.TestCase):
 
     def call(self, *argv, env=None):
         out, err = io.StringIO(), io.StringIO()
-        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err), warnings.catch_warnings(), \
+        # filtré avant la redirection : le ramasse-miettes peut passer à tout instant sur une base qu'un autre test a
+        # laissée ouverte, et son avertissement n'est pas une sortie du CLI
+        with warnings.catch_warnings(action="ignore", category=ResourceWarning), \
+                contextlib.redirect_stdout(out), contextlib.redirect_stderr(err), \
                 mock.patch.dict(os.environ, env or {}), mock.patch("runwright.actions._run", return_value=(0, "")):
-            # le ramasse-miettes peut passer ici sur une base qu'un autre test a laissée ouverte : pas la sortie du CLI
-            warnings.simplefilter("ignore", ResourceWarning)
             code = cli.main(list(argv), wiring=lambda _dir: (self.ports, self.config))
         return code, out.getvalue(), err.getvalue()
+
+    def close_wired_stores(self):
+        """`cli.wire` ouvre sa base et ne la ferme pas (le processus s'arrête après) : le test ferme les siennes."""
+        def opened(path):
+            store = SqliteStore(path)
+            self.addCleanup(store.close)
+            return store
+
+        patcher = mock.patch.object(cli, "SqliteStore", opened)
+        patcher.start()
+        self.addCleanup(patcher.stop)
 
     def launched(self):
         return launch(self.ports, self.config, "quick", PROJECT, issue=42)
@@ -520,6 +555,7 @@ class CliTest(unittest.TestCase):
 
     def test_doctor_sans_dossier_runwright_le_dit_et_ne_cree_rien(self):
         # le vrai assemblage (`cli.wire`), sur un HOME vide ; seuls les outils sont simulés
+        self.close_wired_stores()
         with tempfile.TemporaryDirectory() as home, mock.patch.dict(os.environ, {"HOME": home}), \
                 mock.patch("runwright.adapters.orca.subprocess") as orca, \
                 contextlib.redirect_stdout(io.StringIO()) as out:
@@ -553,6 +589,18 @@ class CliTest(unittest.TestCase):
         self.assertEqual(self.call("doctor", "--project", "nope"),
                          (1, "", "error: nope is not a registered project\n"))
 
+    def test_e8_une_base_oubliee_ailleurs_ne_salit_pas_le_stderr_du_doctor(self):
+        """#43 : le ramasse-miettes finalise une connexion SQLite qu'un autre test a laissée ouverte pendant que `call`
+        entre dans son `with` (stderr déjà capturé, filtre des ResourceWarning pas encore posé) : l'avertissement
+        atterrit dans le stderr du CLI. On rejoue ce moment de façon déterministe : l'env passé à `call` lâche la
+        dernière référence à une connexion ouverte et lance le ramasse-miettes quand `mock.patch.dict` le copie."""
+        self.two_projects()
+        env = _LacheUneBaseOuverte(sqlite3.connect(":memory:"))
+        with warnings.catch_warnings():
+            warnings.simplefilter("default", ResourceWarning)  # comme le lanceur de unittest, sans -W
+            result = self.call("doctor", "--project", "nope", env=env)
+        self.assertEqual(result, (1, "", "error: nope is not a registered project\n"))
+
     def test_e9_setup_et_upgrade_finissent_par_le_doctor_sans_changer_leur_code(self):
         for command, own in (("setup", "dashboard terminal: "), ("upgrade", "version: unknown -> ")):
             with self.subTest(command), tempfile.TemporaryDirectory() as home:
@@ -577,6 +625,7 @@ class CliTest(unittest.TestCase):
         self.assertEqual(self.call("run", "ghost")[0], 1)
 
     def test_runwright_fake_assemble_les_fakes(self):
+        self.close_wired_stores()
         with mock.patch.dict(os.environ, {"RUNWRIGHT_FAKE": "1"}), contextlib.redirect_stdout(io.StringIO()) as out:
             code = cli.main(["launch", "shape", "--project", PROJECT, "--request", "an idea"])
         self.assertEqual(code, 0)

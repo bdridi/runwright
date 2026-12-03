@@ -474,7 +474,7 @@ class Run:
     # ---------- petits outils ----------
 
     def _configured(self) -> list[dict]:
-        repos = self.ports.config.get("repos")
+        repos = scope.repos_for_run(self.ports.config.get("repos") or [], self.state.context)
         return repos or [{"name": self.state.project, "path": self.state.context.get("repo_path", "")}]
 
     def _in_play(self) -> list[dict]:

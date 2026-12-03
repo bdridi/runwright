@@ -1,5 +1,18 @@
 # Release notes
 
+## 0.17.2
+
+### Fixes
+
+- The test suite closes every SQLite store it opens, so a stray `ResourceWarning` no longer makes a CLI test fail at random on CI. (#43)
+
+## 0.17.1
+
+### Fixes
+
+- Without `[[repos]]`, the single repo is now named after the GitHub repository of `project`, not after the clone's folder (the folder name is only used when `project` is empty). (#36)
+    Runs already launched under the folder name keep that key until they end. Issue blocks `repos = [...]` that name the folder must now use the repository name.
+
 ## 0.17.0
 
 ### Features

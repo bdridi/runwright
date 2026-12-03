@@ -419,6 +419,14 @@ class TestComposition(EngineCase):
         self.assertEqual(self.calls, [])
         self.assertEqual(self.escalations()[0]["cause"], "repos.unknown")
 
+    def test_un_run_lance_sous_le_nom_du_dossier_se_joue_encore(self):
+        # #36 : après la montée de version, l'unique repo porte le nom GitHub ; le run garde sa clé
+        self.config["repos"] = [{"name": "app", "path": "/clones/mon-projet"}]
+        wf = workflow("go", node("go", "action", "x", {"ok": "done"}, for_each="repos"))
+        state = self.state(context={"in_play": ["mon-projet"]})
+        self.assertEqual(self.run_of(wf, state).play(), "done")
+        self.assertEqual(self.calls, [("x", "mon-projet")])
+
     def test_un_seul_repo_par_defaut(self):
         wf = workflow("go", node("go", "action", "x", {"ok": "done"}, for_each="repos"))
         self.run_of(wf).play()

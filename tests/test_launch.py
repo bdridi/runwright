@@ -420,7 +420,8 @@ if __name__ == "__main__":
 
 class RouteForTest(unittest.TestCase):
     def setUp(self):
-        _, self.config = make_ports()
+        ports, self.config = make_ports()
+        self.addCleanup(ports.store.close)
         self.host = FakeCodeHost()
 
     def _for(self, **fields):
