@@ -74,6 +74,8 @@ class MemoryStore:
         found = [e["data"] for e in self.events_ if e["kind"] == "action_done" and e["data"].get("key") == key]
         return found[-1] if found else None
     def kinds(self, kind): return [e for e in self.events_ if e["kind"] == kind]
+    def events(self, run_id=None, kind=None):
+        return [e for e in self.events_ if run_id in (None, e["run"]) and kind in (None, e["kind"])]
 
 
 class Clock:
@@ -278,6 +280,50 @@ class TestQuestions(EngineCase):
         self.say("remedy", {"remedy": "answer", "answer": "monolith"})
         self.assertEqual(run.play(), "done")
         self.assertEqual(self.orch.answers[0][1:], ("q9", "monolith"))
+
+
+class ReponseRefusee(FakeOrchestrator):
+    """Comme Orca : une réponse vide est refusée (`orchestration reply` sans `--body`)."""
+
+    def answer_worker(self, worker_id, ask_id, answer):
+        if not answer:
+            raise RuntimeError("orca orchestration reply --id failed: error: invalid_argument: Missing --body")
+        return super().answer_worker(worker_id, ask_id, answer)
+
+
+class EnvoiEnEchec(FakeOrchestrator):
+    def answer_worker(self, worker_id, ask_id, answer):
+        raise RuntimeError("orca orchestration reply failed")
+
+
+class TestRemedeAnswerNonLivrable(EngineCase):
+    def test_le_fake_refuse_une_reponse_vide_comme_orca(self):
+        with self.assertRaises(ValueError):
+            self.orch.answer_worker("w1", "q9", "")
+
+    def test_un_answer_sans_reponse_ne_tue_pas_le_run_et_n_est_pas_rejoue(self):
+        """#14 : le remède non livrable doit revenir au propriétaire, acquitté, au lieu de tuer le run."""
+        self.orch = ReponseRefusee()
+        self.orch.script("developer", [{"question": "monolith or split?", "to": "owner", "ask_id": "q9"},
+                                       {"result": "done"}])
+        run = self.run_of(quick())
+        self.assertEqual(run.play(wait=False), "escalated")
+        self.say("remedy", {"remedy": "answer", "instruction": "monolith"})
+        self.assertEqual(run.play(wait=False), "escalated")
+        self.assertFalse(self.orch.has_unread("run:r1"))  # acquitté : une reprise ne le rejoue pas
+        self.assertEqual(len(self.escalations()), 2)  # renvoyé au propriétaire
+
+
+    def test_un_envoi_de_reponse_en_echec_laisse_le_run_escalade(self):
+        """#14 : même avec une réponse valide, un `reply` en échec ne tue pas le run."""
+        self.orch = EnvoiEnEchec()
+        self.orch.script("developer", [{"question": "monolith or split?", "to": "owner", "ask_id": "q9"}])
+        run = self.run_of(quick())
+        self.assertEqual(run.play(wait=False), "escalated")
+        self.say("remedy", {"remedy": "answer", "answer": "monolith"})
+        self.assertEqual(run.play(wait=False), "escalated")
+        self.assertFalse(self.orch.has_unread("run:r1"))
+        self.assertEqual(len(self.escalations()), 2)
 
 
 class TestReprise(EngineCase):

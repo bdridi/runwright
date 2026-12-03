@@ -103,6 +103,8 @@ class FakeOrchestrator:
         self._workers[worker_id].status = "done"
 
     def answer_worker(self, worker_id, ask_id, answer):
+        if not answer:  # comme Orca : `orchestration reply` sans `--body`
+            raise ValueError("Missing --body")
         self.answers.append((worker_id, ask_id, answer))
         self._play_next(self._workers[worker_id])
 
