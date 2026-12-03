@@ -212,8 +212,14 @@ def _ci_secrets(ports, alias: str, repo: dict, path: Path, settings: dict) -> li
     used = _secrets_used(path)
     if not used:
         return [Check(OK, alias, name, "no secret used")]
-    ports.code_host.secret_names(repo.get("project") or settings["project"])
-    return [Check(OK, alias, name, f"{len(used)} secret(s) present")]
+    project = repo.get("project") or settings["project"]
+    known = {secret.upper() for secret in ports.code_host.secret_names(project)}  # GitHub ignore la casse
+    missing = [secret for secret in used if secret.upper() not in known]
+    if not missing:
+        return [Check(OK, alias, name, f"{len(used)} secret(s) present")]
+    return [Check(WARNING, alias, name,
+                  f"{secret} not among the repo's secrets (organization and environment secrets are not seen)",
+                  f"gh secret set {secret} -R {project}") for secret in missing]
 
 
 def _secrets_used(repo_path: Path) -> list[str]:

@@ -145,5 +145,27 @@ class MachineTest(DoctorCase):
         self.assertIn("failing machine: tool python3: Python 3.9.6: Python 3.15 or later is required", lines)
 
 
+class ProjectTest(DoctorCase):
+    def test_e5_un_secret_lu_par_un_workflow_et_absent_du_repo_est_un_avertissement(self):
+        self.host.secrets[API] = []
+        checks, lines = self.run_doctor()
+        self.assertIn("warning flownest: ci secrets flownest-api: SPECS_READ_TOKEN not among the repo's secrets "
+                      "(organization and environment secrets are not seen) -> gh secret set SPECS_READ_TOKEN "
+                      "-R FlowNestFR/flownest-api", lines)
+        self.assertFalse(doctor.has_failure(checks))
+
+    def test_une_ligne_par_secret_manquant_et_yaml_est_lu_aussi(self):
+        self.add_workflow_file(self.api, "x: ${{ secrets.OTHER }}\n", "cd.yaml")
+        self.host.secrets[API] = []
+        _, lines = self.run_doctor()
+        self.assertEqual(len([line for line in lines if "ci secrets flownest-api" in line]), 2)
+
+    def test_sans_secret_lu_github_n_est_pas_interroge(self):
+        self.add_workflow_file(self.api, "run: make ${{ secrets.GITHUB_TOKEN }}\n")
+        self.host.secret_names = lambda project: self.fail("not needed")
+        _, lines = self.run_doctor()
+        self.assertIn("ok      flownest: ci secrets flownest-api: no secret used", lines)
+
+
 if __name__ == "__main__":
     unittest.main()
