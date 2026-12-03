@@ -45,3 +45,7 @@ class LayersTest(EffectiveTestCase):
     def test_e1_le_projet_l_emporte_sur_le_plugin_et_le_dit(self):
         self.project("[capacity]\nlanes = 3\n")
         self.assertEqual("capacity.lanes  3  project  (overrides plugin: 2)", self.line("capacity.lanes"))
+
+    def test_e2_la_machine_l_emporte_sur_le_plugin(self):
+        self.machine("[trust]\ndefault = \"full\"\n")
+        self.assertEqual("trust.default  \"full\"  machine  (overrides plugin: \"review\")", self.line("trust.default"))
