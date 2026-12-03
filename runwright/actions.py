@@ -119,6 +119,7 @@ def publish_issues(ctx: "ActionContext") -> "ActionResult":
     for draft in _in_dependency_order(context.get("drafts") or []):
         if draft["key"] not in published:
             published[draft["key"]] = _publish_one(host, ctx.state.project, draft, published, spec_base, queue)
+    _close_shaped_opportunity(ctx, published)
     return ActionResult("ok", {"published": dict(published)})
 
 
@@ -303,6 +304,19 @@ def _publish_one(host, project: str, draft: dict, published: dict, spec_base: st
     if draft.get("size"):
         host.set_field(project, issue.number, "Size", draft["size"])
     return issue.number
+
+
+def _close_shaped_opportunity(ctx: "ActionContext", published: dict) -> None:
+    """Une Opportunity mise en forme se ferme en nommant les issues qui la reprennent, une seule fois."""
+    number, host = ctx.state.issue, ctx.ports.code_host
+    if number is None or not published or ctx.state.context.get("source_closed"):
+        return
+    if host.get_issue(ctx.state.project, number).type != "Opportunity":
+        return
+    shaped = ", ".join(f"#{one}" for one in published.values())
+    host.comment(ctx.state.project, number, f"Shaped into {shaped}")
+    host.close_issue(ctx.state.project, number)
+    ctx.state.context["source_closed"] = True
 
 
 def _published_state(queue: dict) -> str:

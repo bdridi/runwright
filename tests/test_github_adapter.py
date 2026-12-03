@@ -149,6 +149,11 @@ class GitHubTest(unittest.TestCase):
         GitHub(runner).reopen_issue("o/r", 3)
         self.assertEqual(runner.commands(), ["issue reopen 3 --repo o/r"])
 
+    def test_close_issue(self):
+        runner = FakeRunner(("issue close", ""))
+        GitHub(runner).close_issue("o/r", 3)
+        self.assertEqual(runner.commands(), ["issue close 3 --repo o/r"])
+
     def test_comment_envoie_le_corps_sur_l_entree_standard(self):
         runner = FakeRunner()
         GitHub(runner).comment("o/r", 7, "salut")

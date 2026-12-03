@@ -116,6 +116,9 @@ class GitHub:
     def reopen_issue(self, project: str, number: int) -> None:
         self._run(["issue", "reopen", str(number), "--repo", project])
 
+    def close_issue(self, project: str, number: int) -> None:
+        self._run(["issue", "close", str(number), "--repo", project])
+
     def comment(self, project: str, number: int, body: str) -> None:
         self._run(["issue", "comment", str(number), "--repo", project, "--body-file", "-"], body)
 

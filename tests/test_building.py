@@ -515,7 +515,7 @@ class PublieReadyTest(BuildingCase):
     def test_une_issue_publiee_ready_est_signalee_directement_au_monitor(self):
         from types import SimpleNamespace
         from runwright import actions
-        state = SimpleNamespace(project=PROJECT, id="shape-1", context={"drafts": [{"key": "a", "title": "A"}],
+        state = SimpleNamespace(project=PROJECT, id="shape-1", issue=None, context={"drafts": [{"key": "a", "title": "A"}],
                                                                        "publish_as": "ready"})
         ctx = SimpleNamespace(state=state, ports=self.ports, config=self.config, repo={"name": "app", "path": "/x"})
         actions.publish_issues(ctx)

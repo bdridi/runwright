@@ -13,6 +13,7 @@ class _Issue:
     body: str = ""
     blocked_by: list = field(default_factory=list)
     fields: dict = field(default_factory=dict)
+    type: str | None = None
 
 
 class _Host:
@@ -21,6 +22,7 @@ class _Host:
     def __init__(self):
         self.issues, self.fields, self.comments, self.prs = {}, [], [], {}
         self.ci, self.merged, self.next = "green", [], 1
+        self.closed = []
 
     def get_issue(self, project, number):
         return self.issues.setdefault(number, _Issue(number, "Ajouter la Page d'accueil é"))
@@ -33,6 +35,9 @@ class _Host:
         self.next += 1
         self.issues[issue.number] = issue
         return issue
+
+    def close_issue(self, project, number):
+        self.closed.append(number)
 
     def set_field(self, project, number, name, value):
         self.fields.append((number, name, value))
@@ -88,6 +93,28 @@ class TestMarkQualified(unittest.TestCase):
         ctx.ports.code_host.set_field = mock.Mock(side_effect=RuntimeError("has no option 'qualified'"))
         outcome = actions.mark_qualified(ctx)
         self.assertEqual(("red", {"reason": "has no option 'qualified'"}), (outcome.result, outcome.data))
+
+
+class TestShapedOpportunity(unittest.TestCase):
+    DRAFTS = [{"key": "a", "title": "One"}, {"key": "b", "title": "Two"}]
+
+    def publish(self, kind="Opportunity", issue=42, times=1):
+        ctx = _ctx(family="shaping", issue=issue, context={"drafts": self.DRAFTS})
+        host = ctx.ports.code_host
+        if issue is not None:
+            host.get_issue("acme/app", issue).type = kind
+        for _ in range(times):
+            actions.publish_issues(ctx)
+        return host
+
+    def test_l_opportunity_mise_en_forme_est_commentee_et_fermee_une_seule_fois(self):
+        host = self.publish(times=2)
+        self.assertEqual([(42, "Shaped into #101, #102")], host.comments)
+        self.assertEqual([42], host.closed)
+
+    def test_une_autre_issue_ou_aucune_issue_reste_intacte(self):
+        for host in (self.publish(kind="Feature"), self.publish(issue=None)):
+            self.assertEqual(([], []), (host.comments, host.closed))
 
 
 class TestActions(unittest.TestCase):
