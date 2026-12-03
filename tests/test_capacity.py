@@ -63,3 +63,19 @@ class RefusalTest(CapacityCase):
         self.assertIn("is 1 (machine)", self.refusal())
         self.project("[capacity.shaping]\nlanes = 1\n")
         self.assertIn("is 1 (project)", self.refusal())
+
+    def test_la_machine_pleine_refuse_quel_que_soit_le_lanes_du_projet(self):
+        self.project("[capacity.building]\nlanes = 9\n")
+        for number in range(10):
+            self.run_of(number, "building", project=f"acme/other{number % 3}")
+        self.assertEqual("the machine has no free building lane: 10 building runs alive, "
+                         "capacity.building.machine_lanes is 10", self.refusal("building"))
+
+    def test_chaque_famille_a_ses_propres_couloirs(self):
+        for number in range(10):
+            self.run_of(number, "building", project="acme/other")
+        self.assertIsNone(self.refusal("shaping"))
+        self.assertIsNotNone(self.refusal("building"))
+        for number in (1, 2):
+            self.run_of(number)
+        self.assertIn("no free shaping lane", self.refusal("shaping"))
