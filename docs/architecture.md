@@ -163,7 +163,7 @@ gates qui restent (`data.gates`, ex. `{"merge": "ask"}` : skip < park < ask), ja
 ### 4.1 La confiance (`runwright/trust.py`)
 
 Un niveau de confiance est une table de politiques, `[trust.<niveau>]` : livrés `full` (`"*" = "skip"`), `review`
-(`"*" = "skip"`, `merge = "ask"`), `supervised` (`"*" = "ask"`) ; un projet en ajoute ou y déroge. La politique d'un
+(`"*" = "skip"`, `merge = "ask"`, `improve.proposal = "ask"`), `supervised` (`"*" = "ask"`) ; un projet en ajoute ou y déroge. La politique d'un
 gate dans un niveau : la plus précise gagne, `"<workflow>.<gate>"` (ou la table `[trust.<niveau>.<workflow>]`), puis
 `<gate>`, puis `"*"`, sinon `ask`. Rien à lister : seules les exceptions s'écrivent.
 

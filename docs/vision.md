@@ -258,7 +258,7 @@ La confiance (`trust`) que le director accorde à un run règle ses gates : `ask
 | Niveau livré | Ce qui attend le director |
 |---|---|
 | `full` | rien : confiance totale |
-| `review` | le merge : il relit la PR (et la merge lui-même) |
+| `review` | le merge : il relit la PR (et la merge lui-même) ; dans une `improve`, aussi la proposition (`proposal`), avant tout code |
 | `supervised` | chaque gate |
 
 - **Deux axes** : le niveau (choisi par issue, champ `Trust`) dit combien on fait confiance ; une clé qualifiée
