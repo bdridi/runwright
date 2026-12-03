@@ -84,7 +84,7 @@ class LaunchViewTest(EffectiveTestCase):
         self.machine('[trust]\ndefault = "full"\n')
         self.host.add_issue(PROJECT, 170)
         lines = self.view(170)
-        self.assertEqual([f"Launch of {PROJECT}#170", "workflow  build  launch.by_size.M (no type rule, no Size)",
+        self.assertEqual([f"Launch of {PROJECT}#170", "workflow  build  launch.by_size.medium (no type rule, no Size)",
                           "trust  full  trust.default (machine)"], lines[:3])
         gates = [line for line in lines if line.startswith("gate ")]
         self.assertTrue(gates)
@@ -96,10 +96,10 @@ class LaunchViewTest(EffectiveTestCase):
         self.assertIn("workflow  build  issue block workflow", self.view(12))
 
     def test_e8_le_champ_trust_traduit_et_le_gate_du_bloc(self):
-        self.host.add_issue(PROJECT, 13, fields={"Trust": "autopilot"},
+        self.host.add_issue(PROJECT, 13, fields={"Runwright: Trust": "autopilot"},
                             body="```toml # runwright\ngates = { merge = \"ask\" }\n```")
         lines = self.view(13)
-        self.assertIn("trust  full  issue field Trust", lines)
+        self.assertIn("trust  full  issue field Runwright: Trust", lines)
         self.assertIn("gate merge  ask  issue block gates", lines)
 
     def test_e9_un_run_vivant_montre_ce_qu_il_a_fige(self):

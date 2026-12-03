@@ -12,7 +12,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 
 from runwright import issue_block, trust as trusting
-from runwright.config import plugin_version, project_config, queue_settings
+from runwright.config import FIELD_DEFAULTS, field_names, plugin_version, project_config, queue_settings
 
 LABEL = "runwright:defect"
 SOURCE_LABEL = "filed-by:{}"  # qui a déposé : first-mate ou captain
@@ -118,13 +118,13 @@ def _seen_again_text(defect: Defect, context: dict) -> str:
 def _create(ports, config: dict, defect: Defect, signature: str | None, context: dict, now) -> str:
     level = checked_trust(config, defect.trust)
     block = {key: value for key, value in (("signature", signature), ("run", context.get("run")),
-                                           ("trust", level), ("repos", list(defect.repos))) if value}
+                                           ("repos", list(defect.repos))) if value}
     body = issue_block.write(_body(defect, context), block) if block else _body(defect, context)
     issue = ports.code_host.create_issue(defect.project, defect.title, body, type=defect.type)
     ports.code_host.add_label(defect.project, issue.number, LABEL)
     ports.code_host.add_label(defect.project, issue.number, SOURCE_LABEL.format(defect.caller.split(":")[0]))
-    state = _queue_state(ports, config, defect, now)
-    note = set_state(ports, config, defect.project, issue.number, state)
+    wanted = _queue_state(ports, config, defect, now)
+    state, note = enqueue(ports, config, defect.project, issue.number, wanted, level)
     ports.store.append(journal_of(defect.project), "issue_filed", None,
                        {"issue": issue.number, "type": defect.type, "state": state, "by": defect.caller,
                         "signature": signature, "day": day(now)})
@@ -156,6 +156,15 @@ def _queue_state(ports, config: dict, defect: Defect, now) -> str:
     return "ready" if len(today) < limit else "proposed"
 
 
+def enqueue(ports, config: dict, project: str, number: int, state: str, level: str | None) -> tuple[str, str]:
+    """La confiance d'abord, le statut ensuite : une issue `ready` est lançable aussitôt. Sans la confiance demandée,
+    elle reste `proposed`. Rend l'état posé et ce qui n'a pas pu l'être."""
+    refused = set_trust(ports, config, project, number, level)
+    if refused and state == "ready":
+        state = "proposed"
+    return state, refused + set_state(ports, config, project, number, state)
+
+
 def set_state(ports, config: dict, project: str, number: int, state: str) -> str:
     queue = queue_settings(config)
     try:
@@ -163,6 +172,28 @@ def set_state(ports, config: dict, project: str, number: int, state: str) -> str
     except Exception as error:  # le champ manque ou refuse : l'issue existe, la file le dira
         return f" (cannot set {queue['field']!r}: {error})"
     return ""
+
+
+def set_trust(ports, config: dict, project: str, number: int, level: str | None) -> str:
+    if not level:
+        return ""
+    name = field_names(config)["trust"]
+    try:
+        if missing_custom_fields(ports, project, [name]):  # un label de repli ne serait lu par personne
+            return f" (cannot set {name!r}: no such field)"
+        ports.code_host.set_field(project, number, name, level)
+    except Exception as error:  # le champ manque ou refuse : l'issue existe déjà
+        return f" (cannot set {name!r}: {error})"
+    return ""
+
+
+def missing_custom_fields(ports, project: str, names) -> list[str]:
+    """Les champs renommés qui n'existent pas : l'adapter ne crée que ceux aux noms par défaut."""
+    custom = [name for name in names if name not in FIELD_DEFAULTS.values()]
+    if not custom:
+        return []
+    found = ports.code_host.issue_field_options(project)
+    return [name for name in custom if name not in found]
 
 
 def checked_trust(config: dict, level: str | None) -> str | None:

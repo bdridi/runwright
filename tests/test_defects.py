@@ -17,6 +17,18 @@ NOW = datetime(2026, 12, 2, 10, tzinfo=timezone.utc)
 RELEASE = "# Release notes\n\n## 0.8.1\n\n- fix (#5)\n\n## 0.8.0\n\n- other (#4)\n"
 
 
+def refuse_trust(host) -> None:
+    """Le champ de confiance refuse toute écriture ; les autres champs répondent."""
+    write = host.set_field
+
+    def set_field(project, number, name, value):
+        if name == "Runwright: Trust":
+            raise RuntimeError("no option")
+        write(project, number, name, value)
+
+    host.set_field = set_field
+
+
 class DefectCase(unittest.TestCase):
     def setUp(self):
         self.config = tomllib.loads((ROOT / "config" / "default.toml").read_text())
@@ -50,19 +62,19 @@ class TestDepot(DefectCase):
         issue = self.only_issue()
         self.assertTrue(line.startswith(f"Filed #{issue.number} (Bug, ready)"), line)
         self.assertEqual((issue.type, issue.labels), ("Bug", [defects.LABEL, "filed-by:first-mate"]))
-        self.assertEqual(issue.fields["Runwright status"], "ready")
+        self.assertEqual(issue.fields["Runwright: Status"], "ready")
         for part in ("## Observation", "## Recommendation", "- Filed by: first-mate"):
             self.assertIn(part, issue.body)
 
     def test_par_defaut_un_bug_d_un_projet_attend_le_oui_du_director(self):
         self.file(project="acme/app", caller="captain:acme/app:v1")
         [issue] = self.host.issues.values()
-        self.assertEqual(issue.fields["Runwright status"], "proposed")
+        self.assertEqual(issue.fields["Runwright: Status"], "proposed")
         self.assertIn("filed-by:captain", issue.labels)
 
     def test_une_task_attend_le_oui_du_director(self):
         self.file(type="Task")
-        self.assertEqual(self.only_issue().fields["Runwright status"], "proposed")
+        self.assertEqual(self.only_issue().fields["Runwright: Status"], "proposed")
 
     def test_le_run_donne_sa_signature_sa_version_et_son_journal(self):
         self.escalated_run()
@@ -78,7 +90,7 @@ class TestDepot(DefectCase):
         self.config["queue"] = {"file_as": {"Bug": "ready"}}
         self.file(signature="a@x.y")
         self.file(signature="b@x.y", title="another")
-        states = sorted(i.fields["Runwright status"] for i in self.host.issues.values())
+        states = sorted(i.fields["Runwright: Status"] for i in self.host.issues.values())
         self.assertEqual(states, ["proposed", "ready"])
 
     def test_refuse_un_type_inconnu_ou_une_confiance_plus_lache_que_le_defaut(self):
@@ -91,7 +103,26 @@ class TestDepot(DefectCase):
         with self.assertRaisesRegex(defects.DefectRefused, "looser"):
             self.file(trust="sneaky")
         self.file(trust="supervised")
-        self.assertEqual(issue_block.read(self.only_issue().body)["trust"], "supervised")
+        self.assertEqual(self.only_issue().fields["Runwright: Trust"], "supervised")
+        self.assertNotIn("trust", issue_block.read(self.only_issue().body))
+
+
+class TestConfianceAvantLaFile(DefectCase):
+    def setUp(self):
+        super().setUp()
+        self.config.setdefault("queue", {})["file_as"] = {"Bug": "ready"}
+
+    def test_la_confiance_est_posee_avant_le_statut(self):
+        self.file(trust="supervised")
+        written = [call[3] for call in self.host.calls if call[0] == "set_field"]
+        self.assertLess(written.index("Runwright: Trust"), written.index("Runwright: Status"))
+
+    def test_sans_sa_confiance_un_defaut_n_est_pas_ready(self):
+        refuse_trust(self.host)
+        line = self.file(trust="supervised")
+        self.assertEqual(self.only_issue().fields["Runwright: Status"], "proposed")
+        self.assertIn("(Bug, proposed)", line)
+        self.assertIn("cannot set 'Runwright: Trust'", line)
 
 
 class TestDedoublonnage(DefectCase):

@@ -7,6 +7,7 @@ code de sortie n'est pas 0. Les tests le remplacent par un runner factice : aucu
 import json
 import subprocess
 
+from runwright.config import FIELD_DEFAULTS, FIELD_VALUES
 from runwright.ports.code_host import (Issue, Milestone, PullRequest, Review, ReviewComment,
                                        asks_for_changes, without_prefix)
 
@@ -32,6 +33,7 @@ OPEN_ISSUES = ("query($owner: String!, $name: String!, $after: String) {\n"
                "  repository(owner: $owner, name: $name) {\n"
                "    issues(first: 100, states: OPEN, after: $after) {\n"
                "      pageInfo { hasNextPage endCursor }\n      nodes { " + ISSUE_FIELDS + " }\n    }\n  }\n}")
+ALL_ISSUES = OPEN_ISSUES.replace("states: OPEN, ", "")
 OWNER_FIELDS = """  repositoryOwner(login: $owner) {
     id
     ... on User { issueFields(first: 50) { nodes { ... on IssueFieldSingleSelect { id name options { id name } } } } }
@@ -41,8 +43,7 @@ ISSUE_AND_FIELDS = ("query($owner: String!, $name: String!, $number: Int!) {\n"
                     "  repository(owner: $owner, name: $name) { issue(number: $number) { id } }\n" + OWNER_FIELDS + "\n}")
 FIELDS_OF_OWNER = "query($owner: String!) {\n" + OWNER_FIELDS + "\n}"
 # Les champs de Runwright et leurs options : créés sur le propriétaire du repo au premier usage s'ils manquent.
-KNOWN_FIELDS = {"Runwright status": ["proposed", "qualified", "ready", "running", "review"], "Trust": ["full", "review", "supervised"],
-                "Size": ["S", "M", "L"]}
+KNOWN_FIELDS = {FIELD_DEFAULTS[key]: values for key, values in FIELD_VALUES.items()}
 OPTION_COLORS = ("GRAY", "BLUE", "YELLOW", "PURPLE", "GREEN", "ORANGE", "PINK", "RED")
 CREATE_FIELD = """mutation($owner: ID!, $name: String!) {
   createIssueField(input: {ownerId: $owner, name: $name, dataType: SINGLE_SELECT, options: [%s]}) { clientMutationId }
@@ -94,10 +95,16 @@ class GitHub:
 
     def issues_with_field(self, project: str, field: str, value: str) -> list[Issue]:
         found = []
-        for issue in self._open_issues(project):
+        for issue in self._listed_issues(project, OPEN_ISSUES):
             if issue.fields.get(field) == value or f"{field}:{value}" in issue.labels:  # le label : repli de set_field
                 found.append(issue)
         return found
+
+    def all_issues(self, project: str) -> list[Issue]:
+        return self._listed_issues(project, ALL_ISSUES)
+
+    def edit_body(self, project: str, number: int, body: str) -> None:
+        self._run(["issue", "edit", str(number), "--repo", project, "--body-file", "-"], body)
 
     def find_issue_by_title(self, project: str, title: str) -> Issue | None:
         candidates = self._search_issues_by_title(project, title)
@@ -191,12 +198,13 @@ class GitHub:
 
     # --- état du projet (runwright doctor) -----------------------------------
 
-    def issue_field_names(self, project: str) -> list[str]:
+    def issue_field_options(self, project: str) -> dict[str, list[str]]:
         owner = project.split("/", 1)[0]
         found = self._graphql(project, FIELDS_OF_OWNER, {"owner": owner}, with_repo=False)["data"]["repositoryOwner"]
         if found is None:
             raise GitHubError(f"owner {owner} not found")
-        return [node["name"] for node in found["issueFields"]["nodes"] if node and node.get("name")]
+        return {node["name"]: [option["name"] for option in node.get("options") or []]
+                for node in found["issueFields"]["nodes"] if node and node.get("name")}
 
     def secret_names(self, project: str) -> list[str]:
         output = self._run(["secret", "list", "-R", project, "--json", "name"])
@@ -242,11 +250,11 @@ class GitHub:
         url = self._run(command, body).strip()
         return int(url.rsplit("/", 1)[-1])
 
-    def _open_issues(self, project: str) -> list[Issue]:
-        """Toutes les issues ouvertes du repo, page par page (100 par appel GraphQL)."""
+    def _listed_issues(self, project: str, query: str) -> list[Issue]:
+        """Les issues que la requête liste, page par page (100 par appel GraphQL)."""
         issues, cursor = [], None
         while True:
-            page = self._graphql(project, OPEN_ISSUES, {"after": cursor} if cursor else {})
+            page = self._graphql(project, query, {"after": cursor} if cursor else {})
             listed = page["data"]["repository"]["issues"]
             issues += [_issue_from(node) for node in listed["nodes"]]
             if not listed["pageInfo"]["hasNextPage"]:

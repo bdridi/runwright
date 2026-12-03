@@ -16,7 +16,7 @@ nodes:
       blocked: escalate
   advice:
     role: architect
-    prompt: Read the feature spec with the code. Give its size (S or M) and the technical points to settle, or list the gaps in the spec as objections. Commit what you write (ADRs), never push.
+    prompt: Read the feature spec with the code. Give its size (tiny, small, medium or large) and the technical points to settle, or list the gaps in the spec as objections. Commit what you write (ADRs), never push.
     on:
       agreed: propose
       objections:

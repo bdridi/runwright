@@ -10,8 +10,8 @@ from runwright.adapters.sqlite_store import SqliteStore
 from runwright.engine import Ports
 
 PROJECT = "acme/app"
-DRAFTS = [{"key": "b", "title": "Pay", "body": "Pay.", "spec": "features/pay.md", "size": "S", "blocked_by": ["a"]},
-          {"key": "a", "title": "Sign in", "body": "Sign in.", "spec": "features/sign-in.md", "size": "M"}]
+DRAFTS = [{"key": "b", "title": "Pay", "body": "Pay.", "spec": "features/pay.md", "size": "small", "blocked_by": ["a"]},
+          {"key": "a", "title": "Sign in", "body": "Sign in.", "spec": "features/sign-in.md", "size": "medium"}]
 
 
 class _Git:

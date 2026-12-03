@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 from runwright import issue_block, scope
-from runwright.config import queue_settings
+from runwright.config import field_names, queue_settings
 from runwright.isolation import run_environment
 
 if TYPE_CHECKING:
@@ -118,7 +118,9 @@ def publish_issues(ctx: "ActionContext") -> "ActionResult":
     queue = {**queue_settings(ctx.config), "publish_as": context.get("publish_as") or queue_settings(ctx.config)["publish_as"]}
     for draft in _in_dependency_order(context.get("drafts") or []):
         if draft["key"] not in published:
-            published[draft["key"]] = _publish_one(host, ctx.state.project, draft, published, spec_base, queue)
+            size_field = field_names(ctx.config)["size"]
+            published[draft["key"]] = _publish_one(host, ctx.state.project, draft, published, spec_base, queue,
+                                                   size_field)
     _close_shaped_opportunity(ctx, published)
     return ActionResult("ok", {"published": dict(published)})
 
@@ -293,7 +295,8 @@ def _in_dependency_order(drafts: list[dict]) -> list[dict]:
     return ordered
 
 
-def _publish_one(host, project: str, draft: dict, published: dict, spec_base: str, queue: dict) -> int:
+def _publish_one(host, project: str, draft: dict, published: dict, spec_base: str, queue: dict,
+                 size_field: str) -> int:
     issue = host.find_issue_by_title(project, draft["title"])
     if issue is None:
         blockers = [published[b] if b in published else b for b in draft.get("blocked_by") or []]
@@ -302,7 +305,7 @@ def _publish_one(host, project: str, draft: dict, published: dict, spec_base: st
     if not issue.fields.get(queue["field"]):  # neuve, ou le crash a eu lieu avant `proposed` ; jamais sur une issue déjà avancée
         host.set_field(project, issue.number, queue["field"], _published_state(queue))
     if draft.get("size"):
-        host.set_field(project, issue.number, "Size", draft["size"])
+        host.set_field(project, issue.number, size_field, draft["size"])
     return issue.number
 
 
@@ -325,12 +328,11 @@ def _published_state(queue: dict) -> str:
 
 
 def _body_with_block(draft: dict, spec_base: str) -> str:
-    """Le corps du draft, avec le lien vers sa spec et le bloc `toml # runwright` de ses repos et de sa taille s'il en porte."""
+    """Le corps du draft, avec le lien vers sa spec et le bloc `toml # runwright` de ses repos s'il en porte."""
     body = draft.get("body", "")
     if draft.get("spec"):
         body = f"{body}\n\nSpec: {spec_base}/{draft['spec']}".strip()
-    data = {key: draft[key] for key in ("repos", "size") if draft.get(key)}
-    return issue_block.write(body, data) if data else body
+    return issue_block.write(body, {"repos": draft["repos"]}) if draft.get("repos") else body
 
 
 def _last_report(reports):

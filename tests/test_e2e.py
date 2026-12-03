@@ -585,9 +585,9 @@ class TestMultiRepo(unittest.TestCase):
 
 class TestShaping(unittest.TestCase):
     DRAFTS = [
-        {"key": "B", "title": "Show the wishlist", "body": "Display it", "type": "Feature", "size": "S",
+        {"key": "B", "title": "Show the wishlist", "body": "Display it", "type": "Feature", "size": "small",
          "milestone": "v1", "blocked_by": ["A"]},
-        {"key": "A", "title": "Store the wishlist", "body": "Table", "type": "Feature", "size": "M", "milestone": "v1"},
+        {"key": "A", "title": "Store the wishlist", "body": "Table", "type": "Feature", "size": "medium", "milestone": "v1"},
     ]
 
     def test_shape_jusqu_a_publish_issues(self):
@@ -613,12 +613,12 @@ class TestShaping(unittest.TestCase):
         small, big = by_title["Show the wishlist"], by_title["Store the wishlist"]
         now = datetime(2026, 12, 1, tzinfo=timezone.utc)
 
-        self.assertEqual(["proposed", "proposed"], [small.fields["Runwright status"], big.fields["Runwright status"]])
+        self.assertEqual(["proposed", "proposed"], [small.fields["Runwright: Status"], big.fields["Runwright: Status"]])
         self.assertEqual([], monitor.probe_ready(banc.ports, banc.config, now))
         self.assertEqual([], building.start_next(banc.ports, banc.config, PROJECT, None, "first-mate"))
 
         for issue in (small, big):  # le oui du director, sur GitHub
-            banc.host.set_field(PROJECT, issue.number, "Runwright status", "ready")
+            banc.host.set_field(PROJECT, issue.number, "Runwright: Status", "ready")
         small.blocked_by = []  # le bloqueur n'est pas l'objet du test
         self.assertEqual(["sent issue.ready to first-mate"] * 2, monitor.probe_ready(banc.ports, banc.config, now))
         lines = building.start_next(banc.ports, banc.config, PROJECT, None, "first-mate")
@@ -723,13 +723,13 @@ class TestShaping(unittest.TestCase):
 
     @staticmethod
     def _draft(key, title, spec):
-        return {"key": key, "title": title, "body": "Do it", "type": "Feature", "size": "S", "spec": spec}
+        return {"key": key, "title": title, "body": "Do it", "type": "Feature", "size": "small", "spec": spec}
 
     def _verifie_issues_publiees(self, banc):
         by_title = {issue.title: issue for issue in banc.host.issues.values()}
         store, show = by_title["Store the wishlist"], by_title["Show the wishlist"]
         self.assertEqual([store.number], show.blocked_by)
-        self.assertEqual("M", store.fields["Size"])
+        self.assertEqual("medium", store.fields["Runwright: Size"])
         self.assertEqual("Feature", show.type)
         self.assertEqual("v1", show.milestone)
         self.assertLess(store.number, show.number)
@@ -739,15 +739,15 @@ class TestQualify(unittest.TestCase):
     def test_brouillon_avis_verdict_commentaire_puis_qualified_sans_worktree(self):
         banc = Banc()
         banc.host.add_issue(PROJECT, 5, "Dark mode", type="Opportunity")
-        banc.orch.script("product", [done("draft"), done("Verdict: quick win (S)")])
+        banc.orch.script("product", [done("draft"), done("Verdict: quick win (small)")])
         banc.orch.script("architect", [{"result": "objections", "summary": "risky"}])
 
         self.assertEqual("done", banc.play(banc.run("qualify", banc.state("qualify", "q5", issue=5))))
 
         self.assertEqual([("draft", "done"), ("advice", "objections"), ("verdict", "done"), ("report", "ok"),
                           ("mark", "ok")], banc.results("q5"))
-        self.assertEqual(["**done** — Verdict: quick win (S)"], [body for _, _, body in banc.host.comments])
-        self.assertEqual("qualified", banc.host.get_issue(PROJECT, 5).fields["Runwright status"])
+        self.assertEqual(["**done** — Verdict: quick win (small)"], [body for _, _, body in banc.host.comments])
+        self.assertEqual("qualified", banc.host.get_issue(PROJECT, 5).fields["Runwright: Status"])
         self.assertEqual("open", banc.host.get_issue(PROJECT, 5).state)
         self.assertEqual([], banc.orch.worktrees)
         self.assertEqual([REPO] * 3, [w["cwd"] for w in banc.orch.started])

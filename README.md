@@ -46,12 +46,12 @@ que ce qui demande de réfléchir (une spec, un plan, du code, une relecture, un
 ### Le chemin d'une feature
 
 1. **Shaping** : `/runwright:shape "<demande>"` dans votre session (interactif), ou le workflow `shape` / `frame`
-   (autonome). Le product écrit la feature, l'architect donne son avis (taille S ou M, slices) ; les specs sont mergées
+   (autonome). Le product écrit la feature, l'architect donne son avis (taille `small` ou `medium`, slices) ; les specs sont mergées
    par une PR et les issues publiées en `proposed`.
 2. **Validation** : vous passez l'issue à `ready` sur GitHub. C'est le seul déclencheur du building.
 3. **Building** : le monitor envoie `issue.ready` ; le first-mate (ou le captain) lance `runwright next`, qui choisit le
-   workflow par le type (`Bug` → `heal`, `Task` → `improve`), sinon par la taille (`S` → `strict-quick`, `M` → `build` ;
-   un projet garde le `quick` nu pour ses issues S avec `[launch.by_size] S = "quick"`). Le run crée le worktree,
+   workflow par le type (`Bug` → `heal`, `Task` → `improve`), sinon par la taille (`small` → `strict-quick`, `medium` → `build` ;
+   un projet garde le `quick` nu pour ses issues `small` avec `[launch.by_size] small = "quick"`). Le run crée le worktree,
    fait écrire le plan puis le code, lance la preuve, ouvre la PR, la fait relire, attend la CI et merge.
 4. **Escalade** : quand un run bloque (preuve rouge en boucle, question au propriétaire, gate), il écrit au first-mate
    ou au captain, qui répond par un remède ; seul ce qui sort de la charte remonte jusqu'à vous.
@@ -65,7 +65,7 @@ que ce qui demande de réfléchir (une spec, un plan, du code, une relecture, un
 | `qualify` | shaping | une Opportunity `proposed` reçoit un verdict (product, avis de l'architect) en commentaire et passe `qualified` |
 | `build` | building | une issue devient une PR mergée : plan, code, preuve, review, CI |
 | `quick` | building | une issue devient une PR mergée : developer, preuve, merge, sans plan ni review |
-| `strict-quick` | building | une issue devient une PR mergée : sans plan, mais validée par un reviewer avant publication (défaut des issues S) |
+| `strict-quick` | building | une issue devient une PR mergée : sans plan, mais validée par un reviewer avant publication (défaut des issues `small`) |
 | `heal` | building | un Bug devient une PR mergée : diagnostic et test rouge, remède, preuve, validation, CI |
 | `improve` | building | une petite évolution (Task) devient une PR mergée : proposition validée, code, preuve, validation, CI |
 
@@ -97,7 +97,7 @@ Pour essayer une branche non publiée, un marketplace local reste possible : `cl
    Le skill inscrit ensuite vos projets dans `~/.runwright/config.toml` et vous donne l'adresse du dashboard.
 
 Puis, dans chaque projet : **`/runwright:init-project`** (sa config `.runwright/config.toml` avec la commande de preuve,
-son `AGENTS.md`, les types d'issue et les champs `Size` et `Mode` sur GitHub). Le pas à pas d'un premier essai est
+son `AGENTS.md`, les types d'issue et les champs `Runwright: Status`, `Runwright: Size` et `Runwright: Trust` sur GitHub). Le pas à pas d'un premier essai est
 dans `docs/getting-started.md`.
 
 ### Le lanceur
@@ -174,7 +174,7 @@ issues et milestones sont encore relus. La migration se fait une fois, à la mai
 | `runwright launch <workflow> --project owner/repo [--issue N \| --request "..."] [--trust <niveau>] [--gate <gate>=ask]` | vérifie la capacité, le propriétaire et les *Blocked by*, fige la confiance et les gates, crée le run, l'ouvre dans un terminal Orca |
 | `runwright next --project p [--issue N ...]` | lance les issues `ready` sans run, par la règle (bloc, type : Bug → `heal`, Task → `improve`, taille) |
 | `runwright file-issue (--runwright \| --project p) --type Bug\|Task\|Feature\|Capability\|Opportunity\|Spike ...` | dépose une issue ; avec `--observation-file`, un défaut vu par un agent, dédoublonné par sa signature |
-| `runwright migrate-fields --project p --status-from "Ballet status"` | recopie une ancienne file dans `Runwright status`, et `Mode` dans `Trust` |
+| `runwright migrate-fields --project p [--status-from "Ballet status"]` | à quai : recopie les anciens champs (statut, `Size`, `Trust`, `Mode`) et le bloc dans les champs `Runwright: …` |
 | `runwright run <id>` · `runwright resume <id> [--instruction t]` | joue un run (son terminal) ; reprend un run `parked` ou `failed` sur son nœud dans un nouveau terminal |
 | `runwright abandon <id>` | renonce à un run `parked` ou `failed` : retire ses worktrees, laisse la branche distante et la PR |
 | `runwright status [--project p]` | runs vivants, workers attendus, escalades ouvertes, runs parqués qui se reprennent, missions actives |
@@ -200,7 +200,7 @@ Fusion en couches, la plus proche gagne :
 
 1. `config/default.toml` (le plugin : rôles, niveaux de confiance, charters, capacité, file, défauts) ;
 2. `~/.runwright/config.toml` (la machine, et le registre des projets `[projects.<alias>]`) ;
-3. `<projet>/.runwright/config.toml` (le projet : `proof`, `repos`, rôles surchargés, actions, `[queue]`) ;
+3. `<projet>/.runwright/config.toml` (le projet : `proof`, `repos`, rôles surchargés, actions, `[fields]`, `[queue]`) ;
 4. les ordres d'une mission (bloc ```` ```toml # runwright ```` de la description du milestone, table `[config]`).
 
 Les instructions d'un rôle, en plus de son skill, vivent dans `~/.runwright/roles/<rôle>.md` (la machine) puis

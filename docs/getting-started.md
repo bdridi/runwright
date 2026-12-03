@@ -27,7 +27,7 @@ runwright status           # "Live runs (0)", "Open escalations (0)"
 
 Dans le dossier du projet : `/runwright:init-project`. Il écrit `.runwright/config.toml` (le projet, ses repos, la commande de
 preuve), complète `AGENTS.md`, crée sur GitHub les types d'issue (`Feature`, `Bug`, `Task`, `Slice`) et les champs
-`Size` et `Mode`. Contrôle le fichier : `[proof] command` doit être la commande dont le succès veut dire « vert ».
+`Runwright: Size` et `Runwright: Trust`. Contrôle le fichier : `[proof] command` doit être la commande dont le succès veut dire « vert ».
 Sans elle, `proof` refuse.
 
 ## 3. Démarrer le monitor et le dashboard
@@ -85,7 +85,7 @@ En `supervised`, tous les gates sont `ask` : le run s'arrête au gate `plan` (ap
 `gate.plan`. Lis le plan sur l'issue, puis `runwright remedy <run> approve` (ou `revise --instruction "..."`). Le run
 enchaîne code, preuve, PR, review du reviewer, CI, puis s'arrête au gate `merge` : merge la PR sur GitHub (le monitor
 approuve le gate) ou `runwright remedy <run> approve`. En `review` (le défaut), seul le merge attend ; en `full`,
-rien n'attend. Le niveau vient du champ `Trust` de l'issue, sinon de `[trust] default` ; `--trust` et `--gate` ne
+rien n'attend. Le niveau vient du champ `Runwright: Trust` de l'issue, sinon de `[trust] default` ; `--trust` et `--gate` ne
 peuvent que serrer.
 
 ## 8. Un `shape`
@@ -94,7 +94,7 @@ peuvent que serrer.
 runwright launch shape --project owner/repo --request "permettre d'exporter les rapports en CSV"
 ```
 
-Pas d'issue : le product cadre la demande, l'architect donne la taille (S ou M) et les points techniques, puis le gate
+Pas d'issue : le product cadre la demande, l'architect donne la taille (`small` ou `medium`) et les points techniques, puis le gate
 `ready`. Après `approve`, l'action `publish_issues` crée les issues (type, taille, milestone, *Blocked by*). Elles
 sont ensuite jouables par `quick` ou `build`. Pour une capability entière, `frame` découpe en features et slices.
 

@@ -12,7 +12,7 @@ nodes:
       blocked: escalate
   advice:
     role: architect
-    prompt: Give your short advice on the product's draft of this Opportunity, read-only, no commit. Size (S, M or L), risk, approach, and your objections if you have any. Report agreed or objections.
+    prompt: Give your short advice on the product's draft of this Opportunity, read-only, no commit. Size (tiny, small, medium or large), risk, approach, and your objections if you have any. Report agreed or objections.
     on:
       agreed: verdict
       objections: verdict
@@ -21,11 +21,11 @@ nodes:
     role: product
     prompt: |
       Give the verdict on this Opportunity with the architect's advice, read-only, nothing written nor committed. Report `revise` only to put a changed draft to the architect once more; if you still disagree after that, the verdict is `director decides`, with both views. Your summary is posted on the issue as is, in English, in this format:
-      Verdict: quick win (S) | feature (M) | capability (L) | bug | duplicate/reject | director decides
+      Verdict: quick win (small) | feature (medium) | capability (large) | bug | duplicate/reject | director decides
       Problem
       Value
       Criteria (2-3)
-      Architect's view (size S/M/L, risk, approach, objections)
+      Architect's view (size tiny/small/medium/large, risk, approach, objections)
       Suggested: Type <t>, Size <s>, Trust <t>
       Give `{"verdict": ..., "type": ..., "size": ..., "trust": ...}` as your report data.
     on:

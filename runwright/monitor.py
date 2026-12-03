@@ -96,7 +96,8 @@ def watch_runs(ports, pid_alive, config: dict | None = None) -> list[str]:
     for run in ports.store.runs(live_only=True):
         try:
             done += (_signal_death(ports, run, pid_alive) or _signal_pull_request(ports, run)
-                     or _merge_decision(ports, config or {}, run))
+                     or _merge_decision(ports, run))
+            done += _queue_status(ports, config or {}, run)
         except Exception as error:  # un run illisible ne doit pas arrêter la surveillance des autres
             done.append(f"error on run:{run['id']}: {error}")
     return done
@@ -168,17 +169,16 @@ def _pull_request_fact(code_host, project: str, pr: int) -> str:
 
 # ---------- 2 bis. le gate `merge` qui attend le director ----------
 
-def _merge_decision(ports, config: dict, run: dict) -> list[str]:
-    """Un run arrêté au gate `merge` : l'issue passe à la valeur `review` de la file (une fois) ; quand le director a
+def _merge_decision(ports, run: dict) -> list[str]:
+    """Un run arrêté au gate `merge` : quand le director a
     mergé toutes ses PR sur GitHub, c'est son oui : le monitor envoie le remède `approve` au run (une fois) ; sinon, une
     review qui demande des changements envoie le remède `revise`."""
     if ((run.get("waiting") or {}).get("escalation") or {}).get("cause") != "gate.merge":
         return []
-    done = _mark_in_review(ports, config, run)
     prs = _pull_requests(run)
     if prs and all(ports.code_host.pull_request(project, pr).state == "merged" for project, pr in prs):
-        return done + _approve_merged(ports, run)
-    return done + _revise_on_review(ports, run)
+        return _approve_merged(ports, run)
+    return _revise_on_review(ports, run)
 
 
 def _approve_merged(ports, run: dict) -> list[str]:
@@ -228,17 +228,61 @@ def _comment_line(comment) -> str:
     return f"- {where}: {comment.body}"
 
 
-def _mark_in_review(ports, config: dict, run: dict) -> list[str]:
-    queue = queue_settings(project_config(run["project"], config))
-    key = f"queue.review:{run['id']}"
-    if not queue["review"] or run.get("issue") is None or _last_fact(ports.store, run["id"], key):
+# ---------- 2 ter. le statut de l'issue dit qui doit agir ----------
+
+def _queue_status(ports, config: dict, run: dict) -> list[str]:
+    """Un run de building : `to-approve` quand un gate attend, `blocked` sur une autre escalade, `running` une fois
+    qu'elle est répondue. Chaque valeur est posée une fois ; `approved`, posée par le director, approuve le gate."""
+    if run.get("issue") is None or run.get("family") == "shaping":
         return []
-    _remember_fact(ports.store, run["id"], key, "queue.review")
+    queue = queue_settings(project_config(run["project"], config))
+    cause = ((run.get("waiting") or {}).get("escalation") or {}).get("cause")
+    if cause is None:
+        return _back_to_running(ports, queue, run)
+    if cause.startswith("gate."):
+        return _at_gate(ports, queue, run)
+    return _mark_status(ports, queue, run, "blocked", "blocked")
+
+
+def _at_gate(ports, queue: dict, run: dict) -> list[str]:
+    visit = f"{run.get('node')}:{run.get('passes', {}).get(run.get('node'), 1)}"
+    noted = _last_fact(ports.store, run["id"], _status_key(run))
+    if noted == f"approved@{visit}":
+        return []  # le remède est parti, le run ne l'a pas encore lu
+    if noted != f"to_approve@{visit}":
+        return _mark_status(ports, queue, run, "to_approve", f"to_approve@{visit}")
+    value = ports.code_host.get_issue(run["project"], run["issue"]).fields.get(queue["field"])
+    if not queue["approved"] or value != queue["approved"]:
+        return []
+    ports.orchestrator.send(f"run:{run['id']}", "remedy", {"remedy": "approve"}, SENDER)
+    done = [f"approved the gate of run:{run['id']}: the director set {value!r} on the issue"]
+    return done + _mark_status(ports, queue, run, "in_progress", f"approved@{visit}")
+
+
+def _back_to_running(ports, queue: dict, run: dict) -> list[str]:
+    noted = _last_fact(ports.store, run["id"], _status_key(run))
+    if noted is None or noted == "running" or noted.startswith("approved@"):
+        return []
+    return _mark_status(ports, queue, run, "in_progress", "running")
+
+
+def _mark_status(ports, queue: dict, run: dict, name: str, fact: str) -> list[str]:
+    """Pose la valeur de file `name`, une fois par `fact` ; une valeur vide dans `[queue]` n'écrit rien."""
+    value, key = queue[name], _status_key(run)
+    if _last_fact(ports.store, run["id"], key) == fact:
+        return []
+    _remember_fact(ports.store, run["id"], key, fact)
+    if not value:
+        return []
     try:
-        ports.code_host.set_field(run["project"], run["issue"], queue["field"], queue["review"])
+        ports.code_host.set_field(run["project"], run["issue"], queue["field"], value)
     except Exception as error:  # le champ n'a pas cette valeur : la file ne bouge pas, le run non plus
-        return [f"cannot mark {run['project']}#{run['issue']} {queue['review']!r}: {error}"]
-    return [f"marked {run['project']}#{run['issue']} {queue['review']!r}"]
+        return [f"cannot mark {run['project']}#{run['issue']} {value!r}: {error}"]
+    return [f"marked {run['project']}#{run['issue']} {value!r}"]
+
+
+def _status_key(run: dict) -> str:
+    return f"queue.status:{run['id']}"
 
 
 # ---------- 3. les faits de projet (machine) ----------
@@ -297,6 +341,9 @@ def known_projects(ports, config) -> list[str]:
 
 
 def _probe_ready_issues(ports, config, signals) -> list[str]:
+    """À quai, rien n'est envoyé ni noté (la migration des champs pose des `ready`) ; le signal part après `sail`."""
+    if dock_state():
+        return []
     done = []
     for project in known_projects(ports, config):
         try:

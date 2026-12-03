@@ -72,11 +72,10 @@ class LaunchTest(unittest.TestCase):
         state = self.ports.store.load_run(self._launch(issue=44))
         self.assertEqual(("review", {"merge": "ask"}), (state["trust"], state["gates"]))
 
-    def test_un_ancien_mode_de_l_issue_est_relu_comme_un_niveau(self):
-        self.host.add_issue(PROJECT, 44, "Old", body='```toml # runwright\nmode = "assisted"\n```')
-        self.assertEqual("supervised", self.ports.store.load_run(self._launch(issue=44))["trust"])
-        self.host.add_issue(PROJECT, 45, "Old field", fields={"Mode": "autopilot"})
-        self.assertEqual("full", self.ports.store.load_run(self._launch(issue=45))["trust"])
+    def test_le_bloc_et_le_champ_mode_ne_donnent_plus_la_confiance(self):
+        self.host.add_issue(PROJECT, 44, "Old", body='```toml # runwright\nmode = "assisted"\ntrust = "full"\n```',
+                            fields={"Mode": "autopilot"})
+        self.assertEqual("review", self.ports.store.load_run(self._launch(issue=44))["trust"])
 
     def test_le_slot_d_un_run_fini_est_repris_et_donne_la_meme_plage(self):
         for number in (43, 44):
@@ -105,9 +104,9 @@ class LaunchTest(unittest.TestCase):
         self.assertEqual(("review", {"merge": "ask"}), (state["trust"], state["gates"]))
 
     def test_le_lanceur_ne_peut_que_serrer_la_confiance_de_l_issue(self):
-        self.host.issues[(PROJECT, 42)].fields["Trust"] = "review"
+        self.host.issues[(PROJECT, 42)].fields["Runwright: Trust"] = "review"
         self.assertEqual({"merge": "ask"}, self.ports.store.load_run(self._launch(trust="full"))["gates"])
-        self.host.add_issue(PROJECT, 43, "Other", fields={"Trust": "full"})
+        self.host.add_issue(PROJECT, 43, "Other", fields={"Runwright: Trust": "full"})
         state = self.ports.store.load_run(self._launch(issue=43, trust="review"))
         self.assertEqual(("full", {"merge": "ask"}), (state["trust"], state["gates"]))
 
@@ -116,13 +115,13 @@ class LaunchTest(unittest.TestCase):
         self.assertEqual({"merge": "ask"}, state["gates"])
 
     def test_l_issue_deroge_gate_par_gate_dans_son_bloc(self):
-        self.host.add_issue(PROJECT, 44, "Trusted", fields={"Trust": "review"},
+        self.host.add_issue(PROJECT, 44, "Trusted", fields={"Runwright: Trust": "review"},
                             body='```toml # runwright\ngates = { merge = "skip" }\n```')
         self.assertEqual({"merge": "skip"}, self.ports.store.load_run(self._launch(issue=44))["gates"])
 
     def test_la_politique_la_plus_precise_gagne_workflow_puis_gate_puis_etoile(self):
         self.config["trust"]["review"]["quick"] = {"merge": "park"}
-        self.host.issues[(PROJECT, 42)].fields["Trust"] = "review"
+        self.host.issues[(PROJECT, 42)].fields["Runwright: Trust"] = "review"
         self.assertEqual({"merge": "park"}, self.ports.store.load_run(self._launch())["gates"])
 
     def test_la_mission_donne_le_niveau_de_ses_issues(self):
@@ -624,42 +623,39 @@ class RouteForTest(unittest.TestCase):
         return route_for(self.host.add_issue(PROJECT, 1, **fields), self.config)
 
     def test_la_size_du_champ_choisit_le_workflow(self):
-        self.assertEqual(self._for(fields={"Size": "S"}), "strict-quick")
-        self.assertEqual(self._for(fields={"Size": "M"}), "build")
+        self.assertEqual(self._for(fields={"Runwright: Size": "small"}), "strict-quick")
+        self.assertEqual(self._for(fields={"Runwright: Size": "medium"}), "build")
 
     def test_une_issue_s_sans_workflow_part_en_strict_quick(self):
         """E7 (#20) : le défaut livré, sans repli."""
-        for fields in ({"fields": {"Size": "S"}}, {"body": '```toml # runwright\nsize = "S"\n```'}):
+        for fields in ({"fields": {"Runwright: Size": "small"}},):
             with self.subTest(fields=fields):
                 route = self._route(**fields)
                 self.assertEqual((route.workflow, route.fallback), ("strict-quick", None))
-                self.assertTrue(route.reason.startswith("launch.by_size.S ("), route.reason)
+                self.assertTrue(route.reason.startswith("launch.by_size.small ("), route.reason)
 
     def test_un_projet_peut_garder_le_quick_nu_pour_s(self):
         """E8 (#20) : la config du projet ou le bloc de l'issue ; les autres routes ne bougent pas."""
-        asked = {"fields": {"Size": "S"}, "body": '```toml # runwright\nworkflow = "quick"\n```'}
+        asked = {"fields": {"Runwright: Size": "small"}, "body": '```toml # runwright\nworkflow = "quick"\n```'}
         self.assertEqual(self._for(**asked), "quick")
-        self.config["launch"]["by_size"]["S"] = "quick"
-        self.assertEqual(self._for(fields={"Size": "S"}), "quick")
+        self.config["launch"]["by_size"]["small"] = "quick"
+        self.assertEqual(self._for(fields={"Runwright: Size": "small"}), "quick")
         self.assertEqual(self._for(**asked), "quick")
-        self.assertEqual(self._for(fields={"Size": "M"}), "build")
+        self.assertEqual(self._for(fields={"Runwright: Size": "medium"}), "build")
         self.assertEqual(self._for(type="Bug"), "heal")
         self.assertEqual(self._for(type="Task"), "improve")
 
     def test_sans_size_c_est_m(self):
         self.assertEqual(self._for(), "build")
 
-    def test_la_size_du_bloc_sert_quand_le_champ_manque(self):
-        self.assertEqual(self._for(body='```toml # runwright\nsize = "S"\n```'), "strict-quick")
-
-    def test_le_champ_prime_sur_la_size_du_bloc(self):
-        self.assertEqual(self._for(fields={"Size": "M"}, body='```toml # runwright\nsize = "S"\n```'), "build")
+    def test_la_size_du_bloc_n_est_plus_lue(self):
+        self.assertEqual(self._for(body='```toml # runwright\nsize = "small"\n```'), "build")
 
     def test_un_bug_part_en_heal_quelle_que_soit_sa_size(self):
-        self.assertEqual(self._for(type="Bug", fields={"Size": "S"}), "heal")
+        self.assertEqual(self._for(type="Bug", fields={"Runwright: Size": "small"}), "heal")
 
     def test_une_task_part_en_improve_quelle_que_soit_sa_size(self):
-        for fields in ({}, {"Size": "S"}, {"Size": "M"}):
+        for fields in ({}, {"Runwright: Size": "small"}, {"Runwright: Size": "medium"}):
             with self.subTest(fields=fields):
                 self.assertEqual(self._for(type="Task", fields=fields), "improve")
 
@@ -670,7 +666,7 @@ class RouteForTest(unittest.TestCase):
         self.assertEqual(self._for(type="Bug", body='```toml # runwright\nworkflow = "quick"\n```'), "quick")
 
     def test_le_workflow_du_bloc_deroge_a_la_regle(self):
-        self.assertEqual(self._for(fields={"Size": "S"}, body='```toml # runwright\nworkflow = "build"\n```'), "build")
+        self.assertEqual(self._for(fields={"Runwright: Size": "small"}, body='```toml # runwright\nworkflow = "build"\n```'), "build")
 
     def test_sans_type_ni_size_le_defaut_se_dit(self):
         route = self._route()
@@ -681,15 +677,11 @@ class RouteForTest(unittest.TestCase):
         self.assertEqual((route.workflow, route.fallback), ("build", "no Size"))
 
     def test_une_size_inconnue_le_defaut_se_dit(self):
-        route = self._route(fields={"Size": "XL"})
+        route = self._route(fields={"Runwright: Size": "XL"})
         self.assertEqual((route.workflow, route.fallback), ("build", "unknown Size 'XL'"))
 
-    def test_une_size_m_dans_le_bloc_n_est_pas_un_defaut(self):
-        route = self._route(body='```toml # runwright\nsize = "M"\n```')
-        self.assertEqual((route.workflow, route.fallback), ("build", None))
-
     def test_la_size_le_type_ou_le_bloc_ne_sont_pas_un_defaut(self):
-        for fields, workflow in (({"fields": {"Size": "S"}}, "strict-quick"), ({"type": "Bug"}, "heal"),
+        for fields, workflow in (({"fields": {"Runwright: Size": "small"}}, "strict-quick"), ({"type": "Bug"}, "heal"),
                                  ({"body": '```toml # runwright\nworkflow = "build"\n```'}, "build")):
             with self.subTest(fields=fields):
                 route = self._route(**fields)

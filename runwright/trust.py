@@ -13,6 +13,7 @@ peut que serrer : seul le director desserre, en éditant l'issue ou la config.
 """
 
 from runwright import issue_block
+from runwright.config import field_names
 
 POLICIES = ("skip", "park", "ask")  # du plus lâche au plus strict
 LEGACY_LEVELS = {"autopilot": "full", "assisted": "supervised"}  # les modes d'avant 0.7.0, relus
@@ -31,7 +32,7 @@ def level_of(config: dict, item, mission: dict | None) -> str:
 def level_and_reason(config: dict, item, mission: dict | None) -> tuple[str, str]:
     """Le niveau du run et ce qui le donne : celui de l'issue, sinon celui des ordres de la mission, sinon
     `[trust] default`."""
-    chosen, reason = _issue_level(item) or _mission_level(mission) or _default_level(config)
+    chosen, reason = _issue_level(config, item) or _mission_level(mission) or _default_level(config)
     return known_level(config, chosen), reason
 
 
@@ -101,14 +102,11 @@ def tighten(current: dict, wanted: dict) -> dict:
 
 # ---------- détails ----------
 
-def _issue_level(item) -> tuple | None:
-    """Le niveau de l'issue : son champ `Trust`, sinon `Mode` (avant 0.7.0), sinon `trust` ou `mode` de son bloc."""
-    if item is None:
-        return None
-    block = issue_block.read(item.body)
-    sources = ((item.fields.get("Trust"), "issue field Trust"), (item.fields.get("Mode"), "issue field Mode (legacy)"),
-               (block.get("trust"), "issue block trust"), (block.get("mode"), "issue block mode (legacy)"))
-    return next((source for source in sources if source[0]), None)
+def _issue_level(config: dict, item) -> tuple | None:
+    """Le niveau de l'issue : son champ de confiance (`[fields] trust`), la seule source."""
+    name = field_names(config)["trust"]
+    level = item.fields.get(name) if item is not None else None
+    return (level, f"issue field {name}") if level else None
 
 
 def _mission_level(mission: dict | None) -> tuple | None:

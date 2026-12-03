@@ -19,7 +19,7 @@ port_base = 20000              # le premier port du slot 0
 ports_per_run = 20             # la taille de la plage d'un slot
 
 [launch]
-fallback = "launch"            # `next` sur une issue sans type routé ni Size connue : "launch" part sur le défaut (M)
+fallback = "launch"            # `next` sur une issue sans type routé ni Size connue : "launch" part sur le défaut (medium)
                                # et le dit, "refuse" la laisse attendre
 
 [launch.by_type]               # le workflow d'une issue selon son type ; passe avant la Size, `workflow = "..."` y déroge
@@ -27,21 +27,27 @@ Bug = "heal"
 Task = "improve"               # une petite évolution : une proposition à valider, pas un plan complet
 
 [launch.by_size]               # le workflow de building d'une issue selon sa Size ; `workflow = "..."` dans son bloc y déroge
-S = "strict-quick"             # `S = "quick"` dans la config d'un projet garde le quick nu, sans reviewer
-M = "build"
+small = "strict-quick"         # `small = "quick"` dans la config d'un projet garde le quick nu, sans reviewer
+medium = "build"
 
-[queue]                        # la file : un champ d'issue GitHub ; proposed -> ready est le seul déclencheur du building
-field = "Runwright status"     # le champ qui porte la file (créé par /runwright:init-project)
+[fields]                       # les champs d'issue GitHub de Runwright (créés par /runwright:init-project)
+status = "Runwright: Status"
+size = "Runwright: Size"
+trust = "Runwright: Trust"
+
+[queue]                        # la file, portée par `[fields] status` ; proposed -> ready déclenche le building
 proposed = "proposed"          # posé par le shaping sur chaque issue publiée ; attend le oui du director
 ready = "ready"                # le oui du director : l'issue part (issue.ready -> runwright next)
 publish_as = "proposed"        # l'état des issues publiées par le shaping : "proposed" (le director valide) ou "ready" (elles partent)
 in_progress = "running"        # posé quand `runwright next` lance l'issue ; vide = rien n'est écrit
-review = "review"              # posé quand le gate `merge` attend le director ; vide = rien n'est écrit
+to_approve = "to-approve"      # un gate attend le director ; vide = rien n'est écrit
+approved = "approved"          # le oui du director au gate qui attend : le monitor l'approuve
+blocked = "blocked"            # une escalade ouverte ; `running` revient quand elle est répondue
 file_as = { Bug = "proposed", Task = "proposed" }  # l'état d'une issue déposée par un agent (`runwright file-issue`) ;
                                # un projet qui fait confiance à son `heal` met `Bug = "ready"` (Runwright le fait)
 
 [trust]                        # la confiance accordée à un run : la politique de ses gates (ask | skip | park)
-default = "review"             # sans niveau sur l'issue (champ Trust) ni la mission : le merge attend le director
+default = "review"             # sans niveau sur l'issue (champ Runwright: Trust) ni la mission : le merge attend le director
 # Un niveau est une table : `"<workflow>.<gate>"` (ou la table `[trust.<niveau>.<workflow>]`), sinon `<gate>`,
 # sinon `"*"`, sinon ask. Un projet ajoute ses niveaux ou déroge, ex. `[trust.review] build.merge = "skip"`.
 # Un projet (`[trust] default`) ou une issue (champ Trust) desserre s'il le veut.

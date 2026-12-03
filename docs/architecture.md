@@ -182,12 +182,12 @@ Un niveau de confiance est une table de politiques, `[trust.<niveau>]` : livrés
 gate dans un niveau : la plus précise gagne, `"<workflow>.<gate>"` (ou la table `[trust.<niveau>.<workflow>]`), puis
 `<gate>`, puis `"*"`, sinon `ask`. Rien à lister : seules les exceptions s'écrivent.
 Le défaut livré est `[trust] default = "review"` : le merge attend le director ; un projet (`[trust]`) ou une issue
-(champ `Trust`) desserre s'il le veut.
+(champ `Runwright: Trust`) desserre s'il le veut.
 
 `launch` résout tout une fois et le fige dans le run (`state.trust`, `state.gates`, journalisés dans `run_started`) :
 
 ```
-niveau  = champ Trust de l'issue (puis Mode, avant 0.8.0) | `trust`/`mode` de son bloc | `trust` des ordres de la
+niveau  = champ `[fields] trust` de l'issue | `trust` des ordres de la
           mission | [trust] default            (couches de config : plugin < machine < projet < `[config]` des ordres)
 gates   = politique(niveau, workflow, gate) pour chaque gate du workflow
         < `gates = { merge = "ask" }` du bloc de l'issue
@@ -279,9 +279,9 @@ dashboard en fait une jauge (périmée au-delà de 45 minutes sans session de ru
 | Commande | Qui | Fait |
 |---|---|---|
 | `runwright launch <workflow> --project <p> [--issue N \| --request "..."] [--trust t] [--gate g=p ...] [--caller c]` | first-mate, captain | vérifie la capacité et le propriétaire, fige la confiance et les gates (§4.1), crée le run, l'ouvre dans un terminal Orca (`runwright run <id>`) ; refuse en anglais avec la raison, entre autres quand le dernier run de l'issue est parqué et se reprend |
-| `runwright file-issue (--runwright \| --project <p>) --type Bug\|Task\|Feature\|Capability\|Opportunity\|Spike --title t [--body t \| --body-file f] [--status proposed\|ready] [--size S\|M\|L] [--milestone m] [--trust t]` | first-mate, captain | dépose une issue ordinaire : le texte tel quel puis `## Context`, label `filed-by:<appelant>`, `proposed` par défaut, ni signature ni dédoublonnage (`runwright/filing.py`) |
+| `runwright file-issue (--runwright \| --project <p>) --type Bug\|Task\|Feature\|Capability\|Opportunity\|Spike --title t [--body t \| --body-file f] [--status proposed\|ready] [--size tiny\|small\|medium\|large] [--milestone m] [--trust t]` | first-mate, captain | dépose une issue ordinaire : le texte tel quel puis `## Context`, label `filed-by:<appelant>`, `proposed` par défaut, ni signature ni dédoublonnage (`runwright/filing.py`) |
 | `runwright file-issue (--runwright \| --project <p>) --type Bug\|Task --title t --observation-file f --recommendation-file f [--run r] [--signature s] [--trust t] [--repos ...]` | first-mate, captain | dépose un défaut (§8.2) |
-| `runwright migrate-fields --project <p> --status-from "Ballet status" [--mode-from Mode]` | director | recopie l'ancienne file dans `Runwright status` et `Mode` dans `Trust`, pour les issues ouvertes ; refusé tant qu'un run du projet est vivant |
+| `runwright migrate-fields --project <p> [--status-from "Runwright status"] [--mode-from Mode]` | director | recopie les anciens champs et `size`/`trust`/`mode` du bloc dans les champs de `[fields]` (`review` → `to-approve`, S/M/L → small/medium/large), issues ouvertes et fermées, sans écraser, puis allège le bloc ; seulement à quai et sans run vivant, et refusé si un champ renommé dans `[fields]` n'existe pas |
 | `runwright run <id>` | le terminal du run | joue le run jusqu'à sa fin ; sur un run `failed`, le remet d'abord sur son dernier état (le nœud où il était, sans rejouer les nœuds passés) et renvoie son escalade s'il était en gate |
 | `runwright resume <id> [--instruction t]` | first-mate, captain | reprend un run `parked` ou `failed` sur son nœud dans un nouveau terminal Orca (`runwright run <id>`) : même id, worktrees, branches et PR ; refusé à quai, pendant un upgrade, sur un run abandonné, dont le nœud n'est plus dans son workflow ou parqué par une transition `park` de celui-ci, quand l'issue a déjà un run vivant ou sans couloir libre. Un slot repris entre-temps est remplacé ; un gate à `park` est serré à `ask` ; `--instruction` (précédée, pour un run parqué, de la consigne de reprise) va au worker du nœud repris |
 | `runwright abandon <id> [--caller c]` | director, first-mate, captain | renonce à un run `parked` ou `failed` : retire les worktrees de ses repos, pose `context.abandoned` (`by`, `at` ; le statut ne change pas) ; la branche distante et la PR restent, les PR ouvertes sont nommées |
@@ -357,7 +357,9 @@ Le first-mate et les captains ne corrigent jamais un défaut eux-mêmes : ils le
 4. **File** : `[queue] file_as` du projet visé, `proposed` par défaut pour tout (le director valide) ; un projet qui
    fait confiance à son `heal` met `Bug = "ready"` (Runwright le fait dans son `.runwright/config.toml`). Au-delà
    de `[defects] daily_ready` Bugs `ready` déposés le même jour dans le projet, le suivant arrive `proposed`
-   (disjoncteur ; journal `defects:<projet>`, événement `issue_filed`).
+   (disjoncteur ; journal `defects:<projet>`, événement `issue_filed`). Le champ `Trust` est posé avant le statut, ici
+   comme pour une issue ordinaire ; s'il ne peut pas l'être (refus, ou champ renommé absent), une issue voulue `ready`
+   reste `proposed`.
 
 `--runwright` dépose dans `[defects] home` (le repo de Runwright). La sonde `probe_defects` du monitor relit les
 signatures des défauts fermés de ce repo toutes les `[defects] recheck_minutes` ; une escalade nouvelle qui porte
@@ -395,7 +397,7 @@ L'état vit dans `~/.runwright/dock.json` (absent : `sailing`) : `{"state": "doc
 
 | Fichier | Famille | Ce qu'il fait | Ex-Ballet |
 |---|---|---|---|
-| `shape.yaml` | shaping | une demande ou une ligne de backlog → une feature prête (product, avis architect : taille S/M et points techniques) → gate `ready` → `publish_issues` | Workshop |
+| `shape.yaml` | shaping | une demande ou une ligne de backlog → une feature prête (product, avis architect : taille tiny/small/medium/large et points techniques) → gate `ready` → `publish_issues` | Workshop |
 | `frame.yaml` | shaping | une capability ou une grosse demande → plusieurs features et leurs slices, par consensus product + architect (aller-retour plafonné), ADR stratégiques → gate `ready` → `publish_issues` | — |
 | `build.yaml` | building | une issue → `worktree` → plan (architect) → gate `plan` → code (developer) → `proof` → `push` + `open_pull_request` → review (reviewer) → `wait_ci` → gate `merge` → `merge` → `cleanup` | Rehearsal |
 | `quick.yaml` | building | une issue → `worktree` → code (developer) → `proof` → `push` + `open_pull_request` → `wait_ci` → gate `merge` → `merge` → `cleanup` | — |
@@ -405,7 +407,7 @@ L'état vit dans `~/.runwright/dock.json` (absent : `sailing`) : `{"state": "doc
 | `qualify.yaml` | shaping | une Opportunity `proposed` → brouillon (product) → avis (architect) → verdict (product, une seule reprise de l'avis) → `comment_report` → `mark_qualified` (statut `qualified`, jamais `ready` ni fermeture) ; sans worktree, sans gate | — |
 
 Le gate `merge` attend selon la confiance du run. Quand il attend (`gate.merge`), le monitor passe l'issue à la valeur
-`review` de la file (une fois) ; dès que toutes les PR du run sont mergées sur GitHub (le geste du director), il envoie
+`to-approve` de la file (une fois) ; dès que toutes les PR du run sont mergées sur GitHub (le geste du director), il envoie
 le remède `approve` au run (une fois) ; l'action `merge` voit la PR déjà mergée et passe.
 Sinon, une review soumise « Request changes » (ou « Comment » de l'auteur de la PR, commençant par `/revise`) envoie au
 run un seul `revise` avec son corps et ses commentaires en ligne, chaque review une fois (`codeHost.change_requests`).
@@ -471,8 +473,8 @@ nommé comme le repo GitHub de `project` (comme le dossier si `project` est vide
   il se vide quand le nœud fautif (`context["focus_node"]`) repasse en succès. Les remèdes `retry` et `send_back`
   portent `repo` (`runwright remedy ... --repo X`) pour poser le même focus. Les clés d'unité (`<run>:<nœud>:<passage>:<repo>`)
   incluent le repo.
-- `publish_issues` écrit dans le corps de chaque issue le bloc avec `repos` et `size` du draft ; `launch` lit `trust`
-  (ou `mode`, avant 0.8.0) et `gates` dans ce bloc quand le champ `Trust` est absent (§4.1).
+- `publish_issues` écrit dans le corps de chaque issue le bloc avec les `repos` du draft ; la taille va dans le champ `[fields] size`. `launch` lit
+  `gates` dans ce bloc ; la confiance et la taille ne viennent que des champs (§4.1).
 
 ## 12. Shaping en worktree
 
@@ -500,8 +502,8 @@ gate `ready` (la relecture du propriétaire est la PR) → `merge` → `publish_
 Le monitor observe et envoie des faits ; le first-mate (ou le captain) lance ; `launch` garde la capacité.
 
 - **`run.done`** : à sa fin (`done`, `parked`, `failed`), un run envoie à son propriétaire (`routing.owner_of`) le fait `run.done` : `{run, workflow, family, status, project, issue, published}` (`published` : key -> numéro, posé par `publish_issues`). Un envoi qui échoue est journalisé (`run_done_undelivered`), le run garde son issue (`runwright/finish.py`).
-- **La règle** : `launch.route_for(issue, config)` : `workflow` du bloc ```` ```toml # runwright ````, sinon le type dans `[launch.by_type]` (`Bug = "heal"`, `Task = "improve"`), sinon la Size (champ, sinon `size` du bloc, sinon `M`) dans `[launch.by_size]` (`S = "strict-quick"`, `M = "build"`). Elle rend `Route(workflow, reason, fallback)` : `reason` dit ce qui a décidé (affiché par `config --effective --issue`), `fallback` est la raison d'un choix par défaut (`no type nor Size`, `no Size`, `unknown Size '<valeur>'`), None quand le bloc, le type ou une Size connue a décidé.
-- **La file** : `[queue]` (`field = "Runwright status"`, `proposed`, `qualified`, `ready`, `publish_as = "proposed"`, `in_progress = "running"`, `review = "review"`, `file_as`) ; un projet peut garder un ancien champ (`"Ballet status"`) jusqu'à `runwright migrate-fields`. Poser `in_progress` ou `review` n'arrête jamais rien : un champ qui refuse la valeur est signalé, le run part. L'adapter GitHub crée `Runwright status`, `Trust` et `Size` (single select, options connues) sur le propriétaire du repo la première fois qu'il en pose un absent (`createIssueField`) ; un autre champ absent devient un label `<champ>:<valeur>`. **Le passage de `proposed` à `ready` est le seul déclencheur du building.** `publish_issues` pose `publish_as` (`proposed` par défaut, `ready` si le contexte du run ou la config le dit) sur chaque issue qu'elle crée ; le director les passe `ready` sur GitHub ; une issue écrite à la main passée `ready` part aussi. Port codeHost : `issues_with_field(project, field, value)` (issues ouvertes).
+- **La règle** : `launch.route_for(issue, config)` : `workflow` du bloc ```` ```toml # runwright ````, sinon le type dans `[launch.by_type]` (`Bug = "heal"`, `Task = "improve"`), sinon la Size (champ `[fields] size`, sinon `medium`) dans `[launch.by_size]` (`small = "strict-quick"`, `medium = "build"`). Elle rend `Route(workflow, reason, fallback)` : `reason` dit ce qui a décidé (affiché par `config --effective --issue`), `fallback` est la raison d'un choix par défaut (`no type nor Size`, `no Size`, `unknown Size '<valeur>'`), None quand le bloc, le type ou une Size connue a décidé.
+- **La file** : le champ `[fields] status` (`Runwright: Status`) et ses valeurs `[queue]` (`proposed`, `qualified`, `ready`, `publish_as = "proposed"`, `in_progress = "running"`, `to_approve = "to-approve"`, `approved`, `blocked`, `file_as`). Le monitor dit qui agit, pour les runs de building : `to-approve` quand un gate attend, `blocked` sur une autre escalade, `running` une fois répondue ; `approved`, posé par le director, approuve le gate. Poser une valeur n'arrête jamais rien : un champ qui la refuse est signalé. L'adapter GitHub crée les champs aux noms par défaut (single select, toutes les options) sur le propriétaire du repo la première fois qu'il en pose un absent (`createIssueField`) ; un autre champ absent devient un label `<champ>:<valeur>`. **Le passage de `proposed` à `ready` est le seul déclencheur du building.** `publish_issues` pose `publish_as` (`proposed` par défaut, `ready` si le contexte du run ou la config le dit) sur chaque issue qu'elle crée ; le director les passe `ready` sur GitHub ; une issue écrite à la main passée `ready` part aussi. À quai, `issue.ready` n'est pas envoyé. Port codeHost : `issues_with_field(project, field, value)` (issues ouvertes).
 - **`runwright next --project <p> [--issue N ...]`** : sans `--issue`, les issues ouvertes `ready` du projet sans run vivant ni building terminé avec succès ; quand le dernier run de l'issue est parqué et se reprend, `next` le reprend au lieu d'en lancer un (`resumed <run> at <node>`), sous les gardes de `launch` sur l'issue : fermée, ou à un autre propriétaire que l'appelant, il attend et le run reste parqué ; une lancée passe à `in_progress` si la config le définit ; une ligne par issue, `launched <run> (<workflow>)` ou `waiting: <raison de refus de launch>`. Sur un choix par défaut, la ligne est `launched <run> (<workflow>: default, <raison>)` et le journal du run reçoit `workflow_defaulted` (`{workflow, reason}`, juste après `run_started`) ; avec `[launch] fallback = "refuse"` (défaut `"launch"` ; le `[config]` d'une mission vaut pour son captain), l'issue attend (`waiting: ...`) sans run ni `in_progress` ; toute autre valeur la fait attendre aussi. En mission active, le captain ne reçoit que les issues de son milestone, et ses ordres limitent les workflows (`runwright/building.py`).
 - **`issue.ready`** : sonde du monitor ; pour chaque projet connu (runs en base, plus le registre `[projects.<alias>]` de la config machine), un seul appel `issues_with_field` par tour, avec la file (`[queue]`) de la config du projet lue dans son dossier ; une issue `ready` sans run vivant ni building terminé fait `issue.ready` à son propriétaire, une fois par essai (clé = nombre de runs de l'issue ; journal `issue:<projet>#<n>`), donc re-signalée si elle redevient `ready` après un échec.
 - **`issue.to_qualify`** : sonde `probe_opportunities` ; une issue ouverte `proposed` de type `Opportunity` sans aucun run `qualify` fait un fait à son propriétaire, une seule fois (`{project, issue, title}`) ; son propriétaire (first-mate ou captain) lance `qualify`. À quai (`docking`, `docked`), la sonde n'envoie ni ne note rien : le fait part après `sail`. `qualify` est un shaping : il ne prend pas de couloir.
