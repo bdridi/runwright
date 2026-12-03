@@ -6,7 +6,8 @@ Adresses (architecture §6) -> Orca. Orca route le courrier vers une Run (`run:<
   de Maestro en V1). On y écrit par `--to run:<id Orca>`, on la lit par `check --terminal <t> --run <r>`.
 La table adresse -> identifiants Orca vit dans un fichier JSON (`~/.runwright/orca-boxes.json`, chemin injectable) :
 `{"boxes": {adresse: {"run", "terminal"?}}, "workers": {dispatch: {"run", "role", "terminal"}}, "acked": {adresse: [ids]},
-"held": {adresse: [messages Orca]}}`.
+"held": {adresse: [messages Orca]}}`. Il est partagé par tous les process de la machine : toute modification passe par
+`_updating`, sous un verrou (`orca-boxes.json.lock`).
 
 Format d'un message dans le texte Orca (`--body`) : une ligne d'en-tête JSON, puis le corps JSON de l'enveloppe :
     {"runwright": "message", "kind": "report", "from": "worker:d1", "to": "run:r1"}
@@ -22,12 +23,14 @@ leur `ack`. Fenêtre restante : un message arrivé entre ce `--peek` et la conso
 celle-ci se perd (ou si le process meurt avant de l'enregistrer).
 """
 
+import fcntl
 import json
 import os
 import subprocess
 import sys
 import tempfile
 import time
+from contextlib import contextmanager
 from pathlib import Path
 
 from runwright.messages import Message
@@ -95,8 +98,8 @@ class Orca:
         except OrcaError:
             self._close_orphan_terminal(box.get("terminal"))
             raise
-        state["boxes"][address] = box
-        self._save(state)
+        with self._updating() as state:  # relu : d'autres ont pu écrire pendant les commandes Orca
+            state["boxes"][address] = box
 
     def _claim_run(self, address: str, box: dict) -> None:
         """Une Run reprise dans un nouveau terminal est rattachée à ce terminal (`run-use`), sinon Orca la refuse
@@ -149,12 +152,11 @@ class Orca:
             print(f"warning: could not mark mail of {address} as read in Orca: {error}", file=sys.stderr)
 
     def _record_ack(self, address: str, message_id: str) -> None:
-        state = self._load()
-        known = state["acked"].setdefault(address, [])
-        if message_id not in known:
-            known.append(message_id)
-        state["held"][address] = _pending(state["held"].get(address, []), known)
-        self._save(state)
+        with self._updating() as state:
+            known = state["acked"].setdefault(address, [])
+            if message_id not in known:
+                known.append(message_id)
+            state["held"][address] = _pending(state["held"].get(address, []), known)
 
     def _consume_batch(self, address: str) -> None:
         """Garde le non lu avant de le consommer : une réponse perdue ne perd alors rien de ce qui était déjà là."""
@@ -163,10 +165,9 @@ class Orca:
         self._hold(address, _find_list(self._json([*check, "--json"]), "messages"))  # sans `--peek` : marque lu
 
     def _hold(self, address: str, messages: list[dict]) -> None:
-        state = self._load()  # relu après la commande : le fichier est partagé entre process
-        held = state["held"].get(address, [])
-        state["held"][address] = _pending(held + messages, state["acked"].get(address, []))
-        self._save(state)
+        with self._updating() as state:
+            held = state["held"].get(address, [])
+            state["held"][address] = _pending(held + messages, state["acked"].get(address, []))
 
     def has_unread(self, address: str) -> bool:
         return bool(self.check(address))
@@ -321,9 +322,8 @@ class Orca:
             raise
 
     def _remember_worker(self, dispatch: str, run: str, role: str, terminal: str) -> None:
-        state = self._load()
-        state["workers"][dispatch] = {"run": run, "role": role, "terminal": terminal}
-        self._save(state)
+        with self._updating() as state:
+            state["workers"][dispatch] = {"run": run, "role": role, "terminal": terminal}
 
     def _json(self, command: list[str], input: str | None = None):
         output = self._runner(command, input)
@@ -331,6 +331,16 @@ class Orca:
             return json.loads(output)
         except json.JSONDecodeError:
             raise OrcaError(f"orca {' '.join(command[:3])} did not return JSON: {output[:200]!r}") from None
+
+    @contextmanager
+    def _updating(self):
+        """Lit, laisse modifier puis enregistre le fichier des boîtes, un seul process à la fois."""
+        self._path.parent.mkdir(parents=True, exist_ok=True)
+        with open(f"{self._path}.lock", "a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)  # rendu à la fermeture du fichier
+            state = self._load()
+            yield state
+            self._save(state)
 
     def _load(self) -> dict:
         try:
@@ -341,7 +351,6 @@ class Orca:
                 "acked": state.get("acked", {}), "held": state.get("held", {})}
 
     def _save(self, state: dict) -> None:
-        self._path.parent.mkdir(parents=True, exist_ok=True)
         with tempfile.NamedTemporaryFile("w", dir=self._path.parent, delete=False, suffix=".tmp") as tmp:
             json.dump(state, tmp, indent=1)
         os.replace(tmp.name, self._path)

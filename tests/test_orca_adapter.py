@@ -4,6 +4,7 @@ import contextlib
 import io
 import json
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 
@@ -340,6 +341,38 @@ class TestAttenteSurMessagesAcquittes(unittest.TestCase):
                 self.assertIn(panne, avertissement.getvalue())
                 self.assertEqual(boite.non_lus, [])  # Orca l'a bien marqué lu
                 self.assertEqual([m.id for m in orca.check("run:r1")], ["m2"])
+
+
+class TestFichierDesBoitesPartage(unittest.TestCase):
+    """Le fichier des boîtes sert à toute la machine : une écriture ne doit pas effacer celle d'un autre process."""
+
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.dir.cleanup)
+        self.boxes = str(Path(self.dir.name) / "boxes.json")
+
+    def test_une_modification_attend_la_fin_de_celle_en_cours(self):
+        premier, second = Orca(FauxRunner(), boxes_path=self.boxes), Orca(FauxRunner(), boxes_path=self.boxes)
+        autre = threading.Thread(target=second._remember_worker, args=("d2", "run:r2", "developer", ""))
+        with premier._updating() as state:
+            autre.start()
+            autre.join(0.2)
+            self.assertTrue(autre.is_alive())
+            state["held"]["run:r1"] = [{"id": "m1"}]
+        autre.join(5)
+        ecrit = json.loads(Path(self.boxes).read_text())
+        self.assertEqual((list(ecrit["held"]), list(ecrit["workers"])), (["run:r1"], ["d2"]))
+
+    def test_ouvrir_une_boite_garde_ce_qui_s_est_ecrit_pendant_ses_commandes(self):
+        voisin = Orca(FauxRunner(), boxes_path=self.boxes)
+
+        def runner(args, input=None):
+            voisin._remember_worker("d2", "run:r2", "developer", "")
+            return json.dumps({"id": "run_abc"})
+
+        Orca(runner, boxes_path=self.boxes).open_box("run:r1", "Run r1")
+        ecrit = json.loads(Path(self.boxes).read_text())
+        self.assertEqual((list(ecrit["boxes"]), list(ecrit["workers"])), (["run:r1"], ["d2"]))
 
 
 if __name__ == "__main__":
