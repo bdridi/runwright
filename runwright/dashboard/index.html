@@ -652,22 +652,71 @@ function lanesOf(d) {
   const names = d.state?.context?.in_play || [];
   return names.length > 1 && d.flow.nodes.some(n => n.for_each) ? names : [];
 }
+/* Ce que chaque repo a joué, lu au journal : ses passages par nœud (jamais comptés sur `action_result`, répété à chaque
+   sondage), son dernier résultat, et les sauts du run, chacun avec le passage où il arrive. */
+function repoJournal(d, model) {
+  const passage = {}, played = {}, results = {}, hops = [], last = {};
+  const passagesOf = (repo, name) => (played[repo] ||= {})[name] ||= new Set();
+  const result = (repo, name, value) => { (results[repo] ||= {})[name] = value; };
+  let current = null;
+  for (const e of d.events) {
+    const data = e.data.body || e.data, node = model.by[e.node];
+    if (e.kind === 'node_started') {
+      passage[e.node] = String(data.passage);
+      if (current && current !== e.node) hops.push({a:current, b:e.node, passage:passage[e.node]});
+      current = e.node;
+    } else if (e.kind === 'worker_started' && data.repo) {
+      last[e.node] = data.repo;
+      if (data.role === node?.target) passagesOf(data.repo, e.node).add(passage[e.node]);   // pas le relais d'une question
+    } else if (e.kind === 'worker_report' && data.repo) {
+      last[e.node] = data.repo; result(data.repo, e.node, data.result);
+    } else if (e.kind === 'action_result' && data.repo) {
+      last[e.node] = data.repo;
+    } else if (e.kind === 'action_done' && node?.for_each) {
+      const [, , at, repo] = data.key.split(':');
+      passagesOf(repo, e.node).add(at); result(repo, e.node, data.result);
+    } else if (e.kind === 'escalation') {
+      hops.push({a:e.node || d.run.node, b:'escalate', repo:last[e.node]});
+    }
+  }
+  const live = liveUnit(d, model);
+  if (live) passagesOf(live.repo, d.run.node).add(passage[d.run.node]);
+  const end = {done:'done', parked:'park'}[d.run.status];
+  if (end) hops.push({a:d.run.node, b:end});
+  return {played, results, hops, live};
+}
+/* L'unité en cours du nœud courant : la première sans résultat, si elle a démarré. */
+function liveUnit(d, model) {
+  const unit = (d.state.waiting?.units || []).find(u => u.node === d.run.node && u.result == null);
+  if (!unit?.repo || !(unit.worker || model.by[unit.node]?.kind === 'action')) return null;
+  return {repo:unit.repo.name, state:['running', 'waiting'].includes(d.run.status) ? 'now' : 'stuck'};
+}
+function laneStateOf(d, journal, name, lane) {
+  if (name === d.run.node && journal.live?.repo === lane) return journal.live.state;
+  const result = journal.results[lane]?.[name];
+  return result == null ? 'idle' : NOMINAL_OK.has(result) ? 'done' : 'stuck';
+}
 const boxKey = (name, lane) => lane ? `${name}@${lane}` : name;
 /* Les boîtes qu'un nœud occupe : une par voie pour un `for_each`, sinon la sienne. */
 const keysOf = (name, model, lanes) => model.by[name]?.for_each ? lanes.map(lane => boxKey(name, lane)) : [name];
-/* Une flèche du workflow, entre boîtes : elle reste dans sa voie, bifurque vers toutes, ou les rejoint. */
-function laneArrows(edge, model, lanes) {
+/* Une flèche du workflow, entre boîtes : elle reste dans sa voie, bifurque vers toutes, ou les rejoint. Dans une voie, un
+   saut ne compte que si le repo a joué l'arrivée ; une escalade ne part que de la voie qui l'a levée. */
+function laneArrows(edge, model, lanes, journal) {
   const from = keysOf(edge.a, model, lanes), to = keysOf(edge.b, model, lanes), within = from.length > 1 && to.length > 1;
-  const pairs = within ? from.map((a, i) => [a, to[i]]) : from.flatMap(a => to.map(b => [a, b]));
-  return pairs.map(([a, b]) => ({a, b, from:edge.a, to:edge.b, n:edge.n}));
+  const pairs = within ? lanes.map((lane, i) => [from[i], to[i], lane]) : from.flatMap((a, i) => to.map(b => [a, b, from.length > 1 ? lanes[i] : null]));
+  const hops = journal.hops.filter(h => h.a === edge.a && h.b === edge.b);
+  const taken = lane => hops.filter(h => within ? journal.played[lane]?.[edge.b]?.has(h.passage) : !lane || !h.repo || h.repo === lane).length;
+  return pairs.map(([a, b, lane]) => ({a, b, from:edge.a, to:edge.b, n:taken(lane)}));
 }
-function laneBox(d, model, name, lane) {
-  const node = model.by[name], state = ['done', 'escalate', 'park'].includes(name) ? (model.visits[name] ? 'done' : 'idle') : nodeStateOf(d)(name);
-  const look = stepLook(node, name, model.causes[name]), text = Math.max(name.length, look.sub.length + 4);
-  return {name, node, lane, state, look, repos:[], w:Math.max(STAGE.minWidth, Math.round(text * 7.4) + 62), visits:model.visits[name] || 0};
+function laneBox(d, model, journal, name, lane) {
+  const node = model.by[name], look = stepLook(node, name, model.causes[name]), text = Math.max(name.length, look.sub.length + 4);
+  const ending = ['done', 'escalate', 'park'].includes(name);
+  const state = lane ? laneStateOf(d, journal, name, lane) : ending ? (model.visits[name] ? 'done' : 'idle') : nodeStateOf(d)(name);
+  const visits = lane ? journal.played[lane]?.[name]?.size || 0 : model.visits[name] || 0;
+  return {name, node, lane, state, look, repos:[], w:Math.max(STAGE.minWidth, Math.round(text * 7.4) + 62), visits};
 }
 /* Les colonnes du nominal : les voies empilées, les nœuds communs à mi-hauteur ; les nœuds hors nominal dessous. */
-function placeLanes(d, model, lanes) {
+function placeLanes(d, model, lanes, journal) {
   const placed = {}, pitch = NODE_H + STAGE.laneGap, middle = (lanes.length - 1) * pitch / 2;
   const jump = e => Math.abs(model.nominal.indexOf(e.a) - model.nominal.indexOf(e.b)) * (STAGE.minWidth + STAGE.gap);
   const arches = model.edges.filter(e => e.n && isBack(e, model) && !model.by[e.b]?.for_each).map(e => 30 + jump(e) * .14);
@@ -675,7 +724,7 @@ function placeLanes(d, model, lanes) {
   let x = 0, right = 0;
   for (const name of model.nominal) {
     const forEach = model.by[name]?.for_each;
-    const column = (forEach ? lanes : [null]).map((lane, i) => ({...laneBox(d, model, name, lane), x, y:y0 + (forEach ? i * pitch : middle)}));
+    const column = (forEach ? lanes : [null]).map((lane, i) => ({...laneBox(d, model, journal, name, lane), x, y:y0 + (forEach ? i * pitch : middle)}));
     const width = Math.max(...column.map(box => box.w));
     for (const box of column) placed[boxKey(name, box.lane)] = {...box, w:width};
     x += width + STAGE.gap;
@@ -684,7 +733,8 @@ function placeLanes(d, model, lanes) {
   for (const extra of model.extras) {
     const source = placed[keysOf(extra.from, model, lanes)[0]];
     for (const lane of model.by[extra.name]?.for_each ? lanes : [null]) {
-      const box = laneBox(d, model, extra.name, lane);
+      if (lane && !journal.played[lane]?.[extra.name]) continue;
+      const box = laneBox(d, model, journal, extra.name, lane);
       placed[boxKey(extra.name, lane)] = {...box, extra:true, x:Math.max(source?.x || 0, right), y:under};
       right = placed[boxKey(extra.name, lane)].x + box.w + 30;
     }
@@ -693,7 +743,10 @@ function placeLanes(d, model, lanes) {
 }
 /* La scène : les boîtes posées et les flèches qui les relient. */
 function scene(d, model, lanes) {
-  if (lanes.length) return {placed:placeLanes(d, model, lanes), arrows:model.edges.flatMap(e => laneArrows(e, model, lanes))};
+  if (lanes.length) {
+    const journal = repoJournal(d, model);
+    return {placed:placeLanes(d, model, lanes, journal), arrows:model.edges.flatMap(e => laneArrows(e, model, lanes, journal))};
+  }
   return {placed:placeSteps(d, model), arrows:model.edges.map(e => ({...e, from:e.a, to:e.b}))};
 }
 /* Le dessin d'une flèche entre deux nœuds posés : la courbe, sa pointe, et où poser sa pastille (celui de la Scène de Ballet). */

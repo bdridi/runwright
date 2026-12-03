@@ -152,6 +152,75 @@ class ForkedGraphTest(unittest.TestCase):
         boxes = _boxes(_draw(_detail(journal, REPOS, units=[_unit("worktree", r) for r in REPOS], workflow="quick")))
         self.assertEqual({boxes[f"worktree@{repo}"]["x"] for repo in REPOS}, {0.0})
 
+def _web_goes_red():
+    """api et web passent le code, mobile aussi ; la proof passe sur api et rougit sur web : le run rejoue web seul."""
+    journal = _forked_run_until_code_done()
+    journal.enter("proof").action("api").action("web", "red").result("red")
+    return journal.enter("code").role("web", "developer")
+
+
+def _forked_run_until_code_done():
+    journal = _planned(Journal())
+    journal.enter("worktree")
+    for repo in REPOS:
+        journal.action(repo)
+    journal.result("ok").enter("code")
+    for repo in REPOS:
+        journal.role(repo, "developer", "done")
+    return journal.result("done")
+
+
+def _scene(journal, node=None, repo=None, status="running"):
+    units = [_unit(node, repo, worker="w")] if node else None
+    return _draw(_detail(journal, REPOS, status=status, units=units))
+
+
+@unittest.skipUnless(shutil.which("node"), "node is not installed")
+class LaneStateGraphTest(unittest.TestCase):
+    def test_apres_un_rouge_sur_web_chaque_voie_dit_ou_en_est_son_repo(self):
+        html = _scene(_web_goes_red(), "code", "web")
+        boxes, arrows = _boxes(html), _arrows(html)
+        self.assertEqual((boxes["code@web"]["state"], boxes["code@web"]["sub"]), ("now", "developer · ×2"))
+        self.assertEqual(boxes["proof@web"]["state"], "stuck")
+        self.assertEqual(arrows["proof@web>code@web"], 1)
+        self.assertEqual((boxes["code@api"]["state"], boxes["code@api"]["sub"]), ("done", "developer"))
+        self.assertEqual((boxes["proof@api"]["state"], boxes["publish@api"]["state"]), ("done", "idle"))
+        self.assertEqual((boxes["code@mobile"]["state"], boxes["proof@mobile"]["state"]), ("done", "idle"))
+        self.assertEqual((arrows["code@api>proof@api"], arrows["code@mobile>proof@mobile"]), (1, 0))
+        self.assertNotIn("proof@api>code@api", arrows)
+
+    def test_le_compte_des_passages_ignore_les_sondages_et_les_deux_actions_d_une_unite(self):
+        journal = _forked_run_until_code_done()
+        journal.enter("publish").action("api", name="push").action("api", name="open_pull_request").result("ok")
+        journal.enter("wait_ci").action("api", "wait").action("api", "wait").action("api", "wait")
+        boxes = _boxes(_scene(journal, "wait_ci", "api", status="waiting"))
+        self.assertEqual((boxes["publish@api"]["sub"], boxes["wait_ci@api"]["sub"]), ("script", "script"))
+        self.assertEqual((boxes["wait_ci@api"]["state"], boxes["wait_ci@web"]["state"]), ("now", "idle"))
+
+    def test_la_question_relayee_a_un_autre_role_ne_compte_pas_un_passage(self):
+        journal = _planned(Journal()).enter("code").role("api", "developer").role("api", "architect")
+        self.assertEqual(_boxes(_scene(journal, "code", "api"))["code@api"]["sub"], "developer")
+
+    def test_un_revise_au_merge_gate_rentre_dans_chaque_voie(self):
+        journal = _forked_run_until_code_done().enter("merge_gate").result("revise").enter("code")
+        arrows = _arrows(_scene(journal, "code", "api"))
+        for repo in REPOS:
+            self.assertEqual(arrows[f"merge_gate>code@{repo}"], 1)
+
+    def test_une_escalade_part_de_la_voie_du_repo_qui_l_a_levee(self):
+        journal = _forked_run_until_code_done().enter("proof").action("api").action("web", "red")
+        journal._add("escalation", cause="proof.loop")
+        arrows = _arrows(_scene(journal, status="escalated"))
+        self.assertEqual(arrows["proof@web>escalate"], 1)
+        self.assertNotIn("proof@api>escalate", arrows)
+
+    def test_un_noeud_hors_nominal_n_a_de_boite_que_pour_le_repo_qui_l_a_joue(self):
+        journal = _forked_run_until_code_done().enter("wait_ci").action("api").action("web", "conflict")
+        journal.result("conflict").enter("resolve").role("web", "developer")
+        boxes = _boxes(_scene(journal, "resolve", "web"))
+        self.assertEqual(boxes["resolve@web"]["state"], "now")
+        self.assertNotIn("resolve@api", boxes)
+
 
 if __name__ == "__main__":
     unittest.main()
