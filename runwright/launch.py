@@ -71,6 +71,11 @@ def resume(ports: Ports, config: dict, run_id: str, instruction: str | None = No
     return _resume(ports, config, _known_run(ports, run_id), instruction)
 
 
+def check_playable(ports: Ports, project: str, issue: int, caller: str) -> None:
+    """Les gardes de `launch` sur l'issue elle-même, pour `next` qui reprend : ouverte, et à `caller`."""
+    _check_owner(ports, project, _read_issue(ports, project, issue), caller)
+
+
 def relaunch_parked(ports: Ports, config: dict, run_id: str) -> str:
     """La reprise de `sail` : un run que `dock --park-gated` a parqué, dans le dossier de son projet ; rend l'id."""
     _check_not_upgrading()

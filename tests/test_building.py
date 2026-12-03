@@ -203,6 +203,23 @@ class ParkedNextTest(BuildingCase):
         self.assertEqual("running", self.store.load_run(run_id)["status"])
         self.assertEqual([], self.orch.worktrees)
 
+    def assert_waits(self, run_id, reason, caller="first-mate"):
+        self.assertEqual([f"waiting: {reason}"], self.next_lines(12, caller=caller))
+        self.assertEqual("parked", self.store.load_run(run_id)["status"])
+
+    def test_next_ne_reprend_pas_le_run_d_une_issue_fermee(self):
+        run_id = self.parked()
+        self.host.issues[(PROJECT, 12)].state = "closed"
+        self.assert_waits(run_id, f"{PROJECT}#12 is closed: nothing to play")
+
+    def test_next_ne_reprend_pas_le_run_d_une_issue_d_un_autre_proprietaire(self):
+        run_id = self.parked()
+        self.host.add_milestone(PROJECT, "CAP-1", ORDERS)
+        launching.start_mission(self.ports, self.config, PROJECT, "CAP-1")
+        self.assert_waits(run_id, f"{PROJECT}#12 belongs to first-mate, not to {CAPTAIN}", caller=CAPTAIN)
+        self.host.issues[(PROJECT, 12)].milestone = "CAP-1"
+        self.assert_waits(run_id, f"{PROJECT}#12 belongs to {CAPTAIN}, not to first-mate")
+
     def test_un_run_abandonne_laisse_partir_un_run_neuf(self):
         run_id = self.parked()
         launching.abandon(self.ports, run_id, "director")

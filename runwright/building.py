@@ -39,7 +39,7 @@ def _discovered(ports, config: dict, project: str, caller: str) -> list[int]:
 def _start_one(ports, config: dict, project: str, number: int, caller: str) -> str:
     try:
         if parked := launching.resumable_run(ports.store, config, project, number):
-            return _resume_one(ports, config, parked)
+            return _resume_one(ports, config, parked, caller)
         issue = ports.code_host.get_issue(project, number)
         route = launching.route_for(issue, config)
         _check_fallback(route, _policy_of(ports, config, project, caller), project, number)
@@ -53,8 +53,9 @@ def _start_one(ports, config: dict, project: str, number: int, caller: str) -> s
     return f"launched {run_id} ({_label(route)}){note}"
 
 
-def _resume_one(ports, config: dict, parked: dict) -> str:
-    """Le run parqué repart sur son nœud au lieu d'un run neuf."""
+def _resume_one(ports, config: dict, parked: dict, caller: str) -> str:
+    """Le run parqué repart sur son nœud au lieu d'un run neuf, sous les gardes de l'issue."""
+    launching.check_playable(ports, parked["project"], parked["issue"], caller)
     launching.resume(ports, config, parked["id"])
     note = _mark_in_progress(ports, config, parked["project"], parked["issue"])
     return f"resumed {parked['id']} at {parked['node']}{note}"
