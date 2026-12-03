@@ -227,6 +227,15 @@ class CliTest(unittest.TestCase):
         summary = out.splitlines()[-1].split("  ", 4)[4]
         self.assertEqual((len(summary), summary[-1]), (120, "…"))
 
+    def test_journal_ne_montre_que_les_evenements_du_noeud_demande(self):
+        run_id = self.journaled(*(("node_started", node, {"passage": 1}) for node in ("frame", "plan", "review")),
+                                ("node_result", "plan", {"result": "done"}))
+        _, out, _ = self.call("journal", run_id, "--node", "plan")
+        header, *lines = out.splitlines()
+        self.assertTrue(header.endswith(", 2 event(s)"), header)
+        self.assertEqual([line.split("  ")[2:4] for line in lines],
+                         [["node_started", "plan"], ["node_result", "plan"]])
+
     def test_progress_envoie_une_note_au_run(self):
         run_id = self.launched()
         code, _, _ = self.call("progress", "--run", run_id, "--unit", "u:1", "starting Docker")

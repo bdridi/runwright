@@ -15,6 +15,11 @@ def render(run: dict | None, journal_id: str, events: list[dict], full: bool) ->
     return lines
 
 
+def select(events: list[dict], node: str | None) -> list[dict]:
+    """Les événements du nœud demandé, tous sans nœud demandé."""
+    return [event for event in events if node is None or event["node"] == node]
+
+
 def _header(run: dict | None, journal_id: str, count: int) -> str:
     item = f"{run['project']}#{run['issue']}" if run.get("issue") is not None else f"request in {run['project']}"
     return (f"Journal of run {journal_id}: {run['workflow']} on {item}, {run['status']} at node {run['node']}, "
