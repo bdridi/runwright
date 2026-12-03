@@ -266,6 +266,27 @@ def probe_unblocked(ports, config, now) -> list[str]:
     return _probe_ready_issues(ports, config, (_signal_unblocked,))
 
 
+def probe_opportunities(ports, config, now) -> list[str]:
+    """`issue.to_qualify` : une Opportunity `proposed` sans run `qualify`, signalée une fois à son propriétaire."""
+    done = []
+    for project in known_projects(ports, config):
+        try:
+            issues = building.opportunities_to_qualify(ports, project_config(project, config), project)
+        except Exception as error:  # un projet illisible ne doit pas arrêter les autres
+            done.append(f"error on {project}: {error}")
+            continue
+        for issue in issues:
+            done += _safely(ports, project, issue, _signal_to_qualify)
+    return done
+
+
+def _signal_to_qualify(ports, project: str, issue) -> list[str]:
+    owner = routing.owner_of(ports.store, ports.code_host, project, issue.number)
+    key = f"issue.to_qualify:{project}#{issue.number}"
+    return _send_once(ports, key, _journal_of(project, issue.number), owner, "issue.to_qualify",
+                      f"{project}#{issue.number}", {"project": project, "issue": issue.number, "title": issue.title})
+
+
 def known_projects(ports, config) -> list[str]:
     """Les projets des runs en base, plus ceux que le registre de la machine inscrit (`[projects.<alias>]`)."""
     return sorted({run["project"] for run in ports.store.runs()} | set(registered_projects(config)))
@@ -401,7 +422,7 @@ def _recurrence(ports, home: str, known: dict, event: dict) -> list[str]:
 _DEFECTS: dict = {"read_at": None, "known": {}, "last_event": 0}  # le cache de la sonde, le temps du processus
 
 
-PROBES: list = [probe_dock, probe_issues, probe_costs, probe_budgets, probe_defects]
+PROBES: list = [probe_dock, probe_issues, probe_opportunities, probe_costs, probe_budgets, probe_defects]
 
 
 # ---------- envoi dédoublonné ----------
