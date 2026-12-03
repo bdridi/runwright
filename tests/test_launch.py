@@ -438,6 +438,17 @@ class RouteForTest(unittest.TestCase):
                 self.assertEqual((route.workflow, route.fallback), ("strict-quick", None))
                 self.assertTrue(route.reason.startswith("launch.by_size.S ("), route.reason)
 
+    def test_un_projet_peut_garder_le_quick_nu_pour_s(self):
+        """E8 (#20) : la config du projet ou le bloc de l'issue ; les autres routes ne bougent pas."""
+        asked = {"fields": {"Size": "S"}, "body": '```toml # runwright\nworkflow = "quick"\n```'}
+        self.assertEqual(self._for(**asked), "quick")
+        self.config["launch"]["by_size"]["S"] = "quick"
+        self.assertEqual(self._for(fields={"Size": "S"}), "quick")
+        self.assertEqual(self._for(**asked), "quick")
+        self.assertEqual(self._for(fields={"Size": "M"}), "build")
+        self.assertEqual(self._for(type="Bug"), "heal")
+        self.assertEqual(self._for(type="Task"), "improve")
+
     def test_sans_size_c_est_m(self):
         self.assertEqual(self._for(), "build")
 
