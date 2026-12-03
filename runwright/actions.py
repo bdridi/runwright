@@ -94,7 +94,7 @@ def wait_ci(ctx: "ActionContext") -> "ActionResult":
 def merge(ctx: "ActionContext") -> "ActionResult":
     """Met la branche à jour si elle est en retard, puis merge la PR du repo (rien si elle l'est déjà).
 
-    Un conflit de rebase rend `conflict` : le workflow l'escalade.
+    Un conflit de merge rend `conflict` : le workflow l'escalade.
     """
     host, number, project = ctx.ports.code_host, _slot(ctx)["pr"], _host_project(ctx)
     if host.pull_request(project, number).state == "merged":
@@ -229,7 +229,7 @@ def _subject(ctx: "ActionContext") -> str:
 
 
 def _bring_up_to_date(mine: dict) -> "ActionResult | None":
-    """Rebase la branche sur la branche par défaut si elle est en retard, puis la repousse ; `None` si elle est à jour."""
+    """Merge la branche par défaut dans la branche si elle est en retard, puis la pousse ; `None` si elle est à jour."""
     worktree = mine.get("worktree")
     if not worktree:
         return None
@@ -238,11 +238,11 @@ def _bring_up_to_date(mine: dict) -> "ActionResult | None":
     behind, _ = _run(["git", "merge-base", "--is-ancestor", base, "HEAD"], worktree)
     if behind == 0:
         return None
-    code, output = _run(["git", "rebase", base], worktree)
+    code, output = _run(["git", "merge", "--no-edit", base], worktree)
     if code != 0:
-        _run(["git", "rebase", "--abort"], worktree)
+        _run(["git", "merge", "--abort"], worktree)
         return ActionResult("conflict", {"branch": mine["branch"], "base": base, "output": output[-OUTPUT_TAIL:]})
-    code, output = _run(["git", "push", "--force-with-lease", "origin", mine["branch"]], worktree)
+    code, output = _run(["git", "push", "origin", mine["branch"]], worktree)
     if code != 0:
         return ActionResult("red", {"branch": mine["branch"], "output": output[-OUTPUT_TAIL:]})
     return None
