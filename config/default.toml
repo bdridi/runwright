@@ -33,9 +33,10 @@ file_as = { Bug = "proposed", Task = "proposed" }  # l'état d'une issue dépos�
                                # un projet qui fait confiance à son `heal` met `Bug = "ready"` (Runwright le fait)
 
 [trust]                        # la confiance accordée à un run : la politique de ses gates (ask | skip | park)
-default = "full"               # le niveau d'un run quand ni l'issue (champ Trust) ni la mission n'en donnent
+default = "review"             # sans niveau sur l'issue (champ Trust) ni la mission : le merge attend le director
 # Un niveau est une table : `"<workflow>.<gate>"` (ou la table `[trust.<niveau>.<workflow>]`), sinon `<gate>`,
 # sinon `"*"`, sinon ask. Un projet ajoute ses niveaux ou déroge, ex. `[trust.review] build.merge = "skip"`.
+# Un projet (`[trust] default`) ou une issue (champ Trust) desserre s'il le veut.
 
 [trust.full]                   # confiance totale : tout passe
 "*" = "skip"
