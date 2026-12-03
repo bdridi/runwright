@@ -47,6 +47,7 @@ runwright/
                                 du monitor et du dashboard
   upgrade.py                    `runwright upgrade` : gardes, verrou, version, notification (ou redémarrage) des agents,
                                 relance du dashboard et du monitor, notes de release
+  capacity.py                   les couloirs par famille : combien, de quelle couche, qui les occupe, ce qui est refusé (§8.5)
   doctor.py                     `runwright doctor` : le contrôle de santé, en lecture seule, de la machine et des projets
   effective.py                  `runwright config --effective` : la config couche par couche, ce qu'un lancement résoudrait
   cli.py                        les sous-commandes de bin/runwright
@@ -256,7 +257,8 @@ schema_version(version INTEGER)
 Kinds d'événements : `run_started`, `node_started`, `node_result`, `worker_started`, `worker_report`, `question`,
 `answer`, `action_done`, `gate`, `escalation`, `remedy`, `fact`, `decided_alone`, `run_finished`, `dock` (les
 transitions du quai, §8.4, sur le journal `machine` : `{state, by, park_gated, parked}`). Le dashboard ne lit que ces
-tables et, hors de la base, deux fichiers à côté d'elle ou dans `~/.runwright/` (le quota, §7.1, et le quai).
+tables et, hors de la base, deux fichiers à côté d'elle ou dans `~/.runwright/` (le quota, §7.1, et le quai) ; la config
+des couloirs lui est donnée par son appelant (§8.5).
 
 `missions.issues_json` (le champ `issues` du dict mission, dans l'ordre du milestone, `state` : `open` ou `closed`) est
 noté par `mission start` (un échec de GitHub sur cette lecture ne refuse rien : la liste reste vide), par `mission
@@ -288,7 +290,7 @@ dashboard en fait une jauge (périmée au-delà de 45 minutes sans session de ru
 
 | Commande | Qui | Fait |
 |---|---|---|
-| `runwright launch <workflow> --project <p> [--issue N \| --request "..."] [--trust t] [--gate g=p ...] [--caller c]` | first-mate, captain | vérifie la capacité et le propriétaire, fige la confiance et les gates (§4.1), crée le run, l'ouvre dans un terminal Orca (`runwright run <id>`) ; refuse en anglais avec la raison, entre autres quand le dernier run de l'issue est parqué et se reprend |
+| `runwright launch <workflow> --project <p> [--issue N \| --request "..."] [--trust t] [--gate g=p ...] [--caller c]` | first-mate, captain | vérifie la capacité de la famille du workflow (§8.5) et le propriétaire, fige la confiance et les gates (§4.1), crée le run, l'ouvre dans un terminal Orca (`runwright run <id>`) ; refuse en anglais avec la raison, entre autres sans couloir libre (`<projet> has no free <famille> lane: … is N (<couche>)`, `the machine has no free <famille> lane: …`), quand la config des couloirs est en erreur (`machine_lanes` hors de la machine, `lanes` au-dessus de lui), et quand le dernier run de l'issue est parqué et se reprend |
 | `runwright file-issue (--runwright \| --project <p>) --type Bug\|Task\|Feature\|Capability\|Opportunity\|Spike --title t [--body t \| --body-file f] [--status proposed\|ready] [--size tiny\|small\|medium\|large] [--milestone m] [--trust t]` | first-mate, captain | dépose une issue ordinaire : le texte tel quel puis `## Context`, label `filed-by:<appelant>`, `proposed` par défaut, ni signature ni dédoublonnage (`runwright/filing.py`) |
 | `runwright file-issue (--runwright \| --project <p>) --type Bug\|Task --title t --observation-file f --recommendation-file f [--run r] [--signature s] [--trust t] [--repos ...]` | first-mate, captain | dépose un défaut (§8.2) |
 | `runwright migrate-fields --project <p> [--status-from "Runwright status"] [--mode-from Mode]` | director | recopie les anciens champs et `size`/`trust`/`mode` du bloc dans les champs de `[fields]` (`review` → `to-approve`, S/M/L → small/medium/large), issues ouvertes et fermées, sans écraser, puis allège le bloc ; seulement à quai et sans run vivant, et refusé si un champ renommé dans `[fields]` n'existe pas |
@@ -299,7 +301,7 @@ dashboard en fait une jauge (périmée au-delà de 45 minutes sans session de ru
 | `runwright upgrade [--restart-sessions]` | director (via `/runwright:upgrade`), jamais un agent | passe la machine sur la version du plugin qui s'exécute (§8.1) |
 | `runwright dock [--park-gated] [--caller c]` | director, first-mate (jamais un captain) | met la machine à quai (§8.4) |
 | `runwright sail [--caller c]` | director, first-mate (jamais un captain) | la remet en mer et relance les runs parqués par le quai (§8.4) |
-| `runwright doctor [--project <alias\|owner/repo>]` | tous | lecture seule : la machine (outils, `gh auth`, lanceur, version, terminaux, boîtes lues sans acquitter, courrier acquitté resté non lu dans Orca, captains) et chaque projet inscrit (registre, config, workflows, repos, champs de la file, secrets de CI), une ligne `ok`/`warning`/`failing` par contrôle ; code 1 s'il y a un `failing` ; `setup` et `upgrade` l'affichent à leur fin sans changer leur code (`runwright/doctor.py`) |
+| `runwright doctor [--project <alias\|owner/repo>]` | tous | lecture seule : la machine (outils, `gh auth`, lanceur, version, terminaux, boîtes lues sans acquitter, courrier acquitté resté non lu dans Orca, captains) et chaque projet inscrit (registre, config, workflows, repos, champs de la file, couloirs (§8.5), secrets de CI), une ligne `ok`/`warning`/`failing` par contrôle ; code 1 s'il y a un `failing` ; `setup` et `upgrade` l'affichent à leur fin sans changer leur code (`runwright/doctor.py`) |
 | `runwright report ...`, `runwright ask ...` | un worker | envoie son rapport / sa question à son run |
 | `runwright remedy <run> <remède> [--node n] [--instruction t] [--role r] [--answer a] [--decided-alone] [--caller c]` | first-mate, captain | envoie un remède |
 | `runwright check [--as <adresse>]` | first-mate, captain | lit et acquitte sa boîte (`first-mate` ou `captain:<projet>:<milestone>`) |
@@ -309,7 +311,7 @@ dashboard en fait une jauge (périmée au-delà de 45 minutes sans session de ru
 | `runwright tell <adresse> "<texte>" [--as <expéditeur>]` | director, first-mate, captain | dépose une note libre (fait `note`, `detail.text`) dans la boîte du `first-mate` ou d'un `captain:<projet>:<milestone>` inscrit `running` ; refuse un autre destinataire et un texte vide |
 | `runwright monitor` | le terminal du monitor | la boucle |
 | `runwright statusline` | Claude Code (`--settings` du first-mate et des captains) | note le quota de Claude dans `~/.runwright/capacity/claude.json`, chaîne la statusline de l'utilisateur ; ne lève jamais |
-| `runwright dashboard [--port 7800]` | director | la page |
+| `runwright dashboard [--port 7800]` | director | la page ; elle donne au serveur les couloirs (fournisseur `lanes`, `capacity.view`, §8.5) |
 | `runwright config --effective [--project p] [--issue N]` | tous | lecture seule : chaque valeur effective, sa couche (plugin, machine, projet, mission, derived) et les valeurs couvertes ; avec `--issue` (et `--project`), le workflow, la confiance et les gates qu'un lancement résoudrait et pourquoi, ou ce que le run vivant a figé (`runwright/effective.py`) |
 | `runwright workflows` | tous | liste et valide les workflows (intégrés + `.runwright/workflows/` du projet) |
 
@@ -402,6 +404,30 @@ L'état vit dans `~/.runwright/dock.json` (absent : `sailing`) : `{"state": "doc
   peut pas l'être est dit, sans arrêter les autres.
 - **Dashboard** : une bannière (Sailing, Docking, Docked) et les boutons Dock et Sail, par `POST /api/dock` et
   `POST /api/sail` (`Host` et `Origin` locaux, corps JSON), qui jouent le même code que la CLI.
+
+### 8.5 La capacité par famille (`runwright/capacity.py`)
+
+Chaque famille de workflows (`family:` du YAML : `building`, `shaping`) a ses couloirs :
+
+```toml
+[capacity.building]            # idem [capacity.shaping]
+lanes = 2                      # runs vivants de la famille par projet
+machine_lanes = 10             # tous projets confondus ; réservé au plugin et à ~/.runwright/config.toml
+```
+
+- Couches : plugin < machine < projet < `[config]` des ordres de la mission. Les ordres montent (ou baissent) les `lanes`
+  du projet, un seul pool pour tous ses runs, jamais au-dessus de `machine_lanes`.
+- L'ancien `[capacity]` à plat (`lanes`, `machine_lanes`) vaut `capacity.building`, couche par couche
+  (`config.migrated_capacity`) ; les fichiers ne sont pas réécrits.
+- Un run vivant (`running`, `waiting`, `escalated`) tient un couloir de sa famille ; l'espace d'un shaping en direct
+  (confiance `interactive`) n'en tient aucun.
+- En erreur : `machine_lanes` dans la config d'un projet ou des ordres (refus de tout `launch` et `resume`, de
+  `mission start` et `reload`), `lanes` au-dessus de `machine_lanes`. `doctor` les dit `failing`, et avertit quand
+  `lanes` atteint la moitié de `machine_lanes`.
+- Dashboard : `make_server(..., lanes=fn)` ; `fn()` rend `{machine: {famille: n}, projects: {projet: {mission,
+  building: {lanes, layer}, shaping: {lanes, layer}}}, findings: [{status, project, detail}]}`. `/api/overview` l'ajoute
+  sous `capacity` avec `used: {projet: {famille: runs vivants}}`, lu dans la base ; `null` sans fournisseur. La page
+  montre les couloirs dans la sidebar et dans Insights > Capacité.
 
 ## 9. Les sept workflows intégrés
 
@@ -522,7 +548,7 @@ Le monitor observe et envoie des faits ; le first-mate (ou le captain) lance ; `
 - **La file** : le champ `[fields] status` (`Runwright Status`) et ses valeurs `[queue]` (`proposed`, `qualified`, `ready`, `publish_as = "proposed"`, `in_progress = "running"`, `to_approve = "to-approve"`, `approved`, `blocked`, `file_as`). Le monitor dit qui agit, pour les runs de building : `to-approve` quand un gate attend, `blocked` sur une autre escalade, `running` une fois répondue ; `approved`, posé par le director, approuve le gate. Poser une valeur n'arrête jamais rien : un champ qui la refuse est signalé. L'adapter GitHub crée les champs aux noms par défaut (single select, toutes les options) sur le propriétaire du repo la première fois qu'il en pose un absent (`createIssueField`) ; un autre champ absent devient un label `<champ>:<valeur>`. **Le passage de `proposed` à `ready` est le seul déclencheur du building.** `publish_issues` pose `publish_as` (`proposed` par défaut, `ready` si le contexte du run ou la config le dit) sur chaque issue qu'elle crée ; le director les passe `ready` sur GitHub ; une issue écrite à la main passée `ready` part aussi. À quai, `issue.ready` n'est pas envoyé. Port codeHost : `issues_with_field(project, field, value)` (issues ouvertes).
 - **`runwright next --project <p> [--issue N ...]`** : sans `--issue`, les issues ouvertes `ready` du projet sans run vivant ni building terminé avec succès ; quand le dernier run de l'issue est parqué et se reprend, `next` le reprend au lieu d'en lancer un (`resumed <run> at <node>`), sous les gardes de `launch` sur l'issue : fermée, ou à un autre propriétaire que l'appelant, il attend et le run reste parqué ; une lancée passe à `in_progress` si la config le définit ; une ligne par issue, `launched <run> (<workflow>)` ou `waiting: <raison de refus de launch>`. Sur un choix par défaut, la ligne est `launched <run> (<workflow>: default, <raison>)` et le journal du run reçoit `workflow_defaulted` (`{workflow, reason}`, juste après `run_started`) ; avec `[launch] fallback = "refuse"` (défaut `"launch"` ; le `[config]` d'une mission vaut pour son captain), l'issue attend (`waiting: ...`) sans run ni `in_progress` ; toute autre valeur la fait attendre aussi. En mission active, le captain ne reçoit que les issues de son milestone, et ses ordres limitent les workflows (`runwright/building.py`).
 - **`issue.ready`** : sonde du monitor ; pour chaque projet connu (runs en base, plus le registre `[projects.<alias>]` de la config machine), un seul appel `issues_with_field` par tour, avec la file (`[queue]`) de la config du projet lue dans son dossier ; une issue `ready` sans run vivant ni building terminé fait `issue.ready` à son propriétaire, une fois par essai (clé = nombre de runs de l'issue ; journal `issue:<projet>#<n>`), donc re-signalée si elle redevient `ready` après un échec.
-- **`issue.to_qualify`** : sonde `probe_opportunities` ; une issue ouverte `proposed` de type `Opportunity` sans aucun run `qualify` fait un fait à son propriétaire, une seule fois (`{project, issue, title}`) ; son propriétaire (first-mate ou captain) lance `qualify`. À quai (`docking`, `docked`), la sonde n'envoie ni ne note rien : le fait part après `sail`. `qualify` est un shaping : il ne prend pas de couloir.
+- **`issue.to_qualify`** : sonde `probe_opportunities` ; une issue ouverte `proposed` de type `Opportunity` sans aucun run `qualify` fait un fait à son propriétaire (`{project, issue, title}`), seulement quand un couloir de shaping est libre pour le projet (§8.5), et une fois par état de la clé `issue.to_qualify:<projet>#<n>:<shapings finis sur la machine>` : un lancement refusé faute de couloir est donc signalé de nouveau quand un shaping finit ; son propriétaire (first-mate ou captain) lance `qualify`. À quai (`docking`, `docked`), la sonde n'envoie ni ne note rien : le fait part après `sail`. `qualify` est un shaping : il prend un couloir de shaping.
 - **Opportunity mise en forme** : quand un shaping lancé sur une Opportunity publie, `publish_issues` la commente `Shaped into #N` et la ferme (port `close_issue`), une fois.
 - **`issue.unblocked`** : même sonde, sur ces mêmes issues `ready` en attente ; quand les bloqueurs, ouverts au tour précédent, sont tous fermés, un fait au propriétaire, une seule fois (dédoublonné en base sur le run publieur).
 

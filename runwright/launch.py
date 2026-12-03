@@ -13,8 +13,8 @@ from dataclasses import asdict
 from datetime import UTC, datetime
 from typing import NamedTuple
 
-from runwright import actions, escalations, issue_block, machine, quota, routing, scope, trust as trusting, workflow as workflows
-from runwright.config import dock_state, field_names, merge, plugin_version, project_config, registered_dir, upgrade_lock
+from runwright import actions, capacity, escalations, issue_block, machine, quota, routing, scope, trust as trusting, workflow as workflows
+from runwright.config import dock_state, field_names, merge, migrated_capacity, plugin_version, project_config, registered_dir, upgrade_lock
 from runwright.engine import Ports, RunState
 
 ORDERS_BLOCK = re.compile(r"```toml[ \t]+#[ \t]*(?:runwright|adze)[ \t]*\n(.*?)```", re.DOTALL)  # adze : avant 0.6.0
@@ -55,7 +55,7 @@ def launch(ports: Ports, config: dict, workflow: str, project: str, issue: int |
     _check_workflow_allowed(flow, mission, caller)
     _check_budget(mission)
     config = _config_of(config, mission)
-    _check_capacity(ports, config, flow, project)
+    _check_capacity(ports, config, flow, project, mission)
     state = _new_state(ports, config, flow, project, item, request, mission, trust, gates)
     _start(ports, state, flow)
     _open_terminal(ports, config, state)
@@ -187,7 +187,7 @@ def _resume(ports: Ports, config: dict, state: RunState, instruction: str | None
     _check_not_already_played(ports, state.project, state.issue)
     flow = known_workflow(config, state.workflow)
     mission = ports.store.mission(state.mission) if state.mission else None
-    _check_capacity(ports, _config_of(config, mission), flow, state.project)
+    _check_capacity(ports, _config_of(config, mission), flow, state.project, mission)
     _prepare(ports, config, state, flow, instruction)
     revive(ports, state)
     _open_terminal(ports, config, state)
@@ -430,7 +430,7 @@ def _check_owner(ports: Ports, project: str, item, caller: str) -> str:
     owner = _owner(ports, project, item, caller, mission)
     if item is not None and owner != caller:
         raise LaunchRefused(f"{project}#{item.number} belongs to {owner}, not to {caller}")
-    if mission and caller == routing.FIRST_MATE and _building_runs(ports, project):
+    if mission and caller == routing.FIRST_MATE and capacity.live_runs(ports.store, project, "building"):
         raise LaunchRefused(f"mission {mission['id']} is active in {project} and its captain holds the lanes: "
                             f"the first-mate launches nothing there while a lane is taken")
     if mission and caller.startswith("captain:") and caller != mission["captain"]:
@@ -467,22 +467,10 @@ def _allowed_workflows(mission: dict | None) -> list[str]:
     return listed + ([default] if default and default not in listed else []) if listed else []
 
 
-def _check_capacity(ports: Ports, config: dict, flow, project: str) -> None:
-    if flow.family != "building":
-        return
-    capacity = config.get("capacity", {})
-    in_project, on_machine = len(_building_runs(ports, project)), len(_building_runs(ports, None))
-    if in_project >= capacity.get("lanes", 2):
-        raise LaunchRefused(f"{project} has no free lane: {in_project} building runs alive, "
-                            f"capacity.lanes is {capacity.get('lanes', 2)}")
-    if on_machine >= capacity.get("machine_lanes", 4):
-        raise LaunchRefused(f"the machine has no free lane: {on_machine} building runs alive, "
-                            f"capacity.machine_lanes is {capacity.get('machine_lanes', 4)}")
-
-
-def _building_runs(ports: Ports, project: str | None) -> list[dict]:
-    live = ports.store.runs(project, live_only=True)
-    return [run for run in live if run.get("family") == "building"]
+def _check_capacity(ports: Ports, config: dict, flow, project: str, mission: dict | None) -> None:
+    reason = capacity.refusal(ports.store, config, mission, flow.family, project)
+    if reason:
+        raise LaunchRefused(reason)
 
 
 # ---------- créer et ouvrir le run ----------
@@ -562,7 +550,15 @@ def _read_orders(ports: Ports, project: str, milestone: str) -> dict:
         raise LaunchRefused(f"the orders of milestone {milestone!r} are not valid TOML: {error}") from error
     if not orders.get("objective"):
         raise LaunchRefused(f"the orders of milestone {milestone!r} need an `objective`")
+    _check_orders_capacity(orders)
     return orders
+
+
+def _check_orders_capacity(orders: dict) -> None:
+    """Refuse tôt, au `mission start` et au `reload`, des ordres qui touchent au plafond de la machine."""
+    wrong = capacity.misplaced_ceilings(capacity.mission_layers({"orders": orders}))
+    if wrong:
+        raise LaunchRefused(wrong[0])
 
 
 def _new_mission(ports: Ports, project: str, milestone: str, orders: dict) -> dict:
@@ -643,7 +639,7 @@ def _agent_model(name: str, ports: Ports) -> str:
 
 def _config_of(config: dict, mission: dict | None) -> dict:
     overrides = ((mission or {}).get("orders") or {}).get("config")
-    return merge(config, overrides) if isinstance(overrides, dict) else config
+    return merge(config, migrated_capacity(overrides)) if isinstance(overrides, dict) else config
 
 
 def _project_dir(config: dict) -> str:

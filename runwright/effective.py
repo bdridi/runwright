@@ -92,7 +92,9 @@ def _derived(files: list, project_dir: str) -> dict:
 def _mission_layer(mission: dict | None) -> list[tuple[str, dict]]:
     """Le `[config]` des ordres de la mission, comme `launch` l'applique."""
     overrides = ((mission or {}).get("orders") or {}).get("config")
-    return [(f"mission {mission['id']}", overrides)] if isinstance(overrides, dict) else []
+    if not isinstance(overrides, dict):
+        return []
+    return [(f"mission {mission['id']}", configs.migrated_capacity(overrides))]
 
 
 def _read_issue(ports, project: str, number: int):

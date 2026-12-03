@@ -11,7 +11,7 @@ import urllib.request
 from pathlib import Path
 
 from runwright.dashboard import demo
-from runwright.dashboard.server import make_server
+from runwright.dashboard.server import make_server, overview
 
 SCHEMA = """
 CREATE TABLE runs(id TEXT PRIMARY KEY, workflow TEXT, family TEXT, project TEXT, issue INTEGER, request TEXT,
@@ -67,6 +67,48 @@ def _remplir(chemin):
     base.execute("INSERT INTO agents VALUES ('first-mate','t1','running','opus','2026-01-01T12:00:00')")
     base.commit()
     base.close()
+
+
+class TestCouloirs(unittest.TestCase):
+    """`overview.capacity` : la config vient du fournisseur `lanes`, l'usage de la base."""
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.base = str(Path(folder.name) / "runwright.db")
+        _remplir(self.base)
+        self.given = {"machine": {"building": 10, "shaping": 10}, "projects": {}, "findings": []}
+        self.connection = sqlite3.connect(self.base)
+        self.connection.row_factory = sqlite3.Row
+        self.addCleanup(self.connection.close)
+
+    def run_of(self, run_id, family, project, status="running", mode="review", mission=None):
+        self.connection.execute("INSERT INTO runs(id, family, project, status, mode, mission) VALUES (?,?,?,?,?,?)",
+                                (run_id, family, project, status, mode, mission))
+
+    def test_l_usage_compte_les_runs_vivants_par_projet_et_par_famille(self):
+        self.run_of("m1", "building", "shop", "waiting", mission="v1")  # un run de mission : dans son projet
+        self.run_of("live", "shaping", "shop", mode="interactive")  # le shaping en direct : jamais compté
+        view = overview(self.connection, lanes=lambda: self.given)["capacity"]
+        self.assertEqual({"blog": {"shaping": 1}, "shop": {"building": 2}}, view["used"])
+        self.assertEqual(self.given["machine"], view["machine"])
+
+    def test_sans_fournisseur_la_capacite_est_nulle(self):
+        self.assertIsNone(overview(self.connection)["capacity"])
+
+    def test_un_changement_de_config_change_la_version(self):
+        before = overview(self.connection, lanes=lambda: self.given)["version"]
+        self.assertTrue(overview(self.connection, before, lanes=lambda: self.given).get("unchanged"))
+        changed = {**self.given, "machine": {"building": 4, "shaping": 4}}
+        self.assertNotEqual(before, overview(self.connection, before, lanes=lambda: changed)["version"])
+
+    def test_le_serveur_rend_ce_que_donne_son_fournisseur(self):
+        server = make_server(self.base, 0, lanes=lambda: self.given)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        with urllib.request.urlopen(f"http://127.0.0.1:{server.server_address[1]}/api/overview") as reply:
+            self.assertEqual(self.given["machine"], json.loads(reply.read())["capacity"]["machine"])
 
 
 class TestDashboard(unittest.TestCase):

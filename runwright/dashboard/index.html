@@ -293,7 +293,7 @@ pre.text { white-space:pre-wrap; word-break:break-word; margin:6px 0 0; padding:
   .metric b { font-weight:600; }
   .metric .unit { display:block; color:var(--muted); font-size:11.5px; line-height:1.35; }
   .now-grid { grid-template-columns:repeat(auto-fit, minmax(min(400px, 100%), 1fr)); } .dgrid { grid-template-columns:repeat(auto-fit, minmax(min(440px, 100%), 1fr)); }
-  /* téléphone : une barre de quatre sections en bas, les sous-onglets en pastilles qu'on fait défiler */
+  /* téléphone : une barre de cinq sections en bas, les sous-onglets en pastilles qu'on fait défiler */
   @media (max-width:900px) {
     html, body { height:auto; }
     body { padding-bottom:72px; }
@@ -301,8 +301,8 @@ pre.text { white-space:pre-wrap; word-break:break-word; margin:6px 0 0; padding:
     .subnav { gap:6px; padding:10px 16px; top:52px; align-items:center; }
     .subnav a { height:32px; padding:0 12px; border:1px solid var(--line); border-radius:999px; color:var(--fg); } .subnav a small { display:none; }
     .subnav a.on { background:var(--strong); border-color:var(--strong); color:var(--on-strong); }
-    .tabbar { display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); position:fixed; left:0; right:0; bottom:0; z-index:6; background:var(--card); border-top:1px solid var(--line); padding-bottom:env(safe-area-inset-bottom, 0); }
-    .tabbar a { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px; min-height:56px; color:var(--faint); font-size:11px; } .tabbar a.on { color:var(--fg); font-weight:500; }
+    .tabbar { display:grid; grid-template-columns:repeat(5, minmax(0, 1fr)); position:fixed; left:0; right:0; bottom:0; z-index:6; background:var(--card); border-top:1px solid var(--line); padding-bottom:env(safe-area-inset-bottom, 0); }
+    .tabbar a { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px; min-height:56px; color:var(--faint); font-size:10.5px; white-space:nowrap; } .tabbar a.on { color:var(--fg); font-weight:500; }
     .tabbar .ti { position:relative; height:22px; display:grid; place-items:center; } .tabbar .cnt { position:absolute; top:-4px; left:14px; min-width:16px; height:16px; padding:0 4px; font-size:10px; }
     main { padding:16px; } .d-head h1 { font-size:19px; }
     .er { grid-template-columns:40px 26px minmax(0, 1fr) 16px; grid-template-areas:"at ic who ch" "sm sm sm sm" "bd bd bd bd"; gap:4px 10px; } .er .sm { white-space:normal; grid-column:1 / -1; padding-left:0; } .er .bd { justify-self:start; }
@@ -378,6 +378,25 @@ pre.text { white-space:pre-wrap; word-break:break-word; margin:6px 0 0; padding:
   .subnav a.on { border-bottom-color:var(--accent); color:var(--accent); }
   .more { color:var(--accent); }
   .kpi b.run, .metric b.run { color:var(--run); } .kpi b.q, .metric b.q { color:var(--q); } .kpi b.accent { color:var(--accent); } .kpi b.bad { color:var(--bad); }
+  /* les couloirs par famille : sous chaque projet, les jauges de la machine en pied, la page Insights > Capacité */
+  :root { --shaping:#9333ea; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --shaping:#c084fc; } }
+  :root[data-theme="dark"] { --shaping:#c084fc; }
+  .fam-building { --f:var(--run-dot); } .fam-shaping { --f:var(--shaping); }
+  .pi { flex-wrap:wrap; }
+  .plns { flex-basis:100%; display:grid; gap:3px; padding-left:31px; }
+  .plns .badge { justify-self:start; }
+  .lns { display:flex; align-items:center; flex-wrap:wrap; gap:3px; font-weight:400; }
+  .lns i { width:10px; height:6px; border-radius:2px; background:var(--line); } .lns i.on { background:var(--f); }
+  .lns small { margin-left:3px; font-size:11px; color:var(--faint); font-variant-numeric:tabular-nums; }
+  .gauges { display:grid; gap:6px; } .gauges:empty { display:none; }
+  .mg { display:grid; gap:3px; font-size:11.5px; color:var(--muted); } .mg span { display:flex; justify-content:space-between; gap:8px; }
+  .mg .bar i { background:var(--f); }
+  .split { height:10px; } .split i { background:var(--c); }
+  .legend { display:flex; flex-wrap:wrap; gap:4px 14px; margin-top:8px; font-size:12px; color:var(--muted); }
+  .legend i { display:inline-block; width:8px; height:8px; border-radius:2px; margin-right:5px; background:var(--c); }
+  .scroll-x { overflow-x:auto; }
+  .note { padding:9px 12px; border-radius:var(--radius); background:var(--warn-bg); color:var(--warn); } .note.failing { background:var(--bad-bg); color:var(--bad); }
   /* téléphone : la sidebar devient le bandeau du haut, les projets une rangée de pastilles qu'on fait défiler */
   @media (max-width:900px) {
     body { display:block; }
@@ -390,6 +409,7 @@ pre.text { white-space:pre-wrap; word-break:break-word; margin:6px 0 0; padding:
     .pi.on { border-color:color-mix(in srgb, var(--accent) 45%, transparent); } .pi.on::before { display:none; }
     .pi .av { width:22px; height:22px; border-radius:999px; }
     .subnav { position:static; }
+    .plns, .gauges { display:none; }   /* le bandeau reste bas : la page Insights porte le détail */
     .tabbar a.on { color:var(--accent); }
     .subnav a.on { background:var(--accent); border-color:var(--accent); color:#fff; }
   }
@@ -401,6 +421,7 @@ pre.text { white-space:pre-wrap; word-break:break-word; margin:6px 0 0; padding:
   <div class="side-h">Projets</div>
   <nav class="plist" id="projects" aria-label="Projets"></nav>
   <div class="side-foot">
+    <div class="gauges" id="gauges"></div>
     <a class="health" id="health" href="#/overview"></a>
     <div class="side-row"><button class="theme" id="theme" title="Thème"></button><span class="clock" id="clock"></span></div>
     <div class="ver" id="ver"></div>
@@ -1061,17 +1082,59 @@ function costsPage(rt) {
     ${on === 'pilotage' ? pilotingCosts(DATA.piloting) : runsCosts(DATA.runs)}`;
 }
 
-/* --- le menu : la vue d'ensemble, les workflows (un onglet chacun), les missions, les coûts --- */
-const SECTIONS = [['overview', "Vue d'ensemble"], ['wf', 'Workflows'], ['missions', 'Missions'], ['costs', 'Coûts']];
-const route = () => { const [page = 'overview', id = ''] = location.hash.slice(2).split('/').map(decodeURIComponent); return {page:['overview', 'wf', 'run', 'missions', 'costs'].includes(page) ? page : 'overview', id}; };
+/* --- les couloirs par famille : la config vient du serveur (`capacity.view`), l'usage de la base --- */
+const FAMILIES = [['building', 'Building'], ['shaping', 'Shaping']];
+const usedBy = (project, family) => OV.capacity.used[project]?.[family] || 0;
+const usedOnMachine = family => Object.keys(OV.capacity.used).reduce((n, p) => n + usedBy(p, family), 0);
+const findingsOf = project => OV.capacity.findings.filter(f => f.project === project);
+const findingBadge = (project, none = '') => {
+  const found = findingsOf(project);
+  return found.some(f => f.status === 'failing') ? '<span class="badge bad">erreur</span>' : found.length ? '<span class="badge warn">50%+</span>' : none;
+};
+function laneCells(project, family, label) {
+  const used = usedBy(project, family), lanes = OV.capacity.projects[project][family].lanes;
+  const cells = Array.from({length:lanes}, (_, i) => `<i class="${i < used ? 'on' : ''}"></i>`).join('');
+  return `<span class="lns fam-${family}" title="${label} : ${used} couloir(s) pris sur ${lanes}">${cells}<small>${used}/${lanes}</small></span>`;
+}
+const projectLanes = project => OV.capacity?.projects[project]
+  ? `<span class="plns">${FAMILIES.map(([f, l]) => laneCells(project, f, l)).join('')}${findingBadge(project)}</span>` : '';
+function machineGauge([family, label]) {
+  const used = usedOnMachine(family), max = OV.capacity.machine[family];
+  return `<div class="mg fam-${family}"><span><span>Machine ${label.toLowerCase()}</span><b class="num">${used}/${max}</b></span><div class="bar"><i style="width:${Math.min(100, 100 * used / (max || 1))}%"></i></div></div>`;
+}
+function familyGauge([family, label]) {
+  const used = usedOnMachine(family), max = OV.capacity.machine[family];
+  const taken = Object.keys(OV.capacity.used).filter(p => usedBy(p, family));
+  const share = p => `<i style="--c:var(${hueOf(p)});width:${100 * usedBy(p, family) / Math.max(max, used, 1)}%" title="${esc(p)} : ${usedBy(p, family)}"></i>`;
+  return `<div class="card"><h3>${label} <em class="num">${used} / ${max} sur la machine</em></h3><div class="bar split">${taken.map(share).join('')}</div>
+    <div class="legend">${taken.map(p => `<span><i style="--c:var(${hueOf(p)})"></i>${esc(p)} ${usedBy(p, family)}</span>`).join('') || '<span>Aucun couloir pris.</span>'}</div></div>`;
+}
+function capacityRow([project, row]) {
+  const cell = ([f, l]) => `<td>${laneCells(project, f, l)}<span class="faint">${esc(row[f].layer)}</span></td>`;
+  return `<tr><td>${esc(project)}${row.mission ? `<div class="faint">mission ${esc(row.mission)}</div>` : ''}</td>${FAMILIES.map(cell).join('')}<td>${findingBadge(project, '<span class="badge ok">ok</span>')}</td></tr>`;
+}
+function insightsPage() {
+  const head = '<div class="hero-line"><h1 style="margin:0">Capacité</h1><span>les couloirs par famille de workflows</span></div>';
+  if (!OV.capacity) return `${head}<p class="empty">Capacité indisponible : lancez le dashboard avec <code>runwright dashboard</code></p>`;
+  const rows = Object.entries(OV.capacity.projects).map(capacityRow).join('') || '<tr><td colspan="4" class="muted">Aucun projet inscrit.</td></tr>';
+  return `${head}<div class="dgrid">${FAMILIES.map(familyGauge).join('')}</div>
+    <div class="scroll-x"><table class="list"><thead><tr><th>Projet</th>${FAMILIES.map(([, l]) => `<th>${l}</th>`).join('')}<th>Doctor</th></tr></thead><tbody>${rows}</tbody></table></div>
+    ${OV.capacity.findings.map(f => `<div class="note ${esc(f.status)}"><b>${esc(f.project)}</b> : ${esc(f.detail)}</div>`).join('')}`;
+}
+const INSIGHTS_TABS = [['capacity', 'Capacité']];
+
+/* --- le menu : la vue d'ensemble, les workflows (un onglet chacun), les missions, les coûts, les insights --- */
+const SECTIONS = [['overview', "Vue d'ensemble"], ['wf', 'Workflows'], ['missions', 'Missions'], ['costs', 'Coûts'], ['insights', 'Insights']];
+const route = () => { const [page = 'overview', id = ''] = location.hash.slice(2).split('/').map(decodeURIComponent); return {page:['overview', 'wf', 'run', 'missions', 'costs', 'insights'].includes(page) ? page : 'overview', id}; };
 const sectionOf = rt => rt.page === 'run' ? 'wf' : rt.page;
 const lastWorkflow = () => stored('runwright-workflow');
-const sectionHref = k => k === 'costs' ? '#/costs/runs' : k === 'wf' ? (OV?.workflows.length ? `#/wf/${encodeURIComponent(OV.workflows.find(w => w.name === lastWorkflow())?.name || OV.workflows[0].name)}` : '#/overview') : `#/${k}`;
+const sectionHref = k => k === 'costs' ? '#/costs/runs' : k === 'insights' ? '#/insights/capacity' : k === 'wf' ? (OV?.workflows.length ? `#/wf/${encodeURIComponent(OV.workflows.find(w => w.name === lastWorkflow())?.name || OV.workflows[0].name)}` : '#/overview') : `#/${k}`;
 const sectionBadge = k => !OV ? {n:0, cls:''} : k === 'overview' ? (escalations().length ? {n:escalations().length, cls:'q'} : {n:live().length, cls:'run'})
   : k === 'missions' ? {n:missions().filter(m => m.status === 'active').length, cls:''} : {n:0, cls:''};
 const TAB_ICON = {
   overview:'<circle cx="12" cy="12" r="9"/><polygon points="10 8 16 12 10 16 10 8"/>', wf:'<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
   missions:'<path d="M4 21V4h12l-2 4 2 4H4"/>', costs:'<path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 6-6"/>',
+  insights:'<path d="M5 21v-7M12 21V4M19 21v-11"/>',
 };
 const badgeOf = k => { const {n, cls} = sectionBadge(k); return n ? `<span class="cnt ${cls}">${n}</span>` : ''; };
 function menu(rt) {
@@ -1081,7 +1144,8 @@ function menu(rt) {
     tabs:SECTIONS.map(([k, l]) => `<a href="${sectionHref(k)}" class="${k === on ? 'on' : ''}"><span class="ti"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">${TAB_ICON[k]}</svg>${badgeOf(k)}</span><span>${l}</span></a>`).join(''),
     sub:on === 'wf' && OV ? OV.workflows.map(w => `<a href="#/wf/${encodeURIComponent(w.name)}" role="tab" class="${w.name === current ? 'on' : ''}" aria-selected="${w.name === current}">${esc(w.name)} <small>${w.runs}</small></a>`).join('')
       : on === 'missions' && OV ? missionTabs(rt.id)
-      : on === 'costs' ? COST_TABS.map(([k, l]) => `<a href="#/costs/${k}" role="tab" class="${k === costTabOf(rt) ? 'on' : ''}" aria-selected="${k === costTabOf(rt)}">${l}</a>`).join('') : '',
+      : on === 'costs' ? COST_TABS.map(([k, l]) => `<a href="#/costs/${k}" role="tab" class="${k === costTabOf(rt) ? 'on' : ''}" aria-selected="${k === costTabOf(rt)}">${l}</a>`).join('')
+      : on === 'insights' ? INSIGHTS_TABS.map(([k, l]) => `<a href="#/insights/${k}" role="tab" class="on" aria-selected="true">${l}</a>`).join('') : '',
   };
 }
 
@@ -1122,12 +1186,13 @@ function projectItem([key, label]) {
   const avatar = key === 'all' ? '<span class="av" style="--c:var(--accent)"><i class="fa-solid fa-layer-group"></i></span>'
     : `<span class="av" style="--c:var(${hueOf(key)})">${esc(key[0].toUpperCase())}</span>`;
   return `<button class="pi ${project === key ? 'on' : ''}" data-project="${esc(key)}" aria-pressed="${project === key}">${avatar}<span class="pn">${esc(label)}</span>
-    ${running ? `<span class="cnt run" title="${running} run(s) vivant(s)">${running}</span>` : ''}${open ? `<span class="cnt q" title="${open} escalade(s) ouverte(s)">${open}</span>` : ''}</button>`;
+    ${running ? `<span class="cnt run" title="${running} run(s) vivant(s)">${running}</span>` : ''}${open ? `<span class="cnt q" title="${open} escalade(s) ouverte(s)">${open}</span>` : ''}${projectLanes(key)}</button>`;
 }
 let paintedSide = '';
 function paintSide() {
   const html = [['all', 'Tous les projets'], ...OV.projects.map(p => [p, p])].map(projectItem).join('');
   if (html !== paintedSide) { document.getElementById('projects').innerHTML = html; paintedSide = html; }
+  document.getElementById('gauges').innerHTML = OV.capacity ? FAMILIES.map(machineGauge).join('') : '';
   document.getElementById('ver').textContent = OV.plugin_version ? `Runwright v${OV.plugin_version}` : '';
 }
 /* La bannière du quai et ses deux boutons : les seules écritures de la page (POST /api/dock, /api/sail). */
@@ -1166,7 +1231,7 @@ async function dockCommand(name) {
   paintDock();
   await refresh();
 }
-const PAGES = {overview:overviewPage, wf:rt => workflowPage(rt.id), run:runPage, missions:rt => missionsPage(rt.id), costs:costsPage};
+const PAGES = {overview:overviewPage, wf:rt => workflowPage(rt.id), run:runPage, missions:rt => missionsPage(rt.id), costs:costsPage, insights:insightsPage};
 async function render() {
   const rt = route();
   paintSide();

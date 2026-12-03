@@ -46,8 +46,23 @@ class TestConfig(unittest.TestCase):
         _ecrire(self.home, "[capacity]\nlanes = 3\n")
         _ecrire(self.projet / ".runwright", 'project = "acme/app"\n[capacity]\nlanes = 5\n')
         c = cfg.load_config(str(self.projet))
-        self.assertEqual(c["capacity"], {"lanes": 5, "machine_lanes": 4})
+        self.assertEqual(c["capacity"]["building"], {"lanes": 5, "machine_lanes": 10})
         self.assertEqual(c["project"], "acme/app")
+
+    def test_l_ancien_capacity_a_plat_devient_les_couloirs_de_building(self):
+        _ecrire(self.home, "[capacity]\nlanes = 3\nmachine_lanes = 7\n")
+        c = cfg.load_config(str(self.projet))
+        self.assertEqual({"building": {"lanes": 3, "machine_lanes": 7},
+                          "shaping": {"lanes": 2, "machine_lanes": 10}}, c["capacity"])
+
+    def test_dans_une_meme_couche_la_forme_par_famille_gagne_sur_la_forme_a_plat(self):
+        _ecrire(self.home, "[capacity]\nlanes = 3\n[capacity.building]\nlanes = 6\n")
+        self.assertEqual(6, cfg.load_config(None)["capacity"]["building"]["lanes"])
+
+    def test_le_projet_surcharge_une_valeur_a_plat_de_la_machine(self):
+        _ecrire(self.home, "[capacity]\nlanes = 3\n")
+        _ecrire(self.projet / ".runwright", "[capacity.building]\nlanes = 5\n")
+        self.assertEqual(5, cfg.load_config(str(self.projet))["capacity"]["building"]["lanes"])
 
     def test_un_projet_sans_repos_a_un_repo_nomme_comme_son_dossier(self):
         c = cfg.load_config(str(self.projet))

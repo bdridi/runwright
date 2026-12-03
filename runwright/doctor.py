@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
 
-from runwright import actions, machine, monitor, routing, upgrade, workflow as workflows
+from runwright import actions, capacity, machine, monitor, routing, upgrade, workflow as workflows
 from runwright.config import FIELD_VALUES, field_names, load_config, queue_settings, runwright_home
 
 MACHINE = "machine"
@@ -222,6 +222,7 @@ def _stale_registry(alias: str, problem: str) -> Check:
 
 def _settings_checks(ports, alias: str, path: Path, settings: dict) -> list[Check]:
     checks = _guarded(alias, "config", partial(_config, alias, settings))
+    checks += _guarded(alias, "capacity", partial(_capacity, alias, path, settings))
     checks += _guarded(alias, "workflows", partial(_workflows, alias, path, settings))
     for repo in settings["repos"]:
         checks += _guarded(alias, f"repo {repo.get('name')}", partial(_repo, alias, path, repo))
@@ -238,6 +239,27 @@ def _config(alias: str, settings: dict) -> Check:
         return Check(WARNING, alias, "config", "[proof] command is empty",
                      "set [proof] command in .runwright/config.toml")
     return Check(OK, alias, "config", "loaded")
+
+
+def _capacity(alias: str, path: Path, settings: dict) -> list[Check]:
+    """Les couloirs du projet ; les ordres d'une mission sont vérifiés à `mission start`, pas ici."""
+    settings = {**settings, "project_dir": str(path)}
+    layers = capacity.layers_of(settings, None)
+    found = [Check(FAILING, alias, "capacity", error, "fix .runwright/config.toml")
+             for error in capacity.errors(settings, layers)]
+    found += [Check(WARNING, alias, "capacity", warning, _lower_lanes(warning))
+              for warning in capacity.warnings(settings, layers)]
+    return found or [Check(OK, alias, "capacity", _lanes_of_each_family(settings, layers))]
+
+
+def _lower_lanes(warning: str) -> str:
+    key = warning.split()[0]  # `capacity.<famille>.lanes`, en tête du message
+    return f"lower {key} or raise machine_lanes in ~/.runwright/config.toml"
+
+
+def _lanes_of_each_family(settings: dict, layers: list) -> str:
+    found = [capacity.lanes_of(settings, layers, family) for family in capacity.FAMILIES]
+    return ", ".join(f"{each.family} {each.lanes}/{each.machine_lanes}" for each in found)
 
 
 def _workflows(alias: str, path: Path, settings: dict) -> Check:

@@ -165,10 +165,10 @@ class LaunchTest(unittest.TestCase):
         for number in (1, 2):
             self.host.add_issue(PROJECT, number)
             self._launch(issue=number)
-        self.assertIn("no free lane", self._refused())
+        self.assertIn("no free building lane", self._refused())
 
     def test_refuse_quand_les_couloirs_de_la_machine_sont_pleins(self):
-        self.config["capacity"] = {"lanes": 9, "machine_lanes": 1}
+        self.config["capacity"]["building"] = {"lanes": 1, "machine_lanes": 1}
         self._launch()
         self.host.add_issue("acme/other", 1)
         with self.assertRaises(LaunchRefused) as raised:
@@ -189,9 +189,35 @@ class LaunchTest(unittest.TestCase):
             Path(home.name, "upgrade.lock").unlink()
             self._launch(issue=43)
 
-    def test_un_shaping_ne_prend_pas_de_couloir(self):
-        self.config["capacity"] = {"lanes": 0, "machine_lanes": 0}
-        launch(self.ports, self.config, "shape", PROJECT, request="idea")
+    def test_un_shaping_prend_un_couloir_de_shaping_pas_de_building(self):
+        self.config["capacity"]["building"]["lanes"] = 0
+        for number in (1, 2):
+            launch(self.ports, self.config, "shape", PROJECT, request=f"idea {number}")
+        with self.assertRaisesRegex(LaunchRefused, r"^acme/app has no free shaping lane: 2 shaping runs alive, "
+                                                   r"capacity.shaping.lanes is 2 \(plugin\)$"):
+            launch(self.ports, self.config, "frame", PROJECT, request="idea 3")
+
+    def test_l_espace_d_un_shaping_en_direct_ne_prend_pas_de_couloir(self):
+        self.ports.store.save_run({"id": "shape-req-live", "workflow": "shape", "family": "shaping", "project": PROJECT,
+                                   "status": "running", "trust": "interactive", "context": {}})
+        launch(self.ports, self.config, "shape", PROJECT, request="idea 1")
+        launch(self.ports, self.config, "frame", PROJECT, request="idea 2")
+
+    def test_la_reprise_d_un_shaping_sans_couloir_est_refusee(self):
+        run_id = launch(self.ports, self.config, "frame", PROJECT, request="idea")
+        self.ports.store.save_run({**self.ports.store.load_run(run_id), "status": "parked"})
+        for number in (1, 2):
+            launch(self.ports, self.config, "shape", PROJECT, request=f"idea {number}")
+        with self.assertRaisesRegex(LaunchRefused, "no free shaping lane"):
+            resume(self.ports, self.config, run_id)
+
+    def test_le_refus_dit_que_la_valeur_vient_de_la_mission(self):
+        mission_id = self._start_mission()
+        mission = self.ports.store.mission(mission_id)
+        orders = {**mission["orders"], "workflows": [], "config": {"capacity": {"shaping": {"lanes": 0}}}}
+        self.ports.store.save_mission({**mission, "orders": orders})
+        with self.assertRaisesRegex(LaunchRefused, r"capacity.shaping.lanes is 0 \(mission\)"):
+            launch(self.ports, self.config, "frame", PROJECT, request="x", caller="captain:acme/app:CAP-1")
 
     def test_refuse_une_issue_d_une_mission_pour_le_first_mate(self):
         self._start_mission()
@@ -252,6 +278,82 @@ class LaunchTest(unittest.TestCase):
     def _start_mission(self):
         self.host.add_milestone(PROJECT, "CAP-1", ORDERS)
         return start_mission(self.ports, self.config, PROJECT, "CAP-1")
+
+
+class MisplacedCeilingTest(unittest.TestCase):
+    """`capacity.<famille>.machine_lanes` est réservé à la machine : un projet ou des ordres qui le donnent sont refusés."""
+
+    def setUp(self):
+        self.ports, self.config = make_ports()
+        self.addCleanup(self.ports.store.close)
+        self.ports.code_host.add_issue(PROJECT, 42, "Fix it", type="Task")
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.project_dir = Path(folder.name)
+        (self.project_dir / ".runwright").mkdir()
+        self.config["project_dir"] = folder.name
+
+    def misplace(self):
+        (self.project_dir / ".runwright" / "config.toml").write_text("[capacity.building]\nmachine_lanes = 20\n")
+
+    def test_le_lancement_et_la_reprise_sont_refuses(self):
+        run_id = launch(self.ports, self.config, "quick", PROJECT, issue=42)
+        self.ports.store.save_run({**self.ports.store.load_run(run_id), "status": "failed", "node": "proof"})
+        self.misplace()
+        with self.assertRaisesRegex(LaunchRefused, "machine-only"):
+            resume(self.ports, self.config, run_id)
+        with self.assertRaisesRegex(LaunchRefused, "set in the project config: it is machine-only"):
+            launch(self.ports, self.config, "quick", PROJECT, issue=42)
+
+    def test_des_ordres_qui_le_donnent_sont_refuses_au_start_et_au_reload(self):
+        bad = ORDERS.replace('workflow = "quick"\n', 'workflow = "quick"\nconfig = { capacity = { building = '
+                                                     '{ machine_lanes = 20 } } }\n')
+        self.ports.code_host.add_milestone(PROJECT, "Bad", bad)
+        with self.assertRaisesRegex(LaunchRefused, "set in the mission config: it is machine-only"):
+            start_mission(self.ports, self.config, PROJECT, "Bad")
+        self.ports.code_host.add_milestone(PROJECT, "CAP-1", ORDERS)
+        start_mission(self.ports, self.config, PROJECT, "CAP-1")
+        self.ports.code_host.add_milestone(PROJECT, "CAP-1", bad)
+        with self.assertRaisesRegex(LaunchRefused, "machine-only"):
+            reload_mission(self.ports, PROJECT, "CAP-1", "director")
+
+
+class MissionLanesTest(unittest.TestCase):
+    """Les ordres d'une mission montent les `lanes` du projet (un seul pool), jamais au-dessus de `machine_lanes`."""
+
+    def setUp(self):
+        self.ports, self.config = make_ports()
+        self.addCleanup(self.ports.store.close)
+        for number in range(1, 7):
+            self.ports.code_host.add_issue(PROJECT, number, f"Issue {number}", type="Task", milestone="CAP-1")
+
+    def start(self, config_line: str):
+        orders = ORDERS.replace('workflow = "quick"\n', f'workflow = "quick"\n{config_line}\n')
+        self.ports.code_host.add_milestone(PROJECT, "CAP-1", orders)
+        start_mission(self.ports, self.config, PROJECT, "CAP-1")
+
+    def play(self, number: int):
+        return launch(self.ports, self.config, "quick", PROJECT, issue=number, caller="captain:acme/app:CAP-1")
+
+    def assert_four_lanes(self):
+        for number in range(1, 5):
+            self.play(number)
+        with self.assertRaisesRegex(LaunchRefused, r"4 building runs alive, capacity.building.lanes is 4 \(mission\)"):
+            self.play(5)
+
+    def test_les_ordres_montent_les_couloirs_du_projet(self):
+        self.start("config = { capacity = { building = { lanes = 4 } } }")
+        self.assert_four_lanes()
+
+    def test_des_ordres_a_plat_font_de_meme(self):
+        self.start("config = { capacity = { lanes = 4 } }")
+        self.assert_four_lanes()
+
+    def test_jamais_au_dessus_du_plafond_de_la_machine(self):
+        self.start("config = { capacity = { building = { lanes = 12 } } }")
+        with self.assertRaisesRegex(LaunchRefused, r"^capacity.building.lanes is 12 \(mission\), "
+                                                   r"above capacity.building.machine_lanes 10$"):
+            self.play(1)
 
 
 class MissionTest(unittest.TestCase):
@@ -570,7 +672,7 @@ class ResumeParkedTest(ParkedCase):
         run_id = self.parked_run()
         for number in (13, 14):
             launch(self.ports, self.config, "build", PROJECT, issue=number)
-        self.assertEqual(f"{PROJECT} has no free lane: 2 building runs alive, capacity.lanes is 2",
+        self.assertEqual(f"{PROJECT} has no free building lane: 2 building runs alive, capacity.building.lanes is 2 (plugin)",
                          self.refused(run_id))
         self.assertEqual("parked", self.store.load_run(run_id)["status"])
 

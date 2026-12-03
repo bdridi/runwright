@@ -23,6 +23,7 @@ def seed(db_path):
         _shape_runs(connection, clock)
         _build_runs(connection, clock)
         _quick_run(connection, clock)
+        _live_shaping(connection, clock)
         _mission(connection, clock)
     connection.close()
 
@@ -98,6 +99,13 @@ def _quick_run(connection, clock):
     _run(connection, clock, "quick-1", "quick", "building", "blog", 12, None, "running", "code", 6, [
         ("node_started", "worktree", {}, 6), ("node_result", "worktree", {"result": "ok"}, 5), ("node_started", "code", {}, 5),
         ("worker_started", "code", {"role": "developer"}, 5)], [("developer", SONNET, 20000, 3000, 0.22)])
+
+
+def _live_shaping(connection, clock):
+    """Un shaping vivant dans le second projet : les deux familles se voient dans les couloirs."""
+    _run(connection, clock, "frame-2", "frame", "shaping", "blog", None, "Newsletter capability", "running", "split", 4, [
+        ("node_started", "split", {}, 4), ("worker_started", "split", {"role": "product"}, 3)],
+        [("product", OPUS, 9000, 1500, 0.2)])
 
 
 def _mission(connection, clock):

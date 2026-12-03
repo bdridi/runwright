@@ -84,7 +84,8 @@ class HealthyTest(DoctorCase):
         names = [line.split(": ")[1] for line in lines[:-1]]
         self.assertEqual(names, ["tool git", "tool python3", "tool gh", "tool claude", "tool orca", "gh auth", "home",
                                  "launcher", "version", "terminal first-mate", "terminal monitor",
-                                 "terminal dashboard", "mailbox first-mate", "registry", "config", "workflows",
+                                 "terminal dashboard", "mailbox first-mate", "registry", "config", "capacity",
+                                 "workflows",
                                  "repo flownest-api", "queue field Runwright Status", "queue field Runwright Size",
                                  "queue field Runwright Trust", "ci secrets flownest-api"])
 
@@ -273,3 +274,30 @@ class GitHubDownTest(DoctorCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CapacityTest(DoctorCase):
+    def lines(self, text: str) -> list[str]:
+        file = self.project_dir / ".runwright" / "config.toml"
+        file.write_text(file.read_text() + text)
+        _, lines = self.run_doctor()
+        return [line for line in lines if ": capacity: " in line]
+
+    def test_les_couloirs_sains_sont_dits_par_famille(self):
+        self.assertEqual(["ok      flownest: capacity: building 2/10, shaping 2/10"], self.lines(""))
+
+    def test_au_dessus_du_plafond_de_la_machine_est_en_echec(self):
+        self.assertEqual(["failing flownest: capacity: capacity.building.lanes is 11 (project), above "
+                          "capacity.building.machine_lanes 10 -> fix .runwright/config.toml"],
+                         self.lines("[capacity.building]\nlanes = 11\n"))
+
+    def test_la_moitie_de_la_machine_est_un_avertissement(self):
+        self.assertEqual(["warning flownest: capacity: capacity.shaping.lanes is 5 (project), 50% of "
+                          "capacity.shaping.machine_lanes 10: one project can take half the machine -> lower "
+                          "capacity.shaping.lanes or raise machine_lanes in ~/.runwright/config.toml"],
+                         self.lines("[capacity.shaping]\nlanes = 5\n"))
+
+    def test_machine_lanes_dans_un_projet_est_en_echec(self):
+        (line,) = self.lines("[capacity.shaping]\nmachine_lanes = 20\n")
+        self.assertTrue(line.startswith("failing flownest: capacity: capacity.shaping.machine_lanes is set in the "
+                                        "project config"), line)

@@ -28,7 +28,7 @@ class DockTestCase(unittest.TestCase):
         self.ports, self.config = make_ports()
         self.addCleanup(self.ports.store.close)
         self.orch = self.ports.orchestrator
-        self.config["capacity"] = {"lanes": 5, "machine_lanes": 5}
+        self.config["capacity"]["building"] = {"lanes": 5, "machine_lanes": 5}
         for number in (42, 43, 44):
             self.ports.code_host.add_issue(PROJECT, number, f"Issue {number}", type="Task")
         home = tempfile.TemporaryDirectory()

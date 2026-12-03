@@ -57,7 +57,23 @@ def load_config(project_dir: str | None) -> dict:
 def layers(project_dir: str | None) -> list[tuple[str, dict]]:
     """Les couches de la config, lues une à une, de la plus faible à la plus forte : plugin, machine, projet."""
     project = _read(Path(project_dir) / ".runwright" / "config.toml") if project_dir else {}
-    return [("plugin", _read(_DEFAULT)), ("machine", _read(runwright_home() / "config.toml")), ("project", project)]
+    files = [("plugin", _read(_DEFAULT)), ("machine", _read(runwright_home() / "config.toml")), ("project", project)]
+    return [(name, migrated_capacity(values)) for name, values in files]
+
+
+def migrated_capacity(layer: dict) -> dict:
+    """Une couche dont l'ancien `[capacity]` à plat (`lanes`, `machine_lanes`) est rangé sous `capacity.building`.
+
+    La forme par famille de la même couche gagne. Le fichier n'est jamais réécrit."""
+    capacity = layer.get("capacity")
+    if not isinstance(capacity, dict):
+        return layer
+    flat = {key: value for key, value in capacity.items() if key in ("lanes", "machine_lanes")}
+    if not flat:
+        return layer
+    families = {key: value for key, value in capacity.items() if key not in flat}
+    families["building"] = {**flat, **(families.get("building") or {})}
+    return {**layer, "capacity": families}
 
 
 def registered_dir(project: str | None, config: dict) -> str | None:
