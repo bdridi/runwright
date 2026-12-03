@@ -380,7 +380,7 @@ reprise comprise ; un run fini (`done`, `parked`, `failed`) libère son slot.
 La preuve (`proof`) les reçoit dans son environnement ; un worker les lit dans son prompt et les exporte avant tout
 serveur ou e2e (Orca ne pose pas l'environnement d'un worker). Les actions de projet (`[actions.<nom>]`) ne les
 reçoivent pas. Le projet mappe ses propres ports dessus (ex. `E2E_PORT=$RUNWRIGHT_PORT_BASE`). Limites : le slot est
-propre à un projet (deux projets sur la même machine prennent chacun un `port_base` distinct s'ils tournent ensemble) ;
+propre à un projet (deux projets d'une même machine ont les mêmes plages, sauf à donner à chacun son `port_base`) ;
 deux lancements au même instant peuvent prendre le même slot ; un run `failed` repris garde son slot, même si un autre
 run l'a pris entre-temps.
 
