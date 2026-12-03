@@ -18,6 +18,10 @@ machine_lanes = 4              # tous projets confondus
 port_base = 20000              # le premier port du slot 0
 ports_per_run = 20             # la taille de la plage d'un slot
 
+[launch]
+fallback = "launch"            # `next` sur une issue sans type routé ni Size connue : "launch" part sur le défaut (M)
+                               # et le dit, "refuse" la laisse attendre
+
 [launch.by_type]               # le workflow d'une issue selon son type ; passe avant la Size, `workflow = "..."` y déroge
 Bug = "heal"
 Task = "improve"               # une petite évolution : une proposition à valider, pas un plan complet

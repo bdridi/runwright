@@ -1,0 +1,1 @@
+`runwright next` says when a launch falls back to the default workflow (on its line and as a `workflow_defaulted` event in the run's journal), and the new `[launch] fallback = "refuse"` makes such an issue wait instead.

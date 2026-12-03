@@ -10,6 +10,7 @@ import secrets
 import shlex
 import tomllib
 from dataclasses import asdict
+from typing import NamedTuple
 
 from runwright import actions, escalations, issue_block, quota, routing, trust as trusting, workflow as workflows
 from runwright.config import merge, plugin_version, upgrade_lock
@@ -20,6 +21,14 @@ ORDERS_BLOCK = re.compile(r"```toml[ \t]+#[ \t]*(?:runwright|adze)[ \t]*\n(.*?)`
 
 class LaunchRefused(Exception):
     """Un lancement (ou une mission) refusé ; le message est la raison, en anglais."""
+
+
+class Route(NamedTuple):
+    """Le workflow choisi pour une issue et ce qui le donne ; `fallback` : la raison (en anglais) d'un choix par
+    défaut, sinon None."""
+    workflow: str
+    reason: str
+    fallback: str | None = None
 
 
 # ---------- lancer un run ----------
@@ -75,24 +84,20 @@ def config_of_mission(config: dict, mission: dict | None) -> dict:
     return _config_of(config, mission)
 
 
-def workflow_for(issue, config: dict) -> str:
-    """Le workflow d'une issue (`workflow_and_reason`)."""
-    return workflow_and_reason(issue, config)[0]
-
-
-def workflow_and_reason(issue, config: dict) -> tuple[str, str]:
+def route_for(issue, config: dict) -> Route:
     """Le workflow d'une issue et ce qui le donne : son bloc (`workflow = ...`), sinon son type dans
-    `[launch.by_type]` (un Bug : heal), sinon sa Size (champ, sinon bloc) dans `[launch.by_size]`."""
+    `[launch.by_type]` (un Bug : heal), sinon sa Size (champ, sinon bloc) dans `[launch.by_size]`, sinon celui de M,
+    par défaut."""
     block = issue_block.read(issue.body)
     if block.get("workflow"):
-        return block["workflow"], "issue block workflow"
+        return Route(block["workflow"], "issue block workflow")
     by_type = config.get("launch", {}).get("by_type", {})
     if issue.type in by_type:
-        return by_type[issue.type], f"launch.by_type.{issue.type} (type {issue.type})"
-    return _workflow_by_size(issue, block, config)
+        return Route(by_type[issue.type], f"launch.by_type.{issue.type} (type {issue.type})")
+    return _route_by_size(issue, block, config)
 
 
-def _workflow_by_size(issue, block: dict, config: dict) -> tuple[str, str]:
+def _route_by_size(issue, block: dict, config: dict) -> Route:
     by_size = config.get("launch", {}).get("by_size", {})
     given = issue.fields.get("Size") or block.get("size")
     size = str(given or "M").upper()
@@ -103,7 +108,17 @@ def _workflow_by_size(issue, block: dict, config: dict) -> tuple[str, str]:
         source = f"block size {size}"
     else:
         source = "no type rule, no Size"
-    return by_size.get(size) or by_size.get("M", "build"), f"launch.by_size.{rule} ({source})"
+    workflow = by_size.get(size) or by_size.get("M", "build")
+    return Route(workflow, f"launch.by_size.{rule} ({source})", _fallback_of(issue, given, by_size))
+
+
+def _fallback_of(issue, given, by_size: dict) -> str | None:
+    """La raison (en anglais) d'un choix par défaut ; None quand une Size connue a décidé."""
+    if not given:
+        return "no Size" if issue.type else "no type nor Size"
+    if not by_size.get(str(given).upper()):
+        return f"unknown Size '{given}'"
+    return None
 
 
 # ---------- les missions ----------
