@@ -96,7 +96,8 @@ wait_ci.plays_all_in_play = True  # une PR hors du focus a pu rester rouge
 def merge(ctx: "ActionContext") -> "ActionResult":
     """Met la branche à jour si elle est en retard, puis merge la PR du repo (rien si elle l'est déjà).
 
-    Un conflit de merge rend `conflict` : le workflow l'escalade.
+    Un conflit (au merge de la branche, ou conclu par GitHub) rend `conflict` : le workflow l'escalade.
+    Une mergeabilité encore inconnue après le délai de grâce n'empêche pas de tenter le merge, une fois.
     """
     host, number, project = ctx.ports.code_host, _slot(ctx)["pr"], _host_project(ctx)
     if host.pull_request(project, number).state == "merged":
@@ -104,6 +105,8 @@ def merge(ctx: "ActionContext") -> "ActionResult":
     refused = _bring_up_to_date(_slot(ctx))
     if refused:
         return refused
+    if _settled_mergeability(ctx) == "conflicting":
+        return ActionResult("conflict", {"pr": number, "mergeable": "conflicting"})
     host.merge(project, number)
     return ActionResult("ok", {"pr": number})
 
@@ -196,7 +199,7 @@ def _settled_pull_request(ctx: "ActionContext") -> tuple[str, str]:
     """(CI, mergeabilité), relus tant que GitHub n'a pas fini : il enregistre les checks et calcule la mergeabilité
     d'une PR neuve avec du retard. Un conflit est définitif : GitHub n'y lancera aucune CI."""
     host, project, pr = ctx.ports.code_host, _host_project(ctx), _slot(ctx)["pr"]
-    left = (ctx.config.get("ci") or {}).get("grace_seconds", CI_GRACE_SECONDS)
+    left = _grace_seconds(ctx)
     status, mergeable = host.ci_status(project, pr), host.mergeable(project, pr)
     while mergeable != "conflicting" and (status == "none" or mergeable == "unknown") and left > 0:
         pause = min(CI_GRACE_STEP_SECONDS, left)
@@ -204,6 +207,25 @@ def _settled_pull_request(ctx: "ActionContext") -> tuple[str, str]:
         left -= pause
         status, mergeable = host.ci_status(project, pr), host.mergeable(project, pr)
     return status, mergeable
+
+
+def _settled_mergeability(ctx: "ActionContext") -> str:
+    """La mergeabilité, relue tant que GitHub la calcule : après un push ou un feu vert de la CI, il la rend
+    `unknown` un moment et refuse le merge d'une PR pourtant propre."""
+    host, project, pr = ctx.ports.code_host, _host_project(ctx), _slot(ctx)["pr"]
+    left = _grace_seconds(ctx)
+    mergeable = host.mergeable(project, pr)
+    while mergeable == "unknown" and left > 0:
+        pause = min(CI_GRACE_STEP_SECONDS, left)
+        time.sleep(pause)
+        left -= pause
+        mergeable = host.mergeable(project, pr)
+    return mergeable
+
+
+def _grace_seconds(ctx: "ActionContext") -> int:
+    """Le temps laissé à GitHub pour finir ses calculs : `[ci] grace_seconds`."""
+    return (ctx.config.get("ci") or {}).get("grace_seconds", CI_GRACE_SECONDS)
 
 
 def _ci_required(ctx: "ActionContext") -> bool:
