@@ -214,6 +214,30 @@ class FallbackTest(BuildingCase):
         self.assertEqual(self.store.events(kind="workflow_defaulted"), [])
 
 
+    REFUSED = (f"waiting: {PROJECT}#170 has no type nor Size: set its type or Size, or `workflow = \"...\"` "
+               f"in its runwright block ([launch] fallback = \"refuse\")")
+
+    def assert_refused(self, line):
+        self.assertEqual(line, self.REFUSED)
+        self.assertEqual(self.store.runs(PROJECT), [])
+        self.assertEqual(self.host.issues[(PROJECT, 170)].fields["Runwright status"], "ready")
+
+    def test_refuse_ne_lance_pas_un_defaut_et_l_issue_reste_ready(self):
+        self.config["launch"]["fallback"] = "refuse"
+        line, _ = self.next_one()
+        self.assert_refused(line)
+
+    def test_le_fallback_d_une_mission_vaut_pour_son_captain(self):
+        from runwright.launch import start_mission
+        orders = '```toml # runwright\nobjective = "ship"\nconfig = { launch = { fallback = "refuse" } }\n```'
+        self.host.add_milestone(PROJECT, "CAP-1", orders)
+        self.host.add_issue(PROJECT, 170, milestone="CAP-1")
+        self.ready(170)
+        start_mission(self.ports, self.config, PROJECT, "CAP-1")
+        (line,) = self.next_lines(caller=CAPTAIN)
+        self.assert_refused(line)
+
+
 class UnblockedProbeTest(BuildingCase):
     def setUp(self):
         super().setUp()

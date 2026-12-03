@@ -40,6 +40,7 @@ def _start_one(ports, config: dict, project: str, number: int, caller: str) -> s
     try:
         issue = ports.code_host.get_issue(project, number)
         route = launching.route_for(issue, config)
+        _check_fallback(route, _policy_of(ports, config, project, caller), project, number)
         run_id = launching.launch(ports, config, route.workflow, project, number, caller=caller)
         _note_fallback(ports, run_id, route)
         note = _mark_in_progress(ports, config, project, number)
@@ -48,6 +49,21 @@ def _start_one(ports, config: dict, project: str, number: int, caller: str) -> s
     except Exception as error:  # issue illisible, bloc mal formé
         return f"waiting: cannot start {project}#{number}: {error}"
     return f"launched {run_id} ({_label(route)}){note}"
+
+
+def _policy_of(ports, config: dict, project: str, caller: str) -> dict:
+    """La config qui juge un défaut : celle de la mission active quand son captain lance, comme dans `launch`."""
+    mission = ports.store.active_mission(project)
+    if mission and caller == mission["captain"]:
+        return launching.config_of_mission(config, mission)
+    return config
+
+
+def _check_fallback(route, config: dict, project: str, number: int) -> None:
+    """Avec `[launch] fallback = "refuse"`, une issue que la règle n'a pas su router attend."""
+    if route.fallback and config.get("launch", {}).get("fallback", "launch") == "refuse":
+        raise launching.LaunchRefused(f"{project}#{number} has {route.fallback}: set its type or Size, or "
+                                      f'`workflow = "..."` in its runwright block ([launch] fallback = "refuse")')
 
 
 def _note_fallback(ports, run_id: str, route) -> None:
