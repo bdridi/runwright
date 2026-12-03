@@ -1,5 +1,11 @@
 # Release notes
 
+## 0.13.1
+
+### Fixes
+
+- A run no longer spins in its wait loop once it has applied a message: acknowledging a message now also marks it read in Orca, and messages read along with it are kept until acknowledged. (#28)
+
 ## 0.13.0
 
 ### Features
