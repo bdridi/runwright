@@ -140,6 +140,19 @@ class ParkGatedTest(DockTestCase):
         self.assertEqual([], self.remedies(run_id))
 
 
+    def test_un_proprietaire_illisible_ne_parque_pas_et_le_tour_suivant_reessaie(self):
+        run_id = self.gated()
+        self.captain()  # une mission active : le propriétaire se lit sur GitHub
+        with mock.patch.object(self.ports.code_host, "get_issue", side_effect=RuntimeError("gh down")):
+            lines = dock.dock(self.ports, by="director", park_gated=True)
+        self.assertIn(f"not parked {run_id}: gh down", lines)
+        self.assertEqual(([], []), (self.remedies(run_id), self.state()["parked"]))
+        self.assertEqual(["first-mate", CAPTAIN], [m.to for m in self.facts("machine.docking")])
+        dock.settle(self.ports)
+        self.assertEqual([{"remedy": "park"}], self.remedies(run_id))
+        self.assertEqual([run_id], [one["run"] for one in self.state()["parked"]])
+
+
 class DockedTest(DockTestCase):
     def test_docked_quand_plus_aucun_run_ne_vit_annonce_une_fois_au_first_mate(self):
         run_id = self.launched()

@@ -130,11 +130,11 @@ def _park_gated_runs(ports, state: dict, by: str) -> list[str]:
 
 
 def _park(ports, state: dict, run: dict, by: str) -> str:
-    try:
+    try:  # le propriétaire d'abord : un run parqué sans marque ne serait jamais relancé
+        owner = routing.owner_of(ports.store, ports.code_host, run["project"], run.get("issue"), run.get("mission"))
         ports.orchestrator.send(f"run:{run['id']}", "remedy", {"remedy": "park"}, by)
     except Exception as error:  # le prochain tour du monitor réessaie
         return f"not parked {run['id']}: {error}"
-    owner = routing.owner_of(ports.store, ports.code_host, run["project"], run.get("issue"), run.get("mission"))
     state["parked"].append({"run": run["id"], "owner": owner})
     _write(state)
     return f"parking {run['id']} (waits on {_gate_of(run)})"
