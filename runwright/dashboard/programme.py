@@ -1,24 +1,28 @@
-"""Le programme d'une mission : les issues que sa Préparation a produites, et où en est chacune dans sa Navigation.
+"""Le programme d'une mission : les issues de sa Préparation et de son milestone, et où en est chacune.
 
-Une ligne par draft des runs de shaping (avec son numéro une fois publié), puis chaque issue d'un run building qui ne
-vient d'aucun draft (une issue ajoutée en route par le captain). Une issue est terminée quand un run building a fini
-sur elle (`done`). Tout se lit dans la base : le dashboard n'appelle jamais GitHub.
+Une ligne par draft des runs de shaping (avec son numéro une fois publié), puis chaque issue du milestone qui n'est pas
+déjà une ligne, puis chaque issue d'un run building encore absente (une issue ajoutée en route par le captain). Une issue
+est terminée quand un run building a fini sur elle (`done`) ou qu'elle est fermée sur GitHub. Tout se lit dans la base
+(les issues du milestone sont notées sur la mission) : le dashboard n'appelle jamais GitHub.
 
 États d'une ligne : done, running, waiting, escalated (le run building en cours), stopped (son dernier run a échoué ou
-est parqué), draft (pas encore publiée), blocked (publiée, un bloquant n'est pas terminé), todo (publiée, prête).
+est parqué), draft (pas encore publiée), blocked (publiée, un bloquant du programme n'est pas terminé), todo (publiée, prête).
 """
 
 LIVE = ("running", "waiting", "escalated")
 
 
-def items(shaping_runs: list[dict], building_runs: list[dict]) -> list[dict]:
-    """Les lignes du programme ; `shaping_runs` portent leur `state` lu, `building_runs` vont du plus ancien au plus récent."""
+def items(shaping_runs: list[dict], building_runs: list[dict], milestone_issues=()) -> list[dict]:
+    """Les lignes du programme ; `shaping_runs` portent leur `state` lu, `building_runs` vont du plus ancien au plus récent,
+    `milestone_issues` sont celles notées sur la mission."""
     rows = _from_drafts(shaping_runs)
-    planned = {row["issue"] for row in rows if row["issue"] is not None}
-    rows += [_added_on_the_way(issue) for issue in _issues_of(building_runs) if issue not in planned]
+    rows += [_from_milestone(issue) for issue in milestone_issues if issue["number"] not in _numbers(rows)]
+    rows += [_added_on_the_way(issue) for issue in _issues_of(building_runs) if issue not in _numbers(rows)]
     runs_by_issue = _runs_by_issue(building_runs)
     done = {issue for issue, runs in runs_by_issue.items() if any(run["status"] == "done" for run in runs)}
-    return [_with_state(row, runs_by_issue.get(row["issue"], []), done) for row in rows]
+    done |= _closed(milestone_issues)
+    pending = {_identity(row) for row in rows} - done
+    return [_with_state(row, runs_by_issue.get(row["issue"], []), done, pending) for row in rows]
 
 
 def progress(programme: list[dict]) -> dict:
@@ -47,6 +51,10 @@ def _from_drafts(shaping_runs: list[dict]) -> list[dict]:
     return rows
 
 
+def _from_milestone(issue: dict) -> dict:
+    return _row(issue["number"], issue["title"], None, "milestone", issue["blocked_by"])
+
+
 def _added_on_the_way(issue: int) -> dict:
     return _row(issue, None, None, None, [])
 
@@ -55,14 +63,19 @@ def _row(issue, title, key, source, blocked_by) -> dict:
     return {"issue": issue, "title": title, "key": key, "source": source, "blocked_by": blocked_by}
 
 
-def _with_state(row: dict, runs: list[dict], done: set) -> dict:
+def _identity(row: dict):
+    """Ce par quoi une autre ligne la désigne comme bloquant : son numéro, sinon la clé de son draft."""
+    return row["key"] if row["issue"] is None else row["issue"]
+
+
+def _with_state(row: dict, runs: list[dict], done: set, pending: set) -> dict:
     latest = runs[-1] if runs else None
     run = {"run": latest["id"], "workflow": latest["workflow"], "node": latest["node"]} if latest else \
         {"run": None, "workflow": None, "node": None}
-    return {**row, **run, "state": _state(row, latest, done)}
+    return {**row, **run, "state": _state(row, latest, done, pending)}
 
 
-def _state(row: dict, latest: dict | None, done: set) -> str:
+def _state(row: dict, latest: dict | None, done: set, pending: set) -> str:
     if row["issue"] in done:
         return "done"
     if latest and latest["status"] in LIVE:
@@ -71,7 +84,15 @@ def _state(row: dict, latest: dict | None, done: set) -> str:
         return "stopped"
     if row["issue"] is None:
         return "draft"
-    return "blocked" if any(blocker not in done for blocker in row["blocked_by"]) else "todo"
+    return "blocked" if any(blocker in pending for blocker in row["blocked_by"]) else "todo"
+
+
+def _numbers(rows: list[dict]) -> set[int]:
+    return {row["issue"] for row in rows if row["issue"] is not None}
+
+
+def _closed(milestone_issues) -> set[int]:
+    return {issue["number"] for issue in milestone_issues if issue["state"] == "closed"}
 
 
 def _issues_of(building_runs: list[dict]) -> list[int]:

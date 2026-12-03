@@ -274,6 +274,20 @@ class MissionTest(unittest.TestCase):
         start_mission(self.ports, self.config, PROJECT, "CAP-1")
         self.assertNotIn("--remote-control", opened[0])
 
+    def test_la_mission_note_les_issues_de_son_milestone(self):
+        host = self.ports.code_host
+        host.add_issue(PROJECT, 49, "A", milestone="CAP-1")
+        host.add_issue(PROJECT, 52, "B", milestone="CAP-1", state="closed", blocked_by=[49])
+        mission_id = start_mission(self.ports, self.config, PROJECT, "CAP-1")
+        self.assertEqual(self.ports.store.mission(mission_id)["issues"],
+                         [{"number": 49, "title": "A", "state": "open", "blocked_by": []},
+                          {"number": 52, "title": "B", "state": "closed", "blocked_by": [49]}])
+
+    def test_une_lecture_des_issues_en_echec_ne_refuse_pas_la_mission(self):
+        with mock.patch.object(self.ports.code_host, "milestone_issues", side_effect=RuntimeError("down")):
+            mission_id = start_mission(self.ports, self.config, PROJECT, "CAP-1")
+        self.assertEqual(self.ports.store.mission(mission_id)["issues"], [])
+
     def test_demarre_une_mission_et_son_captain(self):
         mission_id = start_mission(self.ports, self.config, PROJECT, "CAP-1")
         mission = self.ports.store.mission(mission_id)
@@ -327,6 +341,11 @@ class ReloadMissionTest(unittest.TestCase):
 
     def _facts(self):
         return self.ports.orchestrator.messages_to(self.CAPTAIN, "fact")
+
+    def test_reload_relit_les_issues_sans_les_compter_comme_un_ordre_change(self):
+        self.ports.code_host.add_issue(PROJECT, 61, "Late", milestone="CAP-1")
+        self.assertEqual(self._reload(), [])
+        self.assertEqual([i["number"] for i in self.ports.store.mission(self.MISSION)["issues"]], [61])
 
     def test_relit_les_ordres_et_previent_le_captain(self):
         self._write_orders(workflows='["quick"]')

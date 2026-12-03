@@ -7,6 +7,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+from runwright.adapters import sqlite_store
 from runwright.adapters.sqlite_store import SqliteStore, default_path
 
 
@@ -132,6 +133,13 @@ class ContratStoreTests:
         self.assertEqual((mission["milestone"], mission["budget_usd"]), ("v1", 50.0))
         self.assertIsNone(self.store.mission("nope"))
 
+    def test_une_mission_garde_les_issues_de_son_milestone(self):
+        issues = [{"number": 49, "title": "A", "state": "open", "blocked_by": [12]}]
+        self.store.save_mission({"id": "m1", "project": "acme", "status": "active", "issues": issues})
+        self.assertEqual(self.store.mission("m1")["issues"], issues)
+        self.assertEqual(self.store.missions()[0]["issues"], issues)
+        self.assertNotIn("issues_json", self.store.mission("m1"))
+
     def test_active_mission_et_missions(self):
         self.store.save_mission({"id": "m1", "project": "acme", "status": "done"})
         self.store.save_mission({"id": "m2", "project": "acme", "status": "active"})
@@ -179,9 +187,9 @@ class ContratStoreTests:
         self.store.save_cost_session("s1.jsonl", "run:r1", 2000.0)
         self.assertEqual(self.store.cost_session("s1.jsonl"), {"path": "s1.jsonl", "owner": "run:r1", "mtime": 2000.0})
 
-    def test_le_schema_est_en_version_2(self):
+    def test_le_schema_est_en_version_3(self):
         rows = self.store._db.execute("SELECT version FROM schema_version").fetchall()
-        self.assertEqual([r[0] for r in rows], [1, 2])
+        self.assertEqual([r[0] for r in rows], [1, 2, 3])
 
 
 class MemoireTests(ContratStoreTests, unittest.TestCase):
@@ -215,7 +223,19 @@ class FichierTests(ContratStoreTests, unittest.TestCase):
         conn = sqlite3.connect(self.path)
         self.addCleanup(conn.close)
         rows = conn.execute("SELECT version FROM schema_version").fetchall()
-        self.assertEqual(rows, [(1,), (2,)])
+        self.assertEqual(rows, [(1,), (2,), (3,)])
+
+    def test_une_base_en_version_2_gagne_les_issues_de_ses_missions(self):
+        path = str(Path(self._dir.name) / "v2.db")
+        with mock.patch.object(sqlite_store, "_MIGRATIONS", sqlite_store._MIGRATIONS[:2]):
+            SqliteStore(path).close()
+        conn = sqlite3.connect(path)
+        conn.execute("INSERT INTO missions(id, project, status) VALUES ('m1', 'acme', 'active')")
+        conn.commit()
+        conn.close()
+        store = SqliteStore(path)
+        self.addCleanup(store.close)
+        self.assertEqual(store.mission("m1")["issues"], [])
 
 
 class ChemainParDefautTests(unittest.TestCase):
