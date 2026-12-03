@@ -21,6 +21,16 @@ PROJECT = "acme/app"
 # La suite ne lit jamais le `~/.runwright` de la vraie machine : à quai, tous les lancements des tests seraient refusés.
 _HOME = tempfile.TemporaryDirectory(prefix="runwright-tests-")  # retiré à la fin du processus
 os.environ["RUNWRIGHT_HOME"] = _HOME.name
+PARKS = """name: parks
+family: building
+input: issue
+start: plan
+nodes:
+  plan:
+    role: architect
+    on:
+      done: park
+"""
 ORDERS = '''Finish the thing.
 
 ```toml # runwright
@@ -457,6 +467,19 @@ class ParkedCase(unittest.TestCase):
             resume(self.ports, self.config, run_id, **kwargs)
         return str(raised.exception)
 
+    def parked_by_its_workflow(self, issue=12) -> str:
+        """Un run mené par son workflow jusqu'à `plan.done -> park` ; le workflow est celui du projet."""
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        workflows = Path(folder.name, ".runwright", "workflows")
+        workflows.mkdir(parents=True)
+        (workflows / "parks.yaml").write_text(PARKS)
+        self.config["project_dir"] = folder.name
+        run_id = launch(self.ports, self.config, "parks", PROJECT, issue=issue)
+        self.orch.script("architect", [{"result": "done", "summary": "enough"}])
+        self.assertEqual("parked", self.play(run_id).status)
+        return run_id
+
 
 class ResumeParkedTest(ParkedCase):
     def test_un_run_parque_en_gate_reprend_sur_ce_gate_avec_sa_pr(self):
@@ -512,6 +535,11 @@ class ResumeParkedTest(ParkedCase):
         resume(self.ports, self.config, run_id)
         context = self.store.load_run(run_id)["context"]
         self.assertEqual((1, 20020), (context["slot"], context["port_base"]))
+
+    def test_un_run_parque_par_son_workflow_ne_se_reprend_pas(self):
+        run_id = self.parked_by_its_workflow()
+        self.assertEqual(f"run {run_id} was parked by its workflow after node plan (plan.done -> park): "
+                         f"nothing to resume; abandon it", self.refused(run_id))
 
 
 class RouteForTest(unittest.TestCase):

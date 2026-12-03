@@ -88,10 +88,24 @@ def resume_refusal(state: RunState, config: dict) -> str | None:
     if state.context.get("abandoned"):
         return f"run {state.id} was abandoned: launch the issue again"
     try:
-        known_workflow(config, state.workflow)
+        flow = known_workflow(config, state.workflow)
     except LaunchRefused as error:
         return str(error)
-    return None
+    return _parked_by_workflow(state, flow) if state.status == "parked" else None
+
+
+def _parked_by_workflow(state: RunState, flow) -> str | None:
+    """Le refus d'un run que son workflow a terminé : le dernier nœud fini est celui où il est, et mène à `park`.
+
+    Un `park` de gate ou de remède n'écrit rien dans l'historique pour le nœud en cours."""
+    last = state.history[-1] if state.history else {}
+    if last.get("node") != state.node:
+        return None
+    transition = flow.nodes[state.node].on.get(last["result"])
+    if transition is None or transition.next != "park":
+        return None
+    return (f"run {state.id} was parked by its workflow after node {state.node} "
+            f"({state.node}.{last['result']} -> park): nothing to resume; abandon it")
 
 
 def _resume(ports: Ports, config: dict, state: RunState, instruction: str | None = None) -> str:
