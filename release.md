@@ -1,5 +1,11 @@
 # Release notes
 
+## 0.22.3
+
+### Fixes
+
+- `merge` waits for GitHub to settle a pull request's mergeability (up to `[ci] grace_seconds`) instead of escalating `action.error` on a clean pull request; a conflict found at that point follows the `conflict` route. (#52)
+
 ## 0.22.2
 
 ### Fixes
