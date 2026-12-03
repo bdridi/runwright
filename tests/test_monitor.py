@@ -9,6 +9,7 @@ from runwright.adapters.fake_code_host import FakeCodeHost
 from runwright.adapters.fake_orchestrator import FakeOrchestrator
 from runwright.adapters.sqlite_store import SqliteStore
 from runwright.engine import Ports
+from runwright.ports.code_host import ReviewComment
 
 PROJECT = "acme/app"
 NOW = datetime(2026, 11, 30, tzinfo=timezone.utc)
@@ -300,6 +301,19 @@ class TestGateMerge(MonitorTestCase):
         self.host.merge(PROJECT, self.pr.number)
         self.tick()
         self.assertEqual(self.remedies(), [])
+
+    def test_une_review_request_changes_envoie_un_revise_avec_ses_commentaires(self):
+        self.host.add_review(PROJECT, self.pr.number, 31, "Rename x",
+                             comments=[ReviewComment("runwright/a.py", 12, "too long")])
+        done = self.tick()
+        self.assertEqual(self.remedies(), [{"remedy": "revise", "instruction": (
+            f"The director requested changes on pull request {PROJECT}#{self.pr.number} (review 31):\n"
+            "Rename x\nInline comments:\n- runwright/a.py:12: too long")}])
+        self.assertEqual(self.orch.messages_to("run:r1", "remedy")[0].sender, "monitor")
+        self.assertIn("revised the merge gate of run:r1: the director requested changes (review 31)", done)
+        key = f"review.handled:r1:{PROJECT}:{self.pr.number}:31"
+        self.assertEqual([e["data"]["fact"] for e in self.store.events("r1", "fact") if e["data"]["key"] == key],
+                         ["review.handled"])
 
 
 class TestRecidive(MonitorTestCase):

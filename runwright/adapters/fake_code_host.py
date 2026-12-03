@@ -1,6 +1,6 @@
 """Le fake du port codeHost : issues, milestones, PR et CI en mémoire, programmables, avec le journal des appels."""
 
-from runwright.ports.code_host import Issue, Milestone, PullRequest
+from runwright.ports.code_host import Issue, Milestone, PullRequest, Review
 
 
 class FakeCodeHost:
@@ -10,6 +10,7 @@ class FakeCodeHost:
         self.pulls: dict[tuple[str, int], PullRequest] = {}
         self.ci: dict[tuple[str, int], str] = {}
         self.comments: list[tuple[str, int, str]] = []
+        self.reviews: dict[tuple[str, int], list[tuple[str, Review]]] = {}  # (état, review)
         self.calls: list[tuple] = []
         self._next = 1
 
@@ -27,6 +28,13 @@ class FakeCodeHost:
 
     def set_ci(self, project: str, pr: int, status: str) -> None:
         self.ci[(project, pr)] = status
+
+    def add_review(self, project: str, pr: int, id: int, body: str, state: str = "CHANGES_REQUESTED",
+                   author_is_pr_author: bool = False, comments=()) -> None:
+        """Une review soumise ; les dates suivent l'ordre des ajouts, toutes PR confondues."""
+        submitted = sum(len(found) for found in self.reviews.values())
+        review = Review(id, body, f"{submitted:06d}", list(comments))
+        self.reviews.setdefault((project, pr), []).append((state, review))
 
     # ---------- le port ----------
 
@@ -107,6 +115,10 @@ class FakeCodeHost:
 
     def pull_request(self, project, pr):
         return self.pulls[(project, pr)]
+
+    def change_requests(self, project, pr):
+        self.calls.append(("change_requests", project, pr))
+        return [review for state, review in self.reviews.get((project, pr), []) if state == "CHANGES_REQUESTED"]
 
 
 def _has_value(issue: Issue, field: str, value: str) -> bool:

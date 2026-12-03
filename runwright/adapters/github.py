@@ -7,7 +7,7 @@ code de sortie n'est pas 0. Les tests le remplacent par un runner factice : aucu
 import json
 import subprocess
 
-from runwright.ports.code_host import Issue, Milestone, PullRequest
+from runwright.ports.code_host import Issue, Milestone, PullRequest, Review, ReviewComment
 
 NEXT_GLOBAL_ID = "X-Github-Next-Global-ID: 1"  # les ID d'issue et de champ au format actuel
 GREEN_CONCLUSIONS = {"SUCCESS", "NEUTRAL", "SKIPPED"}
@@ -185,7 +185,30 @@ class GitHub:
         output = self._run(["pr", "view", str(pr), "--repo", project, "--json", "number,headRefName,state,url"])
         return _pull_request_from(json.loads(output))
 
+    # --- reviews -------------------------------------------------------------
+
+    def change_requests(self, project: str, pr: int) -> list[Review]:
+        """Les reviews soumises qui demandent des changements, les plus anciennes d'abord, avec leurs commentaires."""
+        counted = self._counted_reviews(project, pr)
+        if not counted:
+            return []
+        comments = self._paginated(f"repos/{project}/pulls/{pr}/comments")
+        return [_review_from(item, comments) for item in sorted(counted, key=lambda item: item["submitted_at"])]
+
     # --- détails privés ------------------------------------------------------
+
+    def _counted_reviews(self, project: str, pr: int) -> list[dict]:
+        reviews = self._paginated(f"repos/{project}/pulls/{pr}/reviews")
+        return [item for item in reviews if item["state"] == "CHANGES_REQUESTED"]
+
+    def _paginated(self, path: str) -> list[dict]:
+        """Toutes les pages d'une liste REST : `gh` peut rendre un tableau JSON par page, mis bout à bout."""
+        output, decoder, items, position = self._run(["api", "--paginate", path]).strip(), json.JSONDecoder(), [], 0
+        while position < len(output):
+            page, position = decoder.raw_decode(output, position)
+            items += page
+            position += len(output[position:]) - len(output[position:].lstrip())
+        return items
 
     def _create_issue(self, project, title, body, type, milestone) -> int:
         command = ["issue", "create", "--repo", project, "--title", title, "--body-file", "-"]
@@ -279,6 +302,12 @@ def _field_values(node: dict) -> dict[str, str]:
 def _pull_request_from(item: dict) -> PullRequest:
     return PullRequest(number=item["number"], branch=item["headRefName"], state=item["state"].lower(),
                        url=item.get("url", ""))
+
+
+def _review_from(item: dict, comments: list[dict]) -> Review:
+    mine = [ReviewComment(c["path"], c.get("line") or c.get("original_line"), c.get("body") or "")
+            for c in comments if c.get("pull_request_review_id") == item["id"]]
+    return Review(item["id"], item.get("body") or "", item["submitted_at"], mine)
 
 
 def _ci_verdict(checks: list[dict]) -> str:

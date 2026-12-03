@@ -36,6 +36,21 @@ class PullRequest:
     url: str = ""
 
 
+@dataclass
+class ReviewComment:
+    path: str
+    line: int | None
+    body: str
+
+
+@dataclass
+class Review:
+    id: int
+    body: str
+    submitted_at: str
+    comments: list[ReviewComment] = field(default_factory=list)
+
+
 class CodeHost(Protocol):
     def get_issue(self, project: str, number: int) -> Issue: ...
     def create_issue(self, project: str, title: str, body: str, type: str | None = None,
@@ -54,4 +69,5 @@ class CodeHost(Protocol):
     def ci_status(self, project: str, pr: int) -> str: ...  # green | red | pending | none
     def rerun_ci(self, project: str, pr: int) -> None: ...
     def merge(self, project: str, pr: int) -> None: ...
+    def change_requests(self, project: str, pr: int) -> list[Review]: ...  # celles qui comptent, anciennes d'abord
     def pull_request(self, project: str, pr: int) -> PullRequest: ...

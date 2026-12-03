@@ -170,18 +170,62 @@ def _pull_request_fact(code_host, project: str, pr: int) -> str:
 
 def _merge_decision(ports, config: dict, run: dict) -> list[str]:
     """Un run arrêté au gate `merge` : l'issue passe à la valeur `review` de la file (une fois) ; quand le director a
-    mergé toutes ses PR sur GitHub, c'est son oui : le monitor envoie le remède `approve` au run (une fois)."""
+    mergé toutes ses PR sur GitHub, c'est son oui : le monitor envoie le remède `approve` au run (une fois) ; sinon, une
+    review qui demande des changements envoie le remède `revise`."""
     if ((run.get("waiting") or {}).get("escalation") or {}).get("cause") != "gate.merge":
         return []
     done = _mark_in_review(ports, config, run)
     prs = _pull_requests(run)
     if prs and all(ports.code_host.pull_request(project, pr).state == "merged" for project, pr in prs):
-        key = f"merge.approved:{run['id']}:{run.get('passes', {}).get(run['node'], 1)}"
-        if _last_fact(ports.store, run["id"], key) != "merge.approved":
-            ports.orchestrator.send(f"run:{run['id']}", "remedy", {"remedy": "approve"}, SENDER)
-            _remember_fact(ports.store, run["id"], key, "merge.approved")
-            done.append(f"approved the merge gate of run:{run['id']}: the director merged its pull requests")
-    return done
+        return done + _approve_merged(ports, run)
+    return done + _revise_on_review(ports, run)
+
+
+def _approve_merged(ports, run: dict) -> list[str]:
+    key = f"merge.approved:{run['id']}:{run.get('passes', {}).get(run['node'], 1)}"
+    if _last_fact(ports.store, run["id"], key) == "merge.approved":
+        return []
+    ports.orchestrator.send(f"run:{run['id']}", "remedy", {"remedy": "approve"}, SENDER)
+    _remember_fact(ports.store, run["id"], key, "merge.approved")
+    return [f"approved the merge gate of run:{run['id']}: the director merged its pull requests"]
+
+
+def _revise_on_review(ports, run: dict) -> list[str]:
+    """Les reviews du director pas encore traitées font un seul `revise` ; chacune est notée, une fois pour toutes."""
+    found = _unhandled_reviews(ports, run)
+    if not found:
+        return []
+    instruction = "\n\n".join(_review_block(project, pr, review) for project, pr, review in found)
+    ports.orchestrator.send(f"run:{run['id']}", "remedy", {"remedy": "revise", "instruction": instruction}, SENDER)
+    for project, pr, review in found:
+        _remember_fact(ports.store, run["id"], _review_key(run, project, pr, review), "review.handled")
+    ids = ", ".join(str(review.id) for _, _, review in found)
+    return [f"revised the merge gate of run:{run['id']}: the director requested changes (review {ids})"]
+
+
+def _unhandled_reviews(ports, run: dict) -> list[tuple]:
+    """(projet, PR, review) de toutes les PR du run, les plus anciennes d'abord."""
+    found = [(project, pr, review) for project, pr in _pull_requests(run)
+             for review in ports.code_host.change_requests(project, pr)
+             if _last_fact(ports.store, run["id"], _review_key(run, project, pr, review)) is None]
+    return sorted(found, key=lambda one: one[2].submitted_at)
+
+
+def _review_key(run: dict, project: str, pr: int, review) -> str:
+    return f"review.handled:{run['id']}:{project}:{pr}:{review.id}"
+
+
+def _review_block(project: str, pr: int, review) -> str:
+    lines = [f"The director requested changes on pull request {project}#{pr} (review {review.id}):"]
+    lines += [review.body] if review.body else []
+    if review.comments:
+        lines += ["Inline comments:"] + [_comment_line(comment) for comment in review.comments]
+    return "\n".join(lines)
+
+
+def _comment_line(comment) -> str:
+    where = comment.path if comment.line is None else f"{comment.path}:{comment.line}"
+    return f"- {where}: {comment.body}"
 
 
 def _mark_in_review(ports, config: dict, run: dict) -> list[str]:

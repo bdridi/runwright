@@ -4,6 +4,7 @@ import json
 import unittest
 
 from runwright.adapters.github import GitHub, GitHubError
+from runwright.ports.code_host import ReviewComment
 
 ISSUE_NODE = {
     "number": 7, "title": "FEAT-001", "body": "corps", "state": "OPEN", "url": "https://github.com/o/r/issues/7",
@@ -11,6 +12,15 @@ ISSUE_NODE = {
     "blockedBy": {"nodes": [{"number": 3}]},
     "issueFieldValues": {"nodes": [{"name": "M", "field": {"name": "Size"}}, {}]},
 }
+
+
+def _review(id, state, body, submitted_at="2026-12-01T10:00:00Z", login="boss"):
+    return {"id": id, "state": state, "body": body, "submitted_at": submitted_at, "user": {"login": login}}
+
+
+def _comment(review_id, path, line, original_line, body):
+    return {"pull_request_review_id": review_id, "path": path, "line": line, "original_line": original_line,
+            "body": body}
 
 
 def graphql(data):
@@ -251,6 +261,27 @@ class GitHubTest(unittest.TestCase):
         runner = FakeRunner(("pr view", json.dumps({"number": 4, "headRefName": "b", "state": "CLOSED", "url": "u"})))
         pr = GitHub(runner).pull_request("o/r", 4)
         self.assertEqual((pr.number, pr.branch, pr.state, pr.url), (4, "b", "closed", "u"))
+
+    def test_change_requests_lit_les_reviews_et_leurs_commentaires_sur_toutes_les_pages(self):
+        reviews = (json.dumps([_review(2, "CHANGES_REQUESTED", "Rename x", "2026-12-02T10:00:00Z")])
+                   + json.dumps([_review(1, "CHANGES_REQUESTED", "Older", "2026-12-01T10:00:00Z")]))
+        comments = (json.dumps([_comment(2, "a.py", 12, None, "too long"), _comment(9, "z.py", 1, 1, "other review")])
+                    + json.dumps([_comment(2, "b.py", None, 7, "outdated"), _comment(2, "c.py", None, None, "file")]))
+        runner = FakeRunner(("pulls/5/reviews", reviews), ("pulls/5/comments", comments),
+                            ("pr view", json.dumps({"author": {"login": "boss"}})))
+        found = GitHub(runner).change_requests("o/r", 5)
+        self.assertEqual([(r.id, r.body, r.submitted_at) for r in found],
+                         [(1, "Older", "2026-12-01T10:00:00Z"), (2, "Rename x", "2026-12-02T10:00:00Z")])
+        self.assertEqual(found[0].comments, [])
+        self.assertEqual(found[1].comments, [ReviewComment("a.py", 12, "too long"), ReviewComment("b.py", 7, "outdated"),
+                                             ReviewComment("c.py", None, "file")])
+        self.assertEqual(runner.commands(), ["api --paginate repos/o/r/pulls/5/reviews",
+                                             "api --paginate repos/o/r/pulls/5/comments"])
+
+    def test_change_requests_sans_review_qui_compte_ne_lit_pas_les_commentaires(self):
+        runner = FakeRunner(("pulls/5/reviews", "[]"), ("pr view", json.dumps({"author": {"login": "boss"}})))
+        self.assertEqual(GitHub(runner).change_requests("o/r", 5), [])
+        self.assertNotIn("api --paginate repos/o/r/pulls/5/comments", runner.commands())
 
     def test_l_erreur_du_runner_remonte(self):
         runner = FakeRunner(("pr merge", GitHubError("merge refused")))
