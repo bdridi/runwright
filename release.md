@@ -1,5 +1,11 @@
 # Release notes
 
+## 0.19.0
+
+### Features
+
+- A parked run can be resumed by hand: `runwright resume` takes it back to its node (with `--instruction`), `next` resumes it instead of launching, `launch` refuses to start over it, the new `runwright abandon` gives it up, and `status` lists the parked runs. (#41)
+
 ## 0.18.1
 
 ### Fixes

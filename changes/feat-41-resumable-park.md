@@ -1,1 +1,0 @@
-A parked run can be resumed by hand: `runwright resume` takes it back to its node (with `--instruction`), `next` resumes it instead of launching, `launch` refuses to start over it, the new `runwright abandon` gives it up, and `status` lists the parked runs.
