@@ -249,6 +249,13 @@ class LaneStateGraphTest(unittest.TestCase):
         self.assertEqual(boxes["resolve@web"]["state"], "now")
         self.assertNotIn("resolve@api", boxes)
 
+    def test_une_fleche_de_voie_n_est_pas_prise_si_le_repo_n_a_pas_joue_son_depart(self):
+        journal = _web_goes_red().result("done").enter("proof").action("web").result("ok").enter("publish")
+        for repo in REPOS:
+            journal.action(repo, name="push").action(repo, name="open_pull_request")
+        arrows = _arrows(_scene(journal.result("ok").enter("review"), "review", "api"))
+        self.assertEqual((arrows["proof@web>publish@web"], arrows["proof@mobile>publish@mobile"]), (1, 0))
+
     def test_dans_un_heal_un_diagnose_reproduit_laisse_la_voie_faite(self):
         journal = Journal().enter("worktree")
         for repo in REPOS:

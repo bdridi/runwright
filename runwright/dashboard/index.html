@@ -722,12 +722,12 @@ const boxKey = (name, lane) => lane ? `${name}@${lane}` : name;
 /* Les boîtes qu'un nœud occupe : une par voie pour un `for_each`, sinon la sienne. */
 const keysOf = (name, model, lanes) => model.by[name]?.for_each ? lanes.map(lane => boxKey(name, lane)) : [name];
 /* Une flèche du workflow, entre boîtes : elle reste dans sa voie, bifurque vers toutes, ou les rejoint. Dans une voie, un
-   saut ne compte que si le repo a joué l'arrivée ; une escalade ne part que de la voie qui l'a levée. */
+   saut ne compte que si le repo a joué le départ et l'arrivée ; une escalade ne part que de la voie qui l'a levée. */
 function laneArrows(edge, model, lanes, journal) {
   const from = keysOf(edge.a, model, lanes), to = keysOf(edge.b, model, lanes), within = from.length > 1 && to.length > 1;
   const pairs = within ? lanes.map((lane, i) => [from[i], to[i], lane]) : from.flatMap((a, i) => to.map(b => [a, b, from.length > 1 ? lanes[i] : null]));
   const hops = journal.hops.filter(h => h.a === edge.a && h.b === edge.b);
-  const taken = lane => hops.filter(h => within ? journal.played[lane]?.[edge.b]?.has(h.passage) : !lane || !h.repo || h.repo === lane).length;
+  const taken = lane => hops.filter(h => within ? journal.played[lane]?.[edge.a] && journal.played[lane][edge.b]?.has(h.passage) : !lane || !h.repo || h.repo === lane).length;
   return pairs.map(([a, b, lane]) => ({a, b, from:edge.a, to:edge.b, n:taken(lane)}));
 }
 function laneBox(d, model, journal, name, lane) {
