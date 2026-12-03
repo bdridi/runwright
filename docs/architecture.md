@@ -438,9 +438,9 @@ gate `ready` (la relecture du propriétaire est la PR) → `merge` → `publish_
   `spec` (ce chemin). `publish_issues` met dans le corps de l'issue `Spec: https://github.com/<project>/blob/main/<spec>`
   avant le bloc, et garde `context["published"]` (key → numéro de l'issue) que le fait `run.done` lit.
 - **Conflits au merge** : `merge` met d'abord la branche à jour : `git fetch`, et si `origin/<défaut>` n'est pas un
-  ancêtre de la branche, `git rebase origin/<défaut>` puis `git push --force-with-lease` ; un conflit de rebase →
-  `git rebase --abort` et résultat `conflict`. Dans `shape`, `frame`, `build` et `quick`, `conflict` → `escalate` (cause
-  `merge.conflict`).
+  ancêtre de la branche, `git merge --no-edit origin/<défaut>` puis `git push` (sans force : la résolution d'un conflit,
+  commitée dans un merge et poussée, est gardée) ; un conflit de merge → `git merge --abort` et résultat `conflict`.
+  Dans `shape`, `frame`, `build` et `quick`, `conflict` → `escalate` (cause `merge.conflict`).
 - **Fichiers d'index partagés** (ex. `features/README.md`) : rien de codé pour eux. Un projet les régénère par une action
   (`[actions.reindex] command = "..."`, qui commite le résultat) qu'il place dans son propre workflow
   (`.runwright/workflows/shape.yaml`) avant `merge` ; sinon il ne les commite pas dans les branches de specs.
