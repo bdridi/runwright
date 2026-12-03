@@ -27,6 +27,7 @@ runwright/
   messages.py                   enveloppes : Message, Report, Escalation, Remedy ; leur (dé)sérialisation
   actions.py                    les actions déterministes intégrées, par nom
   roles.py                      la table des rôles (skill, cli, modèle, résultats permis) et le prompt d'un tour
+  isolation.py                  les variables qui séparent les runs parallèles d'un projet : slot et ports (§10)
   config.py                     lit config/default.toml + ~/.runwright/config.toml + <projet>/.runwright/config.toml (fusion) ;
                                 le registre des projets de la machine (`[projects.<alias>]` : `project`, `path`)
   routing.py                    la règle unique d'adresse (§6)
@@ -182,7 +183,8 @@ Seul le director desserre : en éditant l'issue ou la config. Les anciens noms s
 le niveau `interactive`.
 
 Le contexte d'un run (`state.context`) porte ce que les actions et les rôles se passent : `repos` (un état par
-repo, §11), `in_play`, `focus`, `repo_path`, `reports` (le dernier rapport par nœud), `drafts` (issues proposées par le shaping).
+repo, §11), `in_play`, `focus`, `repo_path`, `reports` (le dernier rapport par nœud), `drafts` (issues proposées par le shaping), `slot`, `port_base`,
+`ports_per_run` (§10).
 
 ## 5. Actions (`runwright/actions.py`) et rôles (`runwright/roles.py`)
 
@@ -362,6 +364,25 @@ le remède `approve` au run (une fois) ; l'action `merge` voit la PR déjà merg
 | `RUNWRIGHT_DB` | le chemin de la base |
 | `RUNWRIGHT_WORKER` | l'identité d'un worker pour `report` et `ask` (sinon `ORCA_DISPATCH_ID`) |
 | `--project-dir` | le dossier du projet (défaut : celui que le registre de la machine inscrit pour `--project`, sinon le dossier courant) : config du projet et `.runwright/workflows/` |
+
+### 10.1 Les runs parallèles d'un projet : slot et ports
+
+`launch` donne à chaque run le plus petit `slot` (≥ 0) qu'aucun run vivant du projet ne tient, et la plage de ports
+`port_base = [runs] port_base + slot × [runs] ports_per_run` (défauts 20000 et 20). Le run les garde jusqu'à sa fin,
+reprise comprise ; un run fini (`done`, `parked`, `failed`) libère son slot.
+
+| Variable | Rôle |
+|---|---|
+| `RUNWRIGHT_RUN_SLOT` | le slot du run |
+| `RUNWRIGHT_PORT_BASE` | le premier port de sa plage |
+| `RUNWRIGHT_PORTS_PER_RUN` | la taille de la plage |
+
+La preuve (`proof`) les reçoit dans son environnement ; un worker les lit dans son prompt et les exporte avant tout
+serveur ou e2e (Orca ne pose pas l'environnement d'un worker). Les actions de projet (`[actions.<nom>]`) ne les
+reçoivent pas. Le projet mappe ses propres ports dessus (ex. `E2E_PORT=$RUNWRIGHT_PORT_BASE`). Limites : le slot est
+propre à un projet (deux projets d'une même machine ont les mêmes plages, sauf à donner à chacun son `port_base`) ;
+deux lancements au même instant peuvent prendre le même slot ; un run `failed` repris garde son slot, même si un autre
+run l'a pris entre-temps.
 
 ## 11. Multi-repo (`runwright/scope.py`)
 

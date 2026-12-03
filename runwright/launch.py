@@ -42,7 +42,7 @@ def launch(ports: Ports, config: dict, workflow: str, project: str, issue: int |
     _check_budget(mission)
     config = _config_of(config, mission)
     _check_capacity(ports, config, flow, project, caller)
-    state = _new_state(config, flow, project, item, request, mission, trust, gates)
+    state = _new_state(ports, config, flow, project, item, request, mission, trust, gates)
     _start(ports, state, flow)
     _open_terminal(ports, config, state)
     return state.id
@@ -239,7 +239,7 @@ def _building_runs(ports: Ports, project: str | None) -> list[dict]:
 
 # ---------- créer et ouvrir le run ----------
 
-def _new_state(config: dict, flow, project: str, item, request: str | None, mission: dict | None,
+def _new_state(ports: Ports, config: dict, flow, project: str, item, request: str | None, mission: dict | None,
                launcher_trust: str | None, launcher_gates: dict | None) -> RunState:
     issue = item.number if item else None
     try:
@@ -249,7 +249,15 @@ def _new_state(config: dict, flow, project: str, item, request: str | None, miss
         raise LaunchRefused(f"{error}" + (f" (in {project}#{issue})" if issue else "")) from error
     return RunState(id=_run_id(flow.name, issue), workflow=flow.name, family=flow.family, project=project,
                     issue=issue, request=request, mission=mission["id"] if mission else None, trust=level,
-                    gates=gates, context={"repo_path": _project_dir(config)})
+                    gates=gates, context={"repo_path": _project_dir(config), **_port_range(ports, config, project)})
+
+
+def _port_range(ports: Ports, config: dict, project: str) -> dict:
+    """Le plus petit slot qu'aucun run vivant du projet ne tient, et la plage de ports qui va avec."""
+    taken = {run["context"].get("slot") for run in ports.store.runs(project, live_only=True)}
+    slot = next(number for number in range(len(taken) + 1) if number not in taken)
+    size = config["runs"]["ports_per_run"]
+    return {"slot": slot, "port_base": config["runs"]["port_base"] + slot * size, "ports_per_run": size}
 
 
 def _run_id(workflow: str, issue: int | None) -> str:
