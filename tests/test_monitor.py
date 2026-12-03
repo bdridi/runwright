@@ -315,6 +315,14 @@ class TestGateMerge(MonitorTestCase):
         self.assertEqual([e["data"]["fact"] for e in self.store.events("r1", "fact") if e["data"]["key"] == key],
                          ["review.handled"])
 
+    def test_une_review_traitee_ne_repart_pas_meme_apres_un_redemarrage(self):
+        self.host.add_review(PROJECT, self.pr.number, 31, "Rename x")
+        self.tick()
+        self.assertEqual(self.tick(), [])
+        self.memory = {}  # un monitor redémarré n'a plus que la base
+        self.assertEqual(self.tick(), [])
+        self.assertEqual(len(self.remedies()), 1)
+
 
 class TestRecidive(MonitorTestCase):
     """Une escalade qui porte la signature d'un défaut de Runwright fermé : `defect.recurred` au first-mate."""
