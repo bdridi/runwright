@@ -17,6 +17,8 @@ from runwright.config import dock_state, merge, plugin_version, project_config, 
 from runwright.engine import Ports, RunState
 
 ORDERS_BLOCK = re.compile(r"```toml[ \t]+#[ \t]*(?:runwright|adze)[ \t]*\n(.*?)```", re.DOTALL)  # adze : avant 0.6.0
+RESUMED = ("This run was parked and is resumed: the worktree already holds the previous attempt's work; "
+           "read git log and git status, then continue")
 
 
 class LaunchRefused(Exception):
@@ -94,9 +96,24 @@ def _resume(ports: Ports, config: dict, state: RunState) -> str:
     refusal = resume_refusal(state, config)
     if refusal:
         raise LaunchRefused(refusal)
+    _prepare(state, known_workflow(config, state.workflow))
     revive(ports, state)
     _open_terminal(ports, config, state)
     return state.id
+
+
+def _prepare(state: RunState, flow) -> None:
+    """Ce qu'il faut changer à l'état avant de le remettre en vie."""
+    if state.status == "parked":
+        _brief_workers(state, flow.nodes[state.node], [RESUMED])
+
+
+def _brief_workers(state: RunState, node, parts: list[str]) -> None:
+    """Range la consigne pour les workers du nœud (ses branches s'il est parallèle), après celle qui attend déjà."""
+    names = node.target if node.kind == "parallel" else [node.name] if node.kind == "role" else []
+    pending = state.context.setdefault("instructions", {})
+    for name in names:
+        pending[name] = "\n".join(part for part in [pending.get(name), *parts] if part)
 
 
 def revive(ports: Ports, state: RunState) -> None:

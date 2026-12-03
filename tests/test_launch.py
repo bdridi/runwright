@@ -474,6 +474,17 @@ class ResumeParkedTest(ParkedCase):
         self.assertEqual(f"run {run_id} is running: only a parked or failed run can be resumed", self.refused(run_id))
 
 
+    def test_un_noeud_de_worker_repart_dans_le_meme_worktree_avec_la_consigne_de_reprise(self):
+        run_id = self.parked_run(node="code", context={"repos": {PROJECT: {"worktree": "/work/w"}}})
+        resume(self.ports, self.config, run_id)
+        state = self.play(run_id)
+        self.assertEqual(["/work/w"], [worker["cwd"] for worker in self.orch.started])
+        self.assertIn("This run was parked and is resumed: the worktree already holds the previous attempt's work; "
+                      "read git log and git status, then continue", self.orch.started[0]["prompt"])
+        self.assertEqual(1, state.passes["code"])
+        self.assertEqual(["code"], [event["node"] for event in self.store.events(run_id, "node_started")])
+
+
 class RouteForTest(unittest.TestCase):
     def setUp(self):
         ports, self.config = make_ports()
