@@ -7,7 +7,8 @@ code de sortie n'est pas 0. Les tests le remplacent par un runner factice : aucu
 import json
 import subprocess
 
-from runwright.ports.code_host import Issue, Milestone, PullRequest, Review, ReviewComment
+from runwright.ports.code_host import (Issue, Milestone, PullRequest, Review, ReviewComment,
+                                       asks_for_changes, without_prefix)
 
 NEXT_GLOBAL_ID = "X-Github-Next-Global-ID: 1"  # les ID d'issue et de champ au format actuel
 GREEN_CONCLUSIONS = {"SUCCESS", "NEUTRAL", "SKIPPED"}
@@ -199,7 +200,13 @@ class GitHub:
 
     def _counted_reviews(self, project: str, pr: int) -> list[dict]:
         reviews = self._paginated(f"repos/{project}/pulls/{pr}/reviews")
-        return [item for item in reviews if item["state"] == "CHANGES_REQUESTED"]
+        author = self._pull_request_author(project, pr)
+        return [item for item in reviews
+                if asks_for_changes(item["state"], item.get("body") or "", (item.get("user") or {}).get("login") == author)]
+
+    def _pull_request_author(self, project: str, pr: int) -> str:
+        output = self._run(["pr", "view", str(pr), "--repo", project, "--json", "author"])
+        return json.loads(output)["author"]["login"]
 
     def _paginated(self, path: str) -> list[dict]:
         """Toutes les pages d'une liste REST : `gh` peut rendre un tableau JSON par page, mis bout à bout."""
@@ -307,7 +314,7 @@ def _pull_request_from(item: dict) -> PullRequest:
 def _review_from(item: dict, comments: list[dict]) -> Review:
     mine = [ReviewComment(c["path"], c.get("line") or c.get("original_line"), c.get("body") or "")
             for c in comments if c.get("pull_request_review_id") == item["id"]]
-    return Review(item["id"], item.get("body") or "", item["submitted_at"], mine)
+    return Review(item["id"], without_prefix(item.get("body") or ""), item["submitted_at"], mine)
 
 
 def _ci_verdict(checks: list[dict]) -> str:

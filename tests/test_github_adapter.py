@@ -276,12 +276,20 @@ class GitHubTest(unittest.TestCase):
         self.assertEqual(found[1].comments, [ReviewComment("a.py", 12, "too long"), ReviewComment("b.py", 7, "outdated"),
                                              ReviewComment("c.py", None, "file")])
         self.assertEqual(runner.commands(), ["api --paginate repos/o/r/pulls/5/reviews",
+                                             "pr view 5 --repo o/r --json author",
                                              "api --paginate repos/o/r/pulls/5/comments"])
 
     def test_change_requests_sans_review_qui_compte_ne_lit_pas_les_commentaires(self):
         runner = FakeRunner(("pulls/5/reviews", "[]"), ("pr view", json.dumps({"author": {"login": "boss"}})))
         self.assertEqual(GitHub(runner).change_requests("o/r", 5), [])
         self.assertNotIn("api --paginate repos/o/r/pulls/5/comments", runner.commands())
+
+    def test_change_requests_compte_le_revise_commente_par_l_auteur_de_la_pr_sans_son_prefixe(self):
+        reviews = [_review(1, "COMMENTED", "/revise use the store")]
+        runner = FakeRunner(("pulls/5/reviews", json.dumps(reviews)), ("pulls/5/comments", "[]"),
+                            ("pr view", json.dumps({"author": {"login": "boss"}})))
+        self.assertEqual([r.body for r in GitHub(runner).change_requests("o/r", 5)], ["use the store"])
+        self.assertIn("pr view 5 --repo o/r --json author", runner.commands())
 
     def test_l_erreur_du_runner_remonte(self):
         runner = FakeRunner(("pr merge", GitHubError("merge refused")))

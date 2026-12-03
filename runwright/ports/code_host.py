@@ -6,6 +6,8 @@
 from dataclasses import dataclass, field
 from typing import Protocol
 
+REVISE_PREFIX = "/revise"  # en tête d'une review « Comment » de l'auteur de la PR, qui ne peut pas « Request changes »
+
 
 @dataclass
 class Issue:
@@ -49,6 +51,15 @@ class Review:
     body: str
     submitted_at: str
     comments: list[ReviewComment] = field(default_factory=list)
+
+
+def asks_for_changes(state: str, body: str, by_pr_author: bool) -> bool:
+    """La règle « quelle review compte », commune aux adapters ; `state` est celui de GitHub."""
+    return state == "CHANGES_REQUESTED" or (state == "COMMENTED" and by_pr_author and body.startswith(REVISE_PREFIX))
+
+
+def without_prefix(body: str) -> str:
+    return body.removeprefix(REVISE_PREFIX).strip()
 
 
 class CodeHost(Protocol):

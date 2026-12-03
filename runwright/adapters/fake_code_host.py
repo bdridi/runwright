@@ -1,6 +1,9 @@
 """Le fake du port codeHost : issues, milestones, PR et CI en mémoire, programmables, avec le journal des appels."""
 
-from runwright.ports.code_host import Issue, Milestone, PullRequest, Review
+from dataclasses import replace
+
+from runwright.ports.code_host import (Issue, Milestone, PullRequest, Review, asks_for_changes,
+                                       without_prefix)
 
 
 class FakeCodeHost:
@@ -10,7 +13,7 @@ class FakeCodeHost:
         self.pulls: dict[tuple[str, int], PullRequest] = {}
         self.ci: dict[tuple[str, int], str] = {}
         self.comments: list[tuple[str, int, str]] = []
-        self.reviews: dict[tuple[str, int], list[tuple[str, Review]]] = {}  # (état, review)
+        self.reviews: dict[tuple[str, int], list[tuple[str, bool, Review]]] = {}  # (état, par l'auteur, review)
         self.calls: list[tuple] = []
         self._next = 1
 
@@ -34,7 +37,7 @@ class FakeCodeHost:
         """Une review soumise ; les dates suivent l'ordre des ajouts, toutes PR confondues."""
         submitted = sum(len(found) for found in self.reviews.values())
         review = Review(id, body, f"{submitted:06d}", list(comments))
-        self.reviews.setdefault((project, pr), []).append((state, review))
+        self.reviews.setdefault((project, pr), []).append((state, author_is_pr_author, review))
 
     # ---------- le port ----------
 
@@ -118,7 +121,9 @@ class FakeCodeHost:
 
     def change_requests(self, project, pr):
         self.calls.append(("change_requests", project, pr))
-        return [review for state, review in self.reviews.get((project, pr), []) if state == "CHANGES_REQUESTED"]
+        return [replace(review, body=without_prefix(review.body))
+                for state, by_author, review in self.reviews.get((project, pr), [])
+                if asks_for_changes(state, review.body, by_author)]
 
 
 def _has_value(issue: Issue, field: str, value: str) -> bool:

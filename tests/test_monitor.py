@@ -323,6 +323,14 @@ class TestGateMerge(MonitorTestCase):
         self.assertEqual(self.tick(), [])
         self.assertEqual(len(self.remedies()), 1)
 
+    def test_un_revise_en_commentaire_de_l_auteur_de_la_pr_compte_sans_son_prefixe(self):
+        self.host.add_review(PROJECT, self.pr.number, 32, "/revise use the store", state="COMMENTED",
+                             author_is_pr_author=True)
+        self.tick()
+        self.assertEqual(self.remedies(), [{"remedy": "revise", "instruction": (
+            f"The director requested changes on pull request {PROJECT}#{self.pr.number} (review 32):\n"
+            "use the store")}])
+
 
 class TestRecidive(MonitorTestCase):
     """Une escalade qui porte la signature d'un défaut de Runwright fermé : `defect.recurred` au first-mate."""
