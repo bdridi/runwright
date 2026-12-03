@@ -27,10 +27,47 @@ def dock(ports, by: str, park_gated: bool = False) -> list[str]:
     _write(state)
     _journal(ports, state, by)
     live = [run["id"] for run in ports.store.runs(live_only=True)]
-    report = [_summary(state, live)]
+    report = [_summary(state, live)] + (_park_gated_runs(ports, state, by) if state["park_gated"] else [])
     detail = {"by": by, "at": state["at"], "park_gated": state["park_gated"], "live": live,
               "parked": [one["run"] for one in state["parked"]]}
     return report + _tell(ports, routing.judging_agents(ports.store), "machine.docking", detail, but=by)
+
+
+def settle(ports) -> list[str]:
+    """Le tour du monitor pendant le quai : parque les runs arrivés à un gate depuis ; rend ce qui a été fait."""
+    state = dock_state()
+    if state.get("state") != "docking":
+        return []
+    return _park_gated_runs(ports, state, SENDER) if state["park_gated"] else []
+
+
+# ---------- parquer les runs qui attendent le director ----------
+
+def _park_gated_runs(ports, state: dict, by: str) -> list[str]:
+    """Envoie le remède `park` à chaque run en gate pas encore marqué, et le marque pour que `sail` le relance."""
+    marked = {one["run"] for one in state["parked"]}
+    report = []
+    for run in ports.store.runs(live_only=True):
+        if run["id"] not in marked and _gate_of(run):
+            report.append(_park(ports, state, run, by))
+    return report
+
+
+def _park(ports, state: dict, run: dict, by: str) -> str:
+    try:
+        ports.orchestrator.send(f"run:{run['id']}", "remedy", {"remedy": "park"}, by)
+    except Exception as error:  # le prochain tour du monitor réessaie
+        return f"not parked {run['id']}: {error}"
+    owner = routing.owner_of(ports.store, ports.code_host, run["project"], run.get("issue"), run.get("mission"))
+    state["parked"].append({"run": run["id"], "owner": owner})
+    _write(state)
+    return f"parking {run['id']} (waits on {_gate_of(run)})"
+
+
+def _gate_of(run: dict) -> str | None:
+    """La cause `gate.<nom>` sur laquelle le run attend une décision ; None s'il n'attend pas à un gate."""
+    cause = ((run.get("waiting") or {}).get("escalation") or {}).get("cause") or ""
+    return cause if cause.startswith("gate.") else None
 
 
 # ---------- les gardes et l'état ----------

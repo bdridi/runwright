@@ -26,6 +26,7 @@ class DockTestCase(unittest.TestCase):
         self.ports, self.config = make_ports()
         self.addCleanup(self.ports.store.close)
         self.orch = self.ports.orchestrator
+        self.config["capacity"] = {"lanes": 5, "machine_lanes": 5}
         for number in (42, 43, 44):
             self.ports.code_host.add_issue(PROJECT, number, f"Issue {number}", type="Task")
         home = tempfile.TemporaryDirectory()
@@ -114,7 +115,6 @@ class DockingTest(DockTestCase):
 
 
 class ParkGatedTest(DockTestCase):
-    @unittest.expectedFailure  # C3
     def test_park_gated_parque_les_runs_en_gate_seulement(self):
         gated, running = self.gated(42), self.launched(43)
         question = self.gated(44, cause="question")
@@ -123,7 +123,6 @@ class ParkGatedTest(DockTestCase):
         self.assertEqual(([], []), (self.remedies(running), self.remedies(question)))
         self.assertEqual([{"run": gated, "owner": "first-mate"}], self.state()["parked"])
 
-    @unittest.expectedFailure  # C3
     def test_settle_parque_un_run_qui_atteint_un_gate_et_une_seule_fois(self):
         run_id = self.launched()
         dock.dock(self.ports, by="director", park_gated=True)
@@ -132,7 +131,6 @@ class ParkGatedTest(DockTestCase):
         dock.settle(self.ports)
         self.assertEqual([{"remedy": "park"}], self.remedies(run_id))
 
-    @unittest.expectedFailure  # C3
     def test_sans_park_gated_aucun_run_n_est_parque(self):
         run_id = self.gated()
         dock.dock(self.ports, by="director")
@@ -154,7 +152,6 @@ class DockedTest(DockTestCase):
         self.assertEqual("docked", self.state()["state"])
         self.assertEqual(["first-mate"], [m.to for m in self.facts("machine.docked")])
 
-    @unittest.expectedFailure  # C2
     def test_settle_ne_fait_rien_quand_la_machine_navigue(self):
         self.assertEqual([], dock.settle(self.ports))
         self.assertEqual([], self.orch.sent)
