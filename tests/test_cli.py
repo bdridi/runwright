@@ -54,10 +54,11 @@ class CliTest(unittest.TestCase):
 
     def call(self, *argv, env=None):
         out, err = io.StringIO(), io.StringIO()
-        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err), warnings.catch_warnings(), \
+        # filtré avant la redirection : le ramasse-miettes peut passer à tout instant sur une base qu'un autre test a
+        # laissée ouverte, et son avertissement n'est pas une sortie du CLI
+        with warnings.catch_warnings(action="ignore", category=ResourceWarning), \
+                contextlib.redirect_stdout(out), contextlib.redirect_stderr(err), \
                 mock.patch.dict(os.environ, env or {}), mock.patch("runwright.actions._run", return_value=(0, "")):
-            # le ramasse-miettes peut passer ici sur une base qu'un autre test a laissée ouverte : pas la sortie du CLI
-            warnings.simplefilter("ignore", ResourceWarning)
             code = cli.main(list(argv), wiring=lambda _dir: (self.ports, self.config))
         return code, out.getvalue(), err.getvalue()
 
