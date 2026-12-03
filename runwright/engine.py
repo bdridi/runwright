@@ -223,7 +223,7 @@ class Run:
         try:
             remedy = Remedy.from_body(message.body)
         except ValueError as error:
-            return self._log("remedy", self.state.node, ignored=str(error))
+            return self._refuse_remedy(str(error))
         self._log("remedy", self.state.node, message.body)
         if remedy.decided_alone:
             self._log("decided_alone", self.state.node, remedy=remedy.remedy, instruction=remedy.instruction)
@@ -233,6 +233,12 @@ class Run:
                    "answer": self._answer, "consult": self._consult, "reask": self._nudge, "resume": self._nudge,
                    "rerun_ci": self._rerun_ci, "override": self._override, "park": self._park}
         effects[remedy.remedy](remedy, self.workflow.nodes[self.state.node])
+
+    def _refuse_remedy(self, reason: str) -> None:
+        """Journalise le remède inapplicable ; l'escalade ouverte repart au propriétaire, qui sait ainsi son échec."""
+        self._log("remedy", self.state.node, ignored=reason)
+        if (self.state.waiting or {}).get("escalation"):
+            escalations.requeue(self.ports, self.state)
 
     def _decide(self, remedy: Remedy, node) -> None:
         if node.kind != "gate":
