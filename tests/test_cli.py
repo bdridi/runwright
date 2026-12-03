@@ -1,9 +1,11 @@
 """Tests de la CLI : `main([...])` avec des ports injectés, ou avec `RUNWRIGHT_FAKE=1`."""
 
 import contextlib
+import gc
 import io
 import json
 import os
+import sqlite3
 import tempfile
 import unittest
 import warnings
@@ -13,6 +15,26 @@ from runwright import cli, monitor
 from runwright.dashboard import server
 from runwright.launch import launch
 from tests.test_launch import ORDERS, PROJECT, make_ports
+
+
+class _LacheUneBaseOuverte:
+    """Un env vide qui tient la seule référence à une connexion ouverte, la lâche dès qu'on le lit et fait passer le
+    ramasse-miettes à cet instant précis (une connexion SQLite n'est finalisée que par lui) : une base oubliée,
+    ramassée au mauvais moment."""
+
+    def __init__(self, connection):
+        self._connection = connection
+
+    def keys(self):
+        self._connection = None
+        gc.collect()
+        return []
+
+    def __getitem__(self, key):
+        raise KeyError(key)
+
+    def __bool__(self):
+        return True
 
 
 class CliTest(unittest.TestCase):
@@ -552,6 +574,18 @@ class CliTest(unittest.TestCase):
         self.two_projects()
         self.assertEqual(self.call("doctor", "--project", "nope"),
                          (1, "", "error: nope is not a registered project\n"))
+
+    def test_e8_une_base_oubliee_ailleurs_ne_salit_pas_le_stderr_du_doctor(self):
+        """#43 : le ramasse-miettes finalise une connexion SQLite qu'un autre test a laissée ouverte pendant que `call`
+        entre dans son `with` (stderr déjà capturé, filtre des ResourceWarning pas encore posé) : l'avertissement
+        atterrit dans le stderr du CLI. On rejoue ce moment de façon déterministe : l'env passé à `call` lâche la
+        dernière référence à une connexion ouverte et lance le ramasse-miettes quand `mock.patch.dict` le copie."""
+        self.two_projects()
+        env = _LacheUneBaseOuverte(sqlite3.connect(":memory:"))
+        with warnings.catch_warnings():
+            warnings.simplefilter("default", ResourceWarning)  # comme le lanceur de unittest, sans -W
+            result = self.call("doctor", "--project", "nope", env=env)
+        self.assertEqual(result, (1, "", "error: nope is not a registered project\n"))
 
     def test_e9_setup_et_upgrade_finissent_par_le_doctor_sans_changer_leur_code(self):
         for command, own in (("setup", "dashboard terminal: "), ("upgrade", "version: unknown -> ")):
