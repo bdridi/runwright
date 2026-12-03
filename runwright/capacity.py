@@ -45,6 +45,13 @@ def live_runs(store, project: str | None, family: str) -> list[dict]:
             if run.get("family") == family and run.get("trust") != workspace.MODE]
 
 
+def ended_runs(store, family: str) -> int:
+    """Combien de runs de la famille ont rendu leur couloir, sur toute la machine."""
+    alive = {run["id"] for run in store.runs(live_only=True)}
+    return sum(1 for run in store.runs()
+               if run.get("family") == family and run.get("trust") != workspace.MODE and run["id"] not in alive)
+
+
 def refusal(store, config: dict, mission: dict | None, family: str, project: str) -> str | None:
     """Pourquoi aucun run de la famille ne peut partir dans le projet (en anglais) ; None s'il y a un couloir.
 

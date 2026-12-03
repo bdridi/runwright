@@ -12,6 +12,7 @@ from runwright.adapters.fake_orchestrator import FakeOrchestrator
 from runwright.adapters.sqlite_store import SqliteStore
 from runwright.engine import Ports
 from runwright.ports.code_host import ReviewComment
+from tests.test_building import BuildingCase
 
 PROJECT = "acme/app"
 NOW = datetime(2026, 11, 30, tzinfo=timezone.utc)
@@ -484,6 +485,38 @@ class TestSondesEtBoucle(MonitorTestCase):
         done = self.tick()
         self.assertTrue(any(line.startswith("error on run:r1") for line in done))
         self.assertEqual(self.facts_to("first-mate"), ["run.dead"])
+
+
+class TestQualifySansCouloir(BuildingCase):
+    """Un `qualify` qu'aucun couloir de shaping n'attend n'est pas signalé ; il l'est à nouveau quand un shaping finit."""
+
+    def setUp(self):
+        super().setUp()
+        self.host.add_issue(PROJECT, 1, "Dark mode", type="Opportunity")
+        self.host.set_field(PROJECT, 1, "Runwright Status", "proposed")
+        for number in (1, 2):
+            self.shaping(number, "running")
+
+    def shaping(self, number, status):
+        self.store.save_run({"id": f"shape-{number}", "workflow": "shape", "family": "shaping", "project": PROJECT,
+                             "node": "frame", "status": status, "context": {}})
+
+    def probe(self):
+        return monitor.probe_opportunities(self.ports, self.config, datetime(2026, 12, 1, tzinfo=timezone.utc))
+
+    def test_couloirs_pleins_rien_n_est_envoye_ni_note(self):
+        self.assertEqual(self.probe(), [])
+        self.assertEqual(self.store.events(kind="fact"), [])
+
+    def test_un_couloir_libre_signale_une_fois_puis_de_nouveau_quand_un_autre_shaping_finit(self):
+        self.shaping(1, "done")
+        self.assertEqual(self.probe(), ["sent issue.to_qualify to first-mate"])
+        self.assertEqual(self.probe(), [])
+        self.shaping(3, "running")  # le lancement signalé a été refusé : les couloirs sont repris
+        self.assertEqual(self.probe(), [])
+        self.shaping(2, "done")
+        self.assertEqual(self.probe(), ["sent issue.to_qualify to first-mate"])
+        self.assertEqual(self.probe(), [])
 
 
 if __name__ == "__main__":

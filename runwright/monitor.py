@@ -9,9 +9,10 @@ import os
 import sys
 import time
 from datetime import datetime, timezone
+from functools import partial
 from pathlib import Path
 
-from runwright import building, costs, defects, dock, escalations, routing
+from runwright import building, capacity, costs, defects, dock, escalations, launch as launching, routing
 from runwright.config import dock_state, project_config, queue_settings, registered_projects, release_notes
 
 AGENT_NAME = "monitor"
@@ -311,7 +312,8 @@ def probe_unblocked(ports, config, now) -> list[str]:
 
 
 def probe_opportunities(ports, config, now) -> list[str]:
-    """`issue.to_qualify` : une Opportunity `proposed` sans run `qualify`, signalée une fois à son propriétaire.
+    """`issue.to_qualify` : une Opportunity `proposed` sans run `qualify`, signalée à son propriétaire quand un
+    couloir de shaping est libre, et de nouveau dès qu'un shaping finit.
 
     À quai (`docking` ou `docked`), rien n'est envoyé ni noté : `launch` refuserait ; le signal part après `sail`."""
     if dock_state():
@@ -319,20 +321,30 @@ def probe_opportunities(ports, config, now) -> list[str]:
     done = []
     for project in known_projects(ports, config):
         try:
-            issues = building.opportunities_to_qualify(ports, project_config(project, config), project)
+            settings = project_config(project, config)
+            issues = building.opportunities_to_qualify(ports, settings, project)
         except Exception as error:  # un projet illisible ne doit pas arrêter les autres
             done.append(f"error on {project}: {error}")
             continue
         for issue in issues:
-            done += _safely(ports, project, issue, _signal_to_qualify)
+            done += _safely(ports, project, issue, partial(_signal_to_qualify, settings=settings))
     return done
 
 
-def _signal_to_qualify(ports, project: str, issue) -> list[str]:
+def _signal_to_qualify(ports, project: str, issue, settings: dict) -> list[str]:
+    if not _shaping_lane_free(ports, settings, project):
+        return []
     owner = routing.owner_of(ports.store, ports.code_host, project, issue.number)
-    key = f"issue.to_qualify:{project}#{issue.number}"
+    # le nombre de shapings finis : un lancement refusé faute de couloir est signalé de nouveau quand un se libère
+    key = f"issue.to_qualify:{project}#{issue.number}:{capacity.ended_runs(ports.store, 'shaping')}"
     return _send_once(ports, key, _journal_of(project, issue.number), owner, "issue.to_qualify",
                       f"{project}#{issue.number}", {"project": project, "issue": issue.number, "title": issue.title})
+
+
+def _shaping_lane_free(ports, settings: dict, project: str) -> bool:
+    mission = ports.store.active_mission(project)
+    settings = launching.config_of_mission(settings, mission)
+    return capacity.refusal(ports.store, settings, mission, "shaping", project) is None
 
 
 def known_projects(ports, config) -> list[str]:
