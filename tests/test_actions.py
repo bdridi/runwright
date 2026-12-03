@@ -22,7 +22,7 @@ class _Host:
     def __init__(self):
         self.issues, self.fields, self.comments, self.prs = {}, [], [], {}
         self.ci, self.merged, self.next = "green", [], 1
-        self.closed = []
+        self.closed, self.merge_state = [], "mergeable"
 
     def get_issue(self, project, number):
         return self.issues.setdefault(number, _Issue(number, "Ajouter la Page d'accueil é"))
@@ -55,6 +55,9 @@ class _Host:
 
     def ci_status(self, project, pr):
         return self.ci
+
+    def mergeable(self, project, pr):
+        return self.merge_state
 
     def pull_request(self, project, pr):
         return SimpleNamespace(number=pr, state="merged" if pr in self.merged else "open")
@@ -200,6 +203,21 @@ class TestActions(unittest.TestCase):
             ctx.ports.code_host.ci = statut
             with mock.patch("time.sleep"):
                 self.assertEqual(actions.wait_ci(ctx).result, attendu)
+
+    def test_wait_ci_rend_conflict_sur_une_pr_en_conflit_sans_attendre(self):
+        ctx = _ctx(context={"repos": {"app": {"pr": 7}}})
+        ctx.ports.code_host.ci, ctx.ports.code_host.merge_state = "none", "conflicting"
+        with mock.patch("time.sleep") as pause:
+            self.assertEqual("conflict", actions.wait_ci(ctx).result)
+        pause.assert_not_called()
+
+    def test_wait_ci_n_attend_une_mergeabilite_inconnue_que_si_la_ci_tourne(self):
+        ctx = _ctx(context={"repos": {"app": {"pr": 7}}})
+        ctx.ports.code_host.merge_state = "unknown"
+        for statut, attendu in (("green", "unknown_mergeable"), ("pending", "wait"), ("red", "red")):
+            ctx.ports.code_host.ci = statut
+            with mock.patch("time.sleep"):
+                self.assertEqual(attendu, actions.wait_ci(ctx).result)
 
     def test_wait_ci_conclut_sans_ci_au_bout_du_delai_de_grace_configure(self):
         ctx = _ctx({"ci": {"grace_seconds": 25}}, context={"repos": {"app": {"pr": 7}}})

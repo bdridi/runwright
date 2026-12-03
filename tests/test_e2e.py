@@ -103,6 +103,21 @@ class Banc:
         self.orch.send(f"run:{run_id}", "remedy", body, "first-mate")
 
 
+class TestPrEnConflit(unittest.TestCase):
+    def test_une_pr_en_conflit_passe_par_resolve_puis_la_preuve(self):
+        banc = Banc()
+        banc.host.add_issue(PROJECT, 9, "Proof returns ok in 2 ms")
+        etats = iter(["conflicting"])
+        banc.host.mergeable = lambda project, pr: next(etats, "mergeable")
+        banc.host.set_ci_after_open(PROJECT, "green")
+        banc.orch.script("developer", [done("fixed"), done("merged main")])
+
+        self.assertEqual("done", banc.play(banc.run("quick", banc.state("quick", "q1", issue=9))))
+
+        nodes = [node for node, _ in banc.results("q1")]
+        self.assertEqual(["wait_ci", "resolve", "proof", "publish", "wait_ci"], nodes[nodes.index("wait_ci"):][:5])
+
+
 class TestHeal(unittest.TestCase):
     """La boucle de correction : diagnostic (test rouge), remède, revalidation, PR ; les rapports sur l'issue."""
 

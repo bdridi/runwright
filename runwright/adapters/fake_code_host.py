@@ -20,6 +20,7 @@ class FakeCodeHost:
         self.issue_fields: dict[str, list[str]] = {}
         self.secrets: dict[str, list[str]] = {}
         self._next = 1
+        self.merge_states: dict[tuple[str, int], str] = {}
 
     # ---------- programmation ----------
 
@@ -35,6 +36,9 @@ class FakeCodeHost:
 
     def set_ci(self, project: str, pr: int, status: str) -> None:
         self.ci[(project, pr)] = status
+
+    def set_mergeable(self, project: str, pr: int, state: str) -> None:
+        self.merge_states[(project, pr)] = state
 
     def set_ci_after_open(self, project: str, status: str) -> None:
         """Les checks d'une PR neuve : absents à la première lecture après son ouverture, `status` ensuite."""
@@ -124,6 +128,9 @@ class FakeCodeHost:
         if (project, pr) in self._late_ci:
             self.ci[(project, pr)] = self._late_ci.pop((project, pr))
         return status
+
+    def mergeable(self, project, pr):
+        return self.merge_states.get((project, pr), "mergeable")
 
     def rerun_ci(self, project, pr):
         self.calls.append(("rerun_ci", project, pr))

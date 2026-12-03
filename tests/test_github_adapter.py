@@ -266,6 +266,10 @@ class GitHubTest(unittest.TestCase):
     def test_ci_status_pending(self):
         self.assertEqual(self._ci([{"status": "COMPLETED", "conclusion": "SUCCESS"}, {"status": "QUEUED"}]), "pending")
 
+    def test_mergeable_est_lu_en_minuscules(self):
+        runner = FakeRunner(("mergeable", json.dumps({"mergeable": "CONFLICTING"})))
+        self.assertEqual("conflicting", GitHub(runner).mergeable("o/r", 4))
+
     def test_rerun_ci_relance_les_runs_en_echec_de_la_branche(self):
         runner = FakeRunner(
             ("pr view", json.dumps({"number": 4, "headRefName": "runwright/7", "state": "OPEN", "url": ""})),
