@@ -93,3 +93,10 @@ class LaunchViewTest(EffectiveTestCase):
     def test_e7_le_bloc_de_l_issue_bat_la_regle_du_type(self):
         self.host.add_issue(PROJECT, 12, type="Bug", body="```toml # runwright\nworkflow = \"build\"\n```")
         self.assertIn("workflow  build  issue block workflow", self.view(12))
+
+    def test_e8_le_champ_trust_traduit_et_le_gate_du_bloc(self):
+        self.host.add_issue(PROJECT, 13, fields={"Trust": "autopilot"},
+                            body="```toml # runwright\ngates = { merge = \"ask\" }\n```")
+        lines = self.view(13)
+        self.assertIn("trust  full  issue field Trust", lines)
+        self.assertIn("gate merge  ask  issue block gates", lines)
