@@ -116,7 +116,7 @@ def _seen_again_text(defect: Defect, context: dict) -> str:
 # ---------- une issue neuve ----------
 
 def _create(ports, config: dict, defect: Defect, signature: str | None, context: dict, now) -> str:
-    level = _checked_trust(config, defect.trust)
+    level = checked_trust(config, defect.trust)
     block = {key: value for key, value in (("signature", signature), ("run", context.get("run")),
                                            ("trust", level), ("repos", list(defect.repos))) if value}
     body = issue_block.write(_body(defect, context), block) if block else _body(defect, context)
@@ -124,10 +124,10 @@ def _create(ports, config: dict, defect: Defect, signature: str | None, context:
     ports.code_host.add_label(defect.project, issue.number, LABEL)
     ports.code_host.add_label(defect.project, issue.number, SOURCE_LABEL.format(defect.caller.split(":")[0]))
     state = _queue_state(ports, config, defect, now)
-    note = _set_state(ports, config, defect.project, issue.number, state)
-    ports.store.append(_journal(defect.project), "issue_filed", None,
+    note = set_state(ports, config, defect.project, issue.number, state)
+    ports.store.append(journal_of(defect.project), "issue_filed", None,
                        {"issue": issue.number, "type": defect.type, "state": state, "by": defect.caller,
-                        "signature": signature, "day": _day(now)})
+                        "signature": signature, "day": day(now)})
     return f"Filed #{issue.number} ({defect.type}, {state}){note}: {issue.url or defect.title}"
 
 
@@ -151,12 +151,12 @@ def _queue_state(ports, config: dict, defect: Defect, now) -> str:
     if wanted != "ready":
         return wanted
     limit = (config.get("defects") or {}).get("daily_ready", 3)
-    today = [e for e in ports.store.events(_journal(defect.project), "issue_filed")
-             if e["data"].get("day") == _day(now) and e["data"].get("state") == "ready"]
+    today = [e for e in ports.store.events(journal_of(defect.project), "issue_filed")
+             if e["data"].get("day") == day(now) and e["data"].get("state") == "ready"]
     return "ready" if len(today) < limit else "proposed"
 
 
-def _set_state(ports, config: dict, project: str, number: int, state: str) -> str:
+def set_state(ports, config: dict, project: str, number: int, state: str) -> str:
     queue = queue_settings(config)
     try:
         ports.code_host.set_field(project, number, queue["field"], queue.get(state) or state)
@@ -165,7 +165,7 @@ def _set_state(ports, config: dict, project: str, number: int, state: str) -> st
     return ""
 
 
-def _checked_trust(config: dict, level: str | None) -> str | None:
+def checked_trust(config: dict, level: str | None) -> str | None:
     """Un agent ne dépose jamais une issue plus lâche que le niveau par défaut du projet."""
     if not level:
         return None
@@ -206,9 +206,9 @@ def _sections(text: str) -> list[tuple[str, str]]:
     return list(zip(parts[1::2], parts[2::2]))
 
 
-def _journal(project: str) -> str:
+def journal_of(project: str) -> str:
     return f"defects:{project}"
 
 
-def _day(now: datetime | None) -> str:
+def day(now: datetime | None) -> str:
     return (now or datetime.now(timezone.utc)).date().isoformat()
