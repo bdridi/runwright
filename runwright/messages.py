@@ -47,6 +47,9 @@ class Remedy:
             raise ValueError(f"unknown remedy: {body.get('remedy')!r} (expected one of {', '.join(REMEDIES)})")
         if body["remedy"] == "answer" and not body.get("answer"):
             raise ValueError(_missing_answer(body))
+        if body["remedy"] != "send_back" and body.get("node"):
+            raise ValueError(f"remedy {body['remedy']!r} replays the current node and takes no --node; "
+                             "use send_back --node <node> to go back")
         return cls(**{k: body.get(k) for k in ("remedy", "node", "instruction", "role", "answer", "repo")},
                    decided_alone=bool(body.get("decided_alone")))
 

@@ -703,7 +703,7 @@ def _add_run_commands(commands) -> None:
     sub = _command(commands, "remedy", _remedy, "Send a remedy to a run.")
     sub.add_argument("run")
     sub.add_argument("remedy")
-    sub.add_argument("--node")
+    sub.add_argument("--node", help="the node to go back to (send_back only)")
     sub.add_argument("--instruction")
     sub.add_argument("--role")
     sub.add_argument("--answer")
