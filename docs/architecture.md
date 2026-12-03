@@ -166,6 +166,8 @@ Un niveau de confiance est une table de politiques, `[trust.<niveau>]` : livrés
 (`"*" = "skip"`, `merge = "ask"`), `supervised` (`"*" = "ask"`) ; un projet en ajoute ou y déroge. La politique d'un
 gate dans un niveau : la plus précise gagne, `"<workflow>.<gate>"` (ou la table `[trust.<niveau>.<workflow>]`), puis
 `<gate>`, puis `"*"`, sinon `ask`. Rien à lister : seules les exceptions s'écrivent.
+Le défaut livré est `[trust] default = "review"` : le merge attend le director ; un projet (`[trust]`) ou une issue
+(champ `Trust`) desserre s'il le veut.
 
 `launch` résout tout une fois et le fige dans le run (`state.trust`, `state.gates`, journalisés dans `run_started`) :
 

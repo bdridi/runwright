@@ -30,9 +30,10 @@ command = "<the command whose success means green, e.g. make test>"
 # port_base = 20000
 # ports_per_run = 20
 
-# optional: the trust level of a run whose issue gives none (full, review, supervised), and per-workflow exceptions
+# optional: the trust level of a run whose issue gives none (full, review, supervised; review when unset: the merge
+# waits for the director), and per-workflow exceptions
 # [trust]
-# default = "review"
+# default = "full"
 # [trust.review]
 # heal.diagnosis = "ask"
 
