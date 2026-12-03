@@ -273,7 +273,7 @@ class FallbackTest(BuildingCase):
         self.assertEqual(events, [{"workflow": "build", "reason": "unknown Size 'XL'"}])
 
     def test_une_size_connue_un_bug_ou_le_bloc_ne_changent_ni_la_ligne_ni_le_journal(self):
-        self.config["capacity"] = {"building": {"lanes": 9, "machine_lanes": 9}}
+        self.config["capacity"]["building"] = {"lanes": 9, "machine_lanes": 9}
         for number, fields, workflow in ((1, {"fields": {"Runwright Size": "small"}}, "strict-quick"), (2, {"type": "Bug"}, "heal"),
                                          (3, {"body": '```toml # runwright\nworkflow = "build"\n```'}, "build")):
             with self.subTest(workflow=workflow):
