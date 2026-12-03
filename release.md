@@ -1,5 +1,11 @@
 # Release notes
 
+## 0.9.1
+
+### Fixes
+
+- `quick` now waits for the pull request's CI before merging: a red CI goes back to the developer once, then escalates; a repo without CI passes straight through (#5)
+
 ## 0.9.0
 
 ### Features
