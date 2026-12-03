@@ -1,5 +1,11 @@
 # Release notes
 
+## 0.12.1
+
+### Fixes
+
+- `merge` brings a late branch up to date by merging the default branch into it and pushing without force, instead of rebasing: a conflict resolved in a merge commit is kept, and the pull request can be merged. (#24)
+
 ## 0.12.0
 
 ### Features
