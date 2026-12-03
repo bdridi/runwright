@@ -395,7 +395,7 @@ L'état vit dans `~/.runwright/dock.json` (absent : `sailing`) : `{"state": "doc
 
 | Fichier | Famille | Ce qu'il fait | Ex-Ballet |
 |---|---|---|---|
-| `shape.yaml` | shaping | une demande ou une ligne de backlog → une feature prête (product, avis architect : taille S/M et points techniques) → gate `ready` → `publish_issues` | Workshop |
+| `shape.yaml` | shaping | une demande ou une ligne de backlog → une feature prête (product, avis architect : taille tiny/small/medium/large et points techniques) → gate `ready` → `publish_issues` | Workshop |
 | `frame.yaml` | shaping | une capability ou une grosse demande → plusieurs features et leurs slices, par consensus product + architect (aller-retour plafonné), ADR stratégiques → gate `ready` → `publish_issues` | — |
 | `build.yaml` | building | une issue → `worktree` → plan (architect) → gate `plan` → code (developer) → `proof` → `push` + `open_pull_request` → review (reviewer) → `wait_ci` → gate `merge` → `merge` → `cleanup` | Rehearsal |
 | `quick.yaml` | building | une issue → `worktree` → code (developer) → `proof` → `push` + `open_pull_request` → `wait_ci` → gate `merge` → `merge` → `cleanup` | — |
