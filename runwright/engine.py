@@ -270,7 +270,10 @@ class Run:
         escalation = (self.state.waiting or {}).get("escalation")
         if not escalation or escalation["cause"] != "question":
             return
-        self.orch.answer_worker(escalation["worker"], escalation["ask_id"], remedy.answer or "")
+        try:
+            self.orch.answer_worker(escalation["worker"], escalation["ask_id"], remedy.answer)
+        except Exception as error:  # une réponse non livrée ne tue pas le run
+            return self._refuse_remedy(f"answer not delivered: {error}")
         self._log("answer", node.name, ask_id=escalation["ask_id"], answer=remedy.answer, by="owner")
         self.state.waiting["escalation"], self.state.status = None, "running"
 

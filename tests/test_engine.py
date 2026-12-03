@@ -289,6 +289,11 @@ class ReponseRefusee(FakeOrchestrator):
         return super().answer_worker(worker_id, ask_id, answer)
 
 
+class EnvoiEnEchec(FakeOrchestrator):
+    def answer_worker(self, worker_id, ask_id, answer):
+        raise RuntimeError("orca orchestration reply failed")
+
+
 class TestRemedeAnswerNonLivrable(EngineCase):
     def test_un_answer_sans_reponse_ne_tue_pas_le_run_et_n_est_pas_rejoue(self):
         """#14 : le remède non livrable doit revenir au propriétaire, acquitté, au lieu de tuer le run."""
@@ -301,6 +306,18 @@ class TestRemedeAnswerNonLivrable(EngineCase):
         self.assertEqual(run.play(wait=False), "escalated")
         self.assertFalse(self.orch.has_unread("run:r1"))  # acquitté : une reprise ne le rejoue pas
         self.assertEqual(len(self.escalations()), 2)  # renvoyé au propriétaire
+
+
+    def test_un_envoi_de_reponse_en_echec_laisse_le_run_escalade(self):
+        """#14 : même avec une réponse valide, un `reply` en échec ne tue pas le run."""
+        self.orch = EnvoiEnEchec()
+        self.orch.script("developer", [{"question": "monolith or split?", "to": "owner", "ask_id": "q9"}])
+        run = self.run_of(quick())
+        self.assertEqual(run.play(wait=False), "escalated")
+        self.say("remedy", {"remedy": "answer", "answer": "monolith"})
+        self.assertEqual(run.play(wait=False), "escalated")
+        self.assertFalse(self.orch.has_unread("run:r1"))
+        self.assertEqual(len(self.escalations()), 2)
 
 
 class TestReprise(EngineCase):
