@@ -181,6 +181,25 @@ class CliTest(unittest.TestCase):
         for text in (run_id, "cause code.blocked", "stuck", "acme/app:CAP-1", "ship CAP-1"):
             self.assertIn(text, out)
 
+    def journaled(self, *events):
+        """Un run lancé (son `run_started`), puis les événements donnés : (kind, node, data)."""
+        run_id = self.launched()
+        for kind, node, data in events:
+            self.ports.store.append(run_id, kind, node, data)
+        return run_id
+
+    def test_journal_affiche_l_en_tete_puis_une_ligne_par_evenement(self):
+        run_id = self.journaled(("node_started", "frame", {"passage": 1}),
+                                ("worker_started", "frame", {"worker": "w1", "role": "product", "repo": None}),
+                                ("worker_report", "frame", {"result": "done", "summary": "Framed.", "repo": None}))
+        state, last = self.ports.store.load_run(run_id), self.ports.store.events(run_id)[-1]
+        code, out, _ = self.call("journal", run_id)
+        header, *lines = out.splitlines()
+        self.assertEqual((code, header), (0, f"Journal of run {run_id}: quick on {PROJECT}#42, {state['status']} "
+                                             f"at node {state['node']}, 4 event(s)"))
+        self.assertEqual(len(lines), 4)
+        self.assertEqual(lines[-1], f"{last['id']}  {last['at']}  worker_report  frame  done: Framed.")
+
     def test_progress_envoie_une_note_au_run(self):
         run_id = self.launched()
         code, _, _ = self.call("progress", "--run", run_id, "--unit", "u:1", "starting Docker")

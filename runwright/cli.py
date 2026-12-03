@@ -9,7 +9,7 @@ import uuid
 from dataclasses import asdict, replace
 
 from runwright import (actions, building, defects, finish, launch as launching, machine, publish as publishing, quota,
-                       effective, scope, upgrade as upgrading, workflow as workflows, workspace as workspaces)
+                       effective, journal, scope, upgrade as upgrading, workflow as workflows, workspace as workspaces)
 from runwright.adapters.fake_code_host import FakeCodeHost
 from runwright.adapters.fake_orchestrator import FakeOrchestrator
 from runwright.adapters.github import GitHub
@@ -238,6 +238,13 @@ def _status(args, wiring) -> int:
     for section in (_live_runs_section(ports, args.project), _escalations_section(ports, args.project),
                     _missions_section(ports, args.project)):
         print(section)
+    return 0
+
+
+def _journal(args, wiring) -> int:
+    ports, _ = wiring(args.project_dir)
+    run = ports.store.load_run(args.run)
+    print("\n".join(journal.render(run, args.run, ports.store.events(args.run))))
     return 0
 
 
@@ -572,6 +579,7 @@ def _add_run_commands(commands) -> None:
     _add_config(commands)
     sub = _command(commands, "status", _status, "Show the live runs, the open escalations and the active missions.")
     sub.add_argument("--project")
+    _add_journal(commands)
     sub = _command(commands, "workflows", _workflows, "List and validate the workflows.")
     sub.add_argument("--project", help="accepted for compatibility; the project is the current folder")
     sub = _command(commands, "remedy", _remedy, "Send a remedy to a run.")
@@ -584,6 +592,11 @@ def _add_run_commands(commands) -> None:
     sub.add_argument("--repo", help="replay only this repository (retry, send_back)")
     sub.add_argument("--decided-alone", action="store_true")
     sub.add_argument("--caller", default=_caller())
+
+
+def _add_journal(commands) -> None:
+    sub = _command(commands, "journal", _journal, "Print a run's events, one line each (read-only).")
+    sub.add_argument("run", help="a run id, or any journal id that has events")
 
 
 def _add_config(commands) -> None:
