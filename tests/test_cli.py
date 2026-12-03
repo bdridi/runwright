@@ -247,6 +247,13 @@ class CliTest(unittest.TestCase):
             self.assertTrue(header.endswith(f", {len(expected)} event(s)"), header)
             self.assertEqual([int(line.split("  ")[0]) for line in lines], expected)
 
+    def test_journal_dit_ce_que_le_run_a_ignore(self):
+        run_id = self.journaled(("remedy", "code", {"ignored": "no escalation open"}),
+                                ("fact", "code", {"ignored": "report", "sender": "worker:ctx_1"}))
+        _, out, _ = self.call("journal", run_id)
+        self.assertEqual([line.split("  ", 4)[4] for line in out.splitlines()[-2:]],
+                         ["ignored: no escalation open", "ignored report from worker:ctx_1"])
+
     def test_progress_envoie_une_note_au_run(self):
         run_id = self.launched()
         code, _, _ = self.call("progress", "--run", run_id, "--unit", "u:1", "starting Docker")

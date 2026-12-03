@@ -90,5 +90,22 @@ def _escalation(data: dict) -> str:
             + _suffix(data, "error", " (undelivered: {})"))
 
 
+def _remedy(data: dict) -> str:
+    if data.get("ignored"):
+        said = f"ignored: {data['ignored']}"
+    else:
+        detail = data.get("instruction") or data.get("answer")
+        said = _text(data, "remedy") + (f" - {detail}" if detail else "")
+    return said + _suffix(data, "by", " by {}")
+
+
+def _fact(data: dict) -> str:
+    if data.get("ignored"):
+        return f"ignored {data['ignored']} from {_text(data, 'sender')}"
+    said = data.get("text") or data.get("subject")
+    return _text(data, "fact") + (f": {said}" if said else "")
+
+
 _SUMMARIES = {"run_started": _run_started, "node_started": _node_started, "worker_started": _worker_started,
-              "worker_report": _worker_report, "escalation": _escalation}
+              "worker_report": _worker_report, "escalation": _escalation,
+              "remedy": _remedy, "fact": _fact}
