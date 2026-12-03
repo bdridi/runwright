@@ -250,7 +250,7 @@ def config_of_mission(config: dict, mission: dict | None) -> dict:
 
 def route_for(issue, config: dict) -> Route:
     """Le workflow d'une issue et ce qui le donne : son bloc (`workflow = ...`), sinon son type dans
-    `[launch.by_type]` (un Bug : heal), sinon sa Size (champ, sinon bloc) dans `[launch.by_size]`, sinon celui de
+    `[launch.by_type]` (un Bug : heal), sinon son champ de taille dans `[launch.by_size]`, sinon celui de
     `medium`, par défaut."""
     block = issue_block.read(issue.body)
     if block.get("workflow"):
@@ -258,21 +258,15 @@ def route_for(issue, config: dict) -> Route:
     by_type = config.get("launch", {}).get("by_type", {})
     if issue.type in by_type:
         return Route(by_type[issue.type], f"launch.by_type.{issue.type} (type {issue.type})")
-    return _route_by_size(issue, block, config)
+    return _route_by_size(issue, config)
 
 
-def _route_by_size(issue, block: dict, config: dict) -> Route:
+def _route_by_size(issue, config: dict) -> Route:
     by_size = config.get("launch", {}).get("by_size", {})
-    field = issue.fields.get(field_names(config)["size"])
-    given = field or block.get("size")
+    given = issue.fields.get(field_names(config)["size"])
     size = str(given or "medium").lower()
     rule = size if by_size.get(size) else "medium"
-    if field:
-        source = f"Size field {size}"
-    elif given:
-        source = f"block size {size}"
-    else:
-        source = "no type rule, no Size"
+    source = f"Size field {size}" if given else "no type rule, no Size"
     workflow = by_size.get(size) or by_size.get("medium", "build")
     return Route(workflow, f"launch.by_size.{rule} ({source})", _fallback_of(issue, given, by_size))
 

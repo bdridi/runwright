@@ -103,14 +103,10 @@ def tighten(current: dict, wanted: dict) -> dict:
 # ---------- détails ----------
 
 def _issue_level(config: dict, item) -> tuple | None:
-    """Le niveau de l'issue : son champ de confiance (`[fields] trust`), sinon `Mode` (avant 0.7.0), sinon `trust` ou `mode` de son bloc."""
-    if item is None:
-        return None
+    """Le niveau de l'issue : son champ de confiance (`[fields] trust`), la seule source."""
     name = field_names(config)["trust"]
-    block = issue_block.read(item.body)
-    sources = ((item.fields.get(name), f"issue field {name}"), (item.fields.get("Mode"), "issue field Mode (legacy)"),
-               (block.get("trust"), "issue block trust"), (block.get("mode"), "issue block mode (legacy)"))
-    return next((source for source in sources if source[0]), None)
+    level = item.fields.get(name) if item is not None else None
+    return (level, f"issue field {name}") if level else None
 
 
 def _mission_level(mission: dict | None) -> tuple | None:

@@ -12,7 +12,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 
 from runwright import issue_block, trust as trusting
-from runwright.config import plugin_version, project_config, queue_settings
+from runwright.config import field_names, plugin_version, project_config, queue_settings
 
 LABEL = "runwright:defect"
 SOURCE_LABEL = "filed-by:{}"  # qui a déposé : first-mate ou captain
@@ -118,13 +118,14 @@ def _seen_again_text(defect: Defect, context: dict) -> str:
 def _create(ports, config: dict, defect: Defect, signature: str | None, context: dict, now) -> str:
     level = checked_trust(config, defect.trust)
     block = {key: value for key, value in (("signature", signature), ("run", context.get("run")),
-                                           ("trust", level), ("repos", list(defect.repos))) if value}
+                                           ("repos", list(defect.repos))) if value}
     body = issue_block.write(_body(defect, context), block) if block else _body(defect, context)
     issue = ports.code_host.create_issue(defect.project, defect.title, body, type=defect.type)
     ports.code_host.add_label(defect.project, issue.number, LABEL)
     ports.code_host.add_label(defect.project, issue.number, SOURCE_LABEL.format(defect.caller.split(":")[0]))
     state = _queue_state(ports, config, defect, now)
     note = set_state(ports, config, defect.project, issue.number, state)
+    note += set_trust(ports, config, defect.project, issue.number, level)
     ports.store.append(journal_of(defect.project), "issue_filed", None,
                        {"issue": issue.number, "type": defect.type, "state": state, "by": defect.caller,
                         "signature": signature, "day": day(now)})
@@ -162,6 +163,17 @@ def set_state(ports, config: dict, project: str, number: int, state: str) -> str
         ports.code_host.set_field(project, number, queue["field"], queue.get(state) or state)
     except Exception as error:  # le champ manque ou refuse : l'issue existe, la file le dira
         return f" (cannot set {queue['field']!r}: {error})"
+    return ""
+
+
+def set_trust(ports, config: dict, project: str, number: int, level: str | None) -> str:
+    if not level:
+        return ""
+    name = field_names(config)["trust"]
+    try:
+        ports.code_host.set_field(project, number, name, level)
+    except Exception as error:  # le champ manque ou refuse : l'issue existe déjà
+        return f" (cannot set {name!r}: {error})"
     return ""
 
 

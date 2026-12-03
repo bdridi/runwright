@@ -91,7 +91,8 @@ class TestDepot(DefectCase):
         with self.assertRaisesRegex(defects.DefectRefused, "looser"):
             self.file(trust="sneaky")
         self.file(trust="supervised")
-        self.assertEqual(issue_block.read(self.only_issue().body)["trust"], "supervised")
+        self.assertEqual(self.only_issue().fields["Runwright: Trust"], "supervised")
+        self.assertNotIn("trust", issue_block.read(self.only_issue().body))
 
 
 class TestDedoublonnage(DefectCase):

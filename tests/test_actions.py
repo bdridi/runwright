@@ -271,7 +271,7 @@ class TestActions(unittest.TestCase):
         r = actions.publish_issues(ctx)
         body = ctx.ports.code_host.issues[r.data["published"]["a"]].body
         self.assertIn("Spec: https://github.com/acme/app/blob/main/features/wishlist.md", body)
-        self.assertEqual({"size": "small"}, issue_block.read(body))
+        self.assertEqual({}, issue_block.read(body))
         self.assertEqual(ctx.state.context["published"], r.data["published"])
 
     def test_publish_issues_resout_les_dependances_et_pose_la_taille(self):
@@ -304,12 +304,12 @@ class TestActions(unittest.TestCase):
         actions.publish_issues(ctx)
         self.assertEqual([("Ballet status", "ready")], [(n, v) for _, n, v in ctx.ports.code_host.fields])
 
-    def test_publish_issues_ecrit_le_bloc_des_repos_et_de_la_taille(self):
+    def test_publish_issues_ecrit_le_bloc_des_repos_sans_la_taille(self):
         draft = {"key": "a", "title": "A", "body": "Do it", "size": "small", "repos": ["api", "web"]}
         ctx = _ctx(context={"drafts": [draft]})
         actions.publish_issues(ctx)
         body = ctx.ports.code_host.issues[ctx.state.context["published"]["a"]].body
-        self.assertEqual({"repos": ["api", "web"], "size": "small"}, issue_block.read(body))
+        self.assertEqual({"repos": ["api", "web"]}, issue_block.read(body))
         self.assertTrue(body.startswith("Do it"))
 
     def test_open_pull_request_ouvre_dans_le_repo_github_du_repo(self):

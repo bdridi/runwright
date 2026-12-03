@@ -23,7 +23,7 @@ class TestDepotOrdinaire(DefectCase):
         self.plain(state="ready", size="large", milestone="v1", trust="supervised", caller="captain:acme/app:v1")
         issue = self.only_issue()
         self.assertEqual((issue.fields["Runwright: Status"], issue.fields["Runwright: Size"], issue.milestone), ("ready", "large", "v1"))
-        self.assertEqual(issue_block.read(issue.body), {"trust": "supervised"})
+        self.assertEqual((issue.fields["Runwright: Trust"], issue_block.read(issue.body)), ("supervised", {}))
         self.assertEqual(issue.labels, ["filed-by:captain"])
 
     def test_la_confiance_n_est_jamais_plus_lache(self):

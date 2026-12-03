@@ -328,12 +328,11 @@ def _published_state(queue: dict) -> str:
 
 
 def _body_with_block(draft: dict, spec_base: str) -> str:
-    """Le corps du draft, avec le lien vers sa spec et le bloc `toml # runwright` de ses repos et de sa taille s'il en porte."""
+    """Le corps du draft, avec le lien vers sa spec et le bloc `toml # runwright` de ses repos s'il en porte."""
     body = draft.get("body", "")
     if draft.get("spec"):
         body = f"{body}\n\nSpec: {spec_base}/{draft['spec']}".strip()
-    data = {key: draft[key] for key in ("repos", "size") if draft.get(key)}
-    return issue_block.write(body, data) if data else body
+    return issue_block.write(body, {"repos": draft["repos"]}) if draft.get("repos") else body
 
 
 def _last_report(reports):

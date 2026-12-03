@@ -6,7 +6,7 @@ Ni signature, ni dédoublonnage, ni label de défaut : un défaut passe par `run
 from dataclasses import dataclass
 from datetime import datetime
 
-from runwright import defects, issue_block
+from runwright import defects
 from runwright.config import FIELD_VALUES, field_names, plugin_version, project_config
 
 TYPES = ("Bug", "Task", "Feature", "Capability", "Opportunity", "Spike")
@@ -31,8 +31,10 @@ def file_plain(ports, config: dict, plain: Plain, now: datetime | None = None) -
     """Crée l'issue et la pose dans la file ; rend une ligne qui dit ce qui est fait."""
     _check(plain)
     config = project_config(plain.project, config)
-    issue = _create(ports, config, plain)
+    level = defects.checked_trust(config, plain.trust)  # avant de créer : un niveau trop lâche ne dépose rien
+    issue = _create(ports, plain)
     note = defects.set_state(ports, config, plain.project, issue.number, plain.state) + _set_size(ports, config, plain, issue)
+    note += defects.set_trust(ports, config, plain.project, issue.number, level)
     _journal(ports, plain, issue.number, now)
     return f"Filed #{issue.number} ({plain.type}, {plain.state}){note}: {issue.url or plain.title}"
 
@@ -44,10 +46,9 @@ def _check(plain: Plain) -> None:
         raise defects.DefectRefused("an issue needs a title")
 
 
-def _create(ports, config: dict, plain: Plain):
-    level = defects.checked_trust(config, plain.trust)
-    body = issue_block.write(_body(plain), {"trust": level}) if level else _body(plain)
-    issue = ports.code_host.create_issue(plain.project, plain.title, body, type=plain.type, milestone=plain.milestone)
+def _create(ports, plain: Plain):
+    issue = ports.code_host.create_issue(plain.project, plain.title, _body(plain), type=plain.type,
+                                         milestone=plain.milestone)
     ports.code_host.add_label(plain.project, issue.number, defects.SOURCE_LABEL.format(plain.caller.split(":")[0]))
     return issue
 
