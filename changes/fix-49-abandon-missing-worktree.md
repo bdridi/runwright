@@ -1,0 +1,1 @@
+`runwright abandon` no longer crashes when a worktree of the run is already gone: it removes the others, marks the run abandoned and names any worktree it could not remove; the `cleanup` action also ignores a worktree already removed.

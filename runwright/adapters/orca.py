@@ -232,7 +232,12 @@ class Orca:
         return path
 
     def remove_worktree(self, path: str) -> None:
-        self._runner(["worktree", "rm", "--worktree", f"path:{path}", "--force", "--json"], None)
+        """Retire le worktree ; idempotent : `selector_not_found` veut dire qu'Orca ne l'a déjà plus."""
+        try:
+            self._runner(["worktree", "rm", "--worktree", f"path:{path}", "--force", "--json"], None)
+        except OrcaError as error:
+            if "selector_not_found" not in str(error):
+                raise
 
     # --- workers --------------------------------------------------------------------------------------------
 

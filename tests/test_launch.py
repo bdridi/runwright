@@ -595,6 +595,33 @@ class AbandonTest(ParkedCase):
         with self.assertRaisesRegex(LaunchRefused, f"run {run_id} is already abandoned"):
             abandon(self.ports, run_id, "director")
 
+    def test_abandon_va_au_bout_quand_un_worktree_ne_se_retire_pas(self):
+        """#49 : un worktree déjà parti (ou un repo en échec) ne laisse pas le run parqué ; les autres sont retirés."""
+        gone, present = "/r/api/.worktrees/gone", self.orch.create_worktree("/r/web", "runwright/12-x")
+        run_id = self.parked_run(context={"repos": {"api": {"worktree": gone}, "web": {"worktree": present}}})
+        remove = self.orch.remove_worktree
+
+        def like_orca(path):
+            if path not in self.orch.worktrees:
+                raise RuntimeError('orca worktree rm --worktree failed: {"code": "selector_not_found"}')
+            remove(path)
+
+        with mock.patch.object(self.orch, "remove_worktree", side_effect=like_orca):
+            report = abandon(self.ports, run_id, "director")
+        self.assertEqual([], self.orch.worktrees)
+        self.assertTrue(report[0].startswith(f"Abandoned run {run_id}"))
+        self.assertEqual("director", self.store.load_run(run_id)["context"]["abandoned"]["by"])
+
+    def test_abandon_nomme_chaque_worktree_qu_il_n_a_pas_retire(self):
+        """#49 : le rapport dit quel worktree reste et pourquoi ; l'état le garde."""
+        run_id = self.parked_run(context={"repos": {"api": {"worktree": "/r/api/.worktrees/locked"}}})
+        with mock.patch.object(self.orch, "remove_worktree", side_effect=RuntimeError("worktree is locked")):
+            report = abandon(self.ports, run_id, "director")
+        self.assertEqual([f"Abandoned run {run_id}: removed 0 worktree(s)",
+                          "worktree /r/api/.worktrees/locked not removed: worktree is locked"], report)
+        self.assertEqual("/r/api/.worktrees/locked",
+                         self.store.load_run(run_id)["context"]["repos"]["api"]["worktree"])
+
     def test_un_run_abandonne_n_est_pas_ranime_par_run(self):
         run_id = self.parked_run(status="failed")
         abandon(self.ports, run_id, "director")

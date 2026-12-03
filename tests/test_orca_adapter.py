@@ -196,6 +196,11 @@ class OrcaAdapterTest(unittest.TestCase):
         self.orca().remove_worktree("/tmp/wt")
         self.assertEqual(self.runner.last(), ["worktree", "rm", "--worktree", "path:/tmp/wt", "--force", "--json"])
 
+    def test_remove_worktree_deja_parti_n_est_pas_une_erreur(self):
+        """#49 : Orca répond `selector_not_found` pour un worktree déjà retiré ; le retrait est idempotent, comme le fake."""
+        gone = OrcaError('orca worktree rm --worktree failed: {"ok": false, "error": {"code": "selector_not_found"}}')
+        self.orca({"worktree rm": gone}).remove_worktree("/tmp/gone")
+
     def test_start_worker_envoie_le_prompt_et_retient_le_dispatch(self):
         orca = self.orca({"orchestration run-create": {"id": "run_abc"},
                           "orchestration worker-start": {"result": {"dispatchId": "d1", "terminalHandle": "term_w"}}})
