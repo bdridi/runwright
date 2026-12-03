@@ -8,6 +8,11 @@ from pathlib import Path
 from unittest import mock
 
 from runwright import effective
+from runwright.adapters.fake_code_host import FakeCodeHost
+from runwright.adapters.fake_orchestrator import FakeOrchestrator
+from runwright.adapters.sqlite_store import SqliteStore
+from runwright.config import load_config
+from runwright.engine import Ports
 
 PROJECT = "acme/app"
 
@@ -61,3 +66,26 @@ class LayersTest(EffectiveTestCase):
 
     def test_e5_sans_repos_ils_sont_derives_du_dossier_du_projet(self):
         self.assertRegex(self.line("repos"), r"^repos  \[\{\"name\": \"app\", .*\}\]  derived$")
+
+
+class LaunchViewTest(EffectiveTestCase):
+    def setUp(self):
+        super().setUp()
+        self.host, self.store = FakeCodeHost(), SqliteStore(":memory:")
+        self.addCleanup(self.store.close)
+
+    def view(self, number: int) -> list[str]:
+        config = {**load_config(str(self.project_dir)), "project_dir": str(self.project_dir)}
+        ports = Ports(self.host, FakeOrchestrator(), self.store, config)
+        return effective.launch_view(ports, config, PROJECT, number)
+
+    def test_e6_sans_type_ni_size_le_lancement_dit_build_et_la_confiance_de_la_machine(self):
+        self.machine('[trust]\ndefault = "full"\n')
+        self.host.add_issue(PROJECT, 170)
+        lines = self.view(170)
+        self.assertEqual([f"Launch of {PROJECT}#170", "workflow  build  launch.by_size.M (no type rule, no Size)",
+                          "trust  full  trust.default (machine)"], lines[:3])
+        gates = [line for line in lines if line.startswith("gate ")]
+        self.assertTrue(gates)
+        self.assertEqual([], [line for line in gates if not line.endswith("  skip  trust.full")])
+        self.assertEqual("A launcher's --trust/--gate can only tighten these.", lines[-1])

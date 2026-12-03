@@ -213,6 +213,8 @@ def _config(args, wiring) -> int:
     folder = os.path.abspath(args.project_dir)
     print(f"Config of {project or os.path.basename(folder)} ({folder})")
     print("\n".join(effective.render(effective.layered(folder, mission))))
+    if args.issue is not None:
+        print("\n".join(effective.launch_view(ports, config, args.project, args.issue)))
     return 0
 
 
@@ -574,6 +576,7 @@ def _add_config(commands) -> None:
     sub.add_argument("--effective", action="store_true", required=True,
                      help="every effective value, the layer it comes from and the values it overrides")
     sub.add_argument("--project", help="owner/repo (default: the current folder's project)")
+    sub.add_argument("--issue", type=int, help="also show what a launch of this issue would resolve (needs --project)")
 
 
 def _add_messaging(commands) -> None:

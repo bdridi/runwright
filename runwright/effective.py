@@ -5,13 +5,15 @@ future clé qui en porterait un (un jeton) devrait être masquée ici.
 
     layered(project_dir, mission) -> list[Entry]
     render(entries) -> list[str]
+    launch_view(ports, config, project, number) -> list[str]
 """
 
 import json
 from dataclasses import dataclass, field
 
-from runwright import config as configs
+from runwright import config as configs, launch as launching, routing, trust as trusting
 
+TIGHTEN_NOTE = "A launcher's --trust/--gate can only tighten these."
 NOT_LISTED = ("projects", "project_dir")  # la tuyauterie de la machine, et le dossier déjà dit dans le titre
 
 
@@ -39,6 +41,19 @@ def render(entries: list[Entry]) -> list[str]:
     return ["  ".join([*(cell.ljust(width) for cell, width in zip(row, widths)), row[3]]).rstrip() for row in rows]
 
 
+def launch_view(ports, config: dict, project: str, number: int) -> list[str]:
+    """Ce qu'un lancement de l'issue résoudrait (workflow, confiance, gates) et pourquoi."""
+    issue = ports.code_host.get_issue(project, number)
+    mission = _mission_of(ports, project, number)
+    config = launching.config_of_mission(config, mission)
+    workflow, workflow_reason = launching.workflow_and_reason(issue, config)
+    level, level_reason = trusting.level_and_reason(config, issue, mission)
+    head = [f"Launch of {project}#{number}", f"workflow  {workflow}  {workflow_reason}",
+            f"trust  {level}  {_with_layer(level_reason, config, mission)}"]
+    flow = launching.known_workflow(config, workflow)
+    return head + _gate_lines(config, flow, level, issue) + [TIGHTEN_NOTE]
+
+
 # ---------- détails ----------
 
 def _merged(stack: list) -> dict:
@@ -59,6 +74,27 @@ def _mission_layer(mission: dict | None) -> list[tuple[str, dict]]:
     """Le `[config]` des ordres de la mission, comme `launch` l'applique."""
     overrides = ((mission or {}).get("orders") or {}).get("config")
     return [(f"mission {mission['id']}", overrides)] if isinstance(overrides, dict) else []
+
+
+def _mission_of(ports, project: str, number: int) -> dict | None:
+    """La mission que `launch` appliquerait : l'active, si son captain possède l'issue."""
+    owner = routing.owner_of(ports.store, ports.code_host, project, number)
+    return ports.store.active_mission(project) if owner.startswith("captain:") else None
+
+
+def _with_layer(reason: str, config: dict, mission: dict | None) -> str:
+    """`trust.default` dit aussi de quelle couche il vient."""
+    if reason != "trust.default":
+        return reason
+    entries = layered(config["project_dir"], mission)
+    return f"{reason} ({next(entry.layer for entry in entries if entry.key == reason)})"
+
+
+def _gate_lines(config: dict, flow, level: str, issue) -> list[str]:
+    gates = trusting.gates_for(flow, level, config, issue)
+    overridden = trusting.issue_overrides(issue, gates)
+    return [f"gate {gate}  {policy}  {'issue block gates' if gate in overridden else f'trust.{level}'}"
+            for gate, policy in gates.items()]
 
 
 def _leaves(table: dict, prefix: tuple = ()):
