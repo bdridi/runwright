@@ -31,6 +31,21 @@ def _draw(detail: dict) -> str:
     return done.stdout
 
 
+def _boxes(html: str) -> dict:
+    """Les boîtes dessinées, par `nœud` ou `nœud@repo` : état, position et mention."""
+    found = {}
+    pattern = (r'<div class="gn (\w+)"(?: data-lane="([^"]*)")? style="[^"]*left:([\d.]+)px;top:([\d.]+)px;.*?'
+               r'<b>([^<]*)</b><small>([^<]*)</small>')
+    for state, lane, x, y, name, sub in re.findall(pattern, html, re.S):
+        found[f"{name}@{lane}" if lane else name] = {"state": state, "x": float(x), "y": float(y), "sub": sub}
+    return found
+
+
+def _arrows(html: str) -> dict:
+    """Les flèches d'une scène à voies : `départ>arrivée` -> nombre de passages (0 : pas empruntée)."""
+    return {key.replace("&gt;", ">"): int(n) for key, n in re.findall(r'<path data-edge="([^"]*)" data-n="(\d+)"', html)}
+
+
 class Journal:
     """Le journal d'un run, dans la forme que le moteur écrit."""
 
@@ -91,6 +106,51 @@ def _single_repo_run():
 class SingleRepoGraphTest(unittest.TestCase):
     def test_un_run_a_un_seul_repo_est_dessine_comme_avant(self):
         self.assertEqual(_draw(_single_repo_run()), SINGLE_REPO_GOLDEN.read_text())
+
+REPOS = ["api", "web", "mobile"]
+BEFORE_MERGE = ["worktree", "code", "proof", "publish", "review", "wait_ci"]
+
+
+def _forked_run():
+    journal = _planned(Journal())
+    journal.enter("worktree")
+    for repo in REPOS:
+        journal.action(repo)
+    journal.result("ok").enter("code").role("api", "developer")
+    return _detail(journal, REPOS, units=[_unit("code", "api", worker="w")] + [_unit("code", r) for r in REPOS[1:]])
+
+
+@unittest.skipUnless(shutil.which("node"), "node is not installed")
+class ForkedGraphTest(unittest.TestCase):
+    def setUp(self):
+        self.html = _draw(_forked_run())
+        self.boxes, self.arrows = _boxes(self.html), _arrows(self.html)
+
+    def test_chaque_repo_en_jeu_a_sa_voie_nommee_dans_l_ordre_de_la_config(self):
+        self.assertEqual(re.findall(r'<span class="glane"[^>]*>([^<]*)</span>', self.html), REPOS * 2)
+        for node in BEFORE_MERGE + ["merge", "cleanup"]:
+            tops = [self.boxes[f"{node}@{repo}"]["y"] for repo in REPOS]
+            self.assertEqual(tops, sorted(set(tops)), node)
+            self.assertEqual(len({self.boxes[f"{node}@{repo}"]["x"] for repo in REPOS}), 1, node)
+            self.assertNotIn(node, self.boxes)
+
+    def test_les_voies_partent_du_plan_gate_se_rejoignent_au_merge_gate_puis_repartent(self):
+        for repo in REPOS:
+            for arrow in [f"plan_gate>worktree@{repo}", f"wait_ci@{repo}>merge_gate", f"merge_gate>merge@{repo}",
+                          f"cleanup@{repo}>home_cleanup"]:
+                self.assertIn(arrow, self.arrows)
+            for a, b in zip(BEFORE_MERGE, BEFORE_MERGE[1:]):
+                self.assertIn(f"{a}@{repo}>{b}@{repo}", self.arrows)
+        self.assertLess(self.boxes["plan_gate"]["x"], self.boxes["worktree@api"]["x"])
+        self.assertLess(self.boxes["wait_ci@api"]["x"], self.boxes["merge_gate"]["x"])
+
+    def test_une_boite_de_voie_ne_porte_plus_la_liste_des_repos(self):
+        self.assertNotIn('class="gr"', self.html)
+
+    def test_un_workflow_qui_commence_sur_les_repos_ouvre_ses_voies_des_le_debut(self):
+        journal = Journal().enter("worktree")
+        boxes = _boxes(_draw(_detail(journal, REPOS, units=[_unit("worktree", r) for r in REPOS], workflow="quick")))
+        self.assertEqual({boxes[f"worktree@{repo}"]["x"] for repo in REPOS}, {0.0})
 
 
 if __name__ == "__main__":
