@@ -30,7 +30,15 @@ nodes:
       - open_pull_request
     for_each: repos
     on:
+      ok: wait_ci
+  wait_ci:
+    action: wait_ci
+    for_each: repos
+    on:
       ok: merge_gate
+      red:
+        next: code
+        max: 1
   merge_gate:
     gate: merge
     on:
