@@ -13,7 +13,7 @@ from runwright.adapters.sqlite_store import SqliteStore
 from runwright import actions
 from runwright.engine import Ports, Run, RunState
 from runwright.roles import load_roles
-from runwright.launch import (LaunchRefused, close_mission, known_workflow, launch, mission_report, reload_mission, resume,
+from runwright.launch import (LaunchRefused, abandon, close_mission, known_workflow, launch, mission_report, reload_mission, resume,
                               route_for, start_mission)
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -552,6 +552,29 @@ class ResumeParkedTest(ParkedCase):
     def test_launch_n_est_pas_refuse_par_un_run_parque_par_son_workflow(self):
         run_id = self.parked_by_its_workflow()
         self.assertNotEqual(run_id, launch(self.ports, self.config, "parks", PROJECT, issue=12))
+
+
+class AbandonTest(ParkedCase):
+    def setUp(self):
+        super().setUp()
+        self.config["repos"] = [{"name": "api", "path": "/r/api"}, {"name": "web", "path": "/r/web"}]
+        self.ports.config = self.config
+        self.ports.code_host.open_pull_request(PROJECT, "runwright/12-x", "t", "b")
+        self.pr = self.ports.code_host.find_pull_request(PROJECT, "runwright/12-x").number
+
+    def test_abandon_retire_les_worktrees_et_nomme_la_pr_laissee_ouverte(self):
+        paths = [self.orch.create_worktree(f"/r/{name}", "runwright/12-x") for name in ("api", "web")]
+        run_id = self.parked_run(context={"repos": {"api": {"worktree": paths[0], "pr": self.pr},
+                                                    "web": {"worktree": paths[1]}}})
+        self.assertEqual([f"Abandoned run {run_id}: removed 2 worktree(s)",
+                          f"PR {PROJECT}#{self.pr} left open: close it on GitHub if it is not wanted"],
+                         abandon(self.ports, run_id, "director"))
+        self.assertEqual([], self.orch.worktrees)
+        self.assertEqual("director", self.store.load_run(run_id)["context"]["abandoned"]["by"])
+        self.assertEqual([{"by": "director", "removed": paths}], self.events(run_id, "run_abandoned"))
+        self.assertEqual(f"run {run_id} was abandoned: launch the issue again", self.refused(run_id))
+        with self.assertRaisesRegex(LaunchRefused, f"run {run_id} is already abandoned"):
+            abandon(self.ports, run_id, "director")
 
 
 class RouteForTest(unittest.TestCase):

@@ -10,9 +10,10 @@ import secrets
 import shlex
 import tomllib
 from dataclasses import asdict
+from datetime import UTC, datetime
 from typing import NamedTuple
 
-from runwright import actions, escalations, issue_block, quota, routing, trust as trusting, workflow as workflows
+from runwright import actions, escalations, issue_block, quota, routing, scope, trust as trusting, workflow as workflows
 from runwright.config import dock_state, merge, plugin_version, project_config, registered_dir, upgrade_lock
 from runwright.engine import Ports, RunState
 
@@ -80,6 +81,19 @@ def relaunch_parked(ports: Ports, config: dict, run_id: str) -> str:
     return _resume(ports, {**project_config(state.project, config), "project_dir": folder}, state)
 
 
+def abandon(ports: Ports, run_id: str, by: str) -> list[str]:
+    """Renonce à un run parqué ou `failed` : retire ses worktrees, le marque ; rend le rapport, en anglais.
+
+    La branche distante et la PR restent : elles sont nommées, pas touchées."""
+    state = _known_run(ports, run_id)
+    _check_abandonable(state)
+    removed = _remove_worktrees(ports, state)
+    state.context["abandoned"] = {"by": by, "at": datetime.now(UTC).isoformat(timespec="seconds")}
+    ports.store.save_run(asdict(state))
+    ports.store.append(state.id, "run_abandoned", state.node, {"by": by, "removed": removed})
+    return [f"Abandoned run {state.id}: removed {len(removed)} worktree(s)", *_prs_left_open(ports, state)]
+
+
 def resume_refusal(state: RunState, config: dict) -> str | None:
     """Pourquoi ce run ne se reprend pas, quel que soit l'instant (en anglais) ; None s'il se reprend.
 
@@ -107,6 +121,44 @@ def _parked_by_workflow(state: RunState, flow) -> str | None:
         return None
     return (f"run {state.id} was parked by its workflow after node {state.node} "
             f"({state.node}.{last['result']} -> park): nothing to resume; abandon it")
+
+
+def _check_abandonable(state: RunState) -> None:
+    if state.status not in ("parked", "failed"):
+        raise LaunchRefused(f"run {state.id} is {state.status}: only a parked or failed run can be abandoned")
+    if state.context.get("abandoned"):
+        raise LaunchRefused(f"run {state.id} is already abandoned")
+
+
+def _remove_worktrees(ports: Ports, state: RunState) -> list[str]:
+    """Retire le worktree de chaque repo du run ; l'état est écrit après chacun, un échec se rejoue."""
+    removed = []
+    for slot in (state.context.get("repos") or {}).values():
+        if path := slot.get("worktree"):
+            ports.orchestrator.remove_worktree(path)
+            del slot["worktree"]
+            ports.store.save_run(asdict(state))
+            removed.append(path)
+    return removed
+
+
+def _prs_left_open(ports: Ports, state: RunState) -> list[str]:
+    configured = scope.repos_for_run(ports.config.get("repos") or [], state.context)
+    projects = {repo["name"]: repo.get("project") for repo in configured}
+    lines = []
+    for name, slot in (state.context.get("repos") or {}).items():
+        project, number = projects.get(name) or state.project, slot.get("pr")
+        if number is not None and _may_be_open(ports, project, number):
+            lines.append(f"PR {project}#{number} left open: close it on GitHub if it is not wanted")
+    return lines
+
+
+def _may_be_open(ports: Ports, project: str, number: int) -> bool:
+    """Une PR qu'on ne peut pas lire est nommée : mieux vaut la signaler à tort que l'oublier."""
+    try:
+        return ports.code_host.pull_request(project, number).state == "open"
+    except Exception:
+        return True
 
 
 def _resume(ports: Ports, config: dict, state: RunState, instruction: str | None = None) -> str:

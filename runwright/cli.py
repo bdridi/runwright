@@ -153,6 +153,12 @@ def _resume(args, wiring) -> int:
     return 0
 
 
+def _abandon(args, wiring) -> int:
+    ports, _, _ = _wire_for_run(args, wiring)
+    print("\n".join(launching.abandon(ports, args.run_id, args.caller)))
+    return 0
+
+
 def _dock(args, wiring) -> int:
     ports, _ = wiring(args.project_dir)
     print("\n".join(docking.dock(ports, args.caller, args.park_gated)))
@@ -667,6 +673,9 @@ def _add_launch(commands) -> None:
     resume = _command(commands, "resume", _resume, "Resume a parked or failed run on its node, in a new terminal.")
     resume.add_argument("run_id")
     resume.add_argument("--instruction", help="given to the worker of the node it resumes")
+    sub = _command(commands, "abandon", _abandon, "Give up a parked or failed run: remove its worktrees.")
+    sub.add_argument("run_id")
+    sub.add_argument("--caller", default=_caller(), help="who abandons (default: $RUNWRIGHT_CALLER or first-mate)")
 
 
 def _add_run_commands(commands) -> None:
