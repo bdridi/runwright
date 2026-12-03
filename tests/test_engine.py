@@ -371,6 +371,37 @@ class TestRelaisSilencieux(EngineCase):
         self.assertIn("no answer", escalation["context"])
 
 
+class TestReponseSansRelais(EngineCase):
+    """#58 : la réponse d'un relais arrive alors que l'unité n'en attend pas (ou en attend un autre)."""
+
+    def _repond(self, to: str, sender: str):
+        self.orch.script("developer", [{"question": "C3?", "to": to, "ask_id": "q1"}])
+        self.orch.script("product", [{"silent": True}])
+        run = self.run_of(quick())
+        run.play(wait=False)
+        unit = self.orch.messages_to("run:r1", "question")[0].body["unit"]
+        self.orch.send("run:r1", "report", {"result": "done", "summary": "stale", "unit": unit + ":relay"}, sender)
+        return run.play(wait=False)
+
+    def _reponses_tardives(self):
+        return [e["data"]["answer"] for e in self.store.events("r1", "answer") if e["data"].get("late")]
+
+    def test_sans_relais_en_attente_le_run_continue_et_journalise_la_reponse_tardive(self):
+        status = self._repond("owner", "w9")
+        self.assertNotIn(status, ("failed", "done"))
+        self.assertEqual(self._reponses_tardives(), ["stale"])
+        self.assertEqual(self.orch.answers, [])
+
+    def test_la_reponse_d_un_autre_worker_n_est_pas_celle_du_relais_attendu(self):
+        self._repond("product", "worker:ancien")
+        self.assertEqual(self._reponses_tardives(), ["stale"])
+        self.assertEqual(self.orch.answers, [])
+
+    def test_un_expediteur_inconnu_est_pris_pour_le_relais_attendu(self):
+        self._repond("product", "worker:unknown")
+        self.assertEqual([a[2] for a in self.orch.answers], ["stale"])
+
+
 class TestReponseTardive(EngineCase):
     def test_une_reponse_arrivee_apres_son_noeud_est_jointe_a_l_escalade_ouverte(self):
         self.orch.script("developer", [{"question": "C3?", "to": "product", "ask_id": "q1"}])

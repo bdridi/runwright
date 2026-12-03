@@ -162,7 +162,7 @@ class Run:
         if unit is None:
             return
         if relayed:
-            return self._end_relay(unit, message.body.get("summary", ""))
+            return self._end_relay(unit, message)
         if message.body.get("result") == "blocked" and unit["relay"]:  # il attend encore sa réponse
             unit["relay"]["held"] = message.body.get("summary", "")
             return self._log("fact", unit["node"], held="blocked", summary=message.body.get("summary", ""))
@@ -234,14 +234,18 @@ class Run:
         except Exception as error:  # une réponse non livrée ne tue pas le run
             self._log("fact", unit["node"], undelivered=str(error))
 
-    def _end_relay(self, unit: dict, answer: str) -> None:
-        relay = unit["relay"]
+    def _end_relay(self, unit: dict, message) -> None:
+        relay, answer = unit["relay"], message.body.get("summary", "")
+        # `runwright report` ne sait pas toujours qui l'envoie (`worker:unknown`) ; un worker nommé doit être le relais
+        senders = ("worker:unknown", relay["worker"], f"worker:{relay['worker']}") if relay else ()
+        if message.sender not in senders:
+            return self._keep_late_answer(message)
         self.orch.answer_worker(unit["worker"], relay["ask_id"], answer)
         self._log("answer", unit["node"], ask_id=relay["ask_id"], answer=answer, by=relay["role"])
         unit.update(relay=None, active_at=self.clock())
 
     def _keep_late_answer(self, message) -> None:
-        """La réponse d'un relais dont le nœud est fini : gardée au journal et sur l'escalade ouverte."""
+        """La réponse d'un relais que personne n'attend plus : gardée au journal et sur l'escalade ouverte."""
         answer = {"answer": message.body.get("summary", ""), "by": message.sender}
         self._log("answer", self.state.node, late=True, **answer)
         if escalation := (self.state.waiting or {}).get("escalation"):
