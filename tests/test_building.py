@@ -177,6 +177,9 @@ class NextTest(BuildingCase):
 
 
 class FallbackTest(BuildingCase):
+    REFUSED = (f"waiting: {PROJECT}#170 has no type nor Size: set its type or Size, or `workflow = \"...\"` "
+               f"in its runwright block ([launch] fallback = \"refuse\")")
+
     def next_one(self, number=170, **fields):
         """Lance une issue `ready` ; rend sa ligne et, si un run est parti, ses événements `workflow_defaulted`."""
         self.host.add_issue(PROJECT, number, **fields)
@@ -213,10 +216,6 @@ class FallbackTest(BuildingCase):
                 self.assertTrue(line.endswith(f"({workflow})"), line)
         self.assertEqual(self.store.events(kind="workflow_defaulted"), [])
 
-
-    REFUSED = (f"waiting: {PROJECT}#170 has no type nor Size: set its type or Size, or `workflow = \"...\"` "
-               f"in its runwright block ([launch] fallback = \"refuse\")")
-
     def assert_refused(self, line):
         self.assertEqual(line, self.REFUSED)
         self.assertEqual(self.store.runs(PROJECT), [])
@@ -240,12 +239,11 @@ class FallbackTest(BuildingCase):
         self.assertEqual(self.store.runs(PROJECT), [])
 
     def test_le_fallback_d_une_mission_vaut_pour_son_captain(self):
-        from runwright.launch import start_mission
         orders = '```toml # runwright\nobjective = "ship"\nconfig = { launch = { fallback = "refuse" } }\n```'
         self.host.add_milestone(PROJECT, "CAP-1", orders)
         self.host.add_issue(PROJECT, 170, milestone="CAP-1")
         self.ready(170)
-        start_mission(self.ports, self.config, PROJECT, "CAP-1")
+        launching.start_mission(self.ports, self.config, PROJECT, "CAP-1")
         (line,) = self.next_lines(caller=CAPTAIN)
         self.assert_refused(line)
 
