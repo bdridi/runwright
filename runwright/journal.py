@@ -110,6 +110,51 @@ def _fact(data: dict) -> str:
     return _text(data, "fact") + (f": {said}" if said else "")
 
 
-_SUMMARIES = {"run_started": _run_started, "node_started": _node_started, "worker_started": _worker_started,
-              "worker_report": _worker_report, "escalation": _escalation,
-              "remedy": _remedy, "fact": _fact}
+def _run_status(data: dict) -> str:
+    return _text(data, "status") + _suffix(data, "error", " - {}")
+
+
+def _node_result(data: dict) -> str:
+    return _text(data, "result")
+
+
+def _question(data: dict) -> str:
+    return f"to {_text(data, 'to')}: {_text(data, 'question')}"
+
+
+def _answer(data: dict) -> str:
+    return f"by {_text(data, 'by')}: {_text(data, 'answer')}"
+
+
+def _decided_alone(data: dict) -> str:
+    return f"{_text(data, 'remedy')}: {_text(data, 'instruction')}"
+
+
+def _escalation_delivered(data: dict) -> str:
+    return f"to {_text(data, 'to')}"
+
+
+def _gate(data: dict) -> str:
+    return f"{_text(data, 'gate')} = {_text(data, 'policy')}"
+
+
+def _gates(data: dict) -> str:
+    return _compact(data.get("gates") or {})
+
+
+def _action_result(data: dict) -> str:
+    return f"{_text(data, 'action')} -> {_text(data, 'result')}"
+
+
+def _action_done(data: dict) -> str:
+    return f"{_text(data, 'key')} -> {_text(data, 'result')}"
+
+
+_SUMMARIES = {
+    "run_started": _run_started, "run_resumed": _run_status, "run_finished": _run_status,
+    "node_started": _node_started, "node_result": _node_result,
+    "worker_started": _worker_started, "worker_report": _worker_report,
+    "question": _question, "answer": _answer, "remedy": _remedy, "decided_alone": _decided_alone,
+    "escalation": _escalation, "escalation_delivered": _escalation_delivered,
+    "gate": _gate, "gates": _gates, "action_result": _action_result, "action_done": _action_done, "fact": _fact,
+}
