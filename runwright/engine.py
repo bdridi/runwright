@@ -169,7 +169,9 @@ class Run:
         if result not in role.results:
             return self._escalate(f"{node.name}.bad_report", f"result {result!r} is not one of {role.results}")
         unit["result"] = result
-        self.state.context.setdefault("reports", {})[node.name] = body
+        reports = self.state.context.setdefault("reports", {})
+        reports.pop(node.name, None)  # l'ordre du dict est celui du dernier passage de chaque nœud
+        reports[node.name] = body
         data = body.get("data") or {}
         if data.get("drafts"):
             self.state.context["drafts"] = data["drafts"]
