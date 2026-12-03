@@ -5,6 +5,8 @@ Logique pure (aucun port) : le moteur et les actions la partagent. Un repo est u
 `context["repos"][<nom>]` : `branch`, `worktree`, `pr`, `pr_url`.
 """
 
+from pathlib import Path
+
 from runwright.messages import SUCCESS
 
 
@@ -20,6 +22,16 @@ def code_repos(repos: list[dict]) -> list[dict]:
 def home_repo(repos: list[dict]) -> dict:
     """Le dossier de travail du shaping et du plan : le repo home, sinon le premier."""
     return next((repo for repo in repos if repo.get("role") == "home"), repos[0])
+
+
+def repos_for_run(repos: list[dict], context: dict) -> list[dict]:
+    """Les repos de la config sous les noms que le run connaît. Un run lancé quand l'unique repo portait le nom de son
+    dossier (avant #36) garde cette clé jusqu'à sa fin : ses emplacements et ses repos en jeu sont rangés dessous."""
+    if len(repos) != 1:
+        return repos
+    folder = Path(repos[0]["path"]).resolve().name
+    known = {*(context.get("repos") or {}), *(context.get("in_play") or [])}
+    return [{**repos[0], "name": folder}] if known == {folder} else repos
 
 
 def resolve_in_play(repos: list[dict], named: list[str] | None, reported: list[str] | None = None,
