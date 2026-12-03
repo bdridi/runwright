@@ -326,3 +326,67 @@ class TestActions(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def _git(cwd, *args):
+    """Lance git dans `cwd` (un vrai git local, jamais un remote réel) et rend sa sortie."""
+    import subprocess
+    return subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True, text=True).stdout.strip()
+
+
+class TestMergeBranchePublieeEnConflit(unittest.TestCase):
+    """#24 : la PR d'un run en conflit avec main ne s'en remet jamais, le merge rebase et perd la résolution."""
+
+    def setUp(self):
+        import tempfile
+        self.dossier = tempfile.TemporaryDirectory()
+        self.addCleanup(self.dossier.cleanup)
+        racine = self.dossier.name
+        self.origin, self.main, self.wt = f"{racine}/origin.git", f"{racine}/main", f"{racine}/wt"
+        _git(racine, "init", "-q", "--bare", "-b", "main", self.origin)
+        for chemin in (self.main, self.wt):
+            _git(racine, "clone", "-q", self.origin, chemin)
+            _git(chemin, "config", "user.email", "t@t")
+            _git(chemin, "config", "user.name", "t")
+            _git(chemin, "config", "commit.gpgsign", "false")
+        self._commit(self.main, "f.txt", "base\n", "base")
+        _git(self.main, "push", "-q", "-u", "origin", "main")
+        _git(self.wt, "fetch", "-q", "origin")
+        _git(self.wt, "checkout", "-q", "-b", "runwright/12-x", "origin/main")
+
+    def _commit(self, cwd, fichier, contenu, message):
+        with open(f"{cwd}/{fichier}", "w") as f:
+            f.write(contenu)
+        _git(cwd, "add", fichier)
+        _git(cwd, "commit", "-q", "-m", message)
+
+    def test_merge_garde_la_resolution_d_un_merge_de_main_quand_main_avance_encore(self):
+        # La branche du run change f.txt et est publiée (PR ouverte).
+        self._commit(self.wt, "f.txt", "branche\n", "feat: branche")
+        _git(self.wt, "push", "-q", "-u", "origin", "runwright/12-x")
+        # Main change la même ligne : la PR est en conflit.
+        self._commit(self.main, "f.txt", "main\n", "feat: main")
+        _git(self.main, "push", "-q")
+        # Le developer, renvoyé à code, merge main dans la branche et résout ; publish pousse en fast-forward.
+        _git(self.wt, "fetch", "-q", "origin")
+        import subprocess
+        subprocess.run(["git", "merge", "-q", "--no-edit", "origin/main"], cwd=self.wt, capture_output=True)  # conflit
+        with open(f"{self.wt}/f.txt", "w") as f:
+            f.write("main\nbranche\n")
+        _git(self.wt, "add", "f.txt")
+        _git(self.wt, "commit", "-q", "--no-edit")
+        _git(self.wt, "push", "-q", "origin", "runwright/12-x")
+        publiee = _git(self.wt, "rev-parse", "HEAD")
+        # Une autre PR (ou le commit de release) atterrit sur main avant l'action merge.
+        self._commit(self.main, "autre.txt", "autre\n", "chore: release")
+        _git(self.main, "push", "-q")
+
+        ctx = _ctx(context={"repos": {"app": {"pr": 7, "branch": "runwright/12-x", "worktree": self.wt}}})
+        r = actions.merge(ctx)
+
+        self.assertEqual("ok", r.result, r.data.get("output", ""))
+        self.assertEqual([7], ctx.ports.code_host.merged)
+        distante = _git(self.wt, "rev-parse", "origin/runwright/12-x")
+        _git(self.wt, "merge-base", "--is-ancestor", publiee, distante)  # la branche publiée n'est pas réécrite
+        _git(self.wt, "merge-base", "--is-ancestor", "origin/main", distante)  # et elle est à jour de main
+        self.assertEqual("main\nbranche\n", _git(self.wt, "show", f"{distante}:f.txt") + "\n")
