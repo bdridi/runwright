@@ -342,6 +342,16 @@ class ReloadMissionTest(unittest.TestCase):
         self.assertEqual(self._reload(caller=self.CAPTAIN), ["workflows"])
         self.assertEqual(self._facts(), [])
 
+    def test_des_ordres_illisibles_sont_refuses_et_les_anciens_restent(self):
+        stored = self.ports.store.mission(self.MISSION)
+        for block, reason in (("objective =", "are not valid TOML"), ("budget_usd = 5", "need an `objective`")):
+            self.ports.code_host.add_milestone(PROJECT, "CAP-1", f"```toml # runwright\n{block}\n```")
+            with self.assertRaises(LaunchRefused) as raised:
+                self._reload()
+            self.assertIn(reason, str(raised.exception))
+        self.assertEqual(self.ports.store.mission(self.MISSION), stored)
+        self.assertEqual(self._facts(), [])
+
 
 class ResumeTest(unittest.TestCase):
     def setUp(self):
