@@ -51,6 +51,13 @@ class TestStrictQuick(StrictQuickCase):
         self.assertEqual([("developer", 0), ("reviewer", 0), ("developer", 0), ("reviewer", 0)], turns)
         self.assertEqual(1, len(self.pushes()))
 
+    def test_un_troisieme_rejet_escalade_sans_rien_pousser(self):
+        """E5."""
+        self.assertEqual("escalated", self.play(REJECTED, REJECTED, REJECTED, passes=3))
+
+        self.assertEqual("validate.loop", self.cause())
+        self.assertEqual([], self.pushes())
+
 
 if __name__ == "__main__":
     unittest.main()
