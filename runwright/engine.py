@@ -212,7 +212,9 @@ class Run:
 
     def _relay_question(self, unit: dict, body: dict) -> None:
         node = self.workflow.nodes[unit["node"]]
-        if unit["relay"]:  # une redemande : la question déjà relayée attend sa réponse (déjà journalisée)
+        if relay := unit["relay"]:  # une seule question relayée à la fois (déjà journalisée)
+            if (body["to"], body.get("question")) != (relay["role"], relay.get("question")):
+                self._refuse_question(unit, body.get("ask_id"), relay["role"])
             return
         unit["rounds"] += 1
         if unit["rounds"] > self.ports.config.get("max_exchange_rounds", 3):
@@ -221,7 +223,16 @@ class Run:
         worker = self._start_worker(self.roles[body["to"]], node, instruction, self._cwd(unit),
                                     unit["key"] + RELAY, unit["repo"])
         unit["relay"] = {"worker": worker.id, "ask_id": body.get("ask_id"), "role": body["to"],
-                         "active_at": self.clock(), "nudges": 0}
+                         "question": body.get("question"), "active_at": self.clock(), "nudges": 0}
+
+    def _refuse_question(self, unit: dict, ask_id: str, pending_role: str) -> None:
+        answer = (f"Not relayed: your question to {pending_role} is still pending. "
+                  "Wait for its answer, then ask this one again if you still need it.")
+        try:
+            self.orch.answer_worker(unit["worker"], ask_id, answer)
+            self._log("answer", unit["node"], ask_id=ask_id, answer=answer, by="run")
+        except Exception as error:  # une réponse non livrée ne tue pas le run
+            self._log("fact", unit["node"], undelivered=str(error))
 
     def _end_relay(self, unit: dict, answer: str) -> None:
         relay = unit["relay"]

@@ -328,6 +328,27 @@ class TestQuestionEnAttente(EngineCase):
         self.assertIn("restate C3", [a[2] for a in self.orch.answers])
 
 
+class TestSecondeQuestion(EngineCase):
+    def _pendant_un_relais(self, question: str, to: str):
+        self.orch.script("developer", [{"question": "C3?", "to": "product", "ask_id": "q1"}])
+        self.orch.script("product", [{"silent": True}])
+        run = self.run_of(quick())
+        run.play(wait=False)
+        unit = self.orch.messages_to("run:r1", "question")[0].body["unit"]
+        self.orch.send("run:r1", "question", {"question": question, "to": to, "ask_id": "q2", "unit": unit}, "w1")
+        run.play(wait=False)
+        self.assertEqual(len(self.orch.started), 2)
+
+    def test_la_meme_question_redemandee_reste_sans_reponse(self):
+        self._pendant_un_relais("C3?", "product")
+        self.assertEqual(self.orch.answers, [])
+
+    def test_une_autre_question_est_refusee_au_demandeur(self):
+        self._pendant_un_relais("other tech?", "architect")
+        self.assertEqual([a[:2] for a in self.orch.answers], [("w1", "q2")])
+        self.assertIn("Not relayed", self.orch.answers[0][2])
+
+
 class TestRelaisSilencieux(EngineCase):
     def test_un_relais_muet_est_relance_puis_escalade_avec_le_blocked_retenu(self):
         now = [0.0]
