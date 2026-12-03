@@ -1,7 +1,7 @@
 """Tests du dépôt d'une issue ordinaire (`runwright file-issue` sans observation) : tous les types."""
 
 from runwright import defects, filing, issue_block
-from tests.test_defects import NOW, RUNWRIGHT, DefectCase
+from tests.test_defects import NOW, RUNWRIGHT, DefectCase, refuse_trust
 
 
 class TestDepotOrdinaire(DefectCase):
@@ -40,3 +40,23 @@ class TestDepotOrdinaire(DefectCase):
     def test_sans_titre_c_est_refuse(self):
         with self.assertRaises(defects.DefectRefused):
             self.plain(title=" ")
+
+    def test_la_confiance_est_posee_avant_le_statut(self):
+        self.plain(state="ready", trust="supervised")
+        written = [call[3] for call in self.host.calls if call[0] == "set_field"]
+        self.assertLess(written.index("Runwright: Trust"), written.index("Runwright: Status"))
+
+    def test_un_champ_de_confiance_renomme_et_absent_ne_laisse_pas_ready(self):
+        self.config["fields"] = {**self.config.get("fields", {}), "trust": "Autonomy"}
+        line = self.plain(state="ready", trust="supervised")
+        self.assertEqual(self.only_issue().fields["Runwright: Status"], "proposed")
+        self.assertIn("cannot set 'Autonomy': no such field", line)
+
+    def test_sans_sa_confiance_une_issue_n_est_pas_ready(self):
+        refuse_trust(self.host)
+        line = self.plain(state="ready", trust="supervised")
+        self.assertEqual(self.only_issue().fields["Runwright: Status"], "proposed")
+        self.assertIn("(Opportunity, proposed)", line)
+        self.assertIn("cannot set 'Runwright: Trust'", line)
+        [event] = self.store.events(f"defects:{RUNWRIGHT}", "issue_filed")
+        self.assertEqual(event["data"]["state"], "proposed")

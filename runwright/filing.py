@@ -33,10 +33,10 @@ def file_plain(ports, config: dict, plain: Plain, now: datetime | None = None) -
     config = project_config(plain.project, config)
     level = defects.checked_trust(config, plain.trust)  # avant de créer : un niveau trop lâche ne dépose rien
     issue = _create(ports, plain)
-    note = defects.set_state(ports, config, plain.project, issue.number, plain.state) + _set_size(ports, config, plain, issue)
-    note += defects.set_trust(ports, config, plain.project, issue.number, level)
-    _journal(ports, plain, issue.number, now)
-    return f"Filed #{issue.number} ({plain.type}, {plain.state}){note}: {issue.url or plain.title}"
+    note = _set_size(ports, config, plain, issue)  # avant la file : la taille route le lancement
+    state, refused = defects.enqueue(ports, config, plain.project, issue.number, plain.state, level)
+    _journal(ports, plain, issue.number, state, now)
+    return f"Filed #{issue.number} ({plain.type}, {state}){note}{refused}: {issue.url or plain.title}"
 
 
 def _check(plain: Plain) -> None:
@@ -70,7 +70,7 @@ def _set_size(ports, config: dict, plain: Plain, issue) -> str:
     return ""
 
 
-def _journal(ports, plain: Plain, number: int, now: datetime | None) -> None:
+def _journal(ports, plain: Plain, number: int, state: str, now: datetime | None) -> None:
     ports.store.append(defects.journal_of(plain.project), "issue_filed", None,
-                       {"issue": number, "type": plain.type, "state": plain.state, "by": plain.caller,
+                       {"issue": number, "type": plain.type, "state": state, "by": plain.caller,
                         "day": defects.day(now)})

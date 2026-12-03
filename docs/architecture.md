@@ -357,7 +357,9 @@ Le first-mate et les captains ne corrigent jamais un défaut eux-mêmes : ils le
 4. **File** : `[queue] file_as` du projet visé, `proposed` par défaut pour tout (le director valide) ; un projet qui
    fait confiance à son `heal` met `Bug = "ready"` (Runwright le fait dans son `.runwright/config.toml`). Au-delà
    de `[defects] daily_ready` Bugs `ready` déposés le même jour dans le projet, le suivant arrive `proposed`
-   (disjoncteur ; journal `defects:<projet>`, événement `issue_filed`).
+   (disjoncteur ; journal `defects:<projet>`, événement `issue_filed`). Le champ `Trust` est posé avant le statut, ici
+   comme pour une issue ordinaire ; s'il ne peut pas l'être (refus, ou champ renommé absent), une issue voulue `ready`
+   reste `proposed`.
 
 `--runwright` dépose dans `[defects] home` (le repo de Runwright). La sonde `probe_defects` du monitor relit les
 signatures des défauts fermés de ce repo toutes les `[defects] recheck_minutes` ; une escalade nouvelle qui porte

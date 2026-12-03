@@ -17,6 +17,18 @@ NOW = datetime(2026, 12, 2, 10, tzinfo=timezone.utc)
 RELEASE = "# Release notes\n\n## 0.8.1\n\n- fix (#5)\n\n## 0.8.0\n\n- other (#4)\n"
 
 
+def refuse_trust(host) -> None:
+    """Le champ de confiance refuse toute écriture ; les autres champs répondent."""
+    write = host.set_field
+
+    def set_field(project, number, name, value):
+        if name == "Runwright: Trust":
+            raise RuntimeError("no option")
+        write(project, number, name, value)
+
+    host.set_field = set_field
+
+
 class DefectCase(unittest.TestCase):
     def setUp(self):
         self.config = tomllib.loads((ROOT / "config" / "default.toml").read_text())
@@ -93,6 +105,24 @@ class TestDepot(DefectCase):
         self.file(trust="supervised")
         self.assertEqual(self.only_issue().fields["Runwright: Trust"], "supervised")
         self.assertNotIn("trust", issue_block.read(self.only_issue().body))
+
+
+class TestConfianceAvantLaFile(DefectCase):
+    def setUp(self):
+        super().setUp()
+        self.config.setdefault("queue", {})["file_as"] = {"Bug": "ready"}
+
+    def test_la_confiance_est_posee_avant_le_statut(self):
+        self.file(trust="supervised")
+        written = [call[3] for call in self.host.calls if call[0] == "set_field"]
+        self.assertLess(written.index("Runwright: Trust"), written.index("Runwright: Status"))
+
+    def test_sans_sa_confiance_un_defaut_n_est_pas_ready(self):
+        refuse_trust(self.host)
+        line = self.file(trust="supervised")
+        self.assertEqual(self.only_issue().fields["Runwright: Status"], "proposed")
+        self.assertIn("(Bug, proposed)", line)
+        self.assertIn("cannot set 'Runwright: Trust'", line)
 
 
 class TestDedoublonnage(DefectCase):
