@@ -124,7 +124,7 @@ class TestActions(unittest.TestCase):
         with mock.patch.object(actions, "_run", return_value=(0, "")) as run:
             r = actions.push(ctx)
         self.assertEqual(r.result, "ok")
-        run.assert_called_once_with(["git", "push", "-u", "origin", "runwright/1-x"], "/wt")
+        run.assert_called_once_with(["git", "push", "-u", "origin", "HEAD:refs/heads/runwright/1-x"], "/wt")
 
     def test_push_refuse_est_red(self):
         ctx = _ctx(context={"repos": {"app": {"worktree": "/wt", "branch": "b"}}})
@@ -201,7 +201,7 @@ class TestActions(unittest.TestCase):
             r = actions.merge(ctx)
         self.assertEqual("ok", r.result)
         self.assertEqual(["git", "merge", "--no-edit", "origin/trunk"], appels[3])
-        self.assertEqual(["git", "push", "origin", "runwright/1-x"], appels[4])
+        self.assertEqual(["git", "push", "-u", "origin", "HEAD:refs/heads/runwright/1-x"], appels[4])
         self.assertEqual([7], ctx.ports.code_host.merged)
 
     def test_merge_a_jour_ne_merge_pas_la_base(self):
