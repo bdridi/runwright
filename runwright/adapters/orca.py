@@ -19,7 +19,8 @@ escalation, le reste -> fact.
 Orca n'a pas d'accusé par message : `ack` est tenu ici (liste `acked` du fichier) et `check` lit toujours en `--peek`.
 Pour qu'un message acquitté ne réveille plus les `--wait`, `ack` consomme ensuite le plus ancien lot non lu d'Orca.
 Les messages non lus pas encore acquittés sont d'abord gardés dans le fichier (`held`), d'où `check` les rend jusqu'à
-leur `ack`. Fenêtre restante : un message arrivé entre ce `--peek` et la consommation est perdu si la réponse de
+leur `ack`. Si la consommation n'a pas pris, un `--wait` qui ne rend que de l'acquitté patiente
+(2 s, doublées jusqu'à 30 s) au lieu de tourner à vide. Fenêtre restante : un message arrivé entre ce `--peek` et la consommation est perdu si la réponse de
 celle-ci se perd (ou si le process meurt avant de l'enregistrer).
 """
 
@@ -39,6 +40,7 @@ from runwright.ports.orchestrator import Worker
 DEFAULT_BOXES_PATH = "~/.runwright/orca-boxes.json"
 TERMINAL_ID_PREFIX = "term_"
 INTERRUPT_PAUSE = 2  # secondes laissées à un process interrompu pour rendre son terminal
+IDLE_PAUSE, MAX_IDLE_PAUSE = 2, 30  # secondes, quand un `--wait` ne se réveille que sur de l'acquitté
 ASK_TIMEOUT_MS = 1_800_000  # le maximum d'Orca pour une attente : 30 minutes
 DONE_STATES = ("done", "completed", "complete", "succeeded", "finished")
 DEAD_STATES = ("failed", "stopped", "fenced", "abandoned", "dead", "cancelled", "released")
@@ -81,6 +83,7 @@ class Orca:
         self._sleep = sleep
         self._path = Path(boxes_path).expanduser()
         self._base_branch = base_branch
+        self._idle_pauses: dict[str, int] = {}  # la dernière pause d'attente de chaque boîte
         self._claimed: set[str] = set()  # les Runs Orca déjà rattachées au terminal de ce process
 
     # --- boîtes ---------------------------------------------------------------------------------------------
@@ -139,17 +142,29 @@ class Orca:
         command = ["orchestration", "check", *self._mailbox_options(address), "--peek", "--json"]
         if wait:
             command += ["--wait", *(["--timeout-ms", str(timeout * 1000)] if timeout else [])]
-        pending = _pending(held + self._messages_of(command), state["acked"].get(address, []))
+        unread = self._messages_of(command)
+        pending = _pending(held + unread, state["acked"].get(address, []))
+        if pending:
+            self._idle_pauses.pop(address, None)
+        elif wait and unread:
+            self._pause_idle_wait(address, timeout)
         return [decode_message(item, address) for item in pending]
 
     def ack(self, address: str, message_id: str) -> None:
-        """Acquitte le message, puis le consomme côté Orca. Seul le lecteur de la boîte acquitte.
+        """Acquitte le message, puis le consomme côté Orca : à réserver à qui lit la boîte pour son compte (le run, ou
+        `runwright check`).
         Une consommation qui échoue ne défait pas l'acquittement : elle est signalée, le prochain `ack` réessaie."""
         self._record_ack(address, message_id)
         try:
             self._consume_batch(address)
         except OrcaError as error:
             print(f"warning: could not mark mail of {address} as read in Orca: {error}", file=sys.stderr)
+
+    def _pause_idle_wait(self, address: str, timeout: int) -> None:
+        """Freine une attente réveillée par du courrier déjà acquitté, sans dépasser son échéance."""
+        pause = min(self._idle_pauses.get(address, IDLE_PAUSE // 2) * 2, MAX_IDLE_PAUSE)
+        self._idle_pauses[address] = pause
+        self._sleep(min(pause, timeout) if timeout else pause)
 
     def _record_ack(self, address: str, message_id: str) -> None:
         with self._updating() as state:

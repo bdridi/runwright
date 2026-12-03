@@ -342,6 +342,24 @@ class TestAttenteSurMessagesAcquittes(unittest.TestCase):
                 self.assertEqual(boite.non_lus, [])  # Orca l'a bien marqué lu
                 self.assertEqual([m.id for m in orca.check("run:r1")], ["m2"])
 
+    def test_une_attente_reveillee_par_du_seul_acquitte_patiente_de_plus_en_plus(self):
+        boite, pauses = BoiteOrca([{"id": "m1", "type": "status", "body": "un"}]), []
+        boxes = Path(self.dir.name) / "boxes.json"
+        orca = Orca(boite, boxes_path=str(boxes), sleep=pauses.append)
+        orca.open_box("run:r1", "Run r1")
+        state = json.loads(boxes.read_text())
+        state["acked"] = {"run:r1": ["m1"]}  # un acquittement seulement local, comme avant le correctif
+        boxes.write_text(json.dumps(state))
+        for _ in range(6):
+            orca.check("run:r1", wait=True)
+        orca.check("run:r1", wait=True, timeout=5)
+        self.assertEqual(pauses, [2, 4, 8, 16, 30, 30, 5])
+        boite.non_lus.append({"id": "m2", "type": "status", "body": "deux"})
+        orca.check("run:r1", wait=True)
+        boite.non_lus.pop()
+        orca.check("run:r1", wait=True)
+        self.assertEqual(pauses[-1], 2)  # du courrier neuf remet la pause à son départ
+
 
 class TestFichierDesBoitesPartage(unittest.TestCase):
     """Le fichier des boîtes sert à toute la machine : une écriture ne doit pas effacer celle d'un autre process."""
