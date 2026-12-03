@@ -1,5 +1,7 @@
 """Tests de l'adapter Orca avec un runner factice : commandes construites et sorties JSON lues."""
 
+import contextlib
+import io
 import json
 import tempfile
 import unittest
@@ -272,6 +274,7 @@ class BoiteOrca:
     def __init__(self, messages):
         self.non_lus = list(messages)
         self.attentes_eveillees = 0  # les `--wait` rendus aussitôt, faute de boîte vide côté Orca
+        self.reponse_perdue = None  # l'erreur du prochain check consommant : le lot est marqué lu, mais pas rendu
 
     def __call__(self, args, input=None):
         if args[:2] == ["orchestration", "run-create"]:
@@ -285,6 +288,9 @@ class BoiteOrca:
             self.attentes_eveillees += 1
         if "--peek" not in args and "--all" not in args:
             self.non_lus = []
+            if self.reponse_perdue:
+                erreur, self.reponse_perdue = self.reponse_perdue, None
+                raise erreur
         return json.dumps({"result": {"messages": rendus}})
 
 
@@ -319,6 +325,21 @@ class TestAttenteSurMessagesAcquittes(unittest.TestCase):
         self.assertEqual([m.id for m in relu.check("run:r1", wait=True, timeout=0)], ["m2"])
         relu.ack("run:r1", "m2")
         self.assertEqual(relu.check("run:r1"), [])
+
+    def test_une_consommation_dont_la_reponse_se_perd_ne_perd_pas_le_message(self):
+        for panne in ("orca orchestration check timed out", "orca orchestration check failed: socket closed"):
+            with self.subTest(panne=panne):
+                boite = BoiteOrca([{"id": "m1", "type": "status", "body": "un"}])
+                orca = Orca(boite, boxes_path=str(Path(self.dir.name) / f"{len(panne)}.json"))
+                orca.open_box("run:r1", "Run r1")
+                orca.check("run:r1")
+                boite.non_lus.append({"id": "m2", "type": "status", "body": "deux"})
+                boite.reponse_perdue = OrcaError(panne)
+                with contextlib.redirect_stderr(io.StringIO()) as avertissement:
+                    orca.ack("run:r1", "m1")
+                self.assertIn(panne, avertissement.getvalue())
+                self.assertEqual(boite.non_lus, [])  # Orca l'a bien marqué lu
+                self.assertEqual([m.id for m in orca.check("run:r1")], ["m2"])
 
 
 if __name__ == "__main__":

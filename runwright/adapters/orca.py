@@ -16,13 +16,16 @@ natifs) est traduit : worker_done -> report, question -> question (`ask_id` = id
 escalation, le reste -> fact.
 
 Orca n'a pas d'accusé par message : `ack` est tenu ici (liste `acked` du fichier) et `check` lit toujours en `--peek`.
-Pour qu'un message acquitté ne réveille plus les `--wait`, `ack` consomme ensuite le plus ancien lot non lu d'Orca ;
-ceux du lot pas encore acquittés sont gardés dans le fichier (`held`), d'où `check` les rend jusqu'à leur `ack`.
+Pour qu'un message acquitté ne réveille plus les `--wait`, `ack` consomme ensuite le plus ancien lot non lu d'Orca.
+Les messages non lus pas encore acquittés sont d'abord gardés dans le fichier (`held`), d'où `check` les rend jusqu'à
+leur `ack`. Fenêtre restante : un message arrivé entre ce `--peek` et la consommation est perdu si la réponse de
+celle-ci se perd (ou si le process meurt avant de l'enregistrer).
 """
 
 import json
 import os
 import subprocess
+import sys
 import tempfile
 import time
 from pathlib import Path
@@ -137,9 +140,13 @@ class Orca:
         return [decode_message(item, address) for item in pending]
 
     def ack(self, address: str, message_id: str) -> None:
-        """Acquitte le message, puis le consomme côté Orca. Seul le lecteur de la boîte acquitte."""
+        """Acquitte le message, puis le consomme côté Orca. Seul le lecteur de la boîte acquitte.
+        Une consommation qui échoue ne défait pas l'acquittement : elle est signalée, le prochain `ack` réessaie."""
         self._record_ack(address, message_id)
-        self._consume_batch(address)
+        try:
+            self._consume_batch(address)
+        except OrcaError as error:
+            print(f"warning: could not mark mail of {address} as read in Orca: {error}", file=sys.stderr)
 
     def _record_ack(self, address: str, message_id: str) -> None:
         state = self._load()
@@ -150,11 +157,15 @@ class Orca:
         self._save(state)
 
     def _consume_batch(self, address: str) -> None:
-        """Le check sans `--peek` marque lu le plus ancien lot : ce qui n'y est pas acquitté est gardé aussitôt."""
-        batch = self._messages_of(["orchestration", "check", *self._mailbox_options(address), "--json"])
+        """Garde le non lu avant de le consommer : une réponse perdue ne perd alors rien de ce qui était déjà là."""
+        check = ["orchestration", "check", *self._mailbox_options(address)]
+        self._hold(address, _find_list(self._json([*check, "--peek", "--json"]), "messages"))
+        self._hold(address, _find_list(self._json([*check, "--json"]), "messages"))  # sans `--peek` : marque lu
+
+    def _hold(self, address: str, messages: list[dict]) -> None:
         state = self._load()  # relu après la commande : le fichier est partagé entre process
         held = state["held"].get(address, [])
-        state["held"][address] = _pending(held + batch, state["acked"].get(address, []))
+        state["held"][address] = _pending(held + messages, state["acked"].get(address, []))
         self._save(state)
 
     def has_unread(self, address: str) -> bool:
