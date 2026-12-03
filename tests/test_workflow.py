@@ -65,6 +65,12 @@ class TestWorkflow(unittest.TestCase):
         self.assertEqual(["worktree", "code", "proof", "validate", "publish", "report_validation", "wait_ci",
                           "merge_gate", "merge", "cleanup"], path)
 
+    def test_le_quick_reste_nu(self):
+        """E2 (#20) : ni validation ni rapport, la preuve verte publie."""
+        nodes = workflow.load(workflow.discover(None)["quick"]).nodes
+        self.assertFalse({"validate", "report_validation"} & set(nodes))
+        self.assertEqual("publish", nodes["proof"].on["ok"].next)
+
     def test_build_renvoie_au_code_avec_les_bons_plafonds(self):
         """Review rejetée et proof rouge : 2 retours au code ; CI rouge : 1."""
         nodes = workflow.load(workflow.discover(None)["build"]).nodes
