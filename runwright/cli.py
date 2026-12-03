@@ -14,7 +14,7 @@ from runwright.adapters.fake_code_host import FakeCodeHost
 from runwright.adapters.fake_orchestrator import FakeOrchestrator
 from runwright.adapters.github import GitHub
 from runwright.adapters.orca import Orca
-from runwright.adapters.sqlite_store import SqliteStore, default_path
+from runwright.adapters.sqlite_store import SqliteStore, default_path, existing_path
 from runwright.config import load_config, project_config, registered_dir, release_notes, runwright_home
 from runwright.engine import FINAL, Ports, Run, RunState
 from runwright.launch import LaunchRefused
@@ -28,7 +28,7 @@ class CommandError(Exception):
 
 # ---------- l'assemblage ----------
 
-def wire(project_dir: str) -> tuple[Ports, dict]:
+def wire(project_dir: str, store_path=default_path) -> tuple[Ports, dict]:
     """Assemble les vrais adapters (ou les fakes avec `RUNWRIGHT_FAKE=1`) et la config du projet."""
     config = load_config(project_dir)
     config["project_dir"] = os.path.abspath(project_dir)
@@ -36,7 +36,12 @@ def wire(project_dir: str) -> tuple[Ports, dict]:
         store = SqliteStore(os.environ.get("RUNWRIGHT_DB") or ":memory:")
         return Ports(FakeCodeHost(), FakeOrchestrator(), store, config), config
     orca = Orca(boxes_path=str(runwright_home() / "orca-boxes.json"))
-    return Ports(GitHub(), orca, SqliteStore(default_path()), config), config
+    return Ports(GitHub(), orca, SqliteStore(store_path()), config), config
+
+
+def wire_read_only(project_dir: str) -> tuple[Ports, dict]:
+    """Comme `wire`, sans rien créer sur la machine : une base absente est lue vide, en mémoire."""
+    return wire(project_dir, store_path=existing_path)
 
 
 def main(argv: list[str] | None = None, wiring=None) -> int:
@@ -44,7 +49,7 @@ def main(argv: list[str] | None = None, wiring=None) -> int:
     args = _parser().parse_args(argv)
     args.project_dir = _project_dir(args)
     try:
-        return args.handler(args, wiring or wire)
+        return args.handler(args, wiring or args.wiring)
     except (LaunchRefused, upgrading.UpgradeRefused, defects.DefectRefused, CommandError,
             workflows.WorkflowError) as error:
         refused = isinstance(error, (LaunchRefused, upgrading.UpgradeRefused, defects.DefectRefused))
@@ -548,7 +553,7 @@ def _parser() -> argparse.ArgumentParser:
 
 def _command(commands, name: str, handler, help: str) -> argparse.ArgumentParser:
     sub = commands.add_parser(name, help=help, description=help)
-    sub.set_defaults(handler=handler)
+    sub.set_defaults(handler=handler, wiring=wire)
     sub.add_argument("--project-dir", default=argparse.SUPPRESS, help=argparse.SUPPRESS)
     return sub
 
@@ -687,6 +692,7 @@ def _add_machine(commands) -> None:
     sub = _command(commands, "doctor", _doctor,
                    "Check the health of the machine and of each registered project (read-only).")
     sub.add_argument("--project", help="alias or owner/repo of a registered project (default: all of them)")
+    sub.set_defaults(wiring=wire_read_only)
     _command(commands, "monitor", _monitor, "Run the monitor loop.")
     _command(commands, "statusline", _statusline, "Claude Code's status line for runwright's sessions: records the quota.")
     sub = _command(commands, "dashboard", _dashboard, "Serve the dashboard on 127.0.0.1.")

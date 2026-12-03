@@ -48,10 +48,20 @@ _MIGRATIONS = [
 
 def default_path() -> str:
     """Le fichier de la base : `RUNWRIGHT_DB`, sinon `~/.runwright/runwright.db` (le dossier est créé)."""
-    from_env = os.environ.get("RUNWRIGHT_DB")
-    path = Path(from_env) if from_env else Path.home() / ".runwright" / "runwright.db"
+    path = _location()
     path.parent.mkdir(parents=True, exist_ok=True)
     return str(path)
+
+
+def existing_path() -> str:
+    """Le fichier de la base s'il existe, sinon une base en mémoire : pour qui lit sans rien créer sur la machine."""
+    path = _location()
+    return str(path) if path.is_file() else ":memory:"
+
+
+def _location() -> Path:
+    from_env = os.environ.get("RUNWRIGHT_DB")
+    return Path(from_env) if from_env else Path.home() / ".runwright" / "runwright.db"
 
 
 class SqliteStore:

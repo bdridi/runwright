@@ -421,6 +421,22 @@ class CliTest(unittest.TestCase):
         self.assertIn("failing machine: terminal monitor: not alive -> runwright setup\n", out)
         self.assertRegex(out, r"\ndoctor: \d+ ok, \d+ warning\(s\), \d+ failing\n$")
 
+    def test_doctor_sans_dossier_runwright_le_dit_et_ne_cree_rien(self):
+        # le vrai assemblage (`cli.wire`), sur un HOME vide ; seuls les outils sont simulés
+        with tempfile.TemporaryDirectory() as home, mock.patch.dict(os.environ, {"HOME": home}), \
+                mock.patch("runwright.adapters.orca.subprocess") as orca, \
+                contextlib.redirect_stdout(io.StringIO()) as out:
+            for variable in ("RUNWRIGHT_HOME", "RUNWRIGHT_DB", "RUNWRIGHT_FAKE"):
+                os.environ.pop(variable, None)  # `patch.dict` les remet en sortant
+            orca.run.return_value = mock.Mock(returncode=1, stdout="", stderr="no orca")
+            code = cli.main(["doctor"])
+            created = os.listdir(home)
+        self.assertEqual(code, 1)
+        self.assertIn(f"failing machine: home: {home}/.runwright does not exist -> runwright setup\n", out.getvalue())
+        self.assertIn("failing machine: terminal monitor: not alive -> runwright setup\n", out.getvalue())
+        self.assertIn("failing machine: mailbox first-mate: ", out.getvalue())
+        self.assertEqual(created, [])
+
     def two_projects(self):
         self.config["projects"] = {"flownest": {"project": "FlowNestFR/flownest", "path": "/gone/flownest"},
                                    "app": {"project": PROJECT, "path": "/gone/app"}}
