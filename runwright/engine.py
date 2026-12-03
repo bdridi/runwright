@@ -155,7 +155,8 @@ class Run:
             self.state.waiting["consult"] = None
             return self._restart(self.state.node, f"Answer of the {consult['role']}: {message.body.get('summary', '')}")
         relayed = str(message.body.get("unit")).endswith(RELAY)
-        if relayed and message.body["unit"] not in [u["key"] + RELAY for u in (self.state.waiting or {}).get("units", [])]:
+        units = (self.state.waiting or {}).get("units", [])
+        if relayed and message.body["unit"] not in [u["key"] + RELAY for u in units]:
             return self._keep_late_answer(message)
         unit = self._live_unit(message)
         if unit is None:
