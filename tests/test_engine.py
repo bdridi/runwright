@@ -74,6 +74,8 @@ class MemoryStore:
         found = [e["data"] for e in self.events_ if e["kind"] == "action_done" and e["data"].get("key") == key]
         return found[-1] if found else None
     def kinds(self, kind): return [e for e in self.events_ if e["kind"] == kind]
+    def events(self, run_id=None, kind=None):
+        return [e for e in self.events_ if run_id in (None, e["run"]) and kind in (None, e["kind"])]
 
 
 class Clock:
