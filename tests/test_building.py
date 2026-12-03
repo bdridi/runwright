@@ -228,8 +228,8 @@ class ParkedNextTest(BuildingCase):
         self.assertNotIn(run_id, line)
 
     def test_une_reprise_refusee_fait_attendre(self):
-        self.config["capacity"] = {"lanes": 0}
-        run_id = launching.launch(self.ports, {**self.config, "capacity": {}}, "build", PROJECT, 12)
+        run_id = launching.launch(self.ports, self.config, "build", PROJECT, 12)
+        self.config["capacity"]["building"]["lanes"] = 0
         self.store.save_run({**self.store.load_run(run_id), "status": "parked", "node": "merge_gate"})
         self.assertTrue(self.next_lines()[0].startswith(f"waiting: {PROJECT} has no free lane"))
 
@@ -273,7 +273,7 @@ class FallbackTest(BuildingCase):
         self.assertEqual(events, [{"workflow": "build", "reason": "unknown Size 'XL'"}])
 
     def test_une_size_connue_un_bug_ou_le_bloc_ne_changent_ni_la_ligne_ni_le_journal(self):
-        self.config["capacity"] = {"lanes": 9, "machine_lanes": 9}
+        self.config["capacity"] = {"building": {"lanes": 9, "machine_lanes": 9}}
         for number, fields, workflow in ((1, {"fields": {"Runwright Size": "small"}}, "strict-quick"), (2, {"type": "Bug"}, "heal"),
                                          (3, {"body": '```toml # runwright\nworkflow = "build"\n```'}, "build")):
             with self.subTest(workflow=workflow):

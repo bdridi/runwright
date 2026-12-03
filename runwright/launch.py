@@ -456,14 +456,14 @@ def _allowed_workflows(mission: dict | None) -> list[str]:
 def _check_capacity(ports: Ports, config: dict, flow, project: str) -> None:
     if flow.family != "building":
         return
-    capacity = config.get("capacity", {})
+    capacity = config.get("capacity", {}).get("building", {})
     in_project, on_machine = len(_building_runs(ports, project)), len(_building_runs(ports, None))
     if in_project >= capacity.get("lanes", 2):
         raise LaunchRefused(f"{project} has no free lane: {in_project} building runs alive, "
                             f"capacity.lanes is {capacity.get('lanes', 2)}")
-    if on_machine >= capacity.get("machine_lanes", 4):
+    if on_machine >= capacity.get("machine_lanes", 10):
         raise LaunchRefused(f"the machine has no free lane: {on_machine} building runs alive, "
-                            f"capacity.machine_lanes is {capacity.get('machine_lanes', 4)}")
+                            f"capacity.machine_lanes is {capacity.get('machine_lanes', 10)}")
 
 
 def _building_runs(ports: Ports, project: str | None) -> list[dict]:

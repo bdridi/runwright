@@ -168,7 +168,7 @@ class LaunchTest(unittest.TestCase):
         self.assertIn("no free lane", self._refused())
 
     def test_refuse_quand_les_couloirs_de_la_machine_sont_pleins(self):
-        self.config["capacity"] = {"lanes": 9, "machine_lanes": 1}
+        self.config["capacity"]["building"] = {"lanes": 9, "machine_lanes": 1}
         self._launch()
         self.host.add_issue("acme/other", 1)
         with self.assertRaises(LaunchRefused) as raised:
@@ -190,7 +190,7 @@ class LaunchTest(unittest.TestCase):
             self._launch(issue=43)
 
     def test_un_shaping_ne_prend_pas_de_couloir(self):
-        self.config["capacity"] = {"lanes": 0, "machine_lanes": 0}
+        self.config["capacity"]["building"] = {"lanes": 0, "machine_lanes": 0}
         launch(self.ports, self.config, "shape", PROJECT, request="idea")
 
     def test_refuse_une_issue_d_une_mission_pour_le_first_mate(self):

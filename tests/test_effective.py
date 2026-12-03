@@ -50,7 +50,7 @@ def _write(folder: Path, text: str) -> None:
 class LayersTest(EffectiveTestCase):
     def test_e1_le_projet_l_emporte_sur_le_plugin_et_le_dit(self):
         self.project("[capacity]\nlanes = 3\n")
-        self.assertEqual("capacity.lanes  3  project  (overrides plugin: 2)", self.line("capacity.lanes"))
+        self.assertEqual("capacity.building.lanes  3  project  (overrides plugin: 2)", self.line("capacity.building.lanes"))
 
     def test_e2_la_machine_l_emporte_sur_le_plugin(self):
         self.machine("[trust]\ndefault = \"full\"\n")
@@ -61,9 +61,9 @@ class LayersTest(EffectiveTestCase):
 
     def test_e4_les_ordres_de_la_mission_active_couvrent_le_projet(self):
         self.project("[capacity]\nlanes = 3\n")
-        mission = {"id": f"{PROJECT}:v1", "orders": {"config": {"capacity": {"lanes": 1}}}}
-        self.assertEqual(f"capacity.lanes  1  mission {PROJECT}:v1  (overrides project: 3, plugin: 2)",
-                         self.line("capacity.lanes", mission))
+        mission = {"id": f"{PROJECT}:v1", "orders": {"config": {"capacity": {"building": {"lanes": 1}}}}}
+        self.assertEqual(f"capacity.building.lanes  1  mission {PROJECT}:v1  (overrides project: 3, plugin: 2)",
+                         self.line("capacity.building.lanes", mission))
 
     def test_e5_sans_repos_ils_sont_derives_du_dossier_du_projet(self):
         self.assertRegex(self.line("repos"), r"^repos  \[\{\"name\": \"app\", .*\}\]  derived$")

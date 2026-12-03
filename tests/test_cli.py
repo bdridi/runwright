@@ -112,7 +112,7 @@ class CliTest(unittest.TestCase):
         code, out, _ = self.call("config", "--effective", "--project", PROJECT, "--project-dir", self.home)
         self.assertEqual(code, 0)
         self.assertTrue(out.startswith(f"Config of {PROJECT} ("), out)
-        self.assertRegex(out, r"\ncapacity\.lanes +2 +plugin\n")
+        self.assertRegex(out, r"\ncapacity\.building\.lanes +2 +plugin\n")
 
     def test_config_issue_sans_project_est_une_erreur(self):
         code, _, err = self.call("config", "--effective", "--issue", "5")
@@ -139,7 +139,7 @@ class CliTest(unittest.TestCase):
     def test_config_issue_affiche_le_lancement_apres_la_config(self):
         code, out, _ = self.call("config", "--effective", "--project", PROJECT, "--issue", "42")
         self.assertEqual(code, 0)
-        self.assertLess(out.index("capacity.lanes"), out.index(f"Launch of {PROJECT}#42"))
+        self.assertLess(out.index("capacity.building.lanes"), out.index(f"Launch of {PROJECT}#42"))
 
     def test_report_envoie_au_run_avec_l_identite_du_worker(self):
         run_id = self.launched()
