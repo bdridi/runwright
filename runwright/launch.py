@@ -94,7 +94,7 @@ def route_for(issue, config: dict) -> Route:
     by_size = config.get("launch", {}).get("by_size", {})
     size = issue.fields.get("Size") or block.get("size")
     if not size:
-        return Route(by_size.get("M", "build"), "no type nor Size")
+        return Route(by_size.get("M", "build"), "no Size" if issue.type else "no type nor Size")
     return Route(by_size.get(str(size).upper()) or by_size.get("M", "build"))
 
 

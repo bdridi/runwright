@@ -193,6 +193,11 @@ class FallbackTest(BuildingCase):
         kinds = [event["kind"] for event in self.store.events(self.store.runs(PROJECT)[0]["id"])]
         self.assertEqual(kinds[:2], ["run_started", "workflow_defaulted"])
 
+    def test_un_type_non_route_sans_size_dit_no_size(self):
+        line, events = self.next_one(type="Feature")
+        self.assertTrue(line.endswith("(build: default, no Size)"), line)
+        self.assertEqual(events, [{"workflow": "build", "reason": "no Size"}])
+
 
 class UnblockedProbeTest(BuildingCase):
     def setUp(self):
