@@ -23,7 +23,7 @@ runwright launch <workflow> --project <owner/repo> (--issue <n> | --request "<te
 
 The run's trust level sets its gates (the `plan` of a `build`, the `diagnosis` of a `heal`, the `proposal` of an `improve`,
 the `merge` of a building, the `ready` of a `shape` or `frame`): `full` passes them all, `review` waits for the director
-at the merge and at the `proposal` of an `improve`, `supervised` at every gate. It comes from the issue's `Trust` field (else the config's `[trust] default`); `--trust` and `--gate`
+at the merge and at the `proposal` of an `improve`, `supervised` at every gate. It comes from the issue's `Runwright: Trust` field (else the config's `[trust] default`); `--trust` and `--gate`
 can only tighten it: to loosen, edit the issue. A gate that waits escalates to the first-mate, who asks the director;
 the answer goes back with `runwright remedy <run> approve|revise [--instruction "..."]`, and merging the pull request on
 GitHub approves a `merge` gate. You never play the workflow's roles yourself.
