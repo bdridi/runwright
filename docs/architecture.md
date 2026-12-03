@@ -30,7 +30,8 @@ runwright/
   isolation.py                  les variables qui séparent les runs parallèles d'un projet : slot et ports (§10)
   config.py                     lit config/default.toml + ~/.runwright/config.toml + <projet>/.runwright/config.toml (fusion) ;
                                 le registre des projets de la machine (`[projects.<alias>]` : `project`, `path`)
-  routing.py                    la règle unique d'adresse (§6)
+  routing.py                    la règle unique d'adresse (§6), les agents qui jugent
+  dock.py                       le quai : état de la machine avant un upgrade, ses transitions (§8.4)
   launch.py                     la commande de lancement (capacité, propriétaire, Blocked by, confiance) ; missions
   trust.py                      les niveaux de confiance et la politique de chaque gate, résolus au lancement (§4.1)
   defects.py                    `runwright file-issue` : signature, dédoublonnage, récidive, gabarit (§8.2)
@@ -104,6 +105,11 @@ Tout ce qui circule est un `Message` : `id: str`, `sender: str`, `to: str` (une 
 | `remedy` | propriétaire → run | `{"remedy": "<nom>", "node": "<nœud>"?, "instruction": "..."?, "role": "..."?, "answer": "..."?, "decided_alone": bool}` |
 | `fact` | monitor → adresse | `{"fact": "<nom>", "subject": "...", "detail": {...}}` (ex. `pr.merged`, `ci.red`, `worker.dead`, `run.dead`, `mission.orders_reloaded` envoyé par `mission reload`, `note` envoyé par `tell`) |
 | `wake` | monitor → agent (terminal) | texte seul, jamais en boîte |
+
+Les faits du quai (§8.4, expéditeur `dock`) : `machine.docking` (`by`, `at`, `park_gated`, `live`, `parked`) au
+first-mate et aux captains inscrits `running` ; `machine.docked` (`since`, `by`) au first-mate seul ; `machine.sailing`
+(`by`, `relaunched` [{run, owner}], `not_relaunched` [{run, reason}]) au first-mate et aux captains. L'appelant d'un
+`dock` ou d'un `sail` n'est pas prévenu.
 
 Remèdes (`remedy`) : `answer`, `retry`, `send_back`, `consult`, `reask`, `resume`, `rerun_ci`, `park`, `override`,
 `approve`, `revise` (ces deux derniers répondent à un gate). Causes réservées en plus de `<nœud>.<résultat>` et
@@ -237,8 +243,9 @@ schema_version(version INTEGER)
 ```
 
 Kinds d'événements : `run_started`, `node_started`, `node_result`, `worker_started`, `worker_report`, `question`,
-`answer`, `action_done`, `gate`, `escalation`, `remedy`, `fact`, `decided_alone`, `run_finished`. Le dashboard ne lit
-que ces tables.
+`answer`, `action_done`, `gate`, `escalation`, `remedy`, `fact`, `decided_alone`, `run_finished`, `dock` (les
+transitions du quai, §8.4, sur le journal `machine` : `{state, by, park_gated, parked}`). Le dashboard ne lit que ces
+tables et, hors de la base, deux fichiers à côté d'elle ou dans `~/.runwright/` (le quota, §7.1, et le quai).
 
 ### 7.1 Les coûts
 

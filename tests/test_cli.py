@@ -204,6 +204,14 @@ class CliTest(unittest.TestCase):
         self.assertEqual(1, code)
         self.assertTrue(err.startswith("refused: a captain cannot dock or sail"), err)
 
+    def test_le_journal_de_la_machine_dit_qui_a_mis_a_quai(self):
+        self.call("dock", "--caller", "director")
+        self.call("sail", "--caller", "first-mate")
+        code, out, _ = self.call("journal", "machine", "--full")
+        self.assertEqual(0, code)
+        for text in ("dock", "docking", "director", "sailing", "first-mate"):
+            self.assertIn(text, out)
+
     def journaled(self, *events):
         """Un run lancé (son `run_started`), puis les événements donnés : (kind, node, data)."""
         run_id = self.launched()
