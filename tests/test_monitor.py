@@ -296,7 +296,7 @@ class TestGateMerge(MonitorTestCase):
         self.assertEqual(self.remedies(), [{"remedy": "approve"}])
 
     def status(self):
-        return self.host.issues[(PROJECT, 1)].fields.get("Runwright: Status")
+        return self.host.issues[(PROJECT, 1)].fields.get("Runwright Status")
 
     def place(self, cause, **more):
         escalation = {"cause": cause} if cause else None
@@ -308,7 +308,7 @@ class TestGateMerge(MonitorTestCase):
             self.place(cause)
             self.tick()
             self.assertEqual(self.status(), "to-approve")
-        self.host.set_field(PROJECT, 1, "Runwright: Status", "other")
+        self.host.set_field(PROJECT, 1, "Runwright Status", "other")
         self.tick()
         self.assertEqual(self.status(), "other")
 
@@ -323,7 +323,7 @@ class TestGateMerge(MonitorTestCase):
     def test_approved_pose_par_le_director_approuve_le_gate_une_seule_fois(self):
         self.place("gate.plan")
         self.tick()
-        self.host.set_field(PROJECT, 1, "Runwright: Status", "approved")
+        self.host.set_field(PROJECT, 1, "Runwright Status", "approved")
         self.tick()
         self.tick()
         self.assertEqual(self.remedies(), [{"remedy": "approve"}])

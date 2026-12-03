@@ -33,9 +33,9 @@ small = "strict-quick"         # `small = "quick"` dans la config d'un projet ga
 medium = "build"
 
 [fields]                       # les champs d'issue GitHub de Runwright (créés par /runwright:init-project)
-status = "Runwright: Status"
-size = "Runwright: Size"
-trust = "Runwright: Trust"
+status = "Runwright Status"
+size = "Runwright Size"
+trust = "Runwright Trust"
 
 [queue]                        # la file, portée par `[fields] status` ; proposed -> ready déclenche le building
 proposed = "proposed"          # posé par le shaping sur chaque issue publiée ; attend le oui du director
@@ -49,7 +49,7 @@ file_as = { Bug = "proposed", Task = "proposed" }  # l'état d'une issue dépos�
                                # un projet qui fait confiance à son `heal` met `Bug = "ready"` (Runwright le fait)
 
 [trust]                        # la confiance accordée à un run : la politique de ses gates (ask | skip | park)
-default = "review"             # sans niveau sur l'issue (champ Runwright: Trust) ni la mission : le merge attend le director
+default = "review"             # sans niveau sur l'issue (champ Runwright Trust) ni la mission : le merge attend le director
 # Un niveau est une table : `"<workflow>.<gate>"` (ou la table `[trust.<niveau>.<workflow>]`), sinon `<gate>`,
 # sinon `"*"`, sinon ask. Un projet ajoute ses niveaux ou déroge, ex. `[trust.review] build.merge = "skip"`.
 # Un projet (`[trust] default`) ou une issue (champ Trust) desserre s'il le veut.
