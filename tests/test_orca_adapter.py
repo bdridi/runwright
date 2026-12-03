@@ -265,5 +265,48 @@ class OrcaAdapterTest(unittest.TestCase):
         self.assertEqual([call[0] for call in orca._runner.calls], [["terminal", "close", "--terminal", "term_9"]])
 
 
+class BoiteOrca:
+    """Un runner qui joue la boîte d'une Run comme Orca : un message reste non lu tant qu'un check sans `--peek` ne
+    l'a pas consommé ; `--wait` rend aussitôt s'il reste du non lu, sinon expire (`timed out`)."""
+
+    def __init__(self, messages):
+        self.non_lus = list(messages)
+        self.attentes_eveillees = 0  # les `--wait` rendus aussitôt, faute de boîte vide côté Orca
+
+    def __call__(self, args, input=None):
+        if args[:2] == ["orchestration", "run-create"]:
+            return json.dumps({"id": "run_abc"})
+        if args[:2] != ["orchestration", "check"]:
+            return "{}"
+        rendus = list(self.non_lus)
+        if "--wait" in args:
+            if not rendus:
+                raise OrcaError("orca check failed: timed out")
+            self.attentes_eveillees += 1
+        if "--peek" not in args and "--all" not in args:
+            self.non_lus = []
+        return json.dumps({"result": {"messages": rendus}})
+
+
+class TestAttenteSurMessagesAcquittes(unittest.TestCase):
+    """Issue #28 : un message appliqué puis acquitté reste non lu côté Orca, et chaque `--wait` du moteur se réveille
+    aussitôt sur lui : la boucle d'attente tourne à vide, un CLI Orca par seconde."""
+
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.dir.cleanup)
+
+    def test_un_message_acquitte_ne_reveille_plus_l_attente_de_la_boite(self):
+        header = {"runwright": "message", "kind": "report", "from": "worker:d1", "to": "run:r1"}
+        boite = BoiteOrca([{"id": "m1", "body": json.dumps(header) + '\n{"result": "done"}'}])
+        orca = Orca(boite, boxes_path=str(Path(self.dir.name) / "boxes.json"))
+        orca.open_box("run:r1", "Run r1")
+        for message in orca.check("run:r1"):  # ce que fait Run._read_mailbox
+            orca.ack("run:r1", message.id)
+        for _ in range(3):  # ce que fait Run.play quand has_unread est faux et qu'aucun worker n'est en attente
+            self.assertEqual(orca.check("run:r1", wait=True, timeout=0), [])
+        self.assertEqual(boite.attentes_eveillees, 0, "each --wait woke at once on a message already acked")
+
+
 if __name__ == "__main__":
     unittest.main()
