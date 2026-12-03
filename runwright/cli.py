@@ -9,7 +9,8 @@ import uuid
 from dataclasses import asdict, replace
 
 from runwright import (actions, building, defects, finish, launch as launching, machine, publish as publishing, quota,
-                       doctor as doctoring, effective, journal, scope, upgrade as upgrading, workflow as workflows, workspace as workspaces)
+                       doctor as doctoring, effective, journal, scope, upgrade as upgrading, workflow as workflows,
+                       workspace as workspaces)
 from runwright.adapters.fake_code_host import FakeCodeHost
 from runwright.adapters.fake_orchestrator import FakeOrchestrator
 from runwright.adapters.github import GitHub

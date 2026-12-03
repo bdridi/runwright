@@ -21,6 +21,10 @@ SECRET_REFERENCE = re.compile(r"secrets\.([A-Za-z_][A-Za-z0-9_]*)")
 INIT_PROJECT = "/runwright:init-project"
 
 
+class UnknownProject(ValueError):
+    """Un `--project` que le registre n'inscrit pas ; le message est affiché tel quel, en anglais."""
+
+
 @dataclass
 class Check:
     status: str  # ok | warning | failing
@@ -39,10 +43,6 @@ def _probe(args: list[str]) -> tuple[int, str]:
     return done.returncode, done.stdout or done.stderr
 
 
-class UnknownProject(ValueError):
-    """Un `--project` que le registre n'inscrit pas ; le message est affiché tel quel, en anglais."""
-
-
 def doctor(ports, config: dict, project: str | None = None, probe=_probe) -> list[Check]:
     """Les contrôles de la machine, puis ceux de chaque projet inscrit (ou du seul `project`)."""
     projects = _selected(config.get("projects") or {}, project)
@@ -59,6 +59,11 @@ def format_report(checks: list[Check]) -> list[str]:
     return [_line(check) for check in checks] + [summary]
 
 
+def has_failure(checks: list[Check]) -> bool:
+    """Vrai dès qu'un contrôle est en échec : `runwright doctor` sort alors en 1."""
+    return any(check.status == FAILING for check in checks)
+
+
 def _selected(projects: dict, project: str | None) -> dict:
     """Les entrées du registre à contrôler : toutes, ou celle que `project` nomme (alias ou owner/repo)."""
     if project is None:
@@ -67,10 +72,6 @@ def _selected(projects: dict, project: str | None) -> dict:
     if not found:
         raise UnknownProject(f"{project} is not a registered project")
     return found
-
-
-def has_failure(checks: list[Check]) -> bool:
-    return any(check.status == FAILING for check in checks)
 
 
 def _line(check: Check) -> str:
@@ -245,7 +246,10 @@ def _workflows(alias: str, path: Path, settings: dict) -> Check:
 
 
 def _repo(alias: str, project_dir: Path, repo: dict) -> Check:
-    name, path = repo["name"], project_dir / repo["path"]
+    name = repo["name"]
+    if not repo.get("path"):
+        return Check(FAILING, alias, f"repo {name}", "no path", "fix its [[repos]] entry in .runwright/config.toml")
+    path = project_dir / repo["path"]
     if not path.is_dir():
         return Check(FAILING, alias, f"repo {name}", f"{path} does not exist",
                      "fix its path in .runwright/config.toml")
@@ -266,8 +270,8 @@ def _queue_field(alias: str, name: str, present: bool, if_missing: str) -> Check
 
 
 def _ci_secrets(ports, alias: str, project_dir: Path, repo: dict, settings: dict) -> list[Check]:
-    name, path = f"ci secrets {repo['name']}", project_dir / repo["path"]
-    if not path.is_dir():
+    name, path = f"ci secrets {repo['name']}", project_dir / (repo.get("path") or "")
+    if not repo.get("path") or not path.is_dir():
         return []  # déjà dit par le contrôle du repo
     used = _secrets_used(path)
     if not used:

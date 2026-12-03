@@ -212,6 +212,13 @@ class ProjectTest(DoctorCase):
         self.assertFalse(any("app: ci secrets web" in line for line in lines))
 
 
+    def test_un_repo_sans_path_dit_quoi_corriger_et_une_seule_fois(self):
+        self.add_project("app", "acme/app", '[[repos]]\nname = "web"\n')
+        _, lines = self.run_doctor()
+        self.assertEqual([line for line in lines if " app: " in line and " web: " in line],
+                         ["failing app: repo web: no path -> fix its [[repos]] entry in .runwright/config.toml"])
+
+
 class NoOrcaTest(DoctorCase):
     def test_e10_sans_orca_chaque_controle_qui_leve_est_un_echec_et_jamais_une_trace(self):
         def missing(*_, **__):
