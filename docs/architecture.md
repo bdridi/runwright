@@ -356,6 +356,8 @@ GitHub. Sans fragment, rien. Les machines ne bougent qu'au `/runwright:upgrade` 
 Le gate `merge` attend selon la confiance du run. Quand il attend (`gate.merge`), le monitor passe l'issue à la valeur
 `review` de la file (une fois) ; dès que toutes les PR du run sont mergées sur GitHub (le geste du director), il envoie
 le remède `approve` au run (une fois) ; l'action `merge` voit la PR déjà mergée et passe.
+Sinon, une review soumise « Request changes » (ou « Comment » de l'auteur de la PR, commençant par `/revise`) envoie au
+run un seul `revise` avec son corps et ses commentaires en ligne, chaque review une fois (`codeHost.change_requests`).
 
 ## 10. Environnement et appelant
 
