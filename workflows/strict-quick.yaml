@@ -30,6 +30,7 @@ nodes:
     for_each: repos
     on:
       approved: publish
+      rejected: code
   publish:
     action:
       - push

@@ -5,6 +5,7 @@ import unittest
 from test_e2e import PROJECT, Banc, done
 
 APPROVED = {"result": "approved", "summary": "matches the issue"}
+REJECTED = {"result": "rejected", "summary": "1. out of scope"}
 
 
 class StrictQuickCase(unittest.TestCase):
@@ -35,6 +36,20 @@ class TestStrictQuick(StrictQuickCase):
         self.assertEqual(["developer", "reviewer"], [w["role"] for w in self.banc.orch.started])
         self.assertEqual(["**approved** — matches the issue"], [body for _, _, body in self.banc.host.comments])
         self.assertEqual("merged", next(iter(self.banc.host.pulls.values())).state)
+
+    def test_rejete_rien_n_est_pousse_et_le_code_reprend_puis_revalide(self):
+        """E4."""
+        turns, start = [], self.banc.orch.start_worker
+
+        def start_worker(run, role, *args):
+            turns.append((role, len(self.pushes())))
+            return start(run, role, *args)
+
+        self.banc.orch.start_worker = start_worker
+        self.assertEqual("done", self.play(REJECTED, APPROVED, passes=2))
+
+        self.assertEqual([("developer", 0), ("reviewer", 0), ("developer", 0), ("reviewer", 0)], turns)
+        self.assertEqual(1, len(self.pushes()))
 
 
 if __name__ == "__main__":
