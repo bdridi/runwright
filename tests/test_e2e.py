@@ -1,4 +1,4 @@
-"""Tests de bout en bout : les 4 workflows intégrés, le vrai moteur, les vraies actions, des fakes aux ports."""
+"""Tests de bout en bout : les workflows intégrés, le vrai moteur, les vraies actions, des fakes aux ports."""
 
 import json
 import os
@@ -156,6 +156,33 @@ class TestHeal(unittest.TestCase):
         self.assertEqual([], list(banc.host.pulls.values()))
         self.assertIn("not_reproduced", banc.host.comments[-1][2])
         self.assertEqual([], banc.orch.worktrees)
+
+
+class TestImprove(unittest.TestCase):
+    """La petite évolution : une proposition sur l'issue, puis code, preuve, validation et PR."""
+
+    def setUp(self):
+        self.banc = Banc()
+        self.banc.host.add_issue(PROJECT, 6, "Add a doctor command", type="Task")
+
+    def script(self, *proposals):
+        orch = self.banc.orch
+        orch.script("architect", [done(p) for p in proposals or ("Surface: runwright doctor",)])
+        orch.script("developer", [done("coded")])
+        orch.script("reviewer", [{"result": "approved", "summary": "each example is tested"}])
+
+    def test_propose_code_valide_puis_merge_en_confiance_totale(self):
+        banc = self.banc
+        self.script()
+
+        self.assertEqual("done", banc.play(banc.run("improve", banc.state("improve", "i1", issue=6))))
+
+        self.assertEqual(["home_worktree", "propose", "report_proposal", "proposal_gate", "worktree", "code", "proof",
+                          "validate", "publish", "report_validation", "wait_ci", "merge_gate", "merge", "cleanup",
+                          "home_cleanup"], [n for n, _ in banc.results("i1")])
+        comments = [body for _, number, body in banc.host.comments if number == 6]
+        self.assertEqual(["**done** — Surface: runwright doctor", "**approved** — each example is tested"], comments)
+        self.assertEqual("merged", next(iter(banc.host.pulls.values())).state)
 
 
 class TestQuick(unittest.TestCase):

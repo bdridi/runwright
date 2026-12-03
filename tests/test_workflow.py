@@ -45,9 +45,9 @@ class TestWorkflow(unittest.TestCase):
         self.assertEqual(flow.nodes["proof"].on["ok"], workflow.Transition(next="done", max=None))
 
     def test_les_builtins_se_chargent_avec_la_config_par_defaut(self):
-        """Les cinq workflows intégrés sont valides avec les rôles de config/default.toml et les 9 actions."""
+        """Les six workflows intégrés sont valides avec les rôles de config/default.toml et les 9 actions."""
         found = workflow.discover(None)
-        self.assertEqual(set(found), {"shape", "frame", "build", "quick", "heal"})
+        self.assertEqual(set(found), {"shape", "frame", "build", "quick", "heal", "improve"})
         for name, path in found.items():
             with self.subTest(workflow=name):
                 flow = workflow.load(path)
