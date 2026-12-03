@@ -87,7 +87,8 @@ def first_mate_command(model: str) -> str:
     """La commande qui lance la session du first-mate (avec la statusline qui note le quota de Claude)."""
     model_option = f"--model {shlex.quote(model)} " if model else ""
     settings = f"--settings {shlex.quote(quota.SETTINGS)} "
-    return f"RUNWRIGHT_CALLER={routing.FIRST_MATE} claude {model_option}{settings}{shlex.quote(FIRST_MATE_PROMPT)}"
+    remote = f"--remote-control {routing.FIRST_MATE} "
+    return f"RUNWRIGHT_CALLER={routing.FIRST_MATE} claude {model_option}{remote}{settings}{shlex.quote(FIRST_MATE_PROMPT)}"
 
 
 # ---------- les détails ----------

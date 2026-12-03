@@ -576,7 +576,8 @@ def captain_command(mission: dict, model: str) -> str:
               f"then distribute its issues.")
     model_option = f"--model {shlex.quote(model)} " if model else ""
     settings = f"--settings {shlex.quote(quota.SETTINGS)} "  # sa statusline note le quota de Claude
-    return f"RUNWRIGHT_CALLER={shlex.quote(mission['captain'])} claude {model_option}{settings}{shlex.quote(prompt)}"
+    remote = f"--remote-control {shlex.quote(mission['captain'])} "
+    return f"RUNWRIGHT_CALLER={shlex.quote(mission['captain'])} claude {model_option}{remote}{settings}{shlex.quote(prompt)}"
 
 
 def _known_mission(ports: Ports, project: str, milestone: str) -> dict:
