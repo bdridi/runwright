@@ -4,6 +4,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from runwright.config import runwright_home
+from runwright.isolation import run_environment
 
 
 @dataclass
@@ -36,6 +37,7 @@ def prompt(role: Role, state, node, instruction: str, unit_key: str = "") -> str
         _custom_instructions(role.name, state.context.get("repo_path")),
         f"Instruction: {instruction}" if instruction else "",
         _reports(state.context.get("reports") or {}),
+        _isolation(state.context),
         _how_to_answer(role, state, unit_key),
     ]
     return "\n\n".join(section for section in sections if section)
@@ -67,6 +69,17 @@ def _reports(reports: dict) -> str:
         return ""
     lines = [f"- {node}: {report.get('result')} - {report.get('summary', '')}" for node, report in reports.items()]
     return "Reports so far:\n" + "\n".join(lines)
+
+
+def _isolation(context: dict) -> str:
+    """Les variables du run à exporter : l'orchestrateur ne pose pas l'environnement d'un worker, le prompt le dit."""
+    variables = run_environment(context)
+    if not variables:
+        return ""
+    exported = " ".join(f"{name}={value}" for name, value in variables.items())
+    return ("Other runs of this project may be running on this machine. Before starting any server or end-to-end test,\n"
+            "export your run's variables and use its port range, as the project maps it:\n"
+            f"  export {exported}")
 
 
 def _how_to_answer(role: Role, state, unit_key: str) -> str:

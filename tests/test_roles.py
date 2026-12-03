@@ -51,6 +51,14 @@ class TestInstructionsDuRole(unittest.TestCase):
         path.write_text(text)
         return path
 
+    def test_un_run_avec_slot_dit_au_worker_d_exporter_ses_variables(self):
+        self.state.context.update(slot=0, port_base=20000, ports_per_run=20)
+        text = prompt(self.role, self.state, FakeNode("diagnose"), "")
+        self.assertIn("export RUNWRIGHT_RUN_SLOT=0 RUNWRIGHT_PORT_BASE=20000 RUNWRIGHT_PORTS_PER_RUN=20", text)
+
+    def test_un_run_sans_slot_ne_parle_pas_de_ports(self):
+        self.assertNotIn("RUNWRIGHT_PORT", prompt(self.role, self.state, FakeNode("diagnose"), ""))
+
     def test_sans_fichier_le_prompt_n_en_parle_pas(self):
         self.assertNotIn("instructions for your role", prompt(self.role, self.state, FakeNode("diagnose"), ""))
 
