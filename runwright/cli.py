@@ -278,6 +278,14 @@ def _mission_close(args, wiring) -> int:
     return 0
 
 
+def _mission_reload(args, wiring) -> int:
+    ports, _ = wiring(args.project_dir)
+    changed = launching.reload_mission(ports, args.project, args.milestone, _caller())
+    mission = launching.mission_id(args.project, args.milestone)
+    print(f"Reloaded the orders of mission {mission}: changed {', '.join(changed)}.")
+    return 0
+
+
 def _statusline(args, wiring) -> int:
     """La statusline des sessions de runwright : note le quota, rend la ligne ; ne lève jamais, sort toujours avec 0."""
     try:
@@ -615,9 +623,10 @@ def _add_messaging(commands) -> None:
 
 
 def _add_mission(commands) -> None:
-    mission = _command(commands, "mission", lambda *_: 2, "Start, report or close a mission (a milestone).")
+    mission = _command(commands, "mission", lambda *_: 2, "Start, report, close or reload a mission (a milestone).")
     steps = mission.add_subparsers(dest="step", required=True, metavar="step")
-    for name, handler in (("start", _mission_start), ("report", _mission_report), ("close", _mission_close)):
+    for name, handler in (("start", _mission_start), ("report", _mission_report), ("close", _mission_close),
+                          ("reload", _mission_reload)):
         sub = steps.add_parser(name, help=f"{name} a mission")
         sub.set_defaults(handler=handler)
         sub.add_argument("--project", required=True)

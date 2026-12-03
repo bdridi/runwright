@@ -11,8 +11,8 @@ from runwright.adapters.fake_code_host import FakeCodeHost
 from runwright.adapters.fake_orchestrator import FakeOrchestrator
 from runwright.adapters.sqlite_store import SqliteStore
 from runwright.engine import Ports
-from runwright.launch import (LaunchRefused, close_mission, launch, mission_report, resume, route_for,
-                              start_mission)
+from runwright.launch import (LaunchRefused, close_mission, launch, mission_report, reload_mission, resume,
+                              route_for, start_mission)
 
 ROOT = Path(__file__).resolve().parent.parent
 PROJECT = "acme/app"
@@ -282,6 +282,38 @@ class MissionTest(unittest.TestCase):
         self.assertIsNone(self.ports.store.active_mission(PROJECT))
         with self.assertRaises(LaunchRefused):
             close_mission(self.ports, PROJECT, "CAP-1")
+
+
+class ReloadMissionTest(unittest.TestCase):
+    CAPTAIN = "captain:acme/app:CAP-1"
+    MISSION = "acme/app:CAP-1"
+
+    def setUp(self):
+        self.ports, self.config = make_ports()
+        self.addCleanup(self.ports.store.close)
+        self._write_orders(workflows='["quick", "build"]')
+        start_mission(self.ports, self.config, PROJECT, "CAP-1")
+
+    def _write_orders(self, workflows='["quick", "build"]', budget="20.0"):
+        description = ORDERS.replace('workflows = ["quick"]', f"workflows = {workflows}")
+        description = description.replace("budget_usd = 20.0", f"budget_usd = {budget}")
+        self.ports.code_host.add_milestone(PROJECT, "CAP-1", description)
+
+    def _reload(self, caller="first-mate"):
+        return reload_mission(self.ports, PROJECT, "CAP-1", caller)
+
+    def _facts(self):
+        return self.ports.orchestrator.messages_to(self.CAPTAIN, "fact")
+
+    def test_relit_les_ordres_et_previent_le_captain(self):
+        self._write_orders(workflows='["quick"]')
+        self.assertEqual(self._reload(), ["workflows"])
+        self.assertEqual(self.ports.store.mission(self.MISSION)["orders"]["workflows"], ["quick"])
+        [fact] = self._facts()
+        self.assertEqual(fact.sender, "first-mate")
+        self.assertEqual(fact.body, {"fact": "mission.orders_reloaded", "subject": f"mission {self.MISSION}",
+                                     "detail": {"mission": self.MISSION, "changed": ["workflows"],
+                                                "by": "first-mate"}})
 
 
 class ResumeTest(unittest.TestCase):
