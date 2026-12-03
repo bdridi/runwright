@@ -514,6 +514,15 @@ class TestRemedes(EngineCase):
         self.say("remedy", {"remedy": "retry"})
         self.assertEqual(run.play(), "done")
 
+    def test_remede_retry_vers_un_autre_noeud_n_est_pas_rejoue_en_silence(self):
+        """#23 : un `retry` qui nomme un autre nœud est refusé (journalisé, l'escalade repart), pas joué sur le nœud
+        courant avec sa consigne perdue."""
+        run = self.escalated_run()
+        self.outcomes["proof"] = ["ok"]
+        self.say("remedy", {"remedy": "retry", "node": "code", "instruction": "rebase"})
+        self.assertEqual(run.play(wait=False), "escalated")
+        self.assertIn("send_back", self.store.kinds("remedy")[-1]["data"]["ignored"])
+
     def test_remede_override_marque_le_contexte(self):
         run = self.escalated_run()
         self.outcomes["proof"] = ["ok"]

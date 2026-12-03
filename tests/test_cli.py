@@ -210,6 +210,14 @@ class CliTest(unittest.TestCase):
         self.assertIn("--answer", err)
         self.assertEqual(self.ports.orchestrator.messages_to(f"run:{run_id}", "remedy"), [])
 
+    def test_remedy_retry_avec_node_est_refuse_et_pointe_vers_send_back(self):
+        """#23 : `retry --node code` répondait « sent » puis rejouait le nœud courant, `--node` ignoré."""
+        run_id = self.launched()
+        code, _, err = self.call("remedy", run_id, "retry", "--node", "code", "--instruction", "rebase")
+        self.assertEqual(code, 1)
+        self.assertIn("send_back", err)
+        self.assertEqual(self.ports.orchestrator.messages_to(f"run:{run_id}", "remedy"), [])
+
     def test_status_montre_runs_escalades_et_missions(self):
         run_id = self.launched()
         state = self.ports.store.load_run(run_id)
