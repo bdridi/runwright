@@ -42,7 +42,7 @@ class DoctorCase(unittest.TestCase):
 
     def healthy_machine(self):
         machine.setup(self.ports, self.config, path_env="")
-        (self.home).mkdir(exist_ok=True)
+        self.home.mkdir(exist_ok=True)
         (self.home / "version").write_text(upgrade.running_version() + "\n")
 
     def add_project(self, alias, project, extra="", proof="make test"):
