@@ -1,5 +1,12 @@
 # Release notes
 
+## 0.17.1
+
+### Fixes
+
+- Without `[[repos]]`, the single repo is now named after the GitHub repository of `project`, not after the clone's folder (the folder name is only used when `project` is empty). (#36)
+    Runs already launched under the folder name keep that key until they end. Issue blocks `repos = [...]` that name the folder must now use the repository name.
+
 ## 0.17.0
 
 ### Features
