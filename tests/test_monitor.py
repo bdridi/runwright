@@ -496,6 +496,22 @@ class TestIssuesDuMilestone(MonitorTestCase):
         self.assertEqual(done, [f"error on {self.MISSION}: down", "next probe ran"])
         self.assertEqual(self.numbers(), [49])
 
+    def test_une_mission_modifiee_pendant_la_lecture_de_github_ne_perd_que_son_ancienne_liste(self):
+        self.host.add_issue(PROJECT, 61, "Late", milestone="M1")
+        read = self.host.milestone_issues
+
+        def close_while_reading(project, title):
+            self.store.save_mission({**self.store.mission(self.MISSION), "status": "closed", "report": "done",
+                                     "orders": {"budget_usd": 5}})
+            return read(project, title)
+
+        with mock.patch.object(self.host, "milestone_issues", side_effect=close_while_reading):
+            self.assertEqual(self.probe(), [f"milestone {self.MISSION}: 2 issues"])
+        mission = self.store.mission(self.MISSION)
+        self.assertEqual((mission["status"], mission["report"], mission["orders"]),
+                         ("closed", "done", {"budget_usd": 5}))
+        self.assertEqual(self.numbers(), [49, 61])
+
     def test_une_mission_close_n_est_pas_relue(self):
         self.store.save_mission({**self.store.mission(self.MISSION), "status": "closed"})
         self.host.add_issue(PROJECT, 61, "Late", milestone="M1")

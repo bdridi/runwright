@@ -326,12 +326,15 @@ def reload_mission(ports: Ports, project: str, milestone: str, caller: str) -> l
 
 
 def record_milestone_issues(ports: Ports, mission: dict) -> bool:
-    """Relit les issues du milestone de la mission ; ne la sauvegarde (et ne rend vrai) que si la liste a changé."""
+    """Relit les issues du milestone de la mission ; ne la sauvegarde (et ne rend vrai) que si la liste a changé.
+
+    La mission est relue après GitHub : seule sa liste change, pas ce qu'une commande a écrit entre-temps."""
     issues = _milestone_issues(ports, mission["project"], mission["milestone"])
-    if issues == mission.get("issues"):
-        return False
+    current = ports.store.mission(mission["id"])
     mission["issues"] = issues
-    ports.store.save_mission(mission)
+    if issues == current.get("issues"):
+        return False
+    ports.store.save_mission({**current, "issues": issues})
     return True
 
 
