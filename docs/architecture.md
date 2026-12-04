@@ -296,7 +296,7 @@ dashboard en fait une jauge (périmée au-delà de 45 minutes sans session de ru
 | `runwright migrate-fields --project <p> [--status-from "Runwright status"] [--mode-from Mode]` | director | recopie les anciens champs et `size`/`trust`/`mode` du bloc dans les champs de `[fields]` (`review` → `to-approve`, S/M/L → small/medium/large), issues ouvertes et fermées, sans écraser, puis allège le bloc ; seulement à quai et sans run vivant, et refusé si un champ renommé dans `[fields]` n'existe pas |
 | `runwright run <id>` | le terminal du run | joue le run jusqu'à sa fin ; sur un run `failed`, le remet d'abord sur son dernier état (le nœud où il était, sans rejouer les nœuds passés) et renvoie son escalade s'il était en gate |
 | `runwright resume <id> [--instruction t]` | first-mate, captain | reprend un run `parked` ou `failed` sur son nœud dans un nouveau terminal Orca (`runwright run <id>`) : même id, worktrees, branches et PR ; refusé à quai, pendant un upgrade, sur un run abandonné, dont le nœud n'est plus dans son workflow ou parqué par une transition `park` de celui-ci, quand l'issue a déjà un run vivant ou sans couloir libre. Un slot repris entre-temps est remplacé ; un gate à `park` est serré à `ask` ; `--instruction` (précédée, pour un run parqué, de la consigne de reprise) va au worker du nœud repris |
-| `runwright abandon <id> [--caller c]` | director, first-mate, captain | renonce à un run `parked` ou `failed` : retire les worktrees de ses repos, pose `context.abandoned` (`by`, `at` ; le statut ne change pas) ; la branche distante et la PR restent, les PR ouvertes sont nommées |
+| `runwright abandon <id> [--caller c]` | director, first-mate, captain | renonce à un run `parked` ou `failed`, ou à un shaping interactif ouvert : retire les worktrees de ses repos, pose `context.abandoned` (`by`, `at` ; un shaping `running` devient `parked`, sinon le statut ne change pas ; `publish` refuse un run abandonné) ; les branches gardées sont nommées ; la branche distante et la PR restent, les PR ouvertes sont nommées |
 | `runwright setup` | director (via `/runwright:setup`) | crée `~/.runwright/` et l'inscrit dans Orca comme dossier, installe le lanceur (`~/.local/bin/runwright`), ouvre la boîte `first-mate`, ouvre les terminaux du first-mate, du monitor et du dashboard dans `~/.runwright/` (sauf s'ils sont vivants ; ils sont ceux de la machine, pas d'un projet) et les inscrit en base ; relançable sans risque |
 | `runwright upgrade [--restart-sessions]` | director (via `/runwright:upgrade`), jamais un agent | passe la machine sur la version du plugin qui s'exécute (§8.1) |
 | `runwright dock [--park-gated] [--caller c]` | director, first-mate (jamais un captain) | met la machine à quai (§8.4) |
@@ -333,7 +333,7 @@ est son marqueur : `install_launcher` ne remplace qu'un lien symbolique ou un fi
 `runwright upgrade` (`runwright/upgrade.py`), dans cet ordre ; avant que les gardes passent, seul le quai du point 2 est posé :
 
 1. refus si `RUNWRIGHT_CALLER` est posée (un agent se couperait sous lui-même) ;
-2. s'il existe un run vivant (`running`, `waiting`, `escalated`) : la machine se met à quai (`runwright dock`, §8.4 ; un
+2. s'il existe un run vivant (`running`, `waiting`, `escalated`) joué par un moteur (un shaping interactif ne compte pas) : la machine se met à quai (`runwright dock`, §8.4 ; un
    `--park-gated` déjà posé est gardé) puis refus, avec leurs ids et quand relancer, sans `--force` : le lanceur résout la
    version à chaque appel, un worker lancé avant l'upgrade rapporterait à un code plus récent que celui de son run ;
 3. verrou `~/.runwright/upgrade.lock` (`launch` et `resume` refusent tant qu'il existe), retiré même en cas d'erreur ;
@@ -398,7 +398,7 @@ L'état vit dans `~/.runwright/dock.json` (absent : `sailing`) : `{"state": "doc
   la variable) : le first-mate est prévenu.
 - **`--park-gated`** : envoie `park` à chaque run qui attend à un gate (`gate.<nom>`), maintenant ou pendant le quai, et le
   marque dans `parked`.
-- **`docked`** : le monitor (`probe_dock`) le constate quand plus aucun run ne vit.
+- **`docked`** : le monitor (`probe_dock`) le constate quand plus aucun run joué par un moteur ne vit (un shaping interactif ouvert ne retient pas le quai).
 - **`sail`** : retire le fichier, relance chaque run marqué dans le dossier de son projet (`launch.relaunch_parked` : le
   run rejoue son gate, qui escalade de nouveau), par le même chemin que `resume`, couloirs et slot compris ; un run qui ne
   peut pas l'être est dit, sans arrêter les autres.

@@ -568,6 +568,13 @@ class CliTest(unittest.TestCase):
         self.assertEqual((0, f"Abandoned run {run_id}: removed 0 worktree(s)\n"), (code, out), err)
         self.assertEqual("director", self.ports.store.load_run(run_id)["context"]["abandoned"]["by"])
 
+    def test_abandon_accepte_un_shaping_interactif_ouvert(self):
+        self.ports.store.save_run({**self.ports.store.load_run(self.launched()), "id": "shape-req-0001",
+                                   "trust": "interactive", "status": "running", "context": {}})
+        code, out, err = self.call("abandon", "shape-req-0001", "--caller", "director")
+        self.assertEqual((0, "Abandoned run shape-req-0001: removed 0 worktree(s)\n"), (code, out), err)
+        self.assertEqual("parked", self.ports.store.load_run("shape-req-0001")["status"])
+
     def test_resume_d_un_run_vivant_est_refuse(self):
         run_id = launch(self.ports, self.config, "shape", PROJECT, request="idea")
         code, _, err = self.call("resume", run_id)

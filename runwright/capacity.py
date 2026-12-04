@@ -41,15 +41,14 @@ def live_runs(store, project: str | None, family: str) -> list[dict]:
     """Les runs vivants de la famille, d'un projet ou de toute la machine (`project` à None).
 
     L'espace d'un shaping en direct est inscrit `running`, mais c'est la session du director : il ne prend aucun couloir."""
-    return [run for run in store.runs(project, live_only=True)
-            if run.get("family") == family and run.get("trust") != workspace.MODE]
+    return [run for run in workspace.engine_runs(store, project) if run.get("family") == family]
 
 
 def ended_runs(store, family: str) -> int:
     """Combien de runs de la famille ont rendu leur couloir, sur toute la machine."""
-    alive = {run["id"] for run in store.runs(live_only=True)}
+    alive = {run["id"] for run in workspace.engine_runs(store)}
     return sum(1 for run in store.runs()
-               if run.get("family") == family and run.get("trust") != workspace.MODE and run["id"] not in alive)
+               if run.get("family") == family and not workspace.is_interactive(run) and run["id"] not in alive)
 
 
 def refusal(store, config: dict, mission: dict | None, family: str, project: str) -> str | None:

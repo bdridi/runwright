@@ -12,7 +12,7 @@ import os
 from contextlib import contextmanager
 from datetime import UTC, datetime
 
-from runwright import launch, routing
+from runwright import launch, routing, workspace
 from runwright.config import dock_file, dock_state
 
 SENDER = "dock"
@@ -40,7 +40,7 @@ def dock(ports, by: str, park_gated: bool = False) -> list[str]:
     state = _docking_state(dock_state(), by, park_gated)
     _write(state)
     _journal(ports, state, by)
-    live = [run["id"] for run in ports.store.runs(live_only=True)]
+    live = [run["id"] for run in workspace.engine_runs(ports.store)]
     report = [_summary(state, live)] + (_park_gated_runs(ports, state, by) if state["park_gated"] else [])
     detail = {"by": by, "at": state["at"], "park_gated": state["park_gated"], "live": live,
               "parked": [one["run"] for one in state["parked"]]}
@@ -71,7 +71,7 @@ def settle(ports) -> list[str]:
     if state.get("state") != "docking":
         return []
     report = _park_gated_runs(ports, state, SENDER) if state["park_gated"] else []
-    return report if ports.store.runs(live_only=True) else report + _arrive(ports, state)
+    return report if workspace.engine_runs(ports.store) else report + _arrive(ports, state)
 
 
 # ---------- repartir ----------
@@ -108,7 +108,7 @@ def describe(ports) -> str:
         return "sailing"
     if state == "docked":
         return "docked (idle, ready to upgrade: run /runwright:upgrade)"
-    return f"docking ({_finishing(ports.store.runs(live_only=True))})"
+    return f"docking ({_finishing(workspace.engine_runs(ports.store))})"
 
 
 def _finishing(live: list[dict]) -> str:
@@ -123,7 +123,7 @@ def _park_gated_runs(ports, state: dict, by: str) -> list[str]:
     """Envoie le remède `park` à chaque run en gate pas encore marqué, et le marque pour que `sail` le relance."""
     marked = {one["run"] for one in state["parked"]}
     report = []
-    for run in ports.store.runs(live_only=True):
+    for run in workspace.engine_runs(ports.store):
         if run["id"] not in marked and _gate_of(run):
             report.append(_park(ports, state, run, by))
     return report
