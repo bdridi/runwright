@@ -13,7 +13,7 @@ from dataclasses import asdict
 from datetime import UTC, datetime
 from typing import NamedTuple
 
-from runwright import actions, capacity, escalations, issue_block, machine, quota, routing, scope, trust as trusting, workflow as workflows
+from runwright import actions, capacity, escalations, issue_block, machine, quota, routing, scope, trust as trusting, workflow as workflows, workspace
 from runwright.config import dock_state, field_names, merge, migrated_capacity, plugin_version, project_config, registered_dir, upgrade_lock
 from runwright.engine import Ports, RunState
 
@@ -87,13 +87,16 @@ def relaunch_parked(ports: Ports, config: dict, run_id: str) -> str:
 
 
 def abandon(ports: Ports, run_id: str, by: str) -> list[str]:
-    """Renonce à un run parqué ou `failed` : retire ses worktrees, le marque ; rend le rapport, en anglais.
+    """Renonce à un run parqué ou `failed`, ou à un shaping interactif ouvert : retire ses worktrees, le marque ; rend
+    le rapport, en anglais.
 
     La branche distante et la PR restent : elles sont nommées, pas touchées."""
     state = _known_run(ports, run_id)
     _check_abandonable(state)
     removed, left_over = _remove_worktrees(ports, state)
     state.context["abandoned"] = {"by": by, "at": datetime.now(UTC).isoformat(timespec="seconds")}
+    if state.status == "running":  # un shaping interactif : aucun moteur ne le terminera
+        state.status = "parked"
     ports.store.save_run(asdict(state))
     ports.store.append(state.id, "run_abandoned", state.node, {"by": by, "removed": removed})
     return [f"Abandoned run {state.id}: removed {len(removed)} worktree(s)", *left_over,
@@ -137,7 +140,8 @@ def _parked_by_workflow(state: RunState, flow) -> str | None:
 
 
 def _check_abandonable(state: RunState) -> None:
-    if state.status not in ("parked", "failed"):
+    open_shaping = state.status == "running" and workspace.is_interactive(asdict(state))
+    if state.status not in ("parked", "failed") and not open_shaping:
         raise LaunchRefused(f"run {state.id} is {state.status}: only a parked or failed run can be abandoned")
     if state.context.get("abandoned"):
         raise LaunchRefused(f"run {state.id} is already abandoned")

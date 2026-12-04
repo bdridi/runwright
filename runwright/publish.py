@@ -42,6 +42,8 @@ def _load_publishable(ports, run_id: str) -> RunState:
     state = RunState(**saved)
     if state.trust != "interactive":
         raise PublishError(f"run {run_id} is not an interactive shaping: only `runwright workspace` runs are published here")
+    if state.context.get("abandoned"):
+        raise PublishError(f"run {run_id} was abandoned: open a new shaping with runwright workspace")
     if state.status not in ("running", "failed"):
         raise PublishError(f"run {run_id} is already {state.status}")
     return state

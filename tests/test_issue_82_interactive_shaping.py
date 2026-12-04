@@ -9,7 +9,7 @@ import tempfile
 import unittest
 from unittest import mock
 
-from runwright import actions, config as configuring, dock, launch, upgrade, workspace
+from runwright import actions, config as configuring, dock, launch, publish, upgrade, workspace
 from runwright.adapters.fake_code_host import FakeCodeHost
 from runwright.adapters.fake_orchestrator import FakeOrchestrator
 from runwright.adapters.sqlite_store import SqliteStore
@@ -40,6 +40,24 @@ class TestShapingInteractifOuvert(unittest.TestCase):
         report = launch.abandon(self.ports, self.shaping.id, "director")
         self.assertIn(f"Abandoned run {self.shaping.id}", report[0])
         self.assertNotIn(path, self.ports.orchestrator.worktrees)
+
+    def test_un_shaping_ouvert_abandonne_devient_parque(self):
+        launch.abandon(self.ports, self.shaping.id, "director")
+        saved = self.store.load_run(self.shaping.id)
+        self.assertEqual("parked", saved["status"])
+        self.assertEqual("director", saved["context"]["abandoned"]["by"])
+        self.assertEqual([], self.store.runs(live_only=True))
+
+    def test_un_shaping_failed_abandonne_reste_failed(self):
+        self.store.save_run({**self.store.load_run(self.shaping.id), "status": "failed"})
+        launch.abandon(self.ports, self.shaping.id, "director")
+        self.assertEqual("failed", self.store.load_run(self.shaping.id)["status"])
+
+    def test_publish_refuse_un_shaping_abandonne(self):
+        self.store.save_run({**self.store.load_run(self.shaping.id), "status": "failed"})
+        launch.abandon(self.ports, self.shaping.id, "director")
+        with self.assertRaisesRegex(publish.PublishError, "was abandoned: open a new shaping"):
+            publish.publish(self.ports, self.config, self.shaping.id, [])
 
     def test_le_quai_n_attend_pas_un_shaping_interactif_ouvert(self):
         dock.dock(self.ports, by="director")
