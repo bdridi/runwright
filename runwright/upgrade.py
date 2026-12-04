@@ -24,7 +24,7 @@ import re
 from contextlib import contextmanager
 from pathlib import Path
 
-from runwright import dock, launch, machine, monitor, routing
+from runwright import dock, launch, machine, monitor, routing, workspace
 from runwright.config import dock_state, registered_dir, runwright_home, upgrade_lock
 
 PLUGIN_ROOT = Path(__file__).resolve().parent.parent
@@ -92,7 +92,7 @@ def _refuse_from_an_agent(environ) -> None:
 
 def _refuse_while_runs_live(ports) -> None:
     """Des runs vivants : la machine se met à quai (rien de neuf ne part) et l'upgrade attendra qu'elle y soit."""
-    live = [run["id"] for run in ports.store.runs(live_only=True)]
+    live = [run["id"] for run in workspace.engine_runs(ports.store)]
     if live:
         dock.dock(ports, by=SENDER)
         raise UpgradeRefused(f"{len(live)} run(s) still live: {', '.join(live)}. The machine is now docking: nothing new "

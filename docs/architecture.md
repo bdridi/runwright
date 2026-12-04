@@ -333,7 +333,7 @@ est son marqueur : `install_launcher` ne remplace qu'un lien symbolique ou un fi
 `runwright upgrade` (`runwright/upgrade.py`), dans cet ordre ; avant que les gardes passent, seul le quai du point 2 est posé :
 
 1. refus si `RUNWRIGHT_CALLER` est posée (un agent se couperait sous lui-même) ;
-2. s'il existe un run vivant (`running`, `waiting`, `escalated`) : la machine se met à quai (`runwright dock`, §8.4 ; un
+2. s'il existe un run vivant (`running`, `waiting`, `escalated`) joué par un moteur (un shaping interactif ne compte pas) : la machine se met à quai (`runwright dock`, §8.4 ; un
    `--park-gated` déjà posé est gardé) puis refus, avec leurs ids et quand relancer, sans `--force` : le lanceur résout la
    version à chaque appel, un worker lancé avant l'upgrade rapporterait à un code plus récent que celui de son run ;
 3. verrou `~/.runwright/upgrade.lock` (`launch` et `resume` refusent tant qu'il existe), retiré même en cas d'erreur ;
@@ -398,7 +398,7 @@ L'état vit dans `~/.runwright/dock.json` (absent : `sailing`) : `{"state": "doc
   la variable) : le first-mate est prévenu.
 - **`--park-gated`** : envoie `park` à chaque run qui attend à un gate (`gate.<nom>`), maintenant ou pendant le quai, et le
   marque dans `parked`.
-- **`docked`** : le monitor (`probe_dock`) le constate quand plus aucun run ne vit.
+- **`docked`** : le monitor (`probe_dock`) le constate quand plus aucun run joué par un moteur ne vit (un shaping interactif ouvert ne retient pas le quai).
 - **`sail`** : retire le fichier, relance chaque run marqué dans le dossier de son projet (`launch.relaunch_parked` : le
   run rejoue son gate, qui escalade de nouveau), par le même chemin que `resume`, couloirs et slot compris ; un run qui ne
   peut pas l'être est dit, sans arrêter les autres.

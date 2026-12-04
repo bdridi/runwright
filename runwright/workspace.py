@@ -19,6 +19,16 @@ class WorkspaceError(Exception):
     """Un espace qui ne peut pas s'ouvrir ; le message est en anglais."""
 
 
+def is_interactive(run: dict) -> bool:
+    """La session du director, inscrite comme un run : aucun moteur ne la joue."""
+    return run.get("trust") == MODE
+
+
+def engine_runs(store, project: str | None = None) -> list[dict]:
+    """Les runs vivants qu'un moteur joue : les seuls que la machine attend (couloirs, quai, upgrade)."""
+    return [run for run in store.runs(project, live_only=True) if not is_interactive(run)]
+
+
 def open_workspace(ports, config: dict, subject: str) -> RunState:
     """Crée la branche et son worktree sur le repo home, inscrit le run `running` (sans processus), le rend."""
     _check_ready(config, subject)
