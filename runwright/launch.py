@@ -306,11 +306,12 @@ def _fallback_of(issue, given, by_size: dict) -> str | None:
 # ---------- les missions ----------
 
 def start_mission(ports: Ports, config: dict, project: str, milestone: str) -> str:
-    """Lit les ordres du milestone, enregistre la mission, lance son captain ; rend l'id de la mission."""
+    """Lit les ordres du milestone, lance le captain, enregistre la mission ; rend l'id de la mission."""
     _check_no_active_mission(ports, project)
     orders = _read_orders(ports, project, milestone)
     mission = _new_mission(ports, project, milestone, orders)
-    _open_captain(ports, config, mission)
+    _open_captain_or_refuse(ports, config, mission)
+    ports.store.save_mission(mission)
     return mission["id"]
 
 
@@ -571,12 +572,10 @@ def _check_orders_capacity(orders: dict) -> None:
 
 
 def _new_mission(ports: Ports, project: str, milestone: str, orders: dict) -> dict:
-    mission = {"id": mission_id(project, milestone), "project": project, "milestone": milestone,
+    return {"id": mission_id(project, milestone), "project": project, "milestone": milestone,
                "captain": captain_address(project, milestone), "status": "active", "orders": orders,
                "budget_usd": orders.get("budget_usd"), "spent_usd": 0.0, "report": None,
                "issues": _first_milestone_issues(ports, project, milestone)}
-    ports.store.save_mission(mission)
-    return mission
 
 
 def _first_milestone_issues(ports: Ports, project: str, milestone: str) -> list[dict]:
@@ -601,6 +600,15 @@ def _notify_captain(ports: Ports, mission: dict, changed: list[str], caller: str
     body = {"fact": "mission.orders_reloaded", "subject": f"mission {mission['id']}",
             "detail": {"mission": mission["id"], "changed": changed, "by": caller}}
     ports.orchestrator.send(mission["captain"], "fact", body, caller)
+
+
+def _open_captain_or_refuse(ports: Ports, config: dict, mission: dict) -> None:
+    """Une mission n'existe qu'avec son captain : un port qui échoue refuse le démarrage, rien n'est enregistré."""
+    try:
+        _open_captain(ports, config, mission)
+    except Exception as error:
+        reason = " ".join(str(error).split())  # le refus tient sur une ligne
+        raise LaunchRefused(f"could not open the captain of mission {mission['id']}: {reason}") from error
 
 
 def _open_captain(ports: Ports, config: dict, mission: dict) -> None:
