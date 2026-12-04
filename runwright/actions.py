@@ -82,10 +82,14 @@ def open_pull_request(ctx: "ActionContext") -> "ActionResult":
 
 
 def wait_ci(ctx: "ActionContext") -> "ActionResult":
-    """Traduit l'état de la PR : en conflit = conflict, CI rouge = red, en cours = attendre un fait `ci.*`, verte = ok.
+    """Traduit l'état de la PR : déjà mergée = ok (rien à attendre), en conflit = conflict, CI rouge = red, en cours = attendre un fait `ci.*`,
+    verte = ok.
 
     « Absente » et « mergeabilité inconnue » ne sont crues qu'après le délai de grâce `[ci] grace_seconds`.
     """
+    merged = _already_merged(ctx)
+    if merged:
+        return merged
     status, mergeable = _settled_pull_request(ctx)
     return ActionResult(_ci_outcome(status, mergeable, _ci_required(ctx)), {"ci": status, "mergeable": mergeable})
 
@@ -100,8 +104,9 @@ def merge(ctx: "ActionContext") -> "ActionResult":
     Une mergeabilité encore inconnue après le délai de grâce n'empêche pas de tenter le merge, une fois.
     """
     host, number, project = ctx.ports.code_host, _slot(ctx)["pr"], _host_project(ctx)
-    if host.pull_request(project, number).state == "merged":
-        return ActionResult("ok", {"pr": number, "already_merged": True})
+    merged = _already_merged(ctx)
+    if merged:
+        return merged
     refused = _bring_up_to_date(_slot(ctx))
     if refused:
         return refused
@@ -193,6 +198,15 @@ def _slot(ctx: "ActionContext") -> dict:
 def _host_project(ctx: "ActionContext") -> str:
     """Le repo GitHub (`owner/repo`) du repo : sa clé `project`, sinon le projet du run."""
     return ctx.repo.get("project") or ctx.state.project
+
+
+def _already_merged(ctx: "ActionContext") -> "ActionResult | None":
+    """`ok` si la PR du repo est déjà mergée (à la main, ou avant un rejeu), sinon `None`. GitHub ne calcule plus
+    sa mergeabilité : l'attendre ne mènerait à rien."""
+    number = _slot(ctx)["pr"]
+    if ctx.ports.code_host.pull_request(_host_project(ctx), number).state != "merged":
+        return None
+    return ActionResult("ok", {"pr": number, "already_merged": True})
 
 
 def _settled_pull_request(ctx: "ActionContext") -> tuple[str, str]:
