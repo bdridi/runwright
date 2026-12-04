@@ -54,6 +54,10 @@ class OrcaError(Exception):
 
 
 AGENT_SESSION_IDENTITY = ("ORCA_AGENT_SESSION_ID", "ORCA_AGENT_SESSION_SPAWN_TOKEN", "ORCA_STRUCTURED_SESSION")
+# ce dont la CLI orca tire la preuve de son appelant ; sans aucune de ces variables, Orca ne vérifie pas `--from`
+CALLER_EVIDENCE = ("ORCA_TERMINAL_HANDLE", "ORCA_PANE_KEY", "ORCA_AGENT_LAUNCH_TOKEN",
+                   "ORCA_ORCHESTRATION_COMPATIBILITY_HOST_KIND", "ORCA_ORCHESTRATION_COMPATIBILITY_HOST_ID",
+                   "ORCA_ORCHESTRATION_COMPATIBILITY_HOST_INCARNATION", "ORCA_ORCHESTRATION_COMPATIBILITY_ATTACHMENT")
 
 
 CALLER_OPTIONS = ("--from", "--terminal")  # une commande d'orchestration qui les passe nomme elle-même son appelant
@@ -61,10 +65,11 @@ CALLER_OPTIONS = ("--from", "--terminal")  # une commande d'orchestration qui le
 
 def caller_env(args: list[str], env) -> dict:
     """L'environnement d'une commande orca : une commande d'orchestration qui nomme son appelant (`--from`,
-    `--terminal`) n'emporte pas l'identité de la session agent qui lance runwright, sinon Orca la refuse (`consumer_fenced`)."""
+    `--terminal`) n'emporte ni l'identité de la session agent qui lance runwright ni celle de son terminal, sinon Orca
+    la refuse (`consumer_fenced`)."""
     if args[:1] != ["orchestration"] or not set(CALLER_OPTIONS) & set(args):
         return dict(env)
-    return {name: value for name, value in env.items() if name not in AGENT_SESSION_IDENTITY}
+    return {name: value for name, value in env.items() if name not in AGENT_SESSION_IDENTITY + CALLER_EVIDENCE}
 
 
 def subprocess_runner(args: list[str], input: str | None = None) -> str:

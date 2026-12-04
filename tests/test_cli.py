@@ -454,6 +454,16 @@ class CliTest(unittest.TestCase):
         self.assertEqual(self.call("mission", "close", "--project", PROJECT, "--milestone", "CAP-1")[0], 0)
         self.assertEqual(self.ports.store.mission("acme/app:CAP-1")["status"], "closed")
 
+    def test_mission_start_dit_le_refus_d_orca_sans_trace(self):
+        """#85 : une erreur Orca à l'ouverture du captain est dite en une ligne, pas en traceback."""
+        from runwright.adapters.orca import OrcaError
+        self.ports.code_host.add_milestone(PROJECT, "CAP-1", ORDERS)
+        self.ports.orchestrator.open_box = mock.Mock(side_effect=OrcaError("orca orchestration run-create failed: "
+                                                                           "error: consumer_fenced"))
+        code, _, err = self.call("mission", "start", "--project", PROJECT, "--milestone", "CAP-1")
+        self.assertEqual(code, 1)
+        self.assertIn("consumer_fenced", err)
+
     def test_mission_reload_dit_les_cles_changees(self):
         self.ports.code_host.add_milestone(PROJECT, "CAP-1", ORDERS)
         self.call("mission", "start", "--project", PROJECT, "--milestone", "CAP-1")

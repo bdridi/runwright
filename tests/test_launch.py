@@ -399,6 +399,14 @@ class MissionTest(unittest.TestCase):
         self.assertEqual((agent["name"], agent["model"]), ("captain:acme/app:CAP-1", "opus"))
         self.assertIn("captain:acme/app:CAP-1", self.ports.orchestrator.boxes)
 
+    def test_un_captain_qui_ne_peut_pas_s_ouvrir_ne_laisse_pas_de_mission_active(self):
+        """#85 : Orca refuse la boîte du captain (consumer_fenced) ; la mission ne reste pas `active` sans captain."""
+        self.ports.orchestrator.open_box = mock.Mock(side_effect=RuntimeError("consumer_fenced: attested as term_fm"))
+        with self.assertRaises(Exception):
+            start_mission(self.ports, self.config, PROJECT, "CAP-1")
+        self.assertIsNone(self.ports.store.active_mission(PROJECT))
+        self.assertEqual(self.ports.store.agents(), [])
+
     def test_refuse_une_deuxieme_mission_active(self):
         start_mission(self.ports, self.config, PROJECT, "CAP-1")
         self.ports.code_host.add_milestone(PROJECT, "CAP-2", ORDERS)
