@@ -73,6 +73,13 @@ class OrcaAdapterTest(unittest.TestCase):
         self.assertEqual(caller_env(["orchestration", "check", "--run", "run_fm"], session), session)
         self.assertEqual(caller_env(["terminal", "read", "--terminal", "term_9"], session), session)
 
+    def test_une_commande_qui_nomme_son_appelant_ne_porte_pas_le_terminal_de_la_session_agent(self):
+        """#85 : la CLI orca atteste l'appelant par ORCA_TERMINAL_HANDLE (et ORCA_PANE_KEY, ORCA_AGENT_LAUNCH_TOKEN) ;
+        gardés, `run-create --from <boîte du captain>` lancé depuis le terminal du first-mate est refusé (consumer_fenced)."""
+        session = {"PATH": "/bin", "ORCA_AGENT_SESSION_ID": "s1", "ORCA_TERMINAL_HANDLE": "term_fm",
+                   "ORCA_PANE_KEY": "pane_fm", "ORCA_AGENT_LAUNCH_TOKEN": "l1"}
+        self.assertEqual(caller_env(["orchestration", "run-create", "--from", "term_9"], session), {"PATH": "/bin"})
+
     def test_ouvrir_deux_fois_la_meme_boite_ne_recree_rien(self):
         orca = self.orca({"orchestration run-create": {"id": "run_abc"}})
         orca.open_box("run:r1", "Run r1")
