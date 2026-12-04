@@ -41,6 +41,11 @@ class TestShapingInteractifOuvert(unittest.TestCase):
         self.assertIn(f"Abandoned run {self.shaping.id}", report[0])
         self.assertNotIn(path, self.ports.orchestrator.worktrees)
 
+    def test_abandon_nomme_la_branche_gardee(self):
+        branch = self.shaping.context["repos"]["app"]["branch"]
+        report = launch.abandon(self.ports, self.shaping.id, "director")
+        self.assertIn(f"branch {branch} kept in app: delete it if it is not wanted", report)
+
     def test_un_shaping_ouvert_abandonne_devient_parque(self):
         launch.abandon(self.ports, self.shaping.id, "director")
         saved = self.store.load_run(self.shaping.id)

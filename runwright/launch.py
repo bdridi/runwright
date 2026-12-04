@@ -99,7 +99,7 @@ def abandon(ports: Ports, run_id: str, by: str) -> list[str]:
         state.status = "parked"
     ports.store.save_run(asdict(state))
     ports.store.append(state.id, "run_abandoned", state.node, {"by": by, "removed": removed})
-    return [f"Abandoned run {state.id}: removed {len(removed)} worktree(s)", *left_over,
+    return [f"Abandoned run {state.id}: removed {len(removed)} worktree(s)", *left_over, *_branches_kept(state),
             *_prs_left_open(ports, state)]
 
 
@@ -163,6 +163,11 @@ def _remove_worktrees(ports: Ports, state: RunState) -> tuple[list[str], list[st
             ports.store.save_run(asdict(state))
             removed.append(path)
     return removed, left_over
+
+
+def _branches_kept(state: RunState) -> list[str]:
+    return [f"branch {slot['branch']} kept in {name}: delete it if it is not wanted"
+            for name, slot in (state.context.get("repos") or {}).items() if slot.get("branch")]
 
 
 def _prs_left_open(ports: Ports, state: RunState) -> list[str]:
