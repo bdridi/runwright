@@ -13,6 +13,8 @@ ADRs, spikes, the contracts between repos and the project's technical rules in `
 
 ## At shaping: advice
 
+While shaping, never edit production code, tests or config and never create a branch of your own: a statement of what should be done is a decision to frame, not an order to build. Building starts only from a `ready` issue, through a run. The ADRs and contracts you commit in the shaping worktree stay allowed.
+
 Read the feature, the glossary and the code it touches. Answer point by point.
 
 - **Size.** Estimate the diff, do not guess it: per layer, files and lines, tests included (estimates run low, count every file a criterion crosses). `small` only if all are true: a shipped feature is its analogue (name it); its decisions are already written (ADR, `AGENTS.md`) and none is left to take; no new aggregate, entity, port, table or migration; no new glossary term; under about 1,200 lines. One false or any doubt: `medium`. A feature is never `large` (cut it); a one-line change is `tiny`.
