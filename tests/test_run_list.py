@@ -109,7 +109,7 @@ class ActiveBandTest(_SeededBase):
     def test_les_actifs_par_statut_puis_par_famille_le_shaping_d_abord(self):
         active = self.page()["active"]
         self.assertEqual((5, 1, 1), (active["running"], active["waiting"], active["escalated"]))
-        self.assertEqual([("shaping", 3, [("frame", 1), ("qualify", 1), ("shape", 1)]),
+        self.assertEqual([("shaping", 3, [("qualify", 1), ("frame", 1), ("shape", 1)]),
                           ("building", 4, [("build", 2), ("heal", 1), ("quick", 1)])],
                          [(family["family"], family["runs"], [(w["workflow"], w["runs"]) for w in family["workflows"]])
                           for family in active["families"]])

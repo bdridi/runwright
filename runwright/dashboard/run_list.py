@@ -35,12 +35,13 @@ def page(connection: sqlite3.Connection, query: dict) -> dict:
 
 
 def _active_band(connection: sqlite3.Connection, scope: dict) -> dict:
-    """Les runs actifs du périmètre : par statut, puis par famille avec leurs workflows (les plus joués d'abord)."""
+    """Les runs actifs du périmètre : par statut, puis par famille avec leurs workflows (les plus joués, puis les plus récents, d'abord)."""
     where, values = _where({**scope, "status": _status_filter("active")})
-    rows = connection.execute(f"""SELECT status, family, workflow, count(*) AS runs FROM runs {where}
-                                  GROUP BY status, family, workflow""", values).fetchall()
+    rows = connection.execute(f"""SELECT status, family, workflow, count(*) AS runs, max(started_at) AS last_at
+                                  FROM runs {where} GROUP BY status, family, workflow""", values).fetchall()
+    latest = _latest_starts(rows)
     return {**{status: sum(_totals(rows, "status").get(status, {}).values()) for status in ACTIVE},
-            "families": [_family_block(family, workflows) for family, workflows
+            "families": [_family_block(family, workflows, latest) for family, workflows
                          in sorted(_totals(rows, "family").items(), key=lambda item: _family_rank(item[0]))]}
 
 
@@ -89,8 +90,18 @@ def _totals(rows: list, key: str) -> dict:
     return found
 
 
-def _family_block(family: str, workflows: dict) -> dict:
-    ranked = sorted(workflows.items(), key=lambda item: (-item[1], item[0]))
+def _latest_starts(rows: list) -> dict:
+    """Le dernier départ de chaque (famille, workflow)."""
+    found: dict = {}
+    for row in rows:
+        key = row["family"], row["workflow"]
+        found[key] = max(found.get(key, ""), row["last_at"] or "")
+    return found
+
+
+def _family_block(family: str, workflows: dict, latest: dict) -> dict:
+    by_name = sorted(workflows.items())
+    ranked = sorted(by_name, key=lambda item: (item[1], latest[family, item[0]]), reverse=True)
     return {"family": family, "runs": sum(workflows.values()),
             "workflows": [{"workflow": workflow, "runs": runs} for workflow, runs in ranked]}
 
