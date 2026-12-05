@@ -165,7 +165,9 @@ def _run(args, wiring) -> int:
         return 0
     _note_process(ports, state)
     status = _play(ports, config, state)
-    print(f"Run {state.id} finished: {status}.")
+    print(f"Run {state.id} finished: {status}.", flush=True)
+    if status == "done":
+        _tear_down(ports, state)
     return 0 if status in ("done", "parked") else 1
 
 
@@ -492,6 +494,47 @@ def _workflow_of(config: dict, name: str):
     if name not in found:
         raise CommandError(f"workflow {name!r} is not found any more")
     return workflows.load(found[name], roles=set(config.get("roles", {})), actions=set(actions.registry(config)))
+
+
+# ---------- le ménage d'un run fini ----------
+
+def _tear_down(ports: Ports, state: RunState) -> None:
+    """Arrête les workers d'un run `done`, le note, puis ferme son terminal. La fermeture tue ce process : rien après."""
+    stopped, failed = _stop_all_workers(ports, state.id)
+    terminal = _terminal_verdict(state)
+    ports.store.append(state.id, "teardown", state.node,
+                       {"stopped": stopped, "failed": failed, "terminal": terminal})
+    if terminal["closed"]:
+        _close_terminal(ports, terminal["terminal"])
+
+
+def _stop_all_workers(ports: Ports, run_id: str) -> tuple[list[str], dict[str, str]]:
+    """Tous les workers lancés par le run, rapport rendu ou non ; un refus (dispatch déjà fini) n'arrête pas les autres."""
+    stopped, failed = [], {}
+    for worker in dict.fromkeys(event["data"]["worker"] for event in ports.store.events(run_id, "worker_started")):
+        try:
+            ports.orchestrator.stop_worker(worker)
+            stopped.append(worker)
+        except Exception as error:
+            failed[worker] = str(error)
+    return stopped, failed
+
+
+def _terminal_verdict(state: RunState) -> dict:
+    """Le terminal du run n'est fermé que si `runwright run` y tourne : relancé à la main d'ailleurs, ni la session
+    appelante ni l'ancien terminal ne sont sûrement à fermer."""
+    terminal = state.context.get("terminal")
+    current = os.environ.get("ORCA_TERMINAL_HANDLE")
+    if current and current == terminal:
+        return {"terminal": terminal, "closed": True}
+    return {"terminal": terminal, "closed": False, "reason": "not the run's terminal"}
+
+
+def _close_terminal(ports: Ports, terminal: str) -> None:
+    try:
+        ports.orchestrator.close_terminal(terminal)
+    except Exception as error:  # le run est `done` : un terminal resté ouvert ne change pas son issue
+        print(f"Could not close terminal {terminal}: {error}", file=sys.stderr)
 
 
 # ---------- les messages ----------
