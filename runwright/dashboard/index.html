@@ -375,6 +375,21 @@ pre.text { white-space:pre-wrap; word-break:break-word; margin:6px 0 0; padding:
     .subnav { gap:6px; padding:10px 16px; top:52px; align-items:center; }
     .subnav a { height:32px; padding:0 12px; border:1px solid var(--line); border-radius:999px; color:var(--fg); } .subnav a small { display:none; }
     .subnav a.on { background:var(--strong); border-color:var(--strong); color:var(--on-strong); }
+    .lband { flex-direction:column; } .lt-row { border-right:0; border-bottom:1px solid var(--line); } .lt { flex:1; min-width:0; padding:10px 12px; } .lt .lt-i { width:26px; height:26px; } .lt b { font-size:20px; }
+    .lf-row { display:grid; grid-template-columns:repeat(auto-fit, minmax(0, 1fr)); } .lf { min-width:0; padding:10px 12px; grid-template-areas:"h" "bar"; grid-template-columns:1fr; } .lf-w { display:none; } .lf-h { flex-direction:row; align-items:baseline; gap:8px; } .lf-h b { font-size:20px; }
+    .fbar { flex-direction:column; align-items:stretch; } .stseg { overflow-x:auto; } .stseg button { flex:none; min-height:36px; }
+    .fbar { width:100%; max-width:100%; } .stseg { max-width:100%; }
+    .dd-t { width:100%; height:44px; } .dd-p { left:0; width:min(300px, calc(100vw - 48px)); } .frow .dd:nth-child(2) .dd-p { left:auto; right:0; } .dd-o { min-height:44px; }
+    table.wfl th:nth-child(4), table.wfl td:nth-child(4), table.wfl th:nth-child(6), table.wfl td:nth-child(6), table.wfl th:nth-child(7), table.wfl td:nth-child(7) { display:none; } table.wfl td.el { max-width:170px; } .fbar > * { min-width:0; max-width:100%; } .frow { display:grid; grid-template-columns:minmax(0, 1fr) minmax(0, 1fr); gap:6px; } .frow > * { min-width:0; } .fq { height:44px; } .fq { grid-column:1 / -1; } .fq input { width:100%; font-size:14px; }
+    .fbar, .sstrip { max-width:calc(100vw - 32px); }
+    table.wfl td { padding:10px 8px; } table.wfl th { padding:8px; }
+    .fclear { min-height:44px; }
+    /* des cibles de 44 px sans changer le dessin : la zone touchée déborde ce qui est peint */
+    .stseg { margin:-4px 0; } .stseg button { min-height:44px; position:relative; z-index:0; }
+    .stseg button[aria-pressed="true"] { background:none; box-shadow:none; }
+    .stseg button[aria-pressed="true"]::before { content:""; position:absolute; inset:4px 0; z-index:-1; border-radius:8px; background:var(--card); box-shadow:0 1px 2px rgba(0,0,0,.08), 0 0 0 1px var(--line); }
+    .reset { position:relative; } .reset::after { content:""; position:absolute; inset:-7px 0; }
+    .lf { position:relative; } .lf-h { position:static; } .lf-h::after { content:""; position:absolute; inset:0; }
     .tabbar { display:grid; grid-template-columns:repeat(5, minmax(0, 1fr)); position:fixed; left:0; right:0; bottom:0; z-index:6; background:var(--card); border-top:1px solid var(--line); padding-bottom:env(safe-area-inset-bottom, 0); }
     .tabbar a { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px; min-height:56px; color:var(--faint); font-size:10.5px; white-space:nowrap; } .tabbar a.on { color:var(--fg); font-weight:500; }
     .tabbar .ti { position:relative; height:22px; display:grid; place-items:center; } .tabbar .cnt { position:absolute; top:-4px; left:14px; min-width:16px; height:16px; padding:0 4px; font-size:10px; }
