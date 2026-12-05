@@ -609,7 +609,7 @@ class TestBoiteOrphelineDUnCaptainClos(MonitorTestCase):
         self.orch = BoiteClotureeFencee()
         self.ports = Ports(self.host, self.orch, self.store, CONFIG)
         self.store.save_agent("first-mate", "term-fm", "running")
-        self.store.save_agent(BoiteClotureeFencee.FENCED, "term-c0", "closed")  # garde son terminal (close_mission)
+        self.store.save_agent(BoiteClotureeFencee.FENCED, "term-c0", "closed")  # ligne laissée par un `mission close` d'avant #97
         self.orch.send("first-mate", "escalation", {"cause": "x"}, "run:r1")
 
     def test_un_captain_clos_n_est_pas_juge_et_le_tour_va_au_bout(self):
