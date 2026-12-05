@@ -19,21 +19,29 @@ AGENT_NAME = "monitor"
 SENDER = "monitor"
 WAKE_TEXT = "You have unread messages in your runwright mailbox. Check it now with `runwright check` and handle them."
 BUDGET_WARNING = 0.8  # la part du budget d'une mission à laquelle son captain est prévenu
-JUDGING_AGENTS = (routing.FIRST_MATE, "captain:")  # un nom exact, ou un préfixe qui finit par ":"
 
 
 def tick(ports, config, now, memory: dict | None = None, pid_alive=None, probes=None) -> list[str]:
-    """Un tour : réveille les agents, surveille les runs vivants, passe les sondes de projet ; rend ce qui a été fait.
+    """Un tour : réveille les agents, relivre les escalades, surveille les runs vivants, passe les sondes de projet ;
+    rend ce qui a été fait. Une étape en panne est dite, et les suivantes passent quand même.
 
     `memory` garde d'un tour à l'autre les lots déjà réveillés ; `pid_alive` et `probes` sont injectables.
     """
     memory = memory if memory is not None else {}
     pid_alive = pid_alive or _pid_alive
-    done = wake_agents(ports, memory)
-    done += redeliver_escalations(ports)
-    done += watch_runs(ports, pid_alive, config)
-    done += run_probes(ports, config, now, PROBES if probes is None else probes)
+    probes = PROBES if probes is None else probes
+    done = _step("wake", partial(wake_agents, ports, memory))
+    done += _step("redeliver", partial(redeliver_escalations, ports))
+    done += _step("watch", partial(watch_runs, ports, pid_alive, config))
+    done += _step("probes", partial(run_probes, ports, config, now, probes))
     return done
+
+
+def _step(name: str, step) -> list[str]:
+    try:
+        return step()
+    except Exception as error:  # une étape en panne ne doit pas priver le tour des suivantes
+        return [f"error in {name}: {error}"]
 
 
 def main(ports, config, sleep=time.sleep, keep_going=lambda: True) -> None:
@@ -53,22 +61,29 @@ def wake_agents(ports, memory: dict) -> list[str]:
     """Réveille chaque agent dont la boîte a du non-lu, une seule fois pour le même lot."""
     done = []
     for agent in _judging_agents(ports):
-        lot = _unread_lot(ports, agent["name"])
-        if not lot:
-            memory.pop(agent["name"], None)  # boîte vidée : le prochain lot réveillera
-        elif memory.get(agent["name"]) != lot:
-            ports.orchestrator.send_to_terminal(agent["terminal"], WAKE_TEXT)
-            memory[agent["name"]] = lot
-            done.append(f"woke {agent['name']} ({len(lot)} unread)")
+        try:
+            done += _wake(ports, memory, agent)
+        except Exception as error:  # une boîte en panne ne doit pas empêcher de réveiller les autres
+            done.append(f"error on {agent['name']}: {error}")
     return done
 
 
+def _wake(ports, memory: dict, agent: dict) -> list[str]:
+    lot = _unread_lot(ports, agent["name"])
+    if not lot:
+        memory.pop(agent["name"], None)  # boîte vidée : le prochain lot réveillera
+        return []
+    if memory.get(agent["name"]) == lot:
+        return []
+    ports.orchestrator.send_to_terminal(agent["terminal"], WAKE_TEXT)
+    memory[agent["name"]] = lot
+    return [f"woke {agent['name']} ({len(lot)} unread)"]
+
+
 def _judging_agents(ports) -> list[dict]:
-    return [a for a in ports.store.agents() if a.get("terminal") and _judges(a["name"])]
-
-
-def _judges(name: str) -> bool:
-    return any(name == rule or (rule.endswith(":") and name.startswith(rule)) for rule in JUDGING_AGENTS)
+    """Ceux de `routing.judging_agents` qui ont un terminal : un captain `closed` garde le sien mais n'est plus jugé."""
+    judging = set(routing.judging_agents(ports.store))
+    return [a for a in ports.store.agents() if a.get("terminal") and a["name"] in judging]
 
 
 def _unread_lot(ports, address: str) -> tuple:
