@@ -163,7 +163,7 @@ def _pull_requests(run: dict) -> list[tuple[str, int]]:
 
 def _signal_one_pull_request(ports, run: dict, project: str, pr: int) -> list[str]:
     fact = _pull_request_fact(ports.code_host, project, pr)
-    key = f"pr:{run['id']}:{project}:{pr}"
+    key = f"pr:{run['id']}:{project}:{pr}:{_visit(run)}"  # chaque nouvelle attente reçoit le fait une fois
     if _last_fact(ports.store, run["id"], key) == fact:
         return []
     if fact == "ci.pending":
@@ -173,6 +173,11 @@ def _signal_one_pull_request(ports, run: dict, project: str, pr: int) -> list[st
     detail = {"pr": pr, "project": project, "issue": run.get("issue")}
     _send_fact(ports, run["id"], key, address, fact, f"pr:{pr}", detail)
     return [f"sent {fact} to {address}"]
+
+
+def _visit(run: dict) -> str:
+    """Le passage du run à son nœud : `<nœud>:<n>`."""
+    return f"{run.get('node')}:{run.get('passes', {}).get(run.get('node'), 1)}"
 
 
 def _pull_request_fact(code_host, project: str, pr: int) -> str:
@@ -261,7 +266,7 @@ def _queue_status(ports, config: dict, run: dict) -> list[str]:
 
 
 def _at_gate(ports, queue: dict, run: dict) -> list[str]:
-    visit = f"{run.get('node')}:{run.get('passes', {}).get(run.get('node'), 1)}"
+    visit = _visit(run)
     noted = _last_fact(ports.store, run["id"], _status_key(run))
     if noted == f"approved@{visit}":
         return []  # le remède est parti, le run ne l'a pas encore lu
