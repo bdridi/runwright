@@ -7,6 +7,7 @@ une valeur absente ou vide ne filtre rien.
 import sqlite3
 
 ACTIVE = ("running", "waiting", "escalated")
+STATUS_CHOICES = ("", "active", "escalated", "done", "failed", "parked")  # `""` : tous
 PER_PAGE = 10
 MAX_PER_PAGE = 100
 FAMILY_ORDER = ("shaping", "building")  # puis toute autre famille, par ordre alphabétique
@@ -14,7 +15,8 @@ FAMILY_ORDER = ("shaping", "building")  # puis toute autre famille, par ordre al
 
 def page(connection: sqlite3.Connection, query: dict) -> dict:
     """Une page de la liste : la taille du périmètre, ce qui y tourne, le nombre de runs qui passent les filtres et leurs
-    lignes. Le bandeau des actifs (`active`) ignore les filtres."""
+    lignes. Le bandeau des actifs (`active`) ignore les filtres ; chaque
+    facette applique tous les filtres sauf le sien."""
     filters = _filters(query)
     total = _count(connection, filters)
     per_page = min(max(_number(query, "per_page", PER_PAGE), 1), MAX_PER_PAGE)
@@ -24,6 +26,7 @@ def page(connection: sqlite3.Connection, query: dict) -> dict:
     return {
         "scope": {"project": project, "runs": _count(connection, scope)},
         "active": _active_band(connection, scope),
+        "facets": _facets(connection, filters, scope),
         "total": total,
         "page": number,
         "per_page": per_page,
@@ -39,6 +42,42 @@ def _active_band(connection: sqlite3.Connection, scope: dict) -> dict:
     return {**{status: sum(_totals(rows, "status").get(status, {}).values()) for status in ACTIVE},
             "families": [_family_block(family, workflows) for family, workflows
                          in sorted(_totals(rows, "family").items(), key=lambda item: _family_rank(item[0]))]}
+
+
+def _facets(connection: sqlite3.Connection, filters: dict, scope: dict) -> dict:
+    return {"status": _status_facet(connection, _without(filters, "status")),
+            "family": _family_facet(connection, _without(filters, "family"), scope),
+            "workflow": _workflow_facet(connection, _without(filters, "workflow"), scope, filters.get("family"))}
+
+
+def _status_facet(connection: sqlite3.Connection, filters: dict) -> dict:
+    return {status: _count(connection, {**filters, "status": _status_filter(status)} if status else filters)
+            for status in STATUS_CHOICES}
+
+
+def _family_facet(connection: sqlite3.Connection, filters: dict, scope: dict) -> list[dict]:
+    """Toutes les familles du périmètre, même sans run qui passe les filtres."""
+    counts = _counts_by(connection, "family", filters)
+    families = sorted((family for family, in _counts_by(connection, "family", scope)), key=_family_rank)
+    return [{"family": family, "runs": counts.get((family,), 0)} for family in families]
+
+
+def _workflow_facet(connection: sqlite3.Connection, filters: dict, scope: dict, family: tuple | None) -> list[dict]:
+    """Les workflows du périmètre, ou de la seule famille choisie, rangés par famille."""
+    listed = _counts_by(connection, "family, workflow", {**scope, "family": family} if family else scope)
+    counts = _counts_by(connection, "family, workflow", filters)
+    return [{"family": found, "workflow": workflow, "runs": counts.get((found, workflow), 0)}
+            for found, workflow in sorted(listed, key=lambda key: (_family_rank(key[0]), key[1] or ""))]
+
+
+def _counts_by(connection: sqlite3.Connection, columns: str, filters: dict) -> dict:
+    where, values = _where(filters)
+    rows = connection.execute(f"SELECT {columns}, count(*) FROM runs {where} GROUP BY {columns}", values)
+    return {tuple(row)[:-1]: tuple(row)[-1] for row in rows}
+
+
+def _without(filters: dict, name: str) -> dict:
+    return {key: value for key, value in filters.items() if key != name}
 
 
 def _totals(rows: list, key: str) -> dict:

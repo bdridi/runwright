@@ -129,6 +129,41 @@ class QuietMachineTest(_SeededBase):
         self.assertEqual({"running": 0, "waiting": 0, "escalated": 0, "families": []}, self.page()["active"])
 
 
+class FacetsTest(_SeededBase):
+    def workflows(self, **query):
+        return {line["workflow"]: line["runs"] for line in self.page(**query)["facets"]["workflow"]}
+
+    def families(self, **query):
+        return [(line["family"], line["runs"]) for line in self.page(**query)["facets"]["family"]]
+
+    def test_sans_filtre_les_comptes_portent_sur_tout_le_perimetre_et_pas_sur_la_page(self):
+        facets = self.page()["facets"]
+        self.assertEqual({"": 24, "active": 7, "escalated": 1, "done": 14, "failed": 2, "parked": 1}, facets["status"])
+        self.assertEqual(24, sum(self.workflows().values()))
+
+    def test_le_statut_ignore_son_propre_filtre_et_applique_les_autres(self):
+        counts = self.page(status="done", family="shaping")["facets"]["status"]
+        self.assertEqual(self.page(family="shaping")["total"], counts[""])
+        self.assertEqual(3, counts["active"])
+
+    def test_la_famille_ignore_la_famille_choisie_et_garde_les_familles_sans_run(self):
+        self.assertEqual([("shaping", 3), ("building", 4)], self.families(status="active", family="building"))
+        self.assertEqual([("shaping", 0), ("building", 0)], self.families(q="zzz"))
+
+    def test_actifs_et_building_ne_listent_que_les_workflows_du_building(self):
+        found = self.workflows(status="active", family="building", workflow="heal")
+        self.assertEqual({"build": 2, "heal": 1, "improve": 0, "quick": 1, "strict-quick": 0}, found)
+
+    def test_les_workflows_sont_ranges_par_famille_le_shaping_d_abord(self):
+        lines = self.page()["facets"]["workflow"]
+        self.assertEqual(["shaping"] * 3 + ["building"] * 5, [line["family"] for line in lines])
+
+    def test_les_comptes_suivent_le_projet(self):
+        facets = self.page(project="bdridi/flownest")["facets"]
+        self.assertEqual(12, facets["status"][""])
+        self.assertEqual(12, sum(line["runs"] for line in facets["family"]))
+
+
 class LargeBaseTest(_SeededBase):
     def fill(self):
         SqliteStore(str(self.path)).close()
