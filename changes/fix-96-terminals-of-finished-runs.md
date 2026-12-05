@@ -1,1 +1,0 @@
-A run that ends `done` now stops all the workers it started and closes its own terminal. A parked, failed or escalated run keeps its terminals, and so does the run terminal when `runwright run` was typed from somewhere else.
