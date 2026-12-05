@@ -575,3 +575,44 @@ class TestQualifySansCouloir(BuildingCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class BoiteClotureeFencee(FakeTerminals):
+    """Le fake dont la boîte du captain clos refuse toute lecture, comme Orca une fois son Run sans coordinateur."""
+
+    FENCED = "captain:acme/app:M0"
+
+    def has_unread(self, address):
+        if address == self.FENCED:
+            raise RuntimeError("orca orchestration check --terminal failed: error: consumer_fenced: This caller "
+                               "does not coordinate Run run_729235f374ae, which has no coordinator now.")
+        return super().has_unread(address)
+
+
+class TestBoiteOrphelineDUnCaptainClos(MonitorTestCase):
+    """Issue #74 : la boîte orpheline d'un captain clos fait échouer chaque tour du monitor."""
+
+    def setUp(self):
+        super().setUp()
+        self.orch = BoiteClotureeFencee()
+        self.ports = Ports(self.host, self.orch, self.store, CONFIG)
+        self.store.save_agent("first-mate", "term-fm", "running")
+        self.store.save_agent(BoiteClotureeFencee.FENCED, "term-c0", "closed")  # garde son terminal (close_mission)
+        self.orch.send("first-mate", "escalation", {"cause": "x"}, "run:r1")
+
+    def test_un_captain_clos_n_est_pas_juge_et_le_tour_va_au_bout(self):
+        seen = []
+        probe = lambda ports, config, now: seen.append(now) or ["probe ran"]
+        done = monitor.tick(self.ports, CONFIG, NOW, self.memory, probes=[probe])
+        self.assertEqual(self.orch.wakes, [("term-fm", monitor.WAKE_TEXT)])
+        self.assertEqual(seen, [NOW])
+        self.assertIn("probe ran", done)
+
+    def test_une_boite_en_panne_n_arrete_ni_les_autres_boites_ni_les_sondes(self):
+        self.store.save_agent(BoiteClotureeFencee.FENCED, "term-c0", "running")  # même un captain inscrit vivant
+        seen = []
+        probe = lambda ports, config, now: seen.append(now) or ["probe ran"]
+        done = monitor.tick(self.ports, CONFIG, NOW, self.memory, probes=[probe])
+        self.assertEqual(self.orch.wakes, [("term-fm", monitor.WAKE_TEXT)])
+        self.assertEqual(seen, [NOW])
+        self.assertTrue(any(line.startswith(f"error on {BoiteClotureeFencee.FENCED}") for line in done))
