@@ -1,5 +1,7 @@
 """L'escalade d'un run : son envoi au propriétaire, et sa relivraison quand l'envoi a échoué (architecture §4, §6)."""
 
+from functools import partial
+
 from runwright import routing
 from runwright.messages import Escalation
 
@@ -12,10 +14,10 @@ def owner(ports, state) -> str:
 
 
 def escalate(ports, state, cause: str, context: str, sender: str) -> None:
-    """Envoie l'escalade au propriétaire et la journalise ; un envoi qui échoue reste à relivrer par le monitor."""
-    body, to = _body(state, cause, context), owner(ports, state)
-    failure = _send(ports.orchestrator, to, body, sender)
-    ports.store.append(state.id, "escalation", state.node, {**body, "to": to, **failure})
+    """Envoie l'escalade au propriétaire et la journalise ; sans propriétaire lisible ou envoi, le monitor relivre."""
+    body = _body(state, cause, context)
+    delivery = routing.deliver(ports.orchestrator, partial(owner, ports, state), "escalation", body, sender)
+    ports.store.append(state.id, "escalation", state.node, {**body, **delivery})
 
 
 def redeliver(ports, run_id: str) -> list[str]:
@@ -25,18 +27,19 @@ def redeliver(ports, run_id: str) -> list[str]:
         return []
     data = events[-1]["data"]
     body = {key: value for key, value in data.items() if key not in DELIVERY_FIELDS}
-    if _send(ports.orchestrator, data["to"], body, f"run:{run_id}"):
+    address = partial(routing.address_of_saved_run, ports.store, ports.code_host, run_id, data.get("to"))
+    delivery = routing.deliver(ports.orchestrator, address, "escalation", body, f"run:{run_id}")
+    if "undelivered" in delivery:
         return []  # toujours injoignable : le prochain tour réessaie
-    ports.store.append(run_id, "escalation_delivered", body.get("node"), {"to": data["to"]})
-    return [f"delivered the escalation of run:{run_id} to {data['to']}"]
+    ports.store.append(run_id, "escalation_delivered", body.get("node"), delivery)
+    return [f"delivered the escalation of run:{run_id} to {delivery['to']}"]
 
 
 def requeue(ports, state) -> None:
     """Remet l'escalade d'un run repris à livrer : la dernière du journal (ou une neuve), puis tente de la livrer."""
     previous = ports.store.events(state.id, "escalation")
     cause = (state.waiting or {}).get("escalation", {}).get("cause", "unknown")
-    data = previous[-1]["data"] if previous else {**_body(state, cause, "the run crashed while escalating; resumed"),
-                                                  "to": owner(ports, state)}
+    data = previous[-1]["data"] if previous else _body(state, cause, "the run crashed while escalating; resumed")
     ports.store.append(state.id, "escalation", state.node, {**data, "undelivered": True, "resent": True})
     redeliver(ports, state.id)
 
@@ -44,12 +47,3 @@ def requeue(ports, state) -> None:
 def _body(state, cause: str, context: str) -> dict:
     item = f"{state.project}#{state.issue}" if state.issue is not None else f"run:{state.id}"
     return Escalation(item, state.id, state.node, cause, context, {"passes": state.passes.get(state.node, 1)}).body()
-
-
-def _send(orchestrator, to: str, body: dict, sender: str) -> dict:
-    """Les champs à journaliser si l'envoi échoue (un envoi raté ne tue pas le run), sinon rien."""
-    try:
-        orchestrator.send(to, "escalation", body, sender)
-    except Exception as error:
-        return {"undelivered": True, "error": str(error)}
-    return {}

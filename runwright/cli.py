@@ -651,7 +651,7 @@ def _escalations_section(ports: Ports, project: str | None) -> str:
         event = _last_escalation(ports, run["id"])
         lines.append(f"  {run['id']}  node {run['node']}  cause {event.get('cause', '?')}")
         lines.append(f"    context: {event.get('context', '')}")
-        lines.append(f"    tried: {event.get('tried', {})}   to: {event.get('to', '?')}")
+        lines.append(f"    tried: {event.get('tried', {})}   to: {event.get('to') or '?'}")
     return "\n".join(lines + (["  none"] if not escalated else []))
 
 

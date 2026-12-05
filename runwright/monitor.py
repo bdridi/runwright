@@ -17,13 +17,14 @@ from runwright.config import dock_state, project_config, queue_settings, registe
 
 AGENT_NAME = "monitor"
 SENDER = "monitor"
+ENDED_STATUSES = ("done", "parked", "failed")
 WAKE_TEXT = "You have unread messages in your runwright mailbox. Check it now with `runwright check` and handle them."
 BUDGET_WARNING = 0.8  # la part du budget d'une mission à laquelle son captain est prévenu
 
 
 def tick(ports, config, now, memory: dict | None = None, pid_alive=None, probes=None) -> list[str]:
-    """Un tour : réveille les agents, relivre les escalades, surveille les runs vivants, passe les sondes de projet ;
-    rend ce qui a été fait. Une étape en panne est dite, et les suivantes passent quand même.
+    """Un tour : réveille les agents, relivre les escalades et les `run.done`, surveille les runs vivants, passe les
+    sondes de projet ; rend ce qui a été fait. Une étape en panne est dite, et les suivantes passent quand même.
 
     `memory` garde d'un tour à l'autre les lots déjà réveillés ; `pid_alive` et `probes` sont injectables.
     """
@@ -32,6 +33,7 @@ def tick(ports, config, now, memory: dict | None = None, pid_alive=None, probes=
     probes = PROBES if probes is None else probes
     done = _step("wake", partial(wake_agents, ports, memory))
     done += _step("redeliver", partial(redeliver_escalations, ports))
+    done += _step("run.done", partial(redeliver_run_done, ports))
     done += _step("watch", partial(watch_runs, ports, pid_alive, config))
     done += _step("probes", partial(run_probes, ports, config, now, probes))
     return done
@@ -102,6 +104,38 @@ def redeliver_escalations(ports) -> list[str]:
         if run["status"] == "escalated":
             done += escalations.redeliver(ports, run["id"])
     return done
+
+
+# ---------- 1 ter. les `run.done` non livrés ----------
+
+def redeliver_run_done(ports) -> list[str]:
+    """Relivre, dès que l'envoi passe, le `run.done` qu'un run fini n'avait pas pu envoyer, une fois."""
+    done = []
+    for run_id, lost in _lost_run_done(ports.store).items():
+        if ports.store.load_run(run_id)["status"] in ENDED_STATUSES:  # un run repris annoncera sa prochaine fin
+            done += _redeliver_one_run_done(ports, run_id, lost)
+    return done
+
+
+def _lost_run_done(store) -> dict[str, dict]:
+    """Par run, l'événement du `run.done` encore à livrer : ni livré depuis, ni périmé par une fin plus récente.
+
+    Un événement sans `body` (d'avant le correctif de #107) n'a rien gardé à renvoyer."""
+    kinds = ("run_finished", "run_done_undelivered", "run_done_delivered")
+    events = sorted((event for kind in kinds for event in store.events(kind=kind)), key=lambda event: event["id"])
+    latest = {event["run_id"]: event for event in events}
+    return {run_id: event for run_id, event in latest.items()
+            if event["kind"] == "run_done_undelivered" and "body" in event["data"]}
+
+
+def _redeliver_one_run_done(ports, run_id: str, lost: dict) -> list[str]:
+    data = lost["data"]
+    address = partial(routing.address_of_saved_run, ports.store, ports.code_host, run_id, data["to"])
+    delivery = routing.deliver(ports.orchestrator, address, "fact", data["body"], f"run:{run_id}")
+    if "undelivered" in delivery:
+        return []  # toujours injoignable : le prochain tour réessaie
+    ports.store.append(run_id, "run_done_delivered", lost["node"], delivery)
+    return [f"delivered the run.done of run:{run_id} to {delivery['to']}"]
 
 
 # ---------- 2. les runs vivants ----------

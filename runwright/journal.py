@@ -90,7 +90,7 @@ def _worker_report(data: dict) -> str:
 
 
 def _escalation(data: dict) -> str:
-    return (f"{_text(data, 'cause')} to {_text(data, 'to')}: {_text(data, 'context')}"
+    return (f"{_text(data, 'cause')} to {_text(data, 'to') or 'unknown'}: {_text(data, 'context')}"
             + _suffix(data, "error", " (undelivered: {})"))
 
 

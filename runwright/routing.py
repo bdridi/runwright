@@ -17,6 +17,27 @@ def owner_of(store, code_host, project: str, issue: int | None, mission_id: str 
     return f"captain:{project}:{mission['milestone']}" if in_mission else FIRST_MATE
 
 
+def deliver(orchestrator, address, kind: str, body: dict, sender: str) -> dict:
+    """Résout l'adresse (`address()`) puis envoie, sous la même garde : lire le propriétaire (GitHub) peut échouer
+    autant que l'envoi. Rend les champs de livraison à journaliser : `to` (None s'il reste inconnu), et `undelivered`
+    et `error` quand rien n'est parti."""
+    to = None
+    try:
+        to = address()
+        orchestrator.send(to, kind, body, sender)
+    except Exception as error:
+        return {"to": to, "undelivered": True, "error": str(error)}
+    return {"to": to}
+
+
+def address_of_saved_run(store, code_host, run_id: str, known: str | None) -> str:
+    """L'adresse d'une relivraison : celle déjà connue, sinon le propriétaire du run tel que la base le garde."""
+    if known:
+        return known
+    run = store.load_run(run_id)
+    return owner_of(store, code_host, run["project"], run.get("issue"), run.get("mission"))
+
+
 def judging_agents(store) -> list[str]:
     """Le first-mate et les captains des missions actives (inscrits `running` ; un captain `closed` n'a plus rien)."""
     captains = [agent["name"] for agent in store.agents()
