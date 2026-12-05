@@ -75,6 +75,9 @@ nodes:
     on:
       ok: cleanup
       conflict: escalate
+      base_modified:
+        next: wait_ci
+        max: 2
   cleanup:
     action: cleanup
     for_each: repos
