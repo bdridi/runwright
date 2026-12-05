@@ -182,7 +182,8 @@ pre.text { white-space:pre-wrap; word-break:break-word; margin:6px 0 0; padding:
   .fq.set { border-color:var(--accent, var(--focus)); box-shadow:0 0 0 3px color-mix(in srgb, var(--accent, var(--focus)) 14%, transparent); color:var(--accent, var(--focus)); }
   .fq input { border:0; background:none; outline:none; color:var(--fg); font:inherit; font-size:12.5px; width:180px; }
   .fq:focus-within { border-color:var(--focus); }
-  /* les workflows : une ligne dit ce qu'est l'élément */
+  /* les workflows : une ligne dit ce qu'est l'élément, l'en-tête d'un run aussi */
+  .d-kick { display:flex; align-items:center; gap:8px; margin-bottom:6px; } .d-title { margin:0; } .d-branch { display:flex; width:fit-content; align-items:center; gap:7px; margin:6px 0 8px; font-size:12px; color:var(--muted); background:var(--soft); padding:3px 9px; border-radius:7px; }
   table.wfl td.el { max-width:420px; } .el-1 { display:flex; align-items:center; gap:8px; min-width:0; } .ttl { font-weight:500; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .rid { font-family:"Geist Mono", ui-monospace, monospace; font-size:11px; color:var(--faint); margin-top:1px; padding-left:2px; }
   .iss { display:inline-flex; align-items:center; gap:4px; flex:none; font-family:"Geist Mono", ui-monospace, monospace; font-size:12px; font-weight:500; color:var(--accent, var(--focus)); background:var(--accent-bg, var(--soft)); padding:1px 7px; border-radius:6px; }
@@ -1071,8 +1072,11 @@ function runPage() {
   if (!d || d.error) return '<p class="empty">Run introuvable.</p>';
   const r = d.run, nodes = d.events.filter(e => e.kind === 'node_started').length;
   const body = {graph:graphTab, timeline:x => timeline(x.events, r.started_at), reports:reportsTab, cost:costTab}[tab](d);
-  return `<div class="crumbs"><a href="#/wf/${encodeURIComponent(r.workflow)}">${esc(r.workflow)}</a> › <b>${esc(r.id)}</b></div>
-    <div class="d-head"><div><h1><span>${esc(r.workflow)}</span> ${itemOf(r)}</h1><div class="pills">${pill(r.status)}<span class="tag">${esc(r.family)}</span><span class="proj">${esc(r.project)}</span><span class="tag">${esc(r.mode)}</span>
+  const branch = d.repos?.[0]?.branch;
+  return `<div class="crumbs"><a href="#/wf">Workflows</a> › <a href="#/wf/${encodeURIComponent(r.workflow)}">${esc(r.workflow)}</a> › <b>${r.issue ? '#' + r.issue : esc(r.id)}</b></div>
+    <div class="d-head"><div><div class="d-kick">${wfBadge(r)}${r.issue ? issueLink(r) : ''}<span class="faint mono">${esc(r.id)}</span></div>
+      <h1 class="d-title">${esc(titleOf(r)) || `<span>${esc(r.workflow)}</span> ${itemOf(r)}`}</h1>
+      ${branch ? `<div class="d-branch"><i class="fa-solid fa-code-branch"></i><span class="mono">${esc(branch)}</span></div>` : ''}<div class="pills">${pill(r.status)}<span class="tag">${esc(r.family)}</span><span class="proj">${esc(r.project)}</span><span class="tag">${esc(r.mode)}</span>
       <span class="tag">propriétaire : ${esc(r.owner || '—')}</span>${r.mission ? `<a class="tag" href="${missionHref(r.mission)}">mission ${esc(r.mission)}</a>` : ''}</div></div></div>
     ${d.escalation ? escalationCard({...d.escalation, run:r.id, workflow:r.workflow, project:r.project, issue:r.issue}) : ''}
     <div class="metrics">${metric('Nœud courant', `<span class="mono">${esc(r.node)}</span>`)}${metric('Durée', liveDur(r.started_at, ENDED.has(r.status) ? r.updated_at : null))}
