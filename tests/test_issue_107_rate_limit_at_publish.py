@@ -11,7 +11,7 @@ escalades des runs encore `escalated`). Le captain n'apprend rien.
 import unittest
 from dataclasses import asdict
 
-from runwright import monitor
+from runwright import cli, escalations, journal, monitor
 from runwright.adapters.fake_code_host import FakeCodeHost
 from runwright.adapters.fake_orchestrator import FakeOrchestrator
 from runwright.adapters.sqlite_store import SqliteStore
@@ -67,6 +67,73 @@ class TestUneLimiteDeDebitAPublish(EngineCase):
         self.assertEqual(escalation["cause"], "action.error")
         self.assertTrue(escalation.get("undelivered"),
                         "an escalation whose owner cannot be resolved must be kept for the monitor to redeliver")
+
+
+class RunSurSqlite(unittest.TestCase):
+    """Un run de l'issue 7 (milestone M1) sur une vraie base, pour que le monitor puisse le reprendre."""
+
+    def setUp(self):
+        self.host, self.orch, self.store = GitHubLimite(), FakeOrchestrator(), SqliteStore(":memory:")
+        self.addCleanup(self.store.close)
+        self.host.add_issue(PROJECT, 7, "Add search")
+        self.host.issues[(PROJECT, 7)].milestone = "M1"
+        self.store.save_mission({"id": "mi1", "project": PROJECT, "milestone": "M1", "status": "active"})
+        self.ports = Ports(self.host, self.orch, self.store, CONFIG)
+
+    def etat(self, **champs) -> RunState:
+        state = RunState(id="r1", workflow="test", family="building", project=PROJECT, issue=7, **champs)
+        self.store.save_run(asdict(state))
+        return state
+
+    def tour(self):
+        monitor.tick(self.ports, CONFIG, 0, {}, pid_alive=lambda pid: False, probes=[])
+
+    def escalades_au_captain(self) -> list[dict]:
+        return [m.body for m in self.orch.messages_to(CAPTAIN, "escalation")]
+
+
+class TestLEscaladeSansProprietaireEstRelivree(RunSurSqlite):
+    """Une escalade dont le propriétaire était illisible part quand GitHub revient, à l'adresse alors résolue."""
+
+    def _run_escalade_pendant_la_limite(self) -> RunState:
+        def pr_limitee(ctx):
+            self.host.limited = True
+            raise RuntimeError(RATE_LIMIT)
+
+        state = self.etat(node="publish")
+        actions = {"push": lambda ctx: ActionResult("ok", {}), "open_pull_request": pr_limitee}
+        Run(publish(), state, self.ports, actions, load_roles(CONFIG)).play(wait=False)
+        self.store.save_run(asdict(state))
+        return state
+
+    def test_le_monitor_la_livre_une_fois_au_captain_quand_github_revient(self):
+        self._run_escalade_pendant_la_limite()
+        self.tour()  # toujours limité : rien ne part, rien n'est perdu
+        self.assertEqual(self.escalades_au_captain(), [])
+        self.host.limited = False
+        self.tour()
+        self.tour()
+        (body,) = self.escalades_au_captain()
+        self.assertEqual(body["cause"], "action.error")
+        self.assertNotIn("to", body)
+        (livree,) = self.store.events("r1", "escalation_delivered")
+        self.assertEqual(livree["data"], {"to": CAPTAIN})
+
+    def test_une_reprise_pendant_la_limite_sans_escalade_journalisee_ne_plante_pas(self):
+        state = self.etat(node="publish", status="escalated",
+                          waiting={"units": [], "escalation": {"cause": "action.error"}})
+        self.host.limited = True
+        escalations.requeue(self.ports, state)
+        self.assertTrue(self.store.events("r1", "escalation")[-1]["data"]["undelivered"])
+        self.host.limited = False
+        self.tour()
+        self.assertEqual([body["cause"] for body in self.escalades_au_captain()], ["action.error"])
+
+    def test_le_journal_et_le_status_disent_le_proprietaire_inconnu(self):
+        self._run_escalade_pendant_la_limite()
+        (event,) = self.store.events("r1", "escalation")
+        self.assertIn("action.error to unknown:", journal.render(None, "r1", [event], False)[1])
+        self.assertIn("to: ?", cli._escalations_section(self.ports, PROJECT))
 
 
 class TestLeRunDonePerduEstRelivre(unittest.TestCase):
