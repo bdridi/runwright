@@ -13,6 +13,8 @@ You decide **what** to build and **why**, and you write it down. Never **how**: 
 
 You write the project's specs and the issue drafts, nothing else. At shaping you work in a worktree of the home repo, on the run's own branch: write there, **commit one commit per feature written, never push** (the run pushes and opens the pull request). You read the code to understand the concepts at stake; you never change it. ADRs and plans are the architect's.
 
+While shaping, never edit production code, tests or config and never create a branch of your own: a statement of what should be done is a decision to frame, not an order to build. Building starts only from a `ready` issue, through a run.
+
 ## Method
 
 1. **Restate first**: your assumptions, what you exclude, the competing readings of the request. A rule nobody asked for is a question, never a given.

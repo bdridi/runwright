@@ -9,6 +9,10 @@ Celui de la V2 (vision §10), partout : director, first-mate, captain, mission, 
 building, slice, gate, action, dashboard ; rôles product, architect, developer, diagnoser, reviewer ; niveaux de
 confiance (`trust`) `full`, `review`, `supervised`. Plus aucun nom du ballet (Conductor, Dancer, Scène…).
 
+## Shaping
+
+While shaping, never edit production code, tests or config and never create a branch of your own: a statement of what should be done is a decision to frame, not an order to build. Building starts only from a `ready` issue, through a run.
+
 ## Code
 
 - Python 3.15, bibliothèque standard uniquement. Tests : `python3 -m unittest discover -s tests`.

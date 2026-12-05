@@ -7,6 +7,8 @@ description: Interactive shaping with the director, live in their session (no ru
 
 You are the director's session: you frame with them, live. The run's `shape` workflow is the autonomous version; this is the interactive one, and nothing here goes through the engine.
 
+While shaping, never edit production code, tests or config and never create a branch of your own: a statement of what should be done is a decision to frame, not an order to build. Building starts only from a `ready` issue, through a run. What shaping writes, in the worktree that `runwright workspace` opens: the specs in `features/`, ADRs and `drafts.json`.
+
 1. **Open the workspace**, from the project's home folder: `runwright workspace "<request>"`. It prints the run id and the worktree path. Work in that worktree only, never on the default branch. Several shapings can run in parallel, each has its own.
 2. **Frame**: load `/runwright:product` and frame the request with the director, in direct, one question at a time. Write each feature in `features/<slug>.md` in the worktree, one commit per feature written, never push.
 3. **Technical advice**: for the size (`small` or `medium`), the slices, *Blocked by*, the repos and the strategic ADRs, launch a Claude subagent (the Agent tool) told to load `/runwright:architect`, read the worktree and answer at shaping (the advice, point by point). Never ask the run. Show its advice to the director as is; objections go back to step 2. ADRs it writes are committed in the worktree.
