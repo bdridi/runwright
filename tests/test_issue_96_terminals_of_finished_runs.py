@@ -42,3 +42,52 @@ class TestTerminauxDUnRunFini(unittest.TestCase):
         terminal = self.ports.store.load_run(run_id)["context"]["terminal"]
         self.assertIn(terminal, self.ports.orchestrator.closed,
                       "the --keep-open terminal of a done run is never closed")
+
+
+class TestGardeFousDuMenage(unittest.TestCase):
+    """Le ménage de fin de run ne ferme que ce qui est sûrement à lui, et seulement quand le run est `done`."""
+
+    def setUp(self):
+        self.banc = test_cli.CliTest()
+        self.banc.setUp()
+        self.addCleanup(self.banc.doCleanups)
+        self.ports, self.config, self.call = self.banc.ports, self.banc.config, self.banc.call
+
+    def _joue_un_shape(self, env_terminal, gates: dict | None = None) -> tuple[str, str]:
+        run_id = launch(self.ports, self.config, "shape", PROJECT, request="idea", gates=gates)
+        self.ports.orchestrator.script("product", [{"result": "done", "summary": "ready"}])
+        self.ports.orchestrator.script("architect", [{"result": "agreed", "summary": "S"}])
+        terminal = self.ports.store.load_run(run_id)["context"]["terminal"]
+        env = {"ORCA_TERMINAL_HANDLE": terminal if env_terminal is None else env_terminal}
+        self.call("run", run_id, env=env)
+        return run_id, terminal
+
+    def _menage(self, run_id: str) -> list[dict]:
+        return [event["data"] for event in self.ports.store.events(run_id, "teardown")]
+
+    def test_lance_d_un_autre_terminal_aucun_terminal_n_est_ferme_et_c_est_note(self):
+        for etranger in ("term_first_mate", ""):
+            with self.subTest(env=etranger):
+                run_id, terminal = self._joue_un_shape(etranger)
+                self.assertEqual(self.ports.orchestrator.closed, [])
+                self.assertEqual(self._menage(run_id)[0]["terminal"],
+                                 {"terminal": terminal, "closed": False, "reason": "not the run's terminal"})
+
+    def test_un_worker_impossible_a_arreter_n_empeche_ni_les_autres_ni_la_fermeture(self):
+        orch = self.ports.orchestrator
+        arrete = orch.stop_worker
+
+        def arrete_sauf_w1(worker):
+            if worker == "w1":
+                raise RuntimeError("stop_unknown")
+            arrete(worker)
+
+        orch.stop_worker = arrete_sauf_w1
+        run_id, terminal = self._joue_un_shape(None)
+        self.assertEqual(orch.closed, [terminal])
+        self.assertEqual(self._menage(run_id)[0]["failed"], {"w1": "stop_unknown"})
+
+    def test_un_run_parque_ne_ferme_rien(self):
+        run_id, _ = self._joue_un_shape(None, gates={"ready": "park"})
+        self.assertEqual(self.ports.store.load_run(run_id)["status"], "parked")
+        self.assertEqual((self.ports.orchestrator.closed, self._menage(run_id)), ([], []))
