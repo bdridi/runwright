@@ -22,17 +22,26 @@ BUDGET_WARNING = 0.8  # la part du budget d'une mission à laquelle son captain 
 
 
 def tick(ports, config, now, memory: dict | None = None, pid_alive=None, probes=None) -> list[str]:
-    """Un tour : réveille les agents, surveille les runs vivants, passe les sondes de projet ; rend ce qui a été fait.
+    """Un tour : réveille les agents, relivre les escalades, surveille les runs vivants, passe les sondes de projet ;
+    rend ce qui a été fait. Une étape en panne est dite, et les suivantes passent quand même.
 
     `memory` garde d'un tour à l'autre les lots déjà réveillés ; `pid_alive` et `probes` sont injectables.
     """
     memory = memory if memory is not None else {}
     pid_alive = pid_alive or _pid_alive
-    done = wake_agents(ports, memory)
-    done += redeliver_escalations(ports)
-    done += watch_runs(ports, pid_alive, config)
-    done += run_probes(ports, config, now, PROBES if probes is None else probes)
+    probes = PROBES if probes is None else probes
+    done = _step("wake", partial(wake_agents, ports, memory))
+    done += _step("redeliver", partial(redeliver_escalations, ports))
+    done += _step("watch", partial(watch_runs, ports, pid_alive, config))
+    done += _step("probes", partial(run_probes, ports, config, now, probes))
     return done
+
+
+def _step(name: str, step) -> list[str]:
+    try:
+        return step()
+    except Exception as error:  # une étape en panne ne doit pas priver le tour des suivantes
+        return [f"error in {name}: {error}"]
 
 
 def main(ports, config, sleep=time.sleep, keep_going=lambda: True) -> None:

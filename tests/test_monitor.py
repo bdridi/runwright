@@ -616,3 +616,13 @@ class TestBoiteOrphelineDUnCaptainClos(MonitorTestCase):
         self.assertEqual(self.orch.wakes, [("term-fm", monitor.WAKE_TEXT)])
         self.assertEqual(seen, [NOW])
         self.assertTrue(any(line.startswith(f"error on {BoiteClotureeFencee.FENCED}") for line in done))
+
+    def test_une_etape_en_panne_n_arrete_pas_les_suivantes(self):
+        def runs_illisibles(*args, **kwargs):
+            raise RuntimeError("database is locked")
+        self.store.runs = runs_illisibles  # la relivraison et la surveillance lisent les runs
+        probe = lambda ports, config, now: ["probe ran"]
+        done = monitor.tick(self.ports, CONFIG, NOW, self.memory, probes=[probe])
+        self.assertIn("error in redeliver: database is locked", done)
+        self.assertIn("error in watch: database is locked", done)
+        self.assertIn("probe ran", done)
