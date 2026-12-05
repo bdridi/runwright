@@ -38,10 +38,18 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.release.outputs.version }}
         run: |
+          # Refused because main moved: nothing reached the remote (atomic), and the push that moved it queued its
+          # own release run, which tests the new code and releases every fragment. Any other refusal fails the run.
+          yield_to_next_run() {
+            git fetch origin main
+            if git merge-base --is-ancestor origin/main HEAD; then exit 1; fi
+            echo "::notice::main moved during the release; the next release run will release these fragments"
+            exit 0
+          }
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A .claude-plugin/plugin.json release.md changes
           git commit -m "chore: release $VERSION"
           git tag "v$VERSION"
-          git push --atomic origin HEAD:main "v$VERSION"
+          git push --atomic origin HEAD:main "v$VERSION" || yield_to_next_run
           gh release create "v$VERSION" --title "v$VERSION" --notes-file "$RUNNER_TEMP/notes.md"
