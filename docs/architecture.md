@@ -209,7 +209,7 @@ repo, §11), `in_play`, `focus`, `repo_path`, `reports` (le dernier rapport par 
 Une action : `def name(ctx: ActionContext) -> ActionResult` ; `ActionResult(result: str, data: dict)`. Le registre
 `ACTIONS: dict[str, callable]`. `ActionContext` donne `state`, `ports`, `config`, `repo` (pour `for_each`). Intégrées :
 `worktree` (branche `runwright/<issue>-<slug>` + worktree via orchestrator), `proof` (la commande `proof` du projet dans le
-worktree, `ok`/`red`), `push` (git push de la branche), `open_pull_request` (réutilise une PR existante), `wait_ci`
+worktree, `ok`/`red`), `push` (git push de la branche ; elle joue tous les repos en jeu, focus ou non), `open_pull_request` (réutilise une PR existante), `wait_ci`
 (`ok`/`red`/attente d'un fait `ci.*` ; `conflict` sur une PR en conflit, que les workflows envoient au nœud `resolve` :
 le developer y merge la branche par défaut ; sans aucun check après `[ci] grace_seconds`, `no_checks`, qui escalade,
 sauf si le repo se déclare sans CI par `ci_required = false`, ou le projet par `[ci] required = false` ;
@@ -509,11 +509,13 @@ nommé comme le repo GitHub de `project` (comme le dossier si `project` est vide
   clone du home la branche du même nom que la sienne, sinon `origin/main` ; sa CI vérifie la copie de la même façon.
 - **Ne rejouer que le repo fautif** : quand un nœud `for_each` échoue sur X et que sa transition revient en arrière
   (`next` + `max`), `context["focus"] = [X]` ; tant qu'il n'est pas vide, les nœuds `for_each` ne jouent que ces repos ;
-  une action marquée `plays_all_in_play` (`wait_ci`) joue
-  quand même tous les repos en jeu, et le focus suit le repo où le nœud fautif échoue à son tour,
+  une action marquée `plays_all_in_play` (`push`, `wait_ci`) joue
+  quand même tous les repos en jeu (`publish` pousse donc aussi un repo hors du focus qui a avancé, par exemple par le
+  commit d'un rôle consulté, sans que sa preuve ait rejoué), et le focus suit le repo où le nœud fautif échoue à son tour,
   même quand cet échec dépasse le `max` de la transition et escalade ;
   il se vide quand le nœud fautif (`context["focus_node"]`) repasse en succès. Les remèdes `retry` et `send_back`
-  portent `repo` (`runwright remedy ... --repo X`) pour poser le même focus. Les clés d'unité (`<run>:<nœud>:<passage>:<repo>`)
+  portent `repo` (`runwright remedy ... --repo X`) : ce repo remplace le focus déjà posé, le nœud escaladé devenant le
+  nœud fautif. Les clés d'unité (`<run>:<nœud>:<passage>:<repo>`)
   incluent le repo.
 - `publish_issues` écrit dans le corps de chaque issue le bloc avec les `repos` du draft ; la taille va dans le champ `[fields] size`. `launch` lit
   `gates` dans ce bloc ; la confiance et la taille ne viennent que des champs (§4.1).
