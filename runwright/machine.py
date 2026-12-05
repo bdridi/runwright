@@ -30,6 +30,7 @@ def setup(ports, config: dict, launcher: Path | None = None, path_env: str | Non
     report += install_launcher(launcher, path_env)
     ports.orchestrator.open_folder(str(runwright_home()))  # idempotent
     ports.orchestrator.open_box(routing.FIRST_MATE, "first-mate")  # idempotent
+    report += remove_closed_captains(ports)
     report.append(f"mailbox {routing.FIRST_MATE}: ready")
     model = first_mate_model(config)
     report.append(ensure_terminal(ports, routing.FIRST_MATE, first_mate_command(model, remote_control(config)), model))
@@ -71,6 +72,17 @@ def ensure_terminal(ports, name: str, command: str, model: str) -> str:
     terminal = ports.orchestrator.open_terminal(name, command, str(runwright_home()))
     ports.store.save_agent(name, terminal, "running", model)
     return f"{name} terminal: created ({terminal})"
+
+
+def remove_closed_captains(ports) -> list[str]:
+    """Retire les captains restés inscrits `closed` (clos avant que `mission close` ne les retire), sauf celui d'une
+    mission active ; une ligne de rapport par captain retiré, en anglais."""
+    active = {mission["captain"] for mission in ports.store.missions() if mission["status"] == "active"}
+    closed = [agent["name"] for agent in ports.store.agents()
+              if agent["name"].startswith("captain:") and agent["status"] == "closed" and agent["name"] not in active]
+    for name in closed:
+        retire_agent(ports, name)
+    return [f"{name}: closed captain removed" for name in closed]
 
 
 def retire_agent(ports, name: str, announce=lambda: None) -> None:
