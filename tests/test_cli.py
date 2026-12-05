@@ -9,6 +9,7 @@ import sqlite3
 import tempfile
 import unittest
 import warnings
+from pathlib import Path
 from unittest import mock
 
 from runwright import cli, launch as launching, monitor
@@ -198,6 +199,17 @@ class CliTest(unittest.TestCase):
             code, _, _ = self.call("dashboard", "--port", "7911")
         self.assertEqual(code, 0)
         self.assertEqual(serve.call_args.args[1], 7911)
+
+    def test_dashboard_migre_la_base_avant_de_la_servir(self):
+        columns = []
+
+        def read(db_path, *_):
+            with contextlib.closing(sqlite3.connect(db_path)) as base:
+                columns.extend(row[1] for row in base.execute("PRAGMA table_info(runs)"))
+
+        with mock.patch("runwright.dashboard.server.serve", read):
+            self.call("dashboard", env={"RUNWRIGHT_DB": str(Path(self.home) / "base.db")})
+        self.assertIn("title", columns)
 
     def test_ask_envoie_une_question_avec_son_ask_id(self):
         run_id = self.launched()

@@ -495,7 +495,8 @@ def _new_state(ports: Ports, config: dict, flow, project: str, item, request: st
         raise LaunchRefused(f"{error}" + (f" (in {project}#{issue})" if issue else "")) from error
     return RunState(id=_run_id(flow.name, issue), workflow=flow.name, family=flow.family, project=project,
                     issue=issue, request=request, mission=mission["id"] if mission else None, trust=level,
-                    gates=gates, context={"repo_path": _project_dir(config), **_port_range(ports, config, project)})
+                    gates=gates, context={"repo_path": _project_dir(config), **_port_range(ports, config, project),
+                                          **({"title": item.title} if item else {})})
 
 
 def _port_range(ports: Ports, config: dict, project: str) -> dict:

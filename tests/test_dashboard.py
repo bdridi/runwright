@@ -16,7 +16,7 @@ from runwright.dashboard.server import make_server, overview
 SCHEMA = """
 CREATE TABLE runs(id TEXT PRIMARY KEY, workflow TEXT, family TEXT, project TEXT, issue INTEGER, request TEXT,
     mission TEXT, owner TEXT, mode TEXT, node TEXT, status TEXT, state_json TEXT, pid INTEGER, terminal TEXT,
-    started_at TEXT, updated_at TEXT);
+    started_at TEXT, updated_at TEXT, title TEXT);
 CREATE TABLE events(id INTEGER PRIMARY KEY AUTOINCREMENT, run_id TEXT, at TEXT, kind TEXT, node TEXT, data_json TEXT);
 CREATE TABLE messages(id TEXT PRIMARY KEY, run_id TEXT, at TEXT);
 CREATE TABLE missions(id TEXT PRIMARY KEY, project TEXT, milestone TEXT, captain TEXT, status TEXT, orders_json TEXT,
@@ -46,9 +46,9 @@ def _remplir(chemin):
         ("r3", "shape", "shaping", "blog", None, "Une idée", None, "first-mate", "autopilot", "product", "running", "2026-01-01T13:00:00", "2026-01-01T13:01:00"),
         ("r4", "deploy", "building", "blog", 7, None, None, "first-mate", "assisted", "ship", "done", "2026-01-01T09:00:00", "2026-01-01T09:30:00"),
     ]
-    base.executemany("INSERT INTO runs VALUES (?,?,?,?,?,?,?,?,?,?,?,'{\"id\":\"x\"}',NULL,NULL,?,?)", runs)
+    base.executemany("INSERT INTO runs VALUES (?,?,?,?,?,?,?,?,?,?,?,'{\"id\":\"x\"}',NULL,NULL,?,?,NULL)", runs)
     base.execute("INSERT INTO runs VALUES ('f1','frame','shaping','shop',NULL,'Cadrer v1',NULL,NULL,'autopilot','cleanup','done',?,"
-                 "NULL,NULL,'2026-01-01T07:00:00','2026-01-01T07:30:00')", [json.dumps(FRAME_STATE)])
+                 "NULL,NULL,'2026-01-01T07:00:00','2026-01-01T07:30:00',NULL)", [json.dumps(FRAME_STATE)])
     evenements = [
         ("r1", "node_started", "code", {}), ("r1", "worker_report", "code", {"result": "done", "summary": "Fait."}),
         ("r1", "node_result", "code", {"result": "done"}),
@@ -226,6 +226,27 @@ class TestDashboard(unittest.TestCase):
         (ligne,) = detail["costs"]  # les jours d'un même nœud, rôle et modèle sont regroupés
         self.assertEqual((ligne["node"], ligne["responses"], ligne["cache_read"]), ("code", 5, 2000))
 
+    def test_un_run_rend_le_titre_de_son_issue(self):
+        base = sqlite3.connect(self.base)
+        base.execute("INSERT INTO runs(id, workflow, family, project, issue, status, state_json, title) "
+                     "VALUES ('t1','build','building','titres',8,'done','{}','Notes hors ligne')")
+        base.commit()
+        base.close()
+        self.addCleanup(self._forget, "t1")
+        self.assertEqual("Notes hors ligne", self._get("/api/run/t1")["run"]["title"])
+
+    def _forget(self, run_id):
+        base = sqlite3.connect(self.base)
+        base.execute("DELETE FROM runs WHERE id = ?", (run_id,))
+        base.commit()
+        base.close()
+
+    def test_la_liste_des_runs_se_lit_par_http_avec_ses_comptes(self):
+        answer = self._get("/api/runs?project=shop&status=done&per_page=1&page=2")
+        self.assertEqual((1, 2, 1), (answer["per_page"], answer["page"], len(answer["runs"])))
+        self.assertEqual(answer["total"], answer["facets"]["status"]["done"])
+        self.assertEqual({"project": "shop", "runs": answer["facets"]["status"][""]}, answer["scope"])
+
     def test_un_run_rend_son_workflow_dessine_d_avance(self):
         flow = self._get("/api/run/r1")["flow"]
         noeuds = {n["name"]: n for n in flow["nodes"]}
@@ -241,7 +262,7 @@ class TestDashboard(unittest.TestCase):
                               "web": {"branch": "feat/w", "pr": 5}},
                     "in_play": ["api", "web"], "focus": ["web"]}
         base = sqlite3.connect(self.base)
-        base.execute("INSERT INTO runs VALUES ('r5','build','building','flow',9,NULL,NULL,'o','assisted','review','running',?,NULL,NULL,'2026-01-02T10:00:00','2026-01-02T10:01:00')",
+        base.execute("INSERT INTO runs VALUES ('r5','build','building','flow',9,NULL,NULL,'o','assisted','review','running',?,NULL,NULL,'2026-01-02T10:00:00','2026-01-02T10:01:00',NULL)",
                      (json.dumps({"context": contexte}),))
         base.execute("INSERT INTO events(run_id, at, kind, node, data_json) VALUES ('r5','2026-01-02T10:00:30','node_result','review',?)",
                      (json.dumps({"result": "approved", "repo": "api"}),))
@@ -256,7 +277,7 @@ class TestDashboard(unittest.TestCase):
 
     def test_un_run_a_l_ancienne_forme_garde_sa_pr_a_plat(self):
         base = sqlite3.connect(self.base)
-        base.execute("INSERT INTO runs VALUES ('r6','build','building','shop',3,NULL,NULL,'o','assisted','merge','done',?,NULL,NULL,'2026-01-03T10:00:00','2026-01-03T10:01:00')",
+        base.execute("INSERT INTO runs VALUES ('r6','build','building','shop',3,NULL,NULL,'o','assisted','merge','done',?,NULL,NULL,'2026-01-03T10:00:00','2026-01-03T10:01:00',NULL)",
                      (json.dumps({"context": {"branch": "feat/x", "pr": 7}}),))
         base.commit()
         base.close()
@@ -466,7 +487,7 @@ def _base_de_stabilisation(chemin):
     base = sqlite3.connect(chemin)
     base.executescript(SCHEMA + "ALTER TABLE missions ADD COLUMN issues_json TEXT;")
     base.execute("INSERT INTO runs VALUES ('r49','quick','building','shop',49,NULL,'shop:Stabilisation',NULL,'full','code',"
-                 "'running','{}',NULL,NULL,'2026-01-01T10:00:00','2026-01-01T10:00:00')")
+                 "'running','{}',NULL,NULL,'2026-01-01T10:00:00','2026-01-01T10:00:00',NULL)")
     base.execute("INSERT INTO missions(id, project, milestone, status, orders_json, issues_json) "
                  "VALUES ('shop:Stabilisation','shop','Stabilisation','active','{}',?)", [json.dumps(issues)])
     base.commit()

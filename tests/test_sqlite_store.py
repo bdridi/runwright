@@ -187,9 +187,9 @@ class ContratStoreTests:
         self.store.save_cost_session("s1.jsonl", "run:r1", 2000.0)
         self.assertEqual(self.store.cost_session("s1.jsonl"), {"path": "s1.jsonl", "owner": "run:r1", "mtime": 2000.0})
 
-    def test_le_schema_est_en_version_3(self):
+    def test_le_schema_est_en_version_4(self):
         rows = self.store._db.execute("SELECT version FROM schema_version").fetchall()
-        self.assertEqual([r[0] for r in rows], [1, 2, 3])
+        self.assertEqual([r[0] for r in rows], [1, 2, 3, 4])
 
 
 class MemoireTests(ContratStoreTests, unittest.TestCase):
@@ -223,7 +223,7 @@ class FichierTests(ContratStoreTests, unittest.TestCase):
         conn = sqlite3.connect(self.path)
         self.addCleanup(conn.close)
         rows = conn.execute("SELECT version FROM schema_version").fetchall()
-        self.assertEqual(rows, [(1,), (2,), (3,)])
+        self.assertEqual(rows, [(1,), (2,), (3,), (4,)])
 
     def test_une_base_en_version_2_gagne_les_issues_de_ses_missions(self):
         path = str(Path(self._dir.name) / "v2.db")
@@ -236,6 +236,19 @@ class FichierTests(ContratStoreTests, unittest.TestCase):
         store = SqliteStore(path)
         self.addCleanup(store.close)
         self.assertEqual(store.mission("m1")["issues"], [])
+
+    def test_une_base_en_version_3_garde_ses_runs_sans_titre(self):
+        path = str(Path(self._dir.name) / "v3.db")
+        with mock.patch.object(sqlite_store, "_MIGRATIONS", sqlite_store._MIGRATIONS[:3]):
+            SqliteStore(path).close()
+        conn = sqlite3.connect(path)
+        conn.execute("INSERT INTO runs(id, project, status) VALUES ('old', 'acme', 'done')")
+        conn.commit()
+        conn.close()
+        SqliteStore(path).close()
+        conn = sqlite3.connect(path)
+        self.addCleanup(conn.close)
+        self.assertEqual([("old", None)], conn.execute("SELECT id, title FROM runs").fetchall())
 
 
 class ChemainParDefautTests(unittest.TestCase):

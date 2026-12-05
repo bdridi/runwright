@@ -45,6 +45,8 @@ _MIGRATIONS = [
     """,
     # 3 : les issues du milestone d'une mission, telles que GitHub les donnait à la dernière lecture.
     "ALTER TABLE missions ADD COLUMN issues_json TEXT",
+    # 4 : le titre de l'issue d'un run, lu à son lancement, que le dashboard affiche.
+    "ALTER TABLE runs ADD COLUMN title TEXT",
 ]
 
 
@@ -85,13 +87,13 @@ class SqliteStore:
         self._db.execute(
             """
             INSERT INTO runs(id, workflow, family, project, issue, request, mission, owner, mode,
-                             node, status, state_json, started_at, updated_at)
+                             node, status, state_json, started_at, updated_at, title)
             VALUES (:id, :workflow, :family, :project, :issue, :request, :mission, :owner, :mode,
-                    :node, :status, :state_json, :now, :now)
+                    :node, :status, :state_json, :now, :now, :title)
             ON CONFLICT(id) DO UPDATE SET
                 workflow=:workflow, family=:family, project=:project, issue=:issue, request=:request,
                 mission=:mission, owner=:owner, mode=:mode, node=:node, status=:status,
-                state_json=:state_json, updated_at=:now
+                state_json=:state_json, updated_at=:now, title=:title
             """,
             {**_run_columns(state), "state_json": json.dumps(state), "now": now},
         )
@@ -319,7 +321,8 @@ def _placeholders(values: tuple) -> str:
 
 def _run_columns(state: dict) -> dict:
     columns = ("id", "workflow", "family", "project", "issue", "request", "mission", "owner", "node", "status")
-    return {**{name: state.get(name) for name in columns}, "mode": state.get("trust")}  # la colonne `mode` : la confiance
+    return {**{name: state.get(name) for name in columns}, "mode": state.get("trust"),  # la colonne `mode` : la confiance
+            "title": (state.get("context") or {}).get("title")}
 
 
 def _event(row: sqlite3.Row) -> dict:

@@ -118,6 +118,80 @@ pre.text { white-space:pre-wrap; word-break:break-word; margin:6px 0 0; padding:
   .subnav a:hover { color:var(--fg); } .subnav a.on { border-bottom-color:var(--fg); color:var(--fg); font-weight:500; }
   .subnav a small { color:var(--faint); font-family:"Geist Mono", ui-monospace, monospace; font-size:11.5px; font-weight:400; }
   .tabbar { display:none; }
+  /* les workflows : le bandeau des actifs */
+  .lband { display:flex; align-items:stretch; gap:0; margin:4px 0 14px; background:var(--card); border:1px solid var(--line); border-radius:12px; box-shadow:0 1px 2px rgba(0,0,0,.04); overflow:hidden; }
+  .lt-row { display:flex; border-right:1px solid var(--line); }
+  .lt { display:grid; grid-template-columns:auto auto; grid-template-rows:auto auto; column-gap:8px; align-items:center; padding:12px 18px; border:0; background:none; text-align:left; position:relative; min-width:112px; }
+  .lt + .lt { border-left:1px solid var(--line); }
+  .lt .lt-i { grid-row:1 / 3; display:grid; place-items:center; width:30px; height:30px; border-radius:9px; background:var(--soft); color:var(--faint); font-size:13px; }
+  .lt b { font-size:24px; line-height:1; font-weight:700; letter-spacing:-.02em; font-variant-numeric:tabular-nums; }
+  .lt small { font-size:11.5px; color:var(--muted); }
+  .lt.cold b { color:var(--faint); font-weight:600; }
+  .lt.run.hot .lt-i { background:var(--run-bg); } .lt.run.hot b { color:var(--run); }
+  .lt.wait.hot .lt-i { background:var(--run-bg); color:var(--run); }
+  .lt.q.hot { background:var(--q-bg); } .lt.q.hot .lt-i { background:var(--q-dot); color:#fff; } .lt.q.hot b, .lt.q.hot small { color:var(--q); }
+  .lt:hover { background:var(--soft); } .lt.q.hot:hover { filter:brightness(.97); }
+  .lf.on { background:color-mix(in srgb, var(--h) 9%, transparent); box-shadow:inset 0 -2px 0 var(--h); } .lt.on { box-shadow:inset 0 -2px 0 var(--fg); }
+  .lt-none::after { content:""; position:absolute; left:12px; right:12px; bottom:0; height:2px; border-radius:2px; background:var(--fg); }
+  .pdot { width:9px; height:9px; border-radius:50%; background:var(--faint); }
+  .lt.run.hot .pdot { background:var(--run-dot); box-shadow:0 0 0 0 var(--run-dot); animation:livering 1.6s infinite; }
+  @keyframes livering { 0% { box-shadow:0 0 0 0 rgba(234,179,8,.55); } 70% { box-shadow:0 0 0 8px rgba(234,179,8,0); } 100% { box-shadow:0 0 0 0 rgba(234,179,8,0); } }
+  .lf-row { flex:1; display:flex; align-items:stretch; min-width:0; }
+  .lf { flex:1; min-width:180px; padding:10px 18px; display:grid; grid-template-columns:auto 1fr; grid-template-areas:"h bar" "h w"; column-gap:14px; row-gap:6px; align-items:center; }
+  .lf + .lf { border-left:1px solid var(--line); }
+  .lf-h { grid-area:h; display:flex; flex-direction:column; align-items:flex-start; border:0; background:none; padding:0 4px 0 0; position:relative; }
+  .lf-h small { font-size:10.5px; font-weight:600; letter-spacing:.07em; text-transform:uppercase; color:var(--h); }
+  .lf-h b { font-size:24px; line-height:1.05; font-weight:700; letter-spacing:-.02em; font-variant-numeric:tabular-nums; }
+  .lf-bar { grid-area:bar; display:flex; gap:2px; height:6px; border-radius:99px; overflow:hidden; background:var(--soft); }
+  .lf-bar i { background:var(--h); }
+  .lf-w { grid-area:w; display:flex; flex-wrap:wrap; gap:4px 10px; }
+  .lf-w button { display:inline-flex; align-items:center; gap:5px; border:0; background:none; padding:1px 0; font-size:12px; color:var(--muted); }
+  .lf-w button i { width:7px; height:7px; border-radius:2px; background:var(--h); }
+  .lf-w button b { color:var(--fg); font-variant-numeric:tabular-nums; } .lf-w button:hover, .lf-w button.on { color:var(--fg); } .lf-w button.on { text-decoration:underline; text-underline-offset:3px; }
+  .lquiet { display:flex; align-items:center; gap:8px; padding:0 18px; color:var(--faint); font-size:12.5px; }
+  .fclear { display:inline-flex; align-items:center; gap:5px; border:0; background:none; color:var(--muted); font-size:12.5px; cursor:pointer; padding:0 6px; } .fclear:hover { color:var(--fg); }
+  /* les workflows : la barre de filtres */
+  .wf-hero { display:flex; align-items:center; } .wf-hero .reset { margin-left:auto; }
+  .reset { display:inline-flex; align-items:center; gap:7px; height:32px; padding:0 12px; border:1px solid var(--line); border-radius:9px; background:var(--card); font-size:12.5px; color:var(--faint); }
+  .reset.on { color:var(--fg); border-color:color-mix(in srgb, var(--fg) 25%, transparent); box-shadow:0 1px 2px rgba(0,0,0,.06); } .reset.on:hover { background:var(--soft); } .reset:disabled { cursor:default; opacity:.6; }
+  .fbar { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; margin-bottom:12px; padding:8px; position:relative; z-index:5; background:var(--soft); border-radius:12px; }
+  .stseg { display:inline-flex; gap:2px; }
+  .stseg button { display:inline-flex; align-items:center; gap:6px; border:0; background:none; padding:5px 11px; border-radius:8px; font-size:12.5px; color:var(--muted); }
+  .stseg button:hover { color:var(--fg); }
+  .stseg button[aria-pressed="true"] { background:var(--card); color:var(--fg); font-weight:500; box-shadow:0 1px 2px rgba(0,0,0,.08), 0 0 0 1px var(--line); }
+  .stseg small { font-size:11px; color:var(--faint); font-variant-numeric:tabular-nums; background:var(--card); border-radius:99px; padding:0 6px; } .stseg button[aria-pressed="true"] small { background:var(--soft); color:var(--fg); }
+  .sd { width:7px; height:7px; border-radius:50%; } .sd.run { background:var(--run-dot); } .sd.q { background:var(--q-dot); } .sd.ok { background:var(--ok); } .sd.bad { background:var(--bad); } .sd.park { background:var(--faint); }
+  .frow { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+  .dd { position:relative; }
+  .dd-t { display:inline-flex; align-items:center; gap:8px; height:34px; padding:0 30px 0 11px; background:var(--card); border:1px solid var(--line); border-radius:9px; font-size:13px; color:var(--fg); box-shadow:0 1px 2px rgba(0,0,0,.04); position:relative; transition:border-color .15s, box-shadow .15s; }
+  .dd-t:hover { border-color:color-mix(in srgb, var(--fg) 22%, transparent); }
+  .dd-t .dd-ic { color:var(--faint); font-size:12px; } .dd-t .ph { color:var(--muted); } .dd-t .cv { position:absolute; right:11px; font-size:9px; color:var(--faint); transition:transform .15s; }
+  .dd.open .dd-t { border-color:var(--focus); box-shadow:0 0 0 3px color-mix(in srgb, var(--focus) 18%, transparent); } .dd.open .cv { transform:rotate(180deg); }
+  .dd.set .dd-t { background:color-mix(in srgb, var(--h) 10%, var(--card)); border-color:color-mix(in srgb, var(--h) 45%, transparent); font-weight:500; } .dd.set .dd-ic { color:var(--h); }
+  .dd-dot { width:8px; height:8px; border-radius:50%; flex:none; }
+  .dd-p { position:absolute; top:calc(100% + 6px); left:0; z-index:20; min-width:230px; padding:5px; background:var(--card); border:1px solid var(--line); border-radius:11px; box-shadow:0 12px 32px -8px rgba(0,0,0,.18), 0 2px 6px rgba(0,0,0,.06); animation:ddin .12s ease-out; }
+  @keyframes ddin { from { opacity:0; transform:translateY(-4px) scale(.98); } }
+  .dd-o { display:flex; align-items:center; gap:9px; width:100%; padding:7px 9px; border:0; background:none; border-radius:7px; font-size:13px; color:var(--fg); text-align:left; }
+  .dd-o:hover { background:var(--soft); } .dd-o.sel { background:color-mix(in srgb, var(--focus) 8%, transparent); font-weight:500; }
+  .dd-o span { flex:1; } .dd-o small { font-size:11px; color:var(--muted); font-variant-numeric:tabular-nums; background:var(--soft); border-radius:99px; padding:0 7px; min-width:22px; text-align:center; }
+  .dd-o .ck { color:var(--focus); font-size:11px; width:12px; } .dd-o:not(.sel)::after { content:""; width:12px; }
+  .dd-all { font-size:9px; color:var(--faint); width:8px; }
+  .dd-sep { height:1px; background:var(--line); margin:4px 2px; }
+  .dd-g { padding:8px 9px 3px; font-size:10.5px; font-weight:600; letter-spacing:.07em; text-transform:uppercase; }
+  .fq { position:relative; display:inline-flex; align-items:center; gap:7px; height:32px; padding:0 10px; background:var(--card); border:1px solid var(--line); border-radius:8px; color:var(--faint); font-size:12px; }
+  .fq.set { border-color:var(--accent, var(--focus)); box-shadow:0 0 0 3px color-mix(in srgb, var(--accent, var(--focus)) 14%, transparent); color:var(--accent, var(--focus)); }
+  .fq input { border:0; background:none; outline:none; color:var(--fg); font:inherit; font-size:12.5px; width:180px; }
+  .fq:focus-within { border-color:var(--focus); }
+  /* les workflows : une ligne dit ce qu'est l'élément, l'en-tête d'un run aussi */
+  .d-kick { display:flex; align-items:center; gap:8px; margin-bottom:6px; } .d-title { margin:0; } .d-branch { display:flex; width:fit-content; align-items:center; gap:7px; margin:6px 0 8px; font-size:12px; color:var(--muted); background:var(--soft); padding:3px 9px; border-radius:7px; }
+  table.wfl td.el { max-width:420px; } .el-1 { display:flex; align-items:center; gap:8px; min-width:0; } .ttl { font-weight:500; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .rid { font-family:"Geist Mono", ui-monospace, monospace; font-size:11px; color:var(--faint); margin-top:1px; padding-left:2px; }
+  .iss { display:inline-flex; align-items:center; gap:4px; flex:none; font-family:"Geist Mono", ui-monospace, monospace; font-size:12px; font-weight:500; color:var(--accent, var(--focus)); background:var(--accent-bg, var(--soft)); padding:1px 7px; border-radius:6px; }
+  .iss i { font-size:8.5px; opacity:.7; } .iss:hover { text-decoration:underline; text-underline-offset:2px; } .iss.req { color:var(--muted); background:var(--soft); }
+  .wfb { display:inline-flex; align-items:center; gap:6px; font-size:12px; font-weight:500; padding:2px 9px 2px 7px; border-radius:99px; background:color-mix(in srgb, var(--h) 11%, transparent); color:color-mix(in srgb, var(--h) 80%, var(--fg)); }
+  .wfb i { width:7px; height:7px; border-radius:50%; background:var(--h); }
+  .pj { display:inline-flex; align-items:center; gap:7px; font-size:12.5px; }
+  .avs { width:18px; height:18px; border-radius:5px; display:grid; place-items:center; font-size:10px; font-weight:700; color:var(--c); background:color-mix(in srgb, var(--c) 16%, transparent); }
   .layout { display:flex; flex-direction:column; flex:1; min-height:0; }
   .layout > main { flex:1; min-width:0; }
   .proj { font-size:10.5px; font-weight:700; color:var(--muted); border:1px solid var(--line); border-radius:4px; padding:0 5px; }
@@ -301,6 +375,21 @@ pre.text { white-space:pre-wrap; word-break:break-word; margin:6px 0 0; padding:
     .subnav { gap:6px; padding:10px 16px; top:52px; align-items:center; }
     .subnav a { height:32px; padding:0 12px; border:1px solid var(--line); border-radius:999px; color:var(--fg); } .subnav a small { display:none; }
     .subnav a.on { background:var(--strong); border-color:var(--strong); color:var(--on-strong); }
+    .lband { flex-direction:column; } .lt-row { border-right:0; border-bottom:1px solid var(--line); } .lt { flex:1; min-width:0; padding:10px 12px; } .lt .lt-i { width:26px; height:26px; } .lt b { font-size:20px; }
+    .lf-row { display:grid; grid-template-columns:repeat(auto-fit, minmax(0, 1fr)); } .lf { min-width:0; padding:10px 12px; grid-template-areas:"h" "bar"; grid-template-columns:1fr; } .lf-w { display:none; } .lf-h { flex-direction:row; align-items:baseline; gap:8px; } .lf-h b { font-size:20px; }
+    .fbar { flex-direction:column; align-items:stretch; } .stseg { overflow-x:auto; } .stseg button { flex:none; min-height:36px; }
+    .fbar { width:100%; max-width:100%; } .stseg { max-width:100%; }
+    .dd-t { width:100%; height:44px; } .dd-p { left:0; width:min(300px, calc(100vw - 48px)); } .frow .dd:nth-child(2) .dd-p { left:auto; right:0; } .dd-o { min-height:44px; }
+    table.wfl th:nth-child(4), table.wfl td:nth-child(4), table.wfl th:nth-child(6), table.wfl td:nth-child(6), table.wfl th:nth-child(7), table.wfl td:nth-child(7) { display:none; } table.wfl td.el { max-width:170px; } .fbar > * { min-width:0; max-width:100%; } .frow { display:grid; grid-template-columns:minmax(0, 1fr) minmax(0, 1fr); gap:6px; } .frow > * { min-width:0; } .fq { height:44px; } .fq { grid-column:1 / -1; } .fq input { width:100%; font-size:14px; }
+    .fbar, .sstrip { max-width:calc(100vw - 32px); }
+    table.wfl td { padding:10px 8px; } table.wfl th { padding:8px; }
+    .fclear { min-height:44px; }
+    /* des cibles de 44 px sans changer le dessin : la zone touchée déborde ce qui est peint */
+    .stseg { margin:-4px 0; } .stseg button { min-height:44px; position:relative; z-index:0; }
+    .stseg button[aria-pressed="true"] { background:none; box-shadow:none; }
+    .stseg button[aria-pressed="true"]::before { content:""; position:absolute; inset:4px 0; z-index:-1; border-radius:8px; background:var(--card); box-shadow:0 1px 2px rgba(0,0,0,.08), 0 0 0 1px var(--line); }
+    .reset { position:relative; } .reset::after { content:""; position:absolute; inset:-7px 0; }
+    .lf { position:relative; } .lf-h { position:static; } .lf-h::after { content:""; position:absolute; inset:0; }
     .tabbar { display:grid; grid-template-columns:repeat(5, minmax(0, 1fr)); position:fixed; left:0; right:0; bottom:0; z-index:6; background:var(--card); border-top:1px solid var(--line); padding-bottom:env(safe-area-inset-bottom, 0); }
     .tabbar a { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px; min-height:56px; color:var(--faint); font-size:10.5px; white-space:nowrap; } .tabbar a.on { color:var(--fg); font-weight:500; }
     .tabbar .ti { position:relative; height:22px; display:grid; place-items:center; } .tabbar .cnt { position:absolute; top:-4px; left:14px; min-width:16px; height:16px; padding:0 4px; font-size:10px; }
@@ -457,6 +546,14 @@ const role = who => `<span class="role r-${esc(roleName(who))}">${esc(who)}</spa
 const ENDED = new Set(['done', 'parked', 'failed']);
 const STATUS = {running:['run', 'en cours'], waiting:['run', 'en attente'], escalated:['q', 'escaladé'], done:['ok', 'terminé'], parked:['park', 'en pause'], failed:['bad', 'échoué']};
 const pill = status => { const [cls, text] = STATUS[status] || ['', status]; return `<span class="sp ${cls}"><i class="dot"></i>${esc(text)}</span>`; };
+/* La couleur d'une famille ; le shaping vient avant le building (l'ordre est celui du serveur). */
+const FAMILY_HUE = {shaping:'--product', building:'--architect'};
+const famHue = f => `var(${FAMILY_HUE[f] || '--script'})`;
+const titleOf = r => r.title || (r.issue ? '' : r.request || '');
+const repoOf = p => String(p).split('/').pop();
+const issueLink = r => r.issue ? `<a class="iss" href="https://github.com/${esc(r.project)}/issues/${r.issue}" target="_blank" rel="noopener" title="Ouvrir l'issue sur GitHub">#${r.issue}<i class="fa-solid fa-arrow-up-right-from-square"></i></a>` : '<span class="iss req" title="Une demande, pas encore d\'issue"><i class="fa-solid fa-pen-ruler"></i></span>';
+const wfBadge = r => `<span class="wfb" style="--h:${famHue(r.family)}"><i></i>${esc(r.workflow)}</span>`;
+const projCell = p => `<span class="pj"><span class="avs" style="--c:var(${hueOf(p)})">${esc(repoOf(p)[0].toUpperCase())}</span>${esc(repoOf(p))}</span>`;
 const itemOf = r => r.issue ? `#${r.issue}` : r.request ? esc(r.request.length > 60 ? r.request.slice(0, 59) + '…' : r.request) : '<span class="faint">—</span>';
 const stored = k => { try { return localStorage.getItem(k) || ''; } catch { return ''; } };
 const store = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
@@ -470,9 +567,12 @@ const kv = obj => !obj || !Object.keys(obj).length ? '' : `<div class="kv">${Obj
 const PAGE_SIZE = 10, pages = {};
 function paged(key, list) {
   const last = Math.max(0, Math.ceil(list.length / PAGE_SIZE) - 1), at = Math.min(pages[key] || 0, last);
-  const pager = list.length <= PAGE_SIZE ? '' : `<div class="pager"><span>${at * PAGE_SIZE + 1}–${Math.min(list.length, (at + 1) * PAGE_SIZE)} sur ${list.length}</span>
+  return {rows:list.slice(at * PAGE_SIZE, (at + 1) * PAGE_SIZE), pager:pagerOf(key, at, list.length)};
+}
+function pagerOf(key, at, total) {
+  const last = Math.max(0, Math.ceil(total / PAGE_SIZE) - 1);
+  return total <= PAGE_SIZE ? '' : `<div class="pager"><span>${at * PAGE_SIZE + 1}–${Math.min(total, (at + 1) * PAGE_SIZE)} sur ${total}</span>
     <button data-page="${key}:${at - 1}" ${at ? '' : 'disabled'} aria-label="Page précédente">‹</button><button data-page="${key}:${at + 1}" ${at < last ? '' : 'disabled'} aria-label="Page suivante">›</button></div>`;
-  return {rows:list.slice(at * PAGE_SIZE, (at + 1) * PAGE_SIZE), pager};
 }
 const metric = (label, value, unit = '') => `<div class="metric"><small>${label}</small><b>${value}</b>${unit ? `<span class="unit">${unit}</span>` : ''}</div>`;
 const bar = (done, total, cls = '') => `<div class="bar"><i class="${cls}" style="width:${total ? Math.min(100, 100 * done / total) : 0}%"></i></div>`;
@@ -496,7 +596,10 @@ function escalationCard(e) {
 function runTable(runs, key) {
   if (!runs.length) return '<p class="empty">Aucun run.</p>';
   const {rows, pager} = paged(key, runs);
-  return pager + `<table class="list"><thead><tr><th>Run</th><th>Workflow</th><th>Élément</th><th>Projet</th><th>Nœud</th><th>Statut</th><th>Mode</th><th>Durée</th><th class="num">Coût</th></tr></thead><tbody>
+  return pager + rowsTable(rows);
+}
+function rowsTable(rows) {
+  return `<table class="list"><thead><tr><th>Run</th><th>Workflow</th><th>Élément</th><th>Projet</th><th>Nœud</th><th>Statut</th><th>Mode</th><th>Durée</th><th class="num">Coût</th></tr></thead><tbody>
     ${rows.map(r => `<tr data-href="#/run/${encodeURIComponent(r.id)}"><td class="mono">${esc(r.id)}</td><td>${esc(r.workflow)}</td><td>${itemOf(r)}</td><td><span class="proj">${esc(r.project)}</span></td>
     <td class="mono">${esc(r.node)}</td><td>${pill(r.status)}</td><td>${esc(r.mode)}</td><td class="elapsed num">${liveDur(r.started_at, ENDED.has(r.status) ? r.updated_at : null)}</td><td class="num">${money(r.cost_usd)}</td></tr>`).join('')}</tbody></table>`;
 }
@@ -520,12 +623,116 @@ function overviewPage() {
       <div class="muted">${w.runs} run(s)${w.live ? ` · ${w.live} vivant(s)` : ''}${w.escalated ? ` · <span style="color:var(--warn)">${w.escalated} escaladé(s)</span>` : ''}${w.last_at ? ' · dernier ' + when(w.last_at) : ''}</div></a>`).join('') || '<p class="empty">Aucun run dans la base.</p>'}</div></section>`;
 }
 
-/* --- un workflow : un onglet par nom trouvé dans la base ------------------------------------ */
-function workflowPage(name) {
-  const w = workflows().find(x => x.name === name);
-  if (!w) return `<p class="empty">Aucun run du workflow « ${esc(name)} ».</p>`;
-  const runs = (DATA?.runs || []);
-  return `<div class="hero-line"><h1 style="margin:0">${esc(name)}</h1><span class="tag">${esc(w.family)}</span><span>${w.runs} run(s) · ${w.live} vivant(s)</span></div>${runTable(runs, 'wf:' + name)}`;
+/* --- les workflows : une seule liste des runs du périmètre, filtrée et paginée par le serveur ------- */
+function workflowsPage() {
+  if (!DATA?.scope) return '<p class="empty">La liste des runs n’a pas pu être lue.</p>';
+  const scope = project === 'all' ? 'tous les projets' : project;
+  const body = !DATA.scope.runs ? `<p class="empty">Aucun run sur ${esc(scope)}.</p>`
+    : DATA.total ? pagerOf('wf', DATA.page - 1, DATA.total) + workflowsTable(DATA.runs)
+    : '<p class="empty">Aucun run ne correspond aux filtres. <button class="fclear" data-wff="clear:">Effacer les filtres</button></p>';
+  const filtered = Object.keys(F).some(key => F[key] !== DEFAULT_FILTERS[key]);
+  return `<div class="hero-line wf-hero"><h1 style="margin:0">Workflows</h1><span>${esc(scope)} · ${DATA.scope.runs} run(s)</span>
+    <button class="reset ${filtered ? 'on' : ''}" data-wff="clear:" ${filtered ? '' : 'disabled'} title="Revenir à la vue par défaut"><i class="fa-solid fa-rotate-left"></i> Réinitialiser les filtres</button></div>${activeBand(DATA.active)}${filterBar(DATA.facets)}${body}`;
+}
+/* Le bandeau : les runs actifs du périmètre, quels que soient les filtres ; un clic filtre la liste. */
+function activeBand(active) {
+  const tile = (status, label, cls, icon) => { const n = active[status]; return `<button class="lt ${cls} ${n ? 'hot' : 'cold'} ${F.status === status && !F.family && !F.workflow ? 'on' : ''}" data-wff="status:${status}">
+    <span class="lt-i">${icon}</span><b>${n}</b><small>${label}</small></button>`; };
+  return `<div class="lband" aria-label="Runs actifs">
+    <div class="lt-row">${tile('running', 'en cours', 'run', '<i class="pdot"></i>')}${tile('waiting', 'en attente', 'wait', '<i class="fa-solid fa-hourglass-half"></i>')}${tile('escalated', active.escalated === 1 ? 'escaladé' : 'escaladés', 'q', '<i class="fa-solid fa-triangle-exclamation"></i>')}</div>
+    <div class="lf-row">${active.families.map(familyBlock).join('') || '<span class="lquiet"><i class="fa-solid fa-mug-hot"></i> Rien ne tourne sur ce périmètre.</span>'}</div></div>`;
+}
+function familyBlock({family, runs, workflows}) {
+  const on = F.status === 'active' && (F.family === family || workflows.some(w => w.workflow === F.workflow));
+  const shade = i => `opacity:${1 - i * .22}`;
+  return `<div class="lf ${on ? 'on' : ''}" style="--h:${famHue(family)}"><button class="lf-h" data-wff="family:${esc(family)}"><small>${esc(family)}</small><b>${runs}</b></button>
+    <div class="lf-bar">${workflows.map((w, i) => `<i style="flex:${w.runs};${shade(i)}" title="${esc(w.workflow)} ${w.runs}"></i>`).join('')}</div>
+    <div class="lf-w">${workflows.map((w, i) => `<button class="${F.workflow === w.workflow && F.status === 'active' ? 'on' : ''}" data-wff="workflow:${esc(w.workflow)}"><i style="${shade(i)}"></i>${esc(w.workflow)} <b>${w.runs}</b></button>`).join('')}</div></div>`;
+}
+/* La barre de filtres : les comptes sont ceux du serveur (`facets`), la page n'en calcule que les totaux. */
+const STATUS_CHIPS = [['', 'Tous', ''], ['active', 'Actifs', 'run'], ['escalated', 'Escaladés', 'q'], ['done', 'Terminés', 'ok'], ['failed', 'Échoués', 'bad'], ['parked', 'En pause', 'park']];
+let openDD = '';
+const sumRuns = lines => lines.reduce((total, line) => total + line.runs, 0);
+function filterBar({status, family, workflow}) {
+  const chips = STATUS_CHIPS.map(([value, label, dot]) => `<button data-wff="status:${value}" aria-pressed="${F.status === value}">${dot ? `<i class="sd ${dot}"></i>` : ''}${label}<small>${status[value]}</small></button>`).join('');
+  const families = [{items:family.map(l => ({value:l.family, n:l.runs, hue:famHue(l.family)}))}];
+  const workflowsByFamily = [...new Set(workflow.map(l => l.family))].map(name => ({title:name, hue:famHue(name),
+    items:workflow.filter(l => l.family === name).map(l => ({value:l.workflow, n:l.runs, hue:famHue(name)}))}));
+  return `<div class="fbar"><div class="stseg" role="group" aria-label="Statut">${chips}</div>
+    <div class="frow">${dropdown('family', 'Famille', 'Toutes les familles', 'fa-layer-group', families, sumRuns(family))}${dropdown('workflow', 'Workflow', 'Tous les workflows', 'fa-diagram-project', workflowsByFamily, sumRuns(workflow))}
+    <label class="fq ${F.q ? 'set' : ''}"><i class="fa-solid fa-magnifying-glass"></i><input type="search" placeholder="#issue, titre, run…" value="${esc(F.q)}" data-wfq aria-label="Chercher"></label></div></div>`;
+}
+function dropdown(key, label, allLabel, icon, groups, total) {
+  const current = F[key], currentHue = groups.flatMap(g => g.items).find(o => o.value === current)?.hue || 'var(--script)';
+  const option = (value, text, n, hue) => `<button class="dd-o ${current === value ? 'sel' : ''}" data-ddv="${key}:${esc(value)}" role="option" aria-selected="${current === value}">
+    ${hue ? `<i class="dd-dot" style="background:${hue}"></i>` : '<i class="fa-solid fa-asterisk dd-all"></i>'}<span>${esc(text)}</span><small>${n}</small>${current === value ? '<i class="fa-solid fa-check ck"></i>' : ''}</button>`;
+  return `<div class="dd ${openDD === key ? 'open' : ''} ${current ? 'set' : ''}" style="${current ? `--h:${currentHue}` : ''}">
+    <button class="dd-t" data-dd="${key}" aria-haspopup="listbox" aria-expanded="${openDD === key}"><i class="fa-solid ${icon} dd-ic"></i>${current ? `<i class="dd-dot" style="background:${currentHue}"></i><span>${esc(current)}</span>` : `<span class="ph">${label}</span>`}<i class="fa-solid fa-chevron-down cv"></i></button>
+    ${openDD === key ? `<div class="dd-p" role="listbox" aria-label="${label}">${option('', allLabel, total)}<div class="dd-sep"></div>
+      ${groups.map(g => (g.title ? `<div class="dd-g" style="color:${g.hue}">${esc(g.title)}</div>` : '') + g.items.map(o => option(o.value, o.value, o.n, o.hue)).join('')).join('')}</div>` : ''}</div>`;
+}
+function chooseInMenu(key, value) {
+  F[key] = value;
+  if (key === 'family') F.workflow = '';
+  openDD = '';
+  pages.wf = 0;
+  reload();
+}
+function toggleMenu(key) {
+  openDD = openDD === key ? '' : key;
+  render();
+}
+/* La recherche attend la fin de la frappe, puis rend le curseur à sa place. */
+let searchTimer = null;
+function search(text) {
+  F.q = text;
+  pages.wf = 0;
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(reload, 250);
+}
+function keepingCaret(paint) {
+  const input = document.activeElement?.matches('[data-wfq]') ? document.activeElement : null;
+  const at = input?.selectionStart;
+  paint();
+  const next = input && document.querySelector('[data-wfq]');
+  if (next && next !== input) { next.focus(); next.setSelectionRange(at, at); }
+}
+const DEFAULT_FILTERS = {status:'', family:'', workflow:'', q:''};
+const F = {...DEFAULT_FILTERS};
+/* Un clic du bandeau, d'un statut ou de « Effacer les filtres » : la famille et le workflow du bandeau disent « actifs ». */
+function applyFilter(kind, value) {
+  if (kind === 'clear') clearFilters();
+  else if (kind === 'status') F.status = value;
+  else if (kind === 'family') Object.assign(F, {status:'active', family:value, workflow:''});
+  else if (kind === 'workflow') Object.assign(F, {status:'active', family:'', workflow:value});
+  pages.wf = 0;
+  reload();
+}
+function workflowsTable(runs) {
+  return `<div class="tscroll"><table class="list wfl"><thead><tr><th>Élément</th><th>Workflow</th><th>Projet</th><th>Nœud</th><th>Statut</th><th>Durée</th><th class="num">Coût</th></tr></thead><tbody>
+    ${runs.map(r => `<tr data-href="#/run/${encodeURIComponent(r.id)}"><td class="el"><div class="el-1">${issueLink(r)}<span class="ttl">${esc(titleOf(r)) || '<span class="faint">—</span>'}</span></div><div class="rid">${esc(r.id)}</div></td>
+    <td>${wfBadge(r)}</td><td>${projCell(r.project)}</td><td class="mono">${esc(r.node)}</td><td>${pill(r.status)}</td>
+    <td class="elapsed num">${liveDur(r.started_at, ENDED.has(r.status) ? r.updated_at : null)}</td><td class="num">${money(r.cost_usd)}</td></tr>`).join('')}</tbody></table></div>`;
+}
+function runsQuery() {
+  return new URLSearchParams({project:project === 'all' ? '' : project, ...F, page:(pages.wf || 0) + 1});
+}
+function clearFilters() {
+  Object.assign(F, DEFAULT_FILTERS);
+  openDD = '';
+  pages.wf = 0;
+}
+/* Arriver sur la liste par le menu (ou d'une autre section), c'est la vue par défaut ; revenir d'un run garde les filtres. */
+let lastPage = 'wf';
+function arriveOn(page) {
+  if (page === 'wf' && !['wf', 'run'].includes(lastPage)) clearFilters();
+  lastPage = page;
+}
+/* Un ancien lien `#/wf/<nom>` ouvre la liste filtrée sur ce workflow. */
+function adoptWorkflowLink(name) {
+  Object.assign(F, {status:'', family:'', workflow:name});
+  pages.wf = 0;
+  history.replaceState(null, '', '#/wf');
 }
 
 /* --- un run : graphe, chronologie, rapports, coût -------------------------------------------- */
@@ -880,8 +1087,11 @@ function runPage() {
   if (!d || d.error) return '<p class="empty">Run introuvable.</p>';
   const r = d.run, nodes = d.events.filter(e => e.kind === 'node_started').length;
   const body = {graph:graphTab, timeline:x => timeline(x.events, r.started_at), reports:reportsTab, cost:costTab}[tab](d);
-  return `<div class="crumbs"><a href="#/wf/${encodeURIComponent(r.workflow)}">${esc(r.workflow)}</a> › <b>${esc(r.id)}</b></div>
-    <div class="d-head"><div><h1><span>${esc(r.workflow)}</span> ${itemOf(r)}</h1><div class="pills">${pill(r.status)}<span class="tag">${esc(r.family)}</span><span class="proj">${esc(r.project)}</span><span class="tag">${esc(r.mode)}</span>
+  const branch = d.repos?.[0]?.branch;
+  return `<div class="crumbs"><a href="#/wf">Workflows</a> › <a href="#/wf/${encodeURIComponent(r.workflow)}">${esc(r.workflow)}</a> › <b>${r.issue ? '#' + r.issue : esc(r.id)}</b></div>
+    <div class="d-head"><div><div class="d-kick">${wfBadge(r)}${r.issue ? issueLink(r) : ''}<span class="faint mono">${esc(r.id)}</span></div>
+      <h1 class="d-title">${esc(titleOf(r)) || `<span>${esc(r.workflow)}</span> ${itemOf(r)}`}</h1>
+      ${branch ? `<div class="d-branch"><i class="fa-solid fa-code-branch"></i><span class="mono">${esc(branch)}</span></div>` : ''}<div class="pills">${pill(r.status)}<span class="tag">${esc(r.family)}</span><span class="proj">${esc(r.project)}</span><span class="tag">${esc(r.mode)}</span>
       <span class="tag">propriétaire : ${esc(r.owner || '—')}</span>${r.mission ? `<a class="tag" href="${missionHref(r.mission)}">mission ${esc(r.mission)}</a>` : ''}</div></div></div>
     ${d.escalation ? escalationCard({...d.escalation, run:r.id, workflow:r.workflow, project:r.project, issue:r.issue}) : ''}
     <div class="metrics">${metric('Nœud courant', `<span class="mono">${esc(r.node)}</span>`)}${metric('Durée', liveDur(r.started_at, ENDED.has(r.status) ? r.updated_at : null))}
@@ -1127,8 +1337,7 @@ const INSIGHTS_TABS = [['capacity', 'Capacité']];
 const SECTIONS = [['overview', "Vue d'ensemble"], ['wf', 'Workflows'], ['missions', 'Missions'], ['costs', 'Coûts'], ['insights', 'Insights']];
 const route = () => { const [page = 'overview', id = ''] = location.hash.slice(2).split('/').map(decodeURIComponent); return {page:['overview', 'wf', 'run', 'missions', 'costs', 'insights'].includes(page) ? page : 'overview', id}; };
 const sectionOf = rt => rt.page === 'run' ? 'wf' : rt.page;
-const lastWorkflow = () => stored('runwright-workflow');
-const sectionHref = k => k === 'costs' ? '#/costs/runs' : k === 'insights' ? '#/insights/capacity' : k === 'wf' ? (OV?.workflows.length ? `#/wf/${encodeURIComponent(OV.workflows.find(w => w.name === lastWorkflow())?.name || OV.workflows[0].name)}` : '#/overview') : `#/${k}`;
+const sectionHref = k => k === 'costs' ? '#/costs/runs' : k === 'insights' ? '#/insights/capacity' : `#/${k}`;
 const sectionBadge = k => !OV ? {n:0, cls:''} : k === 'overview' ? (escalations().length ? {n:escalations().length, cls:'q'} : {n:live().length, cls:'run'})
   : k === 'missions' ? {n:missions().filter(m => m.status === 'active').length, cls:''} : {n:0, cls:''};
 const TAB_ICON = {
@@ -1138,12 +1347,11 @@ const TAB_ICON = {
 };
 const badgeOf = k => { const {n, cls} = sectionBadge(k); return n ? `<span class="cnt ${cls}">${n}</span>` : ''; };
 function menu(rt) {
-  const on = sectionOf(rt), current = rt.page === 'wf' ? rt.id : DATA?.run?.workflow;
+  const on = sectionOf(rt);
   return {
     nav:SECTIONS.map(([k, l]) => `<a href="${sectionHref(k)}" class="${k === on ? 'on' : ''}" ${k === on ? 'aria-current="page"' : ''}>${l}${badgeOf(k)}</a>`).join(''),
     tabs:SECTIONS.map(([k, l]) => `<a href="${sectionHref(k)}" class="${k === on ? 'on' : ''}"><span class="ti"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">${TAB_ICON[k]}</svg>${badgeOf(k)}</span><span>${l}</span></a>`).join(''),
-    sub:on === 'wf' && OV ? OV.workflows.map(w => `<a href="#/wf/${encodeURIComponent(w.name)}" role="tab" class="${w.name === current ? 'on' : ''}" aria-selected="${w.name === current}">${esc(w.name)} <small>${w.runs}</small></a>`).join('')
-      : on === 'missions' && OV ? missionTabs(rt.id)
+    sub:on === 'missions' && OV ? missionTabs(rt.id)
       : on === 'costs' ? COST_TABS.map(([k, l]) => `<a href="#/costs/${k}" role="tab" class="${k === costTabOf(rt) ? 'on' : ''}" aria-selected="${k === costTabOf(rt)}">${l}</a>`).join('')
       : on === 'insights' ? INSIGHTS_TABS.map(([k, l]) => `<a href="#/insights/${k}" role="tab" class="on" aria-selected="true">${l}</a>`).join('') : '',
   };
@@ -1231,7 +1439,7 @@ async function dockCommand(name) {
   paintDock();
   await refresh();
 }
-const PAGES = {overview:overviewPage, wf:rt => workflowPage(rt.id), run:runPage, missions:rt => missionsPage(rt.id), costs:costsPage, insights:insightsPage};
+const PAGES = {overview:overviewPage, wf:workflowsPage, run:runPage, missions:rt => missionsPage(rt.id), costs:costsPage, insights:insightsPage};
 async function render() {
   const rt = route();
   paintSide();
@@ -1239,7 +1447,8 @@ async function render() {
   paintDock();
   const ok = !OV.escalations.length && OV.agents.every(a => AGENT_OK.has(a.status));
   const h = document.getElementById('health'); h.className = 'health' + (ok ? '' : ' warn'); h.innerHTML = `<i class="dot"></i><span>${ok ? 'Runwright OK' : 'Runwright à vérifier'}</span>`;
-  const paintedNow = paintPage(PAGES[rt.page](rt));
+  let paintedNow = null;
+  keepingCaret(() => { paintedNow = paintPage(PAGES[rt.page](rt)); });
   const dark = isDark();
   if (paintedNow || drawnDark !== dark) {
     const saved = paintedNow || {top:document.querySelector('main').scrollTop, scrolled:document.querySelector('.gwrap')?.scrollLeft ?? null, key:location.hash};
@@ -1298,13 +1507,18 @@ function restoreScroll(saved) {
   });
 }
 /* Ce que la route demande en plus de la vue d'ensemble : les runs d'un workflow, le détail d'un run. */
+let asked = 0, loadedRoute = '';
 async function loadRoute() {
-  const rt = route(); DATA = null;
+  const rt = route(), ask = ++asked, key = `${rt.page}/${rt.id}`;
+  let found = null;
+  if (key !== loadedRoute) { DATA = null; loadedRoute = key; }  // la même route garde ses données le temps de relire
+  arriveOn(rt.page);
   try {
-    if (rt.page === 'wf') { store('runwright-workflow', rt.id); DATA = await (await fetch(`/api/runs?workflow=${encodeURIComponent(rt.id)}&project=${project === 'all' ? '' : encodeURIComponent(project)}`, {cache:'no-store'})).json(); }
-    else if (rt.page === 'run') DATA = await (await fetch('/api/run/' + encodeURIComponent(rt.id), {cache:'no-store'})).json();
-    else if (rt.page === 'costs') DATA = await (await fetch(`/api/costs?project=${project === 'all' ? '' : encodeURIComponent(project)}`, {cache:'no-store'})).json();
-  } catch { DATA = null; }
+    if (rt.page === 'wf') { if (rt.id) adoptWorkflowLink(rt.id); found = await (await fetch('/api/runs?' + runsQuery(), {cache:'no-store'})).json(); }
+    else if (rt.page === 'run') found = await (await fetch('/api/run/' + encodeURIComponent(rt.id), {cache:'no-store'})).json();
+    else if (rt.page === 'costs') found = await (await fetch(`/api/costs?project=${project === 'all' ? '' : encodeURIComponent(project)}`, {cache:'no-store'})).json();
+  } catch { found = null; }
+  if (ask === asked) DATA = found;  // une réponse en retard ne remplace pas la plus récente
 }
 const reload = async () => { await loadRoute(); await render(); };
 function paintTicks() {
@@ -1322,11 +1536,17 @@ document.addEventListener('click', e => {
   const tb = e.target.closest('[data-tab]'); if (tb) { tab = tb.dataset.tab; render(); return; }
   if (e.target.closest('#theme')) { theme = {auto:'light', light:'dark', dark:'auto'}[theme]; store('runwright-theme', theme); applyTheme(); render(); return; }
   const op = e.target.closest('[data-open]'); if (op) { const id = +op.dataset.open; opened.has(id) ? opened.delete(id) : opened.add(id); render(); return; }
-  const pg = e.target.closest('[data-page]'); if (pg) { const [k, n] = pg.dataset.page.split(/:(?=[^:]*$)/); pages[k] = +n; render(); return; }
-  const pj = e.target.closest('[data-project]'); if (pj) { project = pj.dataset.project; reload(); return; }
+  const pg = e.target.closest('[data-page]'); if (pg) { const [k, n] = pg.dataset.page.split(/:(?=[^:]*$)/); pages[k] = +n; k === 'wf' ? reload() : render(); return; }
+  const dt = e.target.closest('[data-dd]'); if (dt) { toggleMenu(dt.dataset.dd); return; }
+  const dv = e.target.closest('[data-ddv]'); if (dv) { chooseInMenu(...dv.dataset.ddv.split(/:(.*)/s, 2)); return; }
+  if (openDD && !e.target.closest('.dd')) toggleMenu(openDD);
+  const ff = e.target.closest('[data-wff]'); if (ff) { applyFilter(...ff.dataset.wff.split(/:(.*)/s, 2)); return; }
+  const pj = e.target.closest('[data-project]'); if (pj) { project = pj.dataset.project; pages.wf = 0; reload(); return; }
   if (e.target.closest('a')) return;
   const tr = e.target.closest('tr[data-href]'); if (tr) location.hash = tr.dataset.href;
 });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && openDD) toggleMenu(openDD); });
+document.addEventListener('input', e => { const q = e.target.closest('[data-wfq]'); if (q) search(q.value); });
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if (theme === 'auto') { applyTheme(); render(); } });
 let resized = null;
 addEventListener('resize', () => { clearTimeout(resized); resized = setTimeout(() => { if (OV && route().page === 'missions') render(); }, 200); });

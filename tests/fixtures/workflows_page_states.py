@@ -67,7 +67,8 @@ def seed(path, state):
             slug = TITLES.get((proj, issue), req or "").lower()
             slug = "".join(ch if ch.isalnum() else "-" for ch in slug).strip("-")[:40]
             rid = f"{wf}-{issue or 'req'}-{abs(hash(rid)) % 65536:04x}"
-            demo._run(c, clock, rid, wf, FAMILY[wf], proj, issue, req, status, node, started, events, costs)
+            demo._run(c, clock, rid, wf, FAMILY[wf], proj, issue, req, status, node, started, events, costs,
+                      title=TITLES.get((proj, issue)))
             repo = proj.split("/")[1]
             ctx = {"repos": {repo: {"branch": f"runwright/{issue or 'shape'}-{slug}", "project": proj}}, "in_play": [repo]}
             state = json.loads(c.execute("SELECT state_json FROM runs WHERE id=?", (rid,)).fetchone()[0]); state["context"] = ctx
