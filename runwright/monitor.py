@@ -52,14 +52,23 @@ def wake_agents(ports, memory: dict) -> list[str]:
     """Réveille chaque agent dont la boîte a du non-lu, une seule fois pour le même lot."""
     done = []
     for agent in _judging_agents(ports):
-        lot = _unread_lot(ports, agent["name"])
-        if not lot:
-            memory.pop(agent["name"], None)  # boîte vidée : le prochain lot réveillera
-        elif memory.get(agent["name"]) != lot:
-            ports.orchestrator.send_to_terminal(agent["terminal"], WAKE_TEXT)
-            memory[agent["name"]] = lot
-            done.append(f"woke {agent['name']} ({len(lot)} unread)")
+        try:
+            done += _wake(ports, memory, agent)
+        except Exception as error:  # une boîte en panne ne doit pas empêcher de réveiller les autres
+            done.append(f"error on {agent['name']}: {error}")
     return done
+
+
+def _wake(ports, memory: dict, agent: dict) -> list[str]:
+    lot = _unread_lot(ports, agent["name"])
+    if not lot:
+        memory.pop(agent["name"], None)  # boîte vidée : le prochain lot réveillera
+        return []
+    if memory.get(agent["name"]) == lot:
+        return []
+    ports.orchestrator.send_to_terminal(agent["terminal"], WAKE_TEXT)
+    memory[agent["name"]] = lot
+    return [f"woke {agent['name']} ({len(lot)} unread)"]
 
 
 def _judging_agents(ports) -> list[dict]:
