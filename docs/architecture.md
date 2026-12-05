@@ -358,7 +358,9 @@ dernière erreur de consommation.
 
 Le first-mate et les captains ne corrigent jamais un défaut eux-mêmes : ils le déposent. `runwright file-issue` :
 
-1. **Signature** `<cause>@<workflow>.<nœud>` : `--signature`, sinon la dernière escalade du run `--run`.
+1. **Signature** `<cause>@<workflow>.<nœud>` : `--signature`, sinon la dernière escalade du run `--run`. Pour
+   `action.error`, la cause porte aussi les six premiers mots du message (l'action comprise), sans chiffres ni chemins :
+   `action.error:merge-graphql-base-branch-was-modified@improve.merge`.
 2. **Dédoublonnage** parmi les issues du label `runwright:defect` (ouvertes et fermées, port
    `issues_with_label`) qui portent la signature dans leur bloc : ouverte → un commentaire « seen again » ; fermée →
    rouverte (`reopen_issue`) avec « Recurred », sauf si les notes de release du plugin citent `#<n>` dans une version

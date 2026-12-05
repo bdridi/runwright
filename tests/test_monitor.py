@@ -460,6 +460,18 @@ class TestRecidive(MonitorTestCase):
             self.probe()
         self.assertEqual(self.facts_to("first-mate"), [])
 
+    def test_un_action_error_ne_recidive_que_sur_le_meme_message(self):
+        self.host.add_issue(self.HOME, 901, "merge refused", state="closed", labels=["runwright:defect"],
+                            body='```toml # runwright\nsignature = "action.error:merge-graphql-base-branch-was-modified'
+                                 '@build.code"\n```')
+        self.add_run("r1", status="escalated", node="code")
+        self.store.append("r1", "run_started", None, {"version": "9.9.9"})
+        for message in ("merge: fatal: could not read from /tmp/a", "merge: GraphQL: Base branch was modified. Review."):
+            self.store.append("r1", "escalation", "code", {"cause": "action.error", "context": message})
+            self.probe()
+        [fact] = self.orch.messages_to("first-mate", "fact")
+        self.assertEqual(901, fact.body["detail"]["issue"])
+
     def test_les_signatures_ne_sont_relues_qu_a_l_intervalle(self):
         self.probe()
         self.probe()
