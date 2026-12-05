@@ -62,6 +62,7 @@ runwright/
   dashboard/server.py           http.server, lecture seule de la base, 127.0.0.1 ; seules écritures : le quai (§8.4)
   dashboard/box_office.py       la page Coûts : runs (workflow, rôle, modèle, distribution, jour, top) et pilotage
   dashboard/programme.py        le programme d'une mission : les drafts de sa préparation, les issues de son milestone et de sa navigation
+  dashboard/run_list.py         la liste de la page Workflows : les runs d'un périmètre filtrés, comptés et paginés en SQL
   dashboard/index.html          la page (la Scène reprise)
 tests/test_*.py                 unittest, `python3 -m unittest discover -s tests`
 ```
@@ -241,7 +242,8 @@ worker → run de l'orchestrator).
 ```sql
 runs(id TEXT PRIMARY KEY, workflow TEXT, family TEXT, project TEXT, issue INTEGER, request TEXT,
      mission TEXT, owner TEXT, mode TEXT, node TEXT, status TEXT, state_json TEXT,   -- mode : le niveau de confiance
-     pid INTEGER, terminal TEXT, started_at TEXT, updated_at TEXT)
+     pid INTEGER, terminal TEXT, started_at TEXT, updated_at TEXT,
+     title TEXT)   -- le titre de l'issue lu au lancement (`context["title"]`) ; NULL pour une demande ou un run plus ancien
 events(id INTEGER PRIMARY KEY AUTOINCREMENT, run_id TEXT, at TEXT, kind TEXT, node TEXT, data_json TEXT)
 messages(id TEXT PRIMARY KEY, run_id TEXT, at TEXT)          -- les messages déjà appliqués (dédoublonnage)
 missions(id TEXT PRIMARY KEY, project TEXT, milestone TEXT, captain TEXT, status TEXT, orders_json TEXT,
@@ -266,6 +268,10 @@ noté par `mission start` (un échec de GitHub sur cette lecture ne refuse rien 
 reload` et par la sonde `probe_milestones` du monitor (chaque mission active, à chaque tour ; la mission n'est
 resauvegardée que si la liste a changé, aucun fait n'est envoyé ; une erreur de GitHub garde la liste). Le dashboard en
 tire le programme d'une mission : drafts, puis issues du milestone, puis issues des runs building encore absentes.
+
+`runs.title` (migration 4) est écrit par `save_run` depuis `context["title"]`, que `launch` pose avec le titre de l'issue
+qu'il lit déjà ; le dashboard ne lit jamais GitHub. `runwright dashboard` ouvre une fois la base par `SqliteStore` (ce
+qui la migre) avant de la servir en `mode=ro`.
 
 `run_resumed` porte `{status, from: "parked"|"failed"}` ; `run_abandoned` porte `{by, removed: [chemins]}`.
 
