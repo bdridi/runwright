@@ -197,6 +197,11 @@ class TestActions(unittest.TestCase):
         self.assertEqual("Wishlist", pr.title)
         self.assertNotIn("Closes", pr.body)
 
+    def test_push_joue_tous_les_repos_en_jeu(self):
+        for action in (actions.push, actions.wait_ci):
+            with self.subTest(action=action.__name__):
+                self.assertTrue(getattr(action, "plays_all_in_play", False))
+
     def test_wait_ci_traduit_les_statuts(self):
         ctx = _ctx(context={"repos": {"app": {"pr": 7}}})
         for statut, attendu in (("green", "ok"), ("none", "no_checks"), ("red", "red"), ("pending", "wait")):

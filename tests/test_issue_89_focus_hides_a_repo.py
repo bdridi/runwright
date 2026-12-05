@@ -27,6 +27,14 @@ class TestFocusDuWaitCiEtPublish(EngineCase):
         ci.plays_all_in_play = True
         return ci
 
+    def _push(self):
+        """Un `push` de test : joue tous les repos en jeu, comme le vrai."""
+        def push(ctx):
+            self.calls.append(("push", ctx.repo["name"]))
+            return ActionResult("ok", {})
+        push.plays_all_in_play = True
+        return push
+
     def _build(self):
         return workflow(
             "publish",
@@ -39,6 +47,8 @@ class TestFocusDuWaitCiEtPublish(EngineCase):
         return [repo for name, repo in self.calls if name == "push"]
 
     def test_publish_pousse_aussi_un_repo_hors_du_focus(self):
+        """Documente la règle avec un `push` marqué comme le vrai ; la marque est portée par `test_actions.py`."""
+        self.actions["push"] = self._push()
         # api rouge puis vert ; web, hors du focus, a reçu entre-temps le commit d'un rôle consulté
         self.outcomes["ci"] = ["red", "ok", "ok"]  # wait_ci s'arrête au premier repo rouge
         self.assertEqual(self.run_of(self._build()).play(wait=False), "done")
