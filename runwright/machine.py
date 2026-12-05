@@ -9,6 +9,7 @@ Déterministe et relançable sans risque : ce qui vit déjà n'est pas recréé 
 
 import os
 import shlex
+import sys
 from pathlib import Path
 
 from runwright import monitor, quota, routing
@@ -71,6 +72,26 @@ def ensure_terminal(ports, name: str, command: str, model: str) -> str:
     return f"{name} terminal: created ({terminal})"
 
 
+def retire_agent(ports, name: str, announce=lambda: None) -> None:
+    """Retire l'agent `name` : sa ligne, sa boîte, puis son terminal, en dernier (l'appelant peut y tourner : `announce`
+    parle avant). Un terminal ou une boîte qu'Orca refuse de fermer est signalé, sans rien arrêter."""
+    terminal = registered_terminal(ports, name)
+    ports.store.delete_agent(name)
+    _best_effort(f"close the mailbox of {name}", ports.orchestrator.close_box, name)
+    announce()
+    close_terminal_if_any(ports, name, terminal)
+
+
+def registered_terminal(ports, name: str) -> str:
+    """Le terminal inscrit de l'agent `name`, vivant ou non ; "" sans lui."""
+    return next((agent["terminal"] or "" for agent in ports.store.agents() if agent["name"] == name), "")
+
+
+def close_terminal_if_any(ports, name: str, terminal: str) -> None:
+    if terminal:
+        _best_effort(f"close the terminal of {name}", ports.orchestrator.close_terminal, terminal)
+
+
 def living_terminal(ports, name: str) -> str | None:
     """Le terminal inscrit de l'agent `name` s'il vit encore ; sinon None."""
     for agent in ports.store.agents():
@@ -97,6 +118,13 @@ def first_mate_command(model: str, remote: bool = True) -> str:
 
 
 # ---------- les détails ----------
+
+def _best_effort(what: str, close, target: str) -> None:
+    try:
+        close(target)
+    except Exception as error:  # déjà parti, ou Orca en panne : le retrait continue
+        print(f"warning: could not {what}: {error}", file=sys.stderr)
+
 
 def _ensure_home() -> str:
     home = runwright_home()
