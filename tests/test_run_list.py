@@ -105,6 +105,30 @@ class SearchTest(_SeededBase):
             self.assertEqual(0, self.page(q=q)["total"], q)
 
 
+class ActiveBandTest(_SeededBase):
+    def test_les_actifs_par_statut_puis_par_famille_le_shaping_d_abord(self):
+        active = self.page()["active"]
+        self.assertEqual((5, 1, 1), (active["running"], active["waiting"], active["escalated"]))
+        self.assertEqual([("shaping", 3, [("frame", 1), ("qualify", 1), ("shape", 1)]),
+                          ("building", 4, [("build", 2), ("heal", 1), ("quick", 1)])],
+                         [(family["family"], family["runs"], [(w["workflow"], w["runs"]) for w in family["workflows"]])
+                          for family in active["families"]])
+
+    def test_les_filtres_ne_changent_pas_le_bandeau(self):
+        self.assertEqual(self.page()["active"], self.page(status="done", family="building", q="zzz")["active"])
+
+    def test_le_bandeau_suit_le_perimetre(self):
+        active = self.page(project="bdridi/lephare")["active"]
+        self.assertEqual((1, 0, 0), (active["running"], active["waiting"], active["escalated"]))
+
+
+class QuietMachineTest(_SeededBase):
+    state = "quiet-machine"
+
+    def test_rien_ne_tourne(self):
+        self.assertEqual({"running": 0, "waiting": 0, "escalated": 0, "families": []}, self.page()["active"])
+
+
 class LargeBaseTest(_SeededBase):
     def fill(self):
         SqliteStore(str(self.path)).close()

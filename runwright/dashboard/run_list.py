@@ -9,22 +9,55 @@ import sqlite3
 ACTIVE = ("running", "waiting", "escalated")
 PER_PAGE = 10
 MAX_PER_PAGE = 100
+FAMILY_ORDER = ("shaping", "building")  # puis toute autre famille, par ordre alphabétique
 
 
 def page(connection: sqlite3.Connection, query: dict) -> dict:
-    """Une page de la liste : la taille du périmètre, le nombre de runs qui passent les filtres, et leurs lignes."""
+    """Une page de la liste : la taille du périmètre, ce qui y tourne, le nombre de runs qui passent les filtres et leurs
+    lignes. Le bandeau des actifs (`active`) ignore les filtres."""
     filters = _filters(query)
     total = _count(connection, filters)
     per_page = min(max(_number(query, "per_page", PER_PAGE), 1), MAX_PER_PAGE)
     number = min(max(_number(query, "page", 1), 1), max(1, -(-total // per_page)))
     project = query.get("project", "")
+    scope = _filters({"project": project})
     return {
-        "scope": {"project": project, "runs": _count(connection, _filters({"project": project}))},
+        "scope": {"project": project, "runs": _count(connection, scope)},
+        "active": _active_band(connection, scope),
         "total": total,
         "page": number,
         "per_page": per_page,
         "runs": _rows_of_page(connection, filters, per_page, (number - 1) * per_page),
     }
+
+
+def _active_band(connection: sqlite3.Connection, scope: dict) -> dict:
+    """Les runs actifs du périmètre : par statut, puis par famille avec leurs workflows (les plus joués d'abord)."""
+    where, values = _where({**scope, "status": _status_filter("active")})
+    rows = connection.execute(f"""SELECT status, family, workflow, count(*) AS runs FROM runs {where}
+                                  GROUP BY status, family, workflow""", values).fetchall()
+    return {**{status: sum(_totals(rows, "status").get(status, {}).values()) for status in ACTIVE},
+            "families": [_family_block(family, workflows) for family, workflows
+                         in sorted(_totals(rows, "family").items(), key=lambda item: _family_rank(item[0]))]}
+
+
+def _totals(rows: list, key: str) -> dict:
+    """Pour chaque valeur de `key`, les runs de chacun de ses workflows."""
+    found: dict = {}
+    for row in rows:
+        workflows = found.setdefault(row[key], {})
+        workflows[row["workflow"]] = workflows.get(row["workflow"], 0) + row["runs"]
+    return found
+
+
+def _family_block(family: str, workflows: dict) -> dict:
+    ranked = sorted(workflows.items(), key=lambda item: (-item[1], item[0]))
+    return {"family": family, "runs": sum(workflows.values()),
+            "workflows": [{"workflow": workflow, "runs": runs} for workflow, runs in ranked]}
+
+
+def _family_rank(family: str) -> tuple:
+    return (FAMILY_ORDER.index(family) if family in FAMILY_ORDER else len(FAMILY_ORDER), family or "")
 
 
 def _filters(query: dict) -> dict:

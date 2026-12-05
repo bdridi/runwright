@@ -118,6 +118,38 @@ pre.text { white-space:pre-wrap; word-break:break-word; margin:6px 0 0; padding:
   .subnav a:hover { color:var(--fg); } .subnav a.on { border-bottom-color:var(--fg); color:var(--fg); font-weight:500; }
   .subnav a small { color:var(--faint); font-family:"Geist Mono", ui-monospace, monospace; font-size:11.5px; font-weight:400; }
   .tabbar { display:none; }
+  /* les workflows : le bandeau des actifs */
+  .lband { display:flex; align-items:stretch; gap:0; margin:4px 0 14px; background:var(--card); border:1px solid var(--line); border-radius:12px; box-shadow:0 1px 2px rgba(0,0,0,.04); overflow:hidden; }
+  .lt-row { display:flex; border-right:1px solid var(--line); }
+  .lt { display:grid; grid-template-columns:auto auto; grid-template-rows:auto auto; column-gap:8px; align-items:center; padding:12px 18px; border:0; background:none; text-align:left; position:relative; min-width:112px; }
+  .lt + .lt { border-left:1px solid var(--line); }
+  .lt .lt-i { grid-row:1 / 3; display:grid; place-items:center; width:30px; height:30px; border-radius:9px; background:var(--soft); color:var(--faint); font-size:13px; }
+  .lt b { font-size:24px; line-height:1; font-weight:700; letter-spacing:-.02em; font-variant-numeric:tabular-nums; }
+  .lt small { font-size:11.5px; color:var(--muted); }
+  .lt.cold b { color:var(--faint); font-weight:600; }
+  .lt.run.hot .lt-i { background:var(--run-bg); } .lt.run.hot b { color:var(--run); }
+  .lt.wait.hot .lt-i { background:var(--run-bg); color:var(--run); }
+  .lt.q.hot { background:var(--q-bg); } .lt.q.hot .lt-i { background:var(--q-dot); color:#fff; } .lt.q.hot b, .lt.q.hot small { color:var(--q); }
+  .lt:hover { background:var(--soft); } .lt.q.hot:hover { filter:brightness(.97); }
+  .lf.on { background:color-mix(in srgb, var(--h) 9%, transparent); box-shadow:inset 0 -2px 0 var(--h); } .lt.on { box-shadow:inset 0 -2px 0 var(--fg); }
+  .lt-none::after { content:""; position:absolute; left:12px; right:12px; bottom:0; height:2px; border-radius:2px; background:var(--fg); }
+  .pdot { width:9px; height:9px; border-radius:50%; background:var(--faint); }
+  .lt.run.hot .pdot { background:var(--run-dot); box-shadow:0 0 0 0 var(--run-dot); animation:livering 1.6s infinite; }
+  @keyframes livering { 0% { box-shadow:0 0 0 0 rgba(234,179,8,.55); } 70% { box-shadow:0 0 0 8px rgba(234,179,8,0); } 100% { box-shadow:0 0 0 0 rgba(234,179,8,0); } }
+  .lf-row { flex:1; display:flex; align-items:stretch; min-width:0; }
+  .lf { flex:1; min-width:180px; padding:10px 18px; display:grid; grid-template-columns:auto 1fr; grid-template-areas:"h bar" "h w"; column-gap:14px; row-gap:6px; align-items:center; }
+  .lf + .lf { border-left:1px solid var(--line); }
+  .lf-h { grid-area:h; display:flex; flex-direction:column; align-items:flex-start; border:0; background:none; padding:0 4px 0 0; position:relative; }
+  .lf-h small { font-size:10.5px; font-weight:600; letter-spacing:.07em; text-transform:uppercase; color:var(--h); }
+  .lf-h b { font-size:24px; line-height:1.05; font-weight:700; letter-spacing:-.02em; font-variant-numeric:tabular-nums; }
+  .lf-bar { grid-area:bar; display:flex; gap:2px; height:6px; border-radius:99px; overflow:hidden; background:var(--soft); }
+  .lf-bar i { background:var(--h); }
+  .lf-w { grid-area:w; display:flex; flex-wrap:wrap; gap:4px 10px; }
+  .lf-w button { display:inline-flex; align-items:center; gap:5px; border:0; background:none; padding:1px 0; font-size:12px; color:var(--muted); }
+  .lf-w button i { width:7px; height:7px; border-radius:2px; background:var(--h); }
+  .lf-w button b { color:var(--fg); font-variant-numeric:tabular-nums; } .lf-w button:hover, .lf-w button.on { color:var(--fg); } .lf-w button.on { text-decoration:underline; text-underline-offset:3px; }
+  .lquiet { display:flex; align-items:center; gap:8px; padding:0 18px; color:var(--faint); font-size:12.5px; }
+  .fclear { display:inline-flex; align-items:center; gap:5px; border:0; background:none; color:var(--muted); font-size:12.5px; cursor:pointer; padding:0 6px; } .fclear:hover { color:var(--fg); }
   /* les workflows : une ligne dit ce qu'est l'élément */
   table.wfl td.el { max-width:420px; } .el-1 { display:flex; align-items:center; gap:8px; min-width:0; } .ttl { font-weight:500; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .rid { font-family:"Geist Mono", ui-monospace, monospace; font-size:11px; color:var(--faint); margin-top:1px; padding-left:2px; }
@@ -548,8 +580,35 @@ function workflowsPage() {
   if (!DATA?.scope) return '<p class="empty">La liste des runs n’a pas pu être lue.</p>';
   const scope = project === 'all' ? 'tous les projets' : project;
   const body = !DATA.scope.runs ? `<p class="empty">Aucun run sur ${esc(scope)}.</p>`
-    : pagerOf('wf', DATA.page - 1, DATA.total) + workflowsTable(DATA.runs);
-  return `<div class="hero-line"><h1 style="margin:0">Workflows</h1><span>${esc(scope)} · ${DATA.scope.runs} run(s)</span></div>${body}`;
+    : DATA.total ? pagerOf('wf', DATA.page - 1, DATA.total) + workflowsTable(DATA.runs)
+    : '<p class="empty">Aucun run ne correspond aux filtres. <button class="fclear" data-wff="clear:">Effacer les filtres</button></p>';
+  return `<div class="hero-line"><h1 style="margin:0">Workflows</h1><span>${esc(scope)} · ${DATA.scope.runs} run(s)</span></div>${activeBand(DATA.active)}${body}`;
+}
+/* Le bandeau : les runs actifs du périmètre, quels que soient les filtres ; un clic filtre la liste. */
+function activeBand(active) {
+  const tile = (status, label, cls, icon) => { const n = active[status]; return `<button class="lt ${cls} ${n ? 'hot' : 'cold'} ${F.status === status && !F.family && !F.workflow ? 'on' : ''}" data-wff="status:${status}">
+    <span class="lt-i">${icon}</span><b>${n}</b><small>${label}</small></button>`; };
+  return `<div class="lband" aria-label="Runs actifs">
+    <div class="lt-row">${tile('running', 'en cours', 'run', '<i class="pdot"></i>')}${tile('waiting', 'en attente', 'wait', '<i class="fa-solid fa-hourglass-half"></i>')}${tile('escalated', active.escalated === 1 ? 'escaladé' : 'escaladés', 'q', '<i class="fa-solid fa-triangle-exclamation"></i>')}</div>
+    <div class="lf-row">${active.families.map(familyBlock).join('') || '<span class="lquiet"><i class="fa-solid fa-mug-hot"></i> Rien ne tourne sur ce périmètre.</span>'}</div></div>`;
+}
+function familyBlock({family, runs, workflows}) {
+  const on = F.status === 'active' && (F.family === family || workflows.some(w => w.workflow === F.workflow));
+  const shade = i => `opacity:${1 - i * .22}`;
+  return `<div class="lf ${on ? 'on' : ''}" style="--h:${famHue(family)}"><button class="lf-h" data-wff="family:${esc(family)}"><small>${esc(family)}</small><b>${runs}</b></button>
+    <div class="lf-bar">${workflows.map((w, i) => `<i style="flex:${w.runs};${shade(i)}" title="${esc(w.workflow)} ${w.runs}"></i>`).join('')}</div>
+    <div class="lf-w">${workflows.map((w, i) => `<button class="${F.workflow === w.workflow && F.status === 'active' ? 'on' : ''}" data-wff="workflow:${esc(w.workflow)}"><i style="${shade(i)}"></i>${esc(w.workflow)} <b>${w.runs}</b></button>`).join('')}</div></div>`;
+}
+const DEFAULT_FILTERS = {status:'', family:'', workflow:'', q:''};
+const F = {...DEFAULT_FILTERS};
+/* Un clic du bandeau, d'un statut ou de « Effacer les filtres » : la famille et le workflow du bandeau disent « actifs ». */
+function applyFilter(kind, value) {
+  if (kind === 'clear') Object.assign(F, DEFAULT_FILTERS);
+  else if (kind === 'status') F.status = value;
+  else if (kind === 'family') Object.assign(F, {status:'active', family:value, workflow:''});
+  else if (kind === 'workflow') Object.assign(F, {status:'active', family:'', workflow:value});
+  pages.wf = 0;
+  reload();
 }
 function workflowsTable(runs) {
   return `<div class="tscroll"><table class="list wfl"><thead><tr><th>Élément</th><th>Workflow</th><th>Projet</th><th>Nœud</th><th>Statut</th><th>Durée</th><th class="num">Coût</th></tr></thead><tbody>
@@ -557,8 +616,14 @@ function workflowsTable(runs) {
     <td>${wfBadge(r)}</td><td>${projCell(r.project)}</td><td class="mono">${esc(r.node)}</td><td>${pill(r.status)}</td>
     <td class="elapsed num">${liveDur(r.started_at, ENDED.has(r.status) ? r.updated_at : null)}</td><td class="num">${money(r.cost_usd)}</td></tr>`).join('')}</tbody></table></div>`;
 }
-function runsQuery(workflow) {
-  return new URLSearchParams({project:project === 'all' ? '' : project, workflow, page:(pages.wf || 0) + 1});
+function runsQuery() {
+  return new URLSearchParams({project:project === 'all' ? '' : project, ...F, page:(pages.wf || 0) + 1});
+}
+/* Un ancien lien `#/wf/<nom>` ouvre la liste filtrée sur ce workflow. */
+function adoptWorkflowLink(name) {
+  Object.assign(F, {status:'', family:'', workflow:name});
+  pages.wf = 0;
+  history.replaceState(null, '', '#/wf');
 }
 
 /* --- un run : graphe, chronologie, rapports, coût -------------------------------------------- */
@@ -1332,7 +1397,7 @@ function restoreScroll(saved) {
 async function loadRoute() {
   const rt = route(); DATA = null;
   try {
-    if (rt.page === 'wf') DATA = await (await fetch('/api/runs?' + runsQuery(rt.id), {cache:'no-store'})).json();
+    if (rt.page === 'wf') { if (rt.id) adoptWorkflowLink(rt.id); DATA = await (await fetch('/api/runs?' + runsQuery(), {cache:'no-store'})).json(); }
     else if (rt.page === 'run') DATA = await (await fetch('/api/run/' + encodeURIComponent(rt.id), {cache:'no-store'})).json();
     else if (rt.page === 'costs') DATA = await (await fetch(`/api/costs?project=${project === 'all' ? '' : encodeURIComponent(project)}`, {cache:'no-store'})).json();
   } catch { DATA = null; }
@@ -1354,6 +1419,7 @@ document.addEventListener('click', e => {
   if (e.target.closest('#theme')) { theme = {auto:'light', light:'dark', dark:'auto'}[theme]; store('runwright-theme', theme); applyTheme(); render(); return; }
   const op = e.target.closest('[data-open]'); if (op) { const id = +op.dataset.open; opened.has(id) ? opened.delete(id) : opened.add(id); render(); return; }
   const pg = e.target.closest('[data-page]'); if (pg) { const [k, n] = pg.dataset.page.split(/:(?=[^:]*$)/); pages[k] = +n; k === 'wf' ? reload() : render(); return; }
+  const ff = e.target.closest('[data-wff]'); if (ff) { applyFilter(...ff.dataset.wff.split(/:(.*)/s, 2)); return; }
   const pj = e.target.closest('[data-project]'); if (pj) { project = pj.dataset.project; pages.wf = 0; reload(); return; }
   if (e.target.closest('a')) return;
   const tr = e.target.closest('tr[data-href]'); if (tr) location.hash = tr.dataset.href;
