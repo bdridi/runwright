@@ -407,6 +407,7 @@ def _monitor_keep_going() -> bool:
 def _dashboard(args, wiring) -> int:
     from runwright.dashboard import server
     config = load_config(args.project_dir)
+    SqliteStore(default_path()).close()  # le serveur lit en `mode=ro` : la base est migrée ici, une fois
     server.serve(default_path(), args.port or config.get("dashboard", {}).get("port", 7800), dock_file(),
                  _dock_commands(args.project_dir, wiring, server.Refused), _lanes_view(args.project_dir, wiring))
     return 0

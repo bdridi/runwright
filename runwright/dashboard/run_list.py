@@ -32,12 +32,22 @@ def _filters(query: dict) -> dict:
     found = {name: (f"{name} = ?", [query[name]]) for name in ("project", "family", "workflow") if query.get(name)}
     if query.get("status"):
         found["status"] = _status_filter(query["status"])
+    if query.get("q"):
+        found["q"] = _text_filter(query["q"])
     return found
 
 
 def _status_filter(status: str) -> tuple[str, list]:
     statuses = ACTIVE if status == "active" else (status,)
     return f"status IN ({_marks(statuses)})", list(statuses)
+
+
+def _text_filter(text: str) -> tuple[str, list]:
+    """Le texte, tel quel et sans égard à la casse, dans l'id, le titre, la demande ou `#<issue>`."""
+    escaped = text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    columns = ("id", "title", "request", "'#' || issue")
+    clause = " OR ".join(f"{column} LIKE ? ESCAPE '\\'" for column in columns)
+    return f"({clause})", [f"%{escaped}%"] * len(columns)
 
 
 def _where(filters: dict) -> tuple[str, list]:
@@ -58,7 +68,7 @@ def _rows_of_page(connection: sqlite3.Connection, filters: dict, limit: int, off
                      (SELECT sum(usd) FROM costs WHERE run_id = shown.id) AS cost_usd,
                      (SELECT count(*) FROM costs WHERE run_id = shown.id AND usd IS NOT NULL) AS priced
               FROM (SELECT id, workflow, family, project, issue, request, mission, owner, mode, node, status,
-                           started_at, updated_at
+                           started_at, updated_at, title
                     FROM runs {where} {order} LIMIT ? OFFSET ?) AS shown {order}"""
     rows = connection.execute(sql, [*values, *ACTIVE, limit, offset, *ACTIVE])
     return [dict(row) for row in rows]

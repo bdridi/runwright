@@ -118,6 +118,15 @@ pre.text { white-space:pre-wrap; word-break:break-word; margin:6px 0 0; padding:
   .subnav a:hover { color:var(--fg); } .subnav a.on { border-bottom-color:var(--fg); color:var(--fg); font-weight:500; }
   .subnav a small { color:var(--faint); font-family:"Geist Mono", ui-monospace, monospace; font-size:11.5px; font-weight:400; }
   .tabbar { display:none; }
+  /* les workflows : une ligne dit ce qu'est l'élément */
+  table.wfl td.el { max-width:420px; } .el-1 { display:flex; align-items:center; gap:8px; min-width:0; } .ttl { font-weight:500; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .rid { font-family:"Geist Mono", ui-monospace, monospace; font-size:11px; color:var(--faint); margin-top:1px; padding-left:2px; }
+  .iss { display:inline-flex; align-items:center; gap:4px; flex:none; font-family:"Geist Mono", ui-monospace, monospace; font-size:12px; font-weight:500; color:var(--accent, var(--focus)); background:var(--accent-bg, var(--soft)); padding:1px 7px; border-radius:6px; }
+  .iss i { font-size:8.5px; opacity:.7; } .iss:hover { text-decoration:underline; text-underline-offset:2px; } .iss.req { color:var(--muted); background:var(--soft); }
+  .wfb { display:inline-flex; align-items:center; gap:6px; font-size:12px; font-weight:500; padding:2px 9px 2px 7px; border-radius:99px; background:color-mix(in srgb, var(--h) 11%, transparent); color:color-mix(in srgb, var(--h) 80%, var(--fg)); }
+  .wfb i { width:7px; height:7px; border-radius:50%; background:var(--h); }
+  .pj { display:inline-flex; align-items:center; gap:7px; font-size:12.5px; }
+  .avs { width:18px; height:18px; border-radius:5px; display:grid; place-items:center; font-size:10px; font-weight:700; color:var(--c); background:color-mix(in srgb, var(--c) 16%, transparent); }
   .layout { display:flex; flex-direction:column; flex:1; min-height:0; }
   .layout > main { flex:1; min-width:0; }
   .proj { font-size:10.5px; font-weight:700; color:var(--muted); border:1px solid var(--line); border-radius:4px; padding:0 5px; }
@@ -457,6 +466,14 @@ const role = who => `<span class="role r-${esc(roleName(who))}">${esc(who)}</spa
 const ENDED = new Set(['done', 'parked', 'failed']);
 const STATUS = {running:['run', 'en cours'], waiting:['run', 'en attente'], escalated:['q', 'escaladé'], done:['ok', 'terminé'], parked:['park', 'en pause'], failed:['bad', 'échoué']};
 const pill = status => { const [cls, text] = STATUS[status] || ['', status]; return `<span class="sp ${cls}"><i class="dot"></i>${esc(text)}</span>`; };
+/* La couleur d'une famille ; le shaping vient avant le building (l'ordre est celui du serveur). */
+const FAMILY_HUE = {shaping:'--product', building:'--architect'};
+const famHue = f => `var(${FAMILY_HUE[f] || '--script'})`;
+const titleOf = r => r.title || (r.issue ? '' : r.request || '');
+const repoOf = p => String(p).split('/').pop();
+const issueLink = r => r.issue ? `<a class="iss" href="https://github.com/${esc(r.project)}/issues/${r.issue}" target="_blank" rel="noopener" title="Ouvrir l'issue sur GitHub">#${r.issue}<i class="fa-solid fa-arrow-up-right-from-square"></i></a>` : '<span class="iss req" title="Une demande, pas encore d\'issue"><i class="fa-solid fa-pen-ruler"></i></span>';
+const wfBadge = r => `<span class="wfb" style="--h:${famHue(r.family)}"><i></i>${esc(r.workflow)}</span>`;
+const projCell = p => `<span class="pj"><span class="avs" style="--c:var(${hueOf(p)})">${esc(repoOf(p)[0].toUpperCase())}</span>${esc(repoOf(p))}</span>`;
 const itemOf = r => r.issue ? `#${r.issue}` : r.request ? esc(r.request.length > 60 ? r.request.slice(0, 59) + '…' : r.request) : '<span class="faint">—</span>';
 const stored = k => { try { return localStorage.getItem(k) || ''; } catch { return ''; } };
 const store = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
@@ -531,8 +548,14 @@ function workflowsPage() {
   if (!DATA?.scope) return '<p class="empty">La liste des runs n’a pas pu être lue.</p>';
   const scope = project === 'all' ? 'tous les projets' : project;
   const body = !DATA.scope.runs ? `<p class="empty">Aucun run sur ${esc(scope)}.</p>`
-    : pagerOf('wf', DATA.page - 1, DATA.total) + rowsTable(DATA.runs);
+    : pagerOf('wf', DATA.page - 1, DATA.total) + workflowsTable(DATA.runs);
   return `<div class="hero-line"><h1 style="margin:0">Workflows</h1><span>${esc(scope)} · ${DATA.scope.runs} run(s)</span></div>${body}`;
+}
+function workflowsTable(runs) {
+  return `<div class="tscroll"><table class="list wfl"><thead><tr><th>Élément</th><th>Workflow</th><th>Projet</th><th>Nœud</th><th>Statut</th><th>Durée</th><th class="num">Coût</th></tr></thead><tbody>
+    ${runs.map(r => `<tr data-href="#/run/${encodeURIComponent(r.id)}"><td class="el"><div class="el-1">${issueLink(r)}<span class="ttl">${esc(titleOf(r)) || '<span class="faint">—</span>'}</span></div><div class="rid">${esc(r.id)}</div></td>
+    <td>${wfBadge(r)}</td><td>${projCell(r.project)}</td><td class="mono">${esc(r.node)}</td><td>${pill(r.status)}</td>
+    <td class="elapsed num">${liveDur(r.started_at, ENDED.has(r.status) ? r.updated_at : null)}</td><td class="num">${money(r.cost_usd)}</td></tr>`).join('')}</tbody></table></div>`;
 }
 function runsQuery(workflow) {
   return new URLSearchParams({project:project === 'all' ? '' : project, workflow, page:(pages.wf || 0) + 1});

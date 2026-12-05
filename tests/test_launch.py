@@ -70,6 +70,15 @@ class LaunchTest(unittest.TestCase):
             self._launch(**kwargs)
         return str(raised.exception)
 
+    def _recorded_title(self, run_id):
+        return self.ports.store._db.execute("SELECT title FROM runs WHERE id = ?", (run_id,)).fetchone()[0]
+
+    def test_le_titre_de_l_issue_est_note_au_lancement(self):
+        self.assertEqual("Fix it", self._recorded_title(self._launch()))
+
+    def test_un_run_sur_une_demande_n_a_pas_de_titre(self):
+        self.assertIsNone(self._recorded_title(self._launch("shape", issue=None, request="An idea")))
+
     def test_la_confiance_vient_du_bloc_de_l_issue_quand_le_champ_est_absent(self):
         self.host.add_issue(PROJECT, 44, "Reviewed", body='```toml # runwright\ntrust = "review"\n```')
         state = self.ports.store.load_run(self._launch(issue=44))

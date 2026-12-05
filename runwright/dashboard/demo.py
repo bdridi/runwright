@@ -118,15 +118,16 @@ def _mission(connection, clock):
            {"remedy": "answer", "decision": "Round to 2 decimals, half up.", "why": "The product owner left it open; cheapest option."})
 
 
-def _run(connection, clock, run_id, workflow, family, project, issue, request, status, node, started, events, costs, owner="first-mate", mission=None):
+def _run(connection, clock, run_id, workflow, family, project, issue, request, status, node, started, events, costs, owner="first-mate", mission=None,
+         title=None):
     # la forme exacte de `RunState` (engine.py), telle que le moteur la sérialise
     history = [{"node": e[1], "result": e[2]["result"], "at": 0} for e in events if e[0] == "node_result"]
     state = {"id": run_id, "workflow": workflow, "family": family, "project": project, "issue": issue, "request": request,
              "mission": mission, "owner": owner, "mode": "assisted", "node": node, "status": status, "passes": {},
              "context": {}, "waiting": None, "history": history}
-    connection.execute("INSERT INTO runs VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+    connection.execute("INSERT INTO runs VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                        (run_id, workflow, family, project, issue, request, mission, owner, "assisted", node, status, json.dumps(state),
-                        None, None, clock.at(started), clock.at(min(e[3] for e in events))))
+                        None, None, clock.at(started), clock.at(min(e[3] for e in events)), title))
     for kind, event_node, data, ago in events:
         _event(connection, run_id, clock.at(ago), kind, event_node, data)
     for role, model, tokens_in, tokens_out, usd in costs:

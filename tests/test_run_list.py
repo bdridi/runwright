@@ -82,6 +82,29 @@ class ScopeTest(_SeededBase):
         self.assertEqual((1, 100), (answer["page"], answer["per_page"]))
 
 
+class SearchTest(_SeededBase):
+    def found(self, q):
+        return [(run["issue"], run["title"]) for run in self.page(q=q)["runs"]]
+
+    def test_chaque_ligne_porte_le_titre_de_son_issue_et_aucun_pour_une_demande(self):
+        runs = self.page(per_page=100)["runs"]
+        self.assertIn((212, "Offline sync for notes"), [(run["issue"], run["title"]) for run in runs])
+        self.assertEqual({None}, {run["title"] for run in runs if run["issue"] is None})
+
+    def test_la_recherche_trouve_par_numero_d_issue_par_titre_et_par_id(self):
+        expected = [(212, "Offline sync for notes")]
+        run_id = self.page(q="#212")["runs"][0]["id"]
+        for q in ("#212", "offline sync", run_id):
+            self.assertEqual(expected, self.found(q), q)
+
+    def test_la_recherche_trouve_une_demande_par_son_texte(self):
+        self.assertEqual(["Collector drafts"], [run["request"] for run in self.page(q="collector dr")["runs"]])
+
+    def test_les_jokers_de_like_sont_pris_au_pied_de_la_lettre(self):
+        for q in ("%", "_", "\\"):
+            self.assertEqual(0, self.page(q=q)["total"], q)
+
+
 class LargeBaseTest(_SeededBase):
     def fill(self):
         SqliteStore(str(self.path)).close()
