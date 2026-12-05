@@ -67,6 +67,7 @@ def ensure_terminal(ports, name: str, command: str, model: str) -> str:
     alive = living_terminal(ports, name)
     if alive:
         return f"{name} terminal: already alive ({alive})"
+    close_terminal_if_any(ports, name, registered_terminal(ports, name))  # jugé mort, il peut rester à l'écran
     terminal = ports.orchestrator.open_terminal(name, command, str(runwright_home()))
     ports.store.save_agent(name, terminal, "running", model)
     return f"{name} terminal: created ({terminal})"
