@@ -296,7 +296,7 @@ class Run:
     def _restart(self, name: str, instruction: str | None, repo: str | None = None) -> None:
         self._stop_workers()
         if repo:  # un remède `--repo` ne rejoue que ce repo
-            scope.focus_on(self.state.context, self.state.node, repo)
+            scope.refocus(self.state.context, self.state.node, repo)
         if instruction:
             self.state.context.setdefault("instructions", {})[name] = instruction
         self._enter(name)

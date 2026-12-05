@@ -98,6 +98,11 @@ def focus_on(context: dict, node: str, repo: str) -> None:
         context.update(focus=[repo], focus_node=node)
 
 
+def refocus(context: dict, node: str, repo: str) -> None:
+    """Le repo nommé par un remède remplace le focus déjà posé."""
+    context.update(focus=[repo], focus_node=node)
+
+
 def update_focus(context: dict, node: str, result: str, goes_back: bool, units: list[dict]) -> None:
     """Un retour en arrière après l'échec d'un repo ne rejoue que ce repo ; le succès du nœud fautif rend tous les repos."""
     if result in SUCCESS:
