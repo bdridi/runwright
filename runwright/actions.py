@@ -28,6 +28,7 @@ OUTPUT_TAIL = 4000
 SLUG_MAX = 40
 CI_GRACE_SECONDS = 60  # sans `[ci] grace_seconds` dans la config
 CI_GRACE_STEP_SECONDS = 10
+BASE_MODIFIED = "Base branch was modified"  # le refus de GitHub quand la base bouge pendant le merge
 
 
 def _run(args, cwd, shell=False, timeout=GIT_TIMEOUT_SECONDS, env=None) -> tuple[int, str]:
@@ -105,6 +106,7 @@ def merge(ctx: "ActionContext") -> "ActionResult":
 
     Un conflit (au merge de la branche, ou conclu par GitHub) rend `conflict` : le workflow l'escalade.
     Une mergeabilité encore inconnue après le délai de grâce n'empêche pas de tenter le merge, une fois.
+    Une base qui bouge pendant le merge rend `base_modified`, la branche remise à jour : le workflow le rejoue.
     """
     host, number, project = ctx.ports.code_host, _slot(ctx)["pr"], _host_project(ctx)
     merged = _already_merged(ctx)
@@ -115,7 +117,12 @@ def merge(ctx: "ActionContext") -> "ActionResult":
         return refused
     if _settled_mergeability(ctx) == "conflicting":
         return ActionResult("conflict", {"pr": number, "mergeable": "conflicting"})
-    host.merge(project, number)
+    try:
+        host.merge(project, number)
+    except Exception as error:  # reconnu à son message : les actions n'importent pas l'adapter
+        if BASE_MODIFIED not in str(error):
+            raise
+        return _bring_up_to_date(_slot(ctx)) or ActionResult("base_modified", {"pr": number})
     return ActionResult("ok", {"pr": number})
 
 

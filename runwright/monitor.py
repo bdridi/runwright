@@ -500,7 +500,8 @@ def _known_defects(ports, settings: dict, now) -> dict:
 
 def _recurrence(ports, home: str, known: dict, event: dict) -> list[str]:
     run = ports.store.load_run(event["run_id"]) or {}
-    signature = defects.signature_of(event["data"].get("cause"), run.get("workflow"), event["node"])
+    signature = defects.signature_of(event["data"].get("cause"), run.get("workflow"), event["node"],
+                                     event["data"].get("context", ""))
     issue = known.get(signature)
     if issue is None:
         return []

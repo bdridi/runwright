@@ -18,6 +18,7 @@ LABEL = "runwright:defect"
 SOURCE_LABEL = "filed-by:{}"  # qui a déposé : first-mate ou captain
 TYPES = ("Bug", "Task")
 JOURNAL_EVENTS = 12  # les derniers événements du run, joints à l'issue
+SLUG_WORDS = 6  # l'action et le début de son message, dans la signature d'un `action.error`
 
 
 class DefectRefused(Exception):
@@ -64,12 +65,16 @@ def run_context(ports, run_id: str | None) -> dict:
                "journal": [_event_line(e) for e in events[-JOURNAL_EVENTS:]]}
     if escalation:
         cause, node = escalation["data"].get("cause"), escalation["node"]
-        context.update(cause=cause, cause_context=escalation["data"].get("context", ""),
-                       signature=signature_of(cause, state["workflow"], node))
+        detail = escalation["data"].get("context", "")
+        context.update(cause=cause, cause_context=detail,
+                       signature=signature_of(cause, state["workflow"], node, detail))
     return context
 
 
-def signature_of(cause: str, workflow: str, node: str) -> str:
+def signature_of(cause: str, workflow: str, node: str, detail: str = "") -> str:
+    """`action.error` couvre toutes les erreurs : sa signature porte aussi le début du message (`detail`)."""
+    if cause == "action.error" and (slug := _message_slug(detail)):
+        cause = f"{cause}:{slug}"
     return f"{cause}@{workflow}.{node}"
 
 
@@ -89,6 +94,12 @@ def fixed_in(release_text: str, number: int) -> str | None:
 
 def version_key(version: str) -> tuple:
     return tuple(int(part) for part in re.findall(r"\d+", version or "0"))
+
+
+def _message_slug(message: str) -> str:
+    """Les premiers mots du message, sans chemins ni chiffres : ils changent d'un run à l'autre."""
+    text = " ".join(word for word in message.lower().split() if "/" not in word)
+    return "-".join(re.findall(r"[^\W\d_]+", text)[:SLUG_WORDS])
 
 
 # ---------- une signature déjà connue ----------

@@ -298,6 +298,37 @@ class TestActions(unittest.TestCase):
         self.assertIn(["git", "merge", "--abort"], appels)
         self.assertEqual([], ctx.ports.code_host.merged)
 
+    def test_merge_refuse_car_la_base_a_bouge_met_la_branche_a_jour_et_rend_base_modified(self):
+        """#79 : le push de la base déplace la tête de la branche, wait_ci attend donc la CI sur celle-ci."""
+        r, appels, ctx = self._merge_refuse_base_modifiee(code_du_merge_git=0)
+        self.assertEqual(("base_modified", {"pr": 7}), (r.result, r.data))
+        self.assertIn(["git", "merge", "--no-edit", "origin/main"], appels)
+        self.assertEqual(["git", "push", "-u", "origin", "HEAD:refs/heads/b"], appels[-1])
+        self.assertEqual([], ctx.ports.code_host.merged)
+
+    def test_merge_refuse_car_la_base_a_bouge_et_en_conflit_rend_conflict(self):
+        r, appels, _ = self._merge_refuse_base_modifiee(code_du_merge_git=1)
+        self.assertEqual("conflict", r.result)
+        self.assertIn(["git", "merge", "--abort"], appels)
+
+    def _merge_refuse_base_modifiee(self, code_du_merge_git):
+        """La branche est à jour avant le merge ; GitHub le refuse, et elle est alors en retard."""
+        ctx = _ctx(context={"repos": {"app": {"pr": 7, "branch": "b", "worktree": "/wt"}}})
+        refus = RuntimeError("GraphQL: Base branch was modified. Review and try the merge again. (mergePullRequest)")
+        ctx.ports.code_host.merge = mock.Mock(side_effect=refus)
+        appels = []
+
+        def faux(args, cwd, shell=False, timeout=0):
+            appels.append(args)
+            if args[1] == "merge-base":
+                return (1 if ctx.ports.code_host.merge.called else 0), ""
+            if args[1] == "symbolic-ref":
+                return 0, "origin/main\n"
+            return (code_du_merge_git if args[1:3] == ["merge", "--no-edit"] else 0), ""
+
+        with mock.patch.object(actions, "_run", faux):
+            return actions.merge(ctx), appels, ctx
+
     def test_merge_attend_que_github_ait_calcule_la_mergeabilite_avant_de_merger(self):
         """#52 : juste après le feu vert de la CI (ou le push d'une mise à jour de la branche), GitHub recalcule la
         mergeabilité et la rend `unknown` ; `gh pr merge` échoue alors (« Pull Request is not mergeable ») alors que

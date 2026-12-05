@@ -39,6 +39,9 @@ nodes:
     on:
       ok: publish
       conflict: escalate
+      base_modified:
+        next: merge
+        max: 2
   publish:
     action: publish_issues
     on:

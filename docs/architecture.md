@@ -213,7 +213,8 @@ worktree, `ok`/`red`), `push` (git push de la branche ; elle joue tous les repos
 (`ok`/`red`/attente d'un fait `ci.*` ; `conflict` sur une PR en conflit, que les workflows envoient au nœud `resolve` :
 le developer y merge la branche par défaut ; sans aucun check après `[ci] grace_seconds`, `no_checks`, qui escalade,
 sauf si le repo se déclare sans CI par `ci_required = false`, ou le projet par `[ci] required = false` ;
-`unknown_mergeable` si GitHub ne dit pas la mergeabilité ; elle joue tous les repos en jeu, focus ou non), `merge` (rien si déjà mergée), `publish_issues` (crée les `drafts` du
+`unknown_mergeable` si GitHub ne dit pas la mergeabilité ; elle joue tous les repos en jeu, focus ou non), `merge` (rien si déjà mergée ; `conflict` sur une PR en conflit avec sa base ; `base_modified` si la base bouge pendant
+le merge : la branche est d'abord remise à jour et poussée), `publish_issues` (crée les `drafts` du
 contexte, avec type, taille, milestone et *Blocked by* ; idempotent par titre), `comment_report` (le dernier rapport
 sur l'issue), `cleanup` (retire le worktree). Un projet ajoute une action par une commande : config
 `[actions.<nom>] command = "..."` (code de sortie 0 → `ok`, sinon `red`).
@@ -357,7 +358,9 @@ dernière erreur de consommation.
 
 Le first-mate et les captains ne corrigent jamais un défaut eux-mêmes : ils le déposent. `runwright file-issue` :
 
-1. **Signature** `<cause>@<workflow>.<nœud>` : `--signature`, sinon la dernière escalade du run `--run`.
+1. **Signature** `<cause>@<workflow>.<nœud>` : `--signature`, sinon la dernière escalade du run `--run`. Pour
+   `action.error`, la cause porte aussi les six premiers mots du message (l'action comprise), sans chiffres ni chemins :
+   `action.error:merge-graphql-base-branch-was-modified@improve.merge`.
 2. **Dédoublonnage** parmi les issues du label `runwright:defect` (ouvertes et fermées, port
    `issues_with_label`) qui portent la signature dans leur bloc : ouverte → un commentaire « seen again » ; fermée →
    rouverte (`reopen_issue`) avec « Recurred », sauf si les notes de release du plugin citent `#<n>` dans une version
@@ -444,6 +447,11 @@ machine_lanes = 10             # tous projets confondus ; réservé au plugin et
 
 Dans `build`, `heal`, `improve`, `quick` et `strict-quick`, un `wait_ci` en `conflict` (PR en conflit avec sa base)
 mène à `resolve` (developer : merge la branche par défaut, une seule fois) → `proof`, puis la suite du workflow.
+
+Un `merge` en `base_modified` (« Base branch was modified ») retourne à `wait_ci` dans ces cinq workflows ; `frame` et
+`shape`, sans CI, rejouent `merge`. Deux retours au plus, puis le run escalade `merge.loop` ; un workflow de projet qui
+ne liste pas ce résultat escalade `merge.base_modified`. Après `base_modified`, le run repasse par `wait_ci` et
+`merge_gate` : sous `ask`, le director approuve de nouveau.
 
 Le gate `merge` attend selon la confiance du run. Quand il attend (`gate.merge`), le monitor passe l'issue à la valeur
 `to-approve` de la file (une fois) ; dès que toutes les PR du run sont mergées sur GitHub (le geste du director), il envoie
