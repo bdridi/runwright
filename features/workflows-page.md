@@ -32,8 +32,8 @@ Words: an **active** run is `running`, `waiting` or `escalated` (UI: « Actifs �
 Given the busy-machine state and *Tous les projets* selected, when the director opens **Workflows** from the menu,
 then they see one list « Workflows · tous les projets · 24 run(s) », no tab per workflow, the 7 active runs first, then
 the finished ones, most recent first, 10 per page (« 1–10 sur 24 »).
-Given a database of 5,000 runs, when the page opens or changes page, then it loads only the page shown (the server
-paginates, filters and counts), and opens as fast as with 24 runs.
+Given a database of 5,000 runs, when the page opens or changes page, then the dashboard receives only the rows of the
+page shown (10), and no request returns the whole list: the server paginates, filters and counts.
 Given `bdridi/flownest` selected in the sidebar, then the list, the band and every count show only that project
 (« bdridi/flownest · 12 run(s) »).
 
@@ -42,7 +42,8 @@ Given the run `build-212-913a` on issue #212 « Offline sync for notes », then 
 the run id small underneath, the workflow as a pill in its family's colour, the project with its avatar, the node, the
 status, the duration and the cost.
 When the director clicks `#212 ↗`, then the issue opens on GitHub in a new tab; when they click anywhere else on the
-row, then the run's page opens. A run with no issue (a shape or a frame on a request) shows the request's text in
+row, then the run's page opens. A run launched before this feature, whose title was never recorded, shows `#N ↗` and
+a faint « — » in place of the title. A run with no issue (a shape or a frame on a request) shows the request's text in
 place of the title, with a request icon, and no link.
 The search box finds a run by `#issue`, by title or by run id.
 
