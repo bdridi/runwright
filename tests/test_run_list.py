@@ -1,0 +1,95 @@
+"""La liste de la page Workflows (`dashboard/run_list.py`), sur les deux états fictifs de la page."""
+
+import importlib.util
+import sqlite3
+import tempfile
+import unittest
+from contextlib import closing
+from pathlib import Path
+
+from runwright.adapters.sqlite_store import SqliteStore
+from runwright.dashboard import run_list
+
+FIXTURE = Path(__file__).resolve().parent / "fixtures" / "workflows_page_states.py"
+ACTIVE = ("running", "waiting", "escalated")
+
+
+def _fixture():
+    spec = importlib.util.spec_from_file_location("workflows_page_states", FIXTURE)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+class _SeededBase(unittest.TestCase):
+    """Une base sur fichier, relue comme le serveur la lit : `mode=ro`, lignes nommées."""
+
+    state = "busy-machine"
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.path = Path(folder.name) / "runwright.db"
+        self.fill()
+        self.connection = sqlite3.connect(f"file:{self.path.as_posix()}?mode=ro", uri=True)
+        self.connection.row_factory = sqlite3.Row
+        self.addCleanup(self.connection.close)
+
+    def fill(self):
+        _fixture().seed(str(self.path), self.state)
+
+    def page(self, **query):
+        return run_list.page(self.connection, {key: str(value) for key, value in query.items()})
+
+
+class ScopeTest(_SeededBase):
+    def test_tous_les_projets_une_page_de_dix_les_actifs_d_abord(self):
+        answer = self.page()
+        self.assertEqual({"project": "", "runs": 24}, answer["scope"])
+        self.assertEqual((24, 1, 10, 10), (answer["total"], answer["page"], answer["per_page"], len(answer["runs"])))
+        self.assertEqual([True] * 7 + [False] * 3, [run["status"] in ACTIVE for run in answer["runs"]])
+
+    def test_actifs_puis_finis_chacun_du_plus_recent_au_plus_ancien(self):
+        runs = self.page(per_page=100)["runs"]
+        for part in (runs[:7], runs[7:]):
+            started = [run["started_at"] for run in part]
+            self.assertEqual(sorted(started, reverse=True), started)
+
+    def test_la_derniere_page_porte_le_reste_et_une_page_au_dela_y_ramene(self):
+        self.assertEqual(4, len(self.page(page=3)["runs"]))
+        beyond = self.page(page=9)
+        self.assertEqual((3, 4), (beyond["page"], len(beyond["runs"])))
+
+    def test_un_projet_ne_montre_que_ses_runs(self):
+        answer = self.page(project="bdridi/flownest", per_page=100)
+        self.assertEqual({"project": "bdridi/flownest", "runs": 12}, answer["scope"])
+        self.assertEqual(12, answer["total"])
+        self.assertEqual({"bdridi/flownest"}, {run["project"] for run in answer["runs"]})
+
+    def test_un_workflow_filtre_la_liste_sans_toucher_au_perimetre(self):
+        answer = self.page(workflow="heal", per_page=100)
+        self.assertEqual(24, answer["scope"]["runs"])
+        self.assertEqual({"heal"}, {run["workflow"] for run in answer["runs"]})
+        self.assertEqual(len(answer["runs"]), answer["total"])
+
+    def test_chaque_ligne_porte_son_cout(self):
+        run = self.page()["runs"][0]
+        self.assertEqual(1, run["priced"])
+        self.assertGreater(run["cost_usd"], 0)
+
+    def test_une_page_illisible_rend_la_premiere_et_la_taille_est_plafonnee(self):
+        answer = self.page(page="x", per_page=100000)
+        self.assertEqual((1, 100), (answer["page"], answer["per_page"]))
+
+
+class LargeBaseTest(_SeededBase):
+    def fill(self):
+        SqliteStore(str(self.path)).close()
+        with closing(sqlite3.connect(self.path)) as base, base:
+            base.executemany("INSERT INTO runs(id, workflow, family, project, status, started_at) "
+                             "VALUES (?, 'build', 'building', 'acme/app', 'done', '2026-01-01T10:00:00')",
+                             [(f"r{number:04}",) for number in range(5000)])
+
+    def test_cinq_mille_runs_n_en_rendent_que_dix(self):
+        answer = self.page()
+        self.assertEqual((10, 5000), (len(answer["runs"]), answer["total"]))

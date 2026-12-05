@@ -9,7 +9,8 @@ API JSON :
 - `/api/overview?since=<version>` : runs vivants, escalades ouvertes, agents, workflows, missions, coûts, capacité
   (les couloirs que donne le fournisseur `lanes` de l'appelant, et leur usage ; `null` sans fournisseur) ;
   `{"version", "unchanged": true}` quand la base n'a pas bougé depuis `since` ;
-- `/api/runs?workflow=&project=` : les runs d'un workflow (le plus récent d'abord) ;
+- `/api/runs?project=&status=&family=&workflow=&q=&page=&per_page=` : une page des runs d'un périmètre, les actifs
+  d'abord (`run_list.py`) ;
 - `/api/run/<id>` : un run (état, workflow dessiné d'avance, événements, rapports, coûts ; pour un shaping, l'aboutissement
   de ses drafts) ;
 - `/api/missions` : les missions, leur objectif, leurs phases (préparation, navigation), leur programme et son
@@ -36,14 +37,13 @@ from datetime import datetime, timezone
 from urllib.parse import parse_qs, unquote, urlparse
 
 from runwright import quota
-from runwright.dashboard import box_office, programme
+from runwright.dashboard import box_office, programme, run_list
 from runwright.dashboard.flow import flow_of
 
 ROOT = Path(__file__).resolve().parent
 DEFAULT_PORT = 7800
 LOCAL_HOSTS = {"127.0.0.1", "localhost"}
 LIVE = ("running", "waiting", "escalated")
-RUNS_LIMIT = 300   # les runs rendus pour un onglet de workflow
 EVENTS_LIMIT = 2000   # les événements rendus pour un run
 
 
@@ -138,16 +138,6 @@ def costs_report(connection, project="", capacity=None, today=None):
     report = box_office.runs_report(runs, rows, today)
     return {"runs": report, "piloting": box_office.piloting_report(piloting, report["totals"]["usd"], today),
             "quota": quota.read(capacity) if capacity else None}
-
-
-def runs_of(connection, workflow="", project=""):
-    """Les runs d'un workflow (tous si vide), éventuellement d'un projet."""
-    clauses, values = [], []
-    for column, value in (("workflow", workflow), ("project", project)):
-        if value:
-            clauses.append(f"{column} = ?")
-            values.append(value)
-    return _runs(connection, " AND ".join(clauses) or "1", values, RUNS_LIMIT)
 
 
 def run_detail(connection, run_id):
@@ -491,7 +481,7 @@ def _api(connection, path, query, capacity=None, dock_path=None, lanes=None):
     if path == "/api/costs":
         return costs_report(connection, query.get("project", ""), capacity)
     if path == "/api/runs":
-        return {"runs": runs_of(connection, query.get("workflow", ""), query.get("project", ""))}
+        return run_list.page(connection, query)
     if path.startswith("/api/run/"):
         return run_detail(connection, unquote(path[len("/api/run/"):]))
     if path == "/api/missions":

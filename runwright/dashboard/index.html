@@ -470,9 +470,12 @@ const kv = obj => !obj || !Object.keys(obj).length ? '' : `<div class="kv">${Obj
 const PAGE_SIZE = 10, pages = {};
 function paged(key, list) {
   const last = Math.max(0, Math.ceil(list.length / PAGE_SIZE) - 1), at = Math.min(pages[key] || 0, last);
-  const pager = list.length <= PAGE_SIZE ? '' : `<div class="pager"><span>${at * PAGE_SIZE + 1}–${Math.min(list.length, (at + 1) * PAGE_SIZE)} sur ${list.length}</span>
+  return {rows:list.slice(at * PAGE_SIZE, (at + 1) * PAGE_SIZE), pager:pagerOf(key, at, list.length)};
+}
+function pagerOf(key, at, total) {
+  const last = Math.max(0, Math.ceil(total / PAGE_SIZE) - 1);
+  return total <= PAGE_SIZE ? '' : `<div class="pager"><span>${at * PAGE_SIZE + 1}–${Math.min(total, (at + 1) * PAGE_SIZE)} sur ${total}</span>
     <button data-page="${key}:${at - 1}" ${at ? '' : 'disabled'} aria-label="Page précédente">‹</button><button data-page="${key}:${at + 1}" ${at < last ? '' : 'disabled'} aria-label="Page suivante">›</button></div>`;
-  return {rows:list.slice(at * PAGE_SIZE, (at + 1) * PAGE_SIZE), pager};
 }
 const metric = (label, value, unit = '') => `<div class="metric"><small>${label}</small><b>${value}</b>${unit ? `<span class="unit">${unit}</span>` : ''}</div>`;
 const bar = (done, total, cls = '') => `<div class="bar"><i class="${cls}" style="width:${total ? Math.min(100, 100 * done / total) : 0}%"></i></div>`;
@@ -496,7 +499,10 @@ function escalationCard(e) {
 function runTable(runs, key) {
   if (!runs.length) return '<p class="empty">Aucun run.</p>';
   const {rows, pager} = paged(key, runs);
-  return pager + `<table class="list"><thead><tr><th>Run</th><th>Workflow</th><th>Élément</th><th>Projet</th><th>Nœud</th><th>Statut</th><th>Mode</th><th>Durée</th><th class="num">Coût</th></tr></thead><tbody>
+  return pager + rowsTable(rows);
+}
+function rowsTable(rows) {
+  return `<table class="list"><thead><tr><th>Run</th><th>Workflow</th><th>Élément</th><th>Projet</th><th>Nœud</th><th>Statut</th><th>Mode</th><th>Durée</th><th class="num">Coût</th></tr></thead><tbody>
     ${rows.map(r => `<tr data-href="#/run/${encodeURIComponent(r.id)}"><td class="mono">${esc(r.id)}</td><td>${esc(r.workflow)}</td><td>${itemOf(r)}</td><td><span class="proj">${esc(r.project)}</span></td>
     <td class="mono">${esc(r.node)}</td><td>${pill(r.status)}</td><td>${esc(r.mode)}</td><td class="elapsed num">${liveDur(r.started_at, ENDED.has(r.status) ? r.updated_at : null)}</td><td class="num">${money(r.cost_usd)}</td></tr>`).join('')}</tbody></table>`;
 }
@@ -520,12 +526,16 @@ function overviewPage() {
       <div class="muted">${w.runs} run(s)${w.live ? ` · ${w.live} vivant(s)` : ''}${w.escalated ? ` · <span style="color:var(--warn)">${w.escalated} escaladé(s)</span>` : ''}${w.last_at ? ' · dernier ' + when(w.last_at) : ''}</div></a>`).join('') || '<p class="empty">Aucun run dans la base.</p>'}</div></section>`;
 }
 
-/* --- un workflow : un onglet par nom trouvé dans la base ------------------------------------ */
-function workflowPage(name) {
-  const w = workflows().find(x => x.name === name);
-  if (!w) return `<p class="empty">Aucun run du workflow « ${esc(name)} ».</p>`;
-  const runs = (DATA?.runs || []);
-  return `<div class="hero-line"><h1 style="margin:0">${esc(name)}</h1><span class="tag">${esc(w.family)}</span><span>${w.runs} run(s) · ${w.live} vivant(s)</span></div>${runTable(runs, 'wf:' + name)}`;
+/* --- les workflows : une seule liste des runs du périmètre, filtrée et paginée par le serveur ------- */
+function workflowsPage() {
+  if (!DATA?.scope) return '<p class="empty">La liste des runs n’a pas pu être lue.</p>';
+  const scope = project === 'all' ? 'tous les projets' : project;
+  const body = !DATA.scope.runs ? `<p class="empty">Aucun run sur ${esc(scope)}.</p>`
+    : pagerOf('wf', DATA.page - 1, DATA.total) + rowsTable(DATA.runs);
+  return `<div class="hero-line"><h1 style="margin:0">Workflows</h1><span>${esc(scope)} · ${DATA.scope.runs} run(s)</span></div>${body}`;
+}
+function runsQuery(workflow) {
+  return new URLSearchParams({project:project === 'all' ? '' : project, workflow, page:(pages.wf || 0) + 1});
 }
 
 /* --- un run : graphe, chronologie, rapports, coût -------------------------------------------- */
@@ -1127,8 +1137,7 @@ const INSIGHTS_TABS = [['capacity', 'Capacité']];
 const SECTIONS = [['overview', "Vue d'ensemble"], ['wf', 'Workflows'], ['missions', 'Missions'], ['costs', 'Coûts'], ['insights', 'Insights']];
 const route = () => { const [page = 'overview', id = ''] = location.hash.slice(2).split('/').map(decodeURIComponent); return {page:['overview', 'wf', 'run', 'missions', 'costs', 'insights'].includes(page) ? page : 'overview', id}; };
 const sectionOf = rt => rt.page === 'run' ? 'wf' : rt.page;
-const lastWorkflow = () => stored('runwright-workflow');
-const sectionHref = k => k === 'costs' ? '#/costs/runs' : k === 'insights' ? '#/insights/capacity' : k === 'wf' ? (OV?.workflows.length ? `#/wf/${encodeURIComponent(OV.workflows.find(w => w.name === lastWorkflow())?.name || OV.workflows[0].name)}` : '#/overview') : `#/${k}`;
+const sectionHref = k => k === 'costs' ? '#/costs/runs' : k === 'insights' ? '#/insights/capacity' : `#/${k}`;
 const sectionBadge = k => !OV ? {n:0, cls:''} : k === 'overview' ? (escalations().length ? {n:escalations().length, cls:'q'} : {n:live().length, cls:'run'})
   : k === 'missions' ? {n:missions().filter(m => m.status === 'active').length, cls:''} : {n:0, cls:''};
 const TAB_ICON = {
@@ -1138,12 +1147,11 @@ const TAB_ICON = {
 };
 const badgeOf = k => { const {n, cls} = sectionBadge(k); return n ? `<span class="cnt ${cls}">${n}</span>` : ''; };
 function menu(rt) {
-  const on = sectionOf(rt), current = rt.page === 'wf' ? rt.id : DATA?.run?.workflow;
+  const on = sectionOf(rt);
   return {
     nav:SECTIONS.map(([k, l]) => `<a href="${sectionHref(k)}" class="${k === on ? 'on' : ''}" ${k === on ? 'aria-current="page"' : ''}>${l}${badgeOf(k)}</a>`).join(''),
     tabs:SECTIONS.map(([k, l]) => `<a href="${sectionHref(k)}" class="${k === on ? 'on' : ''}"><span class="ti"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">${TAB_ICON[k]}</svg>${badgeOf(k)}</span><span>${l}</span></a>`).join(''),
-    sub:on === 'wf' && OV ? OV.workflows.map(w => `<a href="#/wf/${encodeURIComponent(w.name)}" role="tab" class="${w.name === current ? 'on' : ''}" aria-selected="${w.name === current}">${esc(w.name)} <small>${w.runs}</small></a>`).join('')
-      : on === 'missions' && OV ? missionTabs(rt.id)
+    sub:on === 'missions' && OV ? missionTabs(rt.id)
       : on === 'costs' ? COST_TABS.map(([k, l]) => `<a href="#/costs/${k}" role="tab" class="${k === costTabOf(rt) ? 'on' : ''}" aria-selected="${k === costTabOf(rt)}">${l}</a>`).join('')
       : on === 'insights' ? INSIGHTS_TABS.map(([k, l]) => `<a href="#/insights/${k}" role="tab" class="on" aria-selected="true">${l}</a>`).join('') : '',
   };
@@ -1231,7 +1239,7 @@ async function dockCommand(name) {
   paintDock();
   await refresh();
 }
-const PAGES = {overview:overviewPage, wf:rt => workflowPage(rt.id), run:runPage, missions:rt => missionsPage(rt.id), costs:costsPage, insights:insightsPage};
+const PAGES = {overview:overviewPage, wf:workflowsPage, run:runPage, missions:rt => missionsPage(rt.id), costs:costsPage, insights:insightsPage};
 async function render() {
   const rt = route();
   paintSide();
@@ -1301,7 +1309,7 @@ function restoreScroll(saved) {
 async function loadRoute() {
   const rt = route(); DATA = null;
   try {
-    if (rt.page === 'wf') { store('runwright-workflow', rt.id); DATA = await (await fetch(`/api/runs?workflow=${encodeURIComponent(rt.id)}&project=${project === 'all' ? '' : encodeURIComponent(project)}`, {cache:'no-store'})).json(); }
+    if (rt.page === 'wf') DATA = await (await fetch('/api/runs?' + runsQuery(rt.id), {cache:'no-store'})).json();
     else if (rt.page === 'run') DATA = await (await fetch('/api/run/' + encodeURIComponent(rt.id), {cache:'no-store'})).json();
     else if (rt.page === 'costs') DATA = await (await fetch(`/api/costs?project=${project === 'all' ? '' : encodeURIComponent(project)}`, {cache:'no-store'})).json();
   } catch { DATA = null; }
@@ -1322,8 +1330,8 @@ document.addEventListener('click', e => {
   const tb = e.target.closest('[data-tab]'); if (tb) { tab = tb.dataset.tab; render(); return; }
   if (e.target.closest('#theme')) { theme = {auto:'light', light:'dark', dark:'auto'}[theme]; store('runwright-theme', theme); applyTheme(); render(); return; }
   const op = e.target.closest('[data-open]'); if (op) { const id = +op.dataset.open; opened.has(id) ? opened.delete(id) : opened.add(id); render(); return; }
-  const pg = e.target.closest('[data-page]'); if (pg) { const [k, n] = pg.dataset.page.split(/:(?=[^:]*$)/); pages[k] = +n; render(); return; }
-  const pj = e.target.closest('[data-project]'); if (pj) { project = pj.dataset.project; reload(); return; }
+  const pg = e.target.closest('[data-page]'); if (pg) { const [k, n] = pg.dataset.page.split(/:(?=[^:]*$)/); pages[k] = +n; k === 'wf' ? reload() : render(); return; }
+  const pj = e.target.closest('[data-project]'); if (pj) { project = pj.dataset.project; pages.wf = 0; reload(); return; }
   if (e.target.closest('a')) return;
   const tr = e.target.closest('tr[data-href]'); if (tr) location.hash = tr.dataset.href;
 });

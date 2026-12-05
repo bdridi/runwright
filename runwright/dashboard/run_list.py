@@ -1,0 +1,75 @@
+"""La liste de la page Workflows : les runs d'un périmètre (un projet, ou tous), filtrés, comptés et paginés en SQL.
+
+La connexion est celle du serveur (lecture seule, lignes nommées). La requête est celle de `/api/runs`, en textes ;
+une valeur absente ou vide ne filtre rien.
+"""
+
+import sqlite3
+
+ACTIVE = ("running", "waiting", "escalated")
+PER_PAGE = 10
+MAX_PER_PAGE = 100
+
+
+def page(connection: sqlite3.Connection, query: dict) -> dict:
+    """Une page de la liste : la taille du périmètre, le nombre de runs qui passent les filtres, et leurs lignes."""
+    filters = _filters(query)
+    total = _count(connection, filters)
+    per_page = min(max(_number(query, "per_page", PER_PAGE), 1), MAX_PER_PAGE)
+    number = min(max(_number(query, "page", 1), 1), max(1, -(-total // per_page)))
+    project = query.get("project", "")
+    return {
+        "scope": {"project": project, "runs": _count(connection, _filters({"project": project}))},
+        "total": total,
+        "page": number,
+        "per_page": per_page,
+        "runs": _rows_of_page(connection, filters, per_page, (number - 1) * per_page),
+    }
+
+
+def _filters(query: dict) -> dict:
+    """Chaque filtre demandé : son nom, sa condition SQL et ses valeurs."""
+    found = {name: (f"{name} = ?", [query[name]]) for name in ("project", "family", "workflow") if query.get(name)}
+    if query.get("status"):
+        found["status"] = _status_filter(query["status"])
+    return found
+
+
+def _status_filter(status: str) -> tuple[str, list]:
+    statuses = ACTIVE if status == "active" else (status,)
+    return f"status IN ({_marks(statuses)})", list(statuses)
+
+
+def _where(filters: dict) -> tuple[str, list]:
+    clauses = " AND ".join(clause for clause, _ in filters.values())
+    return f"WHERE {clauses}" if clauses else "", [value for _, values in filters.values() for value in values]
+
+
+def _count(connection: sqlite3.Connection, filters: dict) -> int:
+    where, values = _where(filters)
+    return connection.execute(f"SELECT count(*) FROM runs {where}", values).fetchone()[0]
+
+
+def _rows_of_page(connection: sqlite3.Connection, filters: dict, limit: int, offset: int) -> list[dict]:
+    """Les actifs d'abord, puis du plus récent au plus ancien ; les coûts ne sont lus que pour les lignes rendues."""
+    where, values = _where(filters)
+    order = f"ORDER BY coalesce(status IN ({_marks(ACTIVE)}), 0) DESC, started_at DESC, id DESC"
+    sql = f"""SELECT shown.*,
+                     (SELECT sum(usd) FROM costs WHERE run_id = shown.id) AS cost_usd,
+                     (SELECT count(*) FROM costs WHERE run_id = shown.id AND usd IS NOT NULL) AS priced
+              FROM (SELECT id, workflow, family, project, issue, request, mission, owner, mode, node, status,
+                           started_at, updated_at
+                    FROM runs {where} {order} LIMIT ? OFFSET ?) AS shown {order}"""
+    rows = connection.execute(sql, [*values, *ACTIVE, limit, offset, *ACTIVE])
+    return [dict(row) for row in rows]
+
+
+def _number(query: dict, key: str, default: int) -> int:
+    try:
+        return int(query.get(key, default))
+    except ValueError:
+        return default
+
+
+def _marks(values) -> str:
+    return ",".join("?" * len(values))
