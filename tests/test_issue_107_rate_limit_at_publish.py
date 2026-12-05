@@ -11,7 +11,7 @@ escalades des runs encore `escalated`). Le captain n'apprend rien.
 import unittest
 from dataclasses import asdict
 
-from runwright import cli, escalations, journal, monitor
+from runwright import cli, escalations, finish, journal, monitor
 from runwright.adapters.fake_code_host import FakeCodeHost
 from runwright.adapters.fake_orchestrator import FakeOrchestrator
 from runwright.adapters.sqlite_store import SqliteStore
@@ -134,6 +134,63 @@ class TestLEscaladeSansProprietaireEstRelivree(RunSurSqlite):
         (event,) = self.store.events("r1", "escalation")
         self.assertIn("action.error to unknown:", journal.render(None, "r1", [event], False)[1])
         self.assertIn("to: ?", cli._escalations_section(self.ports, PROJECT))
+
+
+class TestCeQuiEstRelivreOuNon(RunSurSqlite):
+    """La relivraison d'un `run.done` : seulement la dernière fin d'un run fini, une fois."""
+
+    def finir(self, status="done") -> RunState:
+        """Un run qui finit comme le moteur le fait : `run_finished` au journal, puis l'annonce."""
+        state = self.etat(node="publish", status=status)
+        self.store.append(state.id, "run_finished", state.node, {"status": status})
+        finish.announce(self.ports, state, "run:r1")
+        return state
+
+    def run_done_au_captain(self) -> list[str]:
+        return [m.body["detail"]["status"] for m in self.orch.messages_to(CAPTAIN, "fact")
+                if m.body.get("fact") == "run.done"]
+
+    def test_l_annonce_dit_si_elle_est_partie_et_garde_ce_qu_il_faut_pour_la_renvoyer(self):
+        self.assertTrue(finish.announce(self.ports, self.etat(status="done"), "run:r1"))
+        self.host.limited = True
+        self.assertFalse(finish.announce(self.ports, self.etat(status="done"), "run:r1"))
+        (perdu,) = self.store.events("r1", "run_done_undelivered")
+        self.assertIsNone(perdu["data"]["to"])
+        self.assertEqual(perdu["data"]["body"]["detail"]["status"], "done")
+
+    def test_un_proprietaire_connu_est_garde_quand_seul_l_envoi_echoue(self):
+        send, self.orch.send = self.orch.send, self._boite_fermee
+        self.finir("parked")
+        self.assertEqual(self.store.events("r1", "run_done_undelivered")[0]["data"]["to"], CAPTAIN)
+        self.orch.send = send
+        self.host.limited = True  # l'adresse est connue : GitHub n'est plus nécessaire
+        self.tour()
+        self.assertEqual(self.run_done_au_captain(), ["parked"])
+
+    def _boite_fermee(self, to, kind, body, sender):
+        raise RuntimeError("unknown address: open its box first")
+
+    def test_une_fin_remplacee_par_une_fin_annoncee_n_est_pas_relivree(self):
+        self.host.limited = True
+        self.finir("failed")
+        self.host.limited = False
+        self.finir("done")  # le run repris finit et son annonce passe
+        self.tour()
+        self.assertEqual(self.run_done_au_captain(), ["done"])
+
+    def test_un_run_repris_qui_vit_encore_n_est_pas_annonce_fini(self):
+        self.host.limited = True
+        self.finir("parked")
+        self.etat(node="publish", status="running")
+        self.host.limited = False
+        self.tour()
+        self.assertEqual(self.run_done_au_captain(), [])
+
+    def test_un_evenement_d_avant_le_correctif_sans_message_garde_est_ignore(self):
+        self.etat(status="failed")
+        self.store.append("r1", "run_done_undelivered", "publish", {"undelivered": True, "error": RATE_LIMIT})
+        self.assertEqual(monitor.redeliver_run_done(self.ports), [])
+        self.assertEqual(self.run_done_au_captain(), [])
 
 
 class TestLeRunDonePerduEstRelivre(unittest.TestCase):
