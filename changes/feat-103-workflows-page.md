@@ -1,1 +1,0 @@
-Dashboard: **Workflows** is now one list of the runs of the chosen project (or all), active runs first and paginated by the server, with a live band, status/family/workflow filters and search; each run is named by its issue title.
