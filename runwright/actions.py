@@ -72,6 +72,9 @@ def push(ctx: "ActionContext") -> "ActionResult":
     return ActionResult("ok" if code == 0 else "red", {"branch": mine["branch"], "output": output[-OUTPUT_TAIL:]})
 
 
+push.plays_all_in_play = True  # un repo hors du focus a pu avancer : un rôle consulté y commite
+
+
 def open_pull_request(ctx: "ActionContext") -> "ActionResult":
     """Réutilise la PR de la branche si elle existe, sinon l'ouvre dans le repo GitHub du repo."""
     mine, host, project = _slot(ctx), ctx.ports.code_host, _host_project(ctx)
