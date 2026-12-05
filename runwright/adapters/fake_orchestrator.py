@@ -29,6 +29,7 @@ class FakeOrchestrator:
         self._prompts: dict[str, str] = {}
         self._counter = 0
         self.opened: list[str] = []  # les boîtes ouvertes par open_box
+        self.closed_boxes: list[str] = []  # les boîtes rendues par close_box
         self.folders: list[str] = []  # les dossiers ouverts par open_folder
         self.restarted: list[tuple[str, str]] = []  # (terminal, commande) de chaque restart_in_terminal
         self.closed: list[str] = []  # les terminaux fermés par close_terminal
@@ -44,6 +45,10 @@ class FakeOrchestrator:
     def open_box(self, address, title):
         self.opened.append(address)
         self.boxes.setdefault(address, [])
+
+    def close_box(self, address):
+        if self.boxes.pop(address, None) is not None:
+            self.closed_boxes.append(address)
 
     def send(self, to, kind, body, sender):
         self._counter += 1

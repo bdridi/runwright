@@ -22,6 +22,7 @@ class Worker:
 class Orchestrator(Protocol):
     # boîtes
     def open_box(self, address: str, title: str) -> None: ...
+    def close_box(self, address: str) -> None: ...  # rend la boîte et son courrier ; inconnue : rien à faire
     def send(self, to: str, kind: str, body: dict, sender: str) -> str: ...  # rend l'id du message
     def check(self, address: str, wait: bool = False, timeout: int = 0) -> list[Message]: ...  # lit sans consommer
     def ack(self, address: str, message_id: str) -> None: ...

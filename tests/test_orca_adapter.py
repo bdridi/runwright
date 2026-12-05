@@ -92,6 +92,29 @@ class OrcaAdapterTest(unittest.TestCase):
         self.orca().open_box("run:r1", "Run r1")
         self.assertEqual(self.runner.last(), ["orchestration", "run-use", "--id", "run_abc", "--json"])
 
+    def test_rendre_une_boite_l_oublie_et_ferme_son_terminal_une_seule_fois(self):
+        orca = self.orca({"terminal create": {"result": {"terminal": {"handle": "term_9"}}},
+                          "orchestration run-create": {"id": "run_c"}})
+        orca.open_box("captain:acme/app:M1", "captain M1")
+        orca.ack("captain:acme/app:M1", "msg_1")
+        self.runner.calls.clear()
+        orca.close_box("captain:acme/app:M1")
+        orca.close_box("captain:acme/app:M1")
+        self.assertEqual([call[0] for call in self.runner.calls],
+                         [["terminal", "close", "--terminal", "term_9", "--json"]])
+        saved = json.loads(Path(self.boxes).read_text())
+        for part in ("boxes", "acked", "held", "failures"):
+            self.assertNotIn("captain:acme/app:M1", saved[part])
+
+    def test_rendre_une_boite_tolere_un_terminal_deja_disparu(self):
+        orca = self.orca({"terminal create": {"result": {"terminal": {"handle": "term_9"}}},
+                          "orchestration run-create": {"id": "run_c"},
+                          "terminal close": OrcaError("terminal_not_found")})
+        orca.open_box("captain:acme/app:M1", "captain M1")
+        with contextlib.redirect_stderr(io.StringIO()):
+            orca.close_box("captain:acme/app:M1")
+        self.assertEqual(json.loads(Path(self.boxes).read_text())["boxes"], {})
+
     def test_le_message_est_encode_avec_une_ligne_d_en_tete(self):
         text = encode_message("report", {"result": "done"}, "worker:d1", "run:r1")
         first, second = text.split("\n")

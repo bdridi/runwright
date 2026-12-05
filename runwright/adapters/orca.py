@@ -119,6 +119,18 @@ class Orca:
             self._runner(["orchestration", "run-use", "--id", box["run"], "--json"], None)
             self._claimed.add(address)
 
+    def close_box(self, address: str) -> None:
+        """Oublie la boîte (idempotent) et ferme son terminal. La CLI orca ne sait pas terminer une Run : elle reste,
+        sans coordinateur."""
+        with self._updating() as state:
+            box = state["boxes"].pop(address, {})
+            for mail in ("acked", "held", "failures"):
+                state[mail].pop(address, None)
+        try:
+            self._close_orphan_terminal(box.get("terminal"))
+        except OrcaError as error:  # déjà fermé, ou Orca en panne : la boîte est rendue quand même
+            print(f"warning: could not close the mailbox terminal of {address}: {error}", file=sys.stderr)
+
     def send(self, to: str, kind: str, body: dict, sender: str) -> str:
         """Écrit un message dans la boîte `to` et rend l'id Orca du message."""
         run = self._box(to)["run"]
@@ -336,7 +348,7 @@ class Orca:
         return self._terminal_handle(self._json(command))
 
     def _close_orphan_terminal(self, terminal: str | None) -> None:
-        """Un terminal de boîte dont la Run n'a pas pu naître n'est rattaché à rien : un nouvel essai en recréerait un."""
+        """Un terminal de boîte rattaché à rien (Run jamais née, ou boîte rendue) est fermé."""
         if terminal:
             self._json(["terminal", "close", "--terminal", terminal, "--json"])
 

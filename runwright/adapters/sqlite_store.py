@@ -236,6 +236,9 @@ class SqliteStore:
             (name, terminal, status, model, _now()),
         )
 
+    def delete_agent(self, name: str) -> None:
+        self._db.execute("DELETE FROM agents WHERE name = ?", (name,))
+
     def agents(self) -> list[dict]:
         rows = self._db.execute("SELECT * FROM agents ORDER BY name")
         return [dict(row) for row in rows]

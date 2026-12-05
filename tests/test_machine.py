@@ -75,6 +75,19 @@ class SetupTest(unittest.TestCase):
         self.assertTrue(any("monitor terminal: already alive" in line for line in report))
         self.assertTrue(any("dashboard terminal: already alive" in line for line in report))
 
+    def test_retire_les_captains_clos_une_seule_fois_sans_toucher_aux_autres(self):
+        self._setup()
+        for name, status in (("captain:acme/app:OLD", "closed"), ("captain:acme/app:NOW", "running")):
+            self.orch.open_box(name, name)
+            self.ports.store.save_agent(name, f"term-{name}", status)
+        report = self._setup()
+        self.assertEqual([line for line in report if "captain" in line], ["captain:acme/app:OLD: closed captain removed"])
+        self.assertEqual(self.orch.closed, ["term-captain:acme/app:OLD"])
+        self.assertEqual(self.orch.closed_boxes, ["captain:acme/app:OLD"])
+        self.assertEqual(sorted(a["name"] for a in self.ports.store.agents()),
+                         ["captain:acme/app:NOW", "dashboard", "first-mate", "monitor"])
+        self.assertFalse(any("captain" in line for line in self._setup()))
+
     def test_recree_un_terminal_mort(self):
         self._setup()
         self.dead.add("term-3")

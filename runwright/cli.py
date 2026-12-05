@@ -368,8 +368,9 @@ def _mission_report(args, wiring) -> int:
 
 def _mission_close(args, wiring) -> int:
     ports, _ = wiring(args.project_dir)
-    launching.close_mission(ports, args.project, args.milestone)
-    print(f"Mission {launching.mission_id(args.project, args.milestone)} closed.")
+    closed = f"Mission {launching.mission_id(args.project, args.milestone)} closed."
+    # dit et vidé avant la fermeture du terminal du captain, d'où la commande peut venir
+    launching.close_mission(ports, args.project, args.milestone, announce=lambda: print(closed, flush=True))
     return 0
 
 
