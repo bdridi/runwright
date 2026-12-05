@@ -151,6 +151,9 @@ pre.text { white-space:pre-wrap; word-break:break-word; margin:6px 0 0; padding:
   .lquiet { display:flex; align-items:center; gap:8px; padding:0 18px; color:var(--faint); font-size:12.5px; }
   .fclear { display:inline-flex; align-items:center; gap:5px; border:0; background:none; color:var(--muted); font-size:12.5px; cursor:pointer; padding:0 6px; } .fclear:hover { color:var(--fg); }
   /* les workflows : la barre de filtres */
+  .wf-hero { display:flex; align-items:center; } .wf-hero .reset { margin-left:auto; }
+  .reset { display:inline-flex; align-items:center; gap:7px; height:32px; padding:0 12px; border:1px solid var(--line); border-radius:9px; background:var(--card); font-size:12.5px; color:var(--faint); }
+  .reset.on { color:var(--fg); border-color:color-mix(in srgb, var(--fg) 25%, transparent); box-shadow:0 1px 2px rgba(0,0,0,.06); } .reset.on:hover { background:var(--soft); } .reset:disabled { cursor:default; opacity:.6; }
   .fbar { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; margin-bottom:12px; padding:8px; position:relative; z-index:5; background:var(--soft); border-radius:12px; }
   .stseg { display:inline-flex; gap:2px; }
   .stseg button { display:inline-flex; align-items:center; gap:6px; border:0; background:none; padding:5px 11px; border-radius:8px; font-size:12.5px; color:var(--muted); }
@@ -611,7 +614,9 @@ function workflowsPage() {
   const body = !DATA.scope.runs ? `<p class="empty">Aucun run sur ${esc(scope)}.</p>`
     : DATA.total ? pagerOf('wf', DATA.page - 1, DATA.total) + workflowsTable(DATA.runs)
     : '<p class="empty">Aucun run ne correspond aux filtres. <button class="fclear" data-wff="clear:">Effacer les filtres</button></p>';
-  return `<div class="hero-line"><h1 style="margin:0">Workflows</h1><span>${esc(scope)} · ${DATA.scope.runs} run(s)</span></div>${activeBand(DATA.active)}${filterBar(DATA.facets)}${body}`;
+  const filtered = Object.keys(F).some(key => F[key] !== DEFAULT_FILTERS[key]);
+  return `<div class="hero-line wf-hero"><h1 style="margin:0">Workflows</h1><span>${esc(scope)} · ${DATA.scope.runs} run(s)</span>
+    <button class="reset ${filtered ? 'on' : ''}" data-wff="clear:" ${filtered ? '' : 'disabled'} title="Revenir à la vue par défaut"><i class="fa-solid fa-rotate-left"></i> Réinitialiser les filtres</button></div>${activeBand(DATA.active)}${filterBar(DATA.facets)}${body}`;
 }
 /* Le bandeau : les runs actifs du périmètre, quels que soient les filtres ; un clic filtre la liste. */
 function activeBand(active) {
@@ -680,7 +685,7 @@ const DEFAULT_FILTERS = {status:'', family:'', workflow:'', q:''};
 const F = {...DEFAULT_FILTERS};
 /* Un clic du bandeau, d'un statut ou de « Effacer les filtres » : la famille et le workflow du bandeau disent « actifs ». */
 function applyFilter(kind, value) {
-  if (kind === 'clear') Object.assign(F, DEFAULT_FILTERS);
+  if (kind === 'clear') clearFilters();
   else if (kind === 'status') F.status = value;
   else if (kind === 'family') Object.assign(F, {status:'active', family:value, workflow:''});
   else if (kind === 'workflow') Object.assign(F, {status:'active', family:'', workflow:value});
@@ -695,6 +700,17 @@ function workflowsTable(runs) {
 }
 function runsQuery() {
   return new URLSearchParams({project:project === 'all' ? '' : project, ...F, page:(pages.wf || 0) + 1});
+}
+function clearFilters() {
+  Object.assign(F, DEFAULT_FILTERS);
+  openDD = '';
+  pages.wf = 0;
+}
+/* Arriver sur la liste par le menu (ou d'une autre section), c'est la vue par défaut ; revenir d'un run garde les filtres. */
+let lastPage = 'wf';
+function arriveOn(page) {
+  if (page === 'wf' && !['wf', 'run'].includes(lastPage)) clearFilters();
+  lastPage = page;
 }
 /* Un ancien lien `#/wf/<nom>` ouvre la liste filtrée sur ce workflow. */
 function adoptWorkflowLink(name) {
@@ -1477,6 +1493,7 @@ async function loadRoute() {
   const rt = route(), ask = ++asked, key = `${rt.page}/${rt.id}`;
   let found = null;
   if (key !== loadedRoute) { DATA = null; loadedRoute = key; }  // la même route garde ses données le temps de relire
+  arriveOn(rt.page);
   try {
     if (rt.page === 'wf') { if (rt.id) adoptWorkflowLink(rt.id); found = await (await fetch('/api/runs?' + runsQuery(), {cache:'no-store'})).json(); }
     else if (rt.page === 'run') found = await (await fetch('/api/run/' + encodeURIComponent(rt.id), {cache:'no-store'})).json();
