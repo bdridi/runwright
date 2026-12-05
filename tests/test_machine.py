@@ -82,9 +82,9 @@ class SetupTest(unittest.TestCase):
         self.assertEqual([title for title, _ in self.opened], ["first-mate", "monitor", "dashboard", "dashboard"])
 
     def test_le_dashboard_n_est_ni_reveille_ni_juge(self):
-        self.assertFalse(monitor._judges(machine.DASHBOARD))
         index = Path(machine.__file__).parent / "dashboard" / "index.html"
         self._setup()
+        self.assertNotIn(machine.DASHBOARD, [a["name"] for a in monitor._judging_agents(self.ports)])
         status = next(a["status"] for a in self.ports.store.agents() if a["name"] == machine.DASHBOARD)
         self.assertIn(f"'{status}'", next(line for line in index.read_text().splitlines()
                                           if line.startswith("const AGENT_OK")))

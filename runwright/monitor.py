@@ -19,7 +19,6 @@ AGENT_NAME = "monitor"
 SENDER = "monitor"
 WAKE_TEXT = "You have unread messages in your runwright mailbox. Check it now with `runwright check` and handle them."
 BUDGET_WARNING = 0.8  # la part du budget d'une mission à laquelle son captain est prévenu
-JUDGING_AGENTS = (routing.FIRST_MATE, "captain:")  # un nom exact, ou un préfixe qui finit par ":"
 
 
 def tick(ports, config, now, memory: dict | None = None, pid_alive=None, probes=None) -> list[str]:
@@ -64,11 +63,9 @@ def wake_agents(ports, memory: dict) -> list[str]:
 
 
 def _judging_agents(ports) -> list[dict]:
-    return [a for a in ports.store.agents() if a.get("terminal") and _judges(a["name"])]
-
-
-def _judges(name: str) -> bool:
-    return any(name == rule or (rule.endswith(":") and name.startswith(rule)) for rule in JUDGING_AGENTS)
+    """Ceux de `routing.judging_agents` qui ont un terminal : un captain `closed` garde le sien mais n'est plus jugé."""
+    judging = set(routing.judging_agents(ports.store))
+    return [a for a in ports.store.agents() if a.get("terminal") and a["name"] in judging]
 
 
 def _unread_lot(ports, address: str) -> tuple:
