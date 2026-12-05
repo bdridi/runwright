@@ -1,5 +1,7 @@
 """Tests du lancement et des missions : refus, création du run, ordres d'une mission."""
 
+import contextlib
+import io
 import os
 import tempfile
 import tomllib
@@ -429,6 +431,24 @@ class MissionTest(unittest.TestCase):
         self.assertIsNone(self.ports.store.active_mission(PROJECT))
         with self.assertRaises(LaunchRefused):
             close_mission(self.ports, PROJECT, "CAP-1")
+
+    def test_le_terminal_du_captain_se_ferme_apres_la_mission_enregistree_et_le_message(self):
+        start_mission(self.ports, self.config, PROJECT, "CAP-1")
+        ordre = []
+        self.ports.orchestrator.close_terminal = lambda terminal: ordre.append(
+            ("terminal", self.ports.store.mission("acme/app:CAP-1")["status"], self.ports.store.agents()))
+        close_mission(self.ports, PROJECT, "CAP-1", announce=lambda: ordre.append("message"))
+        self.assertEqual(ordre, ["message", ("terminal", "closed", [])])
+
+    def test_une_panne_d_orca_n_empeche_pas_la_cloture(self):
+        start_mission(self.ports, self.config, PROJECT, "CAP-1")
+        panne = mock.Mock(side_effect=RuntimeError("orca is down"))
+        self.ports.orchestrator.close_box = self.ports.orchestrator.close_terminal = panne
+        with contextlib.redirect_stderr(io.StringIO()) as err:
+            close_mission(self.ports, PROJECT, "CAP-1")
+        self.assertEqual((self.ports.store.mission("acme/app:CAP-1")["status"], self.ports.store.agents()),
+                         ("closed", []))
+        self.assertEqual(err.getvalue().count("orca is down"), 2)
 
 
 class ReloadMissionTest(unittest.TestCase):

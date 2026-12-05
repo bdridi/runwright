@@ -1,5 +1,22 @@
 # Release notes
 
+## 0.24.2
+
+### Fixes
+
+- The shaping/building boundary is now a written rule in the `shape` skill and the product and architect roles: while shaping, no code, tests, config or own branch. (#70)
+- The monitor no longer reads the mailbox of a closed captain, and a failing mailbox or tick step is reported without stopping the rest of the tick. (#74)
+- A merge refused with "Base branch was modified" no longer escalates `action.error`: `merge` updates the branch and returns `base_modified`, and the shipped workflows retry it, twice at most. (#79)
+      After `base_modified`, the run goes through `wait_ci` and `merge_gate` again (`frame` and `shape`, without CI, replay `merge`).
+      A project workflow that does not handle `base_modified` escalates `merge.base_modified`.
+      The signature of an `action.error` defect now carries the start of its message; defects closed under the old `action.error@<workflow>.<node>` signature no longer match.
+- wait_ci returns ok for a pull request already merged on GitHub (for example merged by hand), instead of escalating `unknown_mergeable` after the grace delay (#84)
+- `mission start` works from the first-mate's agent session (no more `consumer_fenced`), and a captain that cannot be opened is reported as a one-line refusal without leaving an active mission behind. (#85)
+- publish pushes every repo in play, even outside the focus, and a remedy's `--repo` now replaces a focus already set (#89)
+- A CI that starts and ends between two monitor ticks is reported again: each new wait on a pull request gets its `ci.*` fact once. (#95)
+- A run that ends `done` now stops all the workers it started and closes its own terminal. A parked, failed or escalated run keeps its terminals, and so does the run terminal when `runwright run` was typed from somewhere else. (#96)
+- `runwright mission close` now removes the captain (agent row, mailbox, terminal); `runwright setup` removes captains closed earlier, and a replaced machine terminal is closed (#97)
+
 ## 0.24.1
 
 ### Fixes

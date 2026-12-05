@@ -348,15 +348,15 @@ def record_milestone_issues(ports: Ports, mission: dict) -> bool:
     return True
 
 
-def close_mission(ports: Ports, project: str, milestone: str) -> None:
-    """Clôt la mission active : le projet peut en accueillir une autre."""
+def close_mission(ports: Ports, project: str, milestone: str, announce=lambda: None) -> None:
+    """Clôt la mission active et retire son captain : le projet peut en accueillir une autre. `announce` dit la clôture
+    avant que le terminal du captain ne se ferme (le captain peut l'appeler depuis ce terminal)."""
     mission = _known_mission(ports, project, milestone)
     if mission["status"] != "active":
         raise LaunchRefused(f"mission {mission['id']} is already {mission['status']}")
     mission["status"] = "closed"
     ports.store.save_mission(mission)
-    ports.store.save_agent(mission["captain"], _terminal_of(ports, mission["captain"]), "closed",
-                           _agent_model(mission["captain"], ports))
+    machine.retire_agent(ports, mission["captain"], announce)
 
 
 def mission_id(project: str, milestone: str) -> str:
@@ -642,14 +642,6 @@ def _known_run(ports: Ports, run_id: str) -> RunState:
     if saved is None:
         raise LaunchRefused(f"unknown run {run_id!r}")
     return RunState(**saved)
-
-
-def _terminal_of(ports: Ports, name: str) -> str:
-    return next((agent["terminal"] for agent in ports.store.agents() if agent["name"] == name), "")
-
-
-def _agent_model(name: str, ports: Ports) -> str:
-    return next((agent["model"] for agent in ports.store.agents() if agent["name"] == name), "")
 
 
 # ---------- petits outils ----------
