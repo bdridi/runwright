@@ -16,12 +16,13 @@ from runwright import actions, monitor
 from runwright.adapters.sqlite_store import SqliteStore
 from runwright.adapters.github import GitHub, GitHubError
 from runwright.engine import ActionResult
-from runwright.launch import start_mission
+from runwright.launch import launch, start_mission
 from runwright.ports.code_host import RateLimited
 from runwright.round_cache import RoundCache
 from tests.test_building import BuildingCase
 from tests.test_github_adapter import ISSUE_NODE, FakeRunner, graphql
-from tests.test_launch import ORDERS, PROJECT
+from tests.test_engine import EngineCase, node, workflow
+from tests.test_launch import ORDERS, PROJECT, make_ports
 from tests.test_monitor import CONFIG, MonitorTestCase
 
 NOW = datetime(2026, 12, 1, tzinfo=timezone.utc)
@@ -401,3 +402,42 @@ class RateLimitBackOffTest(MonitorTestCase):
         self.assertFalse(any("rate limited" in line for line in done))
         pull.assert_called()
         self.assertEqual(len(reads(self.host, "open_issues")), 1)
+
+
+class OwnerAtLaunchTest(unittest.TestCase):
+    """C7 : le lancement note le propriétaire du run (il l'a déjà calculé)."""
+
+    def setUp(self):
+        self.ports, self.config = make_ports()
+        self.addCleanup(self.ports.store.close)
+        self.host = self.ports.code_host
+        self.host.add_issue(PROJECT, 42, "Fix it", type="Task")
+
+    def launched(self, issue, caller):
+        run_id = launch(self.ports, self.config, "quick", PROJECT, issue=issue, caller=caller)
+        return self.ports.store.load_run(run_id)
+
+    def test_un_run_lance_a_son_proprietaire_le_first_mate(self):
+        self.assertEqual(self.launched(42, "first-mate")["owner"], "first-mate")
+
+    def test_un_run_d_une_mission_a_pour_proprietaire_son_captain(self):
+        self.host.add_milestone(PROJECT, "CAP-1", ORDERS)
+        start_mission(self.ports, self.config, PROJECT, "CAP-1")
+        self.host.add_issue(PROJECT, 50, "In mission", milestone="CAP-1")
+        self.assertEqual(self.launched(50, "captain:acme/app:CAP-1")["owner"], "captain:acme/app:CAP-1")
+
+
+class UnreadableIssueTest(EngineCase):
+    """C7 : l'issue illisible au premier nœud `for_each` escalade `issue.unreadable` ; `retry` relit."""
+
+    def test_une_issue_illisible_escalade_au_lieu_d_echouer_puis_retry_rejoue(self):
+        wf = workflow("go", node("go", "action", "x", {"ok": "done"}, for_each="repos"))
+        issue = self.host.issues.pop((PROJECT, 7))  # GitHub ne répond pas : get_issue lève
+        run = self.run_of(wf)
+        self.assertEqual(run.play(wait=False), "escalated")
+        self.assertEqual([e["cause"] for e in self.escalations()], ["issue.unreadable"])
+        self.assertEqual(self.calls, [])
+        self.host.issues[(PROJECT, 7)] = issue  # GitHub répond de nouveau
+        self.say("remedy", {"remedy": "retry"})
+        self.assertEqual(run.play(wait=False), "done")
+        self.assertEqual(len(self.calls), 1)

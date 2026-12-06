@@ -34,7 +34,7 @@ class RunState:
     issue: int | None = None
     request: str | None = None
     mission: str | None = None
-    owner: str | None = None  # à qui vont ses escalades : posé au début du run, lu par le dashboard
+    owner: str | None = None  # à qui vont ses escalades : posé par le lancement, lu par le dashboard
     trust: str = "full"  # le niveau de confiance, figé au lancement (runwright/trust.py)
     gates: dict = field(default_factory=dict)  # la politique de chaque gate : skip | park | ask
     node: str = ""
@@ -96,7 +96,6 @@ class Run:
         self.orch.open_box(self.address, f"{self.state.workflow} {self.state.id}")
         if self.state.node:
             return
-        self.state.owner = self.state.owner or escalations.owner(self.ports, self.state)
         self._enter(self.workflow.start)
         self._log("run_started", None, workflow=self.state.workflow, trust=self.state.trust, gates=self.state.gates)
         self._save()
@@ -123,6 +122,8 @@ class Run:
                 units = self._units(node)
             except ValueError as error:  # repos de l'issue inconnus ou ambigus
                 return self._escalate("repos.unknown", str(error))
+            except Exception as error:  # l'issue n'a pas pu être lue (GitHub) : `retry` relira
+                return self._escalate("issue.unreadable", str(error))
             self.state.waiting = {"units": units, "escalation": None}
             self._log("node_started", node.name, passage=self.state.passes.get(node.name, 1))
         if node.kind == "gate":
