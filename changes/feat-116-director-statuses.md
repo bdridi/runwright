@@ -1,1 +1,0 @@
-Only director statuses trigger a workflow: a project adds its own with `[queue] director`, an issue entering one fires once (an Opportunity set back to `proposed` is qualified again), and a project's cell on an internal or unknown status is now refused (a plugin or machine cell on a status a project does not name is just unused for it).
