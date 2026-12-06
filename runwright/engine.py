@@ -244,6 +244,8 @@ class Run:
         self.orch.answer_worker(unit["worker"], relay["ask_id"], answer)
         self._log("answer", unit["node"], ask_id=relay["ask_id"], answer=answer, by=relay["role"])
         unit.update(relay=None, active_at=self.clock())
+        if widened := scope.widened_in_play(self.state.context, (message.body.get("data") or {}).get("repos")):
+            self._correct_repos(widened)
 
     def _keep_late_answer(self, message) -> None:
         """La réponse d'un relais que personne n'attend plus : gardée au journal et sur l'escalade ouverte."""

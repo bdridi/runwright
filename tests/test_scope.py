@@ -152,5 +152,25 @@ def _unit(repo, result):
     return {"repo": {"name": repo}, "result": result}
 
 
+class TestElargirLesReposEnJeu(unittest.TestCase):
+    """Le rapport d'un rôle consulté (`data.repos`) ne fait qu'élargir les repos en jeu."""
+
+    CONTEXT = {"in_play": ["api", "web"], "repos": {"specs": {"worktree": "/specs-wt"}}}
+
+    def test_il_ajoute_le_home_sans_jamais_retirer_un_repo_en_jeu(self):
+        self.assertEqual(["api", "web", "specs"], scope.widened_in_play(self.CONTEXT, ["specs"]))
+        self.assertIsNone(scope.widened_in_play(self.CONTEXT, ["api"]))
+        self.assertIsNone(scope.widened_in_play(self.CONTEXT, None))
+
+    def test_rien_avant_le_premier_noeud_for_each(self):
+        self.assertIsNone(scope.widened_in_play({"repos": self.CONTEXT["repos"]}, ["specs"]))
+
+    def test_un_repo_sans_worktree_dans_le_run_est_ignore(self):
+        """heal ou quick à plusieurs repos : le home n'a ni worktree ni branche, la preuve et le push échoueraient."""
+        context = {"in_play": ["api", "web"], "repos": {"api": {"worktree": "/api-wt"}, "specs": {}}}
+        self.assertIsNone(scope.widened_in_play(context, ["specs", "unknown"]))
+        self.assertEqual({"api", "specs"}, set(context["repos"]), "no slot is created by looking")
+
+
 if __name__ == "__main__":
     unittest.main()

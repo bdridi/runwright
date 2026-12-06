@@ -160,7 +160,8 @@ L'histoire de `play()` :
    noté `failed` et se reprend de même.
 
 Le protocole, dans le run et jamais dans le YAML : relais des questions (une `question` à un rôle → un tour de ce
-rôle avec la question, puis `answer` au demandeur ; pendant ce relais, la même question
+rôle avec la question, puis `answer` au demandeur : le rapport relayé passe son `summary`, et son `data.repos` ne fait
+qu'élargir `in_play`, aux seuls repos qui ont déjà un worktree dans le run, §11 ; pendant ce relais, la même question
 redemandée est seulement journalisée, une autre est refusée au demandeur (réponse « Not relayed »), son rapport
 `blocked` est retenu, et c'est le worker du relais dont le silence est surveillé (relance, puis `worker.dead` avec le
 rapport retenu) ;
@@ -515,7 +516,10 @@ nommé comme le repo GitHub de `project` (comme le dossier si `project` est vide
   une fois (avant les worktrees : l'architect peut corriger `repos`). Dans `build`, le plan travaille dans le worktree du repo home, ouvert par `home_worktree` (action
   `worktree` hors `for_each`) et retiré par `home_cleanup` : jamais dans le dossier du repo. Quand l'architect y commite
   (un ADR, un contrat lu par les autres repos), il ajoute le home à `data.repos` ; le home joue alors tout le cycle
-  `for_each` dans l'ordre de la config (son `worktree` est réutilisé), donc il merge avant les repos de code. Un
+  `for_each` dans l'ordre de la config (son `worktree` est réutilisé), donc il merge avant les repos de code. Le home
+  entre aussi en jeu quand un architect consulté pendant le building y commite : le `data.repos` de son rapport relayé
+  ajoute, aux repos en jeu, ceux qui ont déjà un worktree dans le run (`scope.widened_in_play`), sans jamais en retirer ;
+  les unités du nœud en cours ne changent pas, les nœuds `for_each` suivants le jouent. Un
   monorepo (un seul repo, `home` ou non) est son propre repo de code : le plan et le code partagent le worktree et
   partent dans une seule PR.
 - **Contrats entre repos** : le moteur n'en sait rien. L'architect écrit le contrat dans le home ; chaque repo de code
