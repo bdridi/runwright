@@ -25,10 +25,11 @@ ISSUE_FIELDS = """number title body state url
     } }"""
 GET_ISSUE = ("query($owner: String!, $name: String!, $number: Int!) {\n"
              "  repository(owner: $owner, name: $name) { issue(number: $number) { " + ISSUE_FIELDS + " } }\n}")
+MILESTONE_FIELDS = "number title state url blockedBy(first: 20) { nodes { number } }"  # de quoi dérouler un programme
 MILESTONE_ISSUES = ("query($owner: String!, $name: String!, $title: String!) {\n"
                     "  repository(owner: $owner, name: $name) {\n"
-                    "    milestones(first: 20, query: $title) { nodes { title issues(first: 100) { nodes { "
-                    + ISSUE_FIELDS + " } } } }\n  }\n}")
+                    "    milestones(first: 5, query: $title) { nodes { title issues(first: 100) { nodes { "
+                    + MILESTONE_FIELDS + " } } } }\n  }\n}")
 OPEN_ISSUES = ("query($owner: String!, $name: String!, $after: String) {\n"
                "  repository(owner: $owner, name: $name) {\n"
                "    issues(first: 100, states: OPEN, after: $after) {\n"
@@ -317,11 +318,11 @@ def _issue_from(node: dict) -> Issue:
     return Issue(
         number=node["number"], title=node["title"], body=node.get("body") or "",
         state=node["state"].lower(),
-        labels=[label["name"] for label in node["labels"]["nodes"]],
+        labels=[label["name"] for label in (node.get("labels") or {}).get("nodes") or []],
         milestone=(node.get("milestone") or {}).get("title"),
         type=(node.get("issueType") or {}).get("name"),
         fields=_field_values(node),
-        blocked_by=[blocker["number"] for blocker in node["blockedBy"]["nodes"]],
+        blocked_by=[blocker["number"] for blocker in (node.get("blockedBy") or {}).get("nodes") or []],
         url=node.get("url", ""))
 
 

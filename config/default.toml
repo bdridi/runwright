@@ -128,6 +128,7 @@ recheck_minutes = 60           # le monitor relit les signatures des défauts co
 
 [monitor]
 interval_seconds = 30
+milestone_interval_seconds = 300   # le milestone d'une mission active n'est relu (programme du dashboard) qu'à cet intervalle
 
 [costs]
 transcripts = "~/.claude/projects"   # les journaux de Claude Code que le monitor chiffre ; vide = aucun coût mesuré

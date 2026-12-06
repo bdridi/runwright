@@ -21,6 +21,7 @@ AGENT_NAME = "monitor"
 SENDER = "monitor"
 ENDED_STATUSES = ("done", "parked", "failed")
 WAKE_TEXT = "You have unread messages in your runwright mailbox. Check it now with `runwright check` and handle them."
+MILESTONE_INTERVAL = 300  # secondes entre deux lectures du milestone d'une mission (`[monitor] milestone_interval_seconds`)
 BUDGET_WARNING = 0.8  # la part du budget d'une mission à laquelle son captain est prévenu
 
 
@@ -504,12 +505,22 @@ def _budget_fact(ports, mission: dict, spent: float) -> list[str]:
 
 
 def probe_milestones(ports, config, now) -> list[str]:
-    """Les issues du milestone de chaque mission active, notées sur la mission pour le programme du dashboard."""
+    """Les issues du milestone de chaque mission active, notées sur la mission pour le programme du dashboard ;
+    une mission n'est relue qu'une fois par `[monitor] milestone_interval_seconds`."""
+    every = config.get("monitor", {}).get("milestone_interval_seconds", MILESTONE_INTERVAL)
     done = []
     for mission in ports.store.missions():
-        if mission["status"] == "active":
+        if mission["status"] == "active" and _milestone_due(mission, now, every):
             done += _record_milestone(ports, mission)
     return done
+
+
+def _milestone_due(mission: dict, now, every: int) -> bool:
+    read_at = _MILESTONES.get(mission["id"])
+    due = read_at is None or (now - read_at).total_seconds() >= every
+    if due:
+        _MILESTONES[mission["id"]] = now  # même une lecture en échec : on ne martèle pas GitHub
+    return due
 
 
 def _record_milestone(ports, mission: dict) -> list[str]:
@@ -564,6 +575,7 @@ def _recurrence(ports, home: str, known: dict, event: dict) -> list[str]:
 
 
 _DEFECTS: dict = {"read_at": None, "known": {}, "last_event": 0}  # le cache de la sonde, le temps du processus
+_MILESTONES: dict[str, datetime] = {}  # {mission: instant de sa dernière lecture}, le temps du processus
 
 
 PROBES: list = [probe_dock, probe_issues, probe_opportunities, probe_costs, probe_budgets, probe_milestones, probe_defects]

@@ -4,7 +4,7 @@ import os
 import unittest
 import shutil
 import tempfile
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest import mock
 
@@ -128,3 +128,49 @@ class AlreadySentBeforeOwnerTest(BuildingCase):
         self.host.calls.clear()
         tick()
         self.assertEqual(reads(self.host, "get_issue"), [])
+
+
+class SlimMilestoneTest(unittest.TestCase):
+    """C2 : la requête du milestone ne lit que numéro, titre, état, url et bloqueurs."""
+
+    def test_l_adapter_lit_un_noeud_sans_labels_ni_champs(self):
+        node = {"number": 7, "title": "FEAT-001", "state": "OPEN", "url": "u", "blockedBy": {"nodes": [{"number": 3}]}}
+        data = {"repository": {"milestones": {"nodes": [{"title": "M1", "issues": {"nodes": [node]}}]}}}
+        runner = FakeRunner(("milestones(", graphql(data)))
+        (issue,) = GitHub(runner).milestone_issues("o/r", "M1")
+        self.assertEqual((issue.number, issue.state, issue.blocked_by, issue.labels, issue.fields),
+                         (7, "open", [3], [], {}))
+        query = " ".join(runner.calls[0][0])
+        self.assertIn("milestones(first: 5", query)
+        self.assertNotIn("issueFieldValues", query)
+        self.assertNotIn("body", query)
+
+
+class MilestoneIntervalTest(BuildingCase):
+    MISSION = f"{PROJECT}:CAP-1"
+
+    def setUp(self):
+        super().setUp()
+        monitor._MILESTONES.clear()
+        self.addCleanup(monitor._MILESTONES.clear)
+        self.host.add_issue(PROJECT, 49, "A", milestone="CAP-1")
+        self.store.save_mission({"id": self.MISSION, "project": PROJECT, "milestone": "CAP-1", "status": "active",
+                                 "captain": f"captain:{self.MISSION}", "orders": {}, "issues": []})
+
+    def probe(self, seconds):
+        return monitor.probe_milestones(self.ports, self.config, NOW + timedelta(seconds=seconds))
+
+    def test_le_milestone_est_relu_toutes_les_300_secondes(self):
+        with mock.patch.object(self.host, "milestone_issues", wraps=self.host.milestone_issues) as read:
+            self.probe(0)
+            self.probe(60)
+            self.assertEqual(read.call_count, 1)
+            self.probe(300)
+            self.assertEqual(read.call_count, 2)
+
+    def test_l_intervalle_se_regle_dans_monitor(self):
+        config = {**self.config, "monitor": {"milestone_interval_seconds": 30}}
+        with mock.patch.object(self.host, "milestone_issues", wraps=self.host.milestone_issues) as read:
+            monitor.probe_milestones(self.ports, config, NOW)
+            monitor.probe_milestones(self.ports, config, NOW + timedelta(seconds=30))
+        self.assertEqual(read.call_count, 2)
