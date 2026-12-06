@@ -345,6 +345,11 @@ class DirectorStatusesTest(DoctorCase):
         self.host.issue_fields[PROJECT]["Runwright Status"].append("to-spike")
         self.assertEqual([], self.lines('[queue]\ndirector = ["to-spike"]\n'))
 
+    def test_c4_sans_l_option_rework_le_plugin_avertit_exactement(self):
+        self.host.issue_fields[PROJECT]["Runwright Status"].remove("rework")
+        self.assertEqual(["warning flownest: director statuses: status 'rework' is in [queue] director but not an option "
+                          "of the field 'Runwright Status': add it in the field's settings"], self.lines(""))
+
     def test_c2_sans_statut_ajoute_il_n_y_a_pas_de_ligne(self):
         self.assertEqual([], self.lines(""))
 

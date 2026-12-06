@@ -189,6 +189,14 @@ class GitHubTest(unittest.TestCase):
         self.assertIn("owner=U1", create)
         self.assertIn("option=O2", " ".join(runner.calls[4][0]))
 
+    def test_c4_le_champ_de_statut_cree_par_l_adapter_offre_rework(self):
+        missing = {"repository": {"issue": {"id": "I7"}}, "repositoryOwner": {"id": "U1", "issueFields": {"nodes": []}}}
+        created = {"repository": {"issue": {"id": "I7"}}, "repositoryOwner": {"id": "U1", "issueFields": {"nodes": [
+            {"id": "F9", "name": "Runwright Status", "options": [{"id": "O1", "name": "rework"}]}]}}}
+        runner = SequenceRunner(graphql(missing), graphql(missing), graphql({}), graphql(created), graphql({}))
+        GitHub(runner).set_field("o/r", 7, "Runwright Status", "rework")
+        self.assertIn('name: "rework"', " ".join(runner.calls[2][0]))
+
     def test_les_champs_de_runwright_offrent_qualified_et_la_taille_l(self):
         self.assertEqual(KNOWN_FIELDS["Runwright Status"], ["proposed", "qualified", "ready", "rework", "running", "to-approve", "approved", "blocked"])
         self.assertEqual(KNOWN_FIELDS["Runwright Size"], ["tiny", "small", "medium", "large"])
