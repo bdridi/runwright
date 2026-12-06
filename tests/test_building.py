@@ -200,6 +200,14 @@ class NextTest(BuildingCase):
         start_mission(self.ports, self.config, PROJECT, "CAP-1")
         self.assertIn("not allowed by the mission's orders", self.next_lines(1, caller=CAPTAIN)[0])
 
+    def test_c2_une_mission_sans_frame_dans_ses_ordres_laisse_la_capability_attendre(self):
+        self.host.add_milestone(PROJECT, "CAP-1", ORDERS)  # n'autorise que quick
+        self.host.add_issue(PROJECT, 95, "Offline mode", type="Capability", milestone="CAP-1", fields=ready_fields())
+        from runwright.launch import start_mission
+        start_mission(self.ports, self.config, PROJECT, "CAP-1")
+        (line,) = self.next_lines(95, caller=CAPTAIN)
+        self.assertIn("workflow 'frame' is not allowed by the mission's orders", line)
+
     def test_la_commande_affiche_une_ligne_par_issue(self):
         self.host.add_issue(PROJECT, 1, fields=ready_fields(**{"Runwright Size": "small"}))
         out = io.StringIO()
@@ -450,6 +458,16 @@ class TriggeredQualifyTest(BuildingCase):
         (line,) = self.next_lines()
         self.assertRegex(line, r"^launched qualify-1-\w+ \(qualify: triggers proposed\.Opportunity, plugin\)$")
         self.assertEqual("running", self.host.issues[(PROJECT, 1)].fields["Runwright Status"])
+
+    def test_c1_une_capability_ready_est_signalee_et_lancee_en_frame_sur_son_issue(self):
+        self.opportunity(95, kind="Capability", state="ready")
+        self.host.get_issue(PROJECT, 1).type = "Feature"  # l'Opportunity du setUp n'est pas l'objet du test
+        self.host.set_field(PROJECT, 1, "Runwright Status", "qualified")
+        self.assertEqual(self.probe(), ["sent issue.triggered to first-mate"])
+        [fact] = self.orch.messages_to("first-mate", "fact")
+        self.assertEqual("frame", fact.body["detail"]["workflow"])
+        (line,) = self.next_lines()
+        self.assertRegex(line, r"^launched frame-95-\w+ \(frame: triggers ready\.Capability, plugin\)$")
 
     def test_c3_une_cellule_vide_du_projet_ne_signale_ni_ne_lance_rien(self):
         self.config["triggers"]["proposed.Opportunity"] = ""

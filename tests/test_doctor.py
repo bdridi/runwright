@@ -307,7 +307,7 @@ class TriggersTest(DoctorCase):
         return [line for line in lines if f"{alias}: triggers: " in line]
 
     def test_c4_une_table_saine_est_ok(self):
-        self.assertEqual(["ok      flownest: triggers: 7 cells"], self.lines(""))
+        self.assertEqual(["ok      flownest: triggers: 8 cells"], self.lines(""))
 
     def test_c4_un_workflow_inconnu_est_en_echec(self):
         self.assertEqual(['failing flownest: triggers: unknown workflow \'biuld\' in [triggers] "ready.Task.large" (project) '
@@ -325,7 +325,7 @@ class TriggersTest(DoctorCase):
         _, lines = self.run_doctor()
         self.assertTrue(any(line.startswith("failing flownest: triggers: [launch.by_type] and [launch.by_size] are replaced")
                             for line in lines), lines)
-        self.assertIn("ok      other: triggers: 7 cells", lines)
+        self.assertIn("ok      other: triggers: 8 cells", lines)
 
 
 class DirectorStatusesTest(DoctorCase):

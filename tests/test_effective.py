@@ -116,6 +116,10 @@ class LaunchViewTest(EffectiveTestCase):
         self.host.add_issue(PROJECT, 175, type="Task", fields={"Runwright Status": "to-spike", "Runwright Size": "small"})
         self.assertIn("workflow  spike  (triggers to-spike.*, project)", self.view(175))
 
+    def test_c1_une_capability_ready_part_en_frame_de_la_table_du_plugin(self):
+        self.host.add_issue(PROJECT, 95, "Offline mode", type="Capability", fields={"Runwright Status": "ready"})
+        self.assertIn("workflow  frame  (triggers ready.Capability, plugin)", self.view(95))
+
     def test_c2_une_cellule_vide_dit_none_puis_la_confiance_et_aucun_gate(self):
         self.project('[triggers]\n"ready.*.small" = ""\n')
         self.host.add_issue(PROJECT, 172, type="Task", fields={"Runwright Status": "ready", "Runwright Size": "small"})

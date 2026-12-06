@@ -1,5 +1,11 @@
 # Release notes
 
+## 0.27.0
+
+### Features
+
+- A Capability set `ready` now starts `frame` from its issue (its title and body are the request); the Capability is closed with `Framed into #…` once its features are published. (#117)
+
 ## 0.26.0
 
 ### Features
