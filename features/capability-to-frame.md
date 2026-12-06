@@ -22,8 +22,9 @@ Given Capability #95 « Offline mode » `ready`, when the monitor polls, then a 
 is #95's title and body, and `effective` prints `workflow  frame  (triggers ready.Capability, plugin)`.
 
 **C2: the Capability closes on its features.**
-Given that `frame` run publishes Features #96, #97 and #98, then #95 gets the comment `framed into #96, #97, #98` and
-is closed, once.
+Given that `frame` run publishes Features #96, #97 and #98, then #95 gets the comment `Framed into #96, #97, #98` (like
+`Shaped into #…` for an Opportunity) and is closed, once. A mission whose orders do not allow `frame` leaves #95
+waiting, as for any workflow it does not allow.
 
 **C3: frame on a request is unchanged.**
 When the director runs `runwright launch frame --project runwright --request "..."`, then `frame` runs as today, on

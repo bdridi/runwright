@@ -19,13 +19,16 @@ The statuses split in two:
   default: `proposed`, `ready` (`rework` joins them with its own feature).
 - **internal statuses**, set by the runs: `qualified`, `running`, `to-approve`, `approved`, `blocked`. Never a trigger.
 
-The list lives in `[queue] director`, layered like the rest; a project adds its own statuses there. A trigger fires
-**each time the issue enters a director status**, once per entry; a status set by a run is not an entry.
+The list lives in `[queue] director`. A machine's or a project's list **adds** to the plugin's (it never drops
+`proposed` or `ready`); to silence a status, a layer writes `""` in its cells. A trigger fires **once per entry into a
+director status**: an entry is the issue, the status and the number of runs the issue has had, so the same status set
+again after a run fires again, and the monitor polling twice fires once. Whoever sets a director status (the director,
+or `publish_as = "ready"`) fires it; an internal status never fires.
 
 ```toml
 # <project>/.runwright/config.toml
 [queue]
-director = ["proposed", "ready", "to-spike"]
+director = ["to-spike"]     # added to the plugin's proposed, ready
 
 [triggers]
 "to-spike.*" = "spike"     # the project's own workflow, .runwright/workflows/spike.yaml
@@ -48,7 +51,8 @@ settings`.
 **C3: each entry into a director status fires once.**
 Given an Opportunity #80 qualified once (now `qualified`), when the director sets it back to `proposed`, then
 `qualify` starts again on #80. Given an issue `ready` whose run is still live, when the monitor polls again, then no
-second run starts. Given a run that sets its issue `blocked`, then nothing starts.
+second run starts. Given a run that sets its issue `blocked`, then nothing starts. Given a project list
+`director = ["to-spike"]`, then an issue of that project set `ready` still starts its workflow.
 
 ## Glossary
 

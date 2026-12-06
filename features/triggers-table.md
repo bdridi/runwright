@@ -20,8 +20,9 @@ The director cannot read, in one place, what each status starts, nor change it p
 
 One table, `[triggers]`, layered like `[trust]`: plugin `config/default.toml` < machine `~/.runwright/config.toml` <
 project `.runwright/config.toml` < the mission's orders. A cell is `"<status>.<Type>.<size>" = "<workflow>"`, `*`
-stands for any, and the most specific cell wins: `status.Type.size`, then `status.Type`, then `status.*.size`, then
-`status.*`. A cell set to `""` starts nothing (it masks a weaker layer). A status or a combination without a cell
+stands for any. The layers merge first, then the most specific cell wins: `status.Type.size`, then `status.Type`,
+then `status.*.size`, then `status.*` (so a plugin `ready.Bug` still beats a project `ready.*`). A cell set to `""`
+starts nothing and stops the lookup (it masks a weaker layer and the less specific cells). A status or a combination without a cell
 starts nothing. The workflow may be the plugin's or the project's own.
 
 Default table (plugin):
@@ -63,12 +64,15 @@ feature. Given a project cell `"proposed.Opportunity" = ""`, then no Opportunity
 Given a project cell `"ready.Task.large" = "biuld"`, when any `runwright` command loads that project's config, then
 it refuses with `unknown workflow 'biuld' in [triggers] "ready.Task.large" (project)`. Given a cell
 `"ready.Task.huge"`, then it refuses with `unknown size 'huge' in [triggers] "ready.Task.huge" (project): tiny,
-small, medium, large`. A config that still has `[launch.by_type]` or `[launch.by_size]` is refused with
-`[launch.by_type] and [launch.by_size] are replaced by [triggers]` and the cells to write.
+small, medium, large`. A config that still has `[launch.by_type]` or `[launch.by_size]`: `launch` and `next`
+on that project refuse with `[launch.by_type] and [launch.by_size] are replaced by [triggers]` and the cells to
+write; `doctor`, `upgrade` and the monitor report it and keep working on the other projects.
 
 ## Glossary
 
 - **trigger** (`[triggers]`, UI « trigger »): a cell of the table, a status, a type and a size that start a workflow.
+
+Decisions: ADR `docs/adr/0001-triggers-resolved-by-next-fired-once-per-entry.md`.
 
 ## Out of scope
 
