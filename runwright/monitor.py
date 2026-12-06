@@ -21,15 +21,17 @@ AGENT_NAME = "monitor"
 SENDER = "monitor"
 ENDED_STATUSES = ("done", "parked", "failed")
 WAKE_TEXT = "You have unread messages in your runwright mailbox. Check it now with `runwright check` and handle them."
+GITHUB_INTERVAL = 120  # secondes entre deux tours GitHub (`[monitor] github_interval_seconds`)
 MILESTONE_INTERVAL = 300  # secondes entre deux lectures du milestone d'une mission (`[monitor] milestone_interval_seconds`)
 BUDGET_WARNING = 0.8  # la part du budget d'une mission à laquelle son captain est prévenu
 
 
-def tick(ports, config, now, memory: dict | None = None, pid_alive=None, probes=None) -> list[str]:
+def tick(ports, config, now, memory: dict | None = None, pid_alive=None, probes=None, github: bool = True) -> list[str]:
     """Un tour : réveille les agents, relivre les escalades et les `run.done`, surveille les runs vivants, passe les
     sondes de projet ; rend ce qui a été fait. Une étape en panne est dite, et les suivantes passent quand même.
 
-    `memory` garde d'un tour à l'autre les lots déjà réveillés ; `pid_alive` et `probes` sont injectables.
+    `github=False` : un tour sans lecture périodique de GitHub (PR, CI, merge, file, sondes de projet) ; la boucle les
+    passe toutes les `[monitor] github_interval_seconds`. `memory`, `pid_alive` et `probes` sont injectables.
     """
     memory = memory if memory is not None else {}
     pid_alive = pid_alive or _pid_alive
@@ -38,8 +40,8 @@ def tick(ports, config, now, memory: dict | None = None, pid_alive=None, probes=
     done = _step("wake", partial(wake_agents, ports, memory))
     done += _step("redeliver", partial(redeliver_escalations, ports))
     done += _step("run.done", partial(redeliver_run_done, ports))
-    done += _step("watch", partial(watch_runs, ports, pid_alive, config))
-    done += _step("probes", partial(run_probes, ports, config, now, probes))
+    done += _step("watch", partial(watch_runs, ports, pid_alive, config, github))
+    done += _step("probes", partial(run_probes, ports, config, now, probes, github))
     return done
 
 
@@ -50,15 +52,27 @@ def _step(name: str, step) -> list[str]:
         return [f"error in {name}: {error}"]
 
 
-def main(ports, config, sleep=time.sleep, keep_going=lambda: True) -> None:
-    """La boucle du monitor : s'enregistre comme agent, puis un tour par intervalle, journal sur la sortie."""
+def main(ports, config, sleep=time.sleep, keep_going=lambda: True, clock=lambda: datetime.now(timezone.utc)) -> None:
+    """La boucle du monitor : s'enregistre comme agent, puis un tour par intervalle, journal sur la sortie.
+
+    Les boîtes et les morts sont vus à chaque tour ; GitHub n'est interrogé que toutes les `github_interval_seconds`."""
     interval = config["monitor"]["interval_seconds"]
     terminal = next((a["terminal"] for a in ports.store.agents() if a["name"] == AGENT_NAME), "")
     ports.store.save_agent(AGENT_NAME, terminal, "running")  # garde le terminal que `runwright setup` a inscrit
     memory: dict = {}
+    last_github = None
     while keep_going():
-        _run_one_tick(ports, config, memory)
+        now = clock()
+        github = _github_due(last_github, now, config)
+        last_github = now if github else last_github
+        _run_one_tick(ports, config, memory, now, github)
         sleep(interval)
+
+
+def _github_due(last, now, config) -> bool:
+    """Vrai au premier tour, puis une fois par `[monitor] github_interval_seconds`."""
+    every = config["monitor"].get("github_interval_seconds", GITHUB_INTERVAL)
+    return last is None or (now - last).total_seconds() >= every
 
 
 # ---------- 1. réveiller les agents qui jugent ----------
@@ -144,17 +158,21 @@ def _redeliver_one_run_done(ports, run_id: str, lost: dict) -> list[str]:
 
 # ---------- 2. les runs vivants ----------
 
-def watch_runs(ports, pid_alive, config: dict | None = None) -> list[str]:
-    """Pour chaque run vivant : signale sa mort, ou ce que devient la PR qu'il attend, ou la décision de merge."""
+def watch_runs(ports, pid_alive, config: dict | None = None, github: bool = True) -> list[str]:
+    """Pour chaque run vivant : signale sa mort ; et, aux tours GitHub, ce que devient la PR qu'il attend, la
+    décision de merge et le statut de son issue."""
     done = []
     for run in ports.store.runs(live_only=True):
         try:
-            done += (_signal_death(ports, run, pid_alive) or _signal_pull_request(ports, run)
-                     or _merge_decision(ports, run))
-            done += _queue_status(ports, config or {}, run)
+            done += _signal_death(ports, run, pid_alive) or (_github_signals(ports, run) if github else [])
+            done += _queue_status(ports, config or {}, run) if github else []
         except Exception as error:  # un run illisible ne doit pas arrêter la surveillance des autres
             done.append(f"error on run:{run['id']}: {error}")
     return done
+
+
+def _github_signals(ports, run: dict) -> list[str]:
+    return _signal_pull_request(ports, run) or _merge_decision(ports, run)
 
 
 def _signal_death(ports, run: dict, pid_alive) -> list[str]:
@@ -348,10 +366,11 @@ def _status_key(run: dict) -> str:
 
 # ---------- 3. les faits de projet (machine) ----------
 
-def run_probes(ports, config, now, probes) -> list[str]:
-    """Point d'extension : chaque sonde `(ports, config, now) -> list[str]` observe le projet et envoie ses faits."""
+def run_probes(ports, config, now, probes, github: bool = True) -> list[str]:
+    """Point d'extension : chaque sonde `(ports, config, now) -> list[str]` observe le projet et envoie ses faits.
+    Hors d'un tour GitHub, les sondes de `GITHUB_PROBES` ne passent pas."""
     done = []
-    for probe in probes:
+    for probe in [p for p in probes if github or p not in GITHUB_PROBES]:
         done += probe(ports, config, now)
     return done
 
@@ -578,6 +597,7 @@ _DEFECTS: dict = {"read_at": None, "known": {}, "last_event": 0}  # le cache de 
 _MILESTONES: dict[str, datetime] = {}  # {mission: instant de sa dernière lecture}, le temps du processus
 
 
+GITHUB_PROBES = {probe_issues, probe_ready, probe_unblocked, probe_opportunities, probe_milestones, probe_defects}
 PROBES: list = [probe_dock, probe_issues, probe_opportunities, probe_costs, probe_budgets, probe_milestones, probe_defects]
 
 
@@ -622,9 +642,9 @@ def _pid_alive(pid: int) -> bool:
     return True
 
 
-def _run_one_tick(ports, config, memory: dict) -> None:
+def _run_one_tick(ports, config, memory: dict, now, github: bool) -> None:
     try:
-        for line in tick(ports, config, datetime.now(timezone.utc), memory):
+        for line in tick(ports, config, now, memory, github=github):
             print(f"[monitor] {line}", flush=True)
     except Exception as error:  # la boucle ne s'arrête jamais sur une panne passagère
         print(f"[monitor] tick failed: {error}", file=sys.stderr, flush=True)

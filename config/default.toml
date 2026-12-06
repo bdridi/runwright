@@ -127,7 +127,8 @@ daily_ready = 3                # au-delà, par projet et par jour, un Bug dépos
 recheck_minutes = 60           # le monitor relit les signatures des défauts connus à cet intervalle
 
 [monitor]
-interval_seconds = 30
+interval_seconds = 30              # un tour : les boîtes à réveiller, les processus morts
+github_interval_seconds = 120      # un tour GitHub : PR, CI, merge, file, sondes de projet (le reste de l'intervalle n'y touche pas)
 milestone_interval_seconds = 300   # le milestone d'une mission active n'est relu (programme du dashboard) qu'à cet intervalle
 
 [costs]

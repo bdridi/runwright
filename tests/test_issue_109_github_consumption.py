@@ -1,5 +1,7 @@
 """Tests de #109 : la consommation GitHub du monitor (une liste par projet et par tour, milestones, cadence, limite)."""
 
+import contextlib
+import io
 import os
 import unittest
 import shutil
@@ -15,6 +17,7 @@ from runwright.round_cache import RoundCache
 from tests.test_building import BuildingCase
 from tests.test_github_adapter import ISSUE_NODE, FakeRunner, graphql
 from tests.test_launch import ORDERS, PROJECT
+from tests.test_monitor import CONFIG, MonitorTestCase
 
 NOW = datetime(2026, 12, 1, tzinfo=timezone.utc)
 
@@ -174,3 +177,49 @@ class MilestoneIntervalTest(BuildingCase):
             monitor.probe_milestones(self.ports, config, NOW)
             monitor.probe_milestones(self.ports, config, NOW + timedelta(seconds=30))
         self.assertEqual(read.call_count, 2)
+
+
+class GithubCadenceTest(MonitorTestCase):
+    """C4 : les boîtes et les morts à chaque tour, GitHub toutes les `github_interval_seconds`."""
+
+    def test_un_tour_sans_github_signale_une_mort_et_ne_lit_ni_pr_ni_ci_ni_file(self):
+        self.add_run("dead", pid=42)
+        self.add_run("waiting", pid=43, context={"pr": 5})
+        self.alive_pids.add(43)
+        seen = []
+        probe = lambda ports, config, now: seen.append(now) or ["probe ran"]
+        with mock.patch.object(self.host, "pull_request") as pull, mock.patch.object(self.host, "ci_status") as ci:
+            done = monitor.tick(self.ports, CONFIG, NOW, self.memory, pid_alive=lambda pid: pid in self.alive_pids,
+                                probes=[probe, monitor.probe_issues], github=False)
+        self.assertIn("sent run.dead to first-mate", done)
+        self.assertIn("probe ran", done)
+        pull.assert_not_called()
+        ci.assert_not_called()
+        self.assertEqual(reads(self.host, "issues_with_field") + reads(self.host, "open_issues"), [])
+
+    def test_un_tour_github_lit_la_pr_et_la_file(self):
+        self.add_run("waiting", pid=43, context={"pr": 5})
+        self.alive_pids.add(43)
+        with mock.patch.object(self.host, "pull_request") as pull, mock.patch.object(self.host, "ci_status") as ci:
+            monitor.tick(self.ports, CONFIG, NOW, self.memory, pid_alive=lambda pid: True,
+                         probes=[monitor.probe_issues])
+        pull.assert_called()
+        self.assertEqual(len(reads(self.host, "open_issues")), 1)
+
+    def test_la_boucle_lit_github_aux_tours_1_et_5_et_reveille_a_chaque_tour(self):
+        self.add_run("old", status="done")  # un run en base : le projet est connu
+        self.store.save_agent("first-mate", "term-fm", "running")
+        loops, start = [], datetime(2026, 12, 1, tzinfo=timezone.utc)
+        clock = lambda: start + timedelta(seconds=30 * len(loops))
+
+        def sleep(seconds):
+            loops.append(seconds)
+            if len(loops) == 1:
+                self.orch.send("first-mate", "fact", {"fact": "x"}, "monitor")  # du courrier après le tour 1
+
+        woken = []
+        wake = mock.patch.object(self.orch, "send_to_terminal", side_effect=lambda t, text: woken.append(len(loops)))
+        with wake, contextlib.redirect_stdout(io.StringIO()):
+            monitor.main(self.ports, CONFIG, sleep=sleep, keep_going=lambda: len(loops) < 5, clock=clock)
+        self.assertEqual(len(reads(self.host, "open_issues")), 2)  # les tours 1 et 5
+        self.assertEqual(woken, [1])  # réveillé au tour 2, sans attendre GitHub
