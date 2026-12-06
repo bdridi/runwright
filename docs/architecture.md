@@ -37,7 +37,8 @@ runwright/
   filing.py                     `runwright file-issue` sans observation : une issue ordinaire, de tout type
   defects.py                    `runwright file-issue` : signature, dédoublonnage, récidive, gabarit (§8.2)
   release.py                    la release au merge : les fragments de `changes/` deviennent une version (§8.3)
-  monitor.py                    la boucle du monitor
+  monitor.py                    la boucle du monitor : deux cadences (§8), ses sondes (§13)
+  round_cache.py                les lectures du code host d'un tour du monitor, faites une fois : une liste d'issues ouvertes par projet
   costs.py                      le coût des sessions : workers d'un run, shaping interactif, pilotage (§7.1)
   transcripts.py                lit les journaux de Claude Code (~/.claude/projects) : premier prompt, réponses, marques
   pricing.py                    le prix d'une réponse au tarif de l'API, ses tokens par type
@@ -117,6 +118,7 @@ first-mate et aux captains inscrits `running` ; `machine.docked` (`since`, `by`)
 Remèdes (`remedy`) : `answer`, `retry`, `send_back`, `consult`, `reask`, `resume`, `rerun_ci`, `park`, `override`,
 `approve`, `revise` (ces deux derniers répondent à un gate). Causes réservées en plus de `<nœud>.<résultat>` et
 `<nœud>.loop` : `question` (un worker demande au propriétaire), `gate.<nom>`, `worker.dead`, `action.error`,
+`issue.unreadable` (l'issue du run n'a pas pu être lue au premier nœud `for_each` : GitHub en panne ou limité ; `retry` la relit),
 `integrity` (toujours au director).
 
 ## 4. Le run (`runwright/engine.py`)
@@ -129,7 +131,7 @@ class Run:
 
 `Ports` est un dataclass `(code_host, orchestrator, store, config)`. `RunState` (dataclass, sérialisé en JSON dans
 la base) : `id, workflow, family, project, issue (int|None), request (str|None), mission (str|None), owner
-(str|None : à qui vont ses escalades, posé au début du run), trust (le niveau de confiance), gates (dict[str, str] :
+(str|None : à qui vont ses escalades, posé par `launch`, qui l'a déjà calculé pour ses gardes), trust (le niveau de confiance), gates (dict[str, str] :
 la politique de chaque gate, figée au lancement), node, status, passes: dict[str,int], context: dict,
 waiting: dict|None, history: list[dict]`.
 
@@ -223,6 +225,13 @@ HEAD n'est pas le dernier poussé, noté dans l'emplacement du repo, `pushed` : 
 abandonne). Un projet ajoute une action par une commande : config
 `[actions.<nom>] command = "..."` (code de sortie 0 → `ok`, sinon `red`).
 
+**Une limite de débit de GitHub est transitoire** : l'adapter lève `RateLimited` (`until`, epoch), jamais `GitHubError`
+(§13, port codeHost). `actions.registry(config)` enveloppe chaque action d'une politique, `_patient`, dans le seul process
+du run : quand la fin de la limite tombe dans `[github] rate_limit_wait_seconds` (900 par défaut : un run n'est jamais
+sourd à sa boîte plus de quinze minutes), l'action journalise `rate_limited` (`{action, until}`), dort jusqu'à `until`
+puis se rejoue une fois (GitHub refuse avant d'agir, et les actions sont rejouables). Une limite plus lointaine, ou qui
+revient, part telle quelle : le run escalade `action.error`, dont le message dit à quelle heure `retry`.
+
 Un rôle (config `[roles.<nom>]`) : `skill`, `cli` (`claude` par défaut), `model`, `results` (liste permise),
 `writes` (périmètre, texte pour le prompt). `roles.prompt(role, state, node, instruction) -> str` dit : le skill à
 charger, l'élément (issue/demande), le nœud, les instructions propres au rôle s'il y en a
@@ -261,14 +270,15 @@ schema_version(version INTEGER)
 ```
 
 Kinds d'événements : `run_started`, `node_started`, `node_result`, `worker_started`, `worker_report`, `question`,
-`answer`, `action_done`, `gate`, `escalation`, `remedy`, `fact`, `decided_alone`, `run_finished`, `dock` (les
+`answer`, `action_done`, `gate`, `escalation`, `remedy`, `fact`, `decided_alone`, `rate_limited` (`{action, until}`, §5), `run_finished`, `dock` (les
 transitions du quai, §8.4, sur le journal `machine` : `{state, by, park_gated, parked}`). Le dashboard ne lit que ces
 tables et, hors de la base, deux fichiers à côté d'elle ou dans `~/.runwright/` (le quota, §7.1, et le quai) ; la config
 des couloirs lui est donnée par son appelant (§8.5).
 
 `missions.issues_json` (le champ `issues` du dict mission, dans l'ordre du milestone, `state` : `open` ou `closed`) est
 noté par `mission start` (un échec de GitHub sur cette lecture ne refuse rien : la liste reste vide), par `mission
-reload` et par la sonde `probe_milestones` du monitor (chaque mission active, à chaque tour ; la mission n'est
+reload` et par la sonde `probe_milestones` du monitor (chaque mission active, au plus toutes les `[monitor] milestone_interval_seconds`,
+300 par défaut ; la requête ne lit que `number`, `title`, `state`, `url` et les bloqueurs ; la mission n'est
 resauvegardée que si la liste a changé, aucun fait n'est envoyé ; une erreur de GitHub garde la liste). Le dashboard en
 tire le programme d'une mission : drafts, puis issues du milestone, puis issues des runs building encore absentes.
 
@@ -328,6 +338,18 @@ dashboard en fait une jauge (périmée au-delà de 45 minutes sans session de ru
 Une escalade dont l'envoi échoue (boîte du propriétaire pas encore ouverte, Orca injoignable) ne tue pas le run : il reste
 `escalated` et l'événement `escalation` porte `undelivered: true` et `error`. À chaque tour, le monitor relivre l'escalade
 des runs `escalated` dès que l'envoi passe, une seule fois, et journalise `escalation_delivered` (`runwright/escalations.py`).
+Si le propriétaire n'a pas pu être lu (GitHub), l'événement porte `to: null` : la relivraison le résout de nouveau depuis le
+run sauvegardé.
+
+**Le monitor a deux cadences** (`runwright/monitor.py`). Chaque tour (`[monitor] interval_seconds`, 30 s) : réveiller les
+agents qui ont du non-lu, relivrer les escalades et les `run.done`, constater les runs morts, et les sondes `probe_dock`,
+`probe_costs`, `probe_budgets`. Un tour GitHub, toutes les `[monitor] github_interval_seconds` (120 s, et au premier tour) :
+la PR et la CI d'un run qui attend, la décision de merge, le statut de file de l'issue, et les sondes de `GITHUB_PROBES`
+(`probe_issues`, `probe_ready`, `probe_unblocked`, `probe_opportunities`, `probe_milestones`, `probe_defects`) ; la
+boucle (`main`) décide, `tick(..., github=True)` joue. Les faits `ci.*`, `pr.*`, `approved` et les reviews arrivent donc
+avec au plus 120 s de retard. **Retenue** : tant que `codeHost.rate_limited_until()` rend un instant, un tour GitHub
+n'a pas lieu (une ligne `GitHub is rate limited until HH:MM:SS UTC: GitHub checks paused`), le reste du tour passe ;
+chaque tour reçoit un `RoundCache` neuf, qui rend les lectures du code host une seule fois (§13).
 
 
 ### 8.1 Le lanceur et l'upgrade
@@ -567,11 +589,11 @@ gate `ready` (la relecture du propriétaire est la PR) → `merge` → `publish_
 
 Le monitor observe et envoie des faits ; le first-mate (ou le captain) lance ; `launch` garde la capacité.
 
-- **`run.done`** : à sa fin (`done`, `parked`, `failed`), un run envoie à son propriétaire (`routing.owner_of`) le fait `run.done` : `{run, workflow, family, status, project, issue, published}` (`published` : key -> numéro, posé par `publish_issues`). Un envoi qui échoue est journalisé (`run_done_undelivered`), le run garde son issue (`runwright/finish.py`).
+- **`run.done`** : à sa fin (`done`, `parked`, `failed`), un run envoie à son propriétaire (`routing.owner_of`) le fait `run.done` : `{run, workflow, family, status, project, issue, published}` (`published` : key -> numéro, posé par `publish_issues`). Un envoi qui échoue est journalisé (`run_done_undelivered`, avec son `body`, et `to` quand le propriétaire était connu), le run garde son issue (`runwright/finish.py`) ; le monitor le relivre une fois aux runs terminés et journalise `run_done_delivered`.
 - **La règle** : `launch.route_for(issue, config)` : `workflow` du bloc ```` ```toml # runwright ````, sinon le type dans `[launch.by_type]` (`Bug = "heal"`, `Task = "improve"`), sinon la Size (champ `[fields] size`, sinon `medium`) dans `[launch.by_size]` (`small = "strict-quick"`, `medium = "build"`). Elle rend `Route(workflow, reason, fallback)` : `reason` dit ce qui a décidé (affiché par `config --effective --issue`), `fallback` est la raison d'un choix par défaut (`no type nor Size`, `no Size`, `unknown Size '<valeur>'`), None quand le bloc, le type ou une Size connue a décidé.
-- **La file** : le champ `[fields] status` (`Runwright Status`) et ses valeurs `[queue]` (`proposed`, `qualified`, `ready`, `publish_as = "proposed"`, `in_progress = "running"`, `to_approve = "to-approve"`, `approved`, `blocked`, `file_as`). Le monitor dit qui agit, pour les runs de building : `to-approve` quand un gate attend, `blocked` sur une autre escalade, `running` une fois répondue ; `approved`, posé par le director, approuve le gate. Poser une valeur n'arrête jamais rien : un champ qui la refuse est signalé. L'adapter GitHub crée les champs aux noms par défaut (single select, toutes les options) sur le propriétaire du repo la première fois qu'il en pose un absent (`createIssueField`) ; un autre champ absent devient un label `<champ>:<valeur>`. **Le passage de `proposed` à `ready` est le seul déclencheur du building.** `publish_issues` pose `publish_as` (`proposed` par défaut, `ready` si le contexte du run ou la config le dit) sur chaque issue qu'elle crée ; le director les passe `ready` sur GitHub ; une issue écrite à la main passée `ready` part aussi. À quai, `issue.ready` n'est pas envoyé. Port codeHost : `issues_with_field(project, field, value)` (issues ouvertes).
+- **La file** : le champ `[fields] status` (`Runwright Status`) et ses valeurs `[queue]` (`proposed`, `qualified`, `ready`, `publish_as = "proposed"`, `in_progress = "running"`, `to_approve = "to-approve"`, `approved`, `blocked`, `file_as`). Le monitor dit qui agit, pour les runs de building : `to-approve` quand un gate attend, `blocked` sur une autre escalade, `running` une fois répondue ; `approved`, posé par le director, approuve le gate. Poser une valeur n'arrête jamais rien : un champ qui la refuse est signalé. L'adapter GitHub crée les champs aux noms par défaut (single select, toutes les options) sur le propriétaire du repo la première fois qu'il en pose un absent (`createIssueField`) ; un autre champ absent devient un label `<champ>:<valeur>`. **Le passage de `proposed` à `ready` est le seul déclencheur du building.** `publish_issues` pose `publish_as` (`proposed` par défaut, `ready` si le contexte du run ou la config le dit) sur chaque issue qu'elle crée ; le director les passe `ready` sur GitHub ; une issue écrite à la main passée `ready` part aussi. À quai, `issue.ready` n'est pas envoyé. Port codeHost : `open_issues(project)` (toutes les issues ouvertes, toutes les pages), `issues_with_field(project, field, value)` (celles de `open_issues` que `has_field_value` retient : le champ, ou le label `<champ>:<valeur>`), `rate_limited_until() -> float | None` (la fin de la limite de débit en cours) et l'erreur `RateLimited(until)` : l'adapter GitHub passe tous ses appels `gh` par un seul chemin, qui classe tout échec dont le texte contient `rate limit`, lit la fin dans `gh api rate_limit` (la plus tardive des ressources épuisées, sinon 60 s) et, jusqu'à elle, refuse chaque appel sans lancer `gh` ; il ne dort jamais.
 - **`runwright next --project <p> [--issue N ...]`** : sans `--issue`, les issues ouvertes `ready` du projet sans run vivant ni building terminé avec succès ; quand le dernier run de l'issue est parqué et se reprend, `next` le reprend au lieu d'en lancer un (`resumed <run> at <node>`), sous les gardes de `launch` sur l'issue : fermée, ou à un autre propriétaire que l'appelant, il attend et le run reste parqué ; une lancée passe à `in_progress` si la config le définit ; une ligne par issue, `launched <run> (<workflow>)` ou `waiting: <raison de refus de launch>`. Sur un choix par défaut, la ligne est `launched <run> (<workflow>: default, <raison>)` et le journal du run reçoit `workflow_defaulted` (`{workflow, reason}`, juste après `run_started`) ; avec `[launch] fallback = "refuse"` (défaut `"launch"` ; le `[config]` d'une mission vaut pour son captain), l'issue attend (`waiting: ...`) sans run ni `in_progress` ; toute autre valeur la fait attendre aussi. En mission active, le captain ne reçoit que les issues de son milestone, et ses ordres limitent les workflows (`runwright/building.py`).
-- **`issue.ready`** : sonde du monitor ; pour chaque projet connu (runs en base, plus le registre `[projects.<alias>]` de la config machine), un seul appel `issues_with_field` par tour, avec la file (`[queue]`) de la config du projet lue dans son dossier ; une issue `ready` sans run vivant ni building terminé fait `issue.ready` à son propriétaire, une fois par essai (clé = nombre de runs de l'issue ; journal `issue:<projet>#<n>`), donc re-signalée si elle redevient `ready` après un échec.
+- **`issue.ready`** : sonde du monitor ; pour chaque projet connu (runs en base, plus le registre `[projects.<alias>]` de la config machine), une seule liste d'issues ouvertes par projet et par tour GitHub, partagée par `probe_issues` et `probe_opportunities` (`RoundCache` : `open_issues` mémoïsé, `issues_with_field` la filtre, `get_issue` rend l'issue de cette liste quand elle y est, sinon une lecture par issue et par tour ; les écritures passent telles quelles), avec la file (`[queue]`) de la config du projet lue dans son dossier ; une issue `ready` sans run vivant ni building terminé fait `issue.ready` à son propriétaire, une fois par essai (clé = nombre de runs de l'issue ; journal `issue:<projet>#<n>`), donc re-signalée si elle redevient `ready` après un échec ; le fait déjà envoyé est reconnu avant que le propriétaire ne soit lu (aucune lecture GitHub pour le redire, comme pour `issue.to_qualify` et `run.dead`).
 - **`issue.to_qualify`** : sonde `probe_opportunities` ; une issue ouverte `proposed` de type `Opportunity` sans aucun run `qualify` fait un fait à son propriétaire (`{project, issue, title}`), seulement quand un couloir de shaping est libre pour le projet (§8.5), et une fois par état de la clé `issue.to_qualify:<projet>#<n>:<shapings finis sur la machine>` : un lancement refusé faute de couloir est donc signalé de nouveau quand un shaping finit ; son propriétaire (first-mate ou captain) lance `qualify`. À quai (`docking`, `docked`), la sonde n'envoie ni ne note rien : le fait part après `sail`. `qualify` est un shaping : il prend un couloir de shaping.
 - **Opportunity mise en forme** : quand un shaping lancé sur une Opportunity publie, `publish_issues` la commente `Shaped into #N` et la ferme (port `close_issue`), une fois.
 - **`issue.unblocked`** : même sonde, sur ces mêmes issues `ready` en attente ; quand les bloqueurs, ouverts au tour précédent, sont tous fermés, un fait au propriétaire, une seule fois (dédoublonné en base sur le run publieur).
