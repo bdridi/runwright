@@ -9,6 +9,7 @@ et la CI des repos de code compare leur copie du contrat avec `main` des specs :
 
 import unittest
 
+from runwright import actions
 from tests.test_engine import EngineCase, node, workflow
 
 
@@ -16,14 +17,17 @@ class TestArchitectConsulteCommiteDansLeHome(EngineCase):
 
     def setUp(self):
         super().setUp()
+        self.actions["worktree"] = actions.worktree
         self.config["repos"] = [{"name": "specs", "path": "/r/specs", "role": "home"},
                                 {"name": "api", "path": "/r/api"}, {"name": "web", "path": "/r/web"}]
         self.host.issues[("acme/app", 7)].body = '```toml # runwright\nrepos = ["api", "web"]\n```'
 
     def _build(self):
-        """Le cœur de `build` : le plan hors `for_each`, puis code et publish par repo."""
+        """Le cœur de `build` : le worktree du home d'abord, comme dans build.yaml, le plan hors `for_each`, puis code et
+        publish par repo."""
         return workflow(
-            "plan",
+            "home_worktree",
+            node("home_worktree", "action", ["worktree"], {"ok": "plan"}),
             node("plan", "role", "architect", {"done": "code"}),
             node("code", "role", "developer", {"done": "publish"}, for_each="repos"),
             node("publish", "action", ["push", "open_pull_request"], {"ok": "done"}, for_each="repos"),
