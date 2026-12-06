@@ -1,4 +1,4 @@
-# Triggers: one table says which workflow an issue's status starts
+# Triggers: one table says which workflow an issue's status starts; improve is removed
 
 Source: bdridi/runwright#54, interactive shaping with the director of 2026-12-06 (`shape-req-0596`).
 
@@ -38,7 +38,10 @@ Default table (plugin):
 "ready.*"              = "build"
 ```
 
-`[launch.by_type]` and `[launch.by_size]` disappear. `runwright launch <wf>` by hand and `workflow = "..."` in the
+`[launch.by_type]` and `[launch.by_size]` disappear, and so does the `improve` workflow: no default cell names it,
+and it nearly overlaps `build` (both take an issue to a merged pull request through the architect, the developer, the
+proof, the reviewer and the CI; `improve` refuses what is big where `build` slices it). Its `proposal` gate and every
+mention of it (skills, docs, config comments, dashboard) go away. `runwright launch <wf>` by hand and `workflow = "..."` in the
 issue's runwright block still beat the table. `[launch] fallback` keeps its meaning for an issue with no Size.
 
 ## Criteria
@@ -68,6 +71,16 @@ small, medium, large`. A config that still has `[launch.by_type]` or `[launch.by
 on that project refuse with `[launch.by_type] and [launch.by_size] are replaced by [triggers]` and the cells to
 write; `doctor`, `upgrade` and the monitor report it and keep working on the other projects.
 
+**C5: improve is no longer a workflow.**
+When the director runs `runwright launch improve --project runwright --issue 90`, then it refuses with
+`unknown workflow 'improve'` and the list of known workflows, which no longer names it. The dashboard's Workflows page
+and `runwright workflows` no longer list it. Given a cell `"ready.Task" = "improve"` in a project's `[triggers]`, or an
+issue whose block has `workflow = "improve"`, then the refusal adds `improve was removed, use build`.
+
+**C6: an improve run left parked or failed is not lost.**
+Given an `improve` run parked before the upgrade, when the director or the first-mate resumes it, then it refuses with
+`run <id> plays improve, which was removed: launch build on #<n>` and the run's worktree is kept.
+
 ## Glossary
 
 - **trigger** (`[triggers]`, UI « trigger »): a cell of the table, a status, a type and a size that start a workflow.
@@ -79,5 +92,6 @@ Decisions: ADR `docs/adr/0001-triggers-resolved-by-next-fired-once-per-entry.md`
 - Which statuses may carry a trigger, the project's own statuses, and firing again on each entry:
   `director-statuses`.
 - `rework`: its own feature.
-- Removing the `improve` workflow: `remove-improve`. A Capability `ready` starting `frame`: `capability-to-frame`.
+- A Capability `ready` starting `frame`: `capability-to-frame`.
+- `build`'s reviewer order (after publish) is unchanged; the `proposal` gate's trust policies disappear with it.
 - Trust is unchanged.
