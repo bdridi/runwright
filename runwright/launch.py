@@ -38,6 +38,7 @@ def launch(ports: Ports, config: dict, workflow: str, project: str, issue: int |
     flow = known_workflow(config, workflow)
     _check_input(flow, issue, request)
     item = _read_issue(ports, project, issue)
+    request = request or _request_of(flow, item)
     _check_not_already_played(ports, project, issue)
     _check_not_parked(ports, config, project, issue)
     _check_not_blocked(ports, project, item)
@@ -370,10 +371,19 @@ def _check_not_docked() -> None:
 
 
 def _check_input(flow, issue: int | None, request: str | None) -> None:
+    if flow.input == "issue_or_request" and issue is None and not request:
+        raise LaunchRefused(f"workflow {flow.name!r} plays an issue or a request: pass --issue N or --request \"...\"")
     if flow.input == "issue" and issue is None:
         raise LaunchRefused(f"workflow {flow.name!r} plays an issue: pass --issue N")
     if flow.input == "request" and not request:
         raise LaunchRefused(f"workflow {flow.name!r} plays a request: pass --request \"...\"")
+
+
+def _request_of(flow, item) -> str | None:
+    """Un workflow qui joue une issue ou une demande part, sur une issue, de son titre et de son corps."""
+    if flow.input != "issue_or_request" or item is None:
+        return None
+    return f"{item.title}\n\n{item.body}".strip()
 
 
 def _read_issue(ports: Ports, project: str, number: int | None):

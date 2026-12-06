@@ -76,6 +76,22 @@ class LaunchTest(unittest.TestCase):
     def test_le_titre_de_l_issue_est_note_au_lancement(self):
         self.assertEqual("Fix it", self._recorded_title(self._launch()))
 
+    def test_c1_frame_part_d_une_issue_dont_le_titre_et_le_corps_sont_la_demande(self):
+        self.host.add_issue(PROJECT, 95, "Offline mode", type="Capability", body="Work without network.")
+        run_id = self._launch("frame", issue=95)
+        run = self.ports.store.load_run(run_id)
+        self.assertEqual((95, "Offline mode\n\nWork without network."), (run["issue"], run["request"]))
+
+    def test_c3_frame_sur_une_demande_est_inchange(self):
+        run = self.ports.store.load_run(self._launch("frame", issue=None, request="An idea"))
+        self.assertEqual((None, "An idea"), (run["issue"], run["request"]))
+
+    def test_frame_sans_issue_ni_demande_est_refuse(self):
+        self.assertIn("plays an issue or a request: pass --issue N or --request", self._refused(workflow="frame", issue=None))
+
+    def test_shape_reste_sur_une_demande_seule(self):
+        self.assertIn("plays a request", self._refused(workflow="shape"))
+
     def test_un_run_sur_une_demande_n_a_pas_de_titre(self):
         self.assertIsNone(self._recorded_title(self._launch("shape", issue=None, request="An idea")))
 
