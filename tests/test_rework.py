@@ -3,7 +3,7 @@ le refus sans run précédent et la réponse à un run qui attend."""
 
 from datetime import datetime, timedelta
 
-from runwright import building, launch as launching, rework
+from runwright import building, launch as launching, monitor, rework
 from runwright.ports.code_host import IssueComment
 from tests.test_building import PROJECT, BuildingCase
 
@@ -133,3 +133,86 @@ class NoPreviousRunTest(ReworkCase):
         self.assertEqual(["waiting: rework on #83: no previous run to rework"], self.next_lines(83))
         self.assertEqual([], self.store.runs(PROJECT))
         self.assertEqual("rework", self.host.issues[(PROJECT, 83)].fields[STATUS])
+
+
+class WaitingRunTest(ReworkCase):
+    """Un run vivant qui attend : le director met l'issue en `rework`, le monitor répond avec ses commentaires."""
+
+    def waiting(self, number, cause, workflow="build", family="building") -> str:
+        run_id = f"{workflow}-{number}-live"
+        self.store.save_run({"id": run_id, "workflow": workflow, "family": family, "project": PROJECT, "issue": number,
+                             "node": "merge_gate", "status": "escalated", "passes": {"merge_gate": 1}, "context": {},
+                             "waiting": {"units": [], "escalation": {"cause": cause}}})
+        self.store.append(run_id, "escalation", "merge_gate", {"cause": cause, "to": "first-mate"})
+        return run_id
+
+    def at_wait(self, run_id, seconds=2) -> str:
+        return shifted(self.store.events(run_id, "escalation")[-1]["at"], seconds)
+
+    def sent(self, run_id) -> list[dict]:
+        return [message.body for message in self.orch.messages_to(f"run:{run_id}", "remedy")]
+
+    def tick(self) -> list[str]:
+        return monitor.watch_runs(self.ports, lambda pid: True, self.config)
+
+    def status(self, number) -> str:
+        return self.host.issues[(PROJECT, number)].fields.get(STATUS)
+
+    def test_c3_un_gate_qui_attend_recoit_les_commentaires_en_revise_une_seule_fois(self):
+        self.rework(84, type="Task")
+        run_id = self.waiting(84, "gate.merge")
+        self.host.add_comment(PROJECT, 84, "squash the commits", self.at_wait(run_id))
+        self.assertEqual([f"sent the director's rework to run:{run_id} (revise)", f"marked {PROJECT}#84 'running'"], self.tick())
+        (remedy,) = self.sent(run_id)
+        self.assertEqual("revise", remedy["remedy"])
+        self.assertIn("squash the commits", remedy["instruction"])
+        self.assertEqual("running", self.status(84))
+        self.assertEqual([], self.tick())  # le run n'a pas lu le remède : ni nouvel envoi, ni to-approve
+        self.assertEqual(1, len(self.sent(run_id)))
+        self.assertEqual("running", self.status(84))
+        self.assertEqual(["waiting"], [line.split(":")[0] for line in self.next_lines(84)])
+
+    def test_c3_un_blocage_repart_avec_le_commentaire_et_une_question_recoit_sa_reponse(self):
+        for number, cause, expected in ((85, "developer.blocked", "retry"), (86, "question", "answer")):
+            with self.subTest(cause=cause):
+                self.rework(number, type="Task")
+                run_id = self.waiting(number, cause)
+                self.host.add_comment(PROJECT, number, "use the v2 endpoint", self.at_wait(run_id))
+                self.tick()
+                (remedy,) = self.sent(run_id)
+                self.assertEqual(expected, remedy["remedy"])
+                self.assertIn("use the v2 endpoint", remedy["instruction" if expected == "retry" else "answer"])
+                self.tick()
+                self.assertEqual(1, len(self.sent(run_id)))
+                self.assertEqual("running", self.status(number))
+
+    def test_c3_un_commentaire_d_avant_l_escalade_n_est_pas_porte(self):
+        self.rework(84, type="Task")
+        run_id = self.waiting(84, "gate.merge")
+        self.host.add_comment(PROJECT, 84, "an old remark", self.at_wait(run_id, -5))
+        self.tick()
+        (remedy,) = self.sent(run_id)
+        self.assertNotIn("an old remark", remedy["instruction"])
+        self.assertIn("with no new comment", remedy["instruction"])
+
+    def test_c3_un_run_de_shaping_qui_attend_est_aussi_repondu(self):
+        self.rework(80, type="Opportunity")
+        run_id = self.waiting(80, "gate.ready", "qualify", "shaping")
+        self.host.add_comment(PROJECT, 80, "rather medium", self.at_wait(run_id))
+        self.tick()
+        (remedy,) = self.sent(run_id)
+        self.assertEqual("revise", remedy["remedy"])
+
+    def test_c3_un_run_qui_tourne_n_est_pas_touche(self):
+        self.rework(84, type="Task")
+        self.store.save_run({"id": "build-84-live", "workflow": "build", "family": "building", "project": PROJECT,
+                             "issue": 84, "node": "code", "status": "running", "context": {}})
+        self.assertEqual([], self.tick())
+        self.assertEqual([], self.sent("build-84-live"))
+
+    def test_c3_sans_rework_un_gate_qui_attend_reste_to_approve(self):
+        self.host.add_issue(PROJECT, 84, type="Task", fields={STATUS: "running"})
+        run_id = self.waiting(84, "gate.merge")
+        self.tick()
+        self.assertEqual([], self.sent(run_id))
+        self.assertEqual("to-approve", self.status(84))

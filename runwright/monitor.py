@@ -13,9 +13,9 @@ from dataclasses import replace
 from functools import partial
 from pathlib import Path
 
-from runwright import building, capacity, costs, defects, dock, escalations, launch as launching, routing, triggers
+from runwright import building, capacity, costs, defects, dock, escalations, launch as launching, rework, routing, triggers
 from runwright.round_cache import RoundCache
-from runwright.config import dock_state, project_config, queue_settings, registered_projects, release_notes
+from runwright.config import REWORK, dock_state, project_config, queue_settings, registered_projects, release_notes
 
 AGENT_NAME = "monitor"
 SENDER = "monitor"
@@ -321,11 +321,17 @@ def _comment_line(comment) -> str:
 
 def _queue_status(ports, config: dict, run: dict) -> list[str]:
     """Un run de building : `to-approve` quand un gate attend, `blocked` sur une autre escalade, `running` une fois
-    qu'elle est répondue. Chaque valeur est posée une fois ; `approved`, posée par le director, approuve le gate."""
-    if run.get("issue") is None or run.get("family") == "shaping":
+    qu'elle est répondue. Chaque valeur est posée une fois ; `approved`, posée par le director, approuve le gate ;
+    `rework` répond à ce que le run attend, qu'il soit de building ou de shaping."""
+    if run.get("issue") is None:
         return []
     queue = queue_settings(project_config(run["project"], config))
-    cause = ((run.get("waiting") or {}).get("escalation") or {}).get("cause")
+    escalation = (run.get("waiting") or {}).get("escalation")
+    if escalation and (answered := _rework_waiting_run(ports, queue, run, escalation)) is not None:
+        return answered
+    if run.get("family") == "shaping":
+        return []
+    cause = (escalation or {}).get("cause")
     if cause is None:
         return _back_to_running(ports, queue, run)
     if cause.startswith("gate."):
@@ -348,9 +354,34 @@ def _at_gate(ports, queue: dict, run: dict) -> list[str]:
     return done + _mark_status(ports, queue, run, "in_progress", f"approved@{visit}")
 
 
+def _rework_waiting_run(ports, queue: dict, run: dict, escalation: dict) -> list[str] | None:
+    """Le run attend et le director a mis l'issue en `rework` : ses commentaires depuis le début de l'attente répondent à
+    l'escalade (`rework.remedy_for`), une fois par attente. None quand rien de cela ne s'applique."""
+    began = _wait_began(ports.store, run["id"])
+    if began is None:
+        return None
+    fact = f"reworked@{began['id']}"
+    if _last_fact(ports.store, run["id"], _status_key(run)) == fact:
+        return []  # le remède est parti, le run ne l'a pas encore lu
+    issue = ports.code_host.get_issue(run["project"], run["issue"])
+    if str(issue.fields.get(queue["field"]) or "").lower() != REWORK:
+        return None
+    comments = rework.comments_since(ports.code_host, run["project"], run["issue"], began["at"])
+    remedy = rework.remedy_for(escalation, rework.instruction(run["issue"], comments, "this run began waiting"))
+    ports.orchestrator.send(f"run:{run['id']}", "remedy", remedy, SENDER)
+    done = [f"sent the director's rework to run:{run['id']} ({remedy['remedy']})"]
+    return done + _mark_status(ports, queue, run, "in_progress", fact)
+
+
+def _wait_began(store, run_id: str) -> dict | None:
+    """L'escalade où le run attend : la dernière du journal qui n'est pas une relivraison."""
+    began = [event for event in store.events(run_id, "escalation") if not event["data"].get("resent")]
+    return began[-1] if began else None
+
+
 def _back_to_running(ports, queue: dict, run: dict) -> list[str]:
     noted = _last_fact(ports.store, run["id"], _status_key(run))
-    if noted is None or noted == "running" or noted.startswith("approved@"):
+    if noted is None or noted == "running" or noted.startswith(("approved@", "reworked@")):
         return []
     return _mark_status(ports, queue, run, "in_progress", "running")
 
