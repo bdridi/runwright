@@ -37,7 +37,7 @@ def layered(project_dir: str, mission: dict | None) -> list[Entry]:
     """Chaque clé feuille de la config effective, triée, avec la couche qui la donne et celles qu'elle couvre."""
     files = configs.layers(project_dir)
     stack = files + [("derived", _derived(files, project_dir))] + _mission_layer(mission)
-    effective = _merged(stack)
+    effective = _with_director_statuses(_merged(stack), files)
     leaves = _leaves({key: value for key, value in effective.items() if key not in NOT_LISTED})
     return sorted((_entry(path, value, stack) for path, value in leaves), key=lambda entry: entry.key)
 
@@ -84,6 +84,13 @@ def _merged(stack: list) -> dict:
     for _, values in stack:
         merged = configs.merge(merged, values)
     return merged
+
+
+def _with_director_statuses(effective: dict, files: list) -> dict:
+    """La liste `queue.director` qu'on lit est celle des statuts du director : chaque couche y ajoute, aucune ne remplace."""
+    if isinstance(effective.get("queue"), dict):
+        effective["queue"]["director"] = configs.director_statuses(effective, files)
+    return effective
 
 
 def _derived(files: list, project_dir: str) -> dict:

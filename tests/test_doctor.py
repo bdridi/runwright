@@ -328,5 +328,26 @@ class TriggersTest(DoctorCase):
         self.assertIn("ok      other: triggers: 7 cells", lines)
 
 
+class DirectorStatusesTest(DoctorCase):
+    WARNING_LINE = ("warning flownest: director statuses: status 'to-spike' is in [queue] director but not an option of "
+                    "the field 'Runwright Status': add it in the field's settings")
+
+    def lines(self, text: str) -> list[str]:
+        file = self.project_dir / ".runwright" / "config.toml"
+        file.write_text(file.read_text() + text)
+        _, lines = self.run_doctor()
+        return [line for line in lines if "flownest: director statuses" in line]
+
+    def test_c2_un_statut_du_director_absent_du_champ_est_un_avertissement(self):
+        self.assertEqual([self.WARNING_LINE], self.lines('[queue]\ndirector = ["to-spike"]\n'))
+
+    def test_c2_avec_l_option_du_champ_il_n_y_a_pas_de_ligne_en_plus(self):
+        self.host.issue_fields[PROJECT]["Runwright Status"].append("to-spike")
+        self.assertEqual([], self.lines('[queue]\ndirector = ["to-spike"]\n'))
+
+    def test_c2_sans_statut_ajoute_il_n_y_a_pas_de_ligne(self):
+        self.assertEqual([], self.lines(""))
+
+
 if __name__ == "__main__":
     unittest.main()

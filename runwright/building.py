@@ -7,7 +7,7 @@ Déterministe : il choisit le workflow par la table des déclencheurs (`triggers
 from typing import NamedTuple
 
 from runwright import capacity, defects, issue_block, launch as launching, routing, triggers
-from runwright.config import dock_state, field_names, queue_settings
+from runwright.config import director_statuses, dock_state, field_names, queue_settings
 
 
 def start_next(ports, config: dict, project: str, issues: list[int] | None, caller: str) -> list[str]:
@@ -28,7 +28,7 @@ class Triggered(NamedTuple):
 
 
 def triggered_issues(ports, config: dict, project: str) -> list[Triggered]:
-    """Les issues ouvertes `proposed` ou `ready` dont la table `[triggers]` nomme un workflow, sans run vivant, que
+    """Les issues ouvertes dans un statut du director (`proposed`, `ready`, `[queue] director`) dont la table `[triggers]` nomme un workflow, sans run vivant, que
     rien n'a encore jouées. Ne lève jamais pour une issue : un bloc illisible ou un workflow inconnu la gardent.
 
     Jusqu'à #116, « déjà jouée » reste celle de chaque famille : un `building` terminé avec succès la cache (un échec
@@ -37,7 +37,7 @@ def triggered_issues(ports, config: dict, project: str) -> list[Triggered]:
     runs = ports.store.runs(project)
     families: dict[str, str] = {}
     found = []
-    for status in (queue["proposed"], queue["ready"]):
+    for status in director_statuses(config, capacity.layers_of(config, None)):
         for issue in ports.code_host.issues_with_field(project, queue["field"], status):
             route = _route_or_none(ports, config, project, issue)
             family = _family_of(config, route, families)

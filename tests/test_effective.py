@@ -47,6 +47,17 @@ def _write(folder: Path, text: str) -> None:
     (folder / "config.toml").write_text(text)
 
 
+class DirectorStatusesTest(EffectiveTestCase):
+    def test_c2_queue_director_montre_les_statuts_du_director_que_chaque_couche_complete(self):
+        self.machine('[queue]\ndirector = ["to-design"]\n')
+        self.project('[queue]\ndirector = ["to-spike"]\n')
+        self.assertEqual('queue.director  ["proposed", "ready", "to-design", "to-spike"]  project  '
+                         '(overrides machine: ["to-design"], plugin: [])', self.line("queue.director"))
+
+    def test_c2_sans_ajout_la_ligne_dit_proposed_et_ready(self):
+        self.assertEqual('queue.director  ["proposed", "ready"]  plugin', self.line("queue.director"))
+
+
 class LayersTest(EffectiveTestCase):
     def test_e1_le_projet_l_emporte_sur_le_plugin_et_le_dit(self):
         self.project("[capacity]\nlanes = 3\n")
@@ -95,6 +106,15 @@ class LaunchViewTest(EffectiveTestCase):
         self.project('[triggers]\n"ready.Task.large" = "frame"\n')
         self.host.add_issue(PROJECT, 171, type="Task", fields={"Runwright Status": "ready", "Runwright Size": "large"})
         self.assertIn("workflow  frame  (triggers ready.Task.large, project)", self.view(171))
+
+    def test_c2_un_statut_du_director_du_projet_route_vers_son_workflow(self):
+        self.project('[queue]\ndirector = ["to-spike"]\n[triggers]\n"to-spike.*" = "spike"\n')
+        workflows = self.project_dir / ".runwright" / "workflows"
+        workflows.mkdir()
+        smallest = (Path(__file__).resolve().parent.parent / "workflows" / "qualify.yaml").read_text()
+        (workflows / "spike.yaml").write_text(smallest.replace("name: qualify", "name: spike", 1))
+        self.host.add_issue(PROJECT, 175, type="Task", fields={"Runwright Status": "to-spike", "Runwright Size": "small"})
+        self.assertIn("workflow  spike  (triggers to-spike.*, project)", self.view(175))
 
     def test_c2_une_cellule_vide_dit_none_puis_la_confiance_et_aucun_gate(self):
         self.project('[triggers]\n"ready.*.small" = ""\n')

@@ -14,6 +14,7 @@ from runwright import building, issue_block, cli, dock, launch as launching, mon
 from runwright.adapters.fake_code_host import FakeCodeHost
 from runwright.adapters.fake_orchestrator import FakeOrchestrator
 from runwright.adapters.sqlite_store import SqliteStore
+from runwright.config import load_config
 from runwright.engine import Ports
 from tests.test_launch import ORDERS, PROJECT, make_ports
 
@@ -587,6 +588,33 @@ class ReadyProbeTest(BuildingCase):
         self.assertEqual(["launched", "waiting:", "waiting:"], sorted(line.split()[0] for line in lines))
         self.assertTrue(any("unknown workflow 'biuld'" in line for line in lines), lines)
         self.assertTrue(any(f"cannot start {PROJECT}#3: unreadable" in line for line in lines), lines)
+
+
+class ProjectDirectorStatusTest(BuildingCase):
+    """Un statut que le projet ajoute dans `[queue] director` démarre le workflow que sa cellule nomme."""
+
+    def setUp(self):
+        super().setUp()
+        folder = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, folder)
+        (Path(folder) / ".runwright" / "workflows").mkdir(parents=True)
+        (Path(folder) / ".runwright" / "config.toml").write_text(
+            f'project = "{PROJECT}"\n[queue]\ndirector = ["to-spike"]\n[triggers]\n"to-spike.*" = "spike"\n')
+        smallest = (Path(__file__).resolve().parent.parent / "workflows" / "qualify.yaml").read_text()
+        (Path(folder) / ".runwright" / "workflows" / "spike.yaml").write_text(smallest.replace("name: qualify", "name: spike", 1))
+        self.config.update({**load_config(folder), "project_dir": folder})
+        self.host.add_issue(PROJECT, 70, type="Task", fields={"Runwright Status": "to-spike", "Runwright Size": "small"})
+        self.run_of(9, "done", "shape-1")  # un run en base : le projet est connu
+
+    def test_c2_l_issue_sur_to_spike_est_signalee_avec_son_workflow(self):
+        monitor.probe_issues(self.ports, self.config, NOW)
+        (fact,) = [m for m in self.orch.messages_to("first-mate", "fact") if m.body["fact"] == "issue.triggered"]
+        self.assertEqual(("spike", 70, "to-spike"), (fact.body["detail"]["workflow"], fact.body["detail"]["issue"],
+                                                      fact.body["detail"]["status"]))
+
+    def test_c2_next_lance_le_workflow_du_statut_ajoute(self):
+        (line,) = self.next_lines()
+        self.assertRegex(line, r"^launched spike-70-\w+ \(spike: triggers to-spike\.\*, project\)")
 
 
 class BrokenTriggersTest(BuildingCase):
