@@ -3,7 +3,7 @@
 import unittest
 
 from runwright.adapters.fake_code_host import FakeCodeHost
-from runwright.routing import address_for_fact, owner_of
+from runwright.routing import address_for_fact, mission_of, owner_of
 
 PROJECT = "acme/app"
 
@@ -17,6 +17,27 @@ class StoreDouble:
 
     def live_run_for_issue(self, project, issue):
         return self.live if self.live and self.live["issue"] == issue else None
+
+
+class TestMissionOf(unittest.TestCase):
+    def setUp(self):
+        self.host = FakeCodeHost()
+        self.in_mission = self.host.add_issue(PROJECT, 1, milestone="M1")
+        self.elsewhere = self.host.add_issue(PROJECT, 2, milestone="M2")
+        self.none = self.host.add_issue(PROJECT, 3)
+
+    def test_la_mission_active_quand_l_issue_est_de_son_milestone(self):
+        store = StoreDouble(mission={"milestone": "M1"})
+        self.assertEqual({"milestone": "M1"}, mission_of(store, PROJECT, self.in_mission))
+
+    def test_aucune_mission_pour_une_issue_d_un_autre_milestone_ou_sans_milestone(self):
+        store = StoreDouble(mission={"milestone": "M1"})
+        self.assertIsNone(mission_of(store, PROJECT, self.elsewhere))
+        self.assertIsNone(mission_of(store, PROJECT, self.none))
+
+    def test_aucune_mission_sans_mission_active_et_sans_lecture_github(self):
+        self.assertIsNone(mission_of(StoreDouble(), PROJECT, self.in_mission))
+        self.assertEqual([], self.host.calls)
 
 
 class TestOwnerOf(unittest.TestCase):

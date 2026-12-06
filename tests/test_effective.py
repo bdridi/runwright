@@ -82,9 +82,9 @@ class LaunchViewTest(EffectiveTestCase):
 
     def test_e6_sans_type_ni_size_le_lancement_dit_build_et_la_confiance_de_la_machine(self):
         self.machine('[trust]\ndefault = "full"\n')
-        self.host.add_issue(PROJECT, 170)
+        self.host.add_issue(PROJECT, 170, type="Task", fields={"Runwright Status": "ready"})
         lines = self.view(170)
-        self.assertEqual([f"Launch of {PROJECT}#170", "workflow  build  launch.by_size.medium (no type rule, no Size)",
+        self.assertEqual([f"Launch of {PROJECT}#170", "workflow  build  (triggers ready.*, plugin; no Size)",
                           "trust  full  trust.default (machine)"], lines[:3])
         gates = [line for line in lines if line.startswith("gate ")]
         self.assertTrue(gates)
@@ -93,10 +93,10 @@ class LaunchViewTest(EffectiveTestCase):
 
     def test_e7_le_bloc_de_l_issue_bat_la_regle_du_type(self):
         self.host.add_issue(PROJECT, 12, type="Bug", body="```toml # runwright\nworkflow = \"build\"\n```")
-        self.assertIn("workflow  build  issue block workflow", self.view(12))
+        self.assertIn("workflow  build  (issue block workflow)", self.view(12))
 
     def test_e8_le_champ_trust_traduit_et_le_gate_du_bloc(self):
-        self.host.add_issue(PROJECT, 13, fields={"Runwright Trust": "autopilot"},
+        self.host.add_issue(PROJECT, 13, fields={"Runwright Trust": "autopilot", "Runwright Status": "ready"},
                             body="```toml # runwright\ngates = { merge = \"ask\" }\n```")
         lines = self.view(13)
         self.assertIn("trust  full  issue field Runwright Trust", lines)

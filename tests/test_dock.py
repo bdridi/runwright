@@ -30,7 +30,7 @@ class DockTestCase(unittest.TestCase):
         self.orch = self.ports.orchestrator
         self.config["capacity"]["building"] = {"lanes": 5, "machine_lanes": 5}
         for number in (42, 43, 44):
-            self.ports.code_host.add_issue(PROJECT, number, f"Issue {number}", type="Task")
+            self.ports.code_host.add_issue(PROJECT, number, f"Issue {number}", type="Task", fields={"Runwright Status": "ready"})
         home = tempfile.TemporaryDirectory()
         self.addCleanup(home.cleanup)
         self.home = Path(home.name)

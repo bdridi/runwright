@@ -134,7 +134,7 @@ class CliTest(unittest.TestCase):
         self.ports.code_host.add_issue(PROJECT, 43, "Odd", body='```toml # runwright\nworkflow = "nope"\n```')
         code, out, err = self.call("config", "--effective", "--project", PROJECT, "--issue", "43")
         self.assertEqual(code, 1)
-        self.assertIn("workflow  nope  issue block workflow", out)
+        self.assertIn("workflow  nope  (issue block workflow)", out)
         self.assertTrue(err.startswith("error: unknown workflow 'nope'"), err)
 
     def test_config_issue_affiche_le_lancement_apres_la_config(self):

@@ -11,10 +11,9 @@ import shlex
 import tomllib
 from dataclasses import asdict
 from datetime import UTC, datetime
-from typing import NamedTuple
 
-from runwright import actions, capacity, escalations, issue_block, machine, quota, routing, scope, trust as trusting, workflow as workflows, workspace
-from runwright.config import dock_state, field_names, merge, migrated_capacity, plugin_version, project_config, registered_dir, upgrade_lock
+from runwright import actions, capacity, escalations, machine, quota, routing, scope, trust as trusting, workflow as workflows, workspace
+from runwright.config import dock_state, merge, migrated_capacity, plugin_version, project_config, registered_dir, upgrade_lock
 from runwright.engine import Ports, RunState
 
 ORDERS_BLOCK = re.compile(r"```toml[ \t]+#[ \t]*(?:runwright|adze)[ \t]*\n(.*?)```", re.DOTALL)  # adze : avant 0.6.0
@@ -24,14 +23,6 @@ RESUMED = ("This run was parked and is resumed: the worktree already holds the p
 
 class LaunchRefused(Exception):
     """Un lancement (ou une mission) refusé ; le message est la raison, en anglais."""
-
-
-class Route(NamedTuple):
-    """Le workflow choisi pour une issue et ce qui le donne ; `fallback` : la raison (en anglais) d'un choix par
-    défaut, sinon None."""
-    workflow: str
-    reason: str
-    fallback: str | None = None
 
 
 # ---------- lancer un run ----------
@@ -269,38 +260,6 @@ def revive(ports: Ports, state: RunState) -> None:
 def config_of_mission(config: dict, mission: dict | None) -> dict:
     """La config d'une mission : la config courante, couverte par le bloc `[config]` de ses ordres."""
     return _config_of(config, mission)
-
-
-def route_for(issue, config: dict) -> Route:
-    """Le workflow d'une issue et ce qui le donne : son bloc (`workflow = ...`), sinon son type dans
-    `[launch.by_type]` (un Bug : heal), sinon son champ de taille dans `[launch.by_size]`, sinon celui de
-    `medium`, par défaut."""
-    block = issue_block.read(issue.body)
-    if block.get("workflow"):
-        return Route(block["workflow"], "issue block workflow")
-    by_type = config.get("launch", {}).get("by_type", {})
-    if issue.type in by_type:
-        return Route(by_type[issue.type], f"launch.by_type.{issue.type} (type {issue.type})")
-    return _route_by_size(issue, config)
-
-
-def _route_by_size(issue, config: dict) -> Route:
-    by_size = config.get("launch", {}).get("by_size", {})
-    given = issue.fields.get(field_names(config)["size"])
-    size = str(given or "medium").lower()
-    rule = size if by_size.get(size) else "medium"
-    source = f"Size field {size}" if given else "no type rule, no Size"
-    workflow = by_size.get(size) or by_size.get("medium", "build")
-    return Route(workflow, f"launch.by_size.{rule} ({source})", _fallback_of(issue, given, by_size))
-
-
-def _fallback_of(issue, given, by_size: dict) -> str | None:
-    """La raison (en anglais) d'un choix par défaut ; None quand une Size connue a décidé."""
-    if not given:
-        return "no Size" if issue.type else "no type nor Size"
-    if not by_size.get(str(given).lower()):
-        return f"unknown Size '{given}'"
-    return None
 
 
 # ---------- les missions ----------

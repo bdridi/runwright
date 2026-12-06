@@ -21,6 +21,11 @@ NOW = datetime(2026, 12, 1, tzinfo=timezone.utc)
 CAPTAIN = f"captain:{PROJECT}:CAP-1"
 
 
+def ready_fields(**fields) -> dict:
+    """Les champs d'une issue `ready` (un dict neuf : `set_field` le modifie)."""
+    return {"Runwright Status": "ready", **fields}
+
+
 class BuildingCase(unittest.TestCase):
     def setUp(self):
         home = tempfile.TemporaryDirectory()  # jamais le registre de la vraie machine
@@ -85,7 +90,7 @@ class NextTest(BuildingCase):
 
     def test_la_capacite_refuse_et_l_issue_attend(self):
         for number in (1, 2, 3):
-            self.host.add_issue(PROJECT, number)
+            self.host.add_issue(PROJECT, number, fields=ready_fields())
         lines = self.next_lines(1, 2, 3)
         self.assertEqual([line.split()[0] for line in lines], ["launched", "launched", "waiting:"])
         self.assertIn("no free building lane", lines[2])
@@ -146,9 +151,22 @@ class NextTest(BuildingCase):
         self.next_lines()
         self.assertEqual(self.host.issues[(PROJECT, 2)].fields["Runwright Status"], "ready")
 
-    def test_les_issues_donnees_sont_lancees_meme_sans_etre_ready(self):
-        self.host.add_issue(PROJECT, 5, fields={"Runwright Size": "small"})
-        self.assertIn("(strict-quick)", self.next_lines(5)[0])
+    def test_une_issue_donnee_dont_le_statut_ne_declenche_rien_attend(self):
+        self.host.add_issue(PROJECT, 5, fields={"Runwright Size": "small", "Runwright Status": "running"})
+        self.host.add_issue(PROJECT, 6, fields={"Runwright Size": "small"})
+        self.assertEqual([f"waiting: {PROJECT}#5 is 'running': no trigger starts a workflow (no trigger for running.*.small)",
+                          f"waiting: {PROJECT}#6 is 'no status': no trigger starts a workflow (no trigger for no status.*.small)"],
+                         self.next_lines(5, 6))
+
+    def test_c1_next_lance_strict_quick_sur_une_task_small_et_heal_sur_un_bug_large(self):
+        self.config["capacity"]["building"] = {"lanes": 9, "machine_lanes": 9}
+        self.host.add_issue(PROJECT, 1, type="Task", fields=ready_fields(**{"Runwright Size": "small"}))
+        self.host.add_issue(PROJECT, 2, type="Task", fields=ready_fields(**{"Runwright Size": "tiny"}))
+        self.host.add_issue(PROJECT, 3, type="Bug", fields=ready_fields(**{"Runwright Size": "large"}))
+        self.host.add_issue(PROJECT, 4, type="Task", fields=ready_fields(**{"Runwright Size": "large"}))
+        lines = self.next_lines(1, 2, 3, 4)
+        self.assertEqual(["strict-quick", "strict-quick", "heal", "build"], [line.partition("(")[2].rstrip(")") for line in lines])
+        self.assertEqual([], self.store.events(kind="workflow_defaulted"))
 
     def test_en_mission_le_captain_ne_lance_que_son_milestone(self):
         self.host.add_milestone(PROJECT, "CAP-1", ORDERS.replace('["quick"]', '["quick", "strict-quick"]'))
@@ -163,20 +181,20 @@ class NextTest(BuildingCase):
 
     def test_en_mission_le_first_mate_n_a_pas_les_issues_du_milestone(self):
         self.host.add_milestone(PROJECT, "CAP-1", ORDERS)
-        self.host.add_issue(PROJECT, 1, milestone="CAP-1", fields={"Runwright Size": "small"})
+        self.host.add_issue(PROJECT, 1, milestone="CAP-1", fields=ready_fields(**{"Runwright Size": "small"}))
         from runwright.launch import start_mission
         start_mission(self.ports, self.config, PROJECT, "CAP-1")
         self.assertIn(f"belongs to {CAPTAIN}", self.next_lines(1)[0])
 
     def test_les_ordres_de_la_mission_limitent_les_workflows(self):
         self.host.add_milestone(PROJECT, "CAP-1", ORDERS)  # n'autorise que quick
-        self.host.add_issue(PROJECT, 1, milestone="CAP-1")  # Size M -> build
+        self.host.add_issue(PROJECT, 1, milestone="CAP-1", fields=ready_fields())  # Size M -> build
         from runwright.launch import start_mission
         start_mission(self.ports, self.config, PROJECT, "CAP-1")
         self.assertIn("not allowed by the mission's orders", self.next_lines(1, caller=CAPTAIN)[0])
 
     def test_la_commande_affiche_une_ligne_par_issue(self):
-        self.host.add_issue(PROJECT, 1, fields={"Runwright Size": "small"})
+        self.host.add_issue(PROJECT, 1, fields=ready_fields(**{"Runwright Size": "small"}))
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
             code = cli.main(["next", "--project", PROJECT, "--issue", "1"], wiring=lambda _: (self.ports, self.config))
@@ -224,7 +242,7 @@ class ParkedNextTest(BuildingCase):
         run_id = self.parked()
         launching.abandon(self.ports, run_id, "director")
         line = self.next_lines()[0]
-        self.assertRegex(line, r"^launched improve-12-\w+ \(improve")
+        self.assertRegex(line, r"^launched build-12-\w+ \(build")
         self.assertNotIn(run_id, line)
 
     def test_une_reprise_refusee_fait_attendre(self):
@@ -274,7 +292,8 @@ class FallbackTest(BuildingCase):
 
     def test_une_size_connue_un_bug_ou_le_bloc_ne_changent_ni_la_ligne_ni_le_journal(self):
         self.config["capacity"]["building"] = {"lanes": 9, "machine_lanes": 9}
-        for number, fields, workflow in ((1, {"fields": {"Runwright Size": "small"}}, "strict-quick"), (2, {"type": "Bug"}, "heal"),
+        for number, fields, workflow in ((1, {"fields": ready_fields(**{"Runwright Size": "small"})}, "strict-quick"),
+                                         (2, {"type": "Bug", "fields": ready_fields()}, "heal"),
                                          (3, {"body": '```toml # runwright\nworkflow = "build"\n```'}, "build")):
             with self.subTest(workflow=workflow):
                 self.host.add_issue(PROJECT, number, **fields)

@@ -1,0 +1,116 @@
+"""Tests de la table des déclencheurs : la cellule la plus précise l'emporte, à travers les couches."""
+
+import os
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+from runwright import capacity, triggers
+from runwright.config import load_config
+from runwright.ports.code_host import Issue
+
+READY = {"Runwright Status": "ready"}
+
+
+class TriggersCase(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.home = Path(folder.name) / "home"
+        self.project_dir = Path(folder.name) / "app"
+        self.project_dir.mkdir()
+        patcher = mock.patch.dict(os.environ, {"RUNWRIGHT_HOME": str(self.home)})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def machine(self, text: str) -> None:
+        _write(self.home, text)
+
+    def project(self, text: str) -> None:
+        _write(self.project_dir / ".runwright", text)
+
+    def route(self, type=None, size=None, status="ready", body=""):
+        fields = {"Runwright Status": status, **({"Runwright Size": size} if size else {})}
+        issue = Issue(number=1, title="x", type=type, fields=fields, body=body)
+        config = {**load_config(str(self.project_dir)), "project_dir": str(self.project_dir)}
+        return triggers.route_for(issue, config, capacity.layers_of(config, None))
+
+    def workflow(self, **issue) -> str:
+        return self.route(**issue).workflow
+
+
+def _write(folder: Path, text: str) -> None:
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "config.toml").write_text(text)
+
+
+class MostSpecificCellTest(TriggersCase):
+    def test_c1_une_cellule_du_projet_decide_d_une_task_large_et_la_size_decide_des_autres(self):
+        self.project('[triggers]\n"ready.Task.large" = "frame"\n')
+        self.assertEqual("frame", self.workflow(type="Task", size="large"))
+        self.assertEqual("strict-quick", self.workflow(type="Task", size="small"))
+        self.assertEqual("strict-quick", self.workflow(type="Task", size="tiny"))
+        self.assertEqual("heal", self.workflow(type="Bug", size="large"))
+
+    def test_c1_la_cellule_de_la_machine_decide_quand_le_projet_n_en_dit_rien(self):
+        self.machine('[triggers]\n"ready.*.small" = "quick"\n')
+        self.assertEqual("quick", self.workflow(type="Task", size="small"))
+        self.assertEqual("build", self.workflow(type="Task", size="medium"))
+
+    def test_c1_le_projet_l_emporte_sur_la_machine_pour_une_meme_cellule(self):
+        self.machine('[triggers]\n"ready.*.small" = "quick"\n')
+        self.project('[triggers]\n"ready.*.small" = "build"\n')
+        self.assertEqual("build", self.workflow(size="small"))
+
+    def test_c1_une_cellule_vide_ne_demarre_rien_et_le_dit(self):
+        self.project('[triggers]\n"ready.*.small" = ""\n')
+        route = self.route(type="Task", size="small")
+        self.assertEqual(("", "triggers ready.*.small, project"), (route.workflow, route.reason))
+
+    def test_c1_une_cellule_vide_arrete_la_recherche(self):
+        self.project('[triggers]\n"ready.Task" = ""\n')
+        self.assertEqual("", self.workflow(type="Task", size="large"))
+        self.assertEqual("build", self.workflow(type="Feature", size="large"))
+
+    def test_c1_le_ready_etoile_du_projet_ne_bat_pas_le_ready_bug_du_plugin(self):
+        self.project('[triggers]\n"ready.*" = "quick"\n')
+        self.assertEqual("heal", self.workflow(type="Bug"))
+        self.assertEqual("quick", self.workflow(type="Task"))
+
+    def test_c1_le_bloc_de_l_issue_bat_la_table(self):
+        route = self.route(type="Bug", size="small", body='```toml # runwright\nworkflow = "quick"\n```')
+        self.assertEqual(("quick", "issue block workflow"), (route.workflow, route.reason))
+
+    def test_c1_un_statut_sans_cellule_ne_demarre_rien_et_le_dit(self):
+        route = self.route(type="Task", size="small", status="running")
+        self.assertEqual(("", "no trigger for running.Task.small"), (route.workflow, route.reason))
+        self.assertEqual("no trigger for proposed.Task.*", self.route(type="Task", status="proposed").reason)
+
+    def test_c1_une_opportunity_proposed_part_en_qualify(self):
+        self.assertEqual("qualify", self.workflow(type="Opportunity", status="proposed"))
+        self.project('[triggers]\n"proposed.Opportunity" = ""\n')
+        self.assertEqual("", self.workflow(type="Opportunity", status="proposed"))
+
+    def test_c1_la_size_du_bloc_n_est_pas_lue(self):
+        self.assertEqual("build", self.workflow(body='```toml # runwright\nsize = "small"\n```'))
+
+
+class ReasonTest(TriggersCase):
+    def test_la_raison_nomme_la_cellule_et_la_couche_la_plus_forte(self):
+        self.project('[triggers]\n"ready.Task.large" = "frame"\n')
+        self.assertEqual("triggers ready.Task.large, project", self.route(type="Task", size="large").reason)
+        self.assertEqual("triggers ready.Bug, plugin", self.route(type="Bug").reason)
+        self.machine('[triggers]\n"ready.Bug" = "quick"\n')
+        self.assertEqual("triggers ready.Bug, machine", self.route(type="Bug").reason)
+
+    def test_le_repli_se_dit_quand_la_cellule_fourre_tout_a_decide_sans_size_connue(self):
+        for kwargs, fallback in (({}, "no type nor Size"), ({"type": "Task"}, "no Size"), ({"size": "XL"}, "unknown Size 'XL'")):
+            with self.subTest(kwargs=kwargs):
+                route = self.route(**kwargs)
+                self.assertEqual(("build", "triggers ready.*, plugin", fallback), (route.workflow, route.reason, route.fallback))
+
+    def test_ce_qu_une_cellule_precise_a_decide_n_est_jamais_un_repli(self):
+        for kwargs in ({"type": "Bug"}, {"size": "small"}, {"type": "Task", "size": "large"}):
+            with self.subTest(kwargs=kwargs):
+                self.assertIsNone(self.route(**kwargs).fallback)

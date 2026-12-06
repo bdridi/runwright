@@ -1,10 +1,10 @@
 """Du shaping au building : les issues `ready` qui attendent, et le lancement de la suite (`runwright next`).
 
 Le passage de `proposed` à `ready` (le oui du director, sur GitHub) est le seul déclencheur du building.
-Déterministe : il choisit le workflow par la règle (`launch.route_for`) et laisse `launch` garder la capacité.
+Déterministe : il choisit le workflow par la table des déclencheurs (`triggers.route_for`) et laisse `launch` garder la capacité.
 """
 
-from runwright import defects, issue_block, launch as launching
+from runwright import capacity, defects, issue_block, launch as launching, routing, triggers
 from runwright.config import dock_state, field_names, queue_settings
 
 
@@ -50,8 +50,12 @@ def _start_one(ports, config: dict, project: str, number: int, caller: str) -> s
         if parked := launching.resumable_run(ports.store, config, project, number):
             return _resume_one(ports, config, parked, caller)
         issue = ports.code_host.get_issue(project, number)
-        route = launching.route_for(issue, config)
-        _check_fallback(route, _policy_of(ports, config, project, caller), project, number)
+        mission = routing.mission_of(ports.store, project, issue)
+        policy = launching.config_of_mission(config, mission)
+        route = triggers.route_for(issue, policy, capacity.layers_of(config, mission))
+        if not route.workflow:
+            return f"waiting: {project}#{number} is {_status_of(policy, issue)!r}: no trigger starts a workflow ({route.reason})"
+        _check_fallback(route, policy, project, number)
         run_id = launching.launch(ports, config, route.workflow, project, number, caller=caller)
         _note_fallback(ports, run_id, route)
         note = _mark_in_progress(ports, config, project, number)
@@ -70,12 +74,8 @@ def _resume_one(ports, config: dict, parked: dict, caller: str) -> str:
     return f"resumed {parked['id']} at {parked['node']}{note}"
 
 
-def _policy_of(ports, config: dict, project: str, caller: str) -> dict:
-    """La config qui juge un défaut : celle de la mission active quand son captain lance, comme dans `launch`."""
-    mission = ports.store.active_mission(project)
-    if mission and caller == mission["captain"]:
-        return launching.config_of_mission(config, mission)
-    return config
+def _status_of(config: dict, issue) -> str:
+    return issue.fields.get(field_names(config)["status"]) or "no status"
 
 
 def _check_fallback(route, config: dict, project: str, number: int) -> None:
