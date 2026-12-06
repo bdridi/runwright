@@ -78,6 +78,15 @@ class TestWorkflow(unittest.TestCase):
         self.assertEqual(nodes["proof"].on["red"], workflow.Transition("code", 2))
         self.assertEqual(nodes["wait_ci"].on["red"], workflow.Transition("code", 1))
 
+    def test_un_home_cleanup_refuse_va_au_proprietaire(self):
+        """#110 : tout workflow qui ouvre le worktree du home escalade quand son nettoyage le refuse."""
+        flows = {name: workflow.load(path) for name, path in workflow.discover(None).items()}
+        avec_home = {name: flow for name, flow in flows.items() if "home_worktree" in flow.nodes}
+        self.assertEqual({"build", "improve"}, set(avec_home))
+        for name, flow in avec_home.items():
+            with self.subTest(workflow=name):
+                self.assertEqual(workflow.Transition("escalate"), flow.nodes["home_cleanup"].on["red"])
+
     def test_les_shapings_finissent_par_publish_issues(self):
         for name in ("shape", "frame"):
             with self.subTest(workflow=name):

@@ -54,6 +54,16 @@ def resolve_in_play(repos: list[dict], named: list[str] | None, reported: list[s
                      f"add `repos = [...]` to its ```toml # runwright block")
 
 
+def widened_in_play(context: dict, reported: list[str] | None) -> list[str] | None:
+    """Les repos en jeu, élargis aux repos rapportés qui ont déjà un worktree dans ce run (le home de `home_worktree`) ;
+    jamais rétrécis. None si rien ne s'ajoute, ou avant le premier nœud `for_each` (pas encore de repos en jeu)."""
+    in_play, slots = context.get("in_play"), context.get("repos") or {}
+    if not in_play:
+        return None
+    added = [name for name in reported or [] if name not in in_play and slots.get(name, {}).get("worktree")]
+    return [*in_play, *added] if added else None
+
+
 def repos_to_play(repos: list[dict], in_play: list[str], focus: list[str]) -> list[dict]:
     """Les repos qu'un nœud `for_each` joue : le focus s'il y en a un, sinon tous ceux en jeu, dans l'ordre de la config.
     Des repos en jeu dont aucun n'est dans la config : ValueError (le run escalade `repos.unknown`), jamais une liste

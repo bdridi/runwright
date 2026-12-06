@@ -81,7 +81,7 @@ Too big for one developer session, or a new port, table or aggregate: report `bl
 
 ## Answering the developer
 
-It waits, awake. Read its question and evidence, answer point by point. An answer that changes the plan rewrites it with one more line in Amendments. An ADR or rule: commit only your own paths. A product question in disguise goes to product.
+It waits, awake. Read its question and evidence, answer point by point. An answer that changes the plan rewrites it with one more line in Amendments. An ADR or rule: commit only your own paths. A product question in disguise goes to product. If you commit in the home worktree while answering, put the home in your report's `data.repos`, the same as for the plan (`--data-file`).
 
 ## Finish
 

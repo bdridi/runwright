@@ -167,7 +167,8 @@ class TestActions(unittest.TestCase):
         with mock.patch.object(actions, "_run", return_value=(0, "")) as run:
             r = actions.push(ctx)
         self.assertEqual(r.result, "ok")
-        run.assert_called_once_with(["git", "push", "-u", "origin", "HEAD:refs/heads/runwright/1-x"], "/wt")
+        self.assertEqual([mock.call(["git", "push", "-u", "origin", "HEAD:refs/heads/runwright/1-x"], "/wt"),
+                          mock.call(["git", "rev-parse", "HEAD"], "/wt")], run.call_args_list)  # puis le commit noté
 
     def test_push_refuse_est_red(self):
         ctx = _ctx(context={"repos": {"app": {"worktree": "/wt", "branch": "b"}}})
@@ -298,12 +299,21 @@ class TestActions(unittest.TestCase):
         self.assertIn(["git", "merge", "--abort"], appels)
         self.assertEqual([], ctx.ports.code_host.merged)
 
+    def test_un_repo_sans_pr_dit_comment_s_en_sortir(self):
+        """#110 : un home entré en jeu après `publish` n'a pas de PR ; l'escalade dit quoi faire."""
+        ctx = _ctx(context={"repos": {"app": {"worktree": "/wt", "branch": "b"}}})
+        for action in (actions.wait_ci, actions.merge):
+            with self.subTest(action=action.__name__), self.assertRaises(ValueError) as refus:
+                action(ctx)
+            self.assertEqual("app has no pull request: it joined the run after publish (a consulted role committed in "
+                             "it); send the run back to proof", str(refus.exception))
+
     def test_merge_refuse_car_la_base_a_bouge_met_la_branche_a_jour_et_rend_base_modified(self):
         """#79 : le push de la base déplace la tête de la branche, wait_ci attend donc la CI sur celle-ci."""
         r, appels, ctx = self._merge_refuse_base_modifiee(code_du_merge_git=0)
         self.assertEqual(("base_modified", {"pr": 7}), (r.result, r.data))
         self.assertIn(["git", "merge", "--no-edit", "origin/main"], appels)
-        self.assertEqual(["git", "push", "-u", "origin", "HEAD:refs/heads/b"], appels[-1])
+        self.assertEqual([["git", "push", "-u", "origin", "HEAD:refs/heads/b"], ["git", "rev-parse", "HEAD"]], appels[-2:])
         self.assertEqual([], ctx.ports.code_host.merged)
 
     def test_merge_refuse_car_la_base_a_bouge_et_en_conflit_rend_conflict(self):
@@ -533,6 +543,83 @@ class TestMergeBranchePublieeEnConflit(unittest.TestCase):
         _git(self.wt, "merge-base", "--is-ancestor", publiee, distante)  # la branche publiée n'est pas réécrite
         _git(self.wt, "merge-base", "--is-ancestor", "origin/main", distante)  # et elle est à jour de main
         self.assertEqual("main\nbranche\n", _git(self.wt, "show", f"{distante}:f.txt") + "\n")
+
+
+class TestCleanupGardeLesCommitsNonPousses(unittest.TestCase):
+    """#110 : `cleanup` ne retire jamais un worktree dont des commits ne sont sur aucun remote."""
+
+    def setUp(self):
+        import tempfile
+        self.dossier = tempfile.TemporaryDirectory()
+        self.addCleanup(self.dossier.cleanup)
+        racine = self.dossier.name
+        self.origin, self.wt = f"{racine}/origin.git", f"{racine}/wt"
+        _git(racine, "init", "-q", "--bare", "-b", "main", self.origin)
+        _git(racine, "clone", "-q", self.origin, self.wt)
+        for cle, valeur in (("user.email", "t@t"), ("user.name", "t"), ("commit.gpgsign", "false")):
+            _git(self.wt, "config", cle, valeur)
+        self._commit("base")
+        _git(self.wt, "push", "-q", "-u", "origin", "main")
+        _git(self.wt, "checkout", "-q", "-b", "runwright/12-x", "origin/main")
+        self.ctx = _ctx(context={"repos": {"app": {"branch": "runwright/12-x", "worktree": self.wt}}})
+
+    def _commit(self, contenu):
+        with open(f"{self.wt}/f.txt", "w") as f:
+            f.write(contenu)
+        _git(self.wt, "add", "f.txt")
+        _git(self.wt, "commit", "-q", "-m", contenu)
+        return _git(self.wt, "rev-parse", "HEAD")
+
+    def _refuse(self, sha):
+        r = actions.cleanup(self.ctx)
+        self.assertEqual("red", r.result)
+        self.assertEqual((self.wt, sha), (r.data["worktree"], r.data["unpushed"].strip()))
+        self.assertEqual(f"worktree {self.wt} holds commits on no remote ({sha}): push or drop them, then retry",
+                         r.data["reason"])
+        self.assertEqual([], self.ctx.ports.orchestrator.removed)
+        self.assertEqual(self.wt, self.ctx.state.context["repos"]["app"]["worktree"], "a retry must check again")
+
+    def _retire(self):
+        self.assertEqual("ok", actions.cleanup(self.ctx).result)
+        self.assertEqual([self.wt], self.ctx.ports.orchestrator.removed)
+
+    def test_un_commit_en_avance_sur_son_remote_est_refuse(self):
+        self._refuse(self._commit("contrat"))
+
+    def test_un_worktree_sans_commit_a_lui_est_retire(self):
+        self._retire()
+
+    def test_une_branche_poussee_puis_supprimee_du_remote_est_retiree(self):
+        """Après un squash merge, la branche distante disparaît : ses commits ne sont plus sur aucun remote."""
+        self._commit("feat")
+        self.assertEqual("ok", actions.push(self.ctx).result)
+        _git(self.origin, "branch", "-q", "-D", "runwright/12-x")
+        _git(self.wt, "fetch", "-q", "--prune", "origin")
+        self._retire()
+
+    def test_un_commit_fait_apres_le_push_est_refuse(self):
+        self._commit("feat")
+        actions.push(self.ctx)
+        self._refuse(self._commit("contrat"))
+
+    def test_un_push_refuse_ne_note_rien(self):
+        self._commit("feat")
+        _git(self.wt, "remote", "set-url", "origin", f"{self.dossier.name}/absent.git")
+        self.assertEqual("red", actions.push(self.ctx).result)
+        self.assertNotIn("pushed", self.ctx.state.context["repos"]["app"])
+
+    def test_une_erreur_de_git_est_refusee(self):
+        import shutil
+        shutil.rmtree(f"{self.wt}/.git")
+        r = actions.cleanup(self.ctx)
+        self.assertEqual("red", r.result)
+        self.assertIn("cannot check", r.data["reason"])
+        self.assertEqual([], self.ctx.ports.orchestrator.removed)
+
+    def test_un_dossier_deja_parti_est_retire(self):
+        import shutil
+        shutil.rmtree(self.wt)
+        self._retire()
 
 
 class TestPushDuneBrancheSuffixee(unittest.TestCase):
