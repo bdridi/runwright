@@ -28,10 +28,11 @@ ports_per_run = 20             # la taille de la plage d'un slot
 fallback = "launch"            # `next` sur une issue que seule la cellule `statut.*` de [triggers] a routée (sans Size connue) :
                                # "launch" part sur son workflow et le dit, "refuse" la laisse attendre
 
-[triggers]                     # quel workflow démarre une issue selon son statut, son type et sa Size : `"<statut>.<Type>.<size>" = "<workflow>"`,
+[triggers]                     # quel workflow démarre une issue selon son statut du director, son type et sa Size : `"<statut>.<Type>.<size>" = "<workflow>"`,
                                # `*` pour n'importe lequel. Les couches (plugin < machine < projet < ordres de la mission) se fusionnent
                                # d'abord, puis la cellule la plus précise l'emporte : `statut.Type.size`, `statut.Type`, `statut.*.size`,
-                               # `statut.*`. `""` ne démarre rien et arrête la recherche ; un statut sans cellule ne démarre rien.
+                               # `statut.*`. `""` ne démarre rien et arrête la recherche ; un statut du director sans cellule ne démarre rien.
+                               # Une cellule du plugin ou de la machine sur un statut qu'un projet ne nomme pas reste sans effet pour lui.
                                # `workflow = "..."` dans le bloc de l'issue et `runwright launch <wf>` y dérogent.
 "proposed.Opportunity" = "qualify"
 "ready.Bug"            = "heal"
@@ -47,11 +48,16 @@ status = "Runwright Status"
 size = "Runwright Size"
 trust = "Runwright Trust"
 
-[queue]                        # la file, portée par `[fields] status` ; chaque statut que `[triggers]` relie à un workflow le démarre
+[queue]                        # la file, portée par `[fields] status`. Chaque statut du director que `[triggers]` relie à un workflow le démarre,
+                               # une fois par entrée. `proposed` et `ready` (les valeurs ci-dessous) en sont toujours ; `director` en ajoute (chaque couche
+                               # ajoute aux autres, une mission n'en ajoute pas). Un statut interne (`qualified`, `running`, `to-approve`, `approved`,
+                               # `blocked`) ne déclenche jamais : seuls les runs le posent.
+director = []                  # les statuts du director en plus, ex. `["to-spike"]` (à créer aussi parmi les options du champ de statut)
 proposed = "proposed"          # posé par le shaping sur chaque issue publiée ; attend le oui du director
 ready = "ready"                # le oui du director : l'issue part (issue.triggered -> runwright next)
 publish_as = "proposed"        # l'état des issues publiées par le shaping : "proposed" (le director valide) ou "ready" (elles partent)
-in_progress = "running"        # posé quand `runwright next` lance l'issue ; vide = rien n'est écrit
+in_progress = "running"        # posé quand `runwright next` lance l'issue ; vide = rien n'est écrit ; l'issue reste alors dans son statut du director
+                               # et repart à chaque fin de run
 to_approve = "to-approve"      # un gate attend le director ; vide = rien n'est écrit
 approved = "approved"          # le oui du director au gate qui attend : le monitor l'approuve
 blocked = "blocked"            # une escalade ouverte ; `running` revient quand elle est répondue

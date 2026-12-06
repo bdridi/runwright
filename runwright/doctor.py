@@ -11,7 +11,7 @@ from functools import partial
 from pathlib import Path
 
 from runwright import actions, capacity, machine, monitor, routing, triggers, upgrade, workflow as workflows
-from runwright.config import FIELD_VALUES, field_names, load_config, queue_settings, runwright_home
+from runwright.config import FIELD_VALUES, director_statuses, field_names, load_config, queue_settings, runwright_home
 
 MACHINE = "machine"
 OK, WARNING, FAILING = "ok", "warning", "failing"
@@ -228,7 +228,7 @@ def _settings_checks(ports, alias: str, path: Path, settings: dict) -> list[Chec
     for repo in settings["repos"]:
         checks += _guarded(alias, f"repo {repo.get('name')}", partial(_repo, alias, path, repo))
     checks += _read_from_code_host(alias, f"queue field {queue_settings(settings)['field']}",
-                                   partial(_queue_fields, ports, alias, settings))
+                                   partial(_queue_fields, ports, alias, path, settings))
     for repo in settings["repos"]:
         checks += _read_from_code_host(alias, f"ci secrets {repo.get('name')}",
                                        partial(_ci_secrets, ports, alias, path, repo, settings))
@@ -293,12 +293,26 @@ def _repo(alias: str, project_dir: Path, repo: dict) -> Check:
     return Check(OK, alias, f"repo {name}", str(path))
 
 
-def _queue_fields(ports, alias: str, settings: dict) -> list[Check]:
+def _queue_fields(ports, alias: str, path: Path, settings: dict) -> list[Check]:
     found = ports.code_host.issue_field_options(settings["project"])
     expected = {**FIELD_VALUES, "status": _status_values(settings)}
     # sans le champ de la file, le monitor ne voit jamais une issue prête
-    return [_queue_field(alias, name, found.get(name), expected[key], FAILING if key == "status" else WARNING)
-            for key, name in field_names(settings).items()]
+    checks = [_queue_field(alias, name, found.get(name), expected[key], FAILING if key == "status" else WARNING)
+              for key, name in field_names(settings).items()]
+    return checks + _director_status_checks(alias, path, settings, found.get(field_names(settings)["status"]))
+
+
+def _director_status_checks(alias: str, path: Path, settings: dict, options: list | None) -> list[Check]:
+    """Un statut du director que le champ n'offre pas : rien ne casse, mais le director ne peut pas le poser."""
+    if options is None:  # le champ manque : `_queue_field` l'a déjà dit
+        return []
+    settings = {**settings, "project_dir": str(path)}
+    lacking = [status for status in director_statuses(settings, capacity.layers_of(settings, None))
+               if status not in _status_values(settings) and status not in options]
+    field = field_names(settings)["status"]
+    return [Check(WARNING, alias, "director statuses",
+                  f"status '{status}' is in [queue] director but not an option of the field '{field}': "
+                  "add it in the field's settings") for status in lacking]
 
 
 def _status_values(settings: dict) -> list[str]:
