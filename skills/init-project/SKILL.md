@@ -42,7 +42,14 @@ command = "<the command whose success means green, e.g. make test>"
 # default = "full"
 # [trust.review]
 # heal.diagnosis = "ask"
-# improve.proposal = "skip"     # the way to loosen it: review waits for the proposal of an improve by default
+# build.merge = "skip"         # the way to loosen it: review waits for the merge by default
+
+# optional: which workflow the status of an issue starts, `"<status>.<Type>.<size>" = "<workflow>"`, `*` for any, the most
+# specific cell wins, `""` starts nothing (the plugin's defaults: Bug -> heal, tiny/small -> strict-quick, medium/large -> build,
+# a proposed Opportunity -> qualify)
+# [triggers]
+# "ready.*.small" = "quick"
+# "proposed.Opportunity" = ""
 
 # optional: override a role, or add a project workflow in .runwright/workflows/
 [roles.reviewer]
