@@ -37,12 +37,22 @@ def tick(ports, config, now, memory: dict | None = None, pid_alive=None, probes=
     pid_alive = pid_alive or _pid_alive
     probes = PROBES if probes is None else probes
     ports = replace(ports, code_host=RoundCache(ports.code_host))  # une liste par projet et par tour
-    done = _step("wake", partial(wake_agents, ports, memory))
+    done = _pause_while_limited(ports) if github else []
+    github = github and not done
+    done += _step("wake", partial(wake_agents, ports, memory))
     done += _step("redeliver", partial(redeliver_escalations, ports))
     done += _step("run.done", partial(redeliver_run_done, ports))
     done += _step("watch", partial(watch_runs, ports, pid_alive, config, github))
     done += _step("probes", partial(run_probes, ports, config, now, probes, github))
     return done
+
+
+def _pause_while_limited(ports) -> list[str]:
+    """Sous une limite de débit de GitHub, le tour GitHub n'a pas lieu : une ligne le dit, le reste du tour passe."""
+    until = ports.code_host.rate_limited_until()
+    if until is None:
+        return []
+    return [f"GitHub is rate limited until {datetime.fromtimestamp(until, timezone.utc):%H:%M:%S} UTC: GitHub checks paused"]
 
 
 def _step(name: str, step) -> list[str]:

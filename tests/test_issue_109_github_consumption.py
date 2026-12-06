@@ -368,3 +368,36 @@ class PatientActionTest(unittest.TestCase):
 
     def test_push_garde_plays_all_in_play(self):
         self.assertTrue(actions.registry({})["push"].plays_all_in_play)
+
+
+class RateLimitBackOffTest(MonitorTestCase):
+    """C6 : sous une limite de débit, le tour GitHub n'a pas lieu ; les boîtes et les morts passent."""
+
+    def setUp(self):
+        super().setUp()
+        self.add_run("old", status="done")
+        self.add_run("dead", pid=42)
+        self.add_run("waiting", pid=43, context={"pr": 5})
+        self.store.save_agent("first-mate", "term-fm", "running")
+        self.orch.send("first-mate", "fact", {"fact": "x"}, "monitor")
+
+    def round(self):
+        with mock.patch.object(self.host, "pull_request") as pull:
+            done = monitor.tick(self.ports, CONFIG, NOW, self.memory, pid_alive=lambda pid: pid == 43,
+                                probes=[monitor.probe_issues])
+        return done, pull
+
+    def test_sous_une_limite_le_tour_ne_lit_rien_et_le_dit_mais_reveille_et_signale_les_morts(self):
+        self.host.limited_until = datetime(2026, 12, 1, 10, 30, 5, tzinfo=timezone.utc).timestamp()
+        done, pull = self.round()
+        self.assertEqual(done[0], "GitHub is rate limited until 10:30:05 UTC: GitHub checks paused")
+        self.assertIn("woke first-mate (1 unread)", done)
+        self.assertIn("sent run.dead to first-mate", done)
+        pull.assert_not_called()
+        self.assertEqual(self.host.calls, [])
+
+    def test_sans_limite_le_tour_est_normal(self):
+        done, pull = self.round()
+        self.assertFalse(any("rate limited" in line for line in done))
+        pull.assert_called()
+        self.assertEqual(len(reads(self.host, "open_issues")), 1)
