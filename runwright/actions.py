@@ -1,5 +1,6 @@
 """Les actions intégrées d'un run (architecture §5) : toutes idempotentes, rejouables après un crash."""
 
+import functools
 import os
 import re
 import subprocess
@@ -10,6 +11,7 @@ from typing import TYPE_CHECKING
 from runwright import issue_block, scope
 from runwright.config import field_names, queue_settings
 from runwright.isolation import run_environment
+from runwright.ports.code_host import RateLimited
 
 if TYPE_CHECKING:
     from runwright.engine import ActionContext, ActionResult
@@ -28,6 +30,7 @@ OUTPUT_TAIL = 4000
 SLUG_MAX = 40
 CI_GRACE_SECONDS = 60  # sans `[ci] grace_seconds` dans la config
 CI_GRACE_STEP_SECONDS = 10
+RATE_LIMIT_WAIT_SECONDS = 900  # sans `[github] rate_limit_wait_seconds` : un run reste sourd à sa boîte 15 minutes au plus
 BASE_MODIFIED = "Base branch was modified"  # le refus de GitHub quand la base bouge pendant le merge
 
 
@@ -191,8 +194,28 @@ def project_actions(config: dict) -> dict:
 
 
 def registry(config: dict) -> dict:
-    """Les actions intégrées, puis celles du projet (qui peuvent les remplacer)."""
-    return {**ACTIONS, **project_actions(config)}
+    """Les actions intégrées, puis celles du projet (qui peuvent les remplacer), chacune patiente sous une limite de
+    débit de GitHub (`_patient`)."""
+    wait = (config.get("github") or {}).get("rate_limit_wait_seconds", RATE_LIMIT_WAIT_SECONDS)
+    return {name: _patient(name, action, wait) for name, action in {**ACTIONS, **project_actions(config)}.items()}
+
+
+def _patient(name: str, action, wait_seconds: float):
+    """Sous une limite de débit qui tombe dans les `wait_seconds`, l'action attend sa fin, journalise `rate_limited` et
+    se rejoue une fois (GitHub refuse avant d'agir : rejouer est sans danger). Plus loin, ou si la limite revient,
+    l'erreur part telle quelle : le run escalade `action.error`."""
+    @functools.wraps(action)
+    def patient(ctx: "ActionContext") -> "ActionResult":
+        try:
+            return action(ctx)
+        except RateLimited as limited:
+            if limited.until - time.time() > wait_seconds:
+                raise
+            note = {"action": name, "until": limited.until}
+            ctx.ports.store.append(ctx.state.id, "rate_limited", ctx.state.node, note)
+            time.sleep(max(0.0, limited.until + 1 - time.time()))
+            return action(ctx)
+    return patient
 
 
 def _command_action(command: str):

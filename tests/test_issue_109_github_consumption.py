@@ -9,10 +9,13 @@ import shutil
 import tempfile
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from types import SimpleNamespace
 from unittest import mock
 
-from runwright import monitor
+from runwright import actions, monitor
+from runwright.adapters.sqlite_store import SqliteStore
 from runwright.adapters.github import GitHub, GitHubError
+from runwright.engine import ActionResult
 from runwright.launch import start_mission
 from runwright.ports.code_host import RateLimited
 from runwright.round_cache import RoundCache
@@ -303,3 +306,65 @@ class RateLimitAdapterTest(unittest.TestCase):
             github.get_issue("o/r", 7)
         self.assertNotIsInstance(caught.exception, RateLimited)
         self.assertIsNone(github.rate_limited_until())
+
+
+class PatientActionTest(unittest.TestCase):
+    """C5 : une action attend la fin d'une limite proche et se rejoue une fois."""
+
+    def setUp(self):
+        self.store = SqliteStore(":memory:")
+        self.addCleanup(self.store.close)
+        self.ctx = SimpleNamespace(state=SimpleNamespace(id="r1", node="merge"), ports=SimpleNamespace(store=self.store))
+        clock = mock.patch.object(actions.time, "time", return_value=1_000.0)
+        self.sleep = mock.patch.object(actions.time, "sleep")
+        clock.start()
+        self.addCleanup(clock.stop)
+        self.sleeps = self.sleep.start()
+        self.addCleanup(self.sleep.stop)
+
+    def patient(self, *outcomes, config=None):
+        calls = iter(outcomes)
+
+        def action(ctx):
+            outcome = next(calls)
+            if isinstance(outcome, Exception):
+                raise outcome
+            return outcome
+        with mock.patch.dict(actions.ACTIONS, {"probe": action}):
+            return actions.registry(config or {})["probe"]
+
+    def test_une_limite_proche_fait_attendre_puis_rejouer_et_se_journalise(self):
+        ok = ActionResult("ok")
+        action = self.patient(RateLimited(until=1_030.0, detail="x"), ok)
+        self.assertIs(action(self.ctx), ok)
+        self.sleeps.assert_called_once_with(31.0)
+        (event,) = self.store.events(kind="rate_limited")
+        self.assertEqual((event["run_id"], event["node"], event["data"]), ("r1", "merge", {"action": "probe", "until": 1_030.0}))
+
+    def test_une_limite_a_2000_secondes_est_levee_sans_attendre(self):
+        action = self.patient(RateLimited(until=3_000.0, detail="x"), ActionResult("ok"))
+        with self.assertRaises(RateLimited):
+            action(self.ctx)
+        self.sleeps.assert_not_called()
+        self.assertEqual(self.store.events(kind="rate_limited"), [])
+
+    def test_la_patience_se_regle_dans_github(self):
+        action = self.patient(RateLimited(until=3_000.0, detail="x"), ActionResult("ok"),
+                              config={"github": {"rate_limit_wait_seconds": 2_500}})
+        self.assertEqual(action(self.ctx).result, "ok")
+
+    def test_une_seconde_limite_apres_l_attente_est_levee(self):
+        action = self.patient(RateLimited(until=1_030.0, detail="x"), RateLimited(until=1_060.0, detail="y"))
+        with self.assertRaises(RateLimited) as caught:
+            action(self.ctx)
+        self.assertEqual(caught.exception.until, 1_060.0)
+        self.assertEqual(self.sleeps.call_count, 1)
+
+    def test_une_autre_erreur_n_est_pas_rejouee(self):
+        action = self.patient(ValueError("no"), ActionResult("ok"))
+        with self.assertRaises(ValueError):
+            action(self.ctx)
+        self.sleeps.assert_not_called()
+
+    def test_push_garde_plays_all_in_play(self):
+        self.assertTrue(actions.registry({})["push"].plays_all_in_play)
