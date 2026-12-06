@@ -56,6 +56,13 @@ class ReviewComment:
 
 
 @dataclass
+class IssueComment:
+    body: str
+    created_at: str  # ISO 8601, tel que le code host le donne
+    author: str = ""
+
+
+@dataclass
 class Review:
     id: int
     body: str
@@ -90,6 +97,7 @@ class CodeHost(Protocol):
     def reopen_issue(self, project: str, number: int) -> None: ...
     def close_issue(self, project: str, number: int) -> None: ...
     def comment(self, project: str, number: int, body: str) -> None: ...
+    def issue_comments(self, project: str, number: int) -> list[IssueComment]: ...  # tous, anciens d'abord, sans filtre
     def set_field(self, project: str, number: int, name: str, value: str) -> None: ...
     def add_label(self, project: str, number: int, label: str) -> None: ...
     def get_milestone(self, project: str, title: str) -> Milestone | None: ...

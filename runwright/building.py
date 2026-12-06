@@ -6,8 +6,9 @@ Déterministe : il choisit le workflow par la table des déclencheurs (`triggers
 
 from typing import NamedTuple
 
-from runwright import capacity, defects, issue_block, launch as launching, routing, triggers
-from runwright.config import director_statuses, dock_state, field_names, queue_settings
+from runwright import capacity, defects, issue_block, launch as launching, rework, routing, triggers
+from runwright.config import REWORK, director_statuses, dock_state, field_names, queue_settings
+from runwright.workflow import LAST
 
 
 def start_next(ports, config: dict, project: str, issues: list[int] | None, caller: str) -> list[str]:
@@ -59,10 +60,12 @@ def _discovered(ports, config: dict, project: str, caller: str) -> list[int]:
 
 
 def _route_of(ports, config: dict, project: str, issue) -> tuple:
-    """La route de l'issue, et la config qui la juge (celle de sa mission) ; lève `ValueError` d'un bloc illisible."""
+    """La route de l'issue, où `last` est déjà le workflow de son dernier run, et la config qui la juge (celle de sa mission) ;
+    lève `ValueError` d'un bloc illisible."""
     mission = routing.mission_of(ports.store, project, issue)
     policy = launching.config_of_mission(config, mission)
-    return triggers.route_for(issue, policy, capacity.layers_of(config, mission)), policy
+    route = triggers.route_for(issue, policy, capacity.layers_of(config, mission))
+    return rework.replayed(ports.store, project, issue.number, route), policy
 
 
 def _route_or_none(ports, config: dict, project: str, issue):
@@ -86,14 +89,17 @@ def _family_of(config: dict, route, families: dict) -> str:
 
 def _start_one(ports, config: dict, project: str, number: int, caller: str) -> str:
     try:
-        if parked := launching.resumable_run(ports.store, config, project, number):
-            return _resume_one(ports, config, parked, caller)
         issue = ports.code_host.get_issue(project, number)
+        instruction = _rework_instruction(ports, config, project, issue)
+        if parked := launching.resumable_run(ports.store, config, project, number):
+            return _resume_one(ports, config, parked, caller, instruction)
         route, policy = _route_of(ports, config, project, issue)
         if not route.workflow:
             return f"waiting: {project}#{number} {_status_of(policy, issue)}: no trigger starts a workflow ({route.reason})"
+        if route.workflow == LAST:
+            raise launching.LaunchRefused(f"rework on #{number}: no previous run to rework")
         _check_fallback(route, policy, project, number)
-        run_id = launching.launch(ports, config, route.workflow, project, number, caller=caller)
+        run_id = launching.launch(ports, config, route.workflow, project, number, caller=caller, instruction=instruction)
         _note_fallback(ports, run_id, route)
         note = _mark_in_progress(ports, config, project, number)
     except launching.LaunchRefused as error:
@@ -103,10 +109,18 @@ def _start_one(ports, config: dict, project: str, number: int, caller: str) -> s
     return f"launched {run_id} ({_label(route)}){note}"
 
 
-def _resume_one(ports, config: dict, parked: dict, caller: str) -> str:
+def _rework_instruction(ports, config: dict, project: str, issue) -> str | None:
+    """Ce que le director a dit depuis le dernier run, quand l'issue est en `rework` (quelle que soit la cellule) ; calculée
+    avant le lancement, car le run neuf devient le dernier."""
+    if str(issue.fields.get(field_names(config)["status"]) or "").lower() != REWORK:
+        return None
+    return rework.instruction_after_last_run(ports, project, issue.number)
+
+
+def _resume_one(ports, config: dict, parked: dict, caller: str, instruction: str | None) -> str:
     """Le run parqué repart sur son nœud au lieu d'un run neuf, sous les gardes de l'issue."""
     launching.check_playable(ports, parked["project"], parked["issue"], caller)
-    launching.resume(ports, config, parked["id"])
+    launching.resume(ports, config, parked["id"], instruction)
     note = _mark_in_progress(ports, config, parked["project"], parked["issue"])
     return f"resumed {parked['id']} at {parked['node']}{note}"
 

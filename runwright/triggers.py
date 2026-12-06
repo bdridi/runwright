@@ -57,6 +57,8 @@ def route_for(issue, config: dict, layers: list) -> Route:
         return Route("", f"no trigger for {status or 'no status'}.{issue.type or '*'}.{size or '*'}")
     if not trigger.workflow:
         return Route("", _reason(trigger))
+    if trigger.workflow == workflows.LAST:  # le bloc dit comment construire l'issue, un rework rejoue ce qui a joué
+        return Route(workflows.LAST, _reason(trigger))
     if workflow := issue_block.read(issue.body).get("workflow"):
         return Route(workflow, "issue block workflow")
     return Route(trigger.workflow, _reason(trigger), _fallback_of(issue, given, trigger, status))
@@ -150,7 +152,7 @@ def _cell_errors(layer: str, cell: str, workflow, known: dict, statuses: _Status
     found = _status_errors(layer, cell, parts[0], statuses)
     if len(parts) == 3 and parts[2] not in SIZES:
         found.append(f"unknown size '{parts[2]}' in [triggers] \"{cell}\" ({layer}): {', '.join(SIZES)}")
-    if workflow != "" and workflow not in known:
+    if workflow not in ("", workflows.LAST) and workflow not in known:
         found.append(f"unknown workflow {workflow!r} in [triggers] \"{cell}\" ({layer}){workflows.removed_note(workflow)}")
     return found
 

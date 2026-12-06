@@ -14,6 +14,7 @@ FAMILIES = ("shaping", "building")
 INPUTS = ("issue", "request", "issue_or_request")
 BUILTIN_DIR = Path(__file__).resolve().parent.parent / "workflows"
 DEFAULT_CONFIG = Path(__file__).resolve().parent.parent / "config" / "default.toml"
+LAST = "last"  # valeur réservée d'une cellule `[triggers]` : le workflow du dernier run de l'issue
 REMOVED = {"improve": "build"}  # les workflows retirés, avec celui qui les remplace
 BUILTIN_ACTIONS = ("worktree", "proof", "push", "open_pull_request", "wait_ci", "merge", "publish_issues",
                    "comment_report", "mark_qualified", "cleanup")
@@ -124,6 +125,9 @@ def _check_header(data) -> None:
     _check_choice(data, "input", INPUTS)
     if not isinstance(data["name"], str) or not isinstance(data["start"], str):
         raise WorkflowError("'name' and 'start' must be text", _line(data, "name"))
+    if data["name"] == LAST:
+        raise WorkflowError(f"'{LAST}' is reserved: it is the trigger value that replays the last workflow, "
+                            "it cannot name a workflow", _line(data, "name"))
     if not isinstance(data["nodes"], dict) or not data["nodes"]:
         raise WorkflowError("'nodes' must be a non-empty mapping", _line(data, "nodes"))
 

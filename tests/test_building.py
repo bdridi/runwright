@@ -602,7 +602,8 @@ class ReadyProbeTest(BuildingCase):
         monitor.probe_issues(self.ports, self.config, NOW)
         reads = [call for call in self.host.calls if call[0] == "issues_with_field"]
         self.assertEqual(reads, [("issues_with_field", PROJECT, "Runwright Status", "proposed"),
-                                 ("issues_with_field", PROJECT, "Runwright Status", "ready")])
+                                 ("issues_with_field", PROJECT, "Runwright Status", "ready"),
+                                 ("issues_with_field", PROJECT, "Runwright Status", "rework")])
 
     def test_un_projet_illisible_n_arrete_pas_les_autres(self):
         self.host.add_issue("acme/other", 5)
@@ -696,7 +697,7 @@ class BrokenTriggersTest(BuildingCase):
     def test_c1_une_cellule_sur_un_statut_interne_refuse_launch_et_next(self):
         self.machine('[triggers]\n"qualified.Opportunity" = "shape"\n')
         message = ('[triggers] "qualified.Opportunity" (machine): \'qualified\' is an internal status, set by the runs; '
-                   "only director statuses trigger (proposed, ready)")
+                   "only director statuses trigger (proposed, ready, rework)")
         with self.assertRaises(launching.LaunchRefused) as raised:
             launching.launch(self.ports, self.config, "quick", PROJECT, 1)
         self.assertEqual(message, str(raised.exception))

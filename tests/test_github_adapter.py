@@ -4,7 +4,7 @@ import json
 import unittest
 
 from runwright.adapters.github import KNOWN_FIELDS, GitHub, GitHubError
-from runwright.ports.code_host import ReviewComment
+from runwright.ports.code_host import IssueComment, ReviewComment
 
 ISSUE_NODE = {
     "number": 7, "title": "FEAT-001", "body": "corps", "state": "OPEN", "url": "https://github.com/o/r/issues/7",
@@ -190,7 +190,7 @@ class GitHubTest(unittest.TestCase):
         self.assertIn("option=O2", " ".join(runner.calls[4][0]))
 
     def test_les_champs_de_runwright_offrent_qualified_et_la_taille_l(self):
-        self.assertEqual(KNOWN_FIELDS["Runwright Status"], ["proposed", "qualified", "ready", "running", "to-approve", "approved", "blocked"])
+        self.assertEqual(KNOWN_FIELDS["Runwright Status"], ["proposed", "qualified", "ready", "rework", "running", "to-approve", "approved", "blocked"])
         self.assertEqual(KNOWN_FIELDS["Runwright Size"], ["tiny", "small", "medium", "large"])
 
     def test_set_field_avec_option_inconnue_est_refuse(self):
@@ -306,6 +306,14 @@ class GitHubTest(unittest.TestCase):
         self.assertEqual(runner.commands(), ["api --paginate repos/o/r/pulls/5/reviews",
                                              "pr view 5 --repo o/r --json author",
                                              "api --paginate repos/o/r/pulls/5/comments"])
+
+    def test_issue_comments_lit_toutes_les_pages_sans_filtre_de_date(self):
+        pages = (json.dumps([{"body": "first", "created_at": "2026-12-01T10:00:00Z", "user": {"login": "boss"}}])
+                 + json.dumps([{"body": "second", "created_at": "2026-12-02T10:00:00Z", "user": None}]))
+        runner = FakeRunner(("issues/7/comments", pages))
+        found = GitHub(runner).issue_comments("o/r", 7)
+        self.assertEqual([IssueComment("first", "2026-12-01T10:00:00Z", "boss"), IssueComment("second", "2026-12-02T10:00:00Z", "")], found)
+        self.assertEqual(["api --paginate repos/o/r/issues/7/comments"], runner.commands())
 
     def test_change_requests_sans_review_qui_compte_ne_lit_pas_les_commentaires(self):
         runner = FakeRunner(("pulls/5/reviews", "[]"), ("pr view", json.dumps({"author": {"login": "boss"}})))

@@ -9,7 +9,7 @@ import subprocess
 import time
 
 from runwright.config import FIELD_DEFAULTS, FIELD_VALUES
-from runwright.ports.code_host import (Issue, Milestone, PullRequest, RateLimited, Review, ReviewComment,
+from runwright.ports.code_host import (Issue, IssueComment, Milestone, PullRequest, RateLimited, Review, ReviewComment,
                                        asks_for_changes, has_field_value, without_prefix)
 
 NEXT_GLOBAL_ID = "X-Github-Next-Global-ID: 1"  # les ID d'issue et de champ au format actuel
@@ -132,6 +132,11 @@ class GitHub:
 
     def comment(self, project: str, number: int, body: str) -> None:
         self._run(["issue", "comment", str(number), "--repo", project, "--body-file", "-"], body)
+
+    def issue_comments(self, project: str, number: int) -> list[IssueComment]:
+        """Tous les commentaires de l'issue, anciens d'abord. Pas de `since` de GitHub : il filtre sur `updated_at`."""
+        return [IssueComment(item["body"] or "", item["created_at"], (item.get("user") or {}).get("login", ""))
+                for item in self._paginated(f"repos/{project}/issues/{number}/comments")]
 
     def set_field(self, project: str, number: int, name: str, value: str) -> None:
         found = self._issue_field(project, number, name)

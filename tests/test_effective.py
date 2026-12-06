@@ -51,11 +51,11 @@ class DirectorStatusesTest(EffectiveTestCase):
     def test_c2_queue_director_montre_les_statuts_du_director_que_chaque_couche_complete(self):
         self.machine('[queue]\ndirector = ["to-design"]\n')
         self.project('[queue]\ndirector = ["to-spike"]\n')
-        self.assertEqual('queue.director  ["proposed", "ready", "to-design", "to-spike"]  project  '
-                         '(overrides machine: ["to-design"], plugin: [])', self.line("queue.director"))
+        self.assertEqual('queue.director  ["proposed", "ready", "rework", "to-design", "to-spike"]  project  '
+                         '(overrides machine: ["to-design"], plugin: ["rework"])', self.line("queue.director"))
 
-    def test_c2_sans_ajout_la_ligne_dit_proposed_et_ready(self):
-        self.assertEqual('queue.director  ["proposed", "ready"]  plugin', self.line("queue.director"))
+    def test_c2_sans_ajout_la_ligne_dit_proposed_ready_et_rework(self):
+        self.assertEqual('queue.director  ["proposed", "ready", "rework"]  plugin', self.line("queue.director"))
 
 
 class LayersTest(EffectiveTestCase):

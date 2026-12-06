@@ -111,6 +111,20 @@ class MostSpecificCellTest(TriggersCase):
         self.assertEqual("build", self.workflow(body='```toml # runwright\nsize = "small"\n```'))
 
 
+class LastTest(TriggersCase):
+    def test_c1_un_rework_se_route_vers_last_et_le_bloc_ne_le_remplace_pas(self):
+        self.assertEqual(triggers.Route("last", "triggers rework.*, plugin"), self.route(status="rework", type="Task"))
+        block = '<!-- runwright\nworkflow = "heal"\n-->'
+        self.assertEqual(triggers.Route("last", "triggers rework.*, plugin"),
+                         self.route(status="rework", type="Task", body=block))
+
+    def test_c1_une_cellule_du_projet_nommant_un_workflow_ou_vide_remplace_last(self):
+        self.project('[triggers]\n"rework.Task" = "build"\n"rework.Bug" = ""\n')
+        self.assertEqual("build", self.workflow(status="rework", type="Task"))
+        self.assertEqual("", self.workflow(status="rework", type="Bug"))
+        self.assertEqual("last", self.workflow(status="rework", type="Feature"))
+
+
 class ReasonTest(TriggersCase):
     def test_la_raison_nomme_la_cellule_et_la_couche_la_plus_forte(self):
         self.project('[triggers]\n"ready.Task.large" = "frame"\n')
@@ -137,6 +151,10 @@ class ErrorsTest(TriggersCase):
         return triggers.errors(config, capacity.layers_of(config, None))
 
     def test_c4_la_table_du_plugin_est_saine(self):
+        self.assertEqual([], self.errors())
+
+    def test_c1_une_cellule_last_n_est_pas_un_workflow_inconnu(self):
+        self.project('[triggers]\n"rework.*" = "last"\n"ready.Task" = "last"\n')
         self.assertEqual([], self.errors())
 
     def test_c4_un_workflow_inconnu_nomme_la_cellule_et_la_couche(self):
@@ -179,12 +197,12 @@ class ErrorsTest(TriggersCase):
             with self.subTest(status=status):
                 self.project(f'[triggers]\n"{status}.Opportunity" = "shape"\n')
                 self.assertEqual([f'[triggers] "{status}.Opportunity" (project): \'{status}\' is an internal status, set by '
-                                  "the runs; only director statuses trigger (proposed, ready)"], self.errors())
+                                  "the runs; only director statuses trigger (proposed, ready, rework)"], self.errors())
 
     def test_c1_un_statut_interne_renomme_reste_interne(self):
         self.project('[queue]\nin_progress = "en-cours"\n[triggers]\n"en-cours.*" = "build"\n')
         self.assertEqual(['[triggers] "en-cours.*" (project): \'en-cours\' is an internal status, set by the runs; '
-                          "only director statuses trigger (proposed, ready)"], self.errors())
+                          "only director statuses trigger (proposed, ready, rework)"], self.errors())
 
     def test_c1_un_ready_renomme_porte_sa_cellule_et_celle_du_plugin_reste_sans_effet(self):
         self.project('[queue]\nready = "go"\n[triggers]\n"go.*" = "build"\n')
@@ -204,7 +222,7 @@ class ErrorsTest(TriggersCase):
     def test_c1_une_cellule_sur_un_statut_inconnu_n_est_pas_un_statut_du_director(self):
         self.project('[triggers]\n"to-spike.*" = "build"\n')
         self.assertEqual(['[triggers] "to-spike.*" (project): \'to-spike\' is not a director status; only director '
-                          "statuses trigger (proposed, ready): add it to [queue] director"], self.errors())
+                          "statuses trigger (proposed, ready, rework): add it to [queue] director"], self.errors())
 
     def test_c1_un_statut_ajoute_dans_queue_director_porte_une_cellule(self):
         self.project('[queue]\ndirector = ["to-spike"]\n[triggers]\n"to-spike.*" = "build"\n')
@@ -228,7 +246,7 @@ class ErrorsTest(TriggersCase):
         found = triggers.errors(config, capacity.layers_of(config, mission))
         self.assertEqual(["[queue] director (mission): only the plugin, the machine and the project add director statuses",
                           '[triggers] "to-spike.*" (mission): \'to-spike\' is not a director status; only director '
-                          "statuses trigger (proposed, ready): add it to [queue] director"], found)
+                          "statuses trigger (proposed, ready, rework): add it to [queue] director"], found)
 
     def test_c4_check_leve_tous_les_messages_a_la_suite(self):
         self.machine('[triggers]\n"ready.Task.huge" = "build"\n')
@@ -245,32 +263,32 @@ class DirectorStatusesTest(TriggersCase):
         config = {**load_config(str(self.project_dir)), "project_dir": str(self.project_dir)}
         return director_statuses(config, capacity.layers_of(config, mission))
 
-    def test_c1_sans_rien_ecrit_proposed_et_ready(self):
-        self.assertEqual(["proposed", "ready"], self.statuses())
+    def test_c1_sans_rien_ecrit_proposed_ready_et_rework(self):
+        self.assertEqual(["proposed", "ready", "rework"], self.statuses())
 
     def test_c1_chaque_couche_ajoute_dans_l_ordre_des_couches_sans_doublon(self):
         self.machine('[queue]\ndirector = ["to-spike", "ready"]\n')
         self.project('[queue]\ndirector = ["to-design", "to-spike"]\n')
-        self.assertEqual(["proposed", "ready", "to-spike", "to-design"], self.statuses())
+        self.assertEqual(["proposed", "ready", "rework", "to-spike", "to-design"], self.statuses())
 
     def test_c1_proposed_et_ready_restent_quand_le_projet_ecrit_sa_liste_ou_la_vide(self):
         self.machine('[queue]\ndirector = ["to-spike"]\n')
         self.project('[queue]\ndirector = []\n')
-        self.assertEqual(["proposed", "ready", "to-spike"], self.statuses())
+        self.assertEqual(["proposed", "ready", "rework", "to-spike"], self.statuses())
 
     def test_c1_un_ready_renomme_est_suivi(self):
         self.project('[queue]\nready = "go"\ndirector = ["to-spike"]\n')
-        self.assertEqual(["proposed", "go", "to-spike"], self.statuses())
+        self.assertEqual(["proposed", "go", "rework", "to-spike"], self.statuses())
 
     def test_c1_la_couche_de_la_mission_est_ignoree(self):
         mission = {"orders": {"config": {"queue": {"director": ["to-spike"]}}}}
-        self.assertEqual(["proposed", "ready"], self.statuses(mission))
+        self.assertEqual(["proposed", "ready", "rework"], self.statuses(mission))
 
     def test_c1_les_valeurs_invalides_sont_sautees(self):
         self.project('[queue]\ndirector = ["to-spike", 1]\n')
-        self.assertEqual(["proposed", "ready", "to-spike"], self.statuses())
+        self.assertEqual(["proposed", "ready", "rework", "to-spike"], self.statuses())
         self.project('[queue]\ndirector = "to-spike"\n')
-        self.assertEqual(["proposed", "ready"], self.statuses())
+        self.assertEqual(["proposed", "ready", "rework"], self.statuses())
 
 
 if __name__ == "__main__":
