@@ -6,14 +6,16 @@ code de sortie n'est pas 0. Les tests le remplacent par un runner factice : aucu
 
 import json
 import subprocess
+import time
 
 from runwright.config import FIELD_DEFAULTS, FIELD_VALUES
-from runwright.ports.code_host import (Issue, Milestone, PullRequest, Review, ReviewComment,
-                                       asks_for_changes, without_prefix)
+from runwright.ports.code_host import (Issue, Milestone, PullRequest, RateLimited, Review, ReviewComment,
+                                       asks_for_changes, has_field_value, without_prefix)
 
 NEXT_GLOBAL_ID = "X-Github-Next-Global-ID: 1"  # les ID d'issue et de champ au format actuel
 GREEN_CONCLUSIONS = {"SUCCESS", "NEUTRAL", "SKIPPED"}
 FAILED_STATES = {"FAILURE", "ERROR"}
+SECONDARY_LIMIT_SECONDS = 60  # la pause quand GitHub ne dit pas quand la limite tombe (limite secondaire)
 
 ISSUE_FIELDS = """number title body state url
     labels(first: 50) { nodes { name } }
@@ -25,10 +27,11 @@ ISSUE_FIELDS = """number title body state url
     } }"""
 GET_ISSUE = ("query($owner: String!, $name: String!, $number: Int!) {\n"
              "  repository(owner: $owner, name: $name) { issue(number: $number) { " + ISSUE_FIELDS + " } }\n}")
+MILESTONE_FIELDS = "number title state url blockedBy(first: 20) { nodes { number } }"  # de quoi dérouler un programme
 MILESTONE_ISSUES = ("query($owner: String!, $name: String!, $title: String!) {\n"
                     "  repository(owner: $owner, name: $name) {\n"
-                    "    milestones(first: 20, query: $title) { nodes { title issues(first: 100) { nodes { "
-                    + ISSUE_FIELDS + " } } } }\n  }\n}")
+                    "    milestones(first: 5, query: $title) { nodes { title issues(first: 100) { nodes { "
+                    + MILESTONE_FIELDS + " } } } }\n  }\n}")
 OPEN_ISSUES = ("query($owner: String!, $name: String!, $after: String) {\n"
                "  repository(owner: $owner, name: $name) {\n"
                "    issues(first: 100, states: OPEN, after: $after) {\n"
@@ -74,8 +77,10 @@ def subprocess_runner(args: list[str], input: str | None = None) -> str:
 
 
 class GitHub:
-    def __init__(self, runner=subprocess_runner):
-        self._run = runner
+    def __init__(self, runner=subprocess_runner, clock=time.time):
+        self._runner = runner
+        self._clock = clock
+        self._limit: RateLimited | None = None  # la limite en cours : tant qu'elle dure, aucun appel ne part
 
     # --- issues --------------------------------------------------------------
 
@@ -93,12 +98,11 @@ class GitHub:
             self._add_blocked_by(project, number, blocker)
         return self.get_issue(project, number)
 
+    def open_issues(self, project: str) -> list[Issue]:
+        return self._listed_issues(project, OPEN_ISSUES)
+
     def issues_with_field(self, project: str, field: str, value: str) -> list[Issue]:
-        found = []
-        for issue in self._listed_issues(project, OPEN_ISSUES):
-            if issue.fields.get(field) == value or f"{field}:{value}" in issue.labels:  # le label : repli de set_field
-                found.append(issue)
-        return found
+        return [issue for issue in self.open_issues(project) if has_field_value(issue, field, value)]
 
     def all_issues(self, project: str) -> list[Issue]:
         return self._listed_issues(project, ALL_ISSUES)
@@ -224,7 +228,38 @@ class GitHub:
         comments = self._paginated(f"repos/{project}/pulls/{pr}/comments")
         return [_review_from(item, comments) for item in sorted(counted, key=lambda item: item["submitted_at"])]
 
+    def rate_limited_until(self) -> float | None:
+        """La fin (epoch) de la limite de débit en cours, `None` s'il n'y en a pas (ou plus)."""
+        if self._limit is not None and self._clock() < self._limit.until:
+            return self._limit.until
+        return None
+
     # --- détails privés ------------------------------------------------------
+
+    def _run(self, args: list[str], input: str | None = None) -> str:
+        """Le seul chemin vers `gh` : une limite de débit en cours refuse l'appel sans le lancer (disjoncteur)."""
+        if self.rate_limited_until() is not None:
+            raise RateLimited(self._limit.until, self._limit.detail)
+        try:
+            return self._runner(args, input)
+        except GitHubError as error:
+            if _is_rate_limit(str(error)):
+                raise self._start_limit(str(error)) from error
+            raise
+
+    def _start_limit(self, detail: str) -> RateLimited:
+        self._limit = RateLimited(self._reset_instant(), detail)
+        return self._limit
+
+    def _reset_instant(self) -> float:
+        """La fin de la limite : la plus tardive des ressources épuisées de `gh api rate_limit` (qui ne compte pas dans
+        le quota), sinon une courte pause (limite secondaire, réponse illisible ou appel en échec)."""
+        try:
+            resources = json.loads(self._runner(["api", "rate_limit"], None))["resources"].values()
+            resets = [item["reset"] for item in resources if item.get("remaining") == 0]
+        except Exception:
+            resets = []
+        return float(max(resets)) if resets else self._clock() + SECONDARY_LIMIT_SECONDS
 
     def _counted_reviews(self, project: str, pr: int) -> list[dict]:
         reviews = self._paginated(f"repos/{project}/pulls/{pr}/reviews")
@@ -310,19 +345,24 @@ class GitHub:
             command += ["-F" if isinstance(value, int) else "-f", f"{key}={value}"]
         answer = json.loads(self._run(command))
         if answer.get("errors"):
-            raise GitHubError(answer["errors"][0]["message"])
+            message = answer["errors"][0]["message"]
+            raise self._start_limit(message) if _is_rate_limit(message) else GitHubError(message)
         return answer
+
+
+def _is_rate_limit(message: str) -> bool:
+    return "rate limit" in message.lower()
 
 
 def _issue_from(node: dict) -> Issue:
     return Issue(
         number=node["number"], title=node["title"], body=node.get("body") or "",
         state=node["state"].lower(),
-        labels=[label["name"] for label in node["labels"]["nodes"]],
+        labels=[label["name"] for label in (node.get("labels") or {}).get("nodes") or []],
         milestone=(node.get("milestone") or {}).get("title"),
         type=(node.get("issueType") or {}).get("name"),
         fields=_field_values(node),
-        blocked_by=[blocker["number"] for blocker in node["blockedBy"]["nodes"]],
+        blocked_by=[blocker["number"] for blocker in (node.get("blockedBy") or {}).get("nodes") or []],
         url=node.get("url", ""))
 
 

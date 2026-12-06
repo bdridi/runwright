@@ -127,7 +127,13 @@ daily_ready = 3                # au-delà, par projet et par jour, un Bug dépos
 recheck_minutes = 60           # le monitor relit les signatures des défauts connus à cet intervalle
 
 [monitor]
-interval_seconds = 30
+interval_seconds = 30              # un tour : les boîtes à réveiller, les processus morts
+github_interval_seconds = 120      # un tour GitHub : PR, CI, merge, file, sondes de projet (le reste de l'intervalle n'y touche pas)
+milestone_interval_seconds = 300   # le milestone d'une mission active n'est relu (programme du dashboard) qu'à cet intervalle
+
+[github]
+rate_limit_wait_seconds = 900      # sous une limite de débit qui tombe dans ce délai, l'action d'un run attend sa fin et se rejoue ;
+                                   # plus loin, le run escalade (le propriétaire rejoue avec `retry`)
 
 [costs]
 transcripts = "~/.claude/projects"   # les journaux de Claude Code que le monitor chiffre ; vide = aucun coût mesuré

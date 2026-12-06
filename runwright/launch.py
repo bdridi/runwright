@@ -56,7 +56,7 @@ def launch(ports: Ports, config: dict, workflow: str, project: str, issue: int |
     _check_budget(mission)
     config = _config_of(config, mission)
     _check_capacity(ports, config, flow, project, mission)
-    state = _new_state(ports, config, flow, project, item, request, mission, trust, gates)
+    state = _new_state(ports, config, flow, project, item, request, mission, trust, gates, owner)
     _start(ports, state, flow)
     _open_terminal(ports, config, state)
     return state.id
@@ -486,7 +486,7 @@ def _check_capacity(ports: Ports, config: dict, flow, project: str, mission: dic
 # ---------- créer et ouvrir le run ----------
 
 def _new_state(ports: Ports, config: dict, flow, project: str, item, request: str | None, mission: dict | None,
-               launcher_trust: str | None, launcher_gates: dict | None) -> RunState:
+               launcher_trust: str | None, launcher_gates: dict | None, owner: str) -> RunState:
     issue = item.number if item else None
     try:
         level = trusting.level_of(config, item, mission)
@@ -495,7 +495,7 @@ def _new_state(ports: Ports, config: dict, flow, project: str, item, request: st
         raise LaunchRefused(f"{error}" + (f" (in {project}#{issue})" if issue else "")) from error
     return RunState(id=_run_id(flow.name, issue), workflow=flow.name, family=flow.family, project=project,
                     issue=issue, request=request, mission=mission["id"] if mission else None, trust=level,
-                    gates=gates, context={"repo_path": _project_dir(config), **_port_range(ports, config, project),
+                    owner=owner, gates=gates, context={"repo_path": _project_dir(config), **_port_range(ports, config, project),
                                           **({"title": item.title} if item else {})})
 
 

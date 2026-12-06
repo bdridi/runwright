@@ -74,13 +74,14 @@ class Banc:
     def workflow(self, name):
         return workflow.load(WORKFLOWS / f"{name}.yaml", set(self.roles), set(self.registry))
 
-    def state(self, name, run_id, issue=None, request=None, mode="autopilot", mission=None):
+    def state(self, name, run_id, issue=None, request=None, mode="autopilot", mission=None, owner=None):
         """`mode` : un ancien nom (autopilot, assisted) ou un niveau de confiance ; les gates sont résolus comme au
-        lancement, avec la config du banc."""
+        lancement, avec la config du banc ; `owner` est celui que le lancement pose."""
         flow = self.workflow(name)
         level = trust.known_level(self.config, mode)
         return RunState(id=run_id, workflow=name, family=flow.family, project=PROJECT, issue=issue,
-                        request=request, mission=mission, trust=level, gates=trust.gates_for(flow, level, self.config))
+                        request=request, mission=mission, trust=level, owner=owner,
+                        gates=trust.gates_for(flow, level, self.config))
 
     def run(self, name, state):
         return Run(self.workflow(name), state, self.ports, self.registry, self.roles)
@@ -843,7 +844,8 @@ class TestDashboard(unittest.TestCase):
             banc.store.save_mission({"id": "mi1", "project": PROJECT, "milestone": "v1",
                                      "captain": f"captain:{PROJECT}:v1", "status": "active"})
             banc.orch.script("architect", [done("plan written")])
-            run = banc.run("build", banc.state("build", "b1", issue=7, mode="assisted", mission="v1"))
+            run = banc.run("build", banc.state("build", "b1", issue=7, mode="assisted", mission="v1",
+                                                owner=f"captain:{PROJECT}:v1"))
             self.assertEqual("escalated", banc.play(run))
 
             server = make_server(db, 0)

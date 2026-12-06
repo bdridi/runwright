@@ -3,7 +3,7 @@
 from dataclasses import replace
 
 from runwright.ports.code_host import (Issue, Milestone, PullRequest, Review, asks_for_changes,
-                                       without_prefix)
+                                       has_field_value, without_prefix)
 
 
 class FakeCodeHost:
@@ -21,6 +21,7 @@ class FakeCodeHost:
         self.secrets: dict[str, list[str]] = {}
         self._next = 1
         self.merge_states: dict[tuple[str, int], str] = {}
+        self.limited_until: float | None = None  # la fin (epoch) d'une limite de débit simulée
 
     # ---------- programmation ----------
 
@@ -84,9 +85,16 @@ class FakeCodeHost:
         self.calls.append(("close_issue", project, number))
         self.get_issue(project, number).state = "closed"
 
+    def open_issues(self, project):
+        self.calls.append(("open_issues", project))
+        return self._open(project)
+
     def issues_with_field(self, project, field, value):
         self.calls.append(("issues_with_field", project, field, value))
-        return [i for (p, _), i in self.issues.items() if p == project and i.state == "open" and _has_value(i, field, value)]
+        return [i for i in self._open(project) if has_field_value(i, field, value)]
+
+    def _open(self, project):
+        return [i for (p, _), i in self.issues.items() if p == project and i.state == "open"]
 
     def all_issues(self, project):
         return [i for (p, _), i in self.issues.items() if p == project]
@@ -157,6 +165,9 @@ class FakeCodeHost:
     def secret_names(self, project):
         return list(self.secrets.get(project, []))
 
+    def rate_limited_until(self):
+        return self.limited_until
+
     def change_requests(self, project, pr):
         self.calls.append(("change_requests", project, pr))
         return [replace(review, body=without_prefix(review.body))
@@ -169,7 +180,3 @@ def _refuse_like_github(name: str) -> None:
     if any(char in name for char in ":\"'@"):
         raise RuntimeError(f"cannot create the field '{name}': Quotes, colons, and @ are not allowed.")
 
-
-def _has_value(issue: Issue, field: str, value: str) -> bool:
-    """Le champ vaut `value`, ou, faute de champ sur le projet, le label `<champ>:<valeur>` (comme `set_field`)."""
-    return issue.fields.get(field) == value or f"{field}:{value}" in issue.labels
