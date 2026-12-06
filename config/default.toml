@@ -35,6 +35,7 @@ fallback = "launch"            # `next` sur une issue que seule la cellule `stat
                                # `workflow = "..."` dans le bloc de l'issue et `runwright launch <wf>` y dérogent.
 "proposed.Opportunity" = "qualify"
 "ready.Bug"            = "heal"
+"ready.Capability"     = "frame"
 "ready.*.tiny"         = "strict-quick"
 "ready.*.small"        = "strict-quick"
 "ready.*.medium"       = "build"

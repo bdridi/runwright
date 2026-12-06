@@ -450,6 +450,16 @@ class TriggeredQualifyTest(BuildingCase):
         self.assertRegex(line, r"^launched qualify-1-\w+ \(qualify: triggers proposed\.Opportunity, plugin\)$")
         self.assertEqual("running", self.host.issues[(PROJECT, 1)].fields["Runwright Status"])
 
+    def test_c1_une_capability_ready_est_signalee_et_lancee_en_frame_sur_son_issue(self):
+        self.opportunity(95, kind="Capability", state="ready")
+        self.host.get_issue(PROJECT, 1).type = "Feature"  # l'Opportunity du setUp n'est pas l'objet du test
+        self.host.set_field(PROJECT, 1, "Runwright Status", "qualified")
+        self.assertEqual(self.probe(), ["sent issue.triggered to first-mate"])
+        [fact] = self.orch.messages_to("first-mate", "fact")
+        self.assertEqual("frame", fact.body["detail"]["workflow"])
+        (line,) = self.next_lines()
+        self.assertRegex(line, r"^launched frame-95-\w+ \(frame: triggers ready\.Capability, plugin\)$")
+
     def test_c3_une_cellule_vide_du_projet_ne_signale_ni_ne_lance_rien(self):
         self.config["triggers"]["proposed.Opportunity"] = ""
         self.assertEqual(self.probe(), [])
