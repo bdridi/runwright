@@ -91,6 +91,21 @@ class LaunchViewTest(EffectiveTestCase):
         self.assertEqual([], [line for line in gates if not line.endswith("  skip  trust.full")])
         self.assertEqual("A launcher's --trust/--gate can only tighten these.", lines[-1])
 
+    def test_c2_la_cellule_et_sa_couche_sont_dites(self):
+        self.project('[triggers]\n"ready.Task.large" = "frame"\n')
+        self.host.add_issue(PROJECT, 171, type="Task", fields={"Runwright Status": "ready", "Runwright Size": "large"})
+        self.assertIn("workflow  frame  (triggers ready.Task.large, project)", self.view(171))
+
+    def test_c2_une_cellule_vide_dit_none_puis_la_confiance_et_aucun_gate(self):
+        self.project('[triggers]\n"ready.*.small" = ""\n')
+        self.host.add_issue(PROJECT, 172, type="Task", fields={"Runwright Status": "ready", "Runwright Size": "small"})
+        self.assertEqual([f"Launch of {PROJECT}#172", "workflow  none  (triggers ready.*.small, project)",
+                          "trust  review  trust.default (plugin)"], self.view(172))
+
+    def test_c2_un_statut_sans_cellule_dit_none(self):
+        self.host.add_issue(PROJECT, 173, type="Task", fields={"Runwright Status": "running"})
+        self.assertIn("workflow  none  (no trigger for running.Task.*)", self.view(173))
+
     def test_e7_le_bloc_de_l_issue_bat_la_regle_du_type(self):
         self.host.add_issue(PROJECT, 12, type="Bug", body="```toml # runwright\nworkflow = \"build\"\n```")
         self.assertIn("workflow  build  (issue block workflow)", self.view(12))

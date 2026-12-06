@@ -58,15 +58,15 @@ class NextTest(BuildingCase):
         self.host.add_issue(PROJECT, 2)
         self.ready(1, 2)
         first, second = self.next_lines()
-        self.assertTrue(first.startswith("launched strict-quick-1-") and first.endswith("(strict-quick)"))
-        self.assertTrue(second.startswith("launched build-2-") and second.endswith("(build: default, no type nor Size)"))
+        self.assertTrue(first.startswith("launched strict-quick-1-") and first.endswith("(strict-quick: triggers ready.*.small, plugin)"))
+        self.assertTrue(second.startswith("launched build-2-") and second.endswith("(build: triggers ready.*, plugin; no type nor Size)"))
 
     def test_une_issue_s_ready_part_en_strict_quick_sans_repli(self):
         """E9 (#20)."""
         self.host.add_issue(PROJECT, 1, fields={"Runwright Size": "small"})
         self.ready(1)
         (line,) = self.next_lines()
-        self.assertRegex(line, r"^launched strict-quick-1-\w+ \(strict-quick\)$")
+        self.assertRegex(line, r"^launched strict-quick-1-\w+ \(strict-quick: triggers ready\.\*\.small, plugin\)$")
         self.assertEqual([], self.store.events(kind="workflow_defaulted"))
 
     def test_ignore_les_issues_proposed_fermees_et_celles_qui_ont_deja_un_run(self):
@@ -103,7 +103,7 @@ class NextTest(BuildingCase):
     def test_une_issue_ecrite_a_la_main_puis_passee_ready_part(self):
         self.host.add_issue(PROJECT, 8, fields={"Runwright Size": "small"})
         self.ready(8)
-        self.assertIn("(strict-quick)", self.next_lines()[0])
+        self.assertIn("(strict-quick: triggers ready.*.small, plugin)", self.next_lines()[0])
 
     def test_un_echec_passe_puis_ready_de_nouveau_repart_mais_pas_un_run_vivant_ou_reussi(self):
         for number in (1, 2, 3):
@@ -165,7 +165,9 @@ class NextTest(BuildingCase):
         self.host.add_issue(PROJECT, 3, type="Bug", fields=ready_fields(**{"Runwright Size": "large"}))
         self.host.add_issue(PROJECT, 4, type="Task", fields=ready_fields(**{"Runwright Size": "large"}))
         lines = self.next_lines(1, 2, 3, 4)
-        self.assertEqual(["strict-quick", "strict-quick", "heal", "build"], [line.partition("(")[2].rstrip(")") for line in lines])
+        self.assertEqual(["strict-quick: triggers ready.*.small, plugin", "strict-quick: triggers ready.*.tiny, plugin",
+                          "heal: triggers ready.Bug, plugin", "build: triggers ready.*.large, plugin"],
+                         [line.partition("(")[2].rstrip(")") for line in lines])
         self.assertEqual([], self.store.events(kind="workflow_defaulted"))
 
     def test_en_mission_le_captain_ne_lance_que_son_milestone(self):
@@ -199,7 +201,7 @@ class NextTest(BuildingCase):
         with contextlib.redirect_stdout(out):
             code = cli.main(["next", "--project", PROJECT, "--issue", "1"], wiring=lambda _: (self.ports, self.config))
         self.assertEqual(code, 0)
-        self.assertRegex(out.getvalue(), r"^launched strict-quick-1-\w+ \(strict-quick\)\n$")
+        self.assertRegex(out.getvalue(), r"^launched strict-quick-1-\w+ \(strict-quick: triggers ready\.\*\.small, plugin\)\n$")
 
 
 class ParkedNextTest(BuildingCase):
@@ -275,26 +277,26 @@ class FallbackTest(BuildingCase):
 
     def test_sans_type_ni_size_la_ligne_et_le_journal_disent_le_defaut(self):
         line, events = self.next_one()
-        self.assertRegex(line, r"^launched build-170-\w+ \(build: default, no type nor Size\)$")
+        self.assertRegex(line, r"^launched build-170-\w+ \(build: triggers ready\.\*, plugin; no type nor Size\)$")
         self.assertEqual(events, [{"workflow": "build", "reason": "no type nor Size"}])
         kinds = [event["kind"] for event in self.store.events(self.store.runs(PROJECT)[0]["id"])]
         self.assertEqual(kinds[:2], ["run_started", "workflow_defaulted"])
 
     def test_un_type_non_route_sans_size_dit_no_size(self):
         line, events = self.next_one(type="Feature")
-        self.assertTrue(line.endswith("(build: default, no Size)"), line)
+        self.assertTrue(line.endswith("(build: triggers ready.*, plugin; no Size)"), line)
         self.assertEqual(events, [{"workflow": "build", "reason": "no Size"}])
 
     def test_une_size_inconnue_est_nommee(self):
         line, events = self.next_one(fields={"Runwright Size": "XL"})
-        self.assertTrue(line.endswith("(build: default, unknown Size 'XL')"), line)
+        self.assertTrue(line.endswith("(build: triggers ready.*, plugin; unknown Size 'XL')"), line)
         self.assertEqual(events, [{"workflow": "build", "reason": "unknown Size 'XL'"}])
 
     def test_une_size_connue_un_bug_ou_le_bloc_ne_changent_ni_la_ligne_ni_le_journal(self):
         self.config["capacity"]["building"] = {"lanes": 9, "machine_lanes": 9}
-        for number, fields, workflow in ((1, {"fields": ready_fields(**{"Runwright Size": "small"})}, "strict-quick"),
-                                         (2, {"type": "Bug", "fields": ready_fields()}, "heal"),
-                                         (3, {"body": '```toml # runwright\nworkflow = "build"\n```'}, "build")):
+        for number, fields, workflow in ((1, {"fields": ready_fields(**{"Runwright Size": "small"})}, "strict-quick: triggers ready.*.small, plugin"),
+                                         (2, {"type": "Bug", "fields": ready_fields()}, "heal: triggers ready.Bug, plugin"),
+                                         (3, {"body": '```toml # runwright\nworkflow = "build"\n```'}, "build: issue block workflow")):
             with self.subTest(workflow=workflow):
                 self.host.add_issue(PROJECT, number, **fields)
                 (line,) = self.next_lines(number)
@@ -311,10 +313,23 @@ class FallbackTest(BuildingCase):
         line, _ = self.next_one()
         self.assert_refused(line)
 
+    def test_c2_refuse_ne_lance_pas_une_task_sans_size_routee_par_le_fourre_tout(self):
+        self.config["launch"]["fallback"] = "refuse"
+        line, _ = self.next_one(type="Task")
+        self.assertEqual(line, f"waiting: {PROJECT}#170 has no Size: set its type or Size, or `workflow = \"...\"` "
+                               f"in its runwright block ([launch] fallback = \"refuse\")")
+        self.assertEqual(self.store.runs(PROJECT), [])
+
+    def test_c2_une_cellule_vide_fait_attendre_l_issue_en_nommant_la_cellule(self):
+        self.config["triggers"]["ready.*.small"] = ""
+        line, _ = self.next_one(fields={"Runwright Size": "small"})
+        self.assertEqual(line, f"waiting: {PROJECT}#170 is 'ready': no trigger starts a workflow (triggers ready.*.small, plugin)")
+        self.assertEqual(self.store.runs(PROJECT), [])
+
     def test_refuse_laisse_partir_une_issue_de_size_connue(self):
         self.config["launch"]["fallback"] = "refuse"
         line, events = self.next_one(fields={"Runwright Size": "small"})
-        self.assertTrue(line.startswith("launched strict-quick-170-") and line.endswith("(strict-quick)"), line)
+        self.assertTrue(line.startswith("launched strict-quick-170-") and line.endswith("(strict-quick: triggers ready.*.small, plugin)"), line)
         self.assertEqual(events, [])
 
     def test_un_fallback_inconnu_fait_attendre_en_le_disant(self):

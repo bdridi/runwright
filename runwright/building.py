@@ -9,8 +9,8 @@ from runwright.config import dock_state, field_names, queue_settings
 
 
 def start_next(ports, config: dict, project: str, issues: list[int] | None, caller: str) -> list[str]:
-    """Lance ou reprend ce qui peut l'être ; rend une ligne par issue : `resumed <run> at <node>`, `launched <run> (<workflow>)`
-    (`(<workflow>: default, <raison>)` quand la règle s'est rabattue sur le défaut) ou `waiting: <raison>`."""
+    """Lance ou reprend ce qui peut l'être ; rend une ligne par issue : `resumed <run> at <node>`, `launched <run> (<workflow>: <raison>[; <repli>])`
+    (la cellule qui a décidé, sa couche, et le repli quand le fourre-tout a décidé) ou `waiting: <raison>`."""
     numbers = issues if issues else _discovered(ports, config, project, caller)
     return [_start_one(ports, config, project, number, caller) for number in numbers]
 
@@ -98,7 +98,7 @@ def _note_fallback(ports, run_id: str, route) -> None:
 
 
 def _label(route) -> str:
-    return f"{route.workflow}: default, {route.fallback}" if route.fallback else route.workflow
+    return f"{route.workflow}: {route.reason}" + (f"; {route.fallback}" if route.fallback else "")
 
 
 def _mark_in_progress(ports, config: dict, project: str, number: int) -> str:
