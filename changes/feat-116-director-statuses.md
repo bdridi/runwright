@@ -1,0 +1,1 @@
+Only director statuses trigger a workflow: a project adds its own with `[queue] director`, an issue entering one fires once (an Opportunity set back to `proposed` is qualified again), and a `[triggers]` cell on an internal or unknown status is now refused.

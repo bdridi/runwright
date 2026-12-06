@@ -1,6 +1,6 @@
 """Les issues qu'un statut de la file déclenche, et le lancement de la suite (`runwright next`).
 
-Le statut que le director pose sur GitHub (`proposed`, `ready`) déclenche l'issue quand la table `[triggers]` y nomme un workflow.
+Le statut du director (`proposed`, `ready`, ou ceux que `[queue] director` ajoute) déclenche l'issue quand la table `[triggers]` y nomme un workflow.
 Déterministe : il choisit le workflow par la table des déclencheurs (`triggers.route_for`) et laisse `launch` garder la capacité.
 """
 
