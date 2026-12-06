@@ -82,6 +82,21 @@ class MostSpecificCellTest(TriggersCase):
         route = self.route(type="Bug", size="small", body='```toml # runwright\nworkflow = "quick"\n```')
         self.assertEqual(("quick", "issue block workflow"), (route.workflow, route.reason))
 
+    def test_c1_le_bloc_ne_remplace_que_le_workflow_qu_une_cellule_nomme(self):
+        block = '```toml # runwright\nworkflow = "build"\n```'
+        route = self.route(type="Task", status="proposed", body=block)
+        self.assertEqual(("", "no trigger for proposed.Task.*"), (route.workflow, route.reason))
+        self.project('[triggers]\n"ready.Task" = ""\n')
+        route = self.route(type="Task", body=block)
+        self.assertEqual(("", "triggers ready.Task, project"), (route.workflow, route.reason))
+        self.assertEqual("build", self.workflow(type="Bug", body=block))
+
+    def test_c1_un_bloc_illisible_n_est_lu_que_si_le_statut_declenche(self):
+        broken = "```toml # runwright\nworkflow =\n```"
+        self.assertEqual("", self.workflow(type="Task", status="proposed", body=broken))
+        with self.assertRaisesRegex(ValueError, "unreadable"):
+            self.route(type="Task", body=broken)
+
     def test_c1_un_statut_sans_cellule_ne_demarre_rien_et_le_dit(self):
         route = self.route(type="Task", size="small", status="running")
         self.assertEqual(("", "no trigger for running.Task.small"), (route.workflow, route.reason))

@@ -41,10 +41,10 @@ def resolve(config: dict, layers: list, status: str, type: str | None, size: str
 
 
 def route_for(issue, config: dict, layers: list) -> Route:
-    """Le workflow d'une issue et ce qui le donne : son bloc (`workflow = ...`), sinon la table `[triggers]`."""
-    block = issue_block.read(issue.body)
-    if block.get("workflow"):
-        return Route(block["workflow"], "issue block workflow")
+    """Le workflow d'une issue et ce qui le donne : la table `[triggers]` d'abord, le bloc ensuite.
+
+    Sans cellule, ou avec une cellule vide, rien ne démarre quoi que dise le bloc (ADR 0001, décision 2) ; le
+    `workflow = ...` du bloc ne remplace que le workflow qu'une cellule nomme. Un bloc illisible lève `ValueError`."""
     names = field_names(config)
     status = str(issue.fields.get(names["status"]) or "").lower()
     given = issue.fields.get(names["size"])
@@ -52,6 +52,10 @@ def route_for(issue, config: dict, layers: list) -> Route:
     trigger = resolve(config, layers, status, issue.type, size)
     if trigger.cell is None:
         return Route("", f"no trigger for {status or 'no status'}.{issue.type or '*'}.{size or '*'}")
+    if not trigger.workflow:
+        return Route("", _reason(trigger))
+    if workflow := issue_block.read(issue.body).get("workflow"):
+        return Route(workflow, "issue block workflow")
     return Route(trigger.workflow, _reason(trigger), _fallback_of(issue, given, trigger, status))
 
 

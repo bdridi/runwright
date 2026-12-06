@@ -296,7 +296,7 @@ class FallbackTest(BuildingCase):
         self.config["capacity"]["building"] = {"lanes": 9, "machine_lanes": 9}
         for number, fields, workflow in ((1, {"fields": ready_fields(**{"Runwright Size": "small"})}, "strict-quick: triggers ready.*.small, plugin"),
                                          (2, {"type": "Bug", "fields": ready_fields()}, "heal: triggers ready.Bug, plugin"),
-                                         (3, {"body": '```toml # runwright\nworkflow = "build"\n```'}, "build: issue block workflow")):
+                                         (3, {"body": '```toml # runwright\nworkflow = "build"\n```', "fields": ready_fields()}, "build: issue block workflow")):
             with self.subTest(workflow=workflow):
                 self.host.add_issue(PROJECT, number, **fields)
                 (line,) = self.next_lines(number)

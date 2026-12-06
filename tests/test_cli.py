@@ -120,7 +120,7 @@ class CliTest(unittest.TestCase):
         self.assertEqual((1, "error: --issue needs --project\n"), (code, err))
 
     def test_config_issue_au_bloc_illisible_est_une_erreur(self):
-        self.ports.code_host.add_issue(PROJECT, 43, "Broken", body="```toml # runwright\nworkflow =\n```")
+        self.ports.code_host.add_issue(PROJECT, 43, "Broken", body="```toml # runwright\nworkflow =\n```", fields={"Runwright Status": "ready"})
         code, _, err = self.call("config", "--effective", "--project", PROJECT, "--issue", "43")
         self.assertEqual(code, 1)
         self.assertTrue(err.startswith("error: unreadable ```toml # runwright block: "), err)
@@ -131,7 +131,7 @@ class CliTest(unittest.TestCase):
         self.assertTrue(err.startswith(f"error: cannot read {PROJECT}#999: "), err)
 
     def test_config_issue_au_workflow_inconnu_le_montre_puis_refuse(self):
-        self.ports.code_host.add_issue(PROJECT, 43, "Odd", body='```toml # runwright\nworkflow = "nope"\n```')
+        self.ports.code_host.add_issue(PROJECT, 43, "Odd", body='```toml # runwright\nworkflow = "nope"\n```', fields={"Runwright Status": "ready"})
         code, out, err = self.call("config", "--effective", "--project", PROJECT, "--issue", "43")
         self.assertEqual(code, 1)
         self.assertIn("workflow  nope  (issue block workflow)", out)

@@ -107,7 +107,7 @@ class LaunchViewTest(EffectiveTestCase):
         self.assertIn("workflow  none  (no trigger for running.Task.*)", self.view(173))
 
     def test_e7_le_bloc_de_l_issue_bat_la_regle_du_type(self):
-        self.host.add_issue(PROJECT, 12, type="Bug", body="```toml # runwright\nworkflow = \"build\"\n```")
+        self.host.add_issue(PROJECT, 12, type="Bug", body="```toml # runwright\nworkflow = \"build\"\n```", fields={"Runwright Status": "ready"})
         self.assertIn("workflow  build  (issue block workflow)", self.view(12))
 
     def test_e8_le_champ_trust_traduit_et_le_gate_du_bloc(self):
