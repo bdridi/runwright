@@ -251,6 +251,14 @@ class ParkedNextTest(BuildingCase):
         self.assertRegex(line, r"^launched build-12-\w+ \(build")
         self.assertNotIn(run_id, line)
 
+    def test_c6_next_ne_reprend_pas_un_run_improve_parque_et_lance_build_sur_l_issue(self):
+        run_id = self.parked(workflow="improve", node="proposal_gate")
+        self.assertIsNone(launching.resumable_run(self.store, self.config, PROJECT, 12))
+        (line,) = self.next_lines()
+        self.assertRegex(line, r"^launched build-12-\w+ \(build: triggers ready\.\*, plugin; no Size\)$")
+        self.assertNotIn(run_id, line)
+        self.assertEqual("parked", self.store.load_run(run_id)["status"])
+
     def test_une_reprise_refusee_fait_attendre(self):
         run_id = launching.launch(self.ports, self.config, "build", PROJECT, 12)
         self.config["capacity"]["building"]["lanes"] = 0

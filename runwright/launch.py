@@ -106,6 +106,9 @@ def resume_refusal(state: RunState, config: dict) -> str | None:
         return f"run {state.id} is {state.status}: only a parked or failed run can be resumed"
     if state.context.get("abandoned"):
         return _abandoned(state)
+    if state.workflow in workflows.REMOVED:
+        return (f"run {state.id} plays {state.workflow}, which was removed: "
+                f"launch {workflows.REMOVED[state.workflow]} on #{state.issue}")
     try:
         flow = known_workflow(config, state.workflow)
     except LaunchRefused as error:

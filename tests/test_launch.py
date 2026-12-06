@@ -733,6 +733,20 @@ class ResumeParkedTest(ParkedCase):
         self.assertEqual(f"run {run_id} was parked by its workflow after node plan (plan.done -> park): "
                          f"nothing to resume; abandon it", self.refused(run_id))
 
+    def test_c6_un_run_improve_parque_ne_se_reprend_pas_et_son_worktree_reste(self):
+        run_id = self.parked_run(workflow="improve", node="proposal_gate",
+                                 context={"repos": {"app": {"worktree": "/work/w", "branch": "runwright/12-x"}}})
+        self.orch.worktrees.append("/work/w")
+        self.assertEqual(f"run {run_id} plays improve, which was removed: launch build on #12", self.refused(run_id))
+        self.assertIsNone(resumable_run(self.store, self.config, PROJECT, 12))
+        self.assertEqual(["/work/w"], self.orch.worktrees)
+        self.assertEqual("/work/w", self.store.load_run(run_id)["context"]["repos"]["app"]["worktree"])
+        self.assertEqual("parked", self.store.load_run(run_id)["status"])
+
+    def test_c6_un_run_improve_failed_est_refuse_de_meme(self):
+        run_id = self.parked_run(workflow="improve", node="code", status="failed")
+        self.assertEqual(f"run {run_id} plays improve, which was removed: launch build on #12", self.refused(run_id))
+
     def test_launch_refuse_de_repartir_par_dessus_un_run_parque(self):
         run_id = self.parked_run()
         with self.assertRaises(LaunchRefused) as raised:
