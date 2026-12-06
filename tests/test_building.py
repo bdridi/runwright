@@ -613,6 +613,17 @@ class BrokenTriggersTest(BuildingCase):
         self.assertIn("[launch.by_type] and [launch.by_size] are replaced by [triggers]", str(raised.exception))
         self.assertEqual([], self.store.runs(PROJECT, live_only=True))
 
+    def test_c1_une_cellule_sur_un_statut_interne_refuse_launch_et_next(self):
+        self.machine('[triggers]\n"qualified.Opportunity" = "shape"\n')
+        message = ('[triggers] "qualified.Opportunity" (machine): \'qualified\' is an internal status, set by the runs; '
+                   "only director statuses trigger (proposed, ready)")
+        with self.assertRaises(launching.LaunchRefused) as raised:
+            launching.launch(self.ports, self.config, "quick", PROJECT, 1)
+        self.assertEqual(message, str(raised.exception))
+        with self.assertRaises(launching.LaunchRefused) as raised:
+            self.next_lines()
+        self.assertEqual(message, str(raised.exception))
+
     def test_c4_un_workflow_inconnu_refuse_next_avant_d_en_choisir_un(self):
         self.machine('[triggers]\n"ready.Task.small" = "biuld"\n')
         with self.assertRaisesRegex(launching.LaunchRefused,

@@ -120,6 +120,32 @@ def queue_settings(config: dict) -> dict:
     return {**QUEUE_DEFAULTS, **(config.get("queue") or {}), "field": field_names(config)["status"]}
 
 
+INTERNAL_KEYS = ("qualified", "in_progress", "to_approve", "approved", "blocked")
+
+
+def internal_statuses(config: dict) -> list[str]:
+    """Les statuts que les runs posent (jamais le director) : ils ne déclenchent rien. Ils suivent les renommages de `[queue]`."""
+    queue = queue_settings(config)
+    return [queue[key] for key in INTERNAL_KEYS if queue[key]]
+
+
+def director_statuses(config: dict, layers: list) -> list[str]:
+    """Les statuts que le director pose et que le monitor sonde : `proposed` et `ready` (valeurs fusionnées de `[queue]`),
+    puis les `[queue] director` de chaque couche, de la plus faible à la plus forte. Une couche ajoute, jamais ne
+    remplace ; une mission n'en ajoute pas. Les doublons tombent (la première place reste), les valeurs invalides sont sautées."""
+    queue = queue_settings(config)
+    found = [queue["proposed"], queue["ready"]]
+    for name, values in layers:
+        if not name.startswith("mission"):
+            found += [item for item in _director_items(values) if item not in found]
+    return list(dict.fromkeys(found))
+
+
+def _director_items(layer: dict) -> list[str]:
+    items = (layer.get("queue") or {}).get("director")
+    return [item for item in items if isinstance(item, str) and item] if isinstance(items, list) else []
+
+
 def merge(config: dict, overrides: dict) -> dict:
     """Fusion profonde : rend une nouvelle config, les tables fusionnent, le reste est remplacé."""
     result = copy.deepcopy(config)

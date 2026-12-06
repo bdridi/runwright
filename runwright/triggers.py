@@ -12,7 +12,7 @@ import os
 from typing import NamedTuple
 
 from runwright import issue_block, workflow as workflows
-from runwright.config import FIELD_VALUES, field_names
+from runwright.config import FIELD_VALUES, director_statuses, field_names, internal_statuses
 
 SIZES = FIELD_VALUES["size"]
 LEGACY_EXAMPLE = '"ready.Bug" = "heal", "ready.*.small" = "quick"'
@@ -106,27 +106,62 @@ def check(config: dict, layers: list) -> None:
         raise TriggerError("; ".join(found))
 
 
+class _Statuses(NamedTuple):
+    """Les statuts que les vérifications comparent : ceux du director (qui déclenchent), les internes (qui ne le font jamais)."""
+    director: list[str]
+    internal: list[str]
+
+
 def errors(config: dict, layers: list) -> list[str]:
-    """Ce qui ne va pas dans les tables `[triggers]` des couches, une couche après l'autre, pour la nommer."""
+    """Ce qui ne va pas dans les tables `[triggers]` et les `[queue] director` des couches, une couche après l'autre, pour la nommer."""
     known = workflows.discover(config.get("project_dir") or os.getcwd())
+    statuses = _Statuses(director_statuses(config, layers), internal_statuses(config))
     found = []
     for layer, values in layers:
         found += _legacy_errors(layer, values.get("launch") or {})
+        found += _director_errors(layer, (values.get("queue") or {}).get("director"), statuses)
         found += [message for cell, workflow in (values.get("triggers") or {}).items()
-                  for message in _cell_errors(layer, cell, workflow, known)]
+                  for message in _cell_errors(layer, cell, workflow, known, statuses)]
     return found
 
 
-def _cell_errors(layer: str, cell: str, workflow, known: dict) -> list[str]:
+def _director_errors(layer: str, listed, statuses: _Statuses) -> list[str]:
+    """Le `[queue] director` d'une couche : une liste de statuts simples, que ni une mission ni un statut interne n'alimentent."""
+    if listed is None:
+        return []
+    if layer.startswith("mission"):
+        return [f"[queue] director ({layer}): only the plugin, the machine and the project add director statuses"]
+    if not isinstance(listed, list) or not all(_is_status(item) for item in listed):
+        return [f'[queue] director ({layer}): a list of statuses, e.g. ["to-spike"]']
+    return [f"[queue] director ({layer}): '{item}' is an internal status, set by the runs; it cannot be a director status"
+            for item in listed if item in statuses.internal]
+
+
+def _is_status(item) -> bool:
+    """Un statut s'écrit dans la clé d'une cellule : ni vide, ni `.`, ni `*`."""
+    return isinstance(item, str) and item not in ("", "*") and "." not in item
+
+
+def _cell_errors(layer: str, cell: str, workflow, known: dict, statuses: _Statuses) -> list[str]:
     parts = cell.split(".")
     if len(parts) not in (2, 3) or "" in parts or parts[0] == "*":
         return [f'malformed cell "{cell}" in [triggers] ({layer}): "<status>.<Type>" or "<status>.<Type>.<size>"']
-    found = []
+    found = _status_errors(layer, cell, parts[0], statuses)
     if len(parts) == 3 and parts[2] not in SIZES:
         found.append(f"unknown size '{parts[2]}' in [triggers] \"{cell}\" ({layer}): {', '.join(SIZES)}")
     if workflow != "" and workflow not in known:
         found.append(f"unknown workflow {workflow!r} in [triggers] \"{cell}\" ({layer}){workflows.removed_note(workflow)}")
     return found
+
+
+def _status_errors(layer: str, cell: str, status: str, statuses: _Statuses) -> list[str]:
+    """Seul un statut du director porte une cellule : une cellule sur un autre statut ne partirait jamais."""
+    if status in statuses.director:
+        return []
+    listed = f"only director statuses trigger ({', '.join(statuses.director)})"
+    if status in statuses.internal:
+        return [f'[triggers] "{cell}" ({layer}): \'{status}\' is an internal status, set by the runs; {listed}']
+    return [f'[triggers] "{cell}" ({layer}): \'{status}\' is not a director status; {listed}: add it to [queue] director']
 
 
 def _legacy_errors(layer: str, launch: dict) -> list[str]:

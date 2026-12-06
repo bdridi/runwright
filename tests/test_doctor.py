@@ -313,6 +313,11 @@ class TriggersTest(DoctorCase):
         self.assertEqual(['failing flownest: triggers: unknown workflow \'biuld\' in [triggers] "ready.Task.large" (project) '
                           '-> fix .runwright/config.toml'], self.lines('[triggers]\n"ready.Task.large" = "biuld"\n'))
 
+    def test_c1_une_cellule_sur_un_statut_interne_est_en_echec(self):
+        self.assertEqual(['failing flownest: triggers: [triggers] "qualified.Opportunity" (project): \'qualified\' is an internal '
+                          "status, set by the runs; only director statuses trigger (proposed, ready) "
+                          "-> fix .runwright/config.toml"], self.lines('[triggers]\n"qualified.Opportunity" = "shape"\n'))
+
     def test_c4_un_projet_casse_n_empeche_pas_de_controler_le_suivant(self):
         other = self.add_project("other", "acme/other")
         self.project_dir.joinpath(".runwright", "config.toml").write_text(
