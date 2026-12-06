@@ -611,6 +611,13 @@ class BrokenTriggersTest(BuildingCase):
                                     r"unknown workflow 'biuld' in \[triggers\] \"ready.Task.small\" \(machine\)"):
             self.next_lines(1)
 
+    def test_c5_next_sur_une_issue_dont_le_bloc_dit_improve_attend_en_disant_quoi_lancer(self):
+        self.host.add_issue(PROJECT, 2, type="Task", body='```toml # runwright\nworkflow = "improve"\n```',
+                            fields=ready_fields())
+        (line,) = self.next_lines(2)
+        self.assertRegex(line, r"^waiting: unknown workflow 'improve'; known workflows: .*; improve was removed, use build$")
+        self.assertEqual([], self.store.runs(PROJECT, live_only=True))
+
     def test_c4_resume_refuse_aussi(self):
         run_id = launching.launch(self.ports, self.config, "build", PROJECT, 1)
         self.store.save_run({**self.store.load_run(run_id), "status": "parked", "node": "merge_gate"})

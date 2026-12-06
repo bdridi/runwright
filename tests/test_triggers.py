@@ -155,6 +155,16 @@ class ErrorsTest(TriggersCase):
                           'malformed cell "ready..small" in [triggers] (project): "<status>.<Type>" or "<status>.<Type>.<size>"',
                           "unknown size '*' in [triggers] \"ready.*.*\" (project): tiny, small, medium, large"], self.errors())
 
+    def test_c5_une_cellule_qui_nomme_improve_dit_qu_il_est_retire(self):
+        self.project('[triggers]\n"ready.Task" = "improve"\n')
+        self.assertEqual(["unknown workflow 'improve' in [triggers] \"ready.Task\" (project); improve was removed, use build"],
+                         self.errors())
+
+    def test_c5_le_reste_de_launch_by_type_ecrit_improve_en_build(self):
+        self.project('[launch.by_type]\nTask = "improve"\n[launch.by_size]\nsmall = "quick"\n')
+        self.assertEqual(["[launch.by_type] and [launch.by_size] are replaced by [triggers] (project): write "
+                          '"ready.Task" = "build", "ready.*.small" = "quick" in [triggers] and remove them'], self.errors())
+
     def test_c4_une_cellule_vide_et_un_type_maison_sont_permis(self):
         self.project('[triggers]\n"ready.*.small" = ""\n"ready.Epic" = "frame"\n')
         self.assertEqual([], self.errors())

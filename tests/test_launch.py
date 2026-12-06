@@ -152,6 +152,13 @@ class LaunchTest(unittest.TestCase):
     def test_refuse_un_workflow_inconnu(self):
         self.assertIn("unknown workflow", self._refused(workflow="nope"))
 
+    def test_c5_improve_n_est_plus_un_workflow_et_le_refus_dit_quoi_lancer(self):
+        message = self._refused(workflow="improve")
+        self.assertTrue(message.startswith("unknown workflow 'improve'; known workflows: "), message)
+        self.assertNotIn("improve,", message.split("known workflows: ")[1])
+        self.assertTrue(message.endswith("; improve was removed, use build"), message)
+        self.assertNotIn("removed", self._refused(workflow="nope"))
+
     def test_refuse_une_entree_manquante(self):
         self.assertIn("--issue", self._refused(issue=None))
         with self.assertRaises(LaunchRefused):

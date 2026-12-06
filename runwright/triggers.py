@@ -125,7 +125,7 @@ def _cell_errors(layer: str, cell: str, workflow, known: dict) -> list[str]:
     if len(parts) == 3 and parts[2] not in SIZES:
         found.append(f"unknown size '{parts[2]}' in [triggers] \"{cell}\" ({layer}): {', '.join(SIZES)}")
     if workflow != "" and workflow not in known:
-        found.append(f"unknown workflow {workflow!r} in [triggers] \"{cell}\" ({layer})")
+        found.append(f"unknown workflow {workflow!r} in [triggers] \"{cell}\" ({layer}){workflows.removed_note(workflow)}")
     return found
 
 
@@ -133,7 +133,12 @@ def _legacy_errors(layer: str, launch: dict) -> list[str]:
     """`[launch.by_type]` et `[launch.by_size]` d'avant la table : refusés, avec les cellules qui les remplacent."""
     if "by_type" not in launch and "by_size" not in launch:
         return []
-    cells = [f'"ready.{kind}" = "{workflow}"' for kind, workflow in (launch.get("by_type") or {}).items()]
-    cells += [f'"ready.*.{size}" = "{workflow}"' for size, workflow in (launch.get("by_size") or {}).items()]
+    cells = [f'"ready.{kind}" = "{_replacement(workflow)}"' for kind, workflow in (launch.get("by_type") or {}).items()]
+    cells += [f'"ready.*.{size}" = "{_replacement(workflow)}"' for size, workflow in (launch.get("by_size") or {}).items()]
     return [f"[launch.by_type] and [launch.by_size] are replaced by [triggers] ({layer}): write "
             f"{', '.join(cells) or LEGACY_EXAMPLE} in [triggers] and remove them"]
+
+
+def _replacement(workflow: str) -> str:
+    """Le workflow à écrire dans la cellule : celui qui remplace un workflow retiré."""
+    return workflows.REMOVED.get(workflow, workflow)

@@ -344,7 +344,8 @@ def known_workflow(config: dict, name: str):
     """Le workflow du projet de ce nom, chargé et validé ; refuse un nom inconnu ou un workflow invalide."""
     found = workflows.discover(_project_dir(config))
     if name not in found:
-        raise LaunchRefused(f"unknown workflow {name!r}; known workflows: {', '.join(sorted(found))}")
+        raise LaunchRefused(f"unknown workflow {name!r}; known workflows: {', '.join(sorted(found))}"
+                            f"{workflows.removed_note(name)}")
     try:
         return workflows.load(found[name], roles=set(config.get("roles", {})), actions=set(actions.registry(config)))
     except workflows.WorkflowError as error:
