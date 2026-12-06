@@ -159,7 +159,7 @@ class NextTest(BuildingCase):
         self.host.add_issue(PROJECT, 5, fields={"Runwright Size": "small", "Runwright Status": "running"})
         self.host.add_issue(PROJECT, 6, fields={"Runwright Size": "small"})
         self.assertEqual([f"waiting: {PROJECT}#5 is 'running': no trigger starts a workflow (no trigger for running.*.small)",
-                          f"waiting: {PROJECT}#6 is 'no status': no trigger starts a workflow (no trigger for no status.*.small)"],
+                          f"waiting: {PROJECT}#6 has no status: no trigger starts a workflow (no trigger for no status.*.small)"],
                          self.next_lines(5, 6))
 
     def test_c1_next_lance_strict_quick_sur_une_task_small_et_heal_sur_un_bug_large(self):

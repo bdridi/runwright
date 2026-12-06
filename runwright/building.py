@@ -101,7 +101,7 @@ def _start_one(ports, config: dict, project: str, number: int, caller: str) -> s
         issue = ports.code_host.get_issue(project, number)
         route, policy = _route_of(ports, config, project, issue)
         if not route.workflow:
-            return f"waiting: {project}#{number} is {_status_of(policy, issue)!r}: no trigger starts a workflow ({route.reason})"
+            return f"waiting: {project}#{number} {_status_of(policy, issue)}: no trigger starts a workflow ({route.reason})"
         _check_fallback(route, policy, project, number)
         run_id = launching.launch(ports, config, route.workflow, project, number, caller=caller)
         _note_fallback(ports, run_id, route)
@@ -122,7 +122,9 @@ def _resume_one(ports, config: dict, parked: dict, caller: str) -> str:
 
 
 def _status_of(config: dict, issue) -> str:
-    return issue.fields.get(field_names(config)["status"]) or "no status"
+    """Le statut de l'issue, dit comme une phrase (« is 'ready' » ou « has no status »)."""
+    status = issue.fields.get(field_names(config)["status"])
+    return f"is {status!r}" if status else "has no status"
 
 
 def _check_fallback(route, config: dict, project: str, number: int) -> None:
