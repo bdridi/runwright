@@ -123,3 +123,13 @@ class CommentsSinceTest(ReworkCase):
         (found,) = self.host.issue_comments(PROJECT, 1)
         self.assertIsInstance(found, IssueComment)
         self.assertEqual("report", found.body)
+
+
+class NoPreviousRunTest(ReworkCase):
+    def test_c2_un_rework_sans_run_ne_lance_rien_et_le_dit(self):
+        self.rework(83, type="Task")
+        (found,) = building.triggered_issues(self.ports, self.config, PROJECT)
+        self.assertEqual(("last", "building"), (found.route.workflow, found.family))
+        self.assertEqual(["waiting: rework on #83: no previous run to rework"], self.next_lines(83))
+        self.assertEqual([], self.store.runs(PROJECT))
+        self.assertEqual("rework", self.host.issues[(PROJECT, 83)].fields[STATUS])
