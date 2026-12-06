@@ -218,7 +218,9 @@ sauf si le repo se déclare sans CI par `ci_required = false`, ou le projet par 
 `unknown_mergeable` si GitHub ne dit pas la mergeabilité ; elle joue tous les repos en jeu, focus ou non), `merge` (rien si déjà mergée ; `conflict` sur une PR en conflit avec sa base ; `base_modified` si la base bouge pendant
 le merge : la branche est d'abord remise à jour et poussée), `publish_issues` (crée les `drafts` du
 contexte, avec type, taille, milestone et *Blocked by* ; idempotent par titre), `comment_report` (le dernier rapport
-sur l'issue), `cleanup` (retire le worktree). Un projet ajoute une action par une commande : config
+sur l'issue), `cleanup` (retire le worktree ; `red`, sans le retirer, s'il porte des commits sur aucun remote et que son
+HEAD n'est pas le dernier poussé, noté dans l'emplacement du repo, `pushed` : seul le propriétaire les pousse ou les
+abandonne). Un projet ajoute une action par une commande : config
 `[actions.<nom>] command = "..."` (code de sortie 0 → `ok`, sinon `red`).
 
 Un rôle (config `[roles.<nom>]`) : `skill`, `cli` (`claude` par défaut), `model`, `results` (liste permise),

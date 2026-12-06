@@ -165,8 +165,12 @@ def mark_qualified(ctx: "ActionContext") -> "ActionResult":
 
 
 def cleanup(ctx: "ActionContext") -> "ActionResult":
-    """Retire le worktree du repo s'il y en a un."""
-    path = _slot(ctx).pop("worktree", None)
+    """Retire le worktree du repo s'il y en a un ; `red`, sans rien retirer, s'il porte des commits qui se perdraient."""
+    mine = _slot(ctx)
+    refused = _would_lose_commits(mine)
+    if refused:
+        return refused
+    path = mine.pop("worktree", None)
     if path:
         ctx.ports.orchestrator.remove_worktree(path)
     return ActionResult("ok", {"removed": path})
@@ -329,8 +333,34 @@ def _bring_up_to_date(mine: dict) -> "ActionResult | None":
 
 def _push_head(mine: dict) -> tuple[int, str]:
     """Pousse le HEAD du worktree, pas la branche locale du même nom : Orca a pu suffixer celle du worktree.
-    Sans force : un push non fast-forward reste refusé."""
-    return _run(["git", "push", "-u", "origin", f"HEAD:refs/heads/{mine['branch']}"], mine.get("worktree"))
+    Sans force : un push non fast-forward reste refusé. Réussi, il note le commit poussé dans `pushed`."""
+    code, output = _run(["git", "push", "-u", "origin", f"HEAD:refs/heads/{mine['branch']}"], mine.get("worktree"))
+    if code == 0:
+        mine["pushed"] = _head(mine.get("worktree"))
+    return code, output
+
+
+def _head(worktree: str) -> str:
+    return _run(["git", "rev-parse", "HEAD"], worktree)[1].strip()
+
+
+def _would_lose_commits(mine: dict) -> "ActionResult | None":
+    """`red` si le worktree porte des commits sur aucun remote et que son HEAD n'est pas le dernier poussé : après un
+    squash merge, la branche distante est supprimée et les commits poussés ne sont plus sur aucun remote. `None` si le
+    retirer ne perd rien, ou si son dossier n'existe déjà plus."""
+    worktree = mine.get("worktree")
+    if not worktree or not os.path.isdir(worktree):
+        return None
+    code, output = _run(["git", "rev-list", "HEAD", "--not", "--remotes"], worktree)
+    if code != 0:
+        reason = f"cannot check worktree {worktree} for unpushed commits: {output[-OUTPUT_TAIL:].strip()}"
+        return ActionResult("red", {"worktree": worktree, "reason": reason})
+    if not output.strip() or _head(worktree) == mine.get("pushed"):
+        return None
+    unpushed = output[-OUTPUT_TAIL:]
+    reason = (f"worktree {worktree} holds commits on no remote ({' '.join(unpushed.split())}): "
+              f"push or drop them, then retry")
+    return ActionResult("red", {"worktree": worktree, "unpushed": unpushed, "reason": reason})
 
 
 def _default_ref(worktree: str) -> str:

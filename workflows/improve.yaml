@@ -107,6 +107,8 @@ nodes:
       ok: home_cleanup
   home_cleanup:
     # Le worktree du home, quand le home n'est pas en jeu (déjà retiré sinon).
+    # `red` : il porte des commits sur aucun remote, le propriétaire les pousse ou les abandonne.
     action: cleanup
     on:
       ok: done
+      red: escalate
