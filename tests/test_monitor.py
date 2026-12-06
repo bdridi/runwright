@@ -46,6 +46,8 @@ class MonitorTestCase(unittest.TestCase):
         self.ports = Ports(self.host, self.orch, self.store, CONFIG)
         self.memory: dict = {}
         self.alive_pids: set[int] = set()
+        monitor._MILESTONES.clear()  # le cache des lectures de milestone dure le temps du processus
+        self.addCleanup(monitor._MILESTONES.clear)
 
     def tick(self) -> list[str]:
         return monitor.tick(self.ports, CONFIG, NOW, self.memory, pid_alive=lambda pid: pid in self.alive_pids)
