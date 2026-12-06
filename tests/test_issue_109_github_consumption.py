@@ -92,3 +92,39 @@ class OpenIssuesAdapterTest(unittest.TestCase):
         found = GitHub(runner).open_issues("o/r")
         self.assertEqual([issue.number for issue in found], [7, 8])
         self.assertEqual(len(runner.calls), 2)
+
+
+class AlreadySentBeforeOwnerTest(BuildingCase):
+    """C3 : un fait déjà envoyé ne coûte aucune lecture GitHub (le propriétaire de l'issue)."""
+
+    def setUp(self):
+        super().setUp()
+        self.host.add_milestone(PROJECT, "CAP-1", ORDERS)
+        self.host.add_issue(PROJECT, 1, milestone="CAP-1")
+        self.store.save_mission({"id": "mi1", "project": PROJECT, "milestone": "CAP-1", "status": "active",
+                                 "captain": f"captain:{PROJECT}:CAP-1"})
+        self.run_of(9, "done", "shape-1")  # un run en base : le projet est connu
+
+    def test_une_issue_ready_deja_signalee_ne_lit_pas_son_proprietaire(self):
+        self.ready(1)
+        self.assertEqual(len(monitor.probe_issues(self.ports, self.config, NOW)), 1)
+        self.host.calls.clear()
+        monitor.probe_issues(self.ports, self.config, NOW)
+        self.assertEqual(reads(self.host, "get_issue"), [])
+
+    def test_une_opportunity_deja_signalee_ne_lit_pas_son_proprietaire(self):
+        self.host.add_issue(PROJECT, 2, type="Opportunity", milestone="CAP-1")
+        self.host.set_field(PROJECT, 2, "Runwright Status", "proposed")
+        monitor.probe_opportunities(self.ports, self.config, NOW)
+        self.host.calls.clear()
+        monitor.probe_opportunities(self.ports, self.config, NOW)
+        self.assertEqual(reads(self.host, "get_issue"), [])
+
+    def test_un_run_mort_deja_signale_ne_lit_pas_son_proprietaire(self):
+        self.store.save_run({"id": "r1", "workflow": "build", "family": "building", "project": PROJECT, "issue": 1,
+                             "mode": "autopilot", "node": "ci", "status": "waiting", "context": {}, "pid": 42})
+        tick = lambda: monitor.tick(self.ports, self.config, NOW, {}, pid_alive=lambda pid: False, probes=[])
+        self.assertIn("sent run.dead to captain:acme/app:CAP-1", tick())
+        self.host.calls.clear()
+        tick()
+        self.assertEqual(reads(self.host, "get_issue"), [])

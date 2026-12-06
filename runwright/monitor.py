@@ -160,8 +160,10 @@ def _signal_death(ports, run: dict, pid_alive) -> list[str]:
     reason = _death_of(ports, run, pid_alive)
     if not reason:
         return []
-    owner = routing.owner_of(ports.store, ports.code_host, run["project"], run.get("issue"), run.get("mission"))
     key = f"run.dead:{run['id']}:{run.get('pid')}"
+    if _already_sent(ports, run["id"], key, "run.dead"):
+        return []  # un run mort le reste jusqu'à sa reprise : aucune lecture GitHub pour le redire
+    owner = routing.owner_of(ports.store, ports.code_host, run["project"], run.get("issue"), run.get("mission"))
     detail = {"reason": reason, "run": run["id"], "project": run["project"], "issue": run.get("issue")}
     return _send_once(ports, key, run["id"], owner, "run.dead", f"run:{run['id']}", detail)
 
@@ -391,9 +393,11 @@ def probe_opportunities(ports, config, now) -> list[str]:
 def _signal_to_qualify(ports, project: str, issue, settings: dict) -> list[str]:
     if not _shaping_lane_free(ports, settings, project):
         return []
-    owner = routing.owner_of(ports.store, ports.code_host, project, issue.number)
     # le nombre de shapings finis : un lancement refusé faute de couloir est signalé de nouveau quand un se libère
     key = f"issue.to_qualify:{project}#{issue.number}:{capacity.ended_runs(ports.store, 'shaping')}"
+    if _already_sent(ports, _journal_of(project, issue.number), key, "issue.to_qualify"):
+        return []
+    owner = routing.owner_of(ports.store, ports.code_host, project, issue.number)
     return _send_once(ports, key, _journal_of(project, issue.number), owner, "issue.to_qualify",
                       f"{project}#{issue.number}", {"project": project, "issue": issue.number, "title": issue.title})
 
@@ -435,8 +439,10 @@ def _safely(ports, project: str, issue, signal) -> list[str]:
 
 def _signal_ready(ports, project: str, issue) -> list[str]:
     """Une fois par issue et par essai : une issue relancée après un échec, puis de nouveau `ready`, est re-signalée."""
-    owner = routing.owner_of(ports.store, ports.code_host, project, issue.number)
     key = f"issue.ready:{project}#{issue.number}:{building.attempts(ports.store, project, issue.number)}"
+    if _already_sent(ports, _journal_of(project, issue.number), key, "issue.ready"):
+        return []
+    owner = routing.owner_of(ports.store, ports.code_host, project, issue.number)
     return _send_once(ports, key, _journal_of(project, issue.number), owner, "issue.ready", f"{project}#{issue.number}",
                       {"project": project, "issue": issue.number, "title": issue.title})
 
@@ -565,8 +571,13 @@ PROBES: list = [probe_dock, probe_issues, probe_opportunities, probe_costs, prob
 
 # ---------- envoi dédoublonné ----------
 
+def _already_sent(ports, run_id: str, key: str, fact: str) -> bool:
+    """Le fait est déjà noté sous cette clé : à tester avant toute lecture de GitHub (le propriétaire de l'issue)."""
+    return _last_fact(ports.store, run_id, key) == fact
+
+
 def _send_once(ports, key: str, run_id: str, address: str, fact: str, subject: str, detail: dict) -> list[str]:
-    if _last_fact(ports.store, run_id, key) == fact:
+    if _already_sent(ports, run_id, key, fact):
         return []
     _send_fact(ports, run_id, key, address, fact, subject, detail)
     return [f"sent {fact} to {address}"]
