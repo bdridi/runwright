@@ -299,6 +299,15 @@ class TestActions(unittest.TestCase):
         self.assertIn(["git", "merge", "--abort"], appels)
         self.assertEqual([], ctx.ports.code_host.merged)
 
+    def test_un_repo_sans_pr_dit_comment_s_en_sortir(self):
+        """#110 : un home entré en jeu après `publish` n'a pas de PR ; l'escalade dit quoi faire."""
+        ctx = _ctx(context={"repos": {"app": {"worktree": "/wt", "branch": "b"}}})
+        for action in (actions.wait_ci, actions.merge):
+            with self.subTest(action=action.__name__), self.assertRaises(ValueError) as refus:
+                action(ctx)
+            self.assertEqual("app has no pull request: it joined the run after publish (a consulted role committed in "
+                             "it); send the run back to proof", str(refus.exception))
+
     def test_merge_refuse_car_la_base_a_bouge_met_la_branche_a_jour_et_rend_base_modified(self):
         """#79 : le push de la base déplace la tête de la branche, wait_ci attend donc la CI sur celle-ci."""
         r, appels, ctx = self._merge_refuse_base_modifiee(code_du_merge_git=0)

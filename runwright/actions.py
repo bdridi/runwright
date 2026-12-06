@@ -108,7 +108,7 @@ def merge(ctx: "ActionContext") -> "ActionResult":
     Une mergeabilité encore inconnue après le délai de grâce n'empêche pas de tenter le merge, une fois.
     Une base qui bouge pendant le merge rend `base_modified`, la branche remise à jour : le workflow le rejoue.
     """
-    host, number, project = ctx.ports.code_host, _slot(ctx)["pr"], _host_project(ctx)
+    host, number, project = ctx.ports.code_host, _pr_number(ctx), _host_project(ctx)
     merged = _already_merged(ctx)
     if merged:
         return merged
@@ -214,10 +214,19 @@ def _host_project(ctx: "ActionContext") -> str:
     return ctx.repo.get("project") or ctx.state.project
 
 
+def _pr_number(ctx: "ActionContext") -> int:
+    """Le numéro de la PR du repo. Un repo entré en jeu après `publish` n'en a pas : l'erreur dit comment s'en sortir."""
+    number = _slot(ctx).get("pr")
+    if number is None:
+        raise ValueError(f"{ctx.repo['name']} has no pull request: it joined the run after publish (a consulted role "
+                         f"committed in it); send the run back to proof")
+    return number
+
+
 def _already_merged(ctx: "ActionContext") -> "ActionResult | None":
     """`ok` si la PR du repo est déjà mergée (à la main, ou avant un rejeu), sinon `None`. GitHub ne calcule plus
     sa mergeabilité : l'attendre ne mènerait à rien."""
-    number = _slot(ctx)["pr"]
+    number = _pr_number(ctx)
     if ctx.ports.code_host.pull_request(_host_project(ctx), number).state != "merged":
         return None
     return ActionResult("ok", {"pr": number, "already_merged": True})
@@ -226,7 +235,7 @@ def _already_merged(ctx: "ActionContext") -> "ActionResult | None":
 def _settled_pull_request(ctx: "ActionContext") -> tuple[str, str]:
     """(CI, mergeabilité), relus tant que GitHub n'a pas fini : il enregistre les checks et calcule la mergeabilité
     d'une PR neuve avec du retard. Un conflit est définitif : GitHub n'y lancera aucune CI."""
-    host, project, pr = ctx.ports.code_host, _host_project(ctx), _slot(ctx)["pr"]
+    host, project, pr = ctx.ports.code_host, _host_project(ctx), _pr_number(ctx)
     left = _grace_seconds(ctx)
     status, mergeable = host.ci_status(project, pr), host.mergeable(project, pr)
     while mergeable != "conflicting" and (status == "none" or mergeable == "unknown") and left > 0:
@@ -240,7 +249,7 @@ def _settled_pull_request(ctx: "ActionContext") -> tuple[str, str]:
 def _settled_mergeability(ctx: "ActionContext") -> str:
     """La mergeabilité, relue tant que GitHub la calcule : après un push ou un feu vert de la CI, il la rend
     `unknown` un moment et refuse le merge d'une PR pourtant propre."""
-    host, project, pr = ctx.ports.code_host, _host_project(ctx), _slot(ctx)["pr"]
+    host, project, pr = ctx.ports.code_host, _host_project(ctx), _pr_number(ctx)
     left = _grace_seconds(ctx)
     mergeable = host.mergeable(project, pr)
     while mergeable == "unknown" and left > 0:
