@@ -12,7 +12,7 @@ import tomllib
 from dataclasses import asdict
 from datetime import UTC, datetime
 
-from runwright import actions, capacity, escalations, machine, quota, routing, scope, trust as trusting, workflow as workflows, workspace
+from runwright import actions, capacity, escalations, machine, quota, routing, scope, triggers, trust as trusting, workflow as workflows, workspace
 from runwright.config import dock_state, merge, migrated_capacity, plugin_version, project_config, registered_dir, upgrade_lock
 from runwright.engine import Ports, RunState
 
@@ -46,6 +46,7 @@ def launch(ports: Ports, config: dict, workflow: str, project: str, issue: int |
     _check_workflow_allowed(flow, mission, caller)
     _check_budget(mission)
     config = _config_of(config, mission)
+    check_triggers(config, mission)
     _check_capacity(ports, config, flow, project, mission)
     state = _new_state(ports, config, flow, project, item, request, mission, trust, gates, owner)
     _start(ports, state, flow)
@@ -59,6 +60,7 @@ def resume(ports: Ports, config: dict, run_id: str, instruction: str | None = No
     `instruction` va au worker du nœud repris."""
     _check_not_upgrading()
     _check_not_docked()
+    check_triggers(config)
     return _resume(ports, config, _known_run(ports, run_id), instruction)
 
 
@@ -74,7 +76,9 @@ def relaunch_parked(ports: Ports, config: dict, run_id: str) -> str:
     if state.status != "parked":
         raise LaunchRefused(f"run {run_id} is {state.status}, not parked")
     folder = registered_dir(state.project, config) or state.context.get("repo_path") or _project_dir(config)
-    return _resume(ports, {**project_config(state.project, config), "project_dir": folder}, state)
+    settings = {**project_config(state.project, config), "project_dir": folder}
+    check_triggers(settings)
+    return _resume(ports, settings, state)
 
 
 def abandon(ports: Ports, run_id: str, by: str) -> list[str]:
@@ -327,6 +331,14 @@ def captain_address(project: str, milestone: str) -> str:
 
 
 # ---------- les vérifications d'un lancement ----------
+
+def check_triggers(config: dict, mission: dict | None = None) -> None:
+    """Refuse une table `[triggers]` fausse (ou un reste de `[launch.by_type]`) dans une couche de la config."""
+    try:
+        triggers.check(config, capacity.layers_of(config, mission))
+    except triggers.TriggerError as error:
+        raise LaunchRefused(str(error)) from error
+
 
 def known_workflow(config: dict, name: str):
     """Le workflow du projet de ce nom, chargé et validé ; refuse un nom inconnu ou un workflow invalide."""

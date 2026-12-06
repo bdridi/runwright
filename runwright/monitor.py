@@ -13,7 +13,7 @@ from dataclasses import replace
 from functools import partial
 from pathlib import Path
 
-from runwright import building, capacity, costs, defects, dock, escalations, launch as launching, routing
+from runwright import building, capacity, costs, defects, dock, escalations, launch as launching, routing, triggers
 from runwright.round_cache import RoundCache
 from runwright.config import dock_state, project_config, queue_settings, registered_projects, release_notes
 
@@ -414,6 +414,7 @@ def _probe_triggered(ports, config, signals) -> list[str]:
     for project in known_projects(ports, config):
         try:
             settings = project_config(project, config)
+            triggers.check(settings, capacity.layers_of(settings, None))
             found = building.triggered_issues(ports, settings, project)
         except Exception as error:  # un projet illisible ne doit pas arrêter les autres
             done.append(f"error on {project}: {error}")

@@ -8,12 +8,14 @@ Une cellule est `"<statut>.<Type>.<size>" = "<workflow>"`, `*` pour n'importe le
 `statut.*`. La première cellule présente décide, même vide (`""` : rien ne démarre).
 """
 
+import os
 from typing import NamedTuple
 
-from runwright import issue_block
+from runwright import issue_block, workflow as workflows
 from runwright.config import FIELD_VALUES, field_names
 
 SIZES = FIELD_VALUES["size"]
+LEGACY_EXAMPLE = '"ready.Bug" = "heal", "ready.*.small" = "quick"'
 
 
 class Route(NamedTuple):
@@ -90,3 +92,48 @@ def _fallback_of(issue, given, trigger: Trigger, status: str) -> str | None:
     if not given:
         return "no Size" if issue.type else "no type nor Size"
     return f"unknown Size '{given}'"
+
+
+# ---------- les vérifications ----------
+
+class TriggerError(ValueError):
+    """Une table `[triggers]` (ou un reste de `[launch.by_type]`) refusée ; le message est en anglais."""
+
+
+def check(config: dict, layers: list) -> None:
+    """Refuse (`TriggerError`) quand `errors` en trouve, tous les messages à la suite."""
+    if found := errors(config, layers):
+        raise TriggerError("; ".join(found))
+
+
+def errors(config: dict, layers: list) -> list[str]:
+    """Ce qui ne va pas dans les tables `[triggers]` des couches, une couche après l'autre, pour la nommer."""
+    known = workflows.discover(config.get("project_dir") or os.getcwd())
+    found = []
+    for layer, values in layers:
+        found += _legacy_errors(layer, values.get("launch") or {})
+        found += [message for cell, workflow in (values.get("triggers") or {}).items()
+                  for message in _cell_errors(layer, cell, workflow, known)]
+    return found
+
+
+def _cell_errors(layer: str, cell: str, workflow, known: dict) -> list[str]:
+    parts = cell.split(".")
+    if len(parts) not in (2, 3) or "" in parts or parts[0] == "*":
+        return [f'malformed cell "{cell}" in [triggers] ({layer}): "<status>.<Type>" or "<status>.<Type>.<size>"']
+    found = []
+    if len(parts) == 3 and parts[2] not in SIZES:
+        found.append(f"unknown size '{parts[2]}' in [triggers] \"{cell}\" ({layer}): {', '.join(SIZES)}")
+    if workflow != "" and workflow not in known:
+        found.append(f"unknown workflow {workflow!r} in [triggers] \"{cell}\" ({layer})")
+    return found
+
+
+def _legacy_errors(layer: str, launch: dict) -> list[str]:
+    """`[launch.by_type]` et `[launch.by_size]` d'avant la table : refusés, avec les cellules qui les remplacent."""
+    if "by_type" not in launch and "by_size" not in launch:
+        return []
+    cells = [f'"ready.{kind}" = "{workflow}"' for kind, workflow in (launch.get("by_type") or {}).items()]
+    cells += [f'"ready.*.{size}" = "{workflow}"' for size, workflow in (launch.get("by_size") or {}).items()]
+    return [f"[launch.by_type] and [launch.by_size] are replaced by [triggers] ({layer}): write "
+            f"{', '.join(cells) or LEGACY_EXAMPLE} in [triggers] and remove them"]

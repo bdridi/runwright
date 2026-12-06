@@ -106,6 +106,15 @@ class LaunchViewTest(EffectiveTestCase):
         self.host.add_issue(PROJECT, 173, type="Task", fields={"Runwright Status": "running"})
         self.assertIn("workflow  none  (no trigger for running.Task.*)", self.view(173))
 
+    def test_c4_une_cellule_fausse_ou_un_reste_de_launch_by_size_refuse_la_vue(self):
+        self.host.add_issue(PROJECT, 174, type="Task", fields={"Runwright Status": "ready"})
+        self.project('[triggers]\n"ready.Task.large" = "biuld"\n')
+        with self.assertRaisesRegex(effective.LaunchViewError, r"unknown workflow 'biuld' in \[triggers\] \"ready.Task.large\" \(project\)"):
+            self.view(174)
+        self.project('[launch.by_size]\nsmall = "quick"\n')
+        with self.assertRaisesRegex(effective.LaunchViewError, r"\[launch.by_type\] and \[launch.by_size\] are replaced by \[triggers\] \(project\)"):
+            self.view(174)
+
     def test_e7_le_bloc_de_l_issue_bat_la_regle_du_type(self):
         self.host.add_issue(PROJECT, 12, type="Bug", body="```toml # runwright\nworkflow = \"build\"\n```", fields={"Runwright Status": "ready"})
         self.assertIn("workflow  build  (issue block workflow)", self.view(12))

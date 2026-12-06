@@ -129,3 +129,46 @@ class ReasonTest(TriggersCase):
         for kwargs in ({"type": "Bug"}, {"size": "small"}, {"type": "Task", "size": "large"}):
             with self.subTest(kwargs=kwargs):
                 self.assertIsNone(self.route(**kwargs).fallback)
+
+
+class ErrorsTest(TriggersCase):
+    def errors(self) -> list[str]:
+        config = {**load_config(str(self.project_dir)), "project_dir": str(self.project_dir)}
+        return triggers.errors(config, capacity.layers_of(config, None))
+
+    def test_c4_la_table_du_plugin_est_saine(self):
+        self.assertEqual([], self.errors())
+
+    def test_c4_un_workflow_inconnu_nomme_la_cellule_et_la_couche(self):
+        self.project('[triggers]\n"ready.Task.large" = "biuld"\n')
+        self.assertEqual(["unknown workflow 'biuld' in [triggers] \"ready.Task.large\" (project)"], self.errors())
+
+    def test_c4_une_taille_inconnue_les_liste(self):
+        self.machine('[triggers]\n"ready.Task.huge" = "build"\n')
+        self.assertEqual(["unknown size 'huge' in [triggers] \"ready.Task.huge\" (machine): tiny, small, medium, large"],
+                         self.errors())
+
+    def test_c4_une_cellule_mal_formee_est_dite(self):
+        self.project('[triggers]\n"ready" = "build"\n"*.Task" = "build"\n"ready..small" = "build"\n"ready.*.*" = "build"\n')
+        self.assertEqual(['malformed cell "ready" in [triggers] (project): "<status>.<Type>" or "<status>.<Type>.<size>"',
+                          'malformed cell "*.Task" in [triggers] (project): "<status>.<Type>" or "<status>.<Type>.<size>"',
+                          'malformed cell "ready..small" in [triggers] (project): "<status>.<Type>" or "<status>.<Type>.<size>"',
+                          "unknown size '*' in [triggers] \"ready.*.*\" (project): tiny, small, medium, large"], self.errors())
+
+    def test_c4_une_cellule_vide_et_un_type_maison_sont_permis(self):
+        self.project('[triggers]\n"ready.*.small" = ""\n"ready.Epic" = "frame"\n')
+        self.assertEqual([], self.errors())
+
+    def test_c4_un_reste_de_launch_by_type_dit_les_cellules_a_ecrire(self):
+        self.machine('[launch.by_size]\nsmall = "quick"\n[launch.by_type]\nBug = "heal"\n')
+        self.assertEqual(["[launch.by_type] and [launch.by_size] are replaced by [triggers] (machine): write "
+                          '"ready.Bug" = "heal", "ready.*.small" = "quick" in [triggers] and remove them'], self.errors())
+
+    def test_c4_check_leve_tous_les_messages_a_la_suite(self):
+        self.machine('[triggers]\n"ready.Task.huge" = "build"\n')
+        self.project('[triggers]\n"ready.Task" = "biuld"\n')
+        config = {**load_config(str(self.project_dir)), "project_dir": str(self.project_dir)}
+        with self.assertRaises(triggers.TriggerError) as raised:
+            triggers.check(config, capacity.layers_of(config, None))
+        self.assertEqual("; ".join(self.errors()), str(raised.exception))
+        self.assertEqual(2, len(self.errors()))

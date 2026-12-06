@@ -60,9 +60,10 @@ def launch_view(ports, config: dict, project: str, number: int) -> list[str]:
     layers = capacity.layers_of(config, mission)
     config = launching.config_of_mission(config, mission)
     try:
+        triggers.check(config, layers)
         route = triggers.route_for(issue, config, layers)
         level, level_reason = trusting.level_and_reason(config, issue, mission)
-    except ValueError as error:  # bloc illisible, niveau inconnu
+    except ValueError as error:  # table fausse (TriggerError), bloc illisible, niveau inconnu
         raise LaunchViewError(str(error)) from error
     head = [f"Launch of {project}#{number}", _workflow_line(route),
             f"trust  {level}  {_with_layer(level_reason, config, mission)}"]

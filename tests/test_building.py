@@ -581,6 +581,67 @@ class ReadyProbeTest(BuildingCase):
         self.assertTrue(any(f"cannot start {PROJECT}#3: unreadable" in line for line in lines), lines)
 
 
+class BrokenTriggersTest(BuildingCase):
+    """Une table `[triggers]` fausse, ou un reste de `[launch.by_size]`, refuse ce qui lance et laisse le monitor continuer."""
+    LEGACY = ('[launch.by_size]\nsmall = "quick"\n[launch.by_type]\nTask = "build"\n')
+    REPLACED = ('[launch.by_type] and [launch.by_size] are replaced by [triggers] (machine): write '
+                '"ready.Task" = "build", "ready.*.small" = "quick" in [triggers] and remove them')
+
+    def setUp(self):
+        super().setUp()
+        self.host.add_issue(PROJECT, 1, type="Task", fields=ready_fields(**{"Runwright Size": "small"}))
+        self.run_of(9, "done", "shape-1")  # un run en base : le projet est connu
+
+    def machine(self, text: str) -> None:
+        (Path(os.environ["RUNWRIGHT_HOME"]) / "config.toml").write_text(text)
+
+    def test_c4_launch_et_next_refusent_avec_le_message_et_les_cellules_a_ecrire(self):
+        self.machine(self.LEGACY)
+        with self.assertRaises(launching.LaunchRefused) as raised:
+            launching.launch(self.ports, self.config, "quick", PROJECT, 1)
+        self.assertEqual(self.REPLACED, str(raised.exception))
+        with self.assertRaises(launching.LaunchRefused) as raised:
+            self.next_lines()
+        self.assertIn("[launch.by_type] and [launch.by_size] are replaced by [triggers]", str(raised.exception))
+        self.assertEqual([], self.store.runs(PROJECT, live_only=True))
+
+    def test_c4_un_workflow_inconnu_refuse_next_avant_d_en_choisir_un(self):
+        self.machine('[triggers]\n"ready.Task.small" = "biuld"\n')
+        with self.assertRaisesRegex(launching.LaunchRefused,
+                                    r"unknown workflow 'biuld' in \[triggers\] \"ready.Task.small\" \(machine\)"):
+            self.next_lines(1)
+
+    def test_c4_resume_refuse_aussi(self):
+        run_id = launching.launch(self.ports, self.config, "build", PROJECT, 1)
+        self.store.save_run({**self.store.load_run(run_id), "status": "parked", "node": "merge_gate"})
+        self.machine('[triggers]\n"ready.Task.huge" = "build"\n')
+        with self.assertRaisesRegex(launching.LaunchRefused, "unknown size 'huge'"):
+            launching.resume(self.ports, self.config, run_id)
+        with self.assertRaisesRegex(launching.LaunchRefused, "unknown size 'huge'"):
+            launching.relaunch_parked(self.ports, self.config, run_id)
+        self.assertEqual("parked", self.store.load_run(run_id)["status"])
+
+    def test_c4_la_sonde_d_un_projet_casse_dit_l_erreur_et_signale_l_autre(self):
+        root = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, root)
+        broken, healthy = root / "broken", root / "healthy"
+        for folder, text in ((broken, '[triggers]\n"ready.Task" = "biuld"\n'), (healthy, "")):
+            (folder / ".runwright").mkdir(parents=True)
+            (folder / ".runwright" / "config.toml").write_text(text)
+        self.host.add_issue("acme/broken", 5, fields=ready_fields())
+        self.host.add_issue("acme/healthy", 6, fields=ready_fields())
+        projects = {"broken": {"project": "acme/broken", "path": str(broken)},
+                    "healthy": {"project": "acme/healthy", "path": str(healthy)}}
+        lines = monitor.probe_issues(self.ports, {**self.config, "projects": projects}, NOW)
+        self.assertIn("sent issue.triggered to first-mate", lines)
+        (error,) = [line for line in lines if line.startswith("error on ")]
+        self.assertEqual("error on acme/broken: unknown workflow 'biuld' in [triggers] \"ready.Task\" (project)", error)
+        projects = [m.body["detail"]["project"] for m in self.orch.messages_to("first-mate", "fact")
+                    if m.body["fact"] == "issue.triggered"]
+        self.assertIn("acme/healthy", projects)
+        self.assertNotIn("acme/broken", projects)
+
+
 class FakeQueueTest(BuildingCase):
     def test_issues_with_field_ne_rend_que_les_ouvertes_de_la_valeur(self):
         self.host.add_issue(PROJECT, 1, fields={"Runwright Status": "ready"})

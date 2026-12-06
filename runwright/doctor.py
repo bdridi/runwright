@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
 
-from runwright import actions, capacity, machine, monitor, routing, upgrade, workflow as workflows
+from runwright import actions, capacity, machine, monitor, routing, triggers, upgrade, workflow as workflows
 from runwright.config import FIELD_VALUES, field_names, load_config, queue_settings, runwright_home
 
 MACHINE = "machine"
@@ -223,6 +223,7 @@ def _stale_registry(alias: str, problem: str) -> Check:
 def _settings_checks(ports, alias: str, path: Path, settings: dict) -> list[Check]:
     checks = _guarded(alias, "config", partial(_config, alias, settings))
     checks += _guarded(alias, "capacity", partial(_capacity, alias, path, settings))
+    checks += _guarded(alias, "triggers", partial(_triggers, alias, path, settings))
     checks += _guarded(alias, "workflows", partial(_workflows, alias, path, settings))
     for repo in settings["repos"]:
         checks += _guarded(alias, f"repo {repo.get('name')}", partial(_repo, alias, path, repo))
@@ -250,6 +251,14 @@ def _capacity(alias: str, path: Path, settings: dict) -> list[Check]:
     found += [Check(WARNING, alias, "capacity", warning, _lower_lanes(warning))
               for warning in capacity.warnings(settings, layers)]
     return found or [Check(OK, alias, "capacity", _lanes_of_each_family(settings, layers))]
+
+
+def _triggers(alias: str, path: Path, settings: dict) -> list[Check]:
+    """La table `[triggers]` de chaque couche, et ce qui reste de `[launch.by_type]` ou `[launch.by_size]`."""
+    settings = {**settings, "project_dir": str(path)}
+    found = [Check(FAILING, alias, "triggers", error, "fix .runwright/config.toml")
+             for error in triggers.errors(settings, capacity.layers_of(settings, None))]
+    return found or [Check(OK, alias, "triggers", f"{len(settings.get('triggers') or {})} cells")]
 
 
 def _lower_lanes(warning: str) -> str:
