@@ -9,7 +9,7 @@ import subprocess
 
 from runwright.config import FIELD_DEFAULTS, FIELD_VALUES
 from runwright.ports.code_host import (Issue, Milestone, PullRequest, Review, ReviewComment,
-                                       asks_for_changes, without_prefix)
+                                       asks_for_changes, has_field_value, without_prefix)
 
 NEXT_GLOBAL_ID = "X-Github-Next-Global-ID: 1"  # les ID d'issue et de champ au format actuel
 GREEN_CONCLUSIONS = {"SUCCESS", "NEUTRAL", "SKIPPED"}
@@ -93,12 +93,11 @@ class GitHub:
             self._add_blocked_by(project, number, blocker)
         return self.get_issue(project, number)
 
+    def open_issues(self, project: str) -> list[Issue]:
+        return self._listed_issues(project, OPEN_ISSUES)
+
     def issues_with_field(self, project: str, field: str, value: str) -> list[Issue]:
-        found = []
-        for issue in self._listed_issues(project, OPEN_ISSUES):
-            if issue.fields.get(field) == value or f"{field}:{value}" in issue.labels:  # le label : repli de set_field
-                found.append(issue)
-        return found
+        return [issue for issue in self.open_issues(project) if has_field_value(issue, field, value)]
 
     def all_issues(self, project: str) -> list[Issue]:
         return self._listed_issues(project, ALL_ISSUES)

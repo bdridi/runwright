@@ -62,10 +62,16 @@ def without_prefix(body: str) -> str:
     return body.removeprefix(REVISE_PREFIX).strip()
 
 
+def has_field_value(issue: Issue, field: str, value: str) -> bool:
+    """Le champ vaut `value`, ou, faute de champ sur le projet, le label `<champ>:<valeur>` (comme `set_field`)."""
+    return issue.fields.get(field) == value or f"{field}:{value}" in issue.labels
+
+
 class CodeHost(Protocol):
     def get_issue(self, project: str, number: int) -> Issue: ...
     def create_issue(self, project: str, title: str, body: str, type: str | None = None,
                      milestone: str | None = None, blocked_by: list[int] | None = None) -> Issue: ...
+    def open_issues(self, project: str) -> list[Issue]: ...  # toutes les issues ouvertes, toutes les pages
     def issues_with_field(self, project: str, field: str, value: str) -> list[Issue]: ...  # issues ouvertes
     def all_issues(self, project: str) -> list[Issue]: ...  # ouvertes et fermées
     def edit_body(self, project: str, number: int, body: str) -> None: ...

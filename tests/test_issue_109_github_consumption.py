@@ -1,0 +1,94 @@
+"""Tests de #109 : la consommation GitHub du monitor (une liste par projet et par tour, milestones, cadence, limite)."""
+
+import os
+import unittest
+import shutil
+import tempfile
+from datetime import datetime, timezone
+from pathlib import Path
+from unittest import mock
+
+from runwright import monitor
+from runwright.adapters.github import GitHub
+from runwright.launch import start_mission
+from runwright.round_cache import RoundCache
+from tests.test_building import BuildingCase
+from tests.test_github_adapter import ISSUE_NODE, FakeRunner, graphql
+from tests.test_launch import ORDERS, PROJECT
+
+NOW = datetime(2026, 12, 1, tzinfo=timezone.utc)
+
+
+def reads(host, name):
+    return [call for call in host.calls if call[0] == name]
+
+
+class RoundCacheTest(BuildingCase):
+    """C1 : une liste d'issues ouvertes par projet et par tour, partagée par les sondes."""
+
+    def setUp(self):
+        super().setUp()
+        self.host.add_issue(PROJECT, 1)
+        self.run_of(9, "done", "shape-1")  # un run en base : le projet est connu
+
+    def other_dir(self) -> str:
+        """Un projet inscrit sur une machine isolée : son dossier porte sa config."""
+        root = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, root)
+        (root / "other").mkdir()
+        patcher = mock.patch.dict(os.environ, {"RUNWRIGHT_HOME": str(root / "home")})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        return str(root / "other")
+
+    def tick(self, probes):
+        return monitor.tick(self.ports, self.config, NOW, {}, pid_alive=lambda pid: True, probes=probes)
+
+    def test_une_liste_par_projet_pour_les_deux_sondes_d_un_tour(self):
+        self.host.add_issue("acme/other", 5)
+        self.ready(1)
+        config = {**self.config, "projects": {"other": {"project": "acme/other", "path": self.other_dir()}}}
+        monitor.tick(self.ports, config, NOW, {}, probes=[monitor.probe_issues, monitor.probe_opportunities])
+        self.assertEqual(sorted(reads(self.host, "open_issues")),
+                         [("open_issues", PROJECT), ("open_issues", "acme/other")])
+        self.assertEqual(reads(self.host, "issues_with_field"), [])
+
+    def test_une_issue_ready_et_son_bloqueur_ouvert_ne_coutent_aucune_lecture_dans_une_mission(self):
+        self.host.add_milestone(PROJECT, "CAP-1", ORDERS)
+        self.host.add_issue(PROJECT, 2, milestone="CAP-1")
+        self.host.issues[(PROJECT, 1)].milestone = "CAP-1"
+        self.host.issues[(PROJECT, 1)].blocked_by = [2]
+        start_mission(self.ports, self.config, PROJECT, "CAP-1")
+        self.ready(1)
+        self.host.calls.clear()
+        self.tick([monitor.probe_issues])
+        self.assertEqual(reads(self.host, "get_issue"), [])
+        self.assertEqual(len(self.facts_to_captain()), 1)
+
+    def test_un_bloqueur_ferme_est_lu_une_fois_par_tour(self):
+        self.host.add_issue(PROJECT, 2, state="closed")
+        self.host.issues[(PROJECT, 1)].blocked_by = [2]
+        self.ready(1)
+        self.host.calls.clear()
+        self.tick([monitor.probe_issues, monitor.probe_unblocked])
+        self.assertEqual(reads(self.host, "get_issue"), [("get_issue", PROJECT, 2)])
+
+    def test_les_ecritures_passent_au_code_host(self):
+        RoundCache(self.host).set_field(PROJECT, 1, "Runwright Status", "ready")
+        self.assertEqual(reads(self.host, "set_field"), [("set_field", PROJECT, 1, "Runwright Status", "ready")])
+
+    def facts_to_captain(self):
+        return self.ports.orchestrator.messages_to(f"captain:{PROJECT}:CAP-1", "fact")
+
+
+class OpenIssuesAdapterTest(unittest.TestCase):
+    def test_open_issues_lit_toutes_les_pages(self):
+        other = {**ISSUE_NODE, "number": 8}
+        first = {"repository": {"issues": {"pageInfo": {"hasNextPage": True, "endCursor": "C1"},
+                                           "nodes": [ISSUE_NODE]}}}
+        second = {"repository": {"issues": {"pageInfo": {"hasNextPage": False, "endCursor": None},
+                                            "nodes": [other]}}}
+        runner = FakeRunner(("after=C1", graphql(second)), ("states: OPEN", graphql(first)))
+        found = GitHub(runner).open_issues("o/r")
+        self.assertEqual([issue.number for issue in found], [7, 8])
+        self.assertEqual(len(runner.calls), 2)

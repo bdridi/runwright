@@ -9,10 +9,12 @@ import os
 import sys
 import time
 from datetime import datetime, timezone
+from dataclasses import replace
 from functools import partial
 from pathlib import Path
 
 from runwright import building, capacity, costs, defects, dock, escalations, launch as launching, routing
+from runwright.round_cache import RoundCache
 from runwright.config import dock_state, project_config, queue_settings, registered_projects, release_notes
 
 AGENT_NAME = "monitor"
@@ -31,6 +33,7 @@ def tick(ports, config, now, memory: dict | None = None, pid_alive=None, probes=
     memory = memory if memory is not None else {}
     pid_alive = pid_alive or _pid_alive
     probes = PROBES if probes is None else probes
+    ports = replace(ports, code_host=RoundCache(ports.code_host))  # une liste par projet et par tour
     done = _step("wake", partial(wake_agents, ports, memory))
     done += _step("redeliver", partial(redeliver_escalations, ports))
     done += _step("run.done", partial(redeliver_run_done, ports))
