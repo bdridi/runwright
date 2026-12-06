@@ -15,6 +15,7 @@ from runwright import issue_block, workflow as workflows
 from runwright.config import FIELD_VALUES, director_statuses, field_names, internal_statuses
 
 SIZES = FIELD_VALUES["size"]
+SHARED_LAYERS = ("plugin", "machine")
 LEGACY_EXAMPLE = '"ready.Bug" = "heal", "ready.*.small" = "quick"'
 
 
@@ -155,12 +156,16 @@ def _cell_errors(layer: str, cell: str, workflow, known: dict, statuses: _Status
 
 
 def _status_errors(layer: str, cell: str, status: str, statuses: _Statuses) -> list[str]:
-    """Seul un statut du director porte une cellule : une cellule sur un autre statut ne partirait jamais."""
+    """Seul un statut du director porte une cellule : une cellule sur un autre statut ne partirait jamais. Un statut
+    interne est refusé dans toute couche ; les couches partagées (plugin, machine) peuvent nommer un statut que le projet
+    renomme ou ne liste pas : la cellule reste alors sans effet pour lui, elle n'est pas refusée."""
     if status in statuses.director:
         return []
     listed = f"only director statuses trigger ({', '.join(statuses.director)})"
     if status in statuses.internal:
         return [f'[triggers] "{cell}" ({layer}): \'{status}\' is an internal status, set by the runs; {listed}']
+    if layer in SHARED_LAYERS:
+        return []
     return [f'[triggers] "{cell}" ({layer}): \'{status}\' is not a director status; {listed}: add it to [queue] director']
 
 

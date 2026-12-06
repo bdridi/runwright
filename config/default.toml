@@ -32,6 +32,7 @@ fallback = "launch"            # `next` sur une issue que seule la cellule `stat
                                # `*` pour n'importe lequel. Les couches (plugin < machine < projet < ordres de la mission) se fusionnent
                                # d'abord, puis la cellule la plus précise l'emporte : `statut.Type.size`, `statut.Type`, `statut.*.size`,
                                # `statut.*`. `""` ne démarre rien et arrête la recherche ; un statut du director sans cellule ne démarre rien.
+                               # Une cellule du plugin ou de la machine sur un statut qu'un projet ne nomme pas reste sans effet pour lui.
                                # `workflow = "..."` dans le bloc de l'issue et `runwright launch <wf>` y dérogent.
 "proposed.Opportunity" = "qualify"
 "ready.Bug"            = "heal"

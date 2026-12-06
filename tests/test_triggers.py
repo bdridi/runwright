@@ -186,6 +186,21 @@ class ErrorsTest(TriggersCase):
         self.assertEqual(['[triggers] "en-cours.*" (project): \'en-cours\' is an internal status, set by the runs; '
                           "only director statuses trigger (proposed, ready)"], self.errors())
 
+    def test_c1_un_ready_renomme_porte_sa_cellule_et_celle_du_plugin_reste_sans_effet(self):
+        self.project('[queue]\nready = "go"\n[triggers]\n"go.*" = "build"\n')
+        self.assertEqual([], self.errors())
+
+    def test_c1_un_proposed_renomme_ne_fait_pas_refuser_la_cellule_du_plugin(self):
+        self.project('[queue]\nproposed = "draft"\n')
+        self.assertEqual([], self.errors())
+
+    def test_c1_une_couche_partagee_peut_nommer_un_statut_que_le_projet_ne_liste_pas(self):
+        self.machine('[triggers]\n"to-spike.*" = "build"\n')
+        self.assertEqual([], self.errors())
+        self.project('[triggers]\n"to-spike.*" = "build"\n')
+        self.assertEqual(1, len(self.errors()))
+        self.assertIn("(project): 'to-spike' is not a director status", self.errors()[0])
+
     def test_c1_une_cellule_sur_un_statut_inconnu_n_est_pas_un_statut_du_director(self):
         self.project('[triggers]\n"to-spike.*" = "build"\n')
         self.assertEqual(['[triggers] "to-spike.*" (project): \'to-spike\' is not a director status; only director '
@@ -223,6 +238,7 @@ class ErrorsTest(TriggersCase):
             triggers.check(config, capacity.layers_of(config, None))
         self.assertEqual("; ".join(self.errors()), str(raised.exception))
         self.assertEqual(2, len(self.errors()))
+
 
 class DirectorStatusesTest(TriggersCase):
     def statuses(self, mission=None) -> list[str]:

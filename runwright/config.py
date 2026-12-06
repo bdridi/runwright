@@ -137,7 +137,7 @@ def director_statuses(config: dict, layers: list) -> list[str]:
     found = [queue["proposed"], queue["ready"]]
     for name, values in layers:
         if not name.startswith("mission"):
-            found += [item for item in _director_items(values) if item not in found]
+            found += _director_items(values)
     return list(dict.fromkeys(found))
 
 
