@@ -74,7 +74,7 @@ comme une histoire ; messages affichés en anglais ; docstrings, commentaires, n
 
 ## 2. La grammaire des workflows
 
-En-tête : `name`, `family` (`shaping` | `building`), `input` (`issue` | `request`), `start`, `nodes`. Optionnels :
+En-tête : `name`, `family` (`shaping` | `building`), `input` (`issue` | `request` | `issue_or_request`: `frame`, which starts from an issue with its title and body as the request, or from a request), `start`, `nodes`. Optionnels :
 `description`, `gates` (rien d'autre).
 
 Un nœud a **exactement une** de ces clés : `role`, `action`, `gate`, `parallel`. Et :

@@ -1,7 +1,7 @@
 name: frame
 family: shaping
-input: request
-description: A capability or a large request to several features and their slices, agreed by product and architect, written in a worktree, proposed as a pull request of specs.
+input: issue_or_request
+description: A Capability issue or a large request to several features and their slices, agreed by product and architect, written in a worktree, proposed as a pull request of specs.
 start: worktree
 nodes:
   worktree:
