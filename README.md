@@ -36,7 +36,7 @@ que ce qui demande de réfléchir (une spec, un plan, du code, une relecture, un
 - **Agents qui jugent** : le **first-mate** (un par machine, l'unique interlocuteur du director) et un **captain** par
   **mission** (un milestone GitHub). Ils lancent les runs, répondent aux escalades par des remèdes (`retry`, `send_back`,
   `answer`, `park`…) sous leur **charter**, et notent ce qu'ils ont décidé seuls. Au repos, ils ne consomment rien.
-- **Monitor** : un seul par machine. Il observe (GitHub, les runs, les workers), envoie des **faits** (`issue.ready`,
+- **Monitor** : un seul par machine. Il observe (GitHub, les runs, les workers), envoie des **faits** (`issue.triggered`,
   `run.done`, `ci.red`, `worker.dead`…) et réveille un agent dès que sa boîte Orca a du non-lu.
 - **Director** : vous. Le dernier recours, pas la première question. Vous validez ce qui est publié (`proposed` →
   `ready`), démarrez les missions, tranchez ce que la charte interdit.
@@ -48,10 +48,11 @@ que ce qui demande de réfléchir (une spec, un plan, du code, une relecture, un
 1. **Shaping** : `/runwright:shape "<demande>"` dans votre session (interactif), ou le workflow `shape` / `frame`
    (autonome). Le product écrit la feature, l'architect donne son avis (taille `small` ou `medium`, slices) ; les specs sont mergées
    par une PR et les issues publiées en `proposed`.
-2. **Validation** : vous passez l'issue à `ready` sur GitHub. C'est le seul déclencheur du building.
-3. **Building** : le monitor envoie `issue.ready` ; le first-mate (ou le captain) lance `runwright next`, qui choisit le
-   workflow par le type (`Bug` → `heal`, `Task` → `improve`), sinon par la taille (`small` → `strict-quick`, `medium` → `build` ;
-   un projet garde le `quick` nu pour ses issues `small` avec `[launch.by_size] small = "quick"`). Le run crée le worktree,
+2. **Validation** : vous passez l'issue à `ready` sur GitHub. Le statut d'une issue déclenche un workflow par la table
+   `[triggers]` (voir plus bas) : `ready` démarre le building.
+3. **Building** : le monitor envoie `issue.triggered` ; le first-mate (ou le captain) lance `runwright next`, qui démarre le
+   workflow que la table `[triggers]` donne pour le statut, le type et la Size de l'issue (par défaut `Bug` → `heal`,
+   `tiny` et `small` → `strict-quick`, `medium` et `large` → `build`). Le run crée le worktree,
    fait écrire le plan puis le code, lance la preuve, ouvre la PR, la fait relire, attend la CI et merge.
 4. **Escalade** : quand un run bloque (preuve rouge en boucle, question au propriétaire, gate), il écrit au first-mate
    ou au captain, qui répond par un remède ; seul ce qui sort de la charte remonte jusqu'à vous.
@@ -67,9 +68,24 @@ que ce qui demande de réfléchir (une spec, un plan, du code, une relecture, un
 | `quick` | building | une issue devient une PR mergée : developer, preuve, merge, sans plan ni review |
 | `strict-quick` | building | une issue devient une PR mergée : sans plan, mais validée par un reviewer avant publication (défaut des issues `small`) |
 | `heal` | building | un Bug devient une PR mergée : diagnostic et test rouge, remède, preuve, validation, CI |
-| `improve` | building | une petite évolution (Task) devient une PR mergée : proposition validée, code, preuve, validation, CI |
 
 Un projet ajoute les siens dans `<projet>/.runwright/workflows/*.yaml` (un fichier du même nom remplace l'intégré).
+
+### Quel workflow démarre une issue : `[triggers]`
+
+Une table, en couches comme `[trust]` (plugin < machine `~/.runwright/config.toml` < projet `.runwright/config.toml` <
+ordres de la mission). Une cellule `"<statut>.<Type>.<size>" = "<workflow>"` ; `*` vaut n'importe lequel ; la cellule la plus
+précise gagne (`statut.Type.size`, `statut.Type`, `statut.*.size`, `statut.*`) ; `""` ne démarre rien.
+
+```toml
+[triggers]
+"ready.Task.large"     = "frame"         # une grosse Task se découpe d'abord
+"ready.*.small"        = "quick"         # le quick nu pour les petites issues
+"proposed.Opportunity" = ""              # ce projet ne qualifie pas ses Opportunities
+```
+
+`runwright config --effective --project p --issue N` dit quelle cellule a décidé, et de quelle couche. Un ancien
+`[launch.by_type]` / `[launch.by_size]` est refusé (le message donne les cellules à écrire) ; `improve` n'existe plus : `build`.
 
 ## Installation
 
@@ -172,7 +188,7 @@ issues et milestones sont encore relus. La migration se fait une fois, à la mai
 | Commande | Fait |
 |---|---|
 | `runwright launch <workflow> --project owner/repo [--issue N \| --request "..."] [--trust <niveau>] [--gate <gate>=ask]` | vérifie la capacité, le propriétaire et les *Blocked by*, fige la confiance et les gates, crée le run, l'ouvre dans un terminal Orca |
-| `runwright next --project p [--issue N ...]` | lance les issues `ready` sans run, par la règle (bloc, type : Bug → `heal`, Task → `improve`, taille) |
+| `runwright next --project p [--issue N ...]` | lance ce que le statut de chaque issue déclenche, par la table `[triggers]` (le bloc de l'issue ne remplace que le workflow d'une cellule) |
 | `runwright file-issue (--runwright \| --project p) --type Bug\|Task\|Feature\|Capability\|Opportunity\|Spike ...` | dépose une issue ; avec `--observation-file`, un défaut vu par un agent, dédoublonné par sa signature |
 | `runwright migrate-fields --project p [--status-from "Ballet status"]` | à quai : recopie les anciens champs (statut, `Size`, `Trust`, `Mode`) et le bloc dans les champs `Runwright …` |
 | `runwright run <id>` · `runwright resume <id> [--instruction t]` | joue un run (son terminal) ; reprend un run `parked` ou `failed` sur son nœud dans un nouveau terminal |

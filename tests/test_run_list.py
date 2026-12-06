@@ -152,11 +152,11 @@ class FacetsTest(_SeededBase):
 
     def test_actifs_et_building_ne_listent_que_les_workflows_du_building(self):
         found = self.workflows(status="active", family="building", workflow="heal")
-        self.assertEqual({"build": 2, "heal": 1, "improve": 0, "quick": 1, "strict-quick": 0}, found)
+        self.assertEqual({"build": 2, "heal": 1, "quick": 1, "strict-quick": 0}, found)
 
     def test_les_workflows_sont_ranges_par_famille_le_shaping_d_abord(self):
         lines = self.page()["facets"]["workflow"]
-        self.assertEqual(["shaping"] * 3 + ["building"] * 5, [line["family"] for line in lines])
+        self.assertEqual(["shaping"] * 3 + ["building"] * 4, [line["family"] for line in lines])
 
     def test_les_comptes_suivent_le_projet(self):
         facets = self.page(project="bdridi/flownest")["facets"]

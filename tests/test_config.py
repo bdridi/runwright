@@ -28,10 +28,10 @@ class TestConfig(unittest.TestCase):
         self.assertEqual(c["max_exchange_rounds"], 3)
         self.assertEqual(c["roles"]["developer"]["model"], "sonnet")
 
-    def test_en_review_la_proposition_d_une_improve_et_le_merge_attendent_le_director(self):
+    def test_en_review_le_merge_attend_le_director_et_le_reste_passe(self):
         c = cfg.load_config(None)
-        self.assertEqual("ask", trust.policy(c, "review", "improve", "proposal"))
-        self.assertEqual("ask", trust.policy(c, "review", "improve", "merge"))
+        self.assertEqual("ask", trust.policy(c, "review", "build", "merge"))
+        self.assertEqual("skip", trust.policy(c, "review", "build", "plan"))
 
     def test_runwright_home_suit_la_variable_denvironnement(self):
         self.assertEqual(cfg.runwright_home(), self.home)

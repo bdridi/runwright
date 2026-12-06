@@ -11,10 +11,9 @@ import shlex
 import tomllib
 from dataclasses import asdict
 from datetime import UTC, datetime
-from typing import NamedTuple
 
-from runwright import actions, capacity, escalations, issue_block, machine, quota, routing, scope, trust as trusting, workflow as workflows, workspace
-from runwright.config import dock_state, field_names, merge, migrated_capacity, plugin_version, project_config, registered_dir, upgrade_lock
+from runwright import actions, capacity, escalations, machine, quota, routing, scope, triggers, trust as trusting, workflow as workflows, workspace
+from runwright.config import dock_state, merge, migrated_capacity, plugin_version, project_config, registered_dir, upgrade_lock
 from runwright.engine import Ports, RunState
 
 ORDERS_BLOCK = re.compile(r"```toml[ \t]+#[ \t]*(?:runwright|adze)[ \t]*\n(.*?)```", re.DOTALL)  # adze : avant 0.6.0
@@ -24,14 +23,6 @@ RESUMED = ("This run was parked and is resumed: the worktree already holds the p
 
 class LaunchRefused(Exception):
     """Un lancement (ou une mission) refusé ; le message est la raison, en anglais."""
-
-
-class Route(NamedTuple):
-    """Le workflow choisi pour une issue et ce qui le donne ; `fallback` : la raison (en anglais) d'un choix par
-    défaut, sinon None."""
-    workflow: str
-    reason: str
-    fallback: str | None = None
 
 
 # ---------- lancer un run ----------
@@ -55,6 +46,7 @@ def launch(ports: Ports, config: dict, workflow: str, project: str, issue: int |
     _check_workflow_allowed(flow, mission, caller)
     _check_budget(mission)
     config = _config_of(config, mission)
+    check_triggers(config, mission)
     _check_capacity(ports, config, flow, project, mission)
     state = _new_state(ports, config, flow, project, item, request, mission, trust, gates, owner)
     _start(ports, state, flow)
@@ -68,6 +60,7 @@ def resume(ports: Ports, config: dict, run_id: str, instruction: str | None = No
     `instruction` va au worker du nœud repris."""
     _check_not_upgrading()
     _check_not_docked()
+    check_triggers(config)
     return _resume(ports, config, _known_run(ports, run_id), instruction)
 
 
@@ -83,7 +76,9 @@ def relaunch_parked(ports: Ports, config: dict, run_id: str) -> str:
     if state.status != "parked":
         raise LaunchRefused(f"run {run_id} is {state.status}, not parked")
     folder = registered_dir(state.project, config) or state.context.get("repo_path") or _project_dir(config)
-    return _resume(ports, {**project_config(state.project, config), "project_dir": folder}, state)
+    settings = {**project_config(state.project, config), "project_dir": folder}
+    check_triggers(settings)
+    return _resume(ports, settings, state)
 
 
 def abandon(ports: Ports, run_id: str, by: str) -> list[str]:
@@ -111,6 +106,9 @@ def resume_refusal(state: RunState, config: dict) -> str | None:
         return f"run {state.id} is {state.status}: only a parked or failed run can be resumed"
     if state.context.get("abandoned"):
         return _abandoned(state)
+    if state.workflow in workflows.REMOVED:
+        return (f"run {state.id} plays {state.workflow}, which was removed: "
+                f"launch {workflows.REMOVED[state.workflow]} on #{state.issue}")
     try:
         flow = known_workflow(config, state.workflow)
     except LaunchRefused as error:
@@ -271,38 +269,6 @@ def config_of_mission(config: dict, mission: dict | None) -> dict:
     return _config_of(config, mission)
 
 
-def route_for(issue, config: dict) -> Route:
-    """Le workflow d'une issue et ce qui le donne : son bloc (`workflow = ...`), sinon son type dans
-    `[launch.by_type]` (un Bug : heal), sinon son champ de taille dans `[launch.by_size]`, sinon celui de
-    `medium`, par défaut."""
-    block = issue_block.read(issue.body)
-    if block.get("workflow"):
-        return Route(block["workflow"], "issue block workflow")
-    by_type = config.get("launch", {}).get("by_type", {})
-    if issue.type in by_type:
-        return Route(by_type[issue.type], f"launch.by_type.{issue.type} (type {issue.type})")
-    return _route_by_size(issue, config)
-
-
-def _route_by_size(issue, config: dict) -> Route:
-    by_size = config.get("launch", {}).get("by_size", {})
-    given = issue.fields.get(field_names(config)["size"])
-    size = str(given or "medium").lower()
-    rule = size if by_size.get(size) else "medium"
-    source = f"Size field {size}" if given else "no type rule, no Size"
-    workflow = by_size.get(size) or by_size.get("medium", "build")
-    return Route(workflow, f"launch.by_size.{rule} ({source})", _fallback_of(issue, given, by_size))
-
-
-def _fallback_of(issue, given, by_size: dict) -> str | None:
-    """La raison (en anglais) d'un choix par défaut ; None quand une Size connue a décidé."""
-    if not given:
-        return "no Size" if issue.type else "no type nor Size"
-    if not by_size.get(str(given).lower()):
-        return f"unknown Size '{given}'"
-    return None
-
-
 # ---------- les missions ----------
 
 def start_mission(ports: Ports, config: dict, project: str, milestone: str) -> str:
@@ -369,11 +335,20 @@ def captain_address(project: str, milestone: str) -> str:
 
 # ---------- les vérifications d'un lancement ----------
 
+def check_triggers(config: dict, mission: dict | None = None) -> None:
+    """Refuse une table `[triggers]` fausse (ou un reste de `[launch.by_type]`) dans une couche de la config."""
+    try:
+        triggers.check(config, capacity.layers_of(config, mission))
+    except triggers.TriggerError as error:
+        raise LaunchRefused(str(error)) from error
+
+
 def known_workflow(config: dict, name: str):
     """Le workflow du projet de ce nom, chargé et validé ; refuse un nom inconnu ou un workflow invalide."""
     found = workflows.discover(_project_dir(config))
     if name not in found:
-        raise LaunchRefused(f"unknown workflow {name!r}; known workflows: {', '.join(sorted(found))}")
+        raise LaunchRefused(f"unknown workflow {name!r}; known workflows: {', '.join(sorted(found))}"
+                            f"{workflows.removed_note(name)}")
     try:
         return workflows.load(found[name], roles=set(config.get("roles", {})), actions=set(actions.registry(config)))
     except workflows.WorkflowError as error:

@@ -11,7 +11,7 @@ import json, sqlite3, sys
 from runwright.adapters.sqlite_store import SqliteStore
 from runwright.dashboard import demo
 
-FAMILY = {"build": "building", "quick": "building", "strict-quick": "building", "heal": "building", "improve": "building",
+FAMILY = {"build": "building", "quick": "building", "strict-quick": "building", "heal": "building",
           "shape": "shaping", "frame": "shaping", "qualify": "shaping"}
 ENDED = {"done", "parked", "failed"}
 
@@ -28,7 +28,7 @@ BUSY = [  # id, workflow, project, issue, request, status, node, started (min ag
     ("quick-b3", "quick", "bdridi/runwright", 91, None, "done", "cleanup", 300, 22),
     ("heal-b4", "heal", "bdridi/flownest", 201, None, "failed", "proof", 340, 41),
     ("strict-quick-b5", "strict-quick", "bdridi/lephare", 61, None, "done", "cleanup", 420, 30),
-    ("improve-b6", "improve", "bdridi/runwright", 88, None, "parked", "proposal", 500, 12),
+    ("build-b6", "build", "bdridi/runwright", 88, None, "parked", "plan", 500, 12),
     ("shape-b7", "shape", "bdridi/lephare", None, "Collector drafts", "done", "publish", 610, 35),
     ("frame-b8", "frame", "bdridi/flownest", None, "Payments capability", "done", "ready", 700, 50),
     ("qualify-b9", "qualify", "bdridi/flownest", 199, None, "done", "verdict", 760, 8),

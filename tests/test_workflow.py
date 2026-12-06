@@ -44,10 +44,16 @@ class TestWorkflow(unittest.TestCase):
         self.assertEqual(flow.nodes["proof"].on["red"], workflow.Transition(next="code", max=2))
         self.assertEqual(flow.nodes["proof"].on["ok"], workflow.Transition(next="done", max=None))
 
+    def test_c5_improve_n_est_plus_un_workflow_integre_et_la_note_nomme_son_remplacant(self):
+        self.assertNotIn("improve", workflow.discover(None))
+        self.assertEqual({"improve": "build"}, workflow.REMOVED)
+        self.assertEqual("; improve was removed, use build", workflow.removed_note("improve"))
+        self.assertEqual("", workflow.removed_note("nope"))
+
     def test_les_builtins_se_chargent_avec_la_config_par_defaut(self):
-        """Les huit workflows intégrés sont valides avec les rôles de config/default.toml et les 10 actions."""
+        """Les sept workflows intégrés sont valides avec les rôles de config/default.toml et les 10 actions."""
         found = workflow.discover(None)
-        self.assertEqual(set(found), {"shape", "frame", "build", "quick", "strict-quick", "heal", "improve", "qualify"})
+        self.assertEqual(set(found), {"shape", "frame", "build", "quick", "strict-quick", "heal", "qualify"})
         for name, path in found.items():
             with self.subTest(workflow=name):
                 flow = workflow.load(path)
@@ -82,7 +88,7 @@ class TestWorkflow(unittest.TestCase):
         """#110 : tout workflow qui ouvre le worktree du home escalade quand son nettoyage le refuse."""
         flows = {name: workflow.load(path) for name, path in workflow.discover(None).items()}
         avec_home = {name: flow for name, flow in flows.items() if "home_worktree" in flow.nodes}
-        self.assertEqual({"build", "improve"}, set(avec_home))
+        self.assertEqual({"build"}, set(avec_home))
         for name, flow in avec_home.items():
             with self.subTest(workflow=name):
                 self.assertEqual(workflow.Transition("escalate"), flow.nodes["home_cleanup"].on["red"])

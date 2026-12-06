@@ -12,7 +12,7 @@ required = true                # sans aucun check, wait_ci escalade (wait_ci.no_
                                # dans son entrée [[repos]], un projet sans CI `required = false` ici
 grace_seconds = 60             # sans aucun check, wait_ci relit (toutes les 10 s) pendant ce délai avant de conclure qu'il n'y en a pas
 
-[capacity.building]            # les couloirs des workflows de `family: building` (build, quick, strict-quick, heal, improve)
+[capacity.building]            # les couloirs des workflows de `family: building` (build, quick, strict-quick, heal)
 lanes = 2                      # runs vivants de la famille par projet
 machine_lanes = 10             # tous projets confondus ; réservé à la machine (~/.runwright/config.toml)
 
@@ -25,25 +25,30 @@ port_base = 20000              # le premier port du slot 0
 ports_per_run = 20             # la taille de la plage d'un slot
 
 [launch]
-fallback = "launch"            # `next` sur une issue sans type routé ni Size connue : "launch" part sur le défaut (medium)
-                               # et le dit, "refuse" la laisse attendre
+fallback = "launch"            # `next` sur une issue que seule la cellule `statut.*` de [triggers] a routée (sans Size connue) :
+                               # "launch" part sur son workflow et le dit, "refuse" la laisse attendre
 
-[launch.by_type]               # le workflow d'une issue selon son type ; passe avant la Size, `workflow = "..."` y déroge
-Bug = "heal"
-Task = "improve"               # une petite évolution : une proposition à valider, pas un plan complet
-
-[launch.by_size]               # le workflow de building d'une issue selon sa Size ; `workflow = "..."` dans son bloc y déroge
-small = "strict-quick"         # `small = "quick"` dans la config d'un projet garde le quick nu, sans reviewer
-medium = "build"
+[triggers]                     # quel workflow démarre une issue selon son statut, son type et sa Size : `"<statut>.<Type>.<size>" = "<workflow>"`,
+                               # `*` pour n'importe lequel. Les couches (plugin < machine < projet < ordres de la mission) se fusionnent
+                               # d'abord, puis la cellule la plus précise l'emporte : `statut.Type.size`, `statut.Type`, `statut.*.size`,
+                               # `statut.*`. `""` ne démarre rien et arrête la recherche ; un statut sans cellule ne démarre rien.
+                               # `workflow = "..."` dans le bloc de l'issue et `runwright launch <wf>` y dérogent.
+"proposed.Opportunity" = "qualify"
+"ready.Bug"            = "heal"
+"ready.*.tiny"         = "strict-quick"
+"ready.*.small"        = "strict-quick"
+"ready.*.medium"       = "build"
+"ready.*.large"        = "build"
+"ready.*"              = "build"
 
 [fields]                       # les champs d'issue GitHub de Runwright (créés par /runwright:init-project)
 status = "Runwright Status"
 size = "Runwright Size"
 trust = "Runwright Trust"
 
-[queue]                        # la file, portée par `[fields] status` ; proposed -> ready déclenche le building
+[queue]                        # la file, portée par `[fields] status` ; chaque statut que `[triggers]` relie à un workflow le démarre
 proposed = "proposed"          # posé par le shaping sur chaque issue publiée ; attend le oui du director
-ready = "ready"                # le oui du director : l'issue part (issue.ready -> runwright next)
+ready = "ready"                # le oui du director : l'issue part (issue.triggered -> runwright next)
 publish_as = "proposed"        # l'état des issues publiées par le shaping : "proposed" (le director valide) ou "ready" (elles partent)
 in_progress = "running"        # posé quand `runwright next` lance l'issue ; vide = rien n'est écrit
 to_approve = "to-approve"      # un gate attend le director ; vide = rien n'est écrit
@@ -61,10 +66,9 @@ default = "review"             # sans niveau sur l'issue (champ Runwright Trust)
 [trust.full]                   # confiance totale : tout passe
 "*" = "skip"
 
-[trust.review]                 # le director relit la PR : le merge attend son oui, comme la proposition d'une improve
+[trust.review]                 # le director relit la PR : le merge attend son oui
 "*" = "skip"
 merge = "ask"
-improve.proposal = "ask"       # un changement de surface publique se relit avant tout code
 
 [trust.supervised]             # le director voit tout : chaque gate attend
 "*" = "ask"

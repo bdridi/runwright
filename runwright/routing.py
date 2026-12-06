@@ -17,6 +17,13 @@ def owner_of(store, code_host, project: str, issue: int | None, mission_id: str 
     return f"captain:{project}:{mission['milestone']}" if in_mission else FIRST_MATE
 
 
+def mission_of(store, project: str, issue) -> dict | None:
+    """La mission active du projet quand le milestone de l'issue est le sien, sinon None ; aucune lecture GitHub :
+    l'appelant tient déjà l'issue."""
+    mission = store.active_mission(project)
+    return mission if mission and issue.milestone == mission["milestone"] else None
+
+
 def deliver(orchestrator, address, kind: str, body: dict, sender: str) -> dict:
     """Résout l'adresse (`address()`) puis envoie, sous la même garde : lire le propriétaire (GitHub) peut échouer
     autant que l'envoi. Rend les champs de livraison à journaliser : `to` (None s'il reste inconnu), et `undelivered`

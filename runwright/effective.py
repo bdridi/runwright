@@ -11,7 +11,7 @@ future clé qui en porterait un (un jeton) devrait être masquée ici.
 import json
 from dataclasses import dataclass, field
 
-from runwright import config as configs, launch as launching, routing, trust as trusting
+from runwright import capacity, config as configs, launch as launching, routing, triggers, trust as trusting
 
 TIGHTEN_NOTE = "A launcher's --trust/--gate can only tighten these."
 NOT_LISTED = ("projects", "project_dir")  # la tuyauterie de la machine, et le dossier déjà dit dans le titre
@@ -56,15 +56,19 @@ def launch_view(ports, config: dict, project: str, number: int) -> list[str]:
     if live:
         return _frozen_lines(live)
     issue = _read_issue(ports, project, number)
-    mission = _mission_of(ports, project, number)
+    mission = routing.mission_of(ports.store, project, issue)
+    layers = capacity.layers_of(config, mission)
     config = launching.config_of_mission(config, mission)
     try:
-        route = launching.route_for(issue, config)
+        triggers.check(config, layers)
+        route = triggers.route_for(issue, config, layers)
         level, level_reason = trusting.level_and_reason(config, issue, mission)
-    except ValueError as error:  # bloc illisible, niveau inconnu
+    except ValueError as error:  # table fausse (TriggerError), bloc illisible, niveau inconnu
         raise LaunchViewError(str(error)) from error
-    head = [f"Launch of {project}#{number}", f"workflow  {route.workflow}  {route.reason}",
+    head = [f"Launch of {project}#{number}", _workflow_line(route),
             f"trust  {level}  {_with_layer(level_reason, config, mission)}"]
+    if not route.workflow:  # aucune cellule ne démarre rien : ni workflow, ni gates
+        return head
     try:
         flow = launching.known_workflow(config, route.workflow)
         gates = _gate_lines(config, flow, level, issue)
@@ -110,10 +114,10 @@ def _frozen_lines(run: dict) -> list[str]:
             f"trust  {run['trust']}  frozen", *gates]
 
 
-def _mission_of(ports, project: str, number: int) -> dict | None:
-    """La mission que `launch` appliquerait : l'active, si son captain possède l'issue."""
-    owner = routing.owner_of(ports.store, ports.code_host, project, number)
-    return ports.store.active_mission(project) if owner.startswith("captain:") else None
+def _workflow_line(route) -> str:
+    """`workflow  <wf>  (<raison>[; <repli>])` ; `none` quand rien ne démarre."""
+    detail = route.reason + (f"; {route.fallback}" if route.fallback else "")
+    return f"workflow  {route.workflow or 'none'}  ({detail})"
 
 
 def _with_layer(reason: str, config: dict, mission: dict | None) -> str:

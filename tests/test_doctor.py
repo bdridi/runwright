@@ -85,7 +85,7 @@ class HealthyTest(DoctorCase):
         self.assertEqual(names, ["tool git", "tool python3", "tool gh", "tool claude", "tool orca", "gh auth", "home",
                                  "launcher", "version", "terminal first-mate", "terminal monitor",
                                  "terminal dashboard", "mailbox first-mate", "registry", "config", "capacity",
-                                 "workflows",
+                                 "triggers", "workflows",
                                  "repo flownest-api", "queue field Runwright Status", "queue field Runwright Size",
                                  "queue field Runwright Trust", "ci secrets flownest-api"])
 
@@ -272,10 +272,6 @@ class GitHubDownTest(DoctorCase):
         self.assertFalse(doctor.has_failure(checks))
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class CapacityTest(DoctorCase):
     def lines(self, text: str) -> list[str]:
         file = self.project_dir / ".runwright" / "config.toml"
@@ -301,3 +297,31 @@ class CapacityTest(DoctorCase):
         (line,) = self.lines("[capacity.shaping]\nmachine_lanes = 20\n")
         self.assertTrue(line.startswith("failing flownest: capacity: capacity.shaping.machine_lanes is set in the "
                                         "project config"), line)
+
+
+class TriggersTest(DoctorCase):
+    def lines(self, text: str, alias: str = "flownest") -> list[str]:
+        file = self.project_dir / ".runwright" / "config.toml"
+        file.write_text(file.read_text() + text)
+        _, lines = self.run_doctor()
+        return [line for line in lines if f"{alias}: triggers: " in line]
+
+    def test_c4_une_table_saine_est_ok(self):
+        self.assertEqual(["ok      flownest: triggers: 7 cells"], self.lines(""))
+
+    def test_c4_un_workflow_inconnu_est_en_echec(self):
+        self.assertEqual(['failing flownest: triggers: unknown workflow \'biuld\' in [triggers] "ready.Task.large" (project) '
+                          '-> fix .runwright/config.toml'], self.lines('[triggers]\n"ready.Task.large" = "biuld"\n'))
+
+    def test_c4_un_projet_casse_n_empeche_pas_de_controler_le_suivant(self):
+        other = self.add_project("other", "acme/other")
+        self.project_dir.joinpath(".runwright", "config.toml").write_text(
+            'project = "FlowNestFR/flownest"\n[launch.by_size]\nsmall = "quick"\n')
+        _, lines = self.run_doctor()
+        self.assertTrue(any(line.startswith("failing flownest: triggers: [launch.by_type] and [launch.by_size] are replaced")
+                            for line in lines), lines)
+        self.assertIn("ok      other: triggers: 7 cells", lines)
+
+
+if __name__ == "__main__":
+    unittest.main()

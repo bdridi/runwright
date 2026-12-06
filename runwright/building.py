@@ -1,35 +1,49 @@
-"""Du shaping au building : les issues `ready` qui attendent, et le lancement de la suite (`runwright next`).
+"""Les issues qu'un statut de la file déclenche, et le lancement de la suite (`runwright next`).
 
-Le passage de `proposed` à `ready` (le oui du director, sur GitHub) est le seul déclencheur du building.
-Déterministe : il choisit le workflow par la règle (`launch.route_for`) et laisse `launch` garder la capacité.
+Le statut que le director pose sur GitHub (`proposed`, `ready`) déclenche l'issue quand la table `[triggers]` y nomme un workflow.
+Déterministe : il choisit le workflow par la table des déclencheurs (`triggers.route_for`) et laisse `launch` garder la capacité.
 """
 
-from runwright import defects, issue_block, launch as launching
+from typing import NamedTuple
+
+from runwright import capacity, defects, issue_block, launch as launching, routing, triggers
 from runwright.config import dock_state, field_names, queue_settings
 
 
 def start_next(ports, config: dict, project: str, issues: list[int] | None, caller: str) -> list[str]:
-    """Lance ou reprend ce qui peut l'être ; rend une ligne par issue : `resumed <run> at <node>`, `launched <run> (<workflow>)`
-    (`(<workflow>: default, <raison>)` quand la règle s'est rabattue sur le défaut) ou `waiting: <raison>`."""
+    """Lance ou reprend ce qui peut l'être ; rend une ligne par issue : `resumed <run> at <node>`, `launched <run> (<workflow>: <raison>[; <repli>])`
+    (la cellule qui a décidé, sa couche, et le repli quand le fourre-tout a décidé) ou `waiting: <raison>`."""
+    launching.check_triggers(config)
     numbers = issues if issues else _discovered(ports, config, project, caller)
     return [_start_one(ports, config, project, number, caller) for number in numbers]
 
 
-def waiting_issues(ports, config: dict, project: str) -> list:
-    """Les issues ouvertes `ready` du projet sans run vivant ni building terminé avec succès (un échec peut être relancé ;
-    un shaping terminé sur l'issue, comme sa qualification, ne la cache pas)."""
-    queue = queue_settings(config)
-    finished = {run["issue"] for run in ports.store.runs(project) if run["status"] == "done" and run.get("family") == "building"}
-    return [issue for issue in ports.code_host.issues_with_field(project, queue["field"], queue["ready"])
-            if issue.number not in finished and ports.store.live_run_for_issue(project, issue.number) is None]
+class Triggered(NamedTuple):
+    """Une issue qu'un statut de la file démarre : son statut, sa route (None si son bloc est illisible) et la famille
+    du workflow (`building` quand il est inconnu ou que la route l'est : `next` dira pourquoi)."""
+    issue: object
+    status: str
+    route: object
+    family: str
 
 
-def opportunities_to_qualify(ports, config: dict, project: str) -> list:
-    """Les Opportunities ouvertes `proposed` qu'aucun run `qualify`, vivant ou fini, n'a encore prises."""
+def triggered_issues(ports, config: dict, project: str) -> list[Triggered]:
+    """Les issues ouvertes `proposed` ou `ready` dont la table `[triggers]` nomme un workflow, sans run vivant, que
+    rien n'a encore jouées. Ne lève jamais pour une issue : un bloc illisible ou un workflow inconnu la gardent.
+
+    Jusqu'à #116, « déjà jouée » reste celle de chaque famille : un `building` terminé avec succès la cache (un échec
+    peut être relancé) ; un `shaping` la cache dès qu'un run du même workflow l'a prise (un échec n'est pas reproposé)."""
     queue = queue_settings(config)
-    taken = {run["issue"] for run in ports.store.runs(project) if run["workflow"] == "qualify"}
-    return [issue for issue in ports.code_host.issues_with_field(project, queue["field"], queue["proposed"])
-            if issue.type == "Opportunity" and issue.number not in taken]
+    runs = ports.store.runs(project)
+    families: dict[str, str] = {}
+    found = []
+    for status in (queue["proposed"], queue["ready"]):
+        for issue in ports.code_host.issues_with_field(project, queue["field"], status):
+            route = _route_or_none(ports, config, project, issue)
+            family = _family_of(config, route, families)
+            if (route is None or route.workflow) and _not_played(ports, runs, project, issue, route, family):
+                found.append(Triggered(issue, status, route, family))
+    return found
 
 
 def attempts(store, project: str, number: int) -> int:
@@ -38,11 +52,46 @@ def attempts(store, project: str, number: int) -> int:
 
 
 def _discovered(ports, config: dict, project: str, caller: str) -> list[int]:
-    issues = waiting_issues(ports, config, project)
+    issues = [triggered.issue for triggered in triggered_issues(ports, config, project)]
     mission = ports.store.active_mission(project)
     if mission and caller == mission["captain"]:
         issues = [issue for issue in issues if issue.milestone == mission["milestone"]]
     return [issue.number for issue in issues]
+
+
+def _route_of(ports, config: dict, project: str, issue) -> tuple:
+    """La route de l'issue, et la config qui la juge (celle de sa mission) ; lève `ValueError` d'un bloc illisible."""
+    mission = routing.mission_of(ports.store, project, issue)
+    policy = launching.config_of_mission(config, mission)
+    return triggers.route_for(issue, policy, capacity.layers_of(config, mission)), policy
+
+
+def _route_or_none(ports, config: dict, project: str, issue):
+    try:
+        return _route_of(ports, config, project, issue)[0]
+    except ValueError:  # bloc illisible : l'issue est gardée, `next` dira pourquoi
+        return None
+
+
+def _family_of(config: dict, route, families: dict) -> str:
+    """La famille du workflow de la route, chaque nom chargé une fois ; `building` quand il est inconnu ou invalide."""
+    if route is None or not route.workflow:
+        return "building"
+    if route.workflow not in families:
+        try:
+            families[route.workflow] = launching.known_workflow(config, route.workflow).family
+        except launching.LaunchRefused:
+            families[route.workflow] = "building"
+    return families[route.workflow]
+
+
+def _not_played(ports, runs: list, project: str, issue, route, family: str) -> bool:
+    if ports.store.live_run_for_issue(project, issue.number):
+        return False
+    mine = [run for run in runs if run.get("issue") == issue.number]
+    if family == "shaping":
+        return not any(run["workflow"] == route.workflow for run in mine)
+    return not any(run["status"] == "done" and run.get("family") == "building" for run in mine)
 
 
 def _start_one(ports, config: dict, project: str, number: int, caller: str) -> str:
@@ -50,8 +99,10 @@ def _start_one(ports, config: dict, project: str, number: int, caller: str) -> s
         if parked := launching.resumable_run(ports.store, config, project, number):
             return _resume_one(ports, config, parked, caller)
         issue = ports.code_host.get_issue(project, number)
-        route = launching.route_for(issue, config)
-        _check_fallback(route, _policy_of(ports, config, project, caller), project, number)
+        route, policy = _route_of(ports, config, project, issue)
+        if not route.workflow:
+            return f"waiting: {project}#{number} {_status_of(policy, issue)}: no trigger starts a workflow ({route.reason})"
+        _check_fallback(route, policy, project, number)
         run_id = launching.launch(ports, config, route.workflow, project, number, caller=caller)
         _note_fallback(ports, run_id, route)
         note = _mark_in_progress(ports, config, project, number)
@@ -70,12 +121,10 @@ def _resume_one(ports, config: dict, parked: dict, caller: str) -> str:
     return f"resumed {parked['id']} at {parked['node']}{note}"
 
 
-def _policy_of(ports, config: dict, project: str, caller: str) -> dict:
-    """La config qui juge un défaut : celle de la mission active quand son captain lance, comme dans `launch`."""
-    mission = ports.store.active_mission(project)
-    if mission and caller == mission["captain"]:
-        return launching.config_of_mission(config, mission)
-    return config
+def _status_of(config: dict, issue) -> str:
+    """Le statut de l'issue, dit comme une phrase (« is 'ready' » ou « has no status »)."""
+    status = issue.fields.get(field_names(config)["status"])
+    return f"is {status!r}" if status else "has no status"
 
 
 def _check_fallback(route, config: dict, project: str, number: int) -> None:
@@ -98,7 +147,7 @@ def _note_fallback(ports, run_id: str, route) -> None:
 
 
 def _label(route) -> str:
-    return f"{route.workflow}: default, {route.fallback}" if route.fallback else route.workflow
+    return f"{route.workflow}: {route.reason}" + (f"; {route.fallback}" if route.fallback else "")
 
 
 def _mark_in_progress(ports, config: dict, project: str, number: int) -> str:

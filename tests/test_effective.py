@@ -82,21 +82,45 @@ class LaunchViewTest(EffectiveTestCase):
 
     def test_e6_sans_type_ni_size_le_lancement_dit_build_et_la_confiance_de_la_machine(self):
         self.machine('[trust]\ndefault = "full"\n')
-        self.host.add_issue(PROJECT, 170)
+        self.host.add_issue(PROJECT, 170, type="Task", fields={"Runwright Status": "ready"})
         lines = self.view(170)
-        self.assertEqual([f"Launch of {PROJECT}#170", "workflow  build  launch.by_size.medium (no type rule, no Size)",
+        self.assertEqual([f"Launch of {PROJECT}#170", "workflow  build  (triggers ready.*, plugin; no Size)",
                           "trust  full  trust.default (machine)"], lines[:3])
         gates = [line for line in lines if line.startswith("gate ")]
         self.assertTrue(gates)
         self.assertEqual([], [line for line in gates if not line.endswith("  skip  trust.full")])
         self.assertEqual("A launcher's --trust/--gate can only tighten these.", lines[-1])
 
+    def test_c2_la_cellule_et_sa_couche_sont_dites(self):
+        self.project('[triggers]\n"ready.Task.large" = "frame"\n')
+        self.host.add_issue(PROJECT, 171, type="Task", fields={"Runwright Status": "ready", "Runwright Size": "large"})
+        self.assertIn("workflow  frame  (triggers ready.Task.large, project)", self.view(171))
+
+    def test_c2_une_cellule_vide_dit_none_puis_la_confiance_et_aucun_gate(self):
+        self.project('[triggers]\n"ready.*.small" = ""\n')
+        self.host.add_issue(PROJECT, 172, type="Task", fields={"Runwright Status": "ready", "Runwright Size": "small"})
+        self.assertEqual([f"Launch of {PROJECT}#172", "workflow  none  (triggers ready.*.small, project)",
+                          "trust  review  trust.default (plugin)"], self.view(172))
+
+    def test_c2_un_statut_sans_cellule_dit_none(self):
+        self.host.add_issue(PROJECT, 173, type="Task", fields={"Runwright Status": "running"})
+        self.assertIn("workflow  none  (no trigger for running.Task.*)", self.view(173))
+
+    def test_c4_une_cellule_fausse_ou_un_reste_de_launch_by_size_refuse_la_vue(self):
+        self.host.add_issue(PROJECT, 174, type="Task", fields={"Runwright Status": "ready"})
+        self.project('[triggers]\n"ready.Task.large" = "biuld"\n')
+        with self.assertRaisesRegex(effective.LaunchViewError, r"unknown workflow 'biuld' in \[triggers\] \"ready.Task.large\" \(project\)"):
+            self.view(174)
+        self.project('[launch.by_size]\nsmall = "quick"\n')
+        with self.assertRaisesRegex(effective.LaunchViewError, r"\[launch.by_type\] and \[launch.by_size\] are replaced by \[triggers\] \(project\)"):
+            self.view(174)
+
     def test_e7_le_bloc_de_l_issue_bat_la_regle_du_type(self):
-        self.host.add_issue(PROJECT, 12, type="Bug", body="```toml # runwright\nworkflow = \"build\"\n```")
-        self.assertIn("workflow  build  issue block workflow", self.view(12))
+        self.host.add_issue(PROJECT, 12, type="Bug", body="```toml # runwright\nworkflow = \"build\"\n```", fields={"Runwright Status": "ready"})
+        self.assertIn("workflow  build  (issue block workflow)", self.view(12))
 
     def test_e8_le_champ_trust_traduit_et_le_gate_du_bloc(self):
-        self.host.add_issue(PROJECT, 13, fields={"Runwright Trust": "autopilot"},
+        self.host.add_issue(PROJECT, 13, fields={"Runwright Trust": "autopilot", "Runwright Status": "ready"},
                             body="```toml # runwright\ngates = { merge = \"ask\" }\n```")
         lines = self.view(13)
         self.assertIn("trust  full  issue field Runwright Trust", lines)

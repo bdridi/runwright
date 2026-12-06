@@ -14,6 +14,7 @@ FAMILIES = ("shaping", "building")
 INPUTS = ("issue", "request")
 BUILTIN_DIR = Path(__file__).resolve().parent.parent / "workflows"
 DEFAULT_CONFIG = Path(__file__).resolve().parent.parent / "config" / "default.toml"
+REMOVED = {"improve": "build"}  # les workflows retirés, avec celui qui les remplace
 BUILTIN_ACTIONS = ("worktree", "proof", "push", "open_pull_request", "wait_ci", "merge", "publish_issues",
                    "comment_report", "mark_qualified", "cleanup")
 
@@ -72,6 +73,11 @@ def validate(data, roles: set[str], actions: set[str]) -> Workflow:
         name=data["name"], family=data["family"], input=data["input"], start=start,
         nodes=nodes, description=data.get("description", "") or "",
     )
+
+
+def removed_note(name: str) -> str:
+    """`; <name> was removed, use <autre>` quand le workflow a été retiré, sinon rien (en anglais)."""
+    return f"; {name} was removed, use {REMOVED[name]}" if name in REMOVED else ""
 
 
 def discover(project_dir: str | None) -> dict[str, Path]:

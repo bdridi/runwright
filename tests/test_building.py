@@ -21,6 +21,11 @@ NOW = datetime(2026, 12, 1, tzinfo=timezone.utc)
 CAPTAIN = f"captain:{PROJECT}:CAP-1"
 
 
+def ready_fields(**fields) -> dict:
+    """Les champs d'une issue `ready` (un dict neuf : `set_field` le modifie)."""
+    return {"Runwright Status": "ready", **fields}
+
+
 class BuildingCase(unittest.TestCase):
     def setUp(self):
         home = tempfile.TemporaryDirectory()  # jamais le registre de la vraie machine
@@ -43,6 +48,10 @@ class BuildingCase(unittest.TestCase):
                              "project": PROJECT, "issue": number, "mode": "autopilot", "node": "code",
                              "status": status, "context": {}})
 
+    def triggered(self):
+        """Les numéros des issues que la file déclenche."""
+        return [found.issue.number for found in building.triggered_issues(self.ports, self.config, PROJECT)]
+
     def next_lines(self, *issues, caller="first-mate"):
         return building.start_next(self.ports, self.config, PROJECT, list(issues) or None, caller)
 
@@ -53,15 +62,15 @@ class NextTest(BuildingCase):
         self.host.add_issue(PROJECT, 2)
         self.ready(1, 2)
         first, second = self.next_lines()
-        self.assertTrue(first.startswith("launched strict-quick-1-") and first.endswith("(strict-quick)"))
-        self.assertTrue(second.startswith("launched build-2-") and second.endswith("(build: default, no type nor Size)"))
+        self.assertTrue(first.startswith("launched strict-quick-1-") and first.endswith("(strict-quick: triggers ready.*.small, plugin)"))
+        self.assertTrue(second.startswith("launched build-2-") and second.endswith("(build: triggers ready.*, plugin; no type nor Size)"))
 
     def test_une_issue_s_ready_part_en_strict_quick_sans_repli(self):
         """E9 (#20)."""
         self.host.add_issue(PROJECT, 1, fields={"Runwright Size": "small"})
         self.ready(1)
         (line,) = self.next_lines()
-        self.assertRegex(line, r"^launched strict-quick-1-\w+ \(strict-quick\)$")
+        self.assertRegex(line, r"^launched strict-quick-1-\w+ \(strict-quick: triggers ready\.\*\.small, plugin\)$")
         self.assertEqual([], self.store.events(kind="workflow_defaulted"))
 
     def test_ignore_les_issues_proposed_fermees_et_celles_qui_ont_deja_un_run(self):
@@ -85,7 +94,7 @@ class NextTest(BuildingCase):
 
     def test_la_capacite_refuse_et_l_issue_attend(self):
         for number in (1, 2, 3):
-            self.host.add_issue(PROJECT, number)
+            self.host.add_issue(PROJECT, number, fields=ready_fields())
         lines = self.next_lines(1, 2, 3)
         self.assertEqual([line.split()[0] for line in lines], ["launched", "launched", "waiting:"])
         self.assertIn("no free building lane", lines[2])
@@ -98,7 +107,7 @@ class NextTest(BuildingCase):
     def test_une_issue_ecrite_a_la_main_puis_passee_ready_part(self):
         self.host.add_issue(PROJECT, 8, fields={"Runwright Size": "small"})
         self.ready(8)
-        self.assertIn("(strict-quick)", self.next_lines()[0])
+        self.assertIn("(strict-quick: triggers ready.*.small, plugin)", self.next_lines()[0])
 
     def test_un_echec_passe_puis_ready_de_nouveau_repart_mais_pas_un_run_vivant_ou_reussi(self):
         for number in (1, 2, 3):
@@ -107,13 +116,13 @@ class NextTest(BuildingCase):
         self.run_of(1, "failed")
         self.run_of(2, "done")
         self.run_of(3, "running")
-        self.assertEqual([i.number for i in building.waiting_issues(self.ports, self.config, PROJECT)], [1])
+        self.assertEqual(self.triggered(), [1])
 
     def test_le_champ_de_la_file_vient_de_la_config(self):
         self.config["fields"] = {"status": "Ballet status"}
         self.host.add_issue(PROJECT, 1, fields={"Runwright Status": "ready"})
         self.host.add_issue(PROJECT, 2, fields={"Ballet status": "ready"})
-        self.assertEqual([i.number for i in building.waiting_issues(self.ports, self.config, PROJECT)], [2])
+        self.assertEqual(self.triggered(), [2])
 
     def test_lancer_ne_touche_pas_au_champ_sans_in_progress(self):
         self.config["queue"] = {"in_progress": ""}
@@ -146,9 +155,24 @@ class NextTest(BuildingCase):
         self.next_lines()
         self.assertEqual(self.host.issues[(PROJECT, 2)].fields["Runwright Status"], "ready")
 
-    def test_les_issues_donnees_sont_lancees_meme_sans_etre_ready(self):
-        self.host.add_issue(PROJECT, 5, fields={"Runwright Size": "small"})
-        self.assertIn("(strict-quick)", self.next_lines(5)[0])
+    def test_une_issue_donnee_dont_le_statut_ne_declenche_rien_attend(self):
+        self.host.add_issue(PROJECT, 5, fields={"Runwright Size": "small", "Runwright Status": "running"})
+        self.host.add_issue(PROJECT, 6, fields={"Runwright Size": "small"})
+        self.assertEqual([f"waiting: {PROJECT}#5 is 'running': no trigger starts a workflow (no trigger for running.*.small)",
+                          f"waiting: {PROJECT}#6 has no status: no trigger starts a workflow (no trigger for no status.*.small)"],
+                         self.next_lines(5, 6))
+
+    def test_c1_next_lance_strict_quick_sur_une_task_small_et_heal_sur_un_bug_large(self):
+        self.config["capacity"]["building"] = {"lanes": 9, "machine_lanes": 9}
+        self.host.add_issue(PROJECT, 1, type="Task", fields=ready_fields(**{"Runwright Size": "small"}))
+        self.host.add_issue(PROJECT, 2, type="Task", fields=ready_fields(**{"Runwright Size": "tiny"}))
+        self.host.add_issue(PROJECT, 3, type="Bug", fields=ready_fields(**{"Runwright Size": "large"}))
+        self.host.add_issue(PROJECT, 4, type="Task", fields=ready_fields(**{"Runwright Size": "large"}))
+        lines = self.next_lines(1, 2, 3, 4)
+        self.assertEqual(["strict-quick: triggers ready.*.small, plugin", "strict-quick: triggers ready.*.tiny, plugin",
+                          "heal: triggers ready.Bug, plugin", "build: triggers ready.*.large, plugin"],
+                         [line.partition("(")[2].rstrip(")") for line in lines])
+        self.assertEqual([], self.store.events(kind="workflow_defaulted"))
 
     def test_en_mission_le_captain_ne_lance_que_son_milestone(self):
         self.host.add_milestone(PROJECT, "CAP-1", ORDERS.replace('["quick"]', '["quick", "strict-quick"]'))
@@ -163,25 +187,25 @@ class NextTest(BuildingCase):
 
     def test_en_mission_le_first_mate_n_a_pas_les_issues_du_milestone(self):
         self.host.add_milestone(PROJECT, "CAP-1", ORDERS)
-        self.host.add_issue(PROJECT, 1, milestone="CAP-1", fields={"Runwright Size": "small"})
+        self.host.add_issue(PROJECT, 1, milestone="CAP-1", fields=ready_fields(**{"Runwright Size": "small"}))
         from runwright.launch import start_mission
         start_mission(self.ports, self.config, PROJECT, "CAP-1")
         self.assertIn(f"belongs to {CAPTAIN}", self.next_lines(1)[0])
 
     def test_les_ordres_de_la_mission_limitent_les_workflows(self):
         self.host.add_milestone(PROJECT, "CAP-1", ORDERS)  # n'autorise que quick
-        self.host.add_issue(PROJECT, 1, milestone="CAP-1")  # Size M -> build
+        self.host.add_issue(PROJECT, 1, milestone="CAP-1", fields=ready_fields())  # Size M -> build
         from runwright.launch import start_mission
         start_mission(self.ports, self.config, PROJECT, "CAP-1")
         self.assertIn("not allowed by the mission's orders", self.next_lines(1, caller=CAPTAIN)[0])
 
     def test_la_commande_affiche_une_ligne_par_issue(self):
-        self.host.add_issue(PROJECT, 1, fields={"Runwright Size": "small"})
+        self.host.add_issue(PROJECT, 1, fields=ready_fields(**{"Runwright Size": "small"}))
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
             code = cli.main(["next", "--project", PROJECT, "--issue", "1"], wiring=lambda _: (self.ports, self.config))
         self.assertEqual(code, 0)
-        self.assertRegex(out.getvalue(), r"^launched strict-quick-1-\w+ \(strict-quick\)\n$")
+        self.assertRegex(out.getvalue(), r"^launched strict-quick-1-\w+ \(strict-quick: triggers ready\.\*\.small, plugin\)\n$")
 
 
 class ParkedNextTest(BuildingCase):
@@ -224,8 +248,16 @@ class ParkedNextTest(BuildingCase):
         run_id = self.parked()
         launching.abandon(self.ports, run_id, "director")
         line = self.next_lines()[0]
-        self.assertRegex(line, r"^launched improve-12-\w+ \(improve")
+        self.assertRegex(line, r"^launched build-12-\w+ \(build")
         self.assertNotIn(run_id, line)
+
+    def test_c6_next_ne_reprend_pas_un_run_improve_parque_et_lance_build_sur_l_issue(self):
+        run_id = self.parked(workflow="improve", node="proposal_gate")
+        self.assertIsNone(launching.resumable_run(self.store, self.config, PROJECT, 12))
+        (line,) = self.next_lines()
+        self.assertRegex(line, r"^launched build-12-\w+ \(build: triggers ready\.\*, plugin; no Size\)$")
+        self.assertNotIn(run_id, line)
+        self.assertEqual("parked", self.store.load_run(run_id)["status"])
 
     def test_une_reprise_refusee_fait_attendre(self):
         run_id = launching.launch(self.ports, self.config, "build", PROJECT, 12)
@@ -257,25 +289,26 @@ class FallbackTest(BuildingCase):
 
     def test_sans_type_ni_size_la_ligne_et_le_journal_disent_le_defaut(self):
         line, events = self.next_one()
-        self.assertRegex(line, r"^launched build-170-\w+ \(build: default, no type nor Size\)$")
+        self.assertRegex(line, r"^launched build-170-\w+ \(build: triggers ready\.\*, plugin; no type nor Size\)$")
         self.assertEqual(events, [{"workflow": "build", "reason": "no type nor Size"}])
         kinds = [event["kind"] for event in self.store.events(self.store.runs(PROJECT)[0]["id"])]
         self.assertEqual(kinds[:2], ["run_started", "workflow_defaulted"])
 
     def test_un_type_non_route_sans_size_dit_no_size(self):
         line, events = self.next_one(type="Feature")
-        self.assertTrue(line.endswith("(build: default, no Size)"), line)
+        self.assertTrue(line.endswith("(build: triggers ready.*, plugin; no Size)"), line)
         self.assertEqual(events, [{"workflow": "build", "reason": "no Size"}])
 
     def test_une_size_inconnue_est_nommee(self):
         line, events = self.next_one(fields={"Runwright Size": "XL"})
-        self.assertTrue(line.endswith("(build: default, unknown Size 'XL')"), line)
+        self.assertTrue(line.endswith("(build: triggers ready.*, plugin; unknown Size 'XL')"), line)
         self.assertEqual(events, [{"workflow": "build", "reason": "unknown Size 'XL'"}])
 
     def test_une_size_connue_un_bug_ou_le_bloc_ne_changent_ni_la_ligne_ni_le_journal(self):
         self.config["capacity"]["building"] = {"lanes": 9, "machine_lanes": 9}
-        for number, fields, workflow in ((1, {"fields": {"Runwright Size": "small"}}, "strict-quick"), (2, {"type": "Bug"}, "heal"),
-                                         (3, {"body": '```toml # runwright\nworkflow = "build"\n```'}, "build")):
+        for number, fields, workflow in ((1, {"fields": ready_fields(**{"Runwright Size": "small"})}, "strict-quick: triggers ready.*.small, plugin"),
+                                         (2, {"type": "Bug", "fields": ready_fields()}, "heal: triggers ready.Bug, plugin"),
+                                         (3, {"body": '```toml # runwright\nworkflow = "build"\n```', "fields": ready_fields()}, "build: issue block workflow")):
             with self.subTest(workflow=workflow):
                 self.host.add_issue(PROJECT, number, **fields)
                 (line,) = self.next_lines(number)
@@ -292,10 +325,25 @@ class FallbackTest(BuildingCase):
         line, _ = self.next_one()
         self.assert_refused(line)
 
+    def test_c2_refuse_ne_lance_pas_une_task_sans_size_routee_par_le_fourre_tout(self):
+        self.config["launch"]["fallback"] = "refuse"
+        line, _ = self.next_one(type="Task")
+        self.assertEqual(line, f"waiting: {PROJECT}#170 has no Size: set its type or Size, or `workflow = \"...\"` "
+                               f"in its runwright block ([launch] fallback = \"refuse\")")
+        self.assertEqual(self.store.runs(PROJECT), [])
+
+    def test_c2_une_cellule_vide_fait_attendre_l_issue_en_nommant_la_cellule(self):
+        self.config["triggers"]["ready.*.small"] = ""
+        self.host.add_issue(PROJECT, 170, fields=ready_fields(**{"Runwright Size": "small"}))
+        self.assertEqual([], self.triggered())  # la cellule vide : la file ne la déclenche pas
+        (line,) = self.next_lines(170)
+        self.assertEqual(line, f"waiting: {PROJECT}#170 is 'ready': no trigger starts a workflow (triggers ready.*.small, plugin)")
+        self.assertEqual(self.store.runs(PROJECT), [])
+
     def test_refuse_laisse_partir_une_issue_de_size_connue(self):
         self.config["launch"]["fallback"] = "refuse"
         line, events = self.next_one(fields={"Runwright Size": "small"})
-        self.assertTrue(line.startswith("launched strict-quick-170-") and line.endswith("(strict-quick)"), line)
+        self.assertTrue(line.startswith("launched strict-quick-170-") and line.endswith("(strict-quick: triggers ready.*.small, plugin)"), line)
         self.assertEqual(events, [])
 
     def test_un_fallback_inconnu_fait_attendre_en_le_disant(self):
@@ -374,7 +422,9 @@ class UnblockedProbeTest(BuildingCase):
         self.assertIn(monitor.probe_issues, monitor.PROBES)
 
 
-class OpportunityProbeTest(BuildingCase):
+class TriggeredQualifyTest(BuildingCase):
+    """Une Opportunity `proposed` est qualifiée par la table, comme avant : `issue.triggered` puis `next`."""
+
     def setUp(self):
         super().setUp()
         self.opportunity(1)
@@ -385,14 +435,26 @@ class OpportunityProbeTest(BuildingCase):
         self.host.set_field(PROJECT, number, "Runwright Status", state)
 
     def probe(self):
-        return monitor.probe_opportunities(self.ports, self.config, NOW)
+        return monitor.probe_issues(self.ports, self.config, NOW)
 
-    def test_une_opportunity_proposed_est_signalee_une_seule_fois(self):
-        self.assertEqual(self.probe(), ["sent issue.to_qualify to first-mate"])
+    def test_c3_une_opportunity_proposed_est_signalee_une_seule_fois(self):
+        self.assertEqual(self.probe(), ["sent issue.triggered to first-mate"])
         self.assertEqual(self.probe(), [])
         [fact] = self.orch.messages_to("first-mate", "fact")
         self.assertEqual((fact.body["fact"], fact.body["detail"]),
-                         ("issue.to_qualify", {"project": PROJECT, "issue": 1, "title": "Dark mode"}))
+                         ("issue.triggered", {"project": PROJECT, "issue": 1, "title": "Dark mode",
+                                              "status": "proposed", "workflow": "qualify"}))
+
+    def test_c3_next_lance_qualify_sur_une_opportunity_proposed_et_la_marque_en_cours(self):
+        (line,) = self.next_lines()
+        self.assertRegex(line, r"^launched qualify-1-\w+ \(qualify: triggers proposed\.Opportunity, plugin\)$")
+        self.assertEqual("running", self.host.issues[(PROJECT, 1)].fields["Runwright Status"])
+
+    def test_c3_une_cellule_vide_du_projet_ne_signale_ni_ne_lance_rien(self):
+        self.config["triggers"]["proposed.Opportunity"] = ""
+        self.assertEqual(self.probe(), [])
+        self.assertEqual(self.next_lines(), [])
+        self.assertEqual([], self.store.runs(PROJECT, live_only=True))
 
     def test_une_opportunity_vue_a_quai_est_signalee_apres_sail(self):
         dock.dock(self.ports, by="director")
@@ -400,7 +462,7 @@ class OpportunityProbeTest(BuildingCase):
         dock.settle(self.ports)
         self.assertEqual(self.probe(), [])  # docked
         dock.sail(self.ports, self.config, by="director")
-        self.assertEqual(self.probe(), ["sent issue.to_qualify to first-mate"])
+        self.assertEqual(self.probe(), ["sent issue.triggered to first-mate"])
 
     def test_ni_une_feature_ni_une_opportunity_qualifiee_ou_deja_lancee(self):
         self.host.set_field(PROJECT, 1, "Runwright Status", "qualified")
@@ -414,10 +476,11 @@ class OpportunityProbeTest(BuildingCase):
         self.ready(1)
         self.store.save_run({"id": "qualify-1", "workflow": "qualify", "family": "shaping", "project": PROJECT,
                              "issue": 1, "node": "mark", "status": "done", "context": {}})
-        self.assertEqual([i.number for i in building.waiting_issues(self.ports, self.config, PROJECT)], [1])
+        self.assertEqual(self.triggered(), [1])
 
     def test_la_sonde_est_branchee_sur_le_tour_du_monitor(self):
-        self.assertIn(monitor.probe_opportunities, monitor.PROBES)
+        self.assertIn(monitor.probe_issues, monitor.PROBES)
+        self.assertEqual([], [probe for probe in monitor.PROBES if probe.__name__ in ("probe_ready", "probe_opportunities")])
 
 
 class ReadyProbeTest(BuildingCase):
@@ -428,7 +491,7 @@ class ReadyProbeTest(BuildingCase):
         self.run_of(9, "done", "shape-1")  # un run en base : le projet est connu
 
     def probe(self, config=None):
-        return monitor.probe_ready(self.ports, config or self.config, NOW)
+        return monitor.probe_issues(self.ports, config or self.config, NOW)
 
     def other_dir(self) -> str:
         """Un projet inscrit sur une machine isolée : son dossier porte sa config (le champ de sa file)."""
@@ -442,18 +505,19 @@ class ReadyProbeTest(BuildingCase):
         return str(root / "other")
 
     def facts(self, address="first-mate"):
-        return [m for m in self.orch.messages_to(address, "fact") if m.body["fact"] == "issue.ready"]
+        return [m for m in self.orch.messages_to(address, "fact") if m.body["fact"] == "issue.triggered"]
 
-    def test_une_issue_proposed_ne_declenche_rien(self):
+    def test_une_issue_proposed_sans_cellule_ne_declenche_rien(self):
         self.probe()
         self.assertEqual(self.facts(), [])
 
-    def test_le_passage_a_ready_envoie_issue_ready_une_seule_fois(self):
+    def test_le_passage_a_ready_envoie_issue_triggered_une_seule_fois(self):
         self.ready(1)
-        self.assertEqual(self.probe(), ["sent issue.ready to first-mate"])
+        self.assertEqual(self.probe(), ["sent issue.triggered to first-mate"])
         self.probe()
         (fait,) = self.facts()
-        self.assertEqual(fait.body["detail"], {"project": PROJECT, "issue": 1, "title": "Wishlist"})
+        self.assertEqual(fait.body["detail"], {"project": PROJECT, "issue": 1, "title": "Wishlist", "status": "ready",
+                                               "workflow": "build"})
 
     def test_une_issue_avec_un_run_vivant_ou_reussi_n_est_pas_signalee(self):
         self.host.add_issue(PROJECT, 2)
@@ -488,11 +552,12 @@ class ReadyProbeTest(BuildingCase):
         self.probe({**self.config, "projects": {"other": {"project": "acme/other", "path": self.other_dir()}}})
         self.assertEqual([m.body["detail"]["project"] for m in self.facts()], ["acme/other"])
 
-    def test_un_appel_de_lecture_par_projet_et_par_tour(self):
+    def test_une_lecture_de_la_file_par_statut_et_par_projet(self):
         self.ready(1)
         monitor.probe_issues(self.ports, self.config, NOW)
         reads = [call for call in self.host.calls if call[0] == "issues_with_field"]
-        self.assertEqual(reads, [("issues_with_field", PROJECT, "Runwright Status", "ready")])
+        self.assertEqual(reads, [("issues_with_field", PROJECT, "Runwright Status", "proposed"),
+                                 ("issues_with_field", PROJECT, "Runwright Status", "ready")])
 
     def test_un_projet_illisible_n_arrete_pas_les_autres(self):
         self.host.add_issue("acme/other", 5)
@@ -505,8 +570,91 @@ class ReadyProbeTest(BuildingCase):
             return lire(project, field, value)
         self.host.issues_with_field = capricieux
         lines = self.probe({**self.config, "projects": {"other": {"project": "acme/other", "path": self.other_dir()}}})
-        self.assertIn("sent issue.ready to first-mate", lines)
+        self.assertIn("sent issue.triggered to first-mate", lines)
         self.assertTrue(any(line.startswith(f"error on {PROJECT}") for line in lines))
+
+    def test_c3_une_issue_a_bloc_illisible_ou_a_workflow_inconnu_est_signalee_sans_arreter_le_projet(self):
+        self.host.add_issue(PROJECT, 2, "Typo", body='```toml # runwright\nworkflow = "biuld"\n```')
+        self.host.add_issue(PROJECT, 3, "Broken", body="```toml # runwright\nworkflow =\n```")
+        self.host.add_issue(PROJECT, 4, "Healthy")
+        self.ready(2, 3, 4)
+        lines = self.probe()
+        self.assertEqual(["sent issue.triggered to first-mate"] * 3, lines)
+        self.assertEqual({2: "biuld", 3: None, 4: "build"},
+                         {m.body["detail"]["issue"]: m.body["detail"]["workflow"] for m in self.facts()})
+        self.config["capacity"]["building"] = {"lanes": 9, "machine_lanes": 9}
+        lines = self.next_lines()
+        self.assertEqual(["launched", "waiting:", "waiting:"], sorted(line.split()[0] for line in lines))
+        self.assertTrue(any("unknown workflow 'biuld'" in line for line in lines), lines)
+        self.assertTrue(any(f"cannot start {PROJECT}#3: unreadable" in line for line in lines), lines)
+
+
+class BrokenTriggersTest(BuildingCase):
+    """Une table `[triggers]` fausse, ou un reste de `[launch.by_size]`, refuse ce qui lance et laisse le monitor continuer."""
+    LEGACY = ('[launch.by_size]\nsmall = "quick"\n[launch.by_type]\nTask = "build"\n')
+    REPLACED = ('[launch.by_type] and [launch.by_size] are replaced by [triggers] (machine): write '
+                '"ready.Task" = "build", "ready.*.small" = "quick" in [triggers] and remove them')
+
+    def setUp(self):
+        super().setUp()
+        self.host.add_issue(PROJECT, 1, type="Task", fields=ready_fields(**{"Runwright Size": "small"}))
+        self.run_of(9, "done", "shape-1")  # un run en base : le projet est connu
+
+    def machine(self, text: str) -> None:
+        (Path(os.environ["RUNWRIGHT_HOME"]) / "config.toml").write_text(text)
+
+    def test_c4_launch_et_next_refusent_avec_le_message_et_les_cellules_a_ecrire(self):
+        self.machine(self.LEGACY)
+        with self.assertRaises(launching.LaunchRefused) as raised:
+            launching.launch(self.ports, self.config, "quick", PROJECT, 1)
+        self.assertEqual(self.REPLACED, str(raised.exception))
+        with self.assertRaises(launching.LaunchRefused) as raised:
+            self.next_lines()
+        self.assertIn("[launch.by_type] and [launch.by_size] are replaced by [triggers]", str(raised.exception))
+        self.assertEqual([], self.store.runs(PROJECT, live_only=True))
+
+    def test_c4_un_workflow_inconnu_refuse_next_avant_d_en_choisir_un(self):
+        self.machine('[triggers]\n"ready.Task.small" = "biuld"\n')
+        with self.assertRaisesRegex(launching.LaunchRefused,
+                                    r"unknown workflow 'biuld' in \[triggers\] \"ready.Task.small\" \(machine\)"):
+            self.next_lines(1)
+
+    def test_c5_next_sur_une_issue_dont_le_bloc_dit_improve_attend_en_disant_quoi_lancer(self):
+        self.host.add_issue(PROJECT, 2, type="Task", body='```toml # runwright\nworkflow = "improve"\n```',
+                            fields=ready_fields())
+        (line,) = self.next_lines(2)
+        self.assertRegex(line, r"^waiting: unknown workflow 'improve'; known workflows: .*; improve was removed, use build$")
+        self.assertEqual([], self.store.runs(PROJECT, live_only=True))
+
+    def test_c4_resume_refuse_aussi(self):
+        run_id = launching.launch(self.ports, self.config, "build", PROJECT, 1)
+        self.store.save_run({**self.store.load_run(run_id), "status": "parked", "node": "merge_gate"})
+        self.machine('[triggers]\n"ready.Task.huge" = "build"\n')
+        with self.assertRaisesRegex(launching.LaunchRefused, "unknown size 'huge'"):
+            launching.resume(self.ports, self.config, run_id)
+        with self.assertRaisesRegex(launching.LaunchRefused, "unknown size 'huge'"):
+            launching.relaunch_parked(self.ports, self.config, run_id)
+        self.assertEqual("parked", self.store.load_run(run_id)["status"])
+
+    def test_c4_la_sonde_d_un_projet_casse_dit_l_erreur_et_signale_l_autre(self):
+        root = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, root)
+        broken, healthy = root / "broken", root / "healthy"
+        for folder, text in ((broken, '[triggers]\n"ready.Task" = "biuld"\n'), (healthy, "")):
+            (folder / ".runwright").mkdir(parents=True)
+            (folder / ".runwright" / "config.toml").write_text(text)
+        self.host.add_issue("acme/broken", 5, fields=ready_fields())
+        self.host.add_issue("acme/healthy", 6, fields=ready_fields())
+        projects = {"broken": {"project": "acme/broken", "path": str(broken)},
+                    "healthy": {"project": "acme/healthy", "path": str(healthy)}}
+        lines = monitor.probe_issues(self.ports, {**self.config, "projects": projects}, NOW)
+        self.assertIn("sent issue.triggered to first-mate", lines)
+        (error,) = [line for line in lines if line.startswith("error on ")]
+        self.assertEqual("error on acme/broken: unknown workflow 'biuld' in [triggers] \"ready.Task\" (project)", error)
+        projects = [m.body["detail"]["project"] for m in self.orch.messages_to("first-mate", "fact")
+                    if m.body["fact"] == "issue.triggered"]
+        self.assertIn("acme/healthy", projects)
+        self.assertNotIn("acme/broken", projects)
 
 
 class FakeQueueTest(BuildingCase):
@@ -528,8 +676,8 @@ class PublieReadyTest(BuildingCase):
         ctx = SimpleNamespace(state=state, ports=self.ports, config=self.config, repo={"name": "app", "path": "/x"})
         actions.publish_issues(ctx)
         self.run_of(9, "done", "shape-1")
-        monitor.probe_ready(self.ports, self.config, NOW)
-        (fait,) = [m for m in self.orch.messages_to("first-mate", "fact") if m.body["fact"] == "issue.ready"]
+        monitor.probe_issues(self.ports, self.config, NOW)
+        (fait,) = [m for m in self.orch.messages_to("first-mate", "fact") if m.body["fact"] == "issue.triggered"]
         self.assertEqual(fait.body["detail"]["title"], "A")
 
 
