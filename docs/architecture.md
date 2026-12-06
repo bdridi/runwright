@@ -227,7 +227,8 @@ abandonne). Un projet ajoute une action par une commande : config
 
 **Une limite de débit de GitHub est transitoire** : l'adapter lève `RateLimited` (`until`, epoch), jamais `GitHubError`
 (§13, port codeHost). `actions.registry(config)` enveloppe chaque action d'une politique, `_patient`, dans le seul process
-du run : quand la fin de la limite tombe dans `[github] rate_limit_wait_seconds` (900 par défaut : un run n'est jamais
+du run (`runwright publish`, qu'un agent attend, joue `plain_registry(config)` : la limite y échoue aussitôt, avec l'heure
+de sa fin) : quand la fin de la limite tombe dans `[github] rate_limit_wait_seconds` (900 par défaut : un run n'est jamais
 sourd à sa boîte plus de quinze minutes), l'action journalise `rate_limited` (`{action, until}`), dort jusqu'à `until`
 puis se rejoue une fois (GitHub refuse avant d'agir, et les actions sont rejouables). Une limite plus lointaine, ou qui
 revient, part telle quelle : le run escalade `action.error`, dont le message dit à quelle heure `retry`.

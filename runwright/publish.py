@@ -7,7 +7,7 @@ par `action_done` : relancer après une erreur reprend où l'on s'était arrêt�
 from dataclasses import asdict
 
 from runwright import scope
-from runwright.actions import registry
+from runwright.actions import plain_registry
 from runwright.engine import ActionContext, RunState
 
 STEPS = ("push", "open_pull_request", "merge", "publish_issues", "cleanup")
@@ -69,7 +69,7 @@ def _run_action(ports, config: dict, state: RunState, step: str) -> tuple[str, d
     repos = scope.repos_for_run(config["repos"], state.context)
     context = ActionContext(state, ports, config, scope.home_repo(repos))
     try:
-        outcome = registry(config)[step](context)
+        outcome = plain_registry(config)[step](context)
     except Exception as error:  # une action qui plante arrête la publication, elle ne la perd pas
         return "error", {"reason": str(error)}
     return outcome.result, outcome.data

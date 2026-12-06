@@ -7,15 +7,18 @@ import os
 import unittest
 import shutil
 import tempfile
+import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
-from runwright import actions, monitor
+from runwright import actions, monitor, publish, workspace
+from runwright.adapters.fake_code_host import FakeCodeHost
+from runwright.adapters.fake_orchestrator import FakeOrchestrator
 from runwright.adapters.sqlite_store import SqliteStore
 from runwright.adapters.github import GitHub, GitHubError
-from runwright.engine import ActionResult
+from runwright.engine import ActionResult, Ports
 from runwright.launch import launch, start_mission
 from runwright.ports.code_host import RateLimited
 from runwright.round_cache import RoundCache
@@ -369,6 +372,30 @@ class PatientActionTest(unittest.TestCase):
 
     def test_push_garde_plays_all_in_play(self):
         self.assertTrue(actions.registry({})["push"].plays_all_in_play)
+
+
+class PublishFailsFastTest(unittest.TestCase):
+    """C5 : `runwright publish`, une commande qu'un agent attend, ne dort jamais sous une limite de débit."""
+
+    def setUp(self):
+        self.store = SqliteStore(":memory:")
+        self.addCleanup(self.store.close)
+        self.config = {"project": PROJECT, "project_dir": "/repo", "repos": [{"name": "app", "path": "/repo"}]}
+        self.ports = Ports(FakeCodeHost(), FakeOrchestrator(), self.store, self.config)
+
+    def test_une_limite_dans_une_etape_echoue_aussitot_avec_l_heure_de_la_fin(self):
+        state = workspace.open_workspace(self.ports, self.config, "Let users sign in")
+        limited = RateLimited(until=time.time() + 30, detail="x")  # bien dans les 900 s d'un run
+
+        def push(ctx):
+            raise limited
+        with mock.patch.dict(actions.ACTIONS, {"push": push}), mock.patch.object(actions.time, "sleep") as sleep:
+            with self.assertRaisesRegex(publish.PublishError, r"push failed \(error\): GitHub rate limit exceeded until "
+                                                              r"\d\d:\d\d:\d\d UTC.*run `runwright publish "):
+                publish.publish(self.ports, self.config, state.id, [])
+        sleep.assert_not_called()
+        self.assertEqual(self.store.events(kind="rate_limited"), [])
+        self.assertEqual(self.store.load_run(state.id)["status"], "failed")
 
 
 class RateLimitBackOffTest(MonitorTestCase):

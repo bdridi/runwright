@@ -193,11 +193,17 @@ def project_actions(config: dict) -> dict:
             if isinstance(spec, dict) and spec.get("command")}
 
 
+def plain_registry(config: dict) -> dict:
+    """Les actions intégrées, puis celles du projet (qui peuvent les remplacer), telles quelles : une limite de débit
+    y échoue aussitôt, avec l'heure de sa fin (`runwright publish`, une commande qu'un agent attend)."""
+    return {**ACTIONS, **project_actions(config)}
+
+
 def registry(config: dict) -> dict:
-    """Les actions intégrées, puis celles du projet (qui peuvent les remplacer), chacune patiente sous une limite de
-    débit de GitHub (`_patient`)."""
+    """Les actions de `plain_registry`, chacune patiente sous une limite de débit de GitHub (`_patient`) : celles
+    du run, dont le process peut dormir."""
     wait = (config.get("github") or {}).get("rate_limit_wait_seconds", RATE_LIMIT_WAIT_SECONDS)
-    return {name: _patient(name, action, wait) for name, action in {**ACTIONS, **project_actions(config)}.items()}
+    return {name: _patient(name, action, wait) for name, action in plain_registry(config).items()}
 
 
 def _patient(name: str, action, wait_seconds: float):
