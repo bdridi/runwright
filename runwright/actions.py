@@ -144,7 +144,7 @@ def publish_issues(ctx: "ActionContext") -> "ActionResult":
             size_field = field_names(ctx.config)["size"]
             published[draft["key"]] = _publish_one(host, ctx.state.project, draft, published, spec_base, queue,
                                                    size_field)
-    _close_shaped_opportunity(ctx, published)
+    _close_shaped_source(ctx, published)
     return ActionResult("ok", {"published": dict(published)})
 
 
@@ -428,6 +428,9 @@ def _in_dependency_order(drafts: list[dict]) -> list[dict]:
     return ordered
 
 
+CLOSING_VERBS = {"Opportunity": "Shaped into", "Capability": "Framed into"}  # le type de l'issue source, et ce que dit son commentaire
+
+
 def _publish_one(host, project: str, draft: dict, published: dict, spec_base: str, queue: dict,
                  size_field: str) -> int:
     issue = host.find_issue_by_title(project, draft["title"])
@@ -442,15 +445,16 @@ def _publish_one(host, project: str, draft: dict, published: dict, spec_base: st
     return issue.number
 
 
-def _close_shaped_opportunity(ctx: "ActionContext", published: dict) -> None:
-    """Une Opportunity mise en forme se ferme en nommant les issues qui la reprennent, une seule fois."""
+def _close_shaped_source(ctx: "ActionContext", published: dict) -> None:
+    """Une Opportunity mise en forme, une Capability découpée, se ferme en nommant les issues qui la reprennent, une seule fois."""
     number, host = ctx.state.issue, ctx.ports.code_host
     if number is None or not published or ctx.state.context.get("source_closed"):
         return
-    if host.get_issue(ctx.state.project, number).type != "Opportunity":
+    verb = CLOSING_VERBS.get(host.get_issue(ctx.state.project, number).type)
+    if verb is None:
         return
     shaped = ", ".join(f"#{one}" for one in published.values())
-    host.comment(ctx.state.project, number, f"Shaped into {shaped}")
+    host.comment(ctx.state.project, number, f"{verb} {shaped}")
     host.close_issue(ctx.state.project, number)
     ctx.state.context["source_closed"] = True
 

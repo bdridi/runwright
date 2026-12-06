@@ -199,6 +199,14 @@ class NextTest(BuildingCase):
         start_mission(self.ports, self.config, PROJECT, "CAP-1")
         self.assertIn("not allowed by the mission's orders", self.next_lines(1, caller=CAPTAIN)[0])
 
+    def test_c2_une_mission_sans_frame_dans_ses_ordres_laisse_la_capability_attendre(self):
+        self.host.add_milestone(PROJECT, "CAP-1", ORDERS)  # n'autorise que quick
+        self.host.add_issue(PROJECT, 95, "Offline mode", type="Capability", milestone="CAP-1", fields=ready_fields())
+        from runwright.launch import start_mission
+        start_mission(self.ports, self.config, PROJECT, "CAP-1")
+        (line,) = self.next_lines(95, caller=CAPTAIN)
+        self.assertIn("workflow 'frame' is not allowed by the mission's orders", line)
+
     def test_la_commande_affiche_une_ligne_par_issue(self):
         self.host.add_issue(PROJECT, 1, fields=ready_fields(**{"Runwright Size": "small"}))
         out = io.StringIO()
