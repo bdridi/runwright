@@ -386,50 +386,13 @@ def run_probes(ports, config, now, probes, github: bool = True) -> list[str]:
 
 
 def probe_issues(ports, config, now) -> list[str]:
-    """`issue.ready` et `issue.unblocked` : une lecture de la file par projet et par tour, pour les deux faits."""
-    return _probe_ready_issues(ports, config, (_signal_ready, _signal_unblocked))
-
-
-def probe_ready(ports, config, now) -> list[str]:
-    """`issue.ready` : une issue passée `ready` (par le director), sans run vivant ni terminé, est signalée une fois."""
-    return _probe_ready_issues(ports, config, (_signal_ready,))
+    """`issue.triggered` et `issue.unblocked` : une lecture de la file par projet et par tour, pour les deux faits."""
+    return _probe_triggered(ports, config, (_signal_triggered, _signal_unblocked))
 
 
 def probe_unblocked(ports, config, now) -> list[str]:
-    """`issue.unblocked` : une issue `ready`, sans run, dont les bloqueurs (ouverts au tour d'avant) sont fermés."""
-    return _probe_ready_issues(ports, config, (_signal_unblocked,))
-
-
-def probe_opportunities(ports, config, now) -> list[str]:
-    """`issue.to_qualify` : une Opportunity `proposed` sans run `qualify`, signalée à son propriétaire quand un
-    couloir de shaping est libre, et de nouveau dès qu'un shaping finit.
-
-    À quai (`docking` ou `docked`), rien n'est envoyé ni noté : `launch` refuserait ; le signal part après `sail`."""
-    if dock_state():
-        return []
-    done = []
-    for project in known_projects(ports, config):
-        try:
-            settings = project_config(project, config)
-            issues = building.opportunities_to_qualify(ports, settings, project)
-        except Exception as error:  # un projet illisible ne doit pas arrêter les autres
-            done.append(f"error on {project}: {error}")
-            continue
-        for issue in issues:
-            done += _safely(ports, project, issue, partial(_signal_to_qualify, settings=settings))
-    return done
-
-
-def _signal_to_qualify(ports, project: str, issue, settings: dict) -> list[str]:
-    if not _shaping_lane_free(ports, settings, project):
-        return []
-    # le nombre de shapings finis : un lancement refusé faute de couloir est signalé de nouveau quand un se libère
-    key = f"issue.to_qualify:{project}#{issue.number}:{capacity.ended_runs(ports.store, 'shaping')}"
-    if _already_sent(ports, _journal_of(project, issue.number), key, "issue.to_qualify"):
-        return []
-    owner = routing.owner_of(ports.store, ports.code_host, project, issue.number)
-    return _send_once(ports, key, _journal_of(project, issue.number), owner, "issue.to_qualify",
-                      f"{project}#{issue.number}", {"project": project, "issue": issue.number, "title": issue.title})
+    """`issue.unblocked` : une issue déclenchée, sans run, dont les bloqueurs (ouverts au tour d'avant) sont fermés."""
+    return _probe_triggered(ports, config, (_signal_unblocked,))
 
 
 def _shaping_lane_free(ports, settings: dict, project: str) -> bool:
@@ -443,20 +406,21 @@ def known_projects(ports, config) -> list[str]:
     return sorted({run["project"] for run in ports.store.runs()} | set(registered_projects(config)))
 
 
-def _probe_ready_issues(ports, config, signals) -> list[str]:
+def _probe_triggered(ports, config, signals) -> list[str]:
     """À quai, rien n'est envoyé ni noté (la migration des champs pose des `ready`) ; le signal part après `sail`."""
     if dock_state():
         return []
     done = []
     for project in known_projects(ports, config):
         try:
-            issues = building.waiting_issues(ports, project_config(project, config), project)
+            settings = project_config(project, config)
+            found = building.triggered_issues(ports, settings, project)
         except Exception as error:  # un projet illisible ne doit pas arrêter les autres
             done.append(f"error on {project}: {error}")
             continue
-        for issue in issues:
+        for triggered in found:
             for signal in signals:
-                done += _safely(ports, project, issue, signal)
+                done += _safely(ports, project, triggered.issue, partial(signal, triggered=triggered, settings=settings))
     return done
 
 
@@ -467,17 +431,24 @@ def _safely(ports, project: str, issue, signal) -> list[str]:
         return [f"error on {project}#{issue.number}: {error}"]
 
 
-def _signal_ready(ports, project: str, issue) -> list[str]:
-    """Une fois par issue et par essai : une issue relancée après un échec, puis de nouveau `ready`, est re-signalée."""
-    key = f"issue.ready:{project}#{issue.number}:{building.attempts(ports.store, project, issue.number)}"
-    if _already_sent(ports, _journal_of(project, issue.number), key, "issue.ready"):
+def _signal_triggered(ports, project: str, issue, triggered, settings: dict) -> list[str]:
+    """Une fois par issue, par statut et par essai ; un shaping n'est signalé que si un couloir est libre, et de nouveau
+    dès qu'un shaping finit (un lancement refusé faute de couloir repart quand un se libère)."""
+    shaping = triggered.family == "shaping"
+    if shaping and not _shaping_lane_free(ports, settings, project):
+        return []
+    key = f"issue.triggered:{project}#{issue.number}:{triggered.status}:{building.attempts(ports.store, project, issue.number)}"
+    key += f":{capacity.ended_runs(ports.store, 'shaping')}" if shaping else ""
+    if _already_sent(ports, _journal_of(project, issue.number), key, "issue.triggered"):
         return []
     owner = routing.owner_of(ports.store, ports.code_host, project, issue.number)
-    return _send_once(ports, key, _journal_of(project, issue.number), owner, "issue.ready", f"{project}#{issue.number}",
-                      {"project": project, "issue": issue.number, "title": issue.title})
+    detail = {"project": project, "issue": issue.number, "title": issue.title, "status": triggered.status,
+              "workflow": triggered.route.workflow if triggered.route else None}
+    return _send_once(ports, key, _journal_of(project, issue.number), owner, "issue.triggered",
+                      f"{project}#{issue.number}", detail)
 
 
-def _signal_unblocked(ports, project: str, issue) -> list[str]:
+def _signal_unblocked(ports, project: str, issue, triggered, settings: dict) -> list[str]:
     if not issue.blocked_by:
         return []
     journal = _journal_of(project, issue.number)
@@ -607,8 +578,8 @@ _DEFECTS: dict = {"read_at": None, "known": {}, "last_event": 0}  # le cache de 
 _MILESTONES: dict[str, datetime] = {}  # {mission: instant de sa dernière lecture}, le temps du processus
 
 
-GITHUB_PROBES = {probe_issues, probe_ready, probe_unblocked, probe_opportunities, probe_milestones, probe_defects}
-PROBES: list = [probe_dock, probe_issues, probe_opportunities, probe_costs, probe_budgets, probe_milestones, probe_defects]
+GITHUB_PROBES = {probe_issues, probe_unblocked, probe_milestones, probe_defects}
+PROBES: list = [probe_dock, probe_issues, probe_costs, probe_budgets, probe_milestones, probe_defects]
 
 
 # ---------- envoi dédoublonné ----------

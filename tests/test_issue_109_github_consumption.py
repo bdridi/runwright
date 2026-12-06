@@ -56,11 +56,11 @@ class RoundCacheTest(BuildingCase):
     def tick(self, probes):
         return monitor.tick(self.ports, self.config, NOW, {}, pid_alive=lambda pid: True, probes=probes)
 
-    def test_une_liste_par_projet_pour_les_deux_sondes_d_un_tour(self):
+    def test_une_liste_par_projet_pour_les_faits_d_un_tour(self):
         self.host.add_issue("acme/other", 5)
         self.ready(1)
         config = {**self.config, "projects": {"other": {"project": "acme/other", "path": self.other_dir()}}}
-        monitor.tick(self.ports, config, NOW, {}, probes=[monitor.probe_issues, monitor.probe_opportunities])
+        monitor.tick(self.ports, config, NOW, {}, probes=[monitor.probe_issues])
         self.assertEqual(sorted(reads(self.host, "open_issues")),
                          [("open_issues", PROJECT), ("open_issues", "acme/other")])
         self.assertEqual(reads(self.host, "issues_with_field"), [])
@@ -127,9 +127,9 @@ class AlreadySentBeforeOwnerTest(BuildingCase):
     def test_une_opportunity_deja_signalee_ne_lit_pas_son_proprietaire(self):
         self.host.add_issue(PROJECT, 2, type="Opportunity", milestone="CAP-1")
         self.host.set_field(PROJECT, 2, "Runwright Status", "proposed")
-        monitor.probe_opportunities(self.ports, self.config, NOW)
+        monitor.probe_issues(self.ports, self.config, NOW)
         self.host.calls.clear()
-        monitor.probe_opportunities(self.ports, self.config, NOW)
+        monitor.probe_issues(self.ports, self.config, NOW)
         self.assertEqual(reads(self.host, "get_issue"), [])
 
     def test_un_run_mort_deja_signale_ne_lit_pas_son_proprietaire(self):

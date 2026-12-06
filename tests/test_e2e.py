@@ -655,13 +655,13 @@ class TestShaping(unittest.TestCase):
         now = datetime(2026, 12, 1, tzinfo=timezone.utc)
 
         self.assertEqual(["proposed", "proposed"], [small.fields["Runwright Status"], big.fields["Runwright Status"]])
-        self.assertEqual([], monitor.probe_ready(banc.ports, banc.config, now))
+        self.assertEqual([], monitor.probe_issues(banc.ports, banc.config, now))
         self.assertEqual([], building.start_next(banc.ports, banc.config, PROJECT, None, "first-mate"))
 
         for issue in (small, big):  # le oui du director, sur GitHub
             banc.host.set_field(PROJECT, issue.number, "Runwright Status", "ready")
         small.blocked_by = []  # le bloqueur n'est pas l'objet du test
-        self.assertEqual(["sent issue.ready to first-mate"] * 2, monitor.probe_ready(banc.ports, banc.config, now))
+        self.assertEqual(["sent issue.triggered to first-mate"] * 2, monitor.probe_issues(banc.ports, banc.config, now))
         lines = building.start_next(banc.ports, banc.config, PROJECT, None, "first-mate")
         launched = [line.rsplit("(", 1)[1].partition(":")[0] for line in sorted(lines, key=_size_order)]
         self.assertEqual(["strict-quick", "build"], launched)

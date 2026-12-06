@@ -570,7 +570,7 @@ class TestQualifySansCouloir(BuildingCase):
                              "node": "frame", "status": status, "context": {}})
 
     def probe(self):
-        return monitor.probe_opportunities(self.ports, self.config, datetime(2026, 12, 1, tzinfo=timezone.utc))
+        return monitor.probe_issues(self.ports, self.config, datetime(2026, 12, 1, tzinfo=timezone.utc))
 
     def test_couloirs_pleins_rien_n_est_envoye_ni_note(self):
         self.assertEqual(self.probe(), [])
@@ -578,12 +578,12 @@ class TestQualifySansCouloir(BuildingCase):
 
     def test_un_couloir_libre_signale_une_fois_puis_de_nouveau_quand_un_autre_shaping_finit(self):
         self.shaping(1, "done")
-        self.assertEqual(self.probe(), ["sent issue.to_qualify to first-mate"])
+        self.assertEqual(self.probe(), ["sent issue.triggered to first-mate"])
         self.assertEqual(self.probe(), [])
         self.shaping(3, "running")  # le lancement signalé a été refusé : les couloirs sont repris
         self.assertEqual(self.probe(), [])
         self.shaping(2, "done")
-        self.assertEqual(self.probe(), ["sent issue.to_qualify to first-mate"])
+        self.assertEqual(self.probe(), ["sent issue.triggered to first-mate"])
         self.assertEqual(self.probe(), [])
 
 
