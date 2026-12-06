@@ -6,14 +6,16 @@ code de sortie n'est pas 0. Les tests le remplacent par un runner factice : aucu
 
 import json
 import subprocess
+import time
 
 from runwright.config import FIELD_DEFAULTS, FIELD_VALUES
-from runwright.ports.code_host import (Issue, Milestone, PullRequest, Review, ReviewComment,
+from runwright.ports.code_host import (Issue, Milestone, PullRequest, RateLimited, Review, ReviewComment,
                                        asks_for_changes, has_field_value, without_prefix)
 
 NEXT_GLOBAL_ID = "X-Github-Next-Global-ID: 1"  # les ID d'issue et de champ au format actuel
 GREEN_CONCLUSIONS = {"SUCCESS", "NEUTRAL", "SKIPPED"}
 FAILED_STATES = {"FAILURE", "ERROR"}
+SECONDARY_LIMIT_SECONDS = 60  # la pause quand GitHub ne dit pas quand la limite tombe (limite secondaire)
 
 ISSUE_FIELDS = """number title body state url
     labels(first: 50) { nodes { name } }
@@ -75,8 +77,10 @@ def subprocess_runner(args: list[str], input: str | None = None) -> str:
 
 
 class GitHub:
-    def __init__(self, runner=subprocess_runner):
-        self._run = runner
+    def __init__(self, runner=subprocess_runner, clock=time.time):
+        self._runner = runner
+        self._clock = clock
+        self._limit: RateLimited | None = None  # la limite en cours : tant qu'elle dure, aucun appel ne part
 
     # --- issues --------------------------------------------------------------
 
@@ -224,7 +228,38 @@ class GitHub:
         comments = self._paginated(f"repos/{project}/pulls/{pr}/comments")
         return [_review_from(item, comments) for item in sorted(counted, key=lambda item: item["submitted_at"])]
 
+    def rate_limited_until(self) -> float | None:
+        """La fin (epoch) de la limite de débit en cours, `None` s'il n'y en a pas (ou plus)."""
+        if self._limit is not None and self._clock() < self._limit.until:
+            return self._limit.until
+        return None
+
     # --- détails privés ------------------------------------------------------
+
+    def _run(self, args: list[str], input: str | None = None) -> str:
+        """Le seul chemin vers `gh` : une limite de débit en cours refuse l'appel sans le lancer (disjoncteur)."""
+        if self.rate_limited_until() is not None:
+            raise RateLimited(self._limit.until, self._limit.detail)
+        try:
+            return self._runner(args, input)
+        except GitHubError as error:
+            if _is_rate_limit(str(error)):
+                raise self._start_limit(str(error)) from error
+            raise
+
+    def _start_limit(self, detail: str) -> RateLimited:
+        self._limit = RateLimited(self._reset_instant(), detail)
+        return self._limit
+
+    def _reset_instant(self) -> float:
+        """La fin de la limite : la plus tardive des ressources épuisées de `gh api rate_limit` (qui ne compte pas dans
+        le quota), sinon une courte pause (limite secondaire, réponse illisible ou appel en échec)."""
+        try:
+            resources = json.loads(self._runner(["api", "rate_limit"], None))["resources"].values()
+            resets = [item["reset"] for item in resources if item.get("remaining") == 0]
+        except Exception:
+            resets = []
+        return float(max(resets)) if resets else self._clock() + SECONDARY_LIMIT_SECONDS
 
     def _counted_reviews(self, project: str, pr: int) -> list[dict]:
         reviews = self._paginated(f"repos/{project}/pulls/{pr}/reviews")
@@ -310,8 +345,13 @@ class GitHub:
             command += ["-F" if isinstance(value, int) else "-f", f"{key}={value}"]
         answer = json.loads(self._run(command))
         if answer.get("errors"):
-            raise GitHubError(answer["errors"][0]["message"])
+            message = answer["errors"][0]["message"]
+            raise self._start_limit(message) if _is_rate_limit(message) else GitHubError(message)
         return answer
+
+
+def _is_rate_limit(message: str) -> bool:
+    return "rate limit" in message.lower()
 
 
 def _issue_from(node: dict) -> Issue:

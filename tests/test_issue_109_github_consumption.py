@@ -2,6 +2,7 @@
 
 import contextlib
 import io
+import json
 import os
 import unittest
 import shutil
@@ -11,8 +12,9 @@ from pathlib import Path
 from unittest import mock
 
 from runwright import monitor
-from runwright.adapters.github import GitHub
+from runwright.adapters.github import GitHub, GitHubError
 from runwright.launch import start_mission
+from runwright.ports.code_host import RateLimited
 from runwright.round_cache import RoundCache
 from tests.test_building import BuildingCase
 from tests.test_github_adapter import ISSUE_NODE, FakeRunner, graphql
@@ -223,3 +225,81 @@ class GithubCadenceTest(MonitorTestCase):
             monitor.main(self.ports, CONFIG, sleep=sleep, keep_going=lambda: len(loops) < 5, clock=clock)
         self.assertEqual(len(reads(self.host, "open_issues")), 2)  # les tours 1 et 5
         self.assertEqual(woken, [1])  # réveillé au tour 2, sans attendre GitHub
+
+
+def exhausted(graphql_reset, core_reset=0, core_remaining=4000):
+    resources = {"core": {"limit": 5000, "remaining": core_remaining, "reset": core_reset},
+                 "graphql": {"limit": 5000, "remaining": 0, "reset": graphql_reset}}
+    return json.dumps({"resources": resources})
+
+
+class RateLimitAdapterTest(unittest.TestCase):
+    """C5 : l'adapter connaît la fin de la limite, et ne lance plus `gh` tant qu'elle dure."""
+    LIMIT = GitHubError("gh: API rate limit already exceeded for user ID 1.")
+
+    def setUp(self):
+        self.now = 1_000.0
+        self.issue = graphql({"repository": {"issue": ISSUE_NODE}})
+
+    def github(self, *responses):
+        self.runner = FakeRunner(*responses)
+        return GitHub(self.runner, clock=lambda: self.now)
+
+    def test_une_limite_leve_rate_limited_avec_la_fin_du_graphql_epuise(self):
+        github = self.github(("api rate_limit", exhausted(graphql_reset=1_500)), ("graphql", self.LIMIT))
+        with self.assertRaises(RateLimited) as caught:
+            github.get_issue("o/r", 7)
+        self.assertEqual(caught.exception.until, 1_500)
+        self.assertIn("GitHub rate limit exceeded until 00:25:00 UTC (gh: API rate limit already exceeded",
+                      str(caught.exception))
+
+    def test_avant_la_fin_aucun_appel_ne_part_apres_elle_gh_est_rappele(self):
+        github = self.github(("api rate_limit", exhausted(graphql_reset=1_500)), ("graphql", self.LIMIT))
+        with self.assertRaises(RateLimited):
+            github.get_issue("o/r", 7)
+        calls = len(self.runner.calls)
+        self.now = 1_499
+        with self.assertRaises(RateLimited) as caught:
+            github.get_issue("o/r", 7)
+        self.assertEqual((len(self.runner.calls), caught.exception.until), (calls, 1_500))
+        self.now = 1_500
+        self.runner.responses.insert(0, ("graphql", self.issue))
+        self.assertEqual(github.get_issue("o/r", 7).number, 7)
+        self.assertEqual(len(self.runner.calls), calls + 1)
+
+    def test_rate_limited_until_est_none_avant_la_fin_pendant_puis_none(self):
+        github = self.github(("api rate_limit", exhausted(graphql_reset=1_500)), ("graphql", self.LIMIT))
+        self.assertIsNone(github.rate_limited_until())
+        with self.assertRaises(RateLimited):
+            github.get_issue("o/r", 7)
+        self.assertEqual(github.rate_limited_until(), 1_500)
+        self.now = 1_500
+        self.assertIsNone(github.rate_limited_until())
+
+    def test_une_erreur_graphql_de_limite_est_classee_aussi(self):
+        errors = json.dumps({"errors": [{"type": "RATE_LIMIT", "message": "API rate limit exceeded for user ID 1"}]})
+        github = self.github(("api rate_limit", exhausted(graphql_reset=1_700)), ("graphql", errors))
+        with self.assertRaises(RateLimited) as caught:
+            github.get_issue("o/r", 7)
+        self.assertEqual(caught.exception.until, 1_700)
+
+    def test_une_limite_secondaire_sans_ressource_epuisee_attend_60_secondes(self):
+        healthy = json.dumps({"resources": {"core": {"remaining": 4000, "reset": 9_999}}})
+        github = self.github(("api rate_limit", healthy),
+                             ("issue comment", GitHubError("You have exceeded a secondary rate limit.")))
+        with self.assertRaises(RateLimited) as caught:
+            github.comment("o/r", 7, "hi")
+        self.assertEqual(caught.exception.until, 1_060)
+
+    def test_un_appel_rate_limit_en_echec_attend_60_secondes_aussi(self):
+        github = self.github(("api rate_limit", GitHubError("boom")), ("graphql", self.LIMIT))
+        with self.assertRaises(RateLimited) as caught:
+            github.get_issue("o/r", 7)
+        self.assertEqual(caught.exception.until, 1_060)
+
+    def test_une_autre_erreur_reste_une_github_error(self):
+        github = self.github(("graphql", GitHubError("HTTP 502")))
+        with self.assertRaises(GitHubError) as caught:
+            github.get_issue("o/r", 7)
+        self.assertNotIsInstance(caught.exception, RateLimited)
+        self.assertIsNone(github.rate_limited_until())

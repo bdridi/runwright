@@ -21,6 +21,7 @@ class FakeCodeHost:
         self.secrets: dict[str, list[str]] = {}
         self._next = 1
         self.merge_states: dict[tuple[str, int], str] = {}
+        self.limited_until: float | None = None  # la fin (epoch) d'une limite de débit simulée
 
     # ---------- programmation ----------
 
@@ -163,6 +164,9 @@ class FakeCodeHost:
 
     def secret_names(self, project):
         return list(self.secrets.get(project, []))
+
+    def rate_limited_until(self):
+        return self.limited_until
 
     def change_requests(self, project, pr):
         self.calls.append(("change_requests", project, pr))
