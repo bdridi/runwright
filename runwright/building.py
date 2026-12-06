@@ -28,21 +28,20 @@ class Triggered(NamedTuple):
 
 
 def triggered_issues(ports, config: dict, project: str) -> list[Triggered]:
-    """Les issues ouvertes dans un statut du director (`proposed`, `ready`, `[queue] director`) dont la table `[triggers]` nomme un workflow, sans run vivant, que
-    rien n'a encore jouées. Ne lève jamais pour une issue : un bloc illisible ou un workflow inconnu la gardent.
+    """Les issues ouvertes dans un statut du director (`proposed`, `ready`, `[queue] director`) dont la table
+    `[triggers]` nomme un workflow, sans run vivant. Ne lève jamais pour une issue : un bloc illisible ou un workflow
+    inconnu la gardent.
 
-    Jusqu'à #116, « déjà jouée » reste celle de chaque famille : un `building` terminé avec succès la cache (un échec
-    peut être relancé) ; un `shaping` la cache dès qu'un run du même workflow l'a prise (un échec n'est pas reproposé)."""
-    queue = queue_settings(config)
-    runs = ports.store.runs(project)
+    Rien d'autre ne la cache : une issue qui revient dans un statut du director (un run fini, un retour du director)
+    est une nouvelle entrée, que la clé du monitor (`issue.triggered:<projet>#<n>:<statut>:<runs de l'issue>`) ne
+    signale qu'une fois (ADR 0001, décision 3)."""
     families: dict[str, str] = {}
     found = []
     for status in director_statuses(config, capacity.layers_of(config, None)):
-        for issue in ports.code_host.issues_with_field(project, queue["field"], status):
+        for issue in ports.code_host.issues_with_field(project, queue_settings(config)["field"], status):
             route = _route_or_none(ports, config, project, issue)
-            family = _family_of(config, route, families)
-            if (route is None or route.workflow) and _not_played(ports, runs, project, issue, route, family):
-                found.append(Triggered(issue, status, route, family))
+            if (route is None or route.workflow) and not ports.store.live_run_for_issue(project, issue.number):
+                found.append(Triggered(issue, status, route, _family_of(config, route, families)))
     return found
 
 
@@ -83,15 +82,6 @@ def _family_of(config: dict, route, families: dict) -> str:
         except launching.LaunchRefused:
             families[route.workflow] = "building"
     return families[route.workflow]
-
-
-def _not_played(ports, runs: list, project: str, issue, route, family: str) -> bool:
-    if ports.store.live_run_for_issue(project, issue.number):
-        return False
-    mine = [run for run in runs if run.get("issue") == issue.number]
-    if family == "shaping":
-        return not any(run["workflow"] == route.workflow for run in mine)
-    return not any(run["status"] == "done" and run.get("family") == "building" for run in mine)
 
 
 def _start_one(ports, config: dict, project: str, number: int, caller: str) -> str:

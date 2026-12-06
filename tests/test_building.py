@@ -110,14 +110,14 @@ class NextTest(BuildingCase):
         self.ready(8)
         self.assertIn("(strict-quick: triggers ready.*.small, plugin)", self.next_lines()[0])
 
-    def test_un_echec_passe_puis_ready_de_nouveau_repart_mais_pas_un_run_vivant_ou_reussi(self):
+    def test_c3_un_run_fini_ne_cache_pas_l_issue_remise_ready_mais_un_run_vivant_oui(self):
         for number in (1, 2, 3):
             self.host.add_issue(PROJECT, number)
         self.ready(1, 2, 3)
         self.run_of(1, "failed")
         self.run_of(2, "done")
         self.run_of(3, "running")
-        self.assertEqual(self.triggered(), [1])
+        self.assertEqual(self.triggered(), [1, 2])
 
     def test_le_champ_de_la_file_vient_de_la_config(self):
         self.config["fields"] = {"status": "Ballet status"}
@@ -465,13 +465,20 @@ class TriggeredQualifyTest(BuildingCase):
         dock.sail(self.ports, self.config, by="director")
         self.assertEqual(self.probe(), ["sent issue.triggered to first-mate"])
 
-    def test_ni_une_feature_ni_une_opportunity_qualifiee_ou_deja_lancee(self):
+    def test_ni_une_feature_ni_une_opportunity_qualifiee(self):
         self.host.set_field(PROJECT, 1, "Runwright Status", "qualified")
         self.opportunity(2, kind="Feature")
+        self.assertEqual(self.probe(), [])
+
+    def test_c3_une_opportunity_remise_proposed_apres_un_qualify_est_qualifiee_de_nouveau(self):
         self.opportunity(3)
         self.store.save_run({"id": "qualify-3", "workflow": "qualify", "family": "shaping", "project": PROJECT,
-                             "issue": 3, "node": "draft", "status": "failed", "context": {}})
+                             "issue": 3, "node": "mark", "status": "done", "context": {}})
+        self.host.set_field(PROJECT, 1, "Runwright Status", "qualified")
+        self.assertEqual(self.probe(), ["sent issue.triggered to first-mate"])
         self.assertEqual(self.probe(), [])
+        (line,) = self.next_lines()
+        self.assertRegex(line, r"^launched qualify-3-\w+ ")
 
     def test_un_shaping_termine_ne_cache_pas_une_issue_ready(self):
         self.ready(1)
@@ -520,14 +527,33 @@ class ReadyProbeTest(BuildingCase):
         self.assertEqual(fait.body["detail"], {"project": PROJECT, "issue": 1, "title": "Wishlist", "status": "ready",
                                                "workflow": "build"})
 
-    def test_une_issue_avec_un_run_vivant_ou_reussi_n_est_pas_signalee(self):
+    def test_c3_une_issue_avec_un_run_vivant_n_est_pas_signalee_et_next_ne_lance_rien(self):
         self.host.add_issue(PROJECT, 2)
-        self.host.add_issue(PROJECT, 3)
-        self.ready(2, 3)
+        self.ready(2)
         self.run_of(2, "running")
-        self.run_of(3, "done")
+        self.probe()
         self.probe()
         self.assertEqual(self.facts(), [])
+        self.assertEqual(self.next_lines(), [])
+
+    def test_c3_une_issue_remise_ready_apres_un_run_reussi_est_une_nouvelle_entree_signalee_une_fois(self):
+        self.host.add_issue(PROJECT, 3)
+        self.ready(3)
+        self.run_of(3, "done")
+        self.probe()
+        self.probe()
+        (fait,) = self.facts()
+        self.assertEqual(3, fait.body["detail"]["issue"])
+        (line,) = [line for line in self.next_lines() if "#3" in line or "-3-" in line]
+        self.assertRegex(line, r"^launched build-3-\w+ ")
+
+    def test_c3_une_issue_bloquee_par_son_run_et_sans_run_vivant_n_est_pas_signalee(self):
+        self.host.add_issue(PROJECT, 4)
+        self.host.set_field(PROJECT, 4, "Runwright Status", "blocked")
+        self.run_of(4, "failed")
+        self.probe()
+        self.assertEqual(self.facts(), [])
+        self.assertEqual(self.next_lines(), [])
 
     def test_une_issue_relancee_apres_un_echec_puis_ready_de_nouveau_est_re_signalee(self):
         self.ready(1)
@@ -611,6 +637,14 @@ class ProjectDirectorStatusTest(BuildingCase):
         (fact,) = [m for m in self.orch.messages_to("first-mate", "fact") if m.body["fact"] == "issue.triggered"]
         self.assertEqual(("spike", 70, "to-spike"), (fact.body["detail"]["workflow"], fact.body["detail"]["issue"],
                                                       fact.body["detail"]["status"]))
+
+    def test_c3_une_issue_remise_ready_garde_son_signal_avec_un_statut_ajoute_par_le_projet(self):
+        self.host.set_field(PROJECT, 70, "Runwright Status", "ready")
+        monitor.probe_issues(self.ports, self.config, NOW)
+        (fact,) = [m for m in self.orch.messages_to("first-mate", "fact") if m.body["fact"] == "issue.triggered"]
+        self.assertEqual("ready", fact.body["detail"]["status"])
+        (line,) = self.next_lines()
+        self.assertRegex(line, r"^launched (build|strict-quick)-70-")
 
     def test_c2_next_lance_le_workflow_du_statut_ajoute(self):
         (line,) = self.next_lines()
