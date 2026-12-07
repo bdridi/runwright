@@ -1,5 +1,11 @@
 # Release notes
 
+## 0.43.0
+
+### Features
+
+- A run's page shows what its issue cost across all its runs in that project: the total, the split by role (first-mate and captain as "steering") and a chip per run; the Cost tab adds the run's own split by role. (#146)
+
 ## 0.42.0
 
 ### Features

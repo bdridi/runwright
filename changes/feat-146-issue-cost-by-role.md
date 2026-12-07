@@ -1,1 +1,0 @@
-A run's page shows what its issue cost across all its runs in that project: the total, the split by role (first-mate and captain as "steering") and a chip per run; the Cost tab adds the run's own split by role.
