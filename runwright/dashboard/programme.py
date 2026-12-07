@@ -70,8 +70,8 @@ def _identity(row: dict):
 
 def _with_state(row: dict, runs: list[dict], done: set, pending: set) -> dict:
     latest = runs[-1] if runs else None
-    run = {"run": latest["id"], "workflow": latest["workflow"], "node": latest["node"]} if latest else \
-        {"run": None, "workflow": None, "node": None}
+    run = {"run": latest["id"], "workflow": latest["workflow"], "node": latest["node"],
+           "worker": latest.get("worker")} if latest else {"run": None, "workflow": None, "node": None, "worker": None}
     return {**row, **run, "state": _state(row, latest, done, pending)}
 
 

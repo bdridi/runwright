@@ -12,7 +12,7 @@ from unittest import mock
 
 from runwright.adapters.sqlite_store import SqliteStore
 from runwright.dashboard import demo, run_list, server
-from tests.test_dashboard_english import _labels, _play, _words
+from tests.test_dashboard_english import EMPTY_OVERVIEW, _labels, _play, _words
 
 PROJECT = "acme/shop"  # non inscrit au registre : ses workflows sont les intégrés
 
@@ -198,6 +198,69 @@ class BandAndRowsOfThePageTest(_SevenRuns):
         gate, cause = _words(cards["build-44-b7f3"]), _words(cards["strict-quick-136-fc2f"])
         self.assertTrue(gate.startswith("Needs a decision plan gate with you node plan_gate"), gate)
         self.assertTrue(cause.startswith("Needs a decision wait_ci.no_checks with you node wait_ci"), cause)
+
+class WorkersOfAMissionTest(_SevenRuns):
+    """C3 : le programme d'une mission dit qui tient le run de chaque ligne."""
+
+    def test_les_runs_building_et_les_lignes_du_programme_portent_leur_worker(self):
+        with closing(sqlite3.connect(self.path)) as base, base:
+            base.execute("INSERT INTO missions(id, project, milestone, status) VALUES ('v1', ?, 'v1', 'active')", (PROJECT,))
+            base.execute("UPDATE runs SET mission = 'v1' WHERE id = 'build-73-3ae2'")
+        mission, = server.missions(self.connection)
+        reviewer = {"kind": "agent", "role": "reviewer"}
+        self.assertEqual([reviewer], [run["worker"] for run in mission["phases"]["building"]])
+        self.assertEqual([reviewer], [row["worker"] for row in mission["programme"]])
+        self.assertNotIn("state_json", mission["runs"][0])
+
+    def test_l_aboutissement_d_un_shaping_le_dit_aussi(self):
+        self.add("shape-1-0007", "shape", "shaping", None, "publish", "done")
+        context = {"drafts": [{"key": "a", "title": "A"}], "published": {"a": 73}}
+        with closing(sqlite3.connect(self.path)) as base, base:
+            base.execute("UPDATE runs SET state_json = ? WHERE id = 'shape-1-0007'", (json.dumps({"context": context}),))
+        row, = server.run_detail(self.connection, "shape-1-0007")["outcome"]
+        self.assertEqual({"kind": "agent", "role": "reviewer"}, row["worker"])
+
+
+@unittest.skipUnless(shutil.which("node"), "node is not installed")
+class SameWordsEverywhereTest(_SevenRuns):
+    """C3 : les filtres, le programme, la page d'un run et la vue d'ensemble disent les mêmes mots."""
+
+    def step(self, state, worker=None, node="code") -> str:
+        return _words(_play("return stepPill(given.data);", data={"state": state, "worker": worker, "node": node}))
+
+    def test_les_filtres_de_statut(self):
+        page = _play("return workflowsPage();", data=run_list.page(self.connection, {}))
+        chips = re.search(r'<div class="stseg".*?</div>', page, re.S).group()
+        self.assertEqual(["All 7", "Running 5", "Needs a decision 2", "Parked 0", "Done 0", "Failed 0"],
+                         _labels(chips, "button"))
+
+    def test_les_etapes_d_une_mission(self):
+        held = {"kind": "decision", "holder": "captain", "cause": "proof.loop"}
+        gated = {"kind": "decision", "holder": "director", "cause": "gate.plan"}
+        self.assertEqual("Needs a decision · with the captain", self.step("escalated", held))
+        self.assertEqual("Needs a decision · plan gate · with you", self.step("escalated", gated))
+        self.assertEqual("Running · script · wait_ci", self.step("waiting", {"kind": "script", "node": "wait_ci"}))
+        self.assertEqual("Running · code", self.step("waiting"))
+
+    def test_le_resume_d_une_mission(self):
+        rows = [{"state": state} for state in ("running", "waiting", "escalated")]
+        note = _play("return voyageNote({programme:given.data});", data=rows)
+        self.assertEqual("2 running · 1 needs a decision", note)
+        self.assertEqual("2 need a decision", _play("return voyageNote({programme:given.data});", data=[rows[2]] * 2))
+
+    def test_l_en_tete_de_la_page_d_un_run(self):
+        page = _play("return runPage();", data=server.run_detail(self.connection, "build-73-3ae2"))
+        header = _words(re.search(r'<div class="pills">.*?</div>', page, re.S).group())
+        self.assertTrue(header.startswith("Running reviewer at work"), header)
+
+    def test_la_vue_d_ensemble_et_la_sidebar(self):
+        overview = server.overview(self.connection)
+        shown = {**EMPTY_OVERVIEW, **{key: overview[key] for key in ("projects", "live", "escalations", "workflows")}}
+        page, side = _play("paintSide(); return [overviewPage(), elements.projects.innerHTML];", shown)
+        self.assertIn("Overview 5 running · 2 need a decision", _words(page))
+        self.assertIn("Needs a decision 2", _words(page))
+        self.assertNotIn("escalation", _words(page).lower())
+        self.assertIn('title="2 need a decision"', side)
 
 
 if __name__ == "__main__":

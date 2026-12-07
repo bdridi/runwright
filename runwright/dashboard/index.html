@@ -553,6 +553,8 @@ const ENDED = new Set(['done', 'parked', 'failed']);
 /* Les mots du director : « Running » réunit running et waiting, « Needs a decision » est escalated (ADR 0003). */
 const STATUS = {running:['run', 'Running'], waiting:['run', 'Running'], escalated:['q', 'Needs a decision'], done:['ok', 'Done'], parked:['park', 'Parked'], failed:['bad', 'Failed']};
 const pill = (status, gate) => { const [cls, text] = STATUS[status] || ['', status]; return `<span class="sp ${cls}"><i class="dot"></i>${esc(gate ? `${text} · ${gate} gate` : text)}</span>`; };
+const needs = n => `need${n === 1 ? 's' : ''} a decision`;
+const needText = n => `${grouped(n)} ${needs(n)}`;
 const gateOf = cause => String(cause || '').startsWith('gate.') ? String(cause).slice('gate.'.length) : '';
 /* Qui tient le run (`worker`, déduit par le serveur) : l'agent d'un rôle, un script, ou celui qui doit décider. */
 const HOLDERS = {'first-mate':'the first-mate', captain:'the captain', director:'you'};
@@ -619,13 +621,13 @@ function rowsTable(rows) {
 }
 function overviewPage() {
   const esc_ = escalations(), runs = live(), ms = missions().filter(m => m.status === 'active');
-  const all = OV.costs;
-  return `<div class="hero-line"><h1 style="margin:0">Overview</h1><span>${plural(runs.length, 'live run')} · ${plural(esc_.length, 'open escalation')}</span></div>
+  const all = OV.costs, running = runs.filter(r => r.status !== 'escalated').length;
+  return `<div class="hero-line"><h1 style="margin:0">Overview</h1><span>${grouped(running)} running · ${needText(esc_.length)}</span></div>
     <section><h3>Health · agents</h3>${agentsStrip()}</section>
-    ${esc_.length ? `<section><h3>Open escalations <span class="cnt q">${esc_.length}</span></h3><div class="diagrams">${esc_.map(escalationCard).join('')}</div></section>` : ''}
+    ${esc_.length ? `<section><h3>Needs a decision <span class="cnt q">${esc_.length}</span></h3><div class="diagrams">${esc_.map(escalationCard).join('')}</div></section>` : ''}
     <div class="kpis">
       <div class="kpi"><small>Live runs</small><b class="${runs.length ? 'run' : ''}">${runs.length}</b></div>
-      <div class="kpi"><small>Open escalations</small><b class="${esc_.length ? 'q' : ''}">${esc_.length}</b></div>
+      <div class="kpi"><small>Needs a decision</small><b class="${esc_.length ? 'q' : ''}">${esc_.length}</b></div>
       <div class="kpi"><small>Active missions</small><b class="${ms.length ? 'accent' : ''}">${ms.length}</b></div></div>
     <section><h3>Costs <a class="more" href="#/costs">details</a></h3><div class="kpis">
       ${[['today', 'Today'], ['week', '7 days'], ['month', '30 days']].map(([k, l]) => `<div class="kpi"><small>${l}</small><b>${usd(all.periods[k].usd)}</b><em>incl. steering ${usd(all.periods[k].piloting)}</em></div>`).join('')}
@@ -634,7 +636,7 @@ function overviewPage() {
     <section><h3>Live runs</h3>${runs.length ? runTable(runs, 'live') : '<p class="empty">Nothing is running.</p>'}</section>
     <section><h3>Workflows</h3><div class="now-grid">${workflows().map(w => `<a class="card now-card" href="#/wf/${encodeURIComponent(w.name)}">
       <div class="now-big"><b>${esc(w.name)}</b><span class="tag">${esc(w.family)}</span></div>
-      <div class="muted">${plural(w.runs, 'run')}${w.live ? ` · ${w.live} live` : ''}${w.escalated ? ` · <span style="color:var(--warn)">${w.escalated} escalated</span>` : ''}${w.last_at ? ' · last ' + when(w.last_at) : ''}</div></a>`).join('') || '<p class="empty">No run in the database.</p>'}</div></section>`;
+      <div class="muted">${plural(w.runs, 'run')}${w.live ? ` · ${w.live} live` : ''}${w.escalated ? ` · <span style="color:var(--warn)">${needText(w.escalated)}</span>` : ''}${w.last_at ? ' · last ' + when(w.last_at) : ''}</div></a>`).join('') || '<p class="empty">No run in the database.</p>'}</div></section>`;
 }
 
 /* --- les workflows : une seule liste des runs du périmètre, filtrée et paginée par le serveur ------- */
@@ -664,7 +666,7 @@ function familyBlock({family, runs, workflows}) {
     <div class="lf-w">${workflows.map((w, i) => `<button class="${F.workflow === w.workflow && F.status === 'active' ? 'on' : ''}" data-wff="workflow:${esc(w.workflow)}"><i style="${shade(i)}"></i>${esc(w.workflow)} <b>${grouped(w.runs)}</b></button>`).join('')}</div></div>`;
 }
 /* La barre de filtres : les comptes sont ceux du serveur (`facets`), la page n'en calcule que les totaux. */
-const STATUS_CHIPS = [['', 'All', ''], ['active', 'Active', 'run'], ['escalated', 'Escalated', 'q'], ['done', 'Done', 'ok'], ['failed', 'Failed', 'bad'], ['parked', 'Parked', 'park']];
+const STATUS_CHIPS = [['', 'All', ''], ['running', 'Running', 'run'], ['needs', 'Needs a decision', 'q'], ['parked', 'Parked', 'park'], ['done', 'Done', 'ok'], ['failed', 'Failed', 'bad']];
 let openDD = '';
 const sumRuns = lines => lines.reduce((total, line) => total + line.runs, 0);
 function filterBar({status, family, workflow}) {
@@ -1105,7 +1107,7 @@ function runPage() {
   return `<div class="crumbs"><a href="#/wf">Workflows</a> › <a href="#/wf/${encodeURIComponent(r.workflow)}">${esc(r.workflow)}</a> › <b>${r.issue ? '#' + r.issue : esc(r.id)}</b></div>
     <div class="d-head"><div><div class="d-kick">${wfBadge(r)}${r.issue ? issueLink(r) : ''}<span class="faint mono">${esc(r.id)}</span></div>
       <h1 class="d-title">${esc(titleOf(r)) || `<span>${esc(r.workflow)}</span> ${itemOf(r)}`}</h1>
-      ${branch ? `<div class="d-branch"><i class="fa-solid fa-code-branch"></i><span class="mono">${esc(branch)}</span></div>` : ''}<div class="pills">${pill(r.status)}<span class="tag">${esc(r.family)}</span><span class="proj">${esc(r.project)}</span><span class="tag">${esc(r.mode)}</span>
+      ${branch ? `<div class="d-branch"><i class="fa-solid fa-code-branch"></i><span class="mono">${esc(branch)}</span></div>` : ''}<div class="pills">${statusCell(r)}<span class="tag">${esc(r.family)}</span><span class="proj">${esc(r.project)}</span><span class="tag">${esc(r.mode)}</span>
       <span class="tag">owner: ${esc(r.owner || '—')}</span>${r.mission ? `<a class="tag" href="${missionHref(r.mission)}">mission ${esc(r.mission)}</a>` : ''}</div></div></div>
     ${d.escalation ? escalationCard({...d.escalation, run:r.id, workflow:r.workflow, project:r.project, issue:r.issue}) : ''}
     <div class="metrics">${metric('Current node', `<span class="mono">${esc(r.node)}</span>`)}${metric('Duration', liveDur(r.started_at, ENDED.has(r.status) ? r.updated_at : null))}
@@ -1118,11 +1120,14 @@ function runPage() {
 
 /* --- missions : l'objectif, le voyage (l'avancement du programme), la préparation et la navigation --------------- */
 /* Une ligne du programme : l'issue (ou le draft pas encore publié), son état, le run building qui la porte. */
-const STEP = {done:['ok', 'done'], running:['run', 'running'], waiting:['run', 'waiting'], escalated:['q', 'escalated'],
+const STEP = {done:['ok', 'done'], running:STATUS.running, waiting:STATUS.waiting, escalated:STATUS.escalated,
   stopped:['bad', 'stopped'], blocked:['park', 'blocked'], draft:['park', 'draft'], todo:['park', 'ready']};
+/* Une ligne en cours ajoute qui tient son run (précédé de la gate attendue) ; à défaut, son nœud. */
 function stepPill(row) {
-  const [cls, text] = STEP[row.state] || ['', row.state], node = ['running', 'waiting', 'escalated'].includes(row.state) && row.node ? ` · ${row.node}` : '';
-  return `<span class="sp ${cls}"><i class="dot"></i>${esc(text + node)}</span>`;
+  const [cls, text] = STEP[row.state] || ['', row.state], gate = gateOf(row.worker?.cause);
+  const live = ['running', 'waiting', 'escalated'].includes(row.state);
+  const parts = [text, gate && `${gate} gate`, live && (workerText(row.worker) || row.node)];
+  return `<span class="sp ${cls}"><i class="dot"></i>${esc(parts.filter(Boolean).join(' · '))}</span>`;
 }
 const issueOf = n => typeof n === 'number' ? `#${n}` : `draft ${esc(n)}`;
 function programmeRows(rows, withKey = false) {
@@ -1177,7 +1182,7 @@ function voyageNote(m) {
   const left = m.programme.filter(r => r.state !== 'done'), count = s => left.filter(r => s.includes(r.state)).length;
   if (!m.programme.length) return 'Waiting for the programme from the preparation';
   if (!left.length) return 'Programme complete';
-  return [[count(['running', 'waiting']), 'under way'], [count(['escalated']), 'escalated'], [count(['blocked']), 'waiting on a blocker'],
+  return [[count(['running', 'waiting']), 'running'], [count(['escalated']), needs(count(['escalated']))], [count(['blocked']), 'waiting on a blocker'],
     [count(['todo', 'draft']), 'to launch'], [count(['stopped']), 'stopped']].filter(([n]) => n).map(([n, l]) => `${n} ${l}`).join(' · ');
 }
 function preparation(runs) {
@@ -1408,7 +1413,7 @@ function projectItem([key, label]) {
   const avatar = key === 'all' ? '<span class="av" style="--c:var(--accent)"><i class="fa-solid fa-layer-group"></i></span>'
     : `<span class="av" style="--c:var(${hueOf(key)})">${esc(key[0].toUpperCase())}</span>`;
   return `<button class="pi ${project === key ? 'on' : ''}" data-project="${esc(key)}" aria-pressed="${project === key}">${avatar}<span class="pn">${esc(label)}</span>
-    ${running ? `<span class="cnt run" title="${plural(running, 'live run')}">${running}</span>` : ''}${open ? `<span class="cnt q" title="${plural(open, 'open escalation')}">${open}</span>` : ''}${projectLanes(key)}</button>`;
+    ${running ? `<span class="cnt run" title="${plural(running, 'live run')}">${running}</span>` : ''}${open ? `<span class="cnt q" title="${needText(open)}">${open}</span>` : ''}${projectLanes(key)}</button>`;
 }
 let paintedSide = '';
 function paintSide() {

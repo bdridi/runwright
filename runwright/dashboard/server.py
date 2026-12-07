@@ -174,7 +174,7 @@ def _outcome(connection, row, state):
         return None
     published = set(((state.get("context") or {}).get("published") or {}).values())
     building = [run for run in _building_runs(connection, "project = ?", [row["project"]]) if run["issue"] in published]
-    return programme.items([{"id": row["id"], "state": state}], building)
+    return programme.items([{"id": row["id"], "state": state}], with_workers(connection, building))
 
 
 def _repos(context):
@@ -276,7 +276,7 @@ def _mission(connection, row):
     keys = [row["id"], row["milestone"]]
     orders = _json(row["orders_json"])
     shaping = _preparation(connection, row, keys)
-    building = _building_runs(connection, "mission IN (?, ?)", keys)
+    building = with_workers(connection, _building_runs(connection, "mission IN (?, ?)", keys))
     planned = programme.items(shaping, building, _json(row.get("issues_json")) or [])
     shaping = [{key: value for key, value in run.items() if key != "state"} for run in shaping]
     return {
@@ -306,7 +306,8 @@ def _preparation(connection, mission, keys):
 
 
 def _building_runs(connection, where, values):
-    return _rows(connection, f"""SELECT {RUN_COLUMNS} FROM runs WHERE family != 'shaping' AND {where}
+    return _rows(connection, f"""SELECT {RUN_COLUMNS}, project, owner, state_json FROM runs
+                                 WHERE family != 'shaping' AND {where}
                                  ORDER BY started_at, id""", values)
 
 
