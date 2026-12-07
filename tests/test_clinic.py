@@ -4,6 +4,7 @@ Chaque fichier vit dans un dossier temporaire sous un `RUNWRIGHT_HOME` détourn�
 partout où il sonderait la machine."""
 
 import contextlib
+import dataclasses
 import io
 import json
 import os
@@ -254,6 +255,28 @@ class DashboardCommandTest(ClinicCase):
         self.assertEqual({"bdridi/anti-murphy": "antimurphy"}, aliases())
 
 
+def _report(checks=CHECKS, age=timedelta(minutes=4)) -> dict:
+    """Le contenu de `doctor.json` pour ces contrôles, noté il y a `age`."""
+    captured = (datetime.now(timezone.utc) - age).isoformat(timespec="seconds")
+    return {"captured_at": captured, "checks": [dataclasses.asdict(check) for check in checks]}
+
+
+def _overview(doctor=None, **values) -> dict:
+    """La vue d'ensemble du critère C2 : ce rapport (celui du critère par défaut) et les alias du registre."""
+    return {**EMPTY_OVERVIEW, "doctor": _report() if doctor is None else doctor, "aliases": ALIASES,
+            "projects": sorted(ALIASES), **values}
+
+
+def _cards(page: str) -> list[str]:
+    """Chaque section du rapport, dans l'ordre."""
+    return page.split('<div class="card dr-card">')[1:]
+
+
+def _rows(card: str) -> list[str]:
+    """Chaque ligne d'une section, dans l'ordre."""
+    return card.split('<div class="dr-row">')[1:]
+
+
 @unittest.skipUnless(shutil.which("node"), "node is not installed")
 class ClinicTabsTest(unittest.TestCase):
     """C1 : la Clinic et ses onglets."""
@@ -271,7 +294,8 @@ class ClinicTabsTest(unittest.TestCase):
         self.assertEqual(capacity, shown)
 
     def test_l_onglet_du_rapport(self):
-        sub, shown = _play("location.hash = '#/clinic/doctor'; return [menu(route()).sub, clinicPage(route())];")
+        sub, shown = _play("location.hash = '#/clinic/doctor'; return [menu(route()).sub, clinicPage(route())];",
+                           _overview())
         self.assertEqual(["false", "true"], re.findall(r'aria-selected="(\w+)"', sub))
         self.assertEqual(["Doctor report"], _labels(shown, "h1"))
 
@@ -279,6 +303,54 @@ class ClinicTabsTest(unittest.TestCase):
         routes = _play("return ['#/insights', '#/insights/capacity', '#/insights/doctor'].map(hash => {"
                        "  location.hash = hash; const rt = route(); return [rt.page, clinicTabOf(rt)]; });")
         self.assertEqual([["clinic", "capacity"]] * 3, routes)
+
+
+@unittest.skipUnless(shutil.which("node"), "node is not installed")
+class DoctorReportTest(unittest.TestCase):
+    """C2 : le rapport, avec ses problèmes."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.page = _play("return doctorPage();", _overview())
+        cls.cards = _cards(cls.page)
+
+    def test_l_en_tete_dit_quand_et_comment_rafraichir(self):
+        hero = re.search(r'<div class="hero-line">.*?</div>', self.page, re.S).group()
+        self.assertRegex(hero, r'checked <time class="tick" data-at="[^"]+"></time> · run')
+        self.assertEqual("Doctor report checked · run runwright doctor to refresh", _words(hero))
+
+    def test_la_machine_puis_les_projets_a_problemes_puis_les_autres(self):
+        titles = [re.search(r'<div class="dr-h">(.*?)<span class="sp', card, re.S).group(1) for card in self.cards]
+        self.assertEqual(["Machine", "antimurphy bdridi/anti-murphy", "flownest FlowNestFR/flownest-specs"],
+                         [_words(title) for title in titles])
+        self.assertIn("<small>bdridi/anti-murphy</small>", titles[1])
+        self.assertNotIn("<small>", titles[0])
+
+    def test_les_problemes_viennent_les_premiers_avec_leur_correctif(self):
+        machine, antimurphy = _rows(self.cards[0]), _rows(self.cards[1])
+        self.assertEqual("warning version · installed 0.33.2, running 0.34.0 fix runwright upgrade", _words(machine[0]))
+        self.assertEqual(f"failing queue field Runwright Status · lacks parked fix {FIELD_FIX}", _words(antimurphy[0]))
+        self.assertEqual(["ok tool git · git version 2.47.1", "ok gh auth · logged in"],
+                         [_words(row) for row in machine[1:]])
+
+    def test_chaque_ligne_porte_son_icone_et_son_mot(self):
+        found = re.findall(r'<span class="ck (\w+)"><i class="fa-solid ([\w-]+)"></i>(\w+)</span>', self.page)
+        self.assertEqual(len(CHECKS), len(found))
+        self.assertEqual({("ok", "fa-check", "ok"), ("warning", "fa-triangle-exclamation", "warning"),
+                          ("failing", "fa-circle-xmark", "failing")}, set(found))
+
+    def test_chaque_section_dit_ce_qu_il_y_a_a_regarder(self):
+        self.assertEqual(["1 check to look at", "1 check to look at", "all ok"],
+                         [_words(re.search(r'<span class="sp.*?</span>', card, re.S).group()) for card in self.cards])
+        self.assertIn("2 problems to fix. machine: version · antimurphy: queue field Runwright Status",
+                      _words(self.page))
+
+    def test_un_correctif_met_ses_commandes_en_code_et_rien_ne_s_injecte(self):
+        checks = [Check("warning", "elsewhere", "<b>", "x < y", "run `orca <run-use>` now")]
+        page = _play("return doctorPage();", _overview(_report(checks), aliases=None))
+        self.assertIn("<code>orca &lt;run-use&gt;</code>", page)
+        self.assertIn('<b class="mono">&lt;b&gt;</b>', page)
+        self.assertIn("<b>elsewhere</b>\n", page)  # sans nom complet, pas de seconde ligne
 
 
 class OldNameTest(unittest.TestCase):

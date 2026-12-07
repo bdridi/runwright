@@ -486,6 +486,18 @@ pre.text { white-space:pre-wrap; word-break:break-word; margin:6px 0 0; padding:
   .legend i { display:inline-block; width:8px; height:8px; border-radius:2px; margin-right:5px; background:var(--c); }
   .scroll-x { overflow-x:auto; }
   .note { padding:9px 12px; border-radius:var(--radius); background:var(--warn-bg); color:var(--warn); } .note.failing { background:var(--bad-bg); color:var(--bad); }
+  .note.ok { background:var(--ok-bg); color:var(--ok); }
+  /* la Clinic : le rapport du doctor, une carte par portée, un contrôle par ligne */
+  .dr-card { display:grid; gap:2px; padding:0; overflow:hidden; }
+  .dr-h { display:flex; align-items:center; gap:10px; flex-wrap:wrap; padding:11px 16px; border-bottom:1px solid var(--line); background:var(--soft); }
+  .dr-h b { font-size:14px; } .dr-h small { color:var(--muted); font-family:"Geist Mono", ui-monospace, monospace; font-size:11.5px; } .dr-h .sp { margin-left:auto; }
+  .dr-row { display:grid; grid-template-columns:104px minmax(0, 1fr); gap:4px 14px; padding:10px 16px; border-top:1px solid var(--line); align-items:start; overflow-wrap:anywhere; }
+  .dr-row:first-of-type { border-top:0; }
+  .dr-row .ck { display:inline-flex; align-items:center; gap:6px; font-size:12px; font-weight:700; padding:2px 9px; border-radius:999px; width:fit-content; background:var(--soft); color:var(--muted); }
+  .dr-row .ck.ok { background:var(--ok-bg); color:var(--ok); } .dr-row .ck.warning { background:var(--warn-bg); color:var(--warn); } .dr-row .ck.failing { background:var(--bad-bg); color:var(--bad); }
+  .dr-row b { font-weight:600; } .dr-row .msg { color:var(--muted); }
+  .dr-fix { grid-column:2; display:flex; gap:10px; align-items:flex-start; margin-top:2px; padding:8px 11px; border-radius:8px; background:var(--soft); border-left:3px solid var(--fixc, var(--q-dot)); font-size:12.5px; }
+  .dr-fix.failing { --fixc:var(--bad); } .dr-fix b { color:var(--fg); white-space:nowrap; } .dr-fix code { background:var(--card); border:1px solid var(--line); padding:0 5px; border-radius:4px; font-size:12px; }
   /* téléphone : la sidebar devient le bandeau du haut, les projets une rangée de pastilles qu'on fait défiler */
   @media (max-width:900px) {
     body { display:block; }
@@ -501,6 +513,7 @@ pre.text { white-space:pre-wrap; word-break:break-word; margin:6px 0 0; padding:
     .plns, .gauges { display:none; }   /* le bandeau reste bas : la page Clinic porte le détail */
     .tabbar a.on { color:var(--accent); }
     .subnav a.on { background:var(--accent); border-color:var(--accent); color:#fff; }
+    .dr-row { grid-template-columns:minmax(0, 1fr); } .dr-fix { grid-column:1; flex-direction:column; gap:2px; }
   }
 </style>
 </head>
@@ -1353,8 +1366,45 @@ function capacityPage() {
 }
 
 /* --- la Clinic : la capacité de la machine et le rapport du doctor ---------------------------------------------- */
+/* `OV.doctor` est `doctor.json` tel quel : {captured_at, checks:[{status, scope, name, detail, fix}]} ; `scope` vaut
+   'machine' ou l'alias d'un projet. Un problème est un contrôle en `warning` ou en `failing`. */
+const CHECK = {ok:['fa-check', 'ok'], warning:['fa-triangle-exclamation', 'warning'], failing:['fa-circle-xmark', 'failing']};
+const PROBLEMS = new Set(['warning', 'failing']);
+const problemsIn = checks => checks.filter(c => PROBLEMS.has(c.status));
+const problems = () => problemsIn(OV?.doctor?.checks || []);
+const fullNameOf = alias => Object.entries(OV.aliases || {}).find(([, a]) => a === alias)?.[0] || '';
+const code = text => esc(text).replace(/`([^`]+)`/g, '<code>$1</code>');
+/* La machine d'abord, puis les projets qui ont un problème, puis les autres ; à rang égal, l'ordre du fichier. */
+function doctorScopes() {
+  const by = new Map();
+  for (const check of OV.doctor.checks) by.set(check.scope, [...(by.get(check.scope) || []), check]);
+  const rank = ([scope, checks]) => scope === 'machine' ? 0 : problemsIn(checks).length ? 1 : 2;
+  return [...by].sort((a, b) => rank(a) - rank(b));
+}
+function checkRow(c) {
+  const [icon, word] = CHECK[c.status];
+  const fix = PROBLEMS.has(c.status) && c.fix ? `<div class="dr-fix ${c.status}"><b><i class="fa-solid fa-wrench"></i> fix</b><span>${code(c.fix)}</span></div>` : '';
+  return `<div class="dr-row"><span class="ck ${c.status}"><i class="fa-solid ${icon}"></i>${word}</span><div><b class="mono">${esc(c.name)}</b> <span class="msg">· ${esc(c.detail)}</span></div>${fix}</div>`;
+}
+const checkRows = checks => [...problemsIn(checks), ...checks.filter(c => !PROBLEMS.has(c.status))].map(checkRow).join('');
+function scopeCard([scope, checks]) {
+  const title = scope === 'machine' ? 'Machine' : scope, full = scope === 'machine' ? '' : fullNameOf(scope);
+  const n = problemsIn(checks).length, tone = !n ? 'ok' : checks.some(c => c.status === 'failing') ? 'bad' : 'q';
+  return `<div class="card dr-card"><div class="dr-h"><b>${esc(title)}</b>${full ? `<small>${esc(full)}</small>` : ''}
+    <span class="sp ${tone}"><i class="fa-solid ${n ? 'fa-triangle-exclamation' : 'fa-check'}"></i>${n ? plural(n, 'check') + ' to look at' : 'all ok'}</span></div>${checkRows(checks)}</div>`;
+}
+function problemsCallout(scopes) {
+  const n = problems().length;
+  if (!n) return '<div class="note ok"><i class="fa-solid fa-check"></i> All checks pass</div>';
+  const named = scopes.filter(([, checks]) => problemsIn(checks).length)
+    .map(([scope, checks]) => `${esc(scope)}: ${problemsIn(checks).map(c => esc(c.name)).join(', ')}`).join(' · ');
+  return `<div class="callout"><b><i class="fa-solid fa-triangle-exclamation"></i> ${plural(n, 'problem')} to fix.</b><span>${named}</span></div>`;
+}
 function doctorPage() {
-  return '<div class="hero-line"><h1 style="margin:0">Doctor report</h1></div>';
+  if (!OV.doctor) return '<p class="empty">No doctor report yet: run <code>runwright doctor</code></p>';
+  const scopes = doctorScopes();
+  return `<div class="hero-line"><h1 style="margin:0">Doctor report</h1><span>checked ${when(OV.doctor.captured_at)} · run <code>runwright doctor</code> to refresh</span></div>
+    ${problemsCallout(scopes)}${scopes.map(scopeCard).join('')}`;
 }
 const CLINIC_TABS = [['capacity', 'Capacity'], ['doctor', 'Doctor report']];
 const clinicTabOf = rt => rt.id === 'doctor' ? 'doctor' : 'capacity';
