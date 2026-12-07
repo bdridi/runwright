@@ -29,7 +29,8 @@ runwright/
   messages.py                   enveloppes : Message, Report, Escalation, Remedy ; leur (dé)sérialisation
   actions.py                    les actions déterministes intégrées, par nom
   roles.py                      la table des rôles (skill, cli, modèle, résultats permis) et le prompt d'un tour
-  instructions.py               les fichiers d'instructions effectifs d'un projet, nommés par couche, et leur empreinte
+  instructions.py               la résolution d'un rôle couche par couche (core, method, extends), les fichiers
+                                d'instructions d'un projet et leur empreinte
   isolation.py                  les variables qui séparent les runs parallèles d'un projet : slot et ports (§10)
   config.py                     lit config/default.toml + ~/.runwright/config.toml + <projet>/.runwright/config.toml (fusion) ;
                                 le registre des projets de la machine (`[projects.<alias>]` : `project`, `path`)
@@ -240,11 +241,20 @@ revient, part telle quelle : le run escalade `action.error`, dont le message dit
 
 Un rôle (config `[roles.<nom>]`) : `skill`, `cli` (`claude` par défaut), `model`, `results` (liste permise),
 `writes` (périmètre, texte pour le prompt). `roles.prompt(role, state, node, instruction) -> str` dit : le skill à
-charger, l'élément (issue/demande), le nœud, les instructions propres au rôle s'il y en a
-(`~/.runwright/roles/<rôle>.md`, puis `<projet>/.runwright/roles/<rôle>.md`, la plus précise gagne ; c'est
-`runwright/instructions.py` qui les trouve, ADR 0002), la consigne, les
+charger, l'élément (issue/demande), le nœud, ce qu'il faut lire, la consigne, les
 rapports utiles, et **comment rendre** :
 `runwright report --result <r> --summary "..." [--data-file f.json]`, `runwright ask --to <rôle|owner> "question"`.
+
+**Le core et la méthode d'un rôle** (`runwright/instructions.py`, ADR 0002). Le **core** est le skill,
+`skills/<skill>/SKILL.md` : ce qu'un autre nœud ou le moteur lit ; aucune couche ne le remplace. La **méthode**,
+`skills/<skill>/method.md`, est sa façon de travailler. Les couches au-dessus du plugin, la machine
+(`~/.runwright/roles/`) puis le projet (`<projet>/.runwright/roles/`), portent des fichiers nommés par le **rôle** :
+`<rôle>.override.md` remplace la méthode, `<rôle>.extend.md` s'y ajoute, et `<rôle>.md` est lu comme un ajout.
+`role_files(role, skill, project_dir)` rend, dans l'ordre de lecture : le core ; une seule méthode (l'override du
+projet, sinon celui de la machine, sinon celle du plugin ; un skill sans `method.md` n'a pas de méthode du plugin) ;
+puis les ajouts, de la machine au projet, `<rôle>.md` avant `<rôle>.extend.md`. Sans fichier de couche, le prompt ne
+nomme que la méthode du plugin ; sinon il liste chaque fichier hors core et dit la préséance : le core, les chartes,
+les gates et la confiance gagnent toujours, puis le projet, la machine, le plugin.
 
 ## 6. Adresses et routage (`runwright/routing.py`)
 
@@ -296,9 +306,11 @@ qui la migre) avant de la servir en `mode=ro`.
 
 **L'empreinte des instructions** (`runwright/instructions.py`, ADR 0002) : le `run_started` d'un run lancé ou d'un shaping interactif porte
 `instructions = {hash, files: [{path, hash}]}`. `path` est `<couche>:<chemin dans la couche>`, jamais un chemin
-absolu : `plugin:skills/<skill>/SKILL.md` (le skill de chaque rôle, puis les règles communes `tdd`, `bdd`, `ddd`,
-`clean-code`, `ux`), `machine:roles/<rôle>.md`, `project:roles/<rôle>.md`, `project:AGENTS.md` (le repo home) et
-`project:repos/<nom>/AGENTS.md` (les autres) ; un fichier absent n'y est pas. `hash` est le sha256 du contenu, celui
+absolu : `plugin:skills/<skill>/SKILL.md` et `plugin:skills/<skill>/method.md` (le core et la méthode de chaque rôle,
+puis les règles communes `tdd`, `bdd`, `ddd`, `clean-code`, `ux`), `machine:roles/<fichier>`, `project:roles/<fichier>`
+(les overrides et les ajouts que le prompt cite), `project:AGENTS.md` (le repo home) et
+`project:repos/<nom>/AGENTS.md` (les autres) ; un fichier absent n'y est pas, ni un fichier masqué (la méthode qu'un
+override remplace, l'override qu'une couche plus forte remplace). `hash` est le sha256 du contenu, celui
 de l'ensemble porte sur les paires (`path`, `hash`) triées. `instruction_texts` garde chaque texte sous son hash
 (port eventStore : `keep_instruction_text`, `instruction_text`).
 
@@ -337,7 +349,7 @@ dashboard en fait une jauge (périmée au-delà de 45 minutes sans session de ru
 | `runwright upgrade [--restart-sessions]` | director (via `/runwright:upgrade`), jamais un agent | passe la machine sur la version du plugin qui s'exécute (§8.1) |
 | `runwright dock [--park-gated] [--caller c]` | director, first-mate (jamais un captain) | met la machine à quai (§8.4) |
 | `runwright sail [--caller c]` | director, first-mate (jamais un captain) | la remet en mer et relance les runs parqués par le quai (§8.4) |
-| `runwright doctor [--project <alias\|owner/repo>]` | tous | lecture seule : la machine (outils, `gh auth`, lanceur, version, terminaux, boîtes lues sans acquitter, courrier acquitté resté non lu dans Orca, captains) et chaque projet inscrit (registre, config, workflows, repos, champs de la file, couloirs (§8.5), secrets de CI), une ligne `ok`/`warning`/`failing` par contrôle ; code 1 s'il y a un `failing` ; `setup` et `upgrade` l'affichent à leur fin sans changer leur code (`runwright/doctor.py`) |
+| `runwright doctor [--project <alias\|owner/repo>]` | tous | lecture seule : la machine (outils, `gh auth`, lanceur, version, terminaux, boîtes lues sans acquitter, courrier acquitté resté non lu dans Orca, captains) et chaque projet inscrit (registre, config, workflows, repos, champs de la file, couloirs (§8.5), secrets de CI), et, pour la machine comme pour chaque projet, les fichiers de rôle (suffixes, doublons, sections du core redéfinies : la structure, jamais la prose), une ligne `ok`/`warning`/`failing` par contrôle ; code 1 s'il y a un `failing` ; `setup` et `upgrade` l'affichent à leur fin sans changer leur code (`runwright/doctor.py`) |
 | `runwright report ...`, `runwright ask ...` | un worker | envoie son rapport / sa question à son run |
 | `runwright remedy <run> <remède> [--node n] [--instruction t] [--role r] [--answer a] [--decided-alone] [--caller c]` | first-mate, captain | envoie un remède |
 | `runwright check [--as <adresse>]` | first-mate, captain | lit et acquitte sa boîte (`first-mate` ou `captain:<projet>:<milestone>`) |
@@ -349,6 +361,7 @@ dashboard en fait une jauge (périmée au-delà de 45 minutes sans session de ru
 | `runwright statusline` | Claude Code (`--settings` du first-mate et des captains) | note le quota de Claude dans `~/.runwright/capacity/claude.json`, chaîne la statusline de l'utilisateur ; ne lève jamais |
 | `runwright dashboard [--port 7800]` | director | la page ; elle donne au serveur les couloirs (fournisseur `lanes`, `capacity.view`, §8.5) |
 | `runwright config --effective [--project p] [--issue N]` | tous | lecture seule : chaque valeur effective, sa couche (plugin, machine, projet, mission, derived) et les valeurs couvertes ; avec `--issue` (et `--project`), le workflow, la confiance et les gates qu'un lancement résoudrait et pourquoi, ou ce que le run vivant a figé (`runwright/effective.py`) |
+| `runwright instructions --role <rôle\|first-mate\|captain> [--project <alias\|owner/repo>]` | tous | lecture seule : ce qu'un tour de ce rôle lit, résolu comme dans son prompt (§5) : le skill de son core, la méthode, les fichiers des couches et la préséance. La couche projet n'existe que si le dossier porte `.runwright/config.toml` (celui de `--project`, sinon le courant) et que ce `.runwright/` n'est pas celui de la machine ; un rôle inconnu est refusé. Le first-mate (le projet du message qu'il traite, aucun sinon), le captain et `/runwright:shape` la lancent (`runwright/instructions.py`) |
 | `runwright workflows` | tous | liste et valide les workflows (intégrés + `.runwright/workflows/` du projet) |
 
 Une escalade dont l'envoi échoue (boîte du propriétaire pas encore ouverte, Orca injoignable) ne tue pas le run : il reste

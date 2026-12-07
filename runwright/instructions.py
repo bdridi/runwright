@@ -1,5 +1,7 @@
-"""Les fichiers d'instructions effectifs d'un projet, nommés par couche, et leur empreinte (ADR 0002)."""
+"""Les fichiers d'instructions d'un rôle, résolus couche par couche (core, method, extends), ceux d'un projet, et leur
+empreinte (ADR 0002)."""
 
+import re
 from dataclasses import dataclass
 from hashlib import sha256
 from pathlib import Path
@@ -8,6 +10,18 @@ from runwright.config import plugin_root, runwright_home
 from runwright.scope import home_repo
 
 COMMON_RULES = ("tdd", "bdd", "ddd", "clean-code", "ux")
+AGENTS = ("first-mate", "captain")  # hors de la table des rôles : chacun a le skill de son nom
+HEADING = re.compile(r"#{2,6} (.+)")
+FENCES = ("```", "~~~")
+PRECEDENCE = ("Precedence: your core (the skill) and the charters, gates and trust the run enforces always win; "
+              "then the project, then the machine, then the plugin.")
+
+
+@dataclass(frozen=True)
+class RoleFile:
+    kind: str  # core | method | extend
+    layer: str  # plugin | machine | project
+    path: Path
 
 
 @dataclass(frozen=True)
@@ -16,16 +30,56 @@ class InstructionFile:
     path: Path
 
 
-def role_files(role: str, project_dir: str | None) -> list[Path]:
-    """Les instructions propres à un rôle, de la plus générale à la plus précise : la machine, puis le projet."""
-    places = [runwright_home() / "roles"] + ([Path(project_dir) / ".runwright" / "roles"] if project_dir else [])
-    return [place / f"{role}.md" for place in places if (place / f"{role}.md").is_file()]
+def role_files(role: str, skill: str, project_dir: str | None, plugin_dir: Path | None = None) -> list[RoleFile]:
+    """Les fichiers d'un rôle, dans leur ordre de lecture : son core, sa méthode, puis ce que les couches ajoutent."""
+    shipped = (plugin_dir or plugin_root()) / "skills" / skill
+    layers = _layer_folders(project_dir)
+    found = [RoleFile("core", "plugin", shipped / "SKILL.md"), _method(role, shipped, layers), *_extends(role, layers)]
+    return [file for file in found if file.path.is_file()]
+
+
+def reading(role: str, skill: str, project_dir: str | None, plugin_dir: Path | None = None) -> str:
+    """Ce qu'un tour lit en plus de son core : la méthode seule, ou chaque fichier avec la préséance."""
+    files = [file for file in role_files(role, skill, project_dir, plugin_dir) if file.kind != "core"]
+    if not files:
+        return ""
+    if all(file.layer == "plugin" for file in files):
+        return f"Read your method before you start: {files[0].path}"
+    listed = [f"- {_label(file)}: {file.path}" for file in files]
+    return "\n".join(["Read these files before you start, in this order:", *listed, PRECEDENCE])
+
+
+def describe(role: str, skill: str, project_dir: str | None, plugin_dir: Path | None = None) -> str:
+    """Le core d'un rôle, puis ce qu'il lit en plus : ce qu'un agent hors prompt demande à lire."""
+    core = (plugin_dir or plugin_root()) / "skills" / skill / "SKILL.md"
+    lines = [f"Core: the skill /runwright:{skill} ({core})", reading(role, skill, project_dir, plugin_dir)]
+    return "\n".join(line for line in lines if line)
+
+
+def role_and_agent_skills(config: dict) -> dict[str, str]:
+    """Le skill de chaque rôle de la config, puis de chaque agent."""
+    return {**_role_skills(config), **{agent: agent for agent in AGENTS}}
+
+
+def layer_problems(folder: Path, skills: dict[str, str], plugin_dir: Path | None = None) -> list[tuple[str, str]]:
+    """Ce qui cloche dans les fichiers de rôle d'une couche, `(constat, remède)` : un nom ou un titre, jamais la
+    prose."""
+    problems = []
+    for path in sorted(folder.glob("*.md")):
+        role, _, suffix = path.stem.partition(".")
+        problems += _name_problems(path, role, suffix)
+        if suffix == "override" and role in skills:
+            problems += _redefined_sections(path, (plugin_dir or plugin_root()) / "skills" / skills[role] / "SKILL.md")
+    return problems
 
 
 def effective_files(config: dict, plugin_dir: Path | None = None) -> list[InstructionFile]:
-    """Les fichiers qui existent, dans l'ordre : les skills du plugin, les rôles de la machine puis du projet, les
+    """Les fichiers qui existent, dans l'ordre : ceux du plugin, les fichiers de rôle de la machine puis du projet, les
     `AGENTS.md` des repos."""
-    return [*_plugin_files(config, plugin_dir or plugin_root()), *_role_overrides(config), *_agents_files(config)]
+    plugin_dir = plugin_dir or plugin_root()
+    roles = _files_of_every_role(config, plugin_dir)
+    return [*_plugin_files(roles, plugin_dir), *_layer_files(roles, "machine"), *_layer_files(roles, "project"),
+            *_agents_files(config)]
 
 
 def fingerprint(store, config: dict, plugin_dir: Path | None = None) -> dict:
@@ -35,18 +89,80 @@ def fingerprint(store, config: dict, plugin_dir: Path | None = None) -> dict:
     return {"hash": _set_hash(files), "files": files}
 
 
-def _plugin_files(config: dict, plugin_dir: Path) -> list[InstructionFile]:
-    role_skills = [spec.get("skill", role) for role, spec in config.get("roles", {}).items()]
-    names = [f"skills/{skill}/SKILL.md" for skill in dict.fromkeys([*role_skills, *COMMON_RULES])]
-    return [InstructionFile(f"plugin:{name}", plugin_dir / name) for name in names if (plugin_dir / name).is_file()]
+def _layer_folders(project_dir: str | None) -> list[tuple[str, Path]]:
+    """Les dossiers de rôle des couches au-dessus du plugin, de la plus faible à la plus forte."""
+    folders = [("machine", runwright_home() / "roles")]
+    if project_dir:
+        folders.append(("project", Path(project_dir) / ".runwright" / "roles"))
+    return folders
 
 
-def _role_overrides(config: dict) -> list[InstructionFile]:
-    """Les fichiers de rôle de la machine, puis ceux du projet, tels que le prompt les cite."""
-    found = [path for role in config.get("roles", {}) for path in role_files(role, config.get("project_dir"))]
-    machine = runwright_home() / "roles"
-    return ([InstructionFile(f"machine:roles/{path.name}", path) for path in found if path.parent == machine]
-            + [InstructionFile(f"project:roles/{path.name}", path) for path in found if path.parent != machine])
+def _method(role: str, shipped: Path, folders: list[tuple[str, Path]]) -> RoleFile:
+    """La seule méthode lue : l'override de la couche la plus forte qui en a un, sinon celle du plugin."""
+    overrides = [RoleFile("method", layer, folder / f"{role}.override.md") for layer, folder in reversed(folders)]
+    return next((file for file in overrides if file.path.is_file()), RoleFile("method", "plugin", shipped / "method.md"))
+
+
+def _extends(role: str, folders: list[tuple[str, Path]]) -> list[RoleFile]:
+    """Les ajouts, de la couche la plus faible à la plus forte ; `<rôle>.md` en est un, lu avant `<rôle>.extend.md`."""
+    return [RoleFile("extend", layer, folder / name)
+            for layer, folder in folders for name in (f"{role}.md", f"{role}.extend.md")]
+
+
+def _label(file: RoleFile) -> str:
+    overridden = file.kind == "method" and file.layer != "plugin"
+    return f"{file.kind} ({file.layer}{' override' if overridden else ''})"
+
+
+def _name_problems(path: Path, role: str, suffix: str) -> list[tuple[str, str]]:
+    if suffix not in ("", "override", "extend"):
+        return [(f"{path.name}: unknown suffix '.{suffix}.md'",
+                 f"name it {role}.override.md, {role}.extend.md or {role}.md")]
+    if suffix == "extend" and path.with_name(f"{role}.md").is_file():
+        return [(f"{role}.md and {role}.extend.md both extend {role}", f"merge them into {role}.extend.md")]
+    return []
+
+
+def _redefined_sections(override: Path, core: Path) -> list[tuple[str, str]]:
+    """Les titres de l'override que le core porte déjà, cités tels que le core les écrit."""
+    if not core.is_file():
+        return []
+    of_core = {title.casefold(): title for title in _headings(core)}
+    redefined = dict.fromkeys(title.casefold() for title in _headings(override) if title.casefold() in of_core)
+    return [(f"{override.name}: an override cannot redefine the core section '{of_core[title]}'",
+             "drop that section: the core always wins") for title in redefined]
+
+
+def _headings(path: Path) -> list[str]:
+    """Les titres de niveau 2 à 6, hors des blocs de code."""
+    titles, fenced = [], False
+    for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+        if line.lstrip().startswith(FENCES):
+            fenced = not fenced
+        elif not fenced and (heading := HEADING.match(line)):
+            titles.append(heading[1].strip())
+    return titles
+
+
+def _role_skills(config: dict) -> dict[str, str]:
+    return {role: spec.get("skill", role) for role, spec in config.get("roles", {}).items()}
+
+
+def _files_of_every_role(config: dict, plugin_dir: Path) -> list[RoleFile]:
+    """Ce que lisent les rôles de la config, dans son ordre."""
+    return [file for role, skill in _role_skills(config).items()
+            for file in role_files(role, skill, config.get("project_dir"), plugin_dir)]
+
+
+def _plugin_files(roles: list[RoleFile], plugin_dir: Path) -> list[InstructionFile]:
+    """Le core et la méthode de chaque rôle, puis les règles communes ; un fichier partagé n'est nommé qu'une fois."""
+    rules = [plugin_dir / "skills" / rule / "SKILL.md" for rule in COMMON_RULES]
+    paths = [file.path for file in roles if file.layer == "plugin"] + [path for path in rules if path.is_file()]
+    return [InstructionFile(f"plugin:{path.relative_to(plugin_dir).as_posix()}", path) for path in dict.fromkeys(paths)]
+
+
+def _layer_files(roles: list[RoleFile], layer: str) -> list[InstructionFile]:
+    return [InstructionFile(f"{layer}:roles/{file.path.name}", file.path) for file in roles if file.layer == layer]
 
 
 def _agents_files(config: dict) -> list[InstructionFile]:

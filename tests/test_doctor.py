@@ -84,8 +84,8 @@ class HealthyTest(DoctorCase):
         names = [line.split(": ")[1] for line in lines[:-1]]
         self.assertEqual(names, ["tool git", "tool python3", "tool gh", "tool claude", "tool orca", "gh auth", "home",
                                  "launcher", "version", "terminal first-mate", "terminal monitor",
-                                 "terminal dashboard", "mailbox first-mate", "registry", "config", "capacity",
-                                 "triggers", "workflows",
+                                 "terminal dashboard", "mailbox first-mate", "roles", "registry", "config", "capacity",
+                                 "triggers", "workflows", "roles",
                                  "repo flownest-api", "queue field Runwright Status", "queue field Runwright Size",
                                  "queue field Runwright Trust", "ci secrets flownest-api"])
 
@@ -237,6 +237,53 @@ class ProjectTest(DoctorCase):
         _, lines = self.run_doctor()
         self.assertEqual([line for line in lines if " app: " in line and " web: " in line],
                          ["failing app: repo web: no path -> fix its [[repos]] entry in .runwright/config.toml"])
+
+
+class RoleFilesTest(DoctorCase):
+    """La structure des fichiers de rôle : leurs noms et les titres des overrides, jamais leur prose."""
+
+    def project_role_file(self, name, text="mine\n"):
+        return self.role_file(self.project_dir / ".runwright" / "roles", name, text)
+
+    def machine_role_file(self, name, text="mine\n"):
+        return self.role_file(self.home / "roles", name, text)
+
+    def role_file(self, folder, name, text):
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / name).write_text(text)
+
+    def role_lines(self, scope):
+        _, lines = self.run_doctor()
+        return [line for line in lines if f" {scope}: roles: " in line]
+
+    def test_un_override_qui_redefinit_une_section_du_core_est_un_avertissement(self):
+        self.project_role_file("reviewer.override.md", "## Finish\n\nSay it your way.\n")
+        self.assertEqual(["warning flownest: roles: reviewer.override.md: an override cannot redefine the core section "
+                          "'Finish' -> drop that section: the core always wins"], self.role_lines("flownest"))
+
+    def test_un_override_qui_n_a_que_ses_propres_titres_est_sain(self):
+        self.project_role_file("reviewer.override.md", "## My way\n\nRead twice.\n")
+        self.assertEqual(["ok      flownest: roles: 1 role file(s)"], self.role_lines("flownest"))
+
+    def test_le_titre_se_compare_sans_casse_et_pas_dans_un_bloc_de_code(self):
+        self.project_role_file("reviewer.override.md", "```\n## Decide\n```\n### FINISH\n")
+        self.assertEqual(["warning flownest: roles: reviewer.override.md: an override cannot redefine the core section "
+                          "'Finish' -> drop that section: the core always wins"], self.role_lines("flownest"))
+
+    def test_la_prose_d_un_override_n_est_jamais_jugee(self):
+        self.project_role_file("developer.override.md", "## Pushing\n\nAlways push your branch.\n")
+        self.assertEqual(["ok      flownest: roles: 1 role file(s)"], self.role_lines("flownest"))
+
+    def test_un_suffixe_inconnu_est_un_avertissement(self):
+        self.project_role_file("developer.replace.md")
+        self.assertEqual(["warning flownest: roles: developer.replace.md: unknown suffix '.replace.md' -> name it "
+                          "developer.override.md, developer.extend.md or developer.md"], self.role_lines("flownest"))
+
+    def test_deux_fichiers_qui_etendent_le_meme_role_sont_a_fusionner(self):
+        self.machine_role_file("developer.md")
+        self.machine_role_file("developer.extend.md")
+        self.assertEqual(["warning machine: roles: developer.md and developer.extend.md both extend developer -> merge "
+                          "them into developer.extend.md"], self.role_lines("machine"))
 
 
 class NoOrcaTest(DoctorCase):

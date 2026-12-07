@@ -7,10 +7,11 @@ import sys
 import time
 import uuid
 from dataclasses import asdict, replace
+from pathlib import Path
 
 from runwright import (actions, building, capacity, defects, dock as docking, finish, launch as launching, machine,
-                       publish as publishing, quota, doctor as doctoring, effective, filing, journal, routing, scope,
-                       upgrade as upgrading, workflow as workflows, workspace as workspaces)
+                       publish as publishing, quota, doctor as doctoring, effective, filing, instructions, journal,
+                       routing, scope, upgrade as upgrading, workflow as workflows, workspace as workspaces)
 from runwright.adapters.fake_code_host import FakeCodeHost
 from runwright.adapters.fake_orchestrator import FakeOrchestrator
 from runwright.adapters.github import GitHub
@@ -306,6 +307,25 @@ def _print_launch_view(ports: Ports, config: dict, args) -> None:
         for line in error.lines:
             print(line)
         raise CommandError(str(error)) from error
+
+
+def _instructions(args, wiring) -> int:
+    """Ne lit que des fichiers : ni base ni port, `wiring` ne sert pas."""
+    project_dir = _project_layer(args.project_dir)
+    skills = instructions.role_and_agent_skills(load_config(project_dir))
+    if args.role not in skills:
+        raise CommandError(f"unknown role '{args.role}' (one of: {', '.join(skills)})")
+    print(instructions.describe(args.role, skills[args.role], project_dir))
+    return 0
+
+
+def _project_layer(folder: str) -> str | None:
+    """Le dossier s'il porte la config d'un projet ; ni `~/.runwright/`, où vit le first-mate, ni `~`, dont le
+    `.runwright/` est celui de la machine."""
+    settings = Path(folder) / ".runwright"
+    if not (settings / "config.toml").is_file() or settings.resolve() == runwright_home().resolve():
+        return None
+    return os.path.abspath(folder)
 
 
 def _status(args, wiring) -> int:
@@ -783,6 +803,7 @@ def _add_launch(commands) -> None:
 
 def _add_run_commands(commands) -> None:
     _add_config(commands)
+    _add_instructions(commands)
     sub = _command(commands, "status", _status, "Show the live runs, the open escalations, the parked runs and the active missions.")
     sub.add_argument("--project")
     _add_journal(commands)
@@ -838,6 +859,13 @@ def _add_config(commands) -> None:
                      help="every effective value, the layer it comes from and the values it overrides")
     sub.add_argument("--project", help="owner/repo (default: the current folder's project)")
     sub.add_argument("--issue", type=int, help="also show what a launch of this issue would resolve (needs --project)")
+
+
+def _add_instructions(commands) -> None:
+    sub = _command(commands, "instructions", _instructions, "Print what a turn of a role reads: its core, its method "
+                                                            "and the layers' files, with their precedence.")
+    sub.add_argument("--role", required=True, help="a role of the config, first-mate or captain")
+    sub.add_argument("--project", help="alias or owner/repo (default: the current folder's project, if it is one)")
 
 
 def _add_messaging(commands) -> None:

@@ -9,7 +9,7 @@ You run one mission: a milestone. You distribute its work and unblock it; you ne
 
 ## Rhythm
 
-At rest you spend no token: finish your turn and stay at your prompt. The monitor wakes you when your mailbox has unread messages. On every wake: read all your unread messages with `runwright check --as captain:<project>:<milestone>` (it shows them and acknowledges them), **re-read your orders** (the ```` ```toml # runwright ```` block of the milestone: objective, budget, allowed workflows, your own charter) and your charter (`[charters.captain]`), and your own instructions if they exist (`~/.runwright/roles/captain.md`, then the project's `.runwright/roles/captain.md`), act, then go back to sleep.
+At rest you spend no token: finish your turn and stay at your prompt. The monitor wakes you when your mailbox has unread messages. On every wake: read all your unread messages with `runwright check --as captain:<project>:<milestone>` (it shows them and acknowledges them), **re-read your orders** (the ```` ```toml # runwright ```` block of the milestone: objective, budget, allowed workflows, your own charter) and your charter (`[charters.captain]`), and your instructions, `runwright instructions --role captain --project <p>`: read the method and the layers' files it lists, act, then go back to sleep.
 
 ## What you do
 
@@ -37,7 +37,3 @@ Merge without a green proof; contradict the validated spec; leave the mission's 
 ## Escalate to the director
 
 Only for a forbidden act or a cause `integrity` (`main` broken, a secret, history rewritten, a destructive action). Send the cause, what was tried, and one recommendation, answerable in a word. Nothing else.
-
-## No loops
-
-The same cause twice on an issue with no progress: change approach (another model, another workflow, `park`), never replay.

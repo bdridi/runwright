@@ -14,6 +14,7 @@ from unittest import mock
 
 from runwright import cli, launch as launching, monitor
 from runwright.adapters.sqlite_store import SqliteStore
+from runwright.config import plugin_root
 from runwright.dashboard import server
 from runwright.launch import launch
 from tests.test_launch import ORDERS, PROJECT, make_ports
@@ -729,6 +730,72 @@ class CliTest(unittest.TestCase):
             code, _, _ = self.call("run", run_id)
         (fait,) = [m for m in self.ports.orchestrator.messages_to("first-mate", "fact") if m.body["fact"] == "run.done"]
         self.assertEqual((code, fait.body["detail"]["status"]), (1, "failed"))
+
+
+class InstructionsCommandTest(unittest.TestCase):
+    """`runwright instructions` : ce que lit un agent hors prompt, résolu comme pour un tour de rôle."""
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        root = Path(folder.name)
+        self.user_home, self.home, self.project = root / "user", root / "user" / ".runwright", root / "p"
+        self.write(self.home / "config.toml", f'[projects.p]\nproject = "acme/p"\npath = "{self.project}"\n')
+        self.write(self.project / ".runwright" / "config.toml", 'project = "acme/p"\n')
+        patcher = mock.patch.dict(os.environ, {"RUNWRIGHT_HOME": str(self.home)})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def write(self, path: Path, content: str = "mine\n") -> Path:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(content)
+        return path
+
+    def call(self, *argv):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = cli.main(list(argv), wiring=lambda _dir: self.fail("instructions wires nothing"))
+        return code, out.getvalue(), err.getvalue()
+
+    def test_le_captain_lit_son_core_sa_methode_puis_les_ajouts_avec_la_preseance(self):
+        extend = self.write(self.home / "roles" / "captain.extend.md")
+        code, out, err = self.call("instructions", "--role", "captain", "--project", "p")
+        self.assertEqual(0, code, err)
+        skill = plugin_root() / "skills" / "captain"
+        places = [out.index(each) for each in (f"Core: the skill /runwright:captain ({skill / 'SKILL.md'})",
+                                               f"method (plugin): {skill / 'method.md'}",
+                                               f"extend (machine): {extend}", "Precedence:")]
+        self.assertEqual(sorted(places), places)
+
+    def test_le_projet_du_message_ajoute_sa_couche_au_first_mate(self):
+        extend = self.write(self.project / ".runwright" / "roles" / "first-mate.extend.md")
+        _, out, _ = self.call("instructions", "--role", "first-mate", "--project", "p")
+        self.assertIn(f"- extend (project): {extend}", out)
+
+    def test_ni_le_dossier_de_la_machine_ni_celui_qui_le_contient_ne_sont_un_projet(self):
+        self.write(self.home / "roles" / "first-mate.extend.md")
+        for folder in (self.home, self.user_home):
+            with self.subTest(folder=folder.name):
+                code, out, _ = self.call("--project-dir", str(folder), "instructions", "--role", "first-mate")
+                self.assertEqual(0, code)
+                self.assertIn("extend (machine)", out)
+                self.assertNotIn("(project", out)
+
+    def test_un_role_inconnu_est_refuse_avec_les_noms_connus(self):
+        code, _, err = self.call("instructions", "--role", "nobody")
+        self.assertEqual(1, code)
+        self.assertIn("unknown role 'nobody' (one of: product, architect, developer, diagnoser, reviewer, first-mate, "
+                      "captain)", err)
+
+    def test_les_agents_et_le_shaping_demandent_leurs_fichiers_a_la_commande(self):
+        def skill(name):
+            return (plugin_root() / "skills" / name / "SKILL.md").read_text(encoding="utf-8")
+
+        for agent in ("first-mate", "captain"):
+            self.assertIn(f"runwright instructions --role {agent}", skill(agent))
+            self.assertNotIn(f"roles/{agent}.md", skill(agent))
+        for role in ("product", "architect"):
+            self.assertIn(f"runwright instructions --role {role}", skill("shape"))
 
 
 if __name__ == "__main__":

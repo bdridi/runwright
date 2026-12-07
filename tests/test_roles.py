@@ -8,8 +8,9 @@ from dataclasses import dataclass
 from pathlib import Path
 from unittest import mock
 
+from runwright.config import plugin_root
 from runwright.engine import RunState
-from runwright.instructions import role_files
+from runwright.instructions import RoleFile, role_files
 from runwright.roles import Role, load_roles, prompt
 
 CONFIG = tomllib.loads((Path(__file__).resolve().parent.parent / "config" / "default.toml").read_text())
@@ -46,9 +47,9 @@ class TestInstructionsDuRole(unittest.TestCase):
         self.state = RunState(id="r7", workflow="heal", family="building", project="acme/app", issue=12,
                               context={"repo_path": self.project})
 
-    def write(self, root, text):
-        path = Path(root) / ("roles" if root == self.home else ".runwright/roles") / "diagnoser.md"
-        path.parent.mkdir(parents=True)
+    def write(self, root, text, name="diagnoser.md"):
+        path = Path(root) / ("roles" if root == self.home else ".runwright/roles") / name
+        path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text)
         return path
 
@@ -60,14 +61,32 @@ class TestInstructionsDuRole(unittest.TestCase):
     def test_un_run_sans_slot_ne_parle_pas_de_ports(self):
         self.assertNotIn("RUNWRIGHT_PORT", prompt(self.role, self.state, FakeNode("diagnose"), ""))
 
-    def test_sans_fichier_le_prompt_n_en_parle_pas(self):
-        self.assertNotIn("instructions for your role", prompt(self.role, self.state, FakeNode("diagnose"), ""))
+    def test_sans_fichier_de_couche_le_prompt_ne_nomme_que_la_methode_du_plugin(self):
+        text = prompt(Role("developer", "developer", results=["done"]), self.state, FakeNode("code"), "")
+        self.assertIn(f"Read your method before you start: {plugin_root() / 'skills/developer/method.md'}\n", text)
+        self.assertNotIn("Precedence", text)
+
+    def test_un_role_sans_methode_ni_fichier_n_a_rien_a_lire(self):
+        text = prompt(Role("qa", "qa", results=["done"]), self.state, FakeNode("check"), "")
+        self.assertNotIn("before you start", text)
 
     def test_la_machine_puis_le_projet_dans_cet_ordre(self):
         machine, project = self.write(self.home, "a"), self.write(self.project, "b")
         text = prompt(self.role, self.state, FakeNode("diagnose"), "")
         self.assertLess(text.index(str(machine)), text.index(str(project)))
-        self.assertEqual(role_files("diagnoser", self.project), [machine, project])
+        self.assertIn("Precedence: your core (the skill) and the charters, gates and trust the run enforces always win; "
+                      "then the project, then the machine, then the plugin.", text)
+        self.assertEqual([RoleFile("extend", "machine", machine), RoleFile("extend", "project", project)],
+                         role_files("diagnoser", "diagnoser", self.project)[2:])
+
+    def test_le_prompt_nomme_l_override_a_la_place_de_la_methode_du_plugin_puis_les_extends(self):
+        override = self.write(self.project, "mine", "developer.override.md")
+        extend = self.write(self.home, "also", "developer.extend.md")
+        text = prompt(Role("developer", "developer", results=["done"]), self.state, FakeNode("code"), "")
+        expected = [f"- method (project override): {override}", f"- extend (machine): {extend}", "Precedence:"]
+        places = [text.index(each) for each in ["Load the skill", *expected]]
+        self.assertEqual(sorted(places), places)
+        self.assertNotIn(str(plugin_root() / "skills/developer/method.md"), text)
 
 
 class TestPrompt(unittest.TestCase):
