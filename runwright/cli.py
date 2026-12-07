@@ -17,7 +17,8 @@ from runwright.adapters.fake_orchestrator import FakeOrchestrator
 from runwright.adapters.github import GitHub
 from runwright.adapters.orca import Orca
 from runwright.adapters.sqlite_store import SqliteStore, default_path, existing_path
-from runwright.config import dock_file, load_config, project_config, registered_dir, release_notes, runwright_home
+from runwright.config import (dock_file, load_config, project_config, registered_dir, registry_aliases, release_notes,
+                              runwright_home)
 from runwright.engine import FINAL, Ports, Run, RunState
 from runwright.launch import LaunchRefused
 from runwright.messages import Remedy
@@ -433,7 +434,8 @@ def _dashboard(args, wiring) -> int:
     config = load_config(args.project_dir)
     SqliteStore(default_path()).close()  # le serveur lit en `mode=ro` : la base est migrée ici, une fois
     server.serve(default_path(), args.port or config.get("dashboard", {}).get("port", 7800), dock_file(),
-                 _dock_commands(args.project_dir, wiring, server.Refused), _lanes_view(args.project_dir, wiring))
+                 _dock_commands(args.project_dir, wiring, server.Refused), _lanes_view(args.project_dir, wiring),
+                 doctor_report.default_path(), _aliases_view())
     return 0
 
 
@@ -447,6 +449,12 @@ def _lanes_view(project_dir: str, wiring):
             ports.store.close()
 
     return view
+
+
+def _aliases_view():
+    """Les alias du registre que le dashboard affiche, relus à chaque appel : un registre modifié se voit sans
+    redémarrer."""
+    return lambda: registry_aliases(load_config(None))
 
 
 def _dock_commands(project_dir: str, wiring, refused: type) -> dict:

@@ -7,8 +7,11 @@ import contextlib
 import io
 import json
 import os
+import sqlite3
 import tempfile
+import threading
 import unittest
+import urllib.request
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest import mock
@@ -17,7 +20,8 @@ from runwright import cli, doctor_report, monitor
 from runwright.adapters.fake_code_host import FakeCodeHost
 from runwright.adapters.fake_orchestrator import FakeOrchestrator
 from runwright.adapters.sqlite_store import SqliteStore
-from runwright.config import load_config
+from runwright.config import load_config, registry_aliases
+from runwright.dashboard.server import make_server, overview
 from runwright.doctor import Check
 from runwright.engine import Ports
 
@@ -165,6 +169,86 @@ class MonitorRefreshTest(ClinicCase):
         self.assertIn(monitor.probe_doctor, monitor.PROBES)
         self.assertEqual([], monitor.run_probes(self.ports, self.CONFIG, NOW, [monitor.probe_doctor], github=False))
         played.assert_not_called()
+
+
+ALIASES = {"bdridi/anti-murphy": "antimurphy", "FlowNestFR/flownest-specs": "flownest"}
+
+
+class OverviewTest(ClinicCase):
+    """C2 : la vue d'ensemble sert l'instantané et les alias."""
+
+    def setUp(self):
+        super().setUp()
+        self.base = str(self.home / "runwright.db")
+        SqliteStore(self.base).close()
+        self.connection = sqlite3.connect(self.base)
+        self.connection.row_factory = sqlite3.Row
+        self.addCleanup(self.connection.close)
+
+    def overview(self, since="", **given):
+        return overview(self.connection, since, **given)
+
+    def test_le_rapport_est_servi_tel_qu_il_est_note(self):
+        doctor_report.write(CHECKS, now=NOW)
+        served = self.overview(doctor_path=self.snapshot)["doctor"]
+        self.assertEqual(json.loads(self.snapshot.read_text()), served)
+
+    def test_sans_chemin_ou_avec_un_fichier_illisible_le_rapport_est_nul(self):
+        self.assertIsNone(self.overview()["doctor"])
+        self.assertIsNone(self.overview(doctor_path=self.snapshot)["doctor"])
+        self.snapshot.write_text("pas du JSON")
+        self.assertIsNone(self.overview(doctor_path=self.snapshot)["doctor"])
+
+    def test_les_alias_viennent_du_fournisseur(self):
+        self.assertEqual(ALIASES, self.overview(aliases=lambda: ALIASES)["aliases"])
+        self.assertIsNone(self.overview()["aliases"])
+
+    def test_un_fournisseur_qui_echoue_ne_prive_pas_la_page_du_reste(self):
+        def broken():
+            raise OSError("unreadable registry")
+        doctor_report.write(CHECKS, now=NOW)
+        served = self.overview(aliases=broken, doctor_path=self.snapshot)
+        self.assertIsNone(served["aliases"])
+        self.assertEqual(len(CHECKS), len(served["doctor"]["checks"]))
+
+    def test_un_nouveau_rapport_ou_un_autre_registre_change_la_version(self):
+        doctor_report.write(CHECKS, now=NOW)
+        given = {"doctor_path": self.snapshot, "aliases": lambda: ALIASES}
+        before = self.overview(**given)["version"]
+        self.assertTrue(self.overview(before, **given).get("unchanged"))
+        self.assertNotIn("unchanged", self.overview(before, **{**given, "aliases": lambda: {}}))
+        doctor_report.write(CHECKS, now=NOW + timedelta(minutes=10))
+        self.assertNotIn("unchanged", self.overview(before, **given))
+
+    def test_interroger_le_serveur_ne_lance_jamais_le_doctor(self):
+        doctor_report.write(CHECKS, now=NOW)
+        played = self.patch_doctor()
+        server = make_server(self.base, 0, doctor_path=self.snapshot)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        for _ in range(2):
+            with urllib.request.urlopen(f"http://127.0.0.1:{server.server_address[1]}/api/overview") as reply:
+                self.assertEqual("2026-12-07T12:00:00+00:00", json.loads(reply.read())["doctor"]["captured_at"])
+        played.assert_not_called()
+
+
+class DashboardCommandTest(ClinicCase):
+    """C2 : le registre donne les alias, et `runwright dashboard` les passe au serveur avec le chemin du rapport."""
+
+    def test_les_alias_du_registre(self):
+        config = {"projects": {"antimurphy": {"project": "bdridi/anti-murphy"}, "sans-repo": {"path": "/x"}}}
+        self.assertEqual({"bdridi/anti-murphy": "antimurphy"}, registry_aliases(config))
+
+    def test_le_dashboard_recoit_le_chemin_du_rapport_et_les_alias(self):
+        with mock.patch("runwright.dashboard.server.serve") as serve, \
+                mock.patch.dict(os.environ, {"RUNWRIGHT_DB": str(self.home / "runwright.db")}):
+            self.assertEqual(0, cli.main(["dashboard"], wiring=lambda _: (self.ports, {})))
+        doctor_path, aliases = serve.call_args.args[5:7]
+        self.assertEqual(self.snapshot, doctor_path)
+        self.assertEqual({}, aliases())
+        (self.home / "config.toml").write_text('[projects.antimurphy]\nproject = "bdridi/anti-murphy"\n')
+        self.assertEqual({"bdridi/anti-murphy": "antimurphy"}, aliases())
 
 
 if __name__ == "__main__":
