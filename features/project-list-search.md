@@ -49,3 +49,5 @@ No new word.
 
 Agreed with the director on 2026-12-07 (`features/project-list-search/`): `desktop-sidebar-search.png`,
 `phone-drawer-open.png`, `phone-overview-busy.png`. States: `busy-machine` (8 projects), `quiet-docked` (3).
+
+Preview code and fake-data states (shared by the ten features of the mission): `features/dashboard-voyage/preview-reference.diff`, `features/dashboard-voyage/states.js`.

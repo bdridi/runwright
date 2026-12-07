@@ -53,3 +53,5 @@ screenshot, the three states are still told apart by their words and drawings.
 Agreed with the director on 2026-12-07 (`features/dock-band/`): `desktop-overview-busy.png` (sailing),
 `desktop-overview-docking.png`, `desktop-overview-quiet-docked.png`. States: `busy-machine`, `docking`,
 `quiet-docked`.
+
+Preview code and fake-data states (shared by the ten features of the mission): `features/dashboard-voyage/preview-reference.diff`, `features/dashboard-voyage/states.js`.

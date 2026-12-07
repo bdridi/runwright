@@ -64,3 +64,5 @@ is the only time shown.
 
 Agreed with the director on 2026-12-07 (`features/clinic/`): `desktop-clinic-capacity.png`,
 `desktop-clinic-doctor-alert.png`, `phone-clinic.png`. States: `doctor-alert`, `busy-machine`.
+
+Preview code and fake-data states (shared by the ten features of the mission): `features/dashboard-voyage/preview-reference.diff`, `features/dashboard-voyage/states.js`.

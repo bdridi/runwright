@@ -56,3 +56,5 @@ mission page no longer shows a separate Budget card nor a separate Decided-alone
 Agreed with the director on 2026-12-07 (`features/captain-card/`): `detail-captain-2x.png`,
 `desktop-mission-underway.png`, `desktop-mission-start.png`, `desktop-mission-complete.png`. States:
 `mission-start`, `mission-underway`, `mission-complete`.
+
+Preview code and fake-data states (shared by the ten features of the mission): `features/dashboard-voyage/preview-reference.diff`, `features/dashboard-voyage/states.js`.

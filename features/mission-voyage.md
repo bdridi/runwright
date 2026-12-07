@@ -58,3 +58,5 @@ Agreed with the director on 2026-12-07 (`features/mission-voyage/`): `desktop-mi
 `desktop-mission-underway-tip.png`, `desktop-mission-start.png`, `desktop-mission-complete.png`,
 `phone-mission-underway.png`, `phone-mission-full.png`, `desktop-dark-mission.png`. States: `mission-start`,
 `mission-underway`, `mission-complete`.
+
+Preview code and fake-data states (shared by the ten features of the mission): `features/dashboard-voyage/preview-reference.diff`, `features/dashboard-voyage/states.js`.

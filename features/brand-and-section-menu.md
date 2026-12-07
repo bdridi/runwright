@@ -57,3 +57,5 @@ No new word beyond `needs a decision` (see `director-run-statuses`).
 Agreed with the director on 2026-12-07 (`features/brand-and-section-menu/`): `detail-logo-2x.png`,
 `desktop-overview-busy.png`, `phone-overview-busy.png`, `desktop-dark-overview.png`. States: `busy-machine`,
 `quiet-docked`.
+
+Preview code and fake-data states (shared by the ten features of the mission): `features/dashboard-voyage/preview-reference.diff`, `features/dashboard-voyage/states.js`.

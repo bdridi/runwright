@@ -59,7 +59,11 @@ no-break space as thousands separator). A run's start time reads "7 Dec, 14:05" 
 
 No new word: the UI wording of existing terms is their English one (run, workflow, mission, escalated, parked).
 
+- **steering** (the `pilotage` cost of the first-mate and the captains, UI "steering"): « dont pilotage $58.72 » becomes "incl. steering $58.72", the same word as `issue-cost-by-role`.
+
 ## Preview
 
 The wording is visible on every screenshot of the preview, e.g. (`features/english-ui/`): `desktop-overview-busy.png`,
 `desktop-workflows-busy.png`, `phone-overview-busy.png`. Fake-data states: `busy-machine`, `quiet-docked`.
+
+Preview code and fake-data states (shared by the ten features of the mission): `features/dashboard-voyage/preview-reference.diff`, `features/dashboard-voyage/states.js`.
