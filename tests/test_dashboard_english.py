@@ -92,8 +92,9 @@ class MenuHeadingsAndFiltersTest(unittest.TestCase):
 
     def test_les_mots_des_statuts(self):
         statuses = ["running", "waiting", "escalated", "done", "failed", "parked"]
-        pills = _play(f"return {json.dumps(statuses)}.map(pill);")
-        self.assertEqual(statuses, [_words(pill) for pill in pills])
+        pills = _play(f"return {json.dumps(statuses)}.map(status => pill(status));")
+        self.assertEqual(["Running", "Running", "Needs a decision", "Done", "Failed", "Parked"],
+                         [_words(pill) for pill in pills])
 
 
 def _mission(**values) -> dict:

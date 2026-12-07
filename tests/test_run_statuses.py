@@ -1,6 +1,8 @@
 """#140 : les statuts des runs dans les mots du director, et qui tient chacun (ADR 0003, ADR 0004)."""
 
 import json
+import re
+import shutil
 import sqlite3
 import tempfile
 import unittest
@@ -10,6 +12,7 @@ from unittest import mock
 
 from runwright.adapters.sqlite_store import SqliteStore
 from runwright.dashboard import demo, run_list, server
+from tests.test_dashboard_english import _labels, _play, _words
 
 PROJECT = "acme/shop"  # non inscrit au registre : ses workflows sont les intégrés
 
@@ -149,6 +152,33 @@ class StatusKeysOfTheListTest(_SevenRuns):
         self.assertEqual((5, 2), (page["active"]["running"], page["active"]["needs"]))
         self.assertEqual({"", "running", "needs", "parked", "done", "failed"}, set(page["facets"]["status"]))
         self.assertEqual((7, 5, 2), tuple(page["facets"]["status"][key] for key in ("", "running", "needs")))
+
+@unittest.skipUnless(shutil.which("node"), "node is not installed")
+class BandAndRowsOfThePageTest(_SevenRuns):
+    """C1 : la page Workflows compte et nomme les runs avec les mots du director."""
+
+    def workflows_page(self) -> str:
+        return _play("return workflowsPage();", data=run_list.page(self.connection, {}))
+
+    def status_cell(self, html, run_id) -> str:
+        row = next(row for row in re.findall(r"<tr data-href.*?</tr>", html, re.S) if run_id in row)
+        return _labels(row, "td")[4]
+
+    def test_le_bandeau_a_deux_tuiles_et_ne_parle_plus_d_attente(self):
+        tiles = re.search(r'<div class="lt-row">.*?</div>', self.workflows_page(), re.S).group()
+        self.assertEqual(["5 Running", "2 Needs a decision"], _labels(tiles, "button"))
+        self.assertNotIn("waiting", _words(tiles).lower())
+        self.assertEqual(["status:running", "status:needs"], re.findall(r'data-wff="([^"]*)"', tiles))
+
+    def test_chaque_ligne_dit_qui_travaille(self):
+        page = self.workflows_page()
+        self.assertEqual("Running reviewer at work", self.status_cell(page, "build-73-3ae2"))
+        self.assertEqual("Running script · wait_ci", self.status_cell(page, "heal-21-9c0d"))
+        self.assertEqual("Running architect at work", self.status_cell(page, "build-112-7a1e"))
+
+    def test_les_runs_vivants_de_la_vue_d_ensemble_le_disent_aussi(self):
+        table = _play("return rowsTable(given.data);", data=server.overview(self.connection)["live"])
+        self.assertIn("Running reviewer at work", _words(table))
 
 
 if __name__ == "__main__":

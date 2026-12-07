@@ -128,7 +128,6 @@ pre.text { white-space:pre-wrap; word-break:break-word; margin:6px 0 0; padding:
   .lt small { font-size:11.5px; color:var(--muted); }
   .lt.cold b { color:var(--faint); font-weight:600; }
   .lt.run.hot .lt-i { background:var(--run-bg); } .lt.run.hot b { color:var(--run); }
-  .lt.wait.hot .lt-i { background:var(--run-bg); color:var(--run); }
   .lt.q.hot { background:var(--q-bg); } .lt.q.hot .lt-i { background:var(--q-dot); color:#fff; } .lt.q.hot b, .lt.q.hot small { color:var(--q); }
   .lt:hover { background:var(--soft); } .lt.q.hot:hover { filter:brightness(.97); }
   .lf.on { background:color-mix(in srgb, var(--h) 9%, transparent); box-shadow:inset 0 -2px 0 var(--h); } .lt.on { box-shadow:inset 0 -2px 0 var(--fg); }
@@ -311,6 +310,7 @@ pre.text { white-space:pre-wrap; word-break:break-word; margin:6px 0 0; padding:
   .sp { display:inline-flex; align-items:center; gap:6px; font-size:11px; font-weight:600; padding:1px 8px; border-radius:999px; white-space:nowrap; background:var(--soft); color:var(--muted); }
   .sp.ok { background:var(--ok-bg); color:var(--ok); } .sp.run { background:var(--run-bg); color:var(--run); } .sp.q { background:var(--q-bg); color:var(--q); } .sp.bad { background:var(--bad-bg); color:var(--bad); }
   .sp.big { font-size:11.5px; padding:2px 9px; } .sp i.dot { width:6px; height:6px; border-radius:50%; background:currentColor; } .sp.run i.dot { background:var(--run-dot); } .sp.q i.dot { background:var(--q-dot); }
+  small.who { display:block; margin-top:2px; font-size:11.5px; color:var(--muted); white-space:nowrap; }
   .d-head { display:flex; gap:16px; align-items:flex-start; flex-wrap:wrap; }
   .d-head > div:first-child { flex:999 1 520px; min-width:0; display:flex; flex-direction:column; gap:8px; }
   .d-head h1 { margin:0; font-size:22px; font-weight:600; } .d-head h1 > span:first-child { color:var(--muted); font-weight:500; }
@@ -550,8 +550,12 @@ const known = (n, c) => `${grouped(c)} of ${grouped(n)} priced`;
 const roleName = who => String(who || '').replace(/^captain:.*/, 'captain');
 const role = who => `<span class="role r-${esc(roleName(who))}">${esc(who)}</span>`;
 const ENDED = new Set(['done', 'parked', 'failed']);
-const STATUS = {running:['run', 'running'], waiting:['run', 'waiting'], escalated:['q', 'escalated'], done:['ok', 'done'], parked:['park', 'parked'], failed:['bad', 'failed']};
+/* Les mots du director : « Running » réunit running et waiting, « Needs a decision » est escalated (ADR 0003). */
+const STATUS = {running:['run', 'Running'], waiting:['run', 'Running'], escalated:['q', 'Needs a decision'], done:['ok', 'Done'], parked:['park', 'Parked'], failed:['bad', 'Failed']};
 const pill = status => { const [cls, text] = STATUS[status] || ['', status]; return `<span class="sp ${cls}"><i class="dot"></i>${esc(text)}</span>`; };
+/* Qui tient le run (`worker`, déduit par le serveur) : l'agent d'un rôle ou un script. */
+const workerText = w => w?.kind === 'agent' ? `${w.role} at work` : w?.kind === 'script' ? `script · ${w.node}` : '';
+const statusCell = x => { const who = workerText(x.worker); return pill(x.status) + (who ? ` <small class="who">${esc(who)}</small>` : ''); };
 /* La couleur d'une famille ; le shaping vient avant le building (l'ordre est celui du serveur). */
 const FAMILY_HUE = {shaping:'--product', building:'--architect'};
 const famHue = f => `var(${FAMILY_HUE[f] || '--script'})`;
@@ -607,7 +611,7 @@ function runTable(runs, key) {
 function rowsTable(rows) {
   return `<table class="list"><thead><tr><th>Run</th><th>Workflow</th><th>Item</th><th>Project</th><th>Node</th><th>Status</th><th>Mode</th><th>Duration</th><th class="num">Cost</th></tr></thead><tbody>
     ${rows.map(r => `<tr data-href="#/run/${encodeURIComponent(r.id)}"><td class="mono">${esc(r.id)}</td><td>${esc(r.workflow)}</td><td>${itemOf(r)}</td><td><span class="proj">${esc(r.project)}</span></td>
-    <td class="mono">${esc(r.node)}</td><td>${pill(r.status)}</td><td>${esc(r.mode)}</td><td class="elapsed num">${liveDur(r.started_at, ENDED.has(r.status) ? r.updated_at : null)}</td><td class="num">${money(r.cost_usd)}</td></tr>`).join('')}</tbody></table>`;
+    <td class="mono">${esc(r.node)}</td><td>${statusCell(r)}</td><td>${esc(r.mode)}</td><td class="elapsed num">${liveDur(r.started_at, ENDED.has(r.status) ? r.updated_at : null)}</td><td class="num">${money(r.cost_usd)}</td></tr>`).join('')}</tbody></table>`;
 }
 function overviewPage() {
   const esc_ = escalations(), runs = live(), ms = missions().filter(m => m.status === 'active');
@@ -645,7 +649,7 @@ function activeBand(active) {
   const tile = (status, label, cls, icon) => { const n = active[status]; return `<button class="lt ${cls} ${n ? 'hot' : 'cold'} ${F.status === status && !F.family && !F.workflow ? 'on' : ''}" data-wff="status:${status}">
     <span class="lt-i">${icon}</span><b>${grouped(n)}</b><small>${label}</small></button>`; };
   return `<div class="lband" aria-label="Active runs">
-    <div class="lt-row">${tile('running', 'running', 'run', '<i class="pdot"></i>')}${tile('waiting', 'waiting', 'wait', '<i class="fa-solid fa-hourglass-half"></i>')}${tile('escalated', 'escalated', 'q', '<i class="fa-solid fa-triangle-exclamation"></i>')}</div>
+    <div class="lt-row">${tile('running', 'Running', 'run', '<i class="pdot"></i>')}${tile('needs', 'Needs a decision', 'q', '<i class="fa-solid fa-triangle-exclamation"></i>')}</div>
     <div class="lf-row">${active.families.map(familyBlock).join('') || '<span class="lquiet"><i class="fa-solid fa-mug-hot"></i> Nothing is running in this scope.</span>'}</div></div>`;
 }
 function familyBlock({family, runs, workflows}) {
@@ -717,7 +721,7 @@ function applyFilter(kind, value) {
 function workflowsTable(runs) {
   return `<div class="tscroll"><table class="list wfl"><thead><tr><th>Item</th><th>Workflow</th><th>Project</th><th>Node</th><th>Status</th><th>Duration</th><th class="num">Cost</th></tr></thead><tbody>
     ${runs.map(r => `<tr data-href="#/run/${encodeURIComponent(r.id)}"><td class="el"><div class="el-1">${issueLink(r)}<span class="ttl">${esc(titleOf(r)) || '<span class="faint">—</span>'}</span></div><div class="rid">${esc(r.id)}</div></td>
-    <td>${wfBadge(r)}</td><td>${projCell(r.project)}</td><td class="mono">${esc(r.node)}</td><td>${pill(r.status)}</td>
+    <td>${wfBadge(r)}</td><td>${projCell(r.project)}</td><td class="mono">${esc(r.node)}</td><td>${statusCell(r)}</td>
     <td class="elapsed num">${liveDur(r.started_at, ENDED.has(r.status) ? r.updated_at : null)}</td><td class="num">${money(r.cost_usd)}</td></tr>`).join('')}</tbody></table></div>`;
 }
 function runsQuery() {
