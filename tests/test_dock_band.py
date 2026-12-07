@@ -43,5 +43,43 @@ class GlidingBoatStyleTest(unittest.TestCase):
         self.assertIn("@keyframes dkglide { from { left:-30px; } to { left:100%; } }", PAGE.read_text())
 
 
+LIVE_RUNS = ("build-73-3ae2", "heal-21-9c0d")
+
+
+@unittest.skipUnless(shutil.which("node"), "node is not installed")
+class DockingBandTest(unittest.TestCase):
+    """C2 : on rentre au port."""
+
+    def test_les_mots_comptent_les_runs_encore_en_mer_puis_les_nomment(self):
+        self.assertEqual("Docking · 2 runs still at sea build-73-3ae2 , heal-21-9c0d",
+                         _part(_band("docking", LIVE_RUNS), "dk-txt"))
+
+    def test_chaque_run_est_un_lien(self):
+        self.assertEqual(list(LIVE_RUNS),
+                         re.findall(r'<a class="mono" href="#/run/([^"]+)">\1</a>', _band("docking", LIVE_RUNS)))
+
+    def test_un_seul_run(self):
+        self.assertIn("· 1 run still at sea", _part(_band("docking", LIVE_RUNS[:1]), "dk-txt"))
+
+    def test_le_bateau_rejoint_un_phare(self):
+        self.assertRegex(_band("docking", LIVE_RUNS),
+                         r'<span class="dk-scene approach" aria-hidden="true"><span class="dk-wave"></span>'
+                         r'<span class="dk-boat"><svg.*?</svg></span><span class="dk-lh"><svg')
+
+    def test_en_mer_il_n_y_a_pas_de_phare(self):
+        self.assertNotIn("dk-lh", _band("sailing"))
+
+
+class AmberBandStyleTest(unittest.TestCase):
+    """C2 : le bandeau est ambre et le bateau va jusqu'au phare."""
+
+    def test_le_bandeau_est_ambre_la_mer_aussi(self):
+        self.assertIn("background:var(--warn-bg); --sea-line:var(--q-dot)", _rule(".dockbar.docking"))
+
+    def test_le_bateau_s_arrete_au_phare(self):
+        self.assertIn("animation:dkapproach", _rule(".dk-scene.approach .dk-boat"))
+        self.assertIn("85% { left:calc(100% - 62px); opacity:1; }", PAGE.read_text())
+
+
 if __name__ == "__main__":
     unittest.main()
