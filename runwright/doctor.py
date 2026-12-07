@@ -10,7 +10,8 @@ from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
 
-from runwright import actions, capacity, machine, monitor, routing, triggers, upgrade, workflow as workflows
+from runwright import actions, capacity, instructions, machine, monitor, routing, triggers, upgrade
+from runwright import workflow as workflows
 from runwright.config import FIELD_VALUES, director_statuses, field_names, load_config, queue_settings, runwright_home
 
 MACHINE = "machine"
@@ -46,7 +47,7 @@ def _probe(args: list[str]) -> tuple[int, str]:
 def doctor(ports, config: dict, project: str | None = None, probe=_probe) -> list[Check]:
     """Les contrôles de la machine, puis ceux de chaque projet inscrit (ou du seul `project`)."""
     projects = _selected(config.get("projects") or {}, project)
-    checks = _machine_checks(ports, probe)
+    checks = _machine_checks(ports, probe) + _guarded(MACHINE, "roles", _machine_roles)
     for alias, entry in projects.items():
         checks += _guarded(alias, "registry", partial(_project_checks, ports, alias, entry))
     return checks
@@ -199,6 +200,20 @@ def _captain(ports, mission: dict) -> Check:
     return Check(OK, MACHINE, name, f"alive ({terminal})")
 
 
+def _machine_roles() -> list[Check]:
+    return _role_files(MACHINE, runwright_home() / "roles", load_config(None))
+
+
+# ---------- les fichiers de rôle d'une couche ----------
+
+def _role_files(scope: str, folder: Path, settings: dict) -> list[Check]:
+    """Les noms des fichiers de rôle et les titres des overrides, jamais leur prose."""
+    problems = instructions.layer_problems(folder, instructions.role_and_agent_skills(settings))
+    found = [Check(WARNING, scope, "roles", detail, fix) for detail, fix in problems]
+    count = len(list(folder.glob("*.md")))
+    return found or [Check(OK, scope, "roles", f"{count} role file(s)" if count else "no role file")]
+
+
 # ---------- un projet ----------
 
 def _project_checks(ports, alias: str, entry: dict) -> list[Check]:
@@ -225,6 +240,7 @@ def _settings_checks(ports, alias: str, path: Path, settings: dict) -> list[Chec
     checks += _guarded(alias, "capacity", partial(_capacity, alias, path, settings))
     checks += _guarded(alias, "triggers", partial(_triggers, alias, path, settings))
     checks += _guarded(alias, "workflows", partial(_workflows, alias, path, settings))
+    checks += _guarded(alias, "roles", partial(_role_files, alias, path / ".runwright" / "roles", settings))
     for repo in settings["repos"]:
         checks += _guarded(alias, f"repo {repo.get('name')}", partial(_repo, alias, path, repo))
     checks += _read_from_code_host(alias, f"queue field {queue_settings(settings)['field']}",

@@ -1,6 +1,7 @@
 """Les fichiers d'instructions d'un rôle, résolus couche par couche (core, method, extends), ceux d'un projet, et leur
 empreinte (ADR 0002)."""
 
+import re
 from dataclasses import dataclass
 from hashlib import sha256
 from pathlib import Path
@@ -10,6 +11,8 @@ from runwright.scope import home_repo
 
 COMMON_RULES = ("tdd", "bdd", "ddd", "clean-code", "ux")
 AGENTS = ("first-mate", "captain")  # hors de la table des rôles : chacun a le skill de son nom
+HEADING = re.compile(r"#{2,6} (.+)")
+FENCES = ("```", "~~~")
 PRECEDENCE = ("Precedence: your core (the skill) and the charters, gates and trust the run enforces always win; "
               "then the project, then the machine, then the plugin.")
 
@@ -58,6 +61,18 @@ def role_and_agent_skills(config: dict) -> dict[str, str]:
     return {**_role_skills(config), **{agent: agent for agent in AGENTS}}
 
 
+def layer_problems(folder: Path, skills: dict[str, str], plugin_dir: Path | None = None) -> list[tuple[str, str]]:
+    """Ce qui cloche dans les fichiers de rôle d'une couche, `(constat, remède)` : un nom ou un titre, jamais la
+    prose."""
+    problems = []
+    for path in sorted(folder.glob("*.md")):
+        role, _, suffix = path.stem.partition(".")
+        problems += _name_problems(path, role, suffix)
+        if suffix == "override" and role in skills:
+            problems += _redefined_sections(path, (plugin_dir or plugin_root()) / "skills" / skills[role] / "SKILL.md")
+    return problems
+
+
 def effective_files(config: dict, plugin_dir: Path | None = None) -> list[InstructionFile]:
     """Les fichiers qui existent, dans l'ordre : ceux du plugin, les fichiers de rôle de la machine puis du projet, les
     `AGENTS.md` des repos."""
@@ -97,6 +112,36 @@ def _extends(role: str, folders: list[tuple[str, Path]]) -> list[RoleFile]:
 def _label(file: RoleFile) -> str:
     overridden = file.kind == "method" and file.layer != "plugin"
     return f"{file.kind} ({file.layer}{' override' if overridden else ''})"
+
+
+def _name_problems(path: Path, role: str, suffix: str) -> list[tuple[str, str]]:
+    if suffix not in ("", "override", "extend"):
+        return [(f"{path.name}: unknown suffix '.{suffix}.md'",
+                 f"name it {role}.override.md, {role}.extend.md or {role}.md")]
+    if suffix == "extend" and path.with_name(f"{role}.md").is_file():
+        return [(f"{role}.md and {role}.extend.md both extend {role}", f"merge them into {role}.extend.md")]
+    return []
+
+
+def _redefined_sections(override: Path, core: Path) -> list[tuple[str, str]]:
+    """Les titres de l'override que le core porte déjà, cités tels que le core les écrit."""
+    if not core.is_file():
+        return []
+    of_core = {title.casefold(): title for title in _headings(core)}
+    redefined = dict.fromkeys(title.casefold() for title in _headings(override) if title.casefold() in of_core)
+    return [(f"{override.name}: an override cannot redefine the core section '{of_core[title]}'",
+             "drop that section: the core always wins") for title in redefined]
+
+
+def _headings(path: Path) -> list[str]:
+    """Les titres de niveau 2 à 6, hors des blocs de code."""
+    titles, fenced = [], False
+    for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+        if line.lstrip().startswith(FENCES):
+            fenced = not fenced
+        elif not fenced and (heading := HEADING.match(line)):
+            titles.append(heading[1].strip())
+    return titles
 
 
 def _role_skills(config: dict) -> dict[str, str]:
