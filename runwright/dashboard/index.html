@@ -600,6 +600,8 @@ let project = 'all', theme = stored('runwright-theme') || 'auto', tab = 'graph';
 const inProject = x => project === 'all' || x.project === project;
 const workflows = () => OV.workflows;
 const live = () => OV.live.filter(inProject);
+/* Les runs vivants qui tournent : ceux qui n'attendent pas une décision. */
+const runningOf = runs => runs.filter(r => r.status !== 'escalated');
 const escalations = () => OV.escalations.filter(inProject);
 const missions = () => OV.missions.filter(inProject);
 const kv = obj => !obj || !Object.keys(obj).length ? '' : `<div class="kv">${Object.entries(obj).map(([k, v]) => `<span>${esc(k)}</span><span class="mono">${esc(typeof v === 'object' ? JSON.stringify(v) : v)}</span>`).join('')}</div>`;
@@ -645,7 +647,7 @@ function rowsTable(rows) {
 }
 function overviewPage() {
   const esc_ = escalations(), runs = live(), ms = missions().filter(m => m.status === 'active');
-  const all = OV.costs, running = runs.filter(r => r.status !== 'escalated').length;
+  const all = OV.costs, running = runningOf(runs).length;
   return `<div class="hero-line"><h1 style="margin:0">Overview</h1><span>${grouped(running)} running · ${needText(esc_.length)}</span></div>
     <section><h3>Health · agents</h3>${agentsStrip()}</section>
     ${esc_.length ? `<section><h3>Needs a decision <span class="cnt q">${esc_.length}</span></h3><div class="diagrams">${esc_.map(escalationCard).join('')}</div></section>` : ''}
@@ -1493,7 +1495,7 @@ const PROJECT_HUES = ['--developer', '--product', '--architect', '--reviewer', '
 const hueOf = name => PROJECT_HUES[[...name].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % PROJECT_HUES.length];
 function projectItem([key, label]) {
   const mine = x => key === 'all' || x.project === key;
-  const running = OV.live.filter(r => mine(r) && r.status !== 'escalated').length, open = OV.escalations.filter(mine).length;
+  const running = runningOf(OV.live.filter(mine)).length, open = OV.escalations.filter(mine).length;
   const ill = problemsOf(key).length;
   const avatar = key === 'all' ? '<span class="av" style="--c:var(--accent)"><i class="fa-solid fa-layer-group"></i></span>'
     : `<span class="av" style="--c:var(${hueOf(key)})">${esc(key[0].toUpperCase())}</span>`;
