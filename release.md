@@ -1,5 +1,11 @@
 # Release notes
 
+## 0.33.0
+
+### Features
+
+- The director's philosophy, which every agent applies: values, rules and meditations in markdown, layered plugin < ~/.runwright/philosophy/ < <project>/.runwright/philosophy/; rules are filtered by role, meditations are listed by moment, a stronger layer replaces or turns off an entry; the plugin ships nine meditations, runwright instructions prints the philosophy, runs record it in their fingerprint and doctor checks its structure. (#128)
+
 ## 0.32.0
 
 ### Features
