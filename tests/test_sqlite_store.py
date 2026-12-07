@@ -187,6 +187,11 @@ class ContratStoreTests:
         self.store.save_cost_session("s1.jsonl", "run:r1", 2000.0)
         self.assertEqual(self.store.cost_session("s1.jsonl"), {"path": "s1.jsonl", "owner": "run:r1", "mtime": 2000.0})
 
+    def test_un_texte_d_instructions_deja_garde_n_est_pas_reecrit(self):
+        self.store.keep_instruction_text("abc", "first")
+        self.store.keep_instruction_text("abc", "second")
+        self.assertEqual("first", self.store.instruction_text("abc"))
+
     def test_le_schema_est_en_version_5(self):
         rows = self.store._db.execute("SELECT version FROM schema_version").fetchall()
         self.assertEqual([r[0] for r in rows], [1, 2, 3, 4, 5])

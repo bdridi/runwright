@@ -112,6 +112,27 @@ class MemeFichiersMemeEmpreinteTest(EmpreinteTestCase):
         self.assertEqual(["machine:roles/developer.md"], [path for path in old if old[path] != new[path]])
 
 
+class TextesGardesTest(EmpreinteTestCase):
+    def kept(self, content: str) -> int:
+        query = "SELECT count(*) FROM instruction_texts WHERE hash = ?"
+        return self.store._db.execute(query, (digest(content),)).fetchone()[0]
+
+    def test_l_ancien_et_le_nouveau_contenu_d_un_fichier_se_relisent(self):
+        old = self.hashes()["machine:roles/developer.md"]
+        write(self.home, "roles/developer.md", "machine developer, edited")
+        new = self.hashes()["machine:roles/developer.md"]
+        self.assertEqual("machine developer", self.store.instruction_text(old))
+        self.assertEqual("machine developer, edited", self.store.instruction_text(new))
+
+    def test_dix_empreintes_sans_changement_gardent_une_seule_copie(self):
+        for _ in range(10):
+            self.fingerprint()
+        self.assertEqual(1, self.kept("machine developer"))
+
+    def test_un_hash_inconnu_ne_rend_aucun_texte(self):
+        self.assertIsNone(self.store.instruction_text(digest("never read")))
+
+
 class MiseAJourDuPluginTest(EmpreinteTestCase):
     def test_les_memes_skills_installes_sous_une_autre_version_donnent_la_meme_empreinte(self):
         installs = self.folder()
