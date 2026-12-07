@@ -11,7 +11,8 @@ API JSON :
   (les couloirs que donne le fournisseur `lanes` de l'appelant, et leur usage ; `null` sans fournisseur) ;
   `{"version", "unchanged": true}` quand la base n'a pas bougé depuis `since` ;
 - `/api/runs?project=&status=&family=&workflow=&q=&page=&per_page=` : une page des runs d'un périmètre, les actifs
-  d'abord (`run_list.py`) ;
+  d'abord (`run_list.py`) ; `status=running|needs|parked|done|failed` (`active`, gardé pour les anciens liens : running
+  et needs) ;
 - `/api/run/<id>` : un run (état, workflow dessiné d'avance, événements, rapports, coûts ; pour un shaping, l'aboutissement
   de ses drafts) ;
 - `/api/missions` : les missions, leur objectif, leurs phases (préparation, navigation), leur programme et son

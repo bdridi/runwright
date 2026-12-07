@@ -8,8 +8,10 @@ import sqlite3
 
 from runwright.dashboard.at_work import with_workers
 
-ACTIVE = ("running", "waiting", "escalated")
-STATUS_CHOICES = ("", "active", "escalated", "done", "failed", "parked")  # `""` : tous
+LIVE = ("running", "waiting", "escalated")
+# Les statuts du director (ADR 0003, décision 3) ; `active`, celui des anciens liens, réunit les deux premiers.
+GROUPS = {"running": ("running", "waiting"), "needs": ("escalated",), "active": LIVE}
+STATUS_CHOICES = ("", "running", "needs", "parked", "done", "failed")  # `""` : tous
 PER_PAGE = 10
 MAX_PER_PAGE = 100
 FAMILY_ORDER = ("shaping", "building")  # puis toute autre famille, par ordre alphabétique
@@ -37,12 +39,13 @@ def page(connection: sqlite3.Connection, query: dict) -> dict:
 
 
 def _active_band(connection: sqlite3.Connection, scope: dict) -> dict:
-    """Les runs actifs du périmètre : par statut, puis par famille avec leurs workflows (les plus joués, puis les plus récents, d'abord)."""
+    """Les runs actifs du périmètre : en cours et en attente d'une décision, puis par famille avec leurs workflows (les plus joués, puis les plus récents, d'abord)."""
     where, values = _where({**scope, "status": _status_filter("active")})
     rows = connection.execute(f"""SELECT status, family, workflow, count(*) AS runs, max(started_at) AS last_at
                                   FROM runs {where} GROUP BY status, family, workflow""", values).fetchall()
     latest = _latest_starts(rows)
-    return {**{status: sum(_totals(rows, "status").get(status, {}).values()) for status in ACTIVE},
+    by_status = {status: sum(workflows.values()) for status, workflows in _totals(rows, "status").items()}
+    return {**{group: sum(by_status.get(status, 0) for status in GROUPS[group]) for group in ("running", "needs")},
             "families": [_family_block(family, workflows, latest) for family, workflows
                          in sorted(_totals(rows, "family").items(), key=lambda item: _family_rank(item[0]))]}
 
@@ -123,7 +126,7 @@ def _filters(query: dict) -> dict:
 
 
 def _status_filter(status: str) -> tuple[str, list]:
-    statuses = ACTIVE if status == "active" else (status,)
+    statuses = GROUPS.get(status, (status,))
     return f"status IN ({_marks(statuses)})", list(statuses)
 
 
@@ -148,14 +151,14 @@ def _count(connection: sqlite3.Connection, filters: dict) -> int:
 def _rows_of_page(connection: sqlite3.Connection, filters: dict, limit: int, offset: int) -> list[dict]:
     """Les actifs d'abord, puis du plus récent au plus ancien ; les coûts ne sont lus que pour les lignes rendues."""
     where, values = _where(filters)
-    order = f"ORDER BY coalesce(status IN ({_marks(ACTIVE)}), 0) DESC, started_at DESC, id DESC"
+    order = f"ORDER BY coalesce(status IN ({_marks(LIVE)}), 0) DESC, started_at DESC, id DESC"
     sql = f"""SELECT shown.*,
                      (SELECT sum(usd) FROM costs WHERE run_id = shown.id) AS cost_usd,
                      (SELECT count(*) FROM costs WHERE run_id = shown.id AND usd IS NOT NULL) AS priced
               FROM (SELECT id, workflow, family, project, issue, request, mission, owner, mode, node, status,
                            started_at, updated_at, title, state_json
                     FROM runs {where} {order} LIMIT ? OFFSET ?) AS shown {order}"""
-    rows = connection.execute(sql, [*values, *ACTIVE, limit, offset, *ACTIVE])
+    rows = connection.execute(sql, [*values, *LIVE, limit, offset, *LIVE])
     return [dict(row) for row in rows]
 
 

@@ -122,6 +122,34 @@ class WhoHoldsADecisionTest(_SevenRuns):
                           "build-44-b7f3": ("director", "first-mate")}, open_ones)
         self.assertEqual("director", server.run_detail(self.connection, "build-44-b7f3")["escalation"]["holder"])
 
+class StatusKeysOfTheListTest(_SevenRuns):
+    """C4 : la liste filtre et compte par les statuts du director."""
+
+    RUNNING = {"build-73-3ae2", "heal-21-9c0d", "build-112-7a1e", "build-9-d210", "qualify-57-e5c1"}
+    NEEDS = {"strict-quick-136-fc2f", "build-44-b7f3"}
+
+    def listed(self, status) -> set:
+        return {run["id"] for run in run_list.page(self.connection, {"status": status})["runs"]}
+
+    def test_running_reunit_les_runs_qui_tournent_et_ceux_qui_attendent(self):
+        self.assertEqual(self.RUNNING, self.listed("running"))
+
+    def test_needs_ne_garde_que_les_runs_qui_attendent_une_decision(self):
+        self.assertEqual(self.NEEDS, self.listed("needs"))
+
+    def test_active_des_anciens_liens_reunit_les_deux(self):
+        self.assertEqual(self.RUNNING | self.NEEDS, self.listed("active"))
+
+    def test_les_statuts_du_moteur_filtrent_toujours(self):
+        self.assertEqual({"heal-21-9c0d"}, self.listed("waiting"))
+        self.assertEqual(self.NEEDS, self.listed("escalated"))
+
+    def test_le_bandeau_et_les_facettes_comptent_par_statut_du_director(self):
+        page = run_list.page(self.connection, {})
+        self.assertEqual((5, 2), (page["active"]["running"], page["active"]["needs"]))
+        self.assertEqual({"", "running", "needs", "parked", "done", "failed"}, set(page["facets"]["status"]))
+        self.assertEqual((7, 5, 2), tuple(page["facets"]["status"][key] for key in ("", "running", "needs")))
+
 
 if __name__ == "__main__":
     unittest.main()
