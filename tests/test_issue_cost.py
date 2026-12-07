@@ -151,5 +151,39 @@ class KeyedByProjectAndIssueTest(_Issue136):
         self.assertNotIn("Issue #", page)
 
 
+@unittest.skipUnless(shutil.which("node"), "node is not installed")
+class UnpricedTest(_Base):
+    """C4 : les coûts sans prix."""
+
+    def setUp(self):
+        super().setUp()
+        self.add("shape-136-a1b2", "shape", "shaping", "publish", ago=300, costs={"product": 1.40})
+        self.add("heal-136-c3d4", "heal", node="cleanup", status="failed", ago=200, costs={"developer": None})
+        self.add(CURRENT, "strict-quick", node="wait_ci", status="escalated", ago=100,
+                 costs={"developer": 2.40, "reviewer": 1.00})
+
+    def tab(self, run_id) -> str:
+        return _play("return costTab(given.data);", data=server.run_detail(self.connection, run_id))
+
+    def test_le_titre_dit_combien_de_runs_ont_un_prix(self):
+        self.assertEqual("Issue #136 · $4.80 · 2 of 3 priced", _labels(_block(self.page()), "b")[0])
+
+    def test_la_pastille_d_un_run_sans_prix_le_dit(self):
+        chips = [_words(inside) for inside in re.findall(r"<a [^>]*>(.*?)</a>", _block(self.page()), re.S)]
+        self.assertEqual(["strict-quick $3.40 Needs a decision", "heal not priced Failed", "shape $1.40 Done"], chips)
+
+    def test_l_onglet_cost_donne_la_repartition_du_seul_run(self):
+        tab = self.tab(CURRENT)
+        self.assertEqual(["This run by role"], _labels(tab, "h3"))
+        self.assertEqual(["product $0.00", "architect $0.00", "developer $2.40 · 71%", "reviewer $1.00 · 29%",
+                          "diagnoser $0.00", "steering $0.00"], _labels(tab, "li"))
+        self.assertIn("Total · API-rate equivalent $3.40", _words(tab))
+
+    def test_un_run_sans_prix_n_a_pas_de_repartition_a_zero(self):
+        tab = self.tab("heal-136-c3d4")
+        self.assertEqual([], _labels(tab, "li"))
+        self.assertIn("Total · API-rate equivalent —", _words(tab))
+
+
 if __name__ == "__main__":
     unittest.main()

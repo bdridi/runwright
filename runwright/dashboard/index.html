@@ -435,7 +435,7 @@ pre.text { white-space:pre-wrap; word-break:break-word; margin:6px 0 0; padding:
   .r-product { --r:var(--product); } .r-architect { --r:var(--architect); } .r-developer { --r:var(--developer); } .r-reviewer { --r:var(--reviewer); }
   .sp.park { background:var(--soft); color:var(--muted); }
   /* Le coût par rôle : une barre empilée et sa légende. */
-  .icost { display:grid; gap:10px; }
+  .icost { display:grid; gap:10px; } .runsplit { display:grid; gap:8px; margin-bottom:12px; } .runsplit h3 { margin:0; }
   .ic-h { display:flex; align-items:baseline; gap:6px 12px; flex-wrap:wrap; } .ic-h b { font-size:15px; font-weight:650; } .ic-h span { color:var(--muted); font-size:12.5px; }
   .rsplit { display:flex; gap:2px; height:18px; border-radius:6px; overflow:hidden; background:var(--soft); }
   .rsplit i { display:block; height:100%; min-width:3px; background:var(--c); }
@@ -1199,9 +1199,14 @@ function reportsTab(d) {
   return d.reports.map(r => `<div class="card" style="margin-bottom:8px"><div class="pills"><b class="mono">${esc(r.node)}</b>${r.result ? `<span class="badge ${/approved|done|ok|agreed/.test(r.result) ? 'ok' : 'warn'}">${esc(r.result)}</span>` : ''}<span class="muted">${stamp(r.at)}</span></div>
     ${r.summary ? `<pre class="text">${esc(r.summary)}</pre>` : ''}${r.data ? `<pre class="text">${esc(JSON.stringify(r.data, null, 2))}</pre>` : ''}</div>`).join('');
 }
+/* La répartition du seul run ; sans aucun prix connu, la table suffit : des zéros passeraient pour un coût. */
+function runSplit(d) {
+  if (d.run.cost_usd == null) return '';
+  return `<div class="runsplit"><h3>This run by role</h3>${roleSplit(d.costs.map(c => ({name:c.role, usd:c.usd})), 'Cost of the run by role')}</div>`;
+}
 function costTab(d) {
   if (!d.costs.length) return '<p class="empty">No cost recorded for this run (the monitor measures it from the Claude Code logs, turn after turn).</p>';
-  return `<div class="tscroll"><table class="list costs"><thead><tr><th>Node</th><th>Role</th><th>Model</th><th class="num">Responses</th><th class="num">Input</th><th class="num">Output</th><th class="num">Cache read</th><th class="num">Cache write</th><th class="num">Cost</th></tr></thead><tbody>
+  return `${runSplit(d)}<div class="tscroll"><table class="list costs"><thead><tr><th>Node</th><th>Role</th><th>Model</th><th class="num">Responses</th><th class="num">Input</th><th class="num">Output</th><th class="num">Cache read</th><th class="num">Cache write</th><th class="num">Cost</th></tr></thead><tbody>
     ${d.costs.map(c => `<tr><td class="mono">${esc(c.node)}</td><td>${esc(c.role)}</td><td>${esc(c.model)}</td><td class="num">${c.responses == null ? '—' : grouped(c.responses)}</td><td class="num">${tok(c.tokens_in)}</td><td class="num">${tok(c.tokens_out)}</td><td class="num">${tok(c.cache_read)}</td><td class="num">${tok(c.cache_write)}</td><td class="num">${money(c.usd)}</td></tr>`).join('')}
     <tr class="grp"><td colspan="8">Total · API-rate equivalent</td><td class="num">${money(d.run.cost_usd)}</td></tr></tbody></table></div>`;
 }
@@ -1223,11 +1228,13 @@ function roleSplit(lines, label) {
     <ul class="rlegend">${legend.join('')}</ul>`;
 }
 function runChip(run, here) {
-  return `<a class="${here ? 'here' : ''}" href="#/run/${encodeURIComponent(run.id)}" title="${esc(run.id)}"${here ? ' aria-current="page"' : ''}>${esc(run.workflow)} <b>${usd(run.usd)}</b> ${pill(run.status)}</a>`;
+  return `<a class="${here ? 'here' : ''}" href="#/run/${encodeURIComponent(run.id)}" title="${esc(run.id)}"${here ? ' aria-current="page"' : ''}>${esc(run.workflow)} <b>${run.usd == null ? 'not priced' : usd(run.usd)}</b> ${pill(run.status)}</a>`;
 }
 function issueCostBlock(cost, shown) {
   if (!cost) return '';
-  return `<div class="card icost"><div class="ic-h"><b>Issue #${cost.issue} · ${usd(cost.total_usd)} across ${plural(cost.runs.length, 'run')}</b><span>every run of this issue: shaping, build, heal…</span></div>
+  const runs = cost.runs.length, priced = cost.runs.filter(run => run.usd != null).length;
+  const coverage = priced < runs ? ` · ${known(runs, priced)}` : ` across ${plural(runs, 'run')}`;
+  return `<div class="card icost"><div class="ic-h"><b>Issue #${cost.issue} · ${usd(cost.total_usd)}${coverage}</b><span>every run of this issue: shaping, build, heal…</span></div>
     ${roleSplit(cost.by_role, 'Cost of the issue by role')}
     <div class="ic-runs">${cost.runs.map(run => runChip(run, run.id === shown)).join('')}</div></div><!--/icost-->`;
 }
