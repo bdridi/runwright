@@ -497,6 +497,15 @@ pre.text { white-space:pre-wrap; word-break:break-word; margin:6px 0 0; padding:
   details.card summary { cursor:pointer; } details.card[open] summary { margin-bottom:8px; }
   @media (max-width:820px) { .phases { grid-template-columns:minmax(0, 1fr); } }
   @media (max-width:520px) { .m-title { font-size:21px; } .obj-more { min-height:40px; } .pg-row { grid-template-columns:40px minmax(0, 1fr); } .pg-row > .sp { grid-column:2; justify-self:start; } }
+  /* La carte du captain : l'avatar et sa bulle, puis les faits. */
+  .captain { display:grid; grid-template-columns:minmax(260px, 1fr) minmax(0, 1.6fr); gap:12px 24px; align-items:start; }
+  .cap-l { display:flex; gap:14px; align-items:flex-start; min-width:0; }
+  .cap-av { width:84px; height:84px; flex:none; border-radius:50%; border:1px solid var(--line); }
+  .cap-who { display:grid; gap:8px; min-width:0; flex:1; } .cap-who h3 { margin:0; } .cap-name { margin-top:-6px; font-size:15px; overflow-wrap:anywhere; }
+  .bubble { position:relative; margin:0; padding:9px 12px; border:1px solid var(--line); border-radius:12px; background:var(--card); box-shadow:0 1px 2px rgba(0,0,0,.05); font-size:13.5px; line-height:1.45; }
+  .bubble::before { content:""; position:absolute; left:-7px; top:14px; width:11px; height:11px; background:var(--card); border-left:1px solid var(--line); border-bottom:1px solid var(--line); transform:rotate(45deg); }
+  @media (max-width:820px) { .captain { grid-template-columns:minmax(0, 1fr); } }
+  @media (max-width:520px) { .cap-av { width:72px; height:72px; } }
   .graph-note { font-size:12px; color:var(--muted); }
 
   /* La sidebar : les projets avec leurs signaux (runs vivants, escalades), puis la santé, le thème, l'horloge et la
@@ -1422,6 +1431,48 @@ function preparation(runs) {
     <div class="muted">${plural(r.drafts, 'draft')} returned · node <span class="mono">${esc(r.node || '—')}</span> · ${when(r.started_at)}</div>
     <span class="more">See the run →</span></a>`).join('');
 }
+/* --- le captain : sa carte sur la fiche de la mission -------------------------------------------------------------- */
+/* L'avatar, un personnage à nous. */
+const CAPTAIN = `<svg class="cap-av" viewBox="0 0 100 100" role="img" aria-label="The captain: a cheerful young pirate in a big straw hat"><defs><clipPath id="capclip"><circle cx="50" cy="50" r="50"/></clipPath></defs>
+  <g clip-path="url(#capclip)"><rect width="100" height="100" fill="#bfe3f4"/><path d="M0 84 Q25 78 50 84 T100 84 V100 H0Z" fill="#8fcbe6"/>
+  <rect x="42" y="62" width="16" height="16" fill="#dfa77c"/>
+  <path d="M10 104 Q12 76 50 73 Q88 76 90 104Z" fill="#f6f0e0"/><path d="M37 74 L50 94 L63 74 Q50 79 37 74Z" fill="#dfa77c"/><path d="M37 74 L45 90 M63 74 L55 90" stroke="#cdbf9c" stroke-width="2" fill="none" stroke-linecap="round"/>
+  <path d="M33 78 Q50 86 67 78" fill="none" stroke="#2f6fb5" stroke-width="2.2" stroke-linecap="round" stroke-dasharray="1 4"/>
+  <circle cx="31" cy="54" r="4.2" fill="#eab48b"/><circle cx="69" cy="54" r="4.2" fill="#eab48b"/><circle cx="30.5" cy="60.5" r="1.9" fill="none" stroke="#e0b341" stroke-width="1.5"/>
+  <ellipse cx="50" cy="52" rx="19.5" ry="21" fill="#f3c59d"/>
+  <path d="M31.5 45 Q30 36 40 34 L60 34 Q70 36 68.5 45 Q65 39.5 58 39 L42 39 Q35 39.5 31.5 45Z" fill="#2b1b12"/>
+  <path d="M37.5 44 Q42 40 46.5 43.5 M53.5 43.5 Q58 40 62.5 44" stroke="#2b1b12" stroke-width="2.6" fill="none" stroke-linecap="round"/>
+  <ellipse cx="42" cy="50.5" rx="3.3" ry="4.2" fill="#2b1b12"/><circle cx="43.2" cy="48.9" r="1.3" fill="#fff"/><ellipse cx="58" cy="50.5" rx="3.3" ry="4.2" fill="#2b1b12"/><circle cx="59.2" cy="48.9" r="1.3" fill="#fff"/>
+  <circle cx="35.5" cy="58.5" r="4" fill="#f08a8a" opacity=".45"/><circle cx="64.5" cy="58.5" r="4" fill="#f08a8a" opacity=".45"/>
+  <g fill="#c98a5e" opacity=".8"><circle cx="40" cy="56" r=".8"/><circle cx="43" cy="57.2" r=".8"/><circle cx="57" cy="57.2" r=".8"/><circle cx="60" cy="56" r=".8"/></g>
+  <path d="M49 52 Q50.5 56 52.5 55.5" stroke="#d99a72" stroke-width="1.4" fill="none" stroke-linecap="round"/>
+  <path d="M36.5 59.5 Q50 76 63.5 59.5 Q50 63.8 36.5 59.5Z" fill="#7d1f24"/><path d="M38.8 60.4 Q50 64.4 61.2 60.4 L60 63 Q50 66.6 40 63Z" fill="#fff"/><path d="M43.5 69.8 Q50 65.6 56.5 69.8 Q50 73.2 43.5 69.8Z" fill="#e2636d"/>
+  <path d="M31.5 38 Q30 58 41 70 M68.5 38 Q70 58 59 70" stroke="#a8742a" stroke-width="1.3" fill="none"/>
+  <ellipse cx="50" cy="35" rx="42" ry="10.5" fill="#e6bd62"/><ellipse cx="50" cy="35" rx="42" ry="10.5" fill="none" stroke="#c99a3c" stroke-width="1.2"/>
+  <path d="M12 36 Q50 47 88 36 M19 31.5 Q50 40 81 31.5" stroke="#c99a3c" stroke-width="1" fill="none" opacity=".75"/>
+  <path d="M29.5 34 Q29 9 50 9 Q71 9 70.5 34 Q50 41 29.5 34Z" fill="#f2d27e"/>
+  <path d="M41 10 L39.5 36 M50 8.6 V38 M59 10 L60.5 36" stroke="#d9ae52" stroke-width="1" fill="none"/><path d="M33 17 Q50 12 67 17" stroke="#e6bd62" stroke-width="1" fill="none"/>
+  <path d="M29.6 29 Q50 36.5 70.4 29 L70.5 34 Q50 41 29.5 34Z" fill="#d62839"/><path d="M29.6 29 Q50 36.5 70.4 29" stroke="#a81c2b" stroke-width="1" fill="none"/></g></svg>`;
+/* La réplique : un gabarit rempli par l'état de la mission, jamais écrit par un modèle. */
+function captainLine(m) {
+  const {done, total} = m.progress, current = m.programme.find(underway);
+  if (total && done === total) return 'Anchored at the treasure: the mission is complete.';
+  if (current) return currentIssueLine(current);
+  return done ? `All hands: ${done} of ${total} islands taken.` : 'Weighing anchor: no island taken yet.';
+}
+/* L'issue en cours, d'après qui tient son run : il n'appelle le director que si la décision est à lui. */
+function currentIssueLine({issue, state, worker}) {
+  if (state === 'escalated') return `Trouble off #${issue}: it needs a decision${worker?.holder === 'director' ? ', director' : ''}.`;
+  if (worker?.kind === 'agent') return `Land ho! #${issue} is with the ${worker.role}.`;
+  if (worker?.kind === 'script') return `Land ho! #${issue} is waiting on a script (${worker.node}).`;
+  return `Land ho! #${issue} is underway.`;
+}
+/* Un milestone « CAP-007 · Sourced assumptions » se dit par son code. */
+const shortName = milestone => String(milestone).split(' · ')[0];
+function captainCard(m) {
+  return `<div class="card captain"><div class="cap-l">${CAPTAIN}<div class="cap-who"><h3>Meet your captain</h3><b class="cap-name">Captain of ${esc(shortName(m.milestone))}</b>
+    <p class="bubble">${esc(captainLine(m))}</p></div></div></div>`;
+}
 function missionCard(m) {
   const over = m.budget_usd && m.spent_usd > m.budget_usd;
   return `<section class="mission">
@@ -1429,6 +1480,7 @@ function missionCard(m) {
     <h1 class="m-title">${esc(m.milestone)}</h1>${objectiveBlock(m)}</div>
   <div class="card voyage"><div class="v-fig">${voyage(m)}</div>
     <div class="v-bar">${voyageCount(m)}</div></div>
+  ${captainCard(m)}
   <div class="phases">
     <div class="card"><div class="ph-h"><span class="ph-n">1</span><b>Preparation</b><small>shaping</small></div>${preparation(m.phases.shaping)}</div>
     <div class="card"><div class="ph-h"><span class="ph-n">2</span><b>Navigation</b><small>building · the programme</small></div>${programmeRows(m.programme)}</div></div>
