@@ -260,7 +260,7 @@ class SameWordsEverywhereTest(_SevenRuns):
         self.assertIn("Overview 5 running · 2 need a decision", _words(page))
         self.assertIn("Needs a decision 2", _words(page))
         self.assertNotIn("escalation", _words(page).lower())
-        self.assertIn('title="2 need a decision"', side)
+        self.assertIn("5 running · 2 need a decision", _words(side))
 
 @unittest.skipUnless(shutil.which("node"), "node is not installed")
 class OldLinksTest(unittest.TestCase):

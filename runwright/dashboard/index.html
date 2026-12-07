@@ -464,7 +464,10 @@ pre.text { white-space:pre-wrap; word-break:break-word; margin:6px 0 0; padding:
   .pc-n b, .pc-n small { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .pc-n b { font-size:13.5px; font-weight:650; } .pc.on .pc-n b { color:var(--accent); }
   .pc-n small { font-size:11px; color:var(--muted); font-family:"Geist Mono", ui-monospace, monospace; letter-spacing:-.02em; }
-  .pc-w { display:flex; flex-wrap:wrap; align-items:center; gap:3px 6px; } .pc-w:empty { display:none; }
+  .pc-w { display:flex; flex-wrap:wrap; align-items:center; gap:3px 6px; }
+  .pc-w .w { display:inline-flex; align-items:center; gap:5px; font-size:12px; font-weight:600; } .pc-w .w i { font-size:10px; } .pc-w .sep { color:var(--faint); }
+  .pc-w .w.run { color:var(--run); }
+  .pc-w .w.q { color:var(--q); }
   .side-foot { margin-top:auto; display:grid; gap:8px; padding:12px 8px 0; border-top:1px solid var(--line); }
   .side-foot .health { margin-left:0; }
   .pc-w .badge.bad { display:flex; align-items:center; gap:4px; padding:0; background:none; }
@@ -1506,8 +1509,8 @@ function paintFrame(rt) {
   const m = menu(rt);
   document.getElementById('nav').innerHTML = m.nav; document.getElementById('tabbar').innerHTML = m.tabs; document.getElementById('subnav').innerHTML = m.sub;
 }
-/* La sidebar : « All projects » puis une carte par projet, titrée de son alias, avec ses runs vivants (jaune) et ses
-   escalades ouvertes (orange) ; sa couleur vient de son nom complet. */
+/* La sidebar : « All projects » puis une carte par projet, titrée de son alias, avec ses runs qui tournent et ceux qui
+   attendent une décision (orange), en toutes lettres ; sa couleur vient de son nom complet. */
 const PROJECT_HUES = ['--developer', '--product', '--architect', '--reviewer', '--mutation', '--policy', '--size'];
 const hueOf = name => PROJECT_HUES[[...name].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % PROJECT_HUES.length];
 /* Le titre d'une carte et sa seconde ligne : l'alias et le nom complet ; sans alias, le nom complet seul. */
@@ -1522,11 +1525,21 @@ function cardHead(key) {
     : `<span class="av" style="--c:var(${hueOf(key)})">${esc(title[0].toUpperCase())}</span>`;
   return `<span class="pc-h">${avatar}<span class="pc-n"><b>${esc(title)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span></span>`;
 }
-function cardSignals(key) {
+const counter = (tone, icon, text) => `<span class="w ${tone}"><i class="fa-solid ${icon}" aria-hidden="true"></i>${text}</span>`;
+/* Les compteurs en toutes lettres : un zéro ne montre rien. */
+function liveCounters(key) {
   const mine = x => key === 'all' || x.project === key;
   const running = runningOf(OV.live.filter(mine)).length, open = OV.escalations.filter(mine).length;
+  return [running ? counter('run', 'fa-circle-notch', `${grouped(running)} running`) : '', open ? counter('q', 'fa-hand', needText(open)) : '']
+    .filter(Boolean).join('<span class="sep" aria-hidden="true">·</span>');
+}
+function problemTag(key) {
   const ill = problemsOf(key).length;
-  return `<span class="pc-w">${running ? `<span class="cnt run" title="${plural(running, 'live run')}">${running}</span>` : ''}${open ? `<span class="cnt q" title="${needText(open)}">${open}</span>` : ''}${ill ? `<span class="badge bad" title="${plural(ill, 'problem')} found by the doctor"><i class="fa-solid fa-triangle-exclamation"></i>${plural(ill, 'problem')}</span>` : ''}</span>`;
+  return ill ? `<span class="badge bad" title="${plural(ill, 'problem')} found by the doctor"><i class="fa-solid fa-triangle-exclamation"></i>${plural(ill, 'problem')}</span>` : '';
+}
+function cardSignals(key) {
+  const signals = liveCounters(key) + problemTag(key);
+  return signals ? `<span class="pc-w">${signals}</span>` : '';
 }
 function projectCard(key) {
   const name = key === 'all' ? 'All projects' : key;

@@ -39,6 +39,12 @@ def _second_line(card: str) -> str | None:
     return found and found.group(1)
 
 
+def _counters(card: str) -> str | None:
+    """La ligne de compteurs d'une carte, telle qu'on la lit ; None quand elle n'en a pas."""
+    found = re.findall(r'<span class="(?:w \w+|sep)"[^>]*>(.*?)</span>', card, re.S)
+    return " ".join(map(_words, found)) or None
+
+
 def _rule(selector: str) -> str:
     """La première règle CSS de ce sélecteur."""
     return re.search(rf"^\s*{re.escape(selector)} \{{([^}}]*)\}}", PAGE.read_text(), re.M).group(1)
@@ -57,7 +63,7 @@ class CardTest(unittest.TestCase):
     def test_all_projects_reste_en_tete_avec_les_totaux_de_la_machine(self):
         first = _sidebar(_overview(_runs(FLOWNEST, running=1), _runs(ANTIMURPHY, running=2, needing=1)))[0]
         self.assertEqual(("All projects", "2 projects"), (_title(first), _second_line(first)))
-        self.assertEqual(["3", "1"], re.findall(r">(\d+)</span>", first))
+        self.assertEqual("3 running · 1 needs a decision", _counters(first))
 
     def test_la_carte_choisie_est_la_seule_marquee(self):
         cards = _sidebar(_overview(), chosen=FLOWNEST)
@@ -75,3 +81,34 @@ class CardStyleTest(unittest.TestCase):
         self.assertIn("border:1px solid var(--line)", _rule(".pc"))
         self.assertIn("gap:8px", _rule(".plist"))
         self.assertIn("border-color:var(--accent); background:var(--accent-bg)", _rule(".pc.on"))
+
+
+def _flownest(running: int = 0, needing: int = 0) -> str:
+    """La carte de `flownest`, avec ces runs vivants."""
+    return _sidebar(_overview(_runs(FLOWNEST, running, needing)))[1]
+
+
+@unittest.skipUnless(shutil.which("node"), "node is not installed")
+class CountersInWordsTest(unittest.TestCase):
+    """C2 : les compteurs en toutes lettres."""
+
+    def test_un_run_qui_tourne_et_rien_pour_les_decisions(self):
+        self.assertEqual("1 running", _counters(_flownest(running=1)))
+
+    def test_une_decision_attendue_en_orange(self):
+        card = _flownest(needing=1)
+        self.assertEqual("1 needs a decision", _counters(card))
+        self.assertIn('<span class="w q">', card)
+        self.assertIn(".pc-w .w.q { color:var(--q); }", PAGE.read_text())
+
+    def test_les_deux_au_pluriel(self):
+        self.assertEqual("2 running · 3 need a decision", _counters(_flownest(running=2, needing=3)))
+
+    def test_un_run_en_attente_compte_parmi_ceux_qui_tournent(self):
+        waiting = [{"id": "w", "project": FLOWNEST, "status": "waiting"}]
+        self.assertEqual("1 running", _counters(_sidebar(_overview(waiting))[1]))
+
+    def test_rien_de_vivant_aucun_compteur(self):
+        cards = _sidebar(_overview(_runs(ANTIMURPHY, running=1)))
+        self.assertIsNone(_counters(cards[1]))
+        self.assertNotIn("pc-w", cards[1])
