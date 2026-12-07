@@ -1,0 +1,137 @@
+"""La philosophie du director : valeurs, règles et méditations en couches (bdridi/runwright#128, ADR 0002)."""
+
+import os
+import tempfile
+import unittest
+from dataclasses import dataclass
+from pathlib import Path
+from unittest import mock
+
+from runwright import philosophy
+from runwright.engine import RunState
+from runwright.roles import Role, prompt
+
+ROOT = Path(__file__).resolve().parent.parent
+AGENT_SKILLS = ("product", "architect", "developer", "diagnoser", "reviewer", "first-mate", "captain")
+HEADING = "## The director's philosophy"
+
+
+@dataclass
+class FakeNode:
+    name: str
+
+
+class PhilosophieTestCase(unittest.TestCase):
+    """Un plugin, une machine et un projet sans aucune philosophie ; chaque test écrit la sienne."""
+
+    def setUp(self):
+        self.plugin, self.home, self.project = self.folder(), self.folder(), self.folder()
+        patcher = mock.patch.dict(os.environ, {"RUNWRIGHT_HOME": str(self.home)})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def folder(self) -> Path:
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        return Path(folder.name)
+
+    def write(self, path: Path, content: str) -> Path:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(content)
+        return path
+
+    def plugin_text(self, name: str, content: str) -> Path:
+        return self.write(self.plugin / "philosophy" / name, content)
+
+    def machine_text(self, name: str, content: str) -> Path:
+        return self.write(self.home / "philosophy" / name, content)
+
+    def project_text(self, name: str, content: str) -> Path:
+        return self.write(self.project / ".runwright" / "philosophy" / name, content)
+
+    def section(self, role: str = "developer") -> str:
+        return philosophy.section(role, str(self.project), self.plugin)
+
+
+class InjectionParSorteTest(PhilosophieTestCase):
+    def setUp(self):
+        super().setUp()
+        self.machine_text("values.md", "Readability first.\n")
+        self.machine_text("rules/R-review-batch.md", "---\nroles: [reviewer]\n---\nOne batch of points.\n")
+        self.machine_text("rules/R-red-test.md", "A failing test first.\n")
+        self.amor_fati = self.plugin_text(
+            "meditations/amor-fati.md", '---\nline: "A red proof is your work."\nwhen: [red]\n---\nRead it whole.\n')
+
+    def test_un_developer_lit_la_valeur_et_la_regle_de_tous_avec_son_id(self):
+        section = self.section()
+        self.assertIn("### Values (machine)\nReadability first.", section)
+        self.assertIn("### Rule R-red-test (machine)\nA failing test first.", section)
+
+    def test_une_regle_d_un_autre_role_n_est_pas_lue(self):
+        self.assertNotIn("R-review-batch", self.section())
+        self.assertIn("### Rule R-review-batch (machine)\nOne batch of points.", self.section("reviewer"))
+
+    def test_une_meditation_est_listee_sous_son_moment_par_son_chemin_et_sa_ligne_seulement(self):
+        section = self.section()
+        self.assertIn(f"- red:\n  - {self.amor_fati}: A red proof is your work.", section)
+        self.assertNotIn("Read it whole.", section)
+
+    def test_la_section_dit_la_preseance_puis_les_valeurs_les_regles_et_les_moments_dans_leur_ordre(self):
+        self.plugin_text("values.md", "Shipped value.\n")
+        self.project_text("values.md", "Project value.\n")
+        tidy = self.project_text("meditations/tidy-first.md", "---\nline: Tidy first.\nwhen: [report, start]\n---\nWhy.\n")
+        self.assertEqual(
+            f"{HEADING}\n"
+            "Precedence: your core and the charters, gates and trust the run enforces always win; then the project (its "
+            "AGENTS.md included), then the machine, then the plugin; inside a layer, a role file beats a rule, a rule "
+            "beats a value, a value beats a meditation.\n"
+            "### Values (plugin)\nShipped value.\n"
+            "### Values (machine)\nReadability first.\n"
+            "### Values (project)\nProject value.\n"
+            "### Rule R-red-test (machine)\nA failing test first.\n"
+            "### Meditations\nWhen you reach a moment, open its meditations:\n"
+            f"- start:\n  - {tidy}: Tidy first.\n"
+            f"- red:\n  - {self.amor_fati}: A red proof is your work.\n"
+            f"- report:\n  - {tidy}: Tidy first.",
+            self.section())
+
+    def test_le_prompt_d_un_tour_porte_la_section_de_son_role(self):
+        with mock.patch.object(philosophy, "plugin_root", lambda: self.plugin):
+            text = developer_prompt(self.project)
+        self.assertIn(self.section(), text)
+
+
+class SansPhilosophieTest(PhilosophieTestCase):
+    def test_toutes_les_couches_vides_ne_font_aucune_section(self):
+        self.assertEqual("", self.section())
+        with mock.patch.object(philosophy, "plugin_root", lambda: self.plugin):
+            self.assertNotIn(HEADING, developer_prompt(self.project))
+
+    def test_un_front_matter_mal_forme_laisse_le_texte_dehors(self):
+        self.machine_text("values.md", "---\nline: never closed\n")
+        self.machine_text("rules/R-open.md", "---\nroles: [developer]\nBody.\n")
+        self.machine_text("meditations/no-colon.md", "---\nline: A line.\nwhen\n---\n")
+        self.assertEqual("", self.section())
+
+    def test_un_fichier_de_regle_sans_id_dans_son_nom_n_est_pas_une_regle(self):
+        for name in ("red-test", "R_", "R-Red"):
+            self.machine_text(f"rules/{name}.md", "Body.\n")
+        self.assertEqual("", self.section())
+
+
+class CoresTest(unittest.TestCase):
+    def test_chaque_core_dit_d_ouvrir_les_meditations_de_son_moment(self):
+        for skill in AGENT_SKILLS:
+            with self.subTest(skill=skill):
+                core = (ROOT / "skills" / skill / "SKILL.md").read_text(encoding="utf-8")
+                self.assertIn(philosophy.MOMENTS_LINE, core)
+
+
+def developer_prompt(project: Path) -> str:
+    state = RunState(id="r1", workflow="build", family="building", project="acme/app", issue=1,
+                     context={"repo_path": str(project)})
+    return prompt(Role("developer", "developer", results=["done"]), state, FakeNode("code"), "")
+
+
+if __name__ == "__main__":
+    unittest.main()

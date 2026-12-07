@@ -56,7 +56,7 @@ command = "<the command whose success means green, e.g. make test>"
 model = "opus"
 ```
 
-   A role's skill is its core, which no file changes; its method can be changed per project (diagnoser, developer, reviewer, architect, product). `.runwright/roles/<role>.extend.md` adds to it (how this project reproduces a bug, runs its harness, names its tests), `.runwright/roles/<role>.override.md` replaces it, and `.runwright/roles/<role>.md` is still read as an extend. Create them only when the director has something to say.
+   A role's skill is its core, which no file changes; its method can be changed per project (diagnoser, developer, reviewer, architect, product). `.runwright/roles/<role>.extend.md` adds to it (how this project reproduces a bug, runs its harness, names its tests), `.runwright/roles/<role>.override.md` replaces it, and `.runwright/roles/<role>.md` is still read as an extend. Create them only when the director has something to say. A project may also hold `.runwright/philosophy/` (`values.md`, `rules/R-<name>.md`, `meditations/<id>.md`), the director's values, rules and meditations that every agent applies, created only when the director has something to say.
 
    **Parallel runs share the machine.** Each run gets `RUNWRIGHT_RUN_SLOT`, `RUNWRIGHT_PORT_BASE` and `RUNWRIGHT_PORTS_PER_RUN`: the proof receives them in its environment, and workers are told to export them. If the proof or the e2e tests start servers, have the project map its ports onto them, with its usual ports as fallback outside a run (e.g. `E2E_PORT=${RUNWRIGHT_PORT_BASE:-8788}`, the next server on `RUNWRIGHT_PORT_BASE + 1`); a project that keeps fixed ports collides as before.
 

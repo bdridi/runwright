@@ -1,0 +1,129 @@
+"""La philosophie du director : valeurs, règles et méditations, en couches plugin < machine < projet (ADR 0002)."""
+
+import re
+from dataclasses import dataclass
+from pathlib import Path
+
+from runwright.config import plugin_root, runwright_home
+
+MOMENTS = ("start", "scope", "ask", "blocked", "red", "report")
+MOMENTS_LINE = ("Your instructions list the director's meditations by moment (start, scope, ask, blocked, red, report): "
+                "when you reach a moment, open its meditations.")
+RULE_ID = re.compile(r"R-[a-z0-9]+(-[a-z0-9]+)*")
+FENCE = "---"
+HEADING = "## The director's philosophy"
+PRECEDENCE = ("Precedence: your core and the charters, gates and trust the run enforces always win; then the project "
+              "(its AGENTS.md included), then the machine, then the plugin; inside a layer, a role file beats a rule, "
+              "a rule beats a value, a value beats a meditation.")
+
+
+@dataclass(frozen=True)
+class Text:
+    layer: str  # plugin | machine | project
+    path: Path
+    meta: dict
+    body: str
+
+    @property
+    def id(self) -> str:
+        return self.path.stem
+
+
+def section(role: str, project_dir: str | None, plugin_dir: Path | None = None) -> str:
+    """Ce qu'un rôle lit de la philosophie : les valeurs, ses règles, les méditations par moment ; vide sans texte."""
+    folders = _layer_folders(project_dir, plugin_dir)
+    blocks = [*_value_blocks(folders), *_rule_blocks(folders, role), *_meditation_blocks(folders)]
+    return "\n".join([HEADING, PRECEDENCE, *blocks]) if blocks else ""
+
+
+def _layer_folders(project_dir: str | None, plugin_dir: Path | None) -> list[tuple[str, Path]]:
+    """Le dossier de philosophie de chaque couche, de la plus faible à la plus forte."""
+    folders = [("plugin", (plugin_dir or plugin_root()) / "philosophy"), ("machine", runwright_home() / "philosophy")]
+    if project_dir:
+        folders.append(("project", Path(project_dir) / ".runwright" / "philosophy"))
+    return folders
+
+
+def _value_blocks(folders: list[tuple[str, Path]]) -> list[str]:
+    """Les valeurs de chaque couche, toutes lues : la préséance tranche leurs conflits."""
+    found = [_read(layer, folder / "values.md") for layer, folder in folders if (folder / "values.md").is_file()]
+    return [f"### Values ({text.layer})\n{text.body}" for text in found if text and text.body]
+
+
+def _rule_blocks(folders: list[tuple[str, Path]], role: str) -> list[str]:
+    rules = [text for text in _texts(folders, "rules") if RULE_ID.fullmatch(text.id)]
+    return [f"### Rule {rule.id} ({rule.layer})\n{rule.body}" for rule in rules if _applies(rule, role)]
+
+
+def _meditation_blocks(folders: list[tuple[str, Path]]) -> list[str]:
+    listed = _by_moment(_texts(folders, "meditations"))
+    if not listed:
+        return []
+    return ["\n".join(["### Meditations", "When you reach a moment, open its meditations:", *listed])]
+
+
+def _by_moment(meditations: list[Text]) -> list[str]:
+    """Chaque moment et ses méditations, dans l'ordre des moments ; un moment sans méditation n'est pas écrit."""
+    lines = []
+    for moment in MOMENTS:
+        served = [text for text in meditations if moment in _words(text.meta.get("when"))]
+        if served:
+            lines += [f"- {moment}:", *[_listing(text) for text in served]]
+    return lines
+
+
+def _listing(meditation: Text) -> str:
+    """Le chemin et la ligne, jamais le corps : l'agent l'ouvre quand il atteint le moment."""
+    line = meditation.meta.get("line")
+    return f"  - {meditation.path}: {line}" if line else f"  - {meditation.path}"
+
+
+def _applies(rule: Text, role: str) -> bool:
+    return "roles" not in rule.meta or role in _words(rule.meta["roles"])
+
+
+def _words(value) -> list:
+    """La valeur d'une clé qui nomme des mots : une liste, ou un mot seul."""
+    return value if isinstance(value, list) else [value]
+
+
+def _texts(folders: list[tuple[str, Path]], kind: str) -> list[Text]:
+    """Les textes lisibles d'une sorte, triés par id puis de la couche la plus faible à la plus forte."""
+    found = [_read(layer, path) for layer, folder in folders for path in (folder / kind).glob("*.md")]
+    return sorted((text for text in found if text), key=lambda text: text.id)
+
+
+def _read(layer: str, path: Path) -> Text | None:
+    """Un texte de la philosophie ; None quand son front matter est mal formé."""
+    parsed = _split_front_matter(path.read_text(encoding="utf-8", errors="replace"))
+    return Text(layer, path, *parsed) if parsed else None
+
+
+def _split_front_matter(content: str) -> tuple[dict, str] | None:
+    """Les clés du bloc `---` de tête et le corps qui suit ; sans bloc, tout le texte est le corps."""
+    lines = content.splitlines()
+    if not lines or lines[0].rstrip() != FENCE:
+        return {}, content.strip()
+    closing = next((index for index, line in enumerate(lines[1:], 1) if line.rstrip() == FENCE), None)
+    if closing is None:
+        return None
+    meta = _meta(lines[1:closing])
+    return None if meta is None else (meta, "\n".join(lines[closing + 1:]).strip())
+
+
+def _meta(lines: list[str]) -> dict | None:
+    """Un bloc plat, `clé: valeur` ; None dès qu'une ligne n'en est pas une."""
+    pairs = [line.partition(": ") for line in lines]
+    if not all(separator for _, separator, _ in pairs):
+        return None
+    return {key.strip(): _value(value.strip()) for key, _, value in pairs}
+
+
+def _value(written: str) -> bool | list[str] | str:
+    if written in ("true", "false"):
+        return written == "true"
+    if written.startswith("[") and written.endswith("]"):
+        return [word.strip() for word in written[1:-1].split(",") if word.strip()]
+    if len(written) > 1 and written[0] == written[-1] and written[0] in "\"'":
+        return written[1:-1]
+    return written

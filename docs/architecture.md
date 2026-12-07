@@ -29,6 +29,8 @@ runwright/
   messages.py                   enveloppes : Message, Report, Escalation, Remedy ; leur (dé)sérialisation
   actions.py                    les actions déterministes intégrées, par nom
   roles.py                      la table des rôles (skill, cli, modèle, résultats permis) et le prompt d'un tour
+  philosophy.py                 la philosophie du director en couches : valeurs, règles, méditations ; la section du
+                                prompt (§5)
   instructions.py               la résolution d'un rôle couche par couche (core, method, extends), les fichiers
                                 d'instructions d'un projet et leur empreinte
   isolation.py                  les variables qui séparent les runs parallèles d'un projet : slot et ports (§10)
@@ -255,6 +257,18 @@ projet, sinon celui de la machine, sinon celle du plugin ; un skill sans `method
 puis les ajouts, de la machine au projet, `<rôle>.md` avant `<rôle>.extend.md`. Sans fichier de couche, le prompt ne
 nomme que la méthode du plugin ; sinon il liste chaque fichier hors core et dit la préséance : le core, les chartes,
 les gates et la confiance gagnent toujours, puis le projet, la machine, le plugin.
+
+**La philosophie du director** (`runwright/philosophy.py`, ADR 0002). Trois sortes de textes markdown, en couches :
+plugin (`philosophy/` à la racine du plugin) < machine (`~/.runwright/philosophy/`) < projet
+(`<projet>/.runwright/philosophy/`). `values.md` (les valeurs : chaque couche est lue, en entier), `rules/<id>.md`
+(une règle, dont l'id est le nom du fichier, `R-<kebab>` ; front matter `roles`, absent : tous les agents, `first-mate`
+et `captain` compris) et `meditations/<id>.md` (front matter `line` et `when`, parmi les moments `start`, `scope`,
+`ask`, `blocked`, `red`, `report`). Le front matter est un bloc plat entre deux lignes `---` : `clé: valeur`, la valeur
+étant `true`, `false`, une liste `[a, b]` ou une chaîne. Un bloc non fermé ou une ligne sans `: ` laisse le fichier
+dehors, comme une règle dont le nom n'est pas un id. `philosophy.section(role, project_dir)` rend la section du
+prompt, juste après ce qu'il faut lire : la préséance, les valeurs, les règles du rôle en entier, puis les méditations
+listées par moment, chemin et ligne seulement (le core de chaque agent dit de les ouvrir à ce moment). Sans aucun
+texte, pas de section.
 
 ## 6. Adresses et routage (`runwright/routing.py`)
 
