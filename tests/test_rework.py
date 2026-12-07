@@ -89,7 +89,7 @@ class ReplayTest(ReworkCase):
         self.assertIn("redo it properly", self.instructions_of(line)["plan"])
 
     def test_c1_le_workflow_du_bloc_ne_remplace_pas_last(self):
-        self.rework(81, type="Task", body='<!-- runwright\nworkflow = "heal"\n-->')
+        self.rework(81, type="Task", body='```toml # runwright\nworkflow = "heal"\n```')
         self.past_run(81, "build", "failed")
         (line,) = self.next_lines()
         self.assertRegex(line, r"^launched build-81-\w+ \(build: rework of build-81-failed; triggers rework\.\*, plugin\)$")

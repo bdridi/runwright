@@ -114,7 +114,7 @@ class MostSpecificCellTest(TriggersCase):
 class LastTest(TriggersCase):
     def test_c1_un_rework_se_route_vers_last_et_le_bloc_ne_le_remplace_pas(self):
         self.assertEqual(triggers.Route("last", "triggers rework.*, plugin"), self.route(status="rework", type="Task"))
-        block = '<!-- runwright\nworkflow = "heal"\n-->'
+        block = '```toml # runwright\nworkflow = "heal"\n```'
         self.assertEqual(triggers.Route("last", "triggers rework.*, plugin"),
                          self.route(status="rework", type="Task", body=block))
 
