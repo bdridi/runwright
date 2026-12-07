@@ -1,5 +1,11 @@
 # Release notes
 
+## 0.30.0
+
+### Features
+
+- Qualify studies and challenges an Opportunity as a product hypothesis and gives one verdict (pursue, reshape, not yet, drop, director decides), also posted as the label verdict:<verdict>. (#124)
+
 ## 0.29.0
 
 ### Features
