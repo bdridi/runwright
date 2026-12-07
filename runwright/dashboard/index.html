@@ -1538,11 +1538,11 @@ function cardName(key) {
   const alias = aliasOf(key);
   return alias ? {title:alias, sub:key} : {title:key, sub:''};
 }
+const avatarOf = key => key === 'all' ? '<span class="av" style="--c:var(--accent)"><i class="fa-solid fa-layer-group"></i></span>'
+  : `<span class="av" style="--c:var(${hueOf(key)})">${esc(cardName(key).title[0].toUpperCase())}</span>`;
 function cardHead(key) {
   const {title, sub} = cardName(key);
-  const avatar = key === 'all' ? '<span class="av" style="--c:var(--accent)"><i class="fa-solid fa-layer-group"></i></span>'
-    : `<span class="av" style="--c:var(${hueOf(key)})">${esc(title[0].toUpperCase())}</span>`;
-  return `<span class="pc-h">${avatar}<span class="pc-n"><b>${esc(title)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span></span>`;
+  return `<span class="pc-h">${avatarOf(key)}<span class="pc-n"><b>${esc(title)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span></span>`;
 }
 const counter = (tone, icon, text) => `<span class="w ${tone}"><i class="fa-solid ${icon}" aria-hidden="true"></i>${text}</span>`;
 /* Les compteurs en toutes lettres : un zéro ne montre rien. */
