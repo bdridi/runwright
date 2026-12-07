@@ -20,7 +20,7 @@ Your instructions list the director's meditations by moment (start, scope, ask, 
 
 ## Read
 
-The issue (context, out of scope, Decisions, your repo's section), the feature's scenarios for your criteria, the glossary, `AGENTS.md` (its rules win over any common rule), the ADRs the plan cites, the code around the tasks. Load the rules the project lists (`tdd`, `bdd`, `ddd`, `clean-code`). No plan section for your repo: stop and report `blocked`. A section with no task (the home repo, where the architect committed the contract): commit nothing and report `done`. An issue without a plan on purpose (size `small`, a quick fix): write your own task list first, one task per criterion, in the shape of the analogue it names, and report it.
+The issue (context, out of scope, Decisions, your repo's section), the feature's scenarios for your criteria, the glossary, `AGENTS.md` (its rules win over any common rule), the ADRs the plan cites, the code around the tasks. Your rules are in your instructions: the director's philosophy, with the sets your project lists. When some come from the set `ddd` or `ux`, load that skill too, for its design guidance. No plan section for your repo: stop and report `blocked`. A section with no task (the home repo, where the architect committed the contract): commit nothing and report `done`. An issue without a plan on purpose (size `small`, a quick fix): write your own task list first, one task per criterion, in the shape of the analogue it names, and report it.
 
 ## Execute, task by task
 

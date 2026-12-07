@@ -4,8 +4,10 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
-from runwright.config import plugin_root, runwright_home
+from runwright.config import load_config, plugin_root, runwright_home
 
+SETS = ("tdd", "bdd", "ddd", "clean-code", "ux")  # les sets de règles qu'un projet liste (`[philosophy] sets`)
+ALWAYS = {"reviewer": ("clean-code",), "diagnoser": ("tdd",)}  # ce qu'un rôle lit même quand le projet ne le liste pas
 MOMENTS = ("start", "scope", "ask", "blocked", "red", "report")
 MOMENTS_LINE = ("Your instructions list the director's meditations by moment (start, scope, ask, blocked, red, report): "
                 "when you reach a moment, open its meditations.")
@@ -33,16 +35,29 @@ class Text:
 def section(role: str, project_dir: str | None, plugin_dir: Path | None = None) -> str:
     """Ce qu'un rôle lit de la philosophie : les valeurs, ses règles, les méditations par moment ; vide sans texte."""
     folders = _layer_folders(project_dir, plugin_dir)
-    blocks = [*_value_blocks(folders), *_rule_blocks(folders, role), *_meditation_blocks(folders)]
+    blocks = [*_value_blocks(folders), *_rule_blocks(folders, role, sets(project_dir)), *_meditation_blocks(folders)]
     return "\n".join([HEADING, PRECEDENCE, *blocks]) if blocks else ""
 
 
+def sets(project_dir: str | None) -> list[str]:
+    """Les sets de règles que le projet applique ; sans projet, la machine et le plugin décident."""
+    return _words(load_config(project_dir).get("philosophy", {}).get("sets", []))
+
+
+def unlisted_sets(project_dir: str, repos: list[dict]) -> list[str]:
+    """Les sets qu'un `AGENTS.md` du projet nomme sans que `[philosophy] sets` les liste, dans l'ordre de `SETS`."""
+    written, listed = _agents_texts(project_dir, repos), sets(project_dir)
+    return [name for name in SETS if name not in listed and _named(name, written)]
+
+
 def files(project_dir: str | None, plugin_dir: Path | None = None) -> list[tuple[str, str, Path]]:
-    """Les fichiers qui font la philosophie effective, quel que soit le rôle, `off` compris :
-    `(couche, chemin dans la couche, chemin)`."""
+    """Les fichiers qui font la philosophie effective, quel que soit le rôle, `off` compris, sans les règles d'un set
+    que personne ne lit : `(couche, chemin dans la couche, chemin)`."""
     folders = _layer_folders(project_dir, plugin_dir)
     roots = {layer: folder.parent for layer, folder in folders}
-    texts = [*_values(folders), *_rules(folders), *_merged(folders, "meditations")]
+    used = [*sets(project_dir), *(name for always in ALWAYS.values() for name in always)]
+    rules = [rule for rule in _rules(folders) if _of_a_used_set(rule, used)]
+    texts = [*_values(folders), *rules, *_merged(folders, "meditations")]
     return [(text.layer, text.path.relative_to(roots[text.layer]).as_posix(), text.path) for text in texts]
 
 
@@ -65,6 +80,16 @@ def layer_summary(project_dir: str | None) -> str:
     return f"{rules} rule(s), {meditations} meditation(s)"
 
 
+def _agents_texts(project_dir: str, repos: list[dict]) -> str:
+    paths = [Path(project_dir) / (repo.get("path") or "") / "AGENTS.md" for repo in repos]
+    return "\n".join(path.read_text(encoding="utf-8", errors="replace") for path in paths if path.is_file())
+
+
+def _named(name: str, written: str) -> bool:
+    """Le nom du set comme un mot, en toute casse, `-` valant aussi une espace : « clean code » oui, `test_tdd.py` non."""
+    return re.search(rf"(?<![\w-]){name.replace('-', '[- ]')}(?![\w-])", written, re.IGNORECASE) is not None
+
+
 def _layer_folders(project_dir: str | None, plugin_dir: Path | None) -> list[tuple[str, Path]]:
     """Le dossier de philosophie de chaque couche, de la plus faible à la plus forte."""
     folders = [("plugin", (plugin_dir or plugin_root()) / "philosophy"), ("machine", runwright_home() / "philosophy")]
@@ -77,9 +102,14 @@ def _value_blocks(folders: list[tuple[str, Path]]) -> list[str]:
     return [f"### Values ({text.layer})\n{text.body}" for text in _values(folders) if text.body]
 
 
-def _rule_blocks(folders: list[tuple[str, Path]], role: str) -> list[str]:
-    return [f"### Rule {rule.id} ({rule.layer})\n{rule.body}" for rule in _in_effect(_rules(folders))
-            if _applies(rule, role)]
+def _rule_blocks(folders: list[tuple[str, Path]], role: str, listed: list[str]) -> list[str]:
+    return [f"### Rule {rule.id} ({_origin(rule)})\n{rule.body}" for rule in _in_effect(_rules(folders))
+            if _applies(rule, role, listed)]
+
+
+def _origin(rule: Text) -> str:
+    """D'où vient une règle : sa couche, et son set quand elle en a un (le core d'un rôle s'en sert)."""
+    return f"{rule.layer}, set {rule.meta['set']}" if "set" in rule.meta else rule.layer
 
 
 def _meditation_blocks(folders: list[tuple[str, Path]]) -> list[str]:
@@ -105,8 +135,14 @@ def _listing(meditation: Text) -> str:
     return f"  - {meditation.path}: {line}" if line else f"  - {meditation.path}"
 
 
-def _applies(rule: Text, role: str) -> bool:
-    return "roles" not in rule.meta or role in _words(rule.meta["roles"])
+def _applies(rule: Text, role: str, listed: list[str]) -> bool:
+    for_role = "roles" not in rule.meta or role in _words(rule.meta["roles"])
+    return for_role and _of_a_used_set(rule, [*listed, *ALWAYS.get(role, ())])
+
+
+def _of_a_used_set(rule: Text, used: list[str]) -> bool:
+    """Une règle sans `set` est toujours lue ; sinon son set est l'un de `SETS`, et l'un de ceux en usage."""
+    return "set" not in rule.meta or (rule.meta["set"] in SETS and rule.meta["set"] in used)
 
 
 def _words(value) -> list:

@@ -805,6 +805,27 @@ class TestRunDone(EngineCase):
         self.assertIn("open its box first", event["error"])
 
 
+class TestDonneesDUnRapport(EngineCase):
+    """Le journal garde les `data` d'un rapport : les règles que le reviewer dit enfreintes (ADR 0002, décision 6)."""
+
+    def review_events(self, *reports):
+        self.orch.script("reviewer", list(reports))
+        wf = workflow("check", node("check", "role", "reviewer", {"approved": "done", "rejected": ("check", 1)}))
+        self.assertEqual(self.run_of(wf).play(), "done")
+        return [event["data"] for event in self.store.kinds("worker_report")]
+
+    def test_c3_le_rapport_d_un_rejet_garde_les_regles_enfreintes_de_ce_tour(self):
+        rejected, approved = self.review_events(
+            {"result": "rejected", "data": {"rules_broken": ["R-red-test"]}}, {"result": "approved"})
+        self.assertEqual(["R-red-test"], rejected["rules_broken"])
+        self.assertEqual("rejected", rejected["result"])
+        self.assertNotIn("rules_broken", approved)
+
+    def test_un_rapport_sans_donnees_n_a_pas_de_regle_enfreinte(self):
+        [approved] = self.review_events({"result": "approved"})
+        self.assertNotIn("rules_broken", approved)
+
+
 class TestRapportCommente(EngineCase):
     """#40 : `comment_report` commente le rapport du nœud qui vient de finir, pas un plus ancien."""
 

@@ -7,7 +7,7 @@ description: Bootstraps a project for Runwright, once: its `.runwright/config.to
 
 You bootstrap the current project, from its home folder. Ask the director only what you cannot read from the repo, and show what you write before writing it.
 
-1. **`.runwright/config.toml`**:
+1. **`.runwright/config.toml`**: ask the director which rule sets the project applies, and write them in `[philosophy]`:
 
 ```toml
 project = "<owner>/<repo>"     # the GitHub repo that holds the issues
@@ -25,6 +25,11 @@ project = "<owner>/<repo>"     # the GitHub repo that holds the issues
 
 [proof]
 command = "<the command whose success means green, e.g. make test>"
+
+# the rule sets of the director's philosophy this project applies, among "tdd", "bdd", "ddd", "clean-code" and "ux"
+# (`ux` when it has screens). A set left out is not applied, except `clean-code` by the reviewer and `tdd` by the diagnoser
+[philosophy]
+sets = ["<the sets the director chose>"]
 
 # optional: only for a project whose pull requests run no CI. Otherwise a pull request without any check
 # stops the run (`wait_ci.no_checks`).
@@ -61,7 +66,7 @@ model = "opus"
    **Parallel runs share the machine.** Each run gets `RUNWRIGHT_RUN_SLOT`, `RUNWRIGHT_PORT_BASE` and `RUNWRIGHT_PORTS_PER_RUN`: the proof receives them in its environment, and workers are told to export them. If the proof or the e2e tests start servers, have the project map its ports onto them, with its usual ports as fallback outside a run (e.g. `E2E_PORT=${RUNWRIGHT_PORT_BASE:-8788}`, the next server on `RUNWRIGHT_PORT_BASE + 1`); a project that keeps fixed ports collides as before.
 
    The proof is the project's: it reads only its own worktree, never another repo's folder. Merging rules: `config/default.toml`, then the machine, then this file.
-2. **`AGENTS.md`**: create it, or add to the existing one (never overwrite) the project's technical rules and its domain notes, the common rules to load (`tdd`, `bdd`, `ddd`, `clean-code`, `ux` when it has screens), and, for a UI, how to run a preview. Rules say what, never with what.
+2. **`AGENTS.md`**: create it, or add to the existing one (never overwrite) the project's technical rules and its domain notes, and, for a UI, how to run a preview. Rules say what, never with what.
 3. **GitHub**: the issue types `Feature`, `Bug`, `Task`, `Slice`, `Capability`, `Opportunity`, `Spike`, and, on the repo owner's issues, three single-select fields created with their full option lists (names from `[fields]`): `Runwright Status` (proposed, qualified, ready, rework, running, to-approve, approved, blocked), `Runwright Size` (tiny, small, medium, large) and `Runwright Trust` (full, review, supervised). Create all options at once: GitHub's API cannot add an option to an existing field without erasing the values set on issues. A field that exists but lacks an option is never changed by Runwright: tell the director to add it in the owner's issue field settings. A project with older fields (`Runwright status`, `Size`, `Trust`, `Ballet status`, `Mode`): once the new fields exist and no run is live, `runwright dock`, `runwright migrate-fields --project <p>` (add `--status-from "Ballet status"` for that queue), then `runwright sail`; deleting the old fields is the director's action, never yours. If GitHub refuses (a personal account needs `gh auth refresh -h github.com -s user`), give the director the message as is.
 4. **Check**: `runwright workflows --project <alias>`, and tell the director what was created, what already existed (never modified), and what is left for them.
 

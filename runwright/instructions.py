@@ -10,7 +10,7 @@ from runwright import philosophy
 from runwright.config import plugin_root, runwright_home
 from runwright.scope import home_repo
 
-COMMON_RULES = ("tdd", "bdd", "ddd", "clean-code", "ux")
+GUIDES = ("ddd", "ux")  # les skills de conception qu'un agent charge en plus de ses règles
 AGENTS = ("first-mate", "captain")  # hors de la table des rôles : chacun a le skill de son nom
 HEADING = re.compile(r"#{2,6} (.+)")
 FENCES = ("```", "~~~")
@@ -160,9 +160,9 @@ def _files_of_every_role(config: dict, plugin_dir: Path) -> list[RoleFile]:
 
 
 def _plugin_files(roles: list[RoleFile], plugin_dir: Path) -> list[InstructionFile]:
-    """Le core et la méthode de chaque rôle, puis les règles communes ; un fichier partagé n'est nommé qu'une fois."""
-    rules = [plugin_dir / "skills" / rule / "SKILL.md" for rule in COMMON_RULES]
-    paths = [file.path for file in roles if file.layer == "plugin"] + [path for path in rules if path.is_file()]
+    """Le core et la méthode de chaque rôle, puis les guides ; un fichier partagé n'est nommé qu'une fois."""
+    guides = [plugin_dir / "skills" / guide / "SKILL.md" for guide in GUIDES]
+    paths = [file.path for file in roles if file.layer == "plugin"] + [path for path in guides if path.is_file()]
     return [InstructionFile(f"plugin:{path.relative_to(plugin_dir).as_posix()}", path) for path in dict.fromkeys(paths)]
 
 

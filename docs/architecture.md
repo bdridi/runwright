@@ -17,8 +17,9 @@ config/default.toml             la configuration par défaut (rôles, niveaux de
 workflows/*.yaml                les workflows intégrés : shape, frame, build, quick, strict-quick, heal, qualify
 philosophy/meditations/*.md     la couche plugin de la philosophie du director : les méditations de départ (§5) ; hors
                                 de `skills/`, Claude Code ne les charge pas comme des skills
+philosophy/rules/R-*.md         la couche plugin de ses règles, rangées par set (`tdd`, `bdd`, `ddd`, `clean-code`, `ux`)
 skills/<nom>/SKILL.md           rôles (product, architect, developer, diagnoser, reviewer), agents (first-mate, captain),
-                                règles (tdd, bdd, ddd, clean-code, ux), setup, upgrade, init-project
+                                guides de conception (ddd, ux), setup, upgrade, init-project
 runwright/
   yamlish.py                    parseur du sous-ensemble YAML (blocs indentés seulement)
   workflow.py                   charge et valide un workflow -> Workflow (graphe)
@@ -264,7 +265,7 @@ les gates et la confiance gagnent toujours, puis le projet, la machine, le plugi
 plugin (`philosophy/` à la racine du plugin) < machine (`~/.runwright/philosophy/`) < projet
 (`<projet>/.runwright/philosophy/`). `values.md` (les valeurs : chaque couche est lue, en entier), `rules/<id>.md`
 (une règle, dont l'id est le nom du fichier, `R-<kebab>` ; front matter `roles`, absent : tous les agents, `first-mate`
-et `captain` compris) et `meditations/<id>.md` (front matter `line` et `when`, parmi les moments `start`, `scope`,
+et `captain` compris, et `set`, ci-dessous) et `meditations/<id>.md` (front matter `line` et `when`, parmi les moments `start`, `scope`,
 `ask`, `blocked`, `red`, `report`). Le front matter est un bloc plat entre deux lignes `---` : `clé: valeur`, la valeur
 étant `true`, `false`, une liste `[a, b]` ou une chaîne. Un bloc non fermé ou une ligne sans `: ` laisse le fichier
 dehors, comme une règle dont le nom n'est pas un id. Les règles et les méditations se fusionnent par id : le fichier
@@ -273,6 +274,13 @@ fichier le lisent toujours). `philosophy.section(role, project_dir)` rend la sec
 prompt, juste après ce qu'il faut lire : la préséance, les valeurs, les règles du rôle en entier, puis les méditations
 listées par moment, chemin et ligne seulement (le core de chaque agent dit de les ouvrir à ce moment). Sans aucun
 texte, pas de section.
+
+**Les sets de règles.** Une règle qui porte `set` (`tdd`, `bdd`, `ddd`, `clean-code` ou `ux`, `philosophy.SETS`) n'est
+lue que si le projet liste ce set dans `[philosophy] sets` (config fusionnée, `[]` par défaut ; `philosophy.sets`), ou
+si le rôle le lit toujours (`philosophy.ALWAYS` : `clean-code` pour le reviewer, `tdd` pour le diagnoser) ; un autre
+nom de set n'est jamais lu. Son titre dans la section le dit : `### Rule <id> (<couche>, set <set>)`. Une règle sans
+`set` ne dépend que de `roles`. `runwright doctor` avertit quand l'`AGENTS.md` d'un repo du projet nomme un set que la
+config ne liste pas (`philosophy.unlisted_sets`).
 
 ## 6. Adresses et routage (`runwright/routing.py`)
 
@@ -307,7 +315,9 @@ schema_version(version INTEGER)
 
 Kinds d'événements : `run_started`, `node_started`, `node_result`, `worker_started`, `worker_report`, `question`,
 `answer`, `action_done`, `gate`, `escalation`, `remedy`, `fact`, `decided_alone`, `rate_limited` (`{action, until}`, §5), `run_finished`, `dock` (les
-transitions du quai, §8.4, sur le journal `machine` : `{state, by, park_gated, parked}`). Le dashboard ne lit que ces
+transitions du quai, §8.4, sur le journal `machine` : `{state, by, park_gated, parked}`). Un `worker_report` porte
+`result`, `summary`, `repo` et, à plat avec eux, les `data` du rapport telles quelles, pour tout rôle (les trois
+premières gagnent) : le `rules_broken` d'un rejet du reviewer se lit là. Le dashboard ne lit que ces
 tables et, hors de la base, deux fichiers à côté d'elle ou dans `~/.runwright/` (le quota, §7.1, et le quai) ; la config
 des couloirs lui est donnée par son appelant (§8.5).
 
@@ -325,11 +335,12 @@ qui la migre) avant de la servir en `mode=ro`.
 **L'empreinte des instructions** (`runwright/instructions.py`, ADR 0002) : le `run_started` d'un run lancé ou d'un shaping interactif porte
 `instructions = {hash, files: [{path, hash}]}`. `path` est `<couche>:<chemin dans la couche>`, jamais un chemin
 absolu : `plugin:skills/<skill>/SKILL.md` et `plugin:skills/<skill>/method.md` (le core et la méthode de chaque rôle,
-puis les règles communes `tdd`, `bdd`, `ddd`, `clean-code`, `ux`), `machine:roles/<fichier>`, `project:roles/<fichier>`
+puis les guides `ddd` et `ux`, `instructions.GUIDES`), `machine:roles/<fichier>`, `project:roles/<fichier>`
 (les overrides et les ajouts que le prompt cite), `<couche>:philosophy/values.md`,
 `<couche>:philosophy/rules/<id>.md` et `<couche>:philosophy/meditations/<id>.md` (la philosophie effective, quel que
 soit le rôle : les valeurs de chaque couche, les règles et les méditations fusionnées, les fichiers `off: true` compris,
-à la suite des fichiers de rôle de leur couche), `project:AGENTS.md` (le repo home) et
+à la suite des fichiers de rôle de leur couche ; la règle d'un set n'y est que si ce set est lu par un rôle, listé par
+le projet ou dans `ALWAYS`), `project:AGENTS.md` (le repo home) et
 `project:repos/<nom>/AGENTS.md` (les autres) ; un fichier absent n'y est pas, ni un fichier masqué (la méthode qu'un
 override remplace, l'override qu'une couche plus forte remplace, le texte de philosophie qu'un même id masque, un
 fichier de philosophie mal formé ou sans id). `hash` est le sha256 du contenu, celui
@@ -371,7 +382,7 @@ dashboard en fait une jauge (périmée au-delà de 45 minutes sans session de ru
 | `runwright upgrade [--restart-sessions]` | director (via `/runwright:upgrade`), jamais un agent | passe la machine sur la version du plugin qui s'exécute (§8.1) |
 | `runwright dock [--park-gated] [--caller c]` | director, first-mate (jamais un captain) | met la machine à quai (§8.4) |
 | `runwright sail [--caller c]` | director, first-mate (jamais un captain) | la remet en mer et relance les runs parqués par le quai (§8.4) |
-| `runwright doctor [--project <alias\|owner/repo>]` | tous | lecture seule : la machine (outils, `gh auth`, lanceur, version, terminaux, boîtes lues sans acquitter, courrier acquitté resté non lu dans Orca, captains) et chaque projet inscrit (registre, config, workflows, repos, champs de la file, couloirs (§8.5), secrets de CI), et, pour la machine comme pour chaque projet, les fichiers de rôle (suffixes, doublons, sections du core redéfinies : la structure, jamais la prose) et la philosophie de la couche (§5 : une règle sans id dans son nom, un front matter mal formé, une méditation au moment inconnu ou sans `line`, plus de 12 méditations en vigueur), une ligne `ok`/`warning`/`failing` par contrôle ; code 1 s'il y a un `failing` ; `setup` et `upgrade` l'affichent à leur fin sans changer leur code (`runwright/doctor.py`) |
+| `runwright doctor [--project <alias\|owner/repo>]` | tous | lecture seule : la machine (outils, `gh auth`, lanceur, version, terminaux, boîtes lues sans acquitter, courrier acquitté resté non lu dans Orca, captains) et chaque projet inscrit (registre, config, workflows, repos, champs de la file, couloirs (§8.5), secrets de CI), et, pour la machine comme pour chaque projet, les fichiers de rôle (suffixes, doublons, sections du core redéfinies : la structure, jamais la prose) et la philosophie de la couche (§5 : une règle sans id dans son nom, un front matter mal formé, une méditation au moment inconnu ou sans `line`, plus de 12 méditations en vigueur ; pour un projet, un set de règles qu'un `AGENTS.md` nomme et que `[philosophy] sets` n'a pas), une ligne `ok`/`warning`/`failing` par contrôle ; code 1 s'il y a un `failing` ; `setup` et `upgrade` l'affichent à leur fin sans changer leur code (`runwright/doctor.py`) |
 | `runwright report ...`, `runwright ask ...` | un worker | envoie son rapport / sa question à son run |
 | `runwright remedy <run> <remède> [--node n] [--instruction t] [--role r] [--answer a] [--decided-alone] [--caller c]` | first-mate, captain | envoie un remède |
 | `runwright check [--as <adresse>]` | first-mate, captain | lit et acquitte sa boîte (`first-mate` ou `captain:<projet>:<milestone>`) |

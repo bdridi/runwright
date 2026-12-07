@@ -177,7 +177,7 @@ class Run:
     def _accept_report(self, unit: dict, body: dict) -> None:
         node = self.workflow.nodes[unit["node"]]
         role, result = self.roles[node.target], body.get("result")
-        self._log("worker_report", node.name, result=result, summary=body.get("summary", ""),
+        self._log("worker_report", node.name, body.get("data"), result=result, summary=body.get("summary", ""),
                   repo=(unit["repo"] or {}).get("name"))
         if result not in role.results:
             return self._escalate(f"{node.name}.bad_report", f"result {result!r} is not one of {role.results}")

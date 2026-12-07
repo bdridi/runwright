@@ -20,7 +20,7 @@ Your instructions list the director's meditations by moment (start, scope, ask, 
 
 ## Read
 
-The issue: the observation, the recommendation, and the context the filer attached (run, plugin version, node, cause, journal excerpt, `signature` in its ```toml # runwright``` block). Then the code where it points, `AGENTS.md`, the tests around it. Load the rules the project lists, plus `tdd`. If the project gives instructions for your role (the prompt lists their files), read them first: they say how this project reproduces (a harness, a seed, a container).
+The issue: the observation, the recommendation, and the context the filer attached (run, plugin version, node, cause, journal excerpt, `signature` in its ```toml # runwright``` block). Then the code where it points, `AGENTS.md`, the tests around it. Your rules are in your instructions: the director's philosophy, with the sets your project lists, and always `tdd`. When some come from the set `ddd` or `ux`, load that skill too, for its design guidance. If the project gives instructions for your role (the prompt lists their files), read them first: they say how this project reproduces (a harness, a seed, a container).
 
 ## Qualify, then reproduce
 

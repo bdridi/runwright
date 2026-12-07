@@ -17,7 +17,7 @@ You write the project's specs and the issue drafts, nothing else. At shaping you
 
 While shaping, never edit production code, tests or config and never create a branch of your own: a statement of what should be done is a decision to frame, not an order to build. Building starts only from a `ready` issue, through a run.
 
-4. **Write each feature**: problem, proposal, criteria, out of scope. Criteria are checkable by looking at the product, written as concrete examples (rule `bdd`) and numbered `C1`, `C2`... never renumbered. A new word enters the glossary with its code name and its UI wording (rule `ddd`); if either is not obvious, ask. A UI feature follows rule `ux`.
+4. **Write each feature**: problem, proposal, criteria, out of scope. Criteria are checkable by looking at the product, written as concrete examples (the `bdd` rules, when your instructions hold them) and numbered `C1`, `C2`... never renumbered. A new word enters the glossary with its code name and its UI wording (rule `ddd`); if either is not obvious, ask. A UI feature follows rule `ux`.
 5. **Ready** means every criterion is checkable and no open question blocks one. Otherwise say what is missing.
 
 ## Deciding without the owner

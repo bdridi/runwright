@@ -52,7 +52,7 @@ Notes: <only what the developer would otherwise miss, and the contract with the 
 
 Only the repos the issue really touches get a section (the home too when you committed in it, with no task). If the plan needs more or fewer repos than the issue's `repos`, say so in Decisions and return the corrected list as `data.repos` of your report (`{"repos": ["api", "web"]}`). The contract between repos (routes, payloads, order of delivery) is written here, once: each developer and reviewer works in one repo and reads it from this plan.
 
-One task is one behaviour and one green commit, prefixed by its criterion, in order. The first task turns the covered scenarios into tests (rule `bdd`), right after the contract sync when there is one. No horizontal task, no "write the tests" task. The proof command is the project's, never in the plan. A task outside the developer's perimeter (CI files, harness) is written as an owner action. A contract is never one: you write it, and syncing its copy is a developer task (step 5). Do not copy the scenarios: cite the criteria.
+One task is one behaviour and one green commit, prefixed by its criterion, in order. The first task turns the covered scenarios into tests (the `bdd` rules, when your instructions hold them), right after the contract sync when there is one. No horizontal task, no "write the tests" task. The proof command is the project's, never in the plan. A task outside the developer's perimeter (CI files, harness) is written as an owner action. A contract is never one: you write it, and syncing its copy is a developer task (step 5). Do not copy the scenarios: cite the criteria.
 
 ## In qualify: an Opportunity
 

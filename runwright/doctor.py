@@ -217,11 +217,20 @@ def _role_files(scope: str, folder: Path, settings: dict) -> list[Check]:
 
 # ---------- la philosophie d'une couche ----------
 
-def _philosophy(scope: str, project_dir: str | None) -> list[Check]:
-    """La structure de la philosophie de la machine, ou d'un projet ; jamais sa prose."""
-    found = [Check(WARNING, scope, "philosophy", detail, fix)
-             for detail, fix in philosophy.layer_problems(project_dir)]
+def _philosophy(scope: str, project_dir: str | None, repos: list[dict] = ()) -> list[Check]:
+    """La structure de la philosophie de la machine, ou d'un projet, jamais sa prose ; pour un projet, aussi les sets
+    que ses `AGENTS.md` nomment sans que sa config les liste."""
+    problems = [*philosophy.layer_problems(project_dir), *_unlisted_sets(project_dir, repos)]
+    found = [Check(WARNING, scope, "philosophy", detail, fix) for detail, fix in problems]
     return found or [Check(OK, scope, "philosophy", philosophy.layer_summary(project_dir))]
+
+
+def _unlisted_sets(project_dir: str | None, repos: list[dict]) -> list[tuple[str, str]]:
+    if not repos:
+        return []
+    return [(f"AGENTS.md names '{name}' but [philosophy] sets lacks it",
+             f'add "{name}" to [philosophy] sets in .runwright/config.toml')
+            for name in philosophy.unlisted_sets(project_dir, repos)]
 
 
 # ---------- un projet ----------
@@ -251,7 +260,7 @@ def _settings_checks(ports, alias: str, path: Path, settings: dict) -> list[Chec
     checks += _guarded(alias, "triggers", partial(_triggers, alias, path, settings))
     checks += _guarded(alias, "workflows", partial(_workflows, alias, path, settings))
     checks += _guarded(alias, "roles", partial(_role_files, alias, path / ".runwright" / "roles", settings))
-    checks += _guarded(alias, "philosophy", partial(_philosophy, alias, str(path)))
+    checks += _guarded(alias, "philosophy", partial(_philosophy, alias, str(path), settings["repos"]))
     for repo in settings["repos"]:
         checks += _guarded(alias, f"repo {repo.get('name')}", partial(_repo, alias, path, repo))
     checks += _read_from_code_host(alias, f"queue field {queue_settings(settings)['field']}",
