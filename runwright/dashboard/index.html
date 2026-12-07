@@ -1505,7 +1505,8 @@ function paintFrame(rt) {
 /* La sidebar : chaque projet porte ses runs vivants (jaune) et ses escalades ouvertes (orange) ; sa couleur vient de son nom. */
 const PROJECT_HUES = ['--developer', '--product', '--architect', '--reviewer', '--mutation', '--policy', '--size'];
 const hueOf = name => PROJECT_HUES[[...name].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % PROJECT_HUES.length];
-function projectItem([key, label]) {
+function projectCard(key) {
+  const label = key === 'all' ? 'All projects' : key;
   const mine = x => key === 'all' || x.project === key;
   const running = runningOf(OV.live.filter(mine)).length, open = OV.escalations.filter(mine).length;
   const ill = problemsOf(key).length;
@@ -1516,7 +1517,7 @@ function projectItem([key, label]) {
 }
 let paintedSide = '';
 function paintSide() {
-  const html = [['all', 'All projects'], ...OV.projects.map(p => [p, p])].map(projectItem).join('');
+  const html = ['all', ...OV.projects].map(projectCard).join('');
   if (html !== paintedSide) { document.getElementById('projects').innerHTML = html; paintedSide = html; }
   document.getElementById('gauges').innerHTML = OV.capacity ? FAMILIES.map(machineGauge).join('') : '';
   document.getElementById('ver').textContent = OV.plugin_version ? `Runwright v${OV.plugin_version}` : '';
