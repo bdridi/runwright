@@ -107,5 +107,27 @@ class BlockTest(_Issue136):
         self.assertIn("Cost of this run $3.65", _words(self.page()))
 
 
+@unittest.skipUnless(shutil.which("node"), "node is not installed")
+class ChipsTest(_Issue136):
+    """C2 : une pastille par run."""
+
+    def chips(self, run_id=CURRENT) -> list[tuple[str, str, str]]:
+        """Chaque pastille : sa classe, son adresse, ce qu'on y lit."""
+        found = re.findall(r'<a class="([^"]*)" href="([^"]*)"[^>]*>(.*?)</a>', _block(self.page(run_id)), re.S)
+        return [(marked, address, _words(inside)) for marked, address, inside in found]
+
+    def test_chaque_run_dit_son_workflow_son_cout_et_son_statut_le_plus_recent_d_abord(self):
+        self.assertEqual(["strict-quick $3.65 Needs a decision", "heal $1.35 Failed", "shape $1.40 Done"],
+                         [words for _, _, words in self.chips()])
+
+    def test_seule_la_pastille_du_run_affiche_est_marquee(self):
+        self.assertEqual(["here", "", ""], [marked for marked, _, _ in self.chips()])
+        self.assertEqual(["", "here", ""], [marked for marked, _, _ in self.chips("heal-136-c3d4")])
+
+    def test_chaque_pastille_ouvre_la_page_de_son_run(self):
+        self.assertEqual([f"#/run/{CURRENT}", "#/run/heal-136-c3d4", "#/run/shape-136-a1b2"],
+                         [address for _, address, _ in self.chips()])
+
+
 if __name__ == "__main__":
     unittest.main()

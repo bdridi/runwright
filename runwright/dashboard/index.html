@@ -443,6 +443,9 @@ pre.text { white-space:pre-wrap; word-break:break-word; margin:6px 0 0; padding:
   .rlegend li { display:flex; align-items:center; gap:7px; } .rlegend li i { width:10px; height:10px; border-radius:3px; background:var(--c); flex:none; }
   .rlegend li b { margin-left:auto; font-weight:600; font-variant-numeric:tabular-nums; } .rlegend li em { font-style:normal; color:var(--faint); width:44px; text-align:right; font-variant-numeric:tabular-nums; }
   .rlegend li.zero { color:var(--faint); } .rlegend li.zero i { opacity:.35; } .rlegend li.zero b { font-weight:400; }
+  .ic-runs { display:flex; flex-wrap:wrap; gap:6px; } .ic-runs a { display:inline-flex; align-items:center; gap:6px; min-height:28px; padding:3px 10px; font-size:12px; border:1px solid var(--line); border-radius:999px; background:var(--card); }
+  .ic-runs a:hover { border-color:var(--faint); } .ic-runs a.here { border-color:var(--fg); font-weight:600; } .ic-runs a b { font-variant-numeric:tabular-nums; }
+  @media (max-width:900px) { .ic-runs a { min-height:40px; } }
   .prog { display:grid; gap:4px; } .prog small { color:var(--muted); font-size:12px; }
   .esc-card { display:grid; gap:8px; border-color:color-mix(in srgb, var(--warn) 50%, var(--line)); }
   .esc-card .head { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
@@ -1219,9 +1222,13 @@ function roleSplit(lines, label) {
   return `<div class="rsplit" role="img" aria-label="${esc(`${label}: ${spending.map(([name, spent]) => `${name} ${usd(spent)}`).join(', ')}`)}">${segments.join('')}</div>
     <ul class="rlegend">${legend.join('')}</ul>`;
 }
-function issueCostBlock(cost) {
+function runChip(run, here) {
+  return `<a class="${here ? 'here' : ''}" href="#/run/${encodeURIComponent(run.id)}" title="${esc(run.id)}"${here ? ' aria-current="page"' : ''}>${esc(run.workflow)} <b>${usd(run.usd)}</b> ${pill(run.status)}</a>`;
+}
+function issueCostBlock(cost, shown) {
   return `<div class="card icost"><div class="ic-h"><b>Issue #${cost.issue} · ${usd(cost.total_usd)} across ${plural(cost.runs.length, 'run')}</b><span>every run of this issue: shaping, build, heal…</span></div>
-    ${roleSplit(cost.by_role, 'Cost of the issue by role')}</div><!--/icost-->`;
+    ${roleSplit(cost.by_role, 'Cost of the issue by role')}
+    <div class="ic-runs">${cost.runs.map(run => runChip(run, run.id === shown)).join('')}</div></div><!--/icost-->`;
 }
 const RUN_TABS = [['graph', 'Graph'], ['timeline', 'Timeline'], ['reports', 'Reports'], ['cost', 'Cost']];
 function runPage() {
@@ -1238,7 +1245,7 @@ function runPage() {
     ${d.escalation ? escalationCard({...d.escalation, run:r.id, workflow:r.workflow, project:r.project, issue:r.issue}) : ''}
     <div class="metrics">${metric('Current node', `<span class="mono">${esc(r.node)}</span>`)}${metric('Duration', liveDur(r.started_at, ENDED.has(r.status) ? r.updated_at : null))}
       ${metric('Nodes visited', nodes)}${metric('Cost of this run', money(r.cost_usd))}</div>
-    ${issueCostBlock(d.issue_cost)}
+    ${issueCostBlock(d.issue_cost, r.id)}
     ${reposPanel(d.repos)}
     <div class="panel"><div class="panel-h"><b>Run</b><div class="ptabs" role="tablist">${RUN_TABS.map(([k, l]) => `<button role="tab" data-tab="${k}" aria-selected="${tab === k}">${l}</button>`).join('')}</div></div>
       <div class="panel-b">${body}</div></div>

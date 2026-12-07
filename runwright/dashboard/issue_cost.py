@@ -23,5 +23,8 @@ def _by_role(connection: sqlite3.Connection, project: str, issue: int) -> list[d
 
 
 def _runs(connection: sqlite3.Connection, project: str, issue: int) -> list[dict]:
-    rows = connection.execute("SELECT id FROM runs WHERE project = ? AND issue = ?", (project, issue))
+    """Les runs de l'issue, le plus récent d'abord, chacun avec son coût connu."""
+    rows = connection.execute("""SELECT id, workflow, status, (SELECT sum(usd) FROM costs WHERE run_id = runs.id) AS usd
+                                 FROM runs WHERE project = ? AND issue = ? ORDER BY started_at DESC, id DESC""",
+                              (project, issue))
     return [dict(row) for row in rows]
