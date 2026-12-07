@@ -37,7 +37,3 @@ Merge without a green proof; contradict the validated spec; leave the mission's 
 ## Escalate to the director
 
 Only for a forbidden act or a cause `integrity` (`main` broken, a secret, history rewritten, a destructive action). Send the cause, what was tried, and one recommendation, answerable in a word. Nothing else.
-
-## No loops
-
-The same cause twice on an issue with no progress: change approach (another model, another workflow, `park`), never replay.

@@ -8,8 +8,9 @@ from dataclasses import dataclass
 from pathlib import Path
 from unittest import mock
 
+from runwright.config import plugin_root
 from runwright.engine import RunState
-from runwright.instructions import role_files
+from runwright.instructions import RoleFile, role_files
 from runwright.roles import Role, load_roles, prompt
 
 CONFIG = tomllib.loads((Path(__file__).resolve().parent.parent / "config" / "default.toml").read_text())
@@ -60,14 +61,23 @@ class TestInstructionsDuRole(unittest.TestCase):
     def test_un_run_sans_slot_ne_parle_pas_de_ports(self):
         self.assertNotIn("RUNWRIGHT_PORT", prompt(self.role, self.state, FakeNode("diagnose"), ""))
 
-    def test_sans_fichier_le_prompt_n_en_parle_pas(self):
-        self.assertNotIn("instructions for your role", prompt(self.role, self.state, FakeNode("diagnose"), ""))
+    def test_sans_fichier_de_couche_le_prompt_ne_nomme_que_la_methode_du_plugin(self):
+        text = prompt(Role("developer", "developer", results=["done"]), self.state, FakeNode("code"), "")
+        self.assertIn(f"Read your method before you start: {plugin_root() / 'skills/developer/method.md'}\n", text)
+        self.assertNotIn("Precedence", text)
+
+    def test_un_role_sans_methode_ni_fichier_n_a_rien_a_lire(self):
+        text = prompt(Role("qa", "qa", results=["done"]), self.state, FakeNode("check"), "")
+        self.assertNotIn("before you start", text)
 
     def test_la_machine_puis_le_projet_dans_cet_ordre(self):
         machine, project = self.write(self.home, "a"), self.write(self.project, "b")
         text = prompt(self.role, self.state, FakeNode("diagnose"), "")
         self.assertLess(text.index(str(machine)), text.index(str(project)))
-        self.assertEqual(role_files("diagnoser", self.project), [machine, project])
+        self.assertIn("Precedence: your core (the skill) and the charters, gates and trust the run enforces always win; "
+                      "then the project, then the machine, then the plugin.", text)
+        self.assertEqual([RoleFile("extend", "machine", machine), RoleFile("extend", "project", project)],
+                         role_files("diagnoser", "diagnoser", self.project)[2:])
 
 
 class TestPrompt(unittest.TestCase):

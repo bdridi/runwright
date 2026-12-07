@@ -62,10 +62,15 @@ class FichiersEffectifsTest(EmpreinteTestCase):
     def test_l_ordre_est_plugin_machine_projet_puis_les_agents_md(self):
         write(self.home, "roles/reviewer.md", "machine reviewer")
         names = [file["path"] for file in self.fingerprint()["files"]]
-        plugin = [f"plugin:skills/{skill}/SKILL.md" for skill in
-                  ("product", "architect", "developer", "diagnoser", "reviewer", "tdd", "bdd", "ddd", "clean-code", "ux")]
+        roles = ("product", "architect", "developer", "diagnoser", "reviewer")
+        plugin = [f"plugin:skills/{skill}/{file}" for skill in roles for file in ("SKILL.md", "method.md")]
+        plugin += [f"plugin:skills/{rule}/SKILL.md" for rule in ("tdd", "bdd", "ddd", "clean-code", "ux")]
         self.assertEqual(plugin + ["machine:roles/developer.md", "machine:roles/reviewer.md",
                                    "project:roles/reviewer.md", "project:AGENTS.md"], names)
+
+    def test_la_methode_livree_d_un_role_porte_le_hash_de_son_contenu(self):
+        shipped = Path(__file__).resolve().parent.parent / "skills" / "developer" / "method.md"
+        self.assertEqual(sha256(shipped.read_bytes()).hexdigest(), self.hashes()["plugin:skills/developer/method.md"])
 
     def test_aucun_nom_ne_porte_de_chemin_absolu(self):
         for name in self.hashes():
