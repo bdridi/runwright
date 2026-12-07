@@ -379,7 +379,7 @@ class SignalsTest(unittest.TestCase):
 
     def test_le_projet_signale_porte_son_nombre_de_problemes(self):
         items = _play("return ['bdridi/anti-murphy', 'FlowNestFR/flownest-specs', 'all']"
-                      ".map(key => projectItem([key, key]));", _overview())
+                      ".map(projectCard);", _overview())
         self.assertIn("1 problem", _words(items[0]))
         self.assertIn('class="badge bad"', items[0])
         for item in items[1:]:
@@ -387,7 +387,7 @@ class SignalsTest(unittest.TestCase):
 
     def test_tout_est_ok(self):
         nav, line, page, item = _play("return [menu(route()).nav, healthLine(), doctorPage(),"
-                                      " projectItem(['bdridi/anti-murphy', 'x'])];", _overview(_report(ALL_OK)))
+                                      " projectCard('bdridi/anti-murphy')];", _overview(_report(ALL_OK)))
         self.assertEqual("Clinic", _words(_clinic_entry(nav)))
         self.assertEqual(("health", "Runwright OK"), (line["cls"], _words(line["html"])))
         self.assertIn("All checks pass", _words(page))

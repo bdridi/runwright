@@ -443,7 +443,7 @@ pre.text { white-space:pre-wrap; word-break:break-word; margin:6px 0 0; padding:
   :root { --accent:#4f46e5; --accent-bg:#eef2ff; --on-accent:#fff; }
   @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --accent:#a5b4fc; --accent-bg:rgba(99,102,241,.18); --on-accent:#1e1b4b; } }
   :root[data-theme="dark"] { --accent:#a5b4fc; --accent-bg:rgba(99,102,241,.18); --on-accent:#1e1b4b; }
-  body { display:grid; grid-template-columns:232px minmax(0, 1fr); height:100%; }
+  body { display:grid; grid-template-columns:300px minmax(0, 1fr); height:100%; }
   .shell { display:flex; flex-direction:column; min-width:0; min-height:0; }
   .side { display:flex; flex-direction:column; gap:14px; min-height:0; overflow:auto; padding:14px 10px; border-right:1px solid var(--line); background:var(--bg); }
   /* la marque : un chapeau de paille à ruban rouge posé sur une barre à roue, un dessin vectoriel */
@@ -453,16 +453,24 @@ pre.text { white-space:pre-wrap; word-break:break-word; margin:6px 0 0; padding:
   .logo .wheel { fill:none; stroke:var(--on-accent); stroke-linecap:round; } .logo .hub { fill:var(--on-accent); }
   .logo .hat { fill:#f2d27e; } .logo .hat-brim { fill:#e9c46a; } .logo .hat-band { fill:#d62839; } .logo .hat-edge { fill:none; stroke:#c99a3c; stroke-width:.9; }
   .side-h { padding:0 8px; font-size:11px; font-weight:600; text-transform:uppercase; letter-spacing:.07em; color:var(--faint); margin-bottom:-8px; }
-  .plist { display:grid; gap:2px; }
-  .pi { position:relative; display:flex; align-items:center; gap:9px; width:100%; padding:6px 8px; border:0; border-radius:8px; background:none; color:var(--muted); font-size:13px; text-align:left; }
-  .pi:hover { background:var(--soft); color:var(--fg); }
-  .pi.on { background:var(--accent-bg); color:var(--accent); font-weight:600; }
-  .pi.on::before { content:""; position:absolute; left:-10px; top:6px; bottom:6px; width:3px; border-radius:0 3px 3px 0; background:var(--accent); }
-  .pi .av { flex:none; width:22px; height:22px; border-radius:6px; display:grid; place-items:center; font-size:11px; font-weight:700; color:var(--c); background:color-mix(in srgb, var(--c) 16%, transparent); }
-  .pi .pn { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  /* une carte bordée par projet, la choisie mise en avant */
+  .plist { display:grid; grid-template-columns:minmax(0, 1fr); gap:8px; }
+  .pc { display:grid; grid-template-columns:minmax(0, 1fr); gap:7px; width:100%; padding:10px 11px; border:1px solid var(--line); border-radius:11px; background:var(--card); color:var(--fg); font-size:13px; text-align:left; }
+  .pc:hover { border-color:color-mix(in srgb, var(--fg) 25%, transparent); }
+  .pc.on { border-color:var(--accent); background:var(--accent-bg); box-shadow:0 0 0 1px var(--accent); }
+  .pc-h { display:flex; align-items:center; gap:9px; min-width:0; }
+  .pc .av { flex:none; width:26px; height:26px; border-radius:7px; display:grid; place-items:center; font-size:12px; font-weight:700; color:var(--c); background:color-mix(in srgb, var(--c) 16%, transparent); }
+  .pc-n { display:grid; min-width:0; line-height:1.25; }
+  .pc-n b, .pc-n small { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .pc-n b { font-size:13.5px; font-weight:650; } .pc.on .pc-n b { color:var(--accent); }
+  .pc-n small { font-size:11px; color:var(--muted); font-family:"Geist Mono", ui-monospace, monospace; letter-spacing:-.02em; }
+  .pc-w { display:flex; flex-wrap:wrap; align-items:center; gap:3px 6px; }
+  .pc-w .w { display:inline-flex; align-items:center; gap:5px; font-size:12px; font-weight:600; } .pc-w .w i { font-size:10px; } .pc-w .sep { color:var(--faint); }
+  .pc-w .w.run { color:var(--run); }
+  .pc-w .w.q { color:var(--q); }
   .side-foot { margin-top:auto; display:grid; gap:8px; padding:12px 8px 0; border-top:1px solid var(--line); }
   .side-foot .health { margin-left:0; }
-  .pi .badge.bad { display:flex; align-items:center; gap:4px; flex-basis:calc(100% - 31px); margin-left:31px; padding:0; background:none; }
+  .pc-w .badge.bad { display:flex; align-items:center; gap:4px; padding:0; background:none; }
   .side-row { display:flex; align-items:center; justify-content:space-between; }
   .ver { font-family:"Geist Mono", ui-monospace, monospace; font-size:11.5px; color:var(--faint); }
   .top nav { margin-left:0; }
@@ -476,9 +484,12 @@ pre.text { white-space:pre-wrap; word-break:break-word; margin:6px 0 0; padding:
   @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --shaping:#c084fc; } }
   :root[data-theme="dark"] { --shaping:#c084fc; }
   .fam-building { --f:var(--run-dot); } .fam-shaping { --f:var(--shaping); }
-  .pi { flex-wrap:wrap; }
-  .plns { flex-basis:100%; display:grid; gap:3px; padding-left:31px; }
-  .plns .badge { justify-self:start; }
+  .pc-l { display:grid; gap:5px; } .pc-l .badge { justify-self:start; }
+  .pc-lane { display:grid; gap:3px; }
+  .pc-lane-t { display:flex; justify-content:space-between; font-size:11px; color:var(--muted); } .pc-lane-t b { color:var(--fg); font-weight:600; font-variant-numeric:tabular-nums; }
+  .pc-segs { display:flex; gap:3px; width:100%; }
+  .pc-segs i { flex:1 1 0; height:6px; border-radius:3px; background:var(--line); } .pc-segs i.on { background:var(--f); }
+  .pc.on .pc-segs i:not(.on) { background:color-mix(in srgb, var(--accent) 18%, transparent); }
   .lns { display:flex; align-items:center; flex-wrap:wrap; gap:3px; font-weight:400; }
   .lns i { width:10px; height:6px; border-radius:2px; background:var(--line); } .lns i.on { background:var(--f); }
   .lns small { margin-left:3px; font-size:11px; color:var(--faint); font-variant-numeric:tabular-nums; }
@@ -510,12 +521,12 @@ pre.text { white-space:pre-wrap; word-break:break-word; margin:6px 0 0; padding:
     .side .brand { padding:0; min-height:44px; } .side-h, .ver, .side .clock { display:none; }
     .side-foot { order:2; margin:0 0 0 auto; padding:0; border:0; display:flex; align-items:center; gap:6px; }
     .plist { order:3; flex-basis:100%; display:flex; gap:6px; overflow-x:auto; }
-    .pi { width:auto; flex:none; padding:3px 10px 3px 3px; border:1px solid var(--line); border-radius:999px; }
-    .pi.on { border-color:color-mix(in srgb, var(--accent) 45%, transparent); } .pi.on::before { display:none; }
-    .pi .av { width:22px; height:22px; border-radius:999px; }
-    .pi .badge.bad { flex-basis:auto; margin-left:0; }
+    .pc { display:flex; flex:none; align-items:center; gap:8px; width:auto; padding:3px 10px 3px 3px; border-radius:999px; }
+    .pc .av { width:22px; height:22px; border-radius:999px; }
+    .pc-n small { display:none; }
+    .pc-w { flex-wrap:nowrap; white-space:nowrap; }
     .subnav { position:static; }
-    .plns, .gauges { display:none; }   /* le bandeau reste bas : la page Clinic porte le détail */
+    .pc-l, .gauges { display:none; }   /* le bandeau reste bas : la page Clinic porte le détail */
     .tabbar a.on { color:var(--accent); font-weight:600; }
     .subnav a.on { background:var(--accent); border-color:var(--accent); color:#fff; }
     .dr-row { grid-template-columns:minmax(0, 1fr); } .dr-fix { grid-column:1; flex-direction:column; gap:2px; }
@@ -1358,8 +1369,14 @@ function laneCells(project, family, label) {
   const cells = Array.from({length:lanes}, (_, i) => `<i class="${i < used ? 'on' : ''}"></i>`).join('');
   return `<span class="lns fam-${family}" title="${label}: ${used} of ${plural(lanes, 'lane')} taken">${cells}<small>${used}/${lanes}</small></span>`;
 }
+/* Un couloir sur la carte d'un projet : son nom et son compte écrits, des segments égaux sur toute la largeur. */
+function laneBar(project, family, label) {
+  const used = usedBy(project, family), lanes = OV.capacity.projects[project][family].lanes;
+  const segments = Array.from({length:lanes}, (_, i) => `<i class="${i < used ? 'on' : ''}"></i>`).join('');
+  return `<span class="pc-lane fam-${family}" title="${label}: ${used} of ${plural(lanes, 'lane')} taken"><span class="pc-lane-t"><span>${label}</span><b>${used}/${lanes}</b></span><span class="pc-segs" aria-hidden="true">${segments}</span></span>`;
+}
 const projectLanes = project => OV.capacity?.projects[project]
-  ? `<span class="plns">${FAMILIES.map(([f, l]) => laneCells(project, f, l)).join('')}${findingBadge(project)}</span>` : '';
+  ? `<span class="pc-l">${FAMILIES.map(([f, l]) => laneBar(project, f, l)).join('')}${findingBadge(project)}</span>` : '';
 function machineGauge([family, label]) {
   const used = usedOnMachine(family), max = OV.capacity.machine[family];
   return `<div class="mg fam-${family}"><span><span>Machine ${label.toLowerCase()}</span><b class="num">${used}/${max}</b></span><div class="bar"><i style="width:${Math.min(100, 100 * used / (max || 1))}%"></i></div></div>`;
@@ -1502,21 +1519,45 @@ function paintFrame(rt) {
   const m = menu(rt);
   document.getElementById('nav').innerHTML = m.nav; document.getElementById('tabbar').innerHTML = m.tabs; document.getElementById('subnav').innerHTML = m.sub;
 }
-/* La sidebar : chaque projet porte ses runs vivants (jaune) et ses escalades ouvertes (orange) ; sa couleur vient de son nom. */
+/* La sidebar : « All projects » puis une carte par projet, titrée de son alias, avec ses runs qui tournent et ceux qui
+   attendent une décision (orange), en toutes lettres ; sa couleur vient de son nom complet. */
 const PROJECT_HUES = ['--developer', '--product', '--architect', '--reviewer', '--mutation', '--policy', '--size'];
 const hueOf = name => PROJECT_HUES[[...name].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % PROJECT_HUES.length];
-function projectItem([key, label]) {
+/* Le titre d'une carte et sa seconde ligne : l'alias et le nom complet ; sans alias, le nom complet seul. */
+function cardName(key) {
+  if (key === 'all') return {title:'All projects', sub:plural(OV.projects.length, 'project')};
+  const alias = aliasOf(key);
+  return alias ? {title:alias, sub:key} : {title:key, sub:''};
+}
+function cardHead(key) {
+  const {title, sub} = cardName(key);
+  const avatar = key === 'all' ? '<span class="av" style="--c:var(--accent)"><i class="fa-solid fa-layer-group"></i></span>'
+    : `<span class="av" style="--c:var(${hueOf(key)})">${esc(title[0].toUpperCase())}</span>`;
+  return `<span class="pc-h">${avatar}<span class="pc-n"><b>${esc(title)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span></span>`;
+}
+const counter = (tone, icon, text) => `<span class="w ${tone}"><i class="fa-solid ${icon}" aria-hidden="true"></i>${text}</span>`;
+/* Les compteurs en toutes lettres : un zéro ne montre rien. */
+function liveCounters(key) {
   const mine = x => key === 'all' || x.project === key;
   const running = runningOf(OV.live.filter(mine)).length, open = OV.escalations.filter(mine).length;
+  return [running ? counter('run', 'fa-circle-notch', `${grouped(running)} running`) : '', open ? counter('q', 'fa-hand', needText(open)) : '']
+    .filter(Boolean).join('<span class="sep" aria-hidden="true">·</span>');
+}
+function problemTag(key) {
   const ill = problemsOf(key).length;
-  const avatar = key === 'all' ? '<span class="av" style="--c:var(--accent)"><i class="fa-solid fa-layer-group"></i></span>'
-    : `<span class="av" style="--c:var(${hueOf(key)})">${esc(key[0].toUpperCase())}</span>`;
-  return `<button class="pi ${project === key ? 'on' : ''}" data-project="${esc(key)}" aria-pressed="${project === key}">${avatar}<span class="pn">${esc(label)}</span>
-    ${running ? `<span class="cnt run" title="${plural(running, 'live run')}">${running}</span>` : ''}${open ? `<span class="cnt q" title="${needText(open)}">${open}</span>` : ''}${ill ? `<span class="badge bad" title="${plural(ill, 'problem')} found by the doctor"><i class="fa-solid fa-triangle-exclamation"></i>${plural(ill, 'problem')}</span>` : ''}${projectLanes(key)}</button>`;
+  return ill ? `<span class="badge bad" title="${plural(ill, 'problem')} found by the doctor"><i class="fa-solid fa-triangle-exclamation"></i>${plural(ill, 'problem')}</span>` : '';
+}
+function cardSignals(key) {
+  const signals = liveCounters(key) + problemTag(key);
+  return signals ? `<span class="pc-w">${signals}</span>` : '';
+}
+function projectCard(key) {
+  const name = key === 'all' ? 'All projects' : key;
+  return `<button class="pc${project === key ? ' on' : ''}" data-project="${esc(key)}" aria-pressed="${project === key}" title="${esc(name)}">${cardHead(key)}${cardSignals(key)}${projectLanes(key)}</button>`;
 }
 let paintedSide = '';
 function paintSide() {
-  const html = [['all', 'All projects'], ...OV.projects.map(p => [p, p])].map(projectItem).join('');
+  const html = ['all', ...OV.projects].map(projectCard).join('');
   if (html !== paintedSide) { document.getElementById('projects').innerHTML = html; paintedSide = html; }
   document.getElementById('gauges').innerHTML = OV.capacity ? FAMILIES.map(machineGauge).join('') : '';
   document.getElementById('ver').textContent = OV.plugin_version ? `Runwright v${OV.plugin_version}` : '';
