@@ -149,6 +149,7 @@ recheck_minutes = 60           # le monitor relit les signatures des défauts co
 interval_seconds = 30              # un tour : les boîtes à réveiller, les processus morts
 github_interval_seconds = 120      # un tour GitHub : PR, CI, merge, file, sondes de projet (le reste de l'intervalle n'y touche pas)
 milestone_interval_seconds = 300   # le milestone d'une mission active n'est relu (programme du dashboard) qu'à cet intervalle
+doctor_interval_seconds = 600      # le rapport du doctor (`~/.runwright/doctor.json`, la Clinic du dashboard) n'est refait qu'à cet âge
 
 [github]
 rate_limit_wait_seconds = 900      # sous une limite de débit qui tombe dans ce délai, l'action d'un run attend sa fin et se rejoue ;

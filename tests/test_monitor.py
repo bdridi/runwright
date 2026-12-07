@@ -41,6 +41,9 @@ class MonitorTestCase(unittest.TestCase):
         patcher = mock.patch.dict(os.environ, {"RUNWRIGHT_HOME": home.name})
         patcher.start()
         self.addCleanup(patcher.stop)
+        doctor_off = mock.patch("runwright.doctor_report.is_due", return_value=False)  # le doctor sonderait la machine
+        doctor_off.start()
+        self.addCleanup(doctor_off.stop)
         self.host, self.orch, self.store = FakeCodeHost(), FakeTerminals(), SqliteStore(":memory:")
         self.addCleanup(self.store.close)
         self.ports = Ports(self.host, self.orch, self.store, CONFIG)
