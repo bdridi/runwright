@@ -14,7 +14,7 @@
   --bg:#fff; --surface:#fafafa; --card:#fff; --fg:#0a0a0a; --muted:#696969; --faint:#8a8a8a; --line:#e5e5e5; --soft:#f5f5f5; --strong:#171717; --on-strong:#fafafa;
   --focus:#2563eb; --q:#c2410c; --q-bg:#ffedd5; --q-dot:#ea580c; --run:#854d0e; --run-bg:#fef9c3; --run-dot:#eab308;
   --ok:#15803d; --ok-bg:#dcfce7; --bad:#b91c1c; --bad-bg:#fee2e2; --on-bad:#fff; --warn:var(--q); --warn-bg:var(--q-bg);
-  --product:#9333ea; --architect:#0f766e; --developer:#2563eb; --reviewer:#c2410c; --script:#525252; --director:#be123c; --captain:#525252;
+  --product:#9333ea; --architect:#0f766e; --developer:#2563eb; --reviewer:#c2410c; --script:#525252; --director:#be123c; --captain:#525252; --diagnoser:#be185d; --steering:#737373;
   --proof:#15803d; --mutation:#be185d; --policy:#4338ca; --size:#a16207; --merge:#15803d; --start:#737373; --back:#dc2626;
   --sea-bg:#eaf5fb; --sea-line:#3b8fbd;
 }
@@ -23,7 +23,7 @@
     --bg:#0a0a0a; --surface:#0a0a0a; --card:#171717; --fg:#f0f0f0; --muted:#acacac; --faint:#8a8a8a; --line:rgba(255,255,255,.09); --soft:#262626; --strong:#e5e5e5; --on-strong:#171717;
     --focus:#60a5fa; --q:#fdba74; --q-bg:rgba(249,115,22,.15); --q-dot:#f97316; --run:#fde047; --run-bg:rgba(234,179,8,.13); --run-dot:#eab308;
     --ok:#4ade80; --ok-bg:rgba(34,197,94,.14); --bad:#fca5a5; --bad-bg:rgba(239,68,68,.16); --on-bad:#1a0505;
-    --product:#c084fc; --architect:#2dd4bf; --developer:#60a5fa; --reviewer:#fb923c; --script:#a3a3a3; --director:#fb7185; --captain:#a3a3a3;
+    --product:#c084fc; --architect:#2dd4bf; --developer:#60a5fa; --reviewer:#fb923c; --script:#a3a3a3; --director:#fb7185; --captain:#a3a3a3; --diagnoser:#f472b6; --steering:#a3a3a3;
     --proof:#4ade80; --mutation:#f472b6; --policy:#a5b4fc; --size:#facc15; --merge:#4ade80; --start:#8a8a8a; --back:#f87171;
     --sea-bg:rgba(56,140,200,.13); --sea-line:#6bb4e0;
   }
@@ -32,7 +32,7 @@
     --bg:#0a0a0a; --surface:#0a0a0a; --card:#171717; --fg:#f0f0f0; --muted:#acacac; --faint:#8a8a8a; --line:rgba(255,255,255,.09); --soft:#262626; --strong:#e5e5e5; --on-strong:#171717;
     --focus:#60a5fa; --q:#fdba74; --q-bg:rgba(249,115,22,.15); --q-dot:#f97316; --run:#fde047; --run-bg:rgba(234,179,8,.13); --run-dot:#eab308;
     --ok:#4ade80; --ok-bg:rgba(34,197,94,.14); --bad:#fca5a5; --bad-bg:rgba(239,68,68,.16); --on-bad:#1a0505;
-    --product:#c084fc; --architect:#2dd4bf; --developer:#60a5fa; --reviewer:#fb923c; --script:#a3a3a3; --director:#fb7185; --captain:#a3a3a3;
+    --product:#c084fc; --architect:#2dd4bf; --developer:#60a5fa; --reviewer:#fb923c; --script:#a3a3a3; --director:#fb7185; --captain:#a3a3a3; --diagnoser:#f472b6; --steering:#a3a3a3;
     --proof:#4ade80; --mutation:#f472b6; --policy:#a5b4fc; --size:#facc15; --merge:#4ade80; --start:#8a8a8a; --back:#f87171;
     --sea-bg:rgba(56,140,200,.13); --sea-line:#6bb4e0;
 }
@@ -434,6 +434,15 @@ pre.text { white-space:pre-wrap; word-break:break-word; margin:6px 0 0; padding:
   .r-first-mate { --r:var(--first-mate); } .r-monitor { --r:var(--monitor); } .r-captain { --r:var(--captain); }
   .r-product { --r:var(--product); } .r-architect { --r:var(--architect); } .r-developer { --r:var(--developer); } .r-reviewer { --r:var(--reviewer); }
   .sp.park { background:var(--soft); color:var(--muted); }
+  /* Le coût par rôle : une barre empilée et sa légende. */
+  .icost { display:grid; gap:10px; }
+  .ic-h { display:flex; align-items:baseline; gap:6px 12px; flex-wrap:wrap; } .ic-h b { font-size:15px; font-weight:650; } .ic-h span { color:var(--muted); font-size:12.5px; }
+  .rsplit { display:flex; gap:2px; height:18px; border-radius:6px; overflow:hidden; background:var(--soft); }
+  .rsplit i { display:block; height:100%; min-width:3px; background:var(--c); }
+  .rlegend { list-style:none; margin:0; padding:0; display:grid; grid-template-columns:repeat(auto-fill, minmax(190px, 1fr)); gap:4px 16px; font-size:12.5px; }
+  .rlegend li { display:flex; align-items:center; gap:7px; } .rlegend li i { width:10px; height:10px; border-radius:3px; background:var(--c); flex:none; }
+  .rlegend li b { margin-left:auto; font-weight:600; font-variant-numeric:tabular-nums; } .rlegend li em { font-style:normal; color:var(--faint); width:44px; text-align:right; font-variant-numeric:tabular-nums; }
+  .rlegend li.zero { color:var(--faint); } .rlegend li.zero i { opacity:.35; } .rlegend li.zero b { font-weight:400; }
   .prog { display:grid; gap:4px; } .prog small { color:var(--muted); font-size:12px; }
   .esc-card { display:grid; gap:8px; border-color:color-mix(in srgb, var(--warn) 50%, var(--line)); }
   .esc-card .head { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
@@ -1193,6 +1202,27 @@ function costTab(d) {
     ${d.costs.map(c => `<tr><td class="mono">${esc(c.node)}</td><td>${esc(c.role)}</td><td>${esc(c.model)}</td><td class="num">${c.responses == null ? '—' : grouped(c.responses)}</td><td class="num">${tok(c.tokens_in)}</td><td class="num">${tok(c.tokens_out)}</td><td class="num">${tok(c.cache_read)}</td><td class="num">${tok(c.cache_write)}</td><td class="num">${money(c.usd)}</td></tr>`).join('')}
     <tr class="grp"><td colspan="8">Total · API-rate equivalent</td><td class="num">${money(d.run.cost_usd)}</td></tr></tbody></table></div>`;
 }
+/* Le coût par rôle : les six du métier, toujours dans cet ordre, first-mate et captain réunis en « steering ». Un autre
+   rôle n'a sa ligne que s'il a dépensé : la légende s'additionne toujours au total. */
+const COST_ROLES = ['product', 'architect', 'developer', 'reviewer', 'diagnoser', 'steering'];
+const roleGroup = name => /^(first-mate|captain(:.*)?)$/.test(name) ? 'steering' : name || 'no role';
+function roleSums(lines) {
+  const sums = new Map(COST_ROLES.map(name => [name, 0]));
+  for (const {name, usd:spent} of lines) sums.set(roleGroup(name), (sums.get(roleGroup(name)) || 0) + (spent || 0));
+  return [...sums].filter(([name, spent]) => COST_ROLES.includes(name) || spent > 0);
+}
+function roleSplit(lines, label) {
+  const sums = roleSums(lines), total = sums.reduce((all, [, spent]) => all + spent, 0), spending = sums.filter(([, spent]) => spent > 0);
+  const hue = name => `--c:var(--${COST_ROLES.includes(name) ? name : 'script'})`;
+  const segments = spending.map(([name, spent]) => `<i style="${hue(name)};width:${100 * spent / total}%" title="${esc(name)} · ${usd(spent)}"></i>`);
+  const legend = sums.map(([name, spent]) => `<li${spent ? '' : ' class="zero"'} style="${hue(name)}"${name === 'steering' ? ' title="first-mate and captain"' : ''}><i></i>${esc(name)} <b>${usd(spent)}</b> <em>${spent ? `· ${pct(spent / total)}` : ''}</em></li>`);
+  return `<div class="rsplit" role="img" aria-label="${esc(`${label}: ${spending.map(([name, spent]) => `${name} ${usd(spent)}`).join(', ')}`)}">${segments.join('')}</div>
+    <ul class="rlegend">${legend.join('')}</ul>`;
+}
+function issueCostBlock(cost) {
+  return `<div class="card icost"><div class="ic-h"><b>Issue #${cost.issue} · ${usd(cost.total_usd)} across ${plural(cost.runs.length, 'run')}</b><span>every run of this issue: shaping, build, heal…</span></div>
+    ${roleSplit(cost.by_role, 'Cost of the issue by role')}</div><!--/icost-->`;
+}
 const RUN_TABS = [['graph', 'Graph'], ['timeline', 'Timeline'], ['reports', 'Reports'], ['cost', 'Cost']];
 function runPage() {
   const d = DATA;
@@ -1207,7 +1237,8 @@ function runPage() {
       <span class="tag">owner: ${esc(r.owner || '—')}</span>${r.mission ? `<a class="tag" href="${missionHref(r.mission)}">mission ${esc(r.mission)}</a>` : ''}</div></div></div>
     ${d.escalation ? escalationCard({...d.escalation, run:r.id, workflow:r.workflow, project:r.project, issue:r.issue}) : ''}
     <div class="metrics">${metric('Current node', `<span class="mono">${esc(r.node)}</span>`)}${metric('Duration', liveDur(r.started_at, ENDED.has(r.status) ? r.updated_at : null))}
-      ${metric('Nodes visited', nodes)}${metric('Cost', money(r.cost_usd))}</div>
+      ${metric('Nodes visited', nodes)}${metric('Cost of this run', money(r.cost_usd))}</div>
+    ${issueCostBlock(d.issue_cost)}
     ${reposPanel(d.repos)}
     <div class="panel"><div class="panel-h"><b>Run</b><div class="ptabs" role="tablist">${RUN_TABS.map(([k, l]) => `<button role="tab" data-tab="${k}" aria-selected="${tab === k}">${l}</button>`).join('')}</div></div>
       <div class="panel-b">${body}</div></div>
