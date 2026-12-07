@@ -1,5 +1,11 @@
 # Release notes
 
+## 0.32.0
+
+### Features
+
+- A role's method can be overridden or extended without touching its core: each skill splits into its core (SKILL.md) and its method (method.md); a layer's <role>.override.md replaces the method and <role>.extend.md adds to it (<role>.md is read as an extend); runwright instructions --role <role> [--project p] prints what a turn reads; doctor checks role files' names and headings. (#127)
+
 ## 0.31.0
 
 ### Features
