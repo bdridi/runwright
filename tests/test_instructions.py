@@ -15,6 +15,7 @@ from runwright.config import load_config
 SEEDS = ("amor-fati", "dichotomy-of-control", "evening-review", "memento-mori", "not-true-not-said",
          "obstacle-is-the-way", "premeditatio-malorum", "tidy-first", "view-from-above")
 SEED_NAMES = [f"plugin:philosophy/meditations/{seed}.md" for seed in SEEDS]
+VALUES_NAME = "plugin:philosophy/values.md"
 # sans aucun set listé : les règles `tdd` (le diagnoser) et `clean-code` (le reviewer), triées par id
 ALWAYS_READ = ("R-independent-tests", "R-intent-names", "R-kill-mutants", "R-minimal-code", "R-no-clever-code",
                "R-red-test", "R-refactor-green", "R-smallest-change", "R-story-functions")
@@ -76,7 +77,7 @@ class FichiersEffectifsTest(EmpreinteTestCase):
         plugin = [f"plugin:skills/{skill}/{file}" for skill in roles for file in ("SKILL.md", "method.md")]
         plugin += [f"plugin:skills/{rule}/SKILL.md" for rule in ("ddd", "ux")]
         names = [file["path"] for file in self.fingerprint()["files"]]
-        self.assertEqual(plugin + RULE_NAMES + SEED_NAMES
+        self.assertEqual(plugin + [VALUES_NAME] + RULE_NAMES + SEED_NAMES
                          + ["machine:roles/developer.md", "machine:roles/reviewer.md", "machine:philosophy/values.md",
                             "project:roles/reviewer.md", "project:philosophy/values.md", "project:AGENTS.md"], names)
 
@@ -153,9 +154,10 @@ class PhilosophieDansLEmpreinteTest(EmpreinteTestCase):
         write(self.home, "philosophy/rules/red-test.md", "no id")
         self.assertEqual([], [name for name in self.hashes() if name.startswith("machine:philosophy/")])
 
-    def test_les_regles_toujours_lues_et_les_meditations_du_plugin_y_sont(self):
+    def test_les_valeurs_les_regles_toujours_lues_et_les_meditations_du_plugin_y_sont(self):
         names = self.hashes()
-        self.assertEqual(RULE_NAMES + SEED_NAMES, [name for name in names if name.startswith("plugin:philosophy/")])
+        self.assertEqual([VALUES_NAME, *RULE_NAMES, *SEED_NAMES],
+                         [name for name in names if name.startswith("plugin:philosophy/")])
 
 
 class MemeFichiersMemeEmpreinteTest(EmpreinteTestCase):

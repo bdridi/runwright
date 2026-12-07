@@ -348,13 +348,25 @@ class PhilosophyTest(DoctorCase):
         self.machine_text("rules/red-test.md")
         self.assertEqual(["warning machine: philosophy: rules/red-test.md: a rule with no id in its file name -> name "
                           "it R-<kebab-case>.md, e.g. R-red-test.md"], self.philosophy_lines("machine"))
-        self.assertEqual(["ok      flownest: philosophy: no philosophy"], self.philosophy_lines())
+        self.assertEqual(["ok      flownest: philosophy: none of its own, inherits the machine's"],
+                         self.philosophy_lines())
+
+    def test_une_couche_sans_texte_dit_qu_elle_herite_du_plugin(self):
+        for scope in ("machine", "flownest"):
+            with self.subTest(scope=scope):
+                self.assertEqual([f"ok      {scope}: philosophy: none of its own, inherits the plugin's"],
+                                 self.philosophy_lines(scope))
+
+    def test_une_couche_qui_n_a_que_des_valeurs_ne_compte_ni_regle_ni_meditation_de_trop(self):
+        self.machine_text("values.md", "Readability first.\n")
+        self.assertEqual(["ok      machine: philosophy: values, 0 rule(s), 0 meditation(s)"],
+                         self.philosophy_lines("machine"))
 
     def test_une_couche_saine_est_ok(self):
         self.project_text("values.md", "Readability first.\n")
         self.project_text("rules/R-red-test.md", "Anything at all, never judged.\n")
         self.meditation("patience")
-        self.assertEqual(["ok      flownest: philosophy: 1 rule(s), 1 meditation(s)"], self.philosophy_lines())
+        self.assertEqual(["ok      flownest: philosophy: values, 1 rule(s), 1 meditation(s)"], self.philosophy_lines())
 
 
 class UnlistedSetTest(DoctorCase):
@@ -383,7 +395,8 @@ class UnlistedSetTest(DoctorCase):
     def test_un_set_nomme_et_liste_n_en_est_pas_un(self):
         self.agents_md("We do TDD.\n")
         self.lists('["tdd"]')
-        self.assertEqual(["ok      flownest: philosophy: no philosophy"], self.philosophy_lines())
+        self.assertEqual(["ok      flownest: philosophy: none of its own, inherits the plugin's"],
+                         self.philosophy_lines())
 
     def test_clean_code_en_prose_compte_mais_pas_un_nom_de_fichier(self):
         self.agents_md("Write clean code; see test_tdd.py and docs/ux-notes.md.\n")

@@ -15,7 +15,11 @@ The **philosophy** is the director's fingerprint on the factory, written as mark
 philosophy) < machine (`~/.runwright/philosophy/`) < project (`.runwright/philosophy/`). Three kinds of text, each
 injected its own way:
 
-- **values** (`values.md`): what matters and in which order. Always read, in full.
+- **values** (`values.md`): what matters and in which order. Always read, in full. Layers **stack**: each layer's
+  `values.md` is read, named by its layer, and precedence settles conflicts, so a director's values add to the default
+  and a project never loses the director's values by accident. A `values.md` with `off: true` in its front matter drops
+  the values of every weaker layer; its own body, if any, is read in their place (empty, no values at all). Unlike a
+  rule, the body of an `off` values file is read: it is how a layer replaces the values below it.
 - **rules** (`rules/<id>.md`, e.g. `R-red-test`): concrete, checkable practices. Front matter `roles` (absent: every
   agent; it may name `first-mate` and `captain`) and `off: true` (a stronger layer removes a weaker layer's rule of the
   same id). A role reads only its rules. A stronger layer's rule replaces a weaker one with the same id.
@@ -31,7 +35,8 @@ value > meditation). A project that does not do TDD is never made to by a machin
 This feature ships the mechanism and, in the plugin layer, the seed meditations: `dichotomy-of-control` (ask, scope),
 `amor-fati` (red), `premeditatio-malorum` (start), `obstacle-is-the-way` (blocked), `view-from-above` (scope),
 `tidy-first` (start, scope), `not-true-not-said` (report), `memento-mori` (report), `evening-review` (report). The
-default values and rules, extracted from today's skills, are feature `default-philosophy`.
+default rules, extracted from today's skills, are feature `default-philosophy`; the default values, a minimal
+`philosophy/values.md` in the plugin, are bdridi/runwright#136.
 
 ## Criteria
 
@@ -55,6 +60,17 @@ subagent to it, together with the architect's role files (the reviewer checks th
 **C4: doctor checks the philosophy's structure.**
 Given a rule with no id in its file name, a meditation with an unknown `when` (`later`), a meditation with no `line`,
 or more meditations than the cap, then `runwright doctor` warns about each, naming the file.
+When nothing is wrong, its `ok` line sums up the checked layer: `values, 2 rule(s), 1 meditation(s)` (`values, `
+only when the layer has a `values.md`); a layer with no text of its own says `none of its own, inherits the plugin's`
+(or `the machine's`, the nearest weaker layer that has texts), so a fresh install no longer says `no philosophy`
+(bdridi/runwright#136).
+
+**C5: values stack, and `off` replaces them.** (bdridi/runwright#136)
+Given the plugin's default `values.md` and a machine `values.md`, then a role's prompt holds both, under `Values
+(plugin)` and `Values (machine)`. Given a project `values.md` with `off: true` and the body « Ship weekly. », then a
+role of that project reads « Ship weekly. » under `Values (project)` and neither the plugin's nor the machine's values,
+and the other projects still read both. Given a machine `values.md` holding only `off: true`, then no role reads any
+value from the plugin or the machine.
 
 The philosophy's files count in the instructions fingerprint (feature `instructions-fingerprint`).
 
@@ -62,7 +78,8 @@ The philosophy's files count in the instructions fingerprint (feature `instructi
 
 - **philosophy** (`philosophy/`, UI « the director's philosophy »): the director's values, rules and meditations, in
   layers plugin < machine < project, that every agent applies.
-- **value** (`values.md`, UI « value »): what matters and in which order; always read.
+- **value** (`values.md`, UI « value »): what matters and in which order; always read, every layer's stacked, unless
+  a stronger `values.md` holds `off: true`.
 - **rule** (`rules/<id>.md`, UI « rule »): an identified, checkable practice of the philosophy, filtered by role.
 - **meditation** (`meditations/<id>.md`, UI « meditation »): an aphorism and its reason, listed by moment, opened when
   the agent reaches that moment.
@@ -72,7 +89,8 @@ The philosophy's files count in the instructions fingerprint (feature `instructi
 ## Out of scope
 
 - The mission layer: the layers stop at the project.
-- The default values and rules, and the reviewer's `rules_broken`: feature `default-philosophy`.
+- The default rules and the reviewer's `rules_broken`: feature `default-philosophy`; the default values:
+  bdridi/runwright#136.
 - The examen loop (end-of-run retro, the first-mate proposing a rule from repeated corrections): its own opportunity,
   filed once the philosophy and `instructions-fingerprint` are live.
 - Evaluating a philosophy's effect (metrics per fingerprint, per rule): its own opportunity.
