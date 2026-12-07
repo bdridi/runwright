@@ -1,1 +1,0 @@
-The plugin ships default values (`philosophy/values.md`) that every agent reads; a stronger `values.md` adds to them, or replaces them with `off: true`, and `runwright doctor` says what a layer holds or inherits instead of `no philosophy`.
