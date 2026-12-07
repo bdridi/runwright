@@ -1236,7 +1236,7 @@ function issueCostBlock(cost, shown) {
   const coverage = priced < runs ? ` · ${known(runs, priced)}` : ` across ${plural(runs, 'run')}`;
   return `<div class="card icost"><div class="ic-h"><b>Issue #${cost.issue} · ${usd(cost.total_usd)}${coverage}</b><span>every run of this issue: shaping, build, heal…</span></div>
     ${roleSplit(cost.by_role, 'Cost of the issue by role')}
-    <div class="ic-runs">${cost.runs.map(run => runChip(run, run.id === shown)).join('')}</div></div><!--/icost-->`;
+    <div class="ic-runs">${cost.runs.map(run => runChip(run, run.id === shown)).join('')}</div></div>`;
 }
 const RUN_TABS = [['graph', 'Graph'], ['timeline', 'Timeline'], ['reports', 'Reports'], ['cost', 'Cost']];
 function runPage() {

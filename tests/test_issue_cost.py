@@ -69,7 +69,7 @@ class _Issue136(_Base):
 
 def _block(page: str) -> str:
     """Le bloc du coût de l'issue sur la page d'un run ; vide quand elle n'en a pas."""
-    found = re.search(r'<div class="card icost">.*?<!--/icost-->', page, re.S)
+    found = re.search(r'<div class="card icost">.*?<div class="ic-runs">.*?</div></div>', page, re.S)
     return found.group() if found else ""
 
 
