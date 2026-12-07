@@ -138,5 +138,41 @@ class RelativeDatesAndDurationsTest(unittest.TestCase):
         self.assertIn('title="7-day window: 42% used, resets Mon 22:48"', gauge)
 
 
+def _workflow_card(runs: int, live: int = 0, escalated: int = 0) -> str:
+    workflow = {"name": "build", "family": "building", "runs": runs, "live": live, "escalated": escalated, "last_at": None}
+    return _words(_play("return overviewPage();", {**EMPTY_OVERVIEW, "workflows": [workflow]}))
+
+
+@unittest.skipUnless(shutil.which("node"), "node is not installed")
+class NumbersAndDatesTest(unittest.TestCase):
+    """C4 : les nombres et les dates."""
+
+    def test_un_cout_et_des_tokens_a_l_anglaise(self):
+        line = {"node": "code", "role": "developer", "model": "m", "responses": 1500, "tokens_in": 1234,
+                "tokens_out": 0, "cache_read": 0, "cache_write": 0, "usd": 6.4}
+        tab = _play("return costTab(given.data);", data={"costs": [line], "run": {"cost_usd": 1234.5}})
+        cells = _labels(tab, "td")
+        for shown in ("$6.40", "1,234", "1,500", "$1,234.50"):
+            self.assertIn(shown, cells)
+
+    def test_les_tokens_sont_exacts_sous_dix_mille_puis_abreges(self):
+        expected = {0: "0", 1234: "1,234", 9999: "9,999", 10000: "10 k", 12345: "12 k", 845000: "845 k",
+                    999499: "999 k", 999500: "1.0 M", 1234567: "1.2 M", 1096991873: "1,097.0 M"}
+        shown = _play(f"return {json.dumps(list(expected))}.map(tok);")
+        self.assertEqual(list(expected.values()), shown)
+
+    def test_le_depart_d_un_run(self):
+        self.assertEqual("7 Dec, 14:05", _play("return stamp('2026-12-07T14:05:00+00:00');"))
+
+    def test_un_run_deux_runs(self):
+        self.assertTrue(_workflow_card(1).endswith("build building 1 run"), _workflow_card(1))
+        self.assertTrue(_workflow_card(2, live=1, escalated=1).endswith("build building 2 runs · 1 live · 1 escalated"))
+        self.assertNotIn("run(s)", PAGE.read_text())
+
+    def test_les_grands_comptes_ont_leur_separateur_de_milliers(self):
+        self.assertEqual("1,500 of 2,000 priced", _play("return known(2000, 1500);"))
+        self.assertIn("1–10 of 1,234", _words(_play("return pagerOf('wf', 0, 1234);")))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -530,7 +530,7 @@ let OV = null, version = '', DATA = null;   // OV : la vue d'ensemble ; DATA : c
 const now = () => Date.now();
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;'}[c]));
 const clock = at => new Date(at).toLocaleTimeString('en-GB', {hour:'2-digit', minute:'2-digit'});
-const stamp = at => new Date(at).toLocaleString('fr-FR', {day:'numeric', month:'short', hour:'2-digit', minute:'2-digit'});
+const stamp = at => `${new Date(at).toLocaleDateString('en-GB', {day:'numeric', month:'short'})}, ${clock(at)}`;
 const secs = (a, b) => Math.max(0, Math.round(((b ? +new Date(b) : now()) - +new Date(a)) / 1000));
 const dur = s => s < 60 ? `${s} s` : s < 3600 ? `${Math.floor(s / 60)} min${s < 600 ? ' ' + String(s % 60).padStart(2, '0') : ''}` : s < 172800 ? `${Math.floor(s / 3600)} h ${String(Math.floor(s % 3600 / 60)).padStart(2, '0')}` : `${Math.round(s / 86400)} d`;
 /* Une date relative ne garde qu'une unité : à la minute près, les secondes ne disent plus rien. */
@@ -539,10 +539,14 @@ const ago = at => at ? agoText(secs(at)) : '—';
 /* Le temps relatif n'est pas dans le HTML peint : un tick le remplit, et une minute de plus ne reconstruit pas la page. */
 const when = at => at ? `<time class="tick" data-at="${esc(at)}"></time>` : '—';
 const liveDur = (from, to) => to ? dur(secs(from, to)) : `<time class="tick" data-from="${esc(from)}"></time>`;
-const tok = n => n >= 1e6 ? `${(n / 1e6).toFixed(1).replace('.', ',')} M` : n >= 1e3 ? `${Math.round(n / 1e3)} k` : String(n ?? 0);
-const usd = x => `$${x.toFixed(2)}`;
+/* Les nombres à l'anglaise : un point pour les décimales, une virgule pour les milliers. */
+const grouped = (n, digits = 0) => Number(n).toLocaleString('en-GB', {minimumFractionDigits:digits, maximumFractionDigits:digits});
+const plural = (n, one) => `${grouped(n)} ${n === 1 ? one : one + 's'}`;
+/* Les tokens : exacts sous 10,000, puis abrégés ; ce qui s'arrondirait à « 1000 k » passe en millions. */
+const tok = n => n >= 999500 ? `${grouped(n / 1e6, 1)} M` : n >= 1e4 ? `${Math.round(n / 1e3)} k` : grouped(n ?? 0);
+const usd = x => `$${grouped(x, 2)}`;
 const money = x => x == null ? '<span class="faint">—</span>' : usd(x);
-const known = (n, c) => `${c} sur ${n} chiffrés`;
+const known = (n, c) => `${grouped(c)} of ${grouped(n)} priced`;
 const roleName = who => String(who || '').replace(/^captain:.*/, 'captain');
 const role = who => `<span class="role r-${esc(roleName(who))}">${esc(who)}</span>`;
 const ENDED = new Set(['done', 'parked', 'failed']);
@@ -573,7 +577,7 @@ function paged(key, list) {
 }
 function pagerOf(key, at, total) {
   const last = Math.max(0, Math.ceil(total / PAGE_SIZE) - 1);
-  return total <= PAGE_SIZE ? '' : `<div class="pager"><span>${at * PAGE_SIZE + 1}–${Math.min(total, (at + 1) * PAGE_SIZE)} sur ${total}</span>
+  return total <= PAGE_SIZE ? '' : `<div class="pager"><span>${grouped(at * PAGE_SIZE + 1)}–${grouped(Math.min(total, (at + 1) * PAGE_SIZE))} of ${grouped(total)}</span>
     <button data-page="${key}:${at - 1}" ${at ? '' : 'disabled'} aria-label="Page précédente">‹</button><button data-page="${key}:${at + 1}" ${at < last ? '' : 'disabled'} aria-label="Page suivante">›</button></div>`;
 }
 const metric = (label, value, unit = '') => `<div class="metric"><small>${label}</small><b>${value}</b>${unit ? `<span class="unit">${unit}</span>` : ''}</div>`;
@@ -608,7 +612,7 @@ function rowsTable(rows) {
 function overviewPage() {
   const esc_ = escalations(), runs = live(), ms = missions().filter(m => m.status === 'active');
   const all = OV.costs;
-  return `<div class="hero-line"><h1 style="margin:0">Overview</h1><span>${runs.length} run(s) vivant(s) · ${esc_.length} escalade(s) ouverte(s)</span></div>
+  return `<div class="hero-line"><h1 style="margin:0">Overview</h1><span>${plural(runs.length, 'live run')} · ${plural(esc_.length, 'open escalation')}</span></div>
     <section><h3>Health · agents</h3>${agentsStrip()}</section>
     ${esc_.length ? `<section><h3>Open escalations <span class="cnt q">${esc_.length}</span></h3><div class="diagrams">${esc_.map(escalationCard).join('')}</div></section>` : ''}
     <div class="kpis">
@@ -622,7 +626,7 @@ function overviewPage() {
     <section><h3>Live runs</h3>${runs.length ? runTable(runs, 'live') : '<p class="empty">Rien ne tourne.</p>'}</section>
     <section><h3>Workflows</h3><div class="now-grid">${workflows().map(w => `<a class="card now-card" href="#/wf/${encodeURIComponent(w.name)}">
       <div class="now-big"><b>${esc(w.name)}</b><span class="tag">${esc(w.family)}</span></div>
-      <div class="muted">${w.runs} run(s)${w.live ? ` · ${w.live} vivant(s)` : ''}${w.escalated ? ` · <span style="color:var(--warn)">${w.escalated} escaladé(s)</span>` : ''}${w.last_at ? ' · last ' + when(w.last_at) : ''}</div></a>`).join('') || '<p class="empty">Aucun run dans la base.</p>'}</div></section>`;
+      <div class="muted">${plural(w.runs, 'run')}${w.live ? ` · ${w.live} live` : ''}${w.escalated ? ` · <span style="color:var(--warn)">${w.escalated} escalated</span>` : ''}${w.last_at ? ' · last ' + when(w.last_at) : ''}</div></a>`).join('') || '<p class="empty">Aucun run dans la base.</p>'}</div></section>`;
 }
 
 /* --- les workflows : une seule liste des runs du périmètre, filtrée et paginée par le serveur ------- */
@@ -633,13 +637,13 @@ function workflowsPage() {
     : DATA.total ? pagerOf('wf', DATA.page - 1, DATA.total) + workflowsTable(DATA.runs)
     : '<p class="empty">Aucun run ne correspond aux filtres. <button class="fclear" data-wff="clear:">Effacer les filtres</button></p>';
   const filtered = Object.keys(F).some(key => F[key] !== DEFAULT_FILTERS[key]);
-  return `<div class="hero-line wf-hero"><h1 style="margin:0">Workflows</h1><span>${esc(scope)} · ${DATA.scope.runs} run(s)</span>
+  return `<div class="hero-line wf-hero"><h1 style="margin:0">Workflows</h1><span>${esc(scope)} · ${plural(DATA.scope.runs, 'run')}</span>
     <button class="reset ${filtered ? 'on' : ''}" data-wff="clear:" ${filtered ? '' : 'disabled'} title="Back to the default view"><i class="fa-solid fa-rotate-left"></i> Reset filters</button></div>${activeBand(DATA.active)}${filterBar(DATA.facets)}${body}`;
 }
 /* Le bandeau : les runs actifs du périmètre, quels que soient les filtres ; un clic filtre la liste. */
 function activeBand(active) {
   const tile = (status, label, cls, icon) => { const n = active[status]; return `<button class="lt ${cls} ${n ? 'hot' : 'cold'} ${F.status === status && !F.family && !F.workflow ? 'on' : ''}" data-wff="status:${status}">
-    <span class="lt-i">${icon}</span><b>${n}</b><small>${label}</small></button>`; };
+    <span class="lt-i">${icon}</span><b>${grouped(n)}</b><small>${label}</small></button>`; };
   return `<div class="lband" aria-label="Runs actifs">
     <div class="lt-row">${tile('running', 'running', 'run', '<i class="pdot"></i>')}${tile('waiting', 'waiting', 'wait', '<i class="fa-solid fa-hourglass-half"></i>')}${tile('escalated', 'escalated', 'q', '<i class="fa-solid fa-triangle-exclamation"></i>')}</div>
     <div class="lf-row">${active.families.map(familyBlock).join('') || '<span class="lquiet"><i class="fa-solid fa-mug-hot"></i> Rien ne tourne sur ce périmètre.</span>'}</div></div>`;
@@ -647,16 +651,16 @@ function activeBand(active) {
 function familyBlock({family, runs, workflows}) {
   const on = F.status === 'active' && (F.family === family || workflows.some(w => w.workflow === F.workflow));
   const shade = i => `opacity:${1 - i * .22}`;
-  return `<div class="lf ${on ? 'on' : ''}" style="--h:${famHue(family)}"><button class="lf-h" data-wff="family:${esc(family)}"><small>${esc(family)}</small><b>${runs}</b></button>
+  return `<div class="lf ${on ? 'on' : ''}" style="--h:${famHue(family)}"><button class="lf-h" data-wff="family:${esc(family)}"><small>${esc(family)}</small><b>${grouped(runs)}</b></button>
     <div class="lf-bar">${workflows.map((w, i) => `<i style="flex:${w.runs};${shade(i)}" title="${esc(w.workflow)} ${w.runs}"></i>`).join('')}</div>
-    <div class="lf-w">${workflows.map((w, i) => `<button class="${F.workflow === w.workflow && F.status === 'active' ? 'on' : ''}" data-wff="workflow:${esc(w.workflow)}"><i style="${shade(i)}"></i>${esc(w.workflow)} <b>${w.runs}</b></button>`).join('')}</div></div>`;
+    <div class="lf-w">${workflows.map((w, i) => `<button class="${F.workflow === w.workflow && F.status === 'active' ? 'on' : ''}" data-wff="workflow:${esc(w.workflow)}"><i style="${shade(i)}"></i>${esc(w.workflow)} <b>${grouped(w.runs)}</b></button>`).join('')}</div></div>`;
 }
 /* La barre de filtres : les comptes sont ceux du serveur (`facets`), la page n'en calcule que les totaux. */
 const STATUS_CHIPS = [['', 'All', ''], ['active', 'Active', 'run'], ['escalated', 'Escalated', 'q'], ['done', 'Done', 'ok'], ['failed', 'Failed', 'bad'], ['parked', 'Parked', 'park']];
 let openDD = '';
 const sumRuns = lines => lines.reduce((total, line) => total + line.runs, 0);
 function filterBar({status, family, workflow}) {
-  const chips = STATUS_CHIPS.map(([value, label, dot]) => `<button data-wff="status:${value}" aria-pressed="${F.status === value}">${dot ? `<i class="sd ${dot}"></i>` : ''}${label}<small>${status[value]}</small></button>`).join('');
+  const chips = STATUS_CHIPS.map(([value, label, dot]) => `<button data-wff="status:${value}" aria-pressed="${F.status === value}">${dot ? `<i class="sd ${dot}"></i>` : ''}${label}<small>${grouped(status[value])}</small></button>`).join('');
   const families = [{items:family.map(l => ({value:l.family, n:l.runs, hue:famHue(l.family)}))}];
   const workflowsByFamily = [...new Set(workflow.map(l => l.family))].map(name => ({title:name, hue:famHue(name),
     items:workflow.filter(l => l.family === name).map(l => ({value:l.workflow, n:l.runs, hue:famHue(name)}))}));
@@ -667,7 +671,7 @@ function filterBar({status, family, workflow}) {
 function dropdown(key, label, allLabel, icon, groups, total) {
   const current = F[key], currentHue = groups.flatMap(g => g.items).find(o => o.value === current)?.hue || 'var(--script)';
   const option = (value, text, n, hue) => `<button class="dd-o ${current === value ? 'sel' : ''}" data-ddv="${key}:${esc(value)}" role="option" aria-selected="${current === value}">
-    ${hue ? `<i class="dd-dot" style="background:${hue}"></i>` : '<i class="fa-solid fa-asterisk dd-all"></i>'}<span>${esc(text)}</span><small>${n}</small>${current === value ? '<i class="fa-solid fa-check ck"></i>' : ''}</button>`;
+    ${hue ? `<i class="dd-dot" style="background:${hue}"></i>` : '<i class="fa-solid fa-asterisk dd-all"></i>'}<span>${esc(text)}</span><small>${grouped(n)}</small>${current === value ? '<i class="fa-solid fa-check ck"></i>' : ''}</button>`;
   return `<div class="dd ${openDD === key ? 'open' : ''} ${current ? 'set' : ''}" style="${current ? `--h:${currentHue}` : ''}">
     <button class="dd-t" data-dd="${key}" aria-haspopup="listbox" aria-expanded="${openDD === key}"><i class="fa-solid ${icon} dd-ic"></i>${current ? `<i class="dd-dot" style="background:${currentHue}"></i><span>${esc(current)}</span>` : `<span class="ph">${label}</span>`}<i class="fa-solid fa-chevron-down cv"></i></button>
     ${openDD === key ? `<div class="dd-p" role="listbox" aria-label="${label}">${option('', allLabel, total)}<div class="dd-sep"></div>
@@ -1080,7 +1084,7 @@ function reportsTab(d) {
 function costTab(d) {
   if (!d.costs.length) return '<p class="empty">Aucun coût noté pour ce run (le monitor le mesure dans les journaux de Claude Code, tour après tour).</p>';
   return `<div class="tscroll"><table class="list costs"><thead><tr><th>Node</th><th>Role</th><th>Model</th><th class="num">Responses</th><th class="num">Input</th><th class="num">Output</th><th class="num">Cache read</th><th class="num">Cache write</th><th class="num">Cost</th></tr></thead><tbody>
-    ${d.costs.map(c => `<tr><td class="mono">${esc(c.node)}</td><td>${esc(c.role)}</td><td>${esc(c.model)}</td><td class="num">${c.responses ?? '—'}</td><td class="num">${tok(c.tokens_in)}</td><td class="num">${tok(c.tokens_out)}</td><td class="num">${tok(c.cache_read)}</td><td class="num">${tok(c.cache_write)}</td><td class="num">${money(c.usd)}</td></tr>`).join('')}
+    ${d.costs.map(c => `<tr><td class="mono">${esc(c.node)}</td><td>${esc(c.role)}</td><td>${esc(c.model)}</td><td class="num">${c.responses == null ? '—' : grouped(c.responses)}</td><td class="num">${tok(c.tokens_in)}</td><td class="num">${tok(c.tokens_out)}</td><td class="num">${tok(c.cache_read)}</td><td class="num">${tok(c.cache_write)}</td><td class="num">${money(c.usd)}</td></tr>`).join('')}
     <tr class="grp"><td colspan="8">Total · API-rate equivalent</td><td class="num">${money(d.run.cost_usd)}</td></tr></tbody></table></div>`;
 }
 const RUN_TABS = [['graph', 'Graph'], ['timeline', 'Timeline'], ['reports', 'Reports'], ['cost', 'Cost']];
@@ -1152,7 +1156,7 @@ function voyage(m) {
   const angle = Math.atan2(y(Math.min(1, p + .01)) - y(Math.max(0, p - .01)), (x1 - x0) * .02) * 180 / Math.PI;
   const place = still ? `transform="translate(${at(p).toFixed(1)} ${y(p).toFixed(1)}) rotate(${angle.toFixed(1)})"` : '';
   const rocket = `<g ${place}>${flight}<path d="M-16 -6 L10 -6 Q22 0 10 6 L-16 6 Z" fill="#f4f4f5"/><path d="M-16 -6 L-22 -12 L-10 -6Z M-16 6 L-22 12 L-10 6Z" fill="#ef4444"/><circle cx="4" cy="0" r="3" fill="#60a5fa"/><path class="v-flame" d="M-17 -4 L-30 0 L-17 4Z" fill="#fbbf24"/></g>`;
-  return `<svg class="v-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="${m.progress.done} issues terminées sur ${N}">
+  return `<svg class="v-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="${m.progress.done} of ${plural(N, 'issue')} done">
     <defs><linearGradient id="sky-${key}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0f1630"/><stop offset="1" stop-color="#283a78"/></linearGradient></defs>
     <rect width="${W}" height="${H}" fill="url(#sky-${key})"/>${stars}<circle cx="${x1}" cy="${y(1)}" r="34" fill="#f97316" opacity=".25"/>
     <path id="route-${key}" d="${route}" fill="none" stroke="#cfe0ff" stroke-opacity=".35" stroke-width="2" stroke-dasharray="4 6"/>
@@ -1171,7 +1175,7 @@ function voyageNote(m) {
 function preparation(runs) {
   if (!runs.length) return '<p class="muted">Aucune préparation rattachée à cette mission.</p>';
   return runs.map(r => `<a class="prep" href="#/run/${encodeURIComponent(r.id)}"><div class="pills"><b>${esc(r.workflow)}</b><span class="mono faint">${esc(r.id)}</span>${pill(r.status)}</div>
-    <div class="muted">${r.drafts} draft${r.drafts > 1 ? 's' : ''} rendu${r.drafts > 1 ? 's' : ''} · nœud <span class="mono">${esc(r.node || '—')}</span> · ${when(r.started_at)}</div>
+    <div class="muted">${plural(r.drafts, 'draft')} returned · node <span class="mono">${esc(r.node || '—')}</span> · ${when(r.started_at)}</div>
     <span class="more">Voir le détail du run →</span></a>`).join('');
 }
 function missionCard(m) {
@@ -1181,7 +1185,7 @@ function missionCard(m) {
     <h1 class="m-title">${esc(m.milestone)}</h1>
     ${m.objective ? `<div class="goal">${TARGET}<div><small>Objective</small><p>${objectiveText(m.objective)}</p></div></div>` : ''}</div>
   <div class="card voyage"><div class="v-fig">${voyage(m)}</div>
-    <div class="v-bar"><b class="v-big">${done}<em> / ${total} issue${total > 1 ? 's' : ''} terminée${total > 1 ? 's' : ''}</em></b><span class="muted">${voyageNote(m)}</span></div></div>
+    <div class="v-bar"><b class="v-big">${done}<em> / ${plural(total, 'issue')} done</em></b><span class="muted">${voyageNote(m)}</span></div></div>
   <div class="phases">
     <div class="card"><div class="ph-h"><span class="ph-n">1</span><b>Preparation</b><small>shaping</small></div>${preparation(m.phases.shaping)}</div>
     <div class="card"><div class="ph-h"><span class="ph-n">2</span><b>Navigation</b><small>building · the programme</small></div>${programmeRows(m.programme)}</div></div>
@@ -1233,7 +1237,7 @@ function breakdown(title, rows) {
 /* --- la page Coûts : le Box Office des runs, le pilotage ; le quota de Claude en tête --- */
 const COST_TABS = [['runs', 'Runs'], ['pilotage', 'Steering']];
 const costTabOf = rt => COST_TABS.some(([k]) => k === rt.id) ? rt.id : 'runs';
-const pct = x => `${Math.round(100 * (x || 0))} %`;
+const pct = x => `${Math.round(100 * (x || 0))}%`;
 const at2 = iso => iso ? `${new Date(iso).toLocaleDateString('en-GB', {weekday:'short'})} ${clock(iso)}` : '—';
 function quotaGauge(q) {
   if (!q) return `<div class="card quota"><h3>Claude quota</h3><p class="muted">Inconnu : il est noté par la statusline des sessions de runwright (first-mate, captains) dès qu'elles tournent.</p></div>`;
@@ -1255,23 +1259,23 @@ function tokenSplit(t) {
     <table class="list costs" style="margin-top:10px"><tbody>${KINDS.map(([k, l, c]) => `<tr><td><span class="sw"><i style="background:var(--${c})"></i>${l}</span></td><td class="num">${tok(t[k])}</td><td class="num">${pct(t[k] / all)}</td></tr>`).join('')}</tbody></table>`;
 }
 const perResponse = rows => `<table class="list costs"><thead><tr><th></th><th class="num">Responses</th><th class="num">One response</th><th class="num">Total</th></tr></thead><tbody>
-  ${rows.map(r => `<tr><td>${esc(r.name)}</td><td class="num">${r.responses}</td><td class="num">${money(r.per_response)}</td><td class="num">${money(r.usd)}</td></tr>`).join('') || '<tr><td colspan="4" class="muted">Rien.</td></tr>'}</tbody></table>`;
+  ${rows.map(r => `<tr><td>${esc(r.name)}</td><td class="num">${grouped(r.responses)}</td><td class="num">${money(r.per_response)}</td><td class="num">${money(r.usd)}</td></tr>`).join('') || '<tr><td colspan="4" class="muted">Rien.</td></tr>'}</tbody></table>`;
 function runsCosts(r) {
   const c = r.coverage, t = r.totals, it = x => x.issue ? '#' + x.issue : esc((x.request || '').slice(0, 40));
   return `<div class="kpis">
-      <div class="kpi"><small>Spent by the runs</small><b>${usd(t.usd)}</b><em>${known(c.runs, c.costed)}${c.unpriced_rows ? ` · ${c.unpriced_rows} ligne(s) sans prix` : ''}</em></div>
-      <div class="kpi"><small>Responses</small><b>${t.responses}</b><em>${money(t.responses ? t.usd / t.responses : null)} la réponse</em></div>
+      <div class="kpi"><small>Spent by the runs</small><b>${usd(t.usd)}</b><em>${known(c.runs, c.costed)}${c.unpriced_rows ? ` · ${plural(c.unpriced_rows, 'row')} without a price` : ''}</em></div>
+      <div class="kpi"><small>Responses</small><b>${grouped(t.responses)}</b><em>${money(t.responses ? t.usd / t.responses : null)} la réponse</em></div>
       <div class="kpi"><small>Cache read</small><b>${pct(t.cache_read / ((t.tokens_in + t.tokens_out + t.cache_read + t.cache_write) || 1))}</b><em>des tokens</em></div></div>
     <div class="dgrid" style="margin-top:14px">
       <div class="card"><h3>By day <em>· 30 days</em></h3>${dayBars(r.by_day, 'Coût des runs')}</div>
       <div class="card"><h3>By workflow <em>· median of a finished run</em></h3><table class="list costs"><thead><tr><th></th><th class="num">Runs</th><th class="num">Finished</th><th class="num">Median</th><th class="num">Mean</th><th class="num">Max</th><th class="num">Total</th></tr></thead><tbody>
-        ${r.by_workflow.map(w => `<tr><td>${esc(w.name)}</td><td class="num">${w.runs}</td><td class="num">${w.finished}</td><td class="num">${money(w.median)}</td><td class="num">${money(w.mean)}</td><td class="num">${money(w.max)}</td><td class="num">${money(w.usd)}</td></tr>`).join('')}</tbody></table></div>
-      <div class="card"><h3>Distribution <em>· finished, priced runs</em></h3><div class="bo-hist" role="img" aria-label="Distribution des runs finis">${r.distribution.map(b => `<div title="${b.label} : ${b.count} run(s)">${b.count || ''}<i style="height:${100 * b.count / Math.max(...r.distribution.map(x => x.count), 1)}%"></i></div>`).join('')}</div>
+        ${r.by_workflow.map(w => `<tr><td>${esc(w.name)}</td><td class="num">${grouped(w.runs)}</td><td class="num">${grouped(w.finished)}</td><td class="num">${money(w.median)}</td><td class="num">${money(w.mean)}</td><td class="num">${money(w.max)}</td><td class="num">${money(w.usd)}</td></tr>`).join('')}</tbody></table></div>
+      <div class="card"><h3>Distribution <em>· finished, priced runs</em></h3><div class="bo-hist" role="img" aria-label="Distribution des runs finis">${r.distribution.map(b => `<div title="${b.label}: ${plural(b.count, 'run')}">${b.count ? grouped(b.count) : ''}<i style="height:${100 * b.count / Math.max(...r.distribution.map(x => x.count), 1)}%"></i></div>`).join('')}</div>
         <div class="bo-x">${r.distribution.map(b => `<span>${b.label}</span>`).join('')}</div></div>
       <div class="card"><h3>By role</h3>${perResponse(r.by_role)}</div>
       ${breakdown('By model', r.by_model)}
       <div class="card"><h3>Tokens by type</h3>${tokenSplit(t)}</div>
-      <div class="card"><h3>Shaping <em>· median of a run, by mode</em></h3>${r.shaping.length ? `<table class="list costs"><tbody>${r.shaping.map(m => `<tr><td>${esc(m.name)}</td><td class="num">${m.runs} run(s)</td><td class="num">${money(m.median)}</td></tr>`).join('')}</tbody></table>` : '<span class="muted">Aucun shaping fini et chiffré.</span>'}</div>
+      <div class="card"><h3>Shaping <em>· median of a run, by mode</em></h3>${r.shaping.length ? `<table class="list costs"><tbody>${r.shaping.map(m => `<tr><td>${esc(m.name)}</td><td class="num">${plural(m.runs, 'run')}</td><td class="num">${money(m.median)}</td></tr>`).join('')}</tbody></table>` : '<span class="muted">Aucun shaping fini et chiffré.</span>'}</div>
       <div class="card"><h3>Most expensive</h3><table class="list costs"><tbody>${r.top.map(x => `<tr data-href="#/run/${encodeURIComponent(x.id)}"><td class="mono">${esc(x.id)}</td><td>${it(x)}</td><td>${pill(x.status)}</td><td class="num">${money(x.usd)}</td></tr>`).join('') || '<tr><td class="muted">Rien.</td></tr>'}</tbody></table></div>
     </div>`;
 }
@@ -1279,7 +1283,7 @@ function pilotingCosts(p) {
   const t = p.totals;
   return `<div class="kpis">
       <div class="kpi"><small>Steering</small><b>${usd(p.usd)}</b><em>${pct(p.share)} du total</em></div>
-      <div class="kpi"><small>Responses</small><b>${t.responses}</b><em>${money(t.responses ? p.usd / t.responses : null)} la réponse</em></div></div>
+      <div class="kpi"><small>Responses</small><b>${grouped(t.responses)}</b><em>${money(t.responses ? p.usd / t.responses : null)} la réponse</em></div></div>
     <div class="dgrid" style="margin-top:14px">
       <div class="card"><h3>By agent <em>· the first-mate serves the whole machine</em></h3>${perResponse(p.by_agent)}</div>
       <div class="card"><h3>By day <em>· 30 days</em></h3>${dayBars(p.by_day, 'Coût du pilotage')}</div>
@@ -1306,7 +1310,7 @@ const findingBadge = (project, none = '') => {
 function laneCells(project, family, label) {
   const used = usedBy(project, family), lanes = OV.capacity.projects[project][family].lanes;
   const cells = Array.from({length:lanes}, (_, i) => `<i class="${i < used ? 'on' : ''}"></i>`).join('');
-  return `<span class="lns fam-${family}" title="${label} : ${used} couloir(s) pris sur ${lanes}">${cells}<small>${used}/${lanes}</small></span>`;
+  return `<span class="lns fam-${family}" title="${label}: ${used} of ${plural(lanes, 'lane')} taken">${cells}<small>${used}/${lanes}</small></span>`;
 }
 const projectLanes = project => OV.capacity?.projects[project]
   ? `<span class="plns">${FAMILIES.map(([f, l]) => laneCells(project, f, l)).join('')}${findingBadge(project)}</span>` : '';
@@ -1396,7 +1400,7 @@ function projectItem([key, label]) {
   const avatar = key === 'all' ? '<span class="av" style="--c:var(--accent)"><i class="fa-solid fa-layer-group"></i></span>'
     : `<span class="av" style="--c:var(${hueOf(key)})">${esc(key[0].toUpperCase())}</span>`;
   return `<button class="pi ${project === key ? 'on' : ''}" data-project="${esc(key)}" aria-pressed="${project === key}">${avatar}<span class="pn">${esc(label)}</span>
-    ${running ? `<span class="cnt run" title="${running} run(s) vivant(s)">${running}</span>` : ''}${open ? `<span class="cnt q" title="${open} escalade(s) ouverte(s)">${open}</span>` : ''}${projectLanes(key)}</button>`;
+    ${running ? `<span class="cnt run" title="${plural(running, 'live run')}">${running}</span>` : ''}${open ? `<span class="cnt q" title="${plural(open, 'open escalation')}">${open}</span>` : ''}${projectLanes(key)}</button>`;
 }
 let paintedSide = '';
 function paintSide() {
