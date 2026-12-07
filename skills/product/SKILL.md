@@ -57,6 +57,8 @@ Proof         not yet: the missing proof; pursue/reshape: the signal that will t
 For shaping   pursue/reshape: what to shape (the retained form, the open questions); otherwise absent
 ```
 
+The first line is `Verdict: <pursue | reshape | not yet | drop | director decides> — <the reason in one line>`, with one verdict only. With `not yet`, Proof names the missing proof. With `pursue` or `reshape`, Proof names the signal of success and For shaping what to shape. Otherwise there is no For shaping. With `director decides`, give both your view and the architect's. An Opportunity that turns out to be a defect is a `drop` whose reason says "refile it as a Bug".
+
 The five verdicts, about the opportunity, never its size:
 
 - `pursue`: the value is there, shape the Opportunity as it is.

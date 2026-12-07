@@ -31,6 +31,7 @@ nodes:
                         technical alternatives serving the same value, order of magnitude as a cost signal only, objections
       Proof         not yet: the missing proof; pursue/reshape: the signal that will tell us it worked
       For shaping   pursue/reshape: what to shape (the retained form, the open questions); otherwise absent
+      The first line is `Verdict: <pursue | reshape | not yet | drop | director decides> — <the reason in one line>`, with one verdict only. With `not yet`, Proof names the missing proof. With `pursue` or `reshape`, Proof names the signal of success and For shaping what to shape. Otherwise there is no For shaping. With `director decides`, give both your view and the architect's. An Opportunity that turns out to be a defect is a `drop` whose reason says "refile it as a Bug".
       Give `{"verdict": "<one of the five>"}` as your report data, nothing else. This is a study, not a spec: no criteria, no slices, no size, no suggested type or trust.
     on:
       done: label

@@ -147,3 +147,29 @@ class UneEtudePasUneSpec(unittest.TestCase):
             with self.subTest(name):
                 self.assertIn('{"verdict": "<one of the five>"}', self.texts()[name])
                 self.assertNotIn('"size"', self.texts()[name])
+
+
+class LeVerdictPorteSurLOpportunite(unittest.TestCase):
+    """C2 : la première ligne donne un verdict parmi cinq et sa raison ; Proof et For shaping le suivent."""
+
+    def texts(self) -> dict:
+        return {"verdict": _prompts()["verdict"], "product": _in_qualify("product")}
+
+    def assert_in_texts(self, *phrases):
+        for name, text in self.texts().items():
+            with self.subTest(name):
+                self.assertEqual([], [phrase for phrase in phrases if phrase not in text])
+
+    def test_c2_la_premiere_ligne_donne_un_des_cinq_verdicts_et_sa_raison(self):
+        choice = " | ".join(actions.VERDICTS)
+        self.assert_in_texts(f"Verdict: {choice} — the reason in one line",
+                             f"The first line is `Verdict: <{choice}> — <the reason in one line>`")
+
+    def test_c2_proof_et_for_shaping_suivent_le_verdict(self):
+        self.assert_in_texts("With `not yet`, Proof names the missing proof",
+                             "With `pursue` or `reshape`, Proof names the signal of success and For shaping what to shape",
+                             "Otherwise there is no For shaping",
+                             "With `director decides`, give both your view and the architect's")
+
+    def test_c2_un_defaut_est_un_drop_a_redeposer_en_bug(self):
+        self.assert_in_texts("An Opportunity that turns out to be a defect is a `drop`", "refile it as a Bug")
