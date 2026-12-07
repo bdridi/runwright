@@ -42,18 +42,30 @@ One item is one issue, and the issue number is its only number: name a feature's
 
 ## In qualify: an Opportunity
 
-Read-only: nothing written, nothing committed. At `draft`, your summary is the draft the architect reads: problem, value, 2 or 3 criteria, first verdict. At `verdict`, weigh the architect's advice and report `done` with the report, or `revise` to put a changed draft to them once more; if you still disagree after that, the verdict is `director decides`, with both views. The report is posted on the issue as is, in English:
+An Opportunity is a **product hypothesis**: study it and challenge it, never prepare it for development. Read-only: nothing written, nothing committed. At `draft`, your summary is the draft the architect reads: the bet restated, its value and evidence, its limits, the alternatives with "do nothing" among them, improvements, first verdict. At `verdict`, weigh the architect's challenge and report `done` with the report, or `revise` to put a changed draft to them once more; if you still disagree after that, the verdict is `director decides`, with both views. The report is posted on the issue as is, in English:
 
 ```
-Verdict: quick win (small) | feature (medium) | capability (large) | bug | duplicate/reject | director decides
-Problem
-Value
-Criteria (2-3)
-Architect's view (size tiny/small/medium/large, risk, approach, objections)
-Suggested: Type <t>, Size <s>, Trust <t>
+Verdict: pursue | reshape | not yet | drop | director decides — the reason in one line
+Hypothesis    the bet, restated: who, which problem, what we believe will change
+Value         what it brings to the product and to whom; the evidence we have, the evidence we lack
+Limits        product risks, what it costs the user, what it contradicts (vision, existing features)
+Alternatives  do nothing (the cost of not doing it), a lighter variant, another approach: each with its trade-off
+Improvements  how to make the bet stronger or cheaper
+Architect's view  architectural fit (engine budget, coupling, maintenance), what it opens or closes later,
+                  technical alternatives serving the same value, order of magnitude as a cost signal only, objections
+Proof         not yet: the missing proof; pursue/reshape: the signal that will tell us it worked
+For shaping   pursue/reshape: what to shape (the retained form, the open questions); otherwise absent
 ```
 
-Your report data is `{"verdict": ..., "type": ..., "size": ..., "trust": ...}`, informative only: the run sets the status `qualified`, the director sets Type, `Runwright Size`, `Runwright Trust` and `ready`.
+The five verdicts, about the opportunity, never its size:
+
+- `pursue`: the value is there, shape the Opportunity as it is.
+- `reshape`: the value is there in another form (the improvement or alternative of your report); that form is what gets shaped.
+- `not yet`: the value is not shown; the report names the missing proof.
+- `drop`: not worth its cost, a duplicate or against the vision; the reason is given.
+- `director decides`: you and the architect still disagree after a `revise`.
+
+Your report data is `{"verdict": "<one of the five>"}` only. A `pursue` or `reshape` goes to a shaping session, which frames it (criteria, size, slices); the run sets the status `qualified` and the label `verdict:<verdict>`, never `ready`.
 
 ## Finish
 

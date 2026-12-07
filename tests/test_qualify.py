@@ -1,13 +1,28 @@
 """Tests de `qualify` (#124) : une Opportunity étudiée comme une hypothèse produit, avec un verdict parmi cinq."""
 
 import unittest
+from pathlib import Path
 from types import SimpleNamespace
 
-from runwright import actions
+from runwright import actions, workflow
 from runwright.adapters.fake_code_host import FakeCodeHost
 from tests.test_e2e import PROJECT, BancSansCi, done
 
 FIVE = "pursue, reshape, not yet, drop, director decides"
+ROOT = Path(__file__).resolve().parent.parent
+SECTIONS = ("Hypothesis", "Value", "Limits", "Alternatives", "do nothing", "Improvements", "Architect's view", "Proof")
+
+
+def _prompts() -> dict:
+    """Les consignes des nœuds de `qualify.yaml` qui jouent un rôle."""
+    nodes = workflow.load(ROOT / "workflows" / "qualify.yaml").nodes
+    return {name: node.prompt for name, node in nodes.items() if node.prompt}
+
+
+def _in_qualify(role) -> str:
+    """La section « In qualify » du skill d'un rôle."""
+    skill = (ROOT / "skills" / role / "SKILL.md").read_text(encoding="utf-8")
+    return skill.split("## In qualify")[1].split("\n## ")[0]
 
 
 def _ctx(host, data=None, reports=None):
@@ -105,3 +120,30 @@ class QualifyDeBoutEnBout(unittest.TestCase):
         self.assertEqual("done", self.play(revise, done("Verdict: drop — a duplicate", verdict="drop")))
         self.assertEqual(["draft", "advice", "verdict", "advice", "verdict", "label", "report", "mark"],
                          [node for node, _ in self.banc.results("q90")])
+
+
+class UneEtudePasUneSpec(unittest.TestCase):
+    """C1 : `qualify` et ses rôles demandent une étude de l'hypothèse, pas une spec."""
+
+    def texts(self) -> dict:
+        return {"verdict": _prompts()["verdict"], "product": _in_qualify("product"),
+                "architect": _in_qualify("architect")}
+
+    def test_c1_le_rapport_demande_les_sections_de_l_etude(self):
+        for name, text in self.texts().items():
+            with self.subTest(name):
+                self.assertEqual([], [section for section in SECTIONS if section not in text])
+        for name in ("verdict", "product"):
+            with self.subTest(name):
+                self.assertIn("For shaping", self.texts()[name])
+
+    def test_c1_plus_rien_d_une_spec(self):
+        for name, text in {**_prompts(), **self.texts()}.items():
+            with self.subTest(name):
+                self.assertEqual([], [word for word in ("Suggested:", "Criteria (", "quick win") if word in text])
+
+    def test_c1_les_donnees_du_rapport_sont_le_seul_verdict(self):
+        for name in ("verdict", "product"):
+            with self.subTest(name):
+                self.assertIn('{"verdict": "<one of the five>"}', self.texts()[name])
+                self.assertNotIn('"size"', self.texts()[name])

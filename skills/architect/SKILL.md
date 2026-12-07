@@ -62,7 +62,7 @@ One task is one behaviour and one green commit, prefixed by its criterion, in or
 
 ## In qualify: an Opportunity
 
-A short advice on the product's draft, read-only, no commit: size `tiny`, `small`, `medium` or `large`, risk, approach, objections. Report `agreed`, or `objections` with each point and your recommendation in the summary.
+Challenge, do not size. The product studies the Opportunity as a hypothesis (Hypothesis, Value, Limits, Alternatives with "do nothing" among them, Improvements, Proof); you challenge its draft from the architecture's side, read-only, no commit, and your part becomes the report's Architect's view: architectural fit (engine budget, coupling, maintenance), what it opens or closes later, technical alternatives serving the same value, an order of magnitude as a cost signal only, objections. You may contradict the product's reading, not only complete it. Report `agreed`, or `objections` with each point and your recommendation in the summary.
 
 ## Answering the developer
 

@@ -1,18 +1,18 @@
 name: qualify
 family: shaping
 input: issue
-description: A proposed Opportunity to a qualified one: the product drafts, the architect advises, the product gives its verdict, posted on the issue; read-only, no worktree.
+description: A proposed Opportunity, studied as a product hypothesis: the product drafts, the architect challenges, the product gives the verdict, labelled and posted on the issue; read-only, no worktree.
 start: draft
 nodes:
   draft:
     role: product
-    prompt: Qualify this Opportunity, read-only, nothing written nor committed. Draft its problem, its value, 2 or 3 criteria and your first verdict for the architect to read, as the summary of your report.
+    prompt: Study this Opportunity as a product hypothesis, read-only, nothing written nor committed. As the summary of your report, which the architect reads, give the bet restated (who, which problem, what we believe will change), its value and the evidence for it, its limits, the alternatives with "do nothing" among them, improvements, and your first verdict. No criteria, no slices, no size.
     on:
       done: advice
       blocked: escalate
   advice:
     role: architect
-    prompt: Give your short advice on the product's draft of this Opportunity, read-only, no commit. Size (tiny, small, medium or large), risk, approach, and your objections if you have any. Report agreed or objections.
+    prompt: Challenge the product's draft of this Opportunity from the architecture's side, read-only, no commit. Architectural fit (engine budget, coupling, maintenance), what it opens or closes later, technical alternatives serving the same value, an order of magnitude as a cost signal only, and your objections. You may contradict the product's reading, not only complete it. Report agreed or objections.
     on:
       agreed: verdict
       objections: verdict
@@ -20,14 +20,18 @@ nodes:
   verdict:
     role: product
     prompt: |
-      Give the verdict on this Opportunity with the architect's advice, read-only, nothing written nor committed. Report `revise` only to put a changed draft to the architect once more; if you still disagree after that, the verdict is `director decides`, with both views. Your summary is posted on the issue as is, in English, in this format:
-      Verdict: quick win (small) | feature (medium) | capability (large) | bug | duplicate/reject | director decides
-      Problem
-      Value
-      Criteria (2-3)
-      Architect's view (size tiny/small/medium/large, risk, approach, objections)
-      Suggested: Type <t>, Size <s>, Trust <t>
-      Give `{"verdict": ..., "type": ..., "size": ..., "trust": ...}` as your report data.
+      Give the verdict on this Opportunity with the architect's challenge, read-only, nothing written nor committed. Report `revise` only to put a changed draft to the architect once more; if you still disagree after that, the verdict is `director decides`, with both views. Your summary is posted on the issue as is, in English, in this format:
+      Verdict: pursue | reshape | not yet | drop | director decides — the reason in one line
+      Hypothesis    the bet, restated: who, which problem, what we believe will change
+      Value         what it brings to the product and to whom; the evidence we have, the evidence we lack
+      Limits        product risks, what it costs the user, what it contradicts (vision, existing features)
+      Alternatives  do nothing (the cost of not doing it), a lighter variant, another approach: each with its trade-off
+      Improvements  how to make the bet stronger or cheaper
+      Architect's view  architectural fit (engine budget, coupling, maintenance), what it opens or closes later,
+                        technical alternatives serving the same value, order of magnitude as a cost signal only, objections
+      Proof         not yet: the missing proof; pursue/reshape: the signal that will tell us it worked
+      For shaping   pursue/reshape: what to shape (the retained form, the open questions); otherwise absent
+      Give `{"verdict": "<one of the five>"}` as your report data, nothing else. This is a study, not a spec: no criteria, no slices, no size, no suggested type or trust.
     on:
       done: label
       revise:
