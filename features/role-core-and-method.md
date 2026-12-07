@@ -30,27 +30,32 @@ the same files on every wake).
 
 ## Criteria
 
-**C1: with no custom file, the same text as today.**
-Given no file in `~/.runwright/roles/` nor in the project's `.runwright/roles/`, when a developer turn starts, then
-it reads the developer core and the plugin's developer method, which together say word for word what the developer
-skill says today; the prompt names the method's file and states no precedence. The same holds for every role.
+**C1: with no custom file, the split only moves text.**
+Given no file in `~/.runwright/roles/` nor in the project's `.runwright/roles/`, when a developer turn starts, then it
+reads the developer core and the plugin's developer method. Apart from one line of the core naming its method, every
+sentence of today's developer skill sits, unchanged, in exactly one of the two, and they share no heading (the reviewer
+checks it on the diff, `git diff --color-moved`). The prompt names the method's file and states no precedence. The same
+holds for every role and for the first-mate and the captain.
 
-**C2: an override replaces the method, extends add to it, layer by layer.**
+**C2: an override replaces the method, extends add to it, layer by layer; `<role>.md` is an extend.**
 Given a project `.runwright/roles/developer.override.md` and a machine `~/.runwright/roles/developer.extend.md`, when a
 developer turn starts, then its prompt gives the developer core, then the project override in place of the plugin's
-method, then the machine extend, and states the order of precedence. Given a machine `developer.override.md` and a
-project `developer.override.md`, then only the project's is read.
+method, then the machine extend, and states the order of precedence. Given a machine and a project
+`developer.override.md`, then only the project's is read. Given only `~/.runwright/roles/developer.md` (written before
+this feature), then it is read after the plugin's method, as an extend.
 
-**C3: the legacy file is an extend.**
-Given only `~/.runwright/roles/developer.md` (written before this feature), when a developer turn starts, then it reads
-the developer core, the plugin's method, then that file, as an extend. Given both `developer.md` and
-`developer.extend.md` in one layer, then both are read, and `runwright doctor` warns to merge them.
+**C3: the first-mate and the captain read the same resolution.**
+Given a machine `~/.runwright/roles/captain.extend.md`, then `runwright instructions --role captain --project P` prints
+the captain's core, the plugin's captain method, then that file, with the order of precedence. The first-mate and the
+captain run this command on every wake instead of naming paths; the first-mate gets the project layer of the project
+of the message it is handling.
 
 **C4: doctor checks the structure, never the prose.**
-Given a project `.runwright/roles/reviewer.override.md` with a heading `## Finish` (a heading of the reviewer's
-core), then `runwright doctor` warns that an override cannot redefine the core section `Finish`. Given a file
+Given a project `.runwright/roles/reviewer.override.md` with a heading `## Finish` (a heading of the reviewer's core),
+then `runwright doctor` warns that an override cannot redefine the core section `Finish`. Given a file
 `.runwright/roles/developer.replace.md`, then `doctor` warns of an unknown suffix (`.override.md`, `.extend.md` or
-`.md`). A file whose sentences contradict the core is not flagged.
+`.md`). Given both `developer.md` and `developer.extend.md` in one layer, then `doctor` warns to merge them. A file
+whose sentences contradict the core is not flagged.
 
 The files a role reads (methods, overrides, extends) count in the instructions fingerprint (feature
 `instructions-fingerprint`).
@@ -63,10 +68,12 @@ The files a role reads (methods, overrides, extends) count in the instructions f
   extend.
 - **override** (`<role>.override.md`, UI « override »): a layer's file that replaces a role's method.
 - **extend** (`<role>.extend.md`, UI « extend »): a layer's file added to a role's method; `<role>.md` is read as one.
+- `runwright instructions --role <role> [--project P]`: prints what a turn of that role reads, resolved layer by layer
+  (used by the first-mate, the captain and `/runwright:shape`).
 
 ## Out of scope
 
 - The mission layer: the layers stop at the project.
 - Judging whether an override's prose contradicts the core: `doctor` checks headings and file names only.
-- The director's philosophy: feature `director-philosophy`.
+- The director's philosophy: features `director-philosophy` and `default-philosophy`.
 - Rewriting the methods themselves: the split moves today's text, it does not edit it.
