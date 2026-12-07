@@ -1324,13 +1324,13 @@ const underway = row => ['running', 'waiting', 'escalated'].includes(row.state);
 const SEA = {height:130, middle:68, swell:12, port:30, treasure:46};
 function voyage(m) {
   const W = bandWidth(), H = SEA.height, rows = m.programme, key = svgId(m.id);
-  const leg = (W - SEA.port - SEA.treasure) / (rows.length + 1), place = seaRoute(leg), ship = shipStep(rows);
+  const treasure = rows.length + 1, leg = (W - SEA.port - SEA.treasure) / treasure, place = seaRoute(leg), ship = shipStep(rows);
   const islands = rows.map((row, i) => issueIsland(place(i + 1), row)).join('');
   return `<svg class="v-svg" viewBox="0 0 ${W} ${H}" role="group" aria-label="Voyage: ${m.progress.done} of ${plural(rows.length, 'island')} taken">
     <defs><linearGradient id="sea-${key}" x1="0" y1="0" x2="0" y2="1"><stop class="vy-sea1" offset="0"/><stop class="vy-sea2" offset="1"/></linearGradient></defs>
     <rect width="${W}" height="${H}" fill="url(#sea-${key})"/>${swellLines(W)}
-    <path class="vy-route" d="${routeTo(place, rows.length + 1)}"/><path class="vy-done" d="${routeTo(place, ship)}"/>
-    ${port(place(0))}${islands}${treasureIsland(place(rows.length + 1))}${pirateShip(place(ship))}</svg>`;
+    <path class="vy-route" d="${routeTo(place, treasure)}"/>${ship === AT_PORT ? '' : `<path class="vy-done" d="${routeTo(place, allTaken(rows) ? treasure : ship)}"/>`}
+    ${port(place(0))}${islands}${treasureIsland(place(treasure))}${pirateShip(place(ship))}</svg>`;
 }
 /* La largeur du dessin est celle de la carte, sans ses bordures : une unité du dessin vaut un pixel. */
 const bandWidth = () => Math.max(280, Math.round(document.getElementById('page')?.clientWidth || 900) - 2);
@@ -1343,10 +1343,15 @@ function routeTo(place, end) {
 function swellLines(width) {
   return [.2, .8].map((at, k) => `<path class="vy-wave" d="${Array.from({length:61}, (_, i) => `${i ? 'L' : 'M'}${(width * i / 60).toFixed(0)} ${(SEA.height * at + Math.sin(i * .9 + k * 2) * 3).toFixed(1)}`).join('')}"/>`).join('');
 }
-/* Le bateau est sur la route, entre l'île précédente et celle de l'issue en cours (à défaut, la première à prendre). */
+const allTaken = rows => rows.length > 0 && rows.every(row => row.state === 'done');
+/* Rien de commencé : au port ; tout pris : au trésor ; sinon entre l'île précédente et celle de l'issue en cours (à
+   défaut, la première à prendre). */
+const AT_PORT = .3;
 function shipStep(rows) {
+  if (allTaken(rows)) return rows.length + .7;
   const current = rows.findIndex(underway);
-  return (current >= 0 ? current : rows.findIndex(row => row.state !== 'done')) + .5;
+  if (current >= 0) return current + .5;
+  return rows.some(row => row.state === 'done') ? rows.findIndex(row => row.state !== 'done') + .5 : AT_PORT;
 }
 const at = ([x, y]) => `transform="translate(${x.toFixed(1)} ${y.toFixed(1)})"`;
 /* Une île se survole, se touche ou se parcourt au clavier : sa bulle (`data-tip`) la nomme. */
@@ -1379,10 +1384,11 @@ function pirateShip([x, y]) {
 function voyageCount(m) {
   const {done, total} = m.progress, rest = voyageNote(m);
   if (!total) return `<span class="muted">${rest}</span>`;
-  return `<b class="v-big">${done}<em> / ${total} ${total === 1 ? 'island' : 'islands'} taken</em></b><span class="muted">· ${rest}</span>`;
+  return `<b class="v-big">${done}<em> / ${total} ${total === 1 ? 'island' : 'islands'} taken</em></b>${rest ? `<span class="muted">· ${rest}</span>` : ''}`;
 }
 function voyageNote(m) {
   if (!m.programme.length) return 'Waiting for the programme from the preparation';
+  if (allTaken(m.programme)) return '';
   const count = (...states) => m.programme.filter(r => states.includes(r.state)).length;
   const escalated = count('escalated'), stopped = count('stopped');
   return [`${count('running', 'waiting')} running`, `${count('todo', 'draft', 'blocked')} planned`,

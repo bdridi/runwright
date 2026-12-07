@@ -225,5 +225,46 @@ class IslandTipTest(unittest.TestCase):
         self.assertIn("display:none", _rule(".tip[hidden]"))
 
 
+START = _voyaging(*["todo"] * 7)
+COMPLETE = _voyaging(*["done"] * 7)
+
+
+@unittest.skipUnless(shutil.which("node"), "node is not installed")
+class VoyageEndsTest(unittest.TestCase):
+    """C3 : les deux bouts."""
+
+    def _closer_to(self, sea, here, there):
+        self.assertLess(abs(_ship_x(sea) - _place(here)[0]), abs(_ship_x(sea) - _place(there)[0]) / 2)
+
+    def test_rien_de_commence_le_bateau_est_au_port(self):
+        sea = _sea(START)
+        self._closer_to(sea, _classed(sea, "port")[0], _islands(sea)[0])
+
+    def test_rien_de_commence_toutes_les_iles_sont_estompees_et_la_route_reste_a_faire(self):
+        sea = _sea(START)
+        self.assertEqual(["future"] * 7, [isle.get("class").split()[1] for isle in _islands(sea)])
+        self.assertEqual([], _classed(sea, "vy-done"))
+
+    def test_rien_de_commence_le_compteur(self):
+        self.assertEqual("0 / 7 islands taken · 0 running · 7 planned", _counter(START))
+
+    def test_la_premiere_en_cours_le_bateau_a_quitte_le_port(self):
+        sea = _sea(_voyaging("running", *["todo"] * 6))
+        port, first = _place(_classed(sea, "port")[0])[0], _place(_islands(sea)[0])[0]
+        self.assertAlmostEqual((port + first) / 2, _ship_x(sea), delta=1)
+
+    def test_tout_est_pris_chaque_ile_a_son_drapeau_et_le_bateau_est_au_tresor(self):
+        sea = _sea(COMPLETE)
+        self.assertEqual([1] * 7, [len(_classed(isle, "flag")) for isle in _islands(sea)])
+        self._closer_to(sea, _classed(sea, "treasure")[0], _islands(sea)[-1])
+
+    def test_tout_est_pris_le_compteur_ne_dit_que_les_iles(self):
+        self.assertEqual("7 / 7 islands taken", _counter(COMPLETE))
+
+    def test_une_mission_sans_programme_garde_son_bateau_au_port(self):
+        sea = _sea(_sourced())
+        self._closer_to(sea, _classed(sea, "port")[0], _classed(sea, "treasure")[0])
+
+
 if __name__ == "__main__":
     unittest.main()
