@@ -29,7 +29,8 @@ def _overview(*live, **values) -> dict:
 
 def _sidebar(overview: dict, chosen: str = "all") -> list[str]:
     """Les cartes de la sidebar, dans l'ordre, ce projet choisi."""
-    painted = _play(f"project = '{chosen}'; paintSide(); return elements.projects.innerHTML;", overview)
+    painted = _play(f"project = '{chosen}'; paintSide(); return elements['all-projects'].innerHTML + elements.projects.innerHTML;",
+                    overview)
     return re.findall(r"<button\b.*?</button>", painted, re.S)
 
 

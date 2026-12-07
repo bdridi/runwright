@@ -14,7 +14,7 @@ PAGE = Path(__file__).resolve().parent.parent / "runwright" / "dashboard" / "ind
 FAKE_BROWSER = """
 const elements = {};
 const document = {documentElement:{dataset:{}}, activeElement:null, querySelector:() => null, querySelectorAll:() => [],
-  getElementById:id => elements[id] ||= {innerHTML:'', textContent:'', title:'', dataset:{}, clientWidth:900}};
+  getElementById:id => elements[id] ||= {innerHTML:'', textContent:'', title:'', value:'', dataset:{}, clientWidth:900, focus() {}}};
 const matchMedia = () => ({matches:false});
 const location = {hash:''};
 const localStorage = {getItem:() => '', setItem() {}};
@@ -81,7 +81,7 @@ class MenuHeadingsAndFiltersTest(unittest.TestCase):
         self.assertIn("incl. steering $58.72", _words(spent))
 
     def test_la_sidebar_nomme_tous_les_projets(self):
-        projects = _play("paintSide(); return elements.projects.innerHTML;")
+        projects = _play("paintSide(); return elements['all-projects'].innerHTML;")
         self.assertIn("All projects", _words(projects))
 
     def test_le_filtre_de_statut_et_le_bouton_de_remise_a_zero(self):

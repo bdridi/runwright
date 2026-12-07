@@ -453,19 +453,26 @@ pre.text { white-space:pre-wrap; word-break:break-word; margin:6px 0 0; padding:
   .logo .wheel { fill:none; stroke:var(--on-accent); stroke-linecap:round; } .logo .hub { fill:var(--on-accent); }
   .logo .hat { fill:#f2d27e; } .logo .hat-brim { fill:#e9c46a; } .logo .hat-band { fill:#d62839; } .logo .hat-edge { fill:none; stroke:#c99a3c; stroke-width:.9; }
   .side-h { padding:0 8px; font-size:11px; font-weight:600; text-transform:uppercase; letter-spacing:.07em; color:var(--faint); margin-bottom:-8px; }
-  /* une carte bordée par projet, la choisie mise en avant */
-  .plist { display:grid; grid-template-columns:minmax(0, 1fr); gap:8px; }
+  /* une carte bordée par projet, la choisie mise en avant ; « All projects » reste en place, la liste des projets défile
+     seule entre elle et le pied de la sidebar. La marge négative laisse la place au contour d'une carte. */
+  .side > * { flex:none; }
+  .plist { display:grid; grid-template-columns:minmax(0, 1fr); grid-auto-rows:max-content; align-content:start; gap:8px; flex:1 1 0; min-height:96px; overflow-y:auto; padding:4px; margin:-4px; }
   .pc { display:grid; grid-template-columns:minmax(0, 1fr); gap:7px; width:100%; padding:10px 11px; border:1px solid var(--line); border-radius:11px; background:var(--card); color:var(--fg); font-size:13px; text-align:left; }
   .pc:hover { border-color:color-mix(in srgb, var(--fg) 25%, transparent); }
   .pc.on { border-color:var(--accent); background:var(--accent-bg); box-shadow:0 0 0 1px var(--accent); }
   .pc-h { display:flex; align-items:center; gap:9px; min-width:0; }
-  .pc .av { flex:none; width:26px; height:26px; border-radius:7px; display:grid; place-items:center; font-size:12px; font-weight:700; color:var(--c); background:color-mix(in srgb, var(--c) 16%, transparent); }
+  .pc .av, #drawer-open .av { flex:none; width:26px; height:26px; border-radius:7px; display:grid; place-items:center; font-size:12px; font-weight:700; color:var(--c); background:color-mix(in srgb, var(--c) 16%, transparent); }
   .pc-n { display:grid; min-width:0; line-height:1.25; }
   .pc-n b, .pc-n small { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .pc-n b { font-size:13.5px; font-weight:650; } .pc.on .pc-n b { color:var(--accent); }
   .pc-n small { font-size:11px; color:var(--muted); font-family:"Geist Mono", ui-monospace, monospace; letter-spacing:-.02em; }
   .pc-w { display:flex; flex-wrap:wrap; align-items:center; gap:3px 6px; }
   .pc-w .w { display:inline-flex; align-items:center; gap:5px; font-size:12px; font-weight:600; } .pc-w .w i { font-size:10px; } .pc-w .sep { color:var(--faint); }
+  .psearch { display:flex; align-items:center; gap:8px; height:36px; padding:0 10px; border:1px solid var(--line); border-radius:9px; background:var(--card); color:var(--faint); font-size:12px; }
+  .psearch[hidden] { display:none; } .psearch:focus-within { border-color:var(--focus); }
+  .psearch input { flex:1; min-width:0; border:0; background:none; outline:none; color:var(--fg); font:inherit; font-size:13px; }
+  .pc-none { margin:0; padding:10px 4px; color:var(--muted); text-align:center; }
+  .pc-none button { display:block; margin:4px auto 0; padding:4px 8px; border:0; background:none; color:var(--accent); text-decoration:underline; }
   .pc-w .w.run { color:var(--run); }
   .pc-w .w.q { color:var(--q); }
   .side-foot { margin-top:auto; display:grid; gap:8px; padding:12px 8px 0; border-top:1px solid var(--line); }
@@ -513,24 +520,36 @@ pre.text { white-space:pre-wrap; word-break:break-word; margin:6px 0 0; padding:
   .dr-row b { font-weight:600; } .dr-row .msg { color:var(--muted); }
   .dr-fix { grid-column:2; display:flex; gap:10px; align-items:flex-start; margin-top:2px; padding:8px 11px; border-radius:8px; background:var(--soft); border-left:3px solid var(--fixc, var(--q-dot)); font-size:12.5px; }
   .dr-fix.failing { --fixc:var(--bad); } .dr-fix b { color:var(--fg); white-space:nowrap; } .dr-fix code { background:var(--card); border:1px solid var(--line); padding:0 5px; border-radius:4px; font-size:12px; }
-  /* téléphone : la sidebar devient le bandeau du haut, les projets une rangée de pastilles qu'on fait défiler */
+  .phone-brand, .phone-scope, .side-close, .backdrop { display:none; }
+  /* téléphone : la marque et le bouton du périmètre ouvrent la page ; la sidebar devient un tiroir posé sur elle */
   @media (max-width:900px) {
     body { display:block; }
+    body.drawer { overflow:hidden; }
     .top { display:none; }
-    .side { position:sticky; top:0; z-index:5; flex-direction:row; flex-wrap:wrap; align-items:center; gap:8px; padding:8px 16px 10px; overflow:visible; border-right:0; border-bottom:1px solid var(--line); }
-    .side .brand { padding:0; min-height:44px; } .side-h, .ver, .side .clock { display:none; }
-    .side-foot { order:2; margin:0 0 0 auto; padding:0; border:0; display:flex; align-items:center; gap:6px; }
-    .plist { order:3; flex-basis:100%; display:flex; gap:6px; overflow-x:auto; }
-    .pc { display:flex; flex:none; align-items:center; gap:8px; width:auto; padding:3px 10px 3px 3px; border-radius:999px; }
-    .pc .av { width:22px; height:22px; border-radius:999px; }
-    .pc-n small { display:none; }
-    .pc-w { flex-wrap:nowrap; white-space:nowrap; }
+    .phone-brand { display:block; padding:8px 12px 0; }
+    .phone-brand .brand { display:flex; align-items:center; gap:9px; min-height:44px; } .phone-brand b { font-size:16px; font-weight:650; }
+    .phone-scope { display:block; position:sticky; top:0; z-index:6; padding:6px 12px 8px; background:var(--bg); border-bottom:1px solid var(--line); }
+    #drawer-open { display:flex; align-items:center; gap:10px; width:100%; min-height:48px; padding:5px 12px 5px 8px; overflow:hidden; border:1px solid var(--line); border-radius:14px; background:var(--card); text-align:left; }
+    #drawer-open > b { flex:0 1 auto; min-width:5em; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:14px; font-weight:650; }
+    #drawer-open .pc-w { min-width:0; flex-wrap:nowrap; gap:10px; overflow:hidden; white-space:nowrap; } #drawer-open .sep { display:none; }
+    #drawer-open > i { flex:none; margin-left:auto; color:var(--faint); font-size:11px; }
+    .side { position:fixed; z-index:60; top:8px; bottom:8px; left:8px; width:min(86vw, 340px); padding:12px; border:1px solid var(--line); border-radius:18px; box-shadow:0 24px 60px -10px rgba(0,0,0,.5); transform:translateX(-118%); visibility:hidden; transition:transform .24s ease, visibility 0s .24s; }
+    body.drawer .side { transform:none; visibility:visible; transition:transform .24s ease; }
+    .side .brand { margin-right:48px; }
+    .side-close { display:grid; place-items:center; position:absolute; top:12px; right:12px; width:40px; height:40px; border:0; border-radius:10px; background:var(--soft); color:var(--fg); font-size:15px; }
+    .backdrop { display:block; position:fixed; inset:0; z-index:55; background:rgba(0,0,0,.5); opacity:0; pointer-events:none; transition:opacity .2s; }
+    body.drawer .backdrop { opacity:1; pointer-events:auto; }
+    .side .clock { display:none; }
+    .side-foot .health span { display:inline; }
+    .psearch { height:44px; } .psearch input { font-size:16px; }
+    .pc-none button { min-height:44px; }
+    .theme { width:40px; height:40px; }
     .subnav { position:static; }
-    .pc-l, .gauges { display:none; }   /* le bandeau reste bas : la page Clinic porte le détail */
     .tabbar a.on { color:var(--accent); font-weight:600; }
     .subnav a.on { background:var(--accent); border-color:var(--accent); color:#fff; }
     .dr-row { grid-template-columns:minmax(0, 1fr); } .dr-fix { grid-column:1; flex-direction:column; gap:2px; }
   }
+  @media (prefers-reduced-motion: reduce) { .side, body.drawer .side, .backdrop { transition:none; } }
 </style>
 </head>
 <body>
@@ -542,7 +561,10 @@ pre.text { white-space:pre-wrap; word-break:break-word; margin:6px 0 0; padding:
     <ellipse class="hat-brim" cx="16" cy="13.2" rx="12.5" ry="3.4"/><path class="hat" d="M8.2 12.6Q8.2 3.4 16 3.4Q23.8 3.4 23.8 12.6Q16 15.2 8.2 12.6Z"/>
     <path class="hat-band" d="M8.3 10.4Q16 13 23.7 10.4L23.8 12.6Q16 15.2 8.2 12.6Z"/><path class="hat-edge" d="M5 13.4Q16 17 27 13.4"/>
   </svg><b>Runwright</b></a>
+  <button type="button" class="side-close" id="drawer-close" aria-label="Close projects"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
   <div class="side-h">Projects</div>
+  <label class="psearch" id="psearchbox" hidden><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i><input id="psearch" type="search" placeholder="Filter projects…" aria-label="Filter projects by alias or name" autocomplete="off"></label>
+  <div class="pall" id="all-projects"></div>
   <nav class="plist" id="projects" aria-label="Projects"></nav>
   <div class="side-foot">
     <div class="gauges" id="gauges"></div>
@@ -552,12 +574,15 @@ pre.text { white-space:pre-wrap; word-break:break-word; margin:6px 0 0; padding:
   </div>
 </aside>
 <div class="shell">
+  <div class="phone-brand" id="phone-brand"></div>
+  <div class="phone-scope"><button type="button" id="drawer-open" aria-expanded="false" title="Open the project list"></button></div>
   <header class="top"><nav id="nav" aria-label="Sections"></nav></header>
   <div id="dockbar" class="dockbar" role="status" hidden></div>
   <div class="subnav" id="subnav" role="tablist" aria-label="Workflows"></div>
   <div class="layout"><main><div class="wrap" id="page"></div></main></div>
 </div>
 <nav class="tabbar" id="tabbar" aria-label="Sections"></nav>
+<div class="backdrop" id="backdrop"></div>
 <div class="offline" id="offline" hidden></div>
 <script>
 /* --- outils --------------------------------------------------------------------------------- */
@@ -1529,11 +1554,11 @@ function cardName(key) {
   const alias = aliasOf(key);
   return alias ? {title:alias, sub:key} : {title:key, sub:''};
 }
+const avatarOf = key => key === 'all' ? '<span class="av" style="--c:var(--accent)"><i class="fa-solid fa-layer-group"></i></span>'
+  : `<span class="av" style="--c:var(${hueOf(key)})">${esc(cardName(key).title[0].toUpperCase())}</span>`;
 function cardHead(key) {
   const {title, sub} = cardName(key);
-  const avatar = key === 'all' ? '<span class="av" style="--c:var(--accent)"><i class="fa-solid fa-layer-group"></i></span>'
-    : `<span class="av" style="--c:var(${hueOf(key)})">${esc(title[0].toUpperCase())}</span>`;
-  return `<span class="pc-h">${avatar}<span class="pc-n"><b>${esc(title)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span></span>`;
+  return `<span class="pc-h">${avatarOf(key)}<span class="pc-n"><b>${esc(title)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span></span>`;
 }
 const counter = (tone, icon, text) => `<span class="w ${tone}"><i class="fa-solid ${icon}" aria-hidden="true"></i>${text}</span>`;
 /* Les compteurs en toutes lettres : un zéro ne montre rien. */
@@ -1555,10 +1580,58 @@ function projectCard(key) {
   const name = key === 'all' ? 'All projects' : key;
   return `<button class="pc${project === key ? ' on' : ''}" data-project="${esc(key)}" aria-pressed="${project === key}" title="${esc(name)}">${cardHead(key)}${cardSignals(key)}${projectLanes(key)}</button>`;
 }
-let paintedSide = '';
+/* On ne réécrit un morceau de la sidebar que s'il change : une carte garde son focus d'un rafraîchissement à l'autre. */
+const paintedSide = {};
+function paintWhenChanged(id, html) {
+  if (paintedSide[id] === html) return;
+  document.getElementById(id).innerHTML = html; paintedSide[id] = html;
+}
+/* La recherche des projets, par alias ou nom complet : la boîte n'apparaît que pour une longue liste, et le texte ne vit
+   que le temps de la page. */
+const SEARCH_FROM = 6;
+let projectQuery = '';
+const searchable = () => OV.projects.length >= SEARCH_FROM;
+const matching = (project, text) => [aliasOf(project), project].some(name => name?.toLowerCase().includes(text));
+const NO_MATCH = '<p class="pc-none" role="status">No project matches <button type="button" data-clear-search>Clear search</button></p>';
+function projectList() {
+  const text = searchable() ? projectQuery.trim().toLowerCase() : '';
+  const found = OV.projects.filter(p => matching(p, text));
+  return text && !found.length ? NO_MATCH : found.map(projectCard).join('');
+}
+function searchProjects(text) {
+  projectQuery = text;
+  paintSide();
+}
+function clearSearch() {
+  const box = document.getElementById('psearch'); box.value = ''; box.focus();
+  searchProjects('');
+}
+/* Sur un téléphone, le bouton du haut dit le périmètre choisi : son avatar, son nom et ses compteurs. */
+function paintScopeButton() {
+  const chevron = '<i class="fa-solid fa-chevron-down" aria-hidden="true"></i>';
+  paintWhenChanged('drawer-open', `${avatarOf(project)}<b>${esc(cardName(project).title)}</b>${cardSignals(project)}${chevron}`);
+}
+/* La sidebar posée sur la page comme un tiroir : ce qui est derrière ne se touche ni ne se parcourt. */
+function setDrawer(open) {
+  document.body.classList.toggle('drawer', open);
+  document.getElementById('drawer-open').setAttribute('aria-expanded', open);
+  for (const behind of ['.shell', '.tabbar']) document.querySelector(behind).inert = open;
+}
+function openDrawer() {
+  setDrawer(true);
+  document.getElementById('drawer-close').focus();
+}
+/* Fermer rend le focus au bouton qui a ouvert le tiroir. */
+function closeDrawer() {
+  if (!document.body.classList.contains('drawer')) return;
+  setDrawer(false);
+  document.getElementById('drawer-open').focus();
+}
 function paintSide() {
-  const html = ['all', ...OV.projects].map(projectCard).join('');
-  if (html !== paintedSide) { document.getElementById('projects').innerHTML = html; paintedSide = html; }
+  document.getElementById('psearchbox').hidden = !searchable();
+  paintWhenChanged('all-projects', projectCard('all'));
+  paintWhenChanged('projects', projectList());
+  paintScopeButton();
   document.getElementById('gauges').innerHTML = OV.capacity ? FAMILIES.map(machineGauge).join('') : '';
   document.getElementById('ver').textContent = OV.plugin_version ? `Runwright v${OV.plugin_version}` : '';
 }
@@ -1699,16 +1772,25 @@ document.addEventListener('click', e => {
   const dv = e.target.closest('[data-ddv]'); if (dv) { chooseInMenu(...dv.dataset.ddv.split(/:(.*)/s, 2)); return; }
   if (openDD && !e.target.closest('.dd')) toggleMenu(openDD);
   const ff = e.target.closest('[data-wff]'); if (ff) { applyFilter(...ff.dataset.wff.split(/:(.*)/s, 2)); return; }
-  const pj = e.target.closest('[data-project]'); if (pj) { project = pj.dataset.project; pages.wf = 0; reload(); return; }
+  if (e.target.closest('#drawer-open')) { openDrawer(); return; }
+  if (e.target.closest('#drawer-close, #backdrop')) { closeDrawer(); return; }
+  if (e.target.closest('[data-clear-search]')) { clearSearch(); return; }
+  const pj = e.target.closest('[data-project]'); if (pj) { project = pj.dataset.project; pages.wf = 0; closeDrawer(); reload(); return; }
   if (e.target.closest('a')) return;
   const tr = e.target.closest('tr[data-href]'); if (tr) location.hash = tr.dataset.href;
 });
-document.addEventListener('keydown', e => { if (e.key === 'Escape' && openDD) toggleMenu(openDD); });
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape') return;
+  if (document.body.classList.contains('drawer')) closeDrawer(); else if (openDD) toggleMenu(openDD);
+});
+// un écran redevenu large n'a plus de tiroir : la page derrière redevient utilisable
+matchMedia('(max-width:900px)').addEventListener('change', e => { if (!e.matches) setDrawer(false); });
 document.addEventListener('input', e => { const q = e.target.closest('[data-wfq]'); if (q) search(q.value); });
+document.addEventListener('input', e => { if (e.target.closest('#psearch')) searchProjects(e.target.value); });
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if (theme === 'auto') { applyTheme(); render(); } });
 let resized = null;
 addEventListener('resize', () => { clearTimeout(resized); resized = setTimeout(() => { if (OV && route().page === 'missions') render(); }, 200); });
-addEventListener('hashchange', () => { if (route().page === 'run') tab = 'graph'; if (OV) reload(); document.querySelector('main').scrollTop = 0; });
+addEventListener('hashchange', () => { closeDrawer(); if (route().page === 'run') tab = 'graph'; if (OV) reload(); document.querySelector('main').scrollTop = 0; });
 /* Les données : /api/overview, relu toutes les 3 secondes ; la page ne se redessine que quand la base a bougé. */
 async function refresh() {
   const off = document.getElementById('offline');
@@ -1721,6 +1803,7 @@ async function refresh() {
     await reload();
   } catch (error) { off.hidden = false; off.textContent = `The dashboard no longer reads the database: ${error.message}`; }
 }
+document.getElementById('phone-brand').replaceChildren(document.querySelector('.side .brand').cloneNode(true));
 document.getElementById('page').innerHTML = '<p class="loading" role="status">Reading the database…</p>';
 if (route().page === 'run') tab = 'graph';
 refresh().then(() => { tick(); setInterval(tick, 1000); setInterval(refresh, 3000); });
