@@ -6,13 +6,13 @@ start: draft
 nodes:
   draft:
     role: product
-    prompt: Study this Opportunity as a product hypothesis, read-only, nothing written nor committed. As the summary of your report, which the architect reads, give the bet restated (who, which problem, what we believe will change), its value and the evidence for it, its limits, the alternatives with "do nothing" among them, improvements, and your first verdict. No criteria, no slices, no size.
+    prompt: Study this Opportunity as a product hypothesis, read-only, nothing written nor committed. As the summary of your report, which the architect reads, give the bet restated (who, which problem, what we believe will change), its value and the evidence for it, its limits, the alternatives with "do nothing" among them, improvements, and your first verdict. No criteria, no slices, no size. When your instruction carries the director's rework comments: read your previous qualify report on the issue, answer the comments, and quote them at the head of your draft so the architect reads them.
     on:
       done: advice
       blocked: escalate
   advice:
     role: architect
-    prompt: Challenge the product's draft of this Opportunity from the architecture's side, read-only, no commit. Architectural fit (engine budget, coupling, maintenance), what it opens or closes later, technical alternatives serving the same value, an order of magnitude as a cost signal only, and your objections. You may contradict the product's reading, not only complete it. Report agreed or objections.
+    prompt: Challenge the product's draft of this Opportunity from the architecture's side, read-only, no commit. Architectural fit (engine budget, coupling, maintenance), what it opens or closes later, technical alternatives serving the same value, an order of magnitude as a cost signal only, and your objections. You may contradict the product's reading, not only complete it. When the draft quotes the director's rework comments, answer them too. Report agreed or objections.
     on:
       agreed: verdict
       objections: verdict

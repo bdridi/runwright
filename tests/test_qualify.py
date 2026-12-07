@@ -6,7 +6,10 @@ from types import SimpleNamespace
 
 from runwright import actions, workflow
 from runwright.adapters.fake_code_host import FakeCodeHost
+from runwright.engine import Run, RunState
+from runwright.roles import load_roles
 from tests.test_e2e import PROJECT, BancSansCi, done
+from tests.test_rework import ReworkCase
 
 FIVE = "pursue, reshape, not yet, drop, director decides"
 ROOT = Path(__file__).resolve().parent.parent
@@ -173,3 +176,44 @@ class LeVerdictPorteSurLOpportunite(unittest.TestCase):
 
     def test_c2_un_defaut_est_un_drop_a_redeposer_en_bug(self):
         self.assert_in_texts("An Opportunity that turns out to be a defect is a `drop`", "refile it as a Bug")
+
+
+class RejouerQualify(ReworkCase):
+    """C4 : le director renvoie une Opportunity qualifiée ; `qualify` repart avec son commentaire."""
+
+    COMMENT = "the value is for the director, not the captain"
+
+    def reworked_opportunity(self):
+        """#90 qualifiée `reshape` par un run fini, puis renvoyée avec un commentaire."""
+        self.rework(90, type="Opportunity", labels=["verdict:reshape"])
+        first = self.past_run(90, "qualify")
+        self.comment_after(first, "**done** — Verdict: reshape — a lighter form", 90, seconds=-2, author="runwright")
+        self.comment_after(first, self.COMMENT, 90)
+
+    def play(self, run_id) -> str:
+        flow = workflow.load(ROOT / "workflows" / "qualify.yaml")
+        state = RunState(**self.store.load_run(run_id))
+        return Run(flow, state, self.ports, actions.registry(self.config), load_roles(self.config)).play(wait=False)
+
+    def test_c4_qualify_repart_avec_le_commentaire_et_remplace_le_label(self):
+        self.reworked_opportunity()
+        (line,) = self.next_lines()
+        run_id = line.split()[1]
+        self.assertIn(self.COMMENT, self.instructions_of(line)["draft"])
+        self.orch.script("product", [done(f"Director: {self.COMMENT}. New draft."),
+                                     done("Verdict: pursue — it serves the director", verdict="pursue")])
+        self.orch.script("architect", [{"result": "agreed", "summary": "fits"}])
+
+        self.assertEqual("done", self.play(run_id))
+
+        issue = self.host.get_issue(PROJECT, 90)
+        self.assertIn(self.COMMENT, self.orch.started[1]["prompt"])  # l'architecte le lit dans les rapports
+        self.assertEqual("qualified", issue.fields["Runwright Status"])
+        self.assertEqual(["verdict:pursue"], issue.labels)
+        reports = [c.body for c in self.host.issue_comments(PROJECT, 90) if c.body.startswith("**done** — Verdict:")]
+        self.assertEqual(2, len(reports))
+
+    def test_c4_les_consignes_font_relire_le_rapport_et_citer_le_director(self):
+        self.assertIn("read your previous qualify report on the issue", _prompts()["draft"])
+        self.assertIn("quote them at the head of your draft", _prompts()["draft"])
+        self.assertIn("When the draft quotes the director's rework comments, answer them too", _prompts()["advice"])
