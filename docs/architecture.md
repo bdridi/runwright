@@ -15,8 +15,9 @@ bin/runwright-launcher          le lanceur copié dans ~/.local/bin/runwright : 
                                 plus haute du cache de Claude Code (autonome, aucun import de runwright)
 config/default.toml             la configuration par défaut (rôles, niveaux de confiance, charters, capacité, défauts)
 workflows/*.yaml                les workflows intégrés : shape, frame, build, quick, strict-quick, heal, qualify
-philosophy/meditations/*.md     la couche plugin de la philosophie du director : les méditations de départ (§5) ; hors
-                                de `skills/`, Claude Code ne les charge pas comme des skills
+philosophy/values.md            la couche plugin de la philosophie du director : ses valeurs par défaut (§5) ; hors de
+                                `skills/`, Claude Code ne charge rien de `philosophy/` comme un skill
+philosophy/meditations/*.md     la couche plugin de ses méditations : celles de départ
 philosophy/rules/R-*.md         la couche plugin de ses règles, rangées par set (`tdd`, `bdd`, `ddd`, `clean-code`, `ux`)
 skills/<nom>/SKILL.md           rôles (product, architect, developer, diagnoser, reviewer), agents (first-mate, captain),
                                 guides de conception (ddd, ux), setup, upgrade, init-project

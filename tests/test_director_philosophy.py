@@ -1,6 +1,7 @@
 """La philosophie du director : valeurs, règles et méditations en couches (bdridi/runwright#128, ADR 0002)."""
 
 import os
+import re
 import tempfile
 import unittest
 from dataclasses import dataclass
@@ -232,7 +233,7 @@ class MemePhilosophiePourTousTest(PhilosophieTestCase):
 
 
 class MeditationsLivreesTest(PhilosophieTestCase):
-    """Le plugin livre les méditations de départ, sans valeur ; ses règles attendent un set (bdridi/runwright#129)."""
+    """Le plugin livre les méditations de départ ; ses règles attendent un set (bdridi/runwright#129)."""
 
     def setUp(self):
         super().setUp()
@@ -255,9 +256,22 @@ class MeditationsLivreesTest(PhilosophieTestCase):
         with mock.patch.dict(os.environ, {"RUNWRIGHT_HOME": str(ROOT)}):
             self.assertEqual([], philosophy.layer_problems(None))
 
-    def test_un_developer_sans_set_ne_recoit_du_plugin_ni_valeur_ni_regle(self):
-        self.assertNotIn("### Values", self.shipped)
+    def test_un_developer_sans_set_ne_recoit_du_plugin_aucune_regle(self):
         self.assertNotIn("### Rule", self.shipped)
+
+
+class ValeursLivreesTest(PhilosophieTestCase):
+    """Sur une installation neuve, tout agent lit les valeurs par défaut du plugin (bdridi/runwright#136)."""
+
+    def test_chaque_agent_lit_les_valeurs_du_plugin_dans_leur_ordre(self):
+        for agent in AGENT_SKILLS:
+            with self.subTest(agent=agent):
+                described = describe(agent, agent, str(self.project))
+                _, _, values = described.partition("### Values (plugin)\n")
+                values = values.partition("\n### ")[0]
+                self.assertEqual(["Say what is true", "Validate before building", "Ask rather than improvise",
+                                  "Make the smallest change", "Check, don't assume"],
+                                 re.findall(r"^\d\. \*\*(.+)\.\*\*", values, re.MULTILINE))
 
 
 class CoresTest(unittest.TestCase):
