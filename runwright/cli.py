@@ -10,8 +10,8 @@ from dataclasses import asdict, replace
 from pathlib import Path
 
 from runwright import (actions, building, capacity, defects, dock as docking, finish, launch as launching, machine,
-                       publish as publishing, quota, doctor as doctoring, effective, filing, instructions, journal,
-                       routing, scope, upgrade as upgrading, workflow as workflows, workspace as workspaces)
+                       publish as publishing, quota, doctor as doctoring, doctor_report, effective, filing,
+                       instructions, journal, routing, scope, upgrade as upgrading, workflow as workflows, workspace as workspaces)
 from runwright.adapters.fake_code_host import FakeCodeHost
 from runwright.adapters.fake_orchestrator import FakeOrchestrator
 from runwright.adapters.github import GitHub
@@ -216,7 +216,9 @@ def _upgrade(args, wiring) -> int:
 def _append_doctor(ports: Ports, config: dict) -> None:
     """Le rapport du doctor après celui de setup ou d'upgrade : il informe, il ne bloque jamais."""
     print()
-    _print_doctor(doctoring.doctor(ports, config))
+    checks = doctoring.doctor(ports, config)
+    _print_doctor(checks)
+    doctor_report.write(checks)
 
 
 def _print_doctor(checks: list) -> None:
@@ -231,6 +233,8 @@ def _doctor(args, wiring) -> int:
     except doctoring.UnknownProject as error:
         raise CommandError(str(error)) from error
     _print_doctor(checks)
+    if args.project is None:  # le contrôle d'un seul projet effacerait ceux de la machine et des autres
+        doctor_report.write(checks)
     return 1 if doctoring.has_failure(checks) else 0
 
 
