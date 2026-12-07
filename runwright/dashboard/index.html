@@ -484,8 +484,12 @@ pre.text { white-space:pre-wrap; word-break:break-word; margin:6px 0 0; padding:
   @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --shaping:#c084fc; } }
   :root[data-theme="dark"] { --shaping:#c084fc; }
   .fam-building { --f:var(--run-dot); } .fam-shaping { --f:var(--shaping); }
-  .plns { display:grid; gap:3px; }
-  .plns .badge { justify-self:start; }
+  .pc-l { display:grid; gap:5px; } .pc-l .badge { justify-self:start; }
+  .pc-lane { display:grid; gap:3px; }
+  .pc-lane-t { display:flex; justify-content:space-between; font-size:11px; color:var(--muted); } .pc-lane-t b { color:var(--fg); font-weight:600; font-variant-numeric:tabular-nums; }
+  .pc-segs { display:flex; gap:3px; width:100%; }
+  .pc-segs i { flex:1 1 0; height:6px; border-radius:3px; background:var(--line); } .pc-segs i.on { background:var(--f); }
+  .pc.on .pc-segs i:not(.on) { background:color-mix(in srgb, var(--accent) 18%, transparent); }
   .lns { display:flex; align-items:center; flex-wrap:wrap; gap:3px; font-weight:400; }
   .lns i { width:10px; height:6px; border-radius:2px; background:var(--line); } .lns i.on { background:var(--f); }
   .lns small { margin-left:3px; font-size:11px; color:var(--faint); font-variant-numeric:tabular-nums; }
@@ -522,7 +526,7 @@ pre.text { white-space:pre-wrap; word-break:break-word; margin:6px 0 0; padding:
     .pc-n small { display:none; }
     .pc-w { flex-wrap:nowrap; white-space:nowrap; }
     .subnav { position:static; }
-    .plns, .gauges { display:none; }   /* le bandeau reste bas : la page Clinic porte le détail */
+    .pc-l, .gauges { display:none; }   /* le bandeau reste bas : la page Clinic porte le détail */
     .tabbar a.on { color:var(--accent); font-weight:600; }
     .subnav a.on { background:var(--accent); border-color:var(--accent); color:#fff; }
     .dr-row { grid-template-columns:minmax(0, 1fr); } .dr-fix { grid-column:1; flex-direction:column; gap:2px; }
@@ -1365,8 +1369,14 @@ function laneCells(project, family, label) {
   const cells = Array.from({length:lanes}, (_, i) => `<i class="${i < used ? 'on' : ''}"></i>`).join('');
   return `<span class="lns fam-${family}" title="${label}: ${used} of ${plural(lanes, 'lane')} taken">${cells}<small>${used}/${lanes}</small></span>`;
 }
+/* Un couloir sur la carte d'un projet : son nom et son compte écrits, des segments égaux sur toute la largeur. */
+function laneBar(project, family, label) {
+  const used = usedBy(project, family), lanes = OV.capacity.projects[project][family].lanes;
+  const segments = Array.from({length:lanes}, (_, i) => `<i class="${i < used ? 'on' : ''}"></i>`).join('');
+  return `<span class="pc-lane fam-${family}" title="${label}: ${used} of ${plural(lanes, 'lane')} taken"><span class="pc-lane-t"><span>${label}</span><b>${used}/${lanes}</b></span><span class="pc-segs" aria-hidden="true">${segments}</span></span>`;
+}
 const projectLanes = project => OV.capacity?.projects[project]
-  ? `<span class="plns">${FAMILIES.map(([f, l]) => laneCells(project, f, l)).join('')}${findingBadge(project)}</span>` : '';
+  ? `<span class="pc-l">${FAMILIES.map(([f, l]) => laneBar(project, f, l)).join('')}${findingBadge(project)}</span>` : '';
 function machineGauge([family, label]) {
   const used = usedOnMachine(family), max = OV.capacity.machine[family];
   return `<div class="mg fam-${family}"><span><span>Machine ${label.toLowerCase()}</span><b class="num">${used}/${max}</b></span><div class="bar"><i style="width:${Math.min(100, 100 * used / (max || 1))}%"></i></div></div>`;

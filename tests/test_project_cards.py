@@ -112,3 +112,42 @@ class CountersInWordsTest(unittest.TestCase):
         cards = _sidebar(_overview(_runs(ANTIMURPHY, running=1)))
         self.assertIsNone(_counters(cards[1]))
         self.assertNotIn("pc-w", cards[1])
+
+
+def _capacity(used: dict, building: int = 3, shaping: int = 2) -> dict:
+    """La capacité de la vue d'ensemble : les couloirs d'`antimurphy` et ceux qui sont pris."""
+    row = {"mission": None, "building": {"lanes": building, "layer": "project"},
+           "shaping": {"lanes": shaping, "layer": "project"}}
+    return {"machine": {"building": 10, "shaping": 10}, "projects": {ANTIMURPHY: row}, "used": {ANTIMURPHY: used},
+            "findings": []}
+
+
+def _lanes(card: str) -> list[tuple]:
+    """Par couloir de la carte : ce qu'on en lit et ses segments, pris ou non."""
+    found = re.findall(r'<span class="pc-lane (?:.*?)<span class="pc-segs"[^>]*>(.*?)</span>', card, re.S)
+    labels = re.findall(r'<span class="pc-lane-t">(<span>.*?</span><b>.*?</b>)</span>', card, re.S)
+    return [(_words(label), [taken == "on" for taken in re.findall(r'<i class="(\w*)">', segments)])
+            for label, segments in zip(labels, found, strict=True)]
+
+
+@unittest.skipUnless(shutil.which("node"), "node is not installed")
+class LabelledLanesTest(unittest.TestCase):
+    """C3 : deux couloirs nommés."""
+
+    def test_trois_couloirs_de_building_dont_deux_pris_et_deux_de_shaping_libres(self):
+        card = _sidebar(_overview(capacity=_capacity({"building": 2})))[2]
+        self.assertEqual([("Building 2/3", [True, True, False]), ("Shaping 0/2", [False, False])], _lanes(card))
+
+    def test_all_projects_n_a_pas_de_couloirs(self):
+        self.assertEqual([], _lanes(_sidebar(_overview(capacity=_capacity({})))[0]))
+
+    def test_sans_capacite_la_carte_n_a_pas_de_couloirs(self):
+        self.assertEqual([], _lanes(_sidebar(_overview())[2]))
+
+
+class LaneStyleTest(unittest.TestCase):
+    """C3 : les segments d'un couloir se partagent à parts égales toute la largeur de la carte."""
+
+    def test_les_segments_remplissent_la_largeur(self):
+        self.assertIn("display:flex; gap:3px; width:100%", _rule(".pc-segs"))
+        self.assertIn("flex:1 1 0", _rule(".pc-segs i"))
