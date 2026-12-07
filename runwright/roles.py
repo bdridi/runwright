@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass, field
 
+from runwright import philosophy
 from runwright.instructions import reading
 from runwright.isolation import run_environment
 
@@ -34,6 +35,7 @@ def prompt(role: Role, state, node, instruction: str, unit_key: str = "") -> str
         f"Workflow: {state.workflow}, node: {node.name}.",
         f"You may write: {role.writes}." if role.writes else "",
         reading(role.name, role.skill, state.context.get("repo_path")),
+        philosophy.section(role.name, state.context.get("repo_path")),
         f"Instruction: {instruction}" if instruction else "",
         _reports(state.context.get("reports") or {}),
         _isolation(state.context),

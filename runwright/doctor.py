@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
 
-from runwright import actions, capacity, instructions, machine, monitor, routing, triggers, upgrade
+from runwright import actions, capacity, instructions, machine, monitor, philosophy, routing, triggers, upgrade
 from runwright import workflow as workflows
 from runwright.config import FIELD_VALUES, director_statuses, field_names, load_config, queue_settings, runwright_home
 
@@ -48,6 +48,7 @@ def doctor(ports, config: dict, project: str | None = None, probe=_probe) -> lis
     """Les contrôles de la machine, puis ceux de chaque projet inscrit (ou du seul `project`)."""
     projects = _selected(config.get("projects") or {}, project)
     checks = _machine_checks(ports, probe) + _guarded(MACHINE, "roles", _machine_roles)
+    checks += _guarded(MACHINE, "philosophy", partial(_philosophy, MACHINE, None))
     for alias, entry in projects.items():
         checks += _guarded(alias, "registry", partial(_project_checks, ports, alias, entry))
     return checks
@@ -214,6 +215,15 @@ def _role_files(scope: str, folder: Path, settings: dict) -> list[Check]:
     return found or [Check(OK, scope, "roles", f"{count} role file(s)" if count else "no role file")]
 
 
+# ---------- la philosophie d'une couche ----------
+
+def _philosophy(scope: str, project_dir: str | None) -> list[Check]:
+    """La structure de la philosophie de la machine, ou d'un projet ; jamais sa prose."""
+    found = [Check(WARNING, scope, "philosophy", detail, fix)
+             for detail, fix in philosophy.layer_problems(project_dir)]
+    return found or [Check(OK, scope, "philosophy", philosophy.layer_summary(project_dir))]
+
+
 # ---------- un projet ----------
 
 def _project_checks(ports, alias: str, entry: dict) -> list[Check]:
@@ -241,6 +251,7 @@ def _settings_checks(ports, alias: str, path: Path, settings: dict) -> list[Chec
     checks += _guarded(alias, "triggers", partial(_triggers, alias, path, settings))
     checks += _guarded(alias, "workflows", partial(_workflows, alias, path, settings))
     checks += _guarded(alias, "roles", partial(_role_files, alias, path / ".runwright" / "roles", settings))
+    checks += _guarded(alias, "philosophy", partial(_philosophy, alias, str(path)))
     for repo in settings["repos"]:
         checks += _guarded(alias, f"repo {repo.get('name')}", partial(_repo, alias, path, repo))
     checks += _read_from_code_host(alias, f"queue field {queue_settings(settings)['field']}",

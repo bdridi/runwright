@@ -15,6 +15,8 @@ bin/runwright-launcher          le lanceur copié dans ~/.local/bin/runwright : 
                                 plus haute du cache de Claude Code (autonome, aucun import de runwright)
 config/default.toml             la configuration par défaut (rôles, niveaux de confiance, charters, capacité, défauts)
 workflows/*.yaml                les workflows intégrés : shape, frame, build, quick, strict-quick, heal, qualify
+philosophy/meditations/*.md     la couche plugin de la philosophie du director : les méditations de départ (§5) ; hors
+                                de `skills/`, Claude Code ne les charge pas comme des skills
 skills/<nom>/SKILL.md           rôles (product, architect, developer, diagnoser, reviewer), agents (first-mate, captain),
                                 règles (tdd, bdd, ddd, clean-code, ux), setup, upgrade, init-project
 runwright/
@@ -29,6 +31,8 @@ runwright/
   messages.py                   enveloppes : Message, Report, Escalation, Remedy ; leur (dé)sérialisation
   actions.py                    les actions déterministes intégrées, par nom
   roles.py                      la table des rôles (skill, cli, modèle, résultats permis) et le prompt d'un tour
+  philosophy.py                 la philosophie du director en couches : valeurs, règles, méditations ; la section du
+                                prompt (§5)
   instructions.py               la résolution d'un rôle couche par couche (core, method, extends), les fichiers
                                 d'instructions d'un projet et leur empreinte
   isolation.py                  les variables qui séparent les runs parallèles d'un projet : slot et ports (§10)
@@ -256,6 +260,20 @@ puis les ajouts, de la machine au projet, `<rôle>.md` avant `<rôle>.extend.md`
 nomme que la méthode du plugin ; sinon il liste chaque fichier hors core et dit la préséance : le core, les chartes,
 les gates et la confiance gagnent toujours, puis le projet, la machine, le plugin.
 
+**La philosophie du director** (`runwright/philosophy.py`, ADR 0002). Trois sortes de textes markdown, en couches :
+plugin (`philosophy/` à la racine du plugin) < machine (`~/.runwright/philosophy/`) < projet
+(`<projet>/.runwright/philosophy/`). `values.md` (les valeurs : chaque couche est lue, en entier), `rules/<id>.md`
+(une règle, dont l'id est le nom du fichier, `R-<kebab>` ; front matter `roles`, absent : tous les agents, `first-mate`
+et `captain` compris) et `meditations/<id>.md` (front matter `line` et `when`, parmi les moments `start`, `scope`,
+`ask`, `blocked`, `red`, `report`). Le front matter est un bloc plat entre deux lignes `---` : `clé: valeur`, la valeur
+étant `true`, `false`, une liste `[a, b]` ou une chaîne. Un bloc non fermé ou une ligne sans `: ` laisse le fichier
+dehors, comme une règle dont le nom n'est pas un id. Les règles et les méditations se fusionnent par id : le fichier
+de la couche la plus forte remplace celui d'une plus faible, et `off: true` retire l'id (les projets qui n'ont pas ce
+fichier le lisent toujours). `philosophy.section(role, project_dir)` rend la section du
+prompt, juste après ce qu'il faut lire : la préséance, les valeurs, les règles du rôle en entier, puis les méditations
+listées par moment, chemin et ligne seulement (le core de chaque agent dit de les ouvrir à ce moment). Sans aucun
+texte, pas de section.
+
 ## 6. Adresses et routage (`runwright/routing.py`)
 
 Adresses : `run:<id>`, `first-mate`, `captain:<projet>:<milestone>`, `director` (le first-mate la porte).
@@ -308,9 +326,13 @@ qui la migre) avant de la servir en `mode=ro`.
 `instructions = {hash, files: [{path, hash}]}`. `path` est `<couche>:<chemin dans la couche>`, jamais un chemin
 absolu : `plugin:skills/<skill>/SKILL.md` et `plugin:skills/<skill>/method.md` (le core et la méthode de chaque rôle,
 puis les règles communes `tdd`, `bdd`, `ddd`, `clean-code`, `ux`), `machine:roles/<fichier>`, `project:roles/<fichier>`
-(les overrides et les ajouts que le prompt cite), `project:AGENTS.md` (le repo home) et
+(les overrides et les ajouts que le prompt cite), `<couche>:philosophy/values.md`,
+`<couche>:philosophy/rules/<id>.md` et `<couche>:philosophy/meditations/<id>.md` (la philosophie effective, quel que
+soit le rôle : les valeurs de chaque couche, les règles et les méditations fusionnées, les fichiers `off: true` compris,
+à la suite des fichiers de rôle de leur couche), `project:AGENTS.md` (le repo home) et
 `project:repos/<nom>/AGENTS.md` (les autres) ; un fichier absent n'y est pas, ni un fichier masqué (la méthode qu'un
-override remplace, l'override qu'une couche plus forte remplace). `hash` est le sha256 du contenu, celui
+override remplace, l'override qu'une couche plus forte remplace, le texte de philosophie qu'un même id masque, un
+fichier de philosophie mal formé ou sans id). `hash` est le sha256 du contenu, celui
 de l'ensemble porte sur les paires (`path`, `hash`) triées. `instruction_texts` garde chaque texte sous son hash
 (port eventStore : `keep_instruction_text`, `instruction_text`).
 
@@ -349,7 +371,7 @@ dashboard en fait une jauge (périmée au-delà de 45 minutes sans session de ru
 | `runwright upgrade [--restart-sessions]` | director (via `/runwright:upgrade`), jamais un agent | passe la machine sur la version du plugin qui s'exécute (§8.1) |
 | `runwright dock [--park-gated] [--caller c]` | director, first-mate (jamais un captain) | met la machine à quai (§8.4) |
 | `runwright sail [--caller c]` | director, first-mate (jamais un captain) | la remet en mer et relance les runs parqués par le quai (§8.4) |
-| `runwright doctor [--project <alias\|owner/repo>]` | tous | lecture seule : la machine (outils, `gh auth`, lanceur, version, terminaux, boîtes lues sans acquitter, courrier acquitté resté non lu dans Orca, captains) et chaque projet inscrit (registre, config, workflows, repos, champs de la file, couloirs (§8.5), secrets de CI), et, pour la machine comme pour chaque projet, les fichiers de rôle (suffixes, doublons, sections du core redéfinies : la structure, jamais la prose), une ligne `ok`/`warning`/`failing` par contrôle ; code 1 s'il y a un `failing` ; `setup` et `upgrade` l'affichent à leur fin sans changer leur code (`runwright/doctor.py`) |
+| `runwright doctor [--project <alias\|owner/repo>]` | tous | lecture seule : la machine (outils, `gh auth`, lanceur, version, terminaux, boîtes lues sans acquitter, courrier acquitté resté non lu dans Orca, captains) et chaque projet inscrit (registre, config, workflows, repos, champs de la file, couloirs (§8.5), secrets de CI), et, pour la machine comme pour chaque projet, les fichiers de rôle (suffixes, doublons, sections du core redéfinies : la structure, jamais la prose) et la philosophie de la couche (§5 : une règle sans id dans son nom, un front matter mal formé, une méditation au moment inconnu ou sans `line`, plus de 12 méditations en vigueur), une ligne `ok`/`warning`/`failing` par contrôle ; code 1 s'il y a un `failing` ; `setup` et `upgrade` l'affichent à leur fin sans changer leur code (`runwright/doctor.py`) |
 | `runwright report ...`, `runwright ask ...` | un worker | envoie son rapport / sa question à son run |
 | `runwright remedy <run> <remède> [--node n] [--instruction t] [--role r] [--answer a] [--decided-alone] [--caller c]` | first-mate, captain | envoie un remède |
 | `runwright check [--as <adresse>]` | first-mate, captain | lit et acquitte sa boîte (`first-mate` ou `captain:<projet>:<milestone>`) |
@@ -361,7 +383,7 @@ dashboard en fait une jauge (périmée au-delà de 45 minutes sans session de ru
 | `runwright statusline` | Claude Code (`--settings` du first-mate et des captains) | note le quota de Claude dans `~/.runwright/capacity/claude.json`, chaîne la statusline de l'utilisateur ; ne lève jamais |
 | `runwright dashboard [--port 7800]` | director | la page ; elle donne au serveur les couloirs (fournisseur `lanes`, `capacity.view`, §8.5) |
 | `runwright config --effective [--project p] [--issue N]` | tous | lecture seule : chaque valeur effective, sa couche (plugin, machine, projet, mission, derived) et les valeurs couvertes ; avec `--issue` (et `--project`), le workflow, la confiance et les gates qu'un lancement résoudrait et pourquoi, ou ce que le run vivant a figé (`runwright/effective.py`) |
-| `runwright instructions --role <rôle\|first-mate\|captain> [--project <alias\|owner/repo>]` | tous | lecture seule : ce qu'un tour de ce rôle lit, résolu comme dans son prompt (§5) : le skill de son core, la méthode, les fichiers des couches et la préséance. La couche projet n'existe que si le dossier porte `.runwright/config.toml` (celui de `--project`, sinon le courant) et que ce `.runwright/` n'est pas celui de la machine ; un rôle inconnu est refusé. Le first-mate (le projet du message qu'il traite, aucun sinon), le captain et `/runwright:shape` la lancent (`runwright/instructions.py`) |
+| `runwright instructions --role <rôle\|first-mate\|captain> [--project <alias\|owner/repo>]` | tous | lecture seule : ce qu'un tour de ce rôle lit, résolu comme dans son prompt (§5) : le skill de son core, la méthode, les fichiers des couches et la préséance, puis la section de la philosophie du director. La couche projet n'existe que si le dossier porte `.runwright/config.toml` (celui de `--project`, sinon le courant) et que ce `.runwright/` n'est pas celui de la machine ; un rôle inconnu est refusé. Le first-mate (le projet du message qu'il traite, aucun sinon), le captain et `/runwright:shape` la lancent (`runwright/instructions.py`) |
 | `runwright workflows` | tous | liste et valide les workflows (intégrés + `.runwright/workflows/` du projet) |
 
 Une escalade dont l'envoi échoue (boîte du propriétaire pas encore ouverte, Orca injoignable) ne tue pas le run : il reste

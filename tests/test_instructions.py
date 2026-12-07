@@ -12,6 +12,11 @@ from runwright.adapters.sqlite_store import SqliteStore
 from runwright.config import load_config
 
 
+SEEDS = ("amor-fati", "dichotomy-of-control", "evening-review", "memento-mori", "not-true-not-said",
+         "obstacle-is-the-way", "premeditatio-malorum", "tidy-first", "view-from-above")
+SEED_NAMES = [f"plugin:philosophy/meditations/{seed}.md" for seed in SEEDS]
+
+
 def write(root: Path, relative: str, content: str) -> Path:
     path = root / relative
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -61,12 +66,15 @@ class FichiersEffectifsTest(EmpreinteTestCase):
 
     def test_l_ordre_est_plugin_machine_projet_puis_les_agents_md(self):
         write(self.home, "roles/reviewer.md", "machine reviewer")
-        names = [file["path"] for file in self.fingerprint()["files"]]
+        write(self.home, "philosophy/values.md", "machine values")
+        write(self.project, ".runwright/philosophy/values.md", "project values")
         roles = ("product", "architect", "developer", "diagnoser", "reviewer")
         plugin = [f"plugin:skills/{skill}/{file}" for skill in roles for file in ("SKILL.md", "method.md")]
         plugin += [f"plugin:skills/{rule}/SKILL.md" for rule in ("tdd", "bdd", "ddd", "clean-code", "ux")]
-        self.assertEqual(plugin + ["machine:roles/developer.md", "machine:roles/reviewer.md",
-                                   "project:roles/reviewer.md", "project:AGENTS.md"], names)
+        names = [file["path"] for file in self.fingerprint()["files"]]
+        self.assertEqual(plugin + SEED_NAMES
+                         + ["machine:roles/developer.md", "machine:roles/reviewer.md", "machine:philosophy/values.md",
+                            "project:roles/reviewer.md", "project:philosophy/values.md", "project:AGENTS.md"], names)
 
     def test_la_methode_livree_d_un_role_porte_le_hash_de_son_contenu(self):
         shipped = Path(__file__).resolve().parent.parent / "skills" / "developer" / "method.md"
@@ -115,6 +123,35 @@ class FichiersEffectifsTest(EmpreinteTestCase):
         found = self.fingerprint()
         pairs = sorted((file["path"], file["hash"]) for file in found["files"])
         self.assertEqual(digest("\n".join(f"{path}\t{hash}" for path, hash in pairs)), found["hash"])
+
+
+class PhilosophieDansLEmpreinteTest(EmpreinteTestCase):
+    def test_une_regle_de_la_machine_et_une_meditation_du_projet_portent_leur_couche_et_leur_hash(self):
+        write(self.home, "philosophy/rules/R-red-test.md", "machine rule")
+        write(self.project, ".runwright/philosophy/meditations/mine.md", "project meditation")
+        hashes = self.hashes()
+        self.assertEqual(digest("machine rule"), hashes["machine:philosophy/rules/R-red-test.md"])
+        self.assertEqual(digest("project meditation"), hashes["project:philosophy/meditations/mine.md"])
+
+    def test_une_regle_masquee_n_y_est_pas_et_le_fichier_off_qui_la_retire_y_est(self):
+        write(self.home, "philosophy/rules/R-red-test.md", "machine rule")
+        write(self.project, ".runwright/philosophy/rules/R-red-test.md", "---\noff: true\n---\n")
+        names = self.hashes().keys()
+        self.assertNotIn("machine:philosophy/rules/R-red-test.md", names)
+        self.assertIn("project:philosophy/rules/R-red-test.md", names)
+
+    def test_une_regle_d_un_seul_role_y_est_aussi(self):
+        write(self.home, "philosophy/rules/R-review.md", "---\nroles: [reviewer]\n---\nBatch.\n")
+        self.assertIn("machine:philosophy/rules/R-review.md", self.hashes())
+
+    def test_un_fichier_mal_forme_ou_sans_id_n_y_est_pas(self):
+        write(self.home, "philosophy/values.md", "---\nnever closed\n")
+        write(self.home, "philosophy/rules/red-test.md", "no id")
+        self.assertEqual([], [name for name in self.hashes() if name.startswith("machine:philosophy/")])
+
+    def test_les_meditations_du_plugin_y_sont(self):
+        names = self.hashes()
+        self.assertEqual(SEED_NAMES, [name for name in names if name.startswith("plugin:philosophy/")])
 
 
 class MemeFichiersMemeEmpreinteTest(EmpreinteTestCase):

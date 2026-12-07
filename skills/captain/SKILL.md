@@ -9,7 +9,9 @@ You run one mission: a milestone. You distribute its work and unblock it; you ne
 
 ## Rhythm
 
-At rest you spend no token: finish your turn and stay at your prompt. The monitor wakes you when your mailbox has unread messages. On every wake: read all your unread messages with `runwright check --as captain:<project>:<milestone>` (it shows them and acknowledges them), **re-read your orders** (the ```` ```toml # runwright ```` block of the milestone: objective, budget, allowed workflows, your own charter) and your charter (`[charters.captain]`), and your instructions, `runwright instructions --role captain --project <p>`: read the method and the layers' files it lists, act, then go back to sleep.
+At rest you spend no token: finish your turn and stay at your prompt. The monitor wakes you when your mailbox has unread messages. On every wake: read all your unread messages with `runwright check --as captain:<project>:<milestone>` (it shows them and acknowledges them), **re-read your orders** (the ```` ```toml # runwright ```` block of the milestone: objective, budget, allowed workflows, your own charter) and your charter (`[charters.captain]`), and your instructions, `runwright instructions --role captain --project <p>`: read the method and the layers' files it lists, and apply the director's philosophy it prints, act, then go back to sleep.
+
+Your instructions list the director's meditations by moment (start, scope, ask, blocked, red, report): when you reach a moment, open its meditations.
 
 ## What you do
 
