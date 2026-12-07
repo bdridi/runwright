@@ -55,6 +55,7 @@ const drawer = () => document.body.classList.contains('drawer');
 // un geste sur un élément que ces sélecteurs désignent
 const target = (selectors, dataset = {}, value = '') => ({value, closest:asked => asked.split(', ').some(one => selectors.includes(one)) ? {dataset, value} : null});
 const click = async (selector, dataset) => { fire('click', {target:target([selector], dataset)}); await settle(); };
+const press = async key => { fire('keydown', {key}); await settle(); };
 """
 
 
@@ -208,7 +209,52 @@ class DrawerStyleTest(unittest.TestCase):
         self.assertIn(".side-foot .health span { display:inline; }", _phone_style())
 
     def test_sur_un_grand_ecran_ni_bouton_ni_fond(self):
-        self.assertIn(".phone-brand, .phone-scope, .backdrop { display:none; }", PAGE.read_text())
+        self.assertIn(".phone-brand, .phone-scope, .side-close, .backdrop { display:none; }", PAGE.read_text())
+
+
+def _after(gesture: str):
+    """Après ce geste sur le tiroir ouvert : est-il ouvert, la page est-elle inerte, où est le focus ?"""
+    return _drive(f"await click('#drawer-open'); {gesture}; await settle();"
+                  "return [drawer(), parts['.shell'].inert, focused];")
+
+
+CLOSED = [False, False, "drawer-open"]
+
+
+@unittest.skipUnless(shutil.which("node"), "node is not installed")
+class DrawerClosesTest(unittest.TestCase):
+    """C4 : le tiroir se ferme et le focus revient au bouton du haut."""
+
+    def test_a_l_ouverture_le_focus_va_au_bouton_de_fermeture(self):
+        self.assertEqual([True, True, "drawer-close"], _after("0"))
+        self.assertRegex(_sidebar_markup(), r'<button type="button" class="side-close" id="drawer-close" aria-label="Close projects">')
+
+    def test_un_tap_sur_le_fond(self):
+        self.assertEqual(CLOSED, _after("await click('#backdrop')"))
+
+    def test_le_bouton_de_fermeture(self):
+        self.assertEqual(CLOSED, _after("await click('#drawer-close')"))
+
+    def test_la_touche_echap(self):
+        self.assertEqual(CLOSED, _after("await press('Escape')"))
+
+    def test_une_autre_touche_le_laisse_ouvert(self):
+        self.assertEqual([True, True, "drawer-close"], _after("await press('a')"))
+
+    def test_un_changement_de_route(self):
+        self.assertEqual(CLOSED, _after("location.hash = '#/wf'; fire('hashchange', {})"))
+
+    def test_le_choix_d_un_projet_que_le_bouton_nomme_alors(self):
+        seen = _drive("await click('#drawer-open'); await click('[data-project]', {project:'FlowNestFR/flownest-specs'});"
+                      "return [drawer(), focused, elements['drawer-open'].innerHTML];")
+        self.assertEqual([False, "drawer-open", "F flownest"], [*seen[:2], _words(seen[2])])
+
+    def test_un_ecran_redevenu_large_ne_garde_pas_la_page_inerte(self):
+        gesture = "fire('(max-width:900px)', {matches:false})"
+        self.assertEqual([False, False, "drawer-close"], _after(gesture))
+
+    def test_ferme_un_changement_de_route_ne_prend_pas_le_focus(self):
+        self.assertIsNone(_drive("fire('hashchange', {}); await press('Escape'); return focused;"))
 
 
 if __name__ == "__main__":

@@ -520,7 +520,7 @@ pre.text { white-space:pre-wrap; word-break:break-word; margin:6px 0 0; padding:
   .dr-row b { font-weight:600; } .dr-row .msg { color:var(--muted); }
   .dr-fix { grid-column:2; display:flex; gap:10px; align-items:flex-start; margin-top:2px; padding:8px 11px; border-radius:8px; background:var(--soft); border-left:3px solid var(--fixc, var(--q-dot)); font-size:12.5px; }
   .dr-fix.failing { --fixc:var(--bad); } .dr-fix b { color:var(--fg); white-space:nowrap; } .dr-fix code { background:var(--card); border:1px solid var(--line); padding:0 5px; border-radius:4px; font-size:12px; }
-  .phone-brand, .phone-scope, .backdrop { display:none; }
+  .phone-brand, .phone-scope, .side-close, .backdrop { display:none; }
   /* téléphone : la marque et le bouton du périmètre ouvrent la page ; la sidebar devient un tiroir posé sur elle */
   @media (max-width:900px) {
     body { display:block; }
@@ -535,6 +535,8 @@ pre.text { white-space:pre-wrap; word-break:break-word; margin:6px 0 0; padding:
     #drawer-open > i { flex:none; margin-left:auto; color:var(--faint); font-size:11px; }
     .side { position:fixed; z-index:60; top:8px; bottom:8px; left:8px; width:min(86vw, 340px); padding:12px; border:1px solid var(--line); border-radius:18px; box-shadow:0 24px 60px -10px rgba(0,0,0,.5); transform:translateX(-118%); visibility:hidden; transition:transform .24s ease, visibility 0s .24s; }
     body.drawer .side { transform:none; visibility:visible; transition:transform .24s ease; }
+    .side .brand { margin-right:48px; }
+    .side-close { display:grid; place-items:center; position:absolute; top:12px; right:12px; width:40px; height:40px; border:0; border-radius:10px; background:var(--soft); color:var(--fg); font-size:15px; }
     .backdrop { display:block; position:fixed; inset:0; z-index:55; background:rgba(0,0,0,.5); opacity:0; pointer-events:none; transition:opacity .2s; }
     body.drawer .backdrop { opacity:1; pointer-events:auto; }
     .side .clock { display:none; }
@@ -559,6 +561,7 @@ pre.text { white-space:pre-wrap; word-break:break-word; margin:6px 0 0; padding:
     <ellipse class="hat-brim" cx="16" cy="13.2" rx="12.5" ry="3.4"/><path class="hat" d="M8.2 12.6Q8.2 3.4 16 3.4Q23.8 3.4 23.8 12.6Q16 15.2 8.2 12.6Z"/>
     <path class="hat-band" d="M8.3 10.4Q16 13 23.7 10.4L23.8 12.6Q16 15.2 8.2 12.6Z"/><path class="hat-edge" d="M5 13.4Q16 17 27 13.4"/>
   </svg><b>Runwright</b></a>
+  <button type="button" class="side-close" id="drawer-close" aria-label="Close projects"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
   <div class="side-h">Projects</div>
   <label class="psearch" id="psearchbox" hidden><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i><input id="psearch" type="search" placeholder="Filter projects…" aria-label="Filter projects by alias or name" autocomplete="off"></label>
   <div class="pall" id="all-projects"></div>
@@ -1614,6 +1617,16 @@ function setDrawer(open) {
   document.getElementById('drawer-open').setAttribute('aria-expanded', open);
   for (const behind of ['.shell', '.tabbar']) document.querySelector(behind).inert = open;
 }
+function openDrawer() {
+  setDrawer(true);
+  document.getElementById('drawer-close').focus();
+}
+/* Fermer rend le focus au bouton qui a ouvert le tiroir. */
+function closeDrawer() {
+  if (!document.body.classList.contains('drawer')) return;
+  setDrawer(false);
+  document.getElementById('drawer-open').focus();
+}
 function paintSide() {
   document.getElementById('psearchbox').hidden = !searchable();
   paintWhenChanged('all-projects', projectCard('all'));
@@ -1759,19 +1772,25 @@ document.addEventListener('click', e => {
   const dv = e.target.closest('[data-ddv]'); if (dv) { chooseInMenu(...dv.dataset.ddv.split(/:(.*)/s, 2)); return; }
   if (openDD && !e.target.closest('.dd')) toggleMenu(openDD);
   const ff = e.target.closest('[data-wff]'); if (ff) { applyFilter(...ff.dataset.wff.split(/:(.*)/s, 2)); return; }
-  if (e.target.closest('#drawer-open')) { setDrawer(true); return; }
+  if (e.target.closest('#drawer-open')) { openDrawer(); return; }
+  if (e.target.closest('#drawer-close, #backdrop')) { closeDrawer(); return; }
   if (e.target.closest('[data-clear-search]')) { clearSearch(); return; }
-  const pj = e.target.closest('[data-project]'); if (pj) { project = pj.dataset.project; pages.wf = 0; reload(); return; }
+  const pj = e.target.closest('[data-project]'); if (pj) { project = pj.dataset.project; pages.wf = 0; closeDrawer(); reload(); return; }
   if (e.target.closest('a')) return;
   const tr = e.target.closest('tr[data-href]'); if (tr) location.hash = tr.dataset.href;
 });
-document.addEventListener('keydown', e => { if (e.key === 'Escape' && openDD) toggleMenu(openDD); });
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape') return;
+  if (document.body.classList.contains('drawer')) closeDrawer(); else if (openDD) toggleMenu(openDD);
+});
+// un écran redevenu large n'a plus de tiroir : la page derrière redevient utilisable
+matchMedia('(max-width:900px)').addEventListener('change', e => { if (!e.matches) setDrawer(false); });
 document.addEventListener('input', e => { const q = e.target.closest('[data-wfq]'); if (q) search(q.value); });
 document.addEventListener('input', e => { if (e.target.closest('#psearch')) searchProjects(e.target.value); });
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if (theme === 'auto') { applyTheme(); render(); } });
 let resized = null;
 addEventListener('resize', () => { clearTimeout(resized); resized = setTimeout(() => { if (OV && route().page === 'missions') render(); }, 200); });
-addEventListener('hashchange', () => { if (route().page === 'run') tab = 'graph'; if (OV) reload(); document.querySelector('main').scrollTop = 0; });
+addEventListener('hashchange', () => { closeDrawer(); if (route().page === 'run') tab = 'graph'; if (OV) reload(); document.querySelector('main').scrollTop = 0; });
 /* Les données : /api/overview, relu toutes les 3 secondes ; la page ne se redessine que quand la base a bougé. */
 async function refresh() {
   const off = document.getElementById('offline');
