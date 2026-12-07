@@ -96,5 +96,47 @@ class MenuHeadingsAndFiltersTest(unittest.TestCase):
         self.assertEqual(statuses, [_words(pill) for pill in pills])
 
 
+def _mission(**values) -> dict:
+    """Une mission telle que `/api/overview` la rend, sans programme."""
+    return {"id": "v1", "milestone": "v1", "project": "shop", "captain": "captain:shop:v1", "status": "active",
+            "objective": None, "orders": {}, "started_at": "2026-12-05T16:00:00+00:00", "runs": [], "programme": [],
+            "phases": {"shaping": [], "building": []}, "progress": {"done": 0, "total": 0}, "budget_usd": None,
+            "spent_usd": None, "report": None, "decided_alone": [], **values}
+
+
+def _ago(seconds: int) -> str:
+    return _play(f"return ago(new Date(Date.now() - {seconds} * 1000).toISOString());")
+
+
+@unittest.skipUnless(shutil.which("node"), "node is not installed")
+class RelativeDatesAndDurationsTest(unittest.TestCase):
+    """C3 : les dates relatives et les durées."""
+
+    def test_au_dela_d_une_minute_les_secondes_tombent(self):
+        self.assertEqual("5 min ago", _ago(5 * 60 + 53))
+        self.assertEqual("3 min ago", _ago(3 * 60))
+
+    def test_sous_la_minute(self):
+        self.assertEqual("just now", _ago(30))
+
+    def test_en_heures_puis_en_jours(self):
+        self.assertEqual("46 h ago", _ago(46 * 3600 + 12 * 60))
+        self.assertEqual("3 d ago", _ago(3 * 86400))
+
+    def test_une_longue_duree_compte_en_jours(self):
+        self.assertEqual("3 d", _play("return dur(3 * 86400);"))
+
+    def test_une_mission_dit_depuis_quand_elle_a_demarre(self):
+        card = _play("return missionCard(OV.missions[0]);", {**EMPTY_OVERVIEW, "missions": [_mission()]})
+        self.assertIn('started <time class="tick"', card)
+
+    def test_le_quota_repart_un_jour_de_semaine_anglais_sur_24_heures(self):
+        quota = {"captured_at": "2026-12-07T10:00:00+00:00", "stale": False,
+                 "windows": {"seven_day": {"used_percent": 42, "resets_at": "2026-12-07T22:48:00+00:00"}}}
+        gauge = _play("return quotaGauge(given.data);", data=quota)
+        self.assertIn("resets Mon 22:48", _words(gauge))
+        self.assertIn('title="7-day window: 42% used, resets Mon 22:48"', gauge)
+
+
 if __name__ == "__main__":
     unittest.main()

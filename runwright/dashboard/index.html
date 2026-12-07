@@ -529,11 +529,13 @@ pre.text { white-space:pre-wrap; word-break:break-word; margin:6px 0 0; padding:
 let OV = null, version = '', DATA = null;   // OV : la vue d'ensemble ; DATA : ce que la route courante a demandé en plus
 const now = () => Date.now();
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;'}[c]));
-const clock = at => new Date(at).toLocaleTimeString('fr-FR', {hour:'2-digit', minute:'2-digit'});
+const clock = at => new Date(at).toLocaleTimeString('en-GB', {hour:'2-digit', minute:'2-digit'});
 const stamp = at => new Date(at).toLocaleString('fr-FR', {day:'numeric', month:'short', hour:'2-digit', minute:'2-digit'});
 const secs = (a, b) => Math.max(0, Math.round(((b ? +new Date(b) : now()) - +new Date(a)) / 1000));
-const dur = s => s < 60 ? `${s} s` : s < 3600 ? `${Math.floor(s / 60)} min${s < 600 ? ' ' + String(s % 60).padStart(2, '0') : ''}` : s < 172800 ? `${Math.floor(s / 3600)} h ${String(Math.floor(s % 3600 / 60)).padStart(2, '0')}` : `${Math.round(s / 86400)} j`;
-const ago = at => at ? `il y a ${dur(secs(at))}` : '—';
+const dur = s => s < 60 ? `${s} s` : s < 3600 ? `${Math.floor(s / 60)} min${s < 600 ? ' ' + String(s % 60).padStart(2, '0') : ''}` : s < 172800 ? `${Math.floor(s / 3600)} h ${String(Math.floor(s % 3600 / 60)).padStart(2, '0')}` : `${Math.round(s / 86400)} d`;
+/* Une date relative ne garde qu'une unité : à la minute près, les secondes ne disent plus rien. */
+const agoText = s => s < 60 ? 'just now' : s < 3600 ? `${Math.floor(s / 60)} min ago` : s < 172800 ? `${Math.floor(s / 3600)} h ago` : `${Math.round(s / 86400)} d ago`;
+const ago = at => at ? agoText(secs(at)) : '—';
 /* Le temps relatif n'est pas dans le HTML peint : un tick le remplit, et une minute de plus ne reconstruit pas la page. */
 const when = at => at ? `<time class="tick" data-at="${esc(at)}"></time>` : '—';
 const liveDur = (from, to) => to ? dur(secs(from, to)) : `<time class="tick" data-from="${esc(from)}"></time>`;
@@ -620,7 +622,7 @@ function overviewPage() {
     <section><h3>Live runs</h3>${runs.length ? runTable(runs, 'live') : '<p class="empty">Rien ne tourne.</p>'}</section>
     <section><h3>Workflows</h3><div class="now-grid">${workflows().map(w => `<a class="card now-card" href="#/wf/${encodeURIComponent(w.name)}">
       <div class="now-big"><b>${esc(w.name)}</b><span class="tag">${esc(w.family)}</span></div>
-      <div class="muted">${w.runs} run(s)${w.live ? ` · ${w.live} vivant(s)` : ''}${w.escalated ? ` · <span style="color:var(--warn)">${w.escalated} escaladé(s)</span>` : ''}${w.last_at ? ' · dernier ' + when(w.last_at) : ''}</div></a>`).join('') || '<p class="empty">Aucun run dans la base.</p>'}</div></section>`;
+      <div class="muted">${w.runs} run(s)${w.live ? ` · ${w.live} vivant(s)` : ''}${w.escalated ? ` · <span style="color:var(--warn)">${w.escalated} escaladé(s)</span>` : ''}${w.last_at ? ' · last ' + when(w.last_at) : ''}</div></a>`).join('') || '<p class="empty">Aucun run dans la base.</p>'}</div></section>`;
 }
 
 /* --- les workflows : une seule liste des runs du périmètre, filtrée et paginée par le serveur ------- */
@@ -1175,7 +1177,7 @@ function preparation(runs) {
 function missionCard(m) {
   const {done, total} = m.progress, over = m.budget_usd && m.spent_usd > m.budget_usd;
   return `<section class="mission">
-  <div class="card"><div class="pills">${pill(m.status === 'active' ? 'running' : m.status)}<span class="proj">${esc(m.project)}</span>${role(m.captain)}${dockTag(m)}<span class="muted">démarrée ${when(m.started_at)}</span></div>
+  <div class="card"><div class="pills">${pill(m.status === 'active' ? 'running' : m.status)}<span class="proj">${esc(m.project)}</span>${role(m.captain)}${dockTag(m)}<span class="muted">started ${when(m.started_at)}</span></div>
     <h1 class="m-title">${esc(m.milestone)}</h1>
     ${m.objective ? `<div class="goal">${TARGET}<div><small>Objective</small><p>${objectiveText(m.objective)}</p></div></div>` : ''}</div>
   <div class="card voyage"><div class="v-fig">${voyage(m)}</div>
@@ -1232,13 +1234,13 @@ function breakdown(title, rows) {
 const COST_TABS = [['runs', 'Runs'], ['pilotage', 'Steering']];
 const costTabOf = rt => COST_TABS.some(([k]) => k === rt.id) ? rt.id : 'runs';
 const pct = x => `${Math.round(100 * (x || 0))} %`;
-const at2 = iso => iso ? new Date(iso).toLocaleString('fr-FR', {weekday:'short', hour:'2-digit', minute:'2-digit'}) : '—';
+const at2 = iso => iso ? `${new Date(iso).toLocaleDateString('en-GB', {weekday:'short'})} ${clock(iso)}` : '—';
 function quotaGauge(q) {
   if (!q) return `<div class="card quota"><h3>Claude quota</h3><p class="muted">Inconnu : il est noté par la statusline des sessions de runwright (first-mate, captains) dès qu'elles tournent.</p></div>`;
   const line = ([k, l]) => { const w = q.windows[k]; if (!w) return ''; const v = Math.round(w.used_percent);
-    return `<div class="stack"><span>${l}</span><span class="track" title="${l} : ${v} % utilisés, repart ${at2(w.resets_at)}"><i class="${v >= 90 ? 'over' : ''}" style="width:${v}%"></i></span><b class="num">${v} %</b></div>
-      <div class="muted small">repart ${at2(w.resets_at)}</div>`; };
-  return `<div class="card quota ${q.stale ? 'stale' : ''}"><h3>Claude quota <em>${q.stale ? '· noté ' + when(q.captured_at) + ', à confirmer' : '· ' + when(q.captured_at)}</em></h3>
+    return `<div class="stack"><span>${l}</span><span class="track" title="${l}: ${v}% used, resets ${at2(w.resets_at)}"><i class="${v >= 90 ? 'over' : ''}" style="width:${v}%"></i></span><b class="num">${v}%</b></div>
+      <div class="muted small">resets ${at2(w.resets_at)}</div>`; };
+  return `<div class="card quota ${q.stale ? 'stale' : ''}"><h3>Claude quota <em>${q.stale ? '· noted ' + when(q.captured_at) + ', to confirm' : '· ' + when(q.captured_at)}</em></h3>
     ${[['five_hour', '5-hour window'], ['seven_day', '7-day window']].map(line).join('')}</div>`;
 }
 function dayBars(days, label) {
