@@ -182,5 +182,49 @@ class NeverTest(unittest.TestCase):
         self.assertNotIn("nothing beyond them", _captain(_sourced()))
 
 
+def _decision(run: str, remedy: str, instruction: str | None) -> dict:
+    """Une décision prise seul, telle que le serveur la rend : les deux champs que le moteur journalise."""
+    return {"id": 1, "run": run, "at": "2026-12-07T10:00:00+00:00", "node": "publish",
+            "data": {"remedy": remedy, "instruction": instruction}}
+
+
+RETRY = _decision("build-72-a3e3", "retry", "Retry after a GitHub rate limit")
+BLOCK = _decision("build-71-a4e2", "block", "Add Blocked-by #72 on #73")
+
+
+def _alone(*decisions: dict) -> str:
+    card = _captain(_sourced(decided_alone=list(decisions)))
+    return re.search(r"<div><h4>Decided alone.*?</div>", card, re.S).group(0)
+
+
+@unittest.skipUnless(shutil.which("node"), "node is not installed")
+class DecidedAloneTest(unittest.TestCase):
+    """C3 : ce que le captain a décidé seul est dans sa carte."""
+
+    def test_le_titre_les_compte(self):
+        self.assertEqual("Decided alone · 2", _words(re.search(r"<h4>(.*?)</h4>", _alone(RETRY, BLOCK)).group(1)))
+
+    def test_chaque_ligne_a_son_run_son_remede_et_son_instruction(self):
+        lines = [_words(line) for line in re.findall(r"<li>(.*?)</li>", _alone(RETRY, BLOCK), re.S)]
+        self.assertEqual(["build-72-a3e3 remedy: retry · instruction: “Retry after a GitHub rate limit”",
+                          "build-71-a4e2 remedy: block · instruction: “Add Blocked-by #72 on #73”"], lines)
+
+    def test_chaque_ligne_mene_a_son_run(self):
+        self.assertEqual(["#/run/build-72-a3e3", "#/run/build-71-a4e2"],
+                         re.findall(r'href="([^"]*)"', _alone(RETRY, BLOCK)))
+
+    def test_une_decision_sans_instruction_ne_dit_que_son_remede(self):
+        alone = _alone(_decision("build-72-a3e3", "retry", None))
+        self.assertEqual("build-72-a3e3 remedy: retry", _words(re.search(r"<li>(.*?)</li>", alone, re.S).group(1)))
+
+    def test_sans_decision(self):
+        self.assertEqual("Decided alone · 0 Nothing yet.", _words(_alone()))
+
+    def test_l_ancienne_carte_n_est_plus_sur_la_fiche(self):
+        page = _card(_sourced(decided_alone=[RETRY]))
+        self.assertEqual(1, page.count("Decided alone"))
+        self.assertNotIn("to review", _words(page.replace(_captain(_sourced(decided_alone=[RETRY])), "")))
+
+
 if __name__ == "__main__":
     unittest.main()

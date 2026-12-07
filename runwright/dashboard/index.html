@@ -507,6 +507,8 @@ pre.text { white-space:pre-wrap; word-break:break-word; margin:6px 0 0; padding:
   .cap-facts { display:grid; grid-template-columns:repeat(auto-fit, minmax(min(210px, 100%), 1fr)); gap:12px 20px; min-width:0; }
   .cap-facts > div { min-width:0; overflow-wrap:anywhere; } .cap-facts h4 { margin:0 0 3px; font-size:11px; font-weight:600; text-transform:uppercase; letter-spacing:.07em; color:var(--muted); }
   .cap-facts p { margin:0; font-size:13px; } .cap-facts ul { display:grid; gap:2px; margin:0; padding-left:16px; font-size:12.5px; }
+  .cap-facts ul.alone { gap:3px; padding:0; list-style:none; } .alone li { display:flex; flex-wrap:wrap; gap:2px 8px; align-items:baseline; }
+  .alone .more { display:inline-flex; align-items:center; min-height:24px; font-family:"Geist Mono", ui-monospace, monospace; font-size:12px; }
   @media (max-width:820px) { .captain { grid-template-columns:minmax(0, 1fr); } }
   @media (max-width:520px) { .cap-av { width:72px; height:72px; } }
   .graph-note { font-size:12px; color:var(--muted); }
@@ -1477,11 +1479,18 @@ function neverList(lines) {
   if (!lines) return '<p class="muted">Not available.</p>';
   return lines.length ? `<ul>${lines.map(line => `<li>${esc(line)}</li>`).join('')}</ul>` : '<p class="muted">No line in the charter.</p>';
 }
+/* Ce qu'il a décidé seul : le run, et les deux champs que sa décision journalise. */
+function aloneList(decisions) {
+  if (!decisions.length) return '<p class="muted">Nothing yet.</p>';
+  return `<ul class="alone">${decisions.map(({run, data}) => `<li><a class="more" href="#/run/${encodeURIComponent(run)}">${esc(run)}</a>
+    <span class="muted">remedy: ${esc(data.remedy || '—')}${data.instruction ? ` · instruction: “${esc(data.instruction)}”` : ''}</span></li>`).join('')}</ul>`;
+}
 function captainCard(m) {
   return `<div class="card captain"><div class="cap-l">${CAPTAIN}<div class="cap-who"><h3>Meet your captain</h3><b class="cap-name">Captain of ${esc(shortName(m.milestone))}</b>
     <p class="bubble">${esc(captainLine(m))}</p></div></div>
     <div class="cap-facts">
-      <div><h4>Never</h4>${neverList(m.never)}</div></div></div>`;
+      <div><h4>Never</h4>${neverList(m.never)}</div>
+      <div><h4>Decided alone · <span class="cnt ${m.decided_alone.length ? 'q' : ''}">${m.decided_alone.length}</span></h4>${aloneList(m.decided_alone)}</div></div></div>`;
 }
 function missionCard(m) {
   const over = m.budget_usd && m.spent_usd > m.budget_usd;
@@ -1497,9 +1506,6 @@ function missionCard(m) {
   <div class="m-side">
     <div class="card"><h3>Budget</h3><b class="v-big">${usd(m.spent_usd || 0)}<em> / ${m.budget_usd != null ? usd(m.budget_usd) : '—'}</em></b>${bar(m.spent_usd || 0, m.budget_usd || 0, over ? 'over' : '')}</div>
     <div class="card"><h3>Captain's report</h3>${m.report ? `<pre class="text">${esc(m.report)}</pre>` : '<span class="muted">No report yet.</span>'}</div></div>
-  <div class="card"><h3>Decided alone, to review <span class="cnt ${m.decided_alone.length ? 'q' : ''}">${m.decided_alone.length}</span></h3>
-    ${m.decided_alone.length ? m.decided_alone.map(x => `<div class="callout info" style="margin-bottom:6px"><a class="more" href="#/run/${encodeURIComponent(x.run)}">${esc(x.run)}</a><span class="mono">${esc(x.node || '')}</span><span class="muted">${when(x.at)}</span>
-      <div style="flex-basis:100%">${kv(x.data)}</div></div>`).join('') : '<span class="muted">Nothing yet.</span>'}</div>
   ${m.orders && Object.keys(m.orders).length ? `<details class="card"><summary><b>Orders</b></summary>${kv(m.orders)}</details>` : ''}</section>`;
 }
 /* Le quai : où en est une mission active (sailing, docking tant qu'un de ses runs vit, docked). */

@@ -116,7 +116,8 @@ def _mission(connection, clock):
                        "spent_usd, report, started_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
                        ("v1.2", "shop", "v1.2", "captain:shop:v1.2", "active", json.dumps(orders), 25.0, 4.8, report, clock.at(300), clock.at(3)))
     _event(connection, "build-2", clock.at(30), "decided_alone", "code",
-           {"remedy": "answer", "decision": "Round to 2 decimals, half up.", "why": "The product owner left it open; cheapest option."})
+           {"remedy": "answer", "instruction": "Round to 2 decimals, half up.", "decision": "Round to 2 decimals, half up.",
+            "why": "The product owner left it open; cheapest option."})
 
 
 def _run(connection, clock, run_id, workflow, family, project, issue, request, status, node, started, events, costs, owner="first-mate", mission=None,
