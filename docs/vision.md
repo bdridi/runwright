@@ -321,6 +321,7 @@ Un seul nom par concept, partout : doc, skills, clés de config, commandes.
 | une part d'une feature | Slice | **slice** |
 | un point de décision | porte | **gate** |
 | une action déterministe | brique | **action** |
+| la conclusion de `qualify` sur une Opportunity | — | **verdict** : pursue, reshape, not yet, drop, director decides |
 | le tableau de bord | Scène | **dashboard** |
 | rôles | Dramaturg, Choreographer, Dancer, Critic | **product, architect, developer, reviewer** |
 | modes | assisted / autopilot | **trust** : full / review / supervised |
