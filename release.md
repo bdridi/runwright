@@ -1,5 +1,11 @@
 # Release notes
 
+## 0.31.0
+
+### Features
+
+- A run records the instructions it ran under: run_started carries the instructions fingerprint (one hash per instruction file, named by layer, and one for the set), and each version of a file is kept once in the base. (#126)
+
 ## 0.30.0
 
 ### Features
