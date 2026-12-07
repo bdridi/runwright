@@ -9,6 +9,7 @@ from runwright.config import plugin_root, runwright_home
 from runwright.scope import home_repo
 
 COMMON_RULES = ("tdd", "bdd", "ddd", "clean-code", "ux")
+AGENTS = ("first-mate", "captain")  # hors de la table des rôles : chacun a le skill de son nom
 PRECEDENCE = ("Precedence: your core (the skill) and the charters, gates and trust the run enforces always win; "
               "then the project, then the machine, then the plugin.")
 
@@ -52,6 +53,11 @@ def describe(role: str, skill: str, project_dir: str | None, plugin_dir: Path | 
     return "\n".join(line for line in lines if line)
 
 
+def role_and_agent_skills(config: dict) -> dict[str, str]:
+    """Le skill de chaque rôle de la config, puis de chaque agent."""
+    return {**_role_skills(config), **{agent: agent for agent in AGENTS}}
+
+
 def effective_files(config: dict, plugin_dir: Path | None = None) -> list[InstructionFile]:
     """Les fichiers qui existent, dans l'ordre : ceux du plugin, les fichiers de rôle de la machine puis du projet, les
     `AGENTS.md` des repos."""
@@ -93,10 +99,14 @@ def _label(file: RoleFile) -> str:
     return f"{file.kind} ({file.layer}{' override' if overridden else ''})"
 
 
+def _role_skills(config: dict) -> dict[str, str]:
+    return {role: spec.get("skill", role) for role, spec in config.get("roles", {}).items()}
+
+
 def _files_of_every_role(config: dict, plugin_dir: Path) -> list[RoleFile]:
     """Ce que lisent les rôles de la config, dans son ordre."""
-    return [file for role, spec in config.get("roles", {}).items()
-            for file in role_files(role, spec.get("skill", role), config.get("project_dir"), plugin_dir)]
+    return [file for role, skill in _role_skills(config).items()
+            for file in role_files(role, skill, config.get("project_dir"), plugin_dir)]
 
 
 def _plugin_files(roles: list[RoleFile], plugin_dir: Path) -> list[InstructionFile]:
