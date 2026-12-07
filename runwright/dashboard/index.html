@@ -13,7 +13,7 @@
   --radius:10px;
   --bg:#fff; --surface:#fafafa; --card:#fff; --fg:#0a0a0a; --muted:#696969; --faint:#8a8a8a; --line:#e5e5e5; --soft:#f5f5f5; --strong:#171717; --on-strong:#fafafa;
   --focus:#2563eb; --q:#c2410c; --q-bg:#ffedd5; --q-dot:#ea580c; --run:#854d0e; --run-bg:#fef9c3; --run-dot:#eab308;
-  --ok:#15803d; --ok-bg:#dcfce7; --bad:#b91c1c; --bad-bg:#fee2e2; --warn:var(--q); --warn-bg:var(--q-bg);
+  --ok:#15803d; --ok-bg:#dcfce7; --bad:#b91c1c; --bad-bg:#fee2e2; --on-bad:#fff; --warn:var(--q); --warn-bg:var(--q-bg);
   --product:#9333ea; --architect:#0f766e; --developer:#2563eb; --reviewer:#c2410c; --script:#525252; --director:#be123c; --captain:#525252;
   --proof:#15803d; --mutation:#be185d; --policy:#4338ca; --size:#a16207; --merge:#15803d; --start:#737373; --back:#dc2626;
 }
@@ -21,7 +21,7 @@
   :root:not([data-theme="light"]) {
     --bg:#0a0a0a; --surface:#0a0a0a; --card:#171717; --fg:#f0f0f0; --muted:#acacac; --faint:#8a8a8a; --line:rgba(255,255,255,.09); --soft:#262626; --strong:#e5e5e5; --on-strong:#171717;
     --focus:#60a5fa; --q:#fdba74; --q-bg:rgba(249,115,22,.15); --q-dot:#f97316; --run:#fde047; --run-bg:rgba(234,179,8,.13); --run-dot:#eab308;
-    --ok:#4ade80; --ok-bg:rgba(34,197,94,.14); --bad:#fca5a5; --bad-bg:rgba(239,68,68,.16);
+    --ok:#4ade80; --ok-bg:rgba(34,197,94,.14); --bad:#fca5a5; --bad-bg:rgba(239,68,68,.16); --on-bad:#1a0505;
     --product:#c084fc; --architect:#2dd4bf; --developer:#60a5fa; --reviewer:#fb923c; --script:#a3a3a3; --director:#fb7185; --captain:#a3a3a3;
     --proof:#4ade80; --mutation:#f472b6; --policy:#a5b4fc; --size:#facc15; --merge:#4ade80; --start:#8a8a8a; --back:#f87171;
   }
@@ -29,7 +29,7 @@
 :root[data-theme="dark"] {
     --bg:#0a0a0a; --surface:#0a0a0a; --card:#171717; --fg:#f0f0f0; --muted:#acacac; --faint:#8a8a8a; --line:rgba(255,255,255,.09); --soft:#262626; --strong:#e5e5e5; --on-strong:#171717;
     --focus:#60a5fa; --q:#fdba74; --q-bg:rgba(249,115,22,.15); --q-dot:#f97316; --run:#fde047; --run-bg:rgba(234,179,8,.13); --run-dot:#eab308;
-    --ok:#4ade80; --ok-bg:rgba(34,197,94,.14); --bad:#fca5a5; --bad-bg:rgba(239,68,68,.16);
+    --ok:#4ade80; --ok-bg:rgba(34,197,94,.14); --bad:#fca5a5; --bad-bg:rgba(239,68,68,.16); --on-bad:#1a0505;
     --product:#c084fc; --architect:#2dd4bf; --developer:#60a5fa; --reviewer:#fb923c; --script:#a3a3a3; --director:#fb7185; --captain:#a3a3a3;
     --proof:#4ade80; --mutation:#f472b6; --policy:#a5b4fc; --size:#facc15; --merge:#4ade80; --start:#8a8a8a; --back:#f87171;
 }
@@ -108,9 +108,11 @@ pre.text { white-space:pre-wrap; word-break:break-word; margin:6px 0 0; padding:
   .top nav a:hover { color:var(--fg); } .top nav a.on { background:var(--soft); color:var(--fg); font-weight:500; }
   .loading { color:var(--faint); font-size:13px; margin:24px 0; }
   .cnt { min-width:18px; height:18px; padding:0 5px; border-radius:999px; background:var(--soft); color:var(--fg); font-size:11px; font-weight:600; display:inline-grid; place-items:center; font-variant-numeric:tabular-nums; }
-  .cnt.q { background:var(--q-dot); color:#0a0a0a; } .cnt.run { background:var(--run-dot); color:#0a0a0a; } .top nav a.on .cnt:not(.q):not(.run) { background:var(--line); }
+  .cnt.q { background:var(--q-dot); color:#0a0a0a; } .cnt.run { background:var(--run-dot); color:#0a0a0a; } .top nav a.on .cnt:not(.q):not(.run):not(.bad) { background:var(--line); }
+  .cnt.bad { background:var(--bad); color:var(--on-bad); display:inline-flex; align-items:center; gap:4px; padding:0 6px; }
+  .cnt.bad i.dot { width:6px; height:6px; border-radius:50%; background:currentColor; }
   .health { margin-left:auto; display:flex; align-items:center; gap:6px; color:var(--muted); font-size:12px; }
-  .health i.dot { width:7px; height:7px; border-radius:50%; background:#16a34a; } .health.warn i.dot { background:var(--q-dot); } .health.warn { color:var(--q); }
+  .health i.dot { width:7px; height:7px; border-radius:50%; background:#16a34a; } .health.bad { color:var(--bad); font-weight:600; }
   .clock { font-family:"Geist Mono", ui-monospace, monospace; font-size:12px; color:var(--muted); font-variant-numeric:tabular-nums; }
   .subnav { display:flex; align-items:flex-end; gap:20px; padding:0 16px; border-bottom:1px solid var(--line); background:var(--bg); overflow-x:auto; position:sticky; top:44px; z-index:4; }
   .subnav:empty { display:none; }
@@ -459,15 +461,16 @@ pre.text { white-space:pre-wrap; word-break:break-word; margin:6px 0 0; padding:
   .pi .pn { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .side-foot { margin-top:auto; display:grid; gap:8px; padding:12px 8px 0; border-top:1px solid var(--line); }
   .side-foot .health { margin-left:0; }
+  .pi .badge.bad { display:flex; align-items:center; gap:4px; flex-basis:calc(100% - 31px); margin-left:31px; padding:0; background:none; }
   .side-row { display:flex; align-items:center; justify-content:space-between; }
   .ver { font-family:"Geist Mono", ui-monospace, monospace; font-size:11.5px; color:var(--faint); }
   .top nav { margin-left:0; }
   .top nav a.on { background:var(--accent-bg); color:var(--accent); }
-  .top nav a.on .cnt:not(.q):not(.run) { background:color-mix(in srgb, var(--accent) 20%, transparent); color:var(--accent); }
+  .top nav a.on .cnt:not(.q):not(.run):not(.bad) { background:color-mix(in srgb, var(--accent) 20%, transparent); color:var(--accent); }
   .subnav a.on { border-bottom-color:var(--accent); color:var(--accent); }
   .more { color:var(--accent); }
   .kpi b.run, .metric b.run { color:var(--run); } .kpi b.q, .metric b.q { color:var(--q); } .kpi b.accent { color:var(--accent); } .kpi b.bad { color:var(--bad); }
-  /* les couloirs par famille : sous chaque projet, les jauges de la machine en pied, la page Insights > Capacité */
+  /* les couloirs par famille : sous chaque projet, les jauges de la machine en pied, la page Clinic > Capacity */
   :root { --shaping:#9333ea; }
   @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --shaping:#c084fc; } }
   :root[data-theme="dark"] { --shaping:#c084fc; }
@@ -486,6 +489,18 @@ pre.text { white-space:pre-wrap; word-break:break-word; margin:6px 0 0; padding:
   .legend i { display:inline-block; width:8px; height:8px; border-radius:2px; margin-right:5px; background:var(--c); }
   .scroll-x { overflow-x:auto; }
   .note { padding:9px 12px; border-radius:var(--radius); background:var(--warn-bg); color:var(--warn); } .note.failing { background:var(--bad-bg); color:var(--bad); }
+  .note.ok { background:var(--ok-bg); color:var(--ok); }
+  /* la Clinic : le rapport du doctor, une carte par portée, un contrôle par ligne */
+  .dr-card { display:grid; gap:2px; padding:0; overflow:hidden; }
+  .dr-h { display:flex; align-items:center; gap:10px; flex-wrap:wrap; padding:11px 16px; border-bottom:1px solid var(--line); background:var(--soft); }
+  .dr-h b { font-size:14px; } .dr-h small { color:var(--muted); font-family:"Geist Mono", ui-monospace, monospace; font-size:11.5px; } .dr-h .sp { margin-left:auto; }
+  .dr-row { display:grid; grid-template-columns:104px minmax(0, 1fr); gap:4px 14px; padding:10px 16px; border-top:1px solid var(--line); align-items:start; overflow-wrap:anywhere; }
+  .dr-row:first-of-type { border-top:0; }
+  .dr-row .ck { display:inline-flex; align-items:center; gap:6px; font-size:12px; font-weight:700; padding:2px 9px; border-radius:999px; width:fit-content; background:var(--soft); color:var(--muted); }
+  .dr-row .ck.ok { background:var(--ok-bg); color:var(--ok); } .dr-row .ck.warning { background:var(--warn-bg); color:var(--warn); } .dr-row .ck.failing { background:var(--bad-bg); color:var(--bad); }
+  .dr-row b { font-weight:600; } .dr-row .msg { color:var(--muted); }
+  .dr-fix { grid-column:2; display:flex; gap:10px; align-items:flex-start; margin-top:2px; padding:8px 11px; border-radius:8px; background:var(--soft); border-left:3px solid var(--fixc, var(--q-dot)); font-size:12.5px; }
+  .dr-fix.failing { --fixc:var(--bad); } .dr-fix b { color:var(--fg); white-space:nowrap; } .dr-fix code { background:var(--card); border:1px solid var(--line); padding:0 5px; border-radius:4px; font-size:12px; }
   /* téléphone : la sidebar devient le bandeau du haut, les projets une rangée de pastilles qu'on fait défiler */
   @media (max-width:900px) {
     body { display:block; }
@@ -497,10 +512,12 @@ pre.text { white-space:pre-wrap; word-break:break-word; margin:6px 0 0; padding:
     .pi { width:auto; flex:none; padding:3px 10px 3px 3px; border:1px solid var(--line); border-radius:999px; }
     .pi.on { border-color:color-mix(in srgb, var(--accent) 45%, transparent); } .pi.on::before { display:none; }
     .pi .av { width:22px; height:22px; border-radius:999px; }
+    .pi .badge.bad { flex-basis:auto; margin-left:0; }
     .subnav { position:static; }
-    .plns, .gauges { display:none; }   /* le bandeau reste bas : la page Insights porte le détail */
+    .plns, .gauges { display:none; }   /* le bandeau reste bas : la page Clinic porte le détail */
     .tabbar a.on { color:var(--accent); }
     .subnav a.on { background:var(--accent); border-color:var(--accent); color:#fff; }
+    .dr-row { grid-template-columns:minmax(0, 1fr); } .dr-fix { grid-column:1; flex-direction:column; gap:2px; }
   }
 </style>
 </head>
@@ -511,7 +528,7 @@ pre.text { white-space:pre-wrap; word-break:break-word; margin:6px 0 0; padding:
   <nav class="plist" id="projects" aria-label="Projects"></nav>
   <div class="side-foot">
     <div class="gauges" id="gauges"></div>
-    <a class="health" id="health" href="#/overview"></a>
+    <a class="health" id="health" href="#/clinic/doctor"></a>
     <div class="side-row"><button class="theme" id="theme" title="Theme"></button><span class="clock" id="clock"></span></div>
     <div class="ver" id="ver"></div>
   </div>
@@ -1343,7 +1360,7 @@ function capacityRow([project, row]) {
   const cell = ([f, l]) => `<td>${laneCells(project, f, l)}<span class="faint">${esc(row[f].layer)}</span></td>`;
   return `<tr><td>${esc(project)}${row.mission ? `<div class="faint">mission ${esc(row.mission)}</div>` : ''}</td>${FAMILIES.map(cell).join('')}<td>${findingBadge(project, '<span class="badge ok">ok</span>')}</td></tr>`;
 }
-function insightsPage() {
+function capacityPage() {
   const head = '<div class="hero-line"><h1 style="margin:0">Capacity</h1><span>lanes per workflow family</span></div>';
   if (!OV.capacity) return `${head}<p class="empty">Capacity unavailable: start the dashboard with <code>runwright dashboard</code></p>`;
   const rows = Object.entries(OV.capacity.projects).map(capacityRow).join('') || '<tr><td colspan="4" class="muted">No project registered.</td></tr>';
@@ -1351,25 +1368,81 @@ function insightsPage() {
     <div class="scroll-x"><table class="list"><thead><tr><th>Project</th>${FAMILIES.map(([, l]) => `<th>${l}</th>`).join('')}<th>Doctor</th></tr></thead><tbody>${rows}</tbody></table></div>
     ${OV.capacity.findings.map(f => `<div class="note ${esc(f.status)}"><b>${esc(f.project)}</b>: ${esc(f.detail)}</div>`).join('')}`;
 }
-const INSIGHTS_TABS = [['capacity', 'Capacity']];
 
-/* --- le menu : la vue d'ensemble, les workflows (un onglet chacun), les missions, les coûts, les insights --- */
-const SECTIONS = [['overview', 'Overview'], ['wf', 'Workflows'], ['missions', 'Missions'], ['costs', 'Costs'], ['insights', 'Insights']];
+/* --- la Clinic : la capacité de la machine et le rapport du doctor ---------------------------------------------- */
+/* `OV.doctor` est `doctor.json` tel quel : {captured_at, checks:[{status, scope, name, detail, fix}]} ; `scope` vaut
+   'machine' ou l'alias d'un projet. Un problème est un contrôle en `warning` ou en `failing`. */
+const CHECK = {ok:['fa-check', 'ok'], warning:['fa-triangle-exclamation', 'warning'], failing:['fa-circle-xmark', 'failing']};
+const PROBLEMS = new Set(['warning', 'failing']);
+const problemsIn = checks => checks.filter(c => PROBLEMS.has(c.status));
+const problems = () => problemsIn(OV?.doctor?.checks || []);
+const aliasOf = project => OV.aliases?.[project] || null;
+const fullNameOf = alias => Object.entries(OV.aliases || {}).find(([, a]) => a === alias)?.[0] || '';
+const problemsOf = project => aliasOf(project) ? problems().filter(c => c.scope === aliasOf(project)) : [];
+/* La ligne d'état au pied de la sidebar ne parle que pour le doctor ; l'icône accompagne les mots. */
+function healthLine() {
+  const n = problems().length;
+  return n ? {cls:'health bad', html:`<i class="fa-solid fa-triangle-exclamation"></i><span>${plural(n, 'problem')} · see Clinic</span>`}
+    : {cls:'health', html:'<i class="dot"></i><span>Runwright OK</span>'};
+}
+const code = text => esc(text).replace(/`([^`]+)`/g, '<code>$1</code>');
+/* La machine d'abord, puis les projets qui ont un problème, puis les autres ; à rang égal, l'ordre du fichier. */
+function doctorScopes() {
+  const by = new Map();
+  for (const check of OV.doctor.checks) by.set(check.scope, [...(by.get(check.scope) || []), check]);
+  const rank = ([scope, checks]) => scope === 'machine' ? 0 : problemsIn(checks).length ? 1 : 2;
+  return [...by].sort((a, b) => rank(a) - rank(b));
+}
+function checkRow(c) {
+  const [icon, word] = CHECK[c.status];
+  const fix = PROBLEMS.has(c.status) && c.fix ? `<div class="dr-fix ${c.status}"><b><i class="fa-solid fa-wrench"></i> fix</b><span>${code(c.fix)}</span></div>` : '';
+  return `<div class="dr-row"><span class="ck ${c.status}"><i class="fa-solid ${icon}"></i>${word}</span><div><b class="mono">${esc(c.name)}</b> <span class="msg">· ${esc(c.detail)}</span></div>${fix}</div>`;
+}
+const checkRows = checks => [...problemsIn(checks), ...checks.filter(c => !PROBLEMS.has(c.status))].map(checkRow).join('');
+function scopeCard([scope, checks]) {
+  const title = scope === 'machine' ? 'Machine' : scope, full = scope === 'machine' ? '' : fullNameOf(scope);
+  const n = problemsIn(checks).length, tone = !n ? 'ok' : checks.some(c => c.status === 'failing') ? 'bad' : 'q';
+  return `<div class="card dr-card"><div class="dr-h"><b>${esc(title)}</b>${full ? `<small>${esc(full)}</small>` : ''}
+    <span class="sp ${tone}"><i class="fa-solid ${n ? 'fa-triangle-exclamation' : 'fa-check'}"></i>${n ? plural(n, 'check') + ' to look at' : 'all ok'}</span></div>${checkRows(checks)}</div>`;
+}
+function problemsCallout(scopes) {
+  const n = problems().length;
+  if (!n) return '<div class="note ok"><i class="fa-solid fa-check"></i> All checks pass</div>';
+  const named = scopes.filter(([, checks]) => problemsIn(checks).length)
+    .map(([scope, checks]) => `${esc(scope)}: ${problemsIn(checks).map(c => esc(c.name)).join(', ')}`).join(' · ');
+  return `<div class="callout"><b><i class="fa-solid fa-triangle-exclamation"></i> ${plural(n, 'problem')} to fix.</b><span>${named}</span></div>`;
+}
+function doctorPage() {
+  if (!OV.doctor) return '<p class="empty">No doctor report yet: run <code>runwright doctor</code></p>';
+  const scopes = doctorScopes();
+  return `<div class="hero-line"><h1 style="margin:0">Doctor report</h1><span>checked ${when(OV.doctor.captured_at)} · run <code>runwright doctor</code> to refresh</span></div>
+    ${problemsCallout(scopes)}${scopes.map(scopeCard).join('')}`;
+}
+const CLINIC_TABS = [['capacity', 'Capacity'], ['doctor', 'Doctor report']];
+const clinicTabOf = rt => rt.id === 'doctor' ? 'doctor' : 'capacity';
+const clinicPage = rt => clinicTabOf(rt) === 'doctor' ? doctorPage() : capacityPage();
+
+/* --- le menu : la vue d'ensemble, les workflows (un onglet chacun), les missions, les coûts, la Clinic --- */
+const SECTIONS = [['overview', 'Overview'], ['wf', 'Workflows'], ['missions', 'Missions'], ['costs', 'Costs'], ['clinic', 'Clinic']];
 function route() {
   const [path, search = ''] = location.hash.slice(2).split(/\?(.*)/s, 2);
   const [page = 'overview', id = ''] = path.split('/').map(decodeURIComponent);
-  return {page:['overview', 'wf', 'run', 'missions', 'costs', 'insights'].includes(page) ? page : 'overview', id, query:new URLSearchParams(search)};
+  const query = new URLSearchParams(search);
+  if (page === 'insights') return {page:'clinic', id:'capacity', query};
+  return {page:['overview', 'wf', 'run', 'missions', 'costs', 'clinic'].includes(page) ? page : 'overview', id, query};
 }
 const sectionOf = rt => rt.page === 'run' ? 'wf' : rt.page;
-const sectionHref = k => k === 'costs' ? '#/costs/runs' : k === 'insights' ? '#/insights/capacity' : `#/${k}`;
+const sectionHref = k => k === 'costs' ? '#/costs/runs' : k === 'clinic' ? '#/clinic/capacity' : `#/${k}`;
 const sectionBadge = k => !OV ? {n:0, cls:''} : k === 'overview' ? (escalations().length ? {n:escalations().length, cls:'q'} : {n:live().length, cls:'run'})
-  : k === 'missions' ? {n:missions().filter(m => m.status === 'active').length, cls:''} : {n:0, cls:''};
+  : k === 'missions' ? {n:missions().filter(m => m.status === 'active').length, cls:''}
+  : k === 'clinic' ? {n:problems().length, cls:'bad'} : {n:0, cls:''};
 const TAB_ICON = {
   overview:'<circle cx="12" cy="12" r="9"/><polygon points="10 8 16 12 10 16 10 8"/>', wf:'<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
   missions:'<path d="M4 21V4h12l-2 4 2 4H4"/>', costs:'<path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 6-6"/>',
-  insights:'<path d="M5 21v-7M12 21V4M19 21v-11"/>',
+  clinic:'<path d="M5 21v-7M12 21V4M19 21v-11"/>',
 };
-const badgeOf = k => { const {n, cls} = sectionBadge(k); return n ? `<span class="cnt ${cls}">${n}</span>` : ''; };
+const countBadge = (n, cls) => n ? `<span class="cnt ${cls}">${cls === 'bad' ? '<i class="dot"></i>' : ''}${n}</span>` : '';
+const badgeOf = k => { const {n, cls} = sectionBadge(k); return countBadge(n, cls); };
 function menu(rt) {
   const on = sectionOf(rt);
   return {
@@ -1377,7 +1450,7 @@ function menu(rt) {
     tabs:SECTIONS.map(([k, l]) => `<a href="${sectionHref(k)}" class="${k === on ? 'on' : ''}"><span class="ti"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">${TAB_ICON[k]}</svg>${badgeOf(k)}</span><span>${l}</span></a>`).join(''),
     sub:on === 'missions' && OV ? missionTabs(rt.id)
       : on === 'costs' ? COST_TABS.map(([k, l]) => `<a href="#/costs/${k}" role="tab" class="${k === costTabOf(rt) ? 'on' : ''}" aria-selected="${k === costTabOf(rt)}">${l}</a>`).join('')
-      : on === 'insights' ? INSIGHTS_TABS.map(([k, l]) => `<a href="#/insights/${k}" role="tab" class="on" aria-selected="true">${l}</a>`).join('') : '',
+      : on === 'clinic' ? CLINIC_TABS.map(([k, l]) => `<a href="#/clinic/${k}" role="tab" class="${k === clinicTabOf(rt) ? 'on' : ''}" aria-selected="${k === clinicTabOf(rt)}">${l}${k === 'doctor' ? countBadge(problems().length, 'bad') : ''}</a>`).join('') : '',
   };
 }
 
@@ -1415,10 +1488,11 @@ const hueOf = name => PROJECT_HUES[[...name].reduce((h, c) => (h * 31 + c.charCo
 function projectItem([key, label]) {
   const mine = x => key === 'all' || x.project === key;
   const running = OV.live.filter(r => mine(r) && r.status !== 'escalated').length, open = OV.escalations.filter(mine).length;
+  const ill = problemsOf(key).length;
   const avatar = key === 'all' ? '<span class="av" style="--c:var(--accent)"><i class="fa-solid fa-layer-group"></i></span>'
     : `<span class="av" style="--c:var(${hueOf(key)})">${esc(key[0].toUpperCase())}</span>`;
   return `<button class="pi ${project === key ? 'on' : ''}" data-project="${esc(key)}" aria-pressed="${project === key}">${avatar}<span class="pn">${esc(label)}</span>
-    ${running ? `<span class="cnt run" title="${plural(running, 'live run')}">${running}</span>` : ''}${open ? `<span class="cnt q" title="${needText(open)}">${open}</span>` : ''}${projectLanes(key)}</button>`;
+    ${running ? `<span class="cnt run" title="${plural(running, 'live run')}">${running}</span>` : ''}${open ? `<span class="cnt q" title="${needText(open)}">${open}</span>` : ''}${ill ? `<span class="badge bad" title="${plural(ill, 'problem')} found by the doctor"><i class="fa-solid fa-triangle-exclamation"></i>${plural(ill, 'problem')}</span>` : ''}${projectLanes(key)}</button>`;
 }
 let paintedSide = '';
 function paintSide() {
@@ -1463,14 +1537,13 @@ async function dockCommand(name) {
   paintDock();
   await refresh();
 }
-const PAGES = {overview:overviewPage, wf:workflowsPage, run:runPage, missions:rt => missionsPage(rt.id), costs:costsPage, insights:insightsPage};
+const PAGES = {overview:overviewPage, wf:workflowsPage, run:runPage, missions:rt => missionsPage(rt.id), costs:costsPage, clinic:clinicPage};
 async function render() {
   const rt = route();
   paintSide();
   paintFrame(rt);
   paintDock();
-  const ok = !OV.escalations.length && OV.agents.every(a => AGENT_OK.has(a.status));
-  const h = document.getElementById('health'); h.className = 'health' + (ok ? '' : ' warn'); h.innerHTML = `<i class="dot"></i><span>${ok ? 'Runwright OK' : 'Check Runwright'}</span>`;
+  const health = healthLine(), h = document.getElementById('health'); h.className = health.cls; h.innerHTML = health.html;
   let paintedNow = null;
   keepingCaret(() => { paintedNow = paintPage(PAGES[rt.page](rt)); });
   const dark = isDark();

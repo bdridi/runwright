@@ -1,0 +1,1 @@
+The dashboard's Insights page is now the Clinic: Capacity, plus a Doctor report fed by `~/.runwright/doctor.json` (written by `runwright doctor`, `setup`, `upgrade` and the monitor every `[monitor] doctor_interval_seconds`, default 600), with problems counted on the menu, in the status line and on the project.

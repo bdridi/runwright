@@ -95,6 +95,12 @@ def registered_projects(config: dict) -> list[str]:
     return [entry["project"] for entry in (config.get("projects") or {}).values() if entry.get("project")]
 
 
+def registry_aliases(config: dict) -> dict:
+    """L'alias de chaque projet inscrit, par son repo GitHub : `{owner/repo: alias}`."""
+    projects = config.get("projects") or {}
+    return {entry["project"]: alias for alias, entry in projects.items() if entry.get("project")}
+
+
 def project_config(project: str, config: dict) -> dict:
     """La config d'un projet inscrit, lue dans son dossier ; sinon la config donnée."""
     path = registered_dir(project, config)

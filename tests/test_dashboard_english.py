@@ -67,7 +67,7 @@ class MenuHeadingsAndFiltersTest(unittest.TestCase):
 
     def test_les_sections_du_menu(self):
         nav = _play("return menu(route()).nav;")
-        self.assertEqual(["Overview", "Workflows", "Missions", "Costs", "Insights"], _labels(nav, "a"))
+        self.assertEqual(["Overview", "Workflows", "Missions", "Costs", "Clinic"], _labels(nav, "a"))
 
     def test_les_titres_des_pages_vue_d_ensemble_et_couts(self):
         costs = {"runs": {"totals": {"usd": 1, "tokens_in": 0, "tokens_out": 0, "cache_read": 0, "cache_write": 0,
@@ -193,7 +193,7 @@ class EmptyStatesTooltipsAndButtonsTest(unittest.TestCase):
 
     def test_aucun_projet_inscrit(self):
         capacity = {"machine": {"building": 4, "shaping": 4}, "projects": {}, "used": {}, "findings": []}
-        page = _play("return insightsPage();", {**EMPTY_OVERVIEW, "capacity": capacity})
+        page = _play("return capacityPage();", {**EMPTY_OVERVIEW, "capacity": capacity})
         self.assertIn("No project registered.", _words(page))
 
     def test_les_infobulles_du_theme_et_d_une_issue(self):

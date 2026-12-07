@@ -13,7 +13,8 @@ from dataclasses import replace
 from functools import partial
 from pathlib import Path
 
-from runwright import building, capacity, costs, defects, dock, escalations, launch as launching, rework, routing, triggers
+from runwright import (building, capacity, costs, defects, dock, doctor_report, escalations, launch as launching, rework,
+                       routing, triggers)
 from runwright.round_cache import RoundCache
 from runwright.config import REWORK, dock_state, project_config, queue_settings, registered_projects, release_notes
 
@@ -23,6 +24,7 @@ ENDED_STATUSES = ("done", "parked", "failed")
 WAKE_TEXT = "You have unread messages in your runwright mailbox. Check it now with `runwright check` and handle them."
 GITHUB_INTERVAL = 120  # secondes entre deux tours GitHub (`[monitor] github_interval_seconds`)
 MILESTONE_INTERVAL = 300  # secondes entre deux lectures du milestone d'une mission (`[monitor] milestone_interval_seconds`)
+DOCTOR_INTERVAL = 600  # secondes entre deux rapports du doctor (`[monitor] doctor_interval_seconds`)
 BUDGET_WARNING = 0.8  # la part du budget d'une mission à laquelle son captain est prévenu
 
 
@@ -606,12 +608,29 @@ def _recurrence(ports, home: str, known: dict, event: dict) -> list[str]:
                       routing.FIRST_MATE, "defect.recurred", f"{home}#{issue.number}", detail)
 
 
+def probe_doctor(ports, config, now) -> list[str]:
+    """Le rapport que le dashboard affiche : le doctor est rejoué quand `doctor.json` a `[monitor]
+    doctor_interval_seconds`. L'âge est celui du fichier : un `runwright doctor` lancé à la main compte."""
+    path = doctor_report.default_path()
+    every = config.get("monitor", {}).get("doctor_interval_seconds", DOCTOR_INTERVAL)
+    return _record_doctor(ports, config, now, path) if doctor_report.is_due(path, now, every) else []
+
+
+def _record_doctor(ports, config, now, path: Path) -> list[str]:
+    from runwright import doctor  # le doctor importe le monitor (son nom d'agent) : import paresseux
+    checks = doctor.doctor(ports, config)
+    if not doctor_report.write(checks, path, now):
+        return [f"doctor report not written: {path}"]
+    problems = sum(check.status in (doctor.WARNING, doctor.FAILING) for check in checks)
+    return [f"doctor report written: {problems} problem(s)"]
+
+
 _DEFECTS: dict = {"read_at": None, "known": {}, "last_event": 0}  # le cache de la sonde, le temps du processus
 _MILESTONES: dict[str, datetime] = {}  # {mission: instant de sa dernière lecture}, le temps du processus
 
 
-GITHUB_PROBES = {probe_issues, probe_unblocked, probe_milestones, probe_defects}
-PROBES: list = [probe_dock, probe_issues, probe_costs, probe_budgets, probe_milestones, probe_defects]
+GITHUB_PROBES = {probe_issues, probe_unblocked, probe_milestones, probe_defects, probe_doctor}
+PROBES: list = [probe_dock, probe_issues, probe_costs, probe_budgets, probe_milestones, probe_defects, probe_doctor]
 
 
 # ---------- envoi dédoublonné ----------

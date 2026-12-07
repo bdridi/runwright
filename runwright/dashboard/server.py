@@ -8,7 +8,9 @@ aucun appel à GitHub ni à Orca. N'écoute que sur 127.0.0.1.
 API JSON :
 - `/api/overview?since=<version>` : runs vivants (chacun avec `worker`, qui le tient : `at_work.py`), escalades
   ouvertes (chacune avec `holder`, qui doit décider), agents, workflows, missions, coûts, capacité
-  (les couloirs que donne le fournisseur `lanes` de l'appelant, et leur usage ; `null` sans fournisseur) ;
+  (les couloirs que donne le fournisseur `lanes` de l'appelant, et leur usage ; `null` sans fournisseur), `doctor`
+  (le dernier rapport du doctor, tel que `doctor.json` le porte ; `null` sans lui) et `aliases` (`{owner/repo: alias}`,
+  du fournisseur `aliases` de l'appelant ; `null` sans fournisseur) ;
   `{"version", "unchanged": true}` quand la base n'a pas bougé depuis `since` ;
 - `/api/runs?project=&status=&family=&workflow=&q=&page=&per_page=` : une page des runs d'un périmètre, les actifs
   d'abord (`run_list.py`) ; `status=running|needs|parked|done|failed` (`active`, gardé pour les anciens liens : running
@@ -19,8 +21,10 @@ API JSON :
   avancement, leur budget, leur rapport et les décisions prises seul ;
 - `/api/costs?project=` : le Box Office (les runs, le pilotage) et le quota de Claude.
 
-Il ne lit jamais les fichiers de config : l'appelant lui donne les couloirs. Hors de la base, il ne lit que le quota que `runwright statusline` note à côté d'elle (`capacity/claude.json`) et le
-fichier du quai que l'appelant lui désigne (`dock.json`, dans la vue d'ensemble).
+Il ne lit jamais les fichiers de config : l'appelant lui donne les couloirs et les alias. Hors de la base, il ne lit que
+le quota que `runwright statusline` note à côté d'elle (`capacity/claude.json`) et les deux fichiers que l'appelant lui
+désigne pour la vue d'ensemble : le quai (`dock.json`) et le rapport du doctor (`doctor.json`). Il ne lance jamais le
+doctor.
 
 Ses deux seules écritures, `POST /api/dock` (`{"park_gated": bool}`) et `POST /api/sail`, jouent les commandes que
 l'appelant lui donne (sans elles : 404). Elles exigent un `Host` et un `Origin` locaux et un corps JSON (sinon 403) ;
@@ -38,7 +42,7 @@ from pathlib import Path
 from datetime import datetime, timezone
 from urllib.parse import parse_qs, unquote, urlparse
 
-from runwright import quota
+from runwright import doctor_report, quota
 from runwright.dashboard import box_office, programme, run_list
 from runwright.dashboard.at_work import with_workers
 from runwright.dashboard.flow import flow_of
@@ -58,9 +62,9 @@ class Refused(Exception):
     """Une commande du quai refusée ; le message, en anglais, est rendu à la page."""
 
 
-def serve(db_path, port=DEFAULT_PORT, dock_path=None, commands=None, lanes=None):
+def serve(db_path, port=DEFAULT_PORT, dock_path=None, commands=None, lanes=None, doctor_path=None, aliases=None):
     """Sert le dashboard jusqu'à l'interruption."""
-    server = make_server(db_path, port, dock_path, commands, lanes)
+    server = make_server(db_path, port, dock_path, commands, lanes, doctor_path, aliases)
     print(f"The dashboard is on http://127.0.0.1:{server.server_address[1]}")
     try:
         server.serve_forever()
@@ -70,25 +74,30 @@ def serve(db_path, port=DEFAULT_PORT, dock_path=None, commands=None, lanes=None)
         server.server_close()
 
 
-def make_server(db_path, port=DEFAULT_PORT, dock_path=None, commands=None, lanes=None):
+def make_server(db_path, port=DEFAULT_PORT, dock_path=None, commands=None, lanes=None, doctor_path=None, aliases=None):
     """Le serveur prêt à servir (port 0 : un port libre) ; l'appelant lance `serve_forever`."""
     server = ThreadingHTTPServer(("127.0.0.1", port), _Handler)
     server.db_path = str(db_path)
     server.dock_path = dock_path
     server.commands = commands or {}  # {"dock": fn(park_gated) -> lignes, "sail": fn() -> lignes}
     server.lanes = lanes  # fn() -> la config des couloirs (`capacity.view`)
+    server.doctor_path = doctor_path
+    server.aliases = aliases  # fn() -> {owner/repo: alias}, les alias du registre
     return server
 
 
 # --- les réponses de l'API ------------------------------------------------------------------------------------------
 
-def overview(connection, since="", capacity=None, dock_path=None, lanes=None):
-    """Ce que la page d'ensemble affiche ; `unchanged` quand ni la base, ni le quota, ni le quai, ni les couloirs n'ont
-    bougé depuis `since`."""
+def overview(connection, since="", capacity=None, dock_path=None, lanes=None, doctor_path=None, aliases=None):
+    """Ce que la page d'ensemble affiche ; `unchanged` quand ni la base, ni le quota, ni le quai, ni les couloirs, ni le
+    rapport du doctor, ni les alias n'ont bougé depuis `since`."""
     gauge = quota.read(capacity) if capacity else None
     dock = _dock_of(dock_path)
-    given = _given_lanes(lanes)
-    version = _version(connection) + (gauge or {}).get("captured_at", "") + _stamp(dock) + _stamp(given)
+    given = _given(lanes)
+    doctor = doctor_report.read(doctor_path) if doctor_path else None
+    names = _given(aliases)
+    version = (_version(connection) + (gauge or {}).get("captured_at", "") + _stamp(dock) + _stamp(given)
+               + (doctor or {}).get("captured_at", "") + _stamp(names))
     if version == since:
         return {"version": version, "unchanged": True}
     runs = with_workers(connection, _runs(connection, "status IN ('running','waiting','escalated')"))
@@ -104,14 +113,16 @@ def overview(connection, since="", capacity=None, dock_path=None, lanes=None):
         "quota": gauge,
         "capacity": None if given is None else {**given, "used": _lane_usage(connection)},
         "dock": dock,
+        "doctor": doctor,
+        "aliases": names,
         "plugin_version": _plugin_version(),
     }
 
 
-def _given_lanes(lanes):
-    """Ce que donne le fournisseur des couloirs ; None sans lui, ou s'il échoue : le reste de la page s'affiche."""
+def _given(provider):
+    """Ce que donne un fournisseur de l'appelant ; None sans lui, ou s'il échoue : le reste de la page s'affiche."""
     try:
-        return lanes() if lanes else None
+        return provider() if provider else None
     except Exception:
         return None
 
@@ -447,7 +458,7 @@ class _Handler(BaseHTTPRequestHandler):
         try:
             with closing(_read_only(self.server.db_path)) as connection:
                 body = _api(connection, url.path, query, _capacity_of(self.server.db_path), self.server.dock_path,
-                            self.server.lanes)
+                            self.server.lanes, self.server.doctor_path, self.server.aliases)
         except NotFound:
             return self._reply_json(404, {"error": "not found"})
         except (sqlite3.Error, OSError) as error:
@@ -483,9 +494,9 @@ def _capacity_of(db_path):
     return Path(db_path).parent / "capacity" / "claude.json"
 
 
-def _api(connection, path, query, capacity=None, dock_path=None, lanes=None):
+def _api(connection, path, query, capacity=None, dock_path=None, lanes=None, doctor_path=None, aliases=None):
     if path == "/api/overview":
-        return overview(connection, query.get("since", ""), capacity, dock_path, lanes)
+        return overview(connection, query.get("since", ""), capacity, dock_path, lanes, doctor_path, aliases)
     if path == "/api/costs":
         return costs_report(connection, query.get("project", ""), capacity)
     if path == "/api/runs":

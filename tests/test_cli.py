@@ -190,7 +190,8 @@ class CliTest(unittest.TestCase):
     def test_monitor_joue_une_boucle(self):
         self.config["monitor"] = {"interval_seconds": 0}
         loops = iter([True, False])
-        with mock.patch.object(cli, "_monitor_keep_going", lambda: next(loops)):
+        with mock.patch.object(cli, "_monitor_keep_going", lambda: next(loops)), \
+                mock.patch("runwright.doctor.doctor", return_value=[]):  # sa sonde ne doit pas sonder la machine
             code, _, _ = self.call("monitor")
         self.assertEqual(code, 0)
         self.assertEqual([a["name"] for a in self.ports.store.agents()], ["monitor"])

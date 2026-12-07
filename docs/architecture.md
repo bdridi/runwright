@@ -60,6 +60,8 @@ runwright/
                                 relance du dashboard et du monitor, notes de release
   capacity.py                   les couloirs par famille : combien, de quelle couche, qui les occupe, ce qui est refusé (§8.5)
   doctor.py                     `runwright doctor` : le contrôle de santé, en lecture seule, de la machine et des projets
+  doctor_report.py              son dernier rapport, `~/.runwright/doctor.json` : écrit par la CLI et le monitor, lu par le
+                                dashboard (ADR 0003)
   effective.py                  `runwright config --effective` : la config couche par couche, ce qu'un lancement résoudrait
   cli.py                        les sous-commandes de bin/runwright
   ports/code_host.py            Protocol CodeHost + dataclasses
@@ -389,7 +391,7 @@ dashboard en fait une jauge (périmée au-delà de 45 minutes sans session de ru
 | `runwright upgrade [--restart-sessions]` | director (via `/runwright:upgrade`), jamais un agent | passe la machine sur la version du plugin qui s'exécute (§8.1) |
 | `runwright dock [--park-gated] [--caller c]` | director, first-mate (jamais un captain) | met la machine à quai (§8.4) |
 | `runwright sail [--caller c]` | director, first-mate (jamais un captain) | la remet en mer et relance les runs parqués par le quai (§8.4) |
-| `runwright doctor [--project <alias\|owner/repo>]` | tous | lecture seule : la machine (outils, `gh auth`, lanceur, version, terminaux, boîtes lues sans acquitter, courrier acquitté resté non lu dans Orca, captains) et chaque projet inscrit (registre, config, workflows, repos, champs de la file, couloirs (§8.5), secrets de CI), et, pour la machine comme pour chaque projet, les fichiers de rôle (suffixes, doublons, sections du core redéfinies : la structure, jamais la prose) et la philosophie de la couche (§5 : une règle sans id dans son nom, un front matter mal formé, une méditation au moment inconnu ou sans `line`, plus de 12 méditations en vigueur ; pour un projet, un set de règles qu'un `AGENTS.md` nomme et que `[philosophy] sets` n'a pas), une ligne `ok`/`warning`/`failing` par contrôle ; code 1 s'il y a un `failing` ; `setup` et `upgrade` l'affichent à leur fin sans changer leur code (`runwright/doctor.py`) |
+| `runwright doctor [--project <alias\|owner/repo>]` | tous | lecture seule : la machine (outils, `gh auth`, lanceur, version, terminaux, boîtes lues sans acquitter, courrier acquitté resté non lu dans Orca, captains) et chaque projet inscrit (registre, config, workflows, repos, champs de la file, couloirs (§8.5), secrets de CI), et, pour la machine comme pour chaque projet, les fichiers de rôle (suffixes, doublons, sections du core redéfinies : la structure, jamais la prose) et la philosophie de la couche (§5 : une règle sans id dans son nom, un front matter mal formé, une méditation au moment inconnu ou sans `line`, plus de 12 méditations en vigueur ; pour un projet, un set de règles qu'un `AGENTS.md` nomme et que `[philosophy] sets` n'a pas), une ligne `ok`/`warning`/`failing` par contrôle ; code 1 s'il y a un `failing` ; `setup` et `upgrade` l'affichent à leur fin sans changer leur code (`runwright/doctor.py`). Sans `--project` (et à la fin de `setup` et d'`upgrade`), les contrôles sont notés dans `~/.runwright/doctor.json` (`{captured_at, checks:[{status, scope, name, detail, fix}]}`, `runwright/doctor_report.py`) : le dossier de runwright n'est jamais créé pour lui |
 | `runwright report ...`, `runwright ask ...` | un worker | envoie son rapport / sa question à son run |
 | `runwright remedy <run> <remède> [--node n] [--instruction t] [--role r] [--answer a] [--decided-alone] [--caller c]` | first-mate, captain | envoie un remède |
 | `runwright check [--as <adresse>]` | first-mate, captain | lit et acquitte sa boîte (`first-mate` ou `captain:<projet>:<milestone>`) |
@@ -414,7 +416,8 @@ run sauvegardé.
 agents qui ont du non-lu, relivrer les escalades et les `run.done`, constater les runs morts, et les sondes `probe_dock`,
 `probe_costs`, `probe_budgets`. Un tour GitHub, toutes les `[monitor] github_interval_seconds` (120 s, et au premier tour) :
 la PR et la CI d'un run qui attend, la décision de merge, le statut de file de l'issue, et les sondes de `GITHUB_PROBES`
-(`probe_issues`, `probe_unblocked`, `probe_milestones`, `probe_defects`) ; la
+(`probe_issues`, `probe_unblocked`, `probe_milestones`, `probe_defects`, `probe_doctor` : le doctor rejoué quand
+`doctor.json` a `[monitor] doctor_interval_seconds`, 600 s) ; la
 boucle (`main`) décide, `tick(..., github=True)` joue. Les faits `ci.*`, `pr.*`, `approved` et les reviews arrivent donc
 avec au plus 120 s de retard. **Retenue** : tant que `codeHost.rate_limited_until()` rend un instant, un tour GitHub
 n'a pas lieu (une ligne `GitHub is rate limited until HH:MM:SS UTC: GitHub checks paused`), le reste du tour passe ;
@@ -530,7 +533,11 @@ machine_lanes = 10             # tous projets confondus ; réservé au plugin et
 - Dashboard : `make_server(..., lanes=fn)` ; `fn()` rend `{machine: {famille: n}, projects: {projet: {mission,
   building: {lanes, layer}, shaping: {lanes, layer}}}, findings: [{status, project, detail}]}`. `/api/overview` l'ajoute
   sous `capacity` avec `used: {projet: {famille: runs vivants}}`, lu dans la base ; `null` sans fournisseur. La page
-  montre les couloirs dans la sidebar et dans Insights > Capacité.
+  montre les couloirs dans la sidebar et dans Clinic > Capacity.
+- La Clinic a un second onglet, Doctor report : `make_server(..., doctor_path=..., aliases=fn)` ; `/api/overview` rend
+  `doctor` (`doctor.json` tel quel, `null` sans lui) et `aliases` (`{owner/repo: alias}`, du registre ; `null` sans
+  fournisseur). Le serveur ne lance jamais le doctor. Un problème (`warning` ou `failing`) se voit sur l'entrée Clinic
+  du menu, sur la ligne d'état au pied de la sidebar et sur le projet qu'il vise.
 
 ## 9. Les sept workflows intégrés
 
