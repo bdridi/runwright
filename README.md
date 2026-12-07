@@ -232,7 +232,8 @@ La **philosophie du director** est ce que chaque agent applique, en markdown et 
 les moments `when`), listées par moment et ouvertes à ce moment. Le plugin livre des méditations (`philosophy/`), ni
 valeurs ni règles. Une couche plus forte remplace une règle ou une méditation de même nom, ou la retire
 (`off: true`). Le core, les chartes, les gates et la confiance
-gagnent toujours.
+gagnent toujours. `runwright instructions` imprime la même section, pour le first-mate, le captain et
+`/runwright:shape`.
 
 ## Développer
 

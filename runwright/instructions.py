@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from hashlib import sha256
 from pathlib import Path
 
+from runwright import philosophy
 from runwright.config import plugin_root, runwright_home
 from runwright.scope import home_repo
 
@@ -50,9 +51,10 @@ def reading(role: str, skill: str, project_dir: str | None, plugin_dir: Path | N
 
 
 def describe(role: str, skill: str, project_dir: str | None, plugin_dir: Path | None = None) -> str:
-    """Le core d'un rôle, puis ce qu'il lit en plus : ce qu'un agent hors prompt demande à lire."""
+    """Le core d'un rôle, ce qu'il lit en plus, puis la philosophie : ce qu'un agent hors prompt demande à lire."""
     core = (plugin_dir or plugin_root()) / "skills" / skill / "SKILL.md"
-    lines = [f"Core: the skill /runwright:{skill} ({core})", reading(role, skill, project_dir, plugin_dir)]
+    lines = [f"Core: the skill /runwright:{skill} ({core})", reading(role, skill, project_dir, plugin_dir),
+             philosophy.section(role, project_dir, plugin_dir)]
     return "\n".join(line for line in lines if line)
 
 

@@ -9,6 +9,7 @@ from unittest import mock
 
 from runwright import philosophy
 from runwright.engine import RunState
+from runwright.instructions import describe
 from runwright.roles import Role, prompt
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -156,6 +157,31 @@ class FusionParIdTest(PhilosophieTestCase):
         self.machine_text("rules/R-red-test.md", "Machine way.\n")
         self.project_text("rules/R-red-test.md", "---\nroles: [reviewer]\n---\nReview it.\n")
         self.assertEqual("", self.section("developer"))
+
+
+class MemePhilosophiePourTousTest(PhilosophieTestCase):
+    """`runwright instructions` rend à tout agent la section qu'aurait son prompt."""
+
+    def setUp(self):
+        super().setUp()
+        self.machine_text("values.md", "Readability first.\n")
+        self.machine_text("rules/R-mission-report.md", "---\nroles: [captain]\n---\nReport the mission.\n")
+
+    def described(self, agent: str) -> str:
+        return describe(agent, agent, str(self.project), self.plugin)
+
+    def test_la_description_d_un_role_porte_la_section_de_son_tour_inchangee(self):
+        with mock.patch.object(philosophy, "plugin_root", lambda: self.plugin):
+            turn = developer_prompt(self.project)
+        self.assertIn(self.section("developer"), turn)
+        self.assertIn(self.section("developer"), self.described("developer"))
+
+    def test_le_first_mate_et_le_captain_lisent_la_section_de_leur_agent(self):
+        for agent in ("first-mate", "captain"):
+            with self.subTest(agent=agent):
+                self.assertIn(self.section(agent), self.described(agent))
+        self.assertIn("R-mission-report", self.described("captain"))
+        self.assertNotIn("R-mission-report", self.described("first-mate"))
 
 
 class MeditationsLivreesTest(PhilosophieTestCase):

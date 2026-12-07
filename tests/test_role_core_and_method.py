@@ -8,6 +8,7 @@ from pathlib import Path
 from unittest import mock
 
 from runwright.instructions import RoleFile, describe, role_files
+from runwright.philosophy import section
 
 ROOT = Path(__file__).resolve().parent.parent
 RUN_ROLES = ("product", "architect", "developer", "diagnoser", "reviewer")
@@ -78,7 +79,8 @@ class CoreEtMethodeLivresTest(CoucheTestCase):
 
     def test_la_description_nomme_le_skill_du_core_puis_ce_qu_il_faut_lire(self):
         self.assertEqual(f"Core: the skill /runwright:developer ({shipped('developer', 'SKILL.md')})\n"
-                         f"Read your method before you start: {shipped('developer', 'method.md')}",
+                         f"Read your method before you start: {shipped('developer', 'method.md')}\n"
+                         f"{section('developer', str(self.project))}",
                          describe("developer", "developer", str(self.project)))
 
 
