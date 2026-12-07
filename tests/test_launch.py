@@ -112,6 +112,13 @@ class LaunchTest(unittest.TestCase):
         changed = [new["path"] for old, new in zip(first["files"], edited["files"], strict=True) if old != new]
         self.assertEqual(["machine:roles/developer.md"], changed)
 
+    def test_le_lancement_du_first_mate_note_les_memes_instructions(self):
+        self._write_instructions()
+        self.host.add_issue(PROJECT, 43, "Other", type="Task", fields={"Runwright Status": "ready"})
+        typed = self._recorded_instructions(self._launch("build"))  # sans `caller`, comme la commande tapée à la main
+        relayed = self._recorded_instructions(self._launch("build", issue=43, caller="first-mate"))
+        self.assertEqual(typed, relayed)
+
     def test_le_titre_de_l_issue_est_note_au_lancement(self):
         self.assertEqual("Fix it", self._recorded_title(self._launch()))
 

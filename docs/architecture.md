@@ -292,7 +292,7 @@ tire le programme d'une mission : drafts, puis issues du milestone, puis issues 
 qu'il lit déjà ; le dashboard ne lit jamais GitHub. `runwright dashboard` ouvre une fois la base par `SqliteStore` (ce
 qui la migre) avant de la servir en `mode=ro`.
 
-**L'empreinte des instructions** (`runwright/instructions.py`, ADR 0002) : le `run_started` d'un run lancé porte
+**L'empreinte des instructions** (`runwright/instructions.py`, ADR 0002) : le `run_started` d'un run lancé ou d'un shaping interactif porte
 `instructions = {hash, files: [{path, hash}]}`. `path` est `<couche>:<chemin dans la couche>`, jamais un chemin
 absolu : `plugin:skills/<skill>/SKILL.md` (le skill de chaque rôle, puis les règles communes `tdd`, `bdd`, `ddd`,
 `clean-code`, `ux`), `machine:roles/<rôle>.md`, `project:roles/<rôle>.md`, `project:AGENTS.md` (le repo home) et
@@ -614,5 +614,5 @@ Le monitor observe et envoie des faits ; le first-mate (ou le captain) lance ; `
 
 `/runwright:shape` (skill `shape`) cadre en direct dans la session du director, sans run joué ni moteur. Deux commandes, deux petits modules :
 
-- **`runwright workspace "<sujet>"`** (`runwright/workspace.py`) : `actions.worktree` sur le repo home (branche `runwright/shape-<id court>-<slug>`), puis inscrit en base un run `shape` de niveau `interactive`, `running`, sans pid ni terminal (le monitor ne le juge donc pas mort), avec ses événements `run_started`, `node_started`, `action_done`, `node_result` ; affiche l'id et le chemin du worktree. Un workspace par sujet, autant que l'on veut en parallèle.
+- **`runwright workspace "<sujet>"`** (`runwright/workspace.py`) : `actions.worktree` sur le repo home (branche `runwright/shape-<id court>-<slug>`), puis inscrit en base un run `shape` de niveau `interactive`, `running`, sans pid ni terminal (le monitor ne le juge donc pas mort), avec ses événements `run_started` (qui porte `instructions`, §7), `node_started`, `action_done`, `node_result` ; affiche l'id et le chemin du worktree. Un workspace par sujet, autant que l'on veut en parallèle.
 - **`runwright publish <id> --drafts <fichier>`** (`runwright/publish.py`) : sur l'état du run, joue `push`, `open_pull_request`, `merge`, `publish_issues`, `cleanup` (les actions de §5), chacune journalisée comme par un run et notée par `action_done` (clé `<run>:<action>:1`) : relancée après une erreur, elle reprend où elle s'était arrêtée, sans repousser ni rouvrir la PR. Une action qui échoue (conflit, PR, merge) arrête la publication avec la raison en anglais et met le run `failed` ; le succès le met `done`. Les issues sont publiées comme le fait `publish_issues` ; l'avis de l'architect vient d'un sous-agent de la session, jamais du run.
