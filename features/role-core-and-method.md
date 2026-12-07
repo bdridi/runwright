@@ -1,0 +1,72 @@
+# A role's method can be overridden or extended without touching its core
+
+Source: bdridi/runwright#112 (capability « philosophy of the director », slice a), interactive shaping with the
+director of 2026-12-07 (`shape-req-1b42`).
+
+## Problem
+
+A role's behaviour is one block of text. Runwright's mechanics (perimeter, git rights, `ask` / `report`, finish, the
+`[Cn]` commit format the reviewer reads) sit in the same skill as the director's way of working (the developer's TDD
+loop, how a review is handled). The only customisation today, `<role>.md` on the machine then the project, can only add
+text: nobody can replace a role's method, and a custom file that contradicts a mechanic is ambiguous, since the prompt
+only says the files « add to your skill ».
+
+## Proposal
+
+Every role has two parts:
+
+- **core**: fixed by Runwright, never overridden. Anything another node or the engine consumes is core: perimeter, git
+  rights, `ask` / `report`, finish, gates, charters, trust, the formats another role reads (the `[Cn]` commit).
+- **method**: the built-in way of working, shipped by the plugin, that a layer may replace or extend.
+
+Each layer (machine `~/.runwright/roles/`, project `.runwright/roles/`) may hold `<role>.override.md` (replaces the
+method) and `<role>.extend.md` (adds to it). The effective method is the override of the strongest layer that has one,
+otherwise the plugin's method; then the extends, from the weakest layer to the strongest. Today's `<role>.md` is read
+as an extend, so nothing breaks. The prompt states once the order of precedence: the core, and the charters, gates and
+trust the run enforces, always win; then the project, then the machine, then the plugin.
+
+Roles concerned: product, architect, developer, diagnoser, reviewer, and the first-mate and captain agents (which read
+the same files on every wake).
+
+## Criteria
+
+**C1: with no custom file, the same text as today.**
+Given no file in `~/.runwright/roles/` nor in the project's `.runwright/roles/`, when a developer turn starts, then
+it reads the developer core and the plugin's developer method, which together say word for word what the developer
+skill says today; the prompt names the method's file and states no precedence. The same holds for every role.
+
+**C2: an override replaces the method, extends add to it, layer by layer.**
+Given a project `.runwright/roles/developer.override.md` and a machine `~/.runwright/roles/developer.extend.md`, when a
+developer turn starts, then its prompt gives the developer core, then the project override in place of the plugin's
+method, then the machine extend, and states the order of precedence. Given a machine `developer.override.md` and a
+project `developer.override.md`, then only the project's is read.
+
+**C3: the legacy file is an extend.**
+Given only `~/.runwright/roles/developer.md` (written before this feature), when a developer turn starts, then it reads
+the developer core, the plugin's method, then that file, as an extend. Given both `developer.md` and
+`developer.extend.md` in one layer, then both are read, and `runwright doctor` warns to merge them.
+
+**C4: doctor checks the structure, never the prose.**
+Given a project `.runwright/roles/reviewer.override.md` with a heading `## Finish` (a heading of the reviewer's
+core), then `runwright doctor` warns that an override cannot redefine the core section `Finish`. Given a file
+`.runwright/roles/developer.replace.md`, then `doctor` warns of an unknown suffix (`.override.md`, `.extend.md` or
+`.md`). A file whose sentences contradict the core is not flagged.
+
+The files a role reads (methods, overrides, extends) count in the instructions fingerprint (feature
+`instructions-fingerprint`).
+
+## Glossary
+
+- **core** (role core, UI « core »): the part of a role fixed by Runwright, never overridden; whatever another node or
+  the engine consumes.
+- **method** (UI « method »): a role's built-in way of working, shipped by the plugin, that a layer may override or
+  extend.
+- **override** (`<role>.override.md`, UI « override »): a layer's file that replaces a role's method.
+- **extend** (`<role>.extend.md`, UI « extend »): a layer's file added to a role's method; `<role>.md` is read as one.
+
+## Out of scope
+
+- The mission layer: the layers stop at the project.
+- Judging whether an override's prose contradicts the core: `doctor` checks headings and file names only.
+- The director's philosophy: feature `director-philosophy`.
+- Rewriting the methods themselves: the split moves today's text, it does not edit it.
