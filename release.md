@@ -1,5 +1,11 @@
 # Release notes
 
+## 0.44.0
+
+### Features
+
+- Dashboard: a mission's page has a lighter head (the objective on three lines, with "more" / "less") and, in place of the space band, a sea voyage: an island per issue, a pirate ship before the one in progress, the treasure as the objective. (#147)
+
 ## 0.43.0
 
 ### Features

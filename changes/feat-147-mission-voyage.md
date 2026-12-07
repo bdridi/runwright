@@ -1,1 +1,0 @@
-Dashboard: a mission's page has a lighter head (the objective on three lines, with "more" / "less") and, in place of the space band, a sea voyage: an island per issue, a pirate ship before the one in progress, the treasure as the objective.
