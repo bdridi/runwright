@@ -461,7 +461,8 @@ pre.text { white-space:pre-wrap; word-break:break-word; margin:6px 0 0; padding:
   .obj-t.clamp { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:3; overflow:hidden; }
   .obj-more { min-height:32px; padding:6px 0 0; border:0; background:none; color:var(--accent); font-size:12.5px; text-decoration:underline; text-underline-offset:3px; }
   .obj-more[hidden] { display:none; }
-  .voyage { padding:0; overflow:hidden; } .v-fig { line-height:0; } .v-svg { display:block; width:100%; height:auto; }
+  .voyage { padding:0; overflow:hidden; } .v-fig { line-height:0; }
+  .v-svg { display:block; width:100%; height:auto; }
   :root { --sea1:#e3f4fb; --sea2:#b4e0f2; --vy-text:#0b3a52; --vy-route:#2b7aa6; --vy-wave:rgba(255,255,255,.55); --sand:#ecd9a0; --isle:#58b27c; }
   :root[data-theme="dark"] { --sea1:#0d2638; --sea2:#14405c; --vy-text:#d3ebfb; --vy-route:#7cc0ea; --vy-wave:rgba(255,255,255,.12); --sand:#cdb878; --isle:#3c9a66; }
   @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --sea1:#0d2638; --sea2:#14405c; --vy-text:#d3ebfb; --vy-route:#7cc0ea; --vy-wave:rgba(255,255,255,.12); --sand:#cdb878; --isle:#3c9a66; } }
@@ -476,10 +477,12 @@ pre.text { white-space:pre-wrap; word-break:break-word; margin:6px 0 0; padding:
   .cur-halo { fill:none; stroke:#f59e0b; stroke-width:2.2; stroke-dasharray:4 3; transform-box:fill-box; transform-origin:center; animation:halo 6s linear infinite; }
   @keyframes halo { to { transform:rotate(360deg); } }
   .port .plank { fill:#a9763f; } .port .post { fill:#6b4a2b; } .port .roof { fill:#c2410c; } .port .hut { fill:#f5e6c8; }
+  .ship { pointer-events:none; }
   .ship-b { transform-box:fill-box; transform-origin:50% 100%; animation:bob 3.4s ease-in-out infinite; }
   @keyframes bob { 0%, 100% { transform:translate(-2px, 0) rotate(-2.5deg); } 50% { transform:translate(2px, -3px) rotate(2.5deg); } }
   .ship .hull { fill:#6b3f1d; } .ship .deck, .ship .mast { fill:#3d2410; } .ship .sail { fill:#f7f1e1; stroke:#b3a785; stroke-width:.8; }
   .ship .jolly { fill:#111; } .ship .skull { fill:#fff; } .ship .bones { stroke:#fff; stroke-width:.9; stroke-linecap:round; }
+  @media (prefers-reduced-motion: reduce) { .ship-b, .cur-halo { animation:none; } }
   .v-bar { display:flex; flex-wrap:wrap; gap:4px 8px; align-items:baseline; padding:10px 16px; border-top:1px solid var(--line); }
   .v-big { font-size:24px; font-weight:700; letter-spacing:-.02em; font-variant-numeric:tabular-nums; } .v-big em { font-style:normal; font-size:13px; color:var(--muted); font-weight:500; }
   .phases { display:grid; grid-template-columns:minmax(0, 1fr) minmax(0, 2fr); gap:12px; }
@@ -1323,19 +1326,23 @@ const svgId = id => String(id).replace(/[^A-Za-z0-9_-]/g, c => '_' + c.codePoint
 const underway = row => ['running', 'waiting', 'escalated'].includes(row.state);
 const SEA = {height:130, middle:68, swell:12, port:30, treasure:46};
 function voyage(m) {
-  const W = bandWidth(), H = SEA.height, rows = m.programme, key = svgId(m.id);
+  const W = bandWidth(), narrow = W < 520, H = SEA.height, rows = m.programme, key = svgId(m.id);
   const treasure = rows.length + 1, leg = (W - SEA.port - SEA.treasure) / treasure, place = seaRoute(leg), ship = shipStep(rows);
-  const islands = rows.map((row, i) => issueIsland(place(i + 1), row)).join('');
+  const islands = rows.map((row, i) => issueIsland(place(i + 1), row, leg >= 16)).join('');  // trop serrés, les numéros se chevauchent
   return `<svg class="v-svg" viewBox="0 0 ${W} ${H}" role="group" aria-label="Voyage: ${m.progress.done} of ${plural(rows.length, 'island')} taken">
     <defs><linearGradient id="sea-${key}" x1="0" y1="0" x2="0" y2="1"><stop class="vy-sea1" offset="0"/><stop class="vy-sea2" offset="1"/></linearGradient></defs>
     <rect width="${W}" height="${H}" fill="url(#sea-${key})"/>${swellLines(W)}
     <path class="vy-route" d="${routeTo(place, treasure)}"/>${ship === AT_PORT ? '' : `<path class="vy-done" d="${routeTo(place, allTaken(rows) ? treasure : ship)}"/>`}
-    ${port(place(0))}${islands}${treasureIsland(place(treasure))}${pirateShip(place(ship))}</svg>`;
+    ${port(place(0))}${islands}${treasureIsland(place(treasure), narrow)}${pirateShip(place(ship), narrow)}</svg>`;
 }
 /* La largeur du dessin est celle de la carte, sans ses bordures : une unité du dessin vaut un pixel. */
 const bandWidth = () => Math.max(280, Math.round(document.getElementById('page')?.clientWidth || 900) - 2);
-/* La houle : la route monte et descend d'une île à la suivante. */
-const seaRoute = leg => step => [SEA.port + leg * step, SEA.middle - SEA.swell * Math.cos(step * Math.PI)];
+/* La houle : la route monte et descend d'une île à la suivante, assez pour que deux cibles de 44 px voisines ne se
+   recouvrent pas quand la page est étroite. */
+function seaRoute(leg) {
+  const swell = Math.max(SEA.swell, Math.sqrt(Math.max(0, 44 ** 2 - leg ** 2)) / 2);
+  return step => [SEA.port + leg * step, SEA.middle - swell * Math.cos(step * Math.PI)];
+}
 function routeTo(place, end) {
   const steps = Array.from({length:Math.ceil(end * 12) + 1}, (_, k) => Math.min(end, k / 12));
   return steps.map((step, k) => `${k ? 'L' : 'M'}${place(step).map(v => v.toFixed(1)).join(' ')}`).join('');
@@ -1357,26 +1364,27 @@ const at = ([x, y]) => `transform="translate(${x.toFixed(1)} ${y.toFixed(1)})"`;
 /* Une île se survole, se touche ou se parcourt au clavier : sa bulle (`data-tip`) la nomme. */
 const isle = (kind, tip, point, drawing) => `<g class="isl ${kind}" data-tip="${esc(tip)}" tabindex="0" role="img" aria-label="${esc(tip)}" ${at(point)}><circle class="hit" r="22"/>${drawing}</g>`;
 /* Prise : un drapeau ; en cours : un halo et un numéro en gras ; à venir : estompée. */
-function issueIsland(point, row) {
+function issueIsland(point, row, labelled) {
   const kind = row.state === 'done' ? 'done' : underway(row) ? 'current' : 'future';
   const name = row.issue != null ? `#${row.issue}` : `draft ${row.key}`;
   return isle(kind, `${name} · ${row.title || 'issue added on the way'}`, point, `${kind === 'current' ? '<circle class="cur-halo" r="19"/>' : ''}
     <g class="body"><ellipse class="sand" cy="5" rx="14" ry="5.5"/><path class="mound" d="M-8 4 Q-6 -6 0 -6 Q6 -6 8 4 Z"/>
     ${kind === 'done' ? '<line class="pole" x1="2" y1="-4" x2="2" y2="-21"/><path class="flag" d="M2 -21 L13 -17.5 L2 -14 Z"/>' : ''}</g>
-    <text class="vy-lbl" y="27">${esc(row.issue != null ? name : row.key)}</text>`);
+    ${labelled || kind === 'current' ? `<text class="vy-lbl" y="27">${esc(row.issue != null ? name : row.key)}</text>` : ''}`);
 }
-function treasureIsland(point) {
+/* Son nom passe sous les numéros des îles : long, il en croiserait un. */
+function treasureIsland(point, narrow) {
   const name = 'Treasure: the objective';
   return isle('treasure', name, point, `<ellipse class="sand" cy="6" rx="22" ry="8"/><path class="mound" d="M-12 5 Q-10 -9 -2 -9 Q8 -9 11 5 Z"/><path class="x" d="M-7 -1 L7 9 M7 -1 L-7 9"/>
-    <path class="palm" d="M13 5 v-17 M13 -12 q-6 -3 -10 2 M13 -12 q6 -3 10 2 M13 -12 q-1 -6 -7 -7 M13 -12 q1 -6 7 -7"/><text class="vy-lbl sm" x="18" y="27">${name}</text>`);
+    <path class="palm" d="M13 5 v-17 M13 -12 q-6 -3 -10 2 M13 -12 q6 -3 10 2 M13 -12 q-1 -6 -7 -7 M13 -12 q1 -6 7 -7"/><text class="vy-lbl sm" x="18" y="${(123 - point[1]).toFixed(1)}">${narrow ? 'Treasure' : name}</text>`);
 }
 function port(point) {
   return `<g class="port" ${at(point)}><ellipse class="sand" cy="6" rx="16" ry="6"/><rect class="plank" x="-18" y="4" width="26" height="4" rx="1"/><rect class="post" x="-16" y="4" width="2.5" height="10"/><rect class="post" x="4" y="4" width="2.5" height="10"/>
     <rect class="hut" x="-6" y="-9" width="14" height="12" rx="1"/><path class="roof" d="M-8 -9 L1 -17 L10 -9 Z"/><text class="vy-lbl" y="27">Start</text></g>`;
 }
 /* Le bateau pirate, un dessin à nous ; posé au-dessus de la route, jamais plus haut que la bande. */
-function pirateShip([x, y]) {
-  return `<g class="ship" aria-hidden="true" transform="translate(${x.toFixed(1)} ${Math.max(48, y - 12).toFixed(1)}) scale(1.2)"><g class="ship-b"><path class="hull" d="M-17 0 H17 L12 9 H-12 Z"/><path class="deck" d="M-17 0 H17 L16 2 H-16 Z"/>
+function pirateShip([x, y], narrow) {
+  return `<g class="ship" aria-hidden="true" transform="translate(${x.toFixed(1)} ${Math.max(50, y - 12).toFixed(1)}) scale(${narrow ? 1 : 1.2})"><g class="ship-b"><path class="hull" d="M-17 0 H17 L12 9 H-12 Z"/><path class="deck" d="M-17 0 H17 L16 2 H-16 Z"/>
     <rect class="mast" x="-1" y="-29" width="2" height="29"/><path class="sail" d="M2.5 -26 Q18 -15 2.5 -4 Z"/><path class="sail" d="M-2.5 -24 Q-15 -14 -2.5 -4 Z"/>
     <path class="jolly" d="M1 -37 h11 v8 h-11 z"/><circle class="skull" cx="6.5" cy="-34" r="2"/><path class="bones" d="M3.4 -31.2 L9.6 -29.4 M9.6 -31.2 L3.4 -29.4"/></g></g>`;
 }

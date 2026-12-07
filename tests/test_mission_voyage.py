@@ -106,6 +106,12 @@ def _voyaging(*states: str) -> dict:
 UNDERWAY = _voyaging("done", "done", "done", "running", "todo", "todo", "todo")
 
 
+def _crowded(count: int) -> dict:
+    """Une mission de `count` issues, de #100, dont la quatrième est en cours."""
+    rows = [_row(100 + i, "done" if i < 3 else "running" if i == 3 else "todo") for i in range(count)]
+    return _sourced(programme=rows, progress={"done": 3, "total": count})
+
+
 def _sea(mission: dict, width: int = 900):
     """Le dessin du voyage, lu comme du XML, sur une page de cette largeur."""
     svg = _play(f"document.getElementById('page').clientWidth = {width}; return voyage(OV.missions[0]);",
@@ -264,6 +270,84 @@ class VoyageEndsTest(unittest.TestCase):
     def test_une_mission_sans_programme_garde_son_bateau_au_port(self):
         sea = _sea(_sourced())
         self._closer_to(sea, _classed(sea, "port")[0], _classed(sea, "treasure")[0])
+
+
+def _mission_style() -> str:
+    """Les règles de la page d'une mission : de son commentaire à la règle suivante, celle du graphe."""
+    page = PAGE.read_text()
+    return page[page.index("/* La mission : le titre"):page.index("  .graph-note {")]
+
+
+def _animated(style: str) -> set[str]:
+    rules = re.findall(r"^\s*([^{}\n]+?) \{([^{}]*)\}", style, re.M)
+    return {one.strip() for selectors, body in rules if re.search(r"animation:(?!none)", body) for one in selectors.split(",")}
+
+
+class StillSeaStyleTest(unittest.TestCase):
+    """C4 : avec « réduire les animations », le bateau ne tangue pas et rien ne bouge."""
+
+    def test_tout_ce_qui_s_anime_sur_la_mer_s_arrete(self):
+        moving = _animated(_mission_style())
+        self.assertEqual({".ship-b", ".cur-halo"}, moving)
+        still = re.search(r"@media \(prefers-reduced-motion: reduce\) \{ ([^{}]*) \{ animation:none; \} \}",
+                          _mission_style()).group(1)
+        self.assertEqual(moving, set(still.split(", ")))
+
+    def test_rien_d_autre_ne_fait_bouger_la_mer(self):
+        self.assertNotIn("transition:", _mission_style())
+        self.assertNotIn("<animate", PAGE.read_text())
+
+
+PHONE_PAGE = 358  # la page sur un écran de 390 px, ses marges ôtées
+
+
+def _targets(sea) -> list[tuple[float, float, float]]:
+    return [(*_place(isle), float(_classed(isle, "hit")[0].get("r"))) for isle in _classed(sea, "isl")]
+
+
+@unittest.skipUnless(shutil.which("node"), "node is not installed")
+class PhoneSeaTest(unittest.TestCase):
+    """C4 : sur un téléphone la bande tient dans la largeur et chaque île se touche."""
+
+    def test_une_unite_du_dessin_vaut_un_pixel_de_la_carte(self):
+        sea = _sea(UNDERWAY, width=PHONE_PAGE)
+        self.assertEqual(f"0 0 {PHONE_PAGE - 2} 130", sea.get("viewBox"))
+        self.assertIn("width:100%", _rule(".v-svg"))
+
+    def test_chaque_ile_a_une_cible_de_44_px_qui_ne_recouvre_pas_ses_voisines(self):
+        for mission in (UNDERWAY, _crowded(10)):
+            targets = _targets(_sea(mission, width=PHONE_PAGE))
+            self.assertEqual({22.0}, {r for _, _, r in targets})
+            for i, (x, y, _) in enumerate(targets):
+                self.assertTrue(22 <= x <= PHONE_PAGE - 24 and 22 <= y <= 108, (x, y))
+                for other_x, other_y, _ in targets[i + 1:]:
+                    self.assertGreaterEqual(((x - other_x) ** 2 + (y - other_y) ** 2) ** .5, 43.8)
+
+    def test_le_bateau_laisse_passer_le_doigt(self):
+        self.assertIn("pointer-events:none", _rule(".ship"))
+
+    def test_le_tresor_se_nomme_en_court_et_sa_bulle_en_entier(self):
+        treasure = _classed(_sea(UNDERWAY, width=PHONE_PAGE), "treasure")[0]
+        self.assertEqual(("Treasure", "Treasure: the objective"), (_label(treasure), treasure.get("data-tip")))
+
+    def test_trop_serrees_seule_l_ile_en_cours_garde_son_numero(self):
+        labels = [_label(isle) for isle in _islands(_sea(_crowded(24), width=PHONE_PAGE))]
+        self.assertEqual(["#103"], [label for label in labels if label])
+
+    def test_le_nom_du_tresor_passe_sous_les_numeros_des_iles(self):
+        for width in (900, PHONE_PAGE):
+            sea = _sea(UNDERWAY, width=width)
+            baselines = [_place(isle)[1] + float(next(isle.iter("text")).get("y")) for isle in _classed(sea, "isl")]
+            self.assertGreaterEqual(baselines[-1] - max(baselines[:-1]), 12)
+            self.assertLessEqual(baselines[-1], 126)
+
+    def test_le_bateau_est_plus_petit_sur_un_telephone(self):
+        scales = [_classed(_sea(UNDERWAY, width=width), "ship")[0].get("transform").split()[-1] for width in (900, PHONE_PAGE)]
+        self.assertEqual(["scale(1.2)", "scale(1)"], scales)
+
+    def test_le_bateau_dit_sa_place_par_sa_position(self):
+        places = [_ship_x(_sea(mission, width=PHONE_PAGE)) for mission in (START, UNDERWAY, COMPLETE)]
+        self.assertEqual(sorted(set(places)), places)
 
 
 if __name__ == "__main__":
