@@ -227,7 +227,8 @@ tour cite ces fichiers ; le first-mate, le captain et `/runwright:shape` demande
 `runwright instructions --role <rôle> [--project <p>]`.
 
 La **philosophie du director** est ce que chaque agent applique, en markdown et dans les mêmes couches (plugin,
-`~/.runwright/philosophy/`, `<projet>/.runwright/philosophy/`) : les valeurs (`values.md`), toujours lues ; les règles
+`~/.runwright/philosophy/`, `<projet>/.runwright/philosophy/`) : les valeurs (`values.md`), toujours lues, qui s'empilent d'une couche à l'autre
+(un `values.md` `off: true` écarte celles d'en dessous et met son texte à leur place) ; les règles
 (`rules/R-<nom>.md`), filtrées par rôle (`roles: [reviewer]`) ; les méditations (`meditations/<id>.md`, une `line` et
 les moments `when`), listées par moment et ouvertes à ce moment. Le plugin livre des méditations et des règles
 (`philosophy/`), aucune valeur. Ses règles sont rangées par set (`tdd`, `bdd`, `ddd`, `clean-code`, `ux`) : un projet

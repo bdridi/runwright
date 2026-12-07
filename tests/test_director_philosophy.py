@@ -159,6 +159,48 @@ class FusionParIdTest(PhilosophieTestCase):
         self.assertEqual("", self.section("developer"))
 
 
+class ValeursTest(PhilosophieTestCase):
+    """Les valeurs s'empilent ; un `values.md` `off: true` écarte celles d'en dessous (bdridi/runwright#136)."""
+
+    def setUp(self):
+        super().setUp()
+        self.plugin_text("values.md", "Shipped value.\n")
+
+    def test_les_valeurs_de_chaque_couche_s_empilent_sous_leur_nom(self):
+        self.machine_text("values.md", "Readability first.\n")
+        self.assertIn("### Values (plugin)\nShipped value.\n### Values (machine)\nReadability first.", self.section())
+
+    def test_un_values_off_remplace_les_valeurs_d_en_dessous_par_les_siennes_pour_ce_projet_seul(self):
+        self.machine_text("values.md", "Readability first.\n")
+        self.project_text("values.md", "---\noff: true\n---\nShip weekly.\n")
+        section = self.section()
+        self.assertIn("### Values (project)\nShip weekly.", section)
+        self.assertNotIn("Shipped value.", section)
+        self.assertNotIn("Readability first.", section)
+        elsewhere = philosophy.section("developer", str(self.folder()), self.plugin)
+        self.assertIn("Shipped value.", elsewhere)
+        self.assertIn("Readability first.", elsewhere)
+
+    def test_un_values_off_sans_texte_ne_laisse_aucune_valeur(self):
+        self.machine_text("values.md", "---\noff: true\n---\n")
+        for project in (str(self.project), None):
+            with self.subTest(project=project):
+                self.assertNotIn("### Values", philosophy.section("developer", project, self.plugin))
+
+    def test_les_valeurs_au_dessus_d_un_values_off_s_empilent_sur_les_siennes(self):
+        self.machine_text("values.md", "---\noff: true\n---\nReadability first.\n")
+        self.project_text("values.md", "Project value.\n")
+        section = self.section()
+        self.assertIn("### Values (machine)\nReadability first.\n### Values (project)\nProject value.", section)
+        self.assertNotIn("Shipped value.", section)
+
+    def test_les_valeurs_ecartees_sortent_de_l_empreinte_et_le_fichier_off_y_reste(self):
+        self.machine_text("values.md", "---\noff: true\n---\n")
+        layers = [layer for layer, inside, _ in philosophy.files(str(self.project), self.plugin)
+                  if inside == "philosophy/values.md"]
+        self.assertEqual(["machine"], layers)
+
+
 class MemePhilosophiePourTousTest(PhilosophieTestCase):
     """`runwright instructions` rend à tout agent la section qu'aurait son prompt."""
 
