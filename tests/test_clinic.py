@@ -7,6 +7,8 @@ import contextlib
 import io
 import json
 import os
+import re
+import shutil
 import sqlite3
 import tempfile
 import threading
@@ -24,6 +26,7 @@ from runwright.config import load_config, registry_aliases
 from runwright.dashboard.server import make_server, overview
 from runwright.doctor import Check
 from runwright.engine import Ports
+from tests.test_dashboard_english import EMPTY_OVERVIEW, PAGE, _labels, _play, _words
 
 NOW = datetime(2026, 12, 7, 12, 0, tzinfo=timezone.utc)
 FIELD_FIX = "add the option(s) in the owner's issue field settings on GitHub"
@@ -249,6 +252,42 @@ class DashboardCommandTest(ClinicCase):
         self.assertEqual({}, aliases())
         (self.home / "config.toml").write_text('[projects.antimurphy]\nproject = "bdridi/anti-murphy"\n')
         self.assertEqual({"bdridi/anti-murphy": "antimurphy"}, aliases())
+
+
+@unittest.skipUnless(shutil.which("node"), "node is not installed")
+class ClinicTabsTest(unittest.TestCase):
+    """C1 : la Clinic et ses onglets."""
+
+    def test_le_menu_finit_par_la_clinic(self):
+        nav = _play("return menu(route()).nav;")
+        self.assertEqual(["Overview", "Workflows", "Missions", "Costs", "Clinic"], _labels(nav, "a"))
+        self.assertIn('href="#/clinic/capacity"', nav)
+
+    def test_la_clinic_ouvre_sur_la_capacite_de_ses_deux_onglets(self):
+        sub, shown, capacity = _play("location.hash = '#/clinic';"
+                                     "return [menu(route()).sub, clinicPage(route()), capacityPage()];")
+        self.assertEqual(["Capacity", "Doctor report"], _labels(sub, "a"))
+        self.assertEqual(["true", "false"], re.findall(r'aria-selected="(\w+)"', sub))
+        self.assertEqual(capacity, shown)
+
+    def test_l_onglet_du_rapport(self):
+        sub, shown = _play("location.hash = '#/clinic/doctor'; return [menu(route()).sub, clinicPage(route())];")
+        self.assertEqual(["false", "true"], re.findall(r'aria-selected="(\w+)"', sub))
+        self.assertEqual(["Doctor report"], _labels(shown, "h1"))
+
+    def test_l_ancienne_adresse_ouvre_la_capacite(self):
+        routes = _play("return ['#/insights', '#/insights/capacity', '#/insights/doctor'].map(hash => {"
+                       "  location.hash = hash; const rt = route(); return [rt.page, clinicTabOf(rt)]; });")
+        self.assertEqual([["clinic", "capacity"]] * 3, routes)
+
+
+class OldNameTest(unittest.TestCase):
+    """C1 : l'ancien nom ne reste que dans l'ancienne adresse."""
+
+    def test_la_page_ne_dit_le_mot_qu_une_fois_en_minuscules(self):
+        text = PAGE.read_text()
+        self.assertEqual(1, text.lower().count("insights"))
+        self.assertIn("page === 'insights'", text)
 
 
 if __name__ == "__main__":
