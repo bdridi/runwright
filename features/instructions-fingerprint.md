@@ -17,16 +17,20 @@ At launch, a run records the **instructions fingerprint**: one hash per effectiv
 hash of its content) and one hash of the whole set. The content of each distinct version of a file is kept once, so two
 periods can later be compared file by file. Ships first and alone: a baseline before the philosophy changes anything.
 
-The effective instruction files are those a role of the project would read at launch: the plugin's skills of the
-project's roles and of the common rules, the machine's and the project's role files, the project's `AGENTS.md`. The
-features that add instruction files (role methods, overrides and extends, the philosophy) add them to the fingerprint.
+The effective instruction files are: the plugin's skills of the project's `[roles]` and every common-rule skill
+(`tdd`, `bdd`, `ddd`, `clean-code`, `ux`), the role files of the machine and of the project, and the `AGENTS.md` of
+every repo of the project. Each path is named by its layer (`plugin:skills/developer/SKILL.md`,
+`machine:roles/developer.md`, `project:AGENTS.md`), never by its place on disk, so an upgrade that changes no file keeps
+the fingerprint. The features that add instruction files (role methods, overrides and extends, the philosophy) add them
+to the fingerprint.
 
 ## Criteria
 
 **C1: a run's start carries the fingerprint.**
 Given the project `runwright` with `~/.runwright/roles/developer.md` and its `AGENTS.md`, when the director launches
 `build` on an issue, then the run's `run_started` event carries a fingerprint (one hash) and the list of its files,
-each with its path and its hash, among them `~/.runwright/roles/developer.md` and `AGENTS.md`.
+each with its path and its hash, among them `machine:roles/developer.md` and the home repo's `AGENTS.md`. Given a
+plugin upgrade that changes none of these files, then the next run's fingerprint is unchanged.
 
 **C2: no change, same fingerprint; one change, one file differs.**
 Given two `build` runs launched on the project with no instruction file edited between them, then their fingerprints
@@ -38,8 +42,8 @@ Given those two runs, then both versions of `~/.runwright/roles/developer.md` ca
 hash. Given ten runs launched with no change, then that file's content is stored once, not ten times.
 
 **C4: every way a run starts records it.**
-Given an interactive shaping (`runwright workspace`) and a run started by the monitor from a trigger, then each
-`run_started` carries the fingerprint as in C1.
+Given an interactive shaping (`runwright workspace`) and a run launched by the first-mate on a trigger
+(`runwright launch`), then each `run_started` carries the fingerprint as in C1.
 
 ## Glossary
 
@@ -50,4 +54,4 @@ Given an interactive shaping (`runwright workspace`) and a run started by the mo
 
 - A file edited while the run is live: the fingerprint is the one at launch.
 - Reading or comparing fingerprints (a dashboard view, a report, metrics per fingerprint): the evaluation opportunity.
-- The reviewer's ids of broken rules: feature `director-philosophy`.
+- The reviewer's ids of broken rules: feature `default-philosophy`.
