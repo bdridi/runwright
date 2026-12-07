@@ -256,7 +256,7 @@ class SameWordsEverywhereTest(_SevenRuns):
     def test_la_vue_d_ensemble_et_la_sidebar(self):
         overview = server.overview(self.connection)
         shown = {**EMPTY_OVERVIEW, **{key: overview[key] for key in ("projects", "live", "escalations", "workflows")}}
-        page, side = _play("paintSide(); return [overviewPage(), elements.projects.innerHTML];", shown)
+        page, side = _play("paintSide(); return [overviewPage(), elements['all-projects'].innerHTML + elements.projects.innerHTML];", shown)
         self.assertIn("Overview 5 running · 2 need a decision", _words(page))
         self.assertIn("Needs a decision 2", _words(page))
         self.assertNotIn("escalation", _words(page).lower())

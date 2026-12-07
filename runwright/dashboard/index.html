@@ -453,8 +453,10 @@ pre.text { white-space:pre-wrap; word-break:break-word; margin:6px 0 0; padding:
   .logo .wheel { fill:none; stroke:var(--on-accent); stroke-linecap:round; } .logo .hub { fill:var(--on-accent); }
   .logo .hat { fill:#f2d27e; } .logo .hat-brim { fill:#e9c46a; } .logo .hat-band { fill:#d62839; } .logo .hat-edge { fill:none; stroke:#c99a3c; stroke-width:.9; }
   .side-h { padding:0 8px; font-size:11px; font-weight:600; text-transform:uppercase; letter-spacing:.07em; color:var(--faint); margin-bottom:-8px; }
-  /* une carte bordée par projet, la choisie mise en avant */
-  .plist { display:grid; grid-template-columns:minmax(0, 1fr); gap:8px; }
+  /* une carte bordée par projet, la choisie mise en avant ; « All projects » reste en place, la liste des projets défile
+     seule entre elle et le pied de la sidebar. La marge négative laisse la place au contour d'une carte. */
+  .side > * { flex:none; }
+  .plist { display:grid; grid-template-columns:minmax(0, 1fr); align-content:start; gap:8px; flex:1 1 0; min-height:96px; overflow-y:auto; padding:4px; margin:-4px; }
   .pc { display:grid; grid-template-columns:minmax(0, 1fr); gap:7px; width:100%; padding:10px 11px; border:1px solid var(--line); border-radius:11px; background:var(--card); color:var(--fg); font-size:13px; text-align:left; }
   .pc:hover { border-color:color-mix(in srgb, var(--fg) 25%, transparent); }
   .pc.on { border-color:var(--accent); background:var(--accent-bg); box-shadow:0 0 0 1px var(--accent); }
@@ -543,6 +545,7 @@ pre.text { white-space:pre-wrap; word-break:break-word; margin:6px 0 0; padding:
     <path class="hat-band" d="M8.3 10.4Q16 13 23.7 10.4L23.8 12.6Q16 15.2 8.2 12.6Z"/><path class="hat-edge" d="M5 13.4Q16 17 27 13.4"/>
   </svg><b>Runwright</b></a>
   <div class="side-h">Projects</div>
+  <div class="pall" id="all-projects"></div>
   <nav class="plist" id="projects" aria-label="Projects"></nav>
   <div class="side-foot">
     <div class="gauges" id="gauges"></div>
@@ -1555,10 +1558,15 @@ function projectCard(key) {
   const name = key === 'all' ? 'All projects' : key;
   return `<button class="pc${project === key ? ' on' : ''}" data-project="${esc(key)}" aria-pressed="${project === key}" title="${esc(name)}">${cardHead(key)}${cardSignals(key)}${projectLanes(key)}</button>`;
 }
-let paintedSide = '';
+/* On ne réécrit un morceau de la sidebar que s'il change : une carte garde son focus d'un rafraîchissement à l'autre. */
+const paintedSide = {};
+function paintWhenChanged(id, html) {
+  if (paintedSide[id] === html) return;
+  document.getElementById(id).innerHTML = html; paintedSide[id] = html;
+}
 function paintSide() {
-  const html = ['all', ...OV.projects].map(projectCard).join('');
-  if (html !== paintedSide) { document.getElementById('projects').innerHTML = html; paintedSide = html; }
+  paintWhenChanged('all-projects', projectCard('all'));
+  paintWhenChanged('projects', OV.projects.map(projectCard).join(''));
   document.getElementById('gauges').innerHTML = OV.capacity ? FAMILIES.map(machineGauge).join('') : '';
   document.getElementById('ver').textContent = OV.plugin_version ? `Runwright v${OV.plugin_version}` : '';
 }
