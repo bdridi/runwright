@@ -36,3 +36,6 @@ class EventStore(Protocol):
     def mission_spent(self, mission_id: str, captain: str) -> float: ...  # ses runs et son captain
     def cost_session(self, path: str) -> dict | None: ...  # {path, owner, mtime} d'un journal déjà vu
     def save_cost_session(self, path: str, owner: str, mtime: float) -> None: ...
+    # textes des instructions (ADR 0002)
+    def keep_instruction_text(self, digest: str, content: str) -> None: ...  # un hash connu : rien à faire
+    def instruction_text(self, digest: str) -> str | None: ...

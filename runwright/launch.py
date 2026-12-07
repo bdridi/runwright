@@ -12,7 +12,7 @@ import tomllib
 from dataclasses import asdict
 from datetime import UTC, datetime
 
-from runwright import actions, capacity, escalations, machine, quota, routing, scope, triggers, trust as trusting, workflow as workflows, workspace
+from runwright import actions, capacity, escalations, instructions, machine, quota, routing, scope, triggers, trust as trusting, workflow as workflows, workspace
 from runwright.config import dock_state, merge, migrated_capacity, plugin_version, project_config, registered_dir, upgrade_lock
 from runwright.engine import Ports, RunState
 
@@ -52,7 +52,7 @@ def launch(ports: Ports, config: dict, workflow: str, project: str, issue: int |
     _check_capacity(ports, config, flow, project, mission)
     state = _new_state(ports, config, flow, project, item, request, mission, trust, gates, owner)
     _brief_first_workers(state, flow, instruction)
-    _start(ports, state, flow)
+    _start(ports, config, state, flow)
     _open_terminal(ports, config, state)
     return state.id
 
@@ -511,15 +511,16 @@ def _run_id(workflow: str, issue: int | None) -> str:
     return f"{workflow}-{'req' if issue is None else issue}-{secrets.token_hex(2)}"
 
 
-def _start(ports: Ports, state: RunState, flow) -> None:
+def _start(ports: Ports, config: dict, state: RunState, flow) -> None:
     """Ce que le moteur ferait à son premier tour, sauf la boîte : Orca lie une Run à qui la crée, et c'est `runwright run`,
     dans le terminal du run, qui la lit ; il l'ouvre lui-même."""
     state.node = flow.start
     state.passes[flow.start] = 1
+    fingerprint = instructions.fingerprint(ports.store, config)
     ports.store.save_run(asdict(state))
     ports.store.append(state.id, "run_started", None, {"workflow": state.workflow, "trust": state.trust,
                                                        "gates": state.gates, "version": plugin_version(),
-                                                       "launched": True})
+                                                       "launched": True, "instructions": fingerprint})
 
 
 def _open_terminal(ports: Ports, config: dict, state: RunState) -> None:

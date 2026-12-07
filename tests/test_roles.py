@@ -9,7 +9,8 @@ from pathlib import Path
 from unittest import mock
 
 from runwright.engine import RunState
-from runwright.roles import Role, instruction_files, load_roles, prompt
+from runwright.instructions import role_files
+from runwright.roles import Role, load_roles, prompt
 
 CONFIG = tomllib.loads((Path(__file__).resolve().parent.parent / "config" / "default.toml").read_text())
 
@@ -66,7 +67,7 @@ class TestInstructionsDuRole(unittest.TestCase):
         machine, project = self.write(self.home, "a"), self.write(self.project, "b")
         text = prompt(self.role, self.state, FakeNode("diagnose"), "")
         self.assertLess(text.index(str(machine)), text.index(str(project)))
-        self.assertEqual(instruction_files("diagnoser", self.project), [machine, project])
+        self.assertEqual(role_files("diagnoser", self.project), [machine, project])
 
 
 class TestPrompt(unittest.TestCase):

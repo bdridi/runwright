@@ -29,6 +29,7 @@ runwright/
   messages.py                   enveloppes : Message, Report, Escalation, Remedy ; leur (dé)sérialisation
   actions.py                    les actions déterministes intégrées, par nom
   roles.py                      la table des rôles (skill, cli, modèle, résultats permis) et le prompt d'un tour
+  instructions.py               les fichiers d'instructions effectifs d'un projet, nommés par couche, et leur empreinte
   isolation.py                  les variables qui séparent les runs parallèles d'un projet : slot et ports (§10)
   config.py                     lit config/default.toml + ~/.runwright/config.toml + <projet>/.runwright/config.toml (fusion) ;
                                 le registre des projets de la machine (`[projects.<alias>]` : `project`, `path`)
@@ -238,7 +239,8 @@ revient, part telle quelle : le run escalade `action.error`, dont le message dit
 Un rôle (config `[roles.<nom>]`) : `skill`, `cli` (`claude` par défaut), `model`, `results` (liste permise),
 `writes` (périmètre, texte pour le prompt). `roles.prompt(role, state, node, instruction) -> str` dit : le skill à
 charger, l'élément (issue/demande), le nœud, les instructions propres au rôle s'il y en a
-(`~/.runwright/roles/<rôle>.md`, puis `<projet>/.runwright/roles/<rôle>.md`, la plus précise gagne), la consigne, les
+(`~/.runwright/roles/<rôle>.md`, puis `<projet>/.runwright/roles/<rôle>.md`, la plus précise gagne ; c'est
+`runwright/instructions.py` qui les trouve, ADR 0002), la consigne, les
 rapports utiles, et **comment rendre** :
 `runwright report --result <r> --summary "..." [--data-file f.json]`, `runwright ask --to <rôle|owner> "question"`.
 
@@ -268,6 +270,7 @@ costs(id INTEGER PRIMARY KEY AUTOINCREMENT, source TEXT, run_id TEXT, agent TEXT
       model TEXT, day TEXT, tokens_in INTEGER, tokens_out INTEGER, cache_read INTEGER, cache_write INTEGER,
       usd REAL, responses INTEGER, at TEXT)   -- une ligne par journal (source), attribution, modèle et jour
 cost_sessions(path TEXT PRIMARY KEY, owner TEXT, mtime REAL)  -- chaque journal vu : son propriétaire, son instant
+instruction_texts(hash TEXT PRIMARY KEY, content TEXT)  -- migration 5 : chaque version d'un fichier d'instructions, une fois
 agents(name TEXT PRIMARY KEY, terminal TEXT, status TEXT, model TEXT, updated_at TEXT)  -- first-mate, captains, monitor
 schema_version(version INTEGER)
 ```
@@ -288,6 +291,14 @@ tire le programme d'une mission : drafts, puis issues du milestone, puis issues 
 `runs.title` (migration 4) est écrit par `save_run` depuis `context["title"]`, que `launch` pose avec le titre de l'issue
 qu'il lit déjà ; le dashboard ne lit jamais GitHub. `runwright dashboard` ouvre une fois la base par `SqliteStore` (ce
 qui la migre) avant de la servir en `mode=ro`.
+
+**L'empreinte des instructions** (`runwright/instructions.py`, ADR 0002) : le `run_started` d'un run lancé porte
+`instructions = {hash, files: [{path, hash}]}`. `path` est `<couche>:<chemin dans la couche>`, jamais un chemin
+absolu : `plugin:skills/<skill>/SKILL.md` (le skill de chaque rôle, puis les règles communes `tdd`, `bdd`, `ddd`,
+`clean-code`, `ux`), `machine:roles/<rôle>.md`, `project:roles/<rôle>.md`, `project:AGENTS.md` (le repo home) et
+`project:repos/<nom>/AGENTS.md` (les autres) ; un fichier absent n'y est pas. `hash` est le sha256 du contenu, celui
+de l'ensemble porte sur les paires (`path`, `hash`) triées. `instruction_texts` garde chaque texte sous son hash
+(port eventStore : `keep_instruction_text`, `instruction_text`).
 
 `run_resumed` porte `{status, from: "parked"|"failed"}` ; `run_abandoned` porte `{by, removed: [chemins]}`.
 

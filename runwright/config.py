@@ -14,17 +14,22 @@ def runwright_home() -> Path:
     return Path(os.environ.get("RUNWRIGHT_HOME") or Path.home() / ".runwright")
 
 
+def plugin_root() -> Path:
+    """Le dossier du plugin qui s'exécute : celui dont Claude Code charge les skills."""
+    return _DEFAULT.parent.parent
+
+
 def plugin_version() -> str:
     """La version du plugin qui s'exécute (`.claude-plugin/plugin.json`) ; vide si on ne la lit pas."""
     try:
-        return json.loads((_DEFAULT.parent.parent / ".claude-plugin" / "plugin.json").read_text())["version"]
+        return json.loads((plugin_root() / ".claude-plugin" / "plugin.json").read_text())["version"]
     except (OSError, ValueError, KeyError):
         return ""
 
 
 def release_notes() -> str:
     """Les notes de release du plugin qui s'exécute (`release.md`) ; vide si on ne les lit pas."""
-    path = _DEFAULT.parent.parent / "release.md"
+    path = plugin_root() / "release.md"
     return path.read_text() if path.is_file() else ""
 
 

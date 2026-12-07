@@ -47,6 +47,8 @@ _MIGRATIONS = [
     "ALTER TABLE missions ADD COLUMN issues_json TEXT",
     # 4 : le titre de l'issue d'un run, lu à son lancement, que le dashboard affiche.
     "ALTER TABLE runs ADD COLUMN title TEXT",
+    # 5 : le texte de chaque version d'un fichier d'instructions, rangé une fois sous son hash (ADR 0002).
+    "CREATE TABLE instruction_texts(hash TEXT PRIMARY KEY, content TEXT)",
 ]
 
 
@@ -281,6 +283,15 @@ class SqliteStore:
             "ON CONFLICT(path) DO UPDATE SET owner = excluded.owner, mtime = excluded.mtime",
             (path, owner, mtime),
         )
+
+    # ---------- textes des instructions ----------
+
+    def keep_instruction_text(self, digest: str, content: str) -> None:
+        self._db.execute("INSERT OR IGNORE INTO instruction_texts(hash, content) VALUES (?, ?)", (digest, content))
+
+    def instruction_text(self, digest: str) -> str | None:
+        row = self._db.execute("SELECT content FROM instruction_texts WHERE hash = ?", (digest,)).fetchone()
+        return row["content"] if row else None
 
     # ---------- migrations ----------
 

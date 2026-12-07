@@ -73,6 +73,31 @@ class LaunchTest(unittest.TestCase):
     def _recorded_title(self, run_id):
         return self.ports.store._db.execute("SELECT title FROM runs WHERE id = ?", (run_id,)).fetchone()[0]
 
+    def _write_instructions(self):
+        """Des instructions de la machine et du projet, dans des dossiers propres au test ; rend celui de la machine."""
+        home, project = (tempfile.TemporaryDirectory() for _ in range(2))
+        for folder in (home, project):
+            self.addCleanup(folder.cleanup)
+        patcher = mock.patch.dict(os.environ, {"RUNWRIGHT_HOME": home.name})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        (Path(home.name) / "roles").mkdir()
+        (Path(home.name) / "roles" / "developer.md").write_text("Keep it small.")
+        (Path(project.name) / "AGENTS.md").write_text("Project rules.")
+        self.config.update(project_dir=project.name, repos=[{"name": "app", "path": project.name}])
+        return Path(home.name)
+
+    def _recorded_instructions(self, run_id):
+        return self.ports.store.events(run_id, "run_started")[0]["data"]["instructions"]
+
+    def test_le_lancement_note_l_empreinte_des_instructions(self):
+        self._write_instructions()
+        recorded = self._recorded_instructions(self._launch("build"))
+        self.assertRegex(recorded["hash"], r"^[0-9a-f]{64}$")
+        names = [file["path"] for file in recorded["files"]]
+        self.assertIn("machine:roles/developer.md", names)
+        self.assertIn("project:AGENTS.md", names)
+
     def test_le_titre_de_l_issue_est_note_au_lancement(self):
         self.assertEqual("Fix it", self._recorded_title(self._launch()))
 
