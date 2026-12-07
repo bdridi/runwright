@@ -6,6 +6,8 @@ une valeur absente ou vide ne filtre rien.
 
 import sqlite3
 
+from runwright.dashboard.at_work import with_workers
+
 ACTIVE = ("running", "waiting", "escalated")
 STATUS_CHOICES = ("", "active", "escalated", "done", "failed", "parked")  # `""` : tous
 PER_PAGE = 10
@@ -30,7 +32,7 @@ def page(connection: sqlite3.Connection, query: dict) -> dict:
         "total": total,
         "page": number,
         "per_page": per_page,
-        "runs": _rows_of_page(connection, filters, per_page, (number - 1) * per_page),
+        "runs": with_workers(connection, _rows_of_page(connection, filters, per_page, (number - 1) * per_page)),
     }
 
 
@@ -151,7 +153,7 @@ def _rows_of_page(connection: sqlite3.Connection, filters: dict, limit: int, off
                      (SELECT sum(usd) FROM costs WHERE run_id = shown.id) AS cost_usd,
                      (SELECT count(*) FROM costs WHERE run_id = shown.id AND usd IS NOT NULL) AS priced
               FROM (SELECT id, workflow, family, project, issue, request, mission, owner, mode, node, status,
-                           started_at, updated_at, title
+                           started_at, updated_at, title, state_json
                     FROM runs {where} {order} LIMIT ? OFFSET ?) AS shown {order}"""
     rows = connection.execute(sql, [*values, *ACTIVE, limit, offset, *ACTIVE])
     return [dict(row) for row in rows]

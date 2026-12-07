@@ -6,7 +6,8 @@ Il lit la base (schéma de `docs/architecture.md` §7), par une connexion `mode=
 aucun appel à GitHub ni à Orca. N'écoute que sur 127.0.0.1.
 
 API JSON :
-- `/api/overview?since=<version>` : runs vivants, escalades ouvertes, agents, workflows, missions, coûts, capacité
+- `/api/overview?since=<version>` : runs vivants (chacun avec `worker`, qui le tient : `at_work.py`), escalades
+  ouvertes, agents, workflows, missions, coûts, capacité
   (les couloirs que donne le fournisseur `lanes` de l'appelant, et leur usage ; `null` sans fournisseur) ;
   `{"version", "unchanged": true}` quand la base n'a pas bougé depuis `since` ;
 - `/api/runs?project=&status=&family=&workflow=&q=&page=&per_page=` : une page des runs d'un périmètre, les actifs
@@ -38,6 +39,7 @@ from urllib.parse import parse_qs, unquote, urlparse
 
 from runwright import quota
 from runwright.dashboard import box_office, programme, run_list
+from runwright.dashboard.at_work import with_workers
 from runwright.dashboard.flow import flow_of
 
 ROOT = Path(__file__).resolve().parent
@@ -88,7 +90,7 @@ def overview(connection, since="", capacity=None, dock_path=None, lanes=None):
     version = _version(connection) + (gauge or {}).get("captured_at", "") + _stamp(dock) + _stamp(given)
     if version == since:
         return {"version": version, "unchanged": True}
-    runs = _runs(connection, "status IN ('running','waiting','escalated')")
+    runs = with_workers(connection, _runs(connection, "status IN ('running','waiting','escalated')"))
     return {
         "version": version,
         "projects": _projects(connection),
@@ -149,7 +151,7 @@ def run_detail(connection, run_id):
     costs = _rows(connection, f"""SELECT node, role, model, {TOKEN_SUMS}, sum(usd) AS usd, sum(responses) AS responses,
                                          max(at) AS at FROM costs WHERE run_id = ? GROUP BY node, role, model
                                   ORDER BY min(at)""", [run_id])
-    run = {key: row[key] for key in row.keys() if key != "state_json"}
+    run, = with_workers(connection, [dict(row)])
     state = _json(row["state_json"])
     return {
         "run": run | {"cost_usd": _sum_usd(costs)},
@@ -201,6 +203,7 @@ def missions(connection):
 
 def _runs(connection, where, values=(), limit=1000):
     sql = f"""SELECT id, workflow, family, project, issue, request, mission, owner, mode, node, status, started_at, updated_at,
+                     state_json,
                      (SELECT sum(usd) FROM costs WHERE run_id = runs.id) AS cost_usd,
                      (SELECT count(*) FROM costs WHERE run_id = runs.id AND usd IS NOT NULL) AS priced
               FROM runs WHERE {where} ORDER BY started_at DESC, id DESC LIMIT {int(limit)}"""

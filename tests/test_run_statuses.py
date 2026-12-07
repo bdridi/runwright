@@ -1,0 +1,98 @@
+"""#140 : les statuts des runs dans les mots du director, et qui tient chacun (ADR 0003, ADR 0004)."""
+
+import json
+import sqlite3
+import tempfile
+import unittest
+from contextlib import closing
+from pathlib import Path
+from unittest import mock
+
+from runwright.adapters.sqlite_store import SqliteStore
+from runwright.dashboard import demo, run_list, server
+
+PROJECT = "acme/shop"  # non inscrit au registre : ses workflows sont les intégrés
+
+SEVEN = [  # id, workflow, famille, issue, nœud, statut, escalade
+    ("build-73-3ae2", "build", "building", 73, "review", "running", None),
+    ("heal-21-9c0d", "heal", "building", 21, "wait_ci", "waiting", None),
+    ("build-112-7a1e", "build", "building", 112, "plan", "running", None),
+    ("build-9-d210", "build", "building", 9, "code", "running", None),
+    ("qualify-57-e5c1", "qualify", "shaping", 57, "draft", "running", None),
+    ("strict-quick-136-fc2f", "strict-quick", "building", 136, "wait_ci", "escalated",
+     {"cause": "wait_ci.no_checks", "to": "director"}),
+    ("build-44-b7f3", "build", "building", 44, "plan_gate", "escalated", {"cause": "gate.plan", "to": "first-mate"}),
+]
+
+
+class _SevenRuns(unittest.TestCase):
+    """Les sept runs des critères sur une base fichier, relue comme le serveur la lit : `mode=ro`, lignes nommées."""
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.path = Path(folder.name) / "runwright.db"
+        SqliteStore(str(self.path)).close()
+        for run in SEVEN:
+            self.add(*run)
+        self.connection = sqlite3.connect(f"file:{self.path.as_posix()}?mode=ro", uri=True)
+        self.connection.row_factory = sqlite3.Row
+        self.addCleanup(self.connection.close)
+
+    def add(self, run_id, workflow, family, issue, node, status, escalation=None, owner="first-mate", consult=None):
+        events = [("node_started", node, {}, 5)] + ([("escalation", node, escalation, 4)] if escalation else [])
+        with closing(sqlite3.connect(self.path)) as base, base:
+            demo._run(base, demo._Clock(), run_id, workflow, family, PROJECT, issue, None, status, node, 5, events, [],
+                      owner=owner)
+            if consult:
+                state = json.loads(base.execute("SELECT state_json FROM runs WHERE id = ?", (run_id,)).fetchone()[0])
+                state["waiting"] = {"units": [], "escalation": None, "consult": {"role": consult}}
+                base.execute("UPDATE runs SET state_json = ? WHERE id = ?", (json.dumps(state), run_id))
+
+    def rows(self) -> dict:
+        return {run["id"]: run for run in run_list.page(self.connection, {"per_page": "100"})["runs"]}
+
+    def worker(self, run_id):
+        return self.rows()[run_id]["worker"]
+
+
+class WhoIsAtWorkTest(_SevenRuns):
+    """C1 : qui travaille sur un run qui tourne."""
+
+    def test_un_noeud_de_role_donne_son_agent_et_une_action_son_script(self):
+        self.assertEqual({"kind": "agent", "role": "reviewer"}, self.worker("build-73-3ae2"))
+        self.assertEqual({"kind": "script", "node": "wait_ci"}, self.worker("heal-21-9c0d"))
+        self.assertEqual({"kind": "agent", "role": "architect"}, self.worker("build-112-7a1e"))
+
+    def test_une_consultation_donne_le_role_consulte(self):
+        self.add("build-80-0001", "build", "building", 80, "code", "waiting", consult="architect")
+        self.assertEqual({"kind": "agent", "role": "architect"}, self.worker("build-80-0001"))
+
+    def test_un_run_fini_n_a_personne(self):
+        self.add("build-60-0002", "build", "building", 60, "cleanup", "done")
+        self.assertIsNone(self.worker("build-60-0002"))
+
+    def test_un_workflow_introuvable_ou_une_gate_en_cours_n_ont_personne(self):
+        self.add("gone-61-0003", "gone", "building", 61, "code", "running")
+        self.add("build-62-0004", "build", "building", 62, "plan_gate", "running")
+        self.assertIsNone(self.worker("gone-61-0003"))
+        self.assertIsNone(self.worker("build-62-0004"))
+
+    def test_une_config_de_projet_illisible_ne_vide_pas_la_liste(self):
+        with mock.patch("runwright.dashboard.at_work.flow_of", side_effect=ValueError("broken config")):
+            self.assertIsNone(self.worker("build-73-3ae2"))
+
+    def test_la_vue_d_ensemble_et_la_page_d_un_run_le_disent_aussi(self):
+        reviewer = {"kind": "agent", "role": "reviewer"}
+        live = {run["id"]: run for run in server.overview(self.connection)["live"]}
+        self.assertEqual(reviewer, live["build-73-3ae2"]["worker"])
+        self.assertEqual(reviewer, server.run_detail(self.connection, "build-73-3ae2")["run"]["worker"])
+
+    def test_aucune_ligne_ne_rend_l_etat_brut_du_run(self):
+        rows = [*self.rows().values(), *server.overview(self.connection)["live"],
+                server.run_detail(self.connection, "build-73-3ae2")["run"]]
+        self.assertEqual([], [row["id"] for row in rows if "state_json" in row])
+
+
+if __name__ == "__main__":
+    unittest.main()
