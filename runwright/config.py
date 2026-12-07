@@ -101,7 +101,7 @@ def project_config(project: str, config: dict) -> dict:
 FIELD_DEFAULTS = {"status": "Runwright Status", "size": "Runwright Size", "trust": "Runwright Trust"}
 
 # Les valeurs de chaque champ, dans l'ordre de leurs options sur GitHub.
-FIELD_VALUES = {"status": ["proposed", "qualified", "ready", "running", "to-approve", "approved", "blocked"], "size": ["tiny", "small", "medium", "large"],
+FIELD_VALUES = {"status": ["proposed", "qualified", "ready", "rework", "running", "to-approve", "approved", "blocked"], "size": ["tiny", "small", "medium", "large"],
                 "trust": ["full", "review", "supervised"]}
 
 
@@ -120,6 +120,7 @@ def queue_settings(config: dict) -> dict:
     return {**QUEUE_DEFAULTS, **(config.get("queue") or {}), "field": field_names(config)["status"]}
 
 
+REWORK = "rework"  # le statut du director qui renvoie une issue au workflow qui l'a jouée (ADR 0001, décision 5)
 INTERNAL_KEYS = ("qualified", "in_progress", "to_approve", "approved", "blocked")
 
 

@@ -44,6 +44,12 @@ class TestWorkflow(unittest.TestCase):
         self.assertEqual(flow.nodes["proof"].on["red"], workflow.Transition(next="code", max=2))
         self.assertEqual(flow.nodes["proof"].on["ok"], workflow.Transition(next="done", max=None))
 
+    def test_last_est_reserve_et_ne_nomme_pas_un_workflow(self):
+        with self.assertRaises(WorkflowError) as raised:
+            _validate(MINIMAL.replace("name: mini", "name: last"))
+        self.assertEqual("line 1: 'last' is reserved: it is the trigger value that replays the last workflow, "
+                         "it cannot name a workflow", str(raised.exception))
+
     def test_c5_improve_n_est_plus_un_workflow_integre_et_la_note_nomme_son_remplacant(self):
         self.assertNotIn("improve", workflow.discover(None))
         self.assertEqual({"improve": "build"}, workflow.REMOVED)

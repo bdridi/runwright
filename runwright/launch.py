@@ -29,10 +29,11 @@ class LaunchRefused(Exception):
 
 def launch(ports: Ports, config: dict, workflow: str, project: str, issue: int | None = None,
            request: str | None = None, trust: str | None = None, caller: str = "first-mate",
-           gates: dict | None = None) -> str:
+           gates: dict | None = None, instruction: str | None = None) -> str:
     """Vérifie tout, crée le run, l'ouvre dans un terminal ; rend l'id du run.
 
-    `trust` et `gates` (le lanceur) ne peuvent que serrer ce que disent la config, la mission et l'issue."""
+    `trust` et `gates` (le lanceur) ne peuvent que serrer ce que disent la config, la mission et l'issue ;
+    `instruction` va au premier worker du workflow."""
     _check_not_upgrading()
     _check_not_docked()
     flow = known_workflow(config, workflow)
@@ -50,6 +51,7 @@ def launch(ports: Ports, config: dict, workflow: str, project: str, issue: int |
     check_triggers(config, mission)
     _check_capacity(ports, config, flow, project, mission)
     state = _new_state(ports, config, flow, project, item, request, mission, trust, gates, owner)
+    _brief_first_workers(state, flow, instruction)
     _start(ports, state, flow)
     _open_terminal(ports, config, state)
     return state.id
@@ -239,6 +241,19 @@ def _brief_workers(state: RunState, node, parts: list[str]) -> None:
     for name in names if given else []:
         pending = state.context.setdefault("instructions", {})
         pending[name] = "\n".join(part for part in [pending.get(name), *given] if part)
+
+
+def _brief_first_workers(state: RunState, flow, instruction: str | None) -> None:
+    """Range la consigne pour le premier worker du workflow : on suit le `ok` des actions depuis le départ jusqu'à un rôle ou
+    des branches ; un workflow qui n'en atteint aucun ne la garde pas."""
+    node = flow.nodes[flow.start]
+    for _ in flow.nodes:
+        if node.kind != "action":
+            _brief_workers(state, node, [instruction])
+            return
+        node = flow.nodes.get(node.on["ok"].next) if "ok" in node.on else None
+        if node is None:
+            return
 
 
 def resumable_run(store, config: dict, project: str, issue: int) -> dict | None:

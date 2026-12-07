@@ -307,7 +307,7 @@ class TriggersTest(DoctorCase):
         return [line for line in lines if f"{alias}: triggers: " in line]
 
     def test_c4_une_table_saine_est_ok(self):
-        self.assertEqual(["ok      flownest: triggers: 8 cells"], self.lines(""))
+        self.assertEqual(["ok      flownest: triggers: 9 cells"], self.lines(""))
 
     def test_c4_un_workflow_inconnu_est_en_echec(self):
         self.assertEqual(['failing flownest: triggers: unknown workflow \'biuld\' in [triggers] "ready.Task.large" (project) '
@@ -315,7 +315,7 @@ class TriggersTest(DoctorCase):
 
     def test_c1_une_cellule_sur_un_statut_interne_est_en_echec(self):
         self.assertEqual(['failing flownest: triggers: [triggers] "qualified.Opportunity" (project): \'qualified\' is an internal '
-                          "status, set by the runs; only director statuses trigger (proposed, ready) "
+                          "status, set by the runs; only director statuses trigger (proposed, ready, rework) "
                           "-> fix .runwright/config.toml"], self.lines('[triggers]\n"qualified.Opportunity" = "shape"\n'))
 
     def test_c4_un_projet_casse_n_empeche_pas_de_controler_le_suivant(self):
@@ -325,7 +325,7 @@ class TriggersTest(DoctorCase):
         _, lines = self.run_doctor()
         self.assertTrue(any(line.startswith("failing flownest: triggers: [launch.by_type] and [launch.by_size] are replaced")
                             for line in lines), lines)
-        self.assertIn("ok      other: triggers: 8 cells", lines)
+        self.assertIn("ok      other: triggers: 9 cells", lines)
 
 
 class DirectorStatusesTest(DoctorCase):
@@ -344,6 +344,11 @@ class DirectorStatusesTest(DoctorCase):
     def test_c2_avec_l_option_du_champ_il_n_y_a_pas_de_ligne_en_plus(self):
         self.host.issue_fields[PROJECT]["Runwright Status"].append("to-spike")
         self.assertEqual([], self.lines('[queue]\ndirector = ["to-spike"]\n'))
+
+    def test_c4_sans_l_option_rework_le_plugin_avertit_exactement(self):
+        self.host.issue_fields[PROJECT]["Runwright Status"].remove("rework")
+        self.assertEqual(["warning flownest: director statuses: status 'rework' is in [queue] director but not an option "
+                          "of the field 'Runwright Status': add it in the field's settings"], self.lines(""))
 
     def test_c2_sans_statut_ajoute_il_n_y_a_pas_de_ligne(self):
         self.assertEqual([], self.lines(""))

@@ -1,8 +1,9 @@
 """Le fake du port codeHost : issues, milestones, PR et CI en mémoire, programmables, avec le journal des appels."""
 
 from dataclasses import replace
+from datetime import datetime, timezone
 
-from runwright.ports.code_host import (Issue, Milestone, PullRequest, Review, asks_for_changes,
+from runwright.ports.code_host import (Issue, IssueComment, Milestone, PullRequest, Review, asks_for_changes,
                                        has_field_value, without_prefix)
 
 
@@ -15,6 +16,7 @@ class FakeCodeHost:
         self.ci_after_open: dict[str, str] = {}
         self._late_ci: dict[tuple[str, int], str] = {}
         self.comments: list[tuple[str, int, str]] = []
+        self.issue_threads: dict[tuple[str, int], list[IssueComment]] = {}
         self.reviews: dict[tuple[str, int], list[tuple[str, bool, Review]]] = {}  # (état, par l'auteur, review)
         self.calls: list[tuple] = []
         self.issue_fields: dict[str, dict[str, list[str]]] = {}
@@ -44,6 +46,10 @@ class FakeCodeHost:
     def set_ci_after_open(self, project: str, status: str) -> None:
         """Les checks d'une PR neuve : absents à la première lecture après son ouverture, `status` ensuite."""
         self.ci_after_open[project] = status
+
+    def add_comment(self, project: str, number: int, body: str, created_at: str, author: str = "director") -> None:
+        """Un commentaire d'issue posé à `created_at` (ISO) : avant ou après la fin d'un run."""
+        self.issue_threads.setdefault((project, number), []).append(IssueComment(body, created_at, author))
 
     def add_review(self, project: str, pr: int, id: int, body: str, state: str = "CHANGES_REQUESTED",
                    author_is_pr_author: bool = False, comments=()) -> None:
@@ -106,6 +112,12 @@ class FakeCodeHost:
     def comment(self, project, number, body):
         self.calls.append(("comment", project, number))
         self.comments.append((project, number, body))
+        now = datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+        self.add_comment(project, number, body, now, author="runwright")
+
+    def issue_comments(self, project, number):
+        self.calls.append(("issue_comments", project, number))
+        return list(self.issue_threads.get((project, number), []))
 
     def set_field(self, project, number, name, value):
         self.calls.append(("set_field", project, number, name, value))

@@ -1,0 +1,1 @@
+Rework: the director sets `rework` on an issue to replay the workflow that last ran on it, with their comments since that run; on a waiting run it answers the gate or the escalation. Add the option `rework` to the `Runwright Status` field (`runwright doctor` says so).
