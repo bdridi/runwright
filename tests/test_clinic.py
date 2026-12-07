@@ -398,6 +398,25 @@ class SignalsTest(unittest.TestCase):
         self.assertEqual("Runwright OK", _words(line["html"]))
 
 
+@unittest.skipUnless(shutil.which("node"), "node is not installed")
+class NoReportAndStaleReportTest(unittest.TestCase):
+    """C4 : pas encore de rapport, et un rapport qui date."""
+
+    def test_sans_rapport(self):
+        page, nav, line = _play("return [doctorPage(), menu(route()).nav, healthLine()];",
+                                {**_overview(), "doctor": None})
+        self.assertEqual("No doctor report yet: run runwright doctor", _words(page))
+        self.assertIn("<code>runwright doctor</code>", page)
+        self.assertEqual("Clinic", _words(_clinic_entry(nav)))
+        self.assertEqual(("health", "Runwright OK"), (line["cls"], _words(line["html"])))
+
+    def test_un_rapport_de_2_heures(self):
+        page, shown = _play("const page = doctorPage(); return [page, ago(page.match(/data-at=\"([^\"]+)\"/)[1])];",
+                            _overview(_report(age=timedelta(hours=2))))
+        self.assertEqual("2 h ago", shown)
+        self.assertIn('checked <time class="tick" data-at="', page)
+
+
 class OldNameTest(unittest.TestCase):
     """C1 : l'ancien nom ne reste que dans l'ancienne adresse."""
 
