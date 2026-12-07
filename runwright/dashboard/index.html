@@ -101,20 +101,19 @@ pre.text { white-space:pre-wrap; word-break:break-word; margin:6px 0 0; padding:
   .dockbar .d-err { color:var(--bad); }
   /* l'en-tête : le nom, le projet, les quatre sections ; une deuxième ligne de sous-onglets sur les pages de liste */
   body { display:flex; flex-direction:column; min-height:100%; }
-  .top { min-height:44px; display:flex; align-items:center; gap:16px; padding:0 16px; border-bottom:1px solid var(--line); background:var(--bg); position:sticky; top:0; z-index:5; flex-wrap:wrap; }
-  .brand { display:flex; align-items:baseline; gap:6px; } .brand b { font-size:14px; font-weight:600; } .brand span { color:var(--muted); }
-  .top nav { display:flex; gap:2px; margin-left:8px; }
-  .top nav a { display:flex; align-items:center; gap:6px; height:30px; padding:0 10px; border-radius:8px; color:var(--muted); font-size:13px; white-space:nowrap; }
-  .top nav a:hover { color:var(--fg); } .top nav a.on { background:var(--soft); color:var(--fg); font-weight:500; }
+  .top { min-height:52px; display:flex; align-items:center; gap:16px; padding:0 16px; border-bottom:1px solid var(--line); background:var(--bg); position:sticky; top:0; z-index:5; flex-wrap:wrap; }
+  .top nav { display:flex; gap:4px; margin-left:8px; }
+  .top nav a { display:flex; align-items:center; gap:8px; height:36px; padding:0 12px 0 10px; border-radius:9px; color:var(--muted); font-size:13px; white-space:nowrap; }
+  .top nav a:hover { color:var(--fg); background:var(--soft); } .top nav a > i { width:16px; text-align:center; }
   .loading { color:var(--faint); font-size:13px; margin:24px 0; }
   .cnt { min-width:18px; height:18px; padding:0 5px; border-radius:999px; background:var(--soft); color:var(--fg); font-size:11px; font-weight:600; display:inline-grid; place-items:center; font-variant-numeric:tabular-nums; }
-  .cnt.q { background:var(--q-dot); color:#0a0a0a; } .cnt.run { background:var(--run-dot); color:#0a0a0a; } .top nav a.on .cnt:not(.q):not(.run):not(.bad) { background:var(--line); }
+  .cnt.q { background:var(--q-dot); color:#0a0a0a; } .cnt.run { background:var(--run-dot); color:#0a0a0a; } .cnt.teal { background:#14b8a6; color:#06201d; }
   .cnt.bad { background:var(--bad); color:var(--on-bad); display:inline-flex; align-items:center; gap:4px; padding:0 6px; }
   .cnt.bad i.dot { width:6px; height:6px; border-radius:50%; background:currentColor; }
   .health { margin-left:auto; display:flex; align-items:center; gap:6px; color:var(--muted); font-size:12px; }
   .health i.dot { width:7px; height:7px; border-radius:50%; background:#16a34a; } .health.bad { color:var(--bad); font-weight:600; }
   .clock { font-family:"Geist Mono", ui-monospace, monospace; font-size:12px; color:var(--muted); font-variant-numeric:tabular-nums; }
-  .subnav { display:flex; align-items:flex-end; gap:20px; padding:0 16px; border-bottom:1px solid var(--line); background:var(--bg); overflow-x:auto; position:sticky; top:44px; z-index:4; }
+  .subnav { display:flex; align-items:flex-end; gap:20px; padding:0 16px; border-bottom:1px solid var(--line); background:var(--bg); overflow-x:auto; position:sticky; top:52px; z-index:4; }
   .subnav:empty { display:none; }
   .subnav a { display:flex; align-items:center; gap:6px; height:38px; padding:0 2px; border-bottom:2px solid transparent; color:var(--muted); font-size:13px; white-space:nowrap; }
   .subnav a:hover { color:var(--fg); } .subnav a.on { border-bottom-color:var(--fg); color:var(--fg); font-weight:500; }
@@ -373,7 +372,7 @@ pre.text { white-space:pre-wrap; word-break:break-word; margin:6px 0 0; padding:
   @media (max-width:900px) {
     html, body { height:auto; }
     body { padding-bottom:72px; }
-    .top { min-height:52px; flex-wrap:nowrap; gap:10px; } .top nav, .clock, .brand span:not(.mark), .health span { display:none; } .health { margin-left:auto; }
+    .top { min-height:52px; flex-wrap:nowrap; gap:10px; } .top nav, .clock, .health span { display:none; } .health { margin-left:auto; }
     .subnav { gap:6px; padding:10px 16px; top:52px; align-items:center; }
     .subnav a { height:32px; padding:0 12px; border:1px solid var(--line); border-radius:999px; color:var(--fg); } .subnav a small { display:none; }
     .subnav a.on { background:var(--strong); border-color:var(--strong); color:var(--on-strong); }
@@ -394,7 +393,7 @@ pre.text { white-space:pre-wrap; word-break:break-word; margin:6px 0 0; padding:
     .lf { position:relative; } .lf-h { position:static; } .lf-h::after { content:""; position:absolute; inset:0; }
     .tabbar { display:grid; grid-template-columns:repeat(5, minmax(0, 1fr)); position:fixed; left:0; right:0; bottom:0; z-index:6; background:var(--card); border-top:1px solid var(--line); padding-bottom:env(safe-area-inset-bottom, 0); }
     .tabbar a { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px; min-height:56px; color:var(--faint); font-size:10.5px; white-space:nowrap; } .tabbar a.on { color:var(--fg); font-weight:500; }
-    .tabbar .ti { position:relative; height:22px; display:grid; place-items:center; } .tabbar .cnt { position:absolute; top:-4px; left:14px; min-width:16px; height:16px; padding:0 4px; font-size:10px; }
+    .tabbar .ti { position:relative; height:22px; display:grid; place-items:center; font-size:17px; } .tabbar .cnt { position:absolute; top:-4px; left:14px; min-width:16px; height:16px; padding:0 4px; font-size:10px; }
     main { padding:16px; } .d-head h1 { font-size:19px; }
     .er { grid-template-columns:40px 26px minmax(0, 1fr) 16px; grid-template-areas:"at ic who ch" "sm sm sm sm" "bd bd bd bd"; gap:4px 10px; } .er .sm { white-space:normal; grid-column:1 / -1; padding-left:0; } .er .bd { justify-self:start; }
     .ex { margin-left:0; } .kv { grid-template-columns:100px minmax(0, 1fr); }
@@ -441,16 +440,18 @@ pre.text { white-space:pre-wrap; word-break:break-word; margin:6px 0 0; padding:
 
   /* La sidebar : les projets avec leurs signaux (runs vivants, escalades), puis la santé, le thème, l'horloge et la
      version du plugin. Une couleur d'accent marque où l'on est ; un chiffre en couleur demande qu'on le regarde. */
-  :root { --accent:#4f46e5; --accent-bg:#eef2ff; }
-  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --accent:#a5b4fc; --accent-bg:rgba(99,102,241,.18); } }
-  :root[data-theme="dark"] { --accent:#a5b4fc; --accent-bg:rgba(99,102,241,.18); }
+  :root { --accent:#4f46e5; --accent-bg:#eef2ff; --on-accent:#fff; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --accent:#a5b4fc; --accent-bg:rgba(99,102,241,.18); --on-accent:#1e1b4b; } }
+  :root[data-theme="dark"] { --accent:#a5b4fc; --accent-bg:rgba(99,102,241,.18); --on-accent:#1e1b4b; }
   body { display:grid; grid-template-columns:232px minmax(0, 1fr); height:100%; }
   .shell { display:flex; flex-direction:column; min-width:0; min-height:0; }
   .side { display:flex; flex-direction:column; gap:14px; min-height:0; overflow:auto; padding:14px 10px; border-right:1px solid var(--line); background:var(--bg); }
-  .side .brand { display:flex; align-items:center; gap:8px; padding:2px 8px 4px; }
-  .brand .mark { width:24px; height:24px; border-radius:7px; display:grid; place-items:center; background:var(--accent); color:#fff; font-size:12px; font-weight:700; }
-  :root[data-theme="dark"] .brand .mark { color:#1e1b4b; }
-  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .brand .mark { color:#1e1b4b; } }
+  /* la marque : un chapeau de paille à ruban rouge posé sur une barre à roue, un dessin vectoriel */
+  .side .brand { display:flex; align-items:center; gap:9px; flex:none; min-height:40px; padding:2px 6px; border-radius:9px; }
+  .side .brand:hover { background:var(--soft); } .side .brand b { font-size:15px; font-weight:650; letter-spacing:-.01em; }
+  .logo { width:28px; height:28px; flex:none; } .logo .tile { fill:var(--accent); }
+  .logo .wheel { fill:none; stroke:var(--on-accent); stroke-linecap:round; } .logo .hub { fill:var(--on-accent); }
+  .logo .hat { fill:#f2d27e; } .logo .hat-brim { fill:#e9c46a; } .logo .hat-band { fill:#d62839; } .logo .hat-edge { fill:none; stroke:#c99a3c; stroke-width:.9; }
   .side-h { padding:0 8px; font-size:11px; font-weight:600; text-transform:uppercase; letter-spacing:.07em; color:var(--faint); margin-bottom:-8px; }
   .plist { display:grid; gap:2px; }
   .pi { position:relative; display:flex; align-items:center; gap:9px; width:100%; padding:6px 8px; border:0; border-radius:8px; background:none; color:var(--muted); font-size:13px; text-align:left; }
@@ -465,8 +466,8 @@ pre.text { white-space:pre-wrap; word-break:break-word; margin:6px 0 0; padding:
   .side-row { display:flex; align-items:center; justify-content:space-between; }
   .ver { font-family:"Geist Mono", ui-monospace, monospace; font-size:11.5px; color:var(--faint); }
   .top nav { margin-left:0; }
-  .top nav a.on { background:var(--accent-bg); color:var(--accent); }
-  .top nav a.on .cnt:not(.q):not(.run):not(.bad) { background:color-mix(in srgb, var(--accent) 20%, transparent); color:var(--accent); }
+  .top nav a.on { background:var(--accent-bg); color:var(--accent); font-weight:600; box-shadow:inset 0 -2px 0 var(--accent); }
+  .top nav a.on .cnt:not(.q):not(.teal):not(.bad) { background:color-mix(in srgb, var(--accent) 20%, transparent); color:var(--accent); }
   .subnav a.on { border-bottom-color:var(--accent); color:var(--accent); }
   .more { color:var(--accent); }
   .kpi b.run, .metric b.run { color:var(--run); } .kpi b.q, .metric b.q { color:var(--q); } .kpi b.accent { color:var(--accent); } .kpi b.bad { color:var(--bad); }
@@ -506,7 +507,7 @@ pre.text { white-space:pre-wrap; word-break:break-word; margin:6px 0 0; padding:
     body { display:block; }
     .top { display:none; }
     .side { position:sticky; top:0; z-index:5; flex-direction:row; flex-wrap:wrap; align-items:center; gap:8px; padding:8px 16px 10px; overflow:visible; border-right:0; border-bottom:1px solid var(--line); }
-    .side .brand { padding:0; } .side-h, .ver, .side .clock { display:none; }
+    .side .brand { padding:0; min-height:44px; } .side-h, .ver, .side .clock { display:none; }
     .side-foot { order:2; margin:0 0 0 auto; padding:0; border:0; display:flex; align-items:center; gap:6px; }
     .plist { order:3; flex-basis:100%; display:flex; gap:6px; overflow-x:auto; }
     .pi { width:auto; flex:none; padding:3px 10px 3px 3px; border:1px solid var(--line); border-radius:999px; }
@@ -515,7 +516,7 @@ pre.text { white-space:pre-wrap; word-break:break-word; margin:6px 0 0; padding:
     .pi .badge.bad { flex-basis:auto; margin-left:0; }
     .subnav { position:static; }
     .plns, .gauges { display:none; }   /* le bandeau reste bas : la page Clinic porte le détail */
-    .tabbar a.on { color:var(--accent); }
+    .tabbar a.on { color:var(--accent); font-weight:600; }
     .subnav a.on { background:var(--accent); border-color:var(--accent); color:#fff; }
     .dr-row { grid-template-columns:minmax(0, 1fr); } .dr-fix { grid-column:1; flex-direction:column; gap:2px; }
   }
@@ -523,7 +524,13 @@ pre.text { white-space:pre-wrap; word-break:break-word; margin:6px 0 0; padding:
 </head>
 <body>
 <aside class="side">
-  <div class="brand"><span class="mark">R</span><b>Runwright</b><span>Dashboard</span></div>
+  <a class="brand" href="#/overview" aria-label="Runwright: go to Overview"><svg class="logo" viewBox="0 0 32 32" aria-hidden="true">
+    <rect class="tile" width="32" height="32" rx="9"/>
+    <g class="wheel"><circle cx="16" cy="20.5" r="6.6" stroke-width="1.9"/><path d="M16 12.5v-2M16 28.5v2M8 20.5H6M26 20.5h-2M10.3 14.8l-1.4-1.4M21.7 26.2l1.4 1.4M21.7 14.8l1.4-1.4M10.3 26.2l-1.4 1.4" stroke-width="2.3"/></g>
+    <circle class="hub" cx="16" cy="20.5" r="1.9"/>
+    <ellipse class="hat-brim" cx="16" cy="13.2" rx="12.5" ry="3.4"/><path class="hat" d="M8.2 12.6Q8.2 3.4 16 3.4Q23.8 3.4 23.8 12.6Q16 15.2 8.2 12.6Z"/>
+    <path class="hat-band" d="M8.3 10.4Q16 13 23.7 10.4L23.8 12.6Q16 15.2 8.2 12.6Z"/><path class="hat-edge" d="M5 13.4Q16 17 27 13.4"/>
+  </svg><b>Runwright</b></a>
   <div class="side-h">Projects</div>
   <nav class="plist" id="projects" aria-label="Projects"></nav>
   <div class="side-foot">
@@ -593,6 +600,8 @@ let project = 'all', theme = stored('runwright-theme') || 'auto', tab = 'graph';
 const inProject = x => project === 'all' || x.project === project;
 const workflows = () => OV.workflows;
 const live = () => OV.live.filter(inProject);
+/* Les runs vivants qui tournent : ceux qui n'attendent pas une décision. */
+const runningOf = runs => runs.filter(r => r.status !== 'escalated');
 const escalations = () => OV.escalations.filter(inProject);
 const missions = () => OV.missions.filter(inProject);
 const kv = obj => !obj || !Object.keys(obj).length ? '' : `<div class="kv">${Object.entries(obj).map(([k, v]) => `<span>${esc(k)}</span><span class="mono">${esc(typeof v === 'object' ? JSON.stringify(v) : v)}</span>`).join('')}</div>`;
@@ -609,7 +618,7 @@ function pagerOf(key, at, total) {
 const metric = (label, value, unit = '') => `<div class="metric"><small>${label}</small><b>${value}</b>${unit ? `<span class="unit">${unit}</span>` : ''}</div>`;
 const bar = (done, total, cls = '') => `<div class="bar"><i class="${cls}" style="width:${total ? Math.min(100, 100 * done / total) : 0}%"></i></div>`;
 
-/* --- vue d'ensemble : la santé, les escalades en tête, les runs vivants --------------------- */
+/* --- vue d'ensemble : les décisions attendues en tête, puis la santé et les runs vivants ----- */
 const AGENT_OK = new Set(['running', 'idle', 'ready', 'alive']);
 function agentsStrip() {
   if (!OV.agents.length) return '<p class="empty">No agent recorded in the database.</p>';
@@ -636,16 +645,22 @@ function rowsTable(rows) {
     ${rows.map(r => `<tr data-href="#/run/${encodeURIComponent(r.id)}"><td class="mono">${esc(r.id)}</td><td>${esc(r.workflow)}</td><td>${itemOf(r)}</td><td><span class="proj">${esc(r.project)}</span></td>
     <td class="mono">${esc(r.node)}</td><td>${statusCell(r)}</td><td>${esc(r.mode)}</td><td class="elapsed num">${liveDur(r.started_at, ENDED.has(r.status) ? r.updated_at : null)}</td><td class="num">${money(r.cost_usd)}</td></tr>`).join('')}</tbody></table>`;
 }
+/* La première section, toujours là : les runs qui attendent une décision, ou la phrase qui dit qu'il n'y en a pas. */
+function decisionsSection(open) {
+  const count = open.length ? ` <span class="cnt q">${open.length}</span>` : '';
+  const cards = open.length ? `<div class="diagrams">${open.map(escalationCard).join('')}</div>` : '<p class="empty">Nothing needs a decision.</p>';
+  return `<section><h3>Needs a decision${count}</h3>${cards}</section>`;
+}
 function overviewPage() {
   const esc_ = escalations(), runs = live(), ms = missions().filter(m => m.status === 'active');
-  const all = OV.costs, running = runs.filter(r => r.status !== 'escalated').length;
+  const all = OV.costs, running = runningOf(runs).length;
   return `<div class="hero-line"><h1 style="margin:0">Overview</h1><span>${grouped(running)} running · ${needText(esc_.length)}</span></div>
-    <section><h3>Health · agents</h3>${agentsStrip()}</section>
-    ${esc_.length ? `<section><h3>Needs a decision <span class="cnt q">${esc_.length}</span></h3><div class="diagrams">${esc_.map(escalationCard).join('')}</div></section>` : ''}
+    ${decisionsSection(esc_)}
     <div class="kpis">
       <div class="kpi"><small>Live runs</small><b class="${runs.length ? 'run' : ''}">${runs.length}</b></div>
       <div class="kpi"><small>Needs a decision</small><b class="${esc_.length ? 'q' : ''}">${esc_.length}</b></div>
       <div class="kpi"><small>Active missions</small><b class="${ms.length ? 'accent' : ''}">${ms.length}</b></div></div>
+    <section><h3>Health · agents</h3>${agentsStrip()}</section>
     <section><h3>Costs <a class="more" href="#/costs">details</a></h3><div class="kpis">
       ${[['today', 'Today'], ['week', '7 days'], ['month', '30 days']].map(([k, l]) => `<div class="kpi"><small>${l}</small><b>${usd(all.periods[k].usd)}</b><em>incl. steering ${usd(all.periods[k].piloting)}</em></div>`).join('')}
       <div class="kpi"><small>Since the start</small><b>${usd(all.usd)}</b><em>${known(all.runs, all.priced)}</em></div></div>
@@ -1433,21 +1448,26 @@ function route() {
 }
 const sectionOf = rt => rt.page === 'run' ? 'wf' : rt.page;
 const sectionHref = k => k === 'costs' ? '#/costs/runs' : k === 'clinic' ? '#/clinic/capacity' : `#/${k}`;
-const sectionBadge = k => !OV ? {n:0, cls:''} : k === 'overview' ? (escalations().length ? {n:escalations().length, cls:'q'} : {n:live().length, cls:'run'})
-  : k === 'missions' ? {n:missions().filter(m => m.status === 'active').length, cls:''}
-  : k === 'clinic' ? {n:problems().length, cls:'bad'} : {n:0, cls:''};
-const TAB_ICON = {
-  overview:'<circle cx="12" cy="12" r="9"/><polygon points="10 8 16 12 10 16 10 8"/>', wf:'<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
-  missions:'<path d="M4 21V4h12l-2 4 2 4H4"/>', costs:'<path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 6-6"/>',
-  clinic:'<path d="M5 21v-7M12 21V4M19 21v-11"/>',
+/* Un compte par entrée, d'un seul sens, que `tip` dit au survol ; le compte de la Clinic est celui du doctor. */
+const SECTION_COUNTS = {
+  overview:() => { const n = escalations().length; return {n, cls:'q', tip:`${plural(n, 'run')} ${needs(n)}`}; },
+  wf:() => { const n = runningOf(live()).length; return {n, cls:'teal', tip:`${plural(n, 'run')} running`}; },
+  missions:() => { const n = missions().filter(m => m.status === 'active').length; return {n, cls:'', tip:plural(n, 'active mission')}; },
+  clinic:() => ({n:problems().length, cls:'bad'}),
 };
+const sectionCount = k => (OV && SECTION_COUNTS[k]?.()) || {n:0};
+const SECTION_ICON = {overview:'fa-compass', wf:'fa-diagram-project', missions:'fa-flag', costs:'fa-coins', clinic:'fa-stethoscope'};
+const iconOf = k => `<i class="fa-solid ${SECTION_ICON[k]}" aria-hidden="true"></i>`;
 const countBadge = (n, cls) => n ? `<span class="cnt ${cls}">${cls === 'bad' ? '<i class="dot"></i>' : ''}${n}</span>` : '';
-const badgeOf = k => { const {n, cls} = sectionBadge(k); return countBadge(n, cls); };
+const badgeOf = k => { const {n, cls} = sectionCount(k); return countBadge(n, cls); };
+const tipOf = k => { const {n, tip} = sectionCount(k); return n && tip ? `title="${tip}"` : ''; };
+/* Une entrée de menu : le même lien en haut et en bas, seul son dessin change. */
+const sectionLink = (k, on, inside) => `<a href="${sectionHref(k)}" class="${k === on ? 'on' : ''}" ${k === on ? 'aria-current="page"' : ''} ${tipOf(k)}>${inside}</a>`;
 function menu(rt) {
   const on = sectionOf(rt);
   return {
-    nav:SECTIONS.map(([k, l]) => `<a href="${sectionHref(k)}" class="${k === on ? 'on' : ''}" ${k === on ? 'aria-current="page"' : ''}>${l}${badgeOf(k)}</a>`).join(''),
-    tabs:SECTIONS.map(([k, l]) => `<a href="${sectionHref(k)}" class="${k === on ? 'on' : ''}"><span class="ti"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">${TAB_ICON[k]}</svg>${badgeOf(k)}</span><span>${l}</span></a>`).join(''),
+    nav:SECTIONS.map(([k, l]) => sectionLink(k, on, `${iconOf(k)}${l}${badgeOf(k)}`)).join(''),
+    tabs:SECTIONS.map(([k, l]) => sectionLink(k, on, `<span class="ti">${iconOf(k)}${badgeOf(k)}</span><span>${l}</span>`)).join(''),
     sub:on === 'missions' && OV ? missionTabs(rt.id)
       : on === 'costs' ? COST_TABS.map(([k, l]) => `<a href="#/costs/${k}" role="tab" class="${k === costTabOf(rt) ? 'on' : ''}" aria-selected="${k === costTabOf(rt)}">${l}</a>`).join('')
       : on === 'clinic' ? CLINIC_TABS.map(([k, l]) => `<a href="#/clinic/${k}" role="tab" class="${k === clinicTabOf(rt) ? 'on' : ''}" aria-selected="${k === clinicTabOf(rt)}">${l}${k === 'doctor' ? countBadge(problems().length, 'bad') : ''}</a>`).join('') : '',
@@ -1487,7 +1507,7 @@ const PROJECT_HUES = ['--developer', '--product', '--architect', '--reviewer', '
 const hueOf = name => PROJECT_HUES[[...name].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % PROJECT_HUES.length];
 function projectItem([key, label]) {
   const mine = x => key === 'all' || x.project === key;
-  const running = OV.live.filter(r => mine(r) && r.status !== 'escalated').length, open = OV.escalations.filter(mine).length;
+  const running = runningOf(OV.live.filter(mine)).length, open = OV.escalations.filter(mine).length;
   const ill = problemsOf(key).length;
   const avatar = key === 'all' ? '<span class="av" style="--c:var(--accent)"><i class="fa-solid fa-layer-group"></i></span>'
     : `<span class="av" style="--c:var(${hueOf(key)})">${esc(key[0].toUpperCase())}</span>`;
