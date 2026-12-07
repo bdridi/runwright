@@ -1,0 +1,1 @@
+Dashboard: the dock bar is now a low nautical band that says what each mode means (Sailing, Docking, Docked), with its own drawing per mode, a "Set sail" button, and no motion when the system asks to reduce it.

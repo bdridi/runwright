@@ -508,7 +508,7 @@ L'état vit dans `~/.runwright/dock.json` (absent : `sailing`) : `{"state": "doc
 - **`sail`** : retire le fichier, relance chaque run marqué dans le dossier de son projet (`launch.relaunch_parked` : le
   run rejoue son gate, qui escalade de nouveau), par le même chemin que `resume`, couloirs et slot compris ; un run qui ne
   peut pas l'être est dit, sans arrêter les autres.
-- **Dashboard** : une bannière (Sailing, Docking, Docked) et les boutons Dock et Sail, par `POST /api/dock` et
+- **Dashboard** : un bandeau (Sailing, Docking, Docked) et les boutons Dock et Set sail, par `POST /api/dock` et
   `POST /api/sail` (`Host` et `Origin` locaux, corps JSON), qui jouent le même code que la CLI.
 
 ### 8.5 La capacité par famille (`runwright/capacity.py`)
