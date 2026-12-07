@@ -1,0 +1,50 @@
+# ADR 0002: an agent's instructions are resolved once, in layers, and fingerprinted by content
+
+Status: proposed (shaping `shape-req-1b42`, bdridi/runwright#112, 2026-12-07); accepted when its specs merge.
+Features: `instructions-fingerprint`, `role-core-and-method`, `director-philosophy`.
+
+## Context
+
+What an agent reads besides its prompt is found in three places that do not agree: `roles.instruction_files` (machine
+then project `<role>.md`, for run roles only), the first-mate and captain skills (which name the same paths in prose),
+and `/runwright:shape` (which reads none). The three features add methods, overrides, extends and a layered philosophy,
+and a fingerprint of all of it. Built by three runs, they need one contract, or each re-invents the list. The run is at
+497 lines of its 500-line ceiling.
+
+## Decisions
+
+1. **One resolver.** A new module `runwright/instructions.py` (not imported by `engine.py`; `roles.py` reads it) gives,
+   for a project and a role or agent, the ordered list of effective instruction files, weakest first ("the later one
+   wins"), each tagged with its layer and kind. It is the only source for `roles.prompt`, the fingerprint, `doctor`
+   and a CLI command `runwright instructions --role <role|first-mate|captain> [--project <alias>]`, which prints what
+   a role turn's prompt would say. The first-mate, captain and `/runwright:shape` run that command instead of naming
+   paths in their skills.
+2. **Layers stop at the project.** plugin < machine (`runwright_home()`) < project (`<project>/.runwright/`). The
+   first-mate is a machine agent: its project layer is the project of the message it is acting on (`--project`),
+   none otherwise. A captain and a run role: always their project.
+3. **Where the plugin's text lives.** A role's core stays `skills/<skill>/SKILL.md` (a skill loads whole); its method
+   is `skills/<skill>/method.md`, named by absolute path in the prompt. The path is resolved from the plugin copy the
+   CLI runs from, which is the copy whose skills Claude Code loads (the launcher picks it). The plugin's default
+   philosophy lives in `philosophy/` at the plugin root, outside `skills/`, so Claude Code never loads it as a skill.
+   A role whose `skill` names no plugin `method.md` has no plugin method.
+4. **The fingerprint names files by layer, not by place.** `run_started` carries `instructions = {hash, files: [{path,
+   hash}]}`, with `path` as `<layer>:<path inside the layer>` (`plugin:skills/developer/SKILL.md`,
+   `machine:roles/developer.md`, `project:AGENTS.md`) and `hash` the sha256 of the content. The set's hash is over the
+   sorted (path, hash) pairs. A plugin upgrade that leaves a file unchanged leaves its hash unchanged, since the
+   plugin's install folder (which carries the version) is never hashed. It is computed where `run_started` is
+   written outside the engine: `launch._start` and `workspace._record`.
+5. **Texts are kept by content in the event store.** A new table (`instruction_texts(hash TEXT PRIMARY KEY, content
+   TEXT)`, one migration) with two port methods, one that keeps a text (a no-op when its hash is known) and one that
+   reads it back. The SQLite fake on `:memory:` serves the tests; the journal and its texts live and travel together
+   in `runwright.db`.
+6. **The engine does not grow.** Only `worker_report` changes: it journals the report's `data` as it is (for every
+   role, not for the reviewer alone), in the line that already logs it; `rules_broken` reaches the journal that way.
+
+## Consequences
+
+- `tests/test_engine_budget.py` stays at its current count; `instructions.py` is not a satellite (the engine never
+  imports it).
+- `docs/architecture.md` §5 (roles), §7 (the table) and §8 (the command) are rewritten by the features that change
+  them, in that order: fingerprint, role core and method, philosophy.
+- Out of this ADR: the front matter's syntax, the config key that lists a project's common-rule sets, and the cap on
+  the meditation list; each is decided in its feature's plan.
