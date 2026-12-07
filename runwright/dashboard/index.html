@@ -16,6 +16,7 @@
   --ok:#15803d; --ok-bg:#dcfce7; --bad:#b91c1c; --bad-bg:#fee2e2; --on-bad:#fff; --warn:var(--q); --warn-bg:var(--q-bg);
   --product:#9333ea; --architect:#0f766e; --developer:#2563eb; --reviewer:#c2410c; --script:#525252; --director:#be123c; --captain:#525252;
   --proof:#15803d; --mutation:#be185d; --policy:#4338ca; --size:#a16207; --merge:#15803d; --start:#737373; --back:#dc2626;
+  --sea-bg:#eaf5fb; --sea-line:#3b8fbd;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
@@ -24,6 +25,7 @@
     --ok:#4ade80; --ok-bg:rgba(34,197,94,.14); --bad:#fca5a5; --bad-bg:rgba(239,68,68,.16); --on-bad:#1a0505;
     --product:#c084fc; --architect:#2dd4bf; --developer:#60a5fa; --reviewer:#fb923c; --script:#a3a3a3; --director:#fb7185; --captain:#a3a3a3;
     --proof:#4ade80; --mutation:#f472b6; --policy:#a5b4fc; --size:#facc15; --merge:#4ade80; --start:#8a8a8a; --back:#f87171;
+    --sea-bg:rgba(56,140,200,.13); --sea-line:#6bb4e0;
   }
 }
 :root[data-theme="dark"] {
@@ -32,6 +34,7 @@
     --ok:#4ade80; --ok-bg:rgba(34,197,94,.14); --bad:#fca5a5; --bad-bg:rgba(239,68,68,.16); --on-bad:#1a0505;
     --product:#c084fc; --architect:#2dd4bf; --developer:#60a5fa; --reviewer:#fb923c; --script:#a3a3a3; --director:#fb7185; --captain:#a3a3a3;
     --proof:#4ade80; --mutation:#f472b6; --policy:#a5b4fc; --size:#facc15; --merge:#4ade80; --start:#8a8a8a; --back:#f87171;
+    --sea-bg:rgba(56,140,200,.13); --sea-line:#6bb4e0;
 }
 * { box-sizing:border-box; }
 html, body { margin:0; height:100%; }
@@ -90,15 +93,29 @@ table.list tr[data-href] { cursor:pointer; } table.list tr[data-href]:hover td {
 pre.text { white-space:pre-wrap; word-break:break-word; margin:6px 0 0; padding:8px 10px; border-radius:8px; background:var(--soft); font-size:12px; line-height:1.5; }
 
   /* Le dashboard : vue d'ensemble, un onglet par workflow, missions, coûts ; le graphe d'un run en Mermaid. Données : /api/*, lues dans la base. */
-  /* le quai : la bannière sous l'en-tête */
-  .dockbar { display:flex; flex-wrap:wrap; align-items:center; gap:10px; padding:7px 16px; border-bottom:1px solid var(--line); font-size:13px; }
+  /* le quai : un bandeau nautique bas sous l'en-tête (l'icône, les mots, la mer, les boutons) */
+  .dockbar { display:flex; align-items:center; gap:10px 12px; min-height:48px; padding:4px 16px; overflow:hidden; border-bottom:1px solid var(--line); background:var(--sea-bg); font-size:13px; }
   .dockbar[hidden] { display:none; }
-  .dockbar.sailing { background:var(--ok-bg); } .dockbar.sailing b { color:var(--ok); }
   .dockbar.docking { background:var(--warn-bg); } .dockbar.docking b { color:var(--warn); }
   .dockbar.docked { background:var(--strong); color:var(--on-strong); }
-  .dockbar .dock-acts { margin-left:auto; display:flex; flex-wrap:wrap; align-items:center; gap:10px; color:var(--fg); }
+  .dk-ic { flex:none; display:grid; place-items:center; width:26px; height:26px; color:var(--sea-line); } .dk-ic svg { width:24px; height:24px; }
+  .dk-txt { flex:0 1 auto; min-width:0; display:flex; flex-wrap:wrap; align-items:baseline; gap:0 8px; line-height:1.35; } .dk-txt b { font-weight:650; }
+  .dk-scene { position:relative; flex:1 1 120px; min-width:80px; height:44px; overflow:hidden; color:var(--sea-line); }
+  .dk-wave { position:absolute; left:0; right:0; bottom:8px; height:8px; background:currentColor; opacity:.6; -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 8'%3E%3Cpath d='M0 4Q8 0 16 4T32 4' fill='none' stroke='black' stroke-width='1.6'/%3E%3C/svg%3E") repeat-x 0 0 / 32px 8px; mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 8'%3E%3Cpath d='M0 4Q8 0 16 4T32 4' fill='none' stroke='black' stroke-width='1.6'/%3E%3C/svg%3E") repeat-x 0 0 / 32px 8px; animation:dkwave 2.4s linear infinite; }
+  @keyframes dkwave { to { -webkit-mask-position:32px 0; mask-position:32px 0; } }
+  .dk-boat { position:absolute; bottom:12px; left:-30px; width:26px; height:24px; animation:dkglide 28s linear infinite; }
+  @keyframes dkglide { from { left:-30px; } to { left:100%; } }
+  .dk-boat svg { width:100%; height:100%; transform-origin:50% 90%; animation:dkbob 2.6s ease-in-out infinite; }
+  @keyframes dkbob { 0%, 100% { transform:translateY(0) rotate(-3deg); } 50% { transform:translateY(-2px) rotate(3deg); } }
+  .dockbar .dock-acts { margin-left:auto; display:flex; flex-wrap:wrap; justify-content:flex-end; align-items:center; gap:6px 12px; color:var(--fg); }
+  .dockbar .dock-acts label { display:inline-flex; align-items:center; gap:7px; min-height:36px; font-size:12.5px; color:var(--muted); cursor:pointer; }
   .dockbar.docked .dock-acts { color:var(--on-strong); } .dockbar.docked .btn { color:var(--fg); }
-  .dockbar .d-err { color:var(--bad); }
+  .dockbar .btn { min-height:34px; padding:0 14px; border-radius:8px; font-weight:600; }
+  /* sur un téléphone la mer n'a pas la place : les mots et les boutons passent à la ligne */
+  @media (max-width:900px) {
+    .dockbar { flex-wrap:wrap; padding:6px 16px; } .dk-txt { flex:1 1 150px; } .dk-scene { display:none; }
+    .dockbar .dock-acts label { min-height:40px; font-size:12px; } .dockbar .btn { min-height:40px; }
+  }
   /* l'en-tête : le nom, le projet, les quatre sections ; une deuxième ligne de sous-onglets sur les pages de liste */
   body { display:flex; flex-direction:column; min-height:100%; }
   .top { min-height:52px; display:flex; align-items:center; gap:16px; padding:0 16px; border-bottom:1px solid var(--line); background:var(--bg); position:sticky; top:0; z-index:5; flex-wrap:wrap; }
@@ -1641,13 +1658,23 @@ function finishingRuns() {
   const gate = id => OV.escalations.find(e => e.run === id && String(e.cause).startsWith('gate.'));
   return OV.live.map(r => `<a class="mono" href="#/run/${encodeURIComponent(r.id)}">${esc(r.id)}</a>${gate(r.id) ? ' <span class="badge warn">waits on the director</span>' : ''}`).join(', ');
 }
+const BOAT = '<svg viewBox="0 0 26 24" aria-hidden="true"><path d="M13 1V16" stroke="currentColor" stroke-width="1.3"/><path d="M14 2Q23 9 14 15Z" fill="currentColor" opacity=".85"/><path d="M12 4Q5 10 12 15Z" fill="currentColor" opacity=".55"/><path d="M3 17H23L20 22H6Z" fill="currentColor"/></svg>';
+const WAVE = '<span class="dk-wave"></span>', BOAT_AT_SEA = `<span class="dk-boat">${BOAT}</span>`;
+/* Ce que montre chaque état : son icône, ses mots et sa mer. */
+function dockLook(state) {
+  const n = OV.live.length;
+  if (state === 'docked') return {icon:BOAT, words:'<b>Docked — ready to upgrade</b> <span>run <code>/runwright:upgrade</code></span>', sea:''};
+  if (state === 'docking') return {icon:BOAT, words:`<b>Docking — ${plural(n, 'run')} finishing</b> <span>${finishingRuns()}</span>`, sea:''};
+  return {icon:BOAT, words:'<b>Sailing</b> <span>· the machine takes new runs</span>', sea:WAVE + BOAT_AT_SEA};
+}
+function dockActions(state) {
+  const error = dockError ? `<span class="d-err">${esc(dockError)}</span>` : '';
+  if (state !== 'sailing') return `${error}<button class="btn" data-dock="sail">Sail</button>`;
+  return `${error}<label><input type="checkbox" id="park-gated"> park runs waiting on a gate</label><button class="btn" data-dock="dock"><i class="fa-solid fa-anchor" aria-hidden="true"></i> Dock</button>`;
+}
 function dockBanner() {
-  const state = OV.dock?.state || 'sailing', n = OV.live.length;
-  const text = state === 'docked' ? '<b>Docked — ready to upgrade</b><span>run <code>/runwright:upgrade</code></span>'
-    : state === 'docking' ? `<b>Docking — ${n} run${n === 1 ? '' : 's'} finishing</b><span>${finishingRuns()}</span>` : '<b>Sailing</b>';
-  const buttons = state === 'sailing' ? '<label><input type="checkbox" id="park-gated"> park runs waiting on a gate</label><button class="btn" data-dock="dock">Dock</button>'
-    : '<button class="btn" data-dock="sail">Sail</button>';
-  return `${text}<span class="dock-acts">${dockError ? `<span class="d-err">${esc(dockError)}</span>` : ''}${buttons}</span>`;
+  const state = OV.dock?.state || 'sailing', {icon, words, sea} = dockLook(state);
+  return `<span class="dk-ic">${icon}</span><span class="dk-txt">${words}</span><span class="dk-scene" aria-hidden="true">${sea}</span><span class="dock-acts">${dockActions(state)}</span>`;
 }
 function paintDock() {
   const bar = document.getElementById('dockbar'), html = dockBanner();
