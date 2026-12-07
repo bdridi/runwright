@@ -74,6 +74,7 @@ runwright/
   dashboard/box_office.py       la page Coûts : runs (workflow, rôle, modèle, distribution, jour, top) et pilotage
   dashboard/programme.py        le programme d'une mission : les drafts de sa préparation, les issues de son milestone et de sa navigation
   dashboard/run_list.py         la liste de la page Workflows : les runs d'un périmètre filtrés, comptés et paginés en SQL
+  dashboard/at_work.py          qui tient un run vivant (agent, script, celui qui décide), déduit sans rien enregistrer (ADR 0003, 0004)
   dashboard/index.html          la page (la Scène reprise)
 tests/test_*.py                 unittest, `python3 -m unittest discover -s tests`
 ```

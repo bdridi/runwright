@@ -20,6 +20,13 @@ def states(rows):
 STABILISATION = [issue(49), issue(52), issue(60), issue(68)]
 
 
+class QuiTientUneLigneTest(unittest.TestCase):
+    def test_le_worker_du_dernier_run_passe_a_sa_ligne(self):
+        worker = {"kind": "agent", "role": "developer"}
+        rows = programme.items([], [run(49, "failed"), {**run(49, run_id="r49b"), "worker": worker}], [issue(49), issue(52)])
+        self.assertEqual({49: worker, 52: None}, {row["issue"]: row["worker"] for row in rows})
+
+
 class ProgrammeDuMilestoneTest(unittest.TestCase):
     def test_chaque_issue_du_milestone_est_une_ligne_avec_ou_sans_run(self):
         rows = programme.items([], [run(49)], STABILISATION)

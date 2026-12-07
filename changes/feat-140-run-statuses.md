@@ -1,0 +1,1 @@
+The dashboard speaks the director's run statuses: Running (with who is at work), Needs a decision (with who holds it), Parked, Done, Failed; `/api/runs` filters by `running` and `needs`, and `active` still works.

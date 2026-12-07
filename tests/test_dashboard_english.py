@@ -55,9 +55,9 @@ def _labels(html: str, tag: str) -> list[str]:
 
 def _workflows_data(**counts) -> dict:
     """La réponse de `/api/runs` d'un périmètre sans run actif ni run qui passe les filtres."""
-    facet = {status: 0 for status in ("", "active", "escalated", "done", "failed", "parked")}
+    facet = {status: 0 for status in ("", "running", "needs", "parked", "done", "failed")}
     return {"scope": {"project": "", "runs": 3}, "total": 0, "page": 1, "per_page": 10, "runs": [],
-            "active": {"running": 0, "waiting": 0, "escalated": 0, "families": []},
+            "active": {"running": 0, "needs": 0, "families": []},
             "facets": {"status": facet, "family": [], "workflow": []}, **counts}
 
 
@@ -87,13 +87,15 @@ class MenuHeadingsAndFiltersTest(unittest.TestCase):
     def test_le_filtre_de_statut_et_le_bouton_de_remise_a_zero(self):
         page = _play("return workflowsPage();", data=_workflows_data())
         chips = re.search(r'<div class="stseg".*?</div>', page, re.S).group()
-        self.assertEqual(["All 0", "Active 0", "Escalated 0", "Done 0", "Failed 0", "Parked 0"], _labels(chips, "button"))
+        self.assertEqual(["All 0", "Running 0", "Needs a decision 0", "Parked 0", "Done 0", "Failed 0"],
+                         _labels(chips, "button"))
         self.assertIn("Reset filters", _labels(page, "button"))
 
     def test_les_mots_des_statuts(self):
         statuses = ["running", "waiting", "escalated", "done", "failed", "parked"]
-        pills = _play(f"return {json.dumps(statuses)}.map(pill);")
-        self.assertEqual(statuses, [_words(pill) for pill in pills])
+        pills = _play(f"return {json.dumps(statuses)}.map(status => pill(status));")
+        self.assertEqual(["Running", "Running", "Needs a decision", "Done", "Failed", "Parked"],
+                         [_words(pill) for pill in pills])
 
 
 def _mission(**values) -> dict:
@@ -166,7 +168,8 @@ class NumbersAndDatesTest(unittest.TestCase):
 
     def test_un_run_deux_runs(self):
         self.assertTrue(_workflow_card(1).endswith("build building 1 run"), _workflow_card(1))
-        self.assertTrue(_workflow_card(2, live=1, escalated=1).endswith("build building 2 runs · 1 live · 1 escalated"))
+        card = _workflow_card(2, live=1, escalated=1)
+        self.assertTrue(card.endswith("build building 2 runs · 1 live · 1 needs a decision"), card)
         self.assertNotIn("run(s)", PAGE.read_text())
 
     def test_les_grands_comptes_ont_leur_separateur_de_milliers(self):

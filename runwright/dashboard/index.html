@@ -128,7 +128,6 @@ pre.text { white-space:pre-wrap; word-break:break-word; margin:6px 0 0; padding:
   .lt small { font-size:11.5px; color:var(--muted); }
   .lt.cold b { color:var(--faint); font-weight:600; }
   .lt.run.hot .lt-i { background:var(--run-bg); } .lt.run.hot b { color:var(--run); }
-  .lt.wait.hot .lt-i { background:var(--run-bg); color:var(--run); }
   .lt.q.hot { background:var(--q-bg); } .lt.q.hot .lt-i { background:var(--q-dot); color:#fff; } .lt.q.hot b, .lt.q.hot small { color:var(--q); }
   .lt:hover { background:var(--soft); } .lt.q.hot:hover { filter:brightness(.97); }
   .lf.on { background:color-mix(in srgb, var(--h) 9%, transparent); box-shadow:inset 0 -2px 0 var(--h); } .lt.on { box-shadow:inset 0 -2px 0 var(--fg); }
@@ -155,8 +154,8 @@ pre.text { white-space:pre-wrap; word-break:break-word; margin:6px 0 0; padding:
   .reset { display:inline-flex; align-items:center; gap:7px; height:32px; padding:0 12px; border:1px solid var(--line); border-radius:9px; background:var(--card); font-size:12.5px; color:var(--faint); }
   .reset.on { color:var(--fg); border-color:color-mix(in srgb, var(--fg) 25%, transparent); box-shadow:0 1px 2px rgba(0,0,0,.06); } .reset.on:hover { background:var(--soft); } .reset:disabled { cursor:default; opacity:.6; }
   .fbar { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; margin-bottom:12px; padding:8px; position:relative; z-index:5; background:var(--soft); border-radius:12px; }
-  .stseg { display:inline-flex; gap:2px; }
-  .stseg button { display:inline-flex; align-items:center; gap:6px; border:0; background:none; padding:5px 11px; border-radius:8px; font-size:12.5px; color:var(--muted); }
+  .stseg { display:inline-flex; flex-wrap:wrap; gap:2px; }
+  .stseg button { display:inline-flex; align-items:center; gap:6px; white-space:nowrap; border:0; background:none; padding:5px 11px; border-radius:8px; font-size:12.5px; color:var(--muted); }
   .stseg button:hover { color:var(--fg); }
   .stseg button[aria-pressed="true"] { background:var(--card); color:var(--fg); font-weight:500; box-shadow:0 1px 2px rgba(0,0,0,.08), 0 0 0 1px var(--line); }
   .stseg small { font-size:11px; color:var(--faint); font-variant-numeric:tabular-nums; background:var(--card); border-radius:99px; padding:0 6px; } .stseg button[aria-pressed="true"] small { background:var(--soft); color:var(--fg); }
@@ -311,6 +310,7 @@ pre.text { white-space:pre-wrap; word-break:break-word; margin:6px 0 0; padding:
   .sp { display:inline-flex; align-items:center; gap:6px; font-size:11px; font-weight:600; padding:1px 8px; border-radius:999px; white-space:nowrap; background:var(--soft); color:var(--muted); }
   .sp.ok { background:var(--ok-bg); color:var(--ok); } .sp.run { background:var(--run-bg); color:var(--run); } .sp.q { background:var(--q-bg); color:var(--q); } .sp.bad { background:var(--bad-bg); color:var(--bad); }
   .sp.big { font-size:11.5px; padding:2px 9px; } .sp i.dot { width:6px; height:6px; border-radius:50%; background:currentColor; } .sp.run i.dot { background:var(--run-dot); } .sp.q i.dot { background:var(--q-dot); }
+  small.who { display:block; margin-top:2px; font-size:11.5px; color:var(--muted); white-space:nowrap; }
   .d-head { display:flex; gap:16px; align-items:flex-start; flex-wrap:wrap; }
   .d-head > div:first-child { flex:999 1 520px; min-width:0; display:flex; flex-direction:column; gap:8px; }
   .d-head h1 { margin:0; font-size:22px; font-weight:600; } .d-head h1 > span:first-child { color:var(--muted); font-weight:500; }
@@ -377,7 +377,7 @@ pre.text { white-space:pre-wrap; word-break:break-word; margin:6px 0 0; padding:
     .subnav a.on { background:var(--strong); border-color:var(--strong); color:var(--on-strong); }
     .lband { flex-direction:column; } .lt-row { border-right:0; border-bottom:1px solid var(--line); } .lt { flex:1; min-width:0; padding:10px 12px; } .lt .lt-i { width:26px; height:26px; } .lt b { font-size:20px; }
     .lf-row { display:grid; grid-template-columns:repeat(auto-fit, minmax(0, 1fr)); } .lf { min-width:0; padding:10px 12px; grid-template-areas:"h" "bar"; grid-template-columns:1fr; } .lf-w { display:none; } .lf-h { flex-direction:row; align-items:baseline; gap:8px; } .lf-h b { font-size:20px; }
-    .fbar { flex-direction:column; align-items:stretch; } .stseg { overflow-x:auto; } .stseg button { flex:none; min-height:36px; }
+    .fbar { flex-direction:column; align-items:stretch; } .stseg { overflow-x:auto; flex-wrap:nowrap; } .stseg button { flex:none; min-height:36px; }
     .fbar { width:100%; max-width:100%; } .stseg { max-width:100%; }
     .dd-t { width:100%; height:44px; } .dd-p { left:0; width:min(300px, calc(100vw - 48px)); } .frow .dd:nth-child(2) .dd-p { left:auto; right:0; } .dd-o { min-height:44px; }
     table.wfl th:nth-child(4), table.wfl td:nth-child(4), table.wfl th:nth-child(6), table.wfl td:nth-child(6), table.wfl th:nth-child(7), table.wfl td:nth-child(7) { display:none; } table.wfl td.el { max-width:170px; } .fbar > * { min-width:0; max-width:100%; } .frow { display:grid; grid-template-columns:minmax(0, 1fr) minmax(0, 1fr); gap:6px; } .frow > * { min-width:0; } .fq { height:44px; } .fq { grid-column:1 / -1; } .fq input { width:100%; font-size:14px; }
@@ -550,8 +550,17 @@ const known = (n, c) => `${grouped(c)} of ${grouped(n)} priced`;
 const roleName = who => String(who || '').replace(/^captain:.*/, 'captain');
 const role = who => `<span class="role r-${esc(roleName(who))}">${esc(who)}</span>`;
 const ENDED = new Set(['done', 'parked', 'failed']);
-const STATUS = {running:['run', 'running'], waiting:['run', 'waiting'], escalated:['q', 'escalated'], done:['ok', 'done'], parked:['park', 'parked'], failed:['bad', 'failed']};
-const pill = status => { const [cls, text] = STATUS[status] || ['', status]; return `<span class="sp ${cls}"><i class="dot"></i>${esc(text)}</span>`; };
+/* Les mots du director : « Running » réunit running et waiting, « Needs a decision » est escalated (ADR 0003). */
+const STATUS = {running:['run', 'Running'], waiting:['run', 'Running'], escalated:['q', 'Needs a decision'], done:['ok', 'Done'], parked:['park', 'Parked'], failed:['bad', 'Failed']};
+const pill = (status, gate) => { const [cls, text] = STATUS[status] || ['', status]; return `<span class="sp ${cls}"><i class="dot"></i>${esc(gate ? `${text} · ${gate} gate` : text)}</span>`; };
+const needs = n => `need${n === 1 ? 's' : ''} a decision`;
+const needText = n => `${grouped(n)} ${needs(n)}`;
+const gateOf = cause => String(cause || '').startsWith('gate.') ? String(cause).slice('gate.'.length) : '';
+/* Qui tient le run (`worker`, déduit par le serveur) : l'agent d'un rôle, un script, ou celui qui doit décider. */
+const HOLDERS = {'first-mate':'the first-mate', captain:'the captain', director:'you'};
+const holderText = holder => `with ${HOLDERS[holder] || HOLDERS['first-mate']}`;
+const workerText = w => w?.kind === 'agent' ? `${w.role} at work` : w?.kind === 'script' ? `script · ${w.node}` : w?.kind === 'decision' ? holderText(w.holder) : '';
+const statusCell = x => { const who = workerText(x.worker); return pill(x.status, gateOf(x.worker?.cause)) + (who ? ` <small class="who">${esc(who)}</small>` : ''); };
 /* La couleur d'une famille ; le shaping vient avant le building (l'ordre est celui du serveur). */
 const FAMILY_HUE = {shaping:'--product', building:'--architect'};
 const famHue = f => `var(${FAMILY_HUE[f] || '--script'})`;
@@ -591,8 +600,9 @@ function agentsStrip() {
     <small>${esc(a.status)}${a.model ? ' · ' + esc(a.model) : ''}</small><small>${when(a.updated_at)}</small></div>`).join('')}</div>`;
 }
 function escalationCard(e) {
-  return `<div class="card esc-card"><div class="head"><span class="sp q big"><i class="dot"></i>escalation</span>
-    <b>${esc(e.cause || 'unknown cause')}</b><span class="muted">node <span class="mono">${esc(e.node)}</span></span>
+  const gate = gateOf(e.cause);
+  return `<div class="card esc-card"><div class="head"><span class="sp q big"><i class="dot"></i>Needs a decision</span>
+    <b>${esc(gate ? `${gate} gate` : e.cause || 'unknown cause')}</b><span>${holderText(e.holder)}</span><span class="muted">node <span class="mono">${esc(e.node)}</span></span>
     <a class="more" href="#/run/${encodeURIComponent(e.run)}">${esc(e.workflow)} ${e.issue ? '#' + e.issue : ''} · ${esc(e.run)}</a><span class="proj">${esc(e.project)}</span>
     <span class="muted" style="margin-left:auto">${when(e.at)}</span></div>
     ${e.context ? `<div>${esc(e.context)}</div>` : ''}
@@ -607,17 +617,17 @@ function runTable(runs, key) {
 function rowsTable(rows) {
   return `<table class="list"><thead><tr><th>Run</th><th>Workflow</th><th>Item</th><th>Project</th><th>Node</th><th>Status</th><th>Mode</th><th>Duration</th><th class="num">Cost</th></tr></thead><tbody>
     ${rows.map(r => `<tr data-href="#/run/${encodeURIComponent(r.id)}"><td class="mono">${esc(r.id)}</td><td>${esc(r.workflow)}</td><td>${itemOf(r)}</td><td><span class="proj">${esc(r.project)}</span></td>
-    <td class="mono">${esc(r.node)}</td><td>${pill(r.status)}</td><td>${esc(r.mode)}</td><td class="elapsed num">${liveDur(r.started_at, ENDED.has(r.status) ? r.updated_at : null)}</td><td class="num">${money(r.cost_usd)}</td></tr>`).join('')}</tbody></table>`;
+    <td class="mono">${esc(r.node)}</td><td>${statusCell(r)}</td><td>${esc(r.mode)}</td><td class="elapsed num">${liveDur(r.started_at, ENDED.has(r.status) ? r.updated_at : null)}</td><td class="num">${money(r.cost_usd)}</td></tr>`).join('')}</tbody></table>`;
 }
 function overviewPage() {
   const esc_ = escalations(), runs = live(), ms = missions().filter(m => m.status === 'active');
-  const all = OV.costs;
-  return `<div class="hero-line"><h1 style="margin:0">Overview</h1><span>${plural(runs.length, 'live run')} · ${plural(esc_.length, 'open escalation')}</span></div>
+  const all = OV.costs, running = runs.filter(r => r.status !== 'escalated').length;
+  return `<div class="hero-line"><h1 style="margin:0">Overview</h1><span>${grouped(running)} running · ${needText(esc_.length)}</span></div>
     <section><h3>Health · agents</h3>${agentsStrip()}</section>
-    ${esc_.length ? `<section><h3>Open escalations <span class="cnt q">${esc_.length}</span></h3><div class="diagrams">${esc_.map(escalationCard).join('')}</div></section>` : ''}
+    ${esc_.length ? `<section><h3>Needs a decision <span class="cnt q">${esc_.length}</span></h3><div class="diagrams">${esc_.map(escalationCard).join('')}</div></section>` : ''}
     <div class="kpis">
       <div class="kpi"><small>Live runs</small><b class="${runs.length ? 'run' : ''}">${runs.length}</b></div>
-      <div class="kpi"><small>Open escalations</small><b class="${esc_.length ? 'q' : ''}">${esc_.length}</b></div>
+      <div class="kpi"><small>Needs a decision</small><b class="${esc_.length ? 'q' : ''}">${esc_.length}</b></div>
       <div class="kpi"><small>Active missions</small><b class="${ms.length ? 'accent' : ''}">${ms.length}</b></div></div>
     <section><h3>Costs <a class="more" href="#/costs">details</a></h3><div class="kpis">
       ${[['today', 'Today'], ['week', '7 days'], ['month', '30 days']].map(([k, l]) => `<div class="kpi"><small>${l}</small><b>${usd(all.periods[k].usd)}</b><em>incl. steering ${usd(all.periods[k].piloting)}</em></div>`).join('')}
@@ -626,7 +636,7 @@ function overviewPage() {
     <section><h3>Live runs</h3>${runs.length ? runTable(runs, 'live') : '<p class="empty">Nothing is running.</p>'}</section>
     <section><h3>Workflows</h3><div class="now-grid">${workflows().map(w => `<a class="card now-card" href="#/wf/${encodeURIComponent(w.name)}">
       <div class="now-big"><b>${esc(w.name)}</b><span class="tag">${esc(w.family)}</span></div>
-      <div class="muted">${plural(w.runs, 'run')}${w.live ? ` · ${w.live} live` : ''}${w.escalated ? ` · <span style="color:var(--warn)">${w.escalated} escalated</span>` : ''}${w.last_at ? ' · last ' + when(w.last_at) : ''}</div></a>`).join('') || '<p class="empty">No run in the database.</p>'}</div></section>`;
+      <div class="muted">${plural(w.runs, 'run')}${w.live ? ` · ${w.live} live` : ''}${w.escalated ? ` · <span style="color:var(--warn)">${needText(w.escalated)}</span>` : ''}${w.last_at ? ' · last ' + when(w.last_at) : ''}</div></a>`).join('') || '<p class="empty">No run in the database.</p>'}</div></section>`;
 }
 
 /* --- les workflows : une seule liste des runs du périmètre, filtrée et paginée par le serveur ------- */
@@ -645,7 +655,7 @@ function activeBand(active) {
   const tile = (status, label, cls, icon) => { const n = active[status]; return `<button class="lt ${cls} ${n ? 'hot' : 'cold'} ${F.status === status && !F.family && !F.workflow ? 'on' : ''}" data-wff="status:${status}">
     <span class="lt-i">${icon}</span><b>${grouped(n)}</b><small>${label}</small></button>`; };
   return `<div class="lband" aria-label="Active runs">
-    <div class="lt-row">${tile('running', 'running', 'run', '<i class="pdot"></i>')}${tile('waiting', 'waiting', 'wait', '<i class="fa-solid fa-hourglass-half"></i>')}${tile('escalated', 'escalated', 'q', '<i class="fa-solid fa-triangle-exclamation"></i>')}</div>
+    <div class="lt-row">${tile('running', 'Running', 'run', '<i class="pdot"></i>')}${tile('needs', 'Needs a decision', 'q', '<i class="fa-solid fa-triangle-exclamation"></i>')}</div>
     <div class="lf-row">${active.families.map(familyBlock).join('') || '<span class="lquiet"><i class="fa-solid fa-mug-hot"></i> Nothing is running in this scope.</span>'}</div></div>`;
 }
 function familyBlock({family, runs, workflows}) {
@@ -656,7 +666,7 @@ function familyBlock({family, runs, workflows}) {
     <div class="lf-w">${workflows.map((w, i) => `<button class="${F.workflow === w.workflow && F.status === 'active' ? 'on' : ''}" data-wff="workflow:${esc(w.workflow)}"><i style="${shade(i)}"></i>${esc(w.workflow)} <b>${grouped(w.runs)}</b></button>`).join('')}</div></div>`;
 }
 /* La barre de filtres : les comptes sont ceux du serveur (`facets`), la page n'en calcule que les totaux. */
-const STATUS_CHIPS = [['', 'All', ''], ['active', 'Active', 'run'], ['escalated', 'Escalated', 'q'], ['done', 'Done', 'ok'], ['failed', 'Failed', 'bad'], ['parked', 'Parked', 'park']];
+const STATUS_CHIPS = [['', 'All', ''], ['running', 'Running', 'run'], ['needs', 'Needs a decision', 'q'], ['parked', 'Parked', 'park'], ['done', 'Done', 'ok'], ['failed', 'Failed', 'bad']];
 let openDD = '';
 const sumRuns = lines => lines.reduce((total, line) => total + line.runs, 0);
 function filterBar({status, family, workflow}) {
@@ -717,7 +727,7 @@ function applyFilter(kind, value) {
 function workflowsTable(runs) {
   return `<div class="tscroll"><table class="list wfl"><thead><tr><th>Item</th><th>Workflow</th><th>Project</th><th>Node</th><th>Status</th><th>Duration</th><th class="num">Cost</th></tr></thead><tbody>
     ${runs.map(r => `<tr data-href="#/run/${encodeURIComponent(r.id)}"><td class="el"><div class="el-1">${issueLink(r)}<span class="ttl">${esc(titleOf(r)) || '<span class="faint">—</span>'}</span></div><div class="rid">${esc(r.id)}</div></td>
-    <td>${wfBadge(r)}</td><td>${projCell(r.project)}</td><td class="mono">${esc(r.node)}</td><td>${pill(r.status)}</td>
+    <td>${wfBadge(r)}</td><td>${projCell(r.project)}</td><td class="mono">${esc(r.node)}</td><td>${statusCell(r)}</td>
     <td class="elapsed num">${liveDur(r.started_at, ENDED.has(r.status) ? r.updated_at : null)}</td><td class="num">${money(r.cost_usd)}</td></tr>`).join('')}</tbody></table></div>`;
 }
 function runsQuery() {
@@ -734,9 +744,10 @@ function arriveOn(page) {
   if (page === 'wf' && !['wf', 'run'].includes(lastPage)) clearFilters();
   lastPage = page;
 }
-/* Un ancien lien `#/wf/<nom>` ouvre la liste filtrée sur ce workflow. */
-function adoptWorkflowLink(name) {
-  Object.assign(F, {status:'', family:'', workflow:name});
+/* Un lien `#/wf/<nom>` ou `#/wf?status=…` ouvre la liste ainsi filtrée ; l'adresse redevient celle de la liste. */
+function adoptLink(name, query) {
+  const asked = [...query].filter(([key]) => Object.hasOwn(DEFAULT_FILTERS, key));
+  Object.assign(F, DEFAULT_FILTERS, {workflow:name}, Object.fromEntries(asked));
   pages.wf = 0;
   history.replaceState(null, '', '#/wf');
 }
@@ -1097,7 +1108,7 @@ function runPage() {
   return `<div class="crumbs"><a href="#/wf">Workflows</a> › <a href="#/wf/${encodeURIComponent(r.workflow)}">${esc(r.workflow)}</a> › <b>${r.issue ? '#' + r.issue : esc(r.id)}</b></div>
     <div class="d-head"><div><div class="d-kick">${wfBadge(r)}${r.issue ? issueLink(r) : ''}<span class="faint mono">${esc(r.id)}</span></div>
       <h1 class="d-title">${esc(titleOf(r)) || `<span>${esc(r.workflow)}</span> ${itemOf(r)}`}</h1>
-      ${branch ? `<div class="d-branch"><i class="fa-solid fa-code-branch"></i><span class="mono">${esc(branch)}</span></div>` : ''}<div class="pills">${pill(r.status)}<span class="tag">${esc(r.family)}</span><span class="proj">${esc(r.project)}</span><span class="tag">${esc(r.mode)}</span>
+      ${branch ? `<div class="d-branch"><i class="fa-solid fa-code-branch"></i><span class="mono">${esc(branch)}</span></div>` : ''}<div class="pills">${statusCell(r)}<span class="tag">${esc(r.family)}</span><span class="proj">${esc(r.project)}</span><span class="tag">${esc(r.mode)}</span>
       <span class="tag">owner: ${esc(r.owner || '—')}</span>${r.mission ? `<a class="tag" href="${missionHref(r.mission)}">mission ${esc(r.mission)}</a>` : ''}</div></div></div>
     ${d.escalation ? escalationCard({...d.escalation, run:r.id, workflow:r.workflow, project:r.project, issue:r.issue}) : ''}
     <div class="metrics">${metric('Current node', `<span class="mono">${esc(r.node)}</span>`)}${metric('Duration', liveDur(r.started_at, ENDED.has(r.status) ? r.updated_at : null))}
@@ -1110,11 +1121,14 @@ function runPage() {
 
 /* --- missions : l'objectif, le voyage (l'avancement du programme), la préparation et la navigation --------------- */
 /* Une ligne du programme : l'issue (ou le draft pas encore publié), son état, le run building qui la porte. */
-const STEP = {done:['ok', 'done'], running:['run', 'running'], waiting:['run', 'waiting'], escalated:['q', 'escalated'],
+const STEP = {done:['ok', 'done'], running:STATUS.running, waiting:STATUS.waiting, escalated:STATUS.escalated,
   stopped:['bad', 'stopped'], blocked:['park', 'blocked'], draft:['park', 'draft'], todo:['park', 'ready']};
+/* Une ligne en cours ajoute qui tient son run (précédé de la gate attendue) ; à défaut, son nœud. */
 function stepPill(row) {
-  const [cls, text] = STEP[row.state] || ['', row.state], node = ['running', 'waiting', 'escalated'].includes(row.state) && row.node ? ` · ${row.node}` : '';
-  return `<span class="sp ${cls}"><i class="dot"></i>${esc(text + node)}</span>`;
+  const [cls, text] = STEP[row.state] || ['', row.state], gate = gateOf(row.worker?.cause);
+  const live = ['running', 'waiting', 'escalated'].includes(row.state);
+  const parts = [text, gate && `${gate} gate`, live && (workerText(row.worker) || row.node)];
+  return `<span class="sp ${cls}"><i class="dot"></i>${esc(parts.filter(Boolean).join(' · '))}</span>`;
 }
 const issueOf = n => typeof n === 'number' ? `#${n}` : `draft ${esc(n)}`;
 function programmeRows(rows, withKey = false) {
@@ -1169,7 +1183,7 @@ function voyageNote(m) {
   const left = m.programme.filter(r => r.state !== 'done'), count = s => left.filter(r => s.includes(r.state)).length;
   if (!m.programme.length) return 'Waiting for the programme from the preparation';
   if (!left.length) return 'Programme complete';
-  return [[count(['running', 'waiting']), 'under way'], [count(['escalated']), 'escalated'], [count(['blocked']), 'waiting on a blocker'],
+  return [[count(['running', 'waiting']), 'running'], [count(['escalated']), needs(count(['escalated']))], [count(['blocked']), 'waiting on a blocker'],
     [count(['todo', 'draft']), 'to launch'], [count(['stopped']), 'stopped']].filter(([n]) => n).map(([n, l]) => `${n} ${l}`).join(' · ');
 }
 function preparation(runs) {
@@ -1341,7 +1355,11 @@ const INSIGHTS_TABS = [['capacity', 'Capacity']];
 
 /* --- le menu : la vue d'ensemble, les workflows (un onglet chacun), les missions, les coûts, les insights --- */
 const SECTIONS = [['overview', 'Overview'], ['wf', 'Workflows'], ['missions', 'Missions'], ['costs', 'Costs'], ['insights', 'Insights']];
-const route = () => { const [page = 'overview', id = ''] = location.hash.slice(2).split('/').map(decodeURIComponent); return {page:['overview', 'wf', 'run', 'missions', 'costs', 'insights'].includes(page) ? page : 'overview', id}; };
+function route() {
+  const [path, search = ''] = location.hash.slice(2).split(/\?(.*)/s, 2);
+  const [page = 'overview', id = ''] = path.split('/').map(decodeURIComponent);
+  return {page:['overview', 'wf', 'run', 'missions', 'costs', 'insights'].includes(page) ? page : 'overview', id, query:new URLSearchParams(search)};
+}
 const sectionOf = rt => rt.page === 'run' ? 'wf' : rt.page;
 const sectionHref = k => k === 'costs' ? '#/costs/runs' : k === 'insights' ? '#/insights/capacity' : `#/${k}`;
 const sectionBadge = k => !OV ? {n:0, cls:''} : k === 'overview' ? (escalations().length ? {n:escalations().length, cls:'q'} : {n:live().length, cls:'run'})
@@ -1400,7 +1418,7 @@ function projectItem([key, label]) {
   const avatar = key === 'all' ? '<span class="av" style="--c:var(--accent)"><i class="fa-solid fa-layer-group"></i></span>'
     : `<span class="av" style="--c:var(${hueOf(key)})">${esc(key[0].toUpperCase())}</span>`;
   return `<button class="pi ${project === key ? 'on' : ''}" data-project="${esc(key)}" aria-pressed="${project === key}">${avatar}<span class="pn">${esc(label)}</span>
-    ${running ? `<span class="cnt run" title="${plural(running, 'live run')}">${running}</span>` : ''}${open ? `<span class="cnt q" title="${plural(open, 'open escalation')}">${open}</span>` : ''}${projectLanes(key)}</button>`;
+    ${running ? `<span class="cnt run" title="${plural(running, 'live run')}">${running}</span>` : ''}${open ? `<span class="cnt q" title="${needText(open)}">${open}</span>` : ''}${projectLanes(key)}</button>`;
 }
 let paintedSide = '';
 function paintSide() {
@@ -1520,7 +1538,7 @@ async function loadRoute() {
   if (key !== loadedRoute) { DATA = null; loadedRoute = key; }  // la même route garde ses données le temps de relire
   arriveOn(rt.page);
   try {
-    if (rt.page === 'wf') { if (rt.id) adoptWorkflowLink(rt.id); found = await (await fetch('/api/runs?' + runsQuery(), {cache:'no-store'})).json(); }
+    if (rt.page === 'wf') { if (rt.id || String(rt.query)) adoptLink(rt.id, rt.query); found = await (await fetch('/api/runs?' + runsQuery(), {cache:'no-store'})).json(); }
     else if (rt.page === 'run') found = await (await fetch('/api/run/' + encodeURIComponent(rt.id), {cache:'no-store'})).json();
     else if (rt.page === 'costs') found = await (await fetch(`/api/costs?project=${project === 'all' ? '' : encodeURIComponent(project)}`, {cache:'no-store'})).json();
   } catch { found = null; }

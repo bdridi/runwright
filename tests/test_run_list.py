@@ -108,7 +108,7 @@ class SearchTest(_SeededBase):
 class ActiveBandTest(_SeededBase):
     def test_les_actifs_par_statut_puis_par_famille_le_shaping_d_abord(self):
         active = self.page()["active"]
-        self.assertEqual((5, 1, 1), (active["running"], active["waiting"], active["escalated"]))
+        self.assertEqual((6, 1), (active["running"], active["needs"]))
         self.assertEqual([("shaping", 3, [("qualify", 1), ("frame", 1), ("shape", 1)]),
                           ("building", 4, [("build", 2), ("heal", 1), ("quick", 1)])],
                          [(family["family"], family["runs"], [(w["workflow"], w["runs"]) for w in family["workflows"]])
@@ -119,14 +119,14 @@ class ActiveBandTest(_SeededBase):
 
     def test_le_bandeau_suit_le_perimetre(self):
         active = self.page(project="bdridi/lephare")["active"]
-        self.assertEqual((1, 0, 0), (active["running"], active["waiting"], active["escalated"]))
+        self.assertEqual((1, 0), (active["running"], active["needs"]))
 
 
 class QuietMachineTest(_SeededBase):
     state = "quiet-machine"
 
     def test_rien_ne_tourne(self):
-        self.assertEqual({"running": 0, "waiting": 0, "escalated": 0, "families": []}, self.page()["active"])
+        self.assertEqual({"running": 0, "needs": 0, "families": []}, self.page()["active"])
 
 
 class FacetsTest(_SeededBase):
@@ -138,13 +138,13 @@ class FacetsTest(_SeededBase):
 
     def test_sans_filtre_les_comptes_portent_sur_tout_le_perimetre_et_pas_sur_la_page(self):
         facets = self.page()["facets"]
-        self.assertEqual({"": 24, "active": 7, "escalated": 1, "done": 14, "failed": 2, "parked": 1}, facets["status"])
+        self.assertEqual({"": 24, "running": 6, "needs": 1, "parked": 1, "done": 14, "failed": 2}, facets["status"])
         self.assertEqual(24, sum(self.workflows().values()))
 
     def test_le_statut_ignore_son_propre_filtre_et_applique_les_autres(self):
         counts = self.page(status="done", family="shaping")["facets"]["status"]
         self.assertEqual(self.page(family="shaping")["total"], counts[""])
-        self.assertEqual(3, counts["active"])
+        self.assertEqual((3, 0), (counts["running"], counts["needs"]))
 
     def test_la_famille_ignore_la_famille_choisie_et_garde_les_familles_sans_run(self):
         self.assertEqual([("shaping", 3), ("building", 4)], self.families(status="active", family="building"))

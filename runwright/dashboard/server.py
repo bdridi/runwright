@@ -6,11 +6,13 @@ Il lit la base (schéma de `docs/architecture.md` §7), par une connexion `mode=
 aucun appel à GitHub ni à Orca. N'écoute que sur 127.0.0.1.
 
 API JSON :
-- `/api/overview?since=<version>` : runs vivants, escalades ouvertes, agents, workflows, missions, coûts, capacité
+- `/api/overview?since=<version>` : runs vivants (chacun avec `worker`, qui le tient : `at_work.py`), escalades
+  ouvertes (chacune avec `holder`, qui doit décider), agents, workflows, missions, coûts, capacité
   (les couloirs que donne le fournisseur `lanes` de l'appelant, et leur usage ; `null` sans fournisseur) ;
   `{"version", "unchanged": true}` quand la base n'a pas bougé depuis `since` ;
 - `/api/runs?project=&status=&family=&workflow=&q=&page=&per_page=` : une page des runs d'un périmètre, les actifs
-  d'abord (`run_list.py`) ;
+  d'abord (`run_list.py`) ; `status=running|needs|parked|done|failed` (`active`, gardé pour les anciens liens : running
+  et needs) ;
 - `/api/run/<id>` : un run (état, workflow dessiné d'avance, événements, rapports, coûts ; pour un shaping, l'aboutissement
   de ses drafts) ;
 - `/api/missions` : les missions, leur objectif, leurs phases (préparation, navigation), leur programme et son
@@ -38,6 +40,7 @@ from urllib.parse import parse_qs, unquote, urlparse
 
 from runwright import quota
 from runwright.dashboard import box_office, programme, run_list
+from runwright.dashboard.at_work import with_workers
 from runwright.dashboard.flow import flow_of
 
 ROOT = Path(__file__).resolve().parent
@@ -88,7 +91,7 @@ def overview(connection, since="", capacity=None, dock_path=None, lanes=None):
     version = _version(connection) + (gauge or {}).get("captured_at", "") + _stamp(dock) + _stamp(given)
     if version == since:
         return {"version": version, "unchanged": True}
-    runs = _runs(connection, "status IN ('running','waiting','escalated')")
+    runs = with_workers(connection, _runs(connection, "status IN ('running','waiting','escalated')"))
     return {
         "version": version,
         "projects": _projects(connection),
@@ -149,8 +152,9 @@ def run_detail(connection, run_id):
     costs = _rows(connection, f"""SELECT node, role, model, {TOKEN_SUMS}, sum(usd) AS usd, sum(responses) AS responses,
                                          max(at) AS at FROM costs WHERE run_id = ? GROUP BY node, role, model
                                   ORDER BY min(at)""", [run_id])
-    run = {key: row[key] for key in row.keys() if key != "state_json"}
+    run, = with_workers(connection, [dict(row)])
     state = _json(row["state_json"])
+    escalation = _open_escalation(events) if row["status"] == "escalated" else None
     return {
         "run": run | {"cost_usd": _sum_usd(costs)},
         "state": state,
@@ -158,7 +162,7 @@ def run_detail(connection, run_id):
         "flow": flow_of(row["workflow"], row["project"]),
         "events": events,
         "reports": [_report(event) for event in events if event["kind"] == "worker_report"],
-        "escalation": _open_escalation(events) if row["status"] == "escalated" else None,
+        "escalation": escalation and {**escalation, "holder": run["worker"]["holder"]},
         "costs": costs,
         "outcome": _outcome(connection, row, state),
     }
@@ -170,7 +174,7 @@ def _outcome(connection, row, state):
         return None
     published = set(((state.get("context") or {}).get("published") or {}).values())
     building = [run for run in _building_runs(connection, "project = ?", [row["project"]]) if run["issue"] in published]
-    return programme.items([{"id": row["id"], "state": state}], building)
+    return programme.items([{"id": row["id"], "state": state}], with_workers(connection, building))
 
 
 def _repos(context):
@@ -201,6 +205,7 @@ def missions(connection):
 
 def _runs(connection, where, values=(), limit=1000):
     sql = f"""SELECT id, workflow, family, project, issue, request, mission, owner, mode, node, status, started_at, updated_at,
+                     state_json,
                      (SELECT sum(usd) FROM costs WHERE run_id = runs.id) AS cost_usd,
                      (SELECT count(*) FROM costs WHERE run_id = runs.id AND usd IS NOT NULL) AS priced
               FROM runs WHERE {where} ORDER BY started_at DESC, id DESC LIMIT {int(limit)}"""
@@ -221,14 +226,15 @@ def _report(event):
 
 
 def _escalations(connection, live_runs):
-    """Chaque run `escalated` avec son dernier événement `escalation` : cause, nœud, tentatives, recommandation."""
+    """Chaque run `escalated` avec son dernier événement `escalation` (cause, nœud, tentatives, recommandation,
+    destinataire) et qui tient la décision."""
     found = []
     for run in live_runs:
         if run["status"] != "escalated":
             continue
         escalation = _open_escalation(_events(connection, run["id"]))
         found.append({"run": run["id"], "workflow": run["workflow"], "project": run["project"], "issue": run["issue"],
-                      "node": run["node"], **(escalation or {})})
+                      "node": run["node"], **(escalation or {}), "holder": run["worker"]["holder"]})
     return found
 
 
@@ -238,7 +244,8 @@ def _open_escalation(events):
         return None
     body = last["data"].get("body", last["data"])
     return {"at": last["at"], "cause": body.get("cause"), "context": body.get("context"),
-            "tried": body.get("tried"), "recommendation": body.get("recommendation"), "node": body.get("node") or last["node"]}
+            "tried": body.get("tried"), "recommendation": body.get("recommendation"), "node": body.get("node") or last["node"],
+            "to": last["data"].get("to")}
 
 
 def _workflows(connection):
@@ -269,7 +276,7 @@ def _mission(connection, row):
     keys = [row["id"], row["milestone"]]
     orders = _json(row["orders_json"])
     shaping = _preparation(connection, row, keys)
-    building = _building_runs(connection, "mission IN (?, ?)", keys)
+    building = with_workers(connection, _building_runs(connection, "mission IN (?, ?)", keys))
     planned = programme.items(shaping, building, _json(row.get("issues_json")) or [])
     shaping = [{key: value for key, value in run.items() if key != "state"} for run in shaping]
     return {
@@ -299,7 +306,8 @@ def _preparation(connection, mission, keys):
 
 
 def _building_runs(connection, where, values):
-    return _rows(connection, f"""SELECT {RUN_COLUMNS} FROM runs WHERE family != 'shaping' AND {where}
+    return _rows(connection, f"""SELECT {RUN_COLUMNS}, project, owner, state_json FROM runs
+                                 WHERE family != 'shaping' AND {where}
                                  ORDER BY started_at, id""", values)
 
 
