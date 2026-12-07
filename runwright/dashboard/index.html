@@ -101,10 +101,10 @@ pre.text { white-space:pre-wrap; word-break:break-word; margin:6px 0 0; padding:
   .dockbar .d-err { color:var(--bad); }
   /* l'en-tête : le nom, le projet, les quatre sections ; une deuxième ligne de sous-onglets sur les pages de liste */
   body { display:flex; flex-direction:column; min-height:100%; }
-  .top { min-height:44px; display:flex; align-items:center; gap:16px; padding:0 16px; border-bottom:1px solid var(--line); background:var(--bg); position:sticky; top:0; z-index:5; flex-wrap:wrap; }
-  .top nav { display:flex; gap:2px; margin-left:8px; }
-  .top nav a { display:flex; align-items:center; gap:6px; height:30px; padding:0 10px; border-radius:8px; color:var(--muted); font-size:13px; white-space:nowrap; }
-  .top nav a:hover { color:var(--fg); } .top nav a.on { background:var(--soft); color:var(--fg); font-weight:500; }
+  .top { min-height:52px; display:flex; align-items:center; gap:16px; padding:0 16px; border-bottom:1px solid var(--line); background:var(--bg); position:sticky; top:0; z-index:5; flex-wrap:wrap; }
+  .top nav { display:flex; gap:4px; margin-left:8px; }
+  .top nav a { display:flex; align-items:center; gap:8px; height:36px; padding:0 12px 0 10px; border-radius:9px; color:var(--muted); font-size:13px; white-space:nowrap; }
+  .top nav a:hover { color:var(--fg); background:var(--soft); } .top nav a > i { width:16px; text-align:center; }
   .loading { color:var(--faint); font-size:13px; margin:24px 0; }
   .cnt { min-width:18px; height:18px; padding:0 5px; border-radius:999px; background:var(--soft); color:var(--fg); font-size:11px; font-weight:600; display:inline-grid; place-items:center; font-variant-numeric:tabular-nums; }
   .cnt.q { background:var(--q-dot); color:#0a0a0a; } .cnt.run { background:var(--run-dot); color:#0a0a0a; } .top nav a.on .cnt:not(.q):not(.run):not(.bad) { background:var(--line); }
@@ -393,7 +393,7 @@ pre.text { white-space:pre-wrap; word-break:break-word; margin:6px 0 0; padding:
     .lf { position:relative; } .lf-h { position:static; } .lf-h::after { content:""; position:absolute; inset:0; }
     .tabbar { display:grid; grid-template-columns:repeat(5, minmax(0, 1fr)); position:fixed; left:0; right:0; bottom:0; z-index:6; background:var(--card); border-top:1px solid var(--line); padding-bottom:env(safe-area-inset-bottom, 0); }
     .tabbar a { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px; min-height:56px; color:var(--faint); font-size:10.5px; white-space:nowrap; } .tabbar a.on { color:var(--fg); font-weight:500; }
-    .tabbar .ti { position:relative; height:22px; display:grid; place-items:center; } .tabbar .cnt { position:absolute; top:-4px; left:14px; min-width:16px; height:16px; padding:0 4px; font-size:10px; }
+    .tabbar .ti { position:relative; height:22px; display:grid; place-items:center; font-size:17px; } .tabbar .cnt { position:absolute; top:-4px; left:14px; min-width:16px; height:16px; padding:0 4px; font-size:10px; }
     main { padding:16px; } .d-head h1 { font-size:19px; }
     .er { grid-template-columns:40px 26px minmax(0, 1fr) 16px; grid-template-areas:"at ic who ch" "sm sm sm sm" "bd bd bd bd"; gap:4px 10px; } .er .sm { white-space:normal; grid-column:1 / -1; padding-left:0; } .er .bd { justify-self:start; }
     .ex { margin-left:0; } .kv { grid-template-columns:100px minmax(0, 1fr); }
@@ -466,7 +466,7 @@ pre.text { white-space:pre-wrap; word-break:break-word; margin:6px 0 0; padding:
   .side-row { display:flex; align-items:center; justify-content:space-between; }
   .ver { font-family:"Geist Mono", ui-monospace, monospace; font-size:11.5px; color:var(--faint); }
   .top nav { margin-left:0; }
-  .top nav a.on { background:var(--accent-bg); color:var(--accent); }
+  .top nav a.on { background:var(--accent-bg); color:var(--accent); font-weight:600; box-shadow:inset 0 -2px 0 var(--accent); }
   .top nav a.on .cnt:not(.q):not(.run):not(.bad) { background:color-mix(in srgb, var(--accent) 20%, transparent); color:var(--accent); }
   .subnav a.on { border-bottom-color:var(--accent); color:var(--accent); }
   .more { color:var(--accent); }
@@ -516,7 +516,7 @@ pre.text { white-space:pre-wrap; word-break:break-word; margin:6px 0 0; padding:
     .pi .badge.bad { flex-basis:auto; margin-left:0; }
     .subnav { position:static; }
     .plns, .gauges { display:none; }   /* le bandeau reste bas : la page Clinic porte le détail */
-    .tabbar a.on { color:var(--accent); }
+    .tabbar a.on { color:var(--accent); font-weight:600; }
     .subnav a.on { background:var(--accent); border-color:var(--accent); color:#fff; }
     .dr-row { grid-template-columns:minmax(0, 1fr); } .dr-fix { grid-column:1; flex-direction:column; gap:2px; }
   }
@@ -1443,18 +1443,17 @@ const sectionHref = k => k === 'costs' ? '#/costs/runs' : k === 'clinic' ? '#/cl
 const sectionBadge = k => !OV ? {n:0, cls:''} : k === 'overview' ? (escalations().length ? {n:escalations().length, cls:'q'} : {n:live().length, cls:'run'})
   : k === 'missions' ? {n:missions().filter(m => m.status === 'active').length, cls:''}
   : k === 'clinic' ? {n:problems().length, cls:'bad'} : {n:0, cls:''};
-const TAB_ICON = {
-  overview:'<circle cx="12" cy="12" r="9"/><polygon points="10 8 16 12 10 16 10 8"/>', wf:'<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
-  missions:'<path d="M4 21V4h12l-2 4 2 4H4"/>', costs:'<path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 6-6"/>',
-  clinic:'<path d="M5 21v-7M12 21V4M19 21v-11"/>',
-};
+const SECTION_ICON = {overview:'fa-compass', wf:'fa-diagram-project', missions:'fa-flag', costs:'fa-coins', clinic:'fa-stethoscope'};
+const iconOf = k => `<i class="fa-solid ${SECTION_ICON[k]}" aria-hidden="true"></i>`;
 const countBadge = (n, cls) => n ? `<span class="cnt ${cls}">${cls === 'bad' ? '<i class="dot"></i>' : ''}${n}</span>` : '';
 const badgeOf = k => { const {n, cls} = sectionBadge(k); return countBadge(n, cls); };
+/* Une entrée de menu : le même lien en haut et en bas, seul son dessin change. */
+const sectionLink = (k, on, inside) => `<a href="${sectionHref(k)}" class="${k === on ? 'on' : ''}" ${k === on ? 'aria-current="page"' : ''}>${inside}</a>`;
 function menu(rt) {
   const on = sectionOf(rt);
   return {
-    nav:SECTIONS.map(([k, l]) => `<a href="${sectionHref(k)}" class="${k === on ? 'on' : ''}" ${k === on ? 'aria-current="page"' : ''}>${l}${badgeOf(k)}</a>`).join(''),
-    tabs:SECTIONS.map(([k, l]) => `<a href="${sectionHref(k)}" class="${k === on ? 'on' : ''}"><span class="ti"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">${TAB_ICON[k]}</svg>${badgeOf(k)}</span><span>${l}</span></a>`).join(''),
+    nav:SECTIONS.map(([k, l]) => sectionLink(k, on, `${iconOf(k)}${l}${badgeOf(k)}`)).join(''),
+    tabs:SECTIONS.map(([k, l]) => sectionLink(k, on, `<span class="ti">${iconOf(k)}${badgeOf(k)}</span><span>${l}</span>`)).join(''),
     sub:on === 'missions' && OV ? missionTabs(rt.id)
       : on === 'costs' ? COST_TABS.map(([k, l]) => `<a href="#/costs/${k}" role="tab" class="${k === costTabOf(rt) ? 'on' : ''}" aria-selected="${k === costTabOf(rt)}">${l}</a>`).join('')
       : on === 'clinic' ? CLINIC_TABS.map(([k, l]) => `<a href="#/clinic/${k}" role="tab" class="${k === clinicTabOf(rt) ? 'on' : ''}" aria-selected="${k === clinicTabOf(rt)}">${l}${k === 'doctor' ? countBadge(problems().length, 'bad') : ''}</a>`).join('') : '',

@@ -37,5 +37,41 @@ class BrandTest(unittest.TestCase):
         self.assertEqual(("wf", "overview"), (before, after))
 
 
+SECTIONS = ["Overview", "Workflows", "Missions", "Costs", "Clinic"]
+ICONS = ["fa-compass", "fa-diagram-project", "fa-flag", "fa-coins", "fa-stethoscope"]
+
+
+def _entries(menu: str) -> list[str]:
+    """Chaque lien d'un menu, dans l'ordre."""
+    return re.findall(r"<a\b.*?</a>", menu, re.S)
+
+
+@unittest.skipUnless(shutil.which("node"), "node is not installed")
+class SectionMenuTest(unittest.TestCase):
+    """C2 : le menu des sections, en haut sur un écran large et en bas sur un téléphone."""
+
+    def test_cinq_entrees_dans_l_ordre_chacune_avec_une_icone_et_son_nom(self):
+        for menu in _play("const m = menu(route()); return [m.nav, m.tabs];"):
+            self.assertEqual(SECTIONS, [_words(entry) for entry in _entries(menu)])
+            self.assertEqual(ICONS, [re.search(r'<i class="fa-solid (fa-[\w-]+)" aria-hidden="true">', entry).group(1)
+                                     for entry in _entries(menu)])
+
+    def test_seule_la_page_courante_est_marquee(self):
+        for menu in _play("location.hash = '#/costs/runs'; const m = menu(route()); return [m.nav, m.tabs];"):
+            self.assertEqual(["Costs"], [_words(entry) for entry in _entries(menu) if 'class="on"' in entry])
+            self.assertEqual(["Costs"], [_words(entry) for entry in _entries(menu) if 'aria-current="page"' in entry])
+
+    def test_l_entree_courante_est_remplie_et_grasse(self):
+        page = PAGE.read_text()
+        self.assertIn(".top nav a.on { background:var(--accent-bg); color:var(--accent); font-weight:600;", page)
+        self.assertIn(".tabbar a.on { color:var(--accent); font-weight:600; }", page)
+
+    def test_sur_un_telephone_les_cinq_tiennent_sur_une_rangee_d_au_moins_44_px(self):
+        page = PAGE.read_text()
+        self.assertIn(".tabbar { display:grid; grid-template-columns:repeat(5, minmax(0, 1fr));", page)
+        height = re.search(r"\.tabbar a \{[^}]*min-height:(\d+)px", page).group(1)
+        self.assertGreaterEqual(int(height), 44)
+
+
 if __name__ == "__main__":
     unittest.main()
