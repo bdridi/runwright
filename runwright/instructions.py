@@ -29,8 +29,8 @@ class InstructionFile:
 def role_files(role: str, skill: str, project_dir: str | None, plugin_dir: Path | None = None) -> list[RoleFile]:
     """Les fichiers d'un rôle, dans leur ordre de lecture : son core, sa méthode, puis ce que les couches ajoutent."""
     shipped = (plugin_dir or plugin_root()) / "skills" / skill
-    found = [RoleFile("core", "plugin", shipped / "SKILL.md"), RoleFile("method", "plugin", shipped / "method.md"),
-             *_extends(role, _layer_folders(project_dir))]
+    layers = _layer_folders(project_dir)
+    found = [RoleFile("core", "plugin", shipped / "SKILL.md"), _method(role, shipped, layers), *_extends(role, layers)]
     return [file for file in found if file.path.is_file()]
 
 
@@ -41,7 +41,7 @@ def reading(role: str, skill: str, project_dir: str | None, plugin_dir: Path | N
         return ""
     if all(file.layer == "plugin" for file in files):
         return f"Read your method before you start: {files[0].path}"
-    listed = [f"- {file.kind} ({file.layer}): {file.path}" for file in files]
+    listed = [f"- {_label(file)}: {file.path}" for file in files]
     return "\n".join(["Read these files before you start, in this order:", *listed, PRECEDENCE])
 
 
@@ -76,8 +76,21 @@ def _layer_folders(project_dir: str | None) -> list[tuple[str, Path]]:
     return folders
 
 
+def _method(role: str, shipped: Path, folders: list[tuple[str, Path]]) -> RoleFile:
+    """La seule méthode lue : l'override de la couche la plus forte qui en a un, sinon celle du plugin."""
+    overrides = [RoleFile("method", layer, folder / f"{role}.override.md") for layer, folder in reversed(folders)]
+    return next((file for file in overrides if file.path.is_file()), RoleFile("method", "plugin", shipped / "method.md"))
+
+
 def _extends(role: str, folders: list[tuple[str, Path]]) -> list[RoleFile]:
-    return [RoleFile("extend", layer, folder / f"{role}.md") for layer, folder in folders]
+    """Les ajouts, de la couche la plus faible à la plus forte ; `<rôle>.md` en est un, lu avant `<rôle>.extend.md`."""
+    return [RoleFile("extend", layer, folder / name)
+            for layer, folder in folders for name in (f"{role}.md", f"{role}.extend.md")]
+
+
+def _label(file: RoleFile) -> str:
+    overridden = file.kind == "method" and file.layer != "plugin"
+    return f"{file.kind} ({file.layer}{' override' if overridden else ''})"
 
 
 def _files_of_every_role(config: dict, plugin_dir: Path) -> list[RoleFile]:

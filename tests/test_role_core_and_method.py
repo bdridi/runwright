@@ -47,6 +47,17 @@ class CoucheTestCase(unittest.TestCase):
     def files(self, role: str) -> list[RoleFile]:
         return role_files(role, role, str(self.project))
 
+    def machine_file(self, name: str) -> Path:
+        return self.write(self.home / "roles" / name)
+
+    def project_file(self, name: str) -> Path:
+        return self.write(self.project / ".runwright" / "roles" / name)
+
+    def write(self, path: Path) -> Path:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(f"# {path.name}\n")
+        return path
+
 
 class CoreEtMethodeLivresTest(CoucheTestCase):
     def test_sans_fichier_de_couche_chaque_role_lit_son_core_puis_la_methode_du_plugin(self):
@@ -69,6 +80,34 @@ class CoreEtMethodeLivresTest(CoucheTestCase):
         self.assertEqual(f"Core: the skill /runwright:developer ({shipped('developer', 'SKILL.md')})\n"
                          f"Read your method before you start: {shipped('developer', 'method.md')}",
                          describe("developer", "developer", str(self.project)))
+
+
+class CouchesTest(CoucheTestCase):
+    def test_un_override_remplace_la_methode_et_un_extend_s_y_ajoute(self):
+        override = self.project_file("developer.override.md")
+        extend = self.machine_file("developer.extend.md")
+        self.assertEqual([RoleFile("core", "plugin", shipped("developer", "SKILL.md")),
+                          RoleFile("method", "project", override), RoleFile("extend", "machine", extend)],
+                         self.files("developer"))
+
+    def test_seul_l_override_de_la_couche_la_plus_forte_est_lu(self):
+        self.machine_file("developer.override.md")
+        override = self.project_file("developer.override.md")
+        self.assertEqual([RoleFile("core", "plugin", shipped("developer", "SKILL.md")),
+                          RoleFile("method", "project", override)], self.files("developer"))
+
+    def test_l_ancien_fichier_de_role_est_un_extend(self):
+        extend = self.machine_file("developer.md")
+        self.assertEqual([RoleFile("core", "plugin", shipped("developer", "SKILL.md")),
+                          RoleFile("method", "plugin", shipped("developer", "method.md")),
+                          RoleFile("extend", "machine", extend)], self.files("developer"))
+
+    def test_les_extends_vont_de_la_machine_au_projet_l_ancien_nom_d_abord(self):
+        names = ("developer.md", "developer.extend.md")
+        machine = [self.machine_file(name) for name in names]
+        project = [self.project_file(name) for name in names]
+        self.assertEqual([RoleFile("extend", "machine", path) for path in machine]
+                         + [RoleFile("extend", "project", path) for path in project], self.files("developer")[2:])
 
 
 if __name__ == "__main__":

@@ -72,6 +72,19 @@ class FichiersEffectifsTest(EmpreinteTestCase):
         shipped = Path(__file__).resolve().parent.parent / "skills" / "developer" / "method.md"
         self.assertEqual(sha256(shipped.read_bytes()).hexdigest(), self.hashes()["plugin:skills/developer/method.md"])
 
+    def test_un_override_prend_la_place_de_la_methode_du_plugin_dans_l_empreinte(self):
+        write(self.project, ".runwright/roles/developer.override.md", "project method")
+        write(self.home, "roles/developer.extend.md", "machine extend")
+        names = self.hashes().keys()
+        self.assertIn("project:roles/developer.override.md", names)
+        self.assertIn("machine:roles/developer.extend.md", names)
+        self.assertNotIn("plugin:skills/developer/method.md", names)
+
+    def test_un_override_masque_par_une_couche_plus_forte_n_est_pas_dans_l_empreinte(self):
+        write(self.home, "roles/developer.override.md", "machine method")
+        write(self.project, ".runwright/roles/developer.override.md", "project method")
+        self.assertNotIn("machine:roles/developer.override.md", self.hashes())
+
     def test_aucun_nom_ne_porte_de_chemin_absolu(self):
         for name in self.hashes():
             self.assertRegex(name, r"^(plugin|machine|project):[^/]")

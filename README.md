@@ -219,9 +219,12 @@ Fusion en couches, la plus proche gagne :
 3. `<projet>/.runwright/config.toml` (le projet : `proof`, `repos`, rôles surchargés, actions, `[fields]`, `[queue]`) ;
 4. les ordres d'une mission (bloc ```` ```toml # runwright ```` de la description du milestone, table `[config]`).
 
-Les instructions d'un rôle, en plus de son skill, vivent dans `~/.runwright/roles/<rôle>.md` (la machine) puis
-`<projet>/.runwright/roles/<rôle>.md` (le projet) : le prompt d'un tour les cite quand elles existent ; le first-mate et
-le captain les lisent à chaque réveil.
+Un rôle a un **core**, son skill (`skills/<skill>/SKILL.md` : ce que les autres nœuds et le moteur lisent), et une
+**méthode**, sa façon de travailler (`skills/<skill>/method.md`). La machine (`~/.runwright/roles/`) puis le projet
+(`<projet>/.runwright/roles/`) peuvent remplacer la méthode (`<rôle>.override.md`) ou y ajouter (`<rôle>.extend.md` ;
+`<rôle>.md` est lu comme un ajout) ; le core, les chartes, les gates et la confiance gagnent toujours. Le prompt d'un
+tour cite ces fichiers ; le first-mate, le captain et `/runwright:shape` demandent les leurs à
+`runwright instructions --role <rôle> [--project <p>]`.
 
 ## Développer
 

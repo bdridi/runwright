@@ -29,7 +29,8 @@ runwright/
   messages.py                   enveloppes : Message, Report, Escalation, Remedy ; leur (dé)sérialisation
   actions.py                    les actions déterministes intégrées, par nom
   roles.py                      la table des rôles (skill, cli, modèle, résultats permis) et le prompt d'un tour
-  instructions.py               les fichiers d'instructions effectifs d'un projet, nommés par couche, et leur empreinte
+  instructions.py               la résolution d'un rôle couche par couche (core, method, extends), les fichiers
+                                d'instructions d'un projet et leur empreinte
   isolation.py                  les variables qui séparent les runs parallèles d'un projet : slot et ports (§10)
   config.py                     lit config/default.toml + ~/.runwright/config.toml + <projet>/.runwright/config.toml (fusion) ;
                                 le registre des projets de la machine (`[projects.<alias>]` : `project`, `path`)
@@ -240,11 +241,20 @@ revient, part telle quelle : le run escalade `action.error`, dont le message dit
 
 Un rôle (config `[roles.<nom>]`) : `skill`, `cli` (`claude` par défaut), `model`, `results` (liste permise),
 `writes` (périmètre, texte pour le prompt). `roles.prompt(role, state, node, instruction) -> str` dit : le skill à
-charger, l'élément (issue/demande), le nœud, les instructions propres au rôle s'il y en a
-(`~/.runwright/roles/<rôle>.md`, puis `<projet>/.runwright/roles/<rôle>.md`, la plus précise gagne ; c'est
-`runwright/instructions.py` qui les trouve, ADR 0002), la consigne, les
+charger, l'élément (issue/demande), le nœud, ce qu'il faut lire, la consigne, les
 rapports utiles, et **comment rendre** :
 `runwright report --result <r> --summary "..." [--data-file f.json]`, `runwright ask --to <rôle|owner> "question"`.
+
+**Le core et la méthode d'un rôle** (`runwright/instructions.py`, ADR 0002). Le **core** est le skill,
+`skills/<skill>/SKILL.md` : ce qu'un autre nœud ou le moteur lit ; aucune couche ne le remplace. La **méthode**,
+`skills/<skill>/method.md`, est sa façon de travailler. Les couches au-dessus du plugin, la machine
+(`~/.runwright/roles/`) puis le projet (`<projet>/.runwright/roles/`), portent des fichiers nommés par le **rôle** :
+`<rôle>.override.md` remplace la méthode, `<rôle>.extend.md` s'y ajoute, et `<rôle>.md` est lu comme un ajout.
+`role_files(role, skill, project_dir)` rend, dans l'ordre de lecture : le core ; une seule méthode (l'override du
+projet, sinon celui de la machine, sinon celle du plugin ; un skill sans `method.md` n'a pas de méthode du plugin) ;
+puis les ajouts, de la machine au projet, `<rôle>.md` avant `<rôle>.extend.md`. Sans fichier de couche, le prompt ne
+nomme que la méthode du plugin ; sinon il liste chaque fichier hors core et dit la préséance : le core, les chartes,
+les gates et la confiance gagnent toujours, puis le projet, la machine, le plugin.
 
 ## 6. Adresses et routage (`runwright/routing.py`)
 
@@ -296,9 +306,11 @@ qui la migre) avant de la servir en `mode=ro`.
 
 **L'empreinte des instructions** (`runwright/instructions.py`, ADR 0002) : le `run_started` d'un run lancé ou d'un shaping interactif porte
 `instructions = {hash, files: [{path, hash}]}`. `path` est `<couche>:<chemin dans la couche>`, jamais un chemin
-absolu : `plugin:skills/<skill>/SKILL.md` (le skill de chaque rôle, puis les règles communes `tdd`, `bdd`, `ddd`,
-`clean-code`, `ux`), `machine:roles/<rôle>.md`, `project:roles/<rôle>.md`, `project:AGENTS.md` (le repo home) et
-`project:repos/<nom>/AGENTS.md` (les autres) ; un fichier absent n'y est pas. `hash` est le sha256 du contenu, celui
+absolu : `plugin:skills/<skill>/SKILL.md` et `plugin:skills/<skill>/method.md` (le core et la méthode de chaque rôle,
+puis les règles communes `tdd`, `bdd`, `ddd`, `clean-code`, `ux`), `machine:roles/<fichier>`, `project:roles/<fichier>`
+(les overrides et les ajouts que le prompt cite), `project:AGENTS.md` (le repo home) et
+`project:repos/<nom>/AGENTS.md` (les autres) ; un fichier absent n'y est pas, ni un fichier masqué (la méthode qu'un
+override remplace, l'override qu'une couche plus forte remplace). `hash` est le sha256 du contenu, celui
 de l'ensemble porte sur les paires (`path`, `hash`) triées. `instruction_texts` garde chaque texte sous son hash
 (port eventStore : `keep_instruction_text`, `instruction_text`).
 

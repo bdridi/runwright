@@ -47,9 +47,9 @@ class TestInstructionsDuRole(unittest.TestCase):
         self.state = RunState(id="r7", workflow="heal", family="building", project="acme/app", issue=12,
                               context={"repo_path": self.project})
 
-    def write(self, root, text):
-        path = Path(root) / ("roles" if root == self.home else ".runwright/roles") / "diagnoser.md"
-        path.parent.mkdir(parents=True)
+    def write(self, root, text, name="diagnoser.md"):
+        path = Path(root) / ("roles" if root == self.home else ".runwright/roles") / name
+        path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text)
         return path
 
@@ -78,6 +78,15 @@ class TestInstructionsDuRole(unittest.TestCase):
                       "then the project, then the machine, then the plugin.", text)
         self.assertEqual([RoleFile("extend", "machine", machine), RoleFile("extend", "project", project)],
                          role_files("diagnoser", "diagnoser", self.project)[2:])
+
+    def test_le_prompt_nomme_l_override_a_la_place_de_la_methode_du_plugin_puis_les_extends(self):
+        override = self.write(self.project, "mine", "developer.override.md")
+        extend = self.write(self.home, "also", "developer.extend.md")
+        text = prompt(Role("developer", "developer", results=["done"]), self.state, FakeNode("code"), "")
+        expected = [f"- method (project override): {override}", f"- extend (machine): {extend}", "Precedence:"]
+        places = [text.index(each) for each in ["Load the skill", *expected]]
+        self.assertEqual(sorted(places), places)
+        self.assertNotIn(str(plugin_root() / "skills/developer/method.md"), text)
 
 
 class TestPrompt(unittest.TestCase):
