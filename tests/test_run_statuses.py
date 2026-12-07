@@ -262,6 +262,37 @@ class SameWordsEverywhereTest(_SevenRuns):
         self.assertNotIn("escalation", _words(page).lower())
         self.assertIn('title="2 need a decision"', side)
 
+@unittest.skipUnless(shutil.which("node"), "node is not installed")
+class OldLinksTest(unittest.TestCase):
+    """C4 : un lien gardé ouvre la liste filtrée comme il le demande."""
+
+    def opened(self, address) -> dict:
+        """Ce que la page retient et demande au serveur quand on ouvre cette adresse."""
+        return _play(f"""const urls = [];
+            globalThis.history = {{replaceState:(state, title, url) => {{ location.hash = url; }}}};
+            globalThis.fetch = url => {{ urls.push(url); return Promise.reject(new Error('no server')); }};
+            location.hash = {json.dumps(address)};
+            loadRoute();
+            return {{filters:F, asked:urls, address:location.hash}};""")
+
+    def test_un_workflow_et_ses_actifs(self):
+        found = self.opened("#/wf/build?status=active")
+        self.assertEqual({"status": "active", "family": "", "workflow": "build", "q": ""}, found["filters"])
+        self.assertEqual(["/api/runs?project=&status=active&family=&workflow=build&q=&page=1"], found["asked"])
+        self.assertEqual("#/wf", found["address"])
+
+    def test_un_statut_sans_workflow(self):
+        found = self.opened("#/wf?status=needs")
+        self.assertEqual(("needs", ""), (found["filters"]["status"], found["filters"]["workflow"]))
+
+    def test_un_ancien_lien_sans_filtre_ouvre_son_workflow(self):
+        found = self.opened("#/wf/heal")
+        self.assertEqual(("", "heal"), (found["filters"]["status"], found["filters"]["workflow"]))
+
+    def test_un_parametre_inconnu_n_entre_pas_dans_les_filtres(self):
+        found = self.opened("#/wf?status=needs&page=9&toString=x")
+        self.assertEqual({"status", "family", "workflow", "q"}, set(found["filters"]))
+
 
 if __name__ == "__main__":
     unittest.main()

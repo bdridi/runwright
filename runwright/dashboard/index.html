@@ -744,9 +744,10 @@ function arriveOn(page) {
   if (page === 'wf' && !['wf', 'run'].includes(lastPage)) clearFilters();
   lastPage = page;
 }
-/* Un ancien lien `#/wf/<nom>` ouvre la liste filtrée sur ce workflow. */
-function adoptWorkflowLink(name) {
-  Object.assign(F, {status:'', family:'', workflow:name});
+/* Un lien `#/wf/<nom>` ou `#/wf?status=…` ouvre la liste ainsi filtrée ; l'adresse redevient celle de la liste. */
+function adoptLink(name, query) {
+  const asked = [...query].filter(([key]) => Object.hasOwn(DEFAULT_FILTERS, key));
+  Object.assign(F, DEFAULT_FILTERS, {workflow:name}, Object.fromEntries(asked));
   pages.wf = 0;
   history.replaceState(null, '', '#/wf');
 }
@@ -1354,7 +1355,11 @@ const INSIGHTS_TABS = [['capacity', 'Capacity']];
 
 /* --- le menu : la vue d'ensemble, les workflows (un onglet chacun), les missions, les coûts, les insights --- */
 const SECTIONS = [['overview', 'Overview'], ['wf', 'Workflows'], ['missions', 'Missions'], ['costs', 'Costs'], ['insights', 'Insights']];
-const route = () => { const [page = 'overview', id = ''] = location.hash.slice(2).split('/').map(decodeURIComponent); return {page:['overview', 'wf', 'run', 'missions', 'costs', 'insights'].includes(page) ? page : 'overview', id}; };
+function route() {
+  const [path, search = ''] = location.hash.slice(2).split(/\?(.*)/s, 2);
+  const [page = 'overview', id = ''] = path.split('/').map(decodeURIComponent);
+  return {page:['overview', 'wf', 'run', 'missions', 'costs', 'insights'].includes(page) ? page : 'overview', id, query:new URLSearchParams(search)};
+}
 const sectionOf = rt => rt.page === 'run' ? 'wf' : rt.page;
 const sectionHref = k => k === 'costs' ? '#/costs/runs' : k === 'insights' ? '#/insights/capacity' : `#/${k}`;
 const sectionBadge = k => !OV ? {n:0, cls:''} : k === 'overview' ? (escalations().length ? {n:escalations().length, cls:'q'} : {n:live().length, cls:'run'})
@@ -1533,7 +1538,7 @@ async function loadRoute() {
   if (key !== loadedRoute) { DATA = null; loadedRoute = key; }  // la même route garde ses données le temps de relire
   arriveOn(rt.page);
   try {
-    if (rt.page === 'wf') { if (rt.id) adoptWorkflowLink(rt.id); found = await (await fetch('/api/runs?' + runsQuery(), {cache:'no-store'})).json(); }
+    if (rt.page === 'wf') { if (rt.id || String(rt.query)) adoptLink(rt.id, rt.query); found = await (await fetch('/api/runs?' + runsQuery(), {cache:'no-store'})).json(); }
     else if (rt.page === 'run') found = await (await fetch('/api/run/' + encodeURIComponent(rt.id), {cache:'no-store'})).json();
     else if (rt.page === 'costs') found = await (await fetch(`/api/costs?project=${project === 'all' ? '' : encodeURIComponent(project)}`, {cache:'no-store'})).json();
   } catch { found = null; }
