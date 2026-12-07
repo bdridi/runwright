@@ -43,26 +43,29 @@ For shaping   pursue/reshape: what to shape (the retained form, the open questio
 
 **C1: the report is a study of the hypothesis, not a spec.**
 Given an Opportunity #90 « let the captain retry a failed run by itself » in `proposed`, when `qualify` finishes,
-then its comment on #90 has the sections Verdict, Hypothesis, Value, Limits, Alternatives (with « do nothing » among
+then its comment on #90 has, as `qualify.yaml` and the product and architect roles ask for it, the sections Verdict, Hypothesis, Value, Limits, Alternatives (with « do nothing » among
 them), Improvements, Architect's view and Proof, and has no criteria `C1..`, no slices and no `Suggested: Type / Size
 / Trust`. Its report data is `{"verdict": ...}` only.
 
 **C2: the verdict is one of five, about the opportunity.**
-Given that comment, its first line is `Verdict:` followed by exactly one of `pursue`, `reshape`, `not yet`, `drop`,
-`director decides`, and a one-line reason. With `not yet`, the Proof section names the missing proof; with `pursue`
+Given that comment, the first line of the report (right after the run's result, `**done** — `) is `Verdict:`
+followed by exactly one of `pursue`, `reshape`, `not yet`, `drop`, `director decides`, and a one-line reason. With `not yet`, the Proof section names the missing proof; with `pursue`
 or `reshape`, it names the signal of success and the For shaping section says what to shape; with `director
 decides`, both the product's and the architect's views are given. An Opportunity that turns out to be a defect is a
 `drop` whose reason says « refile it as a Bug ».
 
 **C3: the verdict is a label, one at a time.**
 Given #90 qualified `reshape`, then #90 is `qualified` and carries the label `verdict:reshape`, and no other
-`verdict:*` label.
+`verdict:*` label. Given a report whose data has no verdict, or one outside the five, the run escalates with the
+reason (`verdict 'x' is not one of pursue, reshape, not yet, drop, director decides`) and sets neither the status
+nor a label.
 
 **C4: rework loops on qualify.**
 Given #90 `qualified` with `verdict:reshape`, when the director comments « the value is for the director, not the
 captain » and sets #90 to `rework`, then `qualify` starts again on #90 with that comment as its instruction, and when
 it finishes #90 is `qualified` again, with a new report and its label replaced (e.g. `verdict:pursue` instead of
-`verdict:reshape`). The loop `proposed → qualified → rework → qualified` may repeat.
+`verdict:reshape`). On this rework the product reads its previous report on #90 and the architect sees the
+director's comment. The loop `proposed → qualified → rework → qualified` may repeat.
 
 ## Glossary
 
@@ -81,4 +84,10 @@ it finishes #90 is `qualified` again, with a new report and its label replaced (
   report as its input): its own opportunity if needed.
 - Closing an Opportunity on `drop`: the director closes it; `qualify` never closes an issue.
 - Statuses: unchanged (`qualified` stays the final status, `ready` on an Opportunity is not used by `qualify`).
-- Already qualified issues: their old reports stay as they are.
+- Already qualified issues: their old reports stay as they are, and they get no `verdict:*` label.
+
+## Also updated
+
+- The first-mate and captain skills: after `qualify`, a `pursue` or `reshape` goes to shaping (no more « the director
+  sets Type, Size, Trust and `ready` »); their relay to the director quotes the verdict line.
+- The glossary (vision §10) and the qualify row of `docs/architecture.md`.
