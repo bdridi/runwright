@@ -249,7 +249,8 @@ def _brief_first_workers(state: RunState, flow, instruction: str | None) -> None
     node = flow.nodes[flow.start]
     for _ in flow.nodes:
         if node.kind != "action":
-            return _brief_workers(state, node, [instruction])
+            _brief_workers(state, node, [instruction])
+            return
         node = flow.nodes.get(node.on["ok"].next) if "ok" in node.on else None
         if node is None:
             return
