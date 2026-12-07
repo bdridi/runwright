@@ -2,8 +2,11 @@
 
 import re
 import shutil
+import sqlite3
 import unittest
 
+from runwright.dashboard import server
+from tests.test_dashboard import SCHEMA
 from tests.test_dashboard_english import EMPTY_OVERVIEW, PAGE, _play, _words
 
 FLOWNEST, ANTIMURPHY = "FlowNestFR/flownest-specs", "bdridi/anti-murphy"
@@ -151,3 +154,40 @@ class LaneStyleTest(unittest.TestCase):
     def test_les_segments_remplissent_la_largeur(self):
         self.assertIn("display:flex; gap:3px; width:100%", _rule(".pc-segs"))
         self.assertIn("flex:1 1 0", _rule(".pc-segs i"))
+
+
+HARBOR = "acme-labs/harbor-api"
+
+
+def _served(aliases) -> dict:
+    """La vue d'ensemble que le serveur rend d'une base où `flownest` et `harbor-api` ont un run, avec ce fournisseur."""
+    connection = sqlite3.connect(":memory:")
+    connection.row_factory = sqlite3.Row
+    connection.executescript(SCHEMA)
+    connection.executemany("INSERT INTO runs(id, workflow, family, project, status) VALUES (?, 'build', 'building', ?, 'running')",
+                           [("r1", FLOWNEST), ("r2", HARBOR)])
+    overview = server.overview(connection, aliases=aliases)
+    connection.close()
+    return {**EMPTY_OVERVIEW, **{key: overview[key] for key in ("projects", "live", "escalations", "aliases")}}
+
+
+def _names(cards: list[str]) -> list[tuple]:
+    return [(_title(card), _second_line(card)) for card in cards[1:]]
+
+
+@unittest.skipUnless(shutil.which("node"), "node is not installed")
+class UnknownProjectTest(unittest.TestCase):
+    """C4 : un projet que le registre ne connaît pas."""
+
+    def test_son_nom_complet_en_titre_sans_seconde_ligne(self):
+        cards = _sidebar(_served(lambda: ALIASES))
+        self.assertEqual([("flownest", FLOWNEST), (HARBOR, None)], _names(cards))
+        self.assertEqual("1 running", _counters(cards[2]))
+
+    def test_un_fournisseur_d_alias_en_panne_laisse_les_noms_complets(self):
+        def broken():
+            raise OSError("config.toml is unreadable")
+
+        cards = _sidebar(_served(broken))
+        self.assertEqual("All projects", _title(cards[0]))
+        self.assertEqual([(FLOWNEST, None), (HARBOR, None)], _names(cards))
