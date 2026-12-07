@@ -1,0 +1,100 @@
+"""#139 : le dashboard parle anglais. Les pages sont du JavaScript : on charge le script de la page dans `node` (présent
+sur la CI), devant un document factice, et on lit le HTML qu'il peint ; sans `node`, ces tests sont sautés."""
+
+import json
+import os
+import re
+import shutil
+import subprocess
+import unittest
+from pathlib import Path
+
+PAGE = Path(__file__).resolve().parent.parent / "runwright" / "dashboard" / "index.html"
+
+FAKE_BROWSER = """
+const elements = {};
+const document = {documentElement:{dataset:{}}, activeElement:null, querySelector:() => null, querySelectorAll:() => [],
+  getElementById:id => elements[id] ||= {innerHTML:'', textContent:'', title:'', dataset:{}, clientWidth:900}};
+const matchMedia = () => ({matches:false});
+const location = {hash:''};
+const localStorage = {getItem:() => '', setItem() {}};
+"""
+
+# Une machine au repos : ni run, ni mission, ni projet.
+EMPTY_OVERVIEW = {
+    "projects": [], "agents": [], "live": [], "escalations": [], "workflows": [], "missions": [], "quota": None,
+    "capacity": None, "dock": {"state": "sailing"}, "plugin_version": "1.0.0",
+    "costs": {"usd": 0, "runs": 0, "priced": 0,
+              "periods": {name: {"usd": 0, "piloting": 0} for name in ("today", "week", "month")}},
+}
+
+
+def _play(body: str, overview: dict | None = None, data: dict | None = None):
+    """Ce que rend `body` (le corps d'une fonction), joué après le script de la page, sur cette vue d'ensemble."""
+    page = PAGE.read_text()
+    script = page[page.index("<script>") + len("<script>"):page.index("document.addEventListener('click'")]
+    given = "const given = JSON.parse(require('fs').readFileSync(0, 'utf8')); OV = given.overview; DATA = given.data;"
+    play = f"process.stdout.write(JSON.stringify((() => {{ {body} }})()));"
+    done = subprocess.run(["node", "-e", "\n".join([FAKE_BROWSER, script, given, play])],
+                          input=json.dumps({"overview": overview or EMPTY_OVERVIEW, "data": data}),
+                          capture_output=True, text=True, timeout=30, env={**os.environ, "TZ": "UTC"})
+    if done.returncode:
+        raise AssertionError(done.stderr)
+    return json.loads(done.stdout)
+
+
+def _words(html: str) -> str:
+    """Le texte qu'on lit dans un HTML : sans ses balises, les blancs réduits."""
+    return " ".join(re.sub(r"<[^>]*>", " ", html).split())
+
+
+def _labels(html: str, tag: str) -> list[str]:
+    """Le texte de chaque élément `tag`, dans l'ordre."""
+    return [_words(inside) for inside in re.findall(rf"<{tag}\b[^>]*>(.*?)</{tag}>", html, re.S)]
+
+
+def _workflows_data(**counts) -> dict:
+    """La réponse de `/api/runs` d'un périmètre sans run actif ni run qui passe les filtres."""
+    facet = {status: 0 for status in ("", "active", "escalated", "done", "failed", "parked")}
+    return {"scope": {"project": "", "runs": 3}, "total": 0, "page": 1, "per_page": 10, "runs": [],
+            "active": {"running": 0, "waiting": 0, "escalated": 0, "families": []},
+            "facets": {"status": facet, "family": [], "workflow": []}, **counts}
+
+
+@unittest.skipUnless(shutil.which("node"), "node is not installed")
+class MenuHeadingsAndFiltersTest(unittest.TestCase):
+    """C1 : le menu, les titres et les filtres."""
+
+    def test_les_sections_du_menu(self):
+        nav = _play("return menu(route()).nav;")
+        self.assertEqual(["Overview", "Workflows", "Missions", "Costs", "Insights"], _labels(nav, "a"))
+
+    def test_les_titres_des_pages_vue_d_ensemble_et_couts(self):
+        costs = {"runs": {"totals": {"usd": 1, "tokens_in": 0, "tokens_out": 0, "cache_read": 0, "cache_write": 0,
+                                     "responses": 0},
+                          "coverage": {"runs": 0, "costed": 0, "unpriced_rows": 0}, "by_day": [{"day": "2026-12-07", "usd": 0}],
+                          "by_workflow": [], "distribution": [], "by_role": [], "by_model": [], "shaping": [], "top": []},
+                 "piloting": {"usd": 58.72}, "quota": None}
+        overview, spent = _play("return [overviewPage(), costsPage(route())];", data=costs)
+        self.assertEqual(["Overview"], _labels(overview, "h1"))
+        self.assertEqual(["Costs"], _labels(spent, "h1"))
+        self.assertIn("incl. steering $58.72", _words(spent))
+
+    def test_la_sidebar_nomme_tous_les_projets(self):
+        projects = _play("paintSide(); return elements.projects.innerHTML;")
+        self.assertIn("All projects", _words(projects))
+
+    def test_le_filtre_de_statut_et_le_bouton_de_remise_a_zero(self):
+        page = _play("return workflowsPage();", data=_workflows_data())
+        chips = re.search(r'<div class="stseg".*?</div>', page, re.S).group()
+        self.assertEqual(["All 0", "Active 0", "Escalated 0", "Done 0", "Failed 0", "Parked 0"], _labels(chips, "button"))
+        self.assertIn("Reset filters", _labels(page, "button"))
+
+    def test_les_mots_des_statuts(self):
+        statuses = ["running", "waiting", "escalated", "done", "failed", "parked"]
+        pills = _play(f"return {json.dumps(statuses)}.map(pill);")
+        self.assertEqual(statuses, [_words(pill) for pill in pills])
+
+
+if __name__ == "__main__":
+    unittest.main()

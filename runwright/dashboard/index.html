@@ -507,8 +507,8 @@ pre.text { white-space:pre-wrap; word-break:break-word; margin:6px 0 0; padding:
 <body>
 <aside class="side">
   <div class="brand"><span class="mark">R</span><b>Runwright</b><span>Dashboard</span></div>
-  <div class="side-h">Projets</div>
-  <nav class="plist" id="projects" aria-label="Projets"></nav>
+  <div class="side-h">Projects</div>
+  <nav class="plist" id="projects" aria-label="Projects"></nav>
   <div class="side-foot">
     <div class="gauges" id="gauges"></div>
     <a class="health" id="health" href="#/overview"></a>
@@ -544,7 +544,7 @@ const known = (n, c) => `${c} sur ${n} chiffrés`;
 const roleName = who => String(who || '').replace(/^captain:.*/, 'captain');
 const role = who => `<span class="role r-${esc(roleName(who))}">${esc(who)}</span>`;
 const ENDED = new Set(['done', 'parked', 'failed']);
-const STATUS = {running:['run', 'en cours'], waiting:['run', 'en attente'], escalated:['q', 'escaladé'], done:['ok', 'terminé'], parked:['park', 'en pause'], failed:['bad', 'échoué']};
+const STATUS = {running:['run', 'running'], waiting:['run', 'waiting'], escalated:['q', 'escalated'], done:['ok', 'done'], parked:['park', 'parked'], failed:['bad', 'failed']};
 const pill = status => { const [cls, text] = STATUS[status] || ['', status]; return `<span class="sp ${cls}"><i class="dot"></i>${esc(text)}</span>`; };
 /* La couleur d'une famille ; le shaping vient avant le building (l'ordre est celui du serveur). */
 const FAMILY_HUE = {shaping:'--product', building:'--architect'};
@@ -585,13 +585,13 @@ function agentsStrip() {
     <small>${esc(a.status)}${a.model ? ' · ' + esc(a.model) : ''}</small><small>${when(a.updated_at)}</small></div>`).join('')}</div>`;
 }
 function escalationCard(e) {
-  return `<div class="card esc-card"><div class="head"><span class="sp q big"><i class="dot"></i>escalade</span>
+  return `<div class="card esc-card"><div class="head"><span class="sp q big"><i class="dot"></i>escalation</span>
     <b>${esc(e.cause || 'cause inconnue')}</b><span class="muted">nœud <span class="mono">${esc(e.node)}</span></span>
     <a class="more" href="#/run/${encodeURIComponent(e.run)}">${esc(e.workflow)} ${e.issue ? '#' + e.issue : ''} · ${esc(e.run)}</a><span class="proj">${esc(e.project)}</span>
     <span class="muted" style="margin-left:auto">${when(e.at)}</span></div>
     ${e.context ? `<div>${esc(e.context)}</div>` : ''}
-    ${e.tried && Object.keys(e.tried).length ? `<div><h3>Ce qui a été tenté</h3>${kv(e.tried)}</div>` : ''}
-    ${e.recommendation ? `<div class="rec"><b>Recommandation</b> · ${esc(e.recommendation)}</div>` : ''}</div>`;
+    ${e.tried && Object.keys(e.tried).length ? `<div><h3>What was tried</h3>${kv(e.tried)}</div>` : ''}
+    ${e.recommendation ? `<div class="rec"><b>Recommendation</b> · ${esc(e.recommendation)}</div>` : ''}</div>`;
 }
 function runTable(runs, key) {
   if (!runs.length) return '<p class="empty">Aucun run.</p>';
@@ -599,25 +599,25 @@ function runTable(runs, key) {
   return pager + rowsTable(rows);
 }
 function rowsTable(rows) {
-  return `<table class="list"><thead><tr><th>Run</th><th>Workflow</th><th>Élément</th><th>Projet</th><th>Nœud</th><th>Statut</th><th>Mode</th><th>Durée</th><th class="num">Coût</th></tr></thead><tbody>
+  return `<table class="list"><thead><tr><th>Run</th><th>Workflow</th><th>Item</th><th>Project</th><th>Node</th><th>Status</th><th>Mode</th><th>Duration</th><th class="num">Cost</th></tr></thead><tbody>
     ${rows.map(r => `<tr data-href="#/run/${encodeURIComponent(r.id)}"><td class="mono">${esc(r.id)}</td><td>${esc(r.workflow)}</td><td>${itemOf(r)}</td><td><span class="proj">${esc(r.project)}</span></td>
     <td class="mono">${esc(r.node)}</td><td>${pill(r.status)}</td><td>${esc(r.mode)}</td><td class="elapsed num">${liveDur(r.started_at, ENDED.has(r.status) ? r.updated_at : null)}</td><td class="num">${money(r.cost_usd)}</td></tr>`).join('')}</tbody></table>`;
 }
 function overviewPage() {
   const esc_ = escalations(), runs = live(), ms = missions().filter(m => m.status === 'active');
   const all = OV.costs;
-  return `<div class="hero-line"><h1 style="margin:0">Vue d'ensemble</h1><span>${runs.length} run(s) vivant(s) · ${esc_.length} escalade(s) ouverte(s)</span></div>
-    <section><h3>Santé · agents</h3>${agentsStrip()}</section>
-    ${esc_.length ? `<section><h3>Escalades ouvertes <span class="cnt q">${esc_.length}</span></h3><div class="diagrams">${esc_.map(escalationCard).join('')}</div></section>` : ''}
+  return `<div class="hero-line"><h1 style="margin:0">Overview</h1><span>${runs.length} run(s) vivant(s) · ${esc_.length} escalade(s) ouverte(s)</span></div>
+    <section><h3>Health · agents</h3>${agentsStrip()}</section>
+    ${esc_.length ? `<section><h3>Open escalations <span class="cnt q">${esc_.length}</span></h3><div class="diagrams">${esc_.map(escalationCard).join('')}</div></section>` : ''}
     <div class="kpis">
-      <div class="kpi"><small>Runs vivants</small><b class="${runs.length ? 'run' : ''}">${runs.length}</b></div>
-      <div class="kpi"><small>Escalades ouvertes</small><b class="${esc_.length ? 'q' : ''}">${esc_.length}</b></div>
-      <div class="kpi"><small>Missions actives</small><b class="${ms.length ? 'accent' : ''}">${ms.length}</b></div></div>
-    <section><h3>Coûts <a class="more" href="#/costs">détail</a></h3><div class="kpis">
-      ${[['today', "Aujourd'hui"], ['week', '7 jours'], ['month', '30 jours']].map(([k, l]) => `<div class="kpi"><small>${l}</small><b>${usd(all.periods[k].usd)}</b><em>dont pilotage ${usd(all.periods[k].piloting)}</em></div>`).join('')}
-      <div class="kpi"><small>Depuis le début</small><b>${usd(all.usd)}</b><em>${known(all.runs, all.priced)}</em></div></div>
+      <div class="kpi"><small>Live runs</small><b class="${runs.length ? 'run' : ''}">${runs.length}</b></div>
+      <div class="kpi"><small>Open escalations</small><b class="${esc_.length ? 'q' : ''}">${esc_.length}</b></div>
+      <div class="kpi"><small>Active missions</small><b class="${ms.length ? 'accent' : ''}">${ms.length}</b></div></div>
+    <section><h3>Costs <a class="more" href="#/costs">details</a></h3><div class="kpis">
+      ${[['today', 'Today'], ['week', '7 days'], ['month', '30 days']].map(([k, l]) => `<div class="kpi"><small>${l}</small><b>${usd(all.periods[k].usd)}</b><em>incl. steering ${usd(all.periods[k].piloting)}</em></div>`).join('')}
+      <div class="kpi"><small>Since the start</small><b>${usd(all.usd)}</b><em>${known(all.runs, all.priced)}</em></div></div>
       <div class="dgrid" style="margin-top:8px">${quotaGauge(OV.quota)}</div></section>
-    <section><h3>Runs vivants</h3>${runs.length ? runTable(runs, 'live') : '<p class="empty">Rien ne tourne.</p>'}</section>
+    <section><h3>Live runs</h3>${runs.length ? runTable(runs, 'live') : '<p class="empty">Rien ne tourne.</p>'}</section>
     <section><h3>Workflows</h3><div class="now-grid">${workflows().map(w => `<a class="card now-card" href="#/wf/${encodeURIComponent(w.name)}">
       <div class="now-big"><b>${esc(w.name)}</b><span class="tag">${esc(w.family)}</span></div>
       <div class="muted">${w.runs} run(s)${w.live ? ` · ${w.live} vivant(s)` : ''}${w.escalated ? ` · <span style="color:var(--warn)">${w.escalated} escaladé(s)</span>` : ''}${w.last_at ? ' · dernier ' + when(w.last_at) : ''}</div></a>`).join('') || '<p class="empty">Aucun run dans la base.</p>'}</div></section>`;
@@ -632,14 +632,14 @@ function workflowsPage() {
     : '<p class="empty">Aucun run ne correspond aux filtres. <button class="fclear" data-wff="clear:">Effacer les filtres</button></p>';
   const filtered = Object.keys(F).some(key => F[key] !== DEFAULT_FILTERS[key]);
   return `<div class="hero-line wf-hero"><h1 style="margin:0">Workflows</h1><span>${esc(scope)} · ${DATA.scope.runs} run(s)</span>
-    <button class="reset ${filtered ? 'on' : ''}" data-wff="clear:" ${filtered ? '' : 'disabled'} title="Revenir à la vue par défaut"><i class="fa-solid fa-rotate-left"></i> Réinitialiser les filtres</button></div>${activeBand(DATA.active)}${filterBar(DATA.facets)}${body}`;
+    <button class="reset ${filtered ? 'on' : ''}" data-wff="clear:" ${filtered ? '' : 'disabled'} title="Back to the default view"><i class="fa-solid fa-rotate-left"></i> Reset filters</button></div>${activeBand(DATA.active)}${filterBar(DATA.facets)}${body}`;
 }
 /* Le bandeau : les runs actifs du périmètre, quels que soient les filtres ; un clic filtre la liste. */
 function activeBand(active) {
   const tile = (status, label, cls, icon) => { const n = active[status]; return `<button class="lt ${cls} ${n ? 'hot' : 'cold'} ${F.status === status && !F.family && !F.workflow ? 'on' : ''}" data-wff="status:${status}">
     <span class="lt-i">${icon}</span><b>${n}</b><small>${label}</small></button>`; };
   return `<div class="lband" aria-label="Runs actifs">
-    <div class="lt-row">${tile('running', 'en cours', 'run', '<i class="pdot"></i>')}${tile('waiting', 'en attente', 'wait', '<i class="fa-solid fa-hourglass-half"></i>')}${tile('escalated', active.escalated === 1 ? 'escaladé' : 'escaladés', 'q', '<i class="fa-solid fa-triangle-exclamation"></i>')}</div>
+    <div class="lt-row">${tile('running', 'running', 'run', '<i class="pdot"></i>')}${tile('waiting', 'waiting', 'wait', '<i class="fa-solid fa-hourglass-half"></i>')}${tile('escalated', 'escalated', 'q', '<i class="fa-solid fa-triangle-exclamation"></i>')}</div>
     <div class="lf-row">${active.families.map(familyBlock).join('') || '<span class="lquiet"><i class="fa-solid fa-mug-hot"></i> Rien ne tourne sur ce périmètre.</span>'}</div></div>`;
 }
 function familyBlock({family, runs, workflows}) {
@@ -650,7 +650,7 @@ function familyBlock({family, runs, workflows}) {
     <div class="lf-w">${workflows.map((w, i) => `<button class="${F.workflow === w.workflow && F.status === 'active' ? 'on' : ''}" data-wff="workflow:${esc(w.workflow)}"><i style="${shade(i)}"></i>${esc(w.workflow)} <b>${w.runs}</b></button>`).join('')}</div></div>`;
 }
 /* La barre de filtres : les comptes sont ceux du serveur (`facets`), la page n'en calcule que les totaux. */
-const STATUS_CHIPS = [['', 'Tous', ''], ['active', 'Actifs', 'run'], ['escalated', 'Escaladés', 'q'], ['done', 'Terminés', 'ok'], ['failed', 'Échoués', 'bad'], ['parked', 'En pause', 'park']];
+const STATUS_CHIPS = [['', 'All', ''], ['active', 'Active', 'run'], ['escalated', 'Escalated', 'q'], ['done', 'Done', 'ok'], ['failed', 'Failed', 'bad'], ['parked', 'Parked', 'park']];
 let openDD = '';
 const sumRuns = lines => lines.reduce((total, line) => total + line.runs, 0);
 function filterBar({status, family, workflow}) {
@@ -658,8 +658,8 @@ function filterBar({status, family, workflow}) {
   const families = [{items:family.map(l => ({value:l.family, n:l.runs, hue:famHue(l.family)}))}];
   const workflowsByFamily = [...new Set(workflow.map(l => l.family))].map(name => ({title:name, hue:famHue(name),
     items:workflow.filter(l => l.family === name).map(l => ({value:l.workflow, n:l.runs, hue:famHue(name)}))}));
-  return `<div class="fbar"><div class="stseg" role="group" aria-label="Statut">${chips}</div>
-    <div class="frow">${dropdown('family', 'Famille', 'Toutes les familles', 'fa-layer-group', families, sumRuns(family))}${dropdown('workflow', 'Workflow', 'Tous les workflows', 'fa-diagram-project', workflowsByFamily, sumRuns(workflow))}
+  return `<div class="fbar"><div class="stseg" role="group" aria-label="Status">${chips}</div>
+    <div class="frow">${dropdown('family', 'Family', 'All families', 'fa-layer-group', families, sumRuns(family))}${dropdown('workflow', 'Workflow', 'All workflows', 'fa-diagram-project', workflowsByFamily, sumRuns(workflow))}
     <label class="fq ${F.q ? 'set' : ''}"><i class="fa-solid fa-magnifying-glass"></i><input type="search" placeholder="#issue, titre, run…" value="${esc(F.q)}" data-wfq aria-label="Chercher"></label></div></div>`;
 }
 function dropdown(key, label, allLabel, icon, groups, total) {
@@ -699,7 +699,7 @@ function keepingCaret(paint) {
 }
 const DEFAULT_FILTERS = {status:'', family:'', workflow:'', q:''};
 const F = {...DEFAULT_FILTERS};
-/* Un clic du bandeau, d'un statut ou de « Effacer les filtres » : la famille et le workflow du bandeau disent « actifs ». */
+/* Un clic du bandeau, d'un statut ou de « Clear filters » : la famille et le workflow du bandeau disent « actifs ». */
 function applyFilter(kind, value) {
   if (kind === 'clear') clearFilters();
   else if (kind === 'status') F.status = value;
@@ -709,7 +709,7 @@ function applyFilter(kind, value) {
   reload();
 }
 function workflowsTable(runs) {
-  return `<div class="tscroll"><table class="list wfl"><thead><tr><th>Élément</th><th>Workflow</th><th>Projet</th><th>Nœud</th><th>Statut</th><th>Durée</th><th class="num">Coût</th></tr></thead><tbody>
+  return `<div class="tscroll"><table class="list wfl"><thead><tr><th>Item</th><th>Workflow</th><th>Project</th><th>Node</th><th>Status</th><th>Duration</th><th class="num">Cost</th></tr></thead><tbody>
     ${runs.map(r => `<tr data-href="#/run/${encodeURIComponent(r.id)}"><td class="el"><div class="el-1">${issueLink(r)}<span class="ttl">${esc(titleOf(r)) || '<span class="faint">—</span>'}</span></div><div class="rid">${esc(r.id)}</div></td>
     <td>${wfBadge(r)}</td><td>${projCell(r.project)}</td><td class="mono">${esc(r.node)}</td><td>${pill(r.status)}</td>
     <td class="elapsed num">${liveDur(r.started_at, ENDED.has(r.status) ? r.updated_at : null)}</td><td class="num">${money(r.cost_usd)}</td></tr>`).join('')}</tbody></table></div>`;
@@ -831,7 +831,7 @@ function repoMarks(node, state, d) {
 }
 /* Ce que dit chaque nœud : sa couleur, son icône, sa mention. */
 function stepLook(node, name, cause) {
-  const fixed = {done:{c:'ok', icon:'fa-flag-checkered', sub:'terminé'}, escalate:{c:'director', icon:'fa-user', sub:cause || 'escalade'}, park:{c:'script', icon:'fa-pause', sub:'parqué'}}[name];
+  const fixed = {done:{c:'ok', icon:'fa-flag-checkered', sub:'done'}, escalate:{c:'director', icon:'fa-user', sub:cause || 'escalation'}, park:{c:'script', icon:'fa-pause', sub:'parked'}}[name];
   if (fixed) return fixed;
   if (node.kind === 'role') return {c:node.target, icon:'fa-robot', sub:node.target};
   if (node.kind === 'gate') return {c:'policy', icon:'fa-scale-balanced', sub:'gate'};
@@ -1077,11 +1077,11 @@ function reportsTab(d) {
 }
 function costTab(d) {
   if (!d.costs.length) return '<p class="empty">Aucun coût noté pour ce run (le monitor le mesure dans les journaux de Claude Code, tour après tour).</p>';
-  return `<div class="tscroll"><table class="list costs"><thead><tr><th>Nœud</th><th>Rôle</th><th>Modèle</th><th class="num">Réponses</th><th class="num">Entrée</th><th class="num">Sortie</th><th class="num">Cache lu</th><th class="num">Cache écrit</th><th class="num">Coût</th></tr></thead><tbody>
+  return `<div class="tscroll"><table class="list costs"><thead><tr><th>Node</th><th>Role</th><th>Model</th><th class="num">Responses</th><th class="num">Input</th><th class="num">Output</th><th class="num">Cache read</th><th class="num">Cache write</th><th class="num">Cost</th></tr></thead><tbody>
     ${d.costs.map(c => `<tr><td class="mono">${esc(c.node)}</td><td>${esc(c.role)}</td><td>${esc(c.model)}</td><td class="num">${c.responses ?? '—'}</td><td class="num">${tok(c.tokens_in)}</td><td class="num">${tok(c.tokens_out)}</td><td class="num">${tok(c.cache_read)}</td><td class="num">${tok(c.cache_write)}</td><td class="num">${money(c.usd)}</td></tr>`).join('')}
-    <tr class="grp"><td colspan="8">Total · équivalent au tarif de l'API</td><td class="num">${money(d.run.cost_usd)}</td></tr></tbody></table></div>`;
+    <tr class="grp"><td colspan="8">Total · API-rate equivalent</td><td class="num">${money(d.run.cost_usd)}</td></tr></tbody></table></div>`;
 }
-const RUN_TABS = [['graph', 'Graphe'], ['timeline', 'Chronologie'], ['reports', 'Rapports'], ['cost', 'Coût']];
+const RUN_TABS = [['graph', 'Graph'], ['timeline', 'Timeline'], ['reports', 'Reports'], ['cost', 'Cost']];
 function runPage() {
   const d = DATA;
   if (!d || d.error) return '<p class="empty">Run introuvable.</p>';
@@ -1094,18 +1094,18 @@ function runPage() {
       ${branch ? `<div class="d-branch"><i class="fa-solid fa-code-branch"></i><span class="mono">${esc(branch)}</span></div>` : ''}<div class="pills">${pill(r.status)}<span class="tag">${esc(r.family)}</span><span class="proj">${esc(r.project)}</span><span class="tag">${esc(r.mode)}</span>
       <span class="tag">propriétaire : ${esc(r.owner || '—')}</span>${r.mission ? `<a class="tag" href="${missionHref(r.mission)}">mission ${esc(r.mission)}</a>` : ''}</div></div></div>
     ${d.escalation ? escalationCard({...d.escalation, run:r.id, workflow:r.workflow, project:r.project, issue:r.issue}) : ''}
-    <div class="metrics">${metric('Nœud courant', `<span class="mono">${esc(r.node)}</span>`)}${metric('Durée', liveDur(r.started_at, ENDED.has(r.status) ? r.updated_at : null))}
-      ${metric('Nœuds parcourus', nodes)}${metric('Coût', money(r.cost_usd))}</div>
+    <div class="metrics">${metric('Current node', `<span class="mono">${esc(r.node)}</span>`)}${metric('Duration', liveDur(r.started_at, ENDED.has(r.status) ? r.updated_at : null))}
+      ${metric('Nodes visited', nodes)}${metric('Cost', money(r.cost_usd))}</div>
     ${reposPanel(d.repos)}
     <div class="panel"><div class="panel-h"><b>Run</b><div class="ptabs" role="tablist">${RUN_TABS.map(([k, l]) => `<button role="tab" data-tab="${k}" aria-selected="${tab === k}">${l}</button>`).join('')}</div></div>
       <div class="panel-b">${body}</div></div>
-    ${d.outcome ? `<div class="card"><h3>Aboutissement</h3><p class="muted" style="margin:0 0 10px">Ce que ce cadrage a produit, et où en est chaque issue.</p>${programmeRows(d.outcome, true)}</div>` : ''}`;
+    ${d.outcome ? `<div class="card"><h3>Outcome</h3><p class="muted" style="margin:0 0 10px">Ce que ce cadrage a produit, et où en est chaque issue.</p>${programmeRows(d.outcome, true)}</div>` : ''}`;
 }
 
 /* --- missions : l'objectif, le voyage (l'avancement du programme), la préparation et la navigation --------------- */
 /* Une ligne du programme : l'issue (ou le draft pas encore publié), son état, le run building qui la porte. */
-const STEP = {done:['ok', 'terminée'], running:['run', 'en cours'], waiting:['run', 'en attente'], escalated:['q', 'escaladée'],
-  stopped:['bad', 'arrêtée'], blocked:['park', 'bloquée'], draft:['park', 'brouillon'], todo:['park', 'prête']};
+const STEP = {done:['ok', 'done'], running:['run', 'running'], waiting:['run', 'waiting'], escalated:['q', 'escalated'],
+  stopped:['bad', 'stopped'], blocked:['park', 'blocked'], draft:['park', 'draft'], todo:['park', 'ready']};
 function stepPill(row) {
   const [cls, text] = STEP[row.state] || ['', row.state], node = ['running', 'waiting', 'escalated'].includes(row.state) && row.node ? ` · ${row.node}` : '';
   return `<span class="sp ${cls}"><i class="dot"></i>${esc(text + node)}</span>`;
@@ -1156,8 +1156,8 @@ function voyage(m) {
     <path id="route-${key}" d="${route}" fill="none" stroke="#cfe0ff" stroke-opacity=".35" stroke-width="2" stroke-dasharray="4 6"/>
     <path d="${route}" fill="none" stroke="#4ade80" stroke-width="3" pathLength="1" stroke-dasharray="${p.toFixed(4)} 1"/>
     <circle cx="${x0}" cy="${y(0)}" r="20" fill="#3b82f6"/><path d="M${x0 - 20} ${y(0)} a20 20 0 0 0 40 0" fill="#1e40af" opacity=".5"/>
-    <text x="${x0}" y="${y(0) + 38}" text-anchor="middle" class="v-lbl dim">Préparation</text>${stops}
-    <text x="${x1}" y="${y(1) + 34}" text-anchor="middle" class="v-lbl dim">Objectif</text>${rocket}</svg>`;
+    <text x="${x0}" y="${y(0) + 38}" text-anchor="middle" class="v-lbl dim">Preparation</text>${stops}
+    <text x="${x1}" y="${y(1) + 34}" text-anchor="middle" class="v-lbl dim">Objective</text>${rocket}</svg>`;
 }
 function voyageNote(m) {
   const left = m.programme.filter(r => r.state !== 'done'), count = s => left.filter(r => s.includes(r.state)).length;
@@ -1177,19 +1177,19 @@ function missionCard(m) {
   return `<section class="mission">
   <div class="card"><div class="pills">${pill(m.status === 'active' ? 'running' : m.status)}<span class="proj">${esc(m.project)}</span>${role(m.captain)}${dockTag(m)}<span class="muted">démarrée ${when(m.started_at)}</span></div>
     <h1 class="m-title">${esc(m.milestone)}</h1>
-    ${m.objective ? `<div class="goal">${TARGET}<div><small>Objectif</small><p>${objectiveText(m.objective)}</p></div></div>` : ''}</div>
+    ${m.objective ? `<div class="goal">${TARGET}<div><small>Objective</small><p>${objectiveText(m.objective)}</p></div></div>` : ''}</div>
   <div class="card voyage"><div class="v-fig">${voyage(m)}</div>
     <div class="v-bar"><b class="v-big">${done}<em> / ${total} issue${total > 1 ? 's' : ''} terminée${total > 1 ? 's' : ''}</em></b><span class="muted">${voyageNote(m)}</span></div></div>
   <div class="phases">
-    <div class="card"><div class="ph-h"><span class="ph-n">1</span><b>Préparation</b><small>shaping</small></div>${preparation(m.phases.shaping)}</div>
-    <div class="card"><div class="ph-h"><span class="ph-n">2</span><b>Navigation</b><small>building · le programme</small></div>${programmeRows(m.programme)}</div></div>
+    <div class="card"><div class="ph-h"><span class="ph-n">1</span><b>Preparation</b><small>shaping</small></div>${preparation(m.phases.shaping)}</div>
+    <div class="card"><div class="ph-h"><span class="ph-n">2</span><b>Navigation</b><small>building · the programme</small></div>${programmeRows(m.programme)}</div></div>
   <div class="m-side">
     <div class="card"><h3>Budget</h3><b class="v-big">${usd(m.spent_usd || 0)}<em> / ${m.budget_usd != null ? usd(m.budget_usd) : '—'}</em></b>${bar(m.spent_usd || 0, m.budget_usd || 0, over ? 'over' : '')}</div>
-    <div class="card"><h3>Rapport du captain</h3>${m.report ? `<pre class="text">${esc(m.report)}</pre>` : '<span class="muted">Pas encore de rapport.</span>'}</div></div>
-  <div class="card"><h3>Décisions prises seul, à revoir <span class="cnt ${m.decided_alone.length ? 'q' : ''}">${m.decided_alone.length}</span></h3>
+    <div class="card"><h3>Captain's report</h3>${m.report ? `<pre class="text">${esc(m.report)}</pre>` : '<span class="muted">Pas encore de rapport.</span>'}</div></div>
+  <div class="card"><h3>Decided alone, to review <span class="cnt ${m.decided_alone.length ? 'q' : ''}">${m.decided_alone.length}</span></h3>
     ${m.decided_alone.length ? m.decided_alone.map(x => `<div class="callout info" style="margin-bottom:6px"><a class="more" href="#/run/${encodeURIComponent(x.run)}">${esc(x.run)}</a><span class="mono">${esc(x.node || '')}</span><span class="muted">${when(x.at)}</span>
       <div style="flex-basis:100%">${kv(x.data)}</div></div>`).join('') : '<span class="muted">Aucune.</span>'}</div>
-  ${m.orders && Object.keys(m.orders).length ? `<details class="card"><summary><b>Ordres</b></summary>${kv(m.orders)}</details>` : ''}</section>`;
+  ${m.orders && Object.keys(m.orders).length ? `<details class="card"><summary><b>Orders</b></summary>${kv(m.orders)}</details>` : ''}</section>`;
 }
 /* Le quai : où en est une mission active (sailing, docking tant qu'un de ses runs vit, docked). */
 function dockTag(m) {
@@ -1206,7 +1206,7 @@ const shownMission = key => key ? missionOf(key) : missions().length === 1 ? mis
 function missionList() {
   const all = missions();
   if (!all.length) return '<p class="empty">Aucune mission.</p>';
-  return `<div class="tscroll"><table class="list"><thead><tr><th>Mission</th><th>État</th><th>Projet</th><th class="num">Terminées</th><th class="num">Budget</th></tr></thead><tbody>
+  return `<div class="tscroll"><table class="list"><thead><tr><th>Mission</th><th>State</th><th>Project</th><th class="num">Done</th><th class="num">Budget</th></tr></thead><tbody>
     ${all.map(m => `<tr data-href="${missionHref(m.id)}"><td><a href="${missionHref(m.id)}">${esc(m.milestone)}</a></td><td>${pill(m.status === 'active' ? 'running' : m.status)}${dockTag(m)}</td><td><span class="proj">${esc(m.project)}</span></td>
       <td class="num">${m.progress.done} / ${m.progress.total}</td><td class="num">${usd(m.spent_usd || 0)} / ${m.budget_usd != null ? usd(m.budget_usd) : '—'}</td></tr>`).join('')}</tbody></table></div>`;
 }
@@ -1229,65 +1229,65 @@ function breakdown(title, rows) {
   return `<div class="card"><h3>${title}</h3>${rows.length ? rows.map(r => `<div class="stack"><span>${esc(r.name)}</span><span class="segs"><i style="width:${100 * (r.usd || 0) / max}%;background:var(--k1)"></i></span><b class="num">${money(r.usd)}</b></div>`).join('') : '<span class="muted">Rien.</span>'}</div>`;
 }
 /* --- la page Coûts : le Box Office des runs, le pilotage ; le quota de Claude en tête --- */
-const COST_TABS = [['runs', 'Runs'], ['pilotage', 'Pilotage']];
+const COST_TABS = [['runs', 'Runs'], ['pilotage', 'Steering']];
 const costTabOf = rt => COST_TABS.some(([k]) => k === rt.id) ? rt.id : 'runs';
 const pct = x => `${Math.round(100 * (x || 0))} %`;
 const at2 = iso => iso ? new Date(iso).toLocaleString('fr-FR', {weekday:'short', hour:'2-digit', minute:'2-digit'}) : '—';
 function quotaGauge(q) {
-  if (!q) return `<div class="card quota"><h3>Quota de Claude</h3><p class="muted">Inconnu : il est noté par la statusline des sessions de runwright (first-mate, captains) dès qu'elles tournent.</p></div>`;
+  if (!q) return `<div class="card quota"><h3>Claude quota</h3><p class="muted">Inconnu : il est noté par la statusline des sessions de runwright (first-mate, captains) dès qu'elles tournent.</p></div>`;
   const line = ([k, l]) => { const w = q.windows[k]; if (!w) return ''; const v = Math.round(w.used_percent);
     return `<div class="stack"><span>${l}</span><span class="track" title="${l} : ${v} % utilisés, repart ${at2(w.resets_at)}"><i class="${v >= 90 ? 'over' : ''}" style="width:${v}%"></i></span><b class="num">${v} %</b></div>
       <div class="muted small">repart ${at2(w.resets_at)}</div>`; };
-  return `<div class="card quota ${q.stale ? 'stale' : ''}"><h3>Quota de Claude <em>${q.stale ? '· noté ' + when(q.captured_at) + ', à confirmer' : '· ' + when(q.captured_at)}</em></h3>
-    ${[['five_hour', 'Fenêtre de 5 h'], ['seven_day', 'Fenêtre de 7 jours']].map(line).join('')}</div>`;
+  return `<div class="card quota ${q.stale ? 'stale' : ''}"><h3>Claude quota <em>${q.stale ? '· noté ' + when(q.captured_at) + ', à confirmer' : '· ' + when(q.captured_at)}</em></h3>
+    ${[['five_hour', '5-hour window'], ['seven_day', '7-day window']].map(line).join('')}</div>`;
 }
 function dayBars(days, label) {
   const max = Math.max(...days.map(d => d.usd), 0.0001), short = d => d.slice(8, 10) + '/' + d.slice(5, 7);
   return `<div class="bo-days" role="img" aria-label="${label} sur 30 jours">${days.map(d => `<div title="${short(d.day)} · ${usd(d.usd)}"><i class="r" style="height:${100 * d.usd / max}%"></i></div>`).join('')}</div>
     <div class="bo-x ends"><span>${short(days[0].day)}</span><span>${short(days[days.length - 1].day)}</span></div>`;
 }
-const KINDS = [['tokens_in', 'Entrée', 'k1'], ['tokens_out', 'Sortie', 'k2'], ['cache_read', 'Cache lu', 'k3'], ['cache_write', 'Cache écrit', 'k4']];
+const KINDS = [['tokens_in', 'Input', 'k1'], ['tokens_out', 'Output', 'k2'], ['cache_read', 'Cache read', 'k3'], ['cache_write', 'Cache write', 'k4']];
 function tokenSplit(t) {
   const all = KINDS.reduce((n, [k]) => n + (t[k] || 0), 0) || 1;
   return `<div class="bo-split" role="img" aria-label="Tokens par type">${KINDS.map(([k, l, c]) => `<i title="${l} : ${tok(t[k])} (${pct(t[k] / all)})" style="width:${100 * t[k] / all}%;background:var(--${c})"></i>`).join('')}</div>
     <table class="list costs" style="margin-top:10px"><tbody>${KINDS.map(([k, l, c]) => `<tr><td><span class="sw"><i style="background:var(--${c})"></i>${l}</span></td><td class="num">${tok(t[k])}</td><td class="num">${pct(t[k] / all)}</td></tr>`).join('')}</tbody></table>`;
 }
-const perResponse = rows => `<table class="list costs"><thead><tr><th></th><th class="num">Réponses</th><th class="num">Une réponse</th><th class="num">Total</th></tr></thead><tbody>
+const perResponse = rows => `<table class="list costs"><thead><tr><th></th><th class="num">Responses</th><th class="num">One response</th><th class="num">Total</th></tr></thead><tbody>
   ${rows.map(r => `<tr><td>${esc(r.name)}</td><td class="num">${r.responses}</td><td class="num">${money(r.per_response)}</td><td class="num">${money(r.usd)}</td></tr>`).join('') || '<tr><td colspan="4" class="muted">Rien.</td></tr>'}</tbody></table>`;
 function runsCosts(r) {
   const c = r.coverage, t = r.totals, it = x => x.issue ? '#' + x.issue : esc((x.request || '').slice(0, 40));
   return `<div class="kpis">
-      <div class="kpi"><small>Dépensé par les runs</small><b>${usd(t.usd)}</b><em>${known(c.runs, c.costed)}${c.unpriced_rows ? ` · ${c.unpriced_rows} ligne(s) sans prix` : ''}</em></div>
-      <div class="kpi"><small>Réponses</small><b>${t.responses}</b><em>${money(t.responses ? t.usd / t.responses : null)} la réponse</em></div>
-      <div class="kpi"><small>Cache lu</small><b>${pct(t.cache_read / ((t.tokens_in + t.tokens_out + t.cache_read + t.cache_write) || 1))}</b><em>des tokens</em></div></div>
+      <div class="kpi"><small>Spent by the runs</small><b>${usd(t.usd)}</b><em>${known(c.runs, c.costed)}${c.unpriced_rows ? ` · ${c.unpriced_rows} ligne(s) sans prix` : ''}</em></div>
+      <div class="kpi"><small>Responses</small><b>${t.responses}</b><em>${money(t.responses ? t.usd / t.responses : null)} la réponse</em></div>
+      <div class="kpi"><small>Cache read</small><b>${pct(t.cache_read / ((t.tokens_in + t.tokens_out + t.cache_read + t.cache_write) || 1))}</b><em>des tokens</em></div></div>
     <div class="dgrid" style="margin-top:14px">
-      <div class="card"><h3>Par jour <em>· 30 jours</em></h3>${dayBars(r.by_day, 'Coût des runs')}</div>
-      <div class="card"><h3>Par workflow <em>· médiane d'un run fini</em></h3><table class="list costs"><thead><tr><th></th><th class="num">Runs</th><th class="num">Finis</th><th class="num">Médiane</th><th class="num">Moyenne</th><th class="num">Max</th><th class="num">Total</th></tr></thead><tbody>
+      <div class="card"><h3>By day <em>· 30 days</em></h3>${dayBars(r.by_day, 'Coût des runs')}</div>
+      <div class="card"><h3>By workflow <em>· median of a finished run</em></h3><table class="list costs"><thead><tr><th></th><th class="num">Runs</th><th class="num">Finished</th><th class="num">Median</th><th class="num">Mean</th><th class="num">Max</th><th class="num">Total</th></tr></thead><tbody>
         ${r.by_workflow.map(w => `<tr><td>${esc(w.name)}</td><td class="num">${w.runs}</td><td class="num">${w.finished}</td><td class="num">${money(w.median)}</td><td class="num">${money(w.mean)}</td><td class="num">${money(w.max)}</td><td class="num">${money(w.usd)}</td></tr>`).join('')}</tbody></table></div>
-      <div class="card"><h3>Distribution <em>· runs finis et chiffrés</em></h3><div class="bo-hist" role="img" aria-label="Distribution des runs finis">${r.distribution.map(b => `<div title="${b.label} : ${b.count} run(s)">${b.count || ''}<i style="height:${100 * b.count / Math.max(...r.distribution.map(x => x.count), 1)}%"></i></div>`).join('')}</div>
+      <div class="card"><h3>Distribution <em>· finished, priced runs</em></h3><div class="bo-hist" role="img" aria-label="Distribution des runs finis">${r.distribution.map(b => `<div title="${b.label} : ${b.count} run(s)">${b.count || ''}<i style="height:${100 * b.count / Math.max(...r.distribution.map(x => x.count), 1)}%"></i></div>`).join('')}</div>
         <div class="bo-x">${r.distribution.map(b => `<span>${b.label}</span>`).join('')}</div></div>
-      <div class="card"><h3>Par rôle</h3>${perResponse(r.by_role)}</div>
-      ${breakdown('Par modèle', r.by_model)}
-      <div class="card"><h3>Tokens par type</h3>${tokenSplit(t)}</div>
-      <div class="card"><h3>Shaping <em>· médiane d'un run, par mode</em></h3>${r.shaping.length ? `<table class="list costs"><tbody>${r.shaping.map(m => `<tr><td>${esc(m.name)}</td><td class="num">${m.runs} run(s)</td><td class="num">${money(m.median)}</td></tr>`).join('')}</tbody></table>` : '<span class="muted">Aucun shaping fini et chiffré.</span>'}</div>
-      <div class="card"><h3>Les plus chers</h3><table class="list costs"><tbody>${r.top.map(x => `<tr data-href="#/run/${encodeURIComponent(x.id)}"><td class="mono">${esc(x.id)}</td><td>${it(x)}</td><td>${pill(x.status)}</td><td class="num">${money(x.usd)}</td></tr>`).join('') || '<tr><td class="muted">Rien.</td></tr>'}</tbody></table></div>
+      <div class="card"><h3>By role</h3>${perResponse(r.by_role)}</div>
+      ${breakdown('By model', r.by_model)}
+      <div class="card"><h3>Tokens by type</h3>${tokenSplit(t)}</div>
+      <div class="card"><h3>Shaping <em>· median of a run, by mode</em></h3>${r.shaping.length ? `<table class="list costs"><tbody>${r.shaping.map(m => `<tr><td>${esc(m.name)}</td><td class="num">${m.runs} run(s)</td><td class="num">${money(m.median)}</td></tr>`).join('')}</tbody></table>` : '<span class="muted">Aucun shaping fini et chiffré.</span>'}</div>
+      <div class="card"><h3>Most expensive</h3><table class="list costs"><tbody>${r.top.map(x => `<tr data-href="#/run/${encodeURIComponent(x.id)}"><td class="mono">${esc(x.id)}</td><td>${it(x)}</td><td>${pill(x.status)}</td><td class="num">${money(x.usd)}</td></tr>`).join('') || '<tr><td class="muted">Rien.</td></tr>'}</tbody></table></div>
     </div>`;
 }
 function pilotingCosts(p) {
   const t = p.totals;
   return `<div class="kpis">
-      <div class="kpi"><small>Pilotage</small><b>${usd(p.usd)}</b><em>${pct(p.share)} du total</em></div>
-      <div class="kpi"><small>Réponses</small><b>${t.responses}</b><em>${money(t.responses ? p.usd / t.responses : null)} la réponse</em></div></div>
+      <div class="kpi"><small>Steering</small><b>${usd(p.usd)}</b><em>${pct(p.share)} du total</em></div>
+      <div class="kpi"><small>Responses</small><b>${t.responses}</b><em>${money(t.responses ? p.usd / t.responses : null)} la réponse</em></div></div>
     <div class="dgrid" style="margin-top:14px">
-      <div class="card"><h3>Par agent <em>· le first-mate sert toute la machine</em></h3>${perResponse(p.by_agent)}</div>
-      <div class="card"><h3>Par jour <em>· 30 jours</em></h3>${dayBars(p.by_day, 'Coût du pilotage')}</div>
-      <div class="card"><h3>Tokens par type</h3>${tokenSplit(t)}</div>
+      <div class="card"><h3>By agent <em>· the first-mate serves the whole machine</em></h3>${perResponse(p.by_agent)}</div>
+      <div class="card"><h3>By day <em>· 30 days</em></h3>${dayBars(p.by_day, 'Coût du pilotage')}</div>
+      <div class="card"><h3>Tokens by type</h3>${tokenSplit(t)}</div>
     </div>`;
 }
 function costsPage(rt) {
   if (!DATA?.runs) return '<p class="loading" role="status">Lecture des coûts…</p>';
   const on = costTabOf(rt), all = DATA.runs.totals.usd + DATA.piloting.usd;
-  return `<div class="hero-line"><h1 style="margin:0">Coûts</h1><span>${usd(all)} dont pilotage ${usd(DATA.piloting.usd)} · équivalent au tarif de l'API</span></div>
+  return `<div class="hero-line"><h1 style="margin:0">Costs</h1><span>${usd(all)} incl. steering ${usd(DATA.piloting.usd)} · API-rate equivalent</span></div>
     <div class="dgrid" style="margin-bottom:14px">${quotaGauge(DATA.quota)}</div>
     ${on === 'pilotage' ? pilotingCosts(DATA.piloting) : runsCosts(DATA.runs)}`;
 }
@@ -1324,17 +1324,17 @@ function capacityRow([project, row]) {
   return `<tr><td>${esc(project)}${row.mission ? `<div class="faint">mission ${esc(row.mission)}</div>` : ''}</td>${FAMILIES.map(cell).join('')}<td>${findingBadge(project, '<span class="badge ok">ok</span>')}</td></tr>`;
 }
 function insightsPage() {
-  const head = '<div class="hero-line"><h1 style="margin:0">Capacité</h1><span>les couloirs par famille de workflows</span></div>';
+  const head = '<div class="hero-line"><h1 style="margin:0">Capacity</h1><span>lanes per workflow family</span></div>';
   if (!OV.capacity) return `${head}<p class="empty">Capacité indisponible : lancez le dashboard avec <code>runwright dashboard</code></p>`;
   const rows = Object.entries(OV.capacity.projects).map(capacityRow).join('') || '<tr><td colspan="4" class="muted">Aucun projet inscrit.</td></tr>';
   return `${head}<div class="dgrid">${FAMILIES.map(familyGauge).join('')}</div>
-    <div class="scroll-x"><table class="list"><thead><tr><th>Projet</th>${FAMILIES.map(([, l]) => `<th>${l}</th>`).join('')}<th>Doctor</th></tr></thead><tbody>${rows}</tbody></table></div>
+    <div class="scroll-x"><table class="list"><thead><tr><th>Project</th>${FAMILIES.map(([, l]) => `<th>${l}</th>`).join('')}<th>Doctor</th></tr></thead><tbody>${rows}</tbody></table></div>
     ${OV.capacity.findings.map(f => `<div class="note ${esc(f.status)}"><b>${esc(f.project)}</b> : ${esc(f.detail)}</div>`).join('')}`;
 }
-const INSIGHTS_TABS = [['capacity', 'Capacité']];
+const INSIGHTS_TABS = [['capacity', 'Capacity']];
 
 /* --- le menu : la vue d'ensemble, les workflows (un onglet chacun), les missions, les coûts, les insights --- */
-const SECTIONS = [['overview', "Vue d'ensemble"], ['wf', 'Workflows'], ['missions', 'Missions'], ['costs', 'Coûts'], ['insights', 'Insights']];
+const SECTIONS = [['overview', 'Overview'], ['wf', 'Workflows'], ['missions', 'Missions'], ['costs', 'Costs'], ['insights', 'Insights']];
 const route = () => { const [page = 'overview', id = ''] = location.hash.slice(2).split('/').map(decodeURIComponent); return {page:['overview', 'wf', 'run', 'missions', 'costs', 'insights'].includes(page) ? page : 'overview', id}; };
 const sectionOf = rt => rt.page === 'run' ? 'wf' : rt.page;
 const sectionHref = k => k === 'costs' ? '#/costs/runs' : k === 'insights' ? '#/insights/capacity' : `#/${k}`;
@@ -1398,7 +1398,7 @@ function projectItem([key, label]) {
 }
 let paintedSide = '';
 function paintSide() {
-  const html = [['all', 'Tous les projets'], ...OV.projects.map(p => [p, p])].map(projectItem).join('');
+  const html = [['all', 'All projects'], ...OV.projects.map(p => [p, p])].map(projectItem).join('');
   if (html !== paintedSide) { document.getElementById('projects').innerHTML = html; paintedSide = html; }
   document.getElementById('gauges').innerHTML = OV.capacity ? FAMILIES.map(machineGauge).join('') : '';
   document.getElementById('ver').textContent = OV.plugin_version ? `Runwright v${OV.plugin_version}` : '';
