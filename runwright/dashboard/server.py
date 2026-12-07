@@ -7,7 +7,7 @@ aucun appel à GitHub ni à Orca. N'écoute que sur 127.0.0.1.
 
 API JSON :
 - `/api/overview?since=<version>` : runs vivants (chacun avec `worker`, qui le tient : `at_work.py`), escalades
-  ouvertes, agents, workflows, missions, coûts, capacité
+  ouvertes (chacune avec `holder`, qui doit décider), agents, workflows, missions, coûts, capacité
   (les couloirs que donne le fournisseur `lanes` de l'appelant, et leur usage ; `null` sans fournisseur) ;
   `{"version", "unchanged": true}` quand la base n'a pas bougé depuis `since` ;
 - `/api/runs?project=&status=&family=&workflow=&q=&page=&per_page=` : une page des runs d'un périmètre, les actifs
@@ -153,6 +153,7 @@ def run_detail(connection, run_id):
                                   ORDER BY min(at)""", [run_id])
     run, = with_workers(connection, [dict(row)])
     state = _json(row["state_json"])
+    escalation = _open_escalation(events) if row["status"] == "escalated" else None
     return {
         "run": run | {"cost_usd": _sum_usd(costs)},
         "state": state,
@@ -160,7 +161,7 @@ def run_detail(connection, run_id):
         "flow": flow_of(row["workflow"], row["project"]),
         "events": events,
         "reports": [_report(event) for event in events if event["kind"] == "worker_report"],
-        "escalation": _open_escalation(events) if row["status"] == "escalated" else None,
+        "escalation": escalation and {**escalation, "holder": run["worker"]["holder"]},
         "costs": costs,
         "outcome": _outcome(connection, row, state),
     }
@@ -224,14 +225,15 @@ def _report(event):
 
 
 def _escalations(connection, live_runs):
-    """Chaque run `escalated` avec son dernier événement `escalation` : cause, nœud, tentatives, recommandation."""
+    """Chaque run `escalated` avec son dernier événement `escalation` (cause, nœud, tentatives, recommandation,
+    destinataire) et qui tient la décision."""
     found = []
     for run in live_runs:
         if run["status"] != "escalated":
             continue
         escalation = _open_escalation(_events(connection, run["id"]))
         found.append({"run": run["id"], "workflow": run["workflow"], "project": run["project"], "issue": run["issue"],
-                      "node": run["node"], **(escalation or {})})
+                      "node": run["node"], **(escalation or {}), "holder": run["worker"]["holder"]})
     return found
 
 
@@ -241,7 +243,8 @@ def _open_escalation(events):
         return None
     body = last["data"].get("body", last["data"])
     return {"at": last["at"], "cause": body.get("cause"), "context": body.get("context"),
-            "tried": body.get("tried"), "recommendation": body.get("recommendation"), "node": body.get("node") or last["node"]}
+            "tried": body.get("tried"), "recommendation": body.get("recommendation"), "node": body.get("node") or last["node"],
+            "to": last["data"].get("to")}
 
 
 def _workflows(connection):

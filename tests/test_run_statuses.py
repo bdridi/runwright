@@ -93,6 +93,35 @@ class WhoIsAtWorkTest(_SevenRuns):
                 server.run_detail(self.connection, "build-73-3ae2")["run"]]
         self.assertEqual([], [row["id"] for row in rows if "state_json" in row])
 
+class WhoHoldsADecisionTest(_SevenRuns):
+    """C2 : qui tient la décision qu'un run attend (ADR 0004)."""
+
+    def held_by(self, **run):
+        self.add("build-70-0005", "build", "building", 70, "proof", "escalated", **run)
+        return self.worker("build-70-0005")["holder"]
+
+    def test_une_escalade_adressee_au_director(self):
+        self.assertEqual({"kind": "decision", "holder": "director", "cause": "wait_ci.no_checks"},
+                         self.worker("strict-quick-136-fc2f"))
+
+    def test_une_gate_attend_le_director_meme_adressee_au_first_mate(self):
+        self.assertEqual({"kind": "decision", "holder": "director", "cause": "gate.plan"}, self.worker("build-44-b7f3"))
+
+    def test_une_escalade_adressee_au_first_mate(self):
+        self.assertEqual("first-mate", self.held_by(escalation={"cause": "proof.loop", "to": "first-mate"}))
+
+    def test_une_escalade_adressee_a_un_captain(self):
+        self.assertEqual("captain", self.held_by(escalation={"cause": "proof.loop", "to": "captain:p:m"}))
+
+    def test_sans_destinataire_le_proprietaire_du_run(self):
+        self.assertEqual("captain", self.held_by(escalation={"cause": "proof.loop", "to": None}, owner="captain:p:m"))
+
+    def test_la_vue_d_ensemble_et_la_page_d_un_run_disent_qui_tient_l_escalade(self):
+        open_ones = {e["run"]: (e["holder"], e["to"]) for e in server.overview(self.connection)["escalations"]}
+        self.assertEqual({"strict-quick-136-fc2f": ("director", "director"),
+                          "build-44-b7f3": ("director", "first-mate")}, open_ones)
+        self.assertEqual("director", server.run_detail(self.connection, "build-44-b7f3")["escalation"]["holder"])
+
 
 if __name__ == "__main__":
     unittest.main()
