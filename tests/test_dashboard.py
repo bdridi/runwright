@@ -433,8 +433,8 @@ class DockDashboardTest(unittest.TestCase):
 
     def test_la_page_porte_la_banniere_les_boutons_et_les_tags_des_missions(self):
         page = (Path(make_server.__code__.co_filename).parent / "index.html").read_text()
-        for marker in ('id="dockbar"', "Docked — ready to upgrade", "/runwright:upgrade", "/api/dock", "/api/sail",
-                       "park runs waiting on a gate", "confirm(", "function dockTag"):
+        for marker in ('id="dockbar"', "in harbour, no new runs", "/api/dock", "/api/sail", "park runs waiting on a gate",
+                       "confirm(", "function dockTag"):
             self.assertIn(marker, page)
 
 

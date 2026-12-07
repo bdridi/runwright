@@ -7,6 +7,7 @@ import unittest
 
 from tests.test_dashboard_english import EMPTY_OVERVIEW, PAGE, _play, _words
 from tests.test_project_cards import _rule
+from tests.test_project_list import _drive
 
 
 def _band(state: str, live: tuple[str, ...] = ()) -> str:
@@ -79,6 +80,55 @@ class AmberBandStyleTest(unittest.TestCase):
     def test_le_bateau_s_arrete_au_phare(self):
         self.assertIn("animation:dkapproach", _rule(".dk-scene.approach .dk-boat"))
         self.assertIn("85% { left:calc(100% - 62px); opacity:1; }", PAGE.read_text())
+
+
+def _requests(command: str) -> list:
+    """Les requêtes qu'envoie la page quand le director confirme cette commande du quai."""
+    return _play("const sent = []; globalThis.confirm = () => true;"
+                 "globalThis.fetch = (url, asked) => { sent.push([asked.method, url, JSON.parse(asked.body)]); return new Promise(() => {}); };"
+                 f"dockCommand('{command}'); return sent;")
+
+
+def _question(command: str) -> list:
+    """Ce que la page demande au director après un clic sur ce bouton du bandeau."""
+    return _drive("const asked = []; globalThis.confirm = text => { asked.push(text); return false; };"
+                  f"await click('[data-dock]', {{dock:'{command}'}}); return asked;")
+
+
+@unittest.skipUnless(shutil.which("node"), "node is not installed")
+class DockedBandTest(unittest.TestCase):
+    """C3 : à quai."""
+
+    def test_les_mots_disent_que_rien_ne_part(self):
+        self.assertEqual("Docked · in harbour, no new runs", _part(_band("docked"), "dk-txt"))
+
+    def test_une_ancre_sur_une_eau_calme_sans_bateau(self):
+        band = _band("docked")
+        self.assertRegex(band, r'<span class="dk-ic"><svg[^>]*data-drawing="anchor"')
+        self.assertIn('<span class="dk-wave calm"></span>', band)
+        self.assertNotIn("dk-boat", band)
+
+    def test_le_seul_bouton_est_set_sail(self):
+        self.assertEqual("Set sail", _part(_band("docked"), "dock-acts"))
+        self.assertIn('data-dock="sail"', _band("docked"))
+
+    def test_en_rentrant_au_port_on_peut_aussi_repartir(self):
+        self.assertEqual("Set sail", _part(_band("docking"), "dock-acts"))
+
+    def test_les_deux_boutons_appellent_les_memes_actions(self):
+        self.assertEqual([["POST", "/api/dock", {"park_gated": False}]], _requests("dock"))
+        self.assertEqual([["POST", "/api/sail", {}]], _requests("sail"))
+
+    def test_un_clic_demande_confirmation_dans_les_mots_du_bouton(self):
+        self.assertEqual(["Set sail: launches resume and the parked runs are relaunched. Continue?"], _question("sail"))
+        self.assertEqual(["Dock the machine: nothing new starts, live runs finish. Continue?"], _question("dock"))
+
+
+class CalmWaterStyleTest(unittest.TestCase):
+    """C3 : à quai l'eau est calme."""
+
+    def test_la_vague_calme_ne_bouge_pas(self):
+        self.assertIn("animation:none", _rule(".dk-wave.calm"))
 
 
 if __name__ == "__main__":
