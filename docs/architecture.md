@@ -17,8 +17,9 @@ config/default.toml             la configuration par défaut (rôles, niveaux de
 workflows/*.yaml                les workflows intégrés : shape, frame, build, quick, strict-quick, heal, qualify
 philosophy/meditations/*.md     la couche plugin de la philosophie du director : les méditations de départ (§5) ; hors
                                 de `skills/`, Claude Code ne les charge pas comme des skills
+philosophy/rules/R-*.md         la couche plugin de ses règles, rangées par set (`tdd`, `bdd`, `ddd`, `clean-code`, `ux`)
 skills/<nom>/SKILL.md           rôles (product, architect, developer, diagnoser, reviewer), agents (first-mate, captain),
-                                règles (tdd, bdd, ddd, clean-code, ux), setup, upgrade, init-project
+                                guides de conception (ddd, ux), setup, upgrade, init-project
 runwright/
   yamlish.py                    parseur du sous-ensemble YAML (blocs indentés seulement)
   workflow.py                   charge et valide un workflow -> Workflow (graphe)

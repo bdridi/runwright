@@ -185,7 +185,7 @@ class MemePhilosophiePourTousTest(PhilosophieTestCase):
 
 
 class MeditationsLivreesTest(PhilosophieTestCase):
-    """Le plugin livre les méditations de départ, sans valeur ni règle (bdridi/runwright#129)."""
+    """Le plugin livre les méditations de départ, sans valeur ; ses règles attendent un set (bdridi/runwright#129)."""
 
     def setUp(self):
         super().setUp()
@@ -208,7 +208,7 @@ class MeditationsLivreesTest(PhilosophieTestCase):
         with mock.patch.dict(os.environ, {"RUNWRIGHT_HOME": str(ROOT)}):
             self.assertEqual([], philosophy.layer_problems(None))
 
-    def test_le_plugin_ne_livre_ni_valeur_ni_regle(self):
+    def test_un_developer_sans_set_ne_recoit_du_plugin_ni_valeur_ni_regle(self):
         self.assertNotIn("### Values", self.shipped)
         self.assertNotIn("### Rule", self.shipped)
 

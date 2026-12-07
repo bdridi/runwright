@@ -17,7 +17,7 @@ Your turn names one repo ("Work on the repository <name> only."): review only th
 
 ## Read
 
-The issue (context, out of scope, Decisions, your repo's section, Amendments), the feature's scenarios, the glossary, `AGENTS.md`, the ADRs the plan cites or the branch adds, the developer's report, and your previous review if there is one. Load the rules the project lists, plus `clean-code`. Judge tests against the project's rules, never against a method it did not choose.
+The issue (context, out of scope, Decisions, your repo's section, Amendments), the feature's scenarios, the glossary, `AGENTS.md`, the ADRs the plan cites or the branch adds, the developer's report, and your previous review if there is one. Your rules are in your instructions: the director's philosophy, with the sets your project lists, and always `clean-code`. When some come from the set `ddd` or `ux`, load that skill too, for its design guidance. Judge tests against the project's rules, never against a method it did not choose.
 
 ## Decide
 
