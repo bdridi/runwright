@@ -1,8 +1,10 @@
 """#144 : la liste des projets défile seule, se cherche, et devient un tiroir sur un téléphone. La page se joue dans
 `node`, comme pour l'anglais (#139)."""
 
+import json
 import re
 import shutil
+import subprocess
 import unittest
 
 from tests.test_dashboard_english import EMPTY_OVERVIEW, PAGE, _play, _words
@@ -26,6 +28,46 @@ def _titles(html: str) -> list[str]:
 
 def _sidebar_markup() -> str:
     return re.search(r'<aside class="side">.*?</aside>', PAGE.read_text(), re.S).group()
+
+
+# Un navigateur qui joue tout le script : il retient les écouteurs, les classes, le focus et ce qui est rendu inerte.
+LIVE_BROWSER = """
+const given = JSON.parse(require('fs').readFileSync(0, 'utf8'));
+const elements = {}, parts = {}, listeners = {}, queries = {};
+let focused = null;
+const classes = () => { const set = new Set(); return {toggle:(c, on) => on ? set.add(c) : set.delete(c), contains:c => set.has(c)}; };
+const element = name => ({name, innerHTML:'', textContent:'', title:'', value:'', dataset:{}, attributes:{}, children:[], inert:false,
+  clientWidth:900, scrollTop:0, setAttribute(key, value) { this.attributes[key] = String(value); }, focus() { focused = this.name; },
+  cloneNode() { return {name:this.name}; }, replaceChildren(...nodes) { this.children = nodes.map(n => n.name); },
+  querySelector:() => null, querySelectorAll:() => []});
+const listen = (type, heard) => (listeners[type] ||= []).push(heard);
+const fire = (type, event) => (listeners[type] || []).forEach(heard => heard(event));
+const document = {documentElement:{dataset:{}}, activeElement:null, body:{classList:classes()}, addEventListener:listen,
+  getElementById:id => elements[id] ||= element(id), querySelector:s => parts[s] ||= element(s), querySelectorAll:() => [],
+  createElement:() => ({content:element('template')})};
+const addEventListener = listen, requestAnimationFrame = () => 0, setInterval = () => 0;
+const matchMedia = query => queries[query] ||= {matches:false, addEventListener:(type, heard) => listen(query, heard)};
+const location = {hash:'', search:''};
+const localStorage = {getItem:() => '', setItem() {}};
+const fetch = async url => ({json:async () => url.startsWith('/api/overview') ? {...given, version:'v1'} : null});
+const settle = () => new Promise(done => setImmediate(done));
+const drawer = () => document.body.classList.contains('drawer');
+// un geste sur un élément que ces sélecteurs désignent
+const target = (selectors, dataset = {}, value = '') => ({value, closest:asked => asked.split(', ').some(one => selectors.includes(one)) ? {dataset, value} : null});
+const click = async (selector, dataset) => { fire('click', {target:target([selector], dataset)}); await settle(); };
+"""
+
+
+def _drive(body: str, overview: dict | None = None):
+    """Ce que rend `body` après les gestes qu'il fait sur la page chargée."""
+    page = PAGE.read_text()
+    script = page[page.index("<script>") + len("<script>"):page.index("</script>", page.index("<script>"))]
+    play = f"(async () => {{ await settle(); const seen = await (async () => {{ {body} }})(); process.stdout.write(JSON.stringify(seen)); }})();"
+    done = subprocess.run(["node", "-e", "\n".join([LIVE_BROWSER, script, play])], input=json.dumps(overview or _machine()),
+                          capture_output=True, text=True, timeout=30)
+    if done.returncode:
+        raise AssertionError(done.stderr)
+    return json.loads(done.stdout)
 
 
 @unittest.skipUnless(shutil.which("node"), "node is not installed")
@@ -104,6 +146,66 @@ class SearchBoxTest(unittest.TestCase):
         listed = _play("paintSide(); searchProjects('harb'); OV.projects = OV.projects.slice(0, 3); paintSide();"
                        "return elements.projects.innerHTML;", _machine())
         self.assertEqual(["runwright", "antimurphy", "tether"], _titles(listed))
+
+
+def _needing(project: str, count: int) -> dict:
+    """Une machine dont ce projet a ces décisions en attente."""
+    runs = [{"id": f"e{i}", "project": project, "status": "escalated"} for i in range(count)]
+    return _machine(live=runs, escalations=[{"run": run["id"], "project": project} for run in runs])
+
+
+@unittest.skipUnless(shutil.which("node"), "node is not installed")
+class PhoneDrawerOpensTest(unittest.TestCase):
+    """C3 : sur un téléphone, le bouton du haut ouvre le tiroir."""
+
+    def test_le_bouton_dit_le_perimetre_et_ses_compteurs(self):
+        button = _drive("return elements['drawer-open'].innerHTML;", _needing("bdridi/tether", 2))
+        self.assertEqual("All projects 2 need a decision", _words(button))
+        self.assertIn('<i class="fa-solid fa-layer-group">', button)
+
+    def test_un_projet_choisi_le_bouton_porte_son_avatar_et_son_alias(self):
+        button = _drive("await click('[data-project]', {project:'FlowNestFR/flownest-specs'});"
+                        "return elements['drawer-open'].innerHTML;")
+        self.assertEqual("F flownest", _words(button))
+
+    def test_un_tap_ouvre_le_tiroir_et_met_la_page_derriere_hors_de_portee(self):
+        seen = _drive("const before = drawer(); await click('#drawer-open');"
+                      "return [before, drawer(), elements['drawer-open'].attributes['aria-expanded'],"
+                      " parts['.shell'].inert, parts['.tabbar'].inert];")
+        self.assertEqual([False, True, "true", True, True], seen)
+
+    def test_la_marque_reste_en_tete_de_la_page(self):
+        self.assertEqual([".side .brand"], _drive("return elements['phone-brand'].children;"))
+
+    def test_la_page_commence_par_la_marque_et_le_bouton(self):
+        self.assertRegex(PAGE.read_text(), r'<div class="shell">\s*<div class="phone-brand" id="phone-brand"></div>\s*'
+                                           r'<div class="phone-scope"><button type="button" id="drawer-open"')
+
+
+def _phone_style() -> str:
+    """Les règles du téléphone qui font de la sidebar un tiroir : le dernier bloc à 900 px."""
+    return PAGE.read_text().split("@media (max-width:900px) {")[-1].split("</style>")[0]
+
+
+class DrawerStyleTest(unittest.TestCase):
+    """C3 : un panneau d'environ 86 % de la largeur sur un fond assombri, absent de la page tant qu'il est fermé."""
+
+    def test_le_panneau_flotte_a_86_pour_cent_et_reste_cache_ferme(self):
+        closed = re.search(r"^    \.side \{([^}]*)\}", _phone_style(), re.M).group(1)
+        for declaration in ("position:fixed", "width:min(86vw, 340px)", "visibility:hidden"):
+            self.assertIn(declaration, closed)
+        self.assertIn("body.drawer .side { transform:none; visibility:visible;", _phone_style())
+
+    def test_le_fond_s_assombrit(self):
+        self.assertIn("background:rgba(0,0,0,.5)", _phone_style())
+        self.assertIn("body.drawer .backdrop { opacity:1; pointer-events:auto; }", _phone_style())
+
+    def test_le_tiroir_montre_la_recherche_les_couloirs_et_l_etat_de_la_machine(self):
+        self.assertNotRegex(_phone_style(), r"\.(psearch|pc-l|gauges|side-foot|plist)\b[^{}]*\{[^}]*display:none")
+        self.assertIn(".side-foot .health span { display:inline; }", _phone_style())
+
+    def test_sur_un_grand_ecran_ni_bouton_ni_fond(self):
+        self.assertIn(".phone-brand, .phone-scope, .backdrop { display:none; }", PAGE.read_text())
 
 
 if __name__ == "__main__":

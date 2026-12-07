@@ -461,7 +461,7 @@ pre.text { white-space:pre-wrap; word-break:break-word; margin:6px 0 0; padding:
   .pc:hover { border-color:color-mix(in srgb, var(--fg) 25%, transparent); }
   .pc.on { border-color:var(--accent); background:var(--accent-bg); box-shadow:0 0 0 1px var(--accent); }
   .pc-h { display:flex; align-items:center; gap:9px; min-width:0; }
-  .pc .av { flex:none; width:26px; height:26px; border-radius:7px; display:grid; place-items:center; font-size:12px; font-weight:700; color:var(--c); background:color-mix(in srgb, var(--c) 16%, transparent); }
+  .pc .av, #drawer-open .av { flex:none; width:26px; height:26px; border-radius:7px; display:grid; place-items:center; font-size:12px; font-weight:700; color:var(--c); background:color-mix(in srgb, var(--c) 16%, transparent); }
   .pc-n { display:grid; min-width:0; line-height:1.25; }
   .pc-n b, .pc-n small { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .pc-n b { font-size:13.5px; font-weight:650; } .pc.on .pc-n b { color:var(--accent); }
@@ -520,24 +520,34 @@ pre.text { white-space:pre-wrap; word-break:break-word; margin:6px 0 0; padding:
   .dr-row b { font-weight:600; } .dr-row .msg { color:var(--muted); }
   .dr-fix { grid-column:2; display:flex; gap:10px; align-items:flex-start; margin-top:2px; padding:8px 11px; border-radius:8px; background:var(--soft); border-left:3px solid var(--fixc, var(--q-dot)); font-size:12.5px; }
   .dr-fix.failing { --fixc:var(--bad); } .dr-fix b { color:var(--fg); white-space:nowrap; } .dr-fix code { background:var(--card); border:1px solid var(--line); padding:0 5px; border-radius:4px; font-size:12px; }
-  /* téléphone : la sidebar devient le bandeau du haut, les projets une rangée de pastilles qu'on fait défiler */
+  .phone-brand, .phone-scope, .backdrop { display:none; }
+  /* téléphone : la marque et le bouton du périmètre ouvrent la page ; la sidebar devient un tiroir posé sur elle */
   @media (max-width:900px) {
     body { display:block; }
+    body.drawer { overflow:hidden; }
     .top { display:none; }
-    .side { position:sticky; top:0; z-index:5; flex-direction:row; flex-wrap:wrap; align-items:center; gap:8px; padding:8px 16px 10px; overflow:visible; border-right:0; border-bottom:1px solid var(--line); }
-    .side .brand { padding:0; min-height:44px; } .side-h, .ver, .side .clock { display:none; }
-    .side-foot { order:2; margin:0 0 0 auto; padding:0; border:0; display:flex; align-items:center; gap:6px; }
-    .plist { order:3; flex-basis:100%; display:flex; gap:6px; overflow-x:auto; }
-    .pc { display:flex; flex:none; align-items:center; gap:8px; width:auto; padding:3px 10px 3px 3px; border-radius:999px; }
-    .pc .av { width:22px; height:22px; border-radius:999px; }
-    .pc-n small { display:none; }
-    .pc-w { flex-wrap:nowrap; white-space:nowrap; }
+    .phone-brand { display:block; padding:8px 12px 0; }
+    .phone-brand .brand { display:flex; align-items:center; gap:9px; min-height:44px; } .phone-brand b { font-size:16px; font-weight:650; }
+    .phone-scope { display:block; position:sticky; top:0; z-index:6; padding:6px 12px 8px; background:var(--bg); border-bottom:1px solid var(--line); }
+    #drawer-open { display:flex; align-items:center; gap:10px; width:100%; min-height:48px; padding:5px 12px 5px 8px; overflow:hidden; border:1px solid var(--line); border-radius:14px; background:var(--card); text-align:left; }
+    #drawer-open > b { flex:0 1 auto; min-width:5em; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:14px; font-weight:650; }
+    #drawer-open .pc-w { min-width:0; flex-wrap:nowrap; gap:10px; overflow:hidden; white-space:nowrap; } #drawer-open .sep { display:none; }
+    #drawer-open > i { flex:none; margin-left:auto; color:var(--faint); font-size:11px; }
+    .side { position:fixed; z-index:60; top:8px; bottom:8px; left:8px; width:min(86vw, 340px); padding:12px; border:1px solid var(--line); border-radius:18px; box-shadow:0 24px 60px -10px rgba(0,0,0,.5); transform:translateX(-118%); visibility:hidden; transition:transform .24s ease, visibility 0s .24s; }
+    body.drawer .side { transform:none; visibility:visible; transition:transform .24s ease; }
+    .backdrop { display:block; position:fixed; inset:0; z-index:55; background:rgba(0,0,0,.5); opacity:0; pointer-events:none; transition:opacity .2s; }
+    body.drawer .backdrop { opacity:1; pointer-events:auto; }
+    .side .clock { display:none; }
+    .side-foot .health span { display:inline; }
+    .psearch { height:44px; } .psearch input { font-size:16px; }
+    .pc { min-height:48px; } .pc-none button { min-height:44px; }
+    .theme { width:40px; height:40px; }
     .subnav { position:static; }
-    .pc-l, .gauges { display:none; }   /* le bandeau reste bas : la page Clinic porte le détail */
     .tabbar a.on { color:var(--accent); font-weight:600; }
     .subnav a.on { background:var(--accent); border-color:var(--accent); color:#fff; }
     .dr-row { grid-template-columns:minmax(0, 1fr); } .dr-fix { grid-column:1; flex-direction:column; gap:2px; }
   }
+  @media (prefers-reduced-motion: reduce) { .side, body.drawer .side, .backdrop { transition:none; } }
 </style>
 </head>
 <body>
@@ -561,12 +571,15 @@ pre.text { white-space:pre-wrap; word-break:break-word; margin:6px 0 0; padding:
   </div>
 </aside>
 <div class="shell">
+  <div class="phone-brand" id="phone-brand"></div>
+  <div class="phone-scope"><button type="button" id="drawer-open" aria-expanded="false" title="Open the project list"></button></div>
   <header class="top"><nav id="nav" aria-label="Sections"></nav></header>
   <div id="dockbar" class="dockbar" role="status" hidden></div>
   <div class="subnav" id="subnav" role="tablist" aria-label="Workflows"></div>
   <div class="layout"><main><div class="wrap" id="page"></div></main></div>
 </div>
 <nav class="tabbar" id="tabbar" aria-label="Sections"></nav>
+<div class="backdrop" id="backdrop"></div>
 <div class="offline" id="offline" hidden></div>
 <script>
 /* --- outils --------------------------------------------------------------------------------- */
@@ -1590,10 +1603,22 @@ function clearSearch() {
   const box = document.getElementById('psearch'); box.value = ''; box.focus();
   searchProjects('');
 }
+/* Sur un téléphone, le bouton du haut dit le périmètre choisi : son avatar, son nom et ses compteurs. */
+function paintScopeButton() {
+  const chevron = '<i class="fa-solid fa-chevron-down" aria-hidden="true"></i>';
+  paintWhenChanged('drawer-open', `${avatarOf(project)}<b>${esc(cardName(project).title)}</b>${cardSignals(project)}${chevron}`);
+}
+/* La sidebar posée sur la page comme un tiroir : ce qui est derrière ne se touche ni ne se parcourt. */
+function setDrawer(open) {
+  document.body.classList.toggle('drawer', open);
+  document.getElementById('drawer-open').setAttribute('aria-expanded', open);
+  for (const behind of ['.shell', '.tabbar']) document.querySelector(behind).inert = open;
+}
 function paintSide() {
   document.getElementById('psearchbox').hidden = !searchable();
   paintWhenChanged('all-projects', projectCard('all'));
   paintWhenChanged('projects', projectList());
+  paintScopeButton();
   document.getElementById('gauges').innerHTML = OV.capacity ? FAMILIES.map(machineGauge).join('') : '';
   document.getElementById('ver').textContent = OV.plugin_version ? `Runwright v${OV.plugin_version}` : '';
 }
@@ -1734,6 +1759,7 @@ document.addEventListener('click', e => {
   const dv = e.target.closest('[data-ddv]'); if (dv) { chooseInMenu(...dv.dataset.ddv.split(/:(.*)/s, 2)); return; }
   if (openDD && !e.target.closest('.dd')) toggleMenu(openDD);
   const ff = e.target.closest('[data-wff]'); if (ff) { applyFilter(...ff.dataset.wff.split(/:(.*)/s, 2)); return; }
+  if (e.target.closest('#drawer-open')) { setDrawer(true); return; }
   if (e.target.closest('[data-clear-search]')) { clearSearch(); return; }
   const pj = e.target.closest('[data-project]'); if (pj) { project = pj.dataset.project; pages.wf = 0; reload(); return; }
   if (e.target.closest('a')) return;
@@ -1758,6 +1784,7 @@ async function refresh() {
     await reload();
   } catch (error) { off.hidden = false; off.textContent = `The dashboard no longer reads the database: ${error.message}`; }
 }
+document.getElementById('phone-brand').replaceChildren(document.querySelector('.side .brand').cloneNode(true));
 document.getElementById('page').innerHTML = '<p class="loading" role="status">Reading the database…</p>';
 if (route().page === 'run') tab = 'graph';
 refresh().then(() => { tick(); setInterval(tick, 1000); setInterval(refresh, 3000); });
