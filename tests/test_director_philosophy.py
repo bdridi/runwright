@@ -127,6 +127,37 @@ class SansPhilosophieTest(PhilosophieTestCase):
         self.assertEqual("", self.section())
 
 
+class FusionParIdTest(PhilosophieTestCase):
+    def test_la_regle_du_projet_remplace_celle_de_la_machine_de_meme_id(self):
+        self.machine_text("rules/R-red-test.md", "Machine way.\n")
+        self.project_text("rules/R-red-test.md", "Project way.\n")
+        section = self.section()
+        self.assertIn("### Rule R-red-test (project)\nProject way.", section)
+        self.assertNotIn("Machine way.", section)
+
+    def test_une_regle_off_disparait_de_ce_projet_et_de_lui_seul(self):
+        self.machine_text("rules/R-red-test.md", "Machine way.\n")
+        self.project_text("rules/R-red-test.md", "---\noff: true\n---\n")
+        self.assertNotIn("R-red-test", self.section())
+        for elsewhere in (str(self.folder()), None):
+            with self.subTest(project=elsewhere):
+                self.assertIn("Machine way.", philosophy.section("developer", elsewhere, self.plugin))
+
+    def test_une_meditation_se_fusionne_et_se_retire_de_la_meme_facon(self):
+        shipped = self.plugin_text("meditations/amor-fati.md", "---\nline: Shipped.\nwhen: [red]\n---\n")
+        mine = self.machine_text("meditations/amor-fati.md", "---\nline: Mine.\nwhen: [report]\n---\n")
+        self.assertIn(f"- report:\n  - {mine}: Mine.", self.section())
+        self.assertNotIn(str(shipped), self.section())
+        self.project_text("meditations/amor-fati.md", "---\noff: true\n---\n")
+        self.assertEqual("", self.section())
+        self.assertIn(str(mine), philosophy.section("developer", None, self.plugin))
+
+    def test_la_regle_qui_remplace_porte_ses_propres_roles(self):
+        self.machine_text("rules/R-red-test.md", "Machine way.\n")
+        self.project_text("rules/R-red-test.md", "---\nroles: [reviewer]\n---\nReview it.\n")
+        self.assertEqual("", self.section("developer"))
+
+
 class MeditationsLivreesTest(PhilosophieTestCase):
     """Le plugin livre les méditations de départ, sans valeur ni règle (bdridi/runwright#129)."""
 

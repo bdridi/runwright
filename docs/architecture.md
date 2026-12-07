@@ -267,7 +267,9 @@ plugin (`philosophy/` à la racine du plugin) < machine (`~/.runwright/philosoph
 et `captain` compris) et `meditations/<id>.md` (front matter `line` et `when`, parmi les moments `start`, `scope`,
 `ask`, `blocked`, `red`, `report`). Le front matter est un bloc plat entre deux lignes `---` : `clé: valeur`, la valeur
 étant `true`, `false`, une liste `[a, b]` ou une chaîne. Un bloc non fermé ou une ligne sans `: ` laisse le fichier
-dehors, comme une règle dont le nom n'est pas un id. `philosophy.section(role, project_dir)` rend la section du
+dehors, comme une règle dont le nom n'est pas un id. Les règles et les méditations se fusionnent par id : le fichier
+de la couche la plus forte remplace celui d'une plus faible, et `off: true` retire l'id (les projets qui n'ont pas ce
+fichier le lisent toujours). `philosophy.section(role, project_dir)` rend la section du
 prompt, juste après ce qu'il faut lire : la préséance, les valeurs, les règles du rôle en entier, puis les méditations
 listées par moment, chemin et ligne seulement (le core de chaque agent dit de les ouvrir à ce moment). Sans aucun
 texte, pas de section.

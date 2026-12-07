@@ -230,7 +230,8 @@ La **philosophie du director** est ce que chaque agent applique, en markdown et 
 `~/.runwright/philosophy/`, `<projet>/.runwright/philosophy/`) : les valeurs (`values.md`), toujours lues ; les règles
 (`rules/R-<nom>.md`), filtrées par rôle (`roles: [reviewer]`) ; les méditations (`meditations/<id>.md`, une `line` et
 les moments `when`), listées par moment et ouvertes à ce moment. Le plugin livre des méditations (`philosophy/`), ni
-valeurs ni règles. Le core, les chartes, les gates et la confiance
+valeurs ni règles. Une couche plus forte remplace une règle ou une méditation de même nom, ou la retire
+(`off: true`). Le core, les chartes, les gates et la confiance
 gagnent toujours.
 
 ## Développer

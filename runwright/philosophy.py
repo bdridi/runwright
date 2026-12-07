@@ -51,12 +51,12 @@ def _value_blocks(folders: list[tuple[str, Path]]) -> list[str]:
 
 
 def _rule_blocks(folders: list[tuple[str, Path]], role: str) -> list[str]:
-    rules = [text for text in _texts(folders, "rules") if RULE_ID.fullmatch(text.id)]
-    return [f"### Rule {rule.id} ({rule.layer})\n{rule.body}" for rule in rules if _applies(rule, role)]
+    return [f"### Rule {rule.id} ({rule.layer})\n{rule.body}" for rule in _in_effect(_rules(folders))
+            if _applies(rule, role)]
 
 
 def _meditation_blocks(folders: list[tuple[str, Path]]) -> list[str]:
-    listed = _by_moment(_texts(folders, "meditations"))
+    listed = _by_moment(_in_effect(_merged(folders, "meditations")))
     if not listed:
         return []
     return ["\n".join(["### Meditations", "When you reach a moment, open its meditations:", *listed])]
@@ -85,6 +85,21 @@ def _applies(rule: Text, role: str) -> bool:
 def _words(value) -> list:
     """La valeur d'une clé qui nomme des mots : une liste, ou un mot seul."""
     return value if isinstance(value, list) else [value]
+
+
+def _rules(folders: list[tuple[str, Path]]) -> list[Text]:
+    """Les règles fusionnées : seul un fichier dont le nom est un id en est une."""
+    return [text for text in _merged(folders, "rules") if RULE_ID.fullmatch(text.id)]
+
+
+def _merged(folders: list[tuple[str, Path]], kind: str) -> list[Text]:
+    """Un texte par id, celui de la couche la plus forte qui en a un, `off` compris ; triés par id."""
+    return list({text.id: text for text in _texts(folders, kind)}.values())
+
+
+def _in_effect(texts: list[Text]) -> list[Text]:
+    """`off: true` retire l'id : le fichier le plus fort masque les autres sans rien dire."""
+    return [text for text in texts if text.meta.get("off") is not True]
 
 
 def _texts(folders: list[tuple[str, Path]], kind: str) -> list[Text]:
