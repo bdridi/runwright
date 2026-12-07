@@ -8,8 +8,10 @@ rôles sortent tels qu'ils sont notés ; la page les regroupe.
 import sqlite3
 
 
-def of(connection: sqlite3.Connection, project: str, issue: int) -> dict:
-    """Le coût de l'issue : son total connu, sa part par rôle et ses runs."""
+def of(connection: sqlite3.Connection, project: str, issue: int | None) -> dict | None:
+    """Le coût de l'issue : son total connu, sa part par rôle et ses runs ; None pour un run sans issue."""
+    if issue is None:
+        return None
     by_role = _by_role(connection, project, issue)
     return {"issue": issue, "total_usd": sum(line["usd"] or 0 for line in by_role), "by_role": by_role,
             "runs": _runs(connection, project, issue)}

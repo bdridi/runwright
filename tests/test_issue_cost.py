@@ -129,5 +129,27 @@ class ChipsTest(_Issue136):
                          [address for _, address, _ in self.chips()])
 
 
+@unittest.skipUnless(shutil.which("node"), "node is not installed")
+class KeyedByProjectAndIssueTest(_Issue136):
+    """C3 : la clé est (projet, issue)."""
+
+    def setUp(self):
+        super().setUp()
+        self.add("build-136-9999", costs={"developer": 5.0}, project=OTHER)
+
+    def test_chaque_projet_ne_somme_que_ses_runs(self):
+        self.assertEqual("Issue #136 · $6.40 across 3 runs", _labels(_block(self.page()), "b")[0])
+        self.assertEqual("Issue #136 · $5.00 across 1 run", _labels(_block(self.page("build-136-9999")), "b")[0])
+        self.assertNotIn("build-136-9999", _block(self.page()))
+
+    def test_un_run_sans_issue_n_a_pas_de_bloc(self):
+        self.add("shape-req-1bd5", "shape", "shaping", "frame", costs={"director": 1.07}, issue=None)
+        self.add("shape-req-2ce6", "shape", "shaping", "frame", costs={"director": 2.0}, issue=None)
+        self.assertIsNone(server.run_detail(self.connection, "shape-req-1bd5")["issue_cost"])
+        page = self.page("shape-req-1bd5")
+        self.assertEqual("", _block(page))
+        self.assertNotIn("Issue #", page)
+
+
 if __name__ == "__main__":
     unittest.main()

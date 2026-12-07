@@ -1226,6 +1226,7 @@ function runChip(run, here) {
   return `<a class="${here ? 'here' : ''}" href="#/run/${encodeURIComponent(run.id)}" title="${esc(run.id)}"${here ? ' aria-current="page"' : ''}>${esc(run.workflow)} <b>${usd(run.usd)}</b> ${pill(run.status)}</a>`;
 }
 function issueCostBlock(cost, shown) {
+  if (!cost) return '';
   return `<div class="card icost"><div class="ic-h"><b>Issue #${cost.issue} · ${usd(cost.total_usd)} across ${plural(cost.runs.length, 'run')}</b><span>every run of this issue: shaping, build, heal…</span></div>
     ${roleSplit(cost.by_role, 'Cost of the issue by role')}
     <div class="ic-runs">${cost.runs.map(run => runChip(run, run.id === shown)).join('')}</div></div><!--/icost-->`;
