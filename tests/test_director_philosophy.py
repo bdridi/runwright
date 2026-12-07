@@ -201,6 +201,11 @@ class ValeursTest(PhilosophieTestCase):
         self.assertEqual(["machine"], layers)
 
 
+class ResumeDUneCoucheTest(PhilosophieTestCase):
+    def test_sans_aucun_texte_nulle_part_il_n_y_a_pas_de_philosophie(self):
+        self.assertEqual("no philosophy", philosophy.layer_summary(str(self.project), self.plugin))
+
+
 class MemePhilosophiePourTousTest(PhilosophieTestCase):
     """`runwright instructions` rend à tout agent la section qu'aurait son prompt."""
 

@@ -275,7 +275,10 @@ de la couche la plus forte remplace celui d'une plus faible, et `off: true` reti
 fichier le lisent toujours). `philosophy.section(role, project_dir)` rend la section du
 prompt, juste après ce qu'il faut lire : la préséance, les valeurs, les règles du rôle en entier, puis les méditations
 listées par moment, chemin et ligne seulement (le core de chaque agent dit de les ouvrir à ce moment). Sans aucun
-texte, pas de section.
+texte, pas de section. Quand `runwright doctor` ne trouve rien à redire, sa ligne `ok` résume la couche contrôlée
+(`philosophy.layer_summary`) : `values, 2 rule(s), 1 meditation(s)` (`values, ` seulement avec un `values.md`) ; sans
+texte à elle, `none of its own, inherits the plugin's` (ou `the machine's`, la plus proche couche plus faible qui en a) ;
+`no philosophy` quand toutes sont vides.
 
 **Les sets de règles.** Une règle qui porte `set` (`tdd`, `bdd`, `ddd`, `clean-code` ou `ux`, `philosophy.SETS`) n'est
 lue que si le projet liste ce set dans `[philosophy] sets` (config fusionnée, `[]` par défaut ; `philosophy.sets`), ou
