@@ -213,6 +213,16 @@ class CliTest(unittest.TestCase):
             self.call("dashboard", env={"RUNWRIGHT_DB": str(Path(self.home) / "base.db")})
         self.assertIn("title", columns)
 
+    def test_dashboard_donne_au_serveur_le_charter_du_captain_lu_dans_la_config_de_son_projet(self):
+        folder = Path(self.home) / "shop"
+        (folder / ".runwright").mkdir(parents=True)
+        (folder / ".runwright" / "config.toml").write_text('[charters.captain]\nnever = ["deploy on a Friday"]\n')
+        Path(self.home, "config.toml").write_text(f'[projects.shop]\nproject = "me/shop"\npath = "{folder}"\n')
+        with mock.patch("runwright.dashboard.server.serve") as serve:
+            self.call("dashboard")
+        never = serve.call_args.args[-1]
+        self.assertEqual(never("me/shop", {"charter": ["push"]}), ["deploy on a Friday", "push"])
+
     def test_ask_envoie_une_question_avec_son_ask_id(self):
         run_id = self.launched()
         code, _, _ = self.call("ask", "--run", run_id, "--unit", "u:1", "--to", "architect", "how?")

@@ -101,6 +101,18 @@ def registry_aliases(config: dict) -> dict:
     return {entry["project"]: alias for alias, entry in projects.items() if entry.get("project")}
 
 
+def captain_never(config: dict, orders: dict) -> list[str]:
+    """Ce que le captain d'une mission ne fait jamais (ADR 0003, décision 2) : `[charters.captain] never` de `config` (celle
+    de la mission, le `[config]` de ses ordres compris), puis les lignes `charter` de ses ordres, sans redite."""
+    charter = ((config.get("charters") or {}).get("captain") or {}).get("never")
+    return list(dict.fromkeys(_charter_lines(charter) + _charter_lines(orders.get("charter"))))
+
+
+def _charter_lines(value) -> list[str]:
+    """Les textes non vides d'une liste ; tout le reste est ignoré."""
+    return [line for line in value if isinstance(line, str) and line.strip()] if isinstance(value, list) else []
+
+
 def project_config(project: str, config: dict) -> dict:
     """La config d'un projet inscrit, lue dans son dossier ; sinon la config donnée."""
     path = registered_dir(project, config)

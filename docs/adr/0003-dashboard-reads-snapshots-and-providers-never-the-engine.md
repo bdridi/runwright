@@ -27,7 +27,12 @@ quick runs without a plan, the features need these choices written once.
    more providers next to `lanes`: the registry (`[projects.<alias>].project`, for `aliases`) and the captain's
    charter (`[charters.captain]`, merged as the captain reads it, plus the orders' own charter when the milestone
    block has one). The server still reads no config file; a provider that fails gives `null` and the rest of the page
-   shows.
+   shows. The orders' own charter is a flat key of the orders, like `objective`, `budget_usd`, `workflows` and
+   `trust`: `charter = ["..."]`, lines **added** to the captain's charter, never replacing it. The lines shown are the
+   effective `[charters.captain] never` (plugin < machine < project < the orders' `[config]`, the stack `runwright
+   config --effective` prints, so a `[config.charters.captain]` in the orders replaces the list there as it does for
+   the captain), then the orders' `charter` lines, in order, a line already shown dropped. Anything in `charter` other
+   than a non-empty string is ignored. (Amended while building `captain-card`, #148.)
 3. **Run statuses are grouped by the dashboard, never by the engine.** *Running* is `running` + `waiting`; *Needs you*
    is `escalated` (a gate whose policy is `ask` already escalates as `gate.<name>`: there is no other state where a
    run waits on a decision). The engine's statuses, events and budget do not change. `/api/runs` takes `running` and

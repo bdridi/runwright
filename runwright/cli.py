@@ -17,8 +17,8 @@ from runwright.adapters.fake_orchestrator import FakeOrchestrator
 from runwright.adapters.github import GitHub
 from runwright.adapters.orca import Orca
 from runwright.adapters.sqlite_store import SqliteStore, default_path, existing_path
-from runwright.config import (dock_file, load_config, project_config, registered_dir, registry_aliases, release_notes,
-                              runwright_home)
+from runwright.config import (captain_never, dock_file, load_config, project_config, registered_dir, registry_aliases,
+                              release_notes, runwright_home)
 from runwright.engine import FINAL, Ports, Run, RunState
 from runwright.launch import LaunchRefused
 from runwright.messages import Remedy
@@ -435,7 +435,7 @@ def _dashboard(args, wiring) -> int:
     SqliteStore(default_path()).close()  # le serveur lit en `mode=ro` : la base est migrée ici, une fois
     server.serve(default_path(), args.port or config.get("dashboard", {}).get("port", 7800), dock_file(),
                  _dock_commands(args.project_dir, wiring, server.Refused), _lanes_view(args.project_dir, wiring),
-                 doctor_report.default_path(), _aliases_view())
+                 doctor_report.default_path(), _aliases_view(), _charter_view())
     return 0
 
 
@@ -455,6 +455,15 @@ def _aliases_view():
     """Les alias du registre que le dashboard affiche, relus à chaque appel : un registre modifié se voit sans
     redémarrer."""
     return lambda: registry_aliases(load_config(None))
+
+
+def _charter_view():
+    """Ce que le captain de chaque mission ne fait jamais, relu à chaque appel dans la config de son projet."""
+    def never(project: str, orders: dict) -> list[str]:
+        config = project_config(project, load_config(None))
+        return captain_never(launching.config_of_mission(config, {"orders": orders}), orders)
+
+    return never
 
 
 def _dock_commands(project_dir: str, wiring, refused: type) -> dict:
