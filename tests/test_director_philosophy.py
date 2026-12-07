@@ -14,6 +14,14 @@ from runwright.roles import Role, prompt
 ROOT = Path(__file__).resolve().parent.parent
 AGENT_SKILLS = ("product", "architect", "developer", "diagnoser", "reviewer", "first-mate", "captain")
 HEADING = "## The director's philosophy"
+SEEDS = {
+    "start": ["premeditatio-malorum", "tidy-first"],
+    "scope": ["dichotomy-of-control", "tidy-first", "view-from-above"],
+    "ask": ["dichotomy-of-control"],
+    "blocked": ["obstacle-is-the-way"],
+    "red": ["amor-fati"],
+    "report": ["evening-review", "memento-mori", "not-true-not-said"],
+}
 
 
 @dataclass
@@ -117,6 +125,30 @@ class SansPhilosophieTest(PhilosophieTestCase):
         for name in ("red-test", "R_", "R-Red"):
             self.machine_text(f"rules/{name}.md", "Body.\n")
         self.assertEqual("", self.section())
+
+
+class MeditationsLivreesTest(PhilosophieTestCase):
+    """Le plugin livre les méditations de départ, sans valeur ni règle (bdridi/runwright#129)."""
+
+    def setUp(self):
+        super().setUp()
+        self.shipped = philosophy.section("developer", str(self.project))
+
+    def test_le_plugin_livre_les_neuf_meditations_a_leurs_moments(self):
+        listed, moment = {}, None
+        for line in self.shipped.splitlines():
+            if line.startswith("- "):
+                moment = line[2:-1]
+            elif line.startswith("  - "):
+                path, _, aphorism = line[4:].partition(": ")
+                self.assertTrue(aphorism, path)
+                self.assertEqual(ROOT / "philosophy" / "meditations", Path(path).parent)
+                listed.setdefault(moment, []).append(Path(path).stem)
+        self.assertEqual(SEEDS, listed)
+
+    def test_le_plugin_ne_livre_ni_valeur_ni_regle(self):
+        self.assertNotIn("### Values", self.shipped)
+        self.assertNotIn("### Rule", self.shipped)
 
 
 class CoresTest(unittest.TestCase):

@@ -64,7 +64,7 @@ class TestInstructionsDuRole(unittest.TestCase):
     def test_sans_fichier_de_couche_le_prompt_ne_nomme_que_la_methode_du_plugin(self):
         text = prompt(Role("developer", "developer", results=["done"]), self.state, FakeNode("code"), "")
         self.assertIn(f"Read your method before you start: {plugin_root() / 'skills/developer/method.md'}\n", text)
-        self.assertNotIn("Precedence", text)
+        self.assertNotIn("Precedence: your core (the skill)", text)  # la philosophie a sa propre préséance
 
     def test_un_role_sans_methode_ni_fichier_n_a_rien_a_lire(self):
         text = prompt(Role("qa", "qa", results=["done"]), self.state, FakeNode("check"), "")

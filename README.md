@@ -229,7 +229,8 @@ tour cite ces fichiers ; le first-mate, le captain et `/runwright:shape` demande
 La **philosophie du director** est ce que chaque agent applique, en markdown et dans les mêmes couches (plugin,
 `~/.runwright/philosophy/`, `<projet>/.runwright/philosophy/`) : les valeurs (`values.md`), toujours lues ; les règles
 (`rules/R-<nom>.md`), filtrées par rôle (`roles: [reviewer]`) ; les méditations (`meditations/<id>.md`, une `line` et
-les moments `when`), listées par moment et ouvertes à ce moment. Le core, les chartes, les gates et la confiance
+les moments `when`), listées par moment et ouvertes à ce moment. Le plugin livre des méditations (`philosophy/`), ni
+valeurs ni règles. Le core, les chartes, les gates et la confiance
 gagnent toujours.
 
 ## Développer
