@@ -279,7 +279,8 @@ texte, pas de section.
 lue que si le projet liste ce set dans `[philosophy] sets` (config fusionnée, `[]` par défaut ; `philosophy.sets`), ou
 si le rôle le lit toujours (`philosophy.ALWAYS` : `clean-code` pour le reviewer, `tdd` pour le diagnoser) ; un autre
 nom de set n'est jamais lu. Son titre dans la section le dit : `### Rule <id> (<couche>, set <set>)`. Une règle sans
-`set` ne dépend que de `roles`.
+`set` ne dépend que de `roles`. `runwright doctor` avertit quand l'`AGENTS.md` d'un repo du projet nomme un set que la
+config ne liste pas (`philosophy.unlisted_sets`).
 
 ## 6. Adresses et routage (`runwright/routing.py`)
 
@@ -379,7 +380,7 @@ dashboard en fait une jauge (périmée au-delà de 45 minutes sans session de ru
 | `runwright upgrade [--restart-sessions]` | director (via `/runwright:upgrade`), jamais un agent | passe la machine sur la version du plugin qui s'exécute (§8.1) |
 | `runwright dock [--park-gated] [--caller c]` | director, first-mate (jamais un captain) | met la machine à quai (§8.4) |
 | `runwright sail [--caller c]` | director, first-mate (jamais un captain) | la remet en mer et relance les runs parqués par le quai (§8.4) |
-| `runwright doctor [--project <alias\|owner/repo>]` | tous | lecture seule : la machine (outils, `gh auth`, lanceur, version, terminaux, boîtes lues sans acquitter, courrier acquitté resté non lu dans Orca, captains) et chaque projet inscrit (registre, config, workflows, repos, champs de la file, couloirs (§8.5), secrets de CI), et, pour la machine comme pour chaque projet, les fichiers de rôle (suffixes, doublons, sections du core redéfinies : la structure, jamais la prose) et la philosophie de la couche (§5 : une règle sans id dans son nom, un front matter mal formé, une méditation au moment inconnu ou sans `line`, plus de 12 méditations en vigueur), une ligne `ok`/`warning`/`failing` par contrôle ; code 1 s'il y a un `failing` ; `setup` et `upgrade` l'affichent à leur fin sans changer leur code (`runwright/doctor.py`) |
+| `runwright doctor [--project <alias\|owner/repo>]` | tous | lecture seule : la machine (outils, `gh auth`, lanceur, version, terminaux, boîtes lues sans acquitter, courrier acquitté resté non lu dans Orca, captains) et chaque projet inscrit (registre, config, workflows, repos, champs de la file, couloirs (§8.5), secrets de CI), et, pour la machine comme pour chaque projet, les fichiers de rôle (suffixes, doublons, sections du core redéfinies : la structure, jamais la prose) et la philosophie de la couche (§5 : une règle sans id dans son nom, un front matter mal formé, une méditation au moment inconnu ou sans `line`, plus de 12 méditations en vigueur ; pour un projet, un set de règles qu'un `AGENTS.md` nomme et que `[philosophy] sets` n'a pas), une ligne `ok`/`warning`/`failing` par contrôle ; code 1 s'il y a un `failing` ; `setup` et `upgrade` l'affichent à leur fin sans changer leur code (`runwright/doctor.py`) |
 | `runwright report ...`, `runwright ask ...` | un worker | envoie son rapport / sa question à son run |
 | `runwright remedy <run> <remède> [--node n] [--instruction t] [--role r] [--answer a] [--decided-alone] [--caller c]` | first-mate, captain | envoie un remède |
 | `runwright check [--as <adresse>]` | first-mate, captain | lit et acquitte sa boîte (`first-mate` ou `captain:<projet>:<milestone>`) |

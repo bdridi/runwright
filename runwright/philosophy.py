@@ -44,6 +44,12 @@ def sets(project_dir: str | None) -> list[str]:
     return _words(load_config(project_dir).get("philosophy", {}).get("sets", []))
 
 
+def unlisted_sets(project_dir: str, repos: list[dict]) -> list[str]:
+    """Les sets qu'un `AGENTS.md` du projet nomme sans que `[philosophy] sets` les liste, dans l'ordre de `SETS`."""
+    written, listed = _agents_texts(project_dir, repos), sets(project_dir)
+    return [name for name in SETS if name not in listed and _named(name, written)]
+
+
 def files(project_dir: str | None, plugin_dir: Path | None = None) -> list[tuple[str, str, Path]]:
     """Les fichiers qui font la philosophie effective, quel que soit le rôle, `off` compris, sans les règles d'un set
     que personne ne lit : `(couche, chemin dans la couche, chemin)`."""
@@ -72,6 +78,16 @@ def layer_summary(project_dir: str | None) -> str:
         return "no philosophy"
     rules, meditations = (sum(path.parent == folder / kind for path in paths) for kind in ("rules", "meditations"))
     return f"{rules} rule(s), {meditations} meditation(s)"
+
+
+def _agents_texts(project_dir: str, repos: list[dict]) -> str:
+    paths = [Path(project_dir) / (repo.get("path") or "") / "AGENTS.md" for repo in repos]
+    return "\n".join(path.read_text(encoding="utf-8", errors="replace") for path in paths if path.is_file())
+
+
+def _named(name: str, written: str) -> bool:
+    """Le nom du set comme un mot, en toute casse, `-` valant aussi une espace : « clean code » oui, `test_tdd.py` non."""
+    return re.search(rf"(?<![\w-]){name.replace('-', '[- ]')}(?![\w-])", written, re.IGNORECASE) is not None
 
 
 def _layer_folders(project_dir: str | None, plugin_dir: Path | None) -> list[tuple[str, Path]]:

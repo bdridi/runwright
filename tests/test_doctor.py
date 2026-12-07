@@ -357,6 +357,40 @@ class PhilosophyTest(DoctorCase):
         self.assertEqual(["ok      flownest: philosophy: 1 rule(s), 1 meditation(s)"], self.philosophy_lines())
 
 
+class UnlistedSetTest(DoctorCase):
+    """Un `AGENTS.md` qui nomme un set que `[philosophy] sets` n'a pas : ses règles ne s'appliquent pas."""
+
+    def agents_md(self, content):
+        (self.api / "AGENTS.md").write_text(content)
+
+    def lists(self, written):
+        with (self.project_dir / ".runwright" / "config.toml").open("a") as config:
+            config.write(f"[philosophy]\nsets = {written}\n")
+
+    def warning(self, name):
+        return (f"warning flownest: philosophy: AGENTS.md names '{name}' but [philosophy] sets lacks it -> "
+                f'add "{name}" to [philosophy] sets in .runwright/config.toml')
+
+    def philosophy_lines(self):
+        _, lines = self.run_doctor()
+        return [line for line in lines if " flownest: philosophy: " in line]
+
+    def test_un_set_nomme_et_non_liste_est_un_avertissement(self):
+        self.agents_md("We do TDD.\n")
+        self.lists('["clean-code"]')
+        self.assertEqual([self.warning("tdd")], self.philosophy_lines())
+
+    def test_un_set_nomme_et_liste_n_en_est_pas_un(self):
+        self.agents_md("We do TDD.\n")
+        self.lists('["tdd"]')
+        self.assertEqual(["ok      flownest: philosophy: no philosophy"], self.philosophy_lines())
+
+    def test_clean_code_en_prose_compte_mais_pas_un_nom_de_fichier(self):
+        self.agents_md("Write clean code; see test_tdd.py and docs/ux-notes.md.\n")
+        self.lists("[]")
+        self.assertEqual([self.warning("clean-code")], self.philosophy_lines())
+
+
 class NoOrcaTest(DoctorCase):
     def test_e10_sans_orca_chaque_controle_qui_leve_est_un_echec_et_jamais_une_trace(self):
         def missing(*_, **__):
