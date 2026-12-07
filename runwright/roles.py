@@ -1,9 +1,8 @@
 """Les rôles (config `[roles.<nom>]`) et le prompt d'un tour de rôle (docs/architecture.md §5)."""
 
 from dataclasses import dataclass, field
-from pathlib import Path
 
-from runwright.config import runwright_home
+from runwright.instructions import role_files
 from runwright.isolation import run_environment
 
 
@@ -43,14 +42,8 @@ def prompt(role: Role, state, node, instruction: str, unit_key: str = "") -> str
     return "\n\n".join(section for section in sections if section)
 
 
-def instruction_files(role: str, project_dir: str | None) -> list[Path]:
-    """Les instructions propres à un rôle, de la plus générale à la plus précise : la machine, puis le projet."""
-    places = [runwright_home() / "roles"] + ([Path(project_dir) / ".runwright" / "roles"] if project_dir else [])
-    return [place / f"{role}.md" for place in places if (place / f"{role}.md").is_file()]
-
-
 def _custom_instructions(role: str, project_dir: str | None) -> str:
-    files = instruction_files(role, project_dir)
+    files = role_files(role, project_dir)
     if not files:
         return ""
     listed = "\n".join(f"- {path}" for path in files)

@@ -6,7 +6,7 @@ La session du director cadre en direct dans ce worktree ; `runwright publish` (r
 import secrets
 from dataclasses import asdict
 
-from runwright import actions, scope
+from runwright import actions, instructions, scope
 from runwright.engine import ActionContext, RunState
 
 WORKFLOW = "shape"
@@ -34,7 +34,7 @@ def open_workspace(ports, config: dict, subject: str) -> RunState:
     _check_ready(config, subject)
     state = _new_run(config, subject)
     result = actions.worktree(ActionContext(state, ports, config, scope.home_repo(config["repos"])))
-    _record(ports, state, result.data)
+    _record(ports, config, state, result.data)
     return state
 
 
@@ -51,11 +51,13 @@ def _new_run(config: dict, subject: str) -> RunState:
                     owner=OWNER, trust=MODE, node=NODE, context={"repo_path": config.get("project_dir")})
 
 
-def _record(ports, state: RunState, worktree: dict) -> None:
+def _record(ports, config: dict, state: RunState, worktree: dict) -> None:
     """Inscrit le run et son journal comme le ferait un run, pour que le dashboard l'affiche."""
     store = ports.store
+    fingerprint = instructions.fingerprint(store, config)
     store.save_run(asdict(state))
-    store.append(state.id, "run_started", None, {"workflow": state.workflow, "trust": state.trust})
+    store.append(state.id, "run_started", None, {"workflow": state.workflow, "trust": state.trust,
+                                                 "instructions": fingerprint})
     store.append(state.id, "node_started", NODE, {"passage": 1})
     store.append(state.id, "action_done", NODE, {"key": f"{state.id}:{NODE}:1", "result": "ok", "data": worktree})
     store.append(state.id, "node_result", NODE, {"result": "ok"})

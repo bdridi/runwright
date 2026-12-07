@@ -7,6 +7,7 @@ temporaire."""
 import os
 import tempfile
 import unittest
+from pathlib import Path
 from unittest import mock
 
 from runwright import actions, config as configuring, dock, launch, publish, upgrade, workspace
@@ -29,6 +30,15 @@ class TestShapingInteractifOuvert(unittest.TestCase):
             patcher.start()
             self.addCleanup(patcher.stop)
         self.shaping = workspace.open_workspace(self.ports, self.config, "Let users sign in")
+
+    def test_le_run_started_du_shaping_porte_l_empreinte_des_instructions(self):
+        roles = Path(os.environ["RUNWRIGHT_HOME"]) / "roles"
+        roles.mkdir()
+        (roles / "product.md").write_text("Challenge the request.")
+        shaping = workspace.open_workspace(self.ports, {**self.config, "roles": {"product": {}}}, "Sign out")
+        recorded = self.store.events(shaping.id, "run_started")[0]["data"]["instructions"]
+        self.assertRegex(recorded["hash"], r"^[0-9a-f]{64}$")
+        self.assertIn("machine:roles/product.md", [file["path"] for file in recorded["files"]])
 
     def _home(self) -> str:
         home = tempfile.TemporaryDirectory()

@@ -73,6 +73,52 @@ class LaunchTest(unittest.TestCase):
     def _recorded_title(self, run_id):
         return self.ports.store._db.execute("SELECT title FROM runs WHERE id = ?", (run_id,)).fetchone()[0]
 
+    def _write_instructions(self):
+        """Des instructions de la machine et du projet, dans des dossiers propres au test ; rend celui de la machine."""
+        home, project = (tempfile.TemporaryDirectory() for _ in range(2))
+        for folder in (home, project):
+            self.addCleanup(folder.cleanup)
+        patcher = mock.patch.dict(os.environ, {"RUNWRIGHT_HOME": home.name})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        (Path(home.name) / "roles").mkdir()
+        (Path(home.name) / "roles" / "developer.md").write_text("Keep it small.")
+        (Path(project.name) / "AGENTS.md").write_text("Project rules.")
+        self.config.update(project_dir=project.name, repos=[{"name": "app", "path": project.name}])
+        return Path(home.name)
+
+    def _recorded_instructions(self, run_id):
+        return self.ports.store.events(run_id, "run_started")[0]["data"]["instructions"]
+
+    def test_le_lancement_note_l_empreinte_des_instructions(self):
+        self._write_instructions()
+        recorded = self._recorded_instructions(self._launch("build"))
+        self.assertRegex(recorded["hash"], r"^[0-9a-f]{64}$")
+        names = [file["path"] for file in recorded["files"]]
+        self.assertIn("machine:roles/developer.md", names)
+        self.assertIn("project:AGENTS.md", names)
+
+    def test_deux_lancements_different_du_seul_fichier_edite_entre_eux(self):
+        home = self._write_instructions()
+        for number in (43, 44):
+            self.host.add_issue(PROJECT, number, f"Other {number}", type="Task")
+        self.config["capacity"]["building"]["lanes"] = 3
+        first = self._recorded_instructions(self._launch("build"))
+        unchanged = self._recorded_instructions(self._launch("build", issue=43))
+        (home / "roles" / "developer.md").write_text("Keep it smaller.")
+        edited = self._recorded_instructions(self._launch("build", issue=44))
+        self.assertEqual(first, unchanged)
+        self.assertNotEqual(first["hash"], edited["hash"])
+        changed = [new["path"] for old, new in zip(first["files"], edited["files"], strict=True) if old != new]
+        self.assertEqual(["machine:roles/developer.md"], changed)
+
+    def test_le_lancement_du_first_mate_note_les_memes_instructions(self):
+        self._write_instructions()
+        self.host.add_issue(PROJECT, 43, "Other", type="Task", fields={"Runwright Status": "ready"})
+        typed = self._recorded_instructions(self._launch("build"))  # sans `caller`, comme la commande tapée à la main
+        relayed = self._recorded_instructions(self._launch("build", issue=43, caller="first-mate"))
+        self.assertEqual(typed, relayed)
+
     def test_le_titre_de_l_issue_est_note_au_lancement(self):
         self.assertEqual("Fix it", self._recorded_title(self._launch()))
 
