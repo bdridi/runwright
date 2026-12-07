@@ -552,10 +552,13 @@ const role = who => `<span class="role r-${esc(roleName(who))}">${esc(who)}</spa
 const ENDED = new Set(['done', 'parked', 'failed']);
 /* Les mots du director : « Running » réunit running et waiting, « Needs a decision » est escalated (ADR 0003). */
 const STATUS = {running:['run', 'Running'], waiting:['run', 'Running'], escalated:['q', 'Needs a decision'], done:['ok', 'Done'], parked:['park', 'Parked'], failed:['bad', 'Failed']};
-const pill = status => { const [cls, text] = STATUS[status] || ['', status]; return `<span class="sp ${cls}"><i class="dot"></i>${esc(text)}</span>`; };
-/* Qui tient le run (`worker`, déduit par le serveur) : l'agent d'un rôle ou un script. */
-const workerText = w => w?.kind === 'agent' ? `${w.role} at work` : w?.kind === 'script' ? `script · ${w.node}` : '';
-const statusCell = x => { const who = workerText(x.worker); return pill(x.status) + (who ? ` <small class="who">${esc(who)}</small>` : ''); };
+const pill = (status, gate) => { const [cls, text] = STATUS[status] || ['', status]; return `<span class="sp ${cls}"><i class="dot"></i>${esc(gate ? `${text} · ${gate} gate` : text)}</span>`; };
+const gateOf = cause => String(cause || '').startsWith('gate.') ? String(cause).slice('gate.'.length) : '';
+/* Qui tient le run (`worker`, déduit par le serveur) : l'agent d'un rôle, un script, ou celui qui doit décider. */
+const HOLDERS = {'first-mate':'the first-mate', captain:'the captain', director:'you'};
+const holderText = holder => `with ${HOLDERS[holder] || HOLDERS['first-mate']}`;
+const workerText = w => w?.kind === 'agent' ? `${w.role} at work` : w?.kind === 'script' ? `script · ${w.node}` : w?.kind === 'decision' ? holderText(w.holder) : '';
+const statusCell = x => { const who = workerText(x.worker); return pill(x.status, gateOf(x.worker?.cause)) + (who ? ` <small class="who">${esc(who)}</small>` : ''); };
 /* La couleur d'une famille ; le shaping vient avant le building (l'ordre est celui du serveur). */
 const FAMILY_HUE = {shaping:'--product', building:'--architect'};
 const famHue = f => `var(${FAMILY_HUE[f] || '--script'})`;
@@ -595,8 +598,9 @@ function agentsStrip() {
     <small>${esc(a.status)}${a.model ? ' · ' + esc(a.model) : ''}</small><small>${when(a.updated_at)}</small></div>`).join('')}</div>`;
 }
 function escalationCard(e) {
-  return `<div class="card esc-card"><div class="head"><span class="sp q big"><i class="dot"></i>escalation</span>
-    <b>${esc(e.cause || 'unknown cause')}</b><span class="muted">node <span class="mono">${esc(e.node)}</span></span>
+  const gate = gateOf(e.cause);
+  return `<div class="card esc-card"><div class="head"><span class="sp q big"><i class="dot"></i>Needs a decision</span>
+    <b>${esc(gate ? `${gate} gate` : e.cause || 'unknown cause')}</b><span>${holderText(e.holder)}</span><span class="muted">node <span class="mono">${esc(e.node)}</span></span>
     <a class="more" href="#/run/${encodeURIComponent(e.run)}">${esc(e.workflow)} ${e.issue ? '#' + e.issue : ''} · ${esc(e.run)}</a><span class="proj">${esc(e.project)}</span>
     <span class="muted" style="margin-left:auto">${when(e.at)}</span></div>
     ${e.context ? `<div>${esc(e.context)}</div>` : ''}

@@ -180,6 +180,25 @@ class BandAndRowsOfThePageTest(_SevenRuns):
         table = _play("return rowsTable(given.data);", data=server.overview(self.connection)["live"])
         self.assertIn("Running reviewer at work", _words(table))
 
+    def test_une_ligne_qui_attend_une_decision_dit_qui_la_tient(self):
+        page = self.workflows_page()
+        self.assertEqual("Needs a decision with you", self.status_cell(page, "strict-quick-136-fc2f"))
+        self.assertEqual("Needs a decision · plan gate with you", self.status_cell(page, "build-44-b7f3"))
+
+    def test_le_first_mate_et_le_captain_sont_nommes(self):
+        self.add("build-70-0005", "build", "building", 70, "proof", "escalated", {"cause": "proof.loop", "to": "first-mate"})
+        self.add("build-71-0006", "build", "building", 71, "proof", "escalated", {"cause": "proof.loop", "to": "captain:p:m"})
+        page = self.workflows_page()
+        self.assertEqual("Needs a decision with the first-mate", self.status_cell(page, "build-70-0005"))
+        self.assertEqual("Needs a decision with the captain", self.status_cell(page, "build-71-0006"))
+
+    def test_la_carte_d_une_escalade_dit_la_gate_ou_la_cause_et_qui_la_tient(self):
+        escalations = server.overview(self.connection)["escalations"]
+        cards = _play("return Object.fromEntries(given.data.map(e => [e.run, escalationCard(e)]));", data=escalations)
+        gate, cause = _words(cards["build-44-b7f3"]), _words(cards["strict-quick-136-fc2f"])
+        self.assertTrue(gate.startswith("Needs a decision plan gate with you node plan_gate"), gate)
+        self.assertTrue(cause.startswith("Needs a decision wait_ci.no_checks with you node wait_ci"), cause)
+
 
 if __name__ == "__main__":
     unittest.main()
