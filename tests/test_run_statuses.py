@@ -245,8 +245,8 @@ class SameWordsEverywhereTest(_SevenRuns):
     def test_le_resume_d_une_mission(self):
         rows = [{"state": state} for state in ("running", "waiting", "escalated")]
         note = _play("return voyageNote({programme:given.data});", data=rows)
-        self.assertEqual("2 running · 1 needs a decision", note)
-        self.assertEqual("2 need a decision", _play("return voyageNote({programme:given.data});", data=[rows[2]] * 2))
+        self.assertEqual("2 running · 0 planned · 1 needs a decision", note)
+        self.assertEqual("0 running · 0 planned · 2 need a decision", _play("return voyageNote({programme:given.data});", data=[rows[2]] * 2))
 
     def test_l_en_tete_de_la_page_d_un_run(self):
         page = _play("return runPage();", data=server.run_detail(self.connection, "build-73-3ae2"))
