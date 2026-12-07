@@ -70,14 +70,24 @@ def layer_problems(project_dir: str | None, plugin_dir: Path | None = None) -> l
     return [*structure, *_cap_problems(folders)]
 
 
-def layer_summary(project_dir: str | None) -> str:
-    """Ce que porte la couche la plus forte (la machine sans projet)."""
-    _, folder = _layer_folders(project_dir, None)[-1]
+def layer_summary(project_dir: str | None, plugin_dir: Path | None = None) -> str:
+    """Ce que porte la couche la plus forte (la machine sans projet) ; sans texte à elle, de qui elle hérite."""
+    folders = _layer_folders(project_dir, plugin_dir)
+    _, folder = folders[-1]
+    return _contents(folder) if _paths(folder) else _inheritance(folders[:-1])
+
+
+def _contents(folder: Path) -> str:
     paths = _paths(folder)
-    if not paths:
-        return "no philosophy"
     rules, meditations = (sum(path.parent == folder / kind for path in paths) for kind in ("rules", "meditations"))
-    return f"{rules} rule(s), {meditations} meditation(s)"
+    values = "values, " if folder / "values.md" in paths else ""
+    return f"{values}{rules} rule(s), {meditations} meditation(s)"
+
+
+def _inheritance(weaker: list[tuple[str, Path]]) -> str:
+    """La couche plus faible la plus proche qui a des textes."""
+    holders = [layer for layer, folder in weaker if _paths(folder)]
+    return f"none of its own, inherits the {holders[-1]}'s" if holders else "no philosophy"
 
 
 def _agents_texts(project_dir: str, repos: list[dict]) -> str:
@@ -151,9 +161,15 @@ def _words(value) -> list:
 
 
 def _values(folders: list[tuple[str, Path]]) -> list[Text]:
-    """Les valeurs de chaque couche, toutes lues : la préséance tranche leurs conflits."""
+    """Les valeurs en vigueur : celles des couches s'empilent, et la préséance tranche leurs conflits."""
     found = [_read(layer, folder / "values.md") for layer, folder in folders if (folder / "values.md").is_file()]
-    return [text for text in found if text]
+    return _from_the_last_off([text for text in found if text])
+
+
+def _from_the_last_off(values: list[Text]) -> list[Text]:
+    """`off: true` écarte les valeurs des couches plus faibles ; le texte du fichier, lui, est lu à leur place."""
+    replacing = [index for index, text in enumerate(values) if text.meta.get("off") is True]
+    return values[replacing[-1]:] if replacing else values
 
 
 def _rules(folders: list[tuple[str, Path]]) -> list[Text]:

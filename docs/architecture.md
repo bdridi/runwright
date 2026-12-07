@@ -15,8 +15,9 @@ bin/runwright-launcher          le lanceur copié dans ~/.local/bin/runwright : 
                                 plus haute du cache de Claude Code (autonome, aucun import de runwright)
 config/default.toml             la configuration par défaut (rôles, niveaux de confiance, charters, capacité, défauts)
 workflows/*.yaml                les workflows intégrés : shape, frame, build, quick, strict-quick, heal, qualify
-philosophy/meditations/*.md     la couche plugin de la philosophie du director : les méditations de départ (§5) ; hors
-                                de `skills/`, Claude Code ne les charge pas comme des skills
+philosophy/values.md            la couche plugin de la philosophie du director : ses valeurs par défaut (§5) ; hors de
+                                `skills/`, Claude Code ne charge rien de `philosophy/` comme un skill
+philosophy/meditations/*.md     la couche plugin de ses méditations : celles de départ
 philosophy/rules/R-*.md         la couche plugin de ses règles, rangées par set (`tdd`, `bdd`, `ddd`, `clean-code`, `ux`)
 skills/<nom>/SKILL.md           rôles (product, architect, developer, diagnoser, reviewer), agents (first-mate, captain),
                                 guides de conception (ddd, ux), setup, upgrade, init-project
@@ -263,7 +264,9 @@ les gates et la confiance gagnent toujours, puis le projet, la machine, le plugi
 
 **La philosophie du director** (`runwright/philosophy.py`, ADR 0002). Trois sortes de textes markdown, en couches :
 plugin (`philosophy/` à la racine du plugin) < machine (`~/.runwright/philosophy/`) < projet
-(`<projet>/.runwright/philosophy/`). `values.md` (les valeurs : chaque couche est lue, en entier), `rules/<id>.md`
+(`<projet>/.runwright/philosophy/`). `values.md` (les valeurs, en entier : celles des couches s'empilent, chacune sous
+le nom de la sienne ; un `values.md` dont le front matter dit `off: true` écarte les valeurs des couches plus faibles,
+et son texte, s'il en a un, est lu à leur place, à la différence d'une règle), `rules/<id>.md`
 (une règle, dont l'id est le nom du fichier, `R-<kebab>` ; front matter `roles`, absent : tous les agents, `first-mate`
 et `captain` compris, et `set`, ci-dessous) et `meditations/<id>.md` (front matter `line` et `when`, parmi les moments `start`, `scope`,
 `ask`, `blocked`, `red`, `report`). Le front matter est un bloc plat entre deux lignes `---` : `clé: valeur`, la valeur
@@ -273,7 +276,10 @@ de la couche la plus forte remplace celui d'une plus faible, et `off: true` reti
 fichier le lisent toujours). `philosophy.section(role, project_dir)` rend la section du
 prompt, juste après ce qu'il faut lire : la préséance, les valeurs, les règles du rôle en entier, puis les méditations
 listées par moment, chemin et ligne seulement (le core de chaque agent dit de les ouvrir à ce moment). Sans aucun
-texte, pas de section.
+texte, pas de section. Quand `runwright doctor` ne trouve rien à redire, sa ligne `ok` résume la couche contrôlée
+(`philosophy.layer_summary`) : `values, 2 rule(s), 1 meditation(s)` (`values, ` seulement avec un `values.md`) ; sans
+texte à elle, `none of its own, inherits the plugin's` (ou `the machine's`, la plus proche couche plus faible qui en a) ;
+`no philosophy` quand toutes sont vides.
 
 **Les sets de règles.** Une règle qui porte `set` (`tdd`, `bdd`, `ddd`, `clean-code` ou `ux`, `philosophy.SETS`) n'est
 lue que si le projet liste ce set dans `[philosophy] sets` (config fusionnée, `[]` par défaut ; `philosophy.sets`), ou
@@ -338,7 +344,7 @@ absolu : `plugin:skills/<skill>/SKILL.md` et `plugin:skills/<skill>/method.md` (
 puis les guides `ddd` et `ux`, `instructions.GUIDES`), `machine:roles/<fichier>`, `project:roles/<fichier>`
 (les overrides et les ajouts que le prompt cite), `<couche>:philosophy/values.md`,
 `<couche>:philosophy/rules/<id>.md` et `<couche>:philosophy/meditations/<id>.md` (la philosophie effective, quel que
-soit le rôle : les valeurs de chaque couche, les règles et les méditations fusionnées, les fichiers `off: true` compris,
+soit le rôle : les valeurs en vigueur, les règles et les méditations fusionnées, les fichiers `off: true` compris,
 à la suite des fichiers de rôle de leur couche ; la règle d'un set n'y est que si ce set est lu par un rôle, listé par
 le projet ou dans `ALWAYS`), `project:AGENTS.md` (le repo home) et
 `project:repos/<nom>/AGENTS.md` (les autres) ; un fichier absent n'y est pas, ni un fichier masqué (la méthode qu'un

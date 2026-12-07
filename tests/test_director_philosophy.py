@@ -1,6 +1,7 @@
 """La philosophie du director : valeurs, règles et méditations en couches (bdridi/runwright#128, ADR 0002)."""
 
 import os
+import re
 import tempfile
 import unittest
 from dataclasses import dataclass
@@ -159,6 +160,53 @@ class FusionParIdTest(PhilosophieTestCase):
         self.assertEqual("", self.section("developer"))
 
 
+class ValeursTest(PhilosophieTestCase):
+    """Les valeurs s'empilent ; un `values.md` `off: true` écarte celles d'en dessous (bdridi/runwright#136)."""
+
+    def setUp(self):
+        super().setUp()
+        self.plugin_text("values.md", "Shipped value.\n")
+
+    def test_les_valeurs_de_chaque_couche_s_empilent_sous_leur_nom(self):
+        self.machine_text("values.md", "Readability first.\n")
+        self.assertIn("### Values (plugin)\nShipped value.\n### Values (machine)\nReadability first.", self.section())
+
+    def test_un_values_off_remplace_les_valeurs_d_en_dessous_par_les_siennes_pour_ce_projet_seul(self):
+        self.machine_text("values.md", "Readability first.\n")
+        self.project_text("values.md", "---\noff: true\n---\nShip weekly.\n")
+        section = self.section()
+        self.assertIn("### Values (project)\nShip weekly.", section)
+        self.assertNotIn("Shipped value.", section)
+        self.assertNotIn("Readability first.", section)
+        elsewhere = philosophy.section("developer", str(self.folder()), self.plugin)
+        self.assertIn("Shipped value.", elsewhere)
+        self.assertIn("Readability first.", elsewhere)
+
+    def test_un_values_off_sans_texte_ne_laisse_aucune_valeur(self):
+        self.machine_text("values.md", "---\noff: true\n---\n")
+        for project in (str(self.project), None):
+            with self.subTest(project=project):
+                self.assertNotIn("### Values", philosophy.section("developer", project, self.plugin))
+
+    def test_les_valeurs_au_dessus_d_un_values_off_s_empilent_sur_les_siennes(self):
+        self.machine_text("values.md", "---\noff: true\n---\nReadability first.\n")
+        self.project_text("values.md", "Project value.\n")
+        section = self.section()
+        self.assertIn("### Values (machine)\nReadability first.\n### Values (project)\nProject value.", section)
+        self.assertNotIn("Shipped value.", section)
+
+    def test_les_valeurs_ecartees_sortent_de_l_empreinte_et_le_fichier_off_y_reste(self):
+        self.machine_text("values.md", "---\noff: true\n---\n")
+        layers = [layer for layer, inside, _ in philosophy.files(str(self.project), self.plugin)
+                  if inside == "philosophy/values.md"]
+        self.assertEqual(["machine"], layers)
+
+
+class ResumeDUneCoucheTest(PhilosophieTestCase):
+    def test_sans_aucun_texte_nulle_part_il_n_y_a_pas_de_philosophie(self):
+        self.assertEqual("no philosophy", philosophy.layer_summary(str(self.project), self.plugin))
+
+
 class MemePhilosophiePourTousTest(PhilosophieTestCase):
     """`runwright instructions` rend à tout agent la section qu'aurait son prompt."""
 
@@ -185,7 +233,7 @@ class MemePhilosophiePourTousTest(PhilosophieTestCase):
 
 
 class MeditationsLivreesTest(PhilosophieTestCase):
-    """Le plugin livre les méditations de départ, sans valeur ; ses règles attendent un set (bdridi/runwright#129)."""
+    """Le plugin livre les méditations de départ ; ses règles attendent un set (bdridi/runwright#129)."""
 
     def setUp(self):
         super().setUp()
@@ -208,9 +256,22 @@ class MeditationsLivreesTest(PhilosophieTestCase):
         with mock.patch.dict(os.environ, {"RUNWRIGHT_HOME": str(ROOT)}):
             self.assertEqual([], philosophy.layer_problems(None))
 
-    def test_un_developer_sans_set_ne_recoit_du_plugin_ni_valeur_ni_regle(self):
-        self.assertNotIn("### Values", self.shipped)
+    def test_un_developer_sans_set_ne_recoit_du_plugin_aucune_regle(self):
         self.assertNotIn("### Rule", self.shipped)
+
+
+class ValeursLivreesTest(PhilosophieTestCase):
+    """Sur une installation neuve, tout agent lit les valeurs par défaut du plugin (bdridi/runwright#136)."""
+
+    def test_chaque_agent_lit_les_valeurs_du_plugin_dans_leur_ordre(self):
+        for agent in AGENT_SKILLS:
+            with self.subTest(agent=agent):
+                described = describe(agent, agent, str(self.project))
+                _, _, values = described.partition("### Values (plugin)\n")
+                values = values.partition("\n### ")[0]
+                self.assertEqual(["Say what is true", "Validate before building", "Ask rather than improvise",
+                                  "Make the smallest change", "Check, don't assume"],
+                                 re.findall(r"^\d\. \*\*(.+)\.\*\*", values, re.MULTILINE))
 
 
 class CoresTest(unittest.TestCase):
