@@ -36,6 +36,15 @@ def section(role: str, project_dir: str | None, plugin_dir: Path | None = None) 
     return "\n".join([HEADING, PRECEDENCE, *blocks]) if blocks else ""
 
 
+def files(project_dir: str | None, plugin_dir: Path | None = None) -> list[tuple[str, str, Path]]:
+    """Les fichiers qui font la philosophie effective, quel que soit le rôle, `off` compris :
+    `(couche, chemin dans la couche, chemin)`."""
+    folders = _layer_folders(project_dir, plugin_dir)
+    roots = {layer: folder.parent for layer, folder in folders}
+    texts = [*_values(folders), *_rules(folders), *_merged(folders, "meditations")]
+    return [(text.layer, text.path.relative_to(roots[text.layer]).as_posix(), text.path) for text in texts]
+
+
 def _layer_folders(project_dir: str | None, plugin_dir: Path | None) -> list[tuple[str, Path]]:
     """Le dossier de philosophie de chaque couche, de la plus faible à la plus forte."""
     folders = [("plugin", (plugin_dir or plugin_root()) / "philosophy"), ("machine", runwright_home() / "philosophy")]
@@ -45,9 +54,7 @@ def _layer_folders(project_dir: str | None, plugin_dir: Path | None) -> list[tup
 
 
 def _value_blocks(folders: list[tuple[str, Path]]) -> list[str]:
-    """Les valeurs de chaque couche, toutes lues : la préséance tranche leurs conflits."""
-    found = [_read(layer, folder / "values.md") for layer, folder in folders if (folder / "values.md").is_file()]
-    return [f"### Values ({text.layer})\n{text.body}" for text in found if text and text.body]
+    return [f"### Values ({text.layer})\n{text.body}" for text in _values(folders) if text.body]
 
 
 def _rule_blocks(folders: list[tuple[str, Path]], role: str) -> list[str]:
@@ -85,6 +92,12 @@ def _applies(rule: Text, role: str) -> bool:
 def _words(value) -> list:
     """La valeur d'une clé qui nomme des mots : une liste, ou un mot seul."""
     return value if isinstance(value, list) else [value]
+
+
+def _values(folders: list[tuple[str, Path]]) -> list[Text]:
+    """Les valeurs de chaque couche, toutes lues : la préséance tranche leurs conflits."""
+    found = [_read(layer, folder / "values.md") for layer, folder in folders if (folder / "values.md").is_file()]
+    return [text for text in found if text]
 
 
 def _rules(folders: list[tuple[str, Path]]) -> list[Text]:

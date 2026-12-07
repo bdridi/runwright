@@ -76,11 +76,14 @@ def layer_problems(folder: Path, skills: dict[str, str], plugin_dir: Path | None
 
 
 def effective_files(config: dict, plugin_dir: Path | None = None) -> list[InstructionFile]:
-    """Les fichiers qui existent, dans l'ordre : ceux du plugin, les fichiers de rôle de la machine puis du projet, les
-    `AGENTS.md` des repos."""
+    """Les fichiers qui existent, dans l'ordre : ceux du plugin, ceux de la machine puis du projet (les fichiers de
+    rôle, puis la philosophie de la couche), les `AGENTS.md` des repos."""
     plugin_dir = plugin_dir or plugin_root()
     roles = _files_of_every_role(config, plugin_dir)
-    return [*_plugin_files(roles, plugin_dir), *_layer_files(roles, "machine"), *_layer_files(roles, "project"),
+    thought = philosophy.files(config.get("project_dir"), plugin_dir)
+    return [*_plugin_files(roles, plugin_dir), *_philosophy_files(thought, "plugin"),
+            *_layer_files(roles, "machine"), *_philosophy_files(thought, "machine"),
+            *_layer_files(roles, "project"), *_philosophy_files(thought, "project"),
             *_agents_files(config)]
 
 
@@ -165,6 +168,10 @@ def _plugin_files(roles: list[RoleFile], plugin_dir: Path) -> list[InstructionFi
 
 def _layer_files(roles: list[RoleFile], layer: str) -> list[InstructionFile]:
     return [InstructionFile(f"{layer}:roles/{file.path.name}", file.path) for file in roles if file.layer == layer]
+
+
+def _philosophy_files(thought: list[tuple[str, str, Path]], layer: str) -> list[InstructionFile]:
+    return [InstructionFile(f"{layer}:{inside}", path) for found, inside, path in thought if found == layer]
 
 
 def _agents_files(config: dict) -> list[InstructionFile]:

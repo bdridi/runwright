@@ -326,9 +326,13 @@ qui la migre) avant de la servir en `mode=ro`.
 `instructions = {hash, files: [{path, hash}]}`. `path` est `<couche>:<chemin dans la couche>`, jamais un chemin
 absolu : `plugin:skills/<skill>/SKILL.md` et `plugin:skills/<skill>/method.md` (le core et la méthode de chaque rôle,
 puis les règles communes `tdd`, `bdd`, `ddd`, `clean-code`, `ux`), `machine:roles/<fichier>`, `project:roles/<fichier>`
-(les overrides et les ajouts que le prompt cite), `project:AGENTS.md` (le repo home) et
+(les overrides et les ajouts que le prompt cite), `<couche>:philosophy/values.md`,
+`<couche>:philosophy/rules/<id>.md` et `<couche>:philosophy/meditations/<id>.md` (la philosophie effective, quel que
+soit le rôle : les valeurs de chaque couche, les règles et les méditations fusionnées, les fichiers `off: true` compris,
+à la suite des fichiers de rôle de leur couche), `project:AGENTS.md` (le repo home) et
 `project:repos/<nom>/AGENTS.md` (les autres) ; un fichier absent n'y est pas, ni un fichier masqué (la méthode qu'un
-override remplace, l'override qu'une couche plus forte remplace). `hash` est le sha256 du contenu, celui
+override remplace, l'override qu'une couche plus forte remplace, le texte de philosophie qu'un même id masque, un
+fichier de philosophie mal formé ou sans id). `hash` est le sha256 du contenu, celui
 de l'ensemble porte sur les paires (`path`, `hash`) triées. `instruction_texts` garde chaque texte sous son hash
 (port eventStore : `keep_instruction_text`, `instruction_text`).
 
