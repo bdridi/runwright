@@ -13,7 +13,7 @@
   --radius:10px;
   --bg:#fff; --surface:#fafafa; --card:#fff; --fg:#0a0a0a; --muted:#696969; --faint:#8a8a8a; --line:#e5e5e5; --soft:#f5f5f5; --strong:#171717; --on-strong:#fafafa;
   --focus:#2563eb; --q:#c2410c; --q-bg:#ffedd5; --q-dot:#ea580c; --run:#854d0e; --run-bg:#fef9c3; --run-dot:#eab308;
-  --ok:#15803d; --ok-bg:#dcfce7; --bad:#b91c1c; --bad-bg:#fee2e2; --warn:var(--q); --warn-bg:var(--q-bg);
+  --ok:#15803d; --ok-bg:#dcfce7; --bad:#b91c1c; --bad-bg:#fee2e2; --on-bad:#fff; --warn:var(--q); --warn-bg:var(--q-bg);
   --product:#9333ea; --architect:#0f766e; --developer:#2563eb; --reviewer:#c2410c; --script:#525252; --director:#be123c; --captain:#525252;
   --proof:#15803d; --mutation:#be185d; --policy:#4338ca; --size:#a16207; --merge:#15803d; --start:#737373; --back:#dc2626;
 }
@@ -21,7 +21,7 @@
   :root:not([data-theme="light"]) {
     --bg:#0a0a0a; --surface:#0a0a0a; --card:#171717; --fg:#f0f0f0; --muted:#acacac; --faint:#8a8a8a; --line:rgba(255,255,255,.09); --soft:#262626; --strong:#e5e5e5; --on-strong:#171717;
     --focus:#60a5fa; --q:#fdba74; --q-bg:rgba(249,115,22,.15); --q-dot:#f97316; --run:#fde047; --run-bg:rgba(234,179,8,.13); --run-dot:#eab308;
-    --ok:#4ade80; --ok-bg:rgba(34,197,94,.14); --bad:#fca5a5; --bad-bg:rgba(239,68,68,.16);
+    --ok:#4ade80; --ok-bg:rgba(34,197,94,.14); --bad:#fca5a5; --bad-bg:rgba(239,68,68,.16); --on-bad:#1a0505;
     --product:#c084fc; --architect:#2dd4bf; --developer:#60a5fa; --reviewer:#fb923c; --script:#a3a3a3; --director:#fb7185; --captain:#a3a3a3;
     --proof:#4ade80; --mutation:#f472b6; --policy:#a5b4fc; --size:#facc15; --merge:#4ade80; --start:#8a8a8a; --back:#f87171;
   }
@@ -29,7 +29,7 @@
 :root[data-theme="dark"] {
     --bg:#0a0a0a; --surface:#0a0a0a; --card:#171717; --fg:#f0f0f0; --muted:#acacac; --faint:#8a8a8a; --line:rgba(255,255,255,.09); --soft:#262626; --strong:#e5e5e5; --on-strong:#171717;
     --focus:#60a5fa; --q:#fdba74; --q-bg:rgba(249,115,22,.15); --q-dot:#f97316; --run:#fde047; --run-bg:rgba(234,179,8,.13); --run-dot:#eab308;
-    --ok:#4ade80; --ok-bg:rgba(34,197,94,.14); --bad:#fca5a5; --bad-bg:rgba(239,68,68,.16);
+    --ok:#4ade80; --ok-bg:rgba(34,197,94,.14); --bad:#fca5a5; --bad-bg:rgba(239,68,68,.16); --on-bad:#1a0505;
     --product:#c084fc; --architect:#2dd4bf; --developer:#60a5fa; --reviewer:#fb923c; --script:#a3a3a3; --director:#fb7185; --captain:#a3a3a3;
     --proof:#4ade80; --mutation:#f472b6; --policy:#a5b4fc; --size:#facc15; --merge:#4ade80; --start:#8a8a8a; --back:#f87171;
 }
@@ -108,9 +108,11 @@ pre.text { white-space:pre-wrap; word-break:break-word; margin:6px 0 0; padding:
   .top nav a:hover { color:var(--fg); } .top nav a.on { background:var(--soft); color:var(--fg); font-weight:500; }
   .loading { color:var(--faint); font-size:13px; margin:24px 0; }
   .cnt { min-width:18px; height:18px; padding:0 5px; border-radius:999px; background:var(--soft); color:var(--fg); font-size:11px; font-weight:600; display:inline-grid; place-items:center; font-variant-numeric:tabular-nums; }
-  .cnt.q { background:var(--q-dot); color:#0a0a0a; } .cnt.run { background:var(--run-dot); color:#0a0a0a; } .top nav a.on .cnt:not(.q):not(.run) { background:var(--line); }
+  .cnt.q { background:var(--q-dot); color:#0a0a0a; } .cnt.run { background:var(--run-dot); color:#0a0a0a; } .top nav a.on .cnt:not(.q):not(.run):not(.bad) { background:var(--line); }
+  .cnt.bad { background:var(--bad); color:var(--on-bad); display:inline-flex; align-items:center; gap:4px; padding:0 6px; }
+  .cnt.bad i.dot { width:6px; height:6px; border-radius:50%; background:currentColor; }
   .health { margin-left:auto; display:flex; align-items:center; gap:6px; color:var(--muted); font-size:12px; }
-  .health i.dot { width:7px; height:7px; border-radius:50%; background:#16a34a; } .health.warn i.dot { background:var(--q-dot); } .health.warn { color:var(--q); }
+  .health i.dot { width:7px; height:7px; border-radius:50%; background:#16a34a; } .health.bad { color:var(--bad); font-weight:600; }
   .clock { font-family:"Geist Mono", ui-monospace, monospace; font-size:12px; color:var(--muted); font-variant-numeric:tabular-nums; }
   .subnav { display:flex; align-items:flex-end; gap:20px; padding:0 16px; border-bottom:1px solid var(--line); background:var(--bg); overflow-x:auto; position:sticky; top:44px; z-index:4; }
   .subnav:empty { display:none; }
@@ -459,11 +461,12 @@ pre.text { white-space:pre-wrap; word-break:break-word; margin:6px 0 0; padding:
   .pi .pn { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .side-foot { margin-top:auto; display:grid; gap:8px; padding:12px 8px 0; border-top:1px solid var(--line); }
   .side-foot .health { margin-left:0; }
+  .pi .badge.bad { display:flex; align-items:center; gap:4px; flex-basis:calc(100% - 31px); margin-left:31px; padding:0; background:none; }
   .side-row { display:flex; align-items:center; justify-content:space-between; }
   .ver { font-family:"Geist Mono", ui-monospace, monospace; font-size:11.5px; color:var(--faint); }
   .top nav { margin-left:0; }
   .top nav a.on { background:var(--accent-bg); color:var(--accent); }
-  .top nav a.on .cnt:not(.q):not(.run) { background:color-mix(in srgb, var(--accent) 20%, transparent); color:var(--accent); }
+  .top nav a.on .cnt:not(.q):not(.run):not(.bad) { background:color-mix(in srgb, var(--accent) 20%, transparent); color:var(--accent); }
   .subnav a.on { border-bottom-color:var(--accent); color:var(--accent); }
   .more { color:var(--accent); }
   .kpi b.run, .metric b.run { color:var(--run); } .kpi b.q, .metric b.q { color:var(--q); } .kpi b.accent { color:var(--accent); } .kpi b.bad { color:var(--bad); }
@@ -509,6 +512,7 @@ pre.text { white-space:pre-wrap; word-break:break-word; margin:6px 0 0; padding:
     .pi { width:auto; flex:none; padding:3px 10px 3px 3px; border:1px solid var(--line); border-radius:999px; }
     .pi.on { border-color:color-mix(in srgb, var(--accent) 45%, transparent); } .pi.on::before { display:none; }
     .pi .av { width:22px; height:22px; border-radius:999px; }
+    .pi .badge.bad { flex-basis:auto; margin-left:0; }
     .subnav { position:static; }
     .plns, .gauges { display:none; }   /* le bandeau reste bas : la page Clinic porte le détail */
     .tabbar a.on { color:var(--accent); }
@@ -524,7 +528,7 @@ pre.text { white-space:pre-wrap; word-break:break-word; margin:6px 0 0; padding:
   <nav class="plist" id="projects" aria-label="Projects"></nav>
   <div class="side-foot">
     <div class="gauges" id="gauges"></div>
-    <a class="health" id="health" href="#/overview"></a>
+    <a class="health" id="health" href="#/clinic/doctor"></a>
     <div class="side-row"><button class="theme" id="theme" title="Theme"></button><span class="clock" id="clock"></span></div>
     <div class="ver" id="ver"></div>
   </div>
@@ -1372,7 +1376,15 @@ const CHECK = {ok:['fa-check', 'ok'], warning:['fa-triangle-exclamation', 'warni
 const PROBLEMS = new Set(['warning', 'failing']);
 const problemsIn = checks => checks.filter(c => PROBLEMS.has(c.status));
 const problems = () => problemsIn(OV?.doctor?.checks || []);
+const aliasOf = project => OV.aliases?.[project] || null;
 const fullNameOf = alias => Object.entries(OV.aliases || {}).find(([, a]) => a === alias)?.[0] || '';
+const problemsOf = project => aliasOf(project) ? problems().filter(c => c.scope === aliasOf(project)) : [];
+/* La ligne d'état au pied de la sidebar ne parle que pour le doctor ; l'icône accompagne les mots. */
+function healthLine() {
+  const n = problems().length;
+  return n ? {cls:'health bad', html:`<i class="fa-solid fa-triangle-exclamation"></i><span>${plural(n, 'problem')} · see Clinic</span>`}
+    : {cls:'health', html:'<i class="dot"></i><span>Runwright OK</span>'};
+}
 const code = text => esc(text).replace(/`([^`]+)`/g, '<code>$1</code>');
 /* La machine d'abord, puis les projets qui ont un problème, puis les autres ; à rang égal, l'ordre du fichier. */
 function doctorScopes() {
@@ -1422,13 +1434,15 @@ function route() {
 const sectionOf = rt => rt.page === 'run' ? 'wf' : rt.page;
 const sectionHref = k => k === 'costs' ? '#/costs/runs' : k === 'clinic' ? '#/clinic/capacity' : `#/${k}`;
 const sectionBadge = k => !OV ? {n:0, cls:''} : k === 'overview' ? (escalations().length ? {n:escalations().length, cls:'q'} : {n:live().length, cls:'run'})
-  : k === 'missions' ? {n:missions().filter(m => m.status === 'active').length, cls:''} : {n:0, cls:''};
+  : k === 'missions' ? {n:missions().filter(m => m.status === 'active').length, cls:''}
+  : k === 'clinic' ? {n:problems().length, cls:'bad'} : {n:0, cls:''};
 const TAB_ICON = {
   overview:'<circle cx="12" cy="12" r="9"/><polygon points="10 8 16 12 10 16 10 8"/>', wf:'<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
   missions:'<path d="M4 21V4h12l-2 4 2 4H4"/>', costs:'<path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 6-6"/>',
   clinic:'<path d="M5 21v-7M12 21V4M19 21v-11"/>',
 };
-const badgeOf = k => { const {n, cls} = sectionBadge(k); return n ? `<span class="cnt ${cls}">${n}</span>` : ''; };
+const countBadge = (n, cls) => n ? `<span class="cnt ${cls}">${cls === 'bad' ? '<i class="dot"></i>' : ''}${n}</span>` : '';
+const badgeOf = k => { const {n, cls} = sectionBadge(k); return countBadge(n, cls); };
 function menu(rt) {
   const on = sectionOf(rt);
   return {
@@ -1436,7 +1450,7 @@ function menu(rt) {
     tabs:SECTIONS.map(([k, l]) => `<a href="${sectionHref(k)}" class="${k === on ? 'on' : ''}"><span class="ti"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">${TAB_ICON[k]}</svg>${badgeOf(k)}</span><span>${l}</span></a>`).join(''),
     sub:on === 'missions' && OV ? missionTabs(rt.id)
       : on === 'costs' ? COST_TABS.map(([k, l]) => `<a href="#/costs/${k}" role="tab" class="${k === costTabOf(rt) ? 'on' : ''}" aria-selected="${k === costTabOf(rt)}">${l}</a>`).join('')
-      : on === 'clinic' ? CLINIC_TABS.map(([k, l]) => `<a href="#/clinic/${k}" role="tab" class="${k === clinicTabOf(rt) ? 'on' : ''}" aria-selected="${k === clinicTabOf(rt)}">${l}</a>`).join('') : '',
+      : on === 'clinic' ? CLINIC_TABS.map(([k, l]) => `<a href="#/clinic/${k}" role="tab" class="${k === clinicTabOf(rt) ? 'on' : ''}" aria-selected="${k === clinicTabOf(rt)}">${l}${k === 'doctor' ? countBadge(problems().length, 'bad') : ''}</a>`).join('') : '',
   };
 }
 
@@ -1474,10 +1488,11 @@ const hueOf = name => PROJECT_HUES[[...name].reduce((h, c) => (h * 31 + c.charCo
 function projectItem([key, label]) {
   const mine = x => key === 'all' || x.project === key;
   const running = OV.live.filter(r => mine(r) && r.status !== 'escalated').length, open = OV.escalations.filter(mine).length;
+  const ill = problemsOf(key).length;
   const avatar = key === 'all' ? '<span class="av" style="--c:var(--accent)"><i class="fa-solid fa-layer-group"></i></span>'
     : `<span class="av" style="--c:var(${hueOf(key)})">${esc(key[0].toUpperCase())}</span>`;
   return `<button class="pi ${project === key ? 'on' : ''}" data-project="${esc(key)}" aria-pressed="${project === key}">${avatar}<span class="pn">${esc(label)}</span>
-    ${running ? `<span class="cnt run" title="${plural(running, 'live run')}">${running}</span>` : ''}${open ? `<span class="cnt q" title="${needText(open)}">${open}</span>` : ''}${projectLanes(key)}</button>`;
+    ${running ? `<span class="cnt run" title="${plural(running, 'live run')}">${running}</span>` : ''}${open ? `<span class="cnt q" title="${needText(open)}">${open}</span>` : ''}${ill ? `<span class="badge bad" title="${plural(ill, 'problem')} found by the doctor"><i class="fa-solid fa-triangle-exclamation"></i>${plural(ill, 'problem')}</span>` : ''}${projectLanes(key)}</button>`;
 }
 let paintedSide = '';
 function paintSide() {
@@ -1528,8 +1543,7 @@ async function render() {
   paintSide();
   paintFrame(rt);
   paintDock();
-  const ok = !OV.escalations.length && OV.agents.every(a => AGENT_OK.has(a.status));
-  const h = document.getElementById('health'); h.className = 'health' + (ok ? '' : ' warn'); h.innerHTML = `<i class="dot"></i><span>${ok ? 'Runwright OK' : 'Check Runwright'}</span>`;
+  const health = healthLine(), h = document.getElementById('health'); h.className = health.cls; h.innerHTML = health.html;
   let paintedNow = null;
   keepingCaret(() => { paintedNow = paintPage(PAGES[rt.page](rt)); });
   const dark = isDark();

@@ -353,6 +353,51 @@ class DoctorReportTest(unittest.TestCase):
         self.assertIn("<b>elsewhere</b>\n", page)  # sans nom complet, pas de seconde ligne
 
 
+ALL_OK = [dataclasses.replace(check, status="ok", fix="") for check in CHECKS]
+
+
+def _clinic_entry(nav: str) -> str:
+    """Le lien « Clinic » du menu."""
+    return re.search(r'<a href="#/clinic/capacity".*?</a>', nav, re.S).group()
+
+
+@unittest.skipUnless(shutil.which("node"), "node is not installed")
+class SignalsTest(unittest.TestCase):
+    """C3 : les signaux."""
+
+    def test_le_menu_et_l_onglet_comptent_les_problemes_en_rouge(self):
+        nav, sub = _play("location.hash = '#/clinic'; const m = menu(route()); return [m.nav, m.sub];", _overview())
+        self.assertEqual("Clinic 2", _words(_clinic_entry(nav)))
+        self.assertIn('class="cnt bad"', _clinic_entry(nav))
+        self.assertEqual(["Capacity", "Doctor report 2"], _labels(sub, "a"))
+
+    def test_la_ligne_d_etat_mene_au_rapport(self):
+        line = _play("return healthLine();", _overview())
+        self.assertEqual(("health bad", "2 problems · see Clinic"), (line["cls"], _words(line["html"])))
+        self.assertIn("fa-triangle-exclamation", line["html"])
+        self.assertIn('<a class="health" id="health" href="#/clinic/doctor"></a>', PAGE.read_text())
+
+    def test_le_projet_signale_porte_son_nombre_de_problemes(self):
+        items = _play("return ['bdridi/anti-murphy', 'FlowNestFR/flownest-specs', 'all']"
+                      ".map(key => projectItem([key, key]));", _overview())
+        self.assertIn("1 problem", _words(items[0]))
+        self.assertIn('class="badge bad"', items[0])
+        for item in items[1:]:
+            self.assertNotIn("problem", _words(item))
+
+    def test_tout_est_ok(self):
+        nav, line, page, item = _play("return [menu(route()).nav, healthLine(), doctorPage(),"
+                                      " projectItem(['bdridi/anti-murphy', 'x'])];", _overview(_report(ALL_OK)))
+        self.assertEqual("Clinic", _words(_clinic_entry(nav)))
+        self.assertEqual(("health", "Runwright OK"), (line["cls"], _words(line["html"])))
+        self.assertIn("All checks pass", _words(page))
+        self.assertNotIn("problem", _words(item))
+
+    def test_une_escalade_ne_change_plus_la_ligne_d_etat(self):
+        line = _play("return healthLine();", _overview(_report(ALL_OK), escalations=[{"run": "r1"}]))
+        self.assertEqual("Runwright OK", _words(line["html"]))
+
+
 class OldNameTest(unittest.TestCase):
     """C1 : l'ancien nom ne reste que dans l'ancienne adresse."""
 
