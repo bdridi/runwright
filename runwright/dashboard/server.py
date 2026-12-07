@@ -124,7 +124,7 @@ def _lane_usage(connection):
 
 
 def costs_report(connection, project="", capacity=None, today=None):
-    """La page Coûts : le Box Office des runs (du projet, ou de tous) et celui du pilotage, avec le quota.
+    """La page Costs : le Box Office des runs (du projet, ou de tous) et celui du pilotage, avec le quota.
 
     Le first-mate sert toute la machine : il compte dans le pilotage quel que soit le projet ; un captain, dans le sien."""
     today = today or datetime.now(timezone.utc).date().isoformat()
@@ -321,7 +321,7 @@ PILOTING = "pilotage"  # first-mate et captains : ce que coûte l'orchestration,
 
 
 def _cost_totals(connection):
-    """Les coûts connus seulement : « N sur M chiffrés » dit combien de runs ont un coût ; le pilotage est à part."""
+    """Les coûts connus seulement : « N of M priced » dit combien de runs ont un coût ; le pilotage est à part."""
     totals = connection.execute(f"SELECT coalesce(sum(usd), 0) AS usd, {TOKEN_SUMS} FROM costs").fetchone()
     return {
         **{key: totals[key] or 0 for key in totals.keys()},

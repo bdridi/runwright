@@ -174,5 +174,47 @@ class NumbersAndDatesTest(unittest.TestCase):
         self.assertIn("1–10 of 1,234", _words(_play("return pagerOf('wf', 0, 1234);")))
 
 
+@unittest.skipUnless(shutil.which("node"), "node is not installed")
+class EmptyStatesTooltipsAndButtonsTest(unittest.TestCase):
+    """C2 : les états vides, les infobulles et les boutons."""
+
+    def test_une_base_vide(self):
+        overview, missions = _play("return [overviewPage(), missionList()];")
+        self.assertIn("No run in the database.", _words(overview))
+        self.assertIn("No mission.", _words(missions))
+
+    def test_un_perimetre_ou_rien_ne_tourne_et_des_filtres_qui_ne_trouvent_rien(self):
+        page = _words(_play("return workflowsPage();", data=_workflows_data()))
+        self.assertIn("Nothing is running in this scope.", page)
+        self.assertIn("No run matches the filters. Clear filters", page)
+
+    def test_aucun_projet_inscrit(self):
+        capacity = {"machine": {"building": 4, "shaping": 4}, "projects": {}, "used": {}, "findings": []}
+        page = _play("return insightsPage();", {**EMPTY_OVERVIEW, "capacity": capacity})
+        self.assertIn("No project registered.", _words(page))
+
+    def test_les_infobulles_du_theme_et_d_une_issue(self):
+        theme, link = _play("return [elements.theme.title, issueLink({issue:7, project:'acme/shop'})];")
+        self.assertEqual("Theme: auto (click to change)", theme)
+        self.assertIn('title="Open the issue on GitHub"', link)
+
+
+class NoFrenchLeftTest(unittest.TestCase):
+    """C2 : la page servie ne porte plus un mot de français à l'écran."""
+
+    def test_la_page_servie_ne_contient_aucun_des_mots_du_critere(self):
+        page = PAGE.read_text()
+        for word in ("Aucun", "Vue", "il y a", "Coûts", "terminé"):
+            self.assertNotIn(word, page)
+
+    def test_hors_des_commentaires_la_page_n_a_plus_d_accent(self):
+        code = re.sub(r"/\*.*?\*/|<!--.*?-->|(?<![:\\])// [^\n]*$", "", PAGE.read_text(), flags=re.S | re.M)
+        french = [line.strip()[:120] for line in code.splitlines() if re.search("[àâçéèêëîïôöûùüœÀÂÇÉÈÊÎÔÛ«»]", line)]
+        self.assertEqual([], french)
+
+    def test_la_page_se_declare_en_anglais(self):
+        self.assertIn('<html lang="en">', PAGE.read_text())
+
+
 if __name__ == "__main__":
     unittest.main()
