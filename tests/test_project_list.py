@@ -96,6 +96,9 @@ class OwnScrollStyleTest(unittest.TestCase):
     def test_le_reste_de_la_sidebar_ne_se_comprime_pas(self):
         self.assertIn(".side > * { flex:none; }", PAGE.read_text())
 
+    def test_une_carte_garde_sa_hauteur_dans_la_liste_qui_defile(self):
+        self.assertIn("grid-auto-rows:max-content", _rule(".plist"))
+
 
 def _search(text: str, projects: int = 8) -> tuple[str, str]:
     """Ce que montrent All projects et la liste quand le director tape ce texte."""
