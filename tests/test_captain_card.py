@@ -9,7 +9,7 @@ import unittest
 from runwright import config as configs, launch
 from runwright.dashboard import server
 from tests.test_dashboard import SCHEMA
-from tests.test_dashboard_english import _words
+from tests.test_dashboard_english import EMPTY_OVERVIEW, _play, _words
 from tests.test_mission_voyage import _card, _row, _sourced, _voyaging
 
 
@@ -224,6 +224,58 @@ class DecidedAloneTest(unittest.TestCase):
         page = _card(_sourced(decided_alone=[RETRY]))
         self.assertEqual(1, page.count("Decided alone"))
         self.assertNotIn("to review", _words(page.replace(_captain(_sourced(decided_alone=[RETRY])), "")))
+
+
+def _fact(title: str, mission: dict, agents: list[dict] = ()) -> str:
+    """Un fait de la carte, titre et contenu, sur une machine qui a ces agents."""
+    page = _play("return captainCard(OV.missions[0]);", {**EMPTY_OVERVIEW, "agents": list(agents), "missions": [mission]})
+    return re.search(rf"<div><h4>{title}</h4>(.*?)(?=\s*<div><h4>|\s*</div></div>$)", page, re.S).group(1)
+
+
+def _agent(name: str, model: str | None) -> dict:
+    return {"name": name, "terminal": "term", "status": "running", "model": model, "updated_at": None}
+
+
+def _filled(spent: float, budget: float) -> tuple[str, float]:
+    """La classe et la largeur, en %, du remplissage de la barre du budget."""
+    fact = _fact("Budget", _sourced(spent_usd=spent, budget_usd=budget))
+    kind, width = re.search(r'<i class="(\w*)" style="width:([\d.]+)%">', fact).groups()
+    return kind, float(width)
+
+
+@unittest.skipUnless(shutil.which("node"), "node is not installed")
+class BudgetAndModelTest(unittest.TestCase):
+    """C4 : le budget et le modèle."""
+
+    def test_le_depense_sur_le_budget(self):
+        self.assertEqual("$40 / $120", _words(_fact("Budget", _sourced(spent_usd=40.0, budget_usd=120))))
+
+    def test_les_centimes_se_gardent(self):
+        self.assertEqual("$87.91 / $120", _words(_fact("Budget", _sourced(spent_usd=87.91, budget_usd=120))))
+
+    def test_la_barre_est_pleine_au_tiers(self):
+        kind, width = _filled(40, 120)
+        self.assertEqual("", kind)
+        self.assertAlmostEqual(100 / 3, width, places=3)
+
+    def test_un_budget_depasse_se_voit(self):
+        self.assertEqual(("over", 100.0), _filled(150, 120))
+
+    def test_sans_budget_ni_depense(self):
+        self.assertEqual("$0 / —", _words(_fact("Budget", _sourced(spent_usd=None, budget_usd=None))))
+
+    def test_le_modele_est_celui_de_l_agent_du_captain(self):
+        agents = [_agent("first-mate", "sonnet"), _agent("captain:shop:v1", "opus")]
+        self.assertEqual("opus", _words(_fact("Model", _sourced(), agents)))
+
+    def test_un_captain_retire_n_a_plus_de_modele(self):
+        self.assertEqual("—", _words(_fact("Model", _sourced(), [_agent("first-mate", "sonnet")])))
+
+    def test_la_carte_budget_n_est_plus_sur_la_fiche(self):
+        page = _card(_sourced(spent_usd=40.0, budget_usd=120))
+        self.assertNotIn("<h3>Budget</h3>", page)
+        self.assertEqual(1, page.count("Budget</h4>"))
+        self.assertIn("<h3>Captain's report</h3>", page)
 
 
 if __name__ == "__main__":
