@@ -14,7 +14,7 @@ PAGE = Path(__file__).resolve().parent.parent / "runwright" / "dashboard" / "ind
 FAKE_BROWSER = """
 const elements = {};
 const document = {documentElement:{dataset:{}}, activeElement:null, querySelector:() => null, querySelectorAll:() => [],
-  getElementById:id => elements[id] ||= {innerHTML:'', textContent:'', title:'', dataset:{}, clientWidth:900}};
+  getElementById:id => elements[id] ||= {innerHTML:'', textContent:'', title:'', value:'', dataset:{}, clientWidth:900, focus() {}}};
 const matchMedia = () => ({matches:false});
 const location = {hash:''};
 const localStorage = {getItem:() => '', setItem() {}};

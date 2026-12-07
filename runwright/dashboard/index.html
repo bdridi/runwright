@@ -468,6 +468,11 @@ pre.text { white-space:pre-wrap; word-break:break-word; margin:6px 0 0; padding:
   .pc-n small { font-size:11px; color:var(--muted); font-family:"Geist Mono", ui-monospace, monospace; letter-spacing:-.02em; }
   .pc-w { display:flex; flex-wrap:wrap; align-items:center; gap:3px 6px; }
   .pc-w .w { display:inline-flex; align-items:center; gap:5px; font-size:12px; font-weight:600; } .pc-w .w i { font-size:10px; } .pc-w .sep { color:var(--faint); }
+  .psearch { display:flex; align-items:center; gap:8px; height:36px; padding:0 10px; border:1px solid var(--line); border-radius:9px; background:var(--card); color:var(--faint); font-size:12px; }
+  .psearch[hidden] { display:none; } .psearch:focus-within { border-color:var(--focus); }
+  .psearch input { flex:1; min-width:0; border:0; background:none; outline:none; color:var(--fg); font:inherit; font-size:13px; }
+  .pc-none { margin:0; padding:10px 4px; color:var(--muted); text-align:center; }
+  .pc-none button { display:block; margin:4px auto 0; padding:4px 8px; border:0; background:none; color:var(--accent); text-decoration:underline; }
   .pc-w .w.run { color:var(--run); }
   .pc-w .w.q { color:var(--q); }
   .side-foot { margin-top:auto; display:grid; gap:8px; padding:12px 8px 0; border-top:1px solid var(--line); }
@@ -545,6 +550,7 @@ pre.text { white-space:pre-wrap; word-break:break-word; margin:6px 0 0; padding:
     <path class="hat-band" d="M8.3 10.4Q16 13 23.7 10.4L23.8 12.6Q16 15.2 8.2 12.6Z"/><path class="hat-edge" d="M5 13.4Q16 17 27 13.4"/>
   </svg><b>Runwright</b></a>
   <div class="side-h">Projects</div>
+  <label class="psearch" id="psearchbox" hidden><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i><input id="psearch" type="search" placeholder="Filter projects…" aria-label="Filter projects by alias or name" autocomplete="off"></label>
   <div class="pall" id="all-projects"></div>
   <nav class="plist" id="projects" aria-label="Projects"></nav>
   <div class="side-foot">
@@ -1564,9 +1570,30 @@ function paintWhenChanged(id, html) {
   if (paintedSide[id] === html) return;
   document.getElementById(id).innerHTML = html; paintedSide[id] = html;
 }
+/* La recherche des projets, par alias ou nom complet : la boîte n'apparaît que pour une longue liste, et le texte ne vit
+   que le temps de la page. */
+const SEARCH_FROM = 6;
+let projectQuery = '';
+const searchable = () => OV.projects.length >= SEARCH_FROM;
+const matching = (project, text) => [aliasOf(project), project].some(name => name?.toLowerCase().includes(text));
+const NO_MATCH = '<p class="pc-none" role="status">No project matches <button type="button" data-clear-search>Clear search</button></p>';
+function projectList() {
+  const text = searchable() ? projectQuery.trim().toLowerCase() : '';
+  const found = OV.projects.filter(p => matching(p, text));
+  return text && !found.length ? NO_MATCH : found.map(projectCard).join('');
+}
+function searchProjects(text) {
+  projectQuery = text;
+  paintSide();
+}
+function clearSearch() {
+  const box = document.getElementById('psearch'); box.value = ''; box.focus();
+  searchProjects('');
+}
 function paintSide() {
+  document.getElementById('psearchbox').hidden = !searchable();
   paintWhenChanged('all-projects', projectCard('all'));
-  paintWhenChanged('projects', OV.projects.map(projectCard).join(''));
+  paintWhenChanged('projects', projectList());
   document.getElementById('gauges').innerHTML = OV.capacity ? FAMILIES.map(machineGauge).join('') : '';
   document.getElementById('ver').textContent = OV.plugin_version ? `Runwright v${OV.plugin_version}` : '';
 }
@@ -1707,12 +1734,14 @@ document.addEventListener('click', e => {
   const dv = e.target.closest('[data-ddv]'); if (dv) { chooseInMenu(...dv.dataset.ddv.split(/:(.*)/s, 2)); return; }
   if (openDD && !e.target.closest('.dd')) toggleMenu(openDD);
   const ff = e.target.closest('[data-wff]'); if (ff) { applyFilter(...ff.dataset.wff.split(/:(.*)/s, 2)); return; }
+  if (e.target.closest('[data-clear-search]')) { clearSearch(); return; }
   const pj = e.target.closest('[data-project]'); if (pj) { project = pj.dataset.project; pages.wf = 0; reload(); return; }
   if (e.target.closest('a')) return;
   const tr = e.target.closest('tr[data-href]'); if (tr) location.hash = tr.dataset.href;
 });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && openDD) toggleMenu(openDD); });
 document.addEventListener('input', e => { const q = e.target.closest('[data-wfq]'); if (q) search(q.value); });
+document.addEventListener('input', e => { if (e.target.closest('#psearch')) searchProjects(e.target.value); });
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if (theme === 'auto') { applyTheme(); render(); } });
 let resized = null;
 addEventListener('resize', () => { clearTimeout(resized); resized = setTimeout(() => { if (OV && route().page === 'missions') render(); }, 200); });
