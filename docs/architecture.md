@@ -264,7 +264,7 @@ les gates et la confiance gagnent toujours, puis le projet, la machine, le plugi
 plugin (`philosophy/` à la racine du plugin) < machine (`~/.runwright/philosophy/`) < projet
 (`<projet>/.runwright/philosophy/`). `values.md` (les valeurs : chaque couche est lue, en entier), `rules/<id>.md`
 (une règle, dont l'id est le nom du fichier, `R-<kebab>` ; front matter `roles`, absent : tous les agents, `first-mate`
-et `captain` compris) et `meditations/<id>.md` (front matter `line` et `when`, parmi les moments `start`, `scope`,
+et `captain` compris, et `set`, ci-dessous) et `meditations/<id>.md` (front matter `line` et `when`, parmi les moments `start`, `scope`,
 `ask`, `blocked`, `red`, `report`). Le front matter est un bloc plat entre deux lignes `---` : `clé: valeur`, la valeur
 étant `true`, `false`, une liste `[a, b]` ou une chaîne. Un bloc non fermé ou une ligne sans `: ` laisse le fichier
 dehors, comme une règle dont le nom n'est pas un id. Les règles et les méditations se fusionnent par id : le fichier
@@ -273,6 +273,12 @@ fichier le lisent toujours). `philosophy.section(role, project_dir)` rend la sec
 prompt, juste après ce qu'il faut lire : la préséance, les valeurs, les règles du rôle en entier, puis les méditations
 listées par moment, chemin et ligne seulement (le core de chaque agent dit de les ouvrir à ce moment). Sans aucun
 texte, pas de section.
+
+**Les sets de règles.** Une règle qui porte `set` (`tdd`, `bdd`, `ddd`, `clean-code` ou `ux`, `philosophy.SETS`) n'est
+lue que si le projet liste ce set dans `[philosophy] sets` (config fusionnée, `[]` par défaut ; `philosophy.sets`), ou
+si le rôle le lit toujours (`philosophy.ALWAYS` : `clean-code` pour le reviewer, `tdd` pour le diagnoser) ; un autre
+nom de set n'est jamais lu. Son titre dans la section le dit : `### Rule <id> (<couche>, set <set>)`. Une règle sans
+`set` ne dépend que de `roles`.
 
 ## 6. Adresses et routage (`runwright/routing.py`)
 
@@ -325,11 +331,12 @@ qui la migre) avant de la servir en `mode=ro`.
 **L'empreinte des instructions** (`runwright/instructions.py`, ADR 0002) : le `run_started` d'un run lancé ou d'un shaping interactif porte
 `instructions = {hash, files: [{path, hash}]}`. `path` est `<couche>:<chemin dans la couche>`, jamais un chemin
 absolu : `plugin:skills/<skill>/SKILL.md` et `plugin:skills/<skill>/method.md` (le core et la méthode de chaque rôle,
-puis les règles communes `tdd`, `bdd`, `ddd`, `clean-code`, `ux`), `machine:roles/<fichier>`, `project:roles/<fichier>`
+puis les guides `ddd` et `ux`, `instructions.GUIDES`), `machine:roles/<fichier>`, `project:roles/<fichier>`
 (les overrides et les ajouts que le prompt cite), `<couche>:philosophy/values.md`,
 `<couche>:philosophy/rules/<id>.md` et `<couche>:philosophy/meditations/<id>.md` (la philosophie effective, quel que
 soit le rôle : les valeurs de chaque couche, les règles et les méditations fusionnées, les fichiers `off: true` compris,
-à la suite des fichiers de rôle de leur couche), `project:AGENTS.md` (le repo home) et
+à la suite des fichiers de rôle de leur couche ; la règle d'un set n'y est que si ce set est lu par un rôle, listé par
+le projet ou dans `ALWAYS`), `project:AGENTS.md` (le repo home) et
 `project:repos/<nom>/AGENTS.md` (les autres) ; un fichier absent n'y est pas, ni un fichier masqué (la méthode qu'un
 override remplace, l'override qu'une couche plus forte remplace, le texte de philosophie qu'un même id masque, un
 fichier de philosophie mal formé ou sans id). `hash` est le sha256 du contenu, celui

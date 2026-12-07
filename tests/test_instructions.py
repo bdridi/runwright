@@ -60,7 +60,7 @@ class FichiersEffectifsTest(EmpreinteTestCase):
         self.assertEqual(digest("machine developer"), hashes["machine:roles/developer.md"])
         self.assertEqual(digest("project reviewer"), hashes["project:roles/reviewer.md"])
         self.assertEqual(digest("home rules"), hashes["project:AGENTS.md"])
-        for skill in ("developer", "tdd"):
+        for skill in ("developer", "ddd"):
             shipped = Path(__file__).resolve().parent.parent / "skills" / skill / "SKILL.md"
             self.assertEqual(sha256(shipped.read_bytes()).hexdigest(), hashes[f"plugin:skills/{skill}/SKILL.md"])
 
@@ -70,7 +70,7 @@ class FichiersEffectifsTest(EmpreinteTestCase):
         write(self.project, ".runwright/philosophy/values.md", "project values")
         roles = ("product", "architect", "developer", "diagnoser", "reviewer")
         plugin = [f"plugin:skills/{skill}/{file}" for skill in roles for file in ("SKILL.md", "method.md")]
-        plugin += [f"plugin:skills/{rule}/SKILL.md" for rule in ("tdd", "bdd", "ddd", "clean-code", "ux")]
+        plugin += [f"plugin:skills/{rule}/SKILL.md" for rule in ("ddd", "ux")]
         names = [file["path"] for file in self.fingerprint()["files"]]
         self.assertEqual(plugin + SEED_NAMES
                          + ["machine:roles/developer.md", "machine:roles/reviewer.md", "machine:philosophy/values.md",
@@ -193,6 +193,6 @@ class MiseAJourDuPluginTest(EmpreinteTestCase):
         installs = self.folder()
         for version in ("0.29.0", "0.30.0"):
             write(installs, f"{version}/skills/developer/SKILL.md", "developer skill")
-            write(installs, f"{version}/skills/tdd/SKILL.md", "tdd rule")
+            write(installs, f"{version}/skills/ddd/SKILL.md", "ddd guide")
         self.assertEqual(self.fingerprint(plugin_dir=installs / "0.29.0"),
                          self.fingerprint(plugin_dir=installs / "0.30.0"))
