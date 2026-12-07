@@ -1,5 +1,11 @@
 # Release notes
 
+## 0.37.0
+
+### Features
+
+- The dashboard speaks the director's run statuses: Running (with who is at work), Needs a decision (with who holds it), Parked, Done, Failed; `/api/runs` filters by `running` and `needs`, and `active` still works. (#140)
+
 ## 0.36.0
 
 ### Features
