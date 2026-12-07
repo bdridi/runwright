@@ -1,5 +1,11 @@
 # Release notes
 
+## 0.41.0
+
+### Features
+
+- The dashboard's project list scrolls on its own, has a search box from six projects, and is a drawer on a phone. (#144)
+
 ## 0.40.0
 
 ### Features
