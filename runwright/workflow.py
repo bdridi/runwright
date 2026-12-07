@@ -17,7 +17,7 @@ DEFAULT_CONFIG = Path(__file__).resolve().parent.parent / "config" / "default.to
 LAST = "last"  # valeur réservée d'une cellule `[triggers]` : le workflow du dernier run de l'issue
 REMOVED = {"improve": "build"}  # les workflows retirés, avec celui qui les remplace
 BUILTIN_ACTIONS = ("worktree", "proof", "push", "open_pull_request", "wait_ci", "merge", "publish_issues",
-                   "comment_report", "mark_qualified", "cleanup")
+                   "comment_report", "mark_verdict", "mark_qualified", "cleanup")
 
 
 class WorkflowError(ValueError):

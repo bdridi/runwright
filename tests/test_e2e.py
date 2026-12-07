@@ -726,14 +726,14 @@ class TestQualify(unittest.TestCase):
     def test_brouillon_avis_verdict_commentaire_puis_qualified_sans_worktree(self):
         banc = BancSansCi()
         banc.host.add_issue(PROJECT, 5, "Dark mode", type="Opportunity")
-        banc.orch.script("product", [done("draft"), done("Verdict: quick win (small)")])
+        banc.orch.script("product", [done("draft"), done("Verdict: pursue", verdict="pursue")])
         banc.orch.script("architect", [{"result": "objections", "summary": "risky"}])
 
         self.assertEqual("done", banc.play(banc.run("qualify", banc.state("qualify", "q5", issue=5))))
 
-        self.assertEqual([("draft", "done"), ("advice", "objections"), ("verdict", "done"), ("report", "ok"),
-                          ("mark", "ok")], banc.results("q5"))
-        self.assertEqual(["**done** — Verdict: quick win (small)"], [body for _, _, body in banc.host.comments])
+        self.assertEqual([("draft", "done"), ("advice", "objections"), ("verdict", "done"), ("label", "ok"),
+                          ("report", "ok"), ("mark", "ok")], banc.results("q5"))
+        self.assertEqual(["**done** — Verdict: pursue"], [body for _, _, body in banc.host.comments])
         self.assertEqual("qualified", banc.host.get_issue(PROJECT, 5).fields["Runwright Status"])
         self.assertEqual("open", banc.host.get_issue(PROJECT, 5).state)
         self.assertEqual([], banc.orch.worktrees)

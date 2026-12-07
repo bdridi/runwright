@@ -32,6 +32,8 @@ CI_GRACE_SECONDS = 60  # sans `[ci] grace_seconds` dans la config
 CI_GRACE_STEP_SECONDS = 10
 RATE_LIMIT_WAIT_SECONDS = 900  # sans `[github] rate_limit_wait_seconds` : un run reste sourd à sa boîte 15 minutes au plus
 BASE_MODIFIED = "Base branch was modified"  # le refus de GitHub quand la base bouge pendant le merge
+VERDICTS = ("pursue", "reshape", "not yet", "drop", "director decides")  # la conclusion de qualify sur une Opportunity
+VERDICT_PREFIX = "verdict:"
 
 
 def _run(args, cwd, shell=False, timeout=GIT_TIMEOUT_SECONDS, env=None) -> tuple[int, str]:
@@ -157,6 +159,21 @@ def comment_report(ctx: "ActionContext") -> "ActionResult":
     return ActionResult("ok", {})
 
 
+def mark_verdict(ctx: "ActionContext") -> "ActionResult":
+    """Pose le label `verdict:<verdict>` du dernier rapport sur l'issue, à la place de tout autre label `verdict:*` ; un
+    verdict absent ou inconnu lève une erreur : le run escalade sans rien poser."""
+    verdict = _reported_verdict(ctx.state.context.get("reports"))
+    label = verdict_label(verdict)
+    _remove_other_verdicts(ctx, label)
+    ctx.ports.code_host.add_label(ctx.state.project, ctx.state.issue, label)
+    return ActionResult("ok", {"verdict": verdict, "label": label})
+
+
+def verdict_label(verdict: str) -> str:
+    """Le label d'un verdict : `not yet` donne `verdict:not-yet`."""
+    return VERDICT_PREFIX + verdict.replace(" ", "-")
+
+
 def mark_qualified(ctx: "ActionContext") -> "ActionResult":
     """Pose la valeur `qualified` de la file sur l'issue ; jamais `ready`, jamais de fermeture (le director décide)."""
     queue = queue_settings(ctx.config)
@@ -181,7 +198,7 @@ def cleanup(ctx: "ActionContext") -> "ActionResult":
 
 ACTIONS = {"worktree": worktree, "proof": proof, "push": push, "open_pull_request": open_pull_request,
            "wait_ci": wait_ci, "merge": merge, "publish_issues": publish_issues,
-           "comment_report": comment_report, "mark_qualified": mark_qualified,
+           "comment_report": comment_report, "mark_verdict": mark_verdict, "mark_qualified": mark_qualified,
            "cleanup": cleanup}
 
 
@@ -476,6 +493,25 @@ def _last_report(reports):
     if not reports:
         return None
     return list(reports.values())[-1] if isinstance(reports, dict) else reports[-1]
+
+
+def _reported_verdict(reports) -> str:
+    """Le verdict que donne le dernier rapport, l'un des `VERDICTS` ; sinon `ValueError`."""
+    verdict = ((_last_report(reports) or {}).get("data") or {}).get("verdict")
+    expected = ", ".join(VERDICTS)
+    if verdict is None:
+        raise ValueError(f"the report gives no verdict: it must be one of {expected}")
+    if verdict not in VERDICTS:
+        raise ValueError(f"verdict {verdict!r} is not one of {expected}")
+    return verdict
+
+
+def _remove_other_verdicts(ctx: "ActionContext", kept: str) -> None:
+    """Retire de l'issue tout label de verdict autre que `kept`."""
+    host, project, number = ctx.ports.code_host, ctx.state.project, ctx.state.issue
+    for label in list(host.get_issue(project, number).labels):
+        if label.startswith(VERDICT_PREFIX) and label != kept:
+            host.remove_label(project, number, label)
 
 
 def _report_text(report) -> str:

@@ -130,6 +130,12 @@ class FakeCodeHost:
         if label not in labels:
             labels.append(label)
 
+    def remove_label(self, project, number, label):
+        self.calls.append(("remove_label", project, number, label))
+        labels = self.get_issue(project, number).labels
+        if label in labels:
+            labels.remove(label)
+
     def get_milestone(self, project, title):
         return self.milestones.get((project, title))
 

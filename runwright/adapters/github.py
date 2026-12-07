@@ -156,6 +156,9 @@ class GitHub:
         self._run(["label", "create", label, "--repo", project, "--force"])
         self._run(["issue", "edit", str(number), "--repo", project, "--add-label", label])
 
+    def remove_label(self, project: str, number: int, label: str) -> None:
+        self._run(["issue", "edit", str(number), "--repo", project, "--remove-label", label])
+
     # --- milestones ----------------------------------------------------------
 
     def get_milestone(self, project: str, title: str) -> Milestone | None:
