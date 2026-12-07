@@ -89,7 +89,7 @@ merge = "ask"
 skill = "product"
 cli = "claude"
 model = "opus"
-results = ["done", "blocked"]
+results = ["done", "revise", "blocked"]
 writes = "specs and issue drafts, never code"
 
 [roles.architect]

@@ -29,11 +29,15 @@ nodes:
       Suggested: Type <t>, Size <s>, Trust <t>
       Give `{"verdict": ..., "type": ..., "size": ..., "trust": ...}` as your report data.
     on:
-      done: report
+      done: label
       revise:
         next: advice
         max: 1
       blocked: escalate
+  label:
+    action: mark_verdict
+    on:
+      ok: report
   report:
     action: comment_report
     on:
