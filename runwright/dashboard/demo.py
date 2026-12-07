@@ -109,7 +109,8 @@ def _live_shaping(connection, clock):
 
 
 def _mission(connection, clock):
-    orders = {"issues": [44, 45, 46], "budget_usd": 25, "charter": "default"}
+    orders = {"issues": [44, 45, 46], "budget_usd": 25,
+              "charter": ["launch two issues at the same time", "touch the payment provider's configuration"]}
     report = "Two of three features in flight; #44 blocked on the rounding rule, waiting for the architect's answer."
     connection.execute("INSERT OR REPLACE INTO missions(id, project, milestone, captain, status, orders_json, budget_usd, "
                        "spent_usd, report, started_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)",

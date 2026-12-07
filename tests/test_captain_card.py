@@ -1,9 +1,14 @@
 """#148 : la fiche d'une mission présente son captain. La page se joue dans `node`, comme pour l'anglais (#139)."""
 
+import json
 import re
 import shutil
+import sqlite3
 import unittest
 
+from runwright import config as configs, launch
+from runwright.dashboard import server
+from tests.test_dashboard import SCHEMA
 from tests.test_dashboard_english import _words
 from tests.test_mission_voyage import _card, _row, _sourced, _voyaging
 
@@ -76,6 +81,105 @@ class MeetYourCaptainTest(unittest.TestCase):
 
     def test_l_avatar_se_decrit(self):
         self.assertIn('aria-label="The captain: a cheerful young pirate in a big straw hat"', _captain(_sourced()))
+
+
+PLUGIN_NEVER = ["merge without a green proof", "contradict the validated spec", "leave the mission's objective",
+                "exceed the mission's budget"]
+ONE_AT_A_TIME = "launch two issues at the same time"
+
+
+def _lines_of(orders: dict) -> list[str]:
+    """Ce que le captain de ces ordres ne fait jamais, sur la seule config du plugin."""
+    config = dict(configs.layers(None))["plugin"]
+    return configs.captain_never(launch.config_of_mission(config, {"orders": orders}), orders)
+
+
+class CharterLinesTest(unittest.TestCase):
+    """C2 : les lignes, celles du plugin puis celles des ordres."""
+
+    def test_sans_charter_dans_les_ordres_il_n_y_a_que_celles_de_la_config(self):
+        self.assertEqual(PLUGIN_NEVER, _lines_of({"objective": "ship"}))
+
+    def test_le_charter_des_ordres_s_ajoute_apres(self):
+        self.assertEqual(PLUGIN_NEVER + [ONE_AT_A_TIME, "touch the engine"],
+                         _lines_of({"charter": [ONE_AT_A_TIME, "touch the engine"]}))
+
+    def test_une_ligne_deja_montree_n_est_pas_repetee(self):
+        orders = {"charter": ["merge without a green proof", ONE_AT_A_TIME, ONE_AT_A_TIME]}
+        self.assertEqual(PLUGIN_NEVER + [ONE_AT_A_TIME], _lines_of(orders))
+
+    def test_ce_qui_n_est_pas_un_texte_est_ignore(self):
+        self.assertEqual(PLUGIN_NEVER + [ONE_AT_A_TIME], _lines_of({"charter": ["", "  ", 3, ["x"], ONE_AT_A_TIME]}))
+
+    def test_un_charter_qui_n_est_pas_une_liste_est_ignore(self):
+        self.assertEqual(PLUGIN_NEVER, _lines_of({"charter": "default"}))
+
+    def test_le_config_des_ordres_remplace_la_liste_comme_pour_le_captain(self):
+        orders = {"config": {"charters": {"captain": {"never": ["deploy"]}}}, "charter": [ONE_AT_A_TIME]}
+        self.assertEqual(["deploy", ONE_AT_A_TIME], _lines_of(orders))
+
+
+def _base(orders: dict) -> sqlite3.Connection:
+    """Une base qui porte la mission `cap7` de `shop` avec ces ordres."""
+    connection = sqlite3.connect(":memory:")
+    connection.row_factory = sqlite3.Row
+    connection.executescript(SCHEMA)
+    connection.execute("INSERT INTO missions(id, project, milestone, captain, status, orders_json) VALUES "
+                       "('cap7', 'shop', 'CAP-007', 'captain:shop:CAP-007', 'active', ?)", (json.dumps(orders),))
+    return connection
+
+
+def _failing(project: str, orders: dict) -> list[str]:
+    raise OSError("unreadable config")
+
+
+class ServedCharterTest(unittest.TestCase):
+    """C2 : le serveur tient les lignes du fournisseur de son appelant, mission par mission."""
+
+    def setUp(self):
+        self.connection = _base({"objective": "ship"})
+        self.addCleanup(self.connection.close)
+
+    def test_chaque_mission_porte_les_lignes_de_son_projet_et_de_ses_ordres(self):
+        overview = server.overview(self.connection, charter=lambda project, orders: [project, orders["objective"]])
+        self.assertEqual(["shop", "ship"], overview["missions"][0]["never"])
+
+    def test_sans_fournisseur_ou_quand_il_echoue_la_page_a_tout_de_meme_la_mission(self):
+        for charter in (None, _failing):
+            self.assertIsNone(server.overview(self.connection, charter=charter)["missions"][0]["never"])
+
+    def test_un_charter_qui_change_rafraichit_la_page(self):
+        first = server.overview(self.connection, charter=lambda *_: ["deploy"])
+        same = server.overview(self.connection, first["version"], charter=lambda *_: ["deploy"])
+        changed = server.overview(self.connection, first["version"], charter=lambda *_: ["push"])
+        self.assertTrue(same["unchanged"])
+        self.assertEqual(["push"], changed["missions"][0]["never"])
+
+
+def _never(mission: dict) -> str:
+    return re.search(r"<h4>Never</h4>(.*?)</div>", _captain(mission), re.S).group(1)
+
+
+@unittest.skipUnless(shutil.which("node"), "node is not installed")
+class NeverTest(unittest.TestCase):
+    """C2 : la carte montre chaque ligne, dans l'ordre."""
+
+    def test_chaque_ligne_se_lit_dans_l_ordre(self):
+        lines = PLUGIN_NEVER + [ONE_AT_A_TIME]
+        shown = re.findall(r"<li>(.*?)</li>", _never(_sourced(never=lines)))
+        self.assertEqual(lines, shown)
+
+    def test_une_ligne_ne_peut_pas_ecrire_dans_la_page(self):
+        self.assertIn("&lt;b&gt;", _never(_sourced(never=["<b>"])))
+
+    def test_un_charter_illisible_est_dit(self):
+        self.assertEqual("Not available.", _words(_never(_sourced(never=None))))
+
+    def test_un_charter_vide_aussi(self):
+        self.assertEqual("No line in the charter.", _words(_never(_sourced(never=[]))))
+
+    def test_l_objectif_n_est_pas_repete_dans_la_carte(self):
+        self.assertNotIn("nothing beyond them", _captain(_sourced()))
 
 
 if __name__ == "__main__":
