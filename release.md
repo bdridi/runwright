@@ -1,5 +1,11 @@
 # Release notes
 
+## 0.39.0
+
+### Features
+
+- Dashboard: the sidebar opens with a Runwright logo that leads to Overview, the menu entries have icons, each count has one meaning said on hover (needs a decision, running, active missions), and Overview starts with "Needs a decision". (#141)
+
 ## 0.38.0
 
 ### Features
