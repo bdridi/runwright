@@ -131,5 +131,61 @@ class CalmWaterStyleTest(unittest.TestCase):
         self.assertIn("animation:none", _rule(".dk-wave.calm"))
 
 
+def _band_style() -> str:
+    """Les règles du bandeau : de son commentaire à celui de l'en-tête."""
+    page = PAGE.read_text()
+    return page[page.index("/* le quai : un bandeau"):page.index("/* l'en-tête : le nom")]
+
+
+def _selectors(declaration: str, style: str) -> set[str]:
+    """Les sélecteurs des règles de `style` dont une déclaration correspond à ce motif."""
+    rules = re.findall(r"([^{}\n;]+)\{([^{}]*)\}", re.sub(r'url\("[^"]*"\)', "url()", style))
+    return {one.strip() for selectors, body in rules if re.search(declaration, body) for one in selectors.split(",")}
+
+
+def _reduced_motion_style() -> str:
+    return _band_style().split("@media (prefers-reduced-motion: reduce) {")[1]
+
+
+class ReducedMotionStyleTest(unittest.TestCase):
+    """C4 : avec « réduire les animations », rien ne bouge dans le bandeau."""
+
+    def test_tout_ce_qui_s_anime_s_arrete(self):
+        moving = _selectors(r"animation:(?!none)", _band_style())
+        self.assertIn(".dk-scene.approach .dk-boat", moving)
+        self.assertEqual(set(), moving - _selectors(r"animation:none", _reduced_motion_style()))
+
+    def test_rien_d_autre_que_des_animations_ne_fait_bouger_le_bandeau(self):
+        self.assertNotIn("transition:", _band_style())
+
+    def test_le_bateau_arrete_reste_visible_et_pres_du_phare_a_quai(self):
+        self.assertIn(".dk-boat { left:40%; }", _reduced_motion_style())
+        self.assertIn(".dk-scene.approach .dk-boat { left:calc(100% - 62px); }", _reduced_motion_style())
+
+
+@unittest.skipUnless(shutil.which("node"), "node is not installed")
+class NoColourAloneTest(unittest.TestCase):
+    """C4 : sans couleur, les trois états gardent des mots et des dessins différents."""
+
+    def test_chaque_etat_a_son_mot(self):
+        words = [re.search(r"<b>(.*?)</b>", _band(state)).group(1) for state in ("sailing", "docking", "docked")]
+        self.assertEqual(["Sailing", "Docking", "Docked"], words)
+
+    def test_chaque_etat_a_son_dessin(self):
+        drawings = [re.sub(r'<span class="(?:dk-txt|dock-acts)">.*?(?=<span class="dk-scene|$)', "", _band(state))
+                    for state in ("sailing", "docking", "docked")]
+        self.assertEqual(3, len(set(drawings)))
+
+
+class PhoneDrawingStyleTest(unittest.TestCase):
+    """C4 : sur un téléphone la mer s'efface, mais le phare reste : en mer et au retour n'ont pas le même dessin."""
+
+    def test_le_phare_reste_quand_on_rentre(self):
+        phone = _band_style().split("@media (max-width:900px) {")[1].split("@media")[0]
+        self.assertIn(".dk-scene { display:none; }", phone)
+        self.assertIn(".dk-scene.approach { display:block;", phone)
+        self.assertIn(".approach .dk-wave, .approach .dk-boat { display:none; }", phone)
+
+
 if __name__ == "__main__":
     unittest.main()

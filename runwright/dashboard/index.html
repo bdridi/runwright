@@ -115,10 +115,16 @@ pre.text { white-space:pre-wrap; word-break:break-word; margin:6px 0 0; padding:
   .dockbar .dock-acts label { display:inline-flex; align-items:center; gap:7px; min-height:36px; font-size:12.5px; color:var(--muted); cursor:pointer; }
   .dockbar .btn { min-height:34px; padding:0 14px; border-radius:8px; font-weight:600; }
   .dockbar.docking .btn, .dockbar.docked .btn { background:var(--strong); color:var(--on-strong); border-color:var(--strong); }
-  /* sur un téléphone la mer n'a pas la place : les mots et les boutons passent à la ligne */
+  /* sur un téléphone la mer n'a pas la place : les mots et les boutons passent à la ligne, seul le phare reste */
   @media (max-width:900px) {
     .dockbar { flex-wrap:wrap; padding:6px 16px; } .dk-txt { flex:1 1 150px; } .dk-scene { display:none; }
+    .dk-scene.approach { display:block; flex:none; min-width:0; width:30px; } .approach .dk-wave, .approach .dk-boat { display:none; }
     .dockbar .dock-acts label { min-height:40px; font-size:12px; } .dockbar .btn { min-height:40px; }
+  }
+  /* « réduire les animations » : la même image, arrêtée */
+  @media (prefers-reduced-motion: reduce) {
+    .dk-wave, .dk-boat, .dk-scene.approach .dk-boat, .dk-boat svg { animation:none; }
+    .dk-boat { left:40%; } .dk-scene.approach .dk-boat { left:calc(100% - 62px); }
   }
   /* l'en-tête : le nom, le projet, les quatre sections ; une deuxième ligne de sous-onglets sur les pages de liste */
   body { display:flex; flex-direction:column; min-height:100%; }
