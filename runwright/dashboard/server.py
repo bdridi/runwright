@@ -15,8 +15,8 @@ API JSON :
 - `/api/runs?project=&status=&family=&workflow=&q=&page=&per_page=` : une page des runs d'un périmètre, les actifs
   d'abord (`run_list.py`) ; `status=running|needs|parked|done|failed` (`active`, gardé pour les anciens liens : running
   et needs) ;
-- `/api/run/<id>` : un run (état, workflow dessiné d'avance, événements, rapports, coûts ; pour un shaping, l'aboutissement
-  de ses drafts) ;
+- `/api/run/<id>` : un run (état, workflow dessiné d'avance, événements, rapports, coûts ; `issue_cost`, ce que son issue
+  a coûté tous runs réunis, par rôle : `issue_cost.py` ; pour un shaping, l'aboutissement de ses drafts) ;
 - `/api/missions` : les missions, leur objectif, leurs phases (préparation, navigation), leur programme et son
   avancement, leur budget, leur rapport et les décisions prises seul ;
 - `/api/costs?project=` : le Box Office (les runs, le pilotage) et le quota de Claude.
@@ -43,7 +43,7 @@ from datetime import datetime, timezone
 from urllib.parse import parse_qs, unquote, urlparse
 
 from runwright import doctor_report, quota
-from runwright.dashboard import box_office, programme, run_list
+from runwright.dashboard import box_office, issue_cost, programme, run_list
 from runwright.dashboard.at_work import with_workers
 from runwright.dashboard.flow import flow_of
 
@@ -175,6 +175,7 @@ def run_detail(connection, run_id):
         "reports": [_report(event) for event in events if event["kind"] == "worker_report"],
         "escalation": escalation and {**escalation, "holder": run["worker"]["holder"]},
         "costs": costs,
+        "issue_cost": issue_cost.of(connection, row["project"], row["issue"]),
         "outcome": _outcome(connection, row, state),
     }
 
