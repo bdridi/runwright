@@ -131,5 +131,40 @@ class OneMeaningPerCountTest(unittest.TestCase):
         self.assertIn(".cnt.teal { background:#14b8a6;", PAGE.read_text())
 
 
+OVERVIEW_ORDER = ["Needs a decision", "Health · agents", "Costs", "Live runs", "Workflows"]
+
+
+def _headings(page: str) -> list[str]:
+    """Les titres de section de la vue d'ensemble, sans leur compte ni leur lien."""
+    titles = re.findall(r"<section><h3>(.*?)</h3>", page, re.S)
+    return [re.split(r"\s*<", title)[0] for title in titles]
+
+
+def _escalation(run: str, issue: int, cause: str, holder: str) -> dict:
+    return {"run": run, "project": "shop", "workflow": "build", "issue": issue, "node": "proof", "cause": cause,
+            "holder": holder, "at": "2026-12-07T10:00:00+00:00"}
+
+
+@unittest.skipUnless(shutil.which("node"), "node is not installed")
+class OverviewStartsWithDecisionsTest(unittest.TestCase):
+    """C4 : la vue d'ensemble commence par ce qui attend une décision."""
+
+    def test_les_runs_a_decider_sont_la_premiere_section_au_dessus_des_agents(self):
+        escalations = [_escalation("e0", 136, "wait_ci.no_checks", "first-mate"),
+                       _escalation("e1", 44, "gate.plan", "director")]
+        page = _play("return overviewPage();", {**_busy(), "escalations": escalations})
+        self.assertEqual(OVERVIEW_ORDER, _headings(page))
+        first = _words(re.search(r"<section>.*?</section>", page, re.S).group())
+        self.assertTrue(first.startswith("Needs a decision 2 "), first)
+        for shown in ("wait_ci.no_checks with the first-mate", "build #136", "plan gate with you", "build #44", "shop"):
+            self.assertIn(shown, first)
+
+    def test_sur_une_machine_au_repos_la_section_le_dit_et_la_page_garde_son_ordre(self):
+        page = _play("return overviewPage();", {**EMPTY_OVERVIEW, "dock": {"state": "docked"}})
+        self.assertEqual(OVERVIEW_ORDER, _headings(page))
+        first = _words(re.search(r"<section>.*?</section>", page, re.S).group())
+        self.assertEqual("Needs a decision Nothing needs a decision.", first)
+
+
 if __name__ == "__main__":
     unittest.main()

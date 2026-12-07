@@ -618,7 +618,7 @@ function pagerOf(key, at, total) {
 const metric = (label, value, unit = '') => `<div class="metric"><small>${label}</small><b>${value}</b>${unit ? `<span class="unit">${unit}</span>` : ''}</div>`;
 const bar = (done, total, cls = '') => `<div class="bar"><i class="${cls}" style="width:${total ? Math.min(100, 100 * done / total) : 0}%"></i></div>`;
 
-/* --- vue d'ensemble : la santé, les escalades en tête, les runs vivants --------------------- */
+/* --- vue d'ensemble : les décisions attendues en tête, puis la santé et les runs vivants ----- */
 const AGENT_OK = new Set(['running', 'idle', 'ready', 'alive']);
 function agentsStrip() {
   if (!OV.agents.length) return '<p class="empty">No agent recorded in the database.</p>';
@@ -645,16 +645,22 @@ function rowsTable(rows) {
     ${rows.map(r => `<tr data-href="#/run/${encodeURIComponent(r.id)}"><td class="mono">${esc(r.id)}</td><td>${esc(r.workflow)}</td><td>${itemOf(r)}</td><td><span class="proj">${esc(r.project)}</span></td>
     <td class="mono">${esc(r.node)}</td><td>${statusCell(r)}</td><td>${esc(r.mode)}</td><td class="elapsed num">${liveDur(r.started_at, ENDED.has(r.status) ? r.updated_at : null)}</td><td class="num">${money(r.cost_usd)}</td></tr>`).join('')}</tbody></table>`;
 }
+/* La première section, toujours là : les runs qui attendent une décision, ou la phrase qui dit qu'il n'y en a pas. */
+function decisionsSection(open) {
+  const count = open.length ? ` <span class="cnt q">${open.length}</span>` : '';
+  const cards = open.length ? `<div class="diagrams">${open.map(escalationCard).join('')}</div>` : '<p class="empty">Nothing needs a decision.</p>';
+  return `<section><h3>Needs a decision${count}</h3>${cards}</section>`;
+}
 function overviewPage() {
   const esc_ = escalations(), runs = live(), ms = missions().filter(m => m.status === 'active');
   const all = OV.costs, running = runningOf(runs).length;
   return `<div class="hero-line"><h1 style="margin:0">Overview</h1><span>${grouped(running)} running · ${needText(esc_.length)}</span></div>
-    <section><h3>Health · agents</h3>${agentsStrip()}</section>
-    ${esc_.length ? `<section><h3>Needs a decision <span class="cnt q">${esc_.length}</span></h3><div class="diagrams">${esc_.map(escalationCard).join('')}</div></section>` : ''}
+    ${decisionsSection(esc_)}
     <div class="kpis">
       <div class="kpi"><small>Live runs</small><b class="${runs.length ? 'run' : ''}">${runs.length}</b></div>
       <div class="kpi"><small>Needs a decision</small><b class="${esc_.length ? 'q' : ''}">${esc_.length}</b></div>
       <div class="kpi"><small>Active missions</small><b class="${ms.length ? 'accent' : ''}">${ms.length}</b></div></div>
+    <section><h3>Health · agents</h3>${agentsStrip()}</section>
     <section><h3>Costs <a class="more" href="#/costs">details</a></h3><div class="kpis">
       ${[['today', 'Today'], ['week', '7 days'], ['month', '30 days']].map(([k, l]) => `<div class="kpi"><small>${l}</small><b>${usd(all.periods[k].usd)}</b><em>incl. steering ${usd(all.periods[k].piloting)}</em></div>`).join('')}
       <div class="kpi"><small>Since the start</small><b>${usd(all.usd)}</b><em>${known(all.runs, all.priced)}</em></div></div>
