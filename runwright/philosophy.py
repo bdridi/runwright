@@ -9,6 +9,7 @@ from runwright.config import plugin_root, runwright_home
 MOMENTS = ("start", "scope", "ask", "blocked", "red", "report")
 MOMENTS_LINE = ("Your instructions list the director's meditations by moment (start, scope, ask, blocked, red, report): "
                 "when you reach a moment, open its meditations.")
+MEDITATION_CAP = 12  # les méditations en vigueur : les 9 du plugin et la place de 3 autres
 RULE_ID = re.compile(r"R-[a-z0-9]+(-[a-z0-9]+)*")
 FENCE = "---"
 HEADING = "## The director's philosophy"
@@ -43,6 +44,25 @@ def files(project_dir: str | None, plugin_dir: Path | None = None) -> list[tuple
     roots = {layer: folder.parent for layer, folder in folders}
     texts = [*_values(folders), *_rules(folders), *_merged(folders, "meditations")]
     return [(text.layer, text.path.relative_to(roots[text.layer]).as_posix(), text.path) for text in texts]
+
+
+def layer_problems(project_dir: str | None, plugin_dir: Path | None = None) -> list[tuple[str, str]]:
+    """Ce qui cloche dans la philosophie de la couche la plus forte (la machine sans projet), `(constat, remède)` : sa
+    structure et le plafond de ce qui est en vigueur, jamais la prose."""
+    folders = _layer_folders(project_dir, plugin_dir)
+    layer, folder = folders[-1]
+    structure = [problem for path in _paths(folder) for problem in _file_problems(layer, folder, path)]
+    return [*structure, *_cap_problems(folders)]
+
+
+def layer_summary(project_dir: str | None) -> str:
+    """Ce que porte la couche la plus forte (la machine sans projet)."""
+    _, folder = _layer_folders(project_dir, None)[-1]
+    paths = _paths(folder)
+    if not paths:
+        return "no philosophy"
+    rules, meditations = (sum(path.parent == folder / kind for path in paths) for kind in ("rules", "meditations"))
+    return f"{rules} rule(s), {meditations} meditation(s)"
 
 
 def _layer_folders(project_dir: str | None, plugin_dir: Path | None) -> list[tuple[str, Path]]:
@@ -119,6 +139,41 @@ def _texts(folders: list[tuple[str, Path]], kind: str) -> list[Text]:
     """Les textes lisibles d'une sorte, triés par id puis de la couche la plus faible à la plus forte."""
     found = [_read(layer, path) for layer, folder in folders for path in (folder / kind).glob("*.md")]
     return sorted((text for text in found if text), key=lambda text: text.id)
+
+
+def _paths(folder: Path) -> list[Path]:
+    """Les fichiers de philosophie d'une couche : ses valeurs, ses règles, ses méditations."""
+    values = [folder / "values.md"] if (folder / "values.md").is_file() else []
+    return [*values, *sorted((folder / "rules").glob("*.md")), *sorted((folder / "meditations").glob("*.md"))]
+
+
+def _file_problems(layer: str, folder: Path, path: Path) -> list[tuple[str, str]]:
+    name, text, found = path.relative_to(folder).as_posix(), _read(layer, path), []
+    if path.parent == folder / "rules" and not RULE_ID.fullmatch(path.stem):
+        found.append((f"{name}: a rule with no id in its file name", "name it R-<kebab-case>.md, e.g. R-red-test.md"))
+    if text is None:
+        found.append((f"{name}: malformed front matter",
+                      "close the block with '---' and write each of its lines as 'key: value'"))
+    elif path.parent == folder / "meditations":
+        found += _meditation_problems(name, text)
+    return found
+
+
+def _meditation_problems(name: str, meditation: Text) -> list[tuple[str, str]]:
+    found = [(f"{name}: unknown moment '{moment}'", f"use one of: {', '.join(MOMENTS)}")
+             for moment in _words(meditation.meta.get("when", [])) if moment not in MOMENTS]
+    if not meditation.meta.get("line") and meditation.meta.get("off") is not True:
+        found.append((f"{name}: a meditation with no line", "add 'line: <one sentence>' to its front matter"))
+    return found
+
+
+def _cap_problems(folders: list[tuple[str, Path]]) -> list[tuple[str, str]]:
+    """La liste est lue en entier à chaque prompt : on la garde courte, sans jamais en cacher une."""
+    count = len(_in_effect(_merged(folders, "meditations")))
+    if count <= MEDITATION_CAP:
+        return []
+    return [(f"meditations/: {count} meditations in effect, the cap is {MEDITATION_CAP}",
+             "remove one, or turn one off with a file of the same name holding 'off: true'")]
 
 
 def _read(layer: str, path: Path) -> Text | None:

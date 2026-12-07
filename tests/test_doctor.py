@@ -84,8 +84,8 @@ class HealthyTest(DoctorCase):
         names = [line.split(": ")[1] for line in lines[:-1]]
         self.assertEqual(names, ["tool git", "tool python3", "tool gh", "tool claude", "tool orca", "gh auth", "home",
                                  "launcher", "version", "terminal first-mate", "terminal monitor",
-                                 "terminal dashboard", "mailbox first-mate", "roles", "registry", "config", "capacity",
-                                 "triggers", "workflows", "roles",
+                                 "terminal dashboard", "mailbox first-mate", "roles", "philosophy", "registry", "config",
+                                 "capacity", "triggers", "workflows", "roles", "philosophy",
                                  "repo flownest-api", "queue field Runwright Status", "queue field Runwright Size",
                                  "queue field Runwright Trust", "ci secrets flownest-api"])
 
@@ -284,6 +284,77 @@ class RoleFilesTest(DoctorCase):
         self.machine_role_file("developer.extend.md")
         self.assertEqual(["warning machine: roles: developer.md and developer.extend.md both extend developer -> merge "
                           "them into developer.extend.md"], self.role_lines("machine"))
+
+
+class PhilosophyTest(DoctorCase):
+    """La structure de la philosophie d'une couche : noms, front matter, moments et plafond, jamais la prose."""
+
+    def project_text(self, name, content="mine\n"):
+        self.text(self.project_dir / ".runwright" / "philosophy" / name, content)
+
+    def machine_text(self, name, content="mine\n"):
+        self.text(self.home / "philosophy" / name, content)
+
+    def text(self, path, content):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(content)
+
+    def meditation(self, name, when="[red]"):
+        self.project_text(f"meditations/{name}.md", f"---\nline: A line.\nwhen: {when}\n---\nWhy.\n")
+
+    def philosophy_lines(self, scope="flownest"):
+        checks, lines = self.run_doctor()
+        self.assertFalse(doctor.has_failure(checks))
+        return [line for line in lines if f" {scope}: philosophy: " in line]
+
+    def test_une_regle_sans_id_dans_son_nom_est_un_avertissement(self):
+        self.project_text("rules/red-test.md")
+        self.assertEqual(["warning flownest: philosophy: rules/red-test.md: a rule with no id in its file name -> name "
+                          "it R-<kebab-case>.md, e.g. R-red-test.md"], self.philosophy_lines())
+
+    def test_un_moment_inconnu_est_un_avertissement(self):
+        self.meditation("patience", "[later]")
+        self.assertEqual(["warning flownest: philosophy: meditations/patience.md: unknown moment 'later' -> use one of: "
+                          "start, scope, ask, blocked, red, report"], self.philosophy_lines())
+
+    def test_une_meditation_sans_ligne_est_un_avertissement(self):
+        self.project_text("meditations/patience.md", "---\nwhen: [red]\n---\nWhy.\n")
+        self.assertEqual(["warning flownest: philosophy: meditations/patience.md: a meditation with no line -> add "
+                          "'line: <one sentence>' to its front matter"], self.philosophy_lines())
+
+    def test_un_fichier_off_n_a_pas_besoin_de_ligne(self):
+        self.project_text("meditations/amor-fati.md", "---\noff: true\n---\n")
+        self.assertEqual(["ok      flownest: philosophy: 0 rule(s), 1 meditation(s)"], self.philosophy_lines())
+
+    def test_plus_de_meditations_en_vigueur_que_le_plafond_est_un_avertissement(self):
+        for number in range(4):  # 9 méditations du plugin, 4 du projet
+            self.meditation(f"mine-{number}")
+        self.assertEqual(["warning flownest: philosophy: meditations/: 13 meditations in effect, the cap is 12 -> "
+                          "remove one, or turn one off with a file of the same name holding 'off: true'"],
+                         self.philosophy_lines())
+
+    def test_le_plafond_se_compte_apres_la_fusion_sans_les_off(self):
+        for number in range(4):
+            self.meditation(f"mine-{number}")
+        self.project_text("meditations/amor-fati.md", "---\noff: true\n---\n")
+        self.assertEqual(["ok      flownest: philosophy: 0 rule(s), 5 meditation(s)"], self.philosophy_lines())
+
+    def test_un_front_matter_mal_forme_est_un_avertissement(self):
+        self.project_text("values.md", "---\nnever closed\n")
+        self.assertEqual(["warning flownest: philosophy: values.md: malformed front matter -> close the block with '---' "
+                          "and write each of its lines as 'key: value'"], self.philosophy_lines())
+
+    def test_la_couche_de_la_machine_est_controlee_sous_la_machine(self):
+        self.machine_text("rules/red-test.md")
+        self.assertEqual(["warning machine: philosophy: rules/red-test.md: a rule with no id in its file name -> name "
+                          "it R-<kebab-case>.md, e.g. R-red-test.md"], self.philosophy_lines("machine"))
+        self.assertEqual(["ok      flownest: philosophy: no philosophy"], self.philosophy_lines())
+
+    def test_une_couche_saine_est_ok(self):
+        self.project_text("values.md", "Readability first.\n")
+        self.project_text("rules/R-red-test.md", "Anything at all, never judged.\n")
+        self.meditation("patience")
+        self.assertEqual(["ok      flownest: philosophy: 1 rule(s), 1 meditation(s)"], self.philosophy_lines())
 
 
 class NoOrcaTest(DoctorCase):

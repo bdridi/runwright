@@ -203,6 +203,11 @@ class MeditationsLivreesTest(PhilosophieTestCase):
                 listed.setdefault(moment, []).append(Path(path).stem)
         self.assertEqual(SEEDS, listed)
 
+    def test_le_controle_de_structure_ne_leur_trouve_rien(self):
+        # la couche contrôlée est la plus forte : la machine, posée ici sur le dossier du plugin
+        with mock.patch.dict(os.environ, {"RUNWRIGHT_HOME": str(ROOT)}):
+            self.assertEqual([], philosophy.layer_problems(None))
+
     def test_le_plugin_ne_livre_ni_valeur_ni_regle(self):
         self.assertNotIn("### Values", self.shipped)
         self.assertNotIn("### Rule", self.shipped)
