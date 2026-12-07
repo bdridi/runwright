@@ -315,7 +315,9 @@ schema_version(version INTEGER)
 
 Kinds d'événements : `run_started`, `node_started`, `node_result`, `worker_started`, `worker_report`, `question`,
 `answer`, `action_done`, `gate`, `escalation`, `remedy`, `fact`, `decided_alone`, `rate_limited` (`{action, until}`, §5), `run_finished`, `dock` (les
-transitions du quai, §8.4, sur le journal `machine` : `{state, by, park_gated, parked}`). Le dashboard ne lit que ces
+transitions du quai, §8.4, sur le journal `machine` : `{state, by, park_gated, parked}`). Un `worker_report` porte
+`result`, `summary`, `repo` et, à plat avec eux, les `data` du rapport telles quelles, pour tout rôle (les trois
+premières gagnent) : le `rules_broken` d'un rejet du reviewer se lit là. Le dashboard ne lit que ces
 tables et, hors de la base, deux fichiers à côté d'elle ou dans `~/.runwright/` (le quota, §7.1, et le quai) ; la config
 des couloirs lui est donnée par son appelant (§8.5).
 

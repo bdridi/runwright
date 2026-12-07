@@ -31,10 +31,12 @@ The issue (context, out of scope, Decisions, your repo's section, Amendments), t
 
 End with `runwright report --run <id> --unit <unit> --result <approved|rejected|escalate> --summary "..."`. The summary is the review, as below; the run publishes it.
 
+When you reject, give each blocking point that breaks a rule its id in Ref (`Ref: rule R-red-test`), and pass the ids of every rule broken as data: `--data-file` holding `{"rules_broken": ["R-red-test"]}`. A review that breaks no rule passes no `rules_broken`.
+
 ```
 Previous points: 1 fixed, 2 not fixed: <why> | first round
 Blocking:
-1. `file:line` - what is wrong. Ref: <task|criterion|rule|decision>. Expected: <...>.
+1. `file:line` - what is wrong. Ref: <task|criterion|rule id|decision>. Expected: <...>.
 Notes:
 - `file:line` - remark | none
 Escalation: <only for escalate: the reason and what the owner must decide>
