@@ -107,7 +107,7 @@ pre.text { white-space:pre-wrap; word-break:break-word; margin:6px 0 0; padding:
   .top nav a:hover { color:var(--fg); background:var(--soft); } .top nav a > i { width:16px; text-align:center; }
   .loading { color:var(--faint); font-size:13px; margin:24px 0; }
   .cnt { min-width:18px; height:18px; padding:0 5px; border-radius:999px; background:var(--soft); color:var(--fg); font-size:11px; font-weight:600; display:inline-grid; place-items:center; font-variant-numeric:tabular-nums; }
-  .cnt.q { background:var(--q-dot); color:#0a0a0a; } .cnt.run { background:var(--run-dot); color:#0a0a0a; } .top nav a.on .cnt:not(.q):not(.run):not(.bad) { background:var(--line); }
+  .cnt.q { background:var(--q-dot); color:#0a0a0a; } .cnt.run { background:var(--run-dot); color:#0a0a0a; } .cnt.teal { background:#14b8a6; color:#06201d; }
   .cnt.bad { background:var(--bad); color:var(--on-bad); display:inline-flex; align-items:center; gap:4px; padding:0 6px; }
   .cnt.bad i.dot { width:6px; height:6px; border-radius:50%; background:currentColor; }
   .health { margin-left:auto; display:flex; align-items:center; gap:6px; color:var(--muted); font-size:12px; }
@@ -467,7 +467,7 @@ pre.text { white-space:pre-wrap; word-break:break-word; margin:6px 0 0; padding:
   .ver { font-family:"Geist Mono", ui-monospace, monospace; font-size:11.5px; color:var(--faint); }
   .top nav { margin-left:0; }
   .top nav a.on { background:var(--accent-bg); color:var(--accent); font-weight:600; box-shadow:inset 0 -2px 0 var(--accent); }
-  .top nav a.on .cnt:not(.q):not(.run):not(.bad) { background:color-mix(in srgb, var(--accent) 20%, transparent); color:var(--accent); }
+  .top nav a.on .cnt:not(.q):not(.teal):not(.bad) { background:color-mix(in srgb, var(--accent) 20%, transparent); color:var(--accent); }
   .subnav a.on { border-bottom-color:var(--accent); color:var(--accent); }
   .more { color:var(--accent); }
   .kpi b.run, .metric b.run { color:var(--run); } .kpi b.q, .metric b.q { color:var(--q); } .kpi b.accent { color:var(--accent); } .kpi b.bad { color:var(--bad); }
@@ -1442,15 +1442,21 @@ function route() {
 }
 const sectionOf = rt => rt.page === 'run' ? 'wf' : rt.page;
 const sectionHref = k => k === 'costs' ? '#/costs/runs' : k === 'clinic' ? '#/clinic/capacity' : `#/${k}`;
-const sectionBadge = k => !OV ? {n:0, cls:''} : k === 'overview' ? (escalations().length ? {n:escalations().length, cls:'q'} : {n:live().length, cls:'run'})
-  : k === 'missions' ? {n:missions().filter(m => m.status === 'active').length, cls:''}
-  : k === 'clinic' ? {n:problems().length, cls:'bad'} : {n:0, cls:''};
+/* Un compte par entrée, d'un seul sens, que `tip` dit au survol ; le compte de la Clinic est celui du doctor. */
+const SECTION_COUNTS = {
+  overview:() => { const n = escalations().length; return {n, cls:'q', tip:`${plural(n, 'run')} ${needs(n)}`}; },
+  wf:() => { const n = runningOf(live()).length; return {n, cls:'teal', tip:`${plural(n, 'run')} running`}; },
+  missions:() => { const n = missions().filter(m => m.status === 'active').length; return {n, cls:'', tip:plural(n, 'active mission')}; },
+  clinic:() => ({n:problems().length, cls:'bad'}),
+};
+const sectionCount = k => (OV && SECTION_COUNTS[k]?.()) || {n:0};
 const SECTION_ICON = {overview:'fa-compass', wf:'fa-diagram-project', missions:'fa-flag', costs:'fa-coins', clinic:'fa-stethoscope'};
 const iconOf = k => `<i class="fa-solid ${SECTION_ICON[k]}" aria-hidden="true"></i>`;
 const countBadge = (n, cls) => n ? `<span class="cnt ${cls}">${cls === 'bad' ? '<i class="dot"></i>' : ''}${n}</span>` : '';
-const badgeOf = k => { const {n, cls} = sectionBadge(k); return countBadge(n, cls); };
+const badgeOf = k => { const {n, cls} = sectionCount(k); return countBadge(n, cls); };
+const tipOf = k => { const {n, tip} = sectionCount(k); return n && tip ? `title="${tip}"` : ''; };
 /* Une entrée de menu : le même lien en haut et en bas, seul son dessin change. */
-const sectionLink = (k, on, inside) => `<a href="${sectionHref(k)}" class="${k === on ? 'on' : ''}" ${k === on ? 'aria-current="page"' : ''}>${inside}</a>`;
+const sectionLink = (k, on, inside) => `<a href="${sectionHref(k)}" class="${k === on ? 'on' : ''}" ${k === on ? 'aria-current="page"' : ''} ${tipOf(k)}>${inside}</a>`;
 function menu(rt) {
   const on = sectionOf(rt);
   return {

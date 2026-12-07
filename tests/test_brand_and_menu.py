@@ -4,7 +4,7 @@ import re
 import shutil
 import unittest
 
-from tests.test_dashboard_english import PAGE, _play, _words
+from tests.test_dashboard_english import EMPTY_OVERVIEW, PAGE, _play, _words
 
 
 def _sidebar() -> str:
@@ -71,6 +71,64 @@ class SectionMenuTest(unittest.TestCase):
         self.assertIn(".tabbar { display:grid; grid-template-columns:repeat(5, minmax(0, 1fr));", page)
         height = re.search(r"\.tabbar a \{[^}]*min-height:(\d+)px", page).group(1)
         self.assertGreaterEqual(int(height), 44)
+
+
+def _busy(running: int = 5, needing: int = 2, missions: int = 1) -> dict:
+    """La machine occupée : des runs qui tournent (dont un en attente), des runs à décider, des missions actives."""
+    runs = [{"id": f"r{i}", "project": "shop", "status": "waiting" if i == 0 else "running"} for i in range(running)]
+    escalated = [{"id": f"e{i}", "project": "shop", "status": "escalated"} for i in range(needing)]
+    active = [{"id": f"m{i}", "project": "shop", "milestone": f"v{i}", "status": "active"} for i in range(missions)]
+    done = {"id": "old", "project": "shop", "milestone": "v0", "status": "done"}
+    return {**EMPTY_OVERVIEW, "projects": ["shop"], "live": runs + escalated,
+            "escalations": [{"run": run["id"], "project": "shop"} for run in escalated], "missions": active + [done]}
+
+
+def _counted(overview: dict) -> dict[str, tuple]:
+    """Par entrée du menu du haut : son compte, la couleur du compte et ce que dit son survol."""
+    found = {}
+    for entry in _entries(_play("return menu(route()).nav;", overview)):
+        count = re.search(r'<span class="cnt ?(\w*)">(\d+)</span>', entry)
+        tip = re.search(r'title="([^"]*)"', entry)
+        name = _words(entry).split()[0]
+        found[name] = (count and count.group(2), count and count.group(1), tip and tip.group(1))
+    return found
+
+
+@unittest.skipUnless(shutil.which("node"), "node is not installed")
+class OneMeaningPerCountTest(unittest.TestCase):
+    """C3 : chaque compte n'a qu'un sens, et le survol le dit."""
+
+    def test_la_machine_occupee(self):
+        found = _counted(_busy())
+        self.assertEqual(("2", "q", "2 runs need a decision"), found["Overview"])
+        self.assertEqual(("5", "teal", "5 runs running"), found["Workflows"])
+        self.assertEqual(("1", "", "1 active mission"), found["Missions"])
+        self.assertEqual((None, None, None), found["Costs"])
+
+    def test_au_singulier_et_au_pluriel(self):
+        found = _counted(_busy(running=1, needing=1, missions=2))
+        self.assertEqual("1 run needs a decision", found["Overview"][2])
+        self.assertEqual("1 run running", found["Workflows"][2])
+        self.assertEqual("2 active missions", found["Missions"][2])
+
+    def test_a_zero_ni_compte_ni_survol(self):
+        found = _counted(_busy(running=0, needing=0, missions=0))
+        for name in ("Overview", "Workflows", "Missions"):
+            self.assertEqual((None, None, None), found[name], name)
+
+    def test_la_vue_d_ensemble_ne_compte_jamais_les_runs_qui_tournent(self):
+        found = _counted(_busy(needing=0))
+        self.assertEqual((None, None, None), found["Overview"])
+        self.assertEqual("5", found["Workflows"][0])
+
+    def test_la_barre_du_telephone_compte_pareil(self):
+        tabs = _play("return menu(route()).tabs;", _busy())
+        self.assertEqual(["2 Overview", "5 Workflows", "1 Missions", "Costs", "Clinic"],
+                         [_words(entry) for entry in _entries(tabs)])
+        self.assertIn('title="2 runs need a decision"', _entries(tabs)[0])
+
+    def test_le_compte_des_workflows_est_sarcelle(self):
+        self.assertIn(".cnt.teal { background:#14b8a6;", PAGE.read_text())
 
 
 if __name__ == "__main__":
