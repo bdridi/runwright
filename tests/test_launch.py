@@ -98,6 +98,20 @@ class LaunchTest(unittest.TestCase):
         self.assertIn("machine:roles/developer.md", names)
         self.assertIn("project:AGENTS.md", names)
 
+    def test_deux_lancements_different_du_seul_fichier_edite_entre_eux(self):
+        home = self._write_instructions()
+        for number in (43, 44):
+            self.host.add_issue(PROJECT, number, f"Other {number}", type="Task")
+        self.config["capacity"]["building"]["lanes"] = 3
+        first = self._recorded_instructions(self._launch("build"))
+        unchanged = self._recorded_instructions(self._launch("build", issue=43))
+        (home / "roles" / "developer.md").write_text("Keep it smaller.")
+        edited = self._recorded_instructions(self._launch("build", issue=44))
+        self.assertEqual(first, unchanged)
+        self.assertNotEqual(first["hash"], edited["hash"])
+        changed = [new["path"] for old, new in zip(first["files"], edited["files"], strict=True) if old != new]
+        self.assertEqual(["machine:roles/developer.md"], changed)
+
     def test_le_titre_de_l_issue_est_note_au_lancement(self):
         self.assertEqual("Fix it", self._recorded_title(self._launch()))
 

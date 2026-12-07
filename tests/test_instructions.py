@@ -99,6 +99,19 @@ class FichiersEffectifsTest(EmpreinteTestCase):
         self.assertEqual(digest("\n".join(f"{path}\t{hash}" for path, hash in pairs)), found["hash"])
 
 
+class MemeFichiersMemeEmpreinteTest(EmpreinteTestCase):
+    def test_sans_rien_editer_deux_empreintes_sont_egales(self):
+        self.assertEqual(self.fingerprint(), self.fingerprint())
+
+    def test_une_edition_change_l_ensemble_et_ce_seul_fichier(self):
+        before, old = self.fingerprint()["hash"], self.hashes()
+        write(self.home, "roles/developer.md", "machine developer, edited")
+        after, new = self.fingerprint()["hash"], self.hashes()
+        self.assertNotEqual(before, after)
+        self.assertEqual(old.keys(), new.keys())
+        self.assertEqual(["machine:roles/developer.md"], [path for path in old if old[path] != new[path]])
+
+
 class MiseAJourDuPluginTest(EmpreinteTestCase):
     def test_les_memes_skills_installes_sous_une_autre_version_donnent_la_meme_empreinte(self):
         installs = self.folder()
