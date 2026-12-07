@@ -29,6 +29,10 @@ While shaping, never edit production code, tests or config and never create a br
 - Messages affichés (erreurs, refus, rapports, aide), notes de release et documentation du plugin en anglais ;
   docstrings, commentaires et noms de tests en français.
 - Chaque port a un adapter `fake` ; les tests ne touchent jamais au vrai GitHub ni au vrai Orca.
+- Le skill d'un rôle ou d'un agent (`skills/<skill>/SKILL.md`) est son **core** : tout ce qu'un autre nœud ou le moteur
+  lit (périmètre, droits git, `ask` / `report`, fin, gates, charte, confiance, formats qu'un autre rôle relit). Sa façon
+  de travailler, la **method**, est dans `skills/<skill>/method.md`, qu'une couche peut remplacer ou compléter : une
+  mécanique n'y entre jamais (ADR 0002).
 
 ## Versions
 
