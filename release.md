@@ -1,5 +1,12 @@
 # Release notes
 
+## 0.45.0
+
+### Features
+
+- The mission page has a "Meet your captain" card: a straw-hat captain who says where the mission stands, what it never does, what it decided alone, its budget and its model. (#148)
+    The separate Budget and Decided-alone cards are gone. A milestone's orders can add lines to the captain's charter with `charter = ["..."]`.
+
 ## 0.44.0
 
 ### Features
