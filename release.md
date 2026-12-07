@@ -1,5 +1,11 @@
 # Release notes
 
+## 0.40.0
+
+### Features
+
+- The dashboard's sidebar shows one card per project: its registry alias with the full name underneath, counters in words and two labelled lanes that fill the card. (#143)
+
 ## 0.39.0
 
 ### Features
