@@ -12,7 +12,7 @@ nothing says in a human voice where the mission stands.
 
 A card **"Meet your captain"** on the mission page: an original, cheerful straw-hat pirate avatar (an original
 character, not a copy of any existing one), "Captain of CAP-007", and a speech bubble with a **templated** line from the
-mission's state (no LLM). Then its orders in one line, **Never**: the real lines of `[charters.captain] never` and the
+mission's state (no LLM). Then **Never**: the real lines of `[charters.captain] never` and the
 orders' charter lines, **Decided alone · N** with each event's real `remedy` and `instruction` and its run link, the
 budget spent / budget with a bar, and the model. Budget and decided-alone move into this card: the old separate cards go
 (ADR 0003, decisions 2 and 5).
@@ -25,10 +25,10 @@ done and nothing running, "All hands: 3 of 7 islands taken."; given mission-star
 yet."; given mission-complete, "Anchored at the treasure: the mission is complete." The line is a fixed template filled
 with the mission's data, never generated.
 
-**C2: orders and Never.**
+**C2: Never.**
 Given `[charters.captain] never = ["merge without a green proof", "contradict the validated spec", "leave the mission's
-objective", "exceed the mission's budget"]` and the orders' own charter lines, then the card shows the orders in one
-line ("Deliver #70–#76 in the proposed order") and under **Never** each real line, the charter's first. A captain with
+objective", "exceed the mission's budget"]` and the orders' own charter lines, then the card shows under **Never** each real line, the plugin's first, then the orders'.
+The objective is not repeated in the card: it is already shown above the voyage. A captain with
 no orders' charter shows only the plugin's lines.
 
 **C3: decided alone.**
