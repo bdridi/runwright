@@ -159,10 +159,19 @@ class ExistingFileTest(unittest.TestCase):
                 once, _ = self.completed(text, level)
                 self.assertEqual((once, 0), self.completed(once, level), f"{level}: {text!r}")
 
-    def test_c4_le_commentaire_du_director_avec_une_autre_valeur_ne_compte_pas(self):
-        result, _ = self.completed('[trust]\n# default = "full"\n', "project")
-        self.assertIn('# default = "full"\n', result)
-        self.assertIn('# default = "review"', result)
+    def test_une_cle_commentee_sous_une_autre_valeur_ou_un_autre_commentaire_ne_manque_pas(self):
+        complete, _ = self.completed("", "machine")
+        for before, after in (("# lanes = 2                      # runs vivants de la famille par projet", "# lanes = 7 # mine"),
+                              ('# "ready.Bug"            = "heal"', '#"ready.Bug" = "build"'),
+                              ('# default = "review"  ', '# default = "full"  ')):
+            self.assertIn(before, complete)
+            text = complete.replace(before, after, 1)
+            self.assertEqual((text, 0), self.completed(text, "machine"), after)
+
+    def test_la_meme_cle_commentee_dans_une_autre_table_ou_en_retrait_ne_compte_pas(self):
+        for text in ('# [dashboard]\n# default = "full"\n', '[trust]\n#   default = "full"\n'):
+            result, _ = self.completed(text, "project")
+            self.assertIn('# default = "review"', result, text)
 
     def test_c4_un_ancien_capacity_a_plat_compte_comme_donne(self):
         result, _ = self.completed("[capacity]\nlanes = 3\n", "project")

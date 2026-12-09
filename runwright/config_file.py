@@ -143,12 +143,18 @@ def _belongs(setting: _Setting, level: str) -> bool:
 
 
 def _missing(text: str, settings: list[_Setting]) -> list[_Setting]:
-    """Les réglages que le fichier ne donne pas et ne porte pas déjà en commentaire."""
+    """Les réglages que le fichier ne donne pas et dont il ne porte pas déjà la clé en commentaire."""
     values = configs.migrated_capacity(tomllib.loads(text))
-    commented = _commented_lines(text)
+    lines = _lines_by_table(text)
     return [setting for setting in settings
-            if not _given(values, setting.path)
-            and (setting.table, _commented(setting.lines)[0].rstrip()) not in commented]
+            if not _given(values, setting.path) and not _has_commented_key(lines, setting)]
+
+
+def _has_commented_key(lines: set[tuple[tuple, str]], setting: _Setting) -> bool:
+    """Une ligne `# <clé> =` de sa table, quelle que soit sa valeur : un défaut ou un commentaire changé n'est pas un
+    réglage nouveau. Une seule espace au plus après `#` : les lignes d'explication en retrait ne comptent pas."""
+    pattern = re.compile(rf"#\s?{re.escape(setting.written_key)}\s*=")
+    return any(table == setting.table and pattern.match(line) for table, line in lines)
 
 
 def _given(values, path: tuple) -> bool:
@@ -159,7 +165,7 @@ def _given(values, path: tuple) -> bool:
     return True
 
 
-def _commented_lines(text: str) -> set[tuple[tuple, str]]:
+def _lines_by_table(text: str) -> set[tuple[tuple, str]]:
     """Les lignes du fichier, chacune avec sa table : le dernier en-tête vu, actif ou commenté. Une ligne active rend la
     main à l'en-tête actif."""
     lines = text.splitlines(keepends=True)
