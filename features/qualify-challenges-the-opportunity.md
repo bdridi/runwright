@@ -90,4 +90,4 @@ director's comment. The loop `proposed → qualified → rework → qualified` m
 
 - The first-mate and captain skills: after `qualify`, a `pursue` or `reshape` goes to shaping (no more « the director
   sets Type, Size, Trust and `ready` »); their relay to the director quotes the verdict line.
-- The glossary (vision §10) and the qualify row of `docs/architecture.md`.
+- The glossary (vision §9) and the qualify row of `docs/architecture.md`.

@@ -78,4 +78,4 @@ Given a spike whose result shapes the architecture, then the branch holds `docs/
   the report format, the proposed ADR), an explicit exception to « never production code ».
 - The report's Branch link is written by the architect from the remote and the run's branch name; the run pushes
   before it posts the report, so the link works when it appears.
-- The glossary (vision §10) and the workflows table of `docs/architecture.md`.
+- The glossary (vision §9) and the workflows table of `docs/architecture.md`.
