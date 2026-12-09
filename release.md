@@ -1,5 +1,11 @@
 # Release notes
 
+## 0.61.0
+
+### Features
+
+- The dashboard's dock band now shows the fleet while sailing: a boat per live run (further right, further along its workflow), a boat at anchor per issue waiting to start, one colour per project of the registry, and both counts in words. (#195)
+
 ## 0.60.0
 
 ### Features
