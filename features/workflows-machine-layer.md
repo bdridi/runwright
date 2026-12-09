@@ -34,7 +34,13 @@ Given the three layers, when the director runs `runwright workflows`, then each 
 `INVALID` with its file and line, and the command exits 1. `runwright doctor` checks the machine workflows once in the
 machine's section, with the fix `fix ~/.runwright/workflows/<name>.yaml`.
 
-**C4: no folder, no change.**
+**C4: a machine workflow uses only the plugin's and the machine's blocks.**
+Given a machine workflow whose node uses the action `reindex`, declared only in `flownest`'s `[actions.reindex]`, then
+`runwright doctor` reports it `failing` in the machine's section (`node 'index': unknown action 'reindex'`, fix: move it
+to the project's `.runwright/workflows/` or declare the action in `~/.runwright/config.toml`), and so does
+`runwright workflows`, from any project. A workflow shared by every project never depends on one of them.
+
+**C5: no folder, no change.**
 Given no `~/.runwright/workflows/` folder, then every command behaves as today and none creates the folder.
 
 ## Out of scope
