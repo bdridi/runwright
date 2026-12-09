@@ -1,6 +1,6 @@
 ---
 name: shape-light
-description: Interactive shaping in a Claude cloud session, with no `runwright` CLI, no machine and no Orca. Frames a request live with the product role and writes its features on the session's own branch. Use as `/runwright-shape:shape-light "<request>"` from the project's folder.
+description: Interactive shaping in a Claude cloud session, with no `runwright` CLI, no machine and no Orca. Frames a request live with the product role, takes the architect's advice through a subagent, and writes the features on the session's own branch. Use as `/runwright-shape:shape-light "<request>"` from the project's folder.
 usage: '/runwright-shape:shape-light "<request>"'
 examples:
   - '/runwright-shape:shape-light "let a user export their notes"'
@@ -29,4 +29,10 @@ That is the only `runwright` command here: never call another one, even when a r
 ## Steps
 
 1. **Frame**: load `/runwright-shape:product`, read what the resolver prints for `product`, and frame the request with the director, in direct, one question at a time. Write each feature in `features/<slug>.md`, one commit per feature written, never push.
-2. **Close**: list the features and ADRs committed, and the branch they are on (`git branch --show-current`). Say that publishing (pull request and issues) is not part of shape light yet.
+2. **Technical advice**: for the size (`small` or `medium`), the slices, *Blocked by*, the repos and the strategic ADRs, launch a subagent (the Agent tool) told to:
+   - load `/runwright-shape:architect`, run the resolver for `architect` (give it the command, `<root>` filled in) and read what it prints, its files and the director's philosophy;
+   - read the specs on the branch, the code, the project's architecture documents (`docs/architecture*`, the `AGENTS.md`) and its ADRs (`docs/adr/`);
+   - answer at shaping, point by point.
+
+   Show its advice to the director as is; objections go back to step 1. An ADR it writes is committed on the session's branch, one commit per ADR.
+3. **Close**: list the features and ADRs committed, and the branch they are on (`git branch --show-current`). Say that publishing (pull request and issues) is not part of shape light yet.
