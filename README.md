@@ -248,3 +248,9 @@ satellites) has a budget of 500 lines, checked by `tests/test_engine_budget.py`.
 
 To go further: `docs/vision.md` (the why), `docs/architecture.md` (the contract between modules),
 `docs/getting-started.md` (the first try), `release.md` (what is shipped).
+
+## License
+
+[MIT](LICENSE). You can use, copy, modify and redistribute Runwright, including in a commercial product, as long as the
+copyright notice and the licence text stay with it. Contributions are welcome: open an issue before a large change.
+By contributing, you agree that your contribution is released under the same licence.

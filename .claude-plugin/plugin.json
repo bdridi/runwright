@@ -2,5 +2,6 @@
   "name": "runwright",
   "version": "0.63.0",
   "description": "Runwright: reliable, light, flexible agent workflows in YAML, run by a dumb engine, on Orca and GitHub.",
-  "author": { "name": "Bilel Dridi" }
+  "author": { "name": "Bilel Dridi" },
+  "license": "MIT"
 }
