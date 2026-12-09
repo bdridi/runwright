@@ -140,7 +140,7 @@ def _name_of(text: str) -> str | None:
 def save(store, body: dict) -> dict:
     """Écrit le workflow `body["name"]` dans sa couche (`machine` ou `project`) et rend sa ligne, comme `workflow`.
     Ne fait que ça : jamais de `git`, jamais GitHub. Chaque refus lève `Refused`, avant d'écrire quoi que ce soit."""
-    name, layer, text = body["name"], body["layer"], body["text"]
+    name, layer, text = (body.get(key) for key in ("name", "layer", "text"))
     project = body.get("project")
     _check_name(name)
     folder = _check_layer(project, layer)
@@ -174,6 +174,8 @@ def _check_layer(project: str | None, layer: str) -> Path:
 
 
 def _check_size(text) -> None:
+    if not isinstance(text, str):
+        raise Refused("a workflow needs its text")
     if len(text.encode()) > MAX_BYTES:
         raise Refused("a workflow is at most 256 KiB")
 

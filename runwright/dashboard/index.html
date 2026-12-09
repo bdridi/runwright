@@ -2175,7 +2175,7 @@ function editorFor(sr, source, list) {
 async function loadEditor(sr) {
   const key = shipyardKey();
   if (ED?.key === key) return {};
-  const scope = `project=${project === 'all' ? '' : encodeURIComponent(project)}`, get = async path => (await fetch(`/api/shipyard/${path}${scope ? `${path.includes('?') ? '&' : '?'}${scope}` : ''}`, {cache:'no-store'})).json();
+  const scope = `project=${project === 'all' ? '' : encodeURIComponent(project)}`, get = async path => (await fetch(`/api/shipyard/${path}${path.includes('?') ? '&' : '?'}${scope}`, {cache:'no-store'})).json();
   const [layer, name] = sr.view === 'edit' ? [sr.layer, sr.name] : sr.from.split('/');
   const list = await get('workflows');
   const source = layer && !(sr.view === 'edit' && layer === 'plugin') ? await get(`workflow?layer=${encodeURIComponent(layer)}&name=${encodeURIComponent(name)}`) : null;
@@ -2290,6 +2290,8 @@ const closeModal = () => document.getElementById('sy-modal')?.remove();
 function askDiscard(href) {
   openModal(`<h2>Discard your changes?</h2><p>The editor's text is not saved.</p><div class="acts"><button class="sy-btn" data-sy="close">Keep editing</button><button class="sy-btn danger strong" data-sy="discard" data-href="${esc(href)}">Discard</button></div>`);
 }
+/* Hors de l'éditeur, son état n'existe plus : le rouvrir relit le fichier et son empreinte. */
+const forgetEditorAway = () => { if (ED && !(route().page === 'shipyard' && isEditor(shipyardRoute()))) ED = null; };
 function leaveGuard(e) {
   const link = e.target.closest?.('a[href^="#"]');
   if (!link || !ED?.dirty || link.getAttribute('href') === location.hash) return false;
@@ -2440,7 +2442,7 @@ addEventListener('resize', () => { clearTimeout(resized); resized = setTimeout((
 document.addEventListener('click', leaveGuard, true);
 addEventListener('beforeunload', e => { if (ED?.dirty) { e.preventDefault(); e.returnValue = ''; } });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && ED) closeModal(); });
-addEventListener('hashchange', () => { hideTip(); closeDrawer(); if (route().page === 'run') tab = 'graph'; if (OV) reload(); document.querySelector('main').scrollTop = 0; });
+addEventListener('hashchange', () => { forgetEditorAway(); hideTip(); closeDrawer(); if (route().page === 'run') tab = 'graph'; if (OV) reload(); document.querySelector('main').scrollTop = 0; });
 /* Les données : /api/overview, relu toutes les 3 secondes ; la page ne se redessine que quand la base a bougé. */
 async function refresh() {
   const off = document.getElementById('offline');

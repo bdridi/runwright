@@ -361,6 +361,14 @@ class ShipyardRefusalsTest(unittest.TestCase):
             self.assertIn("Discard your changes?", _words(html))
             self.assertIn("Keep editing", html)
 
+    def test_c4_abandonner_puis_rouvrir_relit_le_fichier(self):
+        out, _, _ = self._edit("""
+          const disk = ED.text; ED.text += '# discarded\\n'; ED.dirty = true;
+          shipyardClick({dataset:{sy:'discard', href:'#/missions'}}); forgetEditorAway();
+          const gone = ED; location.hash = '#/shipyard/edit/machine/review-only'; await loadEditor(shipyardRoute());
+          return [gone, ED.text === disk, !!ED.dirty];""", [{}, {}])
+        self.assertEqual([None, True, False], out)
+
     def test_c4_sans_changement_rien_n_est_demande(self):
         out, _, modals = self._edit("""
           shipyardEditor(); const event = {target:{closest: () => ({getAttribute: () => '#/missions'})}, preventDefault() {}, stopPropagation() {}};

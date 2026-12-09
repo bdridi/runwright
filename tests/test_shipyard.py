@@ -215,6 +215,7 @@ class ShipyardTest(unittest.TestCase):
         self._refused("only a machine or project workflow can be written", layer="plugin")
         self._refused("choose a registered project to save a project workflow", project="bdridi/inconnu")
         self._refused("a workflow is at most 256 KiB", text=self._copy() + "# " + "x" * 256 * 1024 + "\n")
+        self._refused("a workflow needs its text", text=None)
         self._refused("the YAML's name: is build, it must be build-copy", text=self._copy("build"))
 
     def test_c3_un_yaml_invalide_est_refuse_avec_son_verdict(self):
