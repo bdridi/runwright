@@ -5,6 +5,7 @@ from pathlib import Path
 from unittest import mock
 
 from runwright import shipyard, workflow
+from runwright.dashboard import flow
 
 PLUGIN = Path(workflow.BUILTIN_DIR)
 CASSE = ("name: casse\nfamily: building\ninput: issue\ndescription: Un workflow cassé.\nstart: review\nnodes:\n"
@@ -112,6 +113,27 @@ class ShipyardTest(unittest.TestCase):
         row = self._by(self._rows(None), "machine", "illisible")
         self.assertFalse(row["valid"])
         self.assertEqual((None, None, None), (row["family"], row["input"], row["description"]))
+
+    def test_c3_le_yaml_est_rendu_tel_qu_ecrit_avec_son_dessin(self):
+        found = shipyard.workflow(None, "plugin", "build")
+        text = (PLUGIN / "build.yaml").read_bytes().decode()
+        self.assertEqual(text, found["text"])
+        self.assertIn("#", found["text"])
+        self.assertEqual(flow.shape(workflow.load(PLUGIN / "build.yaml")), found["flow"])
+        self.assertTrue(found["valid"])
+
+    def test_c3_un_workflow_invalide_rend_son_yaml_sans_dessin_et_sa_ligne(self):
+        self._register()
+        self._project("casse", CASSE)
+        found = shipyard.workflow("bdridi/flownest", "project", "casse")
+        self.assertIsNone(found["flow"])
+        self.assertEqual(CASSE, found["text"])
+        self.assertEqual(10, found["line"])
+
+    def test_c3_un_workflow_inconnu_ne_rend_rien(self):
+        self.assertIsNone(shipyard.workflow(None, "plugin", "nope"))
+        self.assertIsNone(shipyard.workflow(None, "machine", "build"))
+        self.assertIsNone(shipyard.workflow(None, "project", "build"))
 
 
 if __name__ == "__main__":

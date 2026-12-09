@@ -2,6 +2,7 @@
 Le dashboard ne lit rien d'autre que ces fichiers (ADR 0003, ADR 0005)."""
 
 from runwright import actions, workflow as definitions, yamlish
+from runwright.dashboard import flow
 from runwright.config import load_config, registered_dir
 
 
@@ -45,3 +46,20 @@ def _header(file: definitions.WorkflowFile) -> dict:
         data = None
     data = data if isinstance(data, dict) else {}
     return {key: data[key] if isinstance(data.get(key), str) else None for key in ("family", "input", "description")}
+
+
+def workflow(project: str | None, layer: str, name: str) -> dict | None:
+    """La ligne du workflow `(layer, name)` avec son `text` (le fichier tel qu'écrit) et son `flow` (None s'il est
+    invalide) ; None quand aucun fichier ne porte ce nom dans cette couche. Jamais de chemin en entrée."""
+    folder = _folder(project)
+    project_config, machine_config = load_config(folder), load_config(None)
+    for file in definitions.layered(folder):
+        if (file.layer, file.name) == (layer, name):
+            row = _row(file, project_config, machine_config)
+            return {**row, "text": file.path.read_text(encoding="utf-8"), "flow": _flow(row, file, project_config,
+                                                                                         machine_config)}
+    return None
+
+
+def _flow(row: dict, file: definitions.WorkflowFile, project_config: dict, machine_config: dict) -> dict | None:
+    return flow.shape(load_file(file, project_config, machine_config)) if row["valid"] else None
