@@ -27,7 +27,10 @@ class BlocksTest(unittest.TestCase):
         built_in = shipyard.blocks(None)["actions"]
         self.assertEqual(11, len(built_in))
         self.assertTrue(all(a["what"] and a["results"] and a["plays"] for a in built_in))
-        self.assertEqual(["ok", "conflict", "base_modified"], next(a for a in built_in if a["name"] == "merge")["results"])
+        results = {a["name"]: a["results"] for a in built_in}
+        self.assertEqual(["ok", "conflict", "base_modified", "red"], results["merge"])
+        self.assertEqual(["ok", "red", "conflict", "unknown_mergeable", "no_checks"], results["wait_ci"])
+        self.assertEqual(["ok", "red"], results["mark_qualified"])
 
     def test_c1_une_action_du_projet_montre_sa_commande_et_pas_pour_tous_les_projets(self):
         self._register('[actions.reindex]\ncommand = "make reindex"\n')

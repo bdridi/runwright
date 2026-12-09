@@ -4,19 +4,19 @@ config ; seul ce que le plugin dit de ses propres briques est écrit ici."""
 
 from runwright import actions
 
-# (ce qu'elle fait, ses résultats, où elle joue) : « per repo » joue une fois par repo, « once » une fois par run.
+# (ce qu'elle fait, ses résultats, où elle joue) : « per repo » quand le workflow met `for_each: repos` sur le nœud, « once » sinon.
 BUILTIN = {
     "worktree": ("Opens the run's branch and worktree: per repo, or the home repo's alone.", ["ok"], "per repo or once"),
     "proof": ("Runs the repo's proof command in its worktree.", ["ok", "red"], "per repo"),
     "push": ("Pushes the run's branch to origin.", ["ok", "red"], "per repo"),
     "open_pull_request": ("Opens the branch's pull request, or finds the open one.", ["ok"], "per repo"),
-    "wait_ci": ("Waits for the pull request's CI.", ["ok", "red", "conflict"], "per repo"),
+    "wait_ci": ("Waits for the pull request's CI.", ["ok", "red", "conflict", "unknown_mergeable", "no_checks"], "per repo"),
     "merge": ("Merges the pull request; brings it up to date when its base moved.",
-              ["ok", "conflict", "base_modified"], "per repo"),
+              ["ok", "conflict", "base_modified", "red"], "per repo"),
     "publish_issues": ("Publishes the drafts of a shaping as issues.", ["ok"], "once"),
     "comment_report": ("Posts the last report on the issue.", ["ok"], "once"),
     "mark_verdict": ("Labels the issue with the qualify verdict.", ["ok"], "once"),
-    "mark_qualified": ("Sets the issue's status to qualified.", ["ok"], "once"),
+    "mark_qualified": ("Sets the issue's status to qualified; red when the field option is missing.", ["ok", "red"], "once"),
     "cleanup": ("Removes the run's worktrees; red when a worktree holds unpushed commits.", ["ok", "red"],
                 "per repo or once"),
 }
