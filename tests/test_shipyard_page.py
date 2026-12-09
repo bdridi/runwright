@@ -9,7 +9,7 @@ import subprocess
 import unittest
 
 from runwright import shipyard
-from tests.test_dashboard_english import EMPTY_OVERVIEW, FAKE_BROWSER, PAGE, _play, _words
+from tests.test_dashboard_english import EMPTY_OVERVIEW, FAKE_BROWSER, PAGE, _labels, _play, _words
 
 PLUGIN = ["build", "frame", "heal", "qualify", "quick", "shape", "strict-quick"]
 DESCRIPTIONS = {"build": "Plan, code, prove and review an issue.", "shape": "Frame a request into issues."}
@@ -227,6 +227,45 @@ class ShipyardPhoneTest(unittest.TestCase):
         self.assertLess(html.index("<h3>Graph</h3>"), html.index("<h3>YAML"))
         self.assertLess(html.index('class="gwrap"'), html.index('class="ycode"'))
         self.assertRegex(PAGE.read_text(), r"\.gwrap \{ overflow-x:auto;")
+
+
+
+def _capacity_overview() -> dict:
+    """flownest au plugin (2 couloirs), antimurphy à 3 couloirs par son projet, la machine à 10 (plugin)."""
+    row = lambda lanes, layer, mission=None: {"mission": mission, "building": {"lanes": lanes, "layer": layer},
+                                              "shaping": {"lanes": 2, "layer": "plugin"}}
+    capacity = {"machine": {"building": 10, "shaping": 10}, "machine_layer": {"building": "plugin", "shaping": "plugin"},
+                "projects": {"bdridi/antimurphy": row(3, "project"), "bdridi/flownest": row(2, "plugin"),
+                             "bdridi/mission": row(4, "mission", "m1")},
+                "findings": [], "used": {"bdridi/antimurphy": {"building": 1}, "bdridi/flownest": {"building": 0}}}
+    return {**EMPTY_OVERVIEW, "aliases": {}, "capacity": capacity}
+
+
+@unittest.skipUnless(shutil.which("node"), "node is not installed")
+class ShipyardCapacityTest(unittest.TestCase):
+    """#162 : la capacité est un onglet du Shipyard, en lecture seule, et dit la couche de chaque valeur."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.page = _play("location.hash = '#/shipyard/capacity'; return [shipyardPage(), menu(route()).sub];",
+                         _capacity_overview())
+
+    def test_c1_le_shipyard_a_l_onglet_capacity_et_le_dit_ouvert(self):
+        sub = self.page[1]
+        self.assertEqual(["Workflows", "Capacity"], _labels(sub, "a"))
+        self.assertEqual(["false", "true"], re.findall(r'aria-selected="(\w+)"', sub))
+
+    def test_c2_chaque_valeur_dit_sa_couche(self):
+        cells = {_words(row).split()[0]: _words(row) for row in re.findall(r"<tr><td>.*?</tr>", self.page[0], re.S)}
+        self.assertIn("1/3 project", cells["bdridi/antimurphy"])
+        self.assertIn("0/2 plugin", cells["bdridi/flownest"])
+        self.assertIn("4 mission", cells["bdridi/mission"])
+        self.assertIn("1 / 10 on the machine · plugin", _words(self.page[0]))
+
+    def test_c3_lecture_seule_avec_la_note_sous_le_tableau(self):
+        html = self.page[0]
+        self.assertNotRegex(html, r"<(input|button|select|textarea)")
+        self.assertRegex(_words(html), r"Set in \.runwright/config\.toml or ~/\.runwright/config\.toml \.$")
 
 
 if __name__ == "__main__":

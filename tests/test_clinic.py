@@ -284,25 +284,17 @@ class ClinicTabsTest(unittest.TestCase):
     def test_le_menu_finit_par_la_clinic(self):
         nav = _play("return menu(route()).nav;")
         self.assertEqual(["Overview", "Workflows", "Missions", "Shipyard", "Costs", "Clinic"], _labels(nav, "a"))
-        self.assertIn('href="#/clinic/capacity"', nav)
+        self.assertIn('href="#/clinic"', nav)
 
-    def test_la_clinic_ouvre_sur_la_capacite_de_ses_deux_onglets(self):
-        sub, shown, capacity = _play("location.hash = '#/clinic';"
-                                     "return [menu(route()).sub, clinicPage(route()), capacityPage()];")
-        self.assertEqual(["Capacity", "Doctor report"], _labels(sub, "a"))
-        self.assertEqual(["true", "false"], re.findall(r'aria-selected="(\w+)"', sub))
-        self.assertEqual(capacity, shown)
-
-    def test_l_onglet_du_rapport(self):
-        sub, shown = _play("location.hash = '#/clinic/doctor'; return [menu(route()).sub, clinicPage(route())];",
-                           _overview())
-        self.assertEqual(["false", "true"], re.findall(r'aria-selected="(\w+)"', sub))
+    def test_la_clinic_ouvre_le_rapport_sans_barre_d_onglets(self):
+        sub, shown = _play("location.hash = '#/clinic'; return [menu(route()).sub, doctorPage()];", _overview())
+        self.assertEqual("", sub)
         self.assertEqual(["Doctor report"], _labels(shown, "h1"))
 
-    def test_l_ancienne_adresse_ouvre_la_capacite(self):
-        routes = _play("return ['#/insights', '#/insights/capacity', '#/insights/doctor'].map(hash => {"
-                       "  location.hash = hash; const rt = route(); return [rt.page, clinicTabOf(rt)]; });")
-        self.assertEqual([["clinic", "capacity"]] * 3, routes)
+    def test_les_anciennes_adresses_ouvrent_la_capacite_du_shipyard(self):
+        routes = _play("return ['#/insights', '#/insights/doctor', '#/clinic/capacity'].map(hash => {"
+                       "  location.hash = hash; const rt = route(); return [rt.page, rt.id, location.hash]; });")
+        self.assertEqual([["shipyard", "capacity", "#/shipyard/capacity"]] * 3, routes)
 
 
 @unittest.skipUnless(shutil.which("node"), "node is not installed")
@@ -358,7 +350,7 @@ ALL_OK = [dataclasses.replace(check, status="ok", fix="") for check in CHECKS]
 
 def _clinic_entry(nav: str) -> str:
     """Le lien « Clinic » du menu."""
-    return re.search(r'<a href="#/clinic/capacity".*?</a>', nav, re.S).group()
+    return re.search(r'<a href="#/clinic".*?</a>', nav, re.S).group()
 
 
 @unittest.skipUnless(shutil.which("node"), "node is not installed")
@@ -369,7 +361,7 @@ class SignalsTest(unittest.TestCase):
         nav, sub = _play("location.hash = '#/clinic'; const m = menu(route()); return [m.nav, m.sub];", _overview())
         self.assertEqual("Clinic 2", _words(_clinic_entry(nav)))
         self.assertIn('class="cnt bad"', _clinic_entry(nav))
-        self.assertEqual(["Capacity", "Doctor report 2"], _labels(sub, "a"))
+        self.assertEqual("", sub)
 
     def test_la_ligne_d_etat_mene_au_rapport(self):
         line = _play("return healthLine();", _overview())

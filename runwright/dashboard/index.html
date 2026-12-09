@@ -560,7 +560,7 @@ pre.text { white-space:pre-wrap; word-break:break-word; margin:6px 0 0; padding:
   .subnav a.on { border-bottom-color:var(--accent); color:var(--accent); }
   .more { color:var(--accent); }
   .kpi b.run, .metric b.run { color:var(--run); } .kpi b.q, .metric b.q { color:var(--q); } .kpi b.accent { color:var(--accent); } .kpi b.bad { color:var(--bad); }
-  /* les couloirs par famille : sous chaque projet, les jauges de la machine en pied, la page Clinic > Capacity */
+  /* les couloirs par famille : sous chaque projet, les jauges de la machine en pied, la page Shipyard > Capacity */
   :root { --shaping:#9333ea; }
   @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --shaping:#c084fc; } }
   :root[data-theme="dark"] { --shaping:#c084fc; }
@@ -1724,7 +1724,7 @@ function familyGauge([family, label]) {
   const used = usedOnMachine(family), max = OV.capacity.machine[family];
   const taken = Object.keys(OV.capacity.used).filter(p => usedBy(p, family));
   const share = p => `<i style="--c:var(${hueOf(p)});width:${100 * usedBy(p, family) / Math.max(max, used, 1)}%" title="${esc(p)}: ${usedBy(p, family)}"></i>`;
-  return `<div class="card"><h3>${label} <em class="num">${used} / ${max} on the machine</em></h3><div class="bar split">${taken.map(share).join('')}</div>
+  return `<div class="card"><h3>${label} <em class="num">${used} / ${max} on the machine · ${esc(OV.capacity.machine_layer?.[family] || 'plugin')}</em></h3><div class="bar split">${taken.map(share).join('')}</div>
     <div class="legend">${taken.map(p => `<span><i style="--c:var(${hueOf(p)})"></i>${esc(p)} ${usedBy(p, family)}</span>`).join('') || '<span>No lane taken.</span>'}</div></div>`;
 }
 function capacityRow([project, row]) {
@@ -1737,10 +1737,11 @@ function capacityPage() {
   const rows = Object.entries(OV.capacity.projects).map(capacityRow).join('') || '<tr><td colspan="4" class="muted">No project registered.</td></tr>';
   return `${head}<div class="dgrid">${FAMILIES.map(familyGauge).join('')}</div>
     <div class="scroll-x"><table class="list"><thead><tr><th>Project</th>${FAMILIES.map(([, l]) => `<th>${l}</th>`).join('')}<th>Doctor</th></tr></thead><tbody>${rows}</tbody></table></div>
+    <p class="faint" style="font-size:12.5px">Set in <code>.runwright/config.toml</code> or <code>~/.runwright/config.toml</code>.</p>
     ${OV.capacity.findings.map(f => `<div class="note ${esc(f.status)}"><b>${esc(f.project)}</b>: ${esc(f.detail)}</div>`).join('')}`;
 }
 
-/* --- la Clinic : la capacité de la machine et le rapport du doctor ---------------------------------------------- */
+/* --- la Clinic : le rapport du doctor ---------------------------------------------- */
 /* `OV.doctor` est `doctor.json` tel quel : {captured_at, checks:[{status, scope, name, detail, fix}]} ; `scope` vaut
    'machine' ou l'alias d'un projet. Un problème est un contrôle en `warning` ou en `failing`. */
 const CHECK = {ok:['fa-check', 'ok'], warning:['fa-triangle-exclamation', 'warning'], failing:['fa-circle-xmark', 'failing']};
@@ -1789,9 +1790,6 @@ function doctorPage() {
   return `<div class="hero-line"><h1 style="margin:0">Doctor report</h1><span>checked ${when(OV.doctor.captured_at)} · run <code>runwright doctor</code> to refresh</span></div>
     ${problemsCallout(scopes)}${scopes.map(scopeCard).join('')}`;
 }
-const CLINIC_TABS = [['capacity', 'Capacity'], ['doctor', 'Doctor report']];
-const clinicTabOf = rt => rt.id === 'doctor' ? 'doctor' : 'capacity';
-const clinicPage = rt => clinicTabOf(rt) === 'doctor' ? doctorPage() : capacityPage();
 
 /* --- le menu : la vue d'ensemble, les workflows (un onglet chacun), les missions, les coûts, la Clinic --- */
 const SECTIONS = [['overview', 'Overview'], ['wf', 'Workflows'], ['missions', 'Missions'], ['shipyard', 'Shipyard'], ['costs', 'Costs'], ['clinic', 'Clinic']];
@@ -1799,11 +1797,11 @@ function route() {
   const [path, search = ''] = location.hash.slice(2).split(/\?(.*)/s, 2);
   const [page = 'overview', id = ''] = path.split('/').map(decodeURIComponent);
   const query = new URLSearchParams(search);
-  if (page === 'insights') return {page:'clinic', id:'capacity', query};
+  if (page === 'insights' || (page === 'clinic' && id === 'capacity')) { history.replaceState(null, '', '#/shipyard/capacity'); return {page:'shipyard', id:'capacity', query}; }
   return {page:['overview', 'wf', 'run', 'missions', 'shipyard', 'costs', 'clinic'].includes(page) ? page : 'overview', id, query};
 }
 const sectionOf = rt => rt.page === 'run' ? 'wf' : rt.page;
-const sectionHref = k => k === 'costs' ? '#/costs/runs' : k === 'clinic' ? '#/clinic/capacity' : k === 'shipyard' ? '#/shipyard/workflows' : `#/${k}`;
+const sectionHref = k => k === 'costs' ? '#/costs/runs' : k === 'clinic' ? '#/clinic' : k === 'shipyard' ? '#/shipyard/workflows' : `#/${k}`;
 /* Un compte par entrée, d'un seul sens, que `tip` dit au survol ; le compte de la Clinic est celui du doctor. */
 const SECTION_COUNTS = {
   overview:() => { const n = escalations().length; return {n, cls:'q', tip:`${plural(n, 'run')} ${needs(n)}`}; },
@@ -1820,14 +1818,14 @@ const tipOf = k => { const {n, tip} = sectionCount(k); return n && tip ? `title=
 /* Une entrée de menu : le même lien en haut et en bas, seul son dessin change. */
 const sectionLink = (k, on, inside) => `<a href="${sectionHref(k)}" class="${k === on ? 'on' : ''}" ${k === on ? 'aria-current="page"' : ''} ${tipOf(k)}>${inside}</a>`;
 function menu(rt) {
-  const on = sectionOf(rt);
+  const on = sectionOf(rt), shipyardTab = shipyardTabOf(shipyardRoute());
   return {
     nav:SECTIONS.map(([k, l]) => sectionLink(k, on, `${iconOf(k)}${l}${badgeOf(k)}`)).join(''),
     tabs:SECTIONS.map(([k, l]) => sectionLink(k, on, `<span class="ti">${iconOf(k)}${badgeOf(k)}</span><span>${l}</span>`)).join(''),
     sub:on === 'missions' && OV ? missionTabs(rt.id)
       : on === 'costs' ? COST_TABS.map(([k, l]) => `<a href="#/costs/${k}" role="tab" class="${k === costTabOf(rt) ? 'on' : ''}" aria-selected="${k === costTabOf(rt)}">${l}</a>`).join('')
-      : on === 'shipyard' ? SHIPYARD_TABS.map(([k, l]) => `<a href="#/shipyard/${k}" role="tab" class="on" aria-selected="true">${l}</a>`).join('')
-      : on === 'clinic' ? CLINIC_TABS.map(([k, l]) => `<a href="#/clinic/${k}" role="tab" class="${k === clinicTabOf(rt) ? 'on' : ''}" aria-selected="${k === clinicTabOf(rt)}">${l}${k === 'doctor' ? countBadge(problems().length, 'bad') : ''}</a>`).join('') : '',
+      : on === 'shipyard' ? SHIPYARD_TABS.map(([k, l]) => `<a href="#/shipyard/${k}" role="tab" class="${k === shipyardTab ? 'on' : ''}" aria-selected="${k === shipyardTab}">${l}</a>`).join('')
+      : '',
   };
 }
 
@@ -2000,7 +1998,7 @@ async function dockCommand(name) {
   await refresh();
 }
 /* --- le Shipyard : les workflows d'un projet et de la machine, lus dans leurs fichiers (jamais joués) --- */
-const SHIPYARD_TABS = [['workflows', 'Workflows']];
+const SHIPYARD_TABS = [['workflows', 'Workflows'], ['capacity', 'Capacity']];
 const LAYERS = ['plugin', 'machine', 'project'];
 const LAYER_WORD = {plugin:'Plugin', machine:'Machine', project:'Project'};
 function shipyardRoute() {
@@ -2008,6 +2006,7 @@ function shipyardRoute() {
   const [, view = 'workflows', layer = '', name = ''] = path.split('/').map(decodeURIComponent);
   return {view, layer, name};
 }
+const shipyardTabOf = sr => sr.view === 'capacity' ? 'capacity' : 'workflows';
 const syAlias = p => OV.aliases?.[p] || repoOf(p);
 const inputWord = i => i === 'issue_or_request' ? 'issue or request' : i;
 const wfHref = (layer, name) => `#/shipyard/workflows/${encodeURIComponent(layer)}/${encodeURIComponent(name)}`;
@@ -2057,6 +2056,7 @@ function focusBadLine() {
   if (bad && !code.dataset.focused) { code.dataset.focused = '1'; code.scrollTop = Math.max(0, bad.offsetTop - code.clientHeight / 3); }
 }
 function shipyardPage() {
+  if (shipyardTabOf(shipyardRoute()) === 'capacity') return capacityPage();
   if (!DATA) return '<p class="loading" role="status">Reading the Shipyard…</p>';
   if (DATA.error && !DATA.name) return `<p class="empty">${DATA.error === 'not found' ? 'This workflow is not found any more.' : esc(DATA.error)}</p>`;
   return shipyardRoute().layer ? shipyardWorkflow(DATA) : shipyardList(DATA);
@@ -2067,8 +2067,8 @@ const shipyardUrl = () => {
   const {layer, name} = shipyardRoute(), scope = `project=${project === 'all' ? '' : encodeURIComponent(project)}`;
   return `/api/shipyard/${layer ? `workflow?${scope}&layer=${encodeURIComponent(layer)}&name=${encodeURIComponent(name)}` : `workflows?${scope}`}`;
 };
-const loadShipyard = async () => (await fetch(shipyardUrl(), {cache:'no-store'})).json();
-const PAGES = {overview:overviewPage, wf:workflowsPage, run:runPage, missions:rt => missionsPage(rt.id), shipyard:shipyardPage, costs:costsPage, clinic:clinicPage};
+const loadShipyard = async () => shipyardTabOf(shipyardRoute()) === 'capacity' ? {} : (await fetch(shipyardUrl(), {cache:'no-store'})).json();
+const PAGES = {overview:overviewPage, wf:workflowsPage, run:runPage, missions:rt => missionsPage(rt.id), shipyard:shipyardPage, costs:costsPage, clinic:doctorPage};
 async function render() {
   const rt = route();
   paintSide();
