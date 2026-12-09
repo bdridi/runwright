@@ -1,6 +1,9 @@
 ---
 name: init-project
 description: Bootstraps a project for Runwright, once: its `.runwright/config.toml` (project, repos, proof command, overridden roles), its AGENTS.md, and the GitHub issue types and fields (Runwright Status, Runwright Size, Runwright Trust) of its queue. Use in a project's home folder before the first launch, or when `runwright launch` refuses for lack of a config.
+usage: '/runwright:init-project'
+examples:
+  - '/runwright:init-project'
 ---
 
 # init-project
