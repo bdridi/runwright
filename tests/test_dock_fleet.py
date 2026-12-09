@@ -8,8 +8,8 @@ import unittest
 from tests.test_dashboard_english import EMPTY_OVERVIEW, PAGE, _play, _words
 from tests.test_project_cards import _rule
 
-FLOWNEST, MURPHY, RUNWRIGHT, OUTSIDE = "acme/flownest", "acme/anti-murphy", "acme/runwright", "else/where"
-REGISTRY = {FLOWNEST: "flownest", MURPHY: "antimurphy", RUNWRIGHT: "runwright"}
+ORCHARD, MURPHY, RUNWRIGHT, OUTSIDE = "acme/orchard", "acme/bakery", "acme/runwright", "else/where"
+REGISTRY = {ORCHARD: "orchard", MURPHY: "bakery", RUNWRIGHT: "runwright"}
 
 
 def _live(project: str, issue: int, workflow: str, progress: float | None) -> dict:
@@ -17,7 +17,7 @@ def _live(project: str, issue: int, workflow: str, progress: float | None) -> di
             "status": "running", "progress": progress}
 
 
-BUSY = [_live(FLOWNEST, 49, "build", .62), _live(FLOWNEST, 56, "heal", .18),
+BUSY = [_live(ORCHARD, 49, "build", .62), _live(ORCHARD, 56, "heal", .18),
         _live(MURPHY, 31, "quick", .85), _live(RUNWRIGHT, 192, "quick", .35)]
 
 
@@ -41,26 +41,26 @@ class RunsAtSeaTest(unittest.TestCase):
     """C1 : les runs en mer."""
 
     def test_un_bateau_par_run_de_gauche_a_droite_selon_son_avancement(self):
-        self.assertEqual(["flownest · #56 · heal", "runwright · #192 · quick", "flownest · #49 · build",
-                          "antimurphy · #31 · quick"], [boat["title"] for boat in _boats(_band())])
+        self.assertEqual(["orchard · #56 · heal", "runwright · #192 · quick", "orchard · #49 · build",
+                          "bakery · #31 · quick"], [boat["title"] for boat in _boats(_band())])
 
     def test_la_place_suit_l_avancement(self):
         places = [boat["place"] for boat in _boats(_band())]
         self.assertEqual(["0.18", "0.35", "0.62", "0.85"], [re.search(r"([\d.]+) \*", p).group(1) for p in places])
 
     def test_un_avancement_inconnu_est_au_depart(self):
-        place = _boats(_band([_live(FLOWNEST, 1, "build", None)]))[0]["place"]
+        place = _boats(_band([_live(ORCHARD, 1, "build", None)]))[0]["place"]
         self.assertIn("+ 0 *", place)
 
     def test_deux_runs_d_un_projet_ont_la_meme_couleur_et_deux_projets_non(self):
         colours = {boat["title"]: boat["colour"] for boat in _boats(_band())}
-        self.assertEqual(colours["flownest · #56 · heal"], colours["flownest · #49 · build"])
+        self.assertEqual(colours["orchard · #56 · heal"], colours["orchard · #49 · build"])
         self.assertEqual(3, len(set(colours.values())))
 
     def test_la_couleur_suit_l_ordre_du_registre(self):
         shown = _play("return [FLEET_COLOURS, FLEET_GREY];")
         colours = [boat["colour"] for boat in _boats(_band([_live(RUNWRIGHT, 3, "quick", .9),
-                                                            _live(FLOWNEST, 1, "quick", .1)]))]
+                                                            _live(ORCHARD, 1, "quick", .1)]))]
         self.assertEqual([shown[0][0], shown[0][2]], colours)
 
     def test_un_projet_hors_du_registre_est_gris(self):
@@ -69,11 +69,11 @@ class RunsAtSeaTest(unittest.TestCase):
         self.assertEqual((grey, f"{OUTSIDE} · #4 · quick"), (boat["colour"], boat["title"]))
 
     def test_un_run_sans_issue_se_nomme_par_son_projet_et_son_workflow(self):
-        boat = _boats(_band([_live(FLOWNEST, None, "shape", .5)]))[0]
-        self.assertEqual("flownest · shape", boat["title"])
+        boat = _boats(_band([_live(ORCHARD, None, "shape", .5)]))[0]
+        self.assertEqual("orchard · shape", boat["title"])
 
     def test_le_survol_se_lit_aussi_sans_la_souris(self):
-        self.assertIn('role="img" aria-label="flownest · #56 · heal"', _band())
+        self.assertIn('role="img" aria-label="orchard · #56 · heal"', _band())
         self.assertNotRegex(_band(), r'<span class="dk-scene fleet" aria-hidden')
 
     def test_un_run_fini_n_a_plus_de_bateau(self):
@@ -112,7 +112,7 @@ class MovingOnTest(unittest.TestCase):
 
 
 def _waiting(count: int) -> list:
-    projects = [MURPHY, OUTSIDE, FLOWNEST]
+    projects = [MURPHY, OUTSIDE, ORCHARD]
     return [{"project": projects[n % 3], "issue": 60 + n, "title": f"Issue {n}", "workflow": "build"} for n in range(count)]
 
 
@@ -122,7 +122,7 @@ class WaitingToStartTest(unittest.TestCase):
 
     def test_un_bateau_a_l_ancre_par_issue_dans_l_ordre_de_la_file(self):
         boats = _boats(_band(waiting=_waiting(3)), "anchored")
-        self.assertEqual(["antimurphy · #60 · build", f"{OUTSIDE} · #61 · build", "flownest · #62 · build"],
+        self.assertEqual(["bakery · #60 · build", f"{OUTSIDE} · #61 · build", "orchard · #62 · build"],
                          [boat["title"] for boat in boats])
         self.assertEqual(["6px", "28px", "50px"], [boat["place"] for boat in boats])
 
@@ -130,7 +130,7 @@ class WaitingToStartTest(unittest.TestCase):
         band = _band(waiting=_waiting(3))
         at_sea = {boat["title"].split(" · ")[0]: boat["colour"] for boat in _boats(band)}
         anchored = {boat["title"].split(" · ")[0]: boat["colour"] for boat in _boats(band, "anchored")}
-        self.assertEqual((at_sea["antimurphy"], at_sea["flownest"]), (anchored["antimurphy"], anchored["flownest"]))
+        self.assertEqual((at_sea["bakery"], at_sea["orchard"]), (anchored["bakery"], anchored["orchard"]))
 
     def test_seul_un_bateau_a_l_ancre_a_son_ancre(self):
         band = _band(waiting=_waiting(3))

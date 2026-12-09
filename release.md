@@ -241,7 +241,7 @@
       - One fact, `issue.triggered`, replaces `issue.ready` and `issue.to_qualify`, and `runwright next` now launches
         `qualify` too (the first-mate and the captain no longer run it by hand). A wrong cell is refused by `launch`,
         `next` and `config --effective`, and reported by `doctor`, `upgrade` and the monitor.
-      - Breaking: a `[launch.by_type]` or `[launch.by_size]` in a machine or project config (flownest's
+      - Breaking: a `[launch.by_type]` or `[launch.by_size]` in a machine or project config (orchard's
         `small = "quick"`) is refused with the cells to write instead, e.g. `"ready.*.small" = "quick"` in `[triggers]`.
         The `improve` workflow and its `proposal` gate are gone: use `build`. A parked or failed `improve` run is refused
         on resume with `launch build on #<n>`; its worktree is kept.
@@ -651,7 +651,7 @@ Le monorepo (specs, contrat et code dans le même repo), avec le même workflow 
 ## 0.6.4
 
 Un contrat entre repos (écrit dans le home, copié dans les repos de code) arrive sur `main` dans le bon ordre, sans copie
-à la main. Vu sur un build de Flownest : les copies avaient été faites depuis une branche non mergée. Le moteur n'en sait
+à la main. Vu sur un build de Orchard : les copies avaient été faites depuis une branche non mergée. Le moteur n'en sait
 rien : tout passe par le workflow `build` et les skills.
 
 - **Le plan s'écrit dans le worktree du home** : `build` commence par `home_worktree` (action `worktree` hors
@@ -678,14 +678,14 @@ Le dashboard, plus lisible et plus calme.
 
 ## 0.6.2
 
-Le défaut D6 du build #44 de Flownest (`proof`, `publish` et `review` rendaient `ok` en 2 ms sans rien exécuter).
+Le défaut D6 du build #44 de Orchard (`proof`, `publish` et `review` rendaient `ok` en 2 ms sans rien exécuter).
 
 - **Un run se joue avec la config de son projet, d'où qu'on le lance** : `runwright run` et `runwright resume` chargeaient la config du dossier courant. Un run repris par le first-mate (qui vit dans `~/.runwright/`) s'ouvrait dans ce dossier, ne connaissait pas les repos du projet, et ses nœuds `for_each` n'avaient aucune unité à jouer. Ils lisent maintenant la config du projet du run dans le registre de la machine (`[projects.<alias>]`), et `resume` ouvre le terminal dans le dossier du projet.
 - **Un nœud `for_each` sans repo à jouer escalade** (`repos.unknown`, avec les repos en jeu et ceux de la config) au lieu de rendre `ok` sans rien faire.
 
 ## 0.6.1
 
-- **Les messages d'avant le renommage sont encore lus** : un message Orca dont l'en-tête dit `"adze": "message"` (écrit par 0.5.x, encore dans une boîte au moment de la migration) était lu comme un message natif d'Orca, et perdait son type (escalade, rapport, fait). Il est relu comme avant. Vu en migrant la machine de Flownest.
+- **Les messages d'avant le renommage sont encore lus** : un message Orca dont l'en-tête dit `"adze": "message"` (écrit par 0.5.x, encore dans une boîte au moment de la migration) était lu comme un message natif d'Orca, et perdait son type (escalade, rapport, fait). Il est relu comme avant. Vu en migrant la machine de Orchard.
 
 ## 0.6.0
 
@@ -703,7 +703,7 @@ Adze devient **Runwright**, et une nouvelle version s'installe en une commande.
 
 ## 0.5.5
 
-Défauts relevés sur le build #44 de Flownest (2026-12-01).
+Défauts relevés sur le build #44 de Orchard (2026-12-01).
 
 - **Relancer un worker de chat ne tue plus le run** : un worker sans terminal (`structworker_…`) refuse `terminal send` ; le nudge passe alors par `orchestration send --to dispatch:<id>`.
 - **`adze resume` relit la boîte du run** : la Run Orca restait liée au terminal qui l'avait créée, et le nouveau terminal était refusé (`consumer_fenced`). À l'ouverture d'une boîte de run déjà connue, le process la rattache à son terminal (`orchestration run-use`). Un rapport arrivé pendant que le moteur était mort est donc lu à la reprise (il restait dans la boîte, lue sans être vidée).

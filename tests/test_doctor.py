@@ -10,8 +10,8 @@ from runwright.config import FIELD_VALUES
 from runwright import doctor, machine, upgrade
 from tests.test_launch import make_ports
 
-PROJECT = "FlowNestFR/flownest"
-API = "FlowNestFR/flownest-api"
+PROJECT = "acme/orchard"
+API = "acme/orchard-api"
 VERSIONS = {"git": "git version 2.50.0", "python3": "Python 3.15.2", "gh": "gh version 2.80.0",
             "claude": "2.1.0 (Claude Code)", "orca": "orca 1.4.0"}
 
@@ -24,7 +24,7 @@ ROOT = Path(__file__).resolve().parent.parent
 
 
 class DoctorCase(unittest.TestCase):
-    """Une machine saine et un projet `flownest` inscrit ; chaque test dérègle ce qu'il regarde."""
+    """Une machine saine et un projet `orchard` inscrit ; chaque test dérègle ce qu'il regarde."""
 
     def setUp(self):
         self.ports, self.config = make_ports()
@@ -42,9 +42,9 @@ class DoctorCase(unittest.TestCase):
         self.versions = dict(VERSIONS)
         self.config["projects"] = {}
         self.healthy_machine()
-        self.api = self.root / "flownest-api"
-        self.project_dir = self.add_project("flownest", PROJECT,
-                                            f'[[repos]]\nname = "flownest-api"\npath = "{self.api}"\nproject = "{API}"\n')
+        self.api = self.root / "orchard-api"
+        self.project_dir = self.add_project("orchard", PROJECT,
+                                            f'[[repos]]\nname = "orchard-api"\npath = "{self.api}"\nproject = "{API}"\n')
         self.add_workflow_file(self.api, "run: echo ${{ secrets.SPECS_READ_TOKEN }} ${{ secrets.GITHUB_TOKEN }}\n")
         self.host.secrets[API] = ["SPECS_READ_TOKEN"]
 
@@ -89,8 +89,8 @@ class HealthyTest(DoctorCase):
                                  "launcher", "version", "terminal first-mate", "terminal monitor",
                                  "terminal dashboard", "mailbox first-mate", "roles", "philosophy", "registry", "config",
                                  "capacity", "triggers", "branches", "workflows", "roles", "philosophy",
-                                 "repo flownest-api", "queue field Runwright Status", "queue field Runwright Size",
-                                 "queue field Runwright Trust", "ci secrets flownest-api"])
+                                 "repo orchard-api", "queue field Runwright Status", "queue field Runwright Size",
+                                 "queue field Runwright Trust", "ci secrets orchard-api"])
 
 
 class MachineTest(DoctorCase):
@@ -112,7 +112,7 @@ class MachineTest(DoctorCase):
         self.orch.ack = lambda *_: self.fail("doctor must not ack")
         _, lines = self.run_doctor()
         self.assertIn("failing machine: mailbox first-mate: consumer_fenced: bound to another caller", lines)
-        self.assertTrue(any(line.startswith("ok      flownest: ci secrets") for line in lines))
+        self.assertTrue(any(line.startswith("ok      orchard: ci secrets") for line in lines))
         self.assertEqual(self.orch.boxes["first-mate"], before)
 
     def test_du_courrier_acquitte_reste_non_lu_dans_orca_est_un_avertissement(self):
@@ -166,37 +166,37 @@ class ProjectTest(DoctorCase):
     def test_e5_un_secret_lu_par_un_workflow_et_absent_du_repo_est_un_avertissement(self):
         self.host.secrets[API] = []
         checks, lines = self.run_doctor()
-        self.assertIn("warning flownest: ci secrets flownest-api: SPECS_READ_TOKEN not among the repo's secrets "
+        self.assertIn("warning orchard: ci secrets orchard-api: SPECS_READ_TOKEN not among the repo's secrets "
                       "(organization and environment secrets are not seen) -> gh secret set SPECS_READ_TOKEN "
-                      "-R FlowNestFR/flownest-api", lines)
+                      "-R acme/orchard-api", lines)
         self.assertFalse(doctor.has_failure(checks))
 
     def test_une_ligne_par_secret_manquant_et_yaml_est_lu_aussi(self):
         self.add_workflow_file(self.api, "x: ${{ secrets.OTHER }}\n", "cd.yaml")
         self.host.secrets[API] = []
         _, lines = self.run_doctor()
-        self.assertEqual(len([line for line in lines if "ci secrets flownest-api" in line]), 2)
+        self.assertEqual(len([line for line in lines if "ci secrets orchard-api" in line]), 2)
 
     def test_sans_secret_lu_github_n_est_pas_interroge(self):
         self.add_workflow_file(self.api, "run: make ${{ secrets.GITHUB_TOKEN }}\n")
         self.host.secret_names = lambda project: self.fail("not needed")
         _, lines = self.run_doctor()
-        self.assertIn("ok      flownest: ci secrets flownest-api: no secret used", lines)
+        self.assertIn("ok      orchard: ci secrets orchard-api: no secret used", lines)
 
     def test_e6_le_champ_de_file_absent_est_en_echec_la_taille_seule_un_avertissement(self):
         self.host.issue_fields[PROJECT] = fields_of("Size", "Trust")
         checks, lines = self.run_doctor()
-        self.assertIn("failing flownest: queue field Runwright Status: missing -> /runwright:init-project", lines)
+        self.assertIn("failing orchard: queue field Runwright Status: missing -> /runwright:init-project", lines)
         self.assertTrue(doctor.has_failure(checks))
         self.host.issue_fields[PROJECT] = fields_of("Status", "Trust")
         checks, lines = self.run_doctor()
-        self.assertIn("warning flownest: queue field Runwright Size: missing -> /runwright:init-project", lines)
+        self.assertIn("warning orchard: queue field Runwright Size: missing -> /runwright:init-project", lines)
         self.assertFalse(doctor.has_failure(checks))
 
     def test_une_valeur_manquante_est_nommee(self):
         self.host.issue_fields[PROJECT]["Runwright Status"].remove("blocked")
         checks, lines = self.run_doctor()
-        self.assertIn("failing flownest: queue field Runwright Status: lacks blocked -> add the option(s) in the "
+        self.assertIn("failing orchard: queue field Runwright Status: lacks blocked -> add the option(s) in the "
                       "owner's issue field settings on GitHub", lines)
 
     def test_e7_un_projet_au_dossier_disparu_n_a_que_sa_ligne_et_le_suivant_est_controle(self):
@@ -206,21 +206,21 @@ class ProjectTest(DoctorCase):
         self.assertEqual([line for line in lines if " gone: " in line],
                          [f"failing gone: registry: {self.root / 'gone'} has no .runwright/config.toml -> "
                           "fix [projects.gone] in ~/.runwright/config.toml"])
-        self.assertIn("ok      flownest: ci secrets flownest-api: 1 secret(s) present", lines)
+        self.assertIn("ok      orchard: ci secrets orchard-api: 1 secret(s) present", lines)
 
     def test_un_projet_different_de_celui_inscrit_est_en_echec_et_ses_controles_sautes(self):
-        self.config["projects"]["flownest"]["project"] = "acme/other"
+        self.config["projects"]["orchard"]["project"] = "acme/other"
         _, lines = self.run_doctor()
-        found = [line for line in lines if " flownest: " in line]
+        found = [line for line in lines if " orchard: " in line]
         self.assertEqual(len(found), 1)
-        self.assertIn(f"failing flownest: registry: {self.project_dir} holds {PROJECT}, not acme/other", found[0])
+        self.assertIn(f"failing orchard: registry: {self.project_dir} holds {PROJECT}, not acme/other", found[0])
 
     def test_un_toml_illisible_est_un_echec_de_config(self):
         (self.project_dir / ".runwright" / "config.toml").write_text("project =\n")
         _, lines = self.run_doctor()
-        found = [line for line in lines if " flownest: " in line]
+        found = [line for line in lines if " orchard: " in line]
         self.assertEqual(len(found), 1)
-        self.assertTrue(found[0].startswith("failing flownest: config: "), found[0])
+        self.assertTrue(found[0].startswith("failing orchard: config: "), found[0])
 
     def test_preuve_vide_workflow_invalide_et_repo_absent(self):
         folder = self.add_project("app", "acme/app", '[[repos]]\nname = "web"\npath = "/nowhere"\n', proof="")
@@ -261,26 +261,26 @@ class RoleFilesTest(DoctorCase):
 
     def test_un_override_qui_redefinit_une_section_du_core_est_un_avertissement(self):
         self.project_role_file("reviewer.override.md", "## Finish\n\nSay it your way.\n")
-        self.assertEqual(["warning flownest: roles: reviewer.override.md: an override cannot redefine the core section "
-                          "'Finish' -> drop that section: the core always wins"], self.role_lines("flownest"))
+        self.assertEqual(["warning orchard: roles: reviewer.override.md: an override cannot redefine the core section "
+                          "'Finish' -> drop that section: the core always wins"], self.role_lines("orchard"))
 
     def test_un_override_qui_n_a_que_ses_propres_titres_est_sain(self):
         self.project_role_file("reviewer.override.md", "## My way\n\nRead twice.\n")
-        self.assertEqual(["ok      flownest: roles: 1 role file(s)"], self.role_lines("flownest"))
+        self.assertEqual(["ok      orchard: roles: 1 role file(s)"], self.role_lines("orchard"))
 
     def test_le_titre_se_compare_sans_casse_et_pas_dans_un_bloc_de_code(self):
         self.project_role_file("reviewer.override.md", "```\n## Decide\n```\n### FINISH\n")
-        self.assertEqual(["warning flownest: roles: reviewer.override.md: an override cannot redefine the core section "
-                          "'Finish' -> drop that section: the core always wins"], self.role_lines("flownest"))
+        self.assertEqual(["warning orchard: roles: reviewer.override.md: an override cannot redefine the core section "
+                          "'Finish' -> drop that section: the core always wins"], self.role_lines("orchard"))
 
     def test_la_prose_d_un_override_n_est_jamais_jugee(self):
         self.project_role_file("developer.override.md", "## Pushing\n\nAlways push your branch.\n")
-        self.assertEqual(["ok      flownest: roles: 1 role file(s)"], self.role_lines("flownest"))
+        self.assertEqual(["ok      orchard: roles: 1 role file(s)"], self.role_lines("orchard"))
 
     def test_un_suffixe_inconnu_est_un_avertissement(self):
         self.project_role_file("developer.replace.md")
-        self.assertEqual(["warning flownest: roles: developer.replace.md: unknown suffix '.replace.md' -> name it "
-                          "developer.override.md, developer.extend.md or developer.md"], self.role_lines("flownest"))
+        self.assertEqual(["warning orchard: roles: developer.replace.md: unknown suffix '.replace.md' -> name it "
+                          "developer.override.md, developer.extend.md or developer.md"], self.role_lines("orchard"))
 
     def test_deux_fichiers_qui_etendent_le_meme_role_sont_a_fusionner(self):
         self.machine_role_file("developer.md")
@@ -305,34 +305,34 @@ class PhilosophyTest(DoctorCase):
     def meditation(self, name, when="[red]"):
         self.project_text(f"meditations/{name}.md", f"---\nline: A line.\nwhen: {when}\n---\nWhy.\n")
 
-    def philosophy_lines(self, scope="flownest"):
+    def philosophy_lines(self, scope="orchard"):
         checks, lines = self.run_doctor()
         self.assertFalse(doctor.has_failure(checks))
         return [line for line in lines if f" {scope}: philosophy: " in line]
 
     def test_une_regle_sans_id_dans_son_nom_est_un_avertissement(self):
         self.project_text("rules/red-test.md")
-        self.assertEqual(["warning flownest: philosophy: rules/red-test.md: a rule with no id in its file name -> name "
+        self.assertEqual(["warning orchard: philosophy: rules/red-test.md: a rule with no id in its file name -> name "
                           "it R-<kebab-case>.md, e.g. R-red-test.md"], self.philosophy_lines())
 
     def test_un_moment_inconnu_est_un_avertissement(self):
         self.meditation("patience", "[later]")
-        self.assertEqual(["warning flownest: philosophy: meditations/patience.md: unknown moment 'later' -> use one of: "
+        self.assertEqual(["warning orchard: philosophy: meditations/patience.md: unknown moment 'later' -> use one of: "
                           "start, scope, ask, blocked, red, report"], self.philosophy_lines())
 
     def test_une_meditation_sans_ligne_est_un_avertissement(self):
         self.project_text("meditations/patience.md", "---\nwhen: [red]\n---\nWhy.\n")
-        self.assertEqual(["warning flownest: philosophy: meditations/patience.md: a meditation with no line -> add "
+        self.assertEqual(["warning orchard: philosophy: meditations/patience.md: a meditation with no line -> add "
                           "'line: <one sentence>' to its front matter"], self.philosophy_lines())
 
     def test_un_fichier_off_n_a_pas_besoin_de_ligne(self):
         self.project_text("meditations/amor-fati.md", "---\noff: true\n---\n")
-        self.assertEqual(["ok      flownest: philosophy: 0 rule(s), 1 meditation(s)"], self.philosophy_lines())
+        self.assertEqual(["ok      orchard: philosophy: 0 rule(s), 1 meditation(s)"], self.philosophy_lines())
 
     def test_plus_de_meditations_en_vigueur_que_le_plafond_est_un_avertissement(self):
         for number in range(4):  # 9 méditations du plugin, 4 du projet
             self.meditation(f"mine-{number}")
-        self.assertEqual(["warning flownest: philosophy: meditations/: 13 meditations in effect, the cap is 12 -> "
+        self.assertEqual(["warning orchard: philosophy: meditations/: 13 meditations in effect, the cap is 12 -> "
                           "remove one, or turn one off with a file of the same name holding 'off: true'"],
                          self.philosophy_lines())
 
@@ -340,22 +340,22 @@ class PhilosophyTest(DoctorCase):
         for number in range(4):
             self.meditation(f"mine-{number}")
         self.project_text("meditations/amor-fati.md", "---\noff: true\n---\n")
-        self.assertEqual(["ok      flownest: philosophy: 0 rule(s), 5 meditation(s)"], self.philosophy_lines())
+        self.assertEqual(["ok      orchard: philosophy: 0 rule(s), 5 meditation(s)"], self.philosophy_lines())
 
     def test_un_front_matter_mal_forme_est_un_avertissement(self):
         self.project_text("values.md", "---\nnever closed\n")
-        self.assertEqual(["warning flownest: philosophy: values.md: malformed front matter -> close the block with '---' "
+        self.assertEqual(["warning orchard: philosophy: values.md: malformed front matter -> close the block with '---' "
                           "and write each of its lines as 'key: value'"], self.philosophy_lines())
 
     def test_la_couche_de_la_machine_est_controlee_sous_la_machine(self):
         self.machine_text("rules/red-test.md")
         self.assertEqual(["warning machine: philosophy: rules/red-test.md: a rule with no id in its file name -> name "
                           "it R-<kebab-case>.md, e.g. R-red-test.md"], self.philosophy_lines("machine"))
-        self.assertEqual(["ok      flownest: philosophy: none of its own, inherits the machine's"],
+        self.assertEqual(["ok      orchard: philosophy: none of its own, inherits the machine's"],
                          self.philosophy_lines())
 
     def test_une_couche_sans_texte_dit_qu_elle_herite_du_plugin(self):
-        for scope in ("machine", "flownest"):
+        for scope in ("machine", "orchard"):
             with self.subTest(scope=scope):
                 self.assertEqual([f"ok      {scope}: philosophy: none of its own, inherits the plugin's"],
                                  self.philosophy_lines(scope))
@@ -369,7 +369,7 @@ class PhilosophyTest(DoctorCase):
         self.project_text("values.md", "Readability first.\n")
         self.project_text("rules/R-red-test.md", "Anything at all, never judged.\n")
         self.meditation("patience")
-        self.assertEqual(["ok      flownest: philosophy: values, 1 rule(s), 1 meditation(s)"], self.philosophy_lines())
+        self.assertEqual(["ok      orchard: philosophy: values, 1 rule(s), 1 meditation(s)"], self.philosophy_lines())
 
 
 class UnlistedSetTest(DoctorCase):
@@ -383,12 +383,12 @@ class UnlistedSetTest(DoctorCase):
             config.write(f"[philosophy]\nsets = {written}\n")
 
     def warning(self, name):
-        return (f"warning flownest: philosophy: AGENTS.md names '{name}' but [philosophy] sets lacks it -> "
+        return (f"warning orchard: philosophy: AGENTS.md names '{name}' but [philosophy] sets lacks it -> "
                 f'add "{name}" to [philosophy] sets in .runwright/config.toml')
 
     def philosophy_lines(self):
         _, lines = self.run_doctor()
-        return [line for line in lines if " flownest: philosophy: " in line]
+        return [line for line in lines if " orchard: philosophy: " in line]
 
     def test_un_set_nomme_et_non_liste_est_un_avertissement(self):
         self.agents_md("We do TDD.\n")
@@ -398,7 +398,7 @@ class UnlistedSetTest(DoctorCase):
     def test_un_set_nomme_et_liste_n_en_est_pas_un(self):
         self.agents_md("We do TDD.\n")
         self.lists('["tdd"]')
-        self.assertEqual(["ok      flownest: philosophy: none of its own, inherits the plugin's"],
+        self.assertEqual(["ok      orchard: philosophy: none of its own, inherits the plugin's"],
                          self.philosophy_lines())
 
     def test_clean_code_en_prose_compte_mais_pas_un_nom_de_fichier(self):
@@ -435,8 +435,8 @@ class GitHubDownTest(DoctorCase):
 
         self.host.issue_field_options = self.host.secret_names = down
         checks, lines = self.run_doctor()
-        for name in ("queue field Runwright Status", "ci secrets flownest-api"):
-            self.assertIn(f"warning flownest: {name}: could not check: error connecting to api.github.com", lines)
+        for name in ("queue field Runwright Status", "ci secrets orchard-api"):
+            self.assertIn(f"warning orchard: {name}: could not check: error connecting to api.github.com", lines)
         self.assertFalse(doctor.has_failure(checks))
 
 
@@ -448,22 +448,22 @@ class CapacityTest(DoctorCase):
         return [line for line in lines if ": capacity: " in line]
 
     def test_les_couloirs_sains_sont_dits_par_famille(self):
-        self.assertEqual(["ok      flownest: capacity: building 2/10, shaping 2/10"], self.lines(""))
+        self.assertEqual(["ok      orchard: capacity: building 2/10, shaping 2/10"], self.lines(""))
 
     def test_au_dessus_du_plafond_de_la_machine_est_en_echec(self):
-        self.assertEqual(["failing flownest: capacity: capacity.building.lanes is 11 (project), above "
+        self.assertEqual(["failing orchard: capacity: capacity.building.lanes is 11 (project), above "
                           "capacity.building.machine_lanes 10 -> fix .runwright/config.toml"],
                          self.lines("[capacity.building]\nlanes = 11\n"))
 
     def test_la_moitie_de_la_machine_est_un_avertissement(self):
-        self.assertEqual(["warning flownest: capacity: capacity.shaping.lanes is 5 (project), 50% of "
+        self.assertEqual(["warning orchard: capacity: capacity.shaping.lanes is 5 (project), 50% of "
                           "capacity.shaping.machine_lanes 10: one project can take half the machine -> lower "
                           "capacity.shaping.lanes or raise machine_lanes in ~/.runwright/config.toml"],
                          self.lines("[capacity.shaping]\nlanes = 5\n"))
 
     def test_machine_lanes_dans_un_projet_est_en_echec(self):
         (line,) = self.lines("[capacity.shaping]\nmachine_lanes = 20\n")
-        self.assertTrue(line.startswith("failing flownest: capacity: capacity.shaping.machine_lanes is set in the "
+        self.assertTrue(line.startswith("failing orchard: capacity: capacity.shaping.machine_lanes is set in the "
                                         "project config"), line)
 
 
@@ -491,7 +491,7 @@ class MachineWorkflowsTest(DoctorCase):
         self.assertTrue(line.endswith(f"-> fix ~/{self.home.name}/workflows/bad.yaml"), line)
 
     def test_c4_un_workflow_de_la_machine_n_utilise_pas_une_action_de_projet(self):
-        """`reindex` n'est déclarée que par `flownest` : la machine le refuse et dit où le mettre."""
+        """`reindex` n'est déclarée que par `orchard` : la machine le refuse et dit où le mettre."""
         file = self.project_dir / ".runwright" / "config.toml"
         file.write_text(file.read_text() + '[actions.reindex]\nrun = "echo"\n')
         self.put("shared", "name: shared\nfamily: building\ninput: issue\nstart: index\nnodes:\n  index:\n"
@@ -503,55 +503,55 @@ class MachineWorkflowsTest(DoctorCase):
 
     def test_le_projet_ne_controle_que_ses_propres_workflows(self):
         self.put("bad", "name: bad\n")  # un fichier de la machine invalide n'est pas celui du projet
-        self.assertEqual(["ok      flownest: workflows: no project workflow"], self.lines("flownest"))
+        self.assertEqual(["ok      orchard: workflows: no project workflow"], self.lines("orchard"))
         self.put("mine", (ROOT / "workflows" / "quick.yaml").read_text().replace("name: quick", "name: mine"),
                  self.project_dir / ".runwright" / "workflows")
-        self.assertEqual(["ok      flownest: workflows: 1 valid"], self.lines("flownest"))
+        self.assertEqual(["ok      orchard: workflows: 1 valid"], self.lines("orchard"))
 
 
 class TriggersTest(DoctorCase):
-    def lines(self, text: str, alias: str = "flownest") -> list[str]:
+    def lines(self, text: str, alias: str = "orchard") -> list[str]:
         file = self.project_dir / ".runwright" / "config.toml"
         file.write_text(file.read_text() + text)
         _, lines = self.run_doctor()
         return [line for line in lines if f"{alias}: triggers: " in line]
 
     def test_c4_une_table_saine_est_ok(self):
-        self.assertEqual(["ok      flownest: triggers: 10 cells"], self.lines(""))
+        self.assertEqual(["ok      orchard: triggers: 10 cells"], self.lines(""))
 
     def test_c1_un_workflow_de_la_machine_n_est_pas_inconnu(self):
         (self.home / "workflows").mkdir(parents=True)
         (self.home / "workflows" / "review-only.yaml").write_text("name: review-only\n")
-        self.assertEqual(["ok      flownest: triggers: 11 cells"], self.lines('[triggers]\n"ready.Task.small" = "review-only"\n'))
+        self.assertEqual(["ok      orchard: triggers: 11 cells"], self.lines('[triggers]\n"ready.Task.small" = "review-only"\n'))
 
     def test_c4_un_workflow_inconnu_est_en_echec(self):
-        self.assertEqual(['failing flownest: triggers: unknown workflow \'biuld\' in [triggers] "ready.Task.large" (project) '
+        self.assertEqual(['failing orchard: triggers: unknown workflow \'biuld\' in [triggers] "ready.Task.large" (project) '
                           '-> fix .runwright/config.toml'], self.lines('[triggers]\n"ready.Task.large" = "biuld"\n'))
 
     def test_c1_une_cellule_sur_un_statut_interne_est_en_echec(self):
-        self.assertEqual(['failing flownest: triggers: [triggers] "qualified.Opportunity" (project): \'qualified\' is an internal '
+        self.assertEqual(['failing orchard: triggers: [triggers] "qualified.Opportunity" (project): \'qualified\' is an internal '
                           "status, set by the runs; only director statuses trigger (proposed, ready, rework) "
                           "-> fix .runwright/config.toml"], self.lines('[triggers]\n"qualified.Opportunity" = "shape"\n'))
 
     def test_c4_un_projet_casse_n_empeche_pas_de_controler_le_suivant(self):
         other = self.add_project("other", "acme/other")
         self.project_dir.joinpath(".runwright", "config.toml").write_text(
-            'project = "FlowNestFR/flownest"\n[launch.by_size]\nsmall = "quick"\n')
+            'project = "acme/orchard"\n[launch.by_size]\nsmall = "quick"\n')
         _, lines = self.run_doctor()
-        self.assertTrue(any(line.startswith("failing flownest: triggers: [launch.by_type] and [launch.by_size] are replaced")
+        self.assertTrue(any(line.startswith("failing orchard: triggers: [launch.by_type] and [launch.by_size] are replaced")
                             for line in lines), lines)
         self.assertIn("ok      other: triggers: 10 cells", lines)
 
 
 class DirectorStatusesTest(DoctorCase):
-    WARNING_LINE = ("warning flownest: director statuses: status 'to-spike' is in [queue] director but not an option of "
+    WARNING_LINE = ("warning orchard: director statuses: status 'to-spike' is in [queue] director but not an option of "
                     "the field 'Runwright Status': add it in the field's settings")
 
     def lines(self, text: str) -> list[str]:
         file = self.project_dir / ".runwright" / "config.toml"
         file.write_text(file.read_text() + text)
         _, lines = self.run_doctor()
-        return [line for line in lines if "flownest: director statuses" in line]
+        return [line for line in lines if "orchard: director statuses" in line]
 
     def test_c2_un_statut_du_director_absent_du_champ_est_un_avertissement(self):
         self.assertEqual([self.WARNING_LINE], self.lines('[queue]\ndirector = ["to-spike"]\n'))
@@ -562,7 +562,7 @@ class DirectorStatusesTest(DoctorCase):
 
     def test_c4_sans_l_option_rework_le_plugin_avertit_exactement(self):
         self.host.issue_fields[PROJECT]["Runwright Status"].remove("rework")
-        self.assertEqual(["warning flownest: director statuses: status 'rework' is in [queue] director but not an option "
+        self.assertEqual(["warning orchard: director statuses: status 'rework' is in [queue] director but not an option "
                           "of the field 'Runwright Status': add it in the field's settings"], self.lines(""))
 
     def test_c2_sans_statut_ajoute_il_n_y_a_pas_de_ligne(self):
@@ -574,7 +574,7 @@ class BranchesTest(DoctorCase):
         file = self.project_dir / ".runwright" / "config.toml"
         file.write_text(file.read_text() + '[branches]\nBug = "my fix"\n')
         checks, lines = self.run_doctor()
-        self.assertIn('failing flownest: branches: invalid branch prefix "my fix" for branches.Bug (project): '
+        self.assertIn('failing orchard: branches: invalid branch prefix "my fix" for branches.Bug (project): '
                       "use letters, digits, '.', '_', '-' or an inner '/' -> fix [branches] in that layer's config", lines)
         self.assertTrue(doctor.has_failure(checks))
 

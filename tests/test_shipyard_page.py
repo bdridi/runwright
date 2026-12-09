@@ -23,13 +23,13 @@ def _row(name, layer, family="building", input="issue", **more):
             "valid": True, "error": None, "line": None, "overrides": [], "overridden_by": None, **more}
 
 
-def _flownest() -> dict:
-    """Le projet `bdridi/flownest` : les 7 workflows du plugin, `review-only` de la machine, `build` du projet."""
+def _orchard() -> dict:
+    """Le projet `acme/orchard` : les 7 workflows du plugin, `review-only` de la machine, `build` du projet."""
     plugin = [_row(name, "plugin", "shaping" if name in ("shape", "frame") else "building",
                    "request" if name == "shape" else "issue or request" if name == "quick" else "issue",
                    **({"overridden_by": "project"} if name == "build" else {})) for name in PLUGIN]
     plugin[4]["input"] = "issue_or_request"
-    return {"project": "bdridi/flownest", "project_layer": True,
+    return {"project": "acme/orchard", "project_layer": True,
             "workflows": plugin + [_row("review-only", "machine"), _row("build", "project", overrides=["plugin"])]}
 
 
@@ -45,11 +45,11 @@ def _sections(html: str) -> dict:
 @unittest.skipUnless(shutil.which("node"), "node is not installed")
 class ShipyardListTest(unittest.TestCase):
     def test_c1_les_sections_par_couche_avec_leur_compte(self):
-        sections = _sections(_list(_flownest(), "bdridi/flownest"))
-        self.assertEqual(["Plugin 7", "Machine 1", "Project flownest 1"], list(sections))
+        sections = _sections(_list(_orchard(), "acme/orchard"))
+        self.assertEqual(["Plugin 7", "Machine 1", "Project orchard 1"], list(sections))
 
     def test_c1_une_ligne_dit_le_nom_la_famille_l_entree_et_la_description(self):
-        plugin = _sections(_list(_flownest(), "bdridi/flownest"))["Plugin 7"]
+        plugin = _sections(_list(_orchard(), "acme/orchard"))["Plugin 7"]
         rows = {_words(row).split()[0]: _words(row) for row in re.findall(r'<a class="sy-row.*?</a>', plugin, re.S)}
         self.assertIn("build building input: issue Plan, code, prove and review an issue.", rows["build"])
         self.assertIn("shape shaping input: request Frame a request into issues.", rows["shape"])
@@ -57,16 +57,16 @@ class ShipyardListTest(unittest.TestCase):
         self.assertIn('class="wfb"', plugin)
 
     def test_c1_le_build_du_plugin_est_grise_et_celui_du_projet_remplace_le_plugin(self):
-        sections = _sections(_list(_flownest(), "bdridi/flownest"))
+        sections = _sections(_list(_orchard(), "acme/orchard"))
         under = re.search(r'<a class="sy-row under".*?</a>', sections["Plugin 7"], re.S).group()
         self.assertIn("overridden by project", _words(under))
         self.assertEqual(1, sections["Plugin 7"].count("sy-row under"))
-        self.assertIn("overrides plugin", _words(sections["Project flownest 1"]))
-        self.assertNotIn("sy-row under", sections["Project flownest 1"])
+        self.assertIn("overrides plugin", _words(sections["Project orchard 1"]))
+        self.assertNotIn("sy-row under", sections["Project orchard 1"])
 
     def test_c1_sous_tous_les_projets_la_couche_projet_est_remplacee_par_une_note(self):
-        found = {**_flownest(), "project": None, "project_layer": False,
-                 "workflows": [w for w in _flownest()["workflows"] if w["layer"] != "project"]}
+        found = {**_orchard(), "project": None, "project_layer": False,
+                 "workflows": [w for w in _orchard()["workflows"] if w["layer"] != "project"]}
         html = _list(found)
         self.assertEqual(["Plugin 7", "Machine 1"], list(_sections(html)))
         self.assertIn("Choose a project to see its own workflows.", _words(html))
@@ -78,10 +78,10 @@ class ShipyardListTest(unittest.TestCase):
 
     def test_c1_le_shipyard_n_est_lu_qu_au_changement_de_route_ou_de_projet(self):
         keys = _play("const keys = []; location.hash = '#/shipyard/workflows'; keys.push(shipyardKey());"
-                     "project = 'bdridi/flownest'; keys.push(shipyardKey());"
+                     "project = 'acme/orchard'; keys.push(shipyardKey());"
                      "location.hash = '#/shipyard/workflows/plugin/build'; keys.push(shipyardKey()); return keys;")
-        self.assertEqual(["shipyard/workflows//@all", "shipyard/workflows//@bdridi/flownest",
-                          "shipyard/workflows/plugin/build@bdridi/flownest"], keys)
+        self.assertEqual(["shipyard/workflows//@all", "shipyard/workflows//@acme/orchard",
+                          "shipyard/workflows/plugin/build@acme/orchard"], keys)
 
     def test_c1_une_route_shipyard_se_lit_et_se_decode(self):
         route = _play("location.hash = '#/shipyard/workflows/machine/review%20only'; return [route().page, shipyardRoute()];")
@@ -91,20 +91,20 @@ class ShipyardListTest(unittest.TestCase):
 
 @unittest.skipUnless(shutil.which("node"), "node is not installed")
 class ShipyardValidityTest(unittest.TestCase):
-    def _flownest_with_broken_review(self):
+    def _orchard_with_broken_review(self):
         message = "line 41: node 'review': unknown target node 'ship'"
-        found = _flownest()
+        found = _orchard()
         found["workflows"][-1].update(valid=False, error=message, line=41)
-        return _sections(_list(found, "bdridi/flownest")), message
+        return _sections(_list(found, "acme/orchard")), message
 
     def test_c2_un_workflow_invalide_porte_un_badge_avec_icone_et_mot_et_la_raison_avec_sa_ligne(self):
-        sections, message = self._flownest_with_broken_review()
-        project = sections["Project flownest 1"]
+        sections, message = self._orchard_with_broken_review()
+        project = sections["Project orchard 1"]
         self.assertIn('<span class="sy-v bad"><i class="fa-solid fa-triangle-exclamation"></i>invalid</span>', project)
         self.assertIn(f'<span class="err">{message}</span>', project)
 
     def test_c2_chaque_ligne_valide_dit_valid_sans_erreur(self):
-        sections, _ = self._flownest_with_broken_review()
+        sections, _ = self._orchard_with_broken_review()
         for layer in ("Plugin 7", "Machine 1"):
             self.assertEqual(len(re.findall(r'<a class="sy-row', sections[layer])), sections[layer].count(">valid<"))
             self.assertNotIn("invalid", sections[layer])
@@ -183,9 +183,9 @@ class ShipyardWorkflowTest(unittest.TestCase):
     def test_c3_l_adresse_ouvre_le_workflow_et_le_shipyard_le_demande_au_serveur(self):
         route = _play("location.hash = '#/shipyard/workflows/plugin/build'; return shipyardRoute();")
         self.assertEqual({"view": "workflows", "layer": "plugin", "name": "build", "from": ""}, route)
-        asked = _play("location.hash = '#/shipyard/workflows/machine/review-only'; project = 'bdridi/flownest';"
+        asked = _play("location.hash = '#/shipyard/workflows/machine/review-only'; project = 'acme/orchard';"
                       "const one = shipyardUrl(); location.hash = '#/shipyard/workflows'; project = 'all'; return [one, shipyardUrl()];")
-        self.assertEqual(["/api/shipyard/workflow?project=bdridi%2Fflownest&layer=machine&name=review-only",
+        self.assertEqual(["/api/shipyard/workflow?project=acme%2Forchard&layer=machine&name=review-only",
                           "/api/shipyard/workflows?project="], asked)
 
     def test_c3_un_workflow_introuvable_le_dit(self):
@@ -209,15 +209,15 @@ def _play_async(body: str):
 class ShipyardPollTest(unittest.TestCase):
     def test_c3_une_relecture_de_la_vue_d_ensemble_ne_relit_pas_le_shipyard_mais_un_autre_projet_oui(self):
         urls = _play_async("location.hash = '#/shipyard/workflows'; await loadRoute(); await loadRoute(); await loadRoute();"
-                           "project = 'bdridi/flownest'; await loadRoute(); await loadRoute();")
-        self.assertEqual(["/api/shipyard/workflows?project=", "/api/shipyard/workflows?project=bdridi%2Fflownest"], urls)
+                           "project = 'acme/orchard'; await loadRoute(); await loadRoute();")
+        self.assertEqual(["/api/shipyard/workflows?project=", "/api/shipyard/workflows?project=acme%2Forchard"], urls)
 
 
 @unittest.skipUnless(shutil.which("node"), "node is not installed")
 class ShipyardPhoneTest(unittest.TestCase):
     def test_c4_un_projet_sans_workflow_a_lui_le_dit(self):
-        found = {**_flownest(), "workflows": [w for w in _flownest()["workflows"] if w["layer"] != "project"]}
-        project = _sections(_list(found, "bdridi/flownest"))["Project flownest 0"]
+        found = {**_orchard(), "workflows": [w for w in _orchard()["workflows"] if w["layer"] != "project"]}
+        project = _sections(_list(found, "acme/orchard"))["Project orchard 0"]
         self.assertEqual("No project workflow: the plugin's and the machine's apply", _words(project))
 
     def test_c4_sur_un_telephone_la_liste_tient_sur_une_colonne(self):
@@ -234,13 +234,13 @@ class ShipyardPhoneTest(unittest.TestCase):
 
 
 def _capacity_overview() -> dict:
-    """flownest au plugin (2 couloirs), antimurphy à 3 couloirs par son projet, la machine à 10 (plugin)."""
+    """orchard au plugin (2 couloirs), bakery à 3 couloirs par son projet, la machine à 10 (plugin)."""
     row = lambda lanes, layer, mission=None: {"mission": mission, "building": {"lanes": lanes, "layer": layer},
                                               "shaping": {"lanes": 2, "layer": "plugin"}}
     capacity = {"machine": {"building": 10, "shaping": 10}, "machine_layer": {"building": "plugin", "shaping": "plugin"},
-                "projects": {"bdridi/antimurphy": row(3, "project"), "bdridi/flownest": row(2, "plugin"),
+                "projects": {"acme/bakery": row(3, "project"), "acme/orchard": row(2, "plugin"),
                              "bdridi/mission": row(4, "mission", "m1")},
-                "findings": [], "used": {"bdridi/antimurphy": {"building": 1}, "bdridi/flownest": {"building": 0}}}
+                "findings": [], "used": {"acme/bakery": {"building": 1}, "acme/orchard": {"building": 0}}}
     return {**EMPTY_OVERVIEW, "aliases": {}, "capacity": capacity}
 
 
@@ -260,8 +260,8 @@ class ShipyardCapacityTest(unittest.TestCase):
 
     def test_c2_chaque_valeur_dit_sa_couche(self):
         cells = {_words(row).split()[0]: _words(row) for row in re.findall(r"<tr><td>.*?</tr>", self.page[0], re.S)}
-        self.assertIn("1/3 project", cells["bdridi/antimurphy"])
-        self.assertIn("0/2 plugin", cells["bdridi/flownest"])
+        self.assertIn("1/3 project", cells["acme/bakery"])
+        self.assertIn("0/2 plugin", cells["acme/orchard"])
         self.assertIn("4 mission", cells["bdridi/mission"])
         self.assertIn("1 / 10 on the machine · plugin", _words(self.page[0]))
 
@@ -285,8 +285,8 @@ class ShipyardBlocksTest(unittest.TestCase):
         cls.blocks = {**shipyard.blocks(None), "project_actions": [
             {"name": "reindex", "what": "A project action: runs its command in the worktree.", "command": "make reindex",
              "results": ["ok", "red"], "plays": "per repo or once", "layer": "project"}]}
-        cls.page = _play("project = 'bdridi/flownest'; location.hash = '#/shipyard/blocks'; return [shipyardPage(), menu(route()).sub];",
-                         {**EMPTY_OVERVIEW, "aliases": {"bdridi/flownest": "flownest"}}, cls.blocks)
+        cls.page = _play("project = 'acme/orchard'; location.hash = '#/shipyard/blocks'; return [shipyardPage(), menu(route()).sub];",
+                         {**EMPTY_OVERVIEW, "aliases": {"acme/orchard": "orchard"}}, cls.blocks)
         cls.all_projects = _play("project = 'all'; location.hash = '#/shipyard/blocks'; return shipyardPage();", {**EMPTY_OVERVIEW, "aliases": {}},
                                  shipyard.blocks(None))
 
@@ -303,9 +303,9 @@ class ShipyardBlocksTest(unittest.TestCase):
         self.assertIn("ok conflict base_modified", rows["merge"])
 
     def test_c1_l_action_du_projet_est_sous_project_avec_sa_commande_et_pas_pour_tous_les_projets(self):
-        self.assertRegex(self.page[0], r"<td colspan=\"4\">Project flownest</td>")
+        self.assertRegex(self.page[0], r"<td colspan=\"4\">Project orchard</td>")
         self.assertIn("reindex A project action: runs its command in the worktree. make reindex", self._rows(self.page[0])["reindex"])
-        self.assertNotIn("Project flownest", self.all_projects)
+        self.assertNotIn("Project orchard", self.all_projects)
         self.assertNotIn("reindex", self.all_projects)
 
     def test_c2_les_roles_disent_skill_modele_resultats_et_couche(self):
@@ -357,7 +357,7 @@ class ShipyardCommandsTest(unittest.TestCase):
     def test_c2_le_terminal_liste_les_commandes_du_director_avec_exemples(self):
         terminal = html.unescape(_words(self._group("Terminal")))
         self.assertIn("runwright resume build-212-913a --instruction", terminal)
-        self.assertIn("runwright config --effective --project flownest --issue 12", terminal)
+        self.assertIn("runwright config --effective --project orchard --issue 12", terminal)
         self.assertEqual(len(self.found["terminal"]), len(re.findall(r'class="sy-cmd"', self._group("Terminal"))))
         self.assertNotIn("runwright report", terminal)
 
@@ -373,11 +373,11 @@ class ShipyardCommandsTest(unittest.TestCase):
           let copied = null, later = null, delay = null;
           Object.defineProperty(globalThis, 'navigator', {value:{clipboard:{writeText: async text => { copied = text; }}}, configurable:true});
           globalThis.setTimeout = (fn, ms) => { later = fn; delay = ms; };
-          const button = {dataset:{copy:'runwright doctor --project flownest'}, innerHTML:'Copy', classList:{add() {}, remove() {}}};
+          const button = {dataset:{copy:'runwright doctor --project orchard'}, innerHTML:'Copy', classList:{add() {}, remove() {}}};
           await copyExample(button);
           const during = button.innerHTML; later();
           return {copied, during, after: button.innerHTML, delay};""")
-        self.assertEqual("runwright doctor --project flownest", out["copied"])
+        self.assertEqual("runwright doctor --project orchard", out["copied"])
         self.assertIn("Copied", out["during"])
         self.assertEqual(2000, out["delay"])
         self.assertIn("Copy", out["after"])

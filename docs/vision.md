@@ -204,7 +204,7 @@ plafonds par remède.
 ### 6.1 Une escalade est typée 🟡
 
 ```toml
-item    = "antimurphy#120"
+item    = "bakery#120"
 node    = "proof"
 cause   = "proof.red"
 context = "3 tests rouges : http-api.test.ts:2450 …, PR #131"

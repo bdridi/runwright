@@ -16,18 +16,18 @@ from tests.test_launch import make_ports
 
 DEFAULTS = (plugin_root() / "config" / "default.toml").read_text(encoding="utf-8")
 
-FLOWNEST = """\
-# La config de FlowNest.
-project = "FlowNestFR/flownest-specs"
+ORCHARD = """\
+# La config de Orchard.
+project = "acme/orchard-specs"
 
 [[repos]]
 name = "specs"
-path = "/work/flownest-specs"
+path = "/work/orchard-specs"
 role = "home"
 
 [[repos]]
 name = "api"
-path = "/work/flownest-api"
+path = "/work/orchard-api"
 
 [proof]
 command = "make test"
@@ -98,23 +98,23 @@ class ScenarioTest(_TemporaryFolders):
         return machine.setup(ports, config, launcher=self.project / "bin" / "runwright", path_env="")
 
     def test_c3_la_config_effective_ne_change_pas(self):
-        path = self.write_project_config(FLOWNEST)
+        path = self.write_project_config(ORCHARD)
         before = effective.layered(str(self.project), None)
         config_file.complete(path, "project")
         self.assertEqual(before, effective.layered(str(self.project), None))
 
-    def test_c4_le_fichier_de_flownest_est_complete_une_seule_fois(self):
-        path = self.write_project_config(FLOWNEST)
+    def test_c4_le_fichier_de_orchard_est_complete_une_seule_fois(self):
+        path = self.write_project_config(ORCHARD)
         config_file.complete(path, "project")
         completed = path.read_text(encoding="utf-8")
         self.assertEqual(f"{path}: already complete", config_file.complete(path, "project"))
         self.assertEqual(completed, path.read_text(encoding="utf-8"))
-        self.assertEqual(tomllib.loads(FLOWNEST), tomllib.loads(completed))
+        self.assertEqual(tomllib.loads(ORCHARD), tomllib.loads(completed))
 
 
 class CompletedTest(_TemporaryFolders):
     def test_c3_les_valeurs_lues_ne_changent_pas(self):
-        for text in ("", FLOWNEST):
+        for text in ("", ORCHARD):
             result, added = config_file.completed(text, "project")
             self.assertGreater(added, 0)
             self.assertEqual(tomllib.loads(text), tomllib.loads(result))
@@ -137,12 +137,12 @@ class ExistingFileTest(unittest.TestCase):
         self.completed = config_file.completed
 
     def test_c4_chaque_ligne_d_origine_reste_dans_l_ordre(self):
-        result, _ = self.completed(FLOWNEST, "project")
+        result, _ = self.completed(ORCHARD, "project")
         remaining = iter(result.splitlines())
-        self.assertTrue(all(line in remaining for line in FLOWNEST.splitlines()), result)
+        self.assertTrue(all(line in remaining for line in ORCHARD.splitlines()), result)
 
     def test_c4_chaque_reglage_de_projet_est_present_commente(self):
-        result, _ = self.completed(FLOWNEST, "project")
+        result, _ = self.completed(ORCHARD, "project")
         project, _ = self.completed("", "project")
         for line in project.splitlines():
             if line and not line.startswith(("# [", '# model = "sonnet"', '# command = ""')):
@@ -155,7 +155,7 @@ class ExistingFileTest(unittest.TestCase):
 
     def test_c4_relancer_n_ajoute_rien(self):
         for level in ("project", "machine"):
-            for text in ("", FLOWNEST, '# [runs]\nproject = "acme/app"\n', 'note = """\n[ci]\n# fin"""\n'):
+            for text in ("", ORCHARD, '# [runs]\nproject = "acme/app"\n', 'note = """\n[ci]\n# fin"""\n'):
                 once, _ = self.completed(text, level)
                 self.assertEqual((once, 0), self.completed(once, level), f"{level}: {text!r}")
 

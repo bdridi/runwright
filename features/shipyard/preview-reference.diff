@@ -464,7 +464,7 @@
 +  const later = (f, ms = 500) => setTimeout(f, ms);
 +  if (state === 'editor-invalid' && area) { previewPlayed = true; later(() => { type(area.value.replace(/(      rejected:\n        next: )code/, '$1coder')); later(() => gotoLine(ED.check?.line), 400); }); }
 +  if (state === 'editor-override' && area) { previewPlayed = true; later(() => { const n = document.getElementById('sy-name'); n.value = 'quick'; n.dispatchEvent(new Event('input')); type(area.value.replace(/^name:.*$/m, 'name: quick')); later(() => document.getElementById('sy-save').click(), 500); }); }
-+  if (['editor-live-runs', 'editor-changed'].includes(state) && area) { previewPlayed = true; later(() => { type(area.value.replace('read-only.', 'read-only, and its CI.').replace('description: An issue', 'description: An issue (flownest)')); later(() => document.getElementById('sy-save').click(), 500); }); }
++  if (['editor-live-runs', 'editor-changed'].includes(state) && area) { previewPlayed = true; later(() => { type(area.value.replace('read-only.', 'read-only, and its CI.').replace('description: An issue', 'description: An issue (orchard)')); later(() => document.getElementById('sy-save').click(), 500); }); }
 +  if (['delete-confirm', 'delete-refused'].includes(state) && DATA?.name) { previewPlayed = true; later(() => askDelete(DATA), 300); }
 +}
 +const PAGES = {overview:overviewPage, wf:workflowsPage, run:runPage, missions:rt => missionsPage(rt.id), shipyard:shipyardPage, costs:costsPage, clinic:clinicPage};

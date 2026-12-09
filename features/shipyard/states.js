@@ -1,6 +1,6 @@
 /* Fake data for the Shipyard preview. Throwaway. The /api/shipyard/* shapes are the preview's proposal (ADR 0005:
    a provider of the caller). Named states, chosen with ?state=:
-     flownest        bdridi/flownest chosen: 7 plugin workflows, machine review-only (1 escalated run uses it),
+     orchard        acme/orchard chosen: 7 plugin workflows, machine review-only (1 escalated run uses it),
                      project build (overrides the plugin's, uncommitted), project ship-it (invalid, line 41)
      all-projects    *All projects* chosen: plugin and machine only
      workflow-open   the plugin's build opened (YAML + graph)
@@ -11,14 +11,14 @@
      editor-changed  Edit on project build, the file changed on disk -> Save refused
      delete-confirm  Delete on project build -> confirmation, what it uncovers
      delete-refused  Delete on machine review-only -> refused, 1 live run uses it
-     blocks / commands / capacity   the other tabs, bdridi/flownest chosen
+     blocks / commands / capacity   the other tabs, acme/orchard chosen
 */
 (() => {
-const STATE = new URLSearchParams(location.search).get('state') || 'flownest';
+const STATE = new URLSearchParams(location.search).get('state') || 'orchard';
 const THEME = new URLSearchParams(location.search).get('theme');
 try { localStorage.setItem('runwright-theme', THEME || 'light'); } catch {}
 if (new URLSearchParams(location.search).has('wide')) document.head.insertAdjacentHTML('beforeend', '<style>.wrap{max-width:none !important}</style>');
-const PROJECT = 'bdridi/flownest', ALIAS = 'flownest';
+const PROJECT = 'acme/orchard', ALIAS = 'orchard';
 
 const REVIEW_ONLY = `name: review-only
 family: building
@@ -35,9 +35,9 @@ nodes:
       escalate: escalate
 `;
 const PROJECT_BUILD = YAMLS.build.replace(/(  review:\n(?:.*\n)*?      rejected:\n        next: code\n        max: )2/, '$13')
-  .replace('name: build\n', '# flownest: a third review round before escalating.\nname: build\n');
+  .replace('name: build\n', '# orchard: a third review round before escalating.\nname: build\n');
 const SHIP_IT = (() => {
-  const head = ['# flownest: build, then ship to the stores once the review approves.', 'name: ship-it', 'family: building', 'input: issue',
+  const head = ['# orchard: build, then ship to the stores once the review approves.', 'name: ship-it', 'family: building', 'input: issue',
     'description: Build an issue and ship it to the stores in one go.', 'start: worktree', 'nodes:',
     '  worktree:', '    action: worktree', '    for_each: repos', '    on:', '      ok: code',
     '  code:', '    role: developer', '    prompt: Execute the plan task by task, one commit per task with its tests green.', '    for_each: repos', '    on:', '      done: proof', '      blocked: escalate',
@@ -72,7 +72,7 @@ function withLinks(list, project) {
   });
 }
 
-/* les briques : ce que la config effective de bdridi/flownest donne (actions intégrées + [actions.reindex]) */
+/* les briques : ce que la config effective de acme/orchard donne (actions intégrées + [actions.reindex]) */
 const BLOCKS = {
   actions:[
     ['worktree', 'Opens the run\'s branch and worktree: per repo, or the home repo\'s alone.', ['ok'], 'per repo or once'],
@@ -104,11 +104,11 @@ const COMMANDS = {
     ['init-project', '/runwright:init-project', 'Bootstraps a project for Runwright, once.', ['/runwright:init-project']],
   ],
   terminal:[
-    ['doctor', 'runwright doctor [--project <alias|owner/repo>]', 'Check the machine and every registered project.', ['runwright doctor', 'runwright doctor --project flownest']],
+    ['doctor', 'runwright doctor [--project <alias|owner/repo>]', 'Check the machine and every registered project.', ['runwright doctor', 'runwright doctor --project orchard']],
     ['workflows', 'runwright workflows', 'List and validate the workflows.', ['runwright workflows']],
-    ['status', 'runwright status [--project <p>]', 'Show the live runs, the open escalations, the parked runs and the active missions.', ['runwright status --project flownest']],
+    ['status', 'runwright status [--project <p>]', 'Show the live runs, the open escalations, the parked runs and the active missions.', ['runwright status --project orchard']],
     ['journal', 'runwright journal <run>', 'Print a run\'s events, one line each (read-only).', ['runwright journal build-212-913a']],
-    ['config', 'runwright config [--effective] [--project <p>] [--issue N]', 'Show the project\'s config (read-only).', ['runwright config --effective --project flownest --issue 12']],
+    ['config', 'runwright config [--effective] [--project <p>] [--issue N]', 'Show the project\'s config (read-only).', ['runwright config --effective --project orchard --issue 12']],
     ['dock', 'runwright dock [--park-gated]', 'Dock the machine before an upgrade: nothing new starts, live runs finish.', ['runwright dock']],
     ['sail', 'runwright sail', 'Leave the dock: launches resume and the parked runs are relaunched.', ['runwright sail']],
     ['resume', 'runwright resume <run> [--instruction <text>]', 'Resume a parked or failed run on its node, in a new terminal.', ['runwright resume build-212-913a --instruction "the CI token is fixed, retry"']],
@@ -118,7 +118,7 @@ const COMMANDS = {
     ['dashboard', 'runwright dashboard', 'Serve the dashboard on 127.0.0.1.', ['runwright dashboard']],
     ['setup', 'runwright setup', 'Prepare the machine: ~/.runwright, the launcher, the first-mate, the monitor and the dashboard.', ['runwright setup']],
     ['upgrade', 'runwright upgrade', 'Move the machine to the installed plugin\'s version.', ['runwright upgrade']],
-    ['migrate-fields', 'runwright migrate-fields --project <p>', 'Copy the older fields into the Runwright fields of the queue.', ['runwright migrate-fields --project flownest']],
+    ['migrate-fields', 'runwright migrate-fields --project <p>', 'Copy the older fields into the Runwright fields of the queue.', ['runwright migrate-fields --project orchard']],
   ],
 };
 
@@ -154,7 +154,7 @@ async function tuneOverview(response) {
 
 /* où la preview s'ouvre, selon l'état */
 const OPEN = {
-  'flownest':'#/shipyard/workflows', 'all-projects':'#/shipyard/workflows', 'workflow-open':'#/shipyard/workflows/plugin/build',
+  'orchard':'#/shipyard/workflows', 'all-projects':'#/shipyard/workflows', 'workflow-open':'#/shipyard/workflows/plugin/build',
   'workflow-invalid':'#/shipyard/workflows/project/ship-it', 'editor-invalid':'#/shipyard/new?from=plugin/build',
   'editor-override':'#/shipyard/new?from=plugin/quick', 'editor-live-runs':'#/shipyard/edit/machine/review-only',
   'editor-changed':'#/shipyard/edit/project/build', 'delete-confirm':'#/shipyard/workflows/project/build',

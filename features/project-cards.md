@@ -12,7 +12,7 @@ cannot tell which project is busy, nor what "2" means.
 
 On desktop the sidebar is about 300 px wide. Under "All projects", **one separated card per project**:
 
-- its **alias** as title: its registry key in `~/.runwright/config.toml` `[projects.<key>]` (e.g. `flownest`), the full
+- its **alias** as title: its registry key in `~/.runwright/config.toml` `[projects.<key>]` (e.g. `orchard`), the full
   GitHub name small underneath;
 - **counters in words**: "1 running", "1 needs a decision"; a zero shows nothing;
 - **two labelled lanes**, "Building 1/2" and "Shaping 0/2" (live runs / lanes of the family), whose segments split
@@ -24,17 +24,17 @@ full name.
 ## Criteria
 
 **C1: the card.**
-Given the busy-machine state, then the card of `FlowNestFR/flownest-specs` reads `flownest` with
-"FlowNestFR/flownest-specs" small underneath, and each project is a separate bordered card, the chosen one highlighted.
+Given the busy-machine state, then the card of `acme/orchard-specs` reads `orchard` with
+"acme/orchard-specs" small underneath, and each project is a separate bordered card, the chosen one highlighted.
 "All projects" stays first, with the machine's totals.
 
 **C2: counters in words.**
-Given `flownest` with 1 running run and 0 escalated, then its card reads "1 running" and nothing for decisions. Given
+Given `orchard` with 1 running run and 0 escalated, then its card reads "1 running" and nothing for decisions. Given
 `lumo` with 1 escalated run and no running one, then it reads "1 needs a decision" in orange. Given 2 and 3, "2 running ·
 3 need a decision" (singular and plural as in English). A project with nothing live shows no counter.
 
 **C3: two labelled lanes that fill the card.**
-Given `antimurphy` with `[capacity.building] lanes = 3`, `[capacity.shaping] lanes = 2`, 2 building runs and 0 shaping,
+Given `bakery` with `[capacity.building] lanes = 3`, `[capacity.shaping] lanes = 2`, 2 building runs and 0 shaping,
 then the card shows "Building 2/3" with three equal segments (two filled) and "Shaping 0/2" with two halves (none
 filled), each lane's segments spanning the card's whole width. The lane labels never rely on colour alone.
 

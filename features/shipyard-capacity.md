@@ -22,10 +22,10 @@ and family, the machine's gauges, the configuration findings). The Clinic shows 
 The old addresses `#/clinic/capacity` and `#/insights` open `#/shipyard/capacity`; `#/clinic` opens Doctor report.
 
 **C2: each value says its layer.**
-Given `[capacity.building] lanes = 3` in `antimurphy`'s `.runwright/config.toml` and nothing elsewhere, then the
-`antimurphy` building cell reads « 1/3 » with « project » beside the 3, `flownest`'s building cell reads « 0/2 » with
+Given `[capacity.building] lanes = 3` in `bakery`'s `.runwright/config.toml` and nothing elsewhere, then the
+`bakery` building cell reads « 1/3 » with « project » beside the 3, `orchard`'s building cell reads « 0/2 » with
 « plugin », and the machine's building gauge reads « 4/10 · plugin ». The layer is the one `runwright config
---effective --project antimurphy` prints for that key; a value a live mission's orders set (`[config]`) reads
+--effective --project bakery` prints for that key; a value a live mission's orders set (`[config]`) reads
 « mission ».
 
 **C3: still read-only.**

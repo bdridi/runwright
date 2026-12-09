@@ -6,7 +6,7 @@ import unittest
 
 from tests.test_dashboard_english import EMPTY_OVERVIEW, _labels, _play, _words
 
-MURPHY, TETHER = "acme/anti-murphy", "acme/tether"
+MURPHY, TETHER = "acme/bakery", "acme/tether"
 
 
 def _row(project: str, issue: int, title: str, workflow: str) -> dict:

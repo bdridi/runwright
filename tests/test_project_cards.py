@@ -9,8 +9,8 @@ from runwright.dashboard import server
 from tests.test_dashboard import SCHEMA
 from tests.test_dashboard_english import EMPTY_OVERVIEW, PAGE, _play, _words
 
-FLOWNEST, ANTIMURPHY = "FlowNestFR/flownest-specs", "bdridi/anti-murphy"
-ALIASES = {FLOWNEST: "flownest", ANTIMURPHY: "antimurphy"}
+ORCHARD, BAKERY = "acme/orchard-specs", "acme/bakery"
+ALIASES = {ORCHARD: "orchard", BAKERY: "bakery"}
 
 
 def _runs(project: str, running: int = 0, needing: int = 0) -> list[dict]:
@@ -23,7 +23,7 @@ def _overview(*live, **values) -> dict:
     """La vue d'ensemble de ces runs vivants, avec les alias du registre."""
     runs = [run for group in live for run in group]
     escalations = [{"run": run["id"], "project": run["project"]} for run in runs if run["status"] == "escalated"]
-    return {**EMPTY_OVERVIEW, "projects": [FLOWNEST, ANTIMURPHY], "aliases": ALIASES, "live": runs,
+    return {**EMPTY_OVERVIEW, "projects": [ORCHARD, BAKERY], "aliases": ALIASES, "live": runs,
             "escalations": escalations, **values}
 
 
@@ -60,17 +60,17 @@ class CardTest(unittest.TestCase):
 
     def test_l_alias_en_titre_et_le_nom_complet_dessous(self):
         card = _sidebar(_overview())[1]
-        self.assertEqual(("flownest", FLOWNEST), (_title(card), _second_line(card)))
-        self.assertRegex(card, r'<span class="av"[^>]*>F</span>')
-        self.assertIn(f'data-project="{FLOWNEST}"', card)
+        self.assertEqual(("orchard", ORCHARD), (_title(card), _second_line(card)))
+        self.assertRegex(card, r'<span class="av"[^>]*>O</span>')
+        self.assertIn(f'data-project="{ORCHARD}"', card)
 
     def test_all_projects_reste_en_tete_avec_les_totaux_de_la_machine(self):
-        first = _sidebar(_overview(_runs(FLOWNEST, running=1), _runs(ANTIMURPHY, running=2, needing=1)))[0]
+        first = _sidebar(_overview(_runs(ORCHARD, running=1), _runs(BAKERY, running=2, needing=1)))[0]
         self.assertEqual(("All projects", "2 projects"), (_title(first), _second_line(first)))
         self.assertEqual("3 running · 1 needs a decision", _counters(first))
 
     def test_la_carte_choisie_est_la_seule_marquee(self):
-        cards = _sidebar(_overview(), chosen=FLOWNEST)
+        cards = _sidebar(_overview(), chosen=ORCHARD)
         self.assertEqual(["false", "true", "false"], [re.search(r'aria-pressed="(\w+)"', card).group(1) for card in cards])
         self.assertEqual([False, True, False], [card.startswith('<button class="pc on"') for card in cards])
 
@@ -87,9 +87,9 @@ class CardStyleTest(unittest.TestCase):
         self.assertIn("border-color:var(--accent); background:var(--accent-bg)", _rule(".pc.on"))
 
 
-def _flownest(running: int = 0, needing: int = 0) -> str:
-    """La carte de `flownest`, avec ces runs vivants."""
-    return _sidebar(_overview(_runs(FLOWNEST, running, needing)))[1]
+def _orchard(running: int = 0, needing: int = 0) -> str:
+    """La carte de `orchard`, avec ces runs vivants."""
+    return _sidebar(_overview(_runs(ORCHARD, running, needing)))[1]
 
 
 @unittest.skipUnless(shutil.which("node"), "node is not installed")
@@ -97,32 +97,32 @@ class CountersInWordsTest(unittest.TestCase):
     """C2 : les compteurs en toutes lettres."""
 
     def test_un_run_qui_tourne_et_rien_pour_les_decisions(self):
-        self.assertEqual("1 running", _counters(_flownest(running=1)))
+        self.assertEqual("1 running", _counters(_orchard(running=1)))
 
     def test_une_decision_attendue_en_orange(self):
-        card = _flownest(needing=1)
+        card = _orchard(needing=1)
         self.assertEqual("1 needs a decision", _counters(card))
         self.assertIn('<span class="w q">', card)
         self.assertIn(".pc-w .w.q { color:var(--q); }", PAGE.read_text())
 
     def test_les_deux_au_pluriel(self):
-        self.assertEqual("2 running · 3 need a decision", _counters(_flownest(running=2, needing=3)))
+        self.assertEqual("2 running · 3 need a decision", _counters(_orchard(running=2, needing=3)))
 
     def test_un_run_en_attente_compte_parmi_ceux_qui_tournent(self):
-        waiting = [{"id": "w", "project": FLOWNEST, "status": "waiting"}]
+        waiting = [{"id": "w", "project": ORCHARD, "status": "waiting"}]
         self.assertEqual("1 running", _counters(_sidebar(_overview(waiting))[1]))
 
     def test_rien_de_vivant_aucun_compteur(self):
-        cards = _sidebar(_overview(_runs(ANTIMURPHY, running=1)))
+        cards = _sidebar(_overview(_runs(BAKERY, running=1)))
         self.assertIsNone(_counters(cards[1]))
         self.assertNotIn("pc-w", cards[1])
 
 
 def _capacity(used: dict, building: int = 3, shaping: int = 2) -> dict:
-    """La capacité de la vue d'ensemble : les couloirs d'`antimurphy` et ceux qui sont pris."""
+    """La capacité de la vue d'ensemble : les couloirs d'`bakery` et ceux qui sont pris."""
     row = {"mission": None, "building": {"lanes": building, "layer": "project"},
            "shaping": {"lanes": shaping, "layer": "project"}}
-    return {"machine": {"building": 10, "shaping": 10}, "projects": {ANTIMURPHY: row}, "used": {ANTIMURPHY: used},
+    return {"machine": {"building": 10, "shaping": 10}, "projects": {BAKERY: row}, "used": {BAKERY: used},
             "findings": []}
 
 
@@ -161,12 +161,12 @@ HARBOR = "acme-labs/harbor-api"
 
 
 def _served(aliases) -> dict:
-    """La vue d'ensemble que le serveur rend d'une base où `flownest` et `harbor-api` ont un run, avec ce fournisseur."""
+    """La vue d'ensemble que le serveur rend d'une base où `orchard` et `harbor-api` ont un run, avec ce fournisseur."""
     connection = sqlite3.connect(":memory:")
     connection.row_factory = sqlite3.Row
     connection.executescript(SCHEMA)
     connection.executemany("INSERT INTO runs(id, workflow, family, project, status) VALUES (?, 'build', 'building', ?, 'running')",
-                           [("r1", FLOWNEST), ("r2", HARBOR)])
+                           [("r1", ORCHARD), ("r2", HARBOR)])
     overview = server.overview(connection, aliases=aliases)
     connection.close()
     return {**EMPTY_OVERVIEW, **{key: overview[key] for key in ("projects", "live", "escalations", "aliases")}}
@@ -182,7 +182,7 @@ class UnknownProjectTest(unittest.TestCase):
 
     def test_son_nom_complet_en_titre_sans_seconde_ligne(self):
         cards = _sidebar(_served(lambda: ALIASES))
-        self.assertEqual([("flownest", FLOWNEST), (HARBOR, None)], _names(cards))
+        self.assertEqual([(HARBOR, None), ("orchard", ORCHARD)], _names(cards))
         self.assertEqual("1 running", _counters(cards[2]))
 
     def test_un_fournisseur_d_alias_en_panne_laisse_les_noms_complets(self):
@@ -191,4 +191,4 @@ class UnknownProjectTest(unittest.TestCase):
 
         cards = _sidebar(_served(broken))
         self.assertEqual("All projects", _title(cards[0]))
-        self.assertEqual([(FLOWNEST, None), (HARBOR, None)], _names(cards))
+        self.assertEqual([(HARBOR, None), (ORCHARD, None)], _names(cards))

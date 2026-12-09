@@ -34,8 +34,8 @@ then they see one list « Workflows · tous les projets · 24 run(s) », no tab 
 the finished ones, most recent first, 10 per page (« 1–10 sur 24 »).
 Given a database of 5,000 runs, when the page opens or changes page, then the dashboard receives only the rows of the
 page shown (10), and no request returns the whole list: the server paginates, filters and counts.
-Given `bdridi/flownest` selected in the sidebar, then the list, the band and every count show only that project
-(« bdridi/flownest · 12 run(s) »).
+Given `acme/orchard` selected in the sidebar, then the list, the band and every count show only that project
+(« acme/orchard · 12 run(s) »).
 
 **C2: a row says what the item is.**
 Given the run `build-212-913a` on issue #212 « Offline sync for notes », then its row shows `#212 ↗` and the title,

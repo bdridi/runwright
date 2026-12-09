@@ -6,7 +6,7 @@ Source: interactive shaping with the director of 2026-12-09 (`shape-req-9dda`), 
 
 Rule `ux` agrees a UI change on a throwaway preview built from the product's real components and fake data, seen on
 desktop and on the director's phone over the local network. In a cloud session there is neither local network nor a
-browser on the session's machine. It has been done by hand on Flownest in a cloud session (loading the Runwright repo)
+browser on the session's machine. It has been done by hand on Orchard in a cloud session (loading the Runwright repo)
 and it worked: shape light should do it every time. The director also wants to keep the preview after the merge, to
 compare the building with what they agreed, without it ever reaching `main`.
 

@@ -20,11 +20,11 @@ exists the queue is **unknown**, which is not the same as empty.
 ## Criteria
 
 **C1: the overview.**
-Given 2 live runs and 3 ready issues waiting (two on `anti-murphy`, one on `tether`), then under the live runs table a
+Given 2 live runs and 3 ready issues waiting (two on `bakery`, one on `tether`), then under the live runs table a
 "Ready, waiting to start" table lists the 3 issues in the order above, each with its project, `#number`, title and workflow.
 
 **C2: a project.**
-Given the same state, then the page of `anti-murphy` shows its live runs and under them a "Ready, waiting to start"
+Given the same state, then the page of `bakery` shows its live runs and under them a "Ready, waiting to start"
 table with its two issues only.
 
 **C3: nothing waits, or unknown.**

@@ -68,8 +68,8 @@ class TerminalCommandsTest(unittest.TestCase):
     def test_c2_les_exemples_de_la_spec(self):
         self.assertIn('runwright resume build-212-913a --instruction "the CI token is fixed, retry"',
                       self.terminal["resume"]["examples"])
-        self.assertIn("runwright config --effective --project flownest --issue 12", self.terminal["config"]["examples"])
-        self.assertIn("runwright doctor --project flownest", self.terminal["doctor"]["examples"])
+        self.assertIn("runwright config --effective --project orchard --issue 12", self.terminal["config"]["examples"])
+        self.assertIn("runwright doctor --project orchard", self.terminal["doctor"]["examples"])
 
     def test_c2_les_exemples_sont_des_lignes_que_la_cli_accepte(self):
         import shlex

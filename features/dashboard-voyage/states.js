@@ -7,8 +7,8 @@ const STATE = params.get('state') || 'busy-machine';
 
 /* --- projects: alias = registry key (NEW: `aliases` in /api/overview) -------------------------------------------- */
 const PROJECTS = [
-  ['flownest', 'FlowNestFR/flownest-specs', {building:2, shaping:2}],
-  ['antimurphy', 'bdridi/anti-murphy', {building:3, shaping:2}],
+  ['orchard', 'acme/orchard-specs', {building:2, shaping:2}],
+  ['bakery', 'acme/bakery', {building:3, shaping:2}],
   ['runwright', 'bdridi/runwright', {building:2, shaping:2}],
   ['tether', 'bdridi/tether', {building:2, shaping:2}],
   ['ballet', 'bdridi/ballet-v2', {building:2, shaping:1}],
@@ -37,9 +37,9 @@ const LIVE = {
     node:'wait_ci', status:'escalated', start:36 * MIN, end:6 * MIN, worker:{kind:'director', holder:'first-mate', what:'wait_ci · no checks'},
     roles:{architect:0.85, developer:1.75, reviewer:0.80, 'first-mate':0.25},
     escalation:{holder:'first-mate', cause:'wait_ci.no_checks', node:'wait_ci', at:iso(6 * MIN), context:"node wait_ci returned 'no_checks'", tried:{passes:2}, recommendation:'Check the repo has a CI workflow on this branch, then run `runwright remedy` with retry.'}}),
-  b73:run({id:'build-73-3ae2', workflow:'build', project:'flownest', issue:73, title:'retirement-age-by-birth-year · Retirement age follows the birth year', node:'review', status:'running', start:41 * MIN, worker:{kind:'agent', role:'reviewer'},
-    mission:'FlowNestFR/flownest-specs:CAP-007 · Sourced assumptions', owner:'captain:FlowNestFR/flownest-specs:CAP-007 · Sourced assumptions', cost:3.2}),
-  h21:run({id:'heal-21-9c0d', workflow:'heal', project:'antimurphy', issue:21, title:'Sync fails when the calendar has an all-day event', node:'wait_ci', status:'waiting', start:19 * MIN, worker:{kind:'script', node:'wait_ci'}, cost:0.9}),
+  b73:run({id:'build-73-3ae2', workflow:'build', project:'orchard', issue:73, title:'retirement-age-by-birth-year · Retirement age follows the birth year', node:'review', status:'running', start:41 * MIN, worker:{kind:'agent', role:'reviewer'},
+    mission:'acme/orchard-specs:CAP-007 · Sourced assumptions', owner:'captain:acme/orchard-specs:CAP-007 · Sourced assumptions', cost:3.2}),
+  h21:run({id:'heal-21-9c0d', workflow:'heal', project:'bakery', issue:21, title:'Sync fails when the calendar has an all-day event', node:'wait_ci', status:'waiting', start:19 * MIN, worker:{kind:'script', node:'wait_ci'}, cost:0.9}),
   b112:run({id:'build-112-7a1e', workflow:'build', project:'tether', issue:112, title:'Goodnight ritual can be closed by either partner', node:'plan', status:'running', start:8 * MIN, worker:{kind:'agent', role:'architect'}, cost:0.6}),
   b44:run({id:'build-44-b7f3', workflow:'build', project:'lumo', issue:44, title:'Daily reminder respects quiet hours', node:'plan_gate', status:'escalated', start:27 * MIN, end:3 * MIN, mode:'review',
     worker:{kind:'director', holder:'director', what:'plan gate'}, roles:{architect:1.4, 'first-mate':0.1},
@@ -70,7 +70,7 @@ function history() {
 }
 
 /* --- missions ---------------------------------------------------------------------------------------------------- */
-const MKEY = 'FlowNestFR/flownest-specs:CAP-007 · Sourced assumptions';
+const MKEY = 'acme/orchard-specs:CAP-007 · Sourced assumptions';
 const ISSUES = [[70, 'market-returns', 'Market returns follow the official statistics'], [71, 'sourced-engine-values', 'Every engine value carries its source'], [72, 'assumptions', 'The assumptions behind the trajectory'],
   [73, 'retirement-age-by-birth-year', 'Retirement age follows the birth year'], [74, 'unemployment-allowance-rule', 'Unemployment allowance follows the insurer’s rules'],
   [75, 'capital-taxes-2026', 'Capital taxes and the 2026 property tax'], [76, 'household-expenses-from-income', 'Household expenses follow income']];
@@ -85,11 +85,11 @@ function mission(variant) {
   const alone = variant === 'start' ? [] : [
     {id:6885, run:'build-72-a3e3', at:iso(5 * HOUR), node:'worktree', data:{remedy:'retry', instruction:null}},
     {id:6890, run:'build-71-a4e2', at:iso(9 * HOUR), node:'publish', data:{remedy:'resume', instruction:'#72 is merged: go on with #73'}}];
-  return {id:MKEY, project:full('flownest'), milestone:'CAP-007 · Sourced assumptions', captain:'captain:' + MKEY, status:variant === 'complete' ? 'closed' : 'active', budget_usd:120,
+  return {id:MKEY, project:full('orchard'), milestone:'CAP-007 · Sourced assumptions', captain:'captain:' + MKEY, status:variant === 'complete' ? 'closed' : 'active', budget_usd:120,
     spent_usd:{start:0, underway:40, complete:87.91}[variant], report:variant === 'complete' ? '## Delivered\n\nAll 7 issues, closed, in the order of the orders, each with workflow `build`, trust `full`.\n\n## Decided alone\n\n- Retried #72 after a GitHub rate limit.\n- Added Blocked-by links to enforce the order.' : null,
     started_at:iso(variant === 'start' ? 3 * MIN : 46 * HOUR), updated_at:iso(MIN),
     orders:{objective:'Deliver #70 to #76, in order', workflow:'build', workflows:['build'], trust:'full'},
-    objective:'Deliver the issues of this milestone (#70 to #76, sourced assumptions), nothing beyond them, in the proposed order: #70, then #71 (slice A before slice B), then #72 alongside slice B, then #73, #74, #75 and #76 one after the other to avoid conflicts on the YAML files and on Camille’s snapshot. Follow each issue’s framing note for the technical choices, and for #72 follow the mock-ups of the preview/assumptions branch of flownest-web.',
+    objective:'Deliver the issues of this milestone (#70 to #76, sourced assumptions), nothing beyond them, in the proposed order: #70, then #71 (slice A before slice B), then #72 alongside slice B, then #73, #74, #75 and #76 one after the other to avoid conflicts on the YAML files and on Camille’s snapshot. Follow each issue’s framing note for the technical choices, and for #72 follow the mock-ups of the preview/assumptions branch of orchard-web.',
     runs, phases:{shaping:[], building:runs}, programme, progress:{done:doneN, total:7}, decided_alone:alone,
     /* NEW: the captain's card */
     captain_card:{name:'Captain of CAP-007', model:'opus', orders_line:'Deliver #70–#76 in the proposed order, one after the other on the YAML files.',
@@ -106,13 +106,13 @@ function doctor(alert, projects) {
     ck('ok', M, 'gh auth', 'logged in'), ck('ok', M, 'home', '/Users/bilel/.runwright'), ck('ok', M, 'launcher', '/Users/bilel/.local/bin/runwright'),
     alert ? ck('warning', M, 'version', 'installed 0.34.0, running 0.33.2', 'runwright upgrade') : ck('ok', M, 'version', '0.34.0'),
     ck('ok', M, 'terminal first-mate', 'alive (' + T('b6bac20e-d2dc-42f3') + ')'), ck('ok', M, 'terminal monitor', 'alive (' + T('b72c9bd8-f713-407f') + ')'), ck('ok', M, 'terminal dashboard', 'alive (' + T('e222b1a5-8749-4094') + ')'),
-    ck('ok', M, 'mailbox first-mate', 'readable'), ck('ok', M, 'mailbox captain:FlowNestFR/flownest-specs:CAP-007 · Sourced assumptions', 'readable'),
+    ck('ok', M, 'mailbox first-mate', 'readable'), ck('ok', M, 'mailbox captain:acme/orchard-specs:CAP-007 · Sourced assumptions', 'readable'),
     ck('ok', M, 'captain CAP-007 · Sourced assumptions', 'alive (' + T('2f7a91c4-5b0e-41d8') + ')')];
   for (const [alias, name] of projects) {
     const repo = name.split('/').pop();
     checks.push(ck('ok', alias, 'registry', '/Users/bilel/Workspace/' + repo), ck('ok', alias, 'config', 'loaded'), ck('ok', alias, 'capacity', 'building 2/10, shaping 2/10'), ck('ok', alias, 'triggers', '6 cells'), ck('ok', alias, 'workflows', '8 valid'),
       ck('ok', alias, 'roles', '3 role file(s)'), ck('ok', alias, 'philosophy', '4 rule(s), 2 meditation(s)'), ck('ok', alias, 'repo ' + repo, '/Users/bilel/Workspace/' + repo),
-      alert && alias === 'antimurphy' ? ck('failing', alias, 'queue field Runwright Status', 'lacks to-approve, approved', 'add the option(s) in the owner’s issue field settings on GitHub') : ck('ok', alias, 'queue field Runwright Status', 'present'),
+      alert && alias === 'bakery' ? ck('failing', alias, 'queue field Runwright Status', 'lacks to-approve, approved', 'add the option(s) in the owner’s issue field settings on GitHub') : ck('ok', alias, 'queue field Runwright Status', 'present'),
       ck('ok', alias, 'queue field Runwright Size', 'present'), ck('ok', alias, 'queue field Runwright Trust', 'present'),
       ck('ok', alias, 'ci secrets ' + repo, 'no secret used'));
   }

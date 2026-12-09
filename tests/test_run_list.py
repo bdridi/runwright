@@ -61,10 +61,10 @@ class ScopeTest(_SeededBase):
         self.assertEqual((3, 4), (beyond["page"], len(beyond["runs"])))
 
     def test_un_projet_ne_montre_que_ses_runs(self):
-        answer = self.page(project="bdridi/flownest", per_page=100)
-        self.assertEqual({"project": "bdridi/flownest", "runs": 12}, answer["scope"])
+        answer = self.page(project="acme/orchard", per_page=100)
+        self.assertEqual({"project": "acme/orchard", "runs": 12}, answer["scope"])
         self.assertEqual(12, answer["total"])
-        self.assertEqual({"bdridi/flownest"}, {run["project"] for run in answer["runs"]})
+        self.assertEqual({"acme/orchard"}, {run["project"] for run in answer["runs"]})
 
     def test_un_workflow_filtre_la_liste_sans_toucher_au_perimetre(self):
         answer = self.page(workflow="heal", per_page=100)
@@ -159,7 +159,7 @@ class FacetsTest(_SeededBase):
         self.assertEqual(["shaping"] * 3 + ["building"] * 4, [line["family"] for line in lines])
 
     def test_les_comptes_suivent_le_projet(self):
-        facets = self.page(project="bdridi/flownest")["facets"]
+        facets = self.page(project="acme/orchard")["facets"]
         self.assertEqual(12, facets["status"][""])
         self.assertEqual(12, sum(line["runs"] for line in facets["family"]))
 

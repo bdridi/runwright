@@ -32,14 +32,14 @@ from tests.test_dashboard_english import EMPTY_OVERVIEW, PAGE, _labels, _play, _
 NOW = datetime(2026, 12, 7, 12, 0, tzinfo=timezone.utc)
 FIELD_FIX = "add the option(s) in the owner's issue field settings on GitHub"
 
-# Le fichier du critère C2 : tout est `ok` sauf la version de la machine et le champ de file d'`antimurphy`.
+# Le fichier du critère C2 : tout est `ok` sauf la version de la machine et le champ de file d'`bakery`.
 CHECKS = [
     Check("ok", "machine", "tool git", "git version 2.47.1"),
     Check("warning", "machine", "version", "installed 0.33.2, running 0.34.0", "runwright upgrade"),
     Check("ok", "machine", "gh auth", "logged in"),
-    Check("ok", "flownest", "config", "loaded"),
-    Check("ok", "antimurphy", "config", "loaded"),
-    Check("failing", "antimurphy", "queue field Runwright Status", "lacks parked", FIELD_FIX),
+    Check("ok", "orchard", "config", "loaded"),
+    Check("ok", "bakery", "config", "loaded"),
+    Check("failing", "bakery", "queue field Runwright Status", "lacks parked", FIELD_FIX),
 ]
 
 
@@ -120,8 +120,8 @@ class CommandsWriteTheSnapshotTest(ClinicCase):
     def test_runwright_doctor_d_un_seul_projet_ne_touche_pas_au_rapport(self):
         doctor_report.write(CHECKS, now=NOW)
         before = self.snapshot.read_text()
-        self.patch_doctor([Check("ok", "antimurphy", "config", "loaded")])
-        self.assertEqual(0, self.call("doctor", "--project", "antimurphy"))
+        self.patch_doctor([Check("ok", "bakery", "config", "loaded")])
+        self.assertEqual(0, self.call("doctor", "--project", "bakery"))
         self.assertEqual(before, self.snapshot.read_text())
 
     def test_setup_et_upgrade_ecrivent_le_rapport(self):
@@ -175,7 +175,7 @@ class MonitorRefreshTest(ClinicCase):
         played.assert_not_called()
 
 
-ALIASES = {"bdridi/anti-murphy": "antimurphy", "FlowNestFR/flownest-specs": "flownest"}
+ALIASES = {"acme/bakery": "bakery", "acme/orchard-specs": "orchard"}
 
 
 class OverviewTest(ClinicCase):
@@ -241,8 +241,8 @@ class DashboardCommandTest(ClinicCase):
     """C2 : le registre donne les alias, et `runwright dashboard` les passe au serveur avec le chemin du rapport."""
 
     def test_les_alias_du_registre(self):
-        config = {"projects": {"antimurphy": {"project": "bdridi/anti-murphy"}, "sans-repo": {"path": "/x"}}}
-        self.assertEqual({"bdridi/anti-murphy": "antimurphy"}, registry_aliases(config))
+        config = {"projects": {"bakery": {"project": "acme/bakery"}, "sans-repo": {"path": "/x"}}}
+        self.assertEqual({"acme/bakery": "bakery"}, registry_aliases(config))
 
     def test_le_dashboard_recoit_le_chemin_du_rapport_et_les_alias(self):
         with mock.patch("runwright.dashboard.server.serve") as serve, \
@@ -251,8 +251,8 @@ class DashboardCommandTest(ClinicCase):
         doctor_path, aliases = serve.call_args.args[5:7]
         self.assertEqual(self.snapshot, doctor_path)
         self.assertEqual({}, aliases())
-        (self.home / "config.toml").write_text('[projects.antimurphy]\nproject = "bdridi/anti-murphy"\n')
-        self.assertEqual({"bdridi/anti-murphy": "antimurphy"}, aliases())
+        (self.home / "config.toml").write_text('[projects.bakery]\nproject = "acme/bakery"\n')
+        self.assertEqual({"acme/bakery": "bakery"}, aliases())
 
 
 def _report(checks=CHECKS, age=timedelta(minutes=4)) -> dict:
@@ -313,15 +313,15 @@ class DoctorReportTest(unittest.TestCase):
 
     def test_la_machine_puis_les_projets_a_problemes_puis_les_autres(self):
         titles = [re.search(r'<div class="dr-h">(.*?)<span class="sp', card, re.S).group(1) for card in self.cards]
-        self.assertEqual(["Machine", "antimurphy bdridi/anti-murphy", "flownest FlowNestFR/flownest-specs"],
+        self.assertEqual(["Machine", "bakery acme/bakery", "orchard acme/orchard-specs"],
                          [_words(title) for title in titles])
-        self.assertIn("<small>bdridi/anti-murphy</small>", titles[1])
+        self.assertIn("<small>acme/bakery</small>", titles[1])
         self.assertNotIn("<small>", titles[0])
 
     def test_les_problemes_viennent_les_premiers_avec_leur_correctif(self):
-        machine, antimurphy = _rows(self.cards[0]), _rows(self.cards[1])
+        machine, bakery = _rows(self.cards[0]), _rows(self.cards[1])
         self.assertEqual("warning version · installed 0.33.2, running 0.34.0 fix runwright upgrade", _words(machine[0]))
-        self.assertEqual(f"failing queue field Runwright Status · lacks parked fix {FIELD_FIX}", _words(antimurphy[0]))
+        self.assertEqual(f"failing queue field Runwright Status · lacks parked fix {FIELD_FIX}", _words(bakery[0]))
         self.assertEqual(["ok tool git · git version 2.47.1", "ok gh auth · logged in"],
                          [_words(row) for row in machine[1:]])
 
@@ -334,7 +334,7 @@ class DoctorReportTest(unittest.TestCase):
     def test_chaque_section_dit_ce_qu_il_y_a_a_regarder(self):
         self.assertEqual(["1 check to look at", "1 check to look at", "all ok"],
                          [_words(re.search(r'<span class="sp.*?</span>', card, re.S).group()) for card in self.cards])
-        self.assertIn("2 problems to fix. machine: version · antimurphy: queue field Runwright Status",
+        self.assertIn("2 problems to fix. machine: version · bakery: queue field Runwright Status",
                       _words(self.page))
 
     def test_un_correctif_met_ses_commandes_en_code_et_rien_ne_s_injecte(self):
@@ -370,7 +370,7 @@ class SignalsTest(unittest.TestCase):
         self.assertIn('<a class="health" id="health" href="#/clinic/doctor"></a>', PAGE.read_text())
 
     def test_le_projet_signale_porte_son_nombre_de_problemes(self):
-        items = _play("return ['bdridi/anti-murphy', 'FlowNestFR/flownest-specs', 'all']"
+        items = _play("return ['acme/bakery', 'acme/orchard-specs', 'all']"
                       ".map(projectCard);", _overview())
         self.assertIn("1 problem", _words(items[0]))
         self.assertIn('class="badge bad"', items[0])
@@ -379,7 +379,7 @@ class SignalsTest(unittest.TestCase):
 
     def test_tout_est_ok(self):
         nav, line, page, item = _play("return [menu(route()).nav, healthLine(), doctorPage(),"
-                                      " projectCard('bdridi/anti-murphy')];", _overview(_report(ALL_OK)))
+                                      " projectCard('acme/bakery')];", _overview(_report(ALL_OK)))
         self.assertEqual("Clinic", _words(_clinic_entry(nav)))
         self.assertEqual(("health", "Runwright OK"), (line["cls"], _words(line["html"])))
         self.assertIn("All checks pass", _words(page))

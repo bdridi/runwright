@@ -33,12 +33,12 @@ data"`). No role, agent or common rule appears.
 Then « Terminal » lists exactly the director's `runwright` commands: `doctor`, `workflows`, `status`, `journal`,
 `config`, `dock`, `sail`, `resume`, `remedy`, `abandon`, `tell`, `dashboard`, `setup`, `upgrade`, `migrate-fields`;
 each with its syntax, one line from its help and its examples (e.g. `runwright resume build-212-913a --instruction
-"the CI token is fixed, retry"`, `runwright config --effective --project flownest --issue 12`). The agents' and runs'
+"the CI token is fixed, retry"`, `runwright config --effective --project orchard --issue 12`). The agents' and runs'
 commands (`report`, `ask`, `progress`, `run`, `monitor`, `statusline`, `check`, `launch`, `next`, `file-issue`,
 `mission`, `workspace`, `publish`, `instructions`) do not appear.
 
 **C3: copy, never run.**
-When the director clicks **Copy** on the example `runwright doctor --project flownest`, then that line is in their
+When the director clicks **Copy** on the example `runwright doctor --project orchard`, then that line is in their
 clipboard and the button
 reads « Copied » for two seconds; the page has no button that runs a command. Where the browser refuses the clipboard,
 the command is selected for a manual copy.

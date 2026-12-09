@@ -11,8 +11,8 @@ from tests.test_dashboard_english import EMPTY_OVERVIEW, PAGE, _play, _words
 from tests.test_project_cards import _rule, _title
 
 # La machine occupée de l'aperçu : huit projets, dont trois du même propriétaire.
-EIGHT = {"bdridi/runwright": "runwright", "bdridi/anti-murphy": "antimurphy", "bdridi/tether": "tether",
-         "FlowNestFR/flownest-specs": "flownest", "acme-labs/harbor-api": "harbor", "acme-labs/atelier-shop": "atelier",
+EIGHT = {"bdridi/runwright": "runwright", "acme/bakery": "bakery", "bdridi/tether": "tether",
+         "acme/orchard-specs": "orchard", "acme-labs/harbor-api": "harbor", "acme-labs/atelier-shop": "atelier",
          "lumo-app/lumo": "lumo", "nova-co/orbit": "orbit"}
 
 
@@ -124,10 +124,10 @@ class SearchBoxTest(unittest.TestCase):
         self.assertEqual(["All projects"], _titles(above))
 
     def test_le_proprietaire_garde_tous_ses_projets(self):
-        self.assertEqual(["runwright", "antimurphy", "tether"], _titles(_search("bdridi")[1]))
+        self.assertEqual(["runwright", "tether"], _titles(_search("bdridi")[1]))
 
     def test_la_casse_et_les_blancs_autour_ne_comptent_pas(self):
-        self.assertEqual(["flownest"], _titles(_search("  FLOWnest ")[1]))
+        self.assertEqual(["orchard"], _titles(_search("  ORCHard ")[1]))
 
     def test_un_projet_sans_alias_se_cherche_par_son_nom_complet(self):
         listed = _play("paintSide(); searchProjects('harbor'); return elements.projects.innerHTML;",
@@ -149,7 +149,7 @@ class SearchBoxTest(unittest.TestCase):
     def test_sans_boite_une_recherche_passee_ne_cache_aucun_projet(self):
         listed = _play("paintSide(); searchProjects('harb'); OV.projects = OV.projects.slice(0, 3); paintSide();"
                        "return elements.projects.innerHTML;", _machine())
-        self.assertEqual(["runwright", "antimurphy", "tether"], _titles(listed))
+        self.assertEqual(["runwright", "bakery", "tether"], _titles(listed))
 
 
 def _needing(project: str, count: int) -> dict:
@@ -168,9 +168,9 @@ class PhoneDrawerOpensTest(unittest.TestCase):
         self.assertIn('<i class="fa-solid fa-layer-group">', button)
 
     def test_un_projet_choisi_le_bouton_porte_son_avatar_et_son_alias(self):
-        button = _drive("await click('[data-project]', {project:'FlowNestFR/flownest-specs'});"
+        button = _drive("await click('[data-project]', {project:'acme/orchard-specs'});"
                         "return elements['drawer-open'].innerHTML;")
-        self.assertEqual("F flownest", _words(button))
+        self.assertEqual("O orchard", _words(button))
 
     def test_un_tap_ouvre_le_tiroir_et_met_la_page_derriere_hors_de_portee(self):
         seen = _drive("const before = drawer(); await click('#drawer-open');"
@@ -245,9 +245,9 @@ class DrawerClosesTest(unittest.TestCase):
         self.assertEqual(CLOSED, _after("location.hash = '#/wf'; fire('hashchange', {})"))
 
     def test_le_choix_d_un_projet_que_le_bouton_nomme_alors(self):
-        seen = _drive("await click('#drawer-open'); await click('[data-project]', {project:'FlowNestFR/flownest-specs'});"
+        seen = _drive("await click('#drawer-open'); await click('[data-project]', {project:'acme/orchard-specs'});"
                       "return [drawer(), focused, elements['drawer-open'].innerHTML];")
-        self.assertEqual([False, "drawer-open", "F flownest"], [*seen[:2], _words(seen[2])])
+        self.assertEqual([False, "drawer-open", "O orchard"], [*seen[:2], _words(seen[2])])
 
     def test_un_ecran_redevenu_large_ne_garde_pas_la_page_inerte(self):
         gesture = "fire('(max-width:900px)', {matches:false})"

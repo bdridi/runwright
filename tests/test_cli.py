@@ -745,15 +745,15 @@ class CliTest(unittest.TestCase):
         self.assertEqual(created, [])
 
     def two_projects(self):
-        self.config["projects"] = {"flownest": {"project": "FlowNestFR/flownest", "path": "/gone/flownest"},
+        self.config["projects"] = {"orchard": {"project": "acme/orchard", "path": "/gone/orchard"},
                                    "app": {"project": PROJECT, "path": "/gone/app"}}
 
     def test_e8_doctor_project_garde_la_machine_et_ce_seul_projet(self):
         self.two_projects()
-        for name in ("flownest", "FlowNestFR/flownest"):
+        for name in ("orchard", "acme/orchard"):
             _, out, _ = self.call("doctor", "--project", name)
             self.assertIn(" machine: tool git: ", out)
-            self.assertIn("failing flownest: registry: ", out)
+            self.assertIn("failing orchard: registry: ", out)
             self.assertNotIn(" app: ", out)
         _, out, _ = self.call("doctor")
         self.assertIn(" app: ", out)

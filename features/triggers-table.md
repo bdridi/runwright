@@ -55,7 +55,7 @@ Given a machine config with `"ready.*.small" = "quick"` and no project cell for 
 starts nothing.
 
 **C2: `next` and `effective` say which cell decided, and from which layer.**
-When the director runs `runwright effective --project flownest --issue 42` on a Task `large` `ready`, then it prints
+When the director runs `runwright effective --project orchard --issue 42` on a Task `large` `ready`, then it prints
 `workflow  frame  (triggers ready.Task.large, project)`. On a Task with no Size: `workflow  build  (triggers ready.*,
 plugin; no Size)`, and `[launch] fallback = "refuse"` still makes `next` refuse it, as today.
 

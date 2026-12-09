@@ -9,7 +9,7 @@ from runwright.ports.code_host import RateLimited
 from tests.test_building import BuildingCase
 
 NOW = datetime(2026, 12, 9, 12, 0, tzinfo=timezone.utc)
-MURPHY, TETHER = "acme/anti-murphy", "acme/tether"
+MURPHY, TETHER = "acme/bakery", "acme/tether"
 
 
 class SnapshotCase(BuildingCase):

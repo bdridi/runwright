@@ -7,7 +7,7 @@ Source: interactive shaping with the director of 2026-12-09 (`shape-req-9dda`), 
 The director shapes more and more in Claude Code cloud sessions (claude.ai/code). There, `/runwright:shape` cannot
 work: it needs the `runwright` CLI (`workspace`, `instructions`, `publish`), the machine's `~/.runwright/` and Orca,
 which only exist on the director's machine. Installing the whole plugin for a framing session is heavy and still would
-not run. Yet the director wants the same shaping everywhere: on Runwright's own repo, on Flownest, on any project, with
+not run. Yet the director wants the same shaping everywhere: on Runwright's own repo, on Orchard, on any project, with
 or without Runwright.
 
 ## Proposal

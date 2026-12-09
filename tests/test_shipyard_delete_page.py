@@ -9,7 +9,7 @@ from tests.test_dashboard_english import _words
 from tests.test_shipyard_editor_page import _editor, _plugin_build
 
 
-def _open(found, then, respond=None, project="bdridi/flownest"):
+def _open(found, then, respond=None, project="acme/orchard"):
     hash_ = f"#/shipyard/workflows/{found['layer']}/{found['name']}"
     return _editor(f"project = {json.dumps(project)}; location.hash = {json.dumps(hash_)}; DATA = given.respond.data;"
                    + then, {"data": found, **(respond or {})})
@@ -38,7 +38,7 @@ class ShipyardDeletePageTest(unittest.TestCase):
 
     def test_c2_ce_que_la_suppression_decouvre(self):
         every = "The plugin's review-only applies again in every project that has no review-only of its own."
-        for layer, line in (("machine", every), ("project", "The plugin's review-only applies again in flownest.")):
+        for layer, line in (("machine", every), ("project", "The plugin's review-only applies again in orchard.")):
             modal, _, _ = _open(_found(layer, "review-only", overrides=["plugin"]),
                                 "await askDelete(DATA); return modals[0];")
             self.assertIn(line, _words(modal), layer)
@@ -55,7 +55,7 @@ class ShipyardDeletePageTest(unittest.TestCase):
         self.assertNotIn("not committed", _words(machine))
 
     def test_c3_un_run_vivant_refuse_avec_son_lien_et_rien_n_est_confirme(self):
-        run = {"id": "r1", "project": "bdridi/flownest", "issue": 7, "status": "escalated"}
+        run = {"id": "r1", "project": "acme/orchard", "issue": 7, "status": "escalated"}
         refused = {"status": 409, "body": {"error": "1 live run uses review-only: finish or abandon it first",
                                            "runs": [run]}}
         modal, calls, _ = _open(_found("machine", "review-only"), "await askDelete(DATA); return modals[0];",

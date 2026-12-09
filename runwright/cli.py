@@ -899,7 +899,7 @@ def _add_launch(commands) -> None:
     sub.add_argument("--caller", default=_caller(), help="who files (default: $RUNWRIGHT_CALLER or first-mate)")
     sub = _command(commands, "migrate-fields", _migrate_fields, "Copy the older fields (status, Size, Trust, Mode) into the "
                                                                 "[fields] ones, open and closed issues (docked).",
-                   examples=['runwright migrate-fields --project bdridi/flownest'])
+                   examples=['runwright migrate-fields --project acme/orchard'])
     sub.add_argument("--project", required=True, help="owner/repo")
     sub.add_argument("--status-from", default="Runwright status",
                      help="the older status field (default: Runwright status)")
@@ -910,7 +910,7 @@ def _add_launch(commands) -> None:
     sub.add_argument("--caller", default=_caller(), help="who launches (default: $RUNWRIGHT_CALLER or first-mate)")
     sub = _command(commands, "rework", _rework, "Send an issue back: set its status to rework, unless a spike on it "
                                                 "still runs.",
-                   examples=['runwright rework --project flownest --issue 90'])
+                   examples=['runwright rework --project orchard --issue 90'])
     sub.add_argument("--project", required=True, help="owner/repo")
     sub.add_argument("--issue", type=int, required=True)
     sub.add_argument("--anyway", action="store_true", help="rework even while a spike on the issue still runs")
@@ -939,7 +939,7 @@ def _add_run_commands(commands) -> None:
     _add_instructions(commands)
     _add_drafts(commands)
     sub = _command(commands, "status", _status, "Show the live runs, the open escalations, the parked runs and the active missions.",
-                   examples=['runwright status --project flownest'])
+                   examples=['runwright status --project orchard'])
     sub.add_argument("--project")
     _add_journal(commands)
     _add_dock(commands)
@@ -995,8 +995,8 @@ def _add_dock_caller(sub) -> None:
 
 def _add_config(commands) -> None:
     sub = _command(commands, "config", _config, "Show the project's config, or complete a config file with comments.",
-                   examples=['runwright config --effective --project flownest --issue 12',
-                             'runwright config --complete --project flownest', 'runwright config --complete --machine'])
+                   examples=['runwright config --effective --project orchard --issue 12',
+                             'runwright config --complete --project orchard', 'runwright config --complete --machine'])
     action = sub.add_mutually_exclusive_group(required=True)
     action.add_argument("--effective", action="store_true",
                         help="every effective value, the layer it comes from and the values it overrides (read-only)")
@@ -1074,7 +1074,7 @@ def _add_machine(commands) -> None:
                           "their conversation is lost) instead of only notifying them")
     sub = _command(commands, "doctor", _doctor,
                    "Check the health of the machine and of each registered project (read-only).",
-                   examples=['runwright doctor', 'runwright doctor --project flownest'])
+                   examples=['runwright doctor', 'runwright doctor --project orchard'])
     sub.add_argument("--project", help="alias or owner/repo of a registered project (default: all of them)")
     sub.set_defaults(wiring=wire_read_only)
     _command(commands, "monitor", _monitor, "Run the monitor loop.")

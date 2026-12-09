@@ -18,7 +18,7 @@ class BlocksTest(unittest.TestCase):
         self.addCleanup(patcher.stop)
 
     def _register(self, project_config=""):
-        (self.home / "config.toml").write_text(f'[projects.flownest]\nproject = "bdridi/flownest"\npath = "{self.folder}"\n')
+        (self.home / "config.toml").write_text(f'[projects.orchard]\nproject = "acme/orchard"\npath = "{self.folder}"\n')
         (self.folder / ".runwright").mkdir()
         (self.folder / ".runwright" / "config.toml").write_text(project_config)
 
@@ -34,13 +34,13 @@ class BlocksTest(unittest.TestCase):
 
     def test_c1_une_action_du_projet_montre_sa_commande_et_pas_pour_tous_les_projets(self):
         self._register('[actions.reindex]\ncommand = "make reindex"\n')
-        mine = shipyard.blocks("bdridi/flownest")["project_actions"]
+        mine = shipyard.blocks("acme/orchard")["project_actions"]
         self.assertEqual([("reindex", "make reindex", "project")], [(a["name"], a["command"], a["layer"]) for a in mine])
         self.assertEqual([], shipyard.blocks(None)["project_actions"])
 
     def test_c2_les_cinq_roles_disent_skill_modele_resultats_et_couche(self):
         self._register('[roles.developer]\nmodel = "opus"\n')
-        roles = {r["name"]: r for r in shipyard.blocks("bdridi/flownest")["roles"]}
+        roles = {r["name"]: r for r in shipyard.blocks("acme/orchard")["roles"]}
         self.assertEqual(["product", "architect", "developer", "diagnoser", "reviewer"], list(roles))
         self.assertEqual(("reviewer", "sonnet", ["approved", "rejected", "escalate"], "plugin"),
                          tuple(roles["reviewer"][k] for k in ("skill", "model", "results", "layer")))
@@ -48,7 +48,7 @@ class BlocksTest(unittest.TestCase):
 
     def test_c2_un_role_du_projet_apparait_sans_toucher_au_tableau_de_bord(self):
         self._register('[roles.spiker]\nskill = "spiker"\nmodel = "haiku"\nresults = ["done"]\n')
-        roles = {r["name"]: r for r in shipyard.blocks("bdridi/flownest")["roles"]}
+        roles = {r["name"]: r for r in shipyard.blocks("acme/orchard")["roles"]}
         self.assertEqual(("haiku", ["done"], "project"), (roles["spiker"]["model"], roles["spiker"]["results"], roles["spiker"]["layer"]))
 
     def test_c3_les_gates_et_les_fins(self):

@@ -1,7 +1,7 @@
 """Reproduction de bdridi/runwright#3 : deux runs parallèles d'un même projet partagent leurs ports.
 
 Rien ne distingue deux runs vivants d'un projet : ni slot, ni plage de ports, ni variable d'environnement
-transmise à la preuve. Leurs serveurs d'e2e (8788, 8789 sur anti-murphy) se marchent dessus.
+transmise à la preuve. Leurs serveurs d'e2e (8788, 8789 sur bakery) se marchent dessus.
 """
 
 import os

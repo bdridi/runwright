@@ -487,10 +487,10 @@ class ShipyardRoutesTest(unittest.TestCase):
 
     def test_c1_la_liste_recoit_le_projet_choisi_ou_none_pour_tous(self):
         self._serve(self._fake())
-        self.assertEqual((200, {"project": "bdridi/flownest", "workflows": []}),
-                         self._get("/api/shipyard/workflows?project=bdridi/flownest"))
+        self.assertEqual((200, {"project": "acme/orchard", "workflows": []}),
+                         self._get("/api/shipyard/workflows?project=acme/orchard"))
         self._get("/api/shipyard/workflows?project=")
-        self.assertEqual([("workflows", "bdridi/flownest"), ("workflows", None)], self.asked)
+        self.assertEqual([("workflows", "acme/orchard"), ("workflows", None)], self.asked)
 
     def test_c3_un_workflow_est_rendu_par_couche_et_nom(self):
         self._serve(self._fake({"name": "build", "text": "name: build\n"}))

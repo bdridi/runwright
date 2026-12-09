@@ -14,9 +14,9 @@ You prepare the director's machine, which has the Orca desktop app open. Every s
 2. **Machine.** Run `command -v runwright`. On a first install it is not on the `PATH` yet: run the plugin's own copy, `python3 "${CLAUDE_PLUGIN_ROOT}/bin/runwright" setup` (Claude Code replaces `${CLAUDE_PLUGIN_ROOT}` with the installed plugin's folder; it is also two folders above this skill's base directory). Otherwise run `runwright setup`. It creates `~/.runwright/` and, only if it is missing, `~/.runwright/config.toml` with every setting commented out (an existing file is left untouched), installs the launcher `~/.local/bin/runwright` (it always runs the newest plugin version Claude Code installed), opens the first-mate's mailbox, opens the first-mate's, the monitor's and the dashboard's Orca terminals in `~/.runwright/` (they serve every project, never one) unless they are already alive, and registers them. It is safe to rerun and prints what it created and what already existed. If it warns that `~/.local/bin` is not in the `PATH`, give the director the line to add to their shell profile. If it says an existing `~/.local/bin/runwright` is not runwright's launcher, stop and ask the director: never delete it yourself. Never open these boxes or terminals by hand.
 3. **Projects.** Ask for each project a short alias and its home folder. Register it in the machine's registry, `~/.runwright/config.toml`, one table per project (`project` = the GitHub repo that carries its issues, the `project` of its `.runwright/config.toml`):
    ```toml
-   [projects.flownest]
-   project = "FlowNestFR/flownest-specs"
-   path = "/path/to/flownest-specs"
+   [projects.orchard]
+   project = "acme/orchard-specs"
+   path = "/path/to/orchard-specs"
    ```
    The monitor watches the registered projects, and every `runwright ... --project <p>` finds the project's folder there. Then offer `init-project` to the ones without `.runwright/config.toml`.
 4. **Dashboard.** It runs in its own terminal (`runwright setup` opened it): give the director the address, `http://127.0.0.1:<port>` (port from `[dashboard]`, 7800 by default). Never start a second one.
