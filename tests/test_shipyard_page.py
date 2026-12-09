@@ -6,7 +6,6 @@ import json
 import os
 import re
 import shutil
-import subprocess
 import tempfile
 import unittest
 from unittest import mock
@@ -200,7 +199,7 @@ def _play_async(body: str):
     fetching = "const urls = []; globalThis.fetch = async url => (urls.push(url), {json: async () => ({workflows: []})});"
     play = f"(async () => {{ {body} process.stdout.write(JSON.stringify(urls)); }})();"
     done = run_node("\n".join([FAKE_BROWSER, script, fetching, "OV = " + json.dumps(EMPTY_OVERVIEW) + ";", play]),
-                          capture_output=True, text=True, timeout=30, env={**os.environ, "TZ": "UTC"})
+                    capture_output=True, text=True, timeout=30, env={**os.environ, "TZ": "UTC"})
     if done.returncode:
         raise AssertionError(done.stderr)
     return json.loads(done.stdout)

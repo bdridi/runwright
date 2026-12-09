@@ -4,7 +4,6 @@ sur la CI) ; sans lui, ces tests sont sautés."""
 import json
 import re
 import shutil
-import subprocess
 import unittest
 from pathlib import Path
 
@@ -26,7 +25,7 @@ def _scene_script() -> str:
 
 def _draw(detail: dict) -> str:
     done = run_node(_scene_script(), input=json.dumps(detail), capture_output=True, text=True,
-                          timeout=30)
+                    timeout=30)
     if done.returncode:
         raise AssertionError(done.stderr)
     return done.stdout

@@ -4,7 +4,6 @@
 import json
 import re
 import shutil
-import subprocess
 import unittest
 
 from tests.node_script import run_node
@@ -66,7 +65,7 @@ def _drive(body: str, overview: dict | None = None):
     script = page[page.index("<script>") + len("<script>"):page.index("</script>", page.index("<script>"))]
     play = f"(async () => {{ await settle(); const seen = await (async () => {{ {body} }})(); process.stdout.write(JSON.stringify(seen)); }})();"
     done = run_node("\n".join([LIVE_BROWSER, script, play]), input=json.dumps(overview or _machine()),
-                          capture_output=True, text=True, timeout=30)
+                    capture_output=True, text=True, timeout=30)
     if done.returncode:
         raise AssertionError(done.stderr)
     return json.loads(done.stdout)
