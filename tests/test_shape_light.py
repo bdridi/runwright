@@ -87,11 +87,13 @@ class ResolverTestCase(unittest.TestCase):
         return Path(folder.name).resolve()
 
     def instructions(self, role: str) -> str:
-        done = subprocess.run([sys.executable, str(PLUGIN / "cli" / "runwright"), "instructions", "--role", role],
-                              cwd=self.project, env={**os.environ, "RUNWRIGHT_HOME": str(self.home)},
-                              capture_output=True, text=True)
+        done = self.runwright("instructions", "--role", role)
         self.assertEqual((0, ""), (done.returncode, done.stderr))
         return done.stdout
+
+    def runwright(self, *arguments: str) -> subprocess.CompletedProcess:
+        return subprocess.run([sys.executable, str(PLUGIN / "cli" / "runwright"), *arguments], cwd=self.project,
+                              env={**os.environ, "RUNWRIGHT_HOME": str(self.home)}, capture_output=True, text=True)
 
 
 class ProjectLayersTest(ResolverTestCase):
@@ -143,6 +145,33 @@ class MachineLayerTest(ResolverTestCase):
         body = SKILL.read_text(encoding="utf-8")
         self.assertIn('Say this first, once: "Only the project\'s layers apply in the cloud."', body)
         self.assertTrue(_skill_command().startswith('RUNWRIGHT_HOME="$(mktemp -d)" '), _skill_command())
+
+
+class DraftsCommandTest(ResolverTestCase):
+    def drafts(self, content: str) -> subprocess.CompletedProcess:
+        file = _write(self.folder(), "drafts.json", content)
+        return self.runwright("drafts", "--repo", "acme/app", "--drafts", str(file))
+
+    def test_la_commande_rend_les_issues_en_json_sans_base_ni_github(self):
+        _write(self.project, ".runwright/config.toml", "")
+        done = self.drafts(json.dumps([{"key": "a", "title": "Préparer", "size": "small"}]))
+        self.assertEqual((0, ""), (done.returncode, done.stderr))
+        self.assertIn("Préparer", done.stdout)
+        printed = json.loads(done.stdout)
+        self.assertTrue(printed["runwright"])
+        self.assertEqual([{"field": "Runwright Size", "value": "small"}], [issue["size"] for issue in printed["issues"]])
+        self.assertEqual([], list(self.home.iterdir()))
+
+    def test_sans_config_de_projet_la_commande_le_dit(self):
+        done = self.drafts(json.dumps([{"key": "a", "title": "A"}]))
+        self.assertFalse(json.loads(done.stdout)["runwright"])
+
+    def test_un_fichier_sans_drafts_et_un_cycle_sont_refuses(self):
+        none = self.drafts("Specs only.")
+        self.assertEqual(1, none.returncode)
+        self.assertRegex(none.stderr, "error: no runwright-drafts block in .*drafts.json")
+        loop = self.drafts(json.dumps([{"key": "a", "title": "A", "blocked_by": ["a"]}]))
+        self.assertEqual((1, "error: circular dependency between drafts: a\n"), (loop.returncode, loop.stderr))
 
 
 class CloudPythonTest(unittest.TestCase):

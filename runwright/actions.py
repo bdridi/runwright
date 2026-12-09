@@ -155,7 +155,7 @@ def publish_issues(ctx: "ActionContext") -> "ActionResult":
     """
     context, host = ctx.state.context, ctx.ports.code_host
     published = context.setdefault("published", {})
-    spec_base = f"https://github.com/{_host_project(ctx)}/blob/main"
+    spec_base = drafts.spec_base(_host_project(ctx))
     queue = {**queue_settings(ctx.config), "publish_as": context.get("publish_as") or queue_settings(ctx.config)["publish_as"]}
     for draft in drafts.in_dependency_order(context.get("drafts") or []):
         if draft["key"] not in published:
