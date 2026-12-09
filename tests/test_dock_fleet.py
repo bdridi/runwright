@@ -159,11 +159,37 @@ class WaitingToStartTest(unittest.TestCase):
             self.assertEqual([], _boats(band, "anchored"))
 
 
+def _chips(html: str) -> str:
+    return re.search(r'<span class="dk-chips" aria-hidden="true">(.*?)(?=<span class="dk-scene)', html, re.S).group(1)
+
+
+@unittest.skipUnless(shutil.which("node"), "node is not installed")
+class PhoneChipsTest(unittest.TestCase):
+    """C4 : sur un téléphone, un point par run vivant et « ⚓ N »."""
+
+    def test_un_point_par_run_dans_la_couleur_de_son_bateau(self):
+        band = _band(waiting=_waiting(9))
+        self.assertEqual([boat["colour"] for boat in _boats(band)], re.findall(r'class="dk-dot" style="--c:([^"]+)"', _chips(band)))
+        self.assertEqual("⚓ 9", _words(_chips(band)))
+
+    def test_sans_issue_qui_attend_pas_d_ancre(self):
+        self.assertNotIn("⚓", _chips(_band()))
+
+    def test_le_retour_au_port_garde_son_dessin(self):
+        self.assertNotIn("dk-chips", _band(state="docking"))
+
+
 class FleetStyleTest(unittest.TestCase):
 
     def test_un_bateau_en_mer_est_a_sa_place_dans_sa_couleur(self):
         self.assertIn("left:var(--x)", _rule(".dk-scene.fleet .dk-boat"))
         self.assertIn("color:var(--c)", _rule(".dk-scene.fleet .dk-boat"))
+
+    def test_les_points_remplacent_la_mer_sur_un_telephone_seulement(self):
+        self.assertIn("display:none", _rule(".dk-chips"))
+        phone = PAGE.read_text().split("/* sur un téléphone la mer n'a pas la place")[1].split("@media (prefers-reduced-motion")[0]
+        self.assertIn(".dk-scene { display:none; }", phone)
+        self.assertIn(".dk-chips { display:inline-flex; }", phone)
 
 
 if __name__ == "__main__":

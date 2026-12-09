@@ -119,14 +119,19 @@ pre.text { white-space:pre-wrap; word-break:break-word; margin:6px 0 0; padding:
   @keyframes dkmoor { 0%, 100% { transform:rotate(-1.5deg); } 50% { transform:rotate(1.5deg); } }
   .dk-anchor { position:absolute; bottom:1px; width:11px; height:13px; } .dk-anchor svg { width:100%; height:100%; display:block; }
   .dk-more { position:absolute; bottom:12px; font:600 10.5px "Geist Mono", ui-monospace, monospace; color:var(--fg); white-space:nowrap; }
+  .dk-chips { display:none; gap:4px; align-items:center; flex-wrap:wrap; }
+  .dk-dot { width:9px; height:9px; border-radius:50%; background:var(--c); }
+  .dk-wait { font:600 11px "Geist Mono", ui-monospace, monospace; white-space:nowrap; }
   .dk-lh { position:absolute; right:4px; bottom:4px; width:22px; height:36px; color:var(--fg); } .dk-lh svg { width:100%; height:100%; }
   .dockbar .dock-acts { margin-left:auto; display:flex; flex-wrap:wrap; justify-content:flex-end; align-items:center; gap:6px 12px; color:var(--fg); }
   .dockbar .dock-acts label { display:inline-flex; align-items:center; gap:7px; min-height:36px; font-size:12.5px; color:var(--muted); cursor:pointer; }
   .dockbar .btn { min-height:34px; padding:0 14px; border-radius:8px; font-weight:600; }
   .dockbar.docking .btn, .dockbar.docked .btn { background:var(--strong); color:var(--on-strong); border-color:var(--strong); }
-  /* sur un téléphone la mer n'a pas la place : les mots et les boutons passent à la ligne, seul le phare reste */
+  /* sur un téléphone la mer n'a pas la place : les mots et les boutons passent à la ligne, la flotte devient des points ;
+     au retour au port seul le phare reste */
   @media (max-width:900px) {
     .dockbar { flex-wrap:wrap; padding:6px 16px; } .dk-txt { flex:1 1 150px; } .dk-scene { display:none; }
+    .dk-chips { display:inline-flex; }
     .dk-scene.approach { display:block; flex:none; min-width:0; width:30px; } .approach .dk-wave, .approach .dk-boat { display:none; }
     .dockbar .dock-acts label { min-height:40px; font-size:12px; } .dockbar .btn { min-height:40px; }
   }
@@ -2032,10 +2037,10 @@ function fleetBoat(x, classes, place, run = '') {
   const name = esc(boatName(x));
   return `<span class="dk-boat ${classes}"${run ? ` data-run="${esc(run)}"` : ''} style="--c:${fleetColour(x.project)}${place}" title="${name}" role="img" aria-label="${name}">${BOAT}</span>`;
 }
+const byProgress = () => [...OV.live].sort((a, b) => (a.progress || 0) - (b.progress || 0));
 /* Les runs vivants de gauche à droite : plus loin à droite, plus avancé ; un avancement inconnu reste au départ. */
 function boatsAtSea(from) {
-  const runs = [...OV.live].sort((a, b) => (a.progress || 0) - (b.progress || 0));
-  return runs.map((r, i) => fleetBoat(r, `at-sea${i % 2 ? ' row2' : ''}`, `;--x:calc(${from}px + ${r.progress || 0} * (100% - ${from + 28}px))`, r.id)).join('');
+  return byProgress().map((r, i) => fleetBoat(r, `at-sea${i % 2 ? ' row2' : ''}`, `;--x:calc(${from}px + ${r.progress || 0} * (100% - ${from + 28}px))`, r.id)).join('');
 }
 /* Les premières issues de la file sont à l'ancre, les autres se comptent ; `width` est la place qu'elles prennent. */
 const MOORINGS = 4, BERTH = 22;
@@ -2049,6 +2054,12 @@ function harbour() {
 function fleet() {
   const {drawing, width} = harbour();
   return `<span class="dk-wave" aria-hidden="true"></span>${drawing}${boatsAtSea(width)}`;
+}
+/* Sur un téléphone : un point par run vivant et le nombre de ceux qui attendent ; les mots le disent déjà. */
+function fleetChips() {
+  const dots = byProgress().map(r => `<span class="dk-dot" style="--c:${fleetColour(r.project)}"></span>`).join('');
+  const waiting = OV.waiting?.length ? `<span class="dk-wait">⚓ ${grouped(OV.waiting.length)}</span>` : '';
+  return `<span class="dk-chips" aria-hidden="true">${dots}${waiting}</span>`;
 }
 /* Les mots disent les nombres ; d'une file vide ou inconnue, rien. */
 function fleetWords() {
@@ -2071,7 +2082,7 @@ function dockActions(state) {
 function dockBanner() {
   const state = OV.dock?.state || 'sailing', {icon, words, sea, approach, atSea} = dockLook(state);
   const scene = atSea ? '<span class="dk-scene fleet">' : `<span class="dk-scene${approach ? ' approach' : ''}" aria-hidden="true">`;
-  return `<span class="dk-ic">${icon}</span><span class="dk-txt">${words}</span>${scene}${sea}</span><span class="dock-acts">${dockActions(state)}</span>`;
+  return `<span class="dk-ic">${icon}</span><span class="dk-txt">${words}</span>${atSea ? fleetChips() : ''}${scene}${sea}</span><span class="dock-acts">${dockActions(state)}</span>`;
 }
 /* Le bandeau est réécrit en entier : un bateau repart de sa place d'avant et glisse jusqu'à la nouvelle. */
 const boatsOf = bar => [...bar.querySelectorAll?.('[data-run]') || []];

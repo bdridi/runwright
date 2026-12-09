@@ -18,7 +18,7 @@ def _band(state: str, live: tuple[str, ...] = ()) -> str:
 
 def _part(html: str, name: str) -> str:
     """Le texte lu dans la partie `dk-txt` ou `dock-acts` du bandeau, jusqu'à la partie suivante."""
-    return _words(re.search(rf'<span class="{name}">(.*?)(?=<span class="(?:dk-scene|dock-acts)|$)', html, re.S).group(1))
+    return _words(re.search(rf'<span class="{name}">(.*?)(?=<span class="(?:dk-chips|dk-scene|dock-acts)|$)', html, re.S).group(1))
 
 
 @unittest.skipUnless(shutil.which("node"), "node is not installed")
