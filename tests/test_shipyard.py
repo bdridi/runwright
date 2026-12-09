@@ -170,6 +170,42 @@ class ShipyardTest(unittest.TestCase):
         self.assertFalse(machine["valid"])
         self.assertIn("unknown action 'reindex'", machine["error"])
 
+    def _copy(self, name="build-copy"):
+        return (PLUGIN / "build.yaml").read_text().replace("name: build", f"name: {name}", 1)
+
+    def _save(self, **over):
+        body = {"project": "bdridi/flownest", "layer": "project", "name": "build-copy", "text": self._copy(),
+                "mode": "new", "base": None, "confirm": False}
+        return shipyard.save(FakeStore(), {**body, **over})
+
+    def test_c3_un_workflow_de_projet_s_ecrit_tel_quel_sans_git(self):
+        self._register()
+        text = self._copy()
+        with mock.patch("subprocess.run") as run:
+            saved = self._save(text=text)
+        path = self.folder / ".runwright" / "workflows" / "build-copy.yaml"
+        self.assertEqual(text.encode(), path.read_bytes())
+        self.assertEqual([], list(path.parent.glob("*.tmp")))
+        self.assertEqual(path, workflow.discover(str(self.folder))["build-copy"])
+        run.assert_not_called()
+        self.assertEqual(("project", "build-copy", text), (saved["layer"], saved["name"], saved["text"]))
+        self.assertEqual(shipyard._digest(path), saved["digest"])
+
+    def test_c3_un_workflow_de_la_machine_s_ecrit_sous_le_home(self):
+        self._save(layer="machine")
+        self.assertTrue((self.home / "workflows" / "build-copy.yaml").is_file())
+
+    def test_c3_workflow_rend_le_digest_du_fichier(self):
+        self.assertEqual(shipyard._digest(PLUGIN / "build.yaml"), shipyard.workflow(None, "plugin", "build")["digest"])
+
+
+class FakeStore:
+    def __init__(self, runs=()):
+        self._runs = list(runs)
+
+    def runs(self, project=None, live_only=False):
+        return list(self._runs)
+
 
 if __name__ == "__main__":
     unittest.main()

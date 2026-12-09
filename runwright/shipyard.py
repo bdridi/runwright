@@ -1,9 +1,22 @@
 """Le Shipyard côté lecture : les workflows d'un projet et de la machine, avec leur verdict, leur YAML et leur dessin.
 Le dashboard ne lit rien d'autre que ces fichiers (ADR 0003, ADR 0005)."""
 
+import hashlib
+import os
+import tempfile
+from pathlib import Path
+
 from runwright import actions, blocks as building_blocks, workflow as definitions, yamlish
 from runwright.dashboard import flow
 from runwright.config import layers, load_config, registered_dir
+
+
+class Refused(Exception):
+    """Une écriture refusée ; le message, en anglais, est rendu à la page, avec les runs vivants qui en sont la cause."""
+
+    def __init__(self, message: str, runs: list | None = None):
+        super().__init__(message)
+        self.runs = runs or []
 
 
 def load_file(file: definitions.WorkflowFile, project_config: dict, machine_config: dict) -> definitions.Workflow:
@@ -64,7 +77,8 @@ def workflow(project: str | None, layer: str, name: str) -> dict | None:
         if (file.layer, file.name) == (layer, name):
             row = _row(file, project_config, machine_config)
             text = file.path.read_text(encoding="utf-8")
-            return {**row, "text": text, "flow": _flow(row, file, project_config, machine_config)}
+            return {**row, "text": text, "digest": _digest(file.path),
+                    "flow": _flow(row, file, project_config, machine_config)}
     return None
 
 
@@ -95,6 +109,51 @@ def _name_of(text: str) -> str | None:
         return None
     name = data.get("name") if isinstance(data, dict) else None
     return name if isinstance(name, str) else None
+
+
+def save(store, body: dict) -> dict:
+    """Écrit le workflow `body["name"]` dans sa couche (`machine` ou `project`) et rend sa ligne, comme `workflow`.
+    Ne fait que ça : jamais de `git`, jamais GitHub. Chaque refus lève `Refused`, avant d'écrire quoi que ce soit."""
+    name, layer, text = body["name"], body["layer"], body["text"]
+    folder = _layer_folder(body.get("project"), layer)
+    roles, known = _validator(layer, load_config(_folder(body.get("project"))), load_config(None))
+    _check_text(text, roles, known)
+    _write(folder / f"{name}.yaml", text)
+    return workflow(body.get("project"), layer, name)
+
+
+def _layer_folder(project: str | None, layer: str) -> Path:
+    if layer == "machine":
+        return definitions.machine_dir()
+    return Path(_folder(project)) / ".runwright" / "workflows"
+
+
+def _check_text(text: str, roles: set[str], known: set[str]) -> None:
+    try:
+        definitions.load_text(text, roles, known)
+    except definitions.WorkflowError as error:
+        raise Refused(str(error)) from error
+
+
+def _write(path: Path, text: str) -> None:
+    """Le texte tel quel : un fichier temporaire (`.tmp`, que la découverte des `*.yaml` ne voit pas) puis `os.replace`."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile("w", encoding="utf-8", newline="", dir=path.parent, suffix=".tmp",
+                                     delete=False) as tmp:
+        try:
+            tmp.write(text)
+        except BaseException:
+            os.unlink(tmp.name)
+            raise
+    try:
+        os.replace(tmp.name, path)
+    except BaseException:
+        os.unlink(tmp.name)
+        raise
+
+
+def _digest(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
 def blocks(project: str | None) -> dict:
