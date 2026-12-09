@@ -97,3 +97,22 @@ REST create of an issue takes `type` and `issue_field_values`.
   it), and shape light is the plugin enabled on claude.ai. The repo's `bin/` stays as it is for the `runwright`
   plugin, which claude.ai never enables. Shape light runs `python3 <root>/cli/runwright instructions --role <role>`;
   `bin/runwright` takes its root as its folder's parent, so the installed copy finds `<root>/runwright`.
+- 2026-12-09, plan of #181 (`shape-light-publish`), decision 4. The pure module is `runwright/drafts.py`; the read-only
+  command is `runwright drafts --repo <owner/name> --drafts <file>` (no wiring, no database, no GitHub, like
+  `instructions`). The file is a drafts JSON or the specs pull request's description: the command finds the
+  ```` ```json # runwright-drafts ```` block itself, so the block is parsed in code, once. It prints one JSON object,
+  the issues in dependency order, each with `key`, `title`, `body`, `type`, `milestone`, `blocked_by` (draft keys or
+  issue numbers) and `status` / `size` as `{field, value}`; the status value is `[queue] proposed`, never
+  `publish_as` (shape light never publishes `ready`). Without `.runwright/config.toml`, `type`, `milestone`, `status`
+  and `size` are `null` and `runwright` is `false`: plain issues. The skill's REST calls, from GitHub's REST
+  reference (read 2026-12-09), the reads checked on bdridi/runwright: merge check and drafts by
+  `GET /repos/{o}/{r}/pulls/{n}` (`merged`, `state`, `body`); find by exact title by listing
+  `GET /repos/{o}/{r}/issues?state=all` (paginated, pull requests left out), never the search API, whose index lags
+  behind an issue just created and would duplicate it on a rerun; create by `POST /repos/{o}/{r}/issues` with
+  `type` (dropped silently without push access: read back) and `milestone` as its number
+  (`GET /repos/{o}/{r}/milestones?state=all`); *Blocked by* by `POST .../issues/{n}/dependencies/blocked_by` with the
+  blocker's `id` (not its number); fields by `GET .../issues/{n}/issue-field-values` then
+  `POST .../issues/{n}/issue-field-values` (additive, never `PUT`, which clears the others) with the field's `id`
+  from `GET /orgs/{org}/issue-fields` when the repo's `owner.type` is `Organization`, else `GET /user/issue-fields`
+  (the signed-in user's own fields; `/users/{owner}/issue-fields` answers 404), and the option's name as value. Opening the pull request is `POST /repos/{o}/{r}/pulls`: `gh pr create` goes through GraphQL.
+  Spike S2 confirms these paths through the cloud proxy; a refusal there is the fallback of decision 4, not a stop.
