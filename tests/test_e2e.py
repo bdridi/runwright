@@ -197,9 +197,9 @@ class TestQuick(unittest.TestCase):
                          banc.results("q1"))
         pr = next(iter(banc.host.pulls.values()))
         self.assertEqual("merged", pr.state)
-        self.assertEqual("runwright/7-add-a-wishlist", pr.branch)
+        self.assertEqual("chore/7-add-a-wishlist", pr.branch)
         self.assertEqual([], banc.orch.worktrees)
-        self.assertIn(["git", "push", "-u", "origin", "HEAD:refs/heads/runwright/7-add-a-wishlist"], [p[0] for p in banc.processes])
+        self.assertIn(["git", "push", "-u", "origin", "HEAD:refs/heads/chore/7-add-a-wishlist"], [p[0] for p in banc.processes])
         self.assertEqual("run_finished", banc.kinds("q1")[-1])
         self.assertEqual("done", banc.store.load_run("q1")["status"])
 
@@ -434,7 +434,7 @@ class TestMonorepo(unittest.TestCase):
 
                 self.assertEqual("done", banc.play(run))
 
-                worktree = f"{REPO}/.worktrees/runwright/7-add-a-wishlist"
+                worktree = f"{REPO}/.worktrees/chore/7-add-a-wishlist"
                 self.assertEqual([("architect", worktree), ("developer", worktree), ("reviewer", worktree)],
                                  [(w["role"], w["cwd"]) for w in banc.orch.started])
                 reused = [e["data"].get("reused") for e in banc.store.events("b1", "action_done")
@@ -477,8 +477,8 @@ class TestMultiRepo(unittest.TestCase):
         merges = [c[1:] for c in banc.host.calls if c[0] == "merge"]
         self.assertEqual([("acme/api", 8), ("acme/web", 9)], merges)
         # le plan s'écrit dans le worktree du repo home, sur la branche du run, jamais dans son dossier
-        self.assertEqual(["/specs/.worktrees/runwright/7-add-a-wishlist"], self.started(banc, "architect"))
-        self.assertEqual(["/api/.worktrees/runwright/7-add-a-wishlist", "/web/.worktrees/runwright/7-add-a-wishlist"],
+        self.assertEqual(["/specs/.worktrees/chore/7-add-a-wishlist"], self.started(banc, "architect"))
+        self.assertEqual(["/api/.worktrees/chore/7-add-a-wishlist", "/web/.worktrees/chore/7-add-a-wishlist"],
                          self.started(banc, "developer"))
         self.assertEqual([], banc.orch.worktrees)  # celui du home aussi, retiré par `home_cleanup`
         repos = banc.store.load_run("b1")["context"]["repos"]
@@ -539,7 +539,7 @@ class TestMultiRepo(unittest.TestCase):
 
         self.assertEqual("done", banc.play(run))
 
-        self.assertEqual(["/web/.worktrees/runwright/7-add-a-wishlist"], self.started(banc, "developer"))
+        self.assertEqual(["/web/.worktrees/chore/7-add-a-wishlist"], self.started(banc, "developer"))
         self.assertEqual(["acme/web"], [project for (project, _) in banc.host.pulls])
 
     def test_le_plan_qui_ecrit_un_contrat_met_le_home_en_jeu_et_le_merge_en_premier(self):
@@ -555,7 +555,7 @@ class TestMultiRepo(unittest.TestCase):
 
         self.assertEqual("done", banc.play(run))
 
-        branch = "runwright/7-add-a-wishlist"
+        branch = "chore/7-add-a-wishlist"
         self.assertEqual(["specs", "api", "web"], banc.store.load_run("b1")["context"]["in_play"])
         self.assertEqual([f"/specs/.worktrees/{branch}"], self.started(banc, "architect"))
         self.assertEqual([f"/{name}/.worktrees/{branch}" for name in ("specs", "api", "web")],
@@ -712,7 +712,7 @@ class TestShaping(unittest.TestCase):
         banc = BancSansCi()
         banc.host.add_issue(PROJECT, 7, "Add a wishlist")
         banc.orch.script("developer", [done("coded")])
-        worktree = f"{REPO}/.worktrees/runwright/7-add-a-wishlist"
+        worktree = f"{REPO}/.worktrees/chore/7-add-a-wishlist"
         banc.behind.add(worktree)
         banc.conflicts.add(worktree)
         run = banc.run("quick", banc.state("quick", "q1", issue=7))

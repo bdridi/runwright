@@ -8,7 +8,7 @@ import time
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
-from runwright import issue_block, scope
+from runwright import branches, issue_block, scope
 from runwright.config import field_names, queue_settings
 from runwright.isolation import run_environment
 from runwright.ports.code_host import RateLimited
@@ -396,12 +396,12 @@ def _pull_request_text(ctx: "ActionContext", project: str) -> tuple[str, str]:
 
 
 def _branch_name(ctx: "ActionContext") -> str:
-    """`runwright/<issue>-<slug>` ; un shaping : `runwright/shape-<issue ou id court du run>-<slug>`."""
+    """`<préfixe du type>/<issue>-<slug>` ; un shaping : `runwright/shape-<issue ou id court du run>-<slug>`."""
     if _is_shaping(ctx):
         reference = ctx.state.issue if ctx.state.issue is not None else ctx.state.id.rsplit("-", 1)[-1]
         return f"runwright/shape-{reference}-{_slug(_subject(ctx))}"
     issue = ctx.ports.code_host.get_issue(ctx.state.project, ctx.state.issue)
-    return f"runwright/{ctx.state.issue}-{_slug(issue.title)}"
+    return f"{branches.prefix(ctx.config, issue.type)}/{ctx.state.issue}-{_slug(issue.title)}"
 
 
 def _is_shaping(ctx: "ActionContext") -> bool:

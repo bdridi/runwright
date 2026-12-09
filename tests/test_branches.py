@@ -1,0 +1,53 @@
+"""Les noms de branche : un préfixe par type d'issue, pris dans la table `[branches]` en couches."""
+
+import os
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+from runwright import actions
+from runwright.config import load_config
+from tests.test_actions import _ctx, _Issue
+
+TITLE = "Captain card: meet the mission's captain"
+SLUG = "captain-card-meet-the-mission-s-captain"
+
+
+class _Layers(unittest.TestCase):
+    """Une machine et un projet jetables, dont chaque test écrit la config."""
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.home, self.project = Path(folder.name, "home"), Path(folder.name, "project")
+        self.home.mkdir()
+        (self.project / ".runwright").mkdir(parents=True)
+        patcher = mock.patch.dict(os.environ, {"RUNWRIGHT_HOME": str(self.home)})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def config(self, machine: str = "", project: str = "") -> dict:
+        (self.home / "config.toml").write_text(machine)
+        (self.project / ".runwright" / "config.toml").write_text(project)
+        return {**load_config(str(self.project)), "project_dir": str(self.project)}
+
+    def branch(self, config: dict, issue_type: str | None, number: int = 148) -> str:
+        ctx = _ctx(config, issue=number)
+        ctx.ports.code_host.issues[number] = _Issue(number, TITLE, type=issue_type)
+        actions.worktree(ctx)
+        return ctx.state.context["repos"]["app"]["branch"]
+
+
+class DefaultTableTest(_Layers):
+    def test_c1_la_branche_d_un_building_prend_le_prefixe_de_son_type(self):
+        config = self.config()
+        for issue_type, prefix in (("Feature", "feat"), ("Bug", "fix"), ("Task", "chore"), ("Spike", "spike")):
+            with self.subTest(issue_type):
+                self.assertEqual(f"{prefix}/148-{SLUG}", self.branch(config, issue_type))
+
+    def test_c1_sans_type_ou_d_un_type_inconnu_la_branche_est_chore(self):
+        config = self.config()
+        for issue_type in (None, "Epic"):
+            with self.subTest(issue_type):
+                self.assertEqual(f"chore/148-{SLUG}", self.branch(config, issue_type))

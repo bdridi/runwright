@@ -16,6 +16,15 @@ required = true                # sans aucun check, wait_ci escalade (wait_ci.no_
                                # dans son entrée [[repos]], un projet sans CI `required = false` ici
 grace_seconds = 60             # sans aucun check, wait_ci relit (toutes les 10 s) pendant ce délai avant de conclure qu'il n'y en a pas
 
+[branches]                     # le préfixe d'une branche, `<préfixe>/<issue>-<slug>`, selon le type de l'issue ; `"*"` : sans type, ou un type
+Feature = "feat"               # absent de la table. Les couches (plugin < machine < projet) se fusionnent clé par clé.
+Bug = "fix"
+Task = "chore"
+Spike = "spike"
+Capability = "shape"
+Opportunity = "shape"
+"*" = "chore"
+
 [capacity.building]            # les couloirs des workflows de `family: building` (build, quick, strict-quick, heal, spike)
 lanes = 2                      # runs vivants de la famille par projet
 machine_lanes = 10             # tous projets confondus ; réservé à la machine (~/.runwright/config.toml)

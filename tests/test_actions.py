@@ -134,7 +134,7 @@ class TestActions(unittest.TestCase):
         r = actions.worktree(ctx)
         self.assertEqual(r.result, "ok")
         mine = ctx.state.context["repos"]["app"]
-        self.assertEqual(mine["branch"], "runwright/42-ajouter-la-page-d-accueil")
+        self.assertEqual(mine["branch"], "chore/42-ajouter-la-page-d-accueil")
         self.assertEqual(mine["worktree"], "/repo-wt")
 
     def test_worktree_rejoue_ne_recree_rien(self):
