@@ -64,8 +64,16 @@ class NotFound(Exception):
     """Ce qui est demandé n'existe pas dans la base."""
 
 
+SHIPYARD_WRITES = ("check", "save")  # les routes POST du Shipyard : les seules qui écrivent (ADR 0005)
+
+
 class Refused(Exception):
-    """Une commande du quai refusée ; le message, en anglais, est rendu à la page."""
+    """Une commande du quai ou une écriture du Shipyard refusée ; le message, en anglais, est rendu à la page, avec
+    `runs` (les runs vivants en cause, pour le Shipyard) ; la réponse du quai ne rend que `error`."""
+
+    def __init__(self, message: str, runs: list | None = None):
+        super().__init__(message)
+        self.runs = runs
 
 
 def serve(db_path, port=DEFAULT_PORT, dock_path=None, commands=None, lanes=None, doctor_path=None, aliases=None,
@@ -448,10 +456,31 @@ class _Handler(BaseHTTPRequestHandler):
         if not self._is_a_local_json_post():
             return self._reply(403, "text/plain", b"forbidden")
         name = urlparse(self.path).path.removeprefix("/api/")
+        if name.startswith("shipyard/"):
+            return self._post_shipyard(name.removeprefix("shipyard/"))
         command = self.server.commands.get(name)
         if command is None:
             return self._reply_json(404, {"error": "not found"})
         self._run_command(name, command)
+
+    def _post_shipyard(self, route):
+        """Les écritures du Shipyard (`check`, `save`) : le fournisseur de l'appelant reçoit le corps JSON, seul argument."""
+        provider = (self.server.shipyard or {}).get(route) if route in SHIPYARD_WRITES else None
+        if provider is None:
+            return self._reply_json(404, {"error": "not found"})
+        try:
+            body = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
+        except ValueError:
+            body = None
+        if not isinstance(body, dict):
+            return self._reply_json(400, {"error": "the body is not a JSON object"})
+        try:
+            answer = provider(body)
+        except Refused as error:
+            return self._reply_json(409, {"error": str(error), "runs": error.runs or []})
+        except Exception as error:  # la page affiche la panne plutôt qu'une connexion coupée
+            return self._reply_json(500, {"error": str(error)})
+        self._reply_json(200, answer)
 
     def _is_a_local_json_post(self):
         """Ni un autre hôte, ni un formulaire d'un autre site : `Host` et `Origin` locaux, corps JSON."""
@@ -489,7 +518,7 @@ class _Handler(BaseHTTPRequestHandler):
 
     def _reply_shipyard(self, route, query):
         """Les workflows ne viennent pas de la base : le fournisseur de l'appelant les lit (ADR 0005)."""
-        read = (self.server.shipyard or {}).get(route)
+        read = None if route in SHIPYARD_WRITES else (self.server.shipyard or {}).get(route)
         if read is None:
             return self._reply_json(404, {"error": "not found"})
         arguments = [query.get("project") or None]

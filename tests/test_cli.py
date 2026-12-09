@@ -227,10 +227,21 @@ class CliTest(unittest.TestCase):
         with mock.patch("runwright.dashboard.server.serve") as serve:
             self.call("dashboard")
         shipyard = serve.call_args.kwargs["shipyard"]
-        self.assertEqual({"workflows", "workflow", "blocks", "commands"}, set(shipyard))
+        self.assertEqual({"workflows", "workflow", "blocks", "commands", "check", "save"}, set(shipyard))
         self.assertTrue(shipyard["workflows"](None)["workflows"])
         self.assertEqual(11, len(shipyard["blocks"](None)["actions"]))
         self.assertEqual((5, 15), tuple(len(shipyard["commands"](None)[kind]) for kind in ("slash", "terminal")))
+
+    def test_l_enregistrement_du_shipyard_traduit_le_refus_avec_ses_runs(self):
+        save = cli._shipyard_save(self.home, lambda _dir: (self.ports, self.config), server.Refused)
+        body = {"project": None, "layer": "plugin", "name": "build", "text": "", "mode": "new"}
+        with self.assertRaisesRegex(server.Refused, "only a machine or project workflow can be written"):
+            save(body)
+        refusal = cli.shipyard.Refused("2 live runs use x", [{"id": "r1"}])
+        with mock.patch.object(cli.shipyard, "save", side_effect=refusal):
+            with self.assertRaises(server.Refused) as raised:
+                save(body)
+        self.assertEqual([{"id": "r1"}], raised.exception.runs)
 
     def test_ask_envoie_une_question_avec_son_ask_id(self):
         run_id = self.launched()
