@@ -36,8 +36,8 @@ def _validate(text):
 
 
 class TestWorkflow(unittest.TestCase):
-    def test_valide_un_workflow_minimal(self):
-        """Le graphe est construit : genres, cibles, transitions et plafonds."""
+    def test_validates_a_minimal_workflow(self):
+        """The graph is built: kinds, targets, transitions and caps."""
         flow = _validate(MINIMAL)
         self.assertEqual((flow.name, flow.family, flow.input, flow.start), ("mini", "building", "issue", "code"))
         self.assertEqual(flow.nodes["code"].kind, "role")
@@ -46,26 +46,26 @@ class TestWorkflow(unittest.TestCase):
         self.assertEqual(flow.nodes["proof"].on["red"], workflow.Transition(next="code", max=2))
         self.assertEqual(flow.nodes["proof"].on["ok"], workflow.Transition(next="done", max=None))
 
-    def test_un_nom_de_workflow_valide_ou_refuse(self):
+    def test_a_workflow_name_valid_or_refused(self):
         for name in ("review-only", "build-copy-2", "9a", "a" * 64):
             self.assertTrue(workflow.valid_name(name), name)
         for name in ("Build", "-x", "a_b", "a/b", "..", "a.b", "a" * 65, "last", ""):
             self.assertFalse(workflow.valid_name(name), name)
 
-    def test_last_est_reserve_et_ne_nomme_pas_un_workflow(self):
+    def test_last_is_reserved_and_does_not_name_a_workflow(self):
         with self.assertRaises(WorkflowError) as raised:
             _validate(MINIMAL.replace("name: mini", "name: last"))
         self.assertEqual("line 1: 'last' is reserved: it is the trigger value that replays the last workflow, "
                          "it cannot name a workflow", str(raised.exception))
 
-    def test_c5_improve_n_est_plus_un_workflow_integre_et_la_note_nomme_son_remplacant(self):
+    def test_c5_improve_is_no_longer_built_in_and_the_note_names_its_replacement(self):
         self.assertNotIn("improve", workflow.discover(None))
         self.assertEqual({"improve": "build"}, workflow.REMOVED)
         self.assertEqual("; improve was removed, use build", workflow.removed_note("improve"))
         self.assertEqual("", workflow.removed_note("nope"))
 
-    def test_les_builtins_se_chargent_avec_la_config_par_defaut(self):
-        """Les huit workflows intégrés sont valides avec les rôles de config/default.toml et les 13 actions."""
+    def test_the_builtins_load_with_the_default_config(self):
+        """The eight built-in workflows are valid with the roles of config/default.toml and the 13 actions."""
         found = workflow.discover(None)
         self.assertEqual(set(found), {"shape", "frame", "build", "quick", "strict-quick", "heal", "qualify", "spike"})
         for name, path in found.items():
@@ -73,8 +73,8 @@ class TestWorkflow(unittest.TestCase):
                 flow = workflow.load(path)
                 self.assertEqual(flow.name, name)
 
-    def test_le_strict_quick_valide_avant_de_publier(self):
-        """E1 (#20) : le chemin de succès depuis `start`."""
+    def test_strict_quick_validates_before_publishing(self):
+        """E1 (#20): the success path from `start`."""
         flow = workflow.load(workflow.discover(None)["strict-quick"], ROLES | {"diagnoser"}, ACTIONS)
         self.assertEqual("strict-quick", flow.name)
         path, node = [], flow.start
@@ -85,21 +85,21 @@ class TestWorkflow(unittest.TestCase):
         self.assertEqual(["worktree", "code", "proof", "validate", "publish", "report_validation", "wait_ci",
                           "merge_gate", "merge", "cleanup"], path)
 
-    def test_le_quick_reste_nu(self):
-        """E2 (#20) : ni validation ni rapport, la preuve verte publie."""
+    def test_quick_stays_bare(self):
+        """E2 (#20): neither validation nor report, the green proof publishes."""
         nodes = workflow.load(workflow.discover(None)["quick"]).nodes
         self.assertFalse({"validate", "report_validation"} & set(nodes))
         self.assertEqual("publish", nodes["proof"].on["ok"].next)
 
-    def test_build_renvoie_au_code_avec_les_bons_plafonds(self):
-        """Review rejetée et proof rouge : 2 retours au code ; CI rouge : 1."""
+    def test_build_sends_back_to_code_with_the_right_caps(self):
+        """Rejected review and red proof: 2 returns to code; red CI: 1."""
         nodes = workflow.load(workflow.discover(None)["build"]).nodes
         self.assertEqual(nodes["review"].on["rejected"], workflow.Transition("code", 2))
         self.assertEqual(nodes["proof"].on["red"], workflow.Transition("code", 2))
         self.assertEqual(nodes["wait_ci"].on["red"], workflow.Transition("code", 1))
 
-    def test_un_home_cleanup_refuse_va_au_proprietaire(self):
-        """#110 : tout workflow qui ouvre le worktree du home escalade quand son nettoyage le refuse."""
+    def test_a_refused_home_cleanup_goes_to_the_owner(self):
+        """#110: every workflow opening the home worktree escalates when its cleanup refuses it."""
         flows = {name: workflow.load(path) for name, path in workflow.discover(None).items()}
         avec_home = {name: flow for name, flow in flows.items() if "home_worktree" in flow.nodes}
         self.assertEqual({"build"}, set(avec_home))
@@ -107,52 +107,52 @@ class TestWorkflow(unittest.TestCase):
             with self.subTest(workflow=name):
                 self.assertEqual(workflow.Transition("escalate"), flow.nodes["home_cleanup"].on["red"])
 
-    def test_les_shapings_finissent_par_publish_issues(self):
+    def test_the_shapings_end_with_publish_issues(self):
         for name in ("shape", "frame"):
             with self.subTest(workflow=name):
                 flow = workflow.load(workflow.discover(None)[name])
                 self.assertEqual(flow.family, "shaping")
                 self.assertEqual(flow.nodes["publish"].target, ["publish_issues"])
 
-    def test_refuse_une_cle_inconnue_avec_sa_ligne(self):
+    def test_refuses_an_unknown_key_with_its_line(self):
         error = self._refuse(MINIMAL.replace("    role: developer\n", "    role: developer\n    colour: red\n"))
         self.assertIn("unknown key 'colour'", error.message)
         self.assertEqual(error.line, 8)
 
-    def test_refuse_une_cle_inconnue_dans_l_entete(self):
+    def test_refuses_an_unknown_key_in_the_header(self):
         self.assertIn("unknown key 'foo'", self._refuse("foo: 1\n" + MINIMAL).message)
 
-    def test_refuse_un_noeud_cible_inconnu(self):
+    def test_refuses_an_unknown_target_node(self):
         error = self._refuse(MINIMAL.replace("done: proof", "done: nowhere"))
         self.assertIn("unknown target node 'nowhere'", error.message)
         self.assertEqual(error.line, 9)
 
-    def test_refuse_un_noeud_inatteignable(self):
+    def test_refuses_an_unreachable_node(self):
         error = self._refuse(MINIMAL + "  orphan:\n    action: merge\n")
         self.assertIn("unreachable", error.message)
         self.assertEqual(error.line, 18)
 
-    def test_refuse_un_start_absent(self):
+    def test_refuses_a_missing_start(self):
         self.assertIn("start", self._refuse(MINIMAL.replace("start: code\n", "")).message)
 
-    def test_refuse_un_start_inexistant(self):
+    def test_refuses_a_nonexistent_start(self):
         self.assertIn("start node 'ghost'", self._refuse(MINIMAL.replace("start: code", "start: ghost")).message)
 
-    def test_refuse_un_role_inconnu(self):
+    def test_refuses_an_unknown_role(self):
         self.assertIn("unknown role 'wizard'", self._refuse(MINIMAL.replace("developer", "wizard")).message)
 
-    def test_refuse_une_action_inconnue(self):
+    def test_refuses_an_unknown_action(self):
         self.assertIn("unknown action 'fly'", self._refuse(MINIMAL.replace("action: proof", "action: fly")).message)
 
-    def test_refuse_un_noeud_sans_cle_de_genre(self):
+    def test_refuses_a_node_without_a_kind_key(self):
         error = self._refuse(MINIMAL.replace("    role: developer\n", "    prompt: hi\n"))
         self.assertIn("exactly one", error.message)
 
-    def test_refuse_un_noeud_avec_deux_cles_de_genre(self):
+    def test_refuses_a_node_with_two_kind_keys(self):
         error = self._refuse(MINIMAL.replace("    role: developer\n", "    role: developer\n    gate: plan\n"))
         self.assertIn("exactly one", error.message)
 
-    def test_refuse_une_branche_de_parallel_avec_on(self):
+    def test_refuses_a_parallel_branch_with_on(self):
         text = MINIMAL.replace("done: proof", "done: both") + (
             "  both:\n    parallel:\n      - left\n    on:\n      ok: done\n"
             "  left:\n    action: merge\n    on:\n      ok: done\n"
@@ -160,7 +160,7 @@ class TestWorkflow(unittest.TestCase):
         error = self._refuse(text)
         self.assertIn("cannot have 'on'", error.message)
 
-    def test_accepte_un_parallel_dont_les_branches_n_ont_pas_de_on(self):
+    def test_accepts_a_parallel_whose_branches_have_no_on(self):
         text = MINIMAL.replace("done: proof", "done: both") + (
             "  both:\n    parallel:\n      - left\n      - right\n    on:\n      ok: proof\n"
             "  left:\n    action: merge\n  right:\n    role: reviewer\n"
@@ -168,10 +168,10 @@ class TestWorkflow(unittest.TestCase):
         flow = _validate(text)
         self.assertEqual(flow.nodes["both"].target, ["left", "right"])
 
-    def test_refuse_un_max_non_entier(self):
+    def test_refuses_a_non_integer_max(self):
         self.assertIn("max", self._refuse(MINIMAL.replace("max: 2", "max: many")).message)
 
-    def test_refuse_un_yaml_mal_forme_avec_sa_ligne(self):
+    def test_refuses_a_malformed_yaml_with_its_line(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "bad.yaml"
             path.write_text("name: x\nnodes: {a: 1}\n", encoding="utf-8")
@@ -179,7 +179,7 @@ class TestWorkflow(unittest.TestCase):
                 workflow.load(path)
         self.assertEqual(caught.exception.line, 2)
 
-    def test_un_workflow_du_projet_remplace_l_integre_du_meme_nom(self):
+    def test_a_project_workflow_replaces_the_built_in_one_of_same_name(self):
         with tempfile.TemporaryDirectory() as folder:
             custom = Path(folder) / ".runwright" / "workflows"
             custom.mkdir(parents=True)
@@ -198,7 +198,7 @@ class TestWorkflow(unittest.TestCase):
 
 
 
-class TestCouches(unittest.TestCase):
+class TestLayers(unittest.TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self._tmp.cleanup)
@@ -214,20 +214,20 @@ class TestCouches(unittest.TestCase):
         (folder / f"{name}.yaml").write_text(MINIMAL, encoding="utf-8")
         return folder / f"{name}.yaml"
 
-    def test_la_machine_remplace_le_plugin(self):
-        """Un `build.yaml` de la machine gagne sur celui du plugin."""
+    def test_the_machine_replaces_the_plugin(self):
+        """A `build.yaml` of the machine wins over the plugin one."""
         mine = self._put(self.home / "workflows")
         self.assertEqual(workflow.discover(str(self.other))["build"], mine)
 
-    def test_le_projet_gagne_sur_les_deux_et_la_machine_reste_pour_les_autres(self):
-        """Le projet remplace la machine pour lui seul."""
+    def test_the_project_wins_over_both_and_the_machine_stays_for_the_others(self):
+        """The project replaces the machine for itself only."""
         mine = self._put(self.home / "workflows")
         theirs = self._put(self.project / ".runwright" / "workflows")
         self.assertEqual(workflow.discover(str(self.project))["build"], theirs)
         self.assertEqual(workflow.discover(str(self.other))["build"], mine)
 
-    def test_layered_dit_qui_remplace_qui(self):
-        """`overrides` et `overridden_by` suivent l'ordre plugin < machine < projet."""
+    def test_layered_says_who_replaces_whom(self):
+        """`overrides` and `overridden_by` follow the order plugin < machine < project."""
         self._put(self.home / "workflows")
         self._put(self.project / ".runwright" / "workflows")
         builds = [f for f in workflow.layered(str(self.project)) if f.name == "build"]
@@ -235,16 +235,16 @@ class TestCouches(unittest.TestCase):
             ("plugin", [], "project"), ("machine", ["plugin"], "project"),
             ("project", ["plugin", "machine"], None)])
 
-    def test_le_home_comme_dossier_courant_n_est_pas_un_projet(self):
-        """Un dossier dont `.runwright/workflows` est celui de la machine n'ajoute pas de couche projet."""
+    def test_home_as_the_current_folder_is_not_a_project(self):
+        """A folder whose `.runwright/workflows` is the machine one adds no project layer."""
         self._put(self.home / "workflows")
         link = Path(self._tmp.name) / "fake"
         link.mkdir()
         (link / ".runwright").symlink_to(self.home)
         self.assertEqual({f.layer for f in workflow.layered(str(link)) if f.name == "build"}, {"plugin", "machine"})
 
-    def test_c5_sans_dossier_de_la_machine_discover_rend_le_plugin_et_le_projet(self):
-        """Pas de `<home>/workflows/` : le même résultat qu'avant la couche, et aucun dossier créé."""
+    def test_c5_without_a_machine_folder_discover_returns_plugin_and_project(self):
+        """No `<home>/workflows/`: the same result as before the layer, and no folder created."""
         (self.home / "workflows").rmdir()
         mine = self._put(self.project / ".runwright" / "workflows", "mine")
         found = workflow.discover(str(self.project))

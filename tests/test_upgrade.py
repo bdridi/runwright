@@ -1,7 +1,7 @@
-"""Tests de `runwright upgrade` : les gardes, le verrou, la version, la notification sans redémarrage (ou le
-redémarrage des sessions sur demande), la relance du dashboard puis du monitor, les notes de release.
+"""Tests of `runwright upgrade`: the guards, the lock, the version, the notification without restart (or the restart of
+the sessions on demand), the relaunch of the dashboard then the monitor, the release notes.
 
-Tout passe par make_ports et le fake : aucun vrai terminal, aucun vrai `~/.runwright` ni `~/.local/bin`."""
+Everything goes through make_ports and the fake: no real terminal, no real `~/.runwright` nor `~/.local/bin`."""
 
 import json
 import os
@@ -88,14 +88,14 @@ class UpgradeTest(unittest.TestCase):
         self.assertFalse((self.home / "upgrade.lock").exists())
         self.assertEqual((self.orch.sent, self.orch.restarted), ([], []))
 
-    # ---------- les gardes ----------
+    # ---------- the guards ----------
 
-    def test_refuse_depuis_une_session_d_agent_sans_rien_toucher(self):
+    def test_refuses_from_an_agent_session_without_touching_anything(self):
         reason = self._refused(environ={"RUNWRIGHT_CALLER": "captain:acme/app:CAP-1"})
         self.assertIn("director's own session", reason)
         self._nothing_changed()
 
-    def test_refuse_tant_qu_un_run_vit_et_liste_ses_ids(self):
+    def test_refuses_while_a_run_lives_and_lists_its_ids(self):
         for run_id, status in (("quick-1-a", "running"), ("build-2-b", "escalated"), ("quick-3-c", "done")):
             self.ports.store.save_run({"id": run_id, "workflow": "quick", "family": "building", "project": PROJECT,
                                        "issue": 1, "status": status, "node": "code"})
@@ -109,37 +109,37 @@ class UpgradeTest(unittest.TestCase):
         self.assertFalse((self.home / "upgrade.lock").exists())
         self.assertEqual(([], ["machine.docking"]), (self.orch.restarted, [m.body.get("fact") for m in self.orch.sent]))
 
-    def test_refuse_si_un_upgrade_tient_deja_le_verrou_et_le_laisse_en_place(self):
+    def test_refuses_if_an_upgrade_already_holds_the_lock_and_leaves_it_in_place(self):
         (self.home / "upgrade.lock").write_text("123")
         self.assertIn("already in progress", self._refused())
         self.assertTrue((self.home / "upgrade.lock").exists())
 
-    def test_le_verrou_existe_pendant_l_upgrade_et_disparait_apres(self):
+    def test_the_lock_exists_during_the_upgrade_and_disappears_after(self):
         seen = []
         self.orch.restart_in_terminal = lambda terminal, command: seen.append((self.home / "upgrade.lock").exists())
         self._upgrade()
         self.assertEqual(seen, [True, True])
         self.assertFalse((self.home / "upgrade.lock").exists())
 
-    def test_le_verrou_est_retire_meme_quand_une_etape_echoue(self):
+    def test_the_lock_is_removed_even_when_a_step_fails(self):
         def broken(terminal, command):
             raise RuntimeError("orca is down")
         self.orch.restart_in_terminal = broken
         with self.assertRaisesRegex(RuntimeError, "orca is down"):
             self._upgrade()
         self.assertFalse((self.home / "upgrade.lock").exists())
-        self.assertFalse((self.home / "version").exists())  # pas notée : relancer l'upgrade refait tout
+        self.assertFalse((self.home / "version").exists())  # not noted: rerunning the upgrade does everything again
 
-    # ---------- le quai ----------
+    # ---------- the dock ----------
 
-    def test_des_runs_vivants_mettent_la_machine_a_quai_et_le_disent(self):
+    def test_live_runs_dock_the_machine_and_say_so(self):
         self.ports.store.save_run({"id": "quick-1-a", "workflow": "quick", "family": "building", "project": PROJECT,
                                    "issue": 1, "status": "running", "node": "code"})
         reason = self._refused()
         self.assertIn("The machine is now docking", reason)
         self.assertEqual(("docking", "upgrade"), (configuring.dock_state()["state"], configuring.dock_state()["by"]))
 
-    def test_un_upgrade_reussi_remet_la_machine_en_mer(self):
+    def test_a_successful_upgrade_puts_the_machine_back_to_sea(self):
         (self.home / "dock.json").write_text(json.dumps({"state": "docked", "by": "director", "at": "2026-01-01",
                                                          "park_gated": False, "parked": []}))
         self._upgrade()
@@ -147,32 +147,32 @@ class UpgradeTest(unittest.TestCase):
         facts = [message.body["fact"] for message in self.orch.messages_to("first-mate", "fact")]
         self.assertEqual(["runwright.upgraded", "machine.sailing"], facts)
 
-    # ---------- la version ----------
+    # ---------- the version ----------
 
-    def test_ecrit_la_version_qui_s_execute(self):
+    def test_writes_the_running_version(self):
         self._installed("0.5.5")
         report = self._upgrade()
         self.assertEqual(report[0], "version: 0.5.5 -> 0.6.0")
         self.assertEqual((self.home / "version").read_text().strip(), "0.6.0")
 
-    def test_version_precedente_inconnue(self):
+    def test_unknown_previous_version(self):
         self.assertEqual(self._upgrade()[0], "version: unknown -> 0.6.0")
 
-    def test_deja_a_jour_rafraichit_le_lanceur_sans_notifier_ni_relancer(self):
+    def test_already_up_to_date_refreshes_the_launcher_without_notifying_or_relaunching(self):
         self._installed("0.6.0")
         report = self._upgrade()
         self.assertEqual(report[0], "version: already on 0.6.0")
         self.assertTrue(self.launcher.exists())
         self.assertEqual((self.orch.sent, self.orch.restarted), ([], []))
 
-    def test_installe_le_lanceur(self):
+    def test_installs_the_launcher(self):
         report = self._upgrade()
         self.assertTrue(os.access(self.launcher, os.X_OK))
         self.assertIn(f"launcher {self.launcher}: installed", report)
 
-    # ---------- les agents ----------
+    # ---------- the agents ----------
 
-    def test_notifie_le_first_mate_et_les_captains_actifs_seulement(self):
+    def test_notifies_the_first_mate_and_the_active_captains_only(self):
         self._installed("0.5.5")
         active = self._captain("CAP-1", "running")
         self._captain("CAP-0", "closed")
@@ -184,9 +184,9 @@ class UpgradeTest(unittest.TestCase):
         self.assertIn("Launcher.", detail["notes"])
         self.assertEqual(self.orch.sent[0].sender, "upgrade")
         self.assertIn(f"{active}: notified (runwright.upgraded), session kept", report)
-        self.assertEqual(self.orch.closed, [])  # notifier, jamais redémarrer par défaut
+        self.assertEqual(self.orch.closed, [])  # notify, never restart by default
 
-    def test_une_boite_absente_ne_bloque_pas_l_upgrade(self):
+    def test_a_missing_box_does_not_block_the_upgrade(self):
         def no_box(to, kind, body, sender):
             raise KeyError(f"no box {to}")
         self.orch.send = no_box
@@ -194,7 +194,7 @@ class UpgradeTest(unittest.TestCase):
         self.assertTrue(any(line.startswith("first-mate: not notified") for line in report))
         self.assertEqual((self.home / "version").read_text().strip(), "0.6.0")
 
-    def test_restart_sessions_ferme_et_rouvre_les_sessions_au_lieu_de_notifier(self):
+    def test_restart_sessions_closes_and_reopens_the_sessions_instead_of_notifying(self):
         self._installed("0.5.5")
         active = self._captain("CAP-1", "running")
         self._captain("CAP-0", "closed")
@@ -213,37 +213,37 @@ class UpgradeTest(unittest.TestCase):
         self.assertEqual([m for m in self.orch.sent if m.kind == "fact"], [])
         self.assertIn("first-mate: session restarted in a new terminal (new first-mate)", report)
 
-    def test_restart_sessions_rouvre_un_first_mate_dont_le_terminal_est_mort(self):
+    def test_restart_sessions_reopens_a_first_mate_whose_terminal_is_dead(self):
         self.alive.discard("term-fm")
         self._upgrade(restart_sessions=True)
         self.assertEqual(self.orch.closed, [])
         self.assertEqual(next(a["terminal"] for a in self.ports.store.agents() if a["name"] == "first-mate"),
                          "terminal:first-mate")
 
-    # ---------- le monitor et le dashboard ----------
+    # ---------- the monitor and the dashboard ----------
 
-    def test_relance_le_dashboard_puis_le_monitor_dans_leurs_terminaux(self):
+    def test_relaunches_the_dashboard_then_the_monitor_in_their_terminals(self):
         report = self._upgrade()
         self.assertEqual(self.orch.restarted, [("term-dash", "runwright dashboard"), ("term-mon", "runwright monitor")])
         self.assertIn("monitor: restarted in its terminal (term-mon)", report)
 
-    def test_recree_le_terminal_d_un_service_mort_ou_absent(self):
+    def test_recreates_the_terminal_of_a_dead_or_missing_service(self):
         self.alive.discard("term-dash")
         report = self._upgrade()
         self.assertEqual(self.orch.restarted, [("term-mon", "runwright monitor")])
         self.assertIn("dashboard terminal: created (terminal:dashboard)", report)
 
-    def test_le_rapport_finit_par_les_notes_de_release(self):
+    def test_the_report_ends_with_the_release_notes(self):
         self._installed("0.5.9")
         report = self._upgrade()
         self.assertEqual(report[-2], "release notes 0.5.9 -> 0.6.0:")
         self.assertIn("## 0.5.10", report[-1])
         self.assertNotIn("## 0.5.9", report[-1])
 
-    # ---------- les fichiers de config ----------
+    # ---------- the config files ----------
 
     def _synced_machine(self) -> tuple[Path, Path]:
-        """La config de la machine et celle d'un projet inscrit, à jour pour la version précédente."""
+        """The config of the machine and of a registered project, up to date for the previous version."""
         project = self.home.parent / "app"
         paths = (self.home / "config.toml", project / ".runwright" / "config.toml")
         paths[1].parent.mkdir(parents=True)
@@ -261,7 +261,7 @@ class UpgradeTest(unittest.TestCase):
         patcher.start()
         self.addCleanup(patcher.stop)
 
-    def test_c1_un_reglage_neuf_arrive_commente_dans_la_machine_et_chaque_projet_inscrit(self):
+    def test_c1_a_new_setting_arrives_commented_in_the_machine_and_each_registered_project(self):
         machine_file, project_file = self._synced_machine()
         self._new_version_adds_a_setting()
         project = str(project_file.parent.parent)
@@ -271,7 +271,7 @@ class UpgradeTest(unittest.TestCase):
             self.assertIn("# new_option = 1  # une option neuve\n", path.read_text())
         self.assertEqual(before, effective.layered(project, None))
 
-    def test_c2_le_rapport_nomme_chaque_fichier_ses_reglages_ajoutes_et_les_dit_inactifs(self):
+    def test_c2_the_report_names_each_file_its_added_settings_and_says_them_inactive(self):
         machine_file, project_file = self._synced_machine()
         self._new_version_adds_a_setting()
         report = self._upgrade()
@@ -279,7 +279,7 @@ class UpgradeTest(unittest.TestCase):
         self.assertEqual([f"  {machine_file}: launch.new_option", f"  {project_file}: launch.new_option"],
                          report[start + 1:start + 3])
 
-    def test_c3_sans_reglage_neuf_aucun_fichier_ne_change_et_le_rapport_le_dit_en_une_ligne(self):
+    def test_c3_without_a_new_setting_no_file_changes_and_the_report_says_so_in_one_line(self):
         paths = self._synced_machine()
         for path in paths:
             os.utime(path, ns=(0, 0))
@@ -290,7 +290,7 @@ class UpgradeTest(unittest.TestCase):
         self.assertEqual(["config: nothing new, no config file changed"],
                          [line for line in report if line.startswith(("config:", "  "))])
 
-    def test_c4_un_projet_au_chemin_disparu_ou_illisible_est_nomme_et_les_autres_sont_completes(self):
+    def test_c4_a_project_with_a_gone_or_unreadable_path_is_named_and_others_completed(self):
         _, project_file = self._synced_machine()
         gone = self.home.parent / "gone"
         broken = self.home.parent / "broken" / ".runwright" / "config.toml"
@@ -310,7 +310,7 @@ class UpgradeTest(unittest.TestCase):
         self.assertIn("# new_option = 1", project_file.read_text())
         self.assertEqual("0.6.0", (self.home / "version").read_text().strip())
 
-    def test_un_dossier_inscrit_deux_fois_garde_ses_ajouts_dans_le_rapport(self):
+    def test_a_folder_registered_twice_keeps_its_additions_in_the_report(self):
         _, project_file = self._synced_machine()
         self.config["projects"]["again"] = self.config["projects"]["app"]
         self._new_version_adds_a_setting()
@@ -318,20 +318,20 @@ class UpgradeTest(unittest.TestCase):
 
 
 class ReleaseNotesTest(unittest.TestCase):
-    def test_les_entrees_apres_from_jusqu_a_to_compris_en_ordre_numerique(self):
+    def test_the_entries_after_from_up_to_to_included_in_numeric_order(self):
         notes = upgrade.release_notes(RELEASE, "0.5.5", "0.5.10")
         self.assertEqual(notes, "## 0.5.10\n\n- Ten.\n\n## 0.5.9\n\n- Nine.")
 
-    def test_sans_version_precedente_seulement_la_nouvelle(self):
+    def test_without_a_previous_version_only_the_new_one(self):
         self.assertEqual(upgrade.release_notes(RELEASE, None, "0.6.0"), "## 0.6.0\n\n- Launcher.")
 
-    def test_une_version_precedente_illisible_compte_comme_inconnue(self):
+    def test_an_unreadable_previous_version_counts_as_unknown(self):
         self.assertEqual(upgrade.release_notes(RELEASE, "garbage", "0.6.0"), "## 0.6.0\n\n- Launcher.")
 
-    def test_rien_quand_aucune_entree_ne_correspond(self):
+    def test_nothing_when_no_entry_matches(self):
         self.assertEqual(upgrade.release_notes(RELEASE, "0.6.0", "0.6.0"), "")
 
-    def test_la_version_qui_s_execute_est_lue_dans_plugin_json(self):
+    def test_the_running_version_is_read_from_plugin_json(self):
         root = Path(upgrade.__file__).resolve().parent.parent
         expected = json.loads((root / ".claude-plugin" / "plugin.json").read_text())["version"]
         self.assertEqual(upgrade.running_version(), expected)

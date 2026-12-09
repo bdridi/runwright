@@ -1,4 +1,4 @@
-"""#194 : le monitor note les issues prêtes qui attendent de démarrer dans `~/.runwright/waiting.json` (ADR 0007)."""
+"""#194: the monitor notes the ready issues waiting to start in `~/.runwright/waiting.json` (ADR 0007)."""
 
 import json
 from datetime import datetime, timezone
@@ -32,21 +32,21 @@ class SnapshotCase(BuildingCase):
 
 
 class MonitorWritesTheQueueTest(SnapshotCase):
-    def test_une_ligne_par_issue_prete_avec_son_titre_son_url_et_son_workflow(self):
+    def test_one_row_per_ready_issue_with_its_title_url_and_workflow(self):
         self.issue(MURPHY, 4, "Retry the upload", fields={"Runwright Size": "small"})
         self.probe()
         self.assertEqual(self.noted(), {"captured_at": "2026-12-09T12:00:00+00:00", "waiting": [
             {"project": MURPHY, "issue": 4, "title": "Retry the upload",
              "url": f"https://github.com/{MURPHY}/issues/4", "workflow": "strict-quick"}]})
 
-    def test_un_run_parque_qui_se_reprend_donne_son_workflow(self):
+    def test_a_parked_run_that_resumes_gives_its_workflow(self):
         self.issue(MURPHY, 2)
         self.store.save_run({"id": "quick-2", "workflow": "quick", "family": "building", "project": MURPHY, "issue": 2,
                              "mode": "review", "node": "code", "status": "parked", "context": {}})
         self.probe()
         self.assertEqual([row["workflow"] for row in self.noted()["waiting"]], ["quick"])
 
-    def test_les_projets_dans_l_ordre_du_registre_puis_l_ordre_de_la_file(self):
+    def test_the_projects_in_registry_order_then_the_queue_order(self):
         self.config["projects"] = {"tether": {"project": TETHER}, "murphy": {"project": MURPHY}}
         self.issue(MURPHY, 9)
         self.issue(MURPHY, 2)
@@ -54,7 +54,7 @@ class MonitorWritesTheQueueTest(SnapshotCase):
         self.probe()
         self.assertEqual(self.rows(), [(TETHER, 5), (MURPHY, 9), (MURPHY, 2)])
 
-    def test_ni_une_proposee_ni_une_issue_au_bloqueur_ouvert(self):
+    def test_neither_a_proposed_one_nor_an_issue_with_an_open_blocker(self):
         self.issue(MURPHY, 1, status="proposed", type="Opportunity")
         self.issue(MURPHY, 2)
         self.issue(MURPHY, 3, blocked_by=[2])
@@ -63,21 +63,21 @@ class MonitorWritesTheQueueTest(SnapshotCase):
         self.probe()
         self.assertEqual(self.rows(), [(MURPHY, 2), (MURPHY, 4)])
 
-    def test_une_issue_au_run_vivant_n_y_est_pas(self):
+    def test_an_issue_with_a_live_run_is_not_in_it(self):
         self.issue(MURPHY, 2)
         self.store.save_run({"id": "build-2", "workflow": "build", "family": "building", "project": MURPHY, "issue": 2,
                              "node": "code", "status": "running", "context": {}})
         self.probe()
         self.assertEqual(self.rows(), [])
 
-    def test_a_quai_la_file_est_notee_sans_aucun_signal(self):
+    def test_docked_the_queue_is_noted_without_any_signal(self):
         self.issue(MURPHY, 2)
         with mock.patch("runwright.monitor.dock_state", return_value="docked"):
             self.assertEqual(self.probe(), [])
         self.assertEqual(self.rows(), [(MURPHY, 2)])
         self.assertEqual(self.store.events(kind="fact"), [])
 
-    def test_une_lecture_en_echec_laisse_le_dernier_instantane(self):
+    def test_a_failed_read_leaves_the_last_snapshot(self):
         self.issue(MURPHY, 2)
         self.probe()
         before = waiting_snapshot.default_path().read_text()
@@ -86,13 +86,13 @@ class MonitorWritesTheQueueTest(SnapshotCase):
         self.assertTrue(done[0].startswith("error on "))
         self.assertEqual(waiting_snapshot.default_path().read_text(), before)
 
-    def test_sans_issue_prete_la_liste_est_vide_et_non_absente(self):
+    def test_without_a_ready_issue_the_list_is_empty_and_not_absent(self):
         self.probe()
         self.assertEqual(self.noted()["waiting"], [])
 
 
 class ReadTheSnapshotTest(SnapshotCase):
-    def test_absent_ou_illisible_il_ne_dit_rien(self):
+    def test_absent_or_unreadable_it_says_nothing(self):
         path = waiting_snapshot.default_path()
         self.assertIsNone(waiting_snapshot.read(path))
         for text in ("{", "[]", json.dumps({"waiting": []}), json.dumps({"captured_at": "2026-12-09", "waiting": 3})):

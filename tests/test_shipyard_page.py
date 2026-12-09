@@ -1,5 +1,5 @@
-"""#161 : la page du Shipyard (onglet Workflows). Elle se joue dans `node`, comme les autres pages ; sans lui, ces tests
-sont sautés."""
+"""#161: the Shipyard page (Workflows tab). It runs in `node`, like the other pages; without it, these tests are
+skipped."""
 
 import html
 import json
@@ -24,7 +24,7 @@ def _row(name, layer, family="building", input="issue", **more):
 
 
 def _orchard() -> dict:
-    """Le projet `acme/orchard` : les 7 workflows du plugin, `review-only` de la machine, `build` du projet."""
+    """The project `acme/orchard`: the 7 workflows of the plugin, `review-only` of the machine, `build` of the project."""
     plugin = [_row(name, "plugin", "shaping" if name in ("shape", "frame") else "building",
                    "request" if name == "shape" else "issue or request" if name == "quick" else "issue",
                    **({"overridden_by": "project"} if name == "build" else {})) for name in PLUGIN]
@@ -44,11 +44,11 @@ def _sections(html: str) -> dict:
 
 @unittest.skipUnless(shutil.which("node"), "node is not installed")
 class ShipyardListTest(unittest.TestCase):
-    def test_c1_les_sections_par_couche_avec_leur_compte(self):
+    def test_c1_the_sections_by_layer_with_their_count(self):
         sections = _sections(_list(_orchard(), "acme/orchard"))
         self.assertEqual(["Plugin 7", "Machine 1", "Project orchard 1"], list(sections))
 
-    def test_c1_une_ligne_dit_le_nom_la_famille_l_entree_et_la_description(self):
+    def test_c1_a_row_says_the_name_family_input_and_description(self):
         plugin = _sections(_list(_orchard(), "acme/orchard"))["Plugin 7"]
         rows = {_words(row).split()[0]: _words(row) for row in re.findall(r'<a class="sy-row.*?</a>', plugin, re.S)}
         self.assertIn("build building input: issue Plan, code, prove and review an issue.", rows["build"])
@@ -56,7 +56,7 @@ class ShipyardListTest(unittest.TestCase):
         self.assertIn("input: issue or request", rows["quick"])
         self.assertIn('class="wfb"', plugin)
 
-    def test_c1_le_build_du_plugin_est_grise_et_celui_du_projet_remplace_le_plugin(self):
+    def test_c1_the_plugin_build_is_greyed_and_the_project_one_replaces_the_plugin(self):
         sections = _sections(_list(_orchard(), "acme/orchard"))
         under = re.search(r'<a class="sy-row under".*?</a>', sections["Plugin 7"], re.S).group()
         self.assertIn("overridden by project", _words(under))
@@ -64,26 +64,26 @@ class ShipyardListTest(unittest.TestCase):
         self.assertIn("overrides plugin", _words(sections["Project orchard 1"]))
         self.assertNotIn("sy-row under", sections["Project orchard 1"])
 
-    def test_c1_sous_tous_les_projets_la_couche_projet_est_remplacee_par_une_note(self):
+    def test_c1_under_all_projects_the_project_layer_is_replaced_by_a_note(self):
         found = {**_orchard(), "project": None, "project_layer": False,
                  "workflows": [w for w in _orchard()["workflows"] if w["layer"] != "project"]}
         html = _list(found)
         self.assertEqual(["Plugin 7", "Machine 1"], list(_sections(html)))
         self.assertIn("Choose a project to see its own workflows.", _words(html))
 
-    def test_c1_un_workflow_dont_la_famille_est_inconnue_n_a_pas_de_pastille(self):
+    def test_c1_a_workflow_with_an_unknown_family_has_no_chip(self):
         found = {"project": None, "project_layer": False, "workflows": [_row("odd", "machine", family=None, input=None)]}
         machine = _sections(_list(found))["Machine 1"]
         self.assertNotIn('class="wfb"', machine)
 
-    def test_c1_le_shipyard_n_est_lu_qu_au_changement_de_route_ou_de_projet(self):
+    def test_c1_the_shipyard_is_only_read_on_a_route_or_project_change(self):
         keys = _play("const keys = []; location.hash = '#/shipyard/workflows'; keys.push(shipyardKey());"
                      "project = 'acme/orchard'; keys.push(shipyardKey());"
                      "location.hash = '#/shipyard/workflows/plugin/build'; keys.push(shipyardKey()); return keys;")
         self.assertEqual(["shipyard/workflows//@all", "shipyard/workflows//@acme/orchard",
                           "shipyard/workflows/plugin/build@acme/orchard"], keys)
 
-    def test_c1_une_route_shipyard_se_lit_et_se_decode(self):
+    def test_c1_a_shipyard_route_is_read_and_decoded(self):
         route = _play("location.hash = '#/shipyard/workflows/machine/review%20only'; return [route().page, shipyardRoute()];")
         self.assertEqual(["shipyard", {"view": "workflows", "layer": "machine", "name": "review only", "from": ""}], route)
         self.assertEqual("#/shipyard/workflows", _play("return sectionHref('shipyard');"))
@@ -97,20 +97,20 @@ class ShipyardValidityTest(unittest.TestCase):
         found["workflows"][-1].update(valid=False, error=message, line=41)
         return _sections(_list(found, "acme/orchard")), message
 
-    def test_c2_un_workflow_invalide_porte_un_badge_avec_icone_et_mot_et_la_raison_avec_sa_ligne(self):
+    def test_c2_an_invalid_workflow_has_a_badge_with_icon_and_word_and_the_reason_with_its_line(self):
         sections, message = self._orchard_with_broken_review()
         project = sections["Project orchard 1"]
         self.assertIn('<span class="sy-v bad"><i class="fa-solid fa-triangle-exclamation"></i>invalid</span>', project)
         self.assertIn(f'<span class="err">{message}</span>', project)
 
-    def test_c2_chaque_ligne_valide_dit_valid_sans_erreur(self):
+    def test_c2_each_valid_row_says_valid_without_an_error(self):
         sections, _ = self._orchard_with_broken_review()
         for layer in ("Plugin 7", "Machine 1"):
             self.assertEqual(len(re.findall(r'<a class="sy-row', sections[layer])), sections[layer].count(">valid<"))
             self.assertNotIn("invalid", sections[layer])
             self.assertNotIn('class="err"', sections[layer])
 
-    def test_c2_une_erreur_sans_ligne_est_dite_telle_quelle(self):
+    def test_c2_an_error_without_a_line_is_said_as_is(self):
         found = {"project": None, "project_layer": False, "workflows": [
             _row("odd", "machine", valid=False, error="missing key 'input'", line=0)]}
         self.assertIn('<span class="err">missing key \'input\'</span>',
@@ -124,7 +124,7 @@ def _open(found: dict, project: str = "all") -> str:
 
 
 def _build() -> dict:
-    """Le workflow `build` du plugin, comme le sert le fournisseur (son YAML et son dessin)."""
+    """The `build` workflow of the plugin, as the provider serves it (its YAML and its drawing)."""
     return shipyard.workflow(None, "plugin", "build")
 
 
@@ -135,7 +135,7 @@ def _boxes(html: str) -> dict:
 
 @unittest.skipUnless(shutil.which("node"), "node is not installed")
 class ShipyardWorkflowTest(unittest.TestCase):
-    def test_c3_le_nominal_tient_sur_une_ligne_de_home_worktree_a_done_dans_l_ordre(self):
+    def test_c3_the_nominal_path_fits_on_one_line_from_home_worktree_to_done_in_order(self):
         boxes = _boxes(_open(_build()))
         nominal = [n for n in ("home_worktree", "plan", "plan_gate", "worktree", "code", "proof", "publish", "review", "wait_ci",
                                "merge", "done") if n in boxes]
@@ -144,30 +144,30 @@ class ShipyardWorkflowTest(unittest.TestCase):
         self.assertEqual({boxes["home_worktree"]["y"]}, {boxes[n]["y"] for n in nominal})
         self.assertEqual(sorted(boxes[n]["x"] for n in nominal), [boxes[n]["x"] for n in nominal])
 
-    def test_c3_les_retours_sont_en_pointilles_avec_leur_max_et_les_fins_sont_dessous(self):
+    def test_c3_the_returns_are_dashed_with_their_max_and_the_ends_are_below(self):
         html = _open(_build())
         boxes = _boxes(html)
         self.assertIn("escalate", boxes)
-        self.assertEqual(html.count("stroke-dasharray:6 4"), html.count('class="gl bk"'))  # chaque retour : une arche et sa pastille
+        self.assertEqual(html.count("stroke-dasharray:6 4"), html.count('class="gl bk"'))  # each return: an arch and its chip
         self.assertGreaterEqual(html.count("back ≤2</span>"), 2)
         for end in [name for name in ("escalate", "park") if name in boxes]:
             self.assertGreater(boxes[end]["y"], boxes["done"]["y"])
         self.assertIn("title=\"rejected → code, at most 2 times\"", html)
         self.assertIn("title=\"red → code, at most 2 times\"", html)
 
-    def test_c3_chaque_noeud_est_au_repos_et_le_dessin_de_la_page_de_run_ne_bouge_pas(self):
+    def test_c3_each_node_is_at_rest_and_the_run_page_drawing_does_not_move(self):
         html = _open(_build())
         self.assertEqual(html.count('<div class="gn '), html.count('<div class="gn bp'))
         self.assertNotIn('class="gn now', html)
 
-    def test_c3_le_yaml_est_numerote_et_garde_ses_commentaires(self):
+    def test_c3_the_yaml_is_numbered_and_keeps_its_comments(self):
         found = _build()
         html = _open(found)
         lines = re.findall(r'<div class="yl"><i>(\d+)</i>', html)
         self.assertEqual([str(i) for i in range(1, len(found["text"].rstrip("\n").split("\n")) + 1)], lines)
         self.assertIn("<em>#", html)
 
-    def test_c3_un_workflow_invalide_marque_sa_ligne_et_n_a_pas_de_graphe(self):
+    def test_c3_an_invalid_workflow_marks_its_line_and_has_no_graph(self):
         found = {**_build(), "valid": False, "flow": None, "line": 3, "error": "line 3: node 'review': unknown target node 'ship'"}
         html = _open(found)
         self.assertEqual(1, html.count('<div class="yl bad"><i>3</i>'))
@@ -175,12 +175,12 @@ class ShipyardWorkflowTest(unittest.TestCase):
         self.assertNotIn('class="gn', html)
         self.assertIn("line 3: node 'review': unknown target node 'ship'", _words(html))
 
-    def test_c3_une_erreur_sans_ligne_ne_marque_aucune_ligne(self):
+    def test_c3_an_error_without_a_line_marks_no_line(self):
         html = _open({**_build(), "valid": False, "flow": None, "line": 0, "error": "missing key 'input'"})
         self.assertNotIn('yl bad', html)
         self.assertIn("No graph", html)
 
-    def test_c3_l_adresse_ouvre_le_workflow_et_le_shipyard_le_demande_au_serveur(self):
+    def test_c3_the_address_opens_the_workflow_and_the_shipyard_asks_the_server_for_it(self):
         route = _play("location.hash = '#/shipyard/workflows/plugin/build'; return shipyardRoute();")
         self.assertEqual({"view": "workflows", "layer": "plugin", "name": "build", "from": ""}, route)
         asked = _play("location.hash = '#/shipyard/workflows/machine/review-only'; project = 'acme/orchard';"
@@ -188,12 +188,12 @@ class ShipyardWorkflowTest(unittest.TestCase):
         self.assertEqual(["/api/shipyard/workflow?project=acme%2Forchard&layer=machine&name=review-only",
                           "/api/shipyard/workflows?project="], asked)
 
-    def test_c3_un_workflow_introuvable_le_dit(self):
+    def test_c3_a_workflow_not_found_says_so(self):
         self.assertIn("not found any more", _open({"error": "not found"}))
 
 
 def _play_async(body: str):
-    """Comme `_play`, pour un corps qui attend (`loadRoute`) : `fetch` note chaque adresse demandée et rend `{}`."""
+    """Like `_play`, for a body that waits (`loadRoute`): `fetch` notes each address asked and returns `{}`."""
     page = PAGE.read_text()
     script = page[page.index("<script>") + len("<script>"):page.index("document.addEventListener('click'")]
     fetching = "const urls = []; globalThis.fetch = async url => (urls.push(url), {json: async () => ({workflows: []})});"
@@ -207,7 +207,7 @@ def _play_async(body: str):
 
 @unittest.skipUnless(shutil.which("node"), "node is not installed")
 class ShipyardPollTest(unittest.TestCase):
-    def test_c3_une_relecture_de_la_vue_d_ensemble_ne_relit_pas_le_shipyard_mais_un_autre_projet_oui(self):
+    def test_c3_a_reread_of_the_overview_does_not_reread_the_shipyard_but_another_project_does(self):
         urls = _play_async("location.hash = '#/shipyard/workflows'; await loadRoute(); await loadRoute(); await loadRoute();"
                            "project = 'acme/orchard'; await loadRoute(); await loadRoute();")
         self.assertEqual(["/api/shipyard/workflows?project=", "/api/shipyard/workflows?project=acme%2Forchard"], urls)
@@ -215,17 +215,17 @@ class ShipyardPollTest(unittest.TestCase):
 
 @unittest.skipUnless(shutil.which("node"), "node is not installed")
 class ShipyardPhoneTest(unittest.TestCase):
-    def test_c4_un_projet_sans_workflow_a_lui_le_dit(self):
+    def test_c4_a_project_without_its_own_workflow_says_so(self):
         found = {**_orchard(), "workflows": [w for w in _orchard()["workflows"] if w["layer"] != "project"]}
         project = _sections(_list(found, "acme/orchard"))["Project orchard 0"]
         self.assertEqual("No project workflow: the plugin's and the machine's apply", _words(project))
 
-    def test_c4_sur_un_telephone_la_liste_tient_sur_une_colonne(self):
+    def test_c4_on_a_phone_the_list_fits_in_one_column(self):
         phone = PAGE.read_text().split("@media (max-width:900px) {\n    .sy-row")[1].split("\n  }")[0]
         self.assertIn("grid-template-columns:minmax(0, 1fr)", phone.split("}")[0])
         self.assertIn("min-height:44px", phone)
 
-    def test_c4_le_workflow_ouvert_montre_le_graphe_avant_le_yaml_et_le_graphe_defile_de_cote(self):
+    def test_c4_the_open_workflow_shows_the_graph_before_the_yaml_and_the_graph_scrolls_sideways(self):
         html = _open(_build())
         self.assertLess(html.index("<h3>Graph</h3>"), html.index("<h3>YAML"))
         self.assertLess(html.index('class="gwrap"'), html.index('class="ycode"'))
@@ -234,7 +234,7 @@ class ShipyardPhoneTest(unittest.TestCase):
 
 
 def _capacity_overview() -> dict:
-    """orchard au plugin (2 couloirs), bakery à 3 couloirs par son projet, la machine à 10 (plugin)."""
+    """orchard on the plugin (2 lanes), bakery at 3 lanes by its project, the machine at 10 (plugin)."""
     row = lambda lanes, layer, mission=None: {"mission": mission, "building": {"lanes": lanes, "layer": layer},
                                               "shaping": {"lanes": 2, "layer": "plugin"}}
     capacity = {"machine": {"building": 10, "shaping": 10}, "machine_layer": {"building": "plugin", "shaping": "plugin"},
@@ -246,26 +246,26 @@ def _capacity_overview() -> dict:
 
 @unittest.skipUnless(shutil.which("node"), "node is not installed")
 class ShipyardCapacityTest(unittest.TestCase):
-    """#162 : la capacité est un onglet du Shipyard, en lecture seule, et dit la couche de chaque valeur."""
+    """#162: the capacity is a tab of the Shipyard, read only, and says the layer of each value."""
 
     @classmethod
     def setUpClass(cls):
         cls.page = _play("location.hash = '#/shipyard/capacity'; return [shipyardPage(), menu(route()).sub];",
                          _capacity_overview())
 
-    def test_c1_le_shipyard_a_l_onglet_capacity_et_le_dit_ouvert(self):
+    def test_c1_the_shipyard_has_the_capacity_tab_and_says_it_is_open(self):
         sub = self.page[1]
         self.assertEqual(["Workflows", "Building blocks", "Commands", "Capacity"], _labels(sub, "a"))
         self.assertEqual(["false", "false", "false", "true"], re.findall(r'aria-selected="(\w+)"', sub))
 
-    def test_c2_chaque_valeur_dit_sa_couche(self):
+    def test_c2_each_value_says_its_layer(self):
         cells = {_words(row).split()[0]: _words(row) for row in re.findall(r"<tr><td>.*?</tr>", self.page[0], re.S)}
         self.assertIn("1/3 project", cells["acme/bakery"])
         self.assertIn("0/2 plugin", cells["acme/orchard"])
         self.assertIn("4 mission", cells["bdridi/mission"])
         self.assertIn("1 / 10 on the machine · plugin", _words(self.page[0]))
 
-    def test_c3_lecture_seule_avec_la_note_sous_le_tableau(self):
+    def test_c3_read_only_with_the_note_under_the_table(self):
         html = self.page[0]
         self.assertNotRegex(html, r"<(input|button|select|textarea)")
         self.assertRegex(_words(html), r"Set in \.runwright/config\.toml or ~/\.runwright/config\.toml \.$")
@@ -273,11 +273,11 @@ class ShipyardCapacityTest(unittest.TestCase):
 
 @unittest.skipUnless(shutil.which("node"), "node is not installed")
 class ShipyardBlocksTest(unittest.TestCase):
-    """#163 : l'onglet Building blocks rend ce que le fournisseur lit, sans rien écrire à la main dans la page."""
+    """#163: the Building blocks tab renders what the provider reads, writing nothing by hand in the page."""
 
     @classmethod
     def setUpClass(cls):
-        home = tempfile.TemporaryDirectory()  # la config de la machine de celui qui lance les tests n'entre pas ici
+        home = tempfile.TemporaryDirectory()  # the machine config of whoever runs the tests does not enter here
         cls.addClassCleanup(home.cleanup)
         patcher = mock.patch.dict(os.environ, {"RUNWRIGHT_HOME": home.name})
         patcher.start()
@@ -293,7 +293,7 @@ class ShipyardBlocksTest(unittest.TestCase):
     def _rows(self, html):
         return {_words(row).split()[0]: _words(row) for row in re.findall(r"<tr><td class=\"nm\">.*?</tr>", html, re.S)}
 
-    def test_c1_l_onglet_est_ouvert_et_les_onze_actions_sont_listees(self):
+    def test_c1_the_tab_is_open_and_the_eleven_actions_are_listed(self):
         self.assertEqual(["Workflows", "Building blocks", "Commands", "Capacity"], _labels(self.page[1], "a"))
         self.assertEqual(["false", "true", "false", "false"], re.findall(r'aria-selected="(\w+)"', self.page[1]))
         rows = self._rows(self.page[0])
@@ -302,27 +302,27 @@ class ShipyardBlocksTest(unittest.TestCase):
             self.assertIn(name, rows)
         self.assertIn("ok conflict base_modified", rows["merge"])
 
-    def test_c1_l_action_du_projet_est_sous_project_avec_sa_commande_et_pas_pour_tous_les_projets(self):
+    def test_c1_the_project_action_is_under_project_with_its_command_and_not_for_all_projects(self):
         self.assertRegex(self.page[0], r"<td colspan=\"4\">Project orchard</td>")
         self.assertIn("reindex A project action: runs its command in the worktree. make reindex", self._rows(self.page[0])["reindex"])
         self.assertNotIn("Project orchard", self.all_projects)
         self.assertNotIn("reindex", self.all_projects)
 
-    def test_c2_les_roles_disent_skill_modele_resultats_et_couche(self):
+    def test_c2_the_roles_say_skill_model_results_and_layer(self):
         self.assertIn("reviewer reviewer · sonnet approved rejected escalate plugin", self._rows(self.page[0])["reviewer"])
 
-    def test_c3_gates_parallel_et_fins(self):
+    def test_c3_gates_parallel_and_ends(self):
         rows = self._rows(self.page[0])
         self.assertIn("approve revise", rows["gate"])
         for name in ("parallel", "done", "escalate", "park"):
             self.assertIn(name, rows)
 
-    def test_lecture_seule(self):
+    def test_read_only(self):
         self.assertNotRegex(self.page[0], r"<(input|button|select|textarea)")
 
 
 def _play_clicks(body: str):
-    """Comme `_play`, pour un corps `async` : le navigateur est faux, le presse-papiers et les minuteries aussi."""
+    """Like `_play`, for an `async` body: the browser is fake, the clipboard and timers too."""
     page = PAGE.read_text()
     script = page[page.index("<script>") + len("<script>"):page.index("document.addEventListener('click'")]
     play = f"(async () => {{ const out = await (async () => {{ {body} }})(); process.stdout.write(JSON.stringify(out)); }})();"
@@ -334,7 +334,7 @@ def _play_clicks(body: str):
 
 @unittest.skipUnless(shutil.which("node"), "node is not installed")
 class ShipyardCommandsTest(unittest.TestCase):
-    """#164 : l'onglet Commands rend ce que lisent les skills et la CLI ; il copie, il ne lance rien."""
+    """#164: the Commands tab renders what the skills and the CLI read; it copies, it launches nothing."""
 
     @classmethod
     def setUpClass(cls):
@@ -345,7 +345,7 @@ class ShipyardCommandsTest(unittest.TestCase):
     def _group(self, title):
         return re.search(rf"<h3>{title} .*?</section>", self.page[0], re.S).group(0)
 
-    def test_c1_l_onglet_est_ouvert_et_les_slash_commands_sont_listees_avec_exemples(self):
+    def test_c1_the_tab_is_open_and_the_slash_commands_are_listed_with_examples(self):
         self.assertEqual(["Workflows", "Building blocks", "Commands", "Capacity"], _labels(self.page[1], "a"))
         self.assertEqual(["false", "false", "true", "false"], re.findall(r'aria-selected="(\w+)"', self.page[1]))
         slash = html.unescape(_words(self._group("Slash commands")))
@@ -354,21 +354,21 @@ class ShipyardCommandsTest(unittest.TestCase):
             self.assertIn(line, slash)
         self.assertNotIn("/runwright:product", slash)
 
-    def test_c2_le_terminal_liste_les_commandes_du_director_avec_exemples(self):
+    def test_c2_the_terminal_lists_the_director_commands_with_examples(self):
         terminal = html.unescape(_words(self._group("Terminal")))
         self.assertIn("runwright resume build-212-913a --instruction", terminal)
         self.assertIn("runwright config --effective --project orchard --issue 12", terminal)
         self.assertEqual(len(self.found["terminal"]), len(re.findall(r'class="sy-cmd"', self._group("Terminal"))))
         self.assertNotIn("runwright report", terminal)
 
-    def test_c3_chaque_exemple_a_un_bouton_copy_et_la_page_ne_lance_rien(self):
+    def test_c3_each_example_has_a_copy_button_and_the_page_launches_nothing(self):
         examples = sum(len(c["examples"]) for c in self.found["slash"] + self.found["terminal"])
         self.assertEqual(examples, self.page[0].count('data-copy="'))
         self.assertEqual(examples, len(re.findall(r"<button [^>]*>\s*<i [^>]*></i>Copy</button>", self.page[0])))
         self.assertEqual(examples, len(re.findall(r"<button", self.page[0])))
         self.assertNotRegex(self.page[0], r"<(input|select|textarea|form)")
 
-    def test_c3_copy_met_la_ligne_au_presse_papiers_puis_redit_copy_apres_deux_secondes(self):
+    def test_c3_copy_puts_the_line_in_the_clipboard_then_says_copy_again_after_two_seconds(self):
         out = _play_clicks("""
           let copied = null, later = null, delay = null;
           Object.defineProperty(globalThis, 'navigator', {value:{clipboard:{writeText: async text => { copied = text; }}}, configurable:true});
@@ -383,7 +383,7 @@ class ShipyardCommandsTest(unittest.TestCase):
         self.assertIn("Copy", out["after"])
         self.assertNotIn("Copied", out["after"])
 
-    def test_c3_quand_le_navigateur_refuse_le_presse_papiers_la_commande_est_selectionnee(self):
+    def test_c3_when_the_browser_refuses_the_clipboard_the_command_is_selected(self):
         out = _play_clicks("""
           let selected = null;
           Object.defineProperty(globalThis, 'navigator', {value:{clipboard:{writeText: async () => { throw new Error('denied'); }}}, configurable:true});

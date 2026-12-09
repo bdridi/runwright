@@ -1,4 +1,4 @@
-"""Le `strict-quick` (#20) : le workflow livré, joué de bout en bout, avec sa validation avant toute publication."""
+"""The `strict-quick` (#20): the shipped workflow, played end to end, with its validation before any publication."""
 
 import unittest
 
@@ -27,7 +27,7 @@ class StrictQuickCase(unittest.TestCase):
 
 
 class TestStrictQuick(StrictQuickCase):
-    def test_approuve_publie_commente_la_validation_puis_merge(self):
+    def test_approved_publishes_comments_the_validation_then_merges(self):
         """E3."""
         self.assertEqual("done", self.play(APPROVED))
 
@@ -37,7 +37,7 @@ class TestStrictQuick(StrictQuickCase):
         self.assertEqual(["**approved** — matches the issue"], [body for _, _, body in self.banc.host.comments])
         self.assertEqual("merged", next(iter(self.banc.host.pulls.values())).state)
 
-    def test_rejete_rien_n_est_pousse_et_le_code_reprend_puis_revalide(self):
+    def test_rejected_nothing_is_pushed_and_the_code_takes_over_then_revalidates(self):
         """E4."""
         turns, start = [], self.banc.orch.start_worker
 
@@ -51,14 +51,14 @@ class TestStrictQuick(StrictQuickCase):
         self.assertEqual([("developer", 0), ("reviewer", 0), ("developer", 0), ("reviewer", 0)], turns)
         self.assertEqual(1, len(self.pushes()))
 
-    def test_un_troisieme_rejet_escalade_sans_rien_pousser(self):
+    def test_a_third_rejection_escalates_without_pushing_anything(self):
         """E5."""
         self.assertEqual("escalated", self.play(REJECTED, REJECTED, REJECTED, passes=3))
 
         self.assertEqual("validate.loop", self.cause())
         self.assertEqual([], self.pushes())
 
-    def test_le_reviewer_escalade_sans_rien_pousser(self):
+    def test_the_reviewer_escalates_without_pushing_anything(self):
         """E6."""
         self.assertEqual("escalated", self.play({"result": "escalate", "summary": "sensitive zone"}))
 

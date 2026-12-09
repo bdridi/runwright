@@ -1,4 +1,4 @@
-"""Tests de la source d'un Spike (#178, ADR 0006) : la ligne « Spiked in », le rework de la source, le garde-fou."""
+"""Tests of the source of a Spike (#178, ADR 0006): the "Spiked in" line, the rework of the source, the guard."""
 
 import contextlib
 import io
@@ -20,15 +20,15 @@ BLOCK = "```toml # runwright\nsource = 90\n```"
 
 
 def _ctx(host, outcome="refuted"):
-    """Le contexte de `comment_source` : le Spike #95, son repo et la branche que `push` a poussée."""
+    """The context of `comment_source`: Spike #95, its repo and the branch `push` pushed."""
     context = {"reports": {"spike": {"result": "done", "data": {"outcome": outcome}}},
                "repos": {"home": {"branch": BRANCH}}}
     state = SimpleNamespace(project=PROJECT, issue=95, context=context)
     return SimpleNamespace(state=state, ports=SimpleNamespace(code_host=host), repo={"name": "home"})
 
 
-class RapporteSurLaSource(unittest.TestCase):
-    """C1 : une ligne sur la source, une seule fois ; rien ailleurs."""
+class ReportOnTheSource(unittest.TestCase):
+    """C1: one line on the source, only once; nothing elsewhere."""
 
     def setUp(self):
         self.host = FakeCodeHost()
@@ -38,7 +38,7 @@ class RapporteSurLaSource(unittest.TestCase):
     def spike(self, body=BLOCK):
         self.host.add_issue(PROJECT, 95, type="Spike", body=body)
 
-    def test_c1_la_source_recoit_la_ligne_sans_changer_ni_de_labels_ni_de_statut(self):
+    def test_c1_the_source_receives_the_line_without_changing_labels_or_status(self):
         self.spike()
         result = actions.comment_source(_ctx(self.host))
         self.assertEqual(("ok", {"source": 90, "comment": LINE}), (result.result, result.data))
@@ -46,14 +46,14 @@ class RapporteSurLaSource(unittest.TestCase):
         self.assertEqual((["verdict:not-yet"], {"Runwright Status": "qualified"}, "open"),
                          (self.source.labels, self.source.fields, self.source.state))
 
-    def test_c1_rejouer_l_action_n_ajoute_rien(self):
+    def test_c1_replaying_the_action_adds_nothing(self):
         self.spike()
         ctx = _ctx(self.host)
         actions.comment_source(ctx)
         actions.comment_source(ctx)
         self.assertEqual(1, len(self.host.comments))
 
-    def test_c1_sans_source_rien_n_est_commente(self):
+    def test_c1_without_a_source_nothing_is_commented(self):
         for name, body in (("no block", "a hypothesis"), ("no source", '```toml # runwright\nworkflow = "spike"\n```')):
             with self.subTest(name):
                 self.spike(body)
@@ -61,7 +61,7 @@ class RapporteSurLaSource(unittest.TestCase):
                 self.assertEqual(("ok", {"skipped": True}), (result.result, result.data))
                 self.assertEqual([], self.host.comments)
 
-    def test_c1_une_source_qui_n_est_pas_un_numero_leve_sans_rien_commenter(self):
+    def test_c1_a_source_that_is_not_a_number_raises_without_commenting(self):
         for value in ('"x"', "0", "-3", "true"):
             with self.subTest(value):
                 self.spike(f"```toml # runwright\nsource = {value}\n```")
@@ -70,10 +70,10 @@ class RapporteSurLaSource(unittest.TestCase):
                 self.assertEqual([], self.host.comments)
 
 
-class RapporteDeBoutEnBout(unittest.TestCase):
-    """C1 : le run d'un Spike avec une source la commente après son label et avant son rapport."""
+class ReportEndToEnd(unittest.TestCase):
+    """C1: the run of a Spike with a source comments it after its label and before its report."""
 
-    def test_c1_le_run_commente_la_source_une_fois(self):
+    def test_c1_the_run_comments_the_source_once(self):
         banc = BenchWithoutCi()
         banc.host.add_issue(PROJECT, 90, type="Opportunity")
         banc.host.add_issue(PROJECT, 95, "Does it hold", type="Spike", body=BLOCK)
@@ -85,10 +85,10 @@ class RapporteDeBoutEnBout(unittest.TestCase):
         self.assertRegex(line, rf"^Spiked in #95: refuted — https://github\.com/{PROJECT}/tree/spike/95-")
 
 
-class RequalifieAvecLesSpikes(ReworkCase):
-    """C2 : le rework de la source rejoue `qualify`, dont la consigne porte les lignes de ses spikes."""
+class RequalifyWithTheSpikes(ReworkCase):
+    """C2: the rework of the source replays `qualify`, whose instruction carries the lines of its spikes."""
 
-    def test_c2_qualify_repart_avec_les_deux_lignes_spiked_in(self):
+    def test_c2_qualify_leaves_again_with_both_spiked_in_lines(self):
         self.rework(90, type="Opportunity")
         run_id = self.past_run(90, "qualify")
         lines = ("Spiked in #95: refuted — https://github.com/o/r/tree/a",
@@ -100,7 +100,7 @@ class RequalifieAvecLesSpikes(ReworkCase):
         instruction = self.instructions_of(launched)["draft"]
         self.assertEqual([], [line for line in lines if line not in instruction])
 
-    def test_c2_les_consignes_du_product_font_lire_et_peser_les_spikes(self):
+    def test_c2_the_product_instructions_make_it_read_and_weigh_the_spikes(self):
         nodes = workflow.load(ROOT / "workflows" / "qualify.yaml").nodes
         for node in ("draft", "verdict"):
             with self.subTest(node):
@@ -109,8 +109,8 @@ class RequalifieAvecLesSpikes(ReworkCase):
                 self.assertEqual([], [phrase for phrase in phrases if phrase not in prompt])
 
 
-class PasDeReworkPendantUnSpike(ReworkCase):
-    """C4 : `runwright rework` refuse tant qu'un spike de l'issue tourne, sauf `--anyway` ; il ne lance rien."""
+class NoReworkDuringASpike(ReworkCase):
+    """C4: `runwright rework` refuses while a spike of the issue runs, except `--anyway`; it launches nothing."""
 
     def setUp(self):
         super().setUp()
@@ -123,7 +123,7 @@ class PasDeReworkPendantUnSpike(ReworkCase):
                              "issue": number, "node": "spike", "status": status, "context": {}})
 
     def command(self, *options):
-        """Le code de sortie, la sortie et l'erreur de `runwright rework` sur #90."""
+        """The exit code, the output and the error of `runwright rework` on #90."""
         out, err = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
             code = cli.main(["rework", "--project", PROJECT, "--issue", "90", *options],
@@ -133,7 +133,7 @@ class PasDeReworkPendantUnSpike(ReworkCase):
     def status(self):
         return self.source.fields["Runwright Status"]
 
-    def test_c4_un_spike_en_cours_fait_refuser_sans_poser_le_statut(self):
+    def test_c4_a_spike_in_progress_refuses_without_setting_the_status(self):
         self.spike(96)
         self.spike(97, status="escalated")
         code, _, err = self.command()
@@ -143,35 +143,35 @@ class PasDeReworkPendantUnSpike(ReworkCase):
         self.assertIn("(--anyway to rework all the same)", err)
         self.assertEqual("qualified", self.status())
 
-    def test_c4_anyway_pose_rework_malgre_le_spike(self):
+    def test_c4_anyway_sets_rework_despite_the_spike(self):
         self.spike(96)
         code, out, _ = self.command("--anyway")
         self.assertEqual((0, "#90 set to rework: the monitor starts its last workflow again\n"), (code, out))
         self.assertEqual("rework", self.status())
 
-    def test_c4_sans_spike_en_cours_sur_elle_le_statut_est_pose_sans_rien_lancer(self):
+    def test_c4_without_a_spike_in_progress_on_it_the_status_is_set_without_launching(self):
         self.spike(95, status="done")
         self.spike(96, source=80)
         code, _, _ = self.command()
         self.assertEqual((0, "rework"), (code, self.status()))
         self.assertEqual(["spike-95", "spike-96"], sorted(run["id"] for run in self.store.runs(PROJECT)))
 
-    def test_c4_un_statut_que_github_refuse_est_une_erreur(self):
+    def test_c4_a_status_github_refuses_is_an_error(self):
         with mock.patch.object(self.host, "set_field", side_effect=RuntimeError("no such option")):
             code, out, err = self.command()
         self.assertEqual((1, ""), (code, out))
         self.assertIn("#90 is not set to rework (cannot set 'Runwright Status': no such option)", err)
 
 
-class DeposeLeSpike(BuildingCase):
-    """C3 : le dépôt que font le first-mate et le captain, avec et sans source, démarre `spike`."""
+class FileTheSpike(BuildingCase):
+    """C3: the filing the first-mate and captain do, with and without a source, starts `spike`."""
 
     def file(self, body):
         plain = filing.Plain(project=PROJECT, type="Spike", title="One call sets three fields", body=body, state="ready")
         filing.file_plain(self.ports, self.config, plain)
         return self.host.find_issue_by_title(PROJECT, plain.title)
 
-    def test_c3_le_spike_depose_garde_sa_source_et_demarre(self):
+    def test_c3_the_filed_spike_keeps_its_source_and_starts(self):
         issue = self.file(f"Does one call set three fields?\n\n{BLOCK}")
         self.assertEqual(("Spike", ["filed-by:first-mate"], "ready"),
                          (issue.type, issue.labels, issue.fields["Runwright Status"]))
@@ -179,15 +179,15 @@ class DeposeLeSpike(BuildingCase):
         (line,) = self.next_lines(issue.number)
         self.assertRegex(line, rf"^launched spike-{issue.number}-")
 
-    def test_c3_sans_bloc_le_spike_n_a_pas_de_source(self):
+    def test_c3_without_a_block_the_spike_has_no_source(self):
         issue = self.file("Orca keeps a terminal alive across a reboot")
         self.assertNotIn("source", issue_block.read(issue.body))
 
 
-class LesAgentsProposentLeSpike(unittest.TestCase):
-    """C3, C4 : les skills du first-mate et du captain disent quand proposer, comment déposer et comment rework."""
+class TheAgentsProposeTheSpike(unittest.TestCase):
+    """C3, C4: the first-mate and captain skills say when to propose, how to file and how to rework."""
 
-    def test_c3_c4_les_deux_skills_disent_les_gestes(self):
+    def test_c3_c4_both_skills_say_the_moves(self):
         phrases = ("not yet", "--type Spike", "source = ", "« spike #n »", "« spike: ", "runwright rework", "--anyway")
         for agent in ("first-mate", "captain"):
             with self.subTest(agent):

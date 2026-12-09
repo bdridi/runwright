@@ -1,11 +1,11 @@
-"""Les deux états fictifs de la page Workflows (features/workflows-page.md), ceux des captures de la preview.
+"""The two fictitious states of the Workflows page (features/workflows-page.md), those of the preview screenshots.
 
-    PYTHONHASHSEED=1 PYTHONPATH=. python3 tests/fixtures/workflows_page_states.py /tmp/busy.db busy-machine    # 3 projets, 24 runs, 7 actifs
-    PYTHONHASHSEED=1 PYTHONPATH=. python3 tests/fixtures/workflows_page_states.py /tmp/quiet.db quiet-machine  # les 17 runs finis, aucun actif
+    PYTHONHASHSEED=1 PYTHONPATH=. python3 tests/fixtures/workflows_page_states.py /tmp/busy.db busy-machine    # 3 projects, 24 runs, 7 active
+    PYTHONHASHSEED=1 PYTHONPATH=. python3 tests/fixtures/workflows_page_states.py /tmp/quiet.db quiet-machine  # the 17 finished runs, none active
     python3 -m runwright.dashboard.server /tmp/busy.db --port 7891
 
-Les ids de run dépendent de PYTHONHASHSEED : PYTHONHASHSEED=1 redonne ceux des captures (build-212-913a…).
-Les titres d'issue (TITLES) sont ceux que la page doit afficher pour chaque issue.
+The run ids depend on PYTHONHASHSEED: PYTHONHASHSEED=1 gives back those of the screenshots (build-212-913a…).
+The issue titles (TITLES) are those the page must show for each issue.
 """
 import json, sqlite3, sys
 from runwright.adapters.sqlite_store import SqliteStore
