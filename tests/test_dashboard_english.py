@@ -67,7 +67,7 @@ class MenuHeadingsAndFiltersTest(unittest.TestCase):
 
     def test_les_sections_du_menu(self):
         nav = _play("return menu(route()).nav;")
-        self.assertEqual(["Overview", "Workflows", "Missions", "Costs", "Clinic"], _labels(nav, "a"))
+        self.assertEqual(["Overview", "Workflows", "Missions", "Shipyard", "Costs", "Clinic"], _labels(nav, "a"))
 
     def test_les_titres_des_pages_vue_d_ensemble_et_couts(self):
         costs = {"runs": {"totals": {"usd": 1, "tokens_in": 0, "tokens_out": 0, "cache_read": 0, "cache_write": 0,

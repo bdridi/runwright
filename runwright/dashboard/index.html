@@ -419,7 +419,7 @@ pre.text { white-space:pre-wrap; word-break:break-word; margin:6px 0 0; padding:
     .stseg button[aria-pressed="true"]::before { content:""; position:absolute; inset:4px 0; z-index:-1; border-radius:8px; background:var(--card); box-shadow:0 1px 2px rgba(0,0,0,.08), 0 0 0 1px var(--line); }
     .reset { position:relative; } .reset::after { content:""; position:absolute; inset:-7px 0; }
     .lf { position:relative; } .lf-h { position:static; } .lf-h::after { content:""; position:absolute; inset:0; }
-    .tabbar { display:grid; grid-template-columns:repeat(5, minmax(0, 1fr)); position:fixed; left:0; right:0; bottom:0; z-index:6; background:var(--card); border-top:1px solid var(--line); padding-bottom:env(safe-area-inset-bottom, 0); }
+    .tabbar { display:grid; grid-template-columns:repeat(6, minmax(0, 1fr)); position:fixed; left:0; right:0; bottom:0; z-index:6; background:var(--card); border-top:1px solid var(--line); padding-bottom:env(safe-area-inset-bottom, 0); }
     .tabbar a { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px; min-height:56px; color:var(--faint); font-size:10.5px; white-space:nowrap; } .tabbar a.on { color:var(--fg); font-weight:500; }
     .tabbar .ti { position:relative; height:22px; display:grid; place-items:center; font-size:17px; } .tabbar .cnt { position:absolute; top:-4px; left:14px; min-width:16px; height:16px; padding:0 4px; font-size:10px; }
     main { padding:16px; } .d-head h1 { font-size:19px; }
@@ -624,6 +624,32 @@ pre.text { white-space:pre-wrap; word-break:break-word; margin:6px 0 0; padding:
     .dr-row { grid-template-columns:minmax(0, 1fr); } .dr-fix { grid-column:1; flex-direction:column; gap:2px; }
   }
   @media (prefers-reduced-motion: reduce) { .side, body.drawer .side, .backdrop { transition:none; } }
+  /* Le Shipyard : les workflows par couche, un workflow ouvert (son graphe, son YAML) */
+  .sy-head { display:flex; flex-wrap:wrap; align-items:center; gap:10px 14px; margin:12px 0 14px; } .sy-head h1 { margin:0; font-size:22px; } .sy-head .sub { color:var(--muted); font-size:13px; }
+  .sy-group { margin-bottom:16px; padding:0; overflow:hidden; } .sy-group > h3 { margin:0; padding:11px 16px; border-bottom:1px solid var(--line); display:flex; align-items:baseline; gap:8px; }
+  .sy-group > h3 small { color:var(--faint); font-family:"Geist Mono", ui-monospace, monospace; font-weight:400; font-size:12px; text-transform:none; letter-spacing:0; }
+  .sy-group > h3 .path { margin-left:auto; color:var(--faint); font-family:"Geist Mono", ui-monospace, monospace; font-size:11.5px; font-weight:400; text-transform:none; letter-spacing:0; }
+  .sy-row { display:grid; grid-template-columns:minmax(120px, 170px) 104px 120px minmax(0, 1fr) auto; gap:4px 16px; align-items:center; padding:11px 16px; border-top:1px solid var(--line); color:inherit; text-decoration:none; }
+  .sy-row:first-of-type { border-top:0; } .sy-row:hover { background:var(--soft); }
+  .sy-row .nm { font-family:"Geist Mono", ui-monospace, monospace; font-weight:600; font-size:13px; } .sy-row .in { color:var(--muted); font-size:12.5px; } .sy-row .ds { color:var(--muted); font-size:12.5px; min-width:0; }
+  .sy-row .mk { display:flex; flex-wrap:wrap; gap:6px; justify-content:flex-end; align-items:center; }
+  .sy-row.under { opacity:.55; } .sy-row .err { grid-column:1 / -1; font-family:"Geist Mono", ui-monospace, monospace; font-size:12px; color:var(--bad); }
+  .sy-v { display:inline-flex; align-items:center; gap:5px; font-size:11.5px; font-weight:600; padding:1px 8px; border-radius:999px; white-space:nowrap; } .sy-v.ok { background:var(--ok-bg); color:var(--ok); } .sy-v.bad { background:var(--bad-bg); color:var(--bad); }
+  .sy-tag { display:inline-flex; align-items:center; gap:5px; font-size:11.5px; padding:1px 8px; border-radius:999px; border:1px solid var(--line); color:var(--muted); white-space:nowrap; }
+  .sy-empty { padding:14px 16px; color:var(--muted); font-size:13px; }
+  .sy-note { margin:4px 0 16px; padding:10px 14px; border:1px dashed var(--line); border-radius:var(--radius); color:var(--muted); font-size:13px; }
+  .sy-meta { display:flex; flex-wrap:wrap; gap:8px 14px; align-items:center; color:var(--muted); font-size:13px; margin:-4px 0 14px; } .sy-meta code { font-size:12px; }
+  .sy-card { margin-bottom:16px; } .sy-card > h3 { display:flex; align-items:center; gap:10px; flex-wrap:wrap; } .sy-card .glegend { margin:2px 0 10px; } .sy-card > h3 .sy-v { text-transform:none; letter-spacing:0; }
+  .sy-nograph { padding:26px 16px; text-align:center; color:var(--muted); border:1px dashed var(--line); border-radius:8px; }
+  .gn.bp { opacity:1; } .gn.bp.end { border-style:dashed; background:color-mix(in srgb, var(--c) 6%, var(--card)); } .gl.bk { border-style:dashed; font-weight:500; }
+  .ycode { position:relative; font-family:"Geist Mono", ui-monospace, monospace; font-size:12.5px; line-height:20px; border:1px solid var(--line); border-radius:8px; background:var(--surface); overflow:auto; max-height:640px; }
+  .yl { display:grid; grid-template-columns:44px max-content; min-width:100%; } .yl i { font-style:normal; text-align:right; padding-right:12px; color:var(--faint); user-select:none; background:var(--soft); }
+  .yl code { white-space:pre; padding:0 12px 0 10px; font:inherit; } .yl.bad { background:var(--bad-bg); } .yl.bad i { background:var(--bad); color:#fff; font-weight:600; }
+  .yl code em { font-style:normal; color:var(--faint); } .yl code b { font-weight:500; color:var(--architect); }
+  @media (max-width:900px) {
+    .sy-row { grid-template-columns:minmax(0, 1fr); gap:6px; padding:12px 14px; min-height:44px; } .sy-row > * { justify-self:start; } .sy-row .in { display:none; } .sy-row .mk { justify-content:flex-start; }
+    .sy-group > h3 .path { display:none; }
+  }
 </style>
 </head>
 <body>
@@ -1715,16 +1741,16 @@ const clinicTabOf = rt => rt.id === 'doctor' ? 'doctor' : 'capacity';
 const clinicPage = rt => clinicTabOf(rt) === 'doctor' ? doctorPage() : capacityPage();
 
 /* --- le menu : la vue d'ensemble, les workflows (un onglet chacun), les missions, les coûts, la Clinic --- */
-const SECTIONS = [['overview', 'Overview'], ['wf', 'Workflows'], ['missions', 'Missions'], ['costs', 'Costs'], ['clinic', 'Clinic']];
+const SECTIONS = [['overview', 'Overview'], ['wf', 'Workflows'], ['missions', 'Missions'], ['shipyard', 'Shipyard'], ['costs', 'Costs'], ['clinic', 'Clinic']];
 function route() {
   const [path, search = ''] = location.hash.slice(2).split(/\?(.*)/s, 2);
   const [page = 'overview', id = ''] = path.split('/').map(decodeURIComponent);
   const query = new URLSearchParams(search);
   if (page === 'insights') return {page:'clinic', id:'capacity', query};
-  return {page:['overview', 'wf', 'run', 'missions', 'costs', 'clinic'].includes(page) ? page : 'overview', id, query};
+  return {page:['overview', 'wf', 'run', 'missions', 'shipyard', 'costs', 'clinic'].includes(page) ? page : 'overview', id, query};
 }
 const sectionOf = rt => rt.page === 'run' ? 'wf' : rt.page;
-const sectionHref = k => k === 'costs' ? '#/costs/runs' : k === 'clinic' ? '#/clinic/capacity' : `#/${k}`;
+const sectionHref = k => k === 'costs' ? '#/costs/runs' : k === 'clinic' ? '#/clinic/capacity' : k === 'shipyard' ? '#/shipyard/workflows' : `#/${k}`;
 /* Un compte par entrée, d'un seul sens, que `tip` dit au survol ; le compte de la Clinic est celui du doctor. */
 const SECTION_COUNTS = {
   overview:() => { const n = escalations().length; return {n, cls:'q', tip:`${plural(n, 'run')} ${needs(n)}`}; },
@@ -1733,7 +1759,7 @@ const SECTION_COUNTS = {
   clinic:() => ({n:problems().length, cls:'bad'}),
 };
 const sectionCount = k => (OV && SECTION_COUNTS[k]?.()) || {n:0};
-const SECTION_ICON = {overview:'fa-compass', wf:'fa-diagram-project', missions:'fa-flag', costs:'fa-coins', clinic:'fa-stethoscope'};
+const SECTION_ICON = {overview:'fa-compass', wf:'fa-diagram-project', missions:'fa-flag', costs:'fa-coins', clinic:'fa-stethoscope', shipyard:'fa-ship'};
 const iconOf = k => `<i class="fa-solid ${SECTION_ICON[k]}" aria-hidden="true"></i>`;
 const countBadge = (n, cls) => n ? `<span class="cnt ${cls}">${cls === 'bad' ? '<i class="dot"></i>' : ''}${n}</span>` : '';
 const badgeOf = k => { const {n, cls} = sectionCount(k); return countBadge(n, cls); };
@@ -1747,6 +1773,7 @@ function menu(rt) {
     tabs:SECTIONS.map(([k, l]) => sectionLink(k, on, `<span class="ti">${iconOf(k)}${badgeOf(k)}</span><span>${l}</span>`)).join(''),
     sub:on === 'missions' && OV ? missionTabs(rt.id)
       : on === 'costs' ? COST_TABS.map(([k, l]) => `<a href="#/costs/${k}" role="tab" class="${k === costTabOf(rt) ? 'on' : ''}" aria-selected="${k === costTabOf(rt)}">${l}</a>`).join('')
+      : on === 'shipyard' ? SHIPYARD_TABS.map(([k, l]) => `<a href="#/shipyard/${k}" role="tab" class="on" aria-selected="true">${l}</a>`).join('')
       : on === 'clinic' ? CLINIC_TABS.map(([k, l]) => `<a href="#/clinic/${k}" role="tab" class="${k === clinicTabOf(rt) ? 'on' : ''}" aria-selected="${k === clinicTabOf(rt)}">${l}${k === 'doctor' ? countBadge(problems().length, 'bad') : ''}</a>`).join('') : '',
   };
 }
@@ -1919,7 +1946,53 @@ async function dockCommand(name) {
   paintDock();
   await refresh();
 }
-const PAGES = {overview:overviewPage, wf:workflowsPage, run:runPage, missions:rt => missionsPage(rt.id), costs:costsPage, clinic:clinicPage};
+/* --- le Shipyard : les workflows d'un projet et de la machine, lus dans leurs fichiers (jamais joués) --- */
+const SHIPYARD_TABS = [['workflows', 'Workflows']];
+const LAYERS = ['plugin', 'machine', 'project'];
+const LAYER_WORD = {plugin:'Plugin', machine:'Machine', project:'Project'};
+function shipyardRoute() {
+  const [path] = location.hash.slice(2).split('?');
+  const [, view = 'workflows', layer = '', name = ''] = path.split('/').map(decodeURIComponent);
+  return {view, layer, name};
+}
+const syAlias = p => OV.aliases?.[p] || repoOf(p);
+const inputWord = i => i === 'issue_or_request' ? 'issue or request' : i;
+const wfHref = (layer, name) => `#/shipyard/workflows/${encodeURIComponent(layer)}/${encodeURIComponent(name)}`;
+const famPill = f => f ? `<span class="wfb" style="--h:${famHue(f)}"><i></i>${esc(f)}</span>` : '<span></span>';
+const shipyardHead = (title, sub) => `<div class="sy-head"><h1>${title}</h1><span class="sub">${sub}</span></div>`;
+/* La liste : une section par couche, celle du projet seulement quand un projet est choisi (et inscrit). */
+function shipyardList(found) {
+  const rows = found.workflows;
+  const group = layer => {
+    const items = rows.filter(w => w.layer === layer);
+    const title = layer === 'project' ? `Project <span style="text-transform:none;letter-spacing:0">${esc(syAlias(project))}</span>` : LAYER_WORD[layer];
+    const empty = layer === 'project' ? "No project workflow: the plugin's and the machine's apply" : layer === 'machine' ? 'No machine workflow.' : '';
+    return `<section class="card sy-group"><h3>${title} <small>${items.length}</small></h3>${items.map(listRow).join('') || `<div class="sy-empty">${empty}</div>`}</section>`;
+  };
+  const scoped = found.project_layer;
+  return `${shipyardHead('Workflows', scoped ? `what <b>${esc(syAlias(project))}</b> can launch, by layer` : 'every project, by layer')}
+    ${LAYERS.filter(l => l !== 'project' || scoped).map(group).join('')}
+    ${project === 'all' ? '<div class="sy-note"><i class="fa-solid fa-circle-info"></i> Choose a project to see its own workflows.</div>' : ''}`;
+}
+function listRow(w) {
+  const marks = [w.overridden_by ? `<span class="sy-tag">overridden by ${esc(w.overridden_by)}</span>` : '',
+    w.overrides.length ? `<span class="sy-tag">overrides ${esc(w.overrides.join(', '))}</span>` : ''].join('');
+  return `<a class="sy-row${w.overridden_by ? ' under' : ''}" href="${wfHref(w.layer, w.name)}"><span class="nm">${esc(w.name)}</span>${famPill(w.family)}
+    <span class="in">input: ${esc(inputWord(w.input) || '—')}</span><span class="ds">${esc(w.description || '')}</span><span class="mk">${marks}</span></a>`;
+}
+function shipyardPage() {
+  if (!DATA) return '<p class="loading" role="status">Reading the Shipyard…</p>';
+  if (DATA.error) return `<p class="empty">${esc(DATA.error)}</p>`;
+  return shipyardList(DATA);
+}
+/* Rendu seulement au changement de route ou de projet : le Shipyard n'est pas sur le rythme de la vue d'ensemble. */
+const shipyardKey = () => { const {view, layer, name} = shipyardRoute(); return `shipyard/${view}/${layer}/${name}@${project}`; };
+const loadShipyard = async () => {
+  const {layer, name} = shipyardRoute(), scope = `project=${project === 'all' ? '' : encodeURIComponent(project)}`;
+  const path = layer ? `workflow?${scope}&layer=${encodeURIComponent(layer)}&name=${encodeURIComponent(name)}` : `workflows?${scope}`;
+  return (await fetch(`/api/shipyard/${path}`, {cache:'no-store'})).json();
+};
+const PAGES = {overview:overviewPage, wf:workflowsPage, run:runPage, missions:rt => missionsPage(rt.id), shipyard:shipyardPage, costs:costsPage, clinic:clinicPage};
 async function render() {
   const rt = route();
   paintSide();
@@ -1989,13 +2062,16 @@ function restoreScroll(saved) {
 /* Ce que la route demande en plus de la vue d'ensemble : les runs d'un workflow, le détail d'un run. */
 let asked = 0, loadedRoute = '';
 async function loadRoute() {
-  const rt = route(), ask = ++asked, key = `${rt.page}/${rt.id}`;
+  const rt = route(), key = rt.page === 'shipyard' ? shipyardKey() : `${rt.page}/${rt.id}`;
+  if (rt.page === 'shipyard' && key === loadedRoute && DATA) return;  // le Shipyard ne suit pas la vue d'ensemble
+  const ask = ++asked;
   let found = null;
   if (key !== loadedRoute) { DATA = null; loadedRoute = key; }  // la même route garde ses données le temps de relire
   arriveOn(rt.page);
   try {
     if (rt.page === 'wf') { if (rt.id || String(rt.query)) adoptLink(rt.id, rt.query); found = await (await fetch('/api/runs?' + runsQuery(), {cache:'no-store'})).json(); }
     else if (rt.page === 'run') found = await (await fetch('/api/run/' + encodeURIComponent(rt.id), {cache:'no-store'})).json();
+    else if (rt.page === 'shipyard') found = await loadShipyard();
     else if (rt.page === 'costs') found = await (await fetch(`/api/costs?project=${project === 'all' ? '' : encodeURIComponent(project)}`, {cache:'no-store'})).json();
   } catch { found = null; }
   if (ask === asked) DATA = found;  // une réponse en retard ne remplace pas la plus récente
