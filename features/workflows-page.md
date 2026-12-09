@@ -23,19 +23,19 @@ The look is the one of the preview (`## Preview` below): the dashboard's own tok
 no new dependency. Family colours: **shaping violet** (`--product`), **building teal** (`--architect`); shaping always
 comes before building. The green of a done run stays a status colour, never a family colour.
 
-Words: an **active** run is `running`, `waiting` or `escalated` (UI: « Actifs »). Statuses keep their current UI words
-(en cours, en attente, escaladé, terminé, échoué, en pause).
+Words: an **active** run is `running`, `waiting` or `escalated` (UI: « Active »). Statuses keep their current UI words
+(running, waiting, escalated, done, failed, parked).
 
 ## Criteria
 
 **C1: one list of the scope, the active runs first, paginated by the server.**
-Given the busy-machine state and *Tous les projets* selected, when the director opens **Workflows** from the menu,
-then they see one list « Workflows · tous les projets · 24 run(s) », no tab per workflow, the 7 active runs first, then
-the finished ones, most recent first, 10 per page (« 1–10 sur 24 »).
+Given the busy-machine state and *All projects* selected, when the director opens **Workflows** from the menu,
+then they see one list « Workflows · all projects · 24 runs », no tab per workflow, the 7 active runs first, then
+the finished ones, most recent first, 10 per page (« 1–10 of 24 »).
 Given a database of 5,000 runs, when the page opens or changes page, then the dashboard receives only the rows of the
 page shown (10), and no request returns the whole list: the server paginates, filters and counts.
 Given `acme/orchard` selected in the sidebar, then the list, the band and every count show only that project
-(« acme/orchard · 12 run(s) »).
+(« acme/orchard · 12 runs »).
 
 **C2: a row says what the item is.**
 Given the run `build-212-913a` on issue #212 « Offline sync for notes », then its row shows `#212 ↗` and the title,
@@ -48,26 +48,26 @@ place of the title, with a request icon, and no link.
 The search box finds a run by `#issue`, by title or by run id.
 
 **C3: the live band says what is running, and filters on a click.**
-Given the busy-machine state, then the band shows « 5 en cours » (a pulsing yellow dot), « 1 en attente »,
-« 1 escaladé » (orange background), then **SHAPING 3** (qualify 1 · frame 1 · shape 1) and **BUILDING 4**
+Given the busy-machine state, then the band shows « 5 running » (a pulsing yellow dot), « 1 waiting »,
+« 1 escalated » (orange background), then **SHAPING 3** (qualify 1 · frame 1 · shape 1) and **BUILDING 4**
 (build 2 · heal 1 · quick 1), each family with a bar split by workflow, in its colour.
-When the director clicks *BUILDING*, then the list shows the active building runs (status *Actifs*, family
+When the director clicks *BUILDING*, then the list shows the active building runs (status *Active*, family
 *building*) and the block is tinted in teal; a click on « build 2 » shows the active build runs; a click on
-« 1 escaladé » shows the escalated runs.
-Given the quiet-machine state, then the three counts show 0 in grey and the band says « Rien ne tourne sur ce
-périmètre. »
+« 1 escalated » shows the escalated runs.
+Given the quiet-machine state, then the three counts show 0 in grey and the band says « Nothing is running in this
+scope. »
 
 **C4: the filter bar.**
-The status filter (Tous, Actifs, Escaladés, Terminés, Échoués, En pause) shows a count for each status and a coloured
+The status filter (All, Active, Escalated, Done, Failed, Parked) shows a count for each status and a coloured
 dot. Family and Workflow are dropdown menus in the dashboard's style (not native selects): a coloured dot per family,
 the number of runs of each choice, a check on the chosen one, the workflows grouped under their family (shaping
 first); a chosen family tints the trigger in its colour; Escape or a click outside closes the menu. Every count follows
 the other filters and the scope, and is computed over every run of the scope, not over the page shown.
-Given *Actifs* and *building*, then the menu Workflow lists only the building workflows.
+Given *Active* and *building*, then the menu Workflow lists only the building workflows.
 
 **C5: the default view, and reset.**
-When the director arrives on **Workflows** from the menu, then the view is the default one: *Tous*, every family,
-every workflow, no search. « Réinitialiser les filtres », top right, brings this view back in one click; it is greyed
+When the director arrives on **Workflows** from the menu, then the view is the default one: *All*, every family,
+every workflow, no search. « Reset filters », top right, brings this view back in one click; it is greyed
 when the view is already the default one. When the director opens a run and comes back, then their filters are kept.
 An old link `#/wf/build` (an overview card, a run's breadcrumb) opens the list filtered on `build`.
 
@@ -79,7 +79,7 @@ the breadcrumb reads `Workflows › build › #212`. A run on a request shows th
 **C7: on a phone.**
 At 390 × 664 and 412 × 780, the band (the three counts, then shaping and building side by side with their bar) is seen
 without scrolling; the status filter scrolls sideways; Family and Workflow share one row and the search takes the next
-one, every target at least 44 px high; the list keeps Élément, Workflow, Projet and Statut.
+one, every target at least 44 px high; the list keeps Item, Workflow, Project and Status.
 
 **C8: the screen is the preview's.**
 On the two states of `tests/fixtures/workflows_page_states.py`, at the sizes of the screenshots, the page matches the

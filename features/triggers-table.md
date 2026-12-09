@@ -6,7 +6,7 @@ Source: bdridi/runwright#54, interactive shaping with the director of 2026-12-06
 
 What starts a workflow on an issue lives in three places, two of them in the code:
 
-- `ready` starts the building (`building.py`: « le seul déclencheur du building »), then `[launch.by_type]` routes by
+- `ready` starts the building (`building.py`: « the only trigger of building »), then `[launch.by_type]` routes by
   type and, only when no type rule matches, `[launch.by_size]` by Size. A type rule always beats Size: a small Task
   goes to `improve` (an architect and a proposal gate), heavier than `strict-quick`; a big Task goes to `improve` too,
   which reports `blocked` (#35 was relaunched by hand as `build`).
