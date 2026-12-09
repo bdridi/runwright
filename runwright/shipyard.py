@@ -154,6 +154,28 @@ def save(store, body: dict) -> dict:
     return workflow(project, layer, name)
 
 
+def delete(store, body: dict) -> dict:
+    """Supprime le fichier du workflow `(layer, name)` (`machine` ou `project`) : rien d'autre, jamais de `git`. Refusé
+    tant qu'un run vivant le joue. Sans `confirm: true`, ne fait que vérifier : la page confirme après ce premier appel."""
+    name, layer, project = body.get("name"), body.get("layer"), body.get("project")
+    _check_name(name)
+    folder = _check_layer(project, layer)
+    path = _target(folder, layer, name)
+    if not path.is_file():
+        raise Refused(f"there is no {layer} workflow named {name}")
+    _refuse_live_runs(runs_using(store, project, layer, name), name)
+    if body.get("confirm") is True:
+        path.unlink()
+    return {"deleted": body.get("confirm") is True}
+
+
+def _refuse_live_runs(runs: list[dict], name: str) -> None:
+    if runs:
+        uses = "uses" if len(runs) == 1 else "use"
+        raise Refused(f"{len(runs)} live run{'' if len(runs) == 1 else 's'} {uses} {name}: finish or abandon "
+                      f"{'it' if len(runs) == 1 else 'them'} first", runs)
+
+
 def _check_name(name) -> None:
     if not definitions.valid_name(name):
         raise Refused("a workflow name is lowercase letters, digits and hyphens (e.g. review-only)")
