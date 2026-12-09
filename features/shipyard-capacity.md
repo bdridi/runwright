@@ -25,7 +25,8 @@ The old addresses `#/clinic/capacity` and `#/insights` open `#/shipyard/capacity
 Given `[capacity.building] lanes = 3` in `antimurphy`'s `.runwright/config.toml` and nothing elsewhere, then the
 `antimurphy` building cell reads « 1/3 » with « project » beside the 3, `flownest`'s building cell reads « 0/2 » with
 « plugin », and the machine's building gauge reads « 4/10 · plugin ». The layer is the one `runwright config
---effective --project antimurphy` prints for that key.
+--effective --project antimurphy` prints for that key; a value a live mission's orders set (`[config]`) reads
+« mission ».
 
 **C3: still read-only.**
 The tab has no field, no button that changes a value; it says « Set in `.runwright/config.toml` or

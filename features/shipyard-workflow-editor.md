@@ -30,7 +30,9 @@ Given `bdridi/flownest` chosen, when the director clicks **Duplicate** on the pl
 with its YAML, the name `build-copy` (`build-copy-2` if `build-copy` exists in any layer) which they may change, and
 the layer to choose (machine or project `flownest`). **New workflow** opens a valid skeleton (`start`, one role node,
 `done`) named `new-workflow`. **Edit** shows on machine and project workflows only; a plugin workflow has **Duplicate**
-and no **Edit**. In the editor of an existing workflow, the name is shown, not editable.
+and no **Edit**. In the editor of an existing workflow, the name is shown, not editable. A name is lowercase letters, digits and
+hyphens, starts with a letter or a digit, 64 characters at most, and is not `last`; otherwise « a workflow name is
+lowercase letters, digits and hyphens (e.g. review-only) » and Save stays disabled.
 
 **C2: graph and validity, live.**
 When the director changes `rejected: { next: code, max: 2 }` to `next: coder` in the editor, then within a second the
@@ -41,8 +43,11 @@ back transitions dashed as in the Shipyard's view (`shipyard-workflows`, C3).
 **C3: save, and its refusals.**
 **Save** is disabled while the workflow is invalid. Given a valid `build-copy` and the layer project, when the director
 saves, then `flownest/.runwright/workflows/build-copy.yaml` holds exactly the editor's text, the workflow appears under
-Project with « uncommitted: commit it to share it », and nothing is committed. Given the name `build` and the layer
-project, then before saving the page says « overrides the plugin's build in flownest » and asks to confirm. Given a
+Project with « uncommitted: commit it to share it », and nothing is committed. A saved project workflow is used by this
+machine's next launch at once, before any commit. Given the name `build` and the layer project, then before saving the
+page says « overrides the plugin's build in flownest » and asks to confirm; with the layer machine, « overrides the
+plugin's build in every project that has no build of its own »; a project save over a machine workflow, « overrides
+the machine's review-only in flownest ». Given a
 name that already exists in the chosen layer (outside its own Edit), then saving is refused: « a project workflow named
 build-copy already exists ». The YAML's `name:` must match the name chosen, or the editor says so and Save stays
 disabled.
@@ -51,7 +56,9 @@ disabled.
 Given `review-only` (machine) and 2 live runs that use it (running, waiting, escalated or parked), when the director
 saves an edit, then the page first says « 2 live runs use review-only: they take the new version when they resume »,
 names them with their links, and asks to confirm. Given no live run, then no warning. Leaving the editor with unsaved
-changes asks « Discard your changes? ».
+changes asks « Discard your changes? ». Given the file changed on disk since the editor opened it (edited in an IDE, a
+`git pull`), then saving is refused: « review-only changed on disk since you opened it: reload it », and the editor
+keeps the director's text.
 
 ## Out of scope
 

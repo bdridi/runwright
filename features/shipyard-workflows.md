@@ -35,7 +35,8 @@ plugin ». Given *All projects*, then Plugin and Machine only, and « Choose a p
 Given a project workflow whose node `review` sends `approved` to an unknown node `ship`, then its row shows an
 « invalid » badge (icon and word, never colour alone) and the validator's message with its line
 (`line 41: node 'review': unknown target node 'ship'`); every valid row shows « valid ». The verdict is the one `runwright workflows` gives,
-with the project's roles and actions.
+with the project's roles and actions (under *All projects*, the machine workflows with the machine's). A message
+with no line marks no line.
 
 **C3: the YAML and the graph.**
 When the director opens `build`, then they see its YAML as written in the file (comments kept) and its graph: the

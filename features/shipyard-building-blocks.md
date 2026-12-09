@@ -13,8 +13,8 @@ To write a workflow, the director must know what a node can be: which actions ex
 A **Building blocks** tab in the Shipyard, read-only, for the scope chosen in the sidebar:
 
 - **Actions**: the plugin's built-in actions and the project's own (`[actions.<name>] command = "..."`), each with
-  what it does, the results it returns (`ok`, `red`, `conflict`, `base_modified`...) and whether it takes
-  `for_each`; a project action shows its command.
+  what it does, the results it returns (`ok`, `red`, `conflict`, `base_modified`...) and whether it plays
+  once per repo or once; a project action shows its command.
 - **Roles**: each role of the effective config (`product`, `architect`, `developer`, `diagnoser`, `reviewer`, and the
   project's own), its skill, its model, and its allowed results.
 - **Gates and ends**: the node kinds `gate` (results `approve`, `revise`) and `parallel`, and the end nodes `done`,

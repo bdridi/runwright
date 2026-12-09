@@ -11,7 +11,8 @@ gives no warning of it, and nothing says what the deletion uncovers (the lower l
 ## Proposal
 
 **Delete** on machine and project workflows in **Shipyard › Workflows**, never on the plugin's. The dashboard removes
-the file and nothing else (no commit). Refused while a live run uses the workflow.
+the file and nothing else (no commit). Refused while a live run uses the workflow: a run running, waiting, escalated or parked, whose project resolves that
+name to that very file (the same set as the editor's warning).
 
 ## Criteria
 
@@ -22,7 +23,8 @@ file is gone and the workflow leaves the list. A plugin workflow has no **Delete
 
 **C2: what it uncovers.**
 Given a project `build` that overrides the plugin's, then the confirmation adds « The plugin's build applies again in
-flownest. » A deleted project workflow that was committed shows in the confirmation « The deletion is not committed:
+flownest. »; deleting a machine `build` adds « The plugin's build applies again in every project that has no build of
+its own. » A deleted project workflow that was committed shows in the confirmation « The deletion is not committed:
 commit it to share it. »
 
 **C3: refused while a live run uses it.**
