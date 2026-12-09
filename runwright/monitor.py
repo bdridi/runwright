@@ -12,9 +12,10 @@ from datetime import datetime, timezone
 from dataclasses import replace
 from functools import partial
 from pathlib import Path
+from typing import NamedTuple
 
 from runwright import (building, capacity, costs, defects, dock, doctor_report, escalations, launch as launching, rework,
-                       routing, triggers)
+                       routing, triggers, waiting_snapshot)
 from runwright.round_cache import RoundCache
 from runwright.config import REWORK, dock_state, project_config, queue_settings, registered_projects, release_notes
 
@@ -419,13 +420,14 @@ def run_probes(ports, config, now, probes, github: bool = True) -> list[str]:
 
 
 def probe_issues(ports, config, now) -> list[str]:
-    """`issue.triggered` et `issue.unblocked` : une lecture de la file par projet et par tour, pour les deux faits."""
-    return _probe_triggered(ports, config, (_signal_triggered, _signal_unblocked))
+    """`issue.triggered` et `issue.unblocked` : une lecture de la file par projet et par tour, pour les deux faits et pour
+    l'instantané des issues qui attendent."""
+    return _probe_triggered(ports, config, now, (_signal_triggered, _signal_unblocked))
 
 
 def probe_unblocked(ports, config, now) -> list[str]:
     """`issue.unblocked` : une issue déclenchée, sans run, dont les bloqueurs (ouverts au tour d'avant) sont fermés."""
-    return _probe_triggered(ports, config, (_signal_unblocked,))
+    return _probe_triggered(ports, config, now, (_signal_unblocked,))
 
 
 def _shaping_lane_free(ports, settings: dict, project: str) -> bool:
@@ -439,23 +441,54 @@ def known_projects(ports, config) -> list[str]:
     return sorted({run["project"] for run in ports.store.runs()} | set(registered_projects(config)))
 
 
-def _probe_triggered(ports, config, signals) -> list[str]:
-    """À quai, rien n'est envoyé ni noté (la migration des champs pose des `ready`) ; le signal part après `sail`."""
+def _probe_triggered(ports, config, now, signals) -> list[str]:
+    """La file est lue et notée même à quai ; à quai, aucun signal n'est envoyé ni noté (la migration des champs pose des
+    `ready`) : il part après `sail`."""
+    queues, done = _read_queues(ports, config)
+    if not done:  # une file lue en partie n'efface jamais le dernier instantané (ADR 0007)
+        done = _step("waiting", partial(_record_waiting, ports, config, now, queues))
     if dock_state():
-        return []
-    done = []
+        return done
+    for queue in queues:
+        for triggered in queue.found:
+            for signal in signals:
+                done += _safely(ports, queue.project, triggered.issue,
+                                partial(signal, triggered=triggered, settings=queue.settings))
+    return done
+
+
+class _Queue(NamedTuple):
+    """La file d'un projet, lue une fois dans le tour : sa config et ses issues déclenchées."""
+    project: str
+    settings: dict
+    found: list
+
+
+def _read_queues(ports, config) -> tuple[list[_Queue], list[str]]:
+    """Les files lues, et une ligne par projet qui ne l'a pas été."""
+    queues, errors = [], []
     for project in known_projects(ports, config):
         try:
             settings = project_config(project, config)
             triggers.check(settings, capacity.layers_of(settings, None))
-            found = building.triggered_issues(ports, settings, project)
+            queues.append(_Queue(project, settings, building.triggered_issues(ports, settings, project)))
         except Exception as error:  # un projet illisible ne doit pas arrêter les autres
-            done.append(f"error on {project}: {error}")
-            continue
-        for triggered in found:
-            for signal in signals:
-                done += _safely(ports, project, triggered.issue, partial(signal, triggered=triggered, settings=settings))
-    return done
+            errors.append(f"error on {project}: {error}")
+    return queues, errors
+
+
+def _record_waiting(ports, config, now, queues: list[_Queue]) -> list[str]:
+    rows = [row for queue in _in_registry_order(config, queues)
+            for row in building.waiting_rows(ports, queue.settings, queue.project, queue.found)]
+    if waiting_snapshot.write(rows, now=now):
+        return []
+    return [f"waiting snapshot not written: {waiting_snapshot.default_path()}"]
+
+
+def _in_registry_order(config, queues: list[_Queue]) -> list[_Queue]:
+    """Les projets inscrits dans l'ordre du registre, puis les autres, dans l'ordre reçu."""
+    registry = registered_projects(config)
+    return sorted(queues, key=lambda queue: registry.index(queue.project) if queue.project in registry else len(registry))
 
 
 def _safely(ports, project: str, issue, signal) -> list[str]:

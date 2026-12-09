@@ -46,6 +46,32 @@ def triggered_issues(ports, config: dict, project: str) -> list[Triggered]:
     return found
 
 
+def waiting_rows(ports, config: dict, project: str, triggered: list[Triggered]) -> list[dict]:
+    """Parmi les issues déclenchées, celles qui attendent de démarrer, dans leur ordre : `ready`, sans bloqueur ouvert,
+    chacune avec le workflow que `next` lui donnera. Un bloqueur est ouvert quand la liste des issues ouvertes le porte :
+    aucune lecture de plus dans un tour du monitor."""
+    ready = queue_settings(config)["ready"]
+    still_open = {issue.number for issue in ports.code_host.open_issues(project)}
+    rows = []
+    for found in triggered:
+        if found.status != ready or still_open.intersection(found.issue.blocked_by):
+            continue
+        if workflow := _next_workflow(ports, config, project, found):
+            rows.append({"project": project, "issue": found.issue.number, "title": found.issue.title,
+                         "url": found.issue.url, "workflow": workflow})
+    return rows
+
+
+def _next_workflow(ports, config: dict, project: str, found: Triggered) -> str | None:
+    """Le workflow du run parqué que `next` reprendra, sinon celui de la route ; None quand `next` ne démarrerait rien
+    (bloc illisible, `rework` sans run à rejouer)."""
+    if parked := launching.resumable_run(ports.store, config, project, found.issue.number):
+        return parked["workflow"]
+    if found.route is None or found.route.workflow == LAST:
+        return None
+    return found.route.workflow
+
+
 def attempts(store, project: str, number: int) -> int:
     """Combien de runs l'issue a déjà eu : la clé qui permet de signaler de nouveau une issue relancée après un échec."""
     return sum(1 for run in store.runs(project) if run.get("issue") == number)
