@@ -5,7 +5,7 @@ description: Common UX rule. Load it to design what a person sees and does (jour
 
 # ux
 
-> **Understand what the person lives before drawing anything.** Once a screen exists, the product is its reference: the real UI, never a mockup kept beside it. A new screen is framed in low fidelity; a change is agreed on a throwaway preview made of the real components, then the preview goes and the product stays.
+> **Understand what the person lives before drawing anything.** Once a screen exists, the product is its reference: the real UI, never a mockup kept beside it. A new screen is framed in low fidelity; a change is agreed on a throwaway preview made of the real components, then the product stays: the preview never reaches it.
 
 Its checkable practices are the rules of the set `ux` (R-real-content, R-phone-checklist, R-preview-not-compared, R-done-means-seen), in your instructions when your project lists the set.
 
@@ -43,4 +43,18 @@ Offered for a UI change that is not trivial, never required: it never blocks a f
 - A dev-only page of the product, built from its **real components**, fed by **named fake-data states** (`alice-first-use`, `bob-in-the-red`) in the shape of the contract. Never the real backend, never in the production build, never merged.
 - Replay every state and transition yourself, and run the phone checklist (rule `R-phone-checklist`), before showing it: the feedback must be about the design, not about bugs in the preview.
 - Show it on desktop (real size, one view per state) and give the command that serves it on the local network for the phone; never serve the network yourself.
-- Iterate until an explicit yes or a skip. On yes: keep the screenshots of every state (phone 390 x 664 and desktop) with the feature, keep the fake-data states where the project keeps its test data, drop the preview code. The issue lists them under `## Preview`, or says `Preview: skipped`.
+- Iterate until an explicit yes or a skip. On yes: push the preview (code, mockup, screenshots of every state, phone 390 x 664 and desktop) on `preview/<slug>`, never merged; keep the fake-data states where the project keeps its test data, on that branch. Nothing of it enters the specs branch, its pull request or `features/`. The issue points to it, under `## Preview`, or says `Preview: skipped`; the director deletes it, never you.
+
+**The preview's branch.** `<slug>` is the spec's (`features/<slug>.md`). It is the one branch and the one push shaping makes besides the specs'. Start it from the default branch in a folder of its own, so the specs branch stays untouched, and build the preview there:
+
+```sh
+git fetch origin
+git worktree add -b preview/<slug> "$(mktemp -d)/preview" origin/<default branch>
+```
+
+On yes, commit there, `git push -u origin preview/<slug>`, then `git worktree remove` that folder.
+
+The preview is a reference until the feature is accepted, not beyond: then the product is the only one.
+
+- **What must stay true of a screen after its acceptance is written as a criterion, never as a screenshot.** The preview agrees the visual intent (hierarchy, density, what is seen first); a lasting requirement ("the negative balance is shown first, with its amount") is a criterion, checkable and testable, changed only by a later spec.
+- **Nobody compares to the pixel, not even while building.** A developer who departs from the preview for a reason (a component's constraint, a forgotten case) says so in their report; the reviewer checks the criteria, never the likeness to the screenshots; whether the building is faithful is the director's call, once, at acceptance.

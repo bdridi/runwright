@@ -24,5 +24,29 @@ class ReviewRuleTest(unittest.TestCase):
         self.assertEqual([], [rule for rule in named if not (RULES / f"{rule}.md").exists()])
 
 
+def _skill(name: str) -> str:
+    return _text(ROOT / "skills" / name / "SKILL.md")
+
+
+class PreviewBranchTest(unittest.TestCase):
+    def test_la_preview_part_de_la_branche_par_defaut_et_se_pousse_sur_la_sienne(self):
+        ux = _skill("ux")
+        self.assertIn('git worktree add -b preview/<slug> "$(mktemp -d)/preview" origin/<default branch>', ux)
+        self.assertIn("git push -u origin preview/<slug>", ux)
+        self.assertNotIn("drop the preview code", ux)
+        self.assertNotIn("with the feature, keep", ux)
+
+    def test_rien_n_en_entre_dans_les_specs_et_seul_le_director_la_supprime(self):
+        ux = _skill("ux")
+        self.assertIn("Nothing of it enters the specs branch, its pull request or `features/`", ux)
+        self.assertIn("the director deletes it, never you", ux)
+        self.assertIn("is written as a criterion, never as a screenshot", ux)
+
+    def test_le_shaping_et_le_product_disent_l_exception_a_leur_frontiere(self):
+        for name in ("shape", "product"):
+            with self.subTest(skill=name):
+                self.assertIn("preview/<slug>", _skill(name))
+
+
 if __name__ == "__main__":
     unittest.main()
