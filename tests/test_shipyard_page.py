@@ -83,5 +83,33 @@ class ShipyardListTest(unittest.TestCase):
         self.assertEqual("#/shipyard/workflows", _play("return sectionHref('shipyard');"))
 
 
+@unittest.skipUnless(shutil.which("node"), "node is not installed")
+class ShipyardValidityTest(unittest.TestCase):
+    def _flownest_with_broken_review(self):
+        message = "line 41: node 'review': unknown target node 'ship'"
+        found = _flownest()
+        found["workflows"][-1].update(valid=False, error=message, line=41)
+        return _sections(_list(found, "bdridi/flownest")), message
+
+    def test_c2_un_workflow_invalide_porte_un_badge_avec_icone_et_mot_et_la_raison_avec_sa_ligne(self):
+        sections, message = self._flownest_with_broken_review()
+        project = sections["Project flownest 1"]
+        self.assertIn('<span class="sy-v bad"><i class="fa-solid fa-triangle-exclamation"></i>invalid</span>', project)
+        self.assertIn(f'<span class="err">{message}</span>', project)
+
+    def test_c2_chaque_ligne_valide_dit_valid_sans_erreur(self):
+        sections, _ = self._flownest_with_broken_review()
+        for layer in ("Plugin 7", "Machine 1"):
+            self.assertEqual(len(re.findall(r'<a class="sy-row', sections[layer])), sections[layer].count(">valid<"))
+            self.assertNotIn("invalid", sections[layer])
+            self.assertNotIn('class="err"', sections[layer])
+
+    def test_c2_une_erreur_sans_ligne_est_dite_telle_quelle(self):
+        found = {"project": None, "project_layer": False, "workflows": [
+            _row("odd", "machine", valid=False, error="missing key 'input'", line=0)]}
+        self.assertIn('<span class="err">missing key \'input\'</span>',
+                      _sections(_list(found))["Machine 1"])
+
+
 if __name__ == "__main__":
     unittest.main()

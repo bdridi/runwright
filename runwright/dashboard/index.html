@@ -1959,6 +1959,7 @@ const syAlias = p => OV.aliases?.[p] || repoOf(p);
 const inputWord = i => i === 'issue_or_request' ? 'issue or request' : i;
 const wfHref = (layer, name) => `#/shipyard/workflows/${encodeURIComponent(layer)}/${encodeURIComponent(name)}`;
 const famPill = f => f ? `<span class="wfb" style="--h:${famHue(f)}"><i></i>${esc(f)}</span>` : '<span></span>';
+const validity = w => w.valid ? '<span class="sy-v ok"><i class="fa-solid fa-check"></i>valid</span>' : '<span class="sy-v bad"><i class="fa-solid fa-triangle-exclamation"></i>invalid</span>';
 const shipyardHead = (title, sub) => `<div class="sy-head"><h1>${title}</h1><span class="sub">${sub}</span></div>`;
 /* La liste : une section par couche, celle du projet seulement quand un projet est choisi (et inscrit). */
 function shipyardList(found) {
@@ -1976,9 +1977,10 @@ function shipyardList(found) {
 }
 function listRow(w) {
   const marks = [w.overridden_by ? `<span class="sy-tag">overridden by ${esc(w.overridden_by)}</span>` : '',
-    w.overrides.length ? `<span class="sy-tag">overrides ${esc(w.overrides.join(', '))}</span>` : ''].join('');
+    w.overrides.length ? `<span class="sy-tag">overrides ${esc(w.overrides.join(', '))}</span>` : '', validity(w)].join('');
   return `<a class="sy-row${w.overridden_by ? ' under' : ''}" href="${wfHref(w.layer, w.name)}"><span class="nm">${esc(w.name)}</span>${famPill(w.family)}
-    <span class="in">input: ${esc(inputWord(w.input) || '—')}</span><span class="ds">${esc(w.description || '')}</span><span class="mk">${marks}</span></a>`;
+    <span class="in">input: ${esc(inputWord(w.input) || '—')}</span><span class="ds">${esc(w.description || '')}</span><span class="mk">${marks}</span>
+    ${w.valid ? '' : `<span class="err">${esc(w.error)}</span>`}</a>`;
 }
 function shipyardPage() {
   if (!DATA) return '<p class="loading" role="status">Reading the Shipyard…</p>';
