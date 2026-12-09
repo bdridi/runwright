@@ -190,6 +190,7 @@ issues et milestones sont encore relus. La migration se fait une fois, à la mai
 |---|---|
 | `runwright launch <workflow> --project owner/repo [--issue N \| --request "..."] [--trust <niveau>] [--gate <gate>=ask]` | vérifie la capacité, le propriétaire et les *Blocked by*, fige la confiance et les gates, crée le run, l'ouvre dans un terminal Orca |
 | `runwright next --project p [--issue N ...]` | lance ce que le statut de chaque issue déclenche, par la table `[triggers]` (le bloc de l'issue ne remplace que le workflow d'une cellule) |
+| `runwright rework --project owner/repo --issue N [--anyway]` | passe l'issue en `rework` ; refusé tant qu'un spike qui la nomme comme source tourne encore, sauf `--anyway` |
 | `runwright file-issue (--runwright \| --project p) --type Bug\|Task\|Feature\|Capability\|Opportunity\|Spike ...` | dépose une issue ; avec `--observation-file`, un défaut vu par un agent, dédoublonné par sa signature |
 | `runwright migrate-fields --project p [--status-from "Ballet status"]` | à quai : recopie les anciens champs (statut, `Size`, `Trust`, `Mode`) et le bloc dans les champs `Runwright …` |
 | `runwright run <id>` · `runwright resume <id> [--instruction t]` | joue un run (son terminal) ; reprend un run `parked` ou `failed` sur son nœud dans un nouveau terminal |

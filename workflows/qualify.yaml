@@ -6,7 +6,8 @@ start: draft
 nodes:
   draft:
     role: product
-    prompt: Study this Opportunity as a product hypothesis, read-only, nothing written nor committed. As the summary of your report, which the architect reads, give the bet restated (who, which problem, what we believe will change), its value and the evidence for it, its limits, the alternatives with "do nothing" among them, improvements, and your first verdict. No criteria, no slices, no size. When your instruction carries the director's rework comments: read your previous qualify report on the issue, answer the comments, and quote them at the head of your draft so the architect reads them.
+    prompt: |
+      Study this Opportunity as a product hypothesis, read-only, nothing written nor committed. As the summary of your report, which the architect reads, give the bet restated (who, which problem, what we believe will change), its value and the evidence for it, its limits, the alternatives with "do nothing" among them, improvements, and your first verdict. No criteria, no slices, no size. When your instruction carries the director's rework comments: read your previous qualify report on the issue, answer the comments, and quote them at the head of your draft so the architect reads them. When the instruction holds `Spiked in #<n>: <outcome>` lines, read each Spike's report (its comment on #<n>, which starts `Outcome:`) and its branch, name #<n> with its outcome and weigh it in Value and Proof.
     on:
       done: advice
       blocked: escalate
@@ -32,6 +33,7 @@ nodes:
       Proof         not yet: the missing proof; pursue/reshape: the signal that will tell us it worked
       For shaping   pursue/reshape: what to shape (the retained form, the open questions); otherwise absent
       The first line is `Verdict: <pursue | reshape | not yet | drop | director decides> — <the reason in one line>`, with one verdict only. With `not yet`, Proof names the missing proof. With `pursue` or `reshape`, Proof names the signal of success and For shaping what to shape. Otherwise there is no For shaping. With `director decides`, give both your view and the architect's. An Opportunity that turns out to be a defect is a `drop` whose reason says "refile it as a Bug".
+      When the draft names Spikes (the `Spiked in` lines of the director's rework), name each of them (#<n> and its outcome) in Value and Proof, after reading its report (its comment on #<n>, which starts `Outcome:`).
       Give `{"verdict": "<one of the five>"}` as your report data, nothing else. This is a study, not a spec: no criteria, no slices, no size, no suggested type or trust.
     on:
       done: label

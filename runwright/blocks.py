@@ -17,6 +17,7 @@ BUILTIN = {
     "comment_report": ("Posts the last report on the issue.", ["ok"], "once"),
     "mark_verdict": ("Labels the issue with the qualify verdict.", ["ok"], "once"),
     "mark_outcome": ("Labels the issue with the spike outcome.", ["ok"], "once"),
+    "comment_source": ("Posts the « Spiked in » line on the Spike's source issue.", ["ok"], "per repo"),
     "close_issue": ("Closes the run's issue.", ["ok"], "once"),
     "mark_qualified": ("Sets the issue's status to qualified; red when the field option is missing.", ["ok", "red"], "once"),
     "cleanup": ("Removes the run's worktrees; red when a worktree holds unpushed commits.", ["ok", "red"],
