@@ -46,8 +46,8 @@ Then a last block shows `gate` (`approve`, `revise`), `parallel`, and `done`, `e
 
 ## Preview
 
-Agreed with the director on 2026-12-09 (`features/shipyard/`): `desktop-11-building-blocks.png`. State: `blocks`. Its texts are fake data: the real ones come from the source.
+Agreed with the director on 2026-12-09 (`specs/features/shipyard/`): `desktop-11-building-blocks.png`. State: `blocks`. Its texts are fake data: the real ones come from the source.
 
-Preview code and fake-data states (shared by the six Shipyard features): `features/shipyard/preview-reference.diff`
+Preview code and fake-data states (shared by the six Shipyard features): `specs/features/shipyard/preview-reference.diff`
 (the preview's change to `runwright/dashboard/index.html`: take its markup and CSS, never apply it as is: its live check
-runs in JavaScript where the real one is the server's, ADR 0005) and `features/shipyard/states.js` (`?state=`).
+runs in JavaScript where the real one is the server's, ADR 0005) and `specs/features/shipyard/states.js` (`?state=`).

@@ -1,4 +1,4 @@
-"""The two fictitious states of the Workflows page (features/workflows-page.md), those of the preview screenshots.
+"""The two fictitious states of the Workflows page (specs/features/workflows-page.md), those of the preview screenshots.
 
     PYTHONHASHSEED=1 PYTHONPATH=. python3 tests/fixtures/workflows_page_states.py /tmp/busy.db busy-machine    # 3 projects, 24 runs, 7 active
     PYTHONHASHSEED=1 PYTHONPATH=. python3 tests/fixtures/workflows_page_states.py /tmp/quiet.db quiet-machine  # the 17 finished runs, none active

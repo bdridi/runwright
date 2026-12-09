@@ -63,7 +63,7 @@ No new word: the UI wording of existing terms is their English one (run, workflo
 
 ## Preview
 
-The wording is visible on every screenshot of the preview, e.g. (`features/english-ui/`): `desktop-overview-busy.png`,
+The wording is visible on every screenshot of the preview, e.g. (`specs/features/english-ui/`): `desktop-overview-busy.png`,
 `desktop-workflows-busy.png`, `phone-overview-busy.png`. Fake-data states: `busy-machine`, `quiet-docked`.
 
-Preview code and fake-data states (shared by the ten features of the mission): `features/dashboard-voyage/preview-reference.diff`, `features/dashboard-voyage/states.js`.
+Preview code and fake-data states (shared by the ten features of the mission): `specs/features/dashboard-voyage/preview-reference.diff`, `specs/features/dashboard-voyage/states.js`.

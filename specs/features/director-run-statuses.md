@@ -65,7 +65,7 @@ waiting runs, `status=needs` only the escalated ones.
 
 ## Preview
 
-Agreed with the director on 2026-12-07 (`features/director-run-statuses/`): `desktop-workflows-busy.png`,
+Agreed with the director on 2026-12-07 (`specs/features/director-run-statuses/`): `desktop-workflows-busy.png`,
 `desktop-overview-busy.png`, `desktop-mission-underway.png`. States: `busy-machine`, `mission-underway`.
 
-Preview code and fake-data states (shared by the ten features of the mission): `features/dashboard-voyage/preview-reference.diff`, `features/dashboard-voyage/states.js`.
+Preview code and fake-data states (shared by the ten features of the mission): `specs/features/dashboard-voyage/preview-reference.diff`, `specs/features/dashboard-voyage/states.js`.

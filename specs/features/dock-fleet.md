@@ -15,7 +15,7 @@ The sea of the band becomes the picture of the fleet, under the existing words a
   further right it is, the further along its run: distinct nodes done over the workflow's nodes (a run whose progress is
   unknown sits at the start of the sea). It moves a little at each refresh. When the run ends (done, parked, abandoned,
   failed) its boat is gone.
-- **A boat per issue in "Ready, waiting to start"** (the same list as the table of `features/waiting-runs-table.md`), anchored: moored one after another on the far left, each with its
+- **A boat per issue in "Ready, waiting to start"** (the same list as the table of `specs/features/waiting-runs-table.md`), anchored: moored one after another on the far left, each with its
   anchor dropped in the water. Past four, a "+N". The boats at sea sail after them.
 - **One colour per project**, the same at sea and at anchor, taken from a fixed palette in the order of the project
   registry (no blue: the sea is); a project outside the registry gets a neutral grey. Hovering a boat shows its project, its issue and its workflow.
@@ -46,7 +46,7 @@ replaced by one dot per live run and "⚓ N"; the existing words and buttons kee
 
 - The number of lanes, how a ready issue is chosen to start.
 - The dock's behaviour and its two endpoints; the docking and docked looks (they keep their drawings).
-- The table of the waiting issues, which this feature depends on (`features/waiting-runs-table.md`).
+- The table of the waiting issues, which this feature depends on (`specs/features/waiting-runs-table.md`).
 
 ## Glossary
 
@@ -55,6 +55,6 @@ replaced by one dot per live run and "⚓ N"; the existing words and buttons kee
 
 ## Preview
 
-Agreed with the director on 2026-12-09 (`features/dock-fleet/`): `desktop-and-phone-states.png` and its 2x version show every state at
+Agreed with the director on 2026-12-09 (`specs/features/dock-fleet/`): `desktop-and-phone-states.png` and its 2x version show every state at
 desktop (1180 px) and phone (390 px): `busy-machine`, `one-run`, `empty-sea`, `crowded-harbour`, `docking`. The fake-data states and the
-page that draws them: `features/dock-fleet/preview-states-and-build.py` (throwaway; it reads the real stylesheet and the real boat drawing of the dashboard).
+page that draws them: `specs/features/dock-fleet/preview-states-and-build.py` (throwaway; it reads the real stylesheet and the real boat drawing of the dashboard).
