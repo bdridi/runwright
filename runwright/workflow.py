@@ -20,8 +20,8 @@ LAST = "last"  # valeur réservée d'une cellule `[triggers]` : le workflow du d
 NAME = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")  # le nom d'un workflow est celui de son fichier
 REMOVED = {"improve": "build"}  # les workflows retirés, avec celui qui les remplace
 BUILTIN_ACTIONS = ("worktree", "proof", "push", "open_pull_request", "wait_ci", "merge", "publish_issues",
-                   "comment_report", "mark_verdict", "mark_qualified", "mark_outcome",
-                   "close_issue", "cleanup")
+                   "comment_report", "mark_verdict", "mark_qualified", "mark_outcome", "close_issue",
+                   "cleanup")
 
 
 class WorkflowError(ValueError):

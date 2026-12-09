@@ -65,7 +65,7 @@ class TestWorkflow(unittest.TestCase):
         self.assertEqual("", workflow.removed_note("nope"))
 
     def test_les_builtins_se_chargent_avec_la_config_par_defaut(self):
-        """Les huit workflows intégrés sont valides avec les rôles de config/default.toml et les 10 actions."""
+        """Les huit workflows intégrés sont valides avec les rôles de config/default.toml et les 13 actions."""
         found = workflow.discover(None)
         self.assertEqual(set(found), {"shape", "frame", "build", "quick", "strict-quick", "heal", "qualify", "spike"})
         for name, path in found.items():
