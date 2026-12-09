@@ -157,6 +157,14 @@ class ErrorsTest(TriggersCase):
         self.project('[triggers]\n"rework.*" = "last"\n"ready.Task" = "last"\n')
         self.assertEqual([], self.errors())
 
+    def test_c1_une_cellule_peut_nommer_un_workflow_de_la_machine(self):
+        """Un `review-only.yaml` de la machine : la cellule le route et n'est pas une erreur."""
+        (self.home / "workflows").mkdir(parents=True)
+        (self.home / "workflows" / "review-only.yaml").write_text("name: review-only\n")
+        self.project('[triggers]\n"ready.Task.small" = "review-only"\n')
+        self.assertEqual([], self.errors())
+        self.assertEqual("review-only", self.workflow(type="Task", size="small"))
+
     def test_c4_un_workflow_inconnu_nomme_la_cellule_et_la_couche(self):
         self.project('[triggers]\n"ready.Task.large" = "biuld"\n')
         self.assertEqual(["unknown workflow 'biuld' in [triggers] \"ready.Task.large\" (project)"], self.errors())

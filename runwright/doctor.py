@@ -49,6 +49,8 @@ def doctor(ports, config: dict, project: str | None = None, probe=_probe) -> lis
     projects = _selected(config.get("projects") or {}, project)
     checks = _machine_checks(ports, probe) + _guarded(MACHINE, "roles", _machine_roles)
     checks += _guarded(MACHINE, "philosophy", partial(_philosophy, MACHINE, None))
+    if workflows.machine_dir().is_dir():  # sans dossier, rien à dire (et rien n'est créé)
+        checks += _guarded(MACHINE, "workflows", _machine_workflows)
     for alias, entry in projects.items():
         checks += _guarded(alias, "registry", partial(_project_checks, ports, alias, entry))
     return checks
@@ -308,14 +310,34 @@ def _lanes_of_each_family(settings: dict, layers: list) -> str:
 
 
 def _workflows(alias: str, path: Path, settings: dict) -> Check:
+    """Les workflows du projet seul : ceux du plugin et de la machine sont contrôlés dans la section de la machine."""
+    own = [file for file in workflows.layered(str(path)) if file.layer == "project"]
+    return _workflow_files(alias, own, settings, "no project workflow", lambda file, error: f"fix {file.path}")
+
+
+def _machine_workflows() -> Check:
+    """Les workflows de la machine, contrôlés avec les blocs du plugin et de ceux de la machine seulement."""
+    own = [file for file in workflows.layered(None) if file.layer == "machine"]
+    return _workflow_files(MACHINE, own, load_config(None), "no machine workflow", _machine_fix)
+
+
+def _machine_fix(file: workflows.WorkflowFile, error: workflows.WorkflowError) -> str:
+    for block in ("action", "role"):
+        if error.message.startswith(f"unknown {block} "):
+            return (f"move it to the project's .runwright/workflows/ or declare the {block} in "
+                    f"~/.runwright/config.toml")
+    path, home = file.path, Path.home()
+    return f"fix ~/{path.relative_to(home)}" if path.is_relative_to(home) else f"fix {path}"
+
+
+def _workflow_files(scope: str, files: list, settings: dict, empty: str, fix) -> Check:
     roles, known = set(settings.get("roles", {})), set(actions.registry(settings))
-    found = workflows.discover(str(path))
-    for name, file in sorted(found.items()):
+    for file in files:
         try:
-            workflows.load(file, roles=roles, actions=known)
+            workflows.load(file.path, roles=roles, actions=known)
         except workflows.WorkflowError as error:
-            return Check(FAILING, alias, "workflows", f"{name}: {error}", f"fix {file}")
-    return Check(OK, alias, "workflows", f"{len(found)} valid")
+            return Check(FAILING, scope, "workflows", f"{file.name}: {error}", fix(file, error))
+    return Check(OK, scope, "workflows", f"{len(files)} valid" if files else empty)
 
 
 def _repo(alias: str, project_dir: Path, repo: dict) -> Check:
