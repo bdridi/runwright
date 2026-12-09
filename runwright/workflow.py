@@ -62,6 +62,11 @@ def load(path, roles: set[str] | None = None, actions: set[str] | None = None) -
     return validate(data, roles or _default_roles(), actions or set(BUILTIN_ACTIONS))
 
 
+def load_text(text: str, roles: set[str], actions: set[str]) -> Workflow:
+    """Valide un texte YAML (sans fichier) avec les rôles et actions donnés : le verdict de l'éditeur du Shipyard."""
+    return validate(_parse(text), roles, actions)
+
+
 def validate(data, roles: set[str], actions: set[str]) -> Workflow:
     """Vérifie la forme et le graphe, puis rend le Workflow."""
     _check_header(data)
@@ -127,8 +132,12 @@ def _folders(project_dir: str | None) -> list[tuple[str, Path]]:
 # -- lecture -------------------------------------------------------------------
 
 def _read(path: Path) -> dict:
+    return _parse(path.read_text(encoding="utf-8"))
+
+
+def _parse(text: str) -> dict:
     try:
-        data = yamlish.parse(path.read_text(encoding="utf-8"))
+        data = yamlish.parse(text)
     except yamlish.YamlishError as error:
         raise WorkflowError(error.message, error.line) from error
     if not isinstance(data, dict):

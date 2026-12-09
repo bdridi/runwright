@@ -9,8 +9,15 @@ from runwright.config import layers, load_config, registered_dir
 def load_file(file: definitions.WorkflowFile, project_config: dict, machine_config: dict) -> definitions.Workflow:
     """Charge un fichier avec la config de sa couche (celle de la machine pour un workflow de la machine) : le verdict
     de `runwright workflows` et celui du Shipyard. Lève `WorkflowError` quand il est refusé."""
-    config = machine_config if file.layer == "machine" else project_config
-    return definitions.load(file.path, roles=set(config.get("roles", {})), actions=set(actions.registry(config)))
+    roles, known = _validator(file.layer, project_config, machine_config)
+    return definitions.load(file.path, roles=roles, actions=known)
+
+
+def _validator(layer: str, project_config: dict, machine_config: dict) -> tuple[set[str], set[str]]:
+    """Les rôles et les actions connus de la couche : ceux de la machine pour un workflow de la machine, sinon ceux du
+    projet (le plugin se lit avec la config du projet)."""
+    config = machine_config if layer == "machine" else project_config
+    return set(config.get("roles", {})), set(actions.registry(config))
 
 
 def workflows(project: str | None) -> dict:
