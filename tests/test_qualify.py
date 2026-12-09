@@ -88,33 +88,33 @@ class QualifyEndToEnd(unittest.TestCase):
     """C3: the verdict is checked and labelled before the comment and the status."""
 
     def setUp(self):
-        self.banc = BenchWithoutCi()
-        self.banc.host.add_issue(PROJECT, 90, "Let the captain retry a failed run", type="Opportunity")
+        self.bench = BenchWithoutCi()
+        self.bench.host.add_issue(PROJECT, 90, "Let the captain retry a failed run", type="Opportunity")
 
     def play(self, *verdicts):
-        self.banc.orch.script("product", [done("draft"), *verdicts])
-        self.banc.orch.script("architect", [{"result": "objections", "summary": "risky"}] * 2)
-        return self.banc.play(self.banc.run("qualify", self.banc.state("qualify", "q90", issue=90)))
+        self.bench.orch.script("product", [done("draft"), *verdicts])
+        self.bench.orch.script("architect", [{"result": "objections", "summary": "risky"}] * 2)
+        return self.bench.play(self.bench.run("qualify", self.bench.state("qualify", "q90", issue=90)))
 
     def issue(self):
-        return self.banc.host.get_issue(PROJECT, 90)
+        return self.bench.host.get_issue(PROJECT, 90)
 
     def test_c3_the_run_sets_the_label_then_comments_then_qualifies(self):
         verdict = done("Verdict: reshape — the value is in a lighter form", verdict="reshape")
         self.assertEqual("done", self.play(verdict))
         self.assertEqual([("draft", "done"), ("advice", "objections"), ("verdict", "done"), ("label", "ok"),
-                          ("report", "ok"), ("mark", "ok")], self.banc.results("q90"))
+                          ("report", "ok"), ("mark", "ok")], self.bench.results("q90"))
         self.assertEqual("qualified", self.issue().fields["Runwright Status"])
         self.assertEqual(["verdict:reshape"], self.issue().labels)
-        (comment,) = [body for _, _, body in self.banc.host.comments]
+        (comment,) = [body for _, _, body in self.bench.host.comments]
         self.assertTrue(comment.startswith("**done** — Verdict: reshape — "))
 
     def test_c3_an_unknown_verdict_escalates_without_comment_status_or_label(self):
         self.assertEqual("escalated", self.play(done("Verdict: x", verdict="x")))
-        escalation = self.banc.orch.messages_to("first-mate", "escalation")[-1].body
+        escalation = self.bench.orch.messages_to("first-mate", "escalation")[-1].body
         self.assertEqual("action.error", escalation["cause"])
         self.assertIn(f"mark_verdict: verdict 'x' is not one of {FIVE}", escalation["context"])
-        self.assertEqual([], self.banc.host.comments)
+        self.assertEqual([], self.bench.host.comments)
         self.assertNotIn("Runwright Status", self.issue().fields)
         self.assertEqual([], self.issue().labels)
 
@@ -122,7 +122,7 @@ class QualifyEndToEnd(unittest.TestCase):
         revise = {"result": "revise", "summary": "changed draft"}
         self.assertEqual("done", self.play(revise, done("Verdict: drop — a duplicate", verdict="drop")))
         self.assertEqual(["draft", "advice", "verdict", "advice", "verdict", "label", "report", "mark"],
-                         [node for node, _ in self.banc.results("q90")])
+                         [node for node, _ in self.bench.results("q90")])
 
 
 class AStudyNotASpec(unittest.TestCase):

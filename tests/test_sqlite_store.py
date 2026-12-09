@@ -108,7 +108,7 @@ class StoreContractTests:
 
     def test_action_done_returns_the_last_result_of_the_key(self):
         self.store.append("r1", "action_done", "code", {"key": "r1:code:1", "result": "premier"})
-        self.store.append("r1", "action_done", "code", {"key": "r1:other:1", "result": "autre"})
+        self.store.append("r1", "action_done", "code", {"key": "r1:other:1", "result": "another"})
         self.store.append("r1", "action_done", "code", {"key": "r1:code:1", "result": "dernier"})
         self.assertEqual(self.store.action_done("r1:code:1"), {"key": "r1:code:1", "result": "dernier"})
         self.assertIsNone(self.store.action_done("r1:absent:1"))
@@ -145,7 +145,7 @@ class StoreContractTests:
         self.store.save_mission({"id": "m2", "project": "acme", "status": "active"})
         self.store.save_mission({"id": "m3", "project": "other", "status": "active"})
         self.assertEqual(self.store.active_mission("acme")["id"], "m2")
-        self.assertIsNone(self.store.active_mission("vide"))
+        self.assertIsNone(self.store.active_mission("empty"))
         self.assertEqual([m["id"] for m in self.store.missions()], ["m1", "m2", "m3"])
 
     def test_saving_a_mission_again_updates_it(self):

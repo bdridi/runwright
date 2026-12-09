@@ -10,19 +10,19 @@ REJECTED = {"result": "rejected", "summary": "1. out of scope"}
 
 class StrictQuickCase(unittest.TestCase):
     def setUp(self):
-        self.banc = BenchWithoutCi()
-        self.banc.host.add_issue(PROJECT, 7, "Add a wishlist")
+        self.bench = BenchWithoutCi()
+        self.bench.host.add_issue(PROJECT, 7, "Add a wishlist")
 
     def play(self, *verdicts, passes=1):
-        self.banc.orch.script("developer", [done("coded")] * passes)
-        self.banc.orch.script("reviewer", list(verdicts))
-        return self.banc.play(self.banc.run("strict-quick", self.banc.state("strict-quick", "q1", issue=7)))
+        self.bench.orch.script("developer", [done("coded")] * passes)
+        self.bench.orch.script("reviewer", list(verdicts))
+        return self.bench.play(self.bench.run("strict-quick", self.bench.state("strict-quick", "q1", issue=7)))
 
     def pushes(self):
-        return [args for args, _ in self.banc.processes if list(args[:2]) == ["git", "push"]]
+        return [args for args, _ in self.bench.processes if list(args[:2]) == ["git", "push"]]
 
     def cause(self):
-        [escalation] = self.banc.orch.messages_to("first-mate", "escalation")
+        [escalation] = self.bench.orch.messages_to("first-mate", "escalation")
         return escalation.body["cause"]
 
 
@@ -32,20 +32,20 @@ class TestStrictQuick(StrictQuickCase):
         self.assertEqual("done", self.play(APPROVED))
 
         self.assertEqual(["worktree", "code", "proof", "validate", "publish", "report_validation", "wait_ci",
-                          "merge_gate", "merge", "cleanup"], [node for node, _ in self.banc.results("q1")])
-        self.assertEqual(["developer", "reviewer"], [w["role"] for w in self.banc.orch.started])
-        self.assertEqual(["**approved** — matches the issue"], [body for _, _, body in self.banc.host.comments])
-        self.assertEqual("merged", next(iter(self.banc.host.pulls.values())).state)
+                          "merge_gate", "merge", "cleanup"], [node for node, _ in self.bench.results("q1")])
+        self.assertEqual(["developer", "reviewer"], [w["role"] for w in self.bench.orch.started])
+        self.assertEqual(["**approved** — matches the issue"], [body for _, _, body in self.bench.host.comments])
+        self.assertEqual("merged", next(iter(self.bench.host.pulls.values())).state)
 
     def test_rejected_nothing_is_pushed_and_the_code_takes_over_then_revalidates(self):
         """E4."""
-        turns, start = [], self.banc.orch.start_worker
+        turns, start = [], self.bench.orch.start_worker
 
         def start_worker(run, role, *args):
             turns.append((role, len(self.pushes())))
             return start(run, role, *args)
 
-        self.banc.orch.start_worker = start_worker
+        self.bench.orch.start_worker = start_worker
         self.assertEqual("done", self.play(REJECTED, APPROVED, passes=2))
 
         self.assertEqual([("developer", 0), ("reviewer", 0), ("developer", 0), ("reviewer", 0)], turns)

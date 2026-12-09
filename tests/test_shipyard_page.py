@@ -24,7 +24,8 @@ def _row(name, layer, family="building", input="issue", **more):
 
 
 def _orchard() -> dict:
-    """The project `acme/orchard`: the 7 workflows of the plugin, `review-only` of the machine, `build` of the project."""
+    """The project `acme/orchard`: the 7 workflows of the plugin, `review-only` of the machine, `build` of the
+    project."""
     plugin = [_row(name, "plugin", "shaping" if name in ("shape", "frame") else "building",
                    "request" if name == "shape" else "issue or request" if name == "quick" else "issue",
                    **({"overridden_by": "project"} if name == "build" else {})) for name in PLUGIN]

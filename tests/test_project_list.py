@@ -52,7 +52,7 @@ const localStorage = {getItem:() => '', setItem() {}};
 const fetch = async url => ({json:async () => url.startsWith('/api/overview') ? {...given, version:'v1'} : null});
 const settle = () => new Promise(done => setImmediate(done));
 const drawer = () => document.body.classList.contains('drawer');
-// un geste sur un élément que ces sélecteurs désignent
+// a gesture on an element these selectors point to
 const target = (selectors, dataset = {}, value = '') => ({value, closest:asked => asked.split(', ').some(one => selectors.includes(one)) ? {dataset, value} : null});
 const click = async (selector, dataset) => { fire('click', {target:target([selector], dataset)}); await settle(); };
 const press = async key => { fire('keydown', {key}); await settle(); };

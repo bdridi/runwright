@@ -26,9 +26,9 @@ class TestWaitCiOnAnAlreadyMergedPr(unittest.TestCase):
     def test_wait_ci_returns_ok_for_a_pr_merged_during_the_wait(self):
         for ci in ("green", "none"):
             with self.subTest(ci=ci), mock.patch("time.sleep"):
-                resultat = actions.wait_ci(_pr_merged_on_github(ci))
-                self.assertEqual("ok", resultat.result,
-                                 f"a pull request already merged on GitHub (ci {ci}) escalates {resultat.result}")
+                outcome = actions.wait_ci(_pr_merged_on_github(ci))
+                self.assertEqual("ok", outcome.result,
+                                 f"a pull request already merged on GitHub (ci {ci}) escalates {outcome.result}")
 
     def test_wait_ci_does_not_wait_the_grace_period_for_an_already_merged_pr(self):
         with mock.patch("time.sleep") as pause:

@@ -529,16 +529,16 @@ class MissionTest(unittest.TestCase):
 
     def test_the_captain_terminal_closes_after_the_recorded_mission_and_the_message(self):
         start_mission(self.ports, self.config, PROJECT, "CAP-1")
-        ordre = []
-        self.ports.orchestrator.close_terminal = lambda terminal: ordre.append(
+        order = []
+        self.ports.orchestrator.close_terminal = lambda terminal: order.append(
             ("terminal", self.ports.store.mission("acme/app:CAP-1")["status"], self.ports.store.agents()))
-        close_mission(self.ports, PROJECT, "CAP-1", announce=lambda: ordre.append("message"))
-        self.assertEqual(ordre, ["message", ("terminal", "closed", [])])
+        close_mission(self.ports, PROJECT, "CAP-1", announce=lambda: order.append("message"))
+        self.assertEqual(order, ["message", ("terminal", "closed", [])])
 
     def test_an_orca_failure_does_not_prevent_closing(self):
         start_mission(self.ports, self.config, PROJECT, "CAP-1")
-        panne = mock.Mock(side_effect=RuntimeError("orca is down"))
-        self.ports.orchestrator.close_box = self.ports.orchestrator.close_terminal = panne
+        failure = mock.Mock(side_effect=RuntimeError("orca is down"))
+        self.ports.orchestrator.close_box = self.ports.orchestrator.close_terminal = failure
         with contextlib.redirect_stderr(io.StringIO()) as err:
             close_mission(self.ports, PROJECT, "CAP-1")
         self.assertEqual((self.ports.store.mission("acme/app:CAP-1")["status"], self.ports.store.agents()),

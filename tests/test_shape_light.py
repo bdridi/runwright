@@ -17,7 +17,8 @@ ROOT = Path(__file__).resolve().parent.parent
 PLUGIN = ROOT / "plugins" / "runwright-shape"
 MANIFEST = PLUGIN / ".claude-plugin" / "plugin.json"
 SKILL = PLUGIN / "skills" / "shape-light" / "SKILL.md"
-# each link of the plugin and what it points to in the repo; `bin` is `cli` there: claude.ai refuses a plugin with `bin/`
+# each link of the plugin and what it points to in the repo; `bin` is `cli` there: claude.ai refuses a plugin with
+# `bin/`
 LINKS = {"cli": "bin", **{name: name for name in ("runwright", "config", "philosophy", "skills/product",
                                                   "skills/architect", "skills/ux", "skills/ddd")}}
 CLOUD_PYTHON = (3, 11)
@@ -163,9 +164,9 @@ class DraftsCommandTest(ResolverTestCase):
 
     def test_the_command_returns_the_issues_as_json_without_database_or_github(self):
         _write(self.project, ".runwright/config.toml", "")
-        done = self.drafts(json.dumps([{"key": "a", "title": "Préparer", "size": "small"}]))
+        done = self.drafts(json.dumps([{"key": "a", "title": "Prepare the café", "size": "small"}]))
         self.assertEqual((0, ""), (done.returncode, done.stderr))
-        self.assertIn("Préparer", done.stdout)
+        self.assertIn("Prepare the café", done.stdout)
         printed = json.loads(done.stdout)
         self.assertTrue(printed["runwright"])
         self.assertEqual([{"field": "Runwright Size", "value": "small"}], [issue["size"] for issue in printed["issues"]])

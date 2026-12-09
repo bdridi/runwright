@@ -256,7 +256,7 @@ class UpgradeTest(unittest.TestCase):
     def _new_version_adds_a_setting(self) -> None:
         defaults = configuring._DEFAULT.read_text(encoding="utf-8")
         newer = self.home.parent / "default.toml"
-        newer.write_text(defaults.replace("[launch]\n", "[launch]\nnew_option = 1  # une option neuve\n"), "utf-8")
+        newer.write_text(defaults.replace("[launch]\n", "[launch]\nnew_option = 1  # a new option\n"), "utf-8")
         patcher = mock.patch.object(configuring, "_DEFAULT", newer)
         patcher.start()
         self.addCleanup(patcher.stop)
@@ -268,7 +268,7 @@ class UpgradeTest(unittest.TestCase):
         before = effective.layered(project, None)
         self._upgrade()
         for path in (machine_file, project_file):
-            self.assertIn("# new_option = 1  # une option neuve\n", path.read_text())
+            self.assertIn("# new_option = 1  # a new option\n", path.read_text())
         self.assertEqual(before, effective.layered(project, None))
 
     def test_c2_the_report_names_each_file_its_added_settings_and_says_them_inactive(self):

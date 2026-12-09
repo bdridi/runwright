@@ -66,7 +66,8 @@ class CliTest(unittest.TestCase):
         return code, out.getvalue(), err.getvalue()
 
     def close_wired_stores(self):
-        """`cli.wire` opens its database and does not close it (the process stops afterwards): the test closes its own."""
+        """`cli.wire` opens its database and does not close it (the process stops afterwards): the test closes its
+        own."""
         def opened(path):
             store = SqliteStore(path)
             self.addCleanup(store.close)
@@ -791,7 +792,7 @@ class CliTest(unittest.TestCase):
                 self.assertRegex(doctor_lines, r"\ndoctor: \d+ ok, \d+ warning\(s\), [1-9]\d* failing\n$")
 
     def test_statusline_never_breaks_and_exits_with_0(self):
-        with mock.patch("sys.stdin", io.StringIO("pas du json")):
+        with mock.patch("sys.stdin", io.StringIO("not json")):
             code, out, err = self.call("statusline")
         self.assertEqual((code, err), (0, ""))
 
@@ -809,8 +810,8 @@ class CliTest(unittest.TestCase):
         run_id = self.launched()
         with mock.patch("runwright.cli.Run.play", side_effect=RuntimeError("boom")):
             code, _, _ = self.call("run", run_id)
-        (fait,) = [m for m in self.ports.orchestrator.messages_to("first-mate", "fact") if m.body["fact"] == "run.done"]
-        self.assertEqual((code, fait.body["detail"]["status"]), (1, "failed"))
+        (done,) = [m for m in self.ports.orchestrator.messages_to("first-mate", "fact") if m.body["fact"] == "run.done"]
+        self.assertEqual((code, done.body["detail"]["status"]), (1, "failed"))
 
 
 class InstructionsCommandTest(unittest.TestCase):

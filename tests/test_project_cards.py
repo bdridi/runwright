@@ -161,7 +161,8 @@ HARBOR = "acme-labs/harbor-api"
 
 
 def _served(aliases) -> dict:
-    """The overview the server returns from a database where `orchard` and `harbor-api` have a run, with this provider."""
+    """The overview the server returns from a database where `orchard` and `harbor-api` have a run, with this
+    provider."""
     connection = sqlite3.connect(":memory:")
     connection.row_factory = sqlite3.Row
     connection.executescript(SCHEMA)

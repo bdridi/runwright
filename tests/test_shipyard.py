@@ -10,7 +10,7 @@ from runwright import shipyard, workflow
 from runwright.dashboard import flow
 
 PLUGIN = Path(workflow.BUILTIN_DIR)
-CASSE = ("name: casse\nfamily: building\ninput: issue\ndescription: Un workflow cassé.\nstart: review\nnodes:\n"
+BROKEN_YAML = ("name: broken\nfamily: building\ninput: issue\ndescription: A broken workflow.\nstart: review\nnodes:\n"
          "  review:\n    role: reviewer\n    on:\n      approved: ship\n      rejected: escalate\n")
 
 
@@ -78,18 +78,18 @@ class ShipyardTest(unittest.TestCase):
 
     def test_c2_an_invalid_workflow_says_its_reason_and_line(self):
         self._register()
-        self._project("casse", CASSE)
-        row = self._by(self._rows("acme/orchard"), "project", "casse")
+        self._project("broken", BROKEN_YAML)
+        row = self._by(self._rows("acme/orchard"), "project", "broken")
         self.assertFalse(row["valid"])
         self.assertEqual("line 10: node 'review': unknown target node 'ship'", row["error"])
         self.assertEqual(10, row["line"])
-        self.assertEqual(("building", "issue", "Un workflow cassé."),
+        self.assertEqual(("building", "issue", "A broken workflow."),
                          (row["family"], row["input"], row["description"]))
 
     def test_c2_the_verdict_is_the_one_of_runwright_workflows(self):
         self._register()
-        file = self._project("casse", CASSE)
-        row = self._by(self._rows("acme/orchard"), "project", "casse")
+        file = self._project("broken", BROKEN_YAML)
+        row = self._by(self._rows("acme/orchard"), "project", "broken")
         loaded = next(f for f in workflow.layered(str(self.folder)) if f.path == file)
         with self.assertRaises(workflow.WorkflowError) as raised:
             shipyard.load_file(loaded, {}, {})
@@ -111,8 +111,8 @@ class ShipyardTest(unittest.TestCase):
             self.assertIn("unknown action 'reindex'", row["error"])
 
     def test_c2_an_unreadable_file_gives_a_row_without_a_header(self):
-        self._machine("illisible", "name: [\n")
-        row = self._by(self._rows(None), "machine", "illisible")
+        self._machine("unreadable", "name: [\n")
+        row = self._by(self._rows(None), "machine", "unreadable")
         self.assertFalse(row["valid"])
         self.assertEqual((None, None, None), (row["family"], row["input"], row["description"]))
 
@@ -126,10 +126,10 @@ class ShipyardTest(unittest.TestCase):
 
     def test_c3_an_invalid_workflow_returns_its_yaml_without_drawing_and_its_line(self):
         self._register()
-        self._project("casse", CASSE)
-        found = shipyard.workflow("acme/orchard", "project", "casse")
+        self._project("broken", BROKEN_YAML)
+        found = shipyard.workflow("acme/orchard", "project", "broken")
         self.assertIsNone(found["flow"])
-        self.assertEqual(CASSE, found["text"])
+        self.assertEqual(BROKEN_YAML, found["text"])
         self.assertEqual(10, found["line"])
 
     def test_c3_an_unknown_workflow_returns_nothing(self):
@@ -302,7 +302,7 @@ class ShipyardTest(unittest.TestCase):
 
     def test_c1_deleting_a_machine_workflow_only_touches_its_file(self):
         self._register()
-        keep = self._machine("autre", self._review_only().replace("review-only", "autre"))
+        keep = self._machine("other", self._review_only().replace("review-only", "other"))
         path = self._machine("review-only", self._review_only())
         body = {"project": "acme/orchard", "layer": "machine", "name": "review-only"}
         self.assertEqual({"deleted": False}, shipyard.delete(FakeStore(), body))

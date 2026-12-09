@@ -15,10 +15,10 @@ from tests.test_cli import PROJECT
 class TestTerminalsOfAFinishedRun(unittest.TestCase):
     def setUp(self):
         """The bench of `tests/test_cli.py` (fakes, temporary home), without inheriting its tests."""
-        self.banc = test_cli.CliTest()
-        self.banc.setUp()
-        self.addCleanup(self.banc.doCleanups)
-        self.ports, self.config, self.call = self.banc.ports, self.banc.config, self.banc.call
+        self.bench = test_cli.CliTest()
+        self.bench.setUp()
+        self.addCleanup(self.bench.doCleanups)
+        self.ports, self.config, self.call = self.bench.ports, self.bench.config, self.bench.call
 
     def _plays_a_shape_to_the_end(self) -> str:
         run_id = launch(self.ports, self.config, "shape", PROJECT, request="idea")
@@ -48,10 +48,10 @@ class TestCleanupSafeguards(unittest.TestCase):
     """The end-of-run cleanup only closes what is surely its own, and only when the run is `done`."""
 
     def setUp(self):
-        self.banc = test_cli.CliTest()
-        self.banc.setUp()
-        self.addCleanup(self.banc.doCleanups)
-        self.ports, self.config, self.call = self.banc.ports, self.banc.config, self.banc.call
+        self.bench = test_cli.CliTest()
+        self.bench.setUp()
+        self.addCleanup(self.bench.doCleanups)
+        self.ports, self.config, self.call = self.bench.ports, self.bench.config, self.bench.call
 
     def _plays_a_shape(self, env_terminal, gates: dict | None = None) -> tuple[str, str]:
         run_id = launch(self.ports, self.config, "shape", PROJECT, request="idea", gates=gates)
@@ -66,21 +66,21 @@ class TestCleanupSafeguards(unittest.TestCase):
         return [event["data"] for event in self.ports.store.events(run_id, "teardown")]
 
     def test_launched_from_another_terminal_none_is_closed_and_it_is_noted(self):
-        for etranger in ("term_first_mate", ""):
-            with self.subTest(env=etranger):
-                run_id, terminal = self._plays_a_shape(etranger)
+        for foreign in ("term_first_mate", ""):
+            with self.subTest(env=foreign):
+                run_id, terminal = self._plays_a_shape(foreign)
                 self.assertEqual(self.ports.orchestrator.closed, [])
                 self.assertEqual(self._cleanup(run_id)[0]["terminal"],
                                  {"terminal": terminal, "closed": False, "reason": "not the run's terminal"})
 
     def test_a_worker_impossible_to_stop_prevents_neither_the_others_nor_the_close(self):
         orch = self.ports.orchestrator
-        arrete = orch.stop_worker
+        real_stop = orch.stop_worker
 
         def stops_except_w1(worker):
             if worker == "w1":
                 raise RuntimeError("stop_unknown")
-            arrete(worker)
+            real_stop(worker)
 
         orch.stop_worker = stops_except_w1
         run_id, terminal = self._plays_a_shape(None)

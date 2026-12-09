@@ -120,7 +120,7 @@ class CompletedTest(_TemporaryFolders):
             self.assertEqual(tomllib.loads(text), tomllib.loads(result))
 
     def test_c3_nothing_is_inserted_inside_a_multiline_value(self):
-        text = 'note = """\n[ci]\n# fin"""\n\n[charters.captain]\nnever = [\n"a",\n]'
+        text = 'note = """\n[ci]\n# end"""\n\n[charters.captain]\nnever = [\n"a",\n]'
         result, _ = config_file.completed(text, "project")
         self.assertEqual(tomllib.loads(text), tomllib.loads(result))
 
@@ -155,7 +155,7 @@ class ExistingFileTest(unittest.TestCase):
 
     def test_c4_running_again_adds_nothing(self):
         for level in ("project", "machine"):
-            for text in ("", ORCHARD, '# [runs]\nproject = "acme/app"\n', 'note = """\n[ci]\n# fin"""\n'):
+            for text in ("", ORCHARD, '# [runs]\nproject = "acme/app"\n', 'note = """\n[ci]\n# end"""\n'):
                 once, _ = self.completed(text, level)
                 self.assertEqual((once, 0), self.completed(once, level), f"{level}: {text!r}")
 

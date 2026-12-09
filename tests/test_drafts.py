@@ -9,9 +9,9 @@ from runwright.adapters.fake_code_host import FakeCodeHost
 
 DRAFTS = [{"key": "b", "title": "Export", "body": "Do it", "spec": "features/export.md", "repos": ["api", "web"],
            "type": "Feature", "size": "medium", "milestone": "v1", "blocked_by": ["a", 5]},
-          {"key": "a", "title": "Préparer"}]
+          {"key": "a", "title": "Prepare the café"}]
 CONFIG = {"fields": {"status": "Legacy status", "size": "Legacy size"},
-          "queue": {"proposed": "à valider", "publish_as": "ready"}}
+          "queue": {"proposed": "to validate", "publish_as": "ready"}}
 
 
 def _published_bodies(pile: list[dict], config: dict) -> dict:
@@ -66,8 +66,8 @@ class IssuesTest(unittest.TestCase):
 
     def test_the_issues_come_out_in_order_with_the_config_fields_as_proposed(self):
         first, second = drafts.issues(DRAFTS, CONFIG, "acme/app")
-        self.assertEqual({"key": "a", "title": "Préparer", "body": "", "type": None, "milestone": None, "blocked_by": [],
-                          "status": {"field": "Legacy status", "value": "à valider"}, "size": None}, first)
+        self.assertEqual({"key": "a", "title": "Prepare the café", "body": "", "type": None, "milestone": None, "blocked_by": [],
+                          "status": {"field": "Legacy status", "value": "to validate"}, "size": None}, first)
         self.assertEqual(("b", "Feature", "v1", ["a", 5], {"field": "Legacy size", "value": "medium"}),
                          tuple(second[name] for name in ("key", "type", "milestone", "blocked_by", "size")))
 

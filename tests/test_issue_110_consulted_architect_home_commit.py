@@ -57,8 +57,8 @@ class TestConsultedArchitectCommitsInHome(EngineCase):
     def test_publish_pushes_and_opens_the_home_pr_before_the_code_repos(self):
         self._consulted_architect_commits_the_contract()
         self.run_of(self._build()).play()
-        publies = [repo for action, repo in self.calls if action == "open_pull_request"]
-        self.assertEqual(["specs", "api", "web"], publies,
+        published = [repo for action, repo in self.calls if action == "open_pull_request"]
+        self.assertEqual(["specs", "api", "web"], published,
                          "the home branch carrying the contract commit was never pushed nor given a PR")
 
 

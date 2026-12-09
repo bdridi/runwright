@@ -7,7 +7,7 @@ from runwright.adapters.github import KNOWN_FIELDS, GitHub, GitHubError
 from runwright.ports.code_host import IssueComment, ReviewComment
 
 ISSUE_NODE = {
-    "number": 7, "title": "FEAT-001", "body": "corps", "state": "OPEN", "url": "https://github.com/o/r/issues/7",
+    "number": 7, "title": "FEAT-001", "body": "body", "state": "OPEN", "url": "https://github.com/o/r/issues/7",
     "labels": {"nodes": [{"name": "bug"}]}, "milestone": {"title": "M1"}, "issueType": {"name": "Feature"},
     "blockedBy": {"nodes": [{"number": 3}]},
     "issueFieldValues": {"nodes": [{"name": "medium", "field": {"name": "Runwright Size"}}, {}]},
@@ -104,12 +104,12 @@ class GitHubTest(unittest.TestCase):
             ("blocker: issue", graphql({"repository": {"issue": {"id": "I7"}, "blocker": {"id": "I3"}}})),
             ("addBlockedBy", graphql({"addBlockedBy": {}})),
             ("issueType", graphql({"repository": {"issue": ISSUE_NODE}})))
-        issue = GitHub(runner).create_issue("o/r", "FEAT-001", "corps", "Feature", "M1", [3])
+        issue = GitHub(runner).create_issue("o/r", "FEAT-001", "body", "Feature", "M1", [3])
         self.assertEqual(issue.number, 7)
         create, create_input = runner.calls[0]
         self.assertEqual(create, ["issue", "create", "--repo", "o/r", "--title", "FEAT-001", "--body-file", "-",
                                   "--type", "Feature", "--milestone", "M1"])
-        self.assertEqual(create_input, "corps")
+        self.assertEqual(create_input, "body")
         link = [args for args, _ in runner.calls if "addBlockedBy" in " ".join(args)][0]
         self.assertIn("issue=I7", link)
         self.assertIn("blocker=I3", link)
@@ -135,7 +135,7 @@ class GitHubTest(unittest.TestCase):
         self.assertIn("--state all", runner.commands()[0])
 
     def test_find_issue_by_title_without_a_match_returns_none(self):
-        runner = FakeRunner(("issue list", json.dumps([{"number": 9, "title": "autre"}])))
+        runner = FakeRunner(("issue list", json.dumps([{"number": 9, "title": "other"}])))
         self.assertIsNone(GitHub(runner).find_issue_by_title("o/r", "FEAT-001"))
 
     def test_issues_with_label_reads_open_and_closed_with_their_body(self):
@@ -157,8 +157,8 @@ class GitHubTest(unittest.TestCase):
 
     def test_comment_sends_the_body_on_standard_input(self):
         runner = FakeRunner()
-        GitHub(runner).comment("o/r", 7, "salut")
-        self.assertEqual(runner.calls[0], (["issue", "comment", "7", "--repo", "o/r", "--body-file", "-"], "salut"))
+        GitHub(runner).comment("o/r", 7, "hello")
+        self.assertEqual(runner.calls[0], (["issue", "comment", "7", "--repo", "o/r", "--body-file", "-"], "hello"))
 
     def test_set_field_sets_the_issue_field(self):
         fields = {"repository": {"issue": {"id": "I7"}}, "repositoryOwner": {"issueFields": {"nodes": [
@@ -258,10 +258,10 @@ class GitHubTest(unittest.TestCase):
     def test_open_pull_request_creates_then_reads_back(self):
         listed = json.dumps([{"number": 4, "headRefName": "runwright/7", "state": "OPEN", "url": "u"}])
         runner = FakeRunner(("pr list", listed))
-        pr = GitHub(runner).open_pull_request("o/r", "runwright/7", "titre", "corps")
+        pr = GitHub(runner).open_pull_request("o/r", "runwright/7", "title", "body")
         self.assertEqual(pr.number, 4)
-        self.assertEqual(runner.calls[0], (["pr", "create", "--repo", "o/r", "--head", "runwright/7", "--title", "titre",
-                                            "--body-file", "-"], "corps"))
+        self.assertEqual(runner.calls[0], (["pr", "create", "--repo", "o/r", "--head", "runwright/7", "--title", "title",
+                                            "--body-file", "-"], "body"))
 
     def _ci(self, checks):
         runner = FakeRunner(("statusCheckRollup", json.dumps({"statusCheckRollup": checks})))

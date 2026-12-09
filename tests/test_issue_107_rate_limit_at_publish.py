@@ -80,8 +80,8 @@ class RunOnSqlite(unittest.TestCase):
         self.store.save_mission({"id": "mi1", "project": PROJECT, "milestone": "M1", "status": "active"})
         self.ports = Ports(self.host, self.orch, self.store, CONFIG)
 
-    def read_state(self, **champs) -> RunState:
-        state = RunState(id="r1", workflow="test", family="building", project=PROJECT, issue=7, **champs)
+    def read_state(self, **fields) -> RunState:
+        state = RunState(id="r1", workflow="test", family="building", project=PROJECT, issue=7, **fields)
         self.store.save_run(asdict(state))
         return state
 
@@ -116,8 +116,8 @@ class TestTheOwnerlessEscalationIsRedelivered(RunOnSqlite):
         (body,) = self.escalations_to_captain()
         self.assertEqual(body["cause"], "action.error")
         self.assertNotIn("to", body)
-        (livree,) = self.store.events("r1", "escalation_delivered")
-        self.assertEqual(livree["data"], {"to": CAPTAIN})
+        (shipped,) = self.store.events("r1", "escalation_delivered")
+        self.assertEqual(shipped["data"], {"to": CAPTAIN})
 
     def test_a_resume_during_the_limit_without_a_journaled_escalation_does_not_crash(self):
         state = self.read_state(node="publish", status="escalated",
@@ -154,9 +154,9 @@ class TestWhatIsRedeliveredOrNot(RunOnSqlite):
         self.assertTrue(finish.announce(self.ports, self.read_state(status="done"), "run:r1"))
         self.host.limited = True
         self.assertFalse(finish.announce(self.ports, self.read_state(status="done"), "run:r1"))
-        (perdu,) = self.store.events("r1", "run_done_undelivered")
-        self.assertIsNone(perdu["data"]["to"])
-        self.assertEqual(perdu["data"]["body"]["detail"]["status"], "done")
+        (lost,) = self.store.events("r1", "run_done_undelivered")
+        self.assertIsNone(lost["data"]["to"])
+        self.assertEqual(lost["data"]["body"]["detail"]["status"], "done")
 
     def test_a_known_owner_is_kept_when_only_the_send_fails(self):
         send, self.orch.send = self.orch.send, self._closed_box

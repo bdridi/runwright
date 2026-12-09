@@ -43,9 +43,9 @@ class TestCaptainOfAClosedMission(unittest.TestCase):
 
 class TestDashboardAfterClosing(unittest.TestCase):
     def setUp(self):
-        dossier = tempfile.TemporaryDirectory()
-        self.addCleanup(dossier.cleanup)
-        self.base = str(Path(dossier.name) / "runwright.db")
+        tmp_folder = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp_folder.cleanup)
+        self.base = str(Path(tmp_folder.name) / "runwright.db")
         ports, self.config = make_ports()
         ports.store.close()
         self.ports = Ports(ports.code_host, FakeOrchestrator(), SqliteStore(self.base), self.config)
@@ -55,10 +55,10 @@ class TestDashboardAfterClosing(unittest.TestCase):
     def test_the_dashboard_no_longer_lists_the_captain_of_a_closed_mission(self):
         start_mission(self.ports, self.config, PROJECT, "CAP-1")
         close_mission(self.ports, PROJECT, "CAP-1")
-        connexion = sqlite3.connect(f"file:{self.base}?mode=ro", uri=True)
-        connexion.row_factory = sqlite3.Row
-        self.addCleanup(connexion.close)
-        agents = [agent["name"] for agent in overview(connexion)["agents"]]
+        db_link = sqlite3.connect(f"file:{self.base}?mode=ro", uri=True)
+        db_link.row_factory = sqlite3.Row
+        self.addCleanup(db_link.close)
+        agents = [agent["name"] for agent in overview(db_link)["agents"]]
         self.assertNotIn(CAPTAIN, agents, "the dashboard still lists the captain of a closed mission as an agent")
 
 

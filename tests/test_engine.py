@@ -407,7 +407,7 @@ class TestAnswerWithoutRelay(EngineCase):
         self.assertEqual([e["data"]["question"] for e in self.store.events("r1", "question")], ["C3?"])
 
     def test_the_question_of_another_worker_than_the_expected_relay_is_ignored(self):
-        self._asks_again("product", "ancien")
+        self._asks_again("product", "old")
         self.assertEqual(self._ignored(), ["question"])
         self.assertEqual([e["data"]["question"] for e in self.store.events("r1", "question")], ["C3?"])
 
@@ -418,7 +418,7 @@ class TestAnswerWithoutRelay(EngineCase):
         self.assertEqual(self.orch.answers, [])
 
     def test_the_answer_of_another_worker_is_not_the_one_of_the_expected_relay(self):
-        self._answers("product", "ancien")
+        self._answers("product", "old")
         self.assertEqual(self._late_answers(), ["stale"])
         self.assertEqual(self.orch.answers, [])
 
@@ -568,11 +568,11 @@ class TestComposition(EngineCase):
 
     def test_a_run_launched_under_the_folder_name_still_plays(self):
         # #36: after the version upgrade, the only repo carries the GitHub name; the run keeps its key
-        self.config["repos"] = [{"name": "app", "path": "/clones/mon-projet"}]
+        self.config["repos"] = [{"name": "app", "path": "/clones/my-project"}]
         wf = workflow("go", node("go", "action", "x", {"ok": "done"}, for_each="repos"))
-        state = self.state(context={"in_play": ["mon-projet"]})
+        state = self.state(context={"in_play": ["my-project"]})
         self.assertEqual(self.run_of(wf, state).play(), "done")
-        self.assertEqual(self.calls, [("x", "mon-projet")])
+        self.assertEqual(self.calls, [("x", "my-project")])
 
     def test_a_single_default_repo(self):
         wf = workflow("go", node("go", "action", "x", {"ok": "done"}, for_each="repos"))
@@ -785,9 +785,9 @@ class TestRunDone(EngineCase):
         state = self.state()
         state.context["published"] = {"a": 11, "b": 12}
         self.run_of(quick(), state).play()
-        (fait,) = self._done()
-        self.assertEqual(fait.to, "first-mate")
-        self.assertEqual(fait.body["detail"], {"run": "r1", "workflow": "test", "family": "building",
+        (done,) = self._done()
+        self.assertEqual(done.to, "first-mate")
+        self.assertEqual(done.body["detail"], {"run": "r1", "workflow": "test", "family": "building",
                                                "status": "done", "project": PROJECT, "issue": 7,
                                                "published": {"a": 11, "b": 12}})
 

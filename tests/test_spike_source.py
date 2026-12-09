@@ -74,14 +74,14 @@ class ReportEndToEnd(unittest.TestCase):
     """C1: the run of a Spike with a source comments it after its label and before its report."""
 
     def test_c1_the_run_comments_the_source_once(self):
-        banc = BenchWithoutCi()
-        banc.host.add_issue(PROJECT, 90, type="Opportunity")
-        banc.host.add_issue(PROJECT, 95, "Does it hold", type="Spike", body=BLOCK)
-        banc.orch.script("architect", [done("Outcome: refuted — it does not", outcome="refuted")])
-        self.assertEqual("done", banc.play(banc.run("spike", banc.state("spike", "s95", issue=95))))
+        bench = BenchWithoutCi()
+        bench.host.add_issue(PROJECT, 90, type="Opportunity")
+        bench.host.add_issue(PROJECT, 95, "Does it hold", type="Spike", body=BLOCK)
+        bench.orch.script("architect", [done("Outcome: refuted — it does not", outcome="refuted")])
+        self.assertEqual("done", bench.play(bench.run("spike", bench.state("spike", "s95", issue=95))))
         self.assertEqual([("worktree", "ok"), ("spike", "done"), ("push", "ok"), ("label", "ok"), ("source", "ok"),
-                          ("report", "ok"), ("close", "ok"), ("cleanup", "ok")], banc.results("s95"))
-        (line,) = [body for _, number, body in banc.host.comments if number == 90]
+                          ("report", "ok"), ("close", "ok"), ("cleanup", "ok")], bench.results("s95"))
+        (line,) = [body for _, number, body in bench.host.comments if number == 90]
         self.assertRegex(line, rf"^Spiked in #95: refuted — https://github\.com/{PROJECT}/tree/spike/95-")
 
 

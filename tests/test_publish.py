@@ -43,8 +43,8 @@ class TestPublish(unittest.TestCase):
         patcher.start()
         self.addCleanup(patcher.stop)
 
-    def _open(self, sujet="Let users sign in"):
-        return workspace.open_workspace(self.ports, self.config, sujet)
+    def _open(self, subject="Let users sign in"):
+        return workspace.open_workspace(self.ports, self.config, subject)
 
     def test_workspace_registers_an_interactive_run_without_a_process(self):
         state = self._open()

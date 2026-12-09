@@ -25,7 +25,7 @@ class TestYamlish(unittest.TestCase):
 
     def test_ignores_comments_and_blank_lines(self):
         """A comment alone or at the end of a line disappears; a # glued to a word stays."""
-        data = yamlish.parse("# titre\n\na: 1  # fin\nb: c#d\n")
+        data = yamlish.parse("# title\n\na: 1  # end\nb: c#d\n")
         self.assertEqual(data, {"a": 1, "b": "c#d"})
 
     def test_reads_a_multiline_string(self):
@@ -69,7 +69,7 @@ class TestYamlish(unittest.TestCase):
         self._refuse("a: 1\n    b: 2\n", 2, "indentation")
 
     def test_refuses_an_empty_document(self):
-        self._refuse("# rien\n", 1, "empty")
+        self._refuse("# nothing\n", 1, "empty")
 
     def _refuse(self, text, line, fragment):
         with self.assertRaises(YamlishError) as caught:

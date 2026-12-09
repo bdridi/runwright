@@ -58,7 +58,7 @@ class TestReleasePush(_ReleaseRepository):
         self._main_moved_meanwhile()
         pushed = subprocess.run(["bash", "-c", _push_line()], cwd=self.runner, capture_output=True, text=True,
                                 env={**os.environ, "VERSION": VERSION, "GIT_CONFIG_GLOBAL": os.devnull})
-        self.assertNotEqual(pushed.returncode, 0, "main a avancé : le push doit être refusé")
+        self.assertNotEqual(pushed.returncode, 0, "main moved: the push must be refused")
         self.assertEqual(_git(self.remote, "tag", "--list", f"v{VERSION}").strip(), "",
                          f"tag v{VERSION} left on the remote after main was refused: {_push_line()}")
 

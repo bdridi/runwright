@@ -74,25 +74,25 @@ class TestReposToPlay(unittest.TestCase):
 class TestKeyOfARunInProgress(unittest.TestCase):
     """#36: a run launched when the only repo carried its folder name keeps that key."""
 
-    REPO = {"name": "app", "path": "/clones/mon-projet"}
+    REPO = {"name": "app", "path": "/clones/my-project"}
 
     def test_a_run_filed_under_the_folder_name_still_plays(self):
-        context = {"in_play": ["mon-projet"], "repos": {"mon-projet": {"worktree": "/wt"}}}
+        context = {"in_play": ["my-project"], "repos": {"my-project": {"worktree": "/wt"}}}
         repos = scope.repos_for_run([self.REPO], context)
         playing = scope.repos_to_play(repos, context["in_play"], [])
-        self.assertEqual(["mon-projet"], [repo["name"] for repo in playing])
+        self.assertEqual(["my-project"], [repo["name"] for repo in playing])
         self.assertEqual("/wt", scope.working_dir(context, playing[0]))
 
     def test_a_location_alone_is_enough_to_keep_the_key(self):
-        repos = scope.repos_for_run([self.REPO], {"repos": {"mon-projet": {}}})
-        self.assertEqual("mon-projet", repos[0]["name"])
+        repos = scope.repos_for_run([self.REPO], {"repos": {"my-project": {}}})
+        self.assertEqual("my-project", repos[0]["name"])
 
     def test_a_new_run_takes_the_config_name(self):
         self.assertEqual([self.REPO], scope.repos_for_run([self.REPO], {}))
         self.assertEqual([self.REPO], scope.repos_for_run([self.REPO], {"in_play": ["app"]}))
 
     def test_another_key_than_the_folder_renames_nothing(self):
-        self.assertEqual([self.REPO], scope.repos_for_run([self.REPO], {"in_play": ["autre"]}))
+        self.assertEqual([self.REPO], scope.repos_for_run([self.REPO], {"in_play": ["other"]}))
 
     def test_several_repos_are_never_renamed(self):
         self.assertEqual(REPOS, scope.repos_for_run(REPOS, {"in_play": ["api"]}))

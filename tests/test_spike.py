@@ -102,43 +102,44 @@ class AReadySpikeStartsSpike(BuildingCase):
 
 
 class SpikeEndToEnd(unittest.TestCase):
-    """C2, C3: the branch is pushed without PR or merge, then the conclusion is labelled, commented, the issue closed."""
+    """C2, C3: the branch is pushed without PR or merge, then the conclusion is labelled, commented, the issue
+    closed."""
 
     def setUp(self):
-        self.banc = BenchWithoutCi()
-        self.banc.host.add_issue(PROJECT, 95, "Does the queue survive a restart", type="Spike")
+        self.bench = BenchWithoutCi()
+        self.bench.host.add_issue(PROJECT, 95, "Does the queue survive a restart", type="Spike")
 
     def play(self, report):
-        self.banc.orch.script("architect", [report])
-        return self.banc.play(self.banc.run("spike", self.banc.state("spike", "s95", issue=95)))
+        self.bench.orch.script("architect", [report])
+        return self.bench.play(self.bench.run("spike", self.bench.state("spike", "s95", issue=95)))
 
     def issue(self):
-        return self.banc.host.get_issue(PROJECT, 95)
+        return self.bench.host.get_issue(PROJECT, 95)
 
     def test_c2_the_run_pushes_the_branch_without_pr_or_merge_then_cleans_up(self):
         self.assertEqual("done", self.play(done("Outcome: confirmed — it survives", outcome="confirmed")))
         self.assertEqual([("worktree", "ok"), ("spike", "done"), ("push", "ok"), ("label", "ok"), ("source", "ok"),
-                          ("report", "ok"), ("close", "ok"), ("cleanup", "ok")], self.banc.results("s95"))
-        pushes = [args for args, _ in self.banc.processes if args[:2] == ["git", "push"]]
+                          ("report", "ok"), ("close", "ok"), ("cleanup", "ok")], self.bench.results("s95"))
+        pushes = [args for args, _ in self.bench.processes if args[:2] == ["git", "push"]]
         self.assertEqual(1, len(pushes))
         self.assertRegex(pushes[0][-1], r"^HEAD:refs/heads/spike/95-")
-        self.assertEqual({}, self.banc.host.pulls)
-        self.assertEqual([], [call for call in self.banc.host.calls if call[0] in ("open_pull_request", "merge")])
-        self.assertEqual([], self.banc.orch.worktrees)
+        self.assertEqual({}, self.bench.host.pulls)
+        self.assertEqual([], [call for call in self.bench.host.calls if call[0] in ("open_pull_request", "merge")])
+        self.assertEqual([], self.bench.orch.worktrees)
 
     def test_c3_the_outcome_is_labelled_commented_and_the_issue_closed(self):
         self.play(done("Outcome: confirmed — it survives", outcome="confirmed"))
-        (comment,) = [body for _, _, body in self.banc.host.comments]
+        (comment,) = [body for _, _, body in self.bench.host.comments]
         self.assertTrue(comment.startswith("**done** — Outcome: confirmed — "))
         self.assertEqual(["outcome:confirmed"], self.issue().labels)
         self.assertEqual("closed", self.issue().state)
 
     def test_c3_an_unknown_outcome_escalates_without_comment_or_label_and_the_issue_stays_open(self):
         self.assertEqual("escalated", self.play(done("Outcome: x", outcome="x")))
-        escalation = self.banc.orch.messages_to("first-mate", "escalation")[-1].body
+        escalation = self.bench.orch.messages_to("first-mate", "escalation")[-1].body
         self.assertEqual("action.error", escalation["cause"])
         self.assertIn(f"mark_outcome: outcome 'x' is not one of {THREE}", escalation["context"])
-        self.assertEqual([], self.banc.host.comments)
+        self.assertEqual([], self.bench.host.comments)
         self.assertEqual([], self.issue().labels)
         self.assertEqual("open", self.issue().state)
 

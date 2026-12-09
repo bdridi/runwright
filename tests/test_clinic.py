@@ -89,7 +89,7 @@ class SnapshotTest(ClinicCase):
 
     def test_a_missing_or_unreadable_file_gives_nothing(self):
         self.assertIsNone(doctor_report.read(self.snapshot))
-        for text in ("pas du JSON", "[]", '{"checks": 3}', '{"captured_at": "hier", "checks": []}',
+        for text in ("not JSON", "[]", '{"checks": 3}', '{"captured_at": "yesterday", "checks": []}',
                      '{"captured_at": "2026-12-07T12:00:00+00:00", "checks": 3}'):
             self.snapshot.write_text(text)
             self.assertIsNone(doctor_report.read(self.snapshot), text)
@@ -200,7 +200,7 @@ class OverviewTest(ClinicCase):
     def test_without_a_path_or_with_an_unreadable_file_the_report_is_null(self):
         self.assertIsNone(self.overview()["doctor"])
         self.assertIsNone(self.overview(doctor_path=self.snapshot)["doctor"])
-        self.snapshot.write_text("pas du JSON")
+        self.snapshot.write_text("not JSON")
         self.assertIsNone(self.overview(doctor_path=self.snapshot)["doctor"])
 
     def test_the_aliases_come_from_the_provider(self):
@@ -238,10 +238,11 @@ class OverviewTest(ClinicCase):
 
 
 class DashboardCommandTest(ClinicCase):
-    """C2: the registry gives the aliases, and `runwright dashboard` passes them to the server with the report's path."""
+    """C2: the registry gives the aliases, and `runwright dashboard` passes them to the server with the report's
+    path."""
 
     def test_the_registry_aliases(self):
-        config = {"projects": {"bakery": {"project": "acme/bakery"}, "sans-repo": {"path": "/x"}}}
+        config = {"projects": {"bakery": {"project": "acme/bakery"}, "without-repo": {"path": "/x"}}}
         self.assertEqual({"acme/bakery": "bakery"}, registry_aliases(config))
 
     def test_the_dashboard_receives_the_report_path_and_the_aliases(self):

@@ -116,8 +116,8 @@ class TestConflictingPr(unittest.TestCase):
     def test_a_conflicting_pr_goes_through_resolve_then_the_proof(self):
         bench = BenchWithoutCi()
         bench.host.add_issue(PROJECT, 9, "Proof returns ok in 2 ms")
-        etats = iter(["conflicting"])
-        bench.host.mergeable = lambda project, pr: next(etats, "mergeable")
+        state_list = iter(["conflicting"])
+        bench.host.mergeable = lambda project, pr: next(state_list, "mergeable")
         bench.host.set_ci_after_open(PROJECT, "green")
         bench.orch.script("developer", [done("fixed"), done("merged main")])
 
@@ -376,8 +376,8 @@ class TestBuild(unittest.TestCase):
 
         bench.play(bench.run("strict-quick", bench.state("strict-quick", "s1", issue=7)))
 
-        [_, retour] = [w["prompt"] for w in bench.orch.started if w["role"] == "developer"]
-        self.assertRegex(retour, r"CI[^\n]*\bred\b")
+        [_, returned_value] = [w["prompt"] for w in bench.orch.started if w["role"] == "developer"]
+        self.assertRegex(returned_value, r"CI[^\n]*\bred\b")
 
 
     def test_build_running_ci_waits_for_the_fact_then_merges(self):
@@ -760,16 +760,16 @@ class TestResume(unittest.TestCase):
         bench.host.add_issue(PROJECT, 7, "Add a wishlist")
         bench.orch.script("developer", [done("coded")])
         run = bench.run("quick", bench.state("quick", "q1", issue=7))
-        vrai_merge = bench.host.merge
+        real_merge = bench.host.merge
 
         def merge_then_die(project, pr):
-            vrai_merge(project, pr)
+            real_merge(project, pr)
             raise KeyboardInterrupt("the process dies right after the merge")
 
         bench.host.merge = merge_then_die
         with self.assertRaises(KeyboardInterrupt):
             bench.play(run)
-        bench.host.merge = vrai_merge
+        bench.host.merge = real_merge
         self.assertEqual("merge", bench.store.load_run("q1")["node"])
 
         self.assertEqual("done", bench.play(bench.reload("quick", "q1")))
@@ -824,8 +824,8 @@ class TestDashboard(unittest.TestCase):
 
         started = [e["node"] for e in detail["events"] if e["kind"] == "node_started"]
         self.assertEqual(["home_worktree", "plan", "plan_gate"], started)
-        resultats = [(e["node"], e["data"]["result"]) for e in detail["events"] if e["kind"] == "node_result"]
-        self.assertEqual([("home_worktree", "ok"), ("plan", "done")], resultats)
+        node_results = [(e["node"], e["data"]["result"]) for e in detail["events"] if e["kind"] == "node_result"]
+        self.assertEqual([("home_worktree", "ok"), ("plan", "done")], node_results)
         self.assertEqual([("plan", "done", "plan written")],
                          [(r["node"], r["result"], r["summary"]) for r in detail["reports"]])
         self.assertEqual("gate.plan", detail["escalation"]["cause"])

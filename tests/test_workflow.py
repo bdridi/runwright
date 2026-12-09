@@ -101,9 +101,9 @@ class TestWorkflow(unittest.TestCase):
     def test_a_refused_home_cleanup_goes_to_the_owner(self):
         """#110: every workflow opening the home worktree escalates when its cleanup refuses it."""
         flows = {name: workflow.load(path) for name, path in workflow.discover(None).items()}
-        avec_home = {name: flow for name, flow in flows.items() if "home_worktree" in flow.nodes}
-        self.assertEqual({"build"}, set(avec_home))
-        for name, flow in avec_home.items():
+        with_home = {name: flow for name, flow in flows.items() if "home_worktree" in flow.nodes}
+        self.assertEqual({"build"}, set(with_home))
+        for name, flow in with_home.items():
             with self.subTest(workflow=name):
                 self.assertEqual(workflow.Transition("escalate"), flow.nodes["home_cleanup"].on["red"])
 

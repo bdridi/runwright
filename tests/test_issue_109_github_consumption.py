@@ -1,4 +1,5 @@
-"""Tests of #109: the GitHub consumption of the monitor (a list per project and per round, milestones, cadence, limit)."""
+"""Tests of #109: the GitHub consumption of the monitor (a list per project and per round, milestones, cadence,
+limit)."""
 
 import contextlib
 import io

@@ -227,7 +227,8 @@ class OrcaAdapterTest(unittest.TestCase):
         self.assertEqual(self.runner.last(), ["worktree", "rm", "--worktree", "path:/tmp/wt", "--force", "--json"])
 
     def test_remove_worktree_already_gone_is_not_an_error(self):
-        """#49: Orca answers `selector_not_found` for a worktree already removed; removal is idempotent, like the fake."""
+        """#49: Orca answers `selector_not_found` for a worktree already removed; removal is idempotent, like the
+        fake."""
         gone = OrcaError('orca worktree rm --worktree failed: {"ok": false, "error": {"code": "selector_not_found"}}')
         self.orca({"worktree rm": gone}).remove_worktree("/tmp/gone")
 
@@ -308,26 +309,26 @@ class OrcaBox:
     consumed it; `--wait` returns at once if there is unread mail left, else expires (`timed out`)."""
 
     def __init__(self, messages):
-        self.non_lus = list(messages)
-        self.attentes_eveillees = 0  # the `--wait` returned at once, for lack of an empty box on the Orca side
-        self.reponse_perdue = None  # the error of the next consuming check: the batch is marked read, but not returned
+        self.unread = list(messages)
+        self.woken_waits = 0  # the `--wait` returned at once, for lack of an empty box on the Orca side
+        self.lost_answer = None  # the error of the next consuming check: the batch is marked read, but not returned
 
     def __call__(self, args, input=None):
         if args[:2] == ["orchestration", "run-create"]:
             return json.dumps({"id": "run_abc"})
         if args[:2] != ["orchestration", "check"]:
             return "{}"
-        rendus = list(self.non_lus)
+        returned_ones = list(self.unread)
         if "--wait" in args:
-            if not rendus:
+            if not returned_ones:
                 raise OrcaError("orca check failed: timed out")
-            self.attentes_eveillees += 1
+            self.woken_waits += 1
         if "--peek" not in args and "--all" not in args:
-            self.non_lus = []
-            if self.reponse_perdue:
-                erreur, self.reponse_perdue = self.reponse_perdue, None
-                raise erreur
-        return json.dumps({"result": {"messages": rendus}})
+            self.unread = []
+            if self.lost_answer:
+                refused_http, self.lost_answer = self.lost_answer, None
+                raise refused_http
+        return json.dumps({"result": {"messages": returned_ones}})
 
 
 class TestWaitOnAcknowledgedMessages(unittest.TestCase):
@@ -340,47 +341,47 @@ class TestWaitOnAcknowledgedMessages(unittest.TestCase):
 
     def test_an_acknowledged_message_no_longer_wakes_the_box_wait(self):
         header = {"runwright": "message", "kind": "report", "from": "worker:d1", "to": "run:r1"}
-        boite = OrcaBox([{"id": "m1", "body": json.dumps(header) + '\n{"result": "done"}'}])
-        orca = Orca(boite, boxes_path=str(Path(self.dir.name) / "boxes.json"))
+        box = OrcaBox([{"id": "m1", "body": json.dumps(header) + '\n{"result": "done"}'}])
+        orca = Orca(box, boxes_path=str(Path(self.dir.name) / "boxes.json"))
         orca.open_box("run:r1", "Run r1")
         for message in orca.check("run:r1"):  # what Run._read_mailbox does
             orca.ack("run:r1", message.id)
         for _ in range(3):  # what Run.play does when has_unread is false and no worker is waiting
             self.assertEqual(orca.check("run:r1", wait=True, timeout=0), [])
-        self.assertEqual(boite.attentes_eveillees, 0, "each --wait woke at once on a message already acked")
+        self.assertEqual(box.woken_waits, 0, "each --wait woke at once on a message already acked")
 
     def test_a_message_arriving_before_the_ack_and_consumed_with_it_is_not_lost(self):
         boxes = str(Path(self.dir.name) / "boxes.json")
-        boite = OrcaBox([{"id": "m1", "type": "status", "body": "un"}])
-        orca = Orca(boite, boxes_path=boxes)
+        box = OrcaBox([{"id": "m1", "type": "status", "body": "un"}])
+        orca = Orca(box, boxes_path=boxes)
         orca.open_box("run:r1", "Run r1")
         orca.check("run:r1")
-        boite.non_lus.append({"id": "m2", "type": "status", "body": "deux"})
+        box.unread.append({"id": "m2", "type": "status", "body": "two"})
         orca.ack("run:r1", "m1")
-        relu = Orca(boite, boxes_path=boxes)  # kept on disk: another process finds it again
-        self.assertEqual([m.id for m in relu.check("run:r1", wait=True, timeout=0)], ["m2"])
-        relu.ack("run:r1", "m2")
-        self.assertEqual(relu.check("run:r1"), [])
+        reread = Orca(box, boxes_path=boxes)  # kept on disk: another process finds it again
+        self.assertEqual([m.id for m in reread.check("run:r1", wait=True, timeout=0)], ["m2"])
+        reread.ack("run:r1", "m2")
+        self.assertEqual(reread.check("run:r1"), [])
 
     def test_a_consumption_whose_answer_is_lost_does_not_lose_the_message(self):
-        for panne in ("orca orchestration check timed out", "orca orchestration check failed: socket closed"):
-            with self.subTest(panne=panne):
-                boite = OrcaBox([{"id": "m1", "type": "status", "body": "un"}])
-                orca = Orca(boite, boxes_path=str(Path(self.dir.name) / f"{len(panne)}.json"))
+        for failure in ("orca orchestration check timed out", "orca orchestration check failed: socket closed"):
+            with self.subTest(failure=failure):
+                box = OrcaBox([{"id": "m1", "type": "status", "body": "un"}])
+                orca = Orca(box, boxes_path=str(Path(self.dir.name) / f"{len(failure)}.json"))
                 orca.open_box("run:r1", "Run r1")
                 orca.check("run:r1")
-                boite.non_lus.append({"id": "m2", "type": "status", "body": "deux"})
-                boite.reponse_perdue = OrcaError(panne)
-                with contextlib.redirect_stderr(io.StringIO()) as avertissement:
+                box.unread.append({"id": "m2", "type": "status", "body": "two"})
+                box.lost_answer = OrcaError(failure)
+                with contextlib.redirect_stderr(io.StringIO()) as warning:
                     orca.ack("run:r1", "m1")
-                self.assertIn(panne, avertissement.getvalue())
-                self.assertEqual(boite.non_lus, [])  # Orca did mark it read
+                self.assertIn(failure, warning.getvalue())
+                self.assertEqual(box.unread, [])  # Orca did mark it read
                 self.assertEqual([m.id for m in orca.check("run:r1")], ["m2"])
 
     def test_a_wait_woken_by_acknowledged_mail_only_pauses_longer_and_longer(self):
-        boite, pauses = OrcaBox([{"id": "m1", "type": "status", "body": "un"}]), []
+        box, pauses = OrcaBox([{"id": "m1", "type": "status", "body": "un"}]), []
         boxes = Path(self.dir.name) / "boxes.json"
-        orca = Orca(boite, boxes_path=str(boxes), sleep=pauses.append)
+        orca = Orca(box, boxes_path=str(boxes), sleep=pauses.append)
         orca.open_box("run:r1", "Run r1")
         state = json.loads(boxes.read_text())
         state["acked"] = {"run:r1": ["m1"]}  # a local acknowledgement only, as before the fix
@@ -389,9 +390,9 @@ class TestWaitOnAcknowledgedMessages(unittest.TestCase):
             orca.check("run:r1", wait=True)
         orca.check("run:r1", wait=True, timeout=5)
         self.assertEqual(pauses, [2, 4, 8, 16, 30, 30, 5])
-        boite.non_lus.append({"id": "m2", "type": "status", "body": "deux"})
+        box.unread.append({"id": "m2", "type": "status", "body": "two"})
         orca.check("run:r1", wait=True)
-        boite.non_lus.pop()
+        box.unread.pop()
         orca.check("run:r1", wait=True)
         self.assertEqual(pauses[-1], 2)  # new mail puts the pause back to its start
 
@@ -405,27 +406,27 @@ class TestSharedBoxFile(unittest.TestCase):
         self.boxes = str(Path(self.dir.name) / "boxes.json")
 
     def test_a_change_waits_for_the_one_in_progress_to_end(self):
-        premier, second = Orca(FakeRunner(), boxes_path=self.boxes), Orca(FakeRunner(), boxes_path=self.boxes)
-        autre = threading.Thread(target=second._remember_worker, args=("d2", "run:r2", "developer", ""))
-        with premier._updating() as state:
-            autre.start()
-            autre.join(0.2)
-            self.assertTrue(autre.is_alive())
+        first_one, second = Orca(FakeRunner(), boxes_path=self.boxes), Orca(FakeRunner(), boxes_path=self.boxes)
+        other = threading.Thread(target=second._remember_worker, args=("d2", "run:r2", "developer", ""))
+        with first_one._updating() as state:
+            other.start()
+            other.join(0.2)
+            self.assertTrue(other.is_alive())
             state["held"]["run:r1"] = [{"id": "m1"}]
-        autre.join(5)
-        ecrit = json.loads(Path(self.boxes).read_text())
-        self.assertEqual((list(ecrit["held"]), list(ecrit["workers"])), (["run:r1"], ["d2"]))
+        other.join(5)
+        written = json.loads(Path(self.boxes).read_text())
+        self.assertEqual((list(written["held"]), list(written["workers"])), (["run:r1"], ["d2"]))
 
     def test_opening_a_box_keeps_what_was_written_during_its_commands(self):
-        voisin = Orca(FakeRunner(), boxes_path=self.boxes)
+        neighbour = Orca(FakeRunner(), boxes_path=self.boxes)
 
         def runner(args, input=None):
-            voisin._remember_worker("d2", "run:r2", "developer", "")
+            neighbour._remember_worker("d2", "run:r2", "developer", "")
             return json.dumps({"id": "run_abc"})
 
         Orca(runner, boxes_path=self.boxes).open_box("run:r1", "Run r1")
-        ecrit = json.loads(Path(self.boxes).read_text())
-        self.assertEqual((list(ecrit["boxes"]), list(ecrit["workers"])), (["run:r1"], ["d2"]))
+        written = json.loads(Path(self.boxes).read_text())
+        self.assertEqual((list(written["boxes"]), list(written["workers"])), (["run:r1"], ["d2"]))
 
 
 class WindowedOrcaBox(OrcaBox):
@@ -434,20 +435,20 @@ class WindowedOrcaBox(OrcaBox):
 
     PEEK_MAX = 100
 
-    def __init__(self, messages, consommation_refusee=None):
+    def __init__(self, messages, consumption_refused=None):
         super().__init__(messages)
-        self.consommation_refusee = consommation_refusee
-        self.lus = []  # messages already read on the Orca side: only `inbox` still returns them
+        self.consumption_refused = consumption_refused
+        self.read_ones = []  # messages already read on the Orca side: only `inbox` still returns them
 
     def __call__(self, args, input=None):
         if args[:2] == ["orchestration", "inbox"]:
-            rows = [{**m, "read": 1} for m in self.lus] + [{**m, "read": 0} for m in self.non_lus]
+            rows = [{**m, "read": 1} for m in self.read_ones] + [{**m, "read": 0} for m in self.unread]
             return json.dumps({"result": {"messages": rows[::-1][:int(args[args.index("--limit") + 1])]}})
         if args[:2] == ["orchestration", "check"] and "--peek" not in args and "--all" not in args:
-            if self.consommation_refusee:
-                raise self.consommation_refusee
+            if self.consumption_refused:
+                raise self.consumption_refused
         if args[:2] == ["orchestration", "check"] and "--peek" in args:
-            return json.dumps({"result": {"messages": self.non_lus[:self.PEEK_MAX]}})
+            return json.dumps({"result": {"messages": self.unread[:self.PEEK_MAX]}})
         return super().__call__(args, input)
 
 
@@ -462,17 +463,17 @@ class TestEscalationHiddenBehindAcknowledgedMail(unittest.TestCase):
         self.boxes = Path(self.dir.name) / "boxes.json"
 
     def box_full_of_acknowledged(self):
-        anciens = [{"id": f"m{n}", "type": "status", "body": f"fait {n}"} for n in range(100)]
-        boite = WindowedOrcaBox(anciens, consommation_refusee=OrcaError("orca orchestration check failed: fenced"))
-        orca = Orca(boite, boxes_path=str(self.boxes))
+        old_ones = [{"id": f"m{n}", "type": "status", "body": f"done {n}"} for n in range(100)]
+        box = WindowedOrcaBox(old_ones, consumption_refused=OrcaError("orca orchestration check failed: fenced"))
+        orca = Orca(box, boxes_path=str(self.boxes))
         orca.open_box("run:fm", "First-mate")
         with contextlib.redirect_stderr(io.StringIO()):
             for message in orca.check("run:fm"):  # what `runwright check` does: each message is acknowledged
                 orca.ack("run:fm", message.id)
         header = {"runwright": "message", "kind": "escalation", "from": "run:improve-20-02de", "to": "first-mate"}
-        escalade = {"item": "bdridi/runwright#20", "node": "merge_gate", "cause": "gate.merge"}
-        boite.non_lus.append({"id": "escalade", "type": "status",
-                              "body": json.dumps(header) + "\n" + json.dumps(escalade)})
+        escalation = {"item": "bdridi/runwright#20", "node": "merge_gate", "cause": "gate.merge"}
+        box.unread.append({"id": "escalade", "type": "status",
+                              "body": json.dumps(header) + "\n" + json.dumps(escalation)})
         return orca
 
     def test_an_escalation_after_a_hundred_acknowledged_messages_is_returned_by_check(self):
@@ -486,22 +487,22 @@ class TestEscalationHiddenBehindAcknowledgedMail(unittest.TestCase):
 
     def test_acknowledged_mail_left_unread_is_counted_with_the_consumption_failure(self):
         orca = self.box_full_of_acknowledged()
-        nombre, panne = orca.unread_acked("run:fm")
-        self.assertEqual(nombre, 100)
-        self.assertIn("fenced", panne)
+        count, failure = orca.unread_acked("run:fm")
+        self.assertEqual(count, 100)
+        self.assertIn("fenced", failure)
 
     def test_a_consumption_that_resumes_clears_the_noted_failure(self):
         orca = self.box_full_of_acknowledged()
-        orca._runner.consommation_refusee = None
+        orca._runner.consumption_refused = None
         orca.ack("run:fm", "escalade")
         self.assertEqual(orca.unread_acked("run:fm")[1], "")
 
     def test_a_message_already_read_on_the_orca_side_does_not_come_back(self):
-        boite = WindowedOrcaBox([{"id": "neuf", "type": "status", "body": "neuf"}])
-        boite.lus = [{"id": "ancien", "type": "status", "body": "traité avant la liste des acquittés"}]
-        orca = Orca(boite, boxes_path=str(self.boxes))
+        box = WindowedOrcaBox([{"id": "new", "type": "status", "body": "new"}])
+        box.read_ones = [{"id": "old", "type": "status", "body": "handled before the acknowledged list"}]
+        orca = Orca(box, boxes_path=str(self.boxes))
         orca.open_box("run:fm", "First-mate")
-        self.assertEqual([m.id for m in orca.check("run:fm")], ["neuf"])
+        self.assertEqual([m.id for m in orca.check("run:fm")], ["new"])
 
 
 if __name__ == "__main__":

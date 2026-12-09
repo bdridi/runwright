@@ -1,4 +1,5 @@
-"""Tests of the move from shaping to building: the `proposed` -> `ready` queue, `runwright next` and the monitor probes."""
+"""Tests of the move from shaping to building: the `proposed` -> `ready` queue, `runwright next` and the monitor
+probes."""
 
 import contextlib
 import io
@@ -390,8 +391,8 @@ class UnblockedProbeTest(BuildingCase):
         self.host.issues[(PROJECT, 1)].state = "closed"
         self.probe()
         self.probe()
-        (fait,) = self.facts()
-        self.assertEqual(fait.body["detail"]["issue"], 2)
+        (done,) = self.facts()
+        self.assertEqual(done.body["detail"]["issue"], 2)
 
     def test_silent_while_a_blocker_is_open(self):
         self.probe()
@@ -541,8 +542,8 @@ class ReadyProbeTest(BuildingCase):
         self.ready(1)
         self.assertEqual(self.probe(), ["sent issue.triggered to first-mate"])
         self.probe()
-        (fait,) = self.facts()
-        self.assertEqual(fait.body["detail"], {"project": PROJECT, "issue": 1, "title": "Wishlist", "status": "ready",
+        (done,) = self.facts()
+        self.assertEqual(done.body["detail"], {"project": PROJECT, "issue": 1, "title": "Wishlist", "status": "ready",
                                                "workflow": "build"})
 
     def test_c3_an_issue_with_a_live_run_is_not_signalled_and_next_launches_nothing(self):
@@ -560,8 +561,8 @@ class ReadyProbeTest(BuildingCase):
         self.run_of(3, "done")
         self.probe()
         self.probe()
-        (fait,) = self.facts()
-        self.assertEqual(3, fait.body["detail"]["issue"])
+        (done,) = self.facts()
+        self.assertEqual(3, done.body["detail"]["issue"])
         (line,) = [line for line in self.next_lines() if "#3" in line or "-3-" in line]
         self.assertRegex(line, r"^launched build-3-\w+ ")
 
@@ -608,12 +609,12 @@ class ReadyProbeTest(BuildingCase):
     def test_an_unreadable_project_does_not_stop_the_others(self):
         self.host.add_issue("acme/other", 5)
         self.host.set_field("acme/other", 5, "Legacy status", "ready")
-        lire = self.host.issues_with_field
+        read_back = self.host.issues_with_field
 
         def capricious(project, field, value):
             if project == PROJECT:
                 raise RuntimeError("gh down")
-            return lire(project, field, value)
+            return read_back(project, field, value)
         self.host.issues_with_field = capricious
         lines = self.probe({**self.config, "projects": {"other": {"project": "acme/other", "path": self.other_dir()}}})
         self.assertIn("sent issue.triggered to first-mate", lines)
@@ -671,7 +672,8 @@ class ProjectDirectorStatusTest(BuildingCase):
 
 
 class BrokenTriggersTest(BuildingCase):
-    """A wrong `[triggers]` table, or a leftover of `[launch.by_size]`, refuses what launches and lets the monitor go on."""
+    """A wrong `[triggers]` table, or a leftover of `[launch.by_size]`, refuses what launches and lets the monitor go
+    on."""
     LEGACY = ('[launch.by_size]\nsmall = "quick"\n[launch.by_type]\nTask = "build"\n')
     REPLACED = ('[launch.by_type] and [launch.by_size] are replaced by [triggers] (machine): write '
                 '"ready.Task" = "build", "ready.*.small" = "quick" in [triggers] and remove them')
@@ -769,8 +771,8 @@ class PublishedReadyTest(BuildingCase):
         actions.publish_issues(ctx)
         self.run_of(9, "done", "shape-1")
         monitor.probe_issues(self.ports, self.config, NOW)
-        (fait,) = [m for m in self.orch.messages_to("first-mate", "fact") if m.body["fact"] == "issue.triggered"]
-        self.assertEqual(fait.body["detail"]["title"], "A")
+        (done,) = [m for m in self.orch.messages_to("first-mate", "fact") if m.body["fact"] == "issue.triggered"]
+        self.assertEqual(done.body["detail"]["title"], "A")
 
 
 class MigrateFieldsTest(unittest.TestCase):

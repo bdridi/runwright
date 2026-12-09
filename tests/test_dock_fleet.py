@@ -8,8 +8,8 @@ import unittest
 from tests.test_dashboard_english import EMPTY_OVERVIEW, PAGE, _play, _words
 from tests.test_project_cards import _rule
 
-ORCHARD, MURPHY, RUNWRIGHT, OUTSIDE = "acme/orchard", "acme/bakery", "acme/runwright", "else/where"
-REGISTRY = {ORCHARD: "orchard", MURPHY: "bakery", RUNWRIGHT: "runwright"}
+ORCHARD, BAKERY, RUNWRIGHT, OUTSIDE = "acme/orchard", "acme/bakery", "acme/runwright", "else/where"
+REGISTRY = {ORCHARD: "orchard", BAKERY: "bakery", RUNWRIGHT: "runwright"}
 
 
 def _live(project: str, issue: int, workflow: str, progress: float | None) -> dict:
@@ -18,7 +18,7 @@ def _live(project: str, issue: int, workflow: str, progress: float | None) -> di
 
 
 BUSY = [_live(ORCHARD, 49, "build", .62), _live(ORCHARD, 56, "heal", .18),
-        _live(MURPHY, 31, "quick", .85), _live(RUNWRIGHT, 192, "quick", .35)]
+        _live(BAKERY, 31, "quick", .85), _live(RUNWRIGHT, 192, "quick", .35)]
 
 
 def _band(live: list = BUSY, waiting: list | None = None, state: str = "sailing") -> str:
@@ -112,7 +112,7 @@ class MovingOnTest(unittest.TestCase):
 
 
 def _waiting(count: int) -> list:
-    projects = [MURPHY, OUTSIDE, ORCHARD]
+    projects = [BAKERY, OUTSIDE, ORCHARD]
     return [{"project": projects[n % 3], "issue": 60 + n, "title": f"Issue {n}", "workflow": "build"} for n in range(count)]
 
 

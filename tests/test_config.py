@@ -8,17 +8,17 @@ from runwright import config as cfg
 from runwright import trust
 
 
-def _write(dossier: Path, contenu: str) -> None:
-    dossier.mkdir(parents=True, exist_ok=True)
-    (dossier / "config.toml").write_text(contenu)
+def _write(tmp_folder: Path, content: str) -> None:
+    tmp_folder.mkdir(parents=True, exist_ok=True)
+    (tmp_folder / "config.toml").write_text(content)
 
 
 class TestConfig(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp())
         self.home = self.tmp / "home"
-        self.projet = self.tmp / "mon-projet"
-        self.projet.mkdir()
+        self.project = self.tmp / "my-project"
+        self.project.mkdir()
         patcher = mock.patch.dict(os.environ, {"RUNWRIGHT_HOME": str(self.home)})
         patcher.start()
         self.addCleanup(patcher.stop)
@@ -44,14 +44,14 @@ class TestConfig(unittest.TestCase):
 
     def test_the_project_overrides_the_machine(self):
         _write(self.home, "[capacity]\nlanes = 3\n")
-        _write(self.projet / ".runwright", 'project = "acme/app"\n[capacity]\nlanes = 5\n')
-        c = cfg.load_config(str(self.projet))
+        _write(self.project / ".runwright", 'project = "acme/app"\n[capacity]\nlanes = 5\n')
+        c = cfg.load_config(str(self.project))
         self.assertEqual(c["capacity"]["building"], {"lanes": 5, "machine_lanes": 10})
         self.assertEqual(c["project"], "acme/app")
 
     def test_the_old_flat_capacity_becomes_the_building_lanes(self):
         _write(self.home, "[capacity]\nlanes = 3\nmachine_lanes = 7\n")
-        c = cfg.load_config(str(self.projet))
+        c = cfg.load_config(str(self.project))
         self.assertEqual({"building": {"lanes": 3, "machine_lanes": 7},
                           "shaping": {"lanes": 2, "machine_lanes": 10}}, c["capacity"])
 
@@ -61,44 +61,44 @@ class TestConfig(unittest.TestCase):
 
     def test_the_project_overrides_a_flat_value_of_the_machine(self):
         _write(self.home, "[capacity]\nlanes = 3\n")
-        _write(self.projet / ".runwright", "[capacity.building]\nlanes = 5\n")
-        self.assertEqual(5, cfg.load_config(str(self.projet))["capacity"]["building"]["lanes"])
+        _write(self.project / ".runwright", "[capacity.building]\nlanes = 5\n")
+        self.assertEqual(5, cfg.load_config(str(self.project))["capacity"]["building"]["lanes"])
 
     def test_a_project_without_repos_has_a_repo_named_like_its_folder(self):
-        c = cfg.load_config(str(self.projet))
-        self.assertEqual(c["repos"], [{"name": "mon-projet", "path": str(self.projet)}])
+        c = cfg.load_config(str(self.project))
+        self.assertEqual(c["repos"], [{"name": "my-project", "path": str(self.project)}])
 
     def test_a_project_without_repos_names_its_repo_like_its_github_repo(self):
         """#36: the clone keeps an old folder name; the repo's key is that of the GitHub repo of `project`."""
-        _write(self.projet / ".runwright", 'project = "acme/app"\n')
-        c = cfg.load_config(str(self.projet))
-        self.assertEqual(c["repos"], [{"name": "app", "path": str(self.projet)}])
+        _write(self.project / ".runwright", 'project = "acme/app"\n')
+        c = cfg.load_config(str(self.project))
+        self.assertEqual(c["repos"], [{"name": "app", "path": str(self.project)}])
 
     def test_the_project_repos_are_kept(self):
-        _write(self.projet / ".runwright", '[[repos]]\nname = "api"\npath = "/x/api"\n')
-        self.assertEqual(cfg.load_config(str(self.projet))["repos"], [{"name": "api", "path": "/x/api"}])
+        _write(self.project / ".runwright", '[[repos]]\nname = "api"\npath = "/x/api"\n')
+        self.assertEqual(cfg.load_config(str(self.project))["repos"], [{"name": "api", "path": "/x/api"}])
 
     def test_the_registry_returns_a_project_folder_by_its_repo_or_its_alias(self):
-        _write(self.home, f'[projects.app]\nproject = "acme/app"\npath = "{self.projet}"\n')
+        _write(self.home, f'[projects.app]\nproject = "acme/app"\npath = "{self.project}"\n')
         machine = cfg.load_config(None)
-        self.assertEqual(cfg.registered_dir("acme/app", machine), str(self.projet))
-        self.assertEqual(cfg.registered_dir("app", machine), str(self.projet))
+        self.assertEqual(cfg.registered_dir("acme/app", machine), str(self.project))
+        self.assertEqual(cfg.registered_dir("app", machine), str(self.project))
         self.assertIsNone(cfg.registered_dir("acme/other", machine))
         self.assertIsNone(cfg.registered_dir(None, machine))
 
     def test_the_config_of_a_registered_project_is_read_in_its_folder(self):
-        _write(self.home, f'[projects.app]\nproject = "acme/app"\npath = "{self.projet}"\n')
-        _write(self.projet / ".runwright", '[fields]\nstatus = "Legacy status"\n')
+        _write(self.home, f'[projects.app]\nproject = "acme/app"\npath = "{self.project}"\n')
+        _write(self.project / ".runwright", '[fields]\nstatus = "Legacy status"\n')
         machine = cfg.load_config(None)
-        projet = cfg.project_config("acme/app", machine)
-        self.assertEqual(projet["fields"]["status"], "Legacy status")
-        self.assertEqual(projet["project_dir"], str(self.projet))
+        project = cfg.project_config("acme/app", machine)
+        self.assertEqual(project["fields"]["status"], "Legacy status")
+        self.assertEqual(project["project_dir"], str(self.project))
         self.assertIs(cfg.project_config("acme/other", machine), machine)
 
     def test_merge_does_not_change_its_inputs(self):
         base = {"a": {"b": 1}}
-        resultat = cfg.merge(base, {"a": {"c": 2}, "d": 3})
-        self.assertEqual(resultat, {"a": {"b": 1, "c": 2}, "d": 3})
+        outcome = cfg.merge(base, {"a": {"c": 2}, "d": 3})
+        self.assertEqual(outcome, {"a": {"b": 1, "c": 2}, "d": 3})
         self.assertEqual(base, {"a": {"b": 1}})
 
     def test_merge_replaces_the_lists(self):

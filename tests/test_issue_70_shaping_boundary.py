@@ -10,35 +10,35 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-TEXTES = {
+TEXTS = {
     "AGENTS.md": ROOT / "AGENTS.md",
     "skill shape": ROOT / "skills" / "shape" / "SKILL.md",
-    "rôle product": ROOT / "skills" / "product" / "SKILL.md",
-    "rôle architect": ROOT / "skills" / "architect" / "SKILL.md",
+    "product role": ROOT / "skills" / "product" / "SKILL.md",
+    "architect role": ROOT / "skills" / "architect" / "SKILL.md",
 }
 
 
-def _paragraphs_about_shaping(texte: str) -> list[str]:
+def _paragraphs_about_shaping(text: str) -> list[str]:
     """The paragraphs (or list items) that talk about shaping, in lowercase."""
-    blocs = re.split(r"\n\s*\n|\n(?=\s*(?:[-*]|\d+\.)\s)", texte)
-    return [bloc.lower() for bloc in blocs if "shaping" in bloc.lower()]
+    blocks = re.split(r"\n\s*\n|\n(?=\s*(?:[-*]|\d+\.)\s)", text)
+    return [block.lower() for block in blocks if "shaping" in block.lower()]
 
 
-def _carries_the_boundary(bloc: str) -> bool:
+def _carries_the_boundary(block: str) -> bool:
     """The block forbids, while shaping, code, tests, config and branches, and says that a
     "we should" is to be framed, not built."""
-    interdit = "never" in bloc and all(mot in bloc for mot in ("code", "test", "config", "branch"))
-    a_cadrer = "frame" in bloc and "build" in bloc and ("not an order" in bloc or "never an order" in bloc)
-    return interdit and a_cadrer
+    forbidden = "never" in block and all(word in block for word in ("code", "test", "config", "branch"))
+    to_frame = "frame" in block and "build" in block and ("not an order" in block or "never an order" in block)
+    return forbidden and to_frame
 
 
 class TestShapingBuildingBoundary(unittest.TestCase):
     def test_each_text_read_while_shaping_carries_the_shaping_building_boundary(self):
-        manquants = [nom for nom, chemin in TEXTES.items()
-                     if not any(_carries_the_boundary(bloc)
-                                for bloc in _paragraphs_about_shaping(chemin.read_text(encoding="utf-8")))]
-        self.assertEqual([], manquants,
-                         "the shaping/building boundary rule is missing from: " + ", ".join(manquants))
+        missing = [name for name, file_path in TEXTS.items()
+                     if not any(_carries_the_boundary(block)
+                                for block in _paragraphs_about_shaping(file_path.read_text(encoding="utf-8")))]
+        self.assertEqual([], missing,
+                         "the shaping/building boundary rule is missing from: " + ", ".join(missing))
 
 
 if __name__ == "__main__":
