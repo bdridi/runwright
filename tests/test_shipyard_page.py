@@ -209,5 +209,24 @@ class ShipyardPollTest(unittest.TestCase):
         self.assertEqual(["/api/shipyard/workflows?project=", "/api/shipyard/workflows?project=bdridi%2Fflownest"], urls)
 
 
+@unittest.skipUnless(shutil.which("node"), "node is not installed")
+class ShipyardPhoneTest(unittest.TestCase):
+    def test_c4_un_projet_sans_workflow_a_lui_le_dit(self):
+        found = {**_flownest(), "workflows": [w for w in _flownest()["workflows"] if w["layer"] != "project"]}
+        project = _sections(_list(found, "bdridi/flownest"))["Project flownest 0"]
+        self.assertEqual("No project workflow: the plugin's and the machine's apply", _words(project))
+
+    def test_c4_sur_un_telephone_la_liste_tient_sur_une_colonne(self):
+        phone = PAGE.read_text().split("@media (max-width:900px) {\n    .sy-row")[1].split("\n  }")[0]
+        self.assertIn("grid-template-columns:minmax(0, 1fr)", phone.split("}")[0])
+        self.assertIn("min-height:44px", phone)
+
+    def test_c4_le_workflow_ouvert_montre_le_graphe_avant_le_yaml_et_le_graphe_defile_de_cote(self):
+        html = _open(_build())
+        self.assertLess(html.index("<h3>Graph</h3>"), html.index("<h3>YAML"))
+        self.assertLess(html.index('class="gwrap"'), html.index('class="ycode"'))
+        self.assertRegex(PAGE.read_text(), r"\.gwrap \{ overflow-x:auto;")
+
+
 if __name__ == "__main__":
     unittest.main()
