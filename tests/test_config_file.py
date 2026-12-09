@@ -10,7 +10,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from runwright import cli, effective, machine
+from runwright import cli, config_file, effective, machine
 from runwright.config import plugin_root
 from tests.test_launch import make_ports
 
@@ -73,25 +73,37 @@ class ScenarioTest(_TemporaryFolders):
         self.assertNotIn("machine_lanes = 10", text)
         self.assertNotIn("[dashboard]", text)
 
-    @unittest.expectedFailure
     def test_c2_setup_ecrit_le_fichier_de_la_machine_quand_il_manque(self):
-        ports, config = make_ports()
-        self.addCleanup(ports.store.close)
-        machine.setup(ports, config, launcher=self.project / "bin" / "runwright", path_env="")
-        text = (self.home / "config.toml").read_text(encoding="utf-8")
+        report = self.setup_machine()
+        path = self.home / "config.toml"
+        text = path.read_text(encoding="utf-8")
+        self.assertIn(f"{path}: created, every setting commented", report)
+        self.assertTrue(text.startswith(config_file.MACHINE_PREAMBLE), text)
         self.assertEqual({}, tomllib.loads(text))
         self.assertIn("# machine_lanes = 10", text)
         self.assertIn("# [dashboard]\n", text)
 
+    def test_c2_setup_laisse_intact_un_fichier_qui_existe(self):
+        path = self.home / "config.toml"
+        path.write_bytes(b'[projects.app]\r\nproject = "acme/app"')
+        os.utime(path, ns=(0, 0))
+        report = self.setup_machine()
+        self.assertEqual((b'[projects.app]\r\nproject = "acme/app"', 0), (path.read_bytes(), path.stat().st_mtime_ns))
+        self.assertIn(f"{path}: already there (left untouched; `runwright config --complete --machine` adds what it "
+                      "lacks)", report)
+
+    def setup_machine(self) -> list[str]:
+        ports, config = make_ports()
+        self.addCleanup(ports.store.close)
+        return machine.setup(ports, config, launcher=self.project / "bin" / "runwright", path_env="")
+
     def test_c3_la_config_effective_ne_change_pas(self):
-        from runwright import config_file
         path = self.write_project_config(FLOWNEST)
         before = effective.layered(str(self.project), None)
         config_file.complete(path, "project")
         self.assertEqual(before, effective.layered(str(self.project), None))
 
     def test_c4_le_fichier_de_flownest_est_complete_une_seule_fois(self):
-        from runwright import config_file
         path = self.write_project_config(FLOWNEST)
         config_file.complete(path, "project")
         completed = path.read_text(encoding="utf-8")
@@ -102,20 +114,17 @@ class ScenarioTest(_TemporaryFolders):
 
 class CompletedTest(_TemporaryFolders):
     def test_c3_les_valeurs_lues_ne_changent_pas(self):
-        from runwright import config_file
         for text in ("", FLOWNEST):
             result, added = config_file.completed(text, "project")
             self.assertGreater(added, 0)
             self.assertEqual(tomllib.loads(text), tomllib.loads(result))
 
     def test_c3_rien_ne_s_insere_dans_une_valeur_sur_plusieurs_lignes(self):
-        from runwright import config_file
         text = 'note = """\n[ci]\n# fin"""\n\n[charters.captain]\nnever = [\n"a",\n]'
         result, _ = config_file.completed(text, "project")
         self.assertEqual(tomllib.loads(text), tomllib.loads(result))
 
     def test_c3_une_table_active_recoit_ses_reglages_a_leur_place(self):
-        from runwright import config_file
         result, _ = config_file.completed('[trust]\ndefault = "full"\n\n[proof]\ncommand = "make test"\n', "project")
         self.assertTrue(result.startswith("# max_exchange_rounds = 3"), result)
         self.assertIn('[trust]\ndefault = "full"\n\n[proof]\n', result)
@@ -125,7 +134,6 @@ class CompletedTest(_TemporaryFolders):
 
 class ExistingFileTest(unittest.TestCase):
     def setUp(self):
-        from runwright import config_file
         self.completed = config_file.completed
 
     def test_c4_chaque_ligne_d_origine_reste_dans_l_ordre(self):
@@ -203,12 +211,10 @@ class DefaultsDriftTest(unittest.TestCase):
     """Le gabarit vient des défauts eux-mêmes : décommenté en entier, il les redonne."""
 
     def test_le_rendu_de_la_machine_decommente_redonne_tous_les_defauts(self):
-        from runwright import config_file
         text, _ = config_file.completed("", "machine")
         self.assertEqual(tomllib.loads(DEFAULTS), tomllib.loads(_uncommented(text.removeprefix(config_file.MACHINE_PREAMBLE))))
 
     def test_chaque_reglage_de_la_machine_seule_existe_dans_les_defauts(self):
-        from runwright import config_file
         for dotted in config_file.MACHINE_ONLY:
             table = tomllib.loads(DEFAULTS)
             for key in dotted.split("."):
