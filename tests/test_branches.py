@@ -79,3 +79,20 @@ class LayeredTableTest(_Layers):
         found = {entry.key: (entry.value, entry.layer) for entry in effective.layered(str(self.project), None)}
         self.assertEqual([("task", "machine"), ("bugfix", "project"), ("feat", "plugin")],
                          [found[f"branches.{key}"] for key in ("Task", "Bug", "Feature")])
+
+
+class ExistingBranchTest(_Layers):
+    OLD = "runwright/150-captain-card"
+
+    def resumed(self, repo: str):
+        ctx = _ctx(self.config(), issue=150, context={"repos": {"app": {"branch": self.OLD}}})
+        ctx.repo = {"name": repo, "path": f"/{repo}"}
+        actions.worktree(ctx)
+        return ctx
+
+    def test_c4_un_run_repris_garde_sa_branche(self):
+        self.assertEqual(self.OLD, self.resumed("app").state.context["repos"]["app"]["branch"])
+
+    def test_c4_un_repo_entre_en_jeu_apres_prend_la_branche_du_run(self):
+        ctx = self.resumed("web")
+        self.assertEqual([("/web", self.OLD)], ctx.ports.orchestrator.created)

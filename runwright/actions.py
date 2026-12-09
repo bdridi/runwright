@@ -55,7 +55,7 @@ def worktree(ctx: "ActionContext") -> "ActionResult":
     mine = _slot(ctx)
     if mine.get("worktree"):
         return ActionResult("ok", {"worktree": mine["worktree"], "reused": True})
-    branch = mine.get("branch") or _branch_name(ctx)
+    branch = mine.get("branch") or _run_branch(ctx) or _branch_name(ctx)
     path = ctx.ports.orchestrator.create_worktree(ctx.repo["path"], branch)
     mine.update(branch=branch, worktree=path, project=_host_project(ctx), **_known(ctx.repo, "url"))
     return ActionResult("ok", {"branch": branch, "worktree": path})
@@ -393,6 +393,12 @@ def _pull_request_text(ctx: "ActionContext", project: str) -> tuple[str, str]:
     issue = ctx.ports.code_host.get_issue(ctx.state.project, ctx.state.issue)
     closes = f"#{issue.number}" if project == ctx.state.project else f"{ctx.state.project}#{issue.number}"
     return issue.title, f"{issue.title}\n\nCloses {closes}"
+
+
+def _run_branch(ctx: "ActionContext") -> str | None:
+    """La branche qu'un autre repo du run a déjà : un run n'en a qu'une, qu'un upgrade ne renomme pas."""
+    others = (ctx.state.context.get("repos") or {}).values()
+    return next((other["branch"] for other in others if other.get("branch")), None)
 
 
 def _branch_name(ctx: "ActionContext") -> str:
