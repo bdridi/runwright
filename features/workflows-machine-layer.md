@@ -36,7 +36,7 @@ machine's section, with the fix `fix ~/.runwright/workflows/<name>.yaml`.
 
 **C4: a machine workflow uses only the plugin's and the machine's blocks.**
 Given a machine workflow whose node uses the action `reindex`, declared only in `flownest`'s `[actions.reindex]`, then
-`runwright doctor` reports it `failing` in the machine's section (`node 'index': unknown action 'reindex'`, fix: move it
+`runwright doctor` reports it `failing` in the machine's section (`unknown action 'reindex' in node 'index'`, fix: move it
 to the project's `.runwright/workflows/` or declare the action in `~/.runwright/config.toml`), and so does
 `runwright workflows`, from any project. A workflow shared by every project never depends on one of them.
 
