@@ -3,13 +3,15 @@
 import ast
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
+import textwrap
 import unittest
 from pathlib import Path
 
-from runwright import commands
+from runwright import commands, drafts
 
 ROOT = Path(__file__).resolve().parent.parent
 PLUGIN = ROOT / "plugins" / "runwright-shape"
@@ -36,6 +38,13 @@ def _write(root: Path, relative: str, content: str) -> Path:
 
 def _shipped_method(role: str) -> Path:
     return ROOT / "skills" / role / "method.md"
+
+
+def _step(name: str) -> str:
+    """Le texte d'une étape du skill, de son titre au suivant."""
+    steps = SKILL.read_text(encoding="utf-8").split("## Steps", 1)[1]
+    [step] = [step for step in re.split(r"(?m)^(?=\d\. \*\*)", steps) if re.match(rf"\d\. \*\*{name}\*\*", step)]
+    return step
 
 
 def _skill_command() -> str:
@@ -172,6 +181,17 @@ class DraftsCommandTest(ResolverTestCase):
         self.assertRegex(none.stderr, "error: no runwright-drafts block in .*drafts.json")
         loop = self.drafts(json.dumps([{"key": "a", "title": "A", "blocked_by": ["a"]}]))
         self.assertEqual((1, "error: circular dependency between drafts: a\n"), (loop.returncode, loop.stderr))
+
+
+class GoTest(unittest.TestCase):
+    def test_la_pull_request_s_ouvre_en_rest_jamais_par_graphql(self):
+        self.assertIn("gh api repos/<repo>/pulls -X POST", _step("Go"))
+        self.assertNotRegex(SKILL.read_text(encoding="utf-8"), r"\bgh (pr|issue)\b")
+
+    def test_la_description_montree_se_lit_comme_des_drafts(self):
+        [description] = re.findall(r"(?s)````markdown\n(.*?)````", _step("Go"))
+        [draft] = drafts.read(textwrap.dedent(description))
+        self.assertEqual("features/<slug>.md", draft["spec"])
 
 
 class CloudPythonTest(unittest.TestCase):
