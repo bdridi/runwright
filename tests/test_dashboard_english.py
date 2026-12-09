@@ -5,9 +5,10 @@ import json
 import os
 import re
 import shutil
-import subprocess
 import unittest
 from pathlib import Path
+
+from tests.node_script import run_node
 
 PAGE = Path(__file__).resolve().parent.parent / "runwright" / "dashboard" / "index.html"
 
@@ -36,9 +37,9 @@ def _play(body: str, overview: dict | None = None, data: dict | None = None):
     script = page[page.index("<script>") + len("<script>"):page.index("document.addEventListener('click'")]
     given = "const given = JSON.parse(require('fs').readFileSync(0, 'utf8')); OV = given.overview; DATA = given.data;"
     play = f"process.stdout.write(JSON.stringify((() => {{ {body} }})()));"
-    done = subprocess.run(["node", "-e", "\n".join([FAKE_BROWSER, script, given, play])],
-                          input=json.dumps({"overview": overview or EMPTY_OVERVIEW, "data": data}),
-                          capture_output=True, text=True, timeout=30, env={**os.environ, "TZ": "UTC"})
+    done = run_node("\n".join([FAKE_BROWSER, script, given, play]),
+                    input=json.dumps({"overview": overview or EMPTY_OVERVIEW, "data": data}),
+                    capture_output=True, text=True, timeout=30, env={**os.environ, "TZ": "UTC"})
     if done.returncode:
         raise AssertionError(done.stderr)
     return json.loads(done.stdout)

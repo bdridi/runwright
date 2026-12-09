@@ -1,6 +1,9 @@
 ---
 name: shape
 description: Interactive shaping with the director, live in their session (no run, no engine). Opens a worktree with `runwright workspace`, frames with the product role in direct, takes the architect's advice through a Claude subagent, then publishes the specs and the issues (`proposed`) with `runwright publish`. Use as `/runwright:shape "<request>"` from the project's home folder.
+usage: '/runwright:shape "<request>"'
+examples:
+  - '/runwright:shape "let a user export their notes"'
 ---
 
 # shape

@@ -9,7 +9,7 @@ import uuid
 from dataclasses import asdict, replace
 from pathlib import Path
 
-from runwright import (actions, building, capacity, defects, dock as docking, finish, launch as launching, machine,
+from runwright import (actions, building, capacity, commands as director_commands, defects, dock as docking, finish, launch as launching, machine,
                        publish as publishing, quota, doctor as doctoring, doctor_report, effective, filing,
                        instructions, journal, routing, scope, shipyard, upgrade as upgrading, workflow as workflows,
                        workspace as workspaces)
@@ -437,7 +437,8 @@ def _dashboard(args, wiring) -> int:
     server.serve(default_path(), args.port or config.get("dashboard", {}).get("port", 7800), dock_file(),
                  _dock_commands(args.project_dir, wiring, server.Refused), _lanes_view(args.project_dir, wiring),
                  doctor_report.default_path(), _aliases_view(), _charter_view(),
-                 shipyard={"workflows": shipyard.workflows, "workflow": shipyard.workflow, "blocks": shipyard.blocks})
+                 shipyard={"workflows": shipyard.workflows, "workflow": shipyard.workflow, "blocks": shipyard.blocks,
+                           "commands": lambda _project: director_commands.view(_parser())})
     return 0
 
 
@@ -769,8 +770,13 @@ def _parser() -> argparse.ArgumentParser:
     return parser
 
 
-def _command(commands, name: str, handler, help: str) -> argparse.ArgumentParser:
-    sub = commands.add_parser(name, help=help, description=help)
+def _command(commands, name: str, handler, help: str, examples: list[str] | None = None) -> argparse.ArgumentParser:
+    """`examples` : les lignes à taper, pour une commande du director (le Shipyard les liste, `--help` les montre) ;
+    sans `examples`, la commande est celle d'un run ou d'un agent et le Shipyard ne la liste pas."""
+    epilog = None if examples is None else "examples:\n" + "\n".join(f"  {line}" for line in examples)
+    sub = commands.add_parser(name, help=help, description=help, epilog=epilog,
+                              formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub.examples = examples
     sub.set_defaults(handler=handler, wiring=wire)
     sub.add_argument("--project-dir", default=argparse.SUPPRESS, help=argparse.SUPPRESS)
     return sub
@@ -810,7 +816,8 @@ def _add_launch(commands) -> None:
     sub.add_argument("--repos", nargs="+", help="the repositories the fix touches (a project with several repos)")
     sub.add_argument("--caller", default=_caller(), help="who files (default: $RUNWRIGHT_CALLER or first-mate)")
     sub = _command(commands, "migrate-fields", _migrate_fields, "Copy the older fields (status, Size, Trust, Mode) into the "
-                                                                "[fields] ones, open and closed issues (docked).")
+                                                                "[fields] ones, open and closed issues (docked).",
+                   examples=['runwright migrate-fields --project bdridi/flownest'])
     sub.add_argument("--project", required=True, help="owner/repo")
     sub.add_argument("--status-from", default="Runwright status",
                      help="the older status field (default: Runwright status)")
@@ -828,10 +835,12 @@ def _add_launch(commands) -> None:
     sub.add_argument("--drafts", required=True, help="a JSON file: the product's drafts (`{\"drafts\": [...]}` or a list)")
     sub.add_argument("--as", dest="publish_as", choices=("ready", "proposed"),
                      help="the state the issues are published in (default: [queue] publish_as of the config)")
-    resume = _command(commands, "resume", _resume, "Resume a parked or failed run on its node, in a new terminal.")
+    resume = _command(commands, "resume", _resume, "Resume a parked or failed run on its node, in a new terminal.",
+                   examples=['runwright resume build-212-913a --instruction "the CI token is fixed, retry"'])
     resume.add_argument("run_id")
     resume.add_argument("--instruction", help="given to the worker of the node it resumes (ignored on a gate or an action node)")
-    sub = _command(commands, "abandon", _abandon, "Give up a parked or failed run, or an open interactive shaping: remove its worktrees.")
+    sub = _command(commands, "abandon", _abandon, "Give up a parked or failed run, or an open interactive shaping: remove its worktrees.",
+                   examples=['runwright abandon shape-req-eca2'])
     sub.add_argument("run_id")
     sub.add_argument("--caller", default=_caller(), help="who abandons (default: $RUNWRIGHT_CALLER or first-mate)")
 
@@ -839,13 +848,16 @@ def _add_launch(commands) -> None:
 def _add_run_commands(commands) -> None:
     _add_config(commands)
     _add_instructions(commands)
-    sub = _command(commands, "status", _status, "Show the live runs, the open escalations, the parked runs and the active missions.")
+    sub = _command(commands, "status", _status, "Show the live runs, the open escalations, the parked runs and the active missions.",
+                   examples=['runwright status --project flownest'])
     sub.add_argument("--project")
     _add_journal(commands)
     _add_dock(commands)
-    sub = _command(commands, "workflows", _workflows, "List and validate the workflows.")
+    sub = _command(commands, "workflows", _workflows, "List and validate the workflows.",
+                   examples=['runwright workflows'])
     sub.add_argument("--project", help="accepted for compatibility; the project is the current folder")
-    sub = _command(commands, "remedy", _remedy, "Send a remedy to a run.")
+    sub = _command(commands, "remedy", _remedy, "Send a remedy to a run.",
+                   examples=['runwright remedy build-215-77aa retry', 'runwright remedy build-215-77aa send_back --node code --instruction "keep the old API"'])
     sub.add_argument("run")
     sub.add_argument("remedy")
     sub.add_argument("--node", help="the node to go back to (send_back only)")
@@ -864,7 +876,8 @@ def _positive(text: str) -> int:
 
 
 def _add_journal(commands) -> None:
-    sub = _command(commands, "journal", _journal, "Print a run's events, one line each (read-only).")
+    sub = _command(commands, "journal", _journal, "Print a run's events, one line each (read-only).",
+                   examples=['runwright journal build-212-913a --last 20'])
     sub.add_argument("run", help="a run id, or any journal id that has events")
     sub.add_argument("--node", help="only the events of this node")
     sub.add_argument("--kind", help="only the events of this kind (worker_report, escalation, remedy, ...)")
@@ -873,11 +886,13 @@ def _add_journal(commands) -> None:
 
 
 def _add_dock(commands) -> None:
-    sub = _command(commands, "dock", _dock, "Dock the machine before an upgrade: nothing new starts, live runs finish.")
+    sub = _command(commands, "dock", _dock, "Dock the machine before an upgrade: nothing new starts, live runs finish.",
+                   examples=['runwright dock', 'runwright dock --park-gated'])
     sub.add_argument("--park-gated", action="store_true",
                      help="also park the runs waiting on a director gate; `sail` relaunches them")
     _add_dock_caller(sub)
-    sub = _command(commands, "sail", _sail, "Leave the dock: launches resume and the parked runs are relaunched.")
+    sub = _command(commands, "sail", _sail, "Leave the dock: launches resume and the parked runs are relaunched.",
+                   examples=['runwright sail'])
     _add_dock_caller(sub)
 
 
@@ -889,7 +904,8 @@ def _add_dock_caller(sub) -> None:
 
 
 def _add_config(commands) -> None:
-    sub = _command(commands, "config", _config, "Show the project's config (read-only).")
+    sub = _command(commands, "config", _config, "Show the project's config (read-only).",
+                   examples=['runwright config --effective --project flownest --issue 12'])
     sub.add_argument("--effective", action="store_true", required=True,
                      help="every effective value, the layer it comes from and the values it overrides")
     sub.add_argument("--project", help="owner/repo (default: the current folder's project)")
@@ -921,7 +937,8 @@ def _add_messaging(commands) -> None:
     sub.add_argument("text")
     sub = _command(commands, "check", _check, "Read and acknowledge the unread messages of an agent's mailbox.")
     sub.add_argument("--as", dest="caller", default=_caller(), help="first-mate or captain:<project>:<milestone>")
-    sub = _command(commands, "tell", _tell, "Drop a free-text note in the mailbox of the first-mate or of a captain.")
+    sub = _command(commands, "tell", _tell, "Drop a free-text note in the mailbox of the first-mate or of a captain.",
+                   examples=['runwright tell first-mate "hold the heals until Monday"'])
     sub.add_argument("address", help="first-mate or captain:<project>:<milestone>")
     sub.add_argument("text")
     sub.add_argument("--as", dest="sender", default=_caller(),
@@ -944,19 +961,23 @@ def _add_mission(commands) -> None:
 
 def _add_machine(commands) -> None:
     _command(commands, "setup", _setup, "Prepare the machine: ~/.runwright, the launcher, the first-mate, the monitor and "
-                                        "the dashboard (safe to rerun).")
+                                        "the dashboard (safe to rerun).",
+                   examples=['runwright setup'])
     sub = _command(commands, "upgrade", _upgrade, "Move the machine to the installed plugin's version: launcher, "
-                                                  "agents notified, monitor and dashboard restarted (no live run).")
+                                                  "agents notified, monitor and dashboard restarted (no live run).",
+                   examples=['runwright upgrade', 'runwright upgrade --restart-sessions'])
     sub.add_argument("--restart-sessions", action="store_true",
                      help="also close and reopen the first-mate's and the captains' sessions (fresh sessions, "
                           "their conversation is lost) instead of only notifying them")
     sub = _command(commands, "doctor", _doctor,
-                   "Check the health of the machine and of each registered project (read-only).")
+                   "Check the health of the machine and of each registered project (read-only).",
+                   examples=['runwright doctor', 'runwright doctor --project flownest'])
     sub.add_argument("--project", help="alias or owner/repo of a registered project (default: all of them)")
     sub.set_defaults(wiring=wire_read_only)
     _command(commands, "monitor", _monitor, "Run the monitor loop.")
     _command(commands, "statusline", _statusline, "Claude Code's status line for runwright's sessions: records the quota.")
-    sub = _command(commands, "dashboard", _dashboard, "Serve the dashboard on 127.0.0.1.")
+    sub = _command(commands, "dashboard", _dashboard, "Serve the dashboard on 127.0.0.1.",
+                   examples=['runwright dashboard', 'runwright dashboard --port 7801'])
     sub.add_argument("--port", type=int)
 
 

@@ -21,6 +21,7 @@ API JSON :
   avancement, leur budget, leur rapport, les décisions prises seul et `never`, ce que leur captain ne fait jamais (le
   fournisseur `charter` de l'appelant ; `null` sans lui) ;
 - `/api/costs?project=` : le Box Office (les runs, le pilotage) et le quota de Claude ;
+- `/api/shipyard/commands` : les commandes du director (slash et terminal), lues dans leur source par le fournisseur ;
 - `/api/shipyard/workflows?project=` et `/api/shipyard/workflow?project=&layer=&name=` : les workflows d'un périmètre
   (`project=` vide : tous les projets) et l'un d'eux avec son YAML et son dessin, que rend le fournisseur `shipyard` de
   l'appelant (`{"workflows": fn(project), "workflow": fn(project, layer, name)}` ; 404 sans lui, 500 s'il échoue). Ces

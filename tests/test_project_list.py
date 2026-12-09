@@ -4,9 +4,9 @@
 import json
 import re
 import shutil
-import subprocess
 import unittest
 
+from tests.node_script import run_node
 from tests.test_dashboard_english import EMPTY_OVERVIEW, PAGE, _play, _words
 from tests.test_project_cards import _rule, _title
 
@@ -64,8 +64,8 @@ def _drive(body: str, overview: dict | None = None):
     page = PAGE.read_text()
     script = page[page.index("<script>") + len("<script>"):page.index("</script>", page.index("<script>"))]
     play = f"(async () => {{ await settle(); const seen = await (async () => {{ {body} }})(); process.stdout.write(JSON.stringify(seen)); }})();"
-    done = subprocess.run(["node", "-e", "\n".join([LIVE_BROWSER, script, play])], input=json.dumps(overview or _machine()),
-                          capture_output=True, text=True, timeout=30)
+    done = run_node("\n".join([LIVE_BROWSER, script, play]), input=json.dumps(overview or _machine()),
+                    capture_output=True, text=True, timeout=30)
     if done.returncode:
         raise AssertionError(done.stderr)
     return json.loads(done.stdout)

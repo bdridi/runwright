@@ -1,16 +1,17 @@
 """#161 : la page du Shipyard (onglet Workflows). Elle se joue dans `node`, comme les autres pages ; sans lui, ces tests
 sont sautés."""
 
+import html
 import json
 import os
 import re
 import shutil
-import subprocess
 import tempfile
 import unittest
 from unittest import mock
 
-from runwright import shipyard
+from runwright import cli, commands, shipyard
+from tests.node_script import run_node
 from tests.test_dashboard_english import EMPTY_OVERVIEW, FAKE_BROWSER, PAGE, _labels, _play, _words
 
 PLUGIN = ["build", "frame", "heal", "qualify", "quick", "shape", "strict-quick"]
@@ -197,8 +198,8 @@ def _play_async(body: str):
     script = page[page.index("<script>") + len("<script>"):page.index("document.addEventListener('click'")]
     fetching = "const urls = []; globalThis.fetch = async url => (urls.push(url), {json: async () => ({workflows: []})});"
     play = f"(async () => {{ {body} process.stdout.write(JSON.stringify(urls)); }})();"
-    done = subprocess.run(["node", "-e", "\n".join([FAKE_BROWSER, script, fetching, "OV = " + json.dumps(EMPTY_OVERVIEW) + ";", play])],
-                          capture_output=True, text=True, timeout=30, env={**os.environ, "TZ": "UTC"})
+    done = run_node("\n".join([FAKE_BROWSER, script, fetching, "OV = " + json.dumps(EMPTY_OVERVIEW) + ";", play]),
+                    capture_output=True, text=True, timeout=30, env={**os.environ, "TZ": "UTC"})
     if done.returncode:
         raise AssertionError(done.stderr)
     return json.loads(done.stdout)
@@ -254,8 +255,8 @@ class ShipyardCapacityTest(unittest.TestCase):
 
     def test_c1_le_shipyard_a_l_onglet_capacity_et_le_dit_ouvert(self):
         sub = self.page[1]
-        self.assertEqual(["Workflows", "Building blocks", "Capacity"], _labels(sub, "a"))
-        self.assertEqual(["false", "false", "true"], re.findall(r'aria-selected="(\w+)"', sub))
+        self.assertEqual(["Workflows", "Building blocks", "Commands", "Capacity"], _labels(sub, "a"))
+        self.assertEqual(["false", "false", "false", "true"], re.findall(r'aria-selected="(\w+)"', sub))
 
     def test_c2_chaque_valeur_dit_sa_couche(self):
         cells = {_words(row).split()[0]: _words(row) for row in re.findall(r"<tr><td>.*?</tr>", self.page[0], re.S)}
@@ -293,8 +294,8 @@ class ShipyardBlocksTest(unittest.TestCase):
         return {_words(row).split()[0]: _words(row) for row in re.findall(r"<tr><td class=\"nm\">.*?</tr>", html, re.S)}
 
     def test_c1_l_onglet_est_ouvert_et_les_onze_actions_sont_listees(self):
-        self.assertEqual(["Workflows", "Building blocks", "Capacity"], _labels(self.page[1], "a"))
-        self.assertEqual(["false", "true", "false"], re.findall(r'aria-selected="(\w+)"', self.page[1]))
+        self.assertEqual(["Workflows", "Building blocks", "Commands", "Capacity"], _labels(self.page[1], "a"))
+        self.assertEqual(["false", "true", "false", "false"], re.findall(r'aria-selected="(\w+)"', self.page[1]))
         rows = self._rows(self.page[0])
         for name in ("worktree", "proof", "push", "open_pull_request", "wait_ci", "merge", "publish_issues",
                      "comment_report", "mark_verdict", "mark_qualified", "cleanup"):
@@ -318,6 +319,81 @@ class ShipyardBlocksTest(unittest.TestCase):
 
     def test_lecture_seule(self):
         self.assertNotRegex(self.page[0], r"<(input|button|select|textarea)")
+
+
+def _play_clicks(body: str):
+    """Comme `_play`, pour un corps `async` : le navigateur est faux, le presse-papiers et les minuteries aussi."""
+    page = PAGE.read_text()
+    script = page[page.index("<script>") + len("<script>"):page.index("document.addEventListener('click'")]
+    play = f"(async () => {{ const out = await (async () => {{ {body} }})(); process.stdout.write(JSON.stringify(out)); }})();"
+    done = run_node("\n".join([FAKE_BROWSER, script, play]), capture_output=True, text=True, timeout=30)
+    if done.returncode:
+        raise AssertionError(done.stderr)
+    return json.loads(done.stdout)
+
+
+@unittest.skipUnless(shutil.which("node"), "node is not installed")
+class ShipyardCommandsTest(unittest.TestCase):
+    """#164 : l'onglet Commands rend ce que lisent les skills et la CLI ; il copie, il ne lance rien."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.found = commands.view(cli._parser())
+        cls.page = _play("location.hash = '#/shipyard/commands'; return [shipyardPage(), menu(route()).sub];",
+                         {**EMPTY_OVERVIEW, "aliases": {}}, cls.found)
+
+    def _group(self, title):
+        return re.search(rf"<h3>{title} .*?</section>", self.page[0], re.S).group(0)
+
+    def test_c1_l_onglet_est_ouvert_et_les_slash_commands_sont_listees_avec_exemples(self):
+        self.assertEqual(["Workflows", "Building blocks", "Commands", "Capacity"], _labels(self.page[1], "a"))
+        self.assertEqual(["false", "false", "true", "false"], re.findall(r'aria-selected="(\w+)"', self.page[1]))
+        slash = html.unescape(_words(self._group("Slash commands")))
+        for line in ('/runwright:launch <workflow> #<issue> | "<request>" [full|review|supervised]', "/runwright:shape",
+                     "/runwright:setup", "/runwright:upgrade", "/runwright:init-project", "/runwright:launch quick #42"):
+            self.assertIn(line, slash)
+        self.assertNotIn("/runwright:product", slash)
+
+    def test_c2_le_terminal_liste_les_commandes_du_director_avec_exemples(self):
+        terminal = html.unescape(_words(self._group("Terminal")))
+        self.assertIn("runwright resume build-212-913a --instruction", terminal)
+        self.assertIn("runwright config --effective --project flownest --issue 12", terminal)
+        self.assertEqual(len(self.found["terminal"]), len(re.findall(r'class="sy-cmd"', self._group("Terminal"))))
+        self.assertNotIn("runwright report", terminal)
+
+    def test_c3_chaque_exemple_a_un_bouton_copy_et_la_page_ne_lance_rien(self):
+        examples = sum(len(c["examples"]) for c in self.found["slash"] + self.found["terminal"])
+        self.assertEqual(examples, self.page[0].count('data-copy="'))
+        self.assertEqual(examples, len(re.findall(r"<button [^>]*>\s*<i [^>]*></i>Copy</button>", self.page[0])))
+        self.assertEqual(examples, len(re.findall(r"<button", self.page[0])))
+        self.assertNotRegex(self.page[0], r"<(input|select|textarea|form)")
+
+    def test_c3_copy_met_la_ligne_au_presse_papiers_puis_redit_copy_apres_deux_secondes(self):
+        out = _play_clicks("""
+          let copied = null, later = null, delay = null;
+          Object.defineProperty(globalThis, 'navigator', {value:{clipboard:{writeText: async text => { copied = text; }}}, configurable:true});
+          globalThis.setTimeout = (fn, ms) => { later = fn; delay = ms; };
+          const button = {dataset:{copy:'runwright doctor --project flownest'}, innerHTML:'Copy', classList:{add() {}, remove() {}}};
+          await copyExample(button);
+          const during = button.innerHTML; later();
+          return {copied, during, after: button.innerHTML, delay};""")
+        self.assertEqual("runwright doctor --project flownest", out["copied"])
+        self.assertIn("Copied", out["during"])
+        self.assertEqual(2000, out["delay"])
+        self.assertIn("Copy", out["after"])
+        self.assertNotIn("Copied", out["after"])
+
+    def test_c3_quand_le_navigateur_refuse_le_presse_papiers_la_commande_est_selectionnee(self):
+        out = _play_clicks("""
+          let selected = null;
+          Object.defineProperty(globalThis, 'navigator', {value:{clipboard:{writeText: async () => { throw new Error('denied'); }}}, configurable:true});
+          const code = {};
+          document.createRange = () => ({selectNodeContents: node => { selected = node; }});
+          globalThis.getSelection = () => ({removeAllRanges() {}, addRange() {}});
+          const button = {dataset:{copy:'x'}, innerHTML:'Copy', previousElementSibling: code, classList:{add() {}, remove() {}}};
+          await copyExample(button);
+          return {selectedCode: selected === code, label: button.innerHTML};""")
+        self.assertEqual({"selectedCode": True, "label": "Copy"}, out)
 
 
 if __name__ == "__main__":
