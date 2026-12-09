@@ -1,5 +1,11 @@
 # Release notes
 
+## 0.51.0
+
+### Features
+
+- The Shipyard's editor: new, duplicate or edit a workflow with its graph and validity checked as you type, saved to the machine or the project, never committed. (#165)
+
 ## 0.50.0
 
 ### Features
