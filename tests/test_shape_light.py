@@ -183,6 +183,28 @@ class DraftsCommandTest(ResolverTestCase):
         self.assertEqual((1, "error: circular dependency between drafts: a\n"), (loop.returncode, loop.stderr))
 
 
+class ScreensTest(unittest.TestCase):
+    def test_les_ecrans_se_voient_apres_le_cadrage_et_avant_l_avis_technique(self):
+        titles = re.findall(r"(?m)^\d\. \*\*(.+?)\*\*", SKILL.read_text(encoding="utf-8").split("## Steps", 1)[1])
+        self.assertEqual(["Frame", "Screens", "Technical advice", "Go", "Publish"], titles)
+        self.assertIn("load `/runwright-shape:ux`", _step("Screens"))
+
+    def test_un_nouvel_ecran_a_sa_maquette_puis_sa_preview_capturee(self):
+        step = _step("Screens")
+        self.assertLess(step.index("greyscale low-fidelity mockup"), step.index("once the director agrees the frame"))
+        self.assertIn("390 x 664", step)
+        self.assertIn("desktop", step)
+
+    def test_une_application_qui_ne_tourne_pas_se_dit_et_n_empeche_pas_d_etre_ready(self):
+        step = _step("Screens")
+        self.assertIn("say why, never work around it", step)
+        self.assertIn("the mockup alone or `Preview: skipped`", step)
+        self.assertIn("can still become ready", step)
+
+    def test_le_go_met_la_preview_dans_le_corps_du_draft(self):
+        self.assertIn("`## Preview` section", _step("Go"))
+
+
 class GoTest(unittest.TestCase):
     def test_la_pull_request_s_ouvre_en_rest_jamais_par_graphql(self):
         self.assertIn("gh api repos/<repo>/pulls -X POST", _step("Go"))
