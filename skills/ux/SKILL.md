@@ -43,9 +43,9 @@ Offered for a UI change that is not trivial, never required: it never blocks a f
 - A dev-only page of the product, built from its **real components**, fed by **named fake-data states** (`alice-first-use`, `bob-in-the-red`) in the shape of the contract. Never the real backend, never in the production build, never merged.
 - Replay every state and transition yourself, and run the phone checklist (rule `R-phone-checklist`), before showing it: the feedback must be about the design, not about bugs in the preview.
 - Show it on desktop (real size, one view per state) and give the command that serves it on the local network for the phone; never serve the network yourself.
-- Iterate until an explicit yes or a skip. On yes: push the preview (code, mockup, screenshots of every state, phone 390 x 664 and desktop) on `preview/<slug>`, never merged; keep the fake-data states where the project keeps its test data, on that branch. Nothing of it enters the specs branch, its pull request or `features/`. The issue points to it, under `## Preview`, or says `Preview: skipped`; the director deletes it, never you.
+- Iterate until an explicit yes or a skip. On yes: push the preview (code, mockup, screenshots of every state, phone 390 x 664 and desktop) on `preview/<slug>`, never merged; keep the fake-data states where the project keeps its test data, on that branch. Nothing of it enters the specs branch, its pull request or the specs root. The issue points to it, under `## Preview`, or says `Preview: skipped`; the director deletes it, never you.
 
-**The preview's branch.** `<slug>` is the spec's (`features/<slug>.md`). It is the one branch and the one push shaping makes besides the specs'. Start it from the default branch in a folder of its own, so the specs branch stays untouched, and build the preview there:
+**The preview's branch.** `<slug>` is the spec's (`<specs>/features/<slug>.md`, `<specs>` being the root the Specs line gives, `[specs] dir`, default `specs`). It is the one branch and the one push shaping makes besides the specs'. Start it from the default branch in a folder of its own, so the specs branch stays untouched, and build the preview there:
 
 ```sh
 git fetch origin

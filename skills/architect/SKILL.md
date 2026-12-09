@@ -23,7 +23,7 @@ Read the feature, the glossary and the code it touches. Answer point by point.
 
 - **Repos** the issue touches, in the order their developers play. At shaping you set `repos` on every draft (the product's value is a hint, correct it); published, it lands in the issue's `toml # runwright` block. When a feature crosses repos, cut slices by repo only if one developer session cannot hold it, each still vertical for one criterion.
 
-A feature's spec is `features/<slug>.md`, named by a slug, never a number; keep each draft's `spec` as the product wrote it.
+A feature's spec is `<specs>/features/<slug>.md`, named by a slug, never a number (`<specs>`: the specs root the Specs line of your prompt, or of `runwright instructions`, gives; `[specs] dir`, default `specs`); keep each draft's `spec` as the product wrote it.
 
 Report `agreed` when the product's cut is sound, or `objections` with the points (each with your recommendation) in `--data-file`: `{"size": "medium", "repos": ["api", "web"], "slices": [...], "objections": ["..."]}`. Agree as soon as the points no longer block; do not reopen settled ones.
 
