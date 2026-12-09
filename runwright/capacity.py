@@ -99,7 +99,9 @@ def _above_ceiling(config: dict, layers: list) -> list[str]:
 def view(store, machine_config: dict) -> dict:
     """La part « config » de la capacité, pour le dashboard : le plafond de la machine, les couloirs de chaque projet
     inscrit (mission active comprise) et les constats ; l'usage vient de la base."""
+    machine_layers = configs.layers(None)
     shown = {"machine": {family: machine_config["capacity"][family]["machine_lanes"] for family in FAMILIES},
+             "machine_layer": {family: _ceiling_layer(machine_layers, family) for family in FAMILIES},
              "projects": {}, "findings": []}
     for project in configs.registered_projects(machine_config):
         try:
@@ -125,6 +127,12 @@ def _project_view(store, machine_config: dict, project: str) -> tuple[dict, list
     findings = [_finding("failing", project, detail) for detail in errors(settings, layers)]
     findings += [_finding("warning", project, detail) for detail in warnings(settings, layers)]
     return row, findings
+
+
+def _ceiling_layer(layers: list, family: str) -> str:
+    """La couche qui donne `machine_lanes` : le plugin, ou la machine (le plafond n'a pas d'autre origine)."""
+    setting = [name for name, layer in layers if "machine_lanes" in _table(layer, family)]
+    return setting[-1] if setting else "plugin"
 
 
 def _finding(status: str, project: str, detail: str) -> dict:
