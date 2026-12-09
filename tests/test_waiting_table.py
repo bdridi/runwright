@@ -47,3 +47,11 @@ class OverviewTableTest(unittest.TestCase):
         self.assertEqual(_lines(_page(WAITING)), [
             [MURPHY, "#12", "Retry the upload", "build"], [MURPHY, "#9", "Fix the &lt;b&gt; tag", "heal"],
             [TETHER, "#3", "Dark mode", "strict-quick"]])
+
+
+@unittest.skipUnless(shutil.which("node"), "node is not installed")
+class ProjectTableTest(unittest.TestCase):
+    """C2 : la page d'un projet."""
+
+    def test_seules_les_issues_du_projet(self):
+        self.assertEqual([line[1] for line in _lines(_page(WAITING, MURPHY))], ["#12", "#9"])
