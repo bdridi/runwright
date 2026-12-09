@@ -9,7 +9,7 @@ import uuid
 from dataclasses import asdict, replace
 from pathlib import Path
 
-from runwright import (actions, building, capacity, defects, dock as docking, finish, launch as launching, machine,
+from runwright import (actions, building, capacity, commands as director_commands, defects, dock as docking, finish, launch as launching, machine,
                        publish as publishing, quota, doctor as doctoring, doctor_report, effective, filing,
                        instructions, journal, routing, scope, shipyard, upgrade as upgrading, workflow as workflows,
                        workspace as workspaces)
@@ -437,7 +437,8 @@ def _dashboard(args, wiring) -> int:
     server.serve(default_path(), args.port or config.get("dashboard", {}).get("port", 7800), dock_file(),
                  _dock_commands(args.project_dir, wiring, server.Refused), _lanes_view(args.project_dir, wiring),
                  doctor_report.default_path(), _aliases_view(), _charter_view(),
-                 shipyard={"workflows": shipyard.workflows, "workflow": shipyard.workflow, "blocks": shipyard.blocks})
+                 shipyard={"workflows": shipyard.workflows, "workflow": shipyard.workflow, "blocks": shipyard.blocks,
+                           "commands": lambda _project: director_commands.view(_parser())})
     return 0
 
 

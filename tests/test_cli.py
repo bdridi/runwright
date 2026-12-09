@@ -227,9 +227,10 @@ class CliTest(unittest.TestCase):
         with mock.patch("runwright.dashboard.server.serve") as serve:
             self.call("dashboard")
         shipyard = serve.call_args.kwargs["shipyard"]
-        self.assertEqual({"workflows", "workflow", "blocks"}, set(shipyard))
+        self.assertEqual({"workflows", "workflow", "blocks", "commands"}, set(shipyard))
         self.assertTrue(shipyard["workflows"](None)["workflows"])
         self.assertEqual(11, len(shipyard["blocks"](None)["actions"]))
+        self.assertEqual((5, 15), tuple(len(shipyard["commands"](None)[kind]) for kind in ("slash", "terminal")))
 
     def test_ask_envoie_une_question_avec_son_ask_id(self):
         run_id = self.launched()
