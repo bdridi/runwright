@@ -300,6 +300,45 @@ class ShipyardTest(unittest.TestCase):
         shipyard.save(store, {**body, "confirm": True})
         self.assertTrue((self.home / "workflows" / "review-only.yaml").exists())
 
+    def test_c1_supprimer_un_workflow_de_la_machine_ne_touche_que_son_fichier(self):
+        self._register()
+        keep = self._machine("autre", self._review_only().replace("review-only", "autre"))
+        path = self._machine("review-only", self._review_only())
+        body = {"project": "bdridi/flownest", "layer": "machine", "name": "review-only"}
+        self.assertEqual({"deleted": False}, shipyard.delete(FakeStore(), body))
+        self.assertTrue(path.exists())
+        self.assertEqual({"deleted": True}, shipyard.delete(FakeStore(), {**body, "confirm": True}))
+        self.assertFalse(path.exists())
+        self.assertTrue(keep.exists())
+
+    def test_c1_supprimer_refuse_le_plugin_un_nom_hors_regle_et_un_fichier_absent(self):
+        self._register()
+        for layer, name in (("plugin", "build"), ("machine", "../config"), ("machine", "absent")):
+            with self.assertRaises(shipyard.Refused):
+                shipyard.delete(FakeStore(), {"project": "bdridi/flownest", "layer": layer, "name": name,
+                                              "confirm": True})
+        self.assertTrue((PLUGIN / "build.yaml").exists())
+
+    def test_c1_supprimer_un_workflow_du_projet_retire_son_fichier(self):
+        self._register()
+        path = self._project("build", (PLUGIN / "build.yaml").read_text())
+        shipyard.delete(FakeStore(), {"project": "bdridi/flownest", "layer": "project", "name": "build",
+                                      "confirm": True})
+        self.assertFalse(path.exists())
+
+    def test_c3_un_run_vivant_refuse_la_suppression_et_le_fichier_reste(self):
+        self._register()
+        path = self._machine("review-only", self._review_only())
+        body = {"project": "bdridi/flownest", "layer": "machine", "name": "review-only", "confirm": True}
+        with self.assertRaises(shipyard.Refused) as raised:
+            shipyard.delete(FakeStore([self._run("r1", "escalated")]), body)
+        self.assertEqual("1 live run uses review-only: finish or abandon it first", str(raised.exception))
+        self.assertEqual(["r1"], [run["id"] for run in raised.exception.runs])
+        self.assertTrue(path.exists())
+        with self.assertRaises(shipyard.Refused) as raised:
+            shipyard.delete(FakeStore([self._run("r1"), self._run("r2", "parked")]), body)
+        self.assertEqual("2 live runs use review-only: finish or abandon them first", str(raised.exception))
+
     def test_c4_un_seul_run_vivant_se_dit_au_singulier_et_aucun_ne_demande_rien(self):
         self._register()
         body = {"project": "bdridi/flownest", "layer": "machine", "name": "review-only", "text": self._review_only(),

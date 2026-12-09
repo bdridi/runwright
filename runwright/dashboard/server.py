@@ -28,8 +28,9 @@ API JSON :
   routes ne touchent pas à la base.
 - `POST /api/shipyard/check` (`{project, layer, text}` : le verdict d'un texte en cours d'écriture) et
   `POST /api/shipyard/save` (`{project, layer, name, text, mode, base, confirm}` : écrit le fichier du workflow, sans
-  git ni GitHub) : le fournisseur de l'appelant reçoit le corps JSON, seul argument (`{"check": fn(body), "save":
-  fn(body)}`). Mêmes garde-fous que le quai (403) ; corps qui n'est pas un objet : 400 ; route inconnue ou sans
+  git ni GitHub) et `POST /api/shipyard/delete` (`{project, layer, name, confirm}` : supprime ce fichier, refusé
+  tant qu'un run vivant le joue ; sans `confirm: true` il ne fait que vérifier) : le fournisseur de l'appelant reçoit le corps JSON, seul argument (`{"check": fn(body), "save":
+  fn(body), "delete": fn(body)}`). Mêmes garde-fous que le quai (403) ; corps qui n'est pas un objet : 400 ; route inconnue ou sans
   fournisseur : 404 ; `Refused(message, runs)` : 409 `{"error", "runs"}` ; autre panne : 500.
 
 Il ne lit jamais les fichiers de config : l'appelant lui donne les couloirs, les alias et le charter du captain. Hors de
@@ -70,7 +71,7 @@ class NotFound(Exception):
     """Ce qui est demandé n'existe pas dans la base."""
 
 
-SHIPYARD_WRITES = ("check", "save")  # les routes POST du Shipyard : les seules qui écrivent (ADR 0005)
+SHIPYARD_WRITES = ("check", "save", "delete")  # les routes POST du Shipyard : les seules qui écrivent (ADR 0005)
 
 
 class Refused(Exception):

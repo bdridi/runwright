@@ -473,13 +473,19 @@ class ShipyardWritesTest(unittest.TestCase):
                 self.asked.append((name, body))
                 return fakes.get(name, {"ok": name})
             return provider
-        return {"check": record("check"), "save": record("save")}
+        return {"check": record("check"), "save": record("save"), "delete": record("delete")}
 
     def test_check_et_save_passent_le_corps_au_fournisseur_et_rendent_sa_reponse(self):
         self._serve(self._writes())
         self.assertEqual((200, {"ok": "check"}), self._post("/api/shipyard/check", {"text": "x"}))
         self.assertEqual((200, {"ok": "save"}), self._post("/api/shipyard/save", {"name": "a"}))
         self.assertEqual([("check", {"text": "x"}), ("save", {"name": "a"})], self.asked)
+
+    def test_delete_passe_le_corps_au_fournisseur_et_n_est_pas_une_lecture(self):
+        self._serve(self._writes())
+        self.assertEqual((200, {"ok": "delete"}), self._post("/api/shipyard/delete", {"name": "a"}))
+        self.assertEqual(404, self._get("/api/shipyard/delete")[0])
+        self.assertEqual([("delete", {"name": "a"})], self.asked)
 
     def test_une_ecriture_du_shipyard_exige_une_origine_locale_et_du_json(self):
         self._serve(self._writes())
@@ -494,7 +500,7 @@ class ShipyardWritesTest(unittest.TestCase):
 
     def test_une_route_inconnue_ou_sans_fournisseur_rend_404(self):
         self._serve(self._writes())
-        self.assertEqual(404, self._post("/api/shipyard/delete", {})[0])
+        self.assertEqual(404, self._post("/api/shipyard/blocks", {})[0])
         self.assertEqual(404, self._post("/api/shipyard/workflows", {})[0])
         self.assertEqual(404, self._get("/api/shipyard/save")[0])
         self.asked.clear()
