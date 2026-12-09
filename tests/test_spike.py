@@ -3,8 +3,9 @@
 import unittest
 from types import SimpleNamespace
 
-from runwright import actions
+from runwright import actions, workflow
 from runwright.adapters.fake_code_host import FakeCodeHost
+from tests.test_building import BuildingCase
 from tests.test_e2e import PROJECT
 
 THREE = "confirmed, refuted, inconclusive"
@@ -82,3 +83,18 @@ class FermeLIssue(unittest.TestCase):
         result = actions.close_issue(_ctx(self.host, issue=None))
         self.assertEqual(("ok", {"skipped": True}), (result.result, result.data))
         self.assertEqual([], [call for call in self.host.calls if call[0] == "close_issue"])
+
+
+
+class UnSpikeReadyDemarreSpike(BuildingCase):
+    """C1 : un Spike `ready` lance le workflow `spike`, sans en passer par sa Size."""
+
+    def test_c1_next_lance_spike_sur_un_spike_ready(self):
+        self.host.add_issue(PROJECT, 95, type="Spike", fields={"Runwright Size": "small"})
+        self.ready(95)
+        (line,) = self.next_lines()
+        self.assertRegex(line, r"^launched spike-95-\w+ \(spike: triggers ready\.Spike, plugin\)$")
+
+    def test_c1_la_config_effective_nomme_spike(self):
+        self.assertEqual("spike", self.config["triggers"]["ready.Spike"])
+        self.assertIn("spike", workflow.discover(None))
