@@ -1,5 +1,11 @@
 # Release notes
 
+## 0.50.0
+
+### Features
+
+- The Shipyard has a Commands tab: the director's slash and terminal commands with their syntax and copyable examples, read from the skills and the CLI. (#164)
+
 ## 0.49.0
 
 ### Features
