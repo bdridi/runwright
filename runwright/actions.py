@@ -162,9 +162,9 @@ def comment_report(ctx: "ActionContext") -> "ActionResult":
 def mark_verdict(ctx: "ActionContext") -> "ActionResult":
     """Pose le label `verdict:<verdict>` du dernier rapport sur l'issue, à la place de tout autre label `verdict:*` ; un
     verdict absent ou inconnu lève une erreur : le run escalade sans rien poser."""
-    verdict = _reported_verdict(ctx.state.context.get("reports"))
+    verdict = _reported(ctx.state.context.get("reports"), "verdict", VERDICTS)
     label = verdict_label(verdict)
-    _remove_other_verdicts(ctx, label)
+    _remove_other_labels(ctx, VERDICT_PREFIX, label)
     ctx.ports.code_host.add_label(ctx.state.project, ctx.state.issue, label)
     return ActionResult("ok", {"verdict": verdict, "label": label})
 
@@ -495,22 +495,22 @@ def _last_report(reports):
     return list(reports.values())[-1] if isinstance(reports, dict) else reports[-1]
 
 
-def _reported_verdict(reports) -> str:
-    """Le verdict que donne le dernier rapport, l'un des `VERDICTS` ; sinon `ValueError`."""
-    verdict = ((_last_report(reports) or {}).get("data") or {}).get("verdict")
-    expected = ", ".join(VERDICTS)
-    if verdict is None:
-        raise ValueError(f"the report gives no verdict: it must be one of {expected}")
-    if verdict not in VERDICTS:
-        raise ValueError(f"verdict {verdict!r} is not one of {expected}")
-    return verdict
+def _reported(reports, key: str, allowed: tuple) -> str:
+    """La valeur de `key` que donne le dernier rapport, l'une de `allowed` ; sinon `ValueError`."""
+    value = ((_last_report(reports) or {}).get("data") or {}).get(key)
+    expected = ", ".join(allowed)
+    if value is None:
+        raise ValueError(f"the report gives no {key}: it must be one of {expected}")
+    if value not in allowed:
+        raise ValueError(f"{key} {value!r} is not one of {expected}")
+    return value
 
 
-def _remove_other_verdicts(ctx: "ActionContext", kept: str) -> None:
-    """Retire de l'issue tout label de verdict autre que `kept`."""
+def _remove_other_labels(ctx: "ActionContext", prefix: str, kept: str) -> None:
+    """Retire de l'issue tout label commençant par `prefix` autre que `kept`."""
     host, project, number = ctx.ports.code_host, ctx.state.project, ctx.state.issue
     for label in list(host.get_issue(project, number).labels):
-        if label.startswith(VERDICT_PREFIX) and label != kept:
+        if label.startswith(prefix) and label != kept:
             host.remove_label(project, number, label)
 
 
