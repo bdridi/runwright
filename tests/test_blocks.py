@@ -50,7 +50,7 @@ class BlocksTest(unittest.TestCase):
 
     def test_c3_les_gates_et_les_fins(self):
         view = shipyard.blocks(None)
-        self.assertEqual([("gate", ["approve", "revise"]), ("parallel", ["done", "blocked"])], [(k[0], k[2]) for k in view["kinds"]])
+        self.assertEqual([("gate", ["approve", "revise"]), ("parallel", ["ok", "(first failing branch's result)"])], [(k[0], k[2]) for k in view["kinds"]])
         self.assertEqual(["done", "escalate", "park"], [e[0] for e in view["ends"]])
 
 

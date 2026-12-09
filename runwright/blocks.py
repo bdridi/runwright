@@ -22,8 +22,8 @@ BUILTIN = {
 }
 PROJECT_ACTION = ("A project action: runs its command in the worktree.", ["ok", "red"], "per repo or once")
 KINDS = [["gate", "Waits on a decision, by the run's trust: skip, ask the director, or park.", ["approve", "revise"]],
-         ["parallel", "Plays its branches (role or action nodes) at once, then follows its own on:.",
-          ["done", "blocked"]]]
+         ["parallel", "Plays its branches (role or action nodes) at once, then follows its own on:: ok when every branch "
+          "succeeds, otherwise the first failing branch's result.", ["ok", "(first failing branch's result)"]]]
 ENDS = [["done", "The run ends well."],
         ["escalate", "The run stops and asks: the first-mate, the captain or the director."],
         ["park", "The run stops, to be resumed later."]]
