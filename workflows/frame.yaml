@@ -10,7 +10,7 @@ nodes:
       ok: split
   split:
     role: product
-    prompt: Cut the capability into small features, each with its spec in `features/<slug>.md` (a slug of your own, never a number), committed one commit per feature, never pushed. Give each draft's `spec` (the file's path). Take the architect's objections into account if any.
+    prompt: Cut the capability into small features. Write the capability in the specs' `capabilities/` folder and each feature's spec in the specs' `features/` folder, as the Specs line below says (a slug of your own, never a number), committed one commit per feature, never pushed. Give each draft's `spec` (the file's path). Take the architect's objections into account if any.
     on:
       done: slice
       blocked: escalate

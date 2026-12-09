@@ -10,7 +10,7 @@ nodes:
       ok: frame
   frame:
     role: product
-    prompt: Frame the request into one small feature with concrete examples (Given / When / Then) and write its spec in `features/<slug>.md`, with a slug of your own, never a number. Commit it (one commit per feature), never push. Give the draft's `spec` (the file's path).
+    prompt: Frame the request into one small feature with concrete examples (Given / When / Then) and write its spec in the specs' `features/` folder, as the Specs line below says, with a slug of your own, never a number. Commit it (one commit per feature), never push. Give the draft's `spec` (the file's path).
     on:
       done: advice
       blocked: escalate

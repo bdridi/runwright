@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass, field
 
-from runwright import philosophy
+from runwright import philosophy, specs
 from runwright.instructions import reading
 from runwright.isolation import run_environment
 
@@ -37,6 +37,7 @@ def prompt(role: Role, state, node, instruction: str, unit_key: str = "") -> str
         reading(role.name, role.skill, state.context.get("repo_path")),
         philosophy.section(role.name, state.context.get("repo_path")),
         f"Instruction: {instruction}" if instruction else "",
+        specs.line(state.context["specs"]) if state.context.get("specs") else "",
         _reports(state.context.get("reports") or {}),
         _isolation(state.context),
         _how_to_answer(role, state, unit_key),

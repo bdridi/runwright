@@ -40,6 +40,12 @@ class OrderTest(unittest.TestCase):
             drafts.in_dependency_order(pile)
 
 
+class SpecLinkTest(unittest.TestCase):
+    def test_the_issue_links_the_spec_under_the_project_specs_root(self):
+        bodies = _published_bodies([{"key": "a", "title": "Export", "spec": "docs/specs/features/export.md"}], CONFIG)
+        self.assertIn("Spec: https://github.com/acme/app/blob/main/docs/specs/features/export.md", bodies["Export"])
+
+
 class ReadTest(unittest.TestCase):
     def test_a_drafts_json_or_a_list_are_read(self):
         self.assertEqual(DRAFTS, drafts.read(json.dumps({"drafts": DRAFTS})))

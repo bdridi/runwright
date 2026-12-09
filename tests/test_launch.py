@@ -247,6 +247,14 @@ class LaunchTest(unittest.TestCase):
         run_id = launch(self.ports, self.config, "shape", PROJECT, request="a feature")
         self.assertEqual(self.ports.store.load_run(run_id)["request"], "a feature")
 
+    def test_a_shaping_carries_the_specs_root_of_its_project(self):
+        self.config["specs"] = {"dir": "docs/specs"}
+        run_id = launch(self.ports, self.config, "shape", PROJECT, request="a feature")
+        self.assertEqual("docs/specs", self.ports.store.load_run(run_id)["context"]["specs"])
+
+    def test_a_building_carries_no_specs_root(self):
+        self.assertNotIn("specs", self.ports.store.load_run(self._launch())["context"])
+
     def test_refuses_an_already_played_issue(self):
         run_id = self._launch()
         self.assertIn(run_id, self._refused())
