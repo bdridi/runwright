@@ -1,5 +1,11 @@
 # Release notes
 
+## 0.59.0
+
+### Features
+
+- The dashboard lists the ready issues waiting to start under the live runs, on the overview and on each project's page: project, issue, title and workflow. The monitor writes the list to `~/.runwright/waiting.json`. (#194)
+
 ## 0.58.0
 
 ### Features
