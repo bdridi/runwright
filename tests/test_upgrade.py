@@ -271,6 +271,14 @@ class UpgradeTest(unittest.TestCase):
             self.assertIn("# new_option = 1  # une option neuve\n", path.read_text())
         self.assertEqual(before, effective.layered(project, None))
 
+    def test_c2_le_rapport_nomme_chaque_fichier_ses_reglages_ajoutes_et_les_dit_inactifs(self):
+        machine_file, project_file = self._synced_machine()
+        self._new_version_adds_a_setting()
+        report = self._upgrade()
+        start = report.index("config: new in this version, added commented; nothing is active, uncomment what you want:")
+        self.assertEqual([f"  {machine_file}: launch.new_option", f"  {project_file}: launch.new_option"],
+                         report[start + 1:start + 3])
+
 
 class ReleaseNotesTest(unittest.TestCase):
     def test_les_entrees_apres_from_jusqu_a_to_compris_en_ordre_numerique(self):

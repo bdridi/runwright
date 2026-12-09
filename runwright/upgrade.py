@@ -49,7 +49,7 @@ def upgrade(ports, config: dict, restart_sessions: bool = False, environ=None, l
         notes = release_notes(_release_text(plugin_root), previous, current) if changed else ""
         report = [f"version: {previous or 'unknown'} -> {current}" if changed else f"version: already on {current}"]
         report += machine.install_launcher(launcher, path_env)
-        _sync_config_files(config)
+        report += _sync_config_files(config)
         if restart_sessions:
             report += _restart_sessions(ports, config)
         elif changed:
@@ -118,14 +118,25 @@ def _upgrade_lock():
 
 # ---------- les fichiers de config ----------
 
-def _sync_config_files(config: dict) -> None:
+def _sync_config_files(config: dict) -> list[str]:
     """Ajoute à la config de la machine et de chaque projet inscrit, en commentaire seulement, les réglages qui leur
-    manquent."""
-    config_file.add_missing(runwright_home() / "config.toml", "machine")
+    manquent ; rend les lignes du rapport."""
+    added = {path: config_file.add_missing(path, level) for path, level in _config_files(config)}
+    return _sync_report(added)
+
+
+def _config_files(config: dict):
+    """(fichier, niveau) : la config de la machine, puis celle de chaque projet inscrit qui en a une."""
+    yield runwright_home() / "config.toml", "machine"
     for entry in (config.get("projects") or {}).values():
         path = Path(entry.get("path") or "", ".runwright", "config.toml")
         if entry.get("path") and path.is_file():
-            config_file.add_missing(path, "project")
+            yield path, "project"
+
+
+def _sync_report(added: dict) -> list[str]:
+    lines = [f"  {path}: {', '.join(names)}" for path, names in added.items() if names]
+    return ["config: new in this version, added commented; nothing is active, uncomment what you want:", *lines]
 
 
 # ---------- les agents : prévenir, ou redémarrer leur session ----------
