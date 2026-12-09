@@ -10,24 +10,26 @@ kept, reviewed, merged gain that a stranger can open in the public repo.
 
 ## Proposal
 
-This repo declares a bench and its guards, then runs `tune` on this issue. The score is the suite's duration. Coverage
-must not drop: a faster suite that tests less is not a gain.
+Two issues. First this repo declares its bench and guards (a build). Then the director runs `tune` on a second issue.
+The score is the suite's duration. Coverage must not drop: a faster suite that tests less is not a gain.
 
 ## Criteria
 
-**C1: the bench and its guards.**
-The bench measures the suite's duration, base and candidate measured alternately, as a median with its spread. The
-guards revert a try when: a test is skipped that was not skipped on the base; the line coverage of `runwright/` drops
-below the base's; the number of tests drops without the try being a test removal (C3 of #tune-loop).
+**C1 (bench and guards): what this repo declares.**
+The repo's config declares the bench (the suite's duration, in seconds), its test paths (`tests/`), and three guards
+that revert a try: a test skipped that was not skipped in the best kept state; the line coverage of `runwright/`
+lower than the best kept state's; fewer tests, unless the try is a test removal as `tune` defines it. The coverage
+guard stays within the repo's standard-library rule.
 
-**C2: removing a useless test is allowed, never silent.**
+**C2 (first tune run): removing a useless test is allowed, never silent.**
 A try may remove tests whose behaviour another test already covers, as its own hypothesis. The reviewer reads each
 removed test against the one named to cover it. The director sees "−N tests" in the table before the merge.
 
-**C3: the signal.**
-The run ends with at least one kept try whose gain is above the bench's spread, and the director merges it after
-review (trust `review`). The release note gives the figures (before, after, tests, coverage) and the PR link: those
-are the only figures the landing page may cite.
+**C3 (first tune run): the signal.**
+Success: at least one kept try, merged by the director after review (trust `review`), with the figures (before, after,
+tests, coverage) in the release note and the PR. Those are the only figures the landing page may cite. A run that
+reports "no gain above noise" closes the issue as a failed bet, not a bug: the landing page then says nothing about
+tuning results.
 
 ## Out of scope
 

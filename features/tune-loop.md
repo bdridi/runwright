@@ -11,7 +11,7 @@ workflow for it.
 
 Why now: Runwright goes public (landing page, open repo). A stranger needs to see an agent factory that does more than
 build issues, and to be able to run it on their own project. #94's verdict asked for one real kept gain first: that
-proof is #tune-runwright-proof, and the launch waits for it.
+proof is the first tune run on Runwright (`features/tune-runwright-proof.md`), and the launch waits for it.
 
 ## Proposal
 
@@ -38,29 +38,35 @@ tries, each with its hypothesis in one line. The experimenter reads the log of p
 reverted, why), so a reverted hypothesis is never proposed again in the same run.
 
 **C2: a try is kept only if it is green, guarded and better than noise.**
-A try is kept only when its proof is green, every guard holds against the base, and its score beats the best kept
-score by more than the bench's measured spread. Any other try is reverted: it leaves no commit, and the next try starts
-from the best kept state, not from the reverted one. Example: baseline 84.7 s ± 1.2 s; a try at 83.9 s is reverted
-(within the noise); a try at 71.0 s with one guard red is reverted (guard); a try at 71.0 s, green, all guards
-holding, is kept.
+A try is measured against the best kept state (its parent), in the same try, never against a stored score. It is kept
+only when its proof is green, every guard holds against that state, and its score beats that state's by more than the
+spread measured in that try. Any other try is reverted: it leaves no commit, and the next try starts from the best kept
+state, not from the reverted one. Example: best kept state at 84.7 s ± 1.2 s; a try at 83.9 s is reverted (within the
+noise); a try at 71.0 s with the coverage guard red is reverted (guard); a try at 71.0 s, green, every guard holding,
+is kept and becomes the best kept state.
 
 **C3: the end: converged, capped, or nothing gained.**
 When the experimenter returns `converged`, the run publishes one PR: one commit per kept hypothesis, and in its body the
-table (baseline, every try with its hypothesis, score, kept or reverted and why, the final gain in %). A try that
-removes tests is its own hypothesis, removes nothing else, and names for each removed test the test that covers the
-same behaviour; the table flags it ("−12 tests"). Past the cap on tries, the run escalates to the director instead of
-publishing. A run with no kept try publishes no PR and reports "no gain above noise" with the table.
+table (baseline, every try with its hypothesis, score, kept or reverted and why, the final gain in %), and the
+release note fragment that gives the figures. A try that removes tests is its own hypothesis: its diff touches only
+the project's declared test paths, and its report lists each removed test with the test that covers the same
+behaviour; a removal without that list, or with other changes, is reverted. The table flags it ("−12 tests"). Past
+the cap on tries (one cap, counting every try, kept or reverted), the run escalates instead of publishing. A run with
+no kept try publishes no PR and reports "no gain above noise" with the table.
 
 **C4: a stranger can run it.**
 Given a project with no bench declared, when the director runs `runwright launch tune #N`, then the launch is refused
-with a message that names what to declare and points to the docs. The plugin's docs (getting started) describe `tune`:
+with a message that names what to declare and points to the docs. A tune run plays exactly one repo: on a project with
+several, the launch is refused unless the bench names its repo. The plugin's docs (getting started) describe `tune`:
 the bench, the guards, the cap, "one tune run at a time per machine" (another run's load skews the bench), and an
 example on a test suite's duration.
 
 ## Out of scope
 
-- The dashboard's Experiments tab (#tune-experiments-tab).
-- Tuning Runwright itself (#tune-runwright-proof).
+- The dashboard's Experiments tab (`features/tune-experiments-tab.md`).
+- Tuning Runwright itself (`features/tune-runwright-proof.md`).
 - A lane or an exclusive mode for benches: the docs say one tune run at a time per machine.
 - Targets that need real users (pricing, conversion).
 - Mutation testing as a guard.
+- Tuning several repos in one run.
+- A `timeout` key and run variables on project `[actions.*]`: useful to every project, framed separately.
