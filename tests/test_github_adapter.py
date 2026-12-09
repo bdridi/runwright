@@ -280,6 +280,22 @@ class GitHubTest(unittest.TestCase):
     def test_ci_status_pending(self):
         self.assertEqual(self._ci([{"status": "COMPLETED", "conclusion": "SUCCESS"}, {"status": "QUEUED"}]), "pending")
 
+    def test_failed_checks_lit_les_checks_rouges_et_la_fin_de_leur_journal(self):
+        rollup = [{"name": "unit", "status": "COMPLETED", "conclusion": "SUCCESS", "detailsUrl": "https://gh/o/r/actions/runs/9/job/1"},
+                  {"name": "lint", "status": "COMPLETED", "conclusion": "FAILURE", "detailsUrl": "https://gh/o/r/actions/runs/9/job/2"}]
+        runner = FakeRunner(("statusCheckRollup", json.dumps({"statusCheckRollup": rollup})),
+                            ("run view", "x" * 5000 + "E501 too long"))
+        [check] = GitHub(runner).failed_checks("o/r", 4)
+        self.assertEqual(("lint", "https://gh/o/r/actions/runs/9/job/2"), (check["name"], check["link"]))
+        self.assertTrue(check["log"].endswith("E501 too long"))
+        self.assertEqual(4000, len(check["log"]))
+        self.assertIn("run view --job 2 --repo o/r --log-failed", runner.commands()[1])
+
+    def test_failed_checks_sans_journal_lisible_garde_le_check(self):
+        rollup = [{"name": "ext", "state": "FAILURE", "__typename": "StatusContext", "targetUrl": "https://ext/1"}]
+        runner = FakeRunner(("statusCheckRollup", json.dumps({"statusCheckRollup": rollup})))
+        self.assertEqual([{"name": "ext", "link": "https://ext/1", "log": ""}], GitHub(runner).failed_checks("o/r", 4))
+
     def test_mergeable_est_lu_en_minuscules(self):
         runner = FakeRunner(("mergeable", json.dumps({"mergeable": "CONFLICTING"})))
         self.assertEqual("conflicting", GitHub(runner).mergeable("o/r", 4))
