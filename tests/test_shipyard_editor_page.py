@@ -309,3 +309,74 @@ class ShipyardSaveTest(unittest.TestCase):
         page, _, _ = _editor("project = 'bdridi/flownest'; location.hash = '#/shipyard/workflows/project/build';"
                              "DATA = given.respond.data; return shipyardPage();", {"data": open_})
         self.assertIn("uncommitted: commit it to share it", _words(page))
+
+
+@unittest.skipUnless(shutil.which("node"), "node is not installed")
+class ShipyardRefusalsTest(unittest.TestCase):
+    """C4 : les refus du serveur, la sortie de l'éditeur, le téléphone."""
+
+    RUNS = [{"id": "run-1", "project": "bdridi/flownest", "issue": 7, "status": "running"},
+            {"id": "run-2", "project": "bdridi/flownest", "issue": 9, "status": "parked"}]
+    MESSAGE = "2 live runs use review-only: they take the new version when they resume"
+
+    def _edit(self, then, save):
+        source = {**_plugin_build(), "layer": "machine", "name": "review-only"}
+        return _editor("project = 'bdridi/flownest'; location.hash = '#/shipyard/edit/machine/review-only';"
+                       "await loadEditor(shipyardRoute()); " + then,
+                       {"workflows": [_list(_row("review-only", "machine"))], "workflow": [source], "save": save})
+
+    def test_c4_des_runs_vivants_ouvrent_la_confirmation_avec_leurs_liens_et_renvoient_confirm(self):
+        out, calls, modals = self._edit("""
+          ED.text += '# edit\\n'; await saveWorkflow(); const first = location.hash; await saveWorkflow(true, true);
+          return [first, location.hash];""", [{"status": 409, "body": {"error": self.MESSAGE, "runs": self.RUNS}}, {"name": "review-only"}])
+        self.assertEqual(["#/shipyard/edit/machine/review-only", "#/shipyard/workflows/machine/review-only"], out)
+        self.assertIn(self.MESSAGE, _words(modals[0]))
+        self.assertEqual(['#/run/run-1', '#/run/run-2'], re.findall(r'href="(#/run/[^"]+)"', modals[0]))
+        self.assertIn("run-1 · bdridi/flownest#7", _words(modals[0]))
+        self.assertIn('data-sy="save-live"', modals[0])
+        sent = [call["body"] for call in calls if call["route"] == "save"]
+        self.assertEqual([False, True], [body["confirm"] for body in sent])
+        self.assertEqual(["edit", "edit"], [body["mode"] for body in sent])
+        self.assertTrue(all(body["base"] == _plugin_build()["digest"] for body in sent))
+
+    def test_c4_un_fichier_change_sur_le_disque_se_dit_et_l_editeur_garde_le_texte(self):
+        message = "review-only changed on disk since you opened it: reload it"
+        out, _, modals = self._edit("""
+          ED.text += '# mine\\n'; const mine = ED.text; await saveWorkflow();
+          return [elements['sy-banner'].innerHTML, ED.text === mine, ED.dirty, location.hash];""",
+                                    [{"status": 409, "body": {"error": message, "runs": []}}])
+        self.assertIn(message, out[0])
+        self.assertEqual([True, "#/shipyard/edit/machine/review-only"], [out[1], out[3]])
+        self.assertEqual([], modals)
+
+    def test_c4_quitter_avec_des_changements_demande_de_les_abandonner(self):
+        out, _, modals = self._edit("""
+          shipyardEditor(); ED.dirty = true; shipyardClick({dataset:{sy:'cancel'}}); const asked = modals.length;
+          const event = {target:{closest: () => ({getAttribute: () => '#/missions'})}, preventDefault() {}, stopPropagation() {}};
+          const guarded = leaveGuard(event); shipyardClick({dataset:{sy:'discard', href:'#/missions'}});
+          return [asked, guarded, location.hash];""", [{}])
+        self.assertEqual([1, True, "#/missions"], out)
+        self.assertEqual(2, len(modals))
+        for html in modals:
+            self.assertIn("Discard your changes?", _words(html))
+            self.assertIn("Keep editing", html)
+
+    def test_c4_sans_changement_rien_n_est_demande(self):
+        out, _, modals = self._edit("""
+          shipyardEditor(); const event = {target:{closest: () => ({getAttribute: () => '#/missions'})}, preventDefault() {}, stopPropagation() {}};
+          const guarded = leaveGuard(event); shipyardClick({dataset:{sy:'cancel'}}); return [guarded, location.hash];""", [{}])
+        self.assertEqual([False, "#/shipyard/workflows/machine/review-only"], out)
+        self.assertEqual([], modals)
+
+    def test_c4_un_texte_change_puis_remis_n_est_plus_un_changement(self):
+        dirty, _, _ = self._edit("""
+          shipyardEditor(); const before = ED.text; ED.text += 'x'; const a = isDirty(); ED.text = before; return [a, isDirty()];""", [{}])
+        self.assertEqual([True, False], dirty)
+
+    def test_c4_sur_telephone_le_graphe_passe_avant_le_yaml_en_une_colonne(self):
+        html, _, _ = _open_editor("#/shipyard/new", then="return shipyardEditor();")
+        self.assertLess(html.index('class="card sy-gcard"'), html.index("<textarea"))
+        page = PAGE.read_text()
+        phone = page[page.index("@media (max-width:900px) {\n    .sy-head .sy-act"):]
+        phone = phone[:phone.index("\n  }\n")]
+        self.assertIn(".sy-ed { grid-template-columns:minmax(0, 1fr); } .sy-ed .sy-gcard { order:-1; }", phone)
