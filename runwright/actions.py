@@ -34,6 +34,8 @@ RATE_LIMIT_WAIT_SECONDS = 900  # sans `[github] rate_limit_wait_seconds` : un ru
 BASE_MODIFIED = "Base branch was modified"  # le refus de GitHub quand la base bouge pendant le merge
 VERDICTS = ("pursue", "reshape", "not yet", "drop", "director decides")  # la conclusion de qualify sur une Opportunity
 VERDICT_PREFIX = "verdict:"
+OUTCOMES = ("confirmed", "refuted", "inconclusive")  # la conclusion de spike sur une hypothèse
+OUTCOME_PREFIX = "outcome:"
 
 
 def _run(args, cwd, shell=False, timeout=GIT_TIMEOUT_SECONDS, env=None) -> tuple[int, str]:
@@ -174,6 +176,24 @@ def verdict_label(verdict: str) -> str:
     return VERDICT_PREFIX + verdict.replace(" ", "-")
 
 
+def mark_outcome(ctx: "ActionContext") -> "ActionResult":
+    """Pose le label `outcome:<outcome>` du dernier rapport sur l'issue, à la place de tout autre label `outcome:*` ; une
+    conclusion absente ou inconnue lève une erreur : le run escalade sans rien poser."""
+    outcome = _reported(ctx.state.context.get("reports"), "outcome", OUTCOMES)
+    label = OUTCOME_PREFIX + outcome
+    _remove_other_labels(ctx, OUTCOME_PREFIX, label)
+    ctx.ports.code_host.add_label(ctx.state.project, ctx.state.issue, label)
+    return ActionResult("ok", {"outcome": outcome, "label": label})
+
+
+def close_issue(ctx: "ActionContext") -> "ActionResult":
+    """Ferme l'issue du run (sans effet sur une issue déjà fermée) ; sans issue, rien à fermer."""
+    if ctx.state.issue is None:
+        return ActionResult("ok", {"skipped": True})
+    ctx.ports.code_host.close_issue(ctx.state.project, ctx.state.issue)
+    return ActionResult("ok", {})
+
+
 def mark_qualified(ctx: "ActionContext") -> "ActionResult":
     """Pose la valeur `qualified` de la file sur l'issue ; jamais `ready`, jamais de fermeture (le director décide)."""
     queue = queue_settings(ctx.config)
@@ -199,7 +219,7 @@ def cleanup(ctx: "ActionContext") -> "ActionResult":
 ACTIONS = {"worktree": worktree, "proof": proof, "push": push, "open_pull_request": open_pull_request,
            "wait_ci": wait_ci, "merge": merge, "publish_issues": publish_issues,
            "comment_report": comment_report, "mark_verdict": mark_verdict, "mark_qualified": mark_qualified,
-           "cleanup": cleanup}
+           "mark_outcome": mark_outcome, "close_issue": close_issue, "cleanup": cleanup}
 
 
 # --- actions du projet -------------------------------------------------------------------------
