@@ -149,3 +149,93 @@ class ShipyardWaysInTest(unittest.TestCase):
           ED.name = 'build-2'; paintVerdict(); const good = [elements['sy-name-hint'].textContent, elements['sy-save'].disabled];
           ED.name = 'last'; const last = nameProblem(); return [bad, good, last];""")
         self.assertEqual([[HINT, True], ["", False], HINT], out)
+
+
+def _broken(text: str) -> str:
+    return text.replace("      rejected:\n        next: code\n", "      rejected:\n        next: coder\n")
+
+
+def _copy_text() -> str:
+    return _plugin_build()["text"].replace("name: build", "name: build-copy", 1)
+
+
+def _verdict(text: str, layer="project") -> dict:
+    return shipyard.check({"project": None, "layer": layer, "text": text})
+
+
+@unittest.skipUnless(shutil.which("node"), "node is not installed")
+class ShipyardLiveCheckTest(unittest.TestCase):
+    """C2 : le graphe et la validité, pendant la frappe ; le verdict est celui du serveur."""
+
+    def _open(self, then):
+        return _open_editor("#/shipyard/new?from=plugin/build", source=_plugin_build(), then=then)
+
+    def test_c2_la_frappe_envoie_le_texte_apres_le_delai_et_une_seule_fois(self):
+        valid = _verdict(_plugin_build()["text"])
+        out, calls, _ = _editor("""
+          project = 'bdridi/flownest'; location.hash = '#/shipyard/new?from=plugin/build';
+          await loadEditor(shipyardRoute()); ED.shell = shipyardEditor(); mountEditor();
+          calls.length = 0;
+          for (const text of ['a', 'ab', 'abc']) { area.value = text; area.listeners.input(); }
+          await wait(100); const early = calls.length; await wait(400);
+          return [early, ED.dirty];""", {"workflows": [_list()], "workflow": [_plugin_build()], "check": [valid]})
+        self.assertEqual([0, True], out)
+        self.assertEqual([{"project": "bdridi/flownest", "layer": "project", "text": "abc"}],
+                         [call["body"] for call in calls if call["route"] == "check"])
+
+    def test_c2_une_reponse_plus_vieille_que_la_derniere_envoyee_est_jetee(self):
+        valid = _verdict(_plugin_build()["text"])
+        out, _, _ = self._open(f"""
+          const old = {json.dumps({**valid, 'name': 'old'})}, fresh = {json.dumps({**valid, 'name': 'fresh'})};
+          let release; const slow = new Promise(done => release = done);
+          globalThis.fetch = (url, init) => JSON.parse(init.body).text === 'first'
+            ? slow.then(() => ({{ok:true, json: async () => old}})) : Promise.resolve({{ok:true, json: async () => fresh}});
+          ED.text = 'first'; const first = checkNow(); ED.text = 'second'; await checkNow();
+          release(); await first; return ED.check.name;""")
+        self.assertEqual("fresh", out)
+
+    def test_c2_un_yaml_invalide_dit_son_erreur_sa_ligne_et_garde_le_dernier_graphe_grise(self):
+        text = _copy_text()
+        good, bad = _verdict(text), _verdict(_broken(text))
+        self.assertEqual(f"line {bad['line']}: node 'review': unknown target node 'coder'", bad["error"])
+        out, _, _ = self._open(f"""
+          elements['sy-text'].value = {json.dumps(_broken(text))};
+          ED.check = {json.dumps(good)}; ED.lastValid = ED.check.flow; paintVerdict(); const ok = _snapshot();
+          ED.check = {json.dumps(bad)}; paintVerdict(); paintGutter();
+          function _snapshot() {{ return [elements['sy-validity'].innerHTML, elements['sy-graph'].innerHTML]; }}
+          return [ok, _snapshot(), elements['sy-gutter'].innerHTML, elements['sy-save'].disabled, elements['sy-mark'].hidden];""")
+        (ok_validity, ok_graph), (bad_validity, bad_graph), gutter, disabled, mark_hidden = out
+        self.assertIn(">valid<", ok_validity)
+        self.assertIn("invalid", bad_validity)
+        self.assertIn("node 'review': unknown target node 'coder'", bad_validity)
+        self.assertIn("Last valid graph", bad_graph)
+        self.assertIn('class="sy-stale"', bad_graph)
+        self.assertNotIn("sy-stale", ok_graph)
+        self.assertIn(f'<div class="bad">{bad["line"]}</div>', gutter)
+        self.assertEqual((True, False), (disabled, mark_hidden))
+
+    def test_c2_corrige_il_redit_valid_et_redessine_les_retours_en_pointilles(self):
+        good = _verdict(_copy_text())
+        out, _, _ = self._open(f"""
+          ED.check = {json.dumps(good)}; paintVerdict(); return [elements['sy-validity'].innerHTML, elements['sy-graph'].innerHTML,
+          elements['sy-save'].disabled];""")
+        validity, graph, disabled = out
+        self.assertIn(">valid<", validity)
+        self.assertNotIn("invalid", validity)
+        self.assertIn("stroke-dasharray:6 4", graph)
+        self.assertIn('class="gl bk"', graph)
+        self.assertFalse(disabled)
+
+    def test_c2_un_nom_du_yaml_different_du_nom_choisi_se_dit_et_bloque_enregistrer(self):
+        good = _verdict(_plugin_build()["text"])
+        out, _, _ = self._open(f"""
+          ED.check = {json.dumps(good)}; ED.name = 'build-copy'; paintVerdict();
+          return [elements['sy-name-hint'].textContent, elements['sy-save'].disabled];""")
+        self.assertEqual(["the YAML's name: is build, it must be build-copy", True], out)
+
+    def test_c2_changer_de_couche_relance_le_verdict_avec_cette_couche(self):
+        out, calls, _ = self._open("""
+          calls.length = 0; const seg = {dataset:{syLayer:'machine'}, disabled:false, setAttribute() {}};
+          shipyardClick(seg); await wait(50); return ED.layer;""")
+        self.assertEqual("machine", out)
+        self.assertEqual(["machine"], [call["body"]["layer"] for call in calls if call["route"] == "check"])

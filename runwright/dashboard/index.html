@@ -2180,7 +2180,8 @@ async function loadEditor(sr) {
   const list = await get('workflows');
   const source = layer && !(sr.view === 'edit' && layer === 'plugin') ? await get(`workflow?layer=${encodeURIComponent(layer)}&name=${encodeURIComponent(name)}`) : null;
   const refused = sr.view === 'edit' && layer === 'plugin' ? "A plugin workflow cannot be edited: duplicate it, then edit the copy." : (layer && (!source || source.error)) ? 'This workflow is not found any more.' : '';
-  ED = {key, ...(refused ? {refused} : editorFor(sr, source, list))};
+  ED = {key, sent:0, ...(refused ? {refused} : editorFor(sr, source, list))};
+  ED.opened = ED.text; ED.openedName = ED.name;
   return {};
 }
 function shipyardEditor() {
@@ -2190,7 +2191,6 @@ function shipyardEditor() {
   const isNew = ED.mode === 'new', alias = project === 'all' ? '' : syAlias(project);
   const title = isNew ? (ED.from ? `Duplicate of ${esc(ED.from.name)}` : 'New workflow') : `Edit ${esc(ED.name)}`;
   const layers = (isNew ? [['machine', 'Machine'], ...(ED.list.project_layer ? [['project', `Project ${esc(alias)}`]] : [])] : [[ED.layer, ED.layer === 'machine' ? 'Machine' : `Project ${esc(alias)}`]]);
-  ED.opened = ED.text; ED.openedName = ED.name; ED.sent = 0;
   return ED.shell = `<div class="crumbs"><a href="#/shipyard/workflows">Shipyard</a> › <a href="#/shipyard/workflows">Workflows</a> › <b>${title}</b></div>
     <div class="card sy-tools">
       <label class="sy-field">Name<input id="sy-name" value="${esc(ED.name)}" ${isNew ? '' : 'disabled'} spellcheck="false" autocomplete="off"><span class="hint" id="sy-name-hint"></span></label>
