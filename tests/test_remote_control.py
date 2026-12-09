@@ -1,15 +1,15 @@
-"""Issue #62 : les sessions du first-mate et des captains démarrent sans Remote Control."""
+"""Issue #62: the first-mate and captain sessions start without Remote Control."""
 import unittest
 
 from runwright.launch import captain_command
 from runwright.machine import first_mate_command
 
 
-class SessionsAvecRemoteControlTest(unittest.TestCase):
-    def test_le_first_mate_demarre_avec_remote_control_a_son_nom(self):
+class SessionsWithRemoteControlTest(unittest.TestCase):
+    def test_the_first_mate_starts_with_remote_control_under_its_name(self):
         self.assertIn("--remote-control first-mate", first_mate_command(""))
 
-    def test_un_captain_demarre_avec_remote_control_au_nom_de_sa_boite(self):
+    def test_a_captain_starts_with_remote_control_under_the_name_of_its_box(self):
         mission = {"id": "m1", "project": "p", "milestone": "v1", "captain": "captain:p:v1"}
         self.assertIn("--remote-control captain:p:v1", captain_command(mission, ""))
 

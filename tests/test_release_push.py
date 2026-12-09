@@ -1,7 +1,7 @@
-"""Le push du workflow `release` (#101) : `main` et le tag partent ensemble ou pas du tout.
+"""The push of the `release` workflow (#101): `main` and the tag leave together or not at all.
 
-On rejoue la ligne `git push` de `.github/workflows/release.yml` contre un dépôt nu local dont `main` a avancé
-entre-temps (un autre merge) : le push de `main` est refusé, le tag ne doit pas rester seul sur le remote.
+We replay the `git push` line of `.github/workflows/release.yml` against a local bare repository whose `main` moved
+meanwhile (another merge): the push of `main` is refused, the tag must not stay alone on the remote.
 """
 
 import os
@@ -22,19 +22,19 @@ def _git(cwd: Path, *args: str) -> str:
 
 
 def _push_line() -> str:
-    """La commande de push telle que le workflow l'écrit."""
+    """The push command as the workflow writes it."""
     lines = [line.strip() for line in WORKFLOW.read_text().splitlines() if line.strip().startswith("git push")]
     assert len(lines) == 1, lines
     return lines[0]
 
 
 def _step_script() -> str:
-    """Le bloc `run:` de l'étape « Commit, tag and publish », tel que CI l'exécute."""
+    """The `run:` block of the step "Commit, tag and publish", as CI runs it."""
     step = WORKFLOW.read_text().split("- name: Commit, tag and publish\n", 1)[1]
     return textwrap.dedent(step.split("run: |\n", 1)[1])
 
 
-class _DepotDeRelease(unittest.TestCase):
+class _ReleaseRepository(unittest.TestCase):
     def setUp(self):
         root = Path(tempfile.mkdtemp())
         self.remote, self.runner, self.other = root / "remote.git", root / "runner", root / "other"
@@ -48,12 +48,12 @@ class _DepotDeRelease(unittest.TestCase):
         _git(self.other, "commit", "--allow-empty", "-m", "another merge")
         _git(self.other, "push", "origin", "HEAD:main")
 
-class TestPushDeLaRelease(_DepotDeRelease):
+class TestReleasePush(_ReleaseRepository):
     def _release_commit_and_tag(self):
         _git(self.runner, "commit", "--allow-empty", "-m", f"chore: release {VERSION}")
         _git(self.runner, "tag", f"v{VERSION}")
 
-    def test_un_push_refuse_sur_main_ne_laisse_aucun_tag_orphelin(self):
+    def test_a_refused_push_on_main_leaves_no_orphan_tag(self):
         self._release_commit_and_tag()
         self._main_moved_meanwhile()
         pushed = subprocess.run(["bash", "-c", _push_line()], cwd=self.runner, capture_output=True, text=True,
@@ -63,8 +63,8 @@ class TestPushDeLaRelease(_DepotDeRelease):
                          f"tag v{VERSION} left on the remote after main was refused: {_push_line()}")
 
 
-class TestEtapeDePublication(_DepotDeRelease):
-    """Le script entier de l'étape, avec un faux `gh` sur le PATH."""
+class TestPublishStep(_ReleaseRepository):
+    """The whole script of the step, with a fake `gh` on the PATH."""
 
     def setUp(self):
         super().setUp()
@@ -85,14 +85,14 @@ class TestEtapeDePublication(_DepotDeRelease):
             path.write_text(f"{VERSION}\n")
 
     def _publish(self):
-        # `bash -e` : le shell par défaut d'une étape GitHub Actions.
+        # `bash -e`: the default shell of a GitHub Actions step.
         return subprocess.run(["bash", "-e", "-c", _step_script()], cwd=self.runner, env=self.env,
                               capture_output=True, text=True)
 
     def _remote_tag(self) -> str:
         return _git(self.remote, "tag", "--list", f"v{VERSION}").strip()
 
-    def test_main_a_avance_la_release_est_laissee_au_run_suivant(self):
+    def test_main_moved_the_release_is_left_to_the_next_run(self):
         self._main_moved_meanwhile()
         published = self._publish()
         self.assertEqual(published.returncode, 0, published.stderr)
@@ -101,7 +101,7 @@ class TestEtapeDePublication(_DepotDeRelease):
         self.assertIn("::notice::main moved during the release; the next release run will release these fragments",
                       published.stdout)
 
-    def test_un_push_refuse_sans_que_main_ait_avance_fait_echouer_le_run(self):
+    def test_a_refused_push_without_main_having_moved_fails_the_run(self):
         hook = self.remote / "hooks" / "pre-receive"
         hook.write_text("#!/bin/sh\nexit 1\n")
         hook.chmod(0o755)
@@ -110,7 +110,7 @@ class TestEtapeDePublication(_DepotDeRelease):
         self.assertEqual(self._remote_tag(), "")
         self.assertFalse(self.gh_calls.exists(), "gh must not be called")
 
-    def test_main_et_tag_pousses_puis_release_github_creee_une_fois(self):
+    def test_main_and_tag_pushed_then_github_release_created_once(self):
         published = self._publish()
         self.assertEqual(published.returncode, 0, published.stderr)
         self.assertEqual(_git(self.remote, "rev-parse", "main"), _git(self.remote, "rev-parse", f"v{VERSION}"))

@@ -1,5 +1,5 @@
-"""Tests du retour du director (`rework`, issue #118, ADR 0001 décision 5) : le workflow rejoué, ses commentaires comme consigne,
-le refus sans run précédent et la réponse à un run qui attend."""
+"""Tests of the director's return (`rework`, issue #118, ADR 0001 decision 5): the workflow replayed, their comments as
+instruction, the refusal without a previous run and the answer to a waiting run."""
 
 from datetime import datetime, timedelta
 
@@ -12,13 +12,13 @@ FAMILIES = {"qualify": "shaping", "build": "building", "strict-quick": "building
 
 
 def shifted(at: str, seconds: int) -> str:
-    """L'instant `at` décalé, écrit comme GitHub (à la seconde, sans millisecondes)."""
+    """The instant `at` shifted, written like GitHub (to the second, without milliseconds)."""
     return (datetime.fromisoformat(at) + timedelta(seconds=seconds)).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 class ReworkCase(BuildingCase):
     def past_run(self, number, workflow, status="done", **changes) -> str:
-        """Un run fini de l'issue, avec son `run_finished` ; rend l'id."""
+        """A finished run of the issue, with its `run_finished`; returns the id."""
         run_id = f"{workflow}-{number}-{status}"
         self.store.save_run({"id": run_id, "workflow": workflow, "family": FAMILIES[workflow], "project": PROJECT,
                              "issue": number, "node": "code", "status": status, "context": {}, **changes})
@@ -41,7 +41,7 @@ class ReworkCase(BuildingCase):
 
 
 class ReplayTest(ReworkCase):
-    def test_c1_une_opportunity_rejoue_qualify_avec_le_commentaire_du_director(self):
+    def test_c1_an_opportunity_replays_qualify_with_the_director_s_comment(self):
         self.rework(80, type="Opportunity")
         run_id = self.past_run(80, "qualify")
         self.comment_after(run_id, "the value is for the director, not the captain", 80)
@@ -51,7 +51,7 @@ class ReplayTest(ReworkCase):
         self.assertRegex(line, rf"^launched qualify-80-\w+ \(qualify: rework of {run_id}; triggers rework\.\*, plugin\)$")
         self.assertIn("the value is for the director, not the captain", self.instructions_of(line)["draft"])
 
-    def test_c1_une_task_dont_le_build_a_echoue_repart_en_build_avec_le_commentaire(self):
+    def test_c1_a_task_whose_build_failed_leaves_again_as_build_with_the_comment(self):
         self.rework(81, type="Task")
         run_id = self.past_run(81, "build", "failed")
         self.comment_after(run_id, "use the existing helper", 81)
@@ -60,7 +60,7 @@ class ReplayTest(ReworkCase):
         self.assertIn("use the existing helper", self.instructions_of(line)["plan"])
         self.assertIn("The director sent #81 back (rework)", self.instructions_of(line)["plan"])
 
-    def test_c1_seuls_les_commentaires_apres_la_fin_du_run_comptent_quel_que_soit_l_auteur(self):
+    def test_c1_only_comments_after_the_end_of_the_run_count_whoever_the_author(self):
         self.rework(81, type="Task")
         run_id = self.past_run(81, "build", "failed")
         self.comment_after(run_id, "the run's own report", 81, seconds=-2, author="same-account")
@@ -71,7 +71,7 @@ class ReplayTest(ReworkCase):
         self.assertIn("go on with this", text)
         self.assertNotIn("the run's own report", text)
 
-    def test_c1_sans_commentaire_depuis_le_run_la_consigne_dit_de_relire_l_issue(self):
+    def test_c1_without_a_comment_since_the_run_the_instruction_says_to_reread_the_issue(self):
         self.rework(81, type="Task")
         run_id = self.past_run(81, "build", "failed")
         self.comment_after(run_id, "old", 81, seconds=-5)
@@ -79,7 +79,7 @@ class ReplayTest(ReworkCase):
         self.assertEqual("The director sent #81 back (rework) with no new comment on the issue: "
                          "read the issue again and redo the work.", self.instructions_of(line)["plan"])
 
-    def test_c1_une_cellule_du_projet_qui_nomme_un_workflow_le_lance_avec_les_commentaires(self):
+    def test_c1_a_project_cell_naming_a_workflow_launches_it_with_the_comments(self):
         self.config["triggers"] = {**self.config["triggers"], "rework.Task": "build"}
         self.rework(81, type="Task")
         run_id = self.past_run(81, "strict-quick")
@@ -88,13 +88,13 @@ class ReplayTest(ReworkCase):
         self.assertRegex(line, r"^launched build-81-\w+ \(build: triggers rework\.Task")
         self.assertIn("redo it properly", self.instructions_of(line)["plan"])
 
-    def test_c1_le_workflow_du_bloc_ne_remplace_pas_last(self):
+    def test_c1_the_workflow_of_the_block_does_not_replace_last(self):
         self.rework(81, type="Task", body='```toml # runwright\nworkflow = "heal"\n```')
         self.past_run(81, "build", "failed")
         (line,) = self.next_lines()
         self.assertRegex(line, r"^launched build-81-\w+ \(build: rework of build-81-failed; triggers rework\.\*, plugin\)$")
 
-    def test_c1_un_run_parque_se_reprend_avec_le_commentaire(self):
+    def test_c1_a_parked_run_is_resumed_with_the_comment(self):
         self.rework(82, type="Task")
         run_id = launching.launch(self.ports, self.config, "build", PROJECT, 82)
         state = self.store.load_run(run_id)
@@ -107,18 +107,18 @@ class ReplayTest(ReworkCase):
 
 
 class CommentsSinceTest(ReworkCase):
-    def test_c1_un_run_sans_evenement_garde_tous_les_commentaires(self):
+    def test_c1_a_run_without_an_event_keeps_all_comments(self):
         self.host.add_comment(PROJECT, 1, "first", "2026-12-01T10:00:00Z")
         self.assertEqual(["first"], [c.body for c in rework.comments_since(self.host, PROJECT, 1, None)])
 
-    def test_c1_les_instants_se_comparent_en_dates_pas_en_texte(self):
-        """Le store écrit des millisecondes, GitHub non : « 10:00:00Z » > « 10:00:00.500Z » en texte, pas en date."""
+    def test_c1_the_instants_are_compared_as_dates_not_as_text(self):
+        """The store writes milliseconds, GitHub does not: "10:00:00Z" > "10:00:00.500Z" as text, not as dates."""
         self.host.add_comment(PROJECT, 1, "before", "2026-12-01T10:00:00Z")
         self.host.add_comment(PROJECT, 1, "after", "2026-12-01T10:00:01Z")
         found = rework.comments_since(self.host, PROJECT, 1, "2026-12-01T10:00:00.500Z")
         self.assertEqual(["after"], [c.body for c in found])
 
-    def test_c1_le_fake_garde_ce_qui_est_commente_par_comment(self):
+    def test_c1_the_fake_keeps_what_is_commented_by_comment(self):
         self.host.comment(PROJECT, 1, "report")
         (found,) = self.host.issue_comments(PROJECT, 1)
         self.assertIsInstance(found, IssueComment)
@@ -126,7 +126,7 @@ class CommentsSinceTest(ReworkCase):
 
 
 class NoPreviousRunTest(ReworkCase):
-    def test_c2_un_rework_sans_run_ne_lance_rien_et_le_dit(self):
+    def test_c2_a_rework_without_a_run_launches_nothing_and_says_so(self):
         self.rework(83, type="Task")
         (found,) = building.triggered_issues(self.ports, self.config, PROJECT)
         self.assertEqual(("last", "building"), (found.route.workflow, found.family))
@@ -136,7 +136,7 @@ class NoPreviousRunTest(ReworkCase):
 
 
 class WaitingRunTest(ReworkCase):
-    """Un run vivant qui attend : le director met l'issue en `rework`, le monitor répond avec ses commentaires."""
+    """A live run that waits: the director puts the issue in `rework`, the monitor answers with their comments."""
 
     def waiting(self, number, cause, workflow="build", family="building") -> str:
         run_id = f"{workflow}-{number}-live"
@@ -158,7 +158,7 @@ class WaitingRunTest(ReworkCase):
     def status(self, number) -> str:
         return self.host.issues[(PROJECT, number)].fields.get(STATUS)
 
-    def test_c3_un_gate_qui_attend_recoit_les_commentaires_en_revise_une_seule_fois(self):
+    def test_c3_a_waiting_gate_receives_the_comments_as_a_revise_only_once(self):
         self.rework(84, type="Task")
         run_id = self.waiting(84, "gate.merge")
         self.host.add_comment(PROJECT, 84, "squash the commits", self.at_wait(run_id))
@@ -167,12 +167,12 @@ class WaitingRunTest(ReworkCase):
         self.assertEqual("revise", remedy["remedy"])
         self.assertIn("squash the commits", remedy["instruction"])
         self.assertEqual("running", self.status(84))
-        self.assertEqual([], self.tick())  # le run n'a pas lu le remède : ni nouvel envoi, ni to-approve
+        self.assertEqual([], self.tick())  # the run has not read the remedy: neither a new send nor to-approve
         self.assertEqual(1, len(self.sent(run_id)))
         self.assertEqual("running", self.status(84))
         self.assertEqual(["waiting"], [line.split(":")[0] for line in self.next_lines(84)])
 
-    def test_c3_un_blocage_repart_avec_le_commentaire_et_une_question_recoit_sa_reponse(self):
+    def test_c3_a_blockage_leaves_again_with_the_comment_and_a_question_gets_its_answer(self):
         for number, cause, expected in ((85, "developer.blocked", "retry"), (86, "question", "answer")):
             with self.subTest(cause=cause):
                 self.rework(number, type="Task")
@@ -186,7 +186,7 @@ class WaitingRunTest(ReworkCase):
                 self.assertEqual(1, len(self.sent(run_id)))
                 self.assertEqual("running", self.status(number))
 
-    def test_c3_un_commentaire_d_avant_l_escalade_n_est_pas_porte(self):
+    def test_c3_a_comment_from_before_the_escalation_is_not_carried(self):
         self.rework(84, type="Task")
         run_id = self.waiting(84, "gate.merge")
         self.host.add_comment(PROJECT, 84, "an old remark", self.at_wait(run_id, -5))
@@ -195,7 +195,7 @@ class WaitingRunTest(ReworkCase):
         self.assertNotIn("an old remark", remedy["instruction"])
         self.assertIn("with no new comment", remedy["instruction"])
 
-    def test_c3_un_run_de_shaping_qui_attend_est_aussi_repondu(self):
+    def test_c3_a_waiting_shaping_run_is_answered_too(self):
         self.rework(80, type="Opportunity")
         run_id = self.waiting(80, "gate.ready", "qualify", "shaping")
         self.host.add_comment(PROJECT, 80, "rather medium", self.at_wait(run_id))
@@ -203,14 +203,14 @@ class WaitingRunTest(ReworkCase):
         (remedy,) = self.sent(run_id)
         self.assertEqual("revise", remedy["remedy"])
 
-    def test_c3_un_run_qui_tourne_n_est_pas_touche(self):
+    def test_c3_a_running_run_is_not_touched(self):
         self.rework(84, type="Task")
         self.store.save_run({"id": "build-84-live", "workflow": "build", "family": "building", "project": PROJECT,
                              "issue": 84, "node": "code", "status": "running", "context": {}})
         self.assertEqual([], self.tick())
         self.assertEqual([], self.sent("build-84-live"))
 
-    def test_c3_sans_rework_un_gate_qui_attend_reste_to_approve(self):
+    def test_c3_without_rework_a_waiting_gate_stays_to_approve(self):
         self.host.add_issue(PROJECT, 84, type="Task", fields={STATUS: "running"})
         run_id = self.waiting(84, "gate.merge")
         self.tick()

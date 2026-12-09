@@ -1,4 +1,4 @@
-"""Tests du quota : les fenêtres de la statusline de Claude Code, notées dans ~/.runwright, et la statusline chaînée."""
+"""Tests of the quota: the windows of the Claude Code statusline, noted in ~/.runwright, and the chained statusline."""
 
 import json
 import tempfile
@@ -24,31 +24,31 @@ class QuotaTest(unittest.TestCase):
     def run_line(self, payload=PAYLOAD):
         return quota.statusline(payload, self.path, self.settings, now="2026-12-01T20:00:00+00:00")
 
-    def test_les_fenetres_sont_notees_avec_leur_instant(self):
+    def test_the_windows_are_noted_with_their_instant(self):
         self.run_line()
         noted = quota.read(self.path)
         self.assertEqual(noted["captured_at"], "2026-12-01T20:00:00+00:00")
         self.assertEqual(noted["windows"]["five_hour"]["used_percent"], 42.4)
         self.assertEqual(noted["windows"]["seven_day"]["used_percent"], 8.0)
-        self.assertTrue(noted["windows"]["seven_day"]["resets_at"].startswith("2026-12-"))  # millisecondes comprises
+        self.assertTrue(noted["windows"]["seven_day"]["resets_at"].startswith("2026-12-"))  # milliseconds included
 
-    def test_sans_statusline_de_l_utilisateur_la_ligne_est_celle_d_runwright(self):
+    def test_without_a_user_statusline_the_line_is_runwright_s(self):
         self.assertEqual(self.run_line(), "5h 42% · 7d 8%")
 
-    def test_la_statusline_de_l_utilisateur_est_chainee_avec_la_meme_entree(self):
+    def test_the_user_statusline_is_chained_with_the_same_input(self):
         self.users_statusline("python3 -c 'import sys,json; print(\"orca\", len(json.load(sys.stdin)))'")
         self.assertEqual(self.run_line(), "orca 1")
 
-    def test_la_statusline_d_runwright_ne_se_chaine_pas_elle_meme(self):
+    def test_the_runwright_statusline_does_not_chain_itself(self):
         self.users_statusline("runwright statusline")
         self.assertEqual(self.run_line(), "5h 42% · 7d 8%")
 
-    def test_sans_rate_limits_rien_n_est_note_et_rien_ne_casse(self):
+    def test_without_rate_limits_nothing_is_noted_and_nothing_breaks(self):
         self.assertEqual(self.run_line("not json"), "")
         self.assertEqual(self.run_line(json.dumps({"rate_limits": None})), "")
         self.assertIsNone(quota.read(self.path))
 
-    def test_une_lecture_dit_si_le_chiffre_est_perime(self):
+    def test_a_read_says_if_the_figure_is_stale(self):
         self.run_line()
         self.assertFalse(quota.read(self.path, now="2026-12-01T20:30:00+00:00")["stale"])
         self.assertTrue(quota.read(self.path, now="2026-12-01T21:30:00+00:00")["stale"])
