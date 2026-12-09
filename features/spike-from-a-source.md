@@ -45,7 +45,8 @@ Given Spike #96 on #90 still running, when the director asks the first-mate to r
 
 ## Glossary
 
-- **source** (block key `source`, UI « Source: #90 »): the issue a Spike serves; it receives the « Spiked in… » line.
+- **source** (block key `source` in the issue's ```` ```toml # runwright ```` block, UI « Source: #90 »): the issue a
+  Spike serves; it receives the « Spiked in… » line. The first-mate writes it in the body it files, no new flag.
 
 ## Out of scope
 

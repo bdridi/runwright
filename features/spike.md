@@ -48,9 +48,9 @@ for it, the default branch is unchanged, and the run's worktree is removed.
 
 **C3: the report gives the outcome and closes the Spike.**
 Given that run finished, then #95 has one comment whose first line, right after the run's result, is
-`Outcome: confirmed — …` (or `refuted`, `inconclusive`), with the sections Hypothesis, Tried, Result and Branch, and #95
-is closed. Given a report whose data has no outcome, or one outside the three, the run escalates with the reason
-(`outcome 'x' is not one of confirmed, refuted, inconclusive`) and #95 stays open.
+`Outcome: confirmed — …` (or `refuted`, `inconclusive`), with the sections Hypothesis, Tried, Result and Branch, #95
+carries the label `outcome:confirmed` and no other `outcome:*` label, and #95 is closed. Given a report whose data has no outcome, or one outside the three, the run escalates with the reason
+(`outcome 'x' is not one of confirmed, refuted, inconclusive`), posts no report and no label, and #95 stays open.
 
 **C4: a structural choice becomes a proposed ADR on the branch.**
 Given a spike whose result shapes the architecture, then the branch holds `docs/adr/spike-95-<slug>.md` with the status
@@ -76,4 +76,6 @@ Given a spike whose result shapes the architecture, then the branch holds `docs/
 
 - The architect's core: the spike perimeter (throwaway code only on the run's branch, never pushed by the architect,
   the report format, the proposed ADR), an explicit exception to « never production code ».
+- The report's Branch link is written by the architect from the remote and the run's branch name; the run pushes
+  before it posts the report, so the link works when it appears.
 - The glossary (vision §10) and the workflows table of `docs/architecture.md`.
