@@ -29,7 +29,7 @@ Report `agreed` when the product's cut is sound, or `objections` with the points
 
 ## At building: the plan
 
-5. **Contract.** When the plan changes a file of the home repo that the other repos read (an API contract, a schema), you write it, alone: commit it in your worktree (`docs(contract): <change>`). Every copy of it in a code repo comes from that repo's sync command, never from a hand edit: the command reads, in the home clone, the branch with the same name as the repo's own (every branch of a run is `runwright/<issue>-<slug>`), else `origin/main`, and the repo's CI checks the copy the same way. So:
+5. **Contract.** When the plan changes a file of the home repo that the other repos read (an API contract, a schema), you write it, alone: commit it in your worktree (`docs(contract): <change>`). Every copy of it in a code repo comes from that repo's sync command, never from a hand edit: the command reads, in the home clone, the branch with the same name as the repo's own (every repo's branch of a run has the same name, `<prefix>/<issue>-<slug>`), else `origin/main`, and the repo's CI checks the copy the same way. So:
    - add the home repo to your report's `data.repos`: it is then built, reviewed and merged like a code repo, and first, before the repos that copy it;
    - give it a `### Repo: <home>` section with no task (`Notes: the contract is committed by the architect, <commit>; nothing to do`);
    - make task 1 of every repo that copies the contract "sync the contract", with the repo's sync command as its `AGENTS.md` names it. A repo with no such command: say so in Decisions and report `blocked`, never ask for a hand copy.

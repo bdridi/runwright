@@ -121,7 +121,7 @@ class SpikeDeBoutEnBout(unittest.TestCase):
                           ("report", "ok"), ("close", "ok"), ("cleanup", "ok")], self.banc.results("s95"))
         pushes = [args for args, _ in self.banc.processes if args[:2] == ["git", "push"]]
         self.assertEqual(1, len(pushes))
-        self.assertRegex(pushes[0][-1], r"^HEAD:refs/heads/runwright/95-")
+        self.assertRegex(pushes[0][-1], r"^HEAD:refs/heads/spike/95-")
         self.assertEqual({}, self.banc.host.pulls)
         self.assertEqual([], [call for call in self.banc.host.calls if call[0] in ("open_pull_request", "merge")])
         self.assertEqual([], self.banc.orch.worktrees)

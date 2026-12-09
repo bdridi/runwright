@@ -51,7 +51,7 @@ class TestPublish(unittest.TestCase):
         saved = self.store.runs(PROJECT, live_only=True)[0]
         self.assertEqual((saved["id"], saved["trust"], saved["status"]), (state.id, "interactive", "running"))
         self.assertIsNone(saved.get("pid"))
-        self.assertRegex(state.context["repos"]["app"]["branch"], r"^runwright/shape-[0-9a-f]{4}-let-users-sign-in$")
+        self.assertRegex(state.context["repos"]["app"]["branch"], r"^shape/[0-9a-f]{4}-let-users-sign-in$")
         self.assertIn(state.context["repos"]["app"]["worktree"], self.ports.orchestrator.worktrees)
 
     def test_workspace_refuse_sans_projet(self):

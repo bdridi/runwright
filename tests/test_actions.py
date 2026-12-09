@@ -134,7 +134,7 @@ class TestActions(unittest.TestCase):
         r = actions.worktree(ctx)
         self.assertEqual(r.result, "ok")
         mine = ctx.state.context["repos"]["app"]
-        self.assertEqual(mine["branch"], "runwright/42-ajouter-la-page-d-accueil")
+        self.assertEqual(mine["branch"], "chore/42-ajouter-la-page-d-accueil")
         self.assertEqual(mine["worktree"], "/repo-wt")
 
     def test_worktree_rejoue_ne_recree_rien(self):
@@ -197,7 +197,7 @@ class TestActions(unittest.TestCase):
         ctx = _ctx(issue=None, family="shaping", request="Une liste de souhaits")
         ctx.state.id = "shape-req-ab12"
         actions.worktree(ctx)
-        self.assertEqual("runwright/shape-ab12-une-liste-de-souhaits", ctx.state.context["repos"]["app"]["branch"])
+        self.assertEqual("shape/ab12-une-liste-de-souhaits", ctx.state.context["repos"]["app"]["branch"])
 
     def test_open_pull_request_d_un_shaping_ne_ferme_rien(self):
         ctx = _ctx(issue=None, family="shaping", request="Wishlist", context={"repos": {"app": {"branch": "b"}}})

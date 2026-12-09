@@ -245,7 +245,7 @@ repo, §11), `in_play`, `focus`, `repo_path`, `reports` (le dernier rapport par 
 
 Une action : `def name(ctx: ActionContext) -> ActionResult` ; `ActionResult(result: str, data: dict)`. Le registre
 `ACTIONS: dict[str, callable]`. `ActionContext` donne `state`, `ports`, `config`, `repo` (pour `for_each`). Intégrées :
-`worktree` (branche `runwright/<issue>-<slug>` + worktree via orchestrator), `proof` (la commande `proof` du projet dans le
+`worktree` (branche `<préfixe>/<issue>-<slug>`, voir ci-dessous, + worktree via orchestrator), `proof` (la commande `proof` du projet dans le
 worktree, `ok`/`red`), `push` (git push de la branche ; elle joue tous les repos en jeu, focus ou non), `open_pull_request` (réutilise une PR existante), `wait_ci`
 (`ok`/`red`/attente d'un fait `ci.*` ; `conflict` sur une PR en conflit, que les workflows envoient au nœud `resolve` :
 le developer y merge la branche par défaut ; sans aucun check après `[ci] grace_seconds`, `no_checks`, qui escalade,
@@ -259,6 +259,15 @@ le run escalade `action.error`), `mark_outcome` (la même chose pour le label `o
 HEAD n'est pas le dernier poussé, noté dans l'emplacement du repo, `pushed` : seul le propriétaire les pousse ou les
 abandonne). Un projet ajoute une action par une commande : config
 `[actions.<nom>] command = "..."` (code de sortie 0 → `ok`, sinon `red`).
+
+**Noms de branche** (`runwright/branches.py`) : `<préfixe>/<issue>-<slug>`, le slug tiré du titre de l'issue (ASCII,
+minuscules, 40 caractères au plus). Le préfixe d'un building vient de la table `[branches]`, un préfixe par type d'issue,
+en couches comme `[trust]` et fusionnée clé par clé : `Feature` → `feat`, `Bug` → `fix`, `Task` → `chore`, `Spike` →
+`spike`, `Capability` et `Opportunity` → `shape` ; `"*"` (`chore`) pour une issue sans type ou d'un type absent. Un
+shaping (`family: shaping`, et `runwright workspace`) est toujours `shape/`. Une branche déjà créée garde son nom. Un
+préfixe est fait de lettres, chiffres, `.`, `_`, `-` et `/` intérieurs, et reste un nom de ref git (ni `..`, ni `/` ou `.`
+au bord, ni `-` en tête) : sinon `worktree` escalade avant de rien créer, et `doctor` rend un contrôle `branches` en
+échec avec la clé, la valeur et la couche.
 
 **Une limite de débit de GitHub est transitoire** : l'adapter lève `RateLimited` (`until`, epoch), jamais `GitHubError`
 (§13, port codeHost). `actions.registry(config)` enveloppe chaque action d'une politique, `_patient`, dans le seul process
@@ -412,7 +421,7 @@ dashboard en fait une jauge (périmée au-delà de 45 minutes sans session de ru
 | `runwright upgrade [--restart-sessions]` | director (via `/runwright:upgrade`), jamais un agent | passe la machine sur la version du plugin qui s'exécute (§8.1) |
 | `runwright dock [--park-gated] [--caller c]` | director, first-mate (jamais un captain) | met la machine à quai (§8.4) |
 | `runwright sail [--caller c]` | director, first-mate (jamais un captain) | la remet en mer et relance les runs parqués par le quai (§8.4) |
-| `runwright doctor [--project <alias\|owner/repo>]` | tous | lecture seule : la machine (outils, `gh auth`, lanceur, version, ses workflows quand `~/.runwright/workflows/` existe, terminaux, boîtes lues sans acquitter, courrier acquitté resté non lu dans Orca, captains) et chaque projet inscrit (registre, config, ses propres workflows, repos, champs de la file, couloirs (§8.5), secrets de CI), et, pour la machine comme pour chaque projet, les fichiers de rôle (suffixes, doublons, sections du core redéfinies : la structure, jamais la prose) et la philosophie de la couche (§5 : une règle sans id dans son nom, un front matter mal formé, une méditation au moment inconnu ou sans `line`, plus de 12 méditations en vigueur ; pour un projet, un set de règles qu'un `AGENTS.md` nomme et que `[philosophy] sets` n'a pas), une ligne `ok`/`warning`/`failing` par contrôle ; code 1 s'il y a un `failing` ; `setup` et `upgrade` l'affichent à leur fin sans changer leur code (`runwright/doctor.py`). Sans `--project` (et à la fin de `setup` et d'`upgrade`), les contrôles sont notés dans `~/.runwright/doctor.json` (`{captured_at, checks:[{status, scope, name, detail, fix}]}`, `runwright/doctor_report.py`) : le dossier de runwright n'est jamais créé pour lui |
+| `runwright doctor [--project <alias\|owner/repo>]` | tous | lecture seule : la machine (outils, `gh auth`, lanceur, version, ses workflows quand `~/.runwright/workflows/` existe, terminaux, boîtes lues sans acquitter, courrier acquitté resté non lu dans Orca, captains) et chaque projet inscrit (registre, config, ses propres workflows, repos, champs de la file, couloirs (§8.5), table `[branches]` (§5), secrets de CI), et, pour la machine comme pour chaque projet, les fichiers de rôle (suffixes, doublons, sections du core redéfinies : la structure, jamais la prose) et la philosophie de la couche (§5 : une règle sans id dans son nom, un front matter mal formé, une méditation au moment inconnu ou sans `line`, plus de 12 méditations en vigueur ; pour un projet, un set de règles qu'un `AGENTS.md` nomme et que `[philosophy] sets` n'a pas), une ligne `ok`/`warning`/`failing` par contrôle ; code 1 s'il y a un `failing` ; `setup` et `upgrade` l'affichent à leur fin sans changer leur code (`runwright/doctor.py`). Sans `--project` (et à la fin de `setup` et d'`upgrade`), les contrôles sont notés dans `~/.runwright/doctor.json` (`{captured_at, checks:[{status, scope, name, detail, fix}]}`, `runwright/doctor_report.py`) : le dossier de runwright n'est jamais créé pour lui |
 | `runwright report ...`, `runwright ask ...` | un worker | envoie son rapport / sa question à son run |
 | `runwright remedy <run> <remède> [--node n] [--instruction t] [--role r] [--answer a] [--decided-alone] [--caller c]` | first-mate, captain | envoie un remède |
 | `runwright check [--as <adresse>]` | first-mate, captain | lit et acquitte sa boîte (`first-mate` ou `captain:<projet>:<milestone>`) |
@@ -630,7 +639,8 @@ nommé comme le repo GitHub de `project` (comme le dossier si `project` est vide
   sinon escalade `repos.unknown`. Le repo `home` n'est jamais un repo de code sauf si l'issue le nomme, ou s'il est le
   seul repo du projet.
 - **Un état par repo** : `context["repos"][<nom>] = {branch, worktree, pr, pr_url, project, url}` ; la branche est
-  `runwright/<issue>-<slug>` dans chaque repo. Un rôle `for_each` travaille dans le worktree de son repo ; un rôle hors
+  la même dans chaque repo (`<préfixe>/<issue>-<slug>`) : un repo entré en jeu après les autres prend la leur.
+  Un rôle `for_each` travaille dans le worktree de son repo ; un rôle hors
   `for_each` (plan, shaping) dans le repo `home`, sinon le premier. Les actions lisent l'emplacement de `ctx.repo`.
 - **`for_each: repos`** joue les repos en jeu, en suite, et s'arrête au premier échec ; si tous réussissent il rend le
   résultat commun (`done`, `approved`, `ok`). `build`, `quick` et `strict-quick` l'appliquent à
@@ -673,7 +683,7 @@ gate `ready` (la relecture du propriétaire est la PR) → `merge` → `publish_
 `for_each` : une action hors `for_each` joue le repo home, et `scope.resolve_in_play(..., family="shaping")` rend
 `[home]` (sinon le premier repo), sans issue ni bloc.
 
-- **Branche** : `runwright/shape-<issue ou id court du run>-<slug>` (sans issue : le slug de la demande). La PR ne ferme rien.
+- **Branche** : `shape/<issue ou id court du run>-<slug>` (sans issue : le slug de la demande), quel que soit le type de l'issue. La PR ne ferme rien.
 - **Commits** : les rôles commitent leurs specs dans le worktree (un commit par feature), jamais de push.
 - **Pas de numéros inventés** : un élément = une issue. Le fichier d'une feature est `features/<slug>.md` ; le draft porte
   `spec` (ce chemin). `publish_issues` met dans le corps de l'issue `Spec: https://github.com/<project>/blob/main/<spec>`
@@ -702,7 +712,7 @@ Le monitor observe et envoie des faits ; le first-mate (ou le captain) lance ; `
 
 `/runwright:shape` (skill `shape`) cadre en direct dans la session du director, sans run joué ni moteur. Deux commandes, deux petits modules :
 
-- **`runwright workspace "<sujet>"`** (`runwright/workspace.py`) : `actions.worktree` sur le repo home (branche `runwright/shape-<id court>-<slug>`), puis inscrit en base un run `shape` de niveau `interactive`, `running`, sans pid ni terminal (le monitor ne le juge donc pas mort), avec ses événements `run_started` (qui porte `instructions`, §7), `node_started`, `action_done`, `node_result` ; affiche l'id et le chemin du worktree. Un workspace par sujet, autant que l'on veut en parallèle.
+- **`runwright workspace "<sujet>"`** (`runwright/workspace.py`) : `actions.worktree` sur le repo home (branche `shape/<id court>-<slug>`), puis inscrit en base un run `shape` de niveau `interactive`, `running`, sans pid ni terminal (le monitor ne le juge donc pas mort), avec ses événements `run_started` (qui porte `instructions`, §7), `node_started`, `action_done`, `node_result` ; affiche l'id et le chemin du worktree. Un workspace par sujet, autant que l'on veut en parallèle.
 - **`runwright publish <id> --drafts <fichier>`** (`runwright/publish.py`) : sur l'état du run, joue `push`, `open_pull_request`, `merge`, `publish_issues`, `cleanup` (les actions de §5), chacune journalisée comme par un run et notée par `action_done` (clé `<run>:<action>:1`) : relancée après une erreur, elle reprend où elle s'était arrêtée, sans repousser ni rouvrir la PR. Une action qui échoue (conflit, PR, merge) arrête la publication avec la raison en anglais et met le run `failed` ; le succès le met `done`. Les issues sont publiées comme le fait `publish_issues` ; l'avis de l'architect vient d'un sous-agent de la session, jamais du run.
 
 **Shape light** (`/runwright-shape:shape-light`, `plugins/runwright-shape/`) est la version cloud de `/runwright:shape`, pour une session Claude sans machine, sans Orca et sans lanceur : les mêmes étapes (cadrer avec le rôle product, l'avis de l'architect par un sous-agent), sur la branche de la session, sans `runwright workspace`, un commit par feature et par ADR. Ses deux commandes sont le résolveur, `RUNWRIGHT_HOME="$(mktemp -d)" python3 "<racine du plugin>/cli/runwright" instructions --role <rôle>`, et `drafts` (§8), lancée de la même façon : le `RUNWRIGHT_HOME` vide écarte toute couche machine, les couches du projet s'appliquent au-dessus de celles du plugin. `runwright/` et `bin/runwright` restent exécutables sous Python 3.11.

@@ -14,7 +14,7 @@ from tests.test_e2e import PROJECT, BancSansCi, done
 from tests.test_rework import ReworkCase
 
 ROOT = Path(__file__).resolve().parent.parent
-BRANCH = "runwright/95-does-it-hold"
+BRANCH = "spike/95-does-it-hold"
 LINE = f"Spiked in #95: refuted — https://github.com/{PROJECT}/tree/{BRANCH}"
 BLOCK = "```toml # runwright\nsource = 90\n```"
 
@@ -82,7 +82,7 @@ class RapporteDeBoutEnBout(unittest.TestCase):
         self.assertEqual([("worktree", "ok"), ("spike", "done"), ("push", "ok"), ("label", "ok"), ("source", "ok"),
                           ("report", "ok"), ("close", "ok"), ("cleanup", "ok")], banc.results("s95"))
         (line,) = [body for _, number, body in banc.host.comments if number == 90]
-        self.assertRegex(line, rf"^Spiked in #95: refuted — https://github\.com/{PROJECT}/tree/runwright/95-")
+        self.assertRegex(line, rf"^Spiked in #95: refuted — https://github\.com/{PROJECT}/tree/spike/95-")
 
 
 class RequalifieAvecLesSpikes(ReworkCase):
