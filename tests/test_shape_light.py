@@ -37,6 +37,12 @@ def _shipped_method(role: str) -> Path:
     return ROOT / "skills" / role / "method.md"
 
 
+def _skill_command() -> str:
+    """La ligne du skill qui lance le résolveur."""
+    [command] = [line for line in SKILL.read_text(encoding="utf-8").splitlines() if " instructions --role " in line]
+    return command
+
+
 class PluginTest(unittest.TestCase):
     def test_le_marketplace_liste_le_plugin_dans_son_propre_dossier(self):
         marketplace = json.loads((ROOT / ".claude-plugin" / "marketplace.json").read_text())
@@ -110,6 +116,29 @@ class ProjectLayersTest(ResolverTestCase):
                 self.assertIn("## The director's philosophy", output)
                 self.assertNotIn(str(self.project), output)
                 self.assertNotIn("missing", output.lower())
+
+
+class MachineLayerTest(ResolverTestCase):
+    """La commande telle que le skill l'écrit, lancée là où une couche machine existe."""
+
+    def setUp(self):
+        super().setUp()
+        _write(self.project, ".runwright/config.toml", "")
+        self.machine = _write(self.home, "roles/product.extend.md", "machine way of framing")
+
+    def test_la_commande_du_skill_ne_lit_aucun_fichier_de_la_machine(self):
+        self.assertIn(str(self.machine), self.instructions("product"), "the machine layer is there to be hidden")
+        command = _skill_command().replace("<root>", str(PLUGIN)).replace("<role>", "product")
+        done = subprocess.run(command, shell=True, cwd=self.project, capture_output=True, text=True,
+                              env={**os.environ, "RUNWRIGHT_HOME": str(self.home), "TMPDIR": str(self.folder())})
+        self.assertEqual((0, ""), (done.returncode, done.stderr))
+        self.assertIn(str(_shipped_method("product")), done.stdout)
+        self.assertNotIn(str(self.machine), done.stdout)
+
+    def test_le_skill_dit_d_abord_que_seules_les_couches_du_projet_s_appliquent(self):
+        body = SKILL.read_text(encoding="utf-8")
+        self.assertIn('Say this first, once: "Only the project\'s layers apply in the cloud."', body)
+        self.assertTrue(_skill_command().startswith('RUNWRIGHT_HOME="$(mktemp -d)" '), _skill_command())
 
 
 class CloudPythonTest(unittest.TestCase):
