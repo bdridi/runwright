@@ -20,8 +20,9 @@ session does itself with what a cloud session has (its own branch, git, GitHub).
 
 It reads the project's layers exactly as Runwright resolves them (ADR 0002): for each role, its core, then one method
 (the project's `.runwright/roles/<role>.override.md` if any, else the plugin's), then the project's `<role>.md` and
-`<role>.extend.md`; the project's philosophy (`.runwright/philosophy/`, `[philosophy] sets`) and its `AGENTS.md`. A
-project without `.runwright/` gets the plugin's defaults. The machine layer (`~/.runwright/`) does not exist in a cloud
+`<role>.extend.md`; the project's philosophy (`.runwright/philosophy/`, `[philosophy] sets`) and its `AGENTS.md`. As
+locally, the project layer exists only when `.runwright/config.toml` does: a project without it gets the plugin's
+defaults. The machine layer (`~/.runwright/`) does not exist in a cloud
 session and is not read: what must hold in the cloud lives in the project.
 
 This feature covers the framing (product and architect); publishing is feature `shape-light-publish`, the previews
@@ -39,7 +40,7 @@ calling `runwright` and without failing for lack of it.
 Given a project with `.runwright/roles/product.override.md` and `.runwright/roles/architect.extend.md`, when shape
 light frames, then the product follows the project's override in place of the plugin's method, and the architect reads
 its plugin method then the project's extend, with the order of precedence of ADR 0002. Given a project without
-`.runwright/`, then the plugin's methods and philosophy are read, and nothing is reported missing.
+`.runwright/config.toml`, then the plugin's methods and philosophy are read, and nothing is reported missing.
 
 **C3: the architect's advice comes from a subagent that reads the code and the project's architecture.**
 Given a framed feature, when the director asks for the technical advice (or the session reaches that step), then a

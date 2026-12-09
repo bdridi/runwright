@@ -11,8 +11,8 @@ its spec is on `main` would point to nothing, and a `ready` one could start a bu
 
 ## Proposal
 
-On the director's go, the session pushes its branch and opens the specs pull request (the features, the ADRs and the
-drafts of the issues), and creates no issue. The director merges it themselves. Once merged, the director tells the
+On the director's go, the session pushes its branch and opens the specs pull request (the features and the ADRs; the
+drafts of the issues travel in its description, never as a committed file), and creates no issue. The director merges it themselves. Once merged, the director tells the
 session; the session checks on GitHub that the pull request is merged, then creates the issues itself, directly on
 GitHub, always `proposed`, in Runwright's format.
 
@@ -22,13 +22,15 @@ follows (`publish_issues`): the drafts in dependency order; an issue that alread
 up, never created twice; the body gets the link to its spec on `main`, then the `toml # runwright` block of its repos;
 the issue gets its type, its milestone, its *Blocked by* links to the issues already published, the status field set
 to `proposed` only when empty, and the size field. A project without `.runwright/config.toml` gets plain issues
-(title, body, *Blocked by*), and the session says so; it never creates a field, a type or a config.
+(title, body, *Blocked by*), and the session says so; it never creates a field, a type or a config. When the cloud
+session cannot set the type, a field or a *Blocked by* link, the issue is still created and the session lists, issue by
+issue, what the director sets by hand.
 
 ## Criteria
 
 **C1: the go opens the pull request and creates no issue.**
 Given features written and the architect's advice agreed, when the director says go, then the session pushes its
-branch, opens a pull request carrying the specs, the ADRs and the drafts, gives its link, and no issue is created on
+branch, opens a pull request carrying the specs and the ADRs, with the drafts in its description, gives its link, and no issue is created on
 GitHub.
 
 **C2: after the director's merge, the issues are created `proposed`, in Runwright's format.**
@@ -37,7 +39,8 @@ tells the session it is merged, then the session checks the merge on GitHub and 
 dependencies first, each with its type, Runwright Status `proposed`, its size, its `toml # runwright` block, its
 *Blocked by* links and the link to its spec on `main`, field names and values taken from the config; it lists them
 (`#n title`, `proposed`) and reminds the director that nothing is built until an issue is `ready`. An issue published
-this way is read by the director's machine (monitor, `runwright launch`) exactly as one from `runwright publish`.
+this way is read by the director's machine (monitor, `runwright launch`) exactly as one from `runwright publish`. Whatever the session could not set (type, field, *Blocked by*) is listed,
+issue by issue, for the director to set by hand; the issue is created anyway.
 
 **C3: nothing is published from a pull request that is not merged.**
 Given the pull request still open (or closed without merge), when the director says it is merged, then the session
