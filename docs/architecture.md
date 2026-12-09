@@ -63,7 +63,7 @@ runwright/
   quota.py                      the Claude quota (5 h / 7 d windows) noted by `runwright statusline`; its reading
   escalations.py                delivery of an escalation; redelivery of the undelivered ones
   machine.py                    `runwright setup`: ~/.runwright, the launcher, mailbox and terminal of the first-mate,
-  terminals of the monitor and the dashboard
+                                terminals of the monitor and the dashboard
   upgrade.py                    `runwright upgrade`: guards, lock, version, completed config files, notification
                                 (or restart) of the agents, relaunch of the dashboard and the monitor, release notes
   capacity.py                   the lanes by family: how many, from which layer, who occupies them, what is refused (§8.5)
