@@ -10,6 +10,8 @@ from runwright import actions, blocks as building_blocks, workflow as definition
 from runwright.dashboard import flow
 from runwright.config import layers, load_config, registered_dir
 
+MAX_BYTES = 256 * 1024  # la taille d'un workflow écrit par le Shipyard
+
 
 class Refused(Exception):
     """Une écriture refusée ; le message, en anglais, est rendu à la page, avec les runs vivants qui en sont la cause."""
@@ -115,24 +117,61 @@ def save(store, body: dict) -> dict:
     """Écrit le workflow `body["name"]` dans sa couche (`machine` ou `project`) et rend sa ligne, comme `workflow`.
     Ne fait que ça : jamais de `git`, jamais GitHub. Chaque refus lève `Refused`, avant d'écrire quoi que ce soit."""
     name, layer, text = body["name"], body["layer"], body["text"]
-    folder = _layer_folder(body.get("project"), layer)
-    roles, known = _validator(layer, load_config(_folder(body.get("project"))), load_config(None))
-    _check_text(text, roles, known)
-    _write(folder / f"{name}.yaml", text)
-    return workflow(body.get("project"), layer, name)
+    project = body.get("project")
+    _check_name(name)
+    folder = _check_layer(project, layer)
+    _check_size(text)
+    roles, known = _validator(layer, load_config(_folder(project)), load_config(None))
+    _check_text(text, name, roles, known)
+    path = _target(folder, layer, name)
+    _check_free(path, layer, name, body.get("mode"))
+    _write(path, text)
+    return workflow(project, layer, name)
 
 
-def _layer_folder(project: str | None, layer: str) -> Path:
+def _check_name(name) -> None:
+    if not definitions.valid_name(name):
+        raise Refused("a workflow name is lowercase letters, digits and hyphens (e.g. review-only)")
+
+
+def _check_layer(project: str | None, layer: str) -> Path:
+    """Le dossier de la couche visée, ou un refus."""
+    if layer not in ("machine", "project"):
+        raise Refused("only a machine or project workflow can be written")
     if layer == "machine":
         return definitions.machine_dir()
-    return Path(_folder(project)) / ".runwright" / "workflows"
+    if _folder(project) is None:
+        raise Refused("choose a registered project to save a project workflow")
+    folder = Path(_folder(project)) / ".runwright" / "workflows"
+    if folder.resolve() == definitions.machine_dir().resolve():
+        raise Refused("this project has no project layer")
+    return folder
 
 
-def _check_text(text: str, roles: set[str], known: set[str]) -> None:
+def _check_size(text) -> None:
+    if len(text.encode()) > MAX_BYTES:
+        raise Refused("a workflow is at most 256 KiB")
+
+
+def _check_text(text: str, name: str, roles: set[str], known: set[str]) -> None:
     try:
-        definitions.load_text(text, roles, known)
+        loaded = definitions.load_text(text, roles, known)
     except definitions.WorkflowError as error:
         raise Refused(str(error)) from error
+    if loaded.name != name:
+        raise Refused(f"the YAML's name: is {loaded.name}, it must be {name}")
+
+
+def _target(folder: Path, layer: str, name: str) -> Path:
+    path = folder / f"{name}.yaml"
+    if path.is_symlink() or path.resolve().parent != folder.resolve():
+        raise Refused(f"refused: {name}.yaml is not a plain file of the {layer} folder")
+    return path
+
+
+def _check_free(path: Path, layer: str, name: str, mode: str | None) -> None:
+    if mode == "new" and path.exists():
+        raise Refused(f"a {layer} workflow named {name} already exists")
 
 
 def _write(path: Path, text: str) -> None:

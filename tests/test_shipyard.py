@@ -198,6 +198,58 @@ class ShipyardTest(unittest.TestCase):
     def test_c3_workflow_rend_le_digest_du_fichier(self):
         self.assertEqual(shipyard._digest(PLUGIN / "build.yaml"), shipyard.workflow(None, "plugin", "build")["digest"])
 
+    def _refused(self, message, **over):
+        with self.assertRaises(shipyard.Refused) as raised:
+            self._save(**over)
+        self.assertEqual(message, str(raised.exception))
+        for folder in (self.home / "workflows", self.folder / ".runwright" / "workflows"):
+            self.assertEqual([], list(folder.glob("*")) if folder.exists() else [])
+
+    def test_c1_les_refus_de_save_ecrivent_rien(self):
+        self._register()
+        bad = "a workflow name is lowercase letters, digits and hyphens (e.g. review-only)"
+        self._refused(bad, name="Build")
+        self._refused(bad, name="last", text=self._copy("last"))
+        self._refused("only a machine or project workflow can be written", layer="plugin")
+        self._refused("choose a registered project to save a project workflow", project="bdridi/inconnu")
+        self._refused("a workflow is at most 256 KiB", text=self._copy() + "# " + "x" * 256 * 1024 + "\n")
+        self._refused("the YAML's name: is build, it must be build-copy", text=self._copy("build"))
+
+    def test_c3_un_yaml_invalide_est_refuse_avec_son_verdict(self):
+        self._register()
+        broken = self._copy().replace("      approved: wait_ci", "      approved: nowhere")
+        with self.assertRaises(shipyard.Refused) as raised:
+            self._save(text=broken)
+        self.assertIn("unknown target node 'nowhere'", str(raised.exception))
+
+    def test_c3_un_nom_deja_pris_dans_la_couche_est_refuse(self):
+        self._register()
+        self._project("build-copy", self._copy())
+        with self.assertRaises(shipyard.Refused) as raised:
+            self._save()
+        self.assertEqual("a project workflow named build-copy already exists", str(raised.exception))
+
+    def test_c3_un_lien_symbolique_n_est_jamais_suivi(self):
+        self._register()
+        target = self.folder / "elsewhere.yaml"
+        target.write_text("keep")
+        folder = self.folder / ".runwright" / "workflows"
+        folder.mkdir(parents=True)
+        (folder / "build-copy.yaml").symlink_to(target)
+        with self.assertRaises(shipyard.Refused) as raised:
+            self._save()
+        self.assertEqual("refused: build-copy.yaml is not a plain file of the project folder", str(raised.exception))
+        self.assertEqual("keep", target.read_text())
+
+    def test_c3_le_home_comme_projet_n_a_pas_de_couche_projet(self):
+        user = self.folder / "user"  # le home de la machine est `<dossier>/.runwright` : ce dossier n'est pas un projet
+        home = user / ".runwright"
+        home.mkdir(parents=True)
+        (home / "config.toml").write_text(f'[projects.home]\nproject = "bdridi/home"\npath = "{user}"\n')
+        with mock.patch.dict(os.environ, {"RUNWRIGHT_HOME": str(home)}), self.assertRaises(shipyard.Refused) as raised:
+            self._save(project="bdridi/home")
+        self.assertEqual("this project has no project layer", str(raised.exception))
+
 
 class FakeStore:
     def __init__(self, runs=()):
