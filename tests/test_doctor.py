@@ -474,6 +474,11 @@ class TriggersTest(DoctorCase):
     def test_c4_une_table_saine_est_ok(self):
         self.assertEqual(["ok      flownest: triggers: 9 cells"], self.lines(""))
 
+    def test_c1_un_workflow_de_la_machine_n_est_pas_inconnu(self):
+        (self.home / "workflows").mkdir(parents=True)
+        (self.home / "workflows" / "review-only.yaml").write_text("name: review-only\n")
+        self.assertEqual(["ok      flownest: triggers: 10 cells"], self.lines('[triggers]\n"ready.Task.small" = "review-only"\n'))
+
     def test_c4_un_workflow_inconnu_est_en_echec(self):
         self.assertEqual(['failing flownest: triggers: unknown workflow \'biuld\' in [triggers] "ready.Task.large" (project) '
                           '-> fix .runwright/config.toml'], self.lines('[triggers]\n"ready.Task.large" = "biuld"\n'))

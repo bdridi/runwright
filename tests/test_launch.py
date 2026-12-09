@@ -214,6 +214,16 @@ class LaunchTest(unittest.TestCase):
     def test_refuse_un_workflow_inconnu(self):
         self.assertIn("unknown workflow", self._refused(workflow="nope"))
 
+    def test_c1_un_workflow_de_la_machine_se_lance_comme_les_autres(self):
+        """`review-only.yaml` dans `<home>/workflows/` seulement : le lancement part sur lui."""
+        home = tempfile.TemporaryDirectory()
+        self.addCleanup(home.cleanup)
+        (Path(home.name) / "workflows").mkdir()
+        (Path(home.name) / "workflows" / "review-only.yaml").write_text(PARKS.replace("name: parks", "name: review-only"))
+        with mock.patch.dict(os.environ, {"RUNWRIGHT_HOME": home.name}):
+            run_id = self._launch("review-only")
+        self.assertEqual("review-only", self.ports.store.load_run(run_id)["workflow"])
+
     def test_c5_improve_n_est_plus_un_workflow_et_le_refus_dit_quoi_lancer(self):
         message = self._refused(workflow="improve")
         self.assertTrue(message.startswith("unknown workflow 'improve'; known workflows: "), message)
