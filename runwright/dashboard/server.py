@@ -20,16 +20,28 @@ API JSON :
 - `/api/missions` : les missions, leur objectif, leurs phases (préparation, navigation), leur programme et son
   avancement, leur budget, leur rapport, les décisions prises seul et `never`, ce que leur captain ne fait jamais (le
   fournisseur `charter` de l'appelant ; `null` sans lui) ;
-- `/api/costs?project=` : le Box Office (les runs, le pilotage) et le quota de Claude.
+- `/api/costs?project=` : le Box Office (les runs, le pilotage) et le quota de Claude ;
+- `/api/shipyard/commands` : les commandes du director (slash et terminal), lues dans leur source par le fournisseur ;
+- `/api/shipyard/workflows?project=` et `/api/shipyard/workflow?project=&layer=&name=` : les workflows d'un périmètre
+  (`project=` vide : tous les projets) et l'un d'eux avec son YAML et son dessin, que rend le fournisseur `shipyard` de
+  l'appelant (`{"workflows": fn(project), "workflow": fn(project, layer, name)}` ; 404 sans lui, 500 s'il échoue). Ces
+  routes ne touchent pas à la base.
+- `POST /api/shipyard/check` (`{project, layer, text}` : le verdict d'un texte en cours d'écriture) et
+  `POST /api/shipyard/save` (`{project, layer, name, text, mode, base, confirm}` : écrit le fichier du workflow, sans
+  git ni GitHub) et `POST /api/shipyard/delete` (`{project, layer, name, confirm}` : supprime ce fichier, refusé
+  tant qu'un run vivant le joue ; sans `confirm: true` il ne fait que vérifier) : le fournisseur de l'appelant reçoit le corps JSON, seul argument (`{"check": fn(body), "save":
+  fn(body), "delete": fn(body)}`). Mêmes garde-fous que le quai (403) ; corps qui n'est pas un objet : 400 ; route inconnue ou sans
+  fournisseur : 404 ; `Refused(message, runs)` : 409 `{"error", "runs"}` ; autre panne : 500.
 
 Il ne lit jamais les fichiers de config : l'appelant lui donne les couloirs, les alias et le charter du captain. Hors de
 la base, il ne lit que le quota que `runwright statusline` note à côté d'elle (`capacity/claude.json`) et les deux
 fichiers que l'appelant lui désigne pour la vue d'ensemble : le quai (`dock.json`) et le rapport du doctor
 (`doctor.json`). Il ne lance jamais le doctor.
 
-Ses deux seules écritures, `POST /api/dock` (`{"park_gated": bool}`) et `POST /api/sail`, jouent les commandes que
-l'appelant lui donne (sans elles : 404). Elles exigent un `Host` et un `Origin` locaux et un corps JSON (sinon 403) ;
-elles rendent `{"lines": [...]}`, ou `{"error"}` (409) sur un refus. La base reste lue en `mode=ro`.
+Ses seules écritures, `POST /api/dock` (`{"park_gated": bool}`) et `POST /api/sail`, jouent les commandes que
+l'appelant lui donne (sans elles : 404), et `POST /api/shipyard/save`, le fichier d'un workflow (ci-dessus). Elles
+exigent un `Host` et un `Origin` locaux et un corps JSON (sinon 403) ; celles du quai rendent `{"lines": [...]}`, ou
+`{"error"}` (409) sur un refus. La base reste lue en `mode=ro`.
 """
 
 import hashlib
@@ -59,14 +71,22 @@ class NotFound(Exception):
     """Ce qui est demandé n'existe pas dans la base."""
 
 
+SHIPYARD_WRITES = ("check", "save", "delete")  # les routes POST du Shipyard : les seules qui écrivent (ADR 0005)
+
+
 class Refused(Exception):
-    """Une commande du quai refusée ; le message, en anglais, est rendu à la page."""
+    """Une commande du quai ou une écriture du Shipyard refusée ; le message, en anglais, est rendu à la page, avec
+    `runs` (les runs vivants en cause, pour le Shipyard) ; la réponse du quai ne rend que `error`."""
+
+    def __init__(self, message: str, runs: list | None = None):
+        super().__init__(message)
+        self.runs = runs
 
 
 def serve(db_path, port=DEFAULT_PORT, dock_path=None, commands=None, lanes=None, doctor_path=None, aliases=None,
-          charter=None):
+          charter=None, shipyard=None):
     """Sert le dashboard jusqu'à l'interruption."""
-    server = make_server(db_path, port, dock_path, commands, lanes, doctor_path, aliases, charter)
+    server = make_server(db_path, port, dock_path, commands, lanes, doctor_path, aliases, charter, shipyard)
     print(f"The dashboard is on http://127.0.0.1:{server.server_address[1]}")
     try:
         server.serve_forever()
@@ -77,7 +97,7 @@ def serve(db_path, port=DEFAULT_PORT, dock_path=None, commands=None, lanes=None,
 
 
 def make_server(db_path, port=DEFAULT_PORT, dock_path=None, commands=None, lanes=None, doctor_path=None, aliases=None,
-                charter=None):
+                charter=None, shipyard=None):
     """Le serveur prêt à servir (port 0 : un port libre) ; l'appelant lance `serve_forever`."""
     server = ThreadingHTTPServer(("127.0.0.1", port), _Handler)
     server.db_path = str(db_path)
@@ -87,6 +107,7 @@ def make_server(db_path, port=DEFAULT_PORT, dock_path=None, commands=None, lanes
     server.doctor_path = doctor_path
     server.aliases = aliases  # fn() -> {owner/repo: alias}, les alias du registre
     server.charter = charter  # fn(project, orders) -> les lignes que le captain d'une mission ne franchit pas
+    server.shipyard = shipyard  # {"workflows": fn(project), "workflow": fn(project, layer, name)}, les workflows lus
     return server
 
 
@@ -442,10 +463,31 @@ class _Handler(BaseHTTPRequestHandler):
         if not self._is_a_local_json_post():
             return self._reply(403, "text/plain", b"forbidden")
         name = urlparse(self.path).path.removeprefix("/api/")
+        if name.startswith("shipyard/"):
+            return self._post_shipyard(name.removeprefix("shipyard/"))
         command = self.server.commands.get(name)
         if command is None:
             return self._reply_json(404, {"error": "not found"})
         self._run_command(name, command)
+
+    def _post_shipyard(self, route):
+        """Les écritures du Shipyard (`check`, `save`) : le fournisseur de l'appelant reçoit le corps JSON, seul argument."""
+        provider = (self.server.shipyard or {}).get(route) if route in SHIPYARD_WRITES else None
+        if provider is None:
+            return self._reply_json(404, {"error": "not found"})
+        try:
+            body = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
+        except ValueError:
+            body = None
+        if not isinstance(body, dict):
+            return self._reply_json(400, {"error": "the body is not a JSON object"})
+        try:
+            answer = provider(body)
+        except Refused as error:
+            return self._reply_json(409, {"error": str(error), "runs": error.runs or []})
+        except Exception as error:  # la page affiche la panne plutôt qu'une connexion coupée
+            return self._reply_json(500, {"error": str(error)})
+        self._reply_json(200, answer)
 
     def _is_a_local_json_post(self):
         """Ni un autre hôte, ni un formulaire d'un autre site : `Host` et `Origin` locaux, corps JSON."""
@@ -469,6 +511,8 @@ class _Handler(BaseHTTPRequestHandler):
 
     def _reply_api(self, url):
         query = {key: values[0] for key, values in parse_qs(url.query).items()}
+        if url.path.startswith("/api/shipyard/"):
+            return self._reply_shipyard(url.path.removeprefix("/api/shipyard/"), query)
         try:
             with closing(_read_only(self.server.db_path)) as connection:
                 body = _api(connection, url.path, query, _capacity_of(self.server.db_path), self.server.dock_path,
@@ -477,6 +521,22 @@ class _Handler(BaseHTTPRequestHandler):
             return self._reply_json(404, {"error": "not found"})
         except (sqlite3.Error, OSError) as error:
             return self._reply_json(503, {"error": str(error)})
+        self._reply_json(200, body)
+
+    def _reply_shipyard(self, route, query):
+        """Les workflows ne viennent pas de la base : le fournisseur de l'appelant les lit (ADR 0005)."""
+        read = None if route in SHIPYARD_WRITES else (self.server.shipyard or {}).get(route)
+        if read is None:
+            return self._reply_json(404, {"error": "not found"})
+        arguments = [query.get("project") or None]
+        if route == "workflow":
+            arguments += [query.get("layer", ""), query.get("name", "")]
+        try:
+            body = read(*arguments)
+        except Exception as error:  # la page affiche la panne ; le reste du dashboard répond
+            return self._reply_json(500, {"error": str(error)})
+        if body is None:
+            return self._reply_json(404, {"error": "not found"})
         self._reply_json(200, body)
 
     def _reply_file(self, path):

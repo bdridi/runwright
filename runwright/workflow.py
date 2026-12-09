@@ -2,19 +2,22 @@
 
 from dataclasses import dataclass, field
 from pathlib import Path
+import re
 import tomllib
 
-from runwright import yamlish
+from runwright import config, yamlish
 
 END_NODES = ("done", "escalate", "park")
 KINDS = ("role", "action", "gate", "parallel")
 HEADER_KEYS = {"name", "family", "input", "start", "nodes", "description", "gates"}
 NODE_KEYS = set(KINDS) | {"prompt", "for_each", "on"}
+LAYERS = ("plugin", "machine", "project")  # du plus bas au plus haut : la plus haute gagne
 FAMILIES = ("shaping", "building")
 INPUTS = ("issue", "request", "issue_or_request")
 BUILTIN_DIR = Path(__file__).resolve().parent.parent / "workflows"
 DEFAULT_CONFIG = Path(__file__).resolve().parent.parent / "config" / "default.toml"
 LAST = "last"  # valeur réservée d'une cellule `[triggers]` : le workflow du dernier run de l'issue
+NAME = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")  # le nom d'un workflow est celui de son fichier
 REMOVED = {"improve": "build"}  # les workflows retirés, avec celui qui les remplace
 BUILTIN_ACTIONS = ("worktree", "proof", "push", "open_pull_request", "wait_ci", "merge", "publish_issues",
                    "comment_report", "mark_verdict", "mark_qualified", "cleanup")
@@ -61,6 +64,11 @@ def load(path, roles: set[str] | None = None, actions: set[str] | None = None) -
     return validate(data, roles or _default_roles(), actions or set(BUILTIN_ACTIONS))
 
 
+def load_text(text: str, roles: set[str], actions: set[str]) -> Workflow:
+    """Valide un texte YAML (sans fichier) avec les rôles et actions donnés : le verdict de l'éditeur du Shipyard."""
+    return validate(_parse(text), roles, actions)
+
+
 def validate(data, roles: set[str], actions: set[str]) -> Workflow:
     """Vérifie la forme et le graphe, puis rend le Workflow."""
     _check_header(data)
@@ -76,24 +84,67 @@ def validate(data, roles: set[str], actions: set[str]) -> Workflow:
     )
 
 
+def valid_name(name: str) -> bool:
+    """Un nom de workflow : minuscules, chiffres et tirets, 64 caractères au plus, et pas `last` (réservé)."""
+    return isinstance(name, str) and NAME.fullmatch(name) is not None and name != LAST
+
+
 def removed_note(name: str) -> str:
     """`; <name> was removed, use <autre>` quand le workflow a été retiré, sinon rien (en anglais)."""
     return f"; {name} was removed, use {REMOVED[name]}" if name in REMOVED else ""
 
 
+@dataclass
+class WorkflowFile:
+    """Un fichier de workflow et sa couche ; `overrides` liste les couches basses qu'il remplace."""
+    name: str
+    layer: str  # plugin | machine | project
+    path: Path
+    overrides: list[str] = field(default_factory=list)
+    overridden_by: str | None = None
+
+
+def machine_dir() -> Path:
+    """Les workflows de la machine : `<home de runwright>/workflows/` (jamais créé ici)."""
+    return config.runwright_home() / "workflows"
+
+
+def layered(project_dir: str | None) -> list[WorkflowFile]:
+    """Tous les fichiers, une entrée par couche, triés par nom puis par couche ; la plus haute couche gagne."""
+    files = [WorkflowFile(name, layer, path) for layer, folder in _folders(project_dir)
+             for name, path in _yaml_files(folder).items()]
+    files.sort(key=lambda file: (file.name, LAYERS.index(file.layer)))
+    for file in files:
+        same = [other for other in files if other.name == file.name]
+        file.overrides = [other.layer for other in same if LAYERS.index(other.layer) < LAYERS.index(file.layer)]
+        higher = [other.layer for other in same if LAYERS.index(other.layer) > LAYERS.index(file.layer)]
+        file.overridden_by = higher[-1] if higher else None
+    return files
+
+
 def discover(project_dir: str | None) -> dict[str, Path]:
-    """Les workflows par nom : ceux du repo, remplacés par ceux de `<projet>/.runwright/workflows/`."""
-    found = _yaml_files(BUILTIN_DIR)
+    """Les workflows par nom : plugin < machine < projet (`<projet>/.runwright/workflows/`)."""
+    return {file.name: file.path for file in layered(project_dir) if file.overridden_by is None}
+
+
+def _folders(project_dir: str | None) -> list[tuple[str, Path]]:
+    folders = [("plugin", BUILTIN_DIR), ("machine", machine_dir())]
     if project_dir:
-        found.update(_yaml_files(Path(project_dir) / ".runwright" / "workflows"))
-    return found
+        project = Path(project_dir) / ".runwright" / "workflows"
+        if project.resolve() != machine_dir().resolve():  # le home comme dossier courant n'est pas un projet
+            folders.append(("project", project))
+    return folders
 
 
 # -- lecture -------------------------------------------------------------------
 
 def _read(path: Path) -> dict:
+    return _parse(path.read_text(encoding="utf-8"))
+
+
+def _parse(text: str) -> dict:
     try:
-        data = yamlish.parse(path.read_text(encoding="utf-8"))
+        data = yamlish.parse(text)
     except yamlish.YamlishError as error:
         raise WorkflowError(error.message, error.line) from error
     if not isinstance(data, dict):

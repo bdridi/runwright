@@ -362,6 +362,177 @@ class TestDashboard(unittest.TestCase):
         self.assertEqual(len(vue["missions"]), 1)
 
 
+class ShipyardRoutesTest(unittest.TestCase):
+    """Les deux lectures du Shipyard : le serveur route vers le fournisseur de l'appelant, sans toucher à la base."""
+
+    def setUp(self):
+        dossier = tempfile.TemporaryDirectory()
+        self.addCleanup(dossier.cleanup)
+        self.base = str(Path(dossier.name) / "runwright.db")
+        _remplir(self.base)
+        self.asked = []
+
+    def _serve(self, shipyard):
+        serveur = make_server(self.base, 0, shipyard=shipyard)
+        threading.Thread(target=serveur.serve_forever, daemon=True).start()
+        self.addCleanup(serveur.server_close)
+        self.addCleanup(serveur.shutdown)
+        self.url = f"http://127.0.0.1:{serveur.server_address[1]}"
+
+    def _get(self, path):
+        try:
+            with urllib.request.urlopen(self.url + path) as response:
+                return response.status, json.loads(response.read())
+        except urllib.error.HTTPError as error:
+            with error:
+                return error.code, json.loads(error.read())
+
+    def _fake(self, workflow=None):
+        def workflows(project):
+            self.asked.append(("workflows", project))
+            return {"project": project, "workflows": []}
+
+        def one(project, layer, name):
+            self.asked.append(("workflow", project, layer, name))
+            return workflow
+
+        return {"workflows": workflows, "workflow": one}
+
+    def test_c1_la_liste_recoit_le_projet_choisi_ou_none_pour_tous(self):
+        self._serve(self._fake())
+        self.assertEqual((200, {"project": "bdridi/flownest", "workflows": []}),
+                         self._get("/api/shipyard/workflows?project=bdridi/flownest"))
+        self._get("/api/shipyard/workflows?project=")
+        self.assertEqual([("workflows", "bdridi/flownest"), ("workflows", None)], self.asked)
+
+    def test_c3_un_workflow_est_rendu_par_couche_et_nom(self):
+        self._serve(self._fake({"name": "build", "text": "name: build\n"}))
+        status, body = self._get("/api/shipyard/workflow?project=&layer=plugin&name=build")
+        self.assertEqual((200, "build"), (status, body["name"]))
+        self.assertEqual([("workflow", None, "plugin", "build")], self.asked)
+
+    def test_c3_un_workflow_inconnu_est_un_404(self):
+        self._serve(self._fake(None))
+        self.assertEqual((404, {"error": "not found"}), self._get("/api/shipyard/workflow?layer=plugin&name=x"))
+
+    def test_sans_fournisseur_ou_route_inconnue_404(self):
+        self._serve(None)
+        self.assertEqual(404, self._get("/api/shipyard/workflows")[0])
+        self._serve(self._fake())
+        self.assertEqual(404, self._get("/api/shipyard/blocks")[0])
+
+    def test_un_fournisseur_qui_leve_est_un_500_et_le_reste_repond(self):
+        def broken(project):
+            raise RuntimeError("disk gone")
+
+        self._serve({"workflows": broken})
+        self.assertEqual((500, {"error": "disk gone"}), self._get("/api/shipyard/workflows"))
+        self.assertEqual(200, self._get("/api/overview")[0])
+
+
+class ShipyardWritesTest(unittest.TestCase):
+    """Les deux écritures du Shipyard (`check`, `save`) : le corps JSON va au fournisseur de l'appelant, seul argument."""
+
+    def setUp(self):
+        dossier = tempfile.TemporaryDirectory()
+        self.addCleanup(dossier.cleanup)
+        self.base = str(Path(dossier.name) / "runwright.db")
+        _remplir(self.base)
+        self.asked = []
+
+    def _serve(self, shipyard):
+        serveur = make_server(self.base, 0, shipyard=shipyard)
+        threading.Thread(target=serveur.serve_forever, daemon=True).start()
+        self.addCleanup(serveur.server_close)
+        self.addCleanup(serveur.shutdown)
+        self.url = f"http://127.0.0.1:{serveur.server_address[1]}"
+
+    def _get(self, path):
+        try:
+            with urllib.request.urlopen(self.url + path) as response:
+                return response.status, json.loads(response.read())
+        except urllib.error.HTTPError as error:
+            with error:
+                return error.code, json.loads(error.read())
+
+    def _post(self, path, body=None, origin="http://127.0.0.1:7800", kind="application/json", raw=None):
+        headers = {"Content-Type": kind, **({"Origin": origin} if origin else {})}
+        data = raw if raw is not None else json.dumps(body if body is not None else {}).encode()
+        request = urllib.request.Request(self.url + path, data, headers)
+        try:
+            with urllib.request.urlopen(request) as response:
+                return response.status, json.loads(response.read())
+        except urllib.error.HTTPError as error:
+            with error:
+                text = error.read()
+                return error.code, json.loads(text) if text.startswith(b"{") else text
+
+    def _writes(self, **fakes):
+        def record(name):
+            def provider(body):
+                self.asked.append((name, body))
+                return fakes.get(name, {"ok": name})
+            return provider
+        return {"check": record("check"), "save": record("save"), "delete": record("delete")}
+
+    def test_check_et_save_passent_le_corps_au_fournisseur_et_rendent_sa_reponse(self):
+        self._serve(self._writes())
+        self.assertEqual((200, {"ok": "check"}), self._post("/api/shipyard/check", {"text": "x"}))
+        self.assertEqual((200, {"ok": "save"}), self._post("/api/shipyard/save", {"name": "a"}))
+        self.assertEqual([("check", {"text": "x"}), ("save", {"name": "a"})], self.asked)
+
+    def test_delete_passe_le_corps_au_fournisseur_et_n_est_pas_une_lecture(self):
+        self._serve(self._writes())
+        self.assertEqual((200, {"ok": "delete"}), self._post("/api/shipyard/delete", {"name": "a"}))
+        self.assertEqual(404, self._get("/api/shipyard/delete")[0])
+        self.assertEqual([("delete", {"name": "a"})], self.asked)
+
+    def test_une_ecriture_du_shipyard_exige_une_origine_locale_et_du_json(self):
+        self._serve(self._writes())
+        for kwargs in ({"origin": None}, {"origin": "https://evil.example"}, {"kind": "text/plain"}):
+            self.assertEqual(403, self._post("/api/shipyard/save", {}, **kwargs)[0], kwargs)
+        self.assertEqual([], self.asked)
+
+    def test_un_corps_qui_n_est_pas_un_objet_rend_400(self):
+        self._serve(self._writes())
+        self.assertEqual((400, {"error": "the body is not a JSON object"}), self._post("/api/shipyard/save", []))
+        self.assertEqual(400, self._post("/api/shipyard/save", raw=b"{nope")[0])
+
+    def test_une_route_inconnue_ou_sans_fournisseur_rend_404(self):
+        self._serve(self._writes())
+        self.assertEqual(404, self._post("/api/shipyard/blocks", {})[0])
+        self.assertEqual(404, self._post("/api/shipyard/workflows", {})[0])
+        self.assertEqual(404, self._get("/api/shipyard/save")[0])
+        self.asked.clear()
+        self._serve({})
+        self.assertEqual(404, self._post("/api/shipyard/save", {})[0])
+
+    def test_un_refus_rend_409_avec_ses_runs_et_une_panne_500(self):
+        from runwright.dashboard.server import Refused
+
+        def refuse(body):
+            raise Refused("2 live runs use x", [{"id": "r1"}])
+
+        def panne(body):
+            raise OSError("disk gone")
+        self._serve({"save": refuse, "check": panne})
+        self.assertEqual((409, {"error": "2 live runs use x", "runs": [{"id": "r1"}]}),
+                         self._post("/api/shipyard/save", {}))
+        self.assertEqual((500, {"error": "disk gone"}), self._post("/api/shipyard/check", {}))
+
+    def test_le_refus_du_quai_ne_rend_toujours_que_error(self):
+        from runwright.dashboard.server import Refused
+
+        def refuse():
+            raise Refused("not now")
+        serveur = make_server(self.base, 0, commands={"sail": refuse})
+        threading.Thread(target=serveur.serve_forever, daemon=True).start()
+        self.addCleanup(serveur.server_close)
+        self.addCleanup(serveur.shutdown)
+        self.url = f"http://127.0.0.1:{serveur.server_address[1]}"
+        self.assertEqual((409, {"error": "not now"}), self._post("/api/sail"))
+
+
 class DockDashboardTest(unittest.TestCase):
     """C8 : l'état du quai dans la vue d'ensemble, les deux seules écritures du dashboard, et la page."""
 

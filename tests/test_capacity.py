@@ -152,6 +152,11 @@ class ViewTest(CapacityCase):
                            "detail": "capacity.shaping.lanes is 6 (project), 60% of capacity.shaping.machine_lanes 10: "
                                      "one project can take half the machine"}], view["findings"])
 
+    def test_le_plafond_de_la_machine_dit_sa_couche(self):
+        self.assertEqual({"building": "plugin", "shaping": "plugin"}, self.view()["machine_layer"])
+        self.machine("[capacity.building]\nmachine_lanes = 4\n")
+        self.assertEqual({"building": "machine", "shaping": "plugin"}, self.view()["machine_layer"])
+
     def test_un_projet_illisible_a_un_constat_et_pas_de_ligne(self):
         self.register("bad", "[capacity\n")
         view = self.view()

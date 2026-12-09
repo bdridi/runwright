@@ -4,11 +4,11 @@ sur la CI) ; sans lui, ces tests sont sautés."""
 import json
 import re
 import shutil
-import subprocess
 import unittest
 from pathlib import Path
 
 from runwright.dashboard.flow import flow_of
+from tests.node_script import run_node
 
 ROOT = Path(__file__).resolve().parent.parent
 PAGE = ROOT / "runwright" / "dashboard" / "index.html"
@@ -24,8 +24,8 @@ def _scene_script() -> str:
 
 
 def _draw(detail: dict) -> str:
-    done = subprocess.run(["node", "-e", _scene_script()], input=json.dumps(detail), capture_output=True, text=True,
-                          timeout=30)
+    done = run_node(_scene_script(), input=json.dumps(detail), capture_output=True, text=True,
+                    timeout=30)
     if done.returncode:
         raise AssertionError(done.stderr)
     return done.stdout

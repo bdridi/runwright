@@ -205,7 +205,7 @@ class CliTest(unittest.TestCase):
     def test_dashboard_migre_la_base_avant_de_la_servir(self):
         columns = []
 
-        def read(db_path, *_):
+        def read(db_path, *_, **__):
             with contextlib.closing(sqlite3.connect(db_path)) as base:
                 columns.extend(row[1] for row in base.execute("PRAGMA table_info(runs)"))
 
@@ -222,6 +222,27 @@ class CliTest(unittest.TestCase):
             self.call("dashboard")
         never = serve.call_args.args[-1]
         self.assertEqual(never("me/shop", {"charter": ["push"]}), ["deploy on a Friday", "push"])
+
+    def test_dashboard_donne_au_serveur_les_lectures_du_shipyard(self):
+        with mock.patch("runwright.dashboard.server.serve") as serve:
+            self.call("dashboard")
+        shipyard = serve.call_args.kwargs["shipyard"]
+        self.assertEqual({"workflows", "workflow", "blocks", "commands", "check", "save", "delete"}, set(shipyard))
+        self.assertTrue(shipyard["workflows"](None)["workflows"])
+        self.assertEqual(11, len(shipyard["blocks"](None)["actions"]))
+        self.assertEqual((5, 15), tuple(len(shipyard["commands"](None)[kind]) for kind in ("slash", "terminal")))
+
+    def test_l_enregistrement_du_shipyard_traduit_le_refus_avec_ses_runs(self):
+        save = cli._shipyard_write(cli.shipyard.save, self.home, lambda _dir: (self.ports, self.config), server.Refused)
+        body = {"project": None, "layer": "plugin", "name": "build", "text": "", "mode": "new"}
+        with self.assertRaisesRegex(server.Refused, "only a machine or project workflow can be written"):
+            save(body)
+        refusal = cli.shipyard.Refused("2 live runs use x", [{"id": "r1"}])
+        refusing = cli._shipyard_write(mock.Mock(side_effect=refusal), self.home,
+                                       lambda _dir: (self.ports, self.config), server.Refused)
+        with self.assertRaises(server.Refused) as raised:
+            refusing(body)
+        self.assertEqual([{"id": "r1"}], raised.exception.runs)
 
     def test_ask_envoie_une_question_avec_son_ask_id(self):
         run_id = self.launched()
@@ -540,6 +561,50 @@ class CliTest(unittest.TestCase):
         code, out, _ = self.call("workflows")
         self.assertEqual(code, 0)
         self.assertIn("quick: ok", out)
+
+    def _machine_workflow(self, name, text):
+        """Un workflow dans `<home>/workflows/` d'un home propre au test ; rend le chemin du fichier."""
+        home = tempfile.TemporaryDirectory()
+        self.addCleanup(home.cleanup)
+        patcher = mock.patch.dict(os.environ, {"RUNWRIGHT_HOME": home.name})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        (Path(home.name) / "workflows").mkdir()
+        file = Path(home.name) / "workflows" / f"{name}.yaml"
+        file.write_text(text)
+        return file
+
+    def test_c3_workflows_dit_la_couche_de_chaque_fichier(self):
+        self._machine_workflow("build", (plugin_root() / "workflows" / "build.yaml").read_text())
+        code, out, _ = self.call("workflows")
+        lines = out.splitlines()
+        self.assertEqual(0, code, out)
+        self.assertTrue(any(l.startswith("build: ok (building, input: issue) [machine, overrides plugin]") for l in lines))
+        self.assertTrue(any(l.startswith("build: ok (building, input: issue) [plugin, overridden by machine]") for l in lines))
+        self.assertTrue(any(l.startswith("quick: ok") and "[plugin]" in l for l in lines))
+
+    def test_c3_un_workflow_invalide_de_la_machine_dit_son_fichier_et_sa_ligne_et_sort_en_1(self):
+        file = self._machine_workflow("broken", "name: broken\nfamily: nope\n")
+        code, out, _ = self.call("workflows")
+        self.assertEqual(1, code)
+        self.assertIn(f"broken: INVALID [machine], {file}: missing key 'input'", out)
+
+    def test_c4_un_workflow_de_la_machine_n_utilise_pas_une_action_de_projet(self):
+        """`reindex` n'est déclarée que dans la config du projet : le workflow partagé est invalide."""
+        self.config.setdefault("actions", {})["reindex"] = {"run": "echo"}
+        file = self._machine_workflow("shared", "name: shared\nfamily: building\ninput: issue\nstart: index\n"
+                                                "nodes:\n  index:\n    action: reindex\n    on:\n      ok: done\n")
+        code, out, _ = self.call("workflows")
+        self.assertEqual(1, code)
+        self.assertIn(f"shared: INVALID [machine], {file}: line 7: unknown action 'reindex' in node 'index'", out)
+
+    def test_c5_workflows_ne_cree_pas_le_dossier_de_la_machine(self):
+        home = tempfile.TemporaryDirectory()
+        self.addCleanup(home.cleanup)
+        with mock.patch.dict(os.environ, {"RUNWRIGHT_HOME": home.name}):
+            code, out, _ = self.call("workflows")
+        self.assertEqual(0, code, out)
+        self.assertFalse((Path(home.name) / "workflows").exists())
 
     def test_run_joue_un_run_jusqu_a_sa_fin_et_note_son_processus(self):
         run_id = launch(self.ports, self.config, "shape", PROJECT, request="idea")

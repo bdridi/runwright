@@ -1,6 +1,9 @@
 ---
 name: upgrade
 description: Moves the machine to a new version of Runwright, from the director's own session (never from an agent): updates the plugin in Claude Code, then runs `runwright upgrade` (launcher, first-mate and captains notified, monitor and dashboard restarted; while a run is live it is refused and docks the machine).
+usage: '/runwright:upgrade'
+examples:
+  - '/runwright:upgrade'
 ---
 
 # upgrade

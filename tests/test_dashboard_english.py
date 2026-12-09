@@ -5,9 +5,10 @@ import json
 import os
 import re
 import shutil
-import subprocess
 import unittest
 from pathlib import Path
+
+from tests.node_script import run_node
 
 PAGE = Path(__file__).resolve().parent.parent / "runwright" / "dashboard" / "index.html"
 
@@ -17,6 +18,7 @@ const document = {documentElement:{dataset:{}}, activeElement:null, querySelecto
   getElementById:id => elements[id] ||= {innerHTML:'', textContent:'', title:'', value:'', dataset:{}, clientWidth:900, focus() {}}};
 const matchMedia = () => ({matches:false});
 const location = {hash:''};
+const history = {replaceState:(_s, _t, url) => { location.hash = url; }};
 const localStorage = {getItem:() => '', setItem() {}};
 """
 
@@ -35,9 +37,9 @@ def _play(body: str, overview: dict | None = None, data: dict | None = None):
     script = page[page.index("<script>") + len("<script>"):page.index("document.addEventListener('click'")]
     given = "const given = JSON.parse(require('fs').readFileSync(0, 'utf8')); OV = given.overview; DATA = given.data;"
     play = f"process.stdout.write(JSON.stringify((() => {{ {body} }})()));"
-    done = subprocess.run(["node", "-e", "\n".join([FAKE_BROWSER, script, given, play])],
-                          input=json.dumps({"overview": overview or EMPTY_OVERVIEW, "data": data}),
-                          capture_output=True, text=True, timeout=30, env={**os.environ, "TZ": "UTC"})
+    done = run_node("\n".join([FAKE_BROWSER, script, given, play]),
+                    input=json.dumps({"overview": overview or EMPTY_OVERVIEW, "data": data}),
+                    capture_output=True, text=True, timeout=30, env={**os.environ, "TZ": "UTC"})
     if done.returncode:
         raise AssertionError(done.stderr)
     return json.loads(done.stdout)
@@ -67,7 +69,7 @@ class MenuHeadingsAndFiltersTest(unittest.TestCase):
 
     def test_les_sections_du_menu(self):
         nav = _play("return menu(route()).nav;")
-        self.assertEqual(["Overview", "Workflows", "Missions", "Costs", "Clinic"], _labels(nav, "a"))
+        self.assertEqual(["Overview", "Workflows", "Missions", "Shipyard", "Costs", "Clinic"], _labels(nav, "a"))
 
     def test_les_titres_des_pages_vue_d_ensemble_et_couts(self):
         costs = {"runs": {"totals": {"usd": 1, "tokens_in": 0, "tokens_out": 0, "cache_read": 0, "cache_write": 0,

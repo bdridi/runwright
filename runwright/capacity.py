@@ -33,8 +33,7 @@ def mission_layers(mission: dict | None) -> list[tuple[str, dict]]:
 def lanes_of(config: dict, layers: list, family: str) -> Lanes:
     """Les valeurs viennent de la config déjà fusionnée ; les couches ne disent que leur origine."""
     values = config["capacity"][family]
-    setting = [name for name, layer in layers if "lanes" in _table(layer, family)]
-    return Lanes(family, values["lanes"], setting[-1] if setting else "plugin", values["machine_lanes"])
+    return Lanes(family, values["lanes"], _layer_of(layers, family, "lanes"), values["machine_lanes"])
 
 
 def live_runs(store, project: str | None, family: str) -> list[dict]:
@@ -99,7 +98,9 @@ def _above_ceiling(config: dict, layers: list) -> list[str]:
 def view(store, machine_config: dict) -> dict:
     """La part « config » de la capacité, pour le dashboard : le plafond de la machine, les couloirs de chaque projet
     inscrit (mission active comprise) et les constats ; l'usage vient de la base."""
+    machine_layers = configs.layers(None)
     shown = {"machine": {family: machine_config["capacity"][family]["machine_lanes"] for family in FAMILIES},
+             "machine_layer": {family: _layer_of(machine_layers, family, "machine_lanes") for family in FAMILIES},
              "projects": {}, "findings": []}
     for project in configs.registered_projects(machine_config):
         try:
@@ -125,6 +126,12 @@ def _project_view(store, machine_config: dict, project: str) -> tuple[dict, list
     findings = [_finding("failing", project, detail) for detail in errors(settings, layers)]
     findings += [_finding("warning", project, detail) for detail in warnings(settings, layers)]
     return row, findings
+
+
+def _layer_of(layers: list, family: str, key: str) -> str:
+    """La dernière couche qui pose `key` pour la famille, ou le plugin quand aucune ne le pose."""
+    setting = [name for name, layer in layers if key in _table(layer, family)]
+    return setting[-1] if setting else "plugin"
 
 
 def _finding(status: str, project: str, detail: str) -> dict:

@@ -1,5 +1,47 @@
 # Release notes
 
+## 0.52.0
+
+### Features
+
+- The Shipyard can delete a machine or project workflow, saying what the deletion uncovers, and refuses while a live run uses it. (#166)
+
+## 0.51.0
+
+### Features
+
+- The Shipyard's editor: new, duplicate or edit a workflow with its graph and validity checked as you type, saved to the machine or the project, never committed. (#165)
+
+## 0.50.0
+
+### Features
+
+- The Shipyard has a Commands tab: the director's slash and terminal commands with their syntax and copyable examples, read from the skills and the CLI. (#164)
+
+## 0.49.0
+
+### Features
+
+- Shipyard: a new Building blocks tab lists the actions (the plugin's and the project's, with their results and whether they play once per repo), the roles of the effective config with their skill, model, results and layer, and the gates and ends a workflow can use (#163).
+
+## 0.48.0
+
+### Features
+
+- The Capacity tab moves from the Clinic to the Shipyard, read-only, and each lanes value says the layer it comes from (plugin, machine, project, mission). (#162)
+
+## 0.47.0
+
+### Features
+
+- Shipyard: a new dashboard section with its Workflows tab shows every workflow by layer (plugin, machine, project), whether it is valid and why not, its YAML as written and its graph, back transitions dashed. (#161)
+
+## 0.46.0
+
+### Features
+
+- Machine workflows: a workflow in `~/.runwright/workflows/` serves every project (plugin < machine < project), and `runwright workflows` and `runwright doctor` show and check its layer. (#160)
+
 ## 0.45.0
 
 ### Features

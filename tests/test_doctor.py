@@ -20,6 +20,9 @@ def fields_of(*names):
     return {f"Runwright {name}": list(FIELD_VALUES[name.lower()]) for name in names}
 
 
+ROOT = Path(__file__).resolve().parent.parent
+
+
 class DoctorCase(unittest.TestCase):
     """Une machine saine et un projet `flownest` inscrit ; chaque test dérègle ce qu'il regarde."""
 
@@ -464,6 +467,48 @@ class CapacityTest(DoctorCase):
                                         "project config"), line)
 
 
+class MachineWorkflowsTest(DoctorCase):
+    def put(self, name, text, folder=None):
+        folder = folder or self.home / "workflows"
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / f"{name}.yaml").write_text(text)
+
+    def lines(self, scope):
+        return [line for line in self.run_doctor()[1] if f" {scope}: workflows: " in line]
+
+    def test_c5_sans_dossier_il_n_y_a_pas_de_controle_et_rien_n_est_cree(self):
+        self.assertEqual([], self.lines("machine"))
+        self.assertFalse((self.home / "workflows").exists())
+
+    def test_c3_les_workflows_de_la_machine_valides_sont_ok(self):
+        self.put("review-only", (ROOT / "workflows" / "quick.yaml").read_text().replace("name: quick", "name: review-only"))
+        self.assertEqual(["ok      machine: workflows: 1 valid"], self.lines("machine"))
+
+    def test_c3_un_workflow_invalide_de_la_machine_dit_son_fichier(self):
+        self.put("bad", "name: bad\n")
+        (line,) = self.lines("machine")
+        self.assertTrue(line.startswith("failing machine: workflows: bad: "), line)
+        self.assertTrue(line.endswith(f"-> fix ~/{self.home.name}/workflows/bad.yaml"), line)
+
+    def test_c4_un_workflow_de_la_machine_n_utilise_pas_une_action_de_projet(self):
+        """`reindex` n'est déclarée que par `flownest` : la machine le refuse et dit où le mettre."""
+        file = self.project_dir / ".runwright" / "config.toml"
+        file.write_text(file.read_text() + '[actions.reindex]\nrun = "echo"\n')
+        self.put("shared", "name: shared\nfamily: building\ninput: issue\nstart: index\nnodes:\n  index:\n"
+                           "    action: reindex\n    on:\n      ok: done\n")
+        (line,) = self.lines("machine")
+        self.assertEqual("failing machine: workflows: shared: line 7: unknown action 'reindex' in node 'index' -> "
+                         "move it to the project's .runwright/workflows/ or declare the action in "
+                         "~/.runwright/config.toml", line)
+
+    def test_le_projet_ne_controle_que_ses_propres_workflows(self):
+        self.put("bad", "name: bad\n")  # un fichier de la machine invalide n'est pas celui du projet
+        self.assertEqual(["ok      flownest: workflows: no project workflow"], self.lines("flownest"))
+        self.put("mine", (ROOT / "workflows" / "quick.yaml").read_text().replace("name: quick", "name: mine"),
+                 self.project_dir / ".runwright" / "workflows")
+        self.assertEqual(["ok      flownest: workflows: 1 valid"], self.lines("flownest"))
+
+
 class TriggersTest(DoctorCase):
     def lines(self, text: str, alias: str = "flownest") -> list[str]:
         file = self.project_dir / ".runwright" / "config.toml"
@@ -473,6 +518,11 @@ class TriggersTest(DoctorCase):
 
     def test_c4_une_table_saine_est_ok(self):
         self.assertEqual(["ok      flownest: triggers: 9 cells"], self.lines(""))
+
+    def test_c1_un_workflow_de_la_machine_n_est_pas_inconnu(self):
+        (self.home / "workflows").mkdir(parents=True)
+        (self.home / "workflows" / "review-only.yaml").write_text("name: review-only\n")
+        self.assertEqual(["ok      flownest: triggers: 10 cells"], self.lines('[triggers]\n"ready.Task.small" = "review-only"\n'))
 
     def test_c4_un_workflow_inconnu_est_en_echec(self):
         self.assertEqual(['failing flownest: triggers: unknown workflow \'biuld\' in [triggers] "ready.Task.large" (project) '

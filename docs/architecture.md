@@ -23,7 +23,10 @@ skills/<nom>/SKILL.md           rôles (product, architect, developer, diagnoser
                                 guides de conception (ddd, ux), setup, upgrade, init-project
 runwright/
   yamlish.py                    parseur du sous-ensemble YAML (blocs indentés seulement)
-  workflow.py                   charge et valide un workflow -> Workflow (graphe)
+  workflow.py                   charge et valide un workflow -> Workflow (graphe) ; trouve ses fichiers par couche (plugin < machine < projet)
+  blocks.py                     les briques d'un workflow pour le Shipyard : actions (plugin, projet), rôles de la config effective, gates, fins
+  commands.py                   les commandes du director pour le Shipyard : les slash commands (en-tête `usage` / `examples` des skills), les commandes du terminal (`examples=` de leur déclaration dans la CLI)
+  shipyard.py                   le Shipyard : les workflows d'un périmètre (couche, validité, YAML, dessin, marque *uncommitted*) et ses briques (`blocks`) en lecture ; `check` (verdict d'un texte) et `save` (écrit un fichier de workflow de la machine ou du projet, jamais git ni GitHub) ; `load_file` donne le verdict de `runwright workflows` (ADR 0005)
   engine.py                     le run : exécute bêtement un workflow (budget de 500 lignes avec ses satellites, `tests/test_engine_budget.py` ; n'importe ni GitHub ni Orca)
   scope.py                      logique pure du multi-repo : repos en jeu, focus, repo home, emplacements (§11)
   units.py                      les unités d'un nœud (par repo ou par branche) et leur combinaison
@@ -72,7 +75,7 @@ runwright/
   adapters/fake_orchestrator.py en mémoire, scriptable (réponses de workers programmées)
   adapters/orca.py              par `orca` (subprocess)
   adapters/sqlite_store.py      SQLite ; `:memory:` sert de fake
-  dashboard/server.py           http.server, lecture seule de la base, 127.0.0.1 ; seules écritures : le quai (§8.4)
+  dashboard/server.py           http.server, lecture seule de la base, 127.0.0.1 ; seules écritures : le quai (§8.4) et, par le fournisseur `shipyard` de l'appelant, `POST /api/shipyard/check` (le verdict d'un texte) et `/save` (le fichier d'un workflow : la seule chose que le serveur fait écrire, jamais de commit) ; quatre lectures hors base : `GET /api/shipyard/workflows`, `/workflow`, `/blocks` et `/commands`, que rend le même fournisseur
   dashboard/box_office.py       la page Coûts : runs (workflow, rôle, modèle, distribution, jour, top) et pilotage
   dashboard/programme.py        le programme d'une mission : les drafts de sa préparation, les issues de son milestone et de sa navigation
   dashboard/run_list.py         la liste de la page Workflows : les runs d'un périmètre filtrés, comptés et paginés en SQL
@@ -104,6 +107,16 @@ Un nœud a **exactement une** de ces clés : `role`, `action`, `gate`, `parallel
 Fins réservées : `done`, `escalate`, `park`. Un résultat absent de `on` → escalade de cause `<nœud>.<résultat>`.
 Un `max` dépassé → escalade `<nœud>.loop`. Le validateur refuse (avec la ligne) : clé inconnue, nœud cible inconnu,
 nœud inatteignable, `start` absent, rôle inconnu (selon la config), action inconnue (selon le registre).
+
+**Les trois couches.** Un workflow se trouve par son nom dans `workflows/` du plugin, dans `~/.runwright/workflows/`
+(la machine ; `RUNWRIGHT_HOME/workflows/`) et dans `<projet>/.runwright/workflows/`, dans cet ordre : plugin < machine <
+projet, la couche la plus haute remplace celles du dessous. `workflow.layered(project_dir)` rend un `WorkflowFile(name,
+layer, path, overrides, overridden_by)` par fichier ; `discover(project_dir)` n'en garde que les gagnants et c'est lui
+que lisent le lancement, `[triggers]`, la mission, le graphe du dashboard et `runwright workflows`. Seul `workflow.py`
+connaît les couches : le moteur n'y change rien. Le dossier de la machine n'est jamais créé, et un projet dont
+`.runwright/workflows` est celui de la machine (le home comme dossier courant) n'ajoute pas de couche projet. Un
+workflow de la machine est validé avec la config de la machine (plugin < machine), jamais celle d'un projet : il ne
+peut pas utiliser l'action ou le rôle qu'un projet est seul à déclarer.
 
 Sous-ensemble YAML (`yamlish.py`) : mappings et listes `- ` en blocs indentés par espaces ; scalaires : chaînes nues
 ou entre guillemets, entiers, `true`/`false` ; commentaires `#` ; chaînes multilignes `|`. Refusé avec numéro de
@@ -392,7 +405,7 @@ dashboard en fait une jauge (périmée au-delà de 45 minutes sans session de ru
 | `runwright upgrade [--restart-sessions]` | director (via `/runwright:upgrade`), jamais un agent | passe la machine sur la version du plugin qui s'exécute (§8.1) |
 | `runwright dock [--park-gated] [--caller c]` | director, first-mate (jamais un captain) | met la machine à quai (§8.4) |
 | `runwright sail [--caller c]` | director, first-mate (jamais un captain) | la remet en mer et relance les runs parqués par le quai (§8.4) |
-| `runwright doctor [--project <alias\|owner/repo>]` | tous | lecture seule : la machine (outils, `gh auth`, lanceur, version, terminaux, boîtes lues sans acquitter, courrier acquitté resté non lu dans Orca, captains) et chaque projet inscrit (registre, config, workflows, repos, champs de la file, couloirs (§8.5), secrets de CI), et, pour la machine comme pour chaque projet, les fichiers de rôle (suffixes, doublons, sections du core redéfinies : la structure, jamais la prose) et la philosophie de la couche (§5 : une règle sans id dans son nom, un front matter mal formé, une méditation au moment inconnu ou sans `line`, plus de 12 méditations en vigueur ; pour un projet, un set de règles qu'un `AGENTS.md` nomme et que `[philosophy] sets` n'a pas), une ligne `ok`/`warning`/`failing` par contrôle ; code 1 s'il y a un `failing` ; `setup` et `upgrade` l'affichent à leur fin sans changer leur code (`runwright/doctor.py`). Sans `--project` (et à la fin de `setup` et d'`upgrade`), les contrôles sont notés dans `~/.runwright/doctor.json` (`{captured_at, checks:[{status, scope, name, detail, fix}]}`, `runwright/doctor_report.py`) : le dossier de runwright n'est jamais créé pour lui |
+| `runwright doctor [--project <alias\|owner/repo>]` | tous | lecture seule : la machine (outils, `gh auth`, lanceur, version, ses workflows quand `~/.runwright/workflows/` existe, terminaux, boîtes lues sans acquitter, courrier acquitté resté non lu dans Orca, captains) et chaque projet inscrit (registre, config, ses propres workflows, repos, champs de la file, couloirs (§8.5), secrets de CI), et, pour la machine comme pour chaque projet, les fichiers de rôle (suffixes, doublons, sections du core redéfinies : la structure, jamais la prose) et la philosophie de la couche (§5 : une règle sans id dans son nom, un front matter mal formé, une méditation au moment inconnu ou sans `line`, plus de 12 méditations en vigueur ; pour un projet, un set de règles qu'un `AGENTS.md` nomme et que `[philosophy] sets` n'a pas), une ligne `ok`/`warning`/`failing` par contrôle ; code 1 s'il y a un `failing` ; `setup` et `upgrade` l'affichent à leur fin sans changer leur code (`runwright/doctor.py`). Sans `--project` (et à la fin de `setup` et d'`upgrade`), les contrôles sont notés dans `~/.runwright/doctor.json` (`{captured_at, checks:[{status, scope, name, detail, fix}]}`, `runwright/doctor_report.py`) : le dossier de runwright n'est jamais créé pour lui |
 | `runwright report ...`, `runwright ask ...` | un worker | envoie son rapport / sa question à son run |
 | `runwright remedy <run> <remède> [--node n] [--instruction t] [--role r] [--answer a] [--decided-alone] [--caller c]` | first-mate, captain | envoie un remède |
 | `runwright check [--as <adresse>]` | first-mate, captain | lit et acquitte sa boîte (`first-mate` ou `captain:<projet>:<milestone>`) |
@@ -402,10 +415,10 @@ dashboard en fait une jauge (périmée au-delà de 45 minutes sans session de ru
 | `runwright tell <adresse> "<texte>" [--as <expéditeur>]` | director, first-mate, captain | dépose une note libre (fait `note`, `detail.text`) dans la boîte du `first-mate` ou d'un `captain:<projet>:<milestone>` inscrit `running` ; refuse un autre destinataire et un texte vide |
 | `runwright monitor` | le terminal du monitor | la boucle |
 | `runwright statusline` | Claude Code (`--settings` du first-mate et des captains) | note le quota de Claude dans `~/.runwright/capacity/claude.json`, chaîne la statusline de l'utilisateur ; ne lève jamais |
-| `runwright dashboard [--port 7800]` | director | la page ; elle donne au serveur les couloirs (fournisseur `lanes`, `capacity.view`, §8.5), les alias du registre (`aliases`) et, mission par mission, ce que son captain ne fait jamais (`charter`, `config.captain_never`, ADR 0003) |
+| `runwright dashboard [--port 7800]` | director | la page ; elle donne au serveur les couloirs (fournisseur `lanes`, `capacity.view`, §8.5), les alias du registre (`aliases`) et, mission par mission, ce que son captain ne fait jamais (`charter`, `config.captain_never`, ADR 0003) ; le Shipyard (menu entre Missions et Costs, onglets Workflows, Building blocks et Commands) lit les fichiers de workflow, les briques et les commandes du director par le fournisseur `shipyard` (`shipyard.workflows`, `shipyard.workflow`, `shipyard.blocks`, `commands.view`), sans les jouer ni appeler GitHub ; son éditeur (*New workflow*, *Duplicate*, *Edit*) valide le texte pendant la frappe (`shipyard.check`) et l'enregistre (`shipyard.save`, câblé par `cli._shipyard_save`) dans la couche machine ou projet, sans jamais committer |
 | `runwright config --effective [--project p] [--issue N]` | tous | lecture seule : chaque valeur effective, sa couche (plugin, machine, projet, mission, derived) et les valeurs couvertes ; avec `--issue` (et `--project`), le workflow, la confiance et les gates qu'un lancement résoudrait et pourquoi, ou ce que le run vivant a figé (`runwright/effective.py`) |
 | `runwright instructions --role <rôle\|first-mate\|captain> [--project <alias\|owner/repo>]` | tous | lecture seule : ce qu'un tour de ce rôle lit, résolu comme dans son prompt (§5) : le skill de son core, la méthode, les fichiers des couches et la préséance, puis la section de la philosophie du director. La couche projet n'existe que si le dossier porte `.runwright/config.toml` (celui de `--project`, sinon le courant) et que ce `.runwright/` n'est pas celui de la machine ; un rôle inconnu est refusé. Le first-mate (le projet du message qu'il traite, aucun sinon), le captain et `/runwright:shape` la lancent (`runwright/instructions.py`) |
-| `runwright workflows` | tous | liste et valide les workflows (intégrés + `.runwright/workflows/` du projet) |
+| `runwright workflows` | tous | liste et valide les workflows de chaque couche (§2), un par fichier, avec sa couche (`[machine, overrides plugin]`, `[plugin, overridden by machine]`) ; un fichier invalide dit `INVALID`, son chemin et sa ligne, code 1 ; ceux de la machine sont validés avec la config de la machine |
 
 Une escalade dont l'envoi échoue (boîte du propriétaire pas encore ouverte, Orca injoignable) ne tue pas le run : il reste
 `escalated` et l'événement `escalation` porte `undelivered: true` et `error`. À chaque tour, le monitor relivre l'escalade

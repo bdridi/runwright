@@ -1,6 +1,9 @@
 ---
 name: setup
 description: Sets up a machine for Runwright, once: checks the tools (git, python3, gh, claude, orca), runs `runwright setup` (`~/.runwright/`, the `runwright` launcher in `~/.local/bin`, the first-mate's mailbox, the first-mate, monitor and dashboard terminals), registers the projects, and gives the dashboard's address. Every step is safe to rerun.
+usage: '/runwright:setup'
+examples:
+  - '/runwright:setup'
 ---
 
 # setup
