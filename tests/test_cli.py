@@ -223,6 +223,11 @@ class CliTest(unittest.TestCase):
         never = serve.call_args.args[-1]
         self.assertEqual(never("me/shop", {"charter": ["push"]}), ["deploy on a Friday", "push"])
 
+    def test_dashboard_donne_au_serveur_le_fichier_de_la_file_en_attente(self):
+        with mock.patch("runwright.dashboard.server.serve") as serve:
+            self.call("dashboard")
+        self.assertEqual("waiting.json", serve.call_args.kwargs["waiting_path"].name)
+
     def test_dashboard_donne_au_serveur_les_lectures_du_shipyard(self):
         with mock.patch("runwright.dashboard.server.serve") as serve:
             self.call("dashboard")

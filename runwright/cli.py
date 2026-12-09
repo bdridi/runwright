@@ -12,7 +12,7 @@ from pathlib import Path
 from runwright import (actions, building, capacity, commands as director_commands, defects, dock as docking, finish, launch as launching, machine,
                        publish as publishing, quota, rework, doctor as doctoring, doctor_report, effective, filing,
                        drafts as issue_drafts, instructions, journal, routing, scope, shipyard, upgrade as upgrading, workflow as workflows,
-                       workspace as workspaces)
+                       waiting_snapshot, workspace as workspaces)
 from runwright.adapters.fake_code_host import FakeCodeHost
 from runwright.adapters.fake_orchestrator import FakeOrchestrator
 from runwright.adapters.github import GitHub
@@ -480,7 +480,8 @@ def _dashboard(args, wiring) -> int:
                            "check": shipyard.check,
                            "save": _shipyard_write(shipyard.save, args.project_dir, wiring, server.Refused),
                            "delete": _shipyard_write(shipyard.delete, args.project_dir, wiring, server.Refused),
-                           "commands": lambda _project: director_commands.view(_parser())})
+                           "commands": lambda _project: director_commands.view(_parser())},
+                 waiting_path=waiting_snapshot.default_path())
     return 0
 
 

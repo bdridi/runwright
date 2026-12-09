@@ -362,6 +362,60 @@ class TestDashboard(unittest.TestCase):
         self.assertEqual(len(vue["missions"]), 1)
 
 
+class TestEnAttente(unittest.TestCase):
+    """#194 : la vue d'ensemble rend l'instantané des issues qui attendent, moins celles qui ont déjà un run vivant."""
+
+    def setUp(self):
+        dossier = tempfile.TemporaryDirectory()
+        self.addCleanup(dossier.cleanup)
+        self.base = str(Path(dossier.name) / "runwright.db")
+        _remplir(self.base)  # r2 (shop#42) escaladé, r3 en cours, r1 (shop#41) fini
+        self.fichier = Path(dossier.name) / "waiting.json"
+        self.connexion = sqlite3.connect(self.base)
+        self.connexion.row_factory = sqlite3.Row
+        self.addCleanup(self.connexion.close)
+
+    def noter(self, *issues, captured_at="2026-12-09T12:00:00+00:00"):
+        lignes = [{"project": project, "issue": issue, "title": f"Issue {issue}", "url": "", "workflow": "build"}
+                  for project, issue in issues]
+        self.fichier.write_text(json.dumps({"captured_at": captured_at, "waiting": lignes}))
+
+    def en_attente(self):
+        rendu = overview(self.connexion, waiting_path=self.fichier)["waiting"]
+        return None if rendu is None else [(ligne["project"], ligne["issue"]) for ligne in rendu]
+
+    def test_les_lignes_gardent_l_ordre_de_l_instantane(self):
+        self.noter(("tether", 3), ("shop", 50), ("shop", 44))
+        self.assertEqual(self.en_attente(), [("tether", 3), ("shop", 50), ("shop", 44)])
+
+    def test_une_issue_au_run_vivant_est_retiree_meme_d_un_instantane_plus_ancien(self):
+        self.noter(("shop", 42), ("shop", 41), ("blog", 42))
+        self.assertEqual(self.en_attente(), [("shop", 41), ("blog", 42)])
+
+    def test_sans_instantane_la_file_est_inconnue_et_non_vide(self):
+        self.assertIsNone(self.en_attente())
+        self.assertIsNone(overview(self.connexion)["waiting"])
+        self.noter()
+        self.assertEqual(self.en_attente(), [])
+
+    def test_un_nouvel_instantane_change_la_version(self):
+        sans = overview(self.connexion, waiting_path=self.fichier)["version"]
+        self.noter(("shop", 50))
+        premiere = overview(self.connexion, since=sans, waiting_path=self.fichier)
+        self.noter(captured_at="2026-12-09T12:02:00+00:00")
+        suivante = overview(self.connexion, since=premiere["version"], waiting_path=self.fichier)
+        self.assertEqual(([ligne["issue"] for ligne in premiere["waiting"]], suivante["waiting"]), ([50], []))
+
+    def test_le_serveur_lit_le_fichier_que_l_appelant_designe(self):
+        self.noter(("shop", 50))
+        serveur = make_server(self.base, 0, waiting_path=self.fichier)
+        threading.Thread(target=serveur.serve_forever, daemon=True).start()
+        self.addCleanup(serveur.server_close)
+        self.addCleanup(serveur.shutdown)
+        with urllib.request.urlopen(f"http://127.0.0.1:{serveur.server_address[1]}/api/overview") as reponse:
+            self.assertEqual([ligne["issue"] for ligne in json.loads(reponse.read())["waiting"]], [50])
+
+
 class ShipyardRoutesTest(unittest.TestCase):
     """Les deux lectures du Shipyard : le serveur route vers le fournisseur de l'appelant, sans toucher à la base."""
 

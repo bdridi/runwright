@@ -26,7 +26,7 @@ def write(checks: list, path: Path | None = None, now: datetime | None = None) -
     if not path.parent.is_dir():
         return False
     captured = (now or datetime.now(timezone.utc)).astimezone(timezone.utc).isoformat(timespec="seconds")
-    return _replace(path, json.dumps({"captured_at": captured, "checks": [dataclasses.asdict(c) for c in checks]}))
+    return replace_file(path, json.dumps({"captured_at": captured, "checks": [dataclasses.asdict(c) for c in checks]}))
 
 
 def read(path: Path) -> dict | None:
@@ -42,15 +42,8 @@ def read(path: Path) -> dict | None:
     return {**noted, "checks": [check for check in checks if isinstance(check, dict)]}
 
 
-def is_due(path: Path, now: datetime, every_seconds: float) -> bool:
-    """Vrai sans rapport lisible, ou quand le dernier a `every_seconds` ou plus."""
-    noted = read(path)
-    return noted is None or (now - datetime.fromisoformat(noted["captured_at"])).total_seconds() >= every_seconds
-
-
-# ---------- les détails ----------
-
-def _replace(path: Path, text: str) -> bool:
+def replace_file(path: Path, text: str) -> bool:
+    """Écrit `text` d'un coup (un brouillon puis un renommage) ; faux si l'écriture échoue."""
     draft = path.with_name(f"{path.name}.tmp")
     try:
         draft.write_text(text, encoding="utf-8")
@@ -58,3 +51,9 @@ def _replace(path: Path, text: str) -> bool:
     except OSError:
         return False
     return True
+
+
+def is_due(path: Path, now: datetime, every_seconds: float) -> bool:
+    """Vrai sans rapport lisible, ou quand le dernier a `every_seconds` ou plus."""
+    noted = read(path)
+    return noted is None or (now - datetime.fromisoformat(noted["captured_at"])).total_seconds() >= every_seconds

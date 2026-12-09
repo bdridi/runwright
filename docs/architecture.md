@@ -71,6 +71,8 @@ runwright/
   doctor.py                     `runwright doctor` : le contrôle de santé, en lecture seule, de la machine et des projets
   doctor_report.py              son dernier rapport, `~/.runwright/doctor.json` : écrit par la CLI et le monitor, lu par le
                                 dashboard (ADR 0003)
+  waiting_snapshot.py           les issues prêtes qui attendent de démarrer, `~/.runwright/waiting.json` : écrit par le
+                                monitor, lu par le dashboard (ADR 0007)
   effective.py                  `runwright config --effective` : la config couche par couche, ce qu'un lancement résoudrait
   cli.py                        les sous-commandes de bin/runwright
   ports/code_host.py            Protocol CodeHost + dataclasses
@@ -454,6 +456,11 @@ avec au plus 120 s de retard. **Retenue** : tant que `codeHost.rate_limited_unti
 n'a pas lieu (une ligne `GitHub is rate limited until HH:MM:SS UTC: GitHub checks paused`), le reste du tour passe ;
 chaque tour reçoit un `RoundCache` neuf, qui rend les lectures du code host une seule fois (§13).
 
+**L'instantané des issues qui attendent** (ADR 0007) : `probe_issues` note dans `~/.runwright/waiting.json`
+`{"captured_at", "waiting": [{project, issue, title, url, workflow}]}` les issues `ready`, sans bloqueur ouvert ni run
+vivant (`building.waiting_rows`), projets du registre dans son ordre puis les autres, avec les listes déjà lues pour
+`issue.triggered`. Il l'écrit aussi à quai. Un projet illisible ou une limite de débit : le dernier instantané reste.
+
 
 ### 8.1 Le lanceur et l'upgrade
 
@@ -566,7 +573,8 @@ machine_lanes = 10             # tous projets confondus ; réservé au plugin et
   sous `capacity` avec `used: {projet: {famille: runs vivants}}`, lu dans la base ; `null` sans fournisseur. La page
   montre les couloirs dans la sidebar et dans Clinic > Capacity.
 - La Clinic a un second onglet, Doctor report : `make_server(..., doctor_path=..., aliases=fn)` ; `/api/overview` rend
-  `doctor` (`doctor.json` tel quel, `null` sans lui) et `aliases` (`{owner/repo: alias}`, du registre ; `null` sans
+  `waiting` (`waiting.json` moins les issues au run vivant ; `null` sans lui, la file est inconnue ; son `captured_at`
+  entre dans la version), `doctor` (`doctor.json` tel quel, `null` sans lui) et `aliases` (`{owner/repo: alias}`, du registre ; `null` sans
   fournisseur). Le serveur ne lance jamais le doctor. Un problème (`warning` ou `failing`) se voit sur l'entrée Clinic
   du menu, sur la ligne d'état au pied de la sidebar et sur le projet qu'il vise.
 

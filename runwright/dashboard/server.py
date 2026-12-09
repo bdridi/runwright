@@ -10,7 +10,9 @@ API JSON :
   ouvertes (chacune avec `holder`, qui doit décider), agents, workflows, missions, coûts, capacité
   (les couloirs que donne le fournisseur `lanes` de l'appelant, et leur usage ; `null` sans fournisseur), `doctor`
   (le dernier rapport du doctor, tel que `doctor.json` le porte ; `null` sans lui) et `aliases` (`{owner/repo: alias}`,
-  du fournisseur `aliases` de l'appelant ; `null` sans fournisseur) ;
+  du fournisseur `aliases` de l'appelant ; `null` sans fournisseur) et `waiting` (les issues prêtes qui attendent de
+  démarrer, `[{project, issue, title, url, workflow}]` d'après `waiting.json`, moins celles qui ont un run vivant ;
+  `null` sans lui : la file est inconnue) ;
   `{"version", "unchanged": true}` quand la base n'a pas bougé depuis `since` ;
 - `/api/runs?project=&status=&family=&workflow=&q=&page=&per_page=` : une page des runs d'un périmètre, les actifs
   d'abord (`run_list.py`) ; `status=running|needs|parked|done|failed` (`active`, gardé pour les anciens liens : running
@@ -34,9 +36,9 @@ API JSON :
   fournisseur : 404 ; `Refused(message, runs)` : 409 `{"error", "runs"}` ; autre panne : 500.
 
 Il ne lit jamais les fichiers de config : l'appelant lui donne les couloirs, les alias et le charter du captain. Hors de
-la base, il ne lit que le quota que `runwright statusline` note à côté d'elle (`capacity/claude.json`) et les deux
-fichiers que l'appelant lui désigne pour la vue d'ensemble : le quai (`dock.json`) et le rapport du doctor
-(`doctor.json`). Il ne lance jamais le doctor.
+la base, il ne lit que le quota que `runwright statusline` note à côté d'elle (`capacity/claude.json`) et les trois
+fichiers que l'appelant lui désigne pour la vue d'ensemble : le quai (`dock.json`), le rapport du doctor
+(`doctor.json`) et la file des issues qui attendent (`waiting.json`). Il ne lance jamais le doctor.
 
 Ses seules écritures, `POST /api/dock` (`{"park_gated": bool}`) et `POST /api/sail`, jouent les commandes que
 l'appelant lui donne (sans elles : 404), et `POST /api/shipyard/save`, le fichier d'un workflow (ci-dessus). Elles
@@ -55,7 +57,7 @@ from pathlib import Path
 from datetime import datetime, timezone
 from urllib.parse import parse_qs, unquote, urlparse
 
-from runwright import doctor_report, quota
+from runwright import doctor_report, quota, waiting_snapshot
 from runwright.dashboard import box_office, issue_cost, programme, run_list
 from runwright.dashboard.at_work import with_workers
 from runwright.dashboard.flow import flow_of
@@ -84,9 +86,10 @@ class Refused(Exception):
 
 
 def serve(db_path, port=DEFAULT_PORT, dock_path=None, commands=None, lanes=None, doctor_path=None, aliases=None,
-          charter=None, shipyard=None):
+          charter=None, shipyard=None, waiting_path=None):
     """Sert le dashboard jusqu'à l'interruption."""
-    server = make_server(db_path, port, dock_path, commands, lanes, doctor_path, aliases, charter, shipyard)
+    server = make_server(db_path, port, dock_path, commands, lanes, doctor_path, aliases, charter, shipyard,
+                         waiting_path)
     print(f"The dashboard is on http://127.0.0.1:{server.server_address[1]}")
     try:
         server.serve_forever()
@@ -97,7 +100,7 @@ def serve(db_path, port=DEFAULT_PORT, dock_path=None, commands=None, lanes=None,
 
 
 def make_server(db_path, port=DEFAULT_PORT, dock_path=None, commands=None, lanes=None, doctor_path=None, aliases=None,
-                charter=None, shipyard=None):
+                charter=None, shipyard=None, waiting_path=None):
     """Le serveur prêt à servir (port 0 : un port libre) ; l'appelant lance `serve_forever`."""
     server = ThreadingHTTPServer(("127.0.0.1", port), _Handler)
     server.db_path = str(db_path)
@@ -105,6 +108,7 @@ def make_server(db_path, port=DEFAULT_PORT, dock_path=None, commands=None, lanes
     server.commands = commands or {}  # {"dock": fn(park_gated) -> lignes, "sail": fn() -> lignes}
     server.lanes = lanes  # fn() -> la config des couloirs (`capacity.view`)
     server.doctor_path = doctor_path
+    server.waiting_path = waiting_path
     server.aliases = aliases  # fn() -> {owner/repo: alias}, les alias du registre
     server.charter = charter  # fn(project, orders) -> les lignes que le captain d'une mission ne franchit pas
     server.shipyard = shipyard  # {"workflows": fn(project), "workflow": fn(project, layer, name)}, les workflows lus
@@ -114,17 +118,19 @@ def make_server(db_path, port=DEFAULT_PORT, dock_path=None, commands=None, lanes
 # --- les réponses de l'API ------------------------------------------------------------------------------------------
 
 def overview(connection, since="", capacity=None, dock_path=None, lanes=None, doctor_path=None, aliases=None,
-             charter=None):
+             charter=None, waiting_path=None):
     """Ce que la page d'ensemble affiche ; `unchanged` quand ni la base, ni le quota, ni le quai, ni les couloirs, ni le
-    rapport du doctor, ni les alias, ni les charters n'ont bougé depuis `since`."""
+    rapport du doctor, ni les alias, ni les charters, ni la file en attente n'ont bougé depuis `since`."""
     gauge = quota.read(capacity) if capacity else None
     dock = _dock_of(dock_path)
     given = _given(lanes)
     doctor = doctor_report.read(doctor_path) if doctor_path else None
     names = _given(aliases)
     charters = _charters(connection, charter)
+    queue = waiting_snapshot.read(waiting_path) if waiting_path else None
     version = (_version(connection) + (gauge or {}).get("captured_at", "") + _stamp(dock) + _stamp(given)
-               + (doctor or {}).get("captured_at", "") + _stamp(names) + _stamp(charters))
+               + (doctor or {}).get("captured_at", "") + _stamp(names) + _stamp(charters)
+               + (queue or {}).get("captured_at", ""))
     if version == since:
         return {"version": version, "unchanged": True}
     runs = with_workers(connection, _runs(connection, "status IN ('running','waiting','escalated')"))
@@ -133,6 +139,7 @@ def overview(connection, since="", capacity=None, dock_path=None, lanes=None, do
         "projects": _projects(connection),
         "agents": _rows(connection, "SELECT name, terminal, status, model, updated_at FROM agents ORDER BY name"),
         "live": runs,
+        "waiting": None if queue is None else _not_started(queue["waiting"], runs),
         "escalations": _escalations(connection, runs),
         "workflows": _workflows(connection),
         "missions": missions(connection, charters),
@@ -144,6 +151,12 @@ def overview(connection, since="", capacity=None, dock_path=None, lanes=None, do
         "aliases": names,
         "plugin_version": _plugin_version(),
     }
+
+
+def _not_started(rows, live_runs):
+    """L'instantané est plus ancien qu'un run qui vient de partir : la ligne d'une issue au run vivant tombe (ADR 0007)."""
+    started = {(run["project"], run["issue"]) for run in live_runs}
+    return [row for row in rows if (row.get("project"), row.get("issue")) not in started]
 
 
 def _given(provider, *asked):
@@ -516,7 +529,8 @@ class _Handler(BaseHTTPRequestHandler):
         try:
             with closing(_read_only(self.server.db_path)) as connection:
                 body = _api(connection, url.path, query, _capacity_of(self.server.db_path), self.server.dock_path,
-                            self.server.lanes, self.server.doctor_path, self.server.aliases, self.server.charter)
+                            self.server.lanes, self.server.doctor_path, self.server.aliases, self.server.charter,
+                            self.server.waiting_path)
         except NotFound:
             return self._reply_json(404, {"error": "not found"})
         except (sqlite3.Error, OSError) as error:
@@ -569,9 +583,10 @@ def _capacity_of(db_path):
 
 
 def _api(connection, path, query, capacity=None, dock_path=None, lanes=None, doctor_path=None, aliases=None,
-         charter=None):
+         charter=None, waiting_path=None):
     if path == "/api/overview":
-        return overview(connection, query.get("since", ""), capacity, dock_path, lanes, doctor_path, aliases, charter)
+        return overview(connection, query.get("since", ""), capacity, dock_path, lanes, doctor_path, aliases, charter,
+                        waiting_path)
     if path == "/api/costs":
         return costs_report(connection, query.get("project", ""), capacity)
     if path == "/api/runs":
