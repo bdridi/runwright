@@ -1,6 +1,6 @@
 ---
 name: shape-light
-description: Interactive shaping in a Claude cloud session, with no `runwright` CLI, no machine and no Orca. Frames a request live with the product role, takes the architect's advice through a subagent, writes the features on the session's own branch and, on the director's go, opens their pull request. Use as `/runwright-shape:shape-light "<request>"` from the project's folder.
+description: Interactive shaping in a Claude cloud session, with no `runwright` CLI, no machine and no Orca. Frames a request live with the product role, takes the architect's advice through a subagent, writes the features on the session's own branch and, on the director's go, opens their pull request, then publishes its issues once the director merged it. Use as `/runwright-shape:shape-light "<request>"` from the project's folder.
 usage: '/runwright-shape:shape-light "<request>"'
 examples:
   - '/runwright-shape:shape-light "let a user export their notes"'
@@ -24,7 +24,7 @@ RUNWRIGHT_HOME="$(mktemp -d)" python3 "<root>/cli/runwright" instructions --role
 
 Keep the command as it is: the empty `RUNWRIGHT_HOME` keeps any machine file out. Read the files it prints, the director's philosophy included. Where it names the skill `/runwright:<skill>`, load `/runwright-shape:<skill>`.
 
-Never call another `runwright` command here, even when a role's skill names it (`ask`, `report`). There is no run: ask the director in the session.
+Two `runwright` commands run here, this resolver and `drafts` (step Publish), both with the empty `RUNWRIGHT_HOME`. Never call another one, even when a role's skill names it (`ask`, `report`). There is no run: ask the director in the session.
 
 ## Steps
 
@@ -55,3 +55,11 @@ Never call another `runwright` command here, even when a role's skill names it (
      ````
 
    - Give the director the link. Create no issue now: the director reads the specs and merges the pull request themselves (never merge it), then says so in this session.
+4. **Publish**: when the director says the pull request is merged.
+   - Check it on GitHub first: `gh api repos/<repo>/pulls/<n> --jq '{merged, state}'`. If `merged` is false, create nothing and say what you found: `open`, or `closed without merge`.
+   - Save its description to a file outside the repo, then ask for the issues from the project's folder:
+
+     ```sh
+     gh api repos/<repo>/pulls/<n> --jq .body > <description file>
+     RUNWRIGHT_HOME="$(mktemp -d)" python3 "<root>/cli/runwright" drafts --repo <repo> --drafts <description file>
+     ```

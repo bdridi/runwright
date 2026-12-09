@@ -194,6 +194,18 @@ class GoTest(unittest.TestCase):
         self.assertEqual("features/<slug>.md", draft["spec"])
 
 
+class PublishTest(unittest.TestCase):
+    def test_le_merge_se_verifie_avant_de_demander_les_issues(self):
+        step = _step("Publish")
+        self.assertLess(step.index("--jq '{merged, state}'"), step.index('cli/runwright" drafts --repo'))
+        self.assertIn("If `merged` is false, create nothing", step)
+        self.assertIn("closed without merge", step)
+
+    def test_les_drafts_se_demandent_avec_un_runwright_home_vide(self):
+        [command] = [line.strip() for line in _step("Publish").splitlines() if "cli/runwright" in line]
+        self.assertTrue(command.startswith('RUNWRIGHT_HOME="$(mktemp -d)" '), command)
+
+
 class CloudPythonTest(unittest.TestCase):
     def test_le_code_du_resolveur_se_lit_avec_le_python_d_une_session_cloud(self):
         for path in [ROOT / "bin" / "runwright", *sorted((ROOT / "runwright").rglob("*.py"))]:
