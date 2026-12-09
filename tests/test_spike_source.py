@@ -7,8 +7,9 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
-from runwright import actions, cli, workflow
+from runwright import actions, cli, filing, issue_block, workflow
 from runwright.adapters.fake_code_host import FakeCodeHost
+from tests.test_building import BuildingCase
 from tests.test_e2e import PROJECT, BancSansCi, done
 from tests.test_rework import ReworkCase
 
@@ -160,6 +161,38 @@ class PasDeReworkPendantUnSpike(ReworkCase):
             code, out, err = self.command()
         self.assertEqual((1, ""), (code, out))
         self.assertIn("#90 is not set to rework (cannot set 'Runwright Status': no such option)", err)
+
+
+class DeposeLeSpike(BuildingCase):
+    """C3 : le dépôt que font le first-mate et le captain, avec et sans source, démarre `spike`."""
+
+    def file(self, body):
+        plain = filing.Plain(project=PROJECT, type="Spike", title="One call sets three fields", body=body, state="ready")
+        filing.file_plain(self.ports, self.config, plain)
+        return self.host.find_issue_by_title(PROJECT, plain.title)
+
+    def test_c3_le_spike_depose_garde_sa_source_et_demarre(self):
+        issue = self.file(f"Does one call set three fields?\n\n{BLOCK}")
+        self.assertEqual(("Spike", ["filed-by:first-mate"], "ready"),
+                         (issue.type, issue.labels, issue.fields["Runwright Status"]))
+        self.assertEqual(90, issue_block.read(issue.body)["source"])
+        (line,) = self.next_lines(issue.number)
+        self.assertRegex(line, rf"^launched spike-{issue.number}-")
+
+    def test_c3_sans_bloc_le_spike_n_a_pas_de_source(self):
+        issue = self.file("Orca keeps a terminal alive across a reboot")
+        self.assertNotIn("source", issue_block.read(issue.body))
+
+
+class LesAgentsProposentLeSpike(unittest.TestCase):
+    """C3, C4 : les skills du first-mate et du captain disent quand proposer, comment déposer et comment rework."""
+
+    def test_c3_c4_les_deux_skills_disent_les_gestes(self):
+        phrases = ("not yet", "--type Spike", "source = ", "« spike #n »", "« spike: ", "runwright rework", "--anyway")
+        for agent in ("first-mate", "captain"):
+            with self.subTest(agent):
+                skill = (ROOT / "skills" / agent / "SKILL.md").read_text(encoding="utf-8")
+                self.assertEqual([], [phrase for phrase in phrases if phrase not in skill])
 
 
 if __name__ == "__main__":
