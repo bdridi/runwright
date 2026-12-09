@@ -34,6 +34,8 @@ RATE_LIMIT_WAIT_SECONDS = 900  # sans `[github] rate_limit_wait_seconds` : un ru
 BASE_MODIFIED = "Base branch was modified"  # le refus de GitHub quand la base bouge pendant le merge
 VERDICTS = ("pursue", "reshape", "not yet", "drop", "director decides")  # la conclusion de qualify sur une Opportunity
 VERDICT_PREFIX = "verdict:"
+OUTCOMES = ("confirmed", "refuted", "inconclusive")  # la conclusion de spike sur une hypothèse
+OUTCOME_PREFIX = "outcome:"
 
 
 def _run(args, cwd, shell=False, timeout=GIT_TIMEOUT_SECONDS, env=None) -> tuple[int, str]:
@@ -162,9 +164,9 @@ def comment_report(ctx: "ActionContext") -> "ActionResult":
 def mark_verdict(ctx: "ActionContext") -> "ActionResult":
     """Pose le label `verdict:<verdict>` du dernier rapport sur l'issue, à la place de tout autre label `verdict:*` ; un
     verdict absent ou inconnu lève une erreur : le run escalade sans rien poser."""
-    verdict = _reported_verdict(ctx.state.context.get("reports"))
+    verdict = _reported(ctx.state.context.get("reports"), "verdict", VERDICTS)
     label = verdict_label(verdict)
-    _remove_other_verdicts(ctx, label)
+    _remove_other_labels(ctx, VERDICT_PREFIX, label)
     ctx.ports.code_host.add_label(ctx.state.project, ctx.state.issue, label)
     return ActionResult("ok", {"verdict": verdict, "label": label})
 
@@ -172,6 +174,24 @@ def mark_verdict(ctx: "ActionContext") -> "ActionResult":
 def verdict_label(verdict: str) -> str:
     """Le label d'un verdict : `not yet` donne `verdict:not-yet`."""
     return VERDICT_PREFIX + verdict.replace(" ", "-")
+
+
+def mark_outcome(ctx: "ActionContext") -> "ActionResult":
+    """Pose le label `outcome:<outcome>` du dernier rapport sur l'issue, à la place de tout autre label `outcome:*` ; une
+    conclusion absente ou inconnue lève une erreur : le run escalade sans rien poser."""
+    outcome = _reported(ctx.state.context.get("reports"), "outcome", OUTCOMES)
+    label = OUTCOME_PREFIX + outcome
+    _remove_other_labels(ctx, OUTCOME_PREFIX, label)
+    ctx.ports.code_host.add_label(ctx.state.project, ctx.state.issue, label)
+    return ActionResult("ok", {"outcome": outcome, "label": label})
+
+
+def close_issue(ctx: "ActionContext") -> "ActionResult":
+    """Ferme l'issue du run (sans effet sur une issue déjà fermée) ; sans issue, rien à fermer."""
+    if ctx.state.issue is None:
+        return ActionResult("ok", {"skipped": True})
+    ctx.ports.code_host.close_issue(ctx.state.project, ctx.state.issue)
+    return ActionResult("ok", {})
 
 
 def mark_qualified(ctx: "ActionContext") -> "ActionResult":
@@ -199,7 +219,7 @@ def cleanup(ctx: "ActionContext") -> "ActionResult":
 ACTIONS = {"worktree": worktree, "proof": proof, "push": push, "open_pull_request": open_pull_request,
            "wait_ci": wait_ci, "merge": merge, "publish_issues": publish_issues,
            "comment_report": comment_report, "mark_verdict": mark_verdict, "mark_qualified": mark_qualified,
-           "cleanup": cleanup}
+           "mark_outcome": mark_outcome, "close_issue": close_issue, "cleanup": cleanup}
 
 
 # --- actions du projet -------------------------------------------------------------------------
@@ -495,22 +515,22 @@ def _last_report(reports):
     return list(reports.values())[-1] if isinstance(reports, dict) else reports[-1]
 
 
-def _reported_verdict(reports) -> str:
-    """Le verdict que donne le dernier rapport, l'un des `VERDICTS` ; sinon `ValueError`."""
-    verdict = ((_last_report(reports) or {}).get("data") or {}).get("verdict")
-    expected = ", ".join(VERDICTS)
-    if verdict is None:
-        raise ValueError(f"the report gives no verdict: it must be one of {expected}")
-    if verdict not in VERDICTS:
-        raise ValueError(f"verdict {verdict!r} is not one of {expected}")
-    return verdict
+def _reported(reports, key: str, allowed: tuple) -> str:
+    """La valeur de `key` que donne le dernier rapport, l'une de `allowed` ; sinon `ValueError`."""
+    value = ((_last_report(reports) or {}).get("data") or {}).get(key)
+    expected = ", ".join(allowed)
+    if value is None:
+        raise ValueError(f"the report gives no {key}: it must be one of {expected}")
+    if value not in allowed:
+        raise ValueError(f"{key} {value!r} is not one of {expected}")
+    return value
 
 
-def _remove_other_verdicts(ctx: "ActionContext", kept: str) -> None:
-    """Retire de l'issue tout label de verdict autre que `kept`."""
+def _remove_other_labels(ctx: "ActionContext", prefix: str, kept: str) -> None:
+    """Retire de l'issue tout label commençant par `prefix` autre que `kept`."""
     host, project, number = ctx.ports.code_host, ctx.state.project, ctx.state.issue
     for label in list(host.get_issue(project, number).labels):
-        if label.startswith(VERDICT_PREFIX) and label != kept:
+        if label.startswith(prefix) and label != kept:
             host.remove_label(project, number, label)
 
 

@@ -54,7 +54,7 @@ class ShipyardTest(unittest.TestCase):
         answer = shipyard.workflows("bdridi/flownest")
         rows = answer["workflows"]
         self.assertTrue(answer["project_layer"])
-        self.assertEqual(7, len([row for row in rows if row["layer"] == "plugin"]))
+        self.assertEqual(8, len([row for row in rows if row["layer"] == "plugin"]))
         self.assertEqual(["review-only"], [row["name"] for row in rows if row["layer"] == "machine"])
         self.assertEqual(["build"], [row["name"] for row in rows if row["layer"] == "project"])
         self.assertEqual("project", self._by(rows, "plugin", "build")["overridden_by"])

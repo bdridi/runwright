@@ -1,0 +1,48 @@
+name: spike
+family: building
+input: issue
+description: A ready Spike issue, one repo: the architect alone writes the least throwaway code that settles a hypothesis on the run's branch; the run pushes the branch (no pull request, never merged), labels the outcome, posts the report and closes the issue.
+start: worktree
+nodes:
+  worktree:
+    action: worktree
+    for_each: repos
+    on:
+      ok: spike
+  spike:
+    role: architect
+    prompt: |
+      Settle the hypothesis of this Spike issue with the least throwaway code, in your worktree, on the run's branch (`git branch --show-current`). Commit it there; never push (the run pushes the branch) and never open a pull request: the branch is never merged. A structural choice the spike settles becomes a proposed ADR, `docs/adr/spike-<issue>-<slug>.md`, status `Proposed`, no number, committed on this branch only. Your summary is posted on the issue as is, in English, in this format:
+      Outcome: confirmed | refuted | inconclusive — the answer in one line
+      Hypothesis    what we wanted to know
+      Tried         the least code that was written, and how it was run
+      Result        what was observed (numbers, errors, limits), and what it means for the shaping
+      Branch        the link to the branch, `https://github.com/<owner>/<repo>/tree/<branch>` (the origin URL, the branch from `git branch --show-current`)
+      Proposed ADR  the link to the file on the branch, `https://github.com/<owner>/<repo>/blob/<branch>/docs/adr/spike-<issue>-<slug>.md`, with its decision in one line; absent when there is none
+      The first line is `Outcome:` with one outcome only. An `inconclusive` outcome is a `done`; report `blocked` only when the hypothesis cannot be tried. Give `{"outcome": "<confirmed | refuted | inconclusive>"}` as your report data, nothing else.
+    for_each: repos
+    on:
+      done: push
+      blocked: escalate
+  push:
+    action: push
+    for_each: repos
+    on:
+      ok: label
+  label:
+    action: mark_outcome
+    on:
+      ok: report
+  report:
+    action: comment_report
+    on:
+      ok: close
+  close:
+    action: close_issue
+    on:
+      ok: cleanup
+  cleanup:
+    action: cleanup
+    for_each: repos
+    on:
+      ok: done

@@ -26,7 +26,7 @@ class SlashCommandsTest(unittest.TestCase):
         self.assertEqual('/runwright:launch <workflow> #<issue> | "<request>" [full|review|supervised]', launch["usage"])
         self.assertEqual(['/runwright:launch quick #42', '/runwright:launch shape "let a user export their data"'],
                          launch["examples"])
-        self.assertEqual("Launches a Runwright workflow (shape, frame, build, quick, strict-quick, heal, qualify, or one of "
+        self.assertEqual("Launches a Runwright workflow (shape, frame, build, quick, strict-quick, heal, qualify, spike, or one of "
                          "the project's own) on an issue or a request, from the project's home folder.", launch["what"])
 
     def test_c1_un_nouveau_skill_avec_un_usage_apparait_de_lui_meme(self):

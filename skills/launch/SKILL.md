@@ -1,6 +1,6 @@
 ---
 name: launch
-description: Launches a Runwright workflow (shape, frame, build, quick, strict-quick, heal, qualify, or one of the project's own) on an issue or a request, from the project's home folder. Use as `/runwright:launch <workflow> #<issue> | "<request>" [full|review|supervised]`, e.g. `/runwright:launch shape "let a user export their data"` or `/runwright:launch quick #42`.
+description: Launches a Runwright workflow (shape, frame, build, quick, strict-quick, heal, qualify, spike, or one of the project's own) on an issue or a request, from the project's home folder. Use as `/runwright:launch <workflow> #<issue> | "<request>" [full|review|supervised]`, e.g. `/runwright:launch shape "let a user export their data"` or `/runwright:launch quick #42`.
 usage: '/runwright:launch <workflow> #<issue> | "<request>" [full|review|supervised]'
 examples:
   - '/runwright:launch quick #42'
