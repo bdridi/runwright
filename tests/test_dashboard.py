@@ -11,6 +11,7 @@ import urllib.request
 from pathlib import Path
 
 from runwright.dashboard import demo
+from runwright.dashboard.flow import flow_of
 from runwright.dashboard.server import make_server, overview
 
 SCHEMA = """
@@ -414,6 +415,38 @@ class TestEnAttente(unittest.TestCase):
         self.addCleanup(serveur.shutdown)
         with urllib.request.urlopen(f"http://127.0.0.1:{serveur.server_address[1]}/api/overview") as reponse:
             self.assertEqual([ligne["issue"] for ligne in json.loads(reponse.read())["waiting"]], [50])
+
+
+class TestAvancement(unittest.TestCase):
+    """#195 : chaque run vivant dit jusqu'où il est allé : les nœuds distincts finis sur les nœuds de son workflow."""
+
+    def setUp(self):
+        dossier = tempfile.TemporaryDirectory()
+        self.addCleanup(dossier.cleanup)
+        self.base = str(Path(dossier.name) / "runwright.db")
+        _remplir(self.base)
+        self.connexion = sqlite3.connect(self.base)
+        self.connexion.row_factory = sqlite3.Row
+        self.addCleanup(self.connexion.close)
+
+    def finir(self, run, *noeuds):
+        self.connexion.executemany("INSERT INTO events(run_id, at, kind, node, data_json) VALUES (?,'', 'node_result',?,'{}')",
+                                   [(run, noeud) for noeud in noeuds])
+
+    def avancement(self, run):
+        return next(r for r in overview(self.connexion)["live"] if r["id"] == run)["progress"]
+
+    def test_les_noeuds_distincts_finis_sur_les_noeuds_du_workflow(self):
+        noeuds = [node["name"] for node in flow_of("build", "shop")["nodes"]]
+        self.finir("r2", noeuds[0], noeuds[1], noeuds[1], "un-noeud-disparu")
+        self.assertEqual(self.avancement("r2"), 2 / len(noeuds))
+
+    def test_un_run_qui_n_a_rien_fini_est_au_depart(self):
+        self.assertEqual(self.avancement("r2"), 0)
+
+    def test_un_workflow_introuvable_laisse_l_avancement_inconnu(self):
+        self.connexion.execute("UPDATE runs SET workflow = 'disparu' WHERE id = 'r2'")
+        self.assertIsNone(self.avancement("r2"))
 
 
 class ShipyardRoutesTest(unittest.TestCase):
