@@ -283,7 +283,7 @@ class ClinicTabsTest(unittest.TestCase):
 
     def test_le_menu_finit_par_la_clinic(self):
         nav = _play("return menu(route()).nav;")
-        self.assertEqual(["Overview", "Workflows", "Missions", "Costs", "Clinic"], _labels(nav, "a"))
+        self.assertEqual(["Overview", "Workflows", "Missions", "Shipyard", "Costs", "Clinic"], _labels(nav, "a"))
         self.assertIn('href="#/clinic/capacity"', nav)
 
     def test_la_clinic_ouvre_sur_la_capacite_de_ses_deux_onglets(self):

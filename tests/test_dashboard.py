@@ -362,6 +362,74 @@ class TestDashboard(unittest.TestCase):
         self.assertEqual(len(vue["missions"]), 1)
 
 
+class ShipyardRoutesTest(unittest.TestCase):
+    """Les deux lectures du Shipyard : le serveur route vers le fournisseur de l'appelant, sans toucher à la base."""
+
+    def setUp(self):
+        dossier = tempfile.TemporaryDirectory()
+        self.addCleanup(dossier.cleanup)
+        self.base = str(Path(dossier.name) / "runwright.db")
+        _remplir(self.base)
+        self.asked = []
+
+    def _serve(self, shipyard):
+        serveur = make_server(self.base, 0, shipyard=shipyard)
+        threading.Thread(target=serveur.serve_forever, daemon=True).start()
+        self.addCleanup(serveur.server_close)
+        self.addCleanup(serveur.shutdown)
+        self.url = f"http://127.0.0.1:{serveur.server_address[1]}"
+
+    def _get(self, path):
+        try:
+            with urllib.request.urlopen(self.url + path) as response:
+                return response.status, json.loads(response.read())
+        except urllib.error.HTTPError as error:
+            with error:
+                return error.code, json.loads(error.read())
+
+    def _fake(self, workflow=None):
+        def workflows(project):
+            self.asked.append(("workflows", project))
+            return {"project": project, "workflows": []}
+
+        def one(project, layer, name):
+            self.asked.append(("workflow", project, layer, name))
+            return workflow
+
+        return {"workflows": workflows, "workflow": one}
+
+    def test_c1_la_liste_recoit_le_projet_choisi_ou_none_pour_tous(self):
+        self._serve(self._fake())
+        self.assertEqual((200, {"project": "bdridi/flownest", "workflows": []}),
+                         self._get("/api/shipyard/workflows?project=bdridi/flownest"))
+        self._get("/api/shipyard/workflows?project=")
+        self.assertEqual([("workflows", "bdridi/flownest"), ("workflows", None)], self.asked)
+
+    def test_c3_un_workflow_est_rendu_par_couche_et_nom(self):
+        self._serve(self._fake({"name": "build", "text": "name: build\n"}))
+        status, body = self._get("/api/shipyard/workflow?project=&layer=plugin&name=build")
+        self.assertEqual((200, "build"), (status, body["name"]))
+        self.assertEqual([("workflow", None, "plugin", "build")], self.asked)
+
+    def test_c3_un_workflow_inconnu_est_un_404(self):
+        self._serve(self._fake(None))
+        self.assertEqual((404, {"error": "not found"}), self._get("/api/shipyard/workflow?layer=plugin&name=x"))
+
+    def test_sans_fournisseur_ou_route_inconnue_404(self):
+        self._serve(None)
+        self.assertEqual(404, self._get("/api/shipyard/workflows")[0])
+        self._serve(self._fake())
+        self.assertEqual(404, self._get("/api/shipyard/blocks")[0])
+
+    def test_un_fournisseur_qui_leve_est_un_500_et_le_reste_repond(self):
+        def broken(project):
+            raise RuntimeError("disk gone")
+
+        self._serve({"workflows": broken})
+        self.assertEqual((500, {"error": "disk gone"}), self._get("/api/shipyard/workflows"))
+        self.assertEqual(200, self._get("/api/overview")[0])
+
+
 class DockDashboardTest(unittest.TestCase):
     """C8 : l'état du quai dans la vue d'ensemble, les deux seules écritures du dashboard, et la page."""
 

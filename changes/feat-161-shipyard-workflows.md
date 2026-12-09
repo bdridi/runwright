@@ -1,0 +1,1 @@
+Shipyard: a new dashboard section with its Workflows tab shows every workflow by layer (plugin, machine, project), whether it is valid and why not, its YAML as written and its graph, back transitions dashed.

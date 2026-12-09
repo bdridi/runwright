@@ -37,8 +37,8 @@ class BrandTest(unittest.TestCase):
         self.assertEqual(("wf", "overview"), (before, after))
 
 
-SECTIONS = ["Overview", "Workflows", "Missions", "Costs", "Clinic"]
-ICONS = ["fa-compass", "fa-diagram-project", "fa-flag", "fa-coins", "fa-stethoscope"]
+SECTIONS = ["Overview", "Workflows", "Missions", "Shipyard", "Costs", "Clinic"]
+ICONS = ["fa-compass", "fa-diagram-project", "fa-flag", "fa-ship", "fa-coins", "fa-stethoscope"]
 
 
 def _entries(menu: str) -> list[str]:
@@ -50,7 +50,7 @@ def _entries(menu: str) -> list[str]:
 class SectionMenuTest(unittest.TestCase):
     """C2 : le menu des sections, en haut sur un écran large et en bas sur un téléphone."""
 
-    def test_cinq_entrees_dans_l_ordre_chacune_avec_une_icone_et_son_nom(self):
+    def test_six_entrees_dans_l_ordre_chacune_avec_une_icone_et_son_nom(self):
         for menu in _play("const m = menu(route()); return [m.nav, m.tabs];"):
             self.assertEqual(SECTIONS, [_words(entry) for entry in _entries(menu)])
             self.assertEqual(ICONS, [re.search(r'<i class="fa-solid (fa-[\w-]+)" aria-hidden="true">', entry).group(1)
@@ -66,9 +66,9 @@ class SectionMenuTest(unittest.TestCase):
         self.assertIn(".top nav a.on { background:var(--accent-bg); color:var(--accent); font-weight:600;", page)
         self.assertIn(".tabbar a.on { color:var(--accent); font-weight:600; }", page)
 
-    def test_sur_un_telephone_les_cinq_tiennent_sur_une_rangee_d_au_moins_44_px(self):
+    def test_sur_un_telephone_les_six_tiennent_sur_une_rangee_d_au_moins_44_px(self):
         page = PAGE.read_text()
-        self.assertIn(".tabbar { display:grid; grid-template-columns:repeat(5, minmax(0, 1fr));", page)
+        self.assertIn(".tabbar { display:grid; grid-template-columns:repeat(6, minmax(0, 1fr));", page)
         height = re.search(r"\.tabbar a \{[^}]*min-height:(\d+)px", page).group(1)
         self.assertGreaterEqual(int(height), 44)
 
@@ -123,7 +123,7 @@ class OneMeaningPerCountTest(unittest.TestCase):
 
     def test_la_barre_du_telephone_compte_pareil(self):
         tabs = _play("return menu(route()).tabs;", _busy())
-        self.assertEqual(["2 Overview", "5 Workflows", "1 Missions", "Costs", "Clinic"],
+        self.assertEqual(["2 Overview", "5 Workflows", "1 Missions", "Shipyard", "Costs", "Clinic"],
                          [_words(entry) for entry in _entries(tabs)])
         self.assertIn('title="2 runs need a decision"', _entries(tabs)[0])
 

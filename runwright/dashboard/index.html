@@ -419,7 +419,7 @@ pre.text { white-space:pre-wrap; word-break:break-word; margin:6px 0 0; padding:
     .stseg button[aria-pressed="true"]::before { content:""; position:absolute; inset:4px 0; z-index:-1; border-radius:8px; background:var(--card); box-shadow:0 1px 2px rgba(0,0,0,.08), 0 0 0 1px var(--line); }
     .reset { position:relative; } .reset::after { content:""; position:absolute; inset:-7px 0; }
     .lf { position:relative; } .lf-h { position:static; } .lf-h::after { content:""; position:absolute; inset:0; }
-    .tabbar { display:grid; grid-template-columns:repeat(5, minmax(0, 1fr)); position:fixed; left:0; right:0; bottom:0; z-index:6; background:var(--card); border-top:1px solid var(--line); padding-bottom:env(safe-area-inset-bottom, 0); }
+    .tabbar { display:grid; grid-template-columns:repeat(6, minmax(0, 1fr)); position:fixed; left:0; right:0; bottom:0; z-index:6; background:var(--card); border-top:1px solid var(--line); padding-bottom:env(safe-area-inset-bottom, 0); }
     .tabbar a { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px; min-height:56px; color:var(--faint); font-size:10.5px; white-space:nowrap; } .tabbar a.on { color:var(--fg); font-weight:500; }
     .tabbar .ti { position:relative; height:22px; display:grid; place-items:center; font-size:17px; } .tabbar .cnt { position:absolute; top:-4px; left:14px; min-width:16px; height:16px; padding:0 4px; font-size:10px; }
     main { padding:16px; } .d-head h1 { font-size:19px; }
@@ -596,6 +596,32 @@ pre.text { white-space:pre-wrap; word-break:break-word; margin:6px 0 0; padding:
   .dr-fix.failing { --fixc:var(--bad); } .dr-fix b { color:var(--fg); white-space:nowrap; } .dr-fix code { background:var(--card); border:1px solid var(--line); padding:0 5px; border-radius:4px; font-size:12px; }
   .phone-brand, .phone-scope, .side-close, .backdrop { display:none; }
   /* téléphone : la marque et le bouton du périmètre ouvrent la page ; la sidebar devient un tiroir posé sur elle */
+  /* Le Shipyard : les workflows par couche, un workflow ouvert (son graphe, son YAML) */
+  .sy-head { display:flex; flex-wrap:wrap; align-items:center; gap:10px 14px; margin:12px 0 14px; } .sy-head h1 { margin:0; font-size:22px; } .sy-head .sub { color:var(--muted); font-size:13px; }
+  .sy-group { margin-bottom:16px; padding:0; overflow:hidden; } .sy-group > h3 { margin:0; padding:11px 16px; border-bottom:1px solid var(--line); display:flex; align-items:baseline; gap:8px; }
+  .sy-group > h3 small { color:var(--faint); font-family:"Geist Mono", ui-monospace, monospace; font-weight:400; font-size:12px; text-transform:none; letter-spacing:0; }
+  .sy-group > h3 .path { margin-left:auto; color:var(--faint); font-family:"Geist Mono", ui-monospace, monospace; font-size:11.5px; font-weight:400; text-transform:none; letter-spacing:0; }
+  .sy-row { display:grid; grid-template-columns:minmax(120px, 170px) 104px 120px minmax(0, 1fr) auto; gap:4px 16px; align-items:center; padding:11px 16px; border-top:1px solid var(--line); color:inherit; text-decoration:none; }
+  .sy-row:first-of-type { border-top:0; } .sy-row:hover { background:var(--soft); }
+  .sy-row .nm { font-family:"Geist Mono", ui-monospace, monospace; font-weight:600; font-size:13px; } .sy-row .in { color:var(--muted); font-size:12.5px; } .sy-row .ds { color:var(--muted); font-size:12.5px; min-width:0; }
+  .sy-row .mk { display:flex; flex-wrap:wrap; gap:6px; justify-content:flex-end; align-items:center; }
+  .sy-row.under { opacity:.55; } .sy-row .err { grid-column:1 / -1; font-family:"Geist Mono", ui-monospace, monospace; font-size:12px; color:var(--bad); }
+  .sy-v { display:inline-flex; align-items:center; gap:5px; font-size:11.5px; font-weight:600; padding:1px 8px; border-radius:999px; white-space:nowrap; } .sy-v.ok { background:var(--ok-bg); color:var(--ok); } .sy-v.bad { background:var(--bad-bg); color:var(--bad); }
+  .sy-tag { display:inline-flex; align-items:center; gap:5px; font-size:11.5px; padding:1px 8px; border-radius:999px; border:1px solid var(--line); color:var(--muted); white-space:nowrap; }
+  .sy-empty { padding:14px 16px; color:var(--muted); font-size:13px; }
+  .sy-note { margin:4px 0 16px; padding:10px 14px; border:1px dashed var(--line); border-radius:var(--radius); color:var(--muted); font-size:13px; }
+  .sy-meta { display:flex; flex-wrap:wrap; gap:8px 14px; align-items:center; color:var(--muted); font-size:13px; margin:-4px 0 14px; } .sy-meta code { font-size:12px; }
+  .sy-card { margin-bottom:16px; } .sy-card > h3 { display:flex; align-items:center; gap:10px; flex-wrap:wrap; } .sy-card .glegend { margin:2px 0 10px; } .sy-card > h3 .sy-v { text-transform:none; letter-spacing:0; }
+  .sy-nograph { padding:26px 16px; text-align:center; color:var(--muted); border:1px dashed var(--line); border-radius:8px; }
+  .gn.bp { opacity:1; } .gn.bp.end { border-style:dashed; background:color-mix(in srgb, var(--c) 6%, var(--card)); } .gl.bk { border-style:dashed; font-weight:500; }
+  .ycode { position:relative; font-family:"Geist Mono", ui-monospace, monospace; font-size:12.5px; line-height:20px; border:1px solid var(--line); border-radius:8px; background:var(--surface); overflow:auto; max-height:640px; }
+  .yl { display:grid; grid-template-columns:44px max-content; min-width:100%; } .yl i { font-style:normal; text-align:right; padding-right:12px; color:var(--faint); user-select:none; background:var(--soft); }
+  .yl code { white-space:pre; padding:0 12px 0 10px; font:inherit; } .yl.bad { background:var(--bad-bg); } .yl.bad i { background:var(--bad); color:#fff; font-weight:600; }
+  .yl code em { font-style:normal; color:var(--faint); } .yl code b { font-weight:500; color:var(--architect); }
+  @media (max-width:900px) {
+    .sy-row { grid-template-columns:minmax(0, 1fr); gap:6px; padding:12px 14px; min-height:44px; } .sy-row > * { justify-self:start; } .sy-row .in { display:none; } .sy-row .mk { justify-content:flex-start; }
+    .sy-group > h3 .path { display:none; }
+  }
   @media (max-width:900px) {
     body { display:block; }
     body.drawer { overflow:hidden; }
@@ -1212,6 +1238,59 @@ function laneNames(placed, model) {
 const graphLegend = () => `<div class="glegend">
   <span><i class="ln" style="background:var(--developer)"></i>step taken, coloured by where it starts</span><span><i class="ln" style="background:var(--back)"></i>back (rejection, loop)</span>
   <span><i class="ln" style="height:0;border-top:2px dashed var(--muted)"></i>not taken</span><span><i style="width:10px;height:10px;border-radius:3px;box-shadow:0 0 0 3px var(--q-dot);display:inline-block"></i>current</span><span>×N: number of passes</span></div>`;
+/* Le dessin d'un workflow sans run : le nominal sur une ligne, les autres nœuds et les fins dessous ; chaque transition
+   tracée, les retours en arches pointillées (« back ≤N »), les sorties vers escalate et park en traits pâles. */
+const ENDINGS = ['escalate', 'park'];
+function blueprint(flow) {
+  NODE_H = 58;   // `curve` lit NODE_H : le dessin sans run a la hauteur d'un nœud simple
+  const nominal = nominalPath(flow), by = Object.fromEntries(flow.nodes.map(n => [n.name, n])), stage = {nominal};
+  const pairs = {};
+  for (const n of flow.nodes) for (const t of n.on) (pairs[`${n.name}>${t.next}`] ||= {a:n.name, b:t.next, results:[], max:null}).results.push(t.result), t.max && (pairs[`${n.name}>${t.next}`].max = t.max);
+  for (const n of flow.nodes.filter(n => n.kind === 'parallel')) for (const b of n.target) pairs[`${n.name}>${b}`] ||= {a:n.name, b, results:['branch'], max:null};
+  const edges = Object.values(pairs);
+  const box = name => {
+    const node = by[name], look = stepLook(node || {}, name), sub = look.sub + (node?.for_each ? ' · per repo' : '');
+    return {name, node, look:{...look, sub}, w:Math.max(118, Math.round(Math.max(name.length, sub.length + 2) * 7.2) + 56)};
+  };
+  const backs = edges.filter(e => nominal.includes(e.a) && isBack(e, stage));
+  // le nominal sur une ligne, assez bas pour que l'arche la plus haute (30 + 0,14 × l'écart) et sa pastille tiennent
+  const GAP = 46, placed = {}, center = n => placed[n].x + placed[n].w / 2;
+  let x = 0;
+  for (const name of nominal) { placed[name] = {...box(name), x}; x += placed[name].w + GAP; }
+  const top = Math.max(24, ...backs.map(e => 30 + Math.abs(center(e.a) - center(e.b)) * .14 + 18));
+  for (const name of nominal) placed[name].y = top;
+  // dessous : les nœuds hors nominal, sous celui d'où l'on y va, puis les fins
+  const under = top + NODE_H + STAGE.below + 20, others = flow.nodes.map(n => n.name).filter(n => !nominal.includes(n));
+  const ends = ENDINGS.filter(n => edges.some(e => e.b === n));
+  let right = 0;
+  for (const name of others) {
+    const from = edges.find(e => e.b === name && placed[e.a]);
+    placed[name] = {...box(name), extra:true, y:under}; placed[name].x = Math.max(from ? placed[from.a].x : 0, right); right = placed[name].x + placed[name].w + 30;
+  }
+  for (const name of ends) { placed[name] = {...box(name), extra:true, end:true, y:under}; placed[name].x = Math.max(right, x / 2 - placed[name].w / 2); right = placed[name].x + placed[name].w + 30; }
+  const NH = NODE_H, drawn = edges.filter(e => placed[e.a] && placed[e.b]).map(e => {
+    const a = placed[e.a], b = placed[e.b], toEnd = ENDINGS.includes(e.b), back = !toEnd && isBack(e, stage);
+    if (toEnd && !a.extra) {   // vers une fin : on descend du nœud et l'on rejoint la fin par en haut
+      const p0 = [a.x + a.w / 2, a.y + NH], p3 = [b.x + b.w / 2, b.y], k = (p3[1] - p0[1]) / 2;
+      return {...e, toEnd, d:`M ${round1(p0[0])} ${round1(p0[1])} C ${round1(p0[0])} ${round1(p0[1] + k)}, ${round1(p3[0])} ${round1(p3[1] - k)}, ${round1(p3[0])} ${round1(p3[1] - 7)}`,
+        head:`M ${round1(p3[0])} ${round1(p3[1])} L ${round1(p3[0] - 4.5)} ${round1(p3[1] - 9)} L ${round1(p3[0] + 4.5)} ${round1(p3[1] - 9)} Z`};
+    }
+    return {...e, toEnd, back, ...curve(a, b, back)};
+  });
+  const color = e => e.toEnd ? 'var(--muted)' : e.back ? 'var(--back)' : `var(--${placed[e.a].look.c}, var(--script))`;
+  const paths = drawn.map(e => e.toEnd
+    ? `<path d="${e.d}" fill="none" style="stroke:var(--muted);stroke-width:1.2;opacity:.35"/><path d="${e.head}" style="fill:var(--muted);opacity:.35"/>`
+    : `<path d="${e.d}" fill="none" style="stroke:${color(e)};stroke-width:${e.back ? 1.8 : 2}${e.back ? ';stroke-dasharray:6 4' : ''}"/><path d="${e.head}" style="fill:${color(e)}"/>`).join('');
+  const labels = drawn.filter(e => e.back).map(e => `<span class="gl bk" title="${esc(e.results.join(', '))} → ${esc(e.b)}${e.max ? `, at most ${e.max} time${e.max > 1 ? 's' : ''}` : ''}" style="--c:var(--back);left:${round1(e.mid[0])}px;top:${round1(e.mid[1])}px">back${e.max ? ` ≤${e.max}` : ''}</span>`).join('');
+  const nodes = Object.values(placed).map(n => `<div class="gn bp${n.end || n.name === 'done' ? ' end' : ''}" style="--c:var(--${n.look.c}, var(--script));left:${n.x}px;top:${n.y}px;width:${n.w}px;height:${NH}px">
+      <span class="gi"><i class="fa-solid ${n.look.icon}"></i></span><span class="gt"><b>${esc(n.name)}</b><small>${esc(n.look.sub)}</small></span></div>`).join('');
+  const width = Math.max(...Object.values(placed).map(n => n.x + n.w)) + 20, height = Math.max(...Object.values(placed).map(n => n.y)) + NH + 30;
+  return `<div class="gwrap"><div class="graph" style="width:${width}px;height:${height}px"><svg width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" aria-hidden="true">${paths}</svg>${labels}${nodes}</div></div>`;
+}
+const blueprintLegend = () => `<div class="glegend">
+  <span><i class="ln" style="background:var(--developer)"></i>transition, coloured by where it starts</span>
+  <span><i class="ln" style="height:0;border-top:2px dashed var(--back);background:none"></i>back: a loop · ≤N: at most N times</span>
+  <span><i class="ln" style="background:var(--muted);opacity:.4"></i>to escalate or park</span></div>`;
 function pathChart(events, run) {
   const {path, edges, end} = transitionsOf(events, run);
   if (!path.length) return '';
@@ -1715,16 +1794,16 @@ const clinicTabOf = rt => rt.id === 'doctor' ? 'doctor' : 'capacity';
 const clinicPage = rt => clinicTabOf(rt) === 'doctor' ? doctorPage() : capacityPage();
 
 /* --- le menu : la vue d'ensemble, les workflows (un onglet chacun), les missions, les coûts, la Clinic --- */
-const SECTIONS = [['overview', 'Overview'], ['wf', 'Workflows'], ['missions', 'Missions'], ['costs', 'Costs'], ['clinic', 'Clinic']];
+const SECTIONS = [['overview', 'Overview'], ['wf', 'Workflows'], ['missions', 'Missions'], ['shipyard', 'Shipyard'], ['costs', 'Costs'], ['clinic', 'Clinic']];
 function route() {
   const [path, search = ''] = location.hash.slice(2).split(/\?(.*)/s, 2);
   const [page = 'overview', id = ''] = path.split('/').map(decodeURIComponent);
   const query = new URLSearchParams(search);
   if (page === 'insights') return {page:'clinic', id:'capacity', query};
-  return {page:['overview', 'wf', 'run', 'missions', 'costs', 'clinic'].includes(page) ? page : 'overview', id, query};
+  return {page:['overview', 'wf', 'run', 'missions', 'shipyard', 'costs', 'clinic'].includes(page) ? page : 'overview', id, query};
 }
 const sectionOf = rt => rt.page === 'run' ? 'wf' : rt.page;
-const sectionHref = k => k === 'costs' ? '#/costs/runs' : k === 'clinic' ? '#/clinic/capacity' : `#/${k}`;
+const sectionHref = k => k === 'costs' ? '#/costs/runs' : k === 'clinic' ? '#/clinic/capacity' : k === 'shipyard' ? '#/shipyard/workflows' : `#/${k}`;
 /* Un compte par entrée, d'un seul sens, que `tip` dit au survol ; le compte de la Clinic est celui du doctor. */
 const SECTION_COUNTS = {
   overview:() => { const n = escalations().length; return {n, cls:'q', tip:`${plural(n, 'run')} ${needs(n)}`}; },
@@ -1733,7 +1812,7 @@ const SECTION_COUNTS = {
   clinic:() => ({n:problems().length, cls:'bad'}),
 };
 const sectionCount = k => (OV && SECTION_COUNTS[k]?.()) || {n:0};
-const SECTION_ICON = {overview:'fa-compass', wf:'fa-diagram-project', missions:'fa-flag', costs:'fa-coins', clinic:'fa-stethoscope'};
+const SECTION_ICON = {overview:'fa-compass', wf:'fa-diagram-project', missions:'fa-flag', costs:'fa-coins', clinic:'fa-stethoscope', shipyard:'fa-ship'};
 const iconOf = k => `<i class="fa-solid ${SECTION_ICON[k]}" aria-hidden="true"></i>`;
 const countBadge = (n, cls) => n ? `<span class="cnt ${cls}">${cls === 'bad' ? '<i class="dot"></i>' : ''}${n}</span>` : '';
 const badgeOf = k => { const {n, cls} = sectionCount(k); return countBadge(n, cls); };
@@ -1747,6 +1826,7 @@ function menu(rt) {
     tabs:SECTIONS.map(([k, l]) => sectionLink(k, on, `<span class="ti">${iconOf(k)}${badgeOf(k)}</span><span>${l}</span>`)).join(''),
     sub:on === 'missions' && OV ? missionTabs(rt.id)
       : on === 'costs' ? COST_TABS.map(([k, l]) => `<a href="#/costs/${k}" role="tab" class="${k === costTabOf(rt) ? 'on' : ''}" aria-selected="${k === costTabOf(rt)}">${l}</a>`).join('')
+      : on === 'shipyard' ? SHIPYARD_TABS.map(([k, l]) => `<a href="#/shipyard/${k}" role="tab" class="on" aria-selected="true">${l}</a>`).join('')
       : on === 'clinic' ? CLINIC_TABS.map(([k, l]) => `<a href="#/clinic/${k}" role="tab" class="${k === clinicTabOf(rt) ? 'on' : ''}" aria-selected="${k === clinicTabOf(rt)}">${l}${k === 'doctor' ? countBadge(problems().length, 'bad') : ''}</a>`).join('') : '',
   };
 }
@@ -1919,7 +1999,76 @@ async function dockCommand(name) {
   paintDock();
   await refresh();
 }
-const PAGES = {overview:overviewPage, wf:workflowsPage, run:runPage, missions:rt => missionsPage(rt.id), costs:costsPage, clinic:clinicPage};
+/* --- le Shipyard : les workflows d'un projet et de la machine, lus dans leurs fichiers (jamais joués) --- */
+const SHIPYARD_TABS = [['workflows', 'Workflows']];
+const LAYERS = ['plugin', 'machine', 'project'];
+const LAYER_WORD = {plugin:'Plugin', machine:'Machine', project:'Project'};
+function shipyardRoute() {
+  const [path] = location.hash.slice(2).split('?');
+  const [, view = 'workflows', layer = '', name = ''] = path.split('/').map(decodeURIComponent);
+  return {view, layer, name};
+}
+const syAlias = p => OV.aliases?.[p] || repoOf(p);
+const inputWord = i => i === 'issue_or_request' ? 'issue or request' : i;
+const wfHref = (layer, name) => `#/shipyard/workflows/${encodeURIComponent(layer)}/${encodeURIComponent(name)}`;
+const famPill = f => f ? `<span class="wfb" style="--h:${famHue(f)}"><i></i>${esc(f)}</span>` : '<span></span>';
+const validity = w => w.valid ? '<span class="sy-v ok"><i class="fa-solid fa-check"></i>valid</span>' : '<span class="sy-v bad"><i class="fa-solid fa-triangle-exclamation"></i>invalid</span>';
+const shipyardHead = (title, sub) => `<div class="sy-head"><h1>${title}</h1><span class="sub">${sub}</span></div>`;
+/* La liste : une section par couche, celle du projet seulement quand un projet est choisi (et inscrit). */
+function shipyardList(found) {
+  const rows = found.workflows;
+  const group = layer => {
+    const items = rows.filter(w => w.layer === layer);
+    const title = layer === 'project' ? `Project <span style="text-transform:none;letter-spacing:0">${esc(syAlias(project))}</span>` : LAYER_WORD[layer];
+    const empty = layer === 'project' ? "No project workflow: the plugin's and the machine's apply" : layer === 'machine' ? 'No machine workflow.' : '';
+    return `<section class="card sy-group"><h3>${title} <small>${items.length}</small></h3>${items.map(listRow).join('') || `<div class="sy-empty">${empty}</div>`}</section>`;
+  };
+  const scoped = found.project_layer;
+  return `${shipyardHead('Workflows', scoped ? `what <b>${esc(syAlias(project))}</b> can launch, by layer` : 'every project, by layer')}
+    ${LAYERS.filter(l => l !== 'project' || scoped).map(group).join('')}
+    ${project === 'all' ? '<div class="sy-note"><i class="fa-solid fa-circle-info"></i> Choose a project to see its own workflows.</div>' : ''}`;
+}
+function listRow(w) {
+  const marks = [w.overridden_by ? `<span class="sy-tag">overridden by ${esc(w.overridden_by)}</span>` : '',
+    w.overrides.length ? `<span class="sy-tag">overrides ${esc(w.overrides.join(', '))}</span>` : '', validity(w)].join('');
+  return `<a class="sy-row${w.overridden_by ? ' under' : ''}" href="${wfHref(w.layer, w.name)}"><span class="nm">${esc(w.name)}</span>${famPill(w.family)}
+    <span class="in">input: ${esc(inputWord(w.input) || '—')}</span><span class="ds">${esc(w.description || '')}</span><span class="mk">${marks}</span>
+    ${w.valid ? '' : `<span class="err">${esc(w.error)}</span>`}</a>`;
+}
+const fileOf = (layer, name) => layer === 'plugin' ? `workflows/${name}.yaml` : layer === 'machine' ? `~/.runwright/workflows/${name}.yaml` : `${syAlias(project)}/.runwright/workflows/${name}.yaml`;
+/* Un workflow ouvert : son graphe, puis son YAML tel qu'écrit, la ligne fautive marquée. */
+function shipyardWorkflow(w) {
+  const meta = [`<span class="sy-tag">${esc(w.layer)}</span>`, `<code>${esc(fileOf(w.layer, w.name))}</code>`, `input: ${esc(inputWord(w.input) || '—')}`,
+    ...w.overrides.map(l => `overrides the ${esc(l)}'s ${esc(w.name)}`), w.overridden_by ? `overridden by the ${esc(w.overridden_by)}'s ${esc(w.name)}` : ''].filter(Boolean).map(x => `<span>${x}</span>`).join('<span class="faint">·</span>');
+  const graph = w.valid ? `${blueprintLegend()}${blueprint(w.flow)}` : '<div class="sy-nograph"><i class="fa-solid fa-diagram-project"></i> No graph: the workflow does not load</div>';
+  return `<div class="crumbs"><a href="#/shipyard/workflows">Shipyard</a> › <a href="#/shipyard/workflows">Workflows</a> › <b>${esc(w.name)}</b></div>
+    ${shipyardHead(`<span class="mono">${esc(w.name)}</span>`, `${famPill(w.family)} ${validity(w)}`)}
+    <div class="sy-meta">${w.description ? `<span>${esc(w.description)}</span><span class="faint">·</span>` : ''}${meta}</div>
+    <section class="card sy-card"><h3>Graph</h3>${graph}</section>
+    <section class="card sy-card"><h3>YAML ${w.valid ? '' : `<span class="sy-v bad"><i class="fa-solid fa-triangle-exclamation"></i>${esc(w.error)}</span>`}</h3>${yamlView(w.text, w.valid ? 0 : w.line)}</section>`;
+}
+function yamlView(text, bad) {
+  const paint = line => esc(line).replace(/^(\s*(?:- )?)([\w-]+):/, '$1<b>$2</b>:').replace(/(^|\s)(#.*)$/, '$1<em>$2</em>');
+  return `<div class="ycode">${text.replace(/\n$/, '').split('\n').map((line, i) => `<div class="yl${i + 1 === bad ? ' bad' : ''}"><i>${i + 1}</i><code>${paint(line) || ' '}</code></div>`).join('')}</div>`;
+}
+/* Un YAML invalide s'ouvre sur sa ligne fautive. */
+function focusBadLine() {
+  const code = document.querySelector('.ycode'), bad = code?.querySelector('.yl.bad');
+  if (bad && !code.dataset.focused) { code.dataset.focused = '1'; code.scrollTop = Math.max(0, bad.offsetTop - code.clientHeight / 3); }
+}
+function shipyardPage() {
+  if (!DATA) return '<p class="loading" role="status">Reading the Shipyard…</p>';
+  if (DATA.error && !DATA.name) return `<p class="empty">${DATA.error === 'not found' ? 'This workflow is not found any more.' : esc(DATA.error)}</p>`;
+  return shipyardRoute().layer ? shipyardWorkflow(DATA) : shipyardList(DATA);
+}
+/* Rendu seulement au changement de route ou de projet : le Shipyard n'est pas sur le rythme de la vue d'ensemble. */
+const shipyardKey = () => { const {view, layer, name} = shipyardRoute(); return `shipyard/${view}/${layer}/${name}@${project}`; };
+const shipyardUrl = () => {
+  const {layer, name} = shipyardRoute(), scope = `project=${project === 'all' ? '' : encodeURIComponent(project)}`;
+  return `/api/shipyard/${layer ? `workflow?${scope}&layer=${encodeURIComponent(layer)}&name=${encodeURIComponent(name)}` : `workflows?${scope}`}`;
+};
+const loadShipyard = async () => (await fetch(shipyardUrl(), {cache:'no-store'})).json();
+const PAGES = {overview:overviewPage, wf:workflowsPage, run:runPage, missions:rt => missionsPage(rt.id), shipyard:shipyardPage, costs:costsPage, clinic:clinicPage};
 async function render() {
   const rt = route();
   paintSide();
@@ -1937,6 +2086,7 @@ async function render() {
   }
   paintTicks();
   fitObjectives();
+  if (rt.page === 'shipyard') focusBadLine();
 }
 let drawnDark = null;
 /* Le HTML peint ne contient pas le temps relatif. On ne réécrit #page qu'au changement de route, ou quand la structure
@@ -1989,13 +2139,16 @@ function restoreScroll(saved) {
 /* Ce que la route demande en plus de la vue d'ensemble : les runs d'un workflow, le détail d'un run. */
 let asked = 0, loadedRoute = '';
 async function loadRoute() {
-  const rt = route(), ask = ++asked, key = `${rt.page}/${rt.id}`;
+  const rt = route(), key = rt.page === 'shipyard' ? shipyardKey() : `${rt.page}/${rt.id}`;
+  if (rt.page === 'shipyard' && key === loadedRoute && DATA) return;  // le Shipyard ne suit pas la vue d'ensemble
+  const ask = ++asked;
   let found = null;
   if (key !== loadedRoute) { DATA = null; loadedRoute = key; }  // la même route garde ses données le temps de relire
   arriveOn(rt.page);
   try {
     if (rt.page === 'wf') { if (rt.id || String(rt.query)) adoptLink(rt.id, rt.query); found = await (await fetch('/api/runs?' + runsQuery(), {cache:'no-store'})).json(); }
     else if (rt.page === 'run') found = await (await fetch('/api/run/' + encodeURIComponent(rt.id), {cache:'no-store'})).json();
+    else if (rt.page === 'shipyard') found = await loadShipyard();
     else if (rt.page === 'costs') found = await (await fetch(`/api/costs?project=${project === 'all' ? '' : encodeURIComponent(project)}`, {cache:'no-store'})).json();
   } catch { found = null; }
   if (ask === asked) DATA = found;  // une réponse en retard ne remplace pas la plus récente
