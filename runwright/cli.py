@@ -13,7 +13,7 @@ from pathlib import Path
 from runwright import (actions, building, capacity, commands as director_commands, config_file, defects, dock as docking, finish, launch as launching, machine,
                        publish as publishing, quota, rework, doctor as doctoring, doctor_report, effective, filing,
                        drafts as issue_drafts, instructions, journal, routing, scope, shipyard, upgrade as upgrading, workflow as workflows,
-                       waiting_snapshot, workspace as workspaces)
+                       specs, waiting_snapshot, workspace as workspaces)
 from runwright.adapters.fake_code_host import FakeCodeHost
 from runwright.adapters.fake_orchestrator import FakeOrchestrator
 from runwright.adapters.github import GitHub
@@ -159,7 +159,8 @@ def _workspace(args, wiring) -> int:
         raise CommandError(str(error)) from error
     slot = state.context["repos"][scope.home_repo(config["repos"])["name"]]
     print(f"Workspace {state.id} on branch {slot['branch']}.\nWorktree: {slot['worktree']}\n"
-          f"Write the specs there (one commit per feature, never push), then `runwright publish {state.id} --drafts <file>`.")
+          f"{specs.line(specs.root(config))}\n"
+          f"Write them there (one commit per feature, never push), then `runwright publish {state.id} --drafts <file>`.")
     return 0
 
 
@@ -364,7 +365,15 @@ def _instructions(args, wiring) -> int:
     if args.role not in skills:
         raise CommandError(f"unknown role '{args.role}' (one of: {', '.join(skills)})")
     print(instructions.describe(args.role, skills[args.role], project_dir))
+    print(_specs_line({**load_config(project_dir), "project_dir": os.path.abspath(args.project_dir)}))
     return 0
+
+
+def _specs_line(config: dict) -> str:
+    """Where the specs go, or why shaping stops: said, never a failure, the agents read the same command."""
+    if refusal := specs.refusal(config):
+        return f"Specs: shaping stops here: {refusal}"
+    return specs.line(specs.root(config))
 
 
 def _drafts(args, wiring) -> int:

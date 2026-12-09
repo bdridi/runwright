@@ -796,6 +796,21 @@ class CliTest(unittest.TestCase):
             code, out, err = self.call("statusline")
         self.assertEqual((code, err), (0, ""))
 
+    def test_the_workspace_says_where_to_write_the_specs(self):
+        self.config.update(project=PROJECT, specs={"dir": "docs/specs"}, repos=[{"name": "app", "path": "/work/app"}])
+        code, out, err = self.call("workspace", "Sign in")
+        self.assertEqual(0, code, err)
+        self.assertIn("a feature in `docs/specs/features/<slug>.md`", out)
+
+    def test_a_workspace_over_specs_left_at_the_root_is_refused_and_leaves_nothing(self):
+        (Path(self.home) / "app" / "features").mkdir(parents=True)
+        self.config.update(project=PROJECT, project_dir=str(Path(self.home) / "app"))
+        code, _, err = self.call("workspace", "Sign in")
+        self.assertEqual(1, code)
+        self.assertIn('[specs] dir = "."', err)
+        self.assertEqual([], self.ports.store.runs(PROJECT))
+        self.assertEqual([], self.ports.orchestrator.worktrees)
+
     def test_unknown_run_is_an_error(self):
         self.assertEqual(self.call("run", "ghost")[0], 1)
 
@@ -863,6 +878,18 @@ class InstructionsCommandTest(unittest.TestCase):
                 self.assertEqual(0, code)
                 self.assertIn("extend (machine)", out)
                 self.assertNotIn("(project", out)
+
+    def test_the_last_line_says_where_the_project_specs_go(self):
+        self.write(self.project / ".runwright" / "config.toml", '[specs]\ndir = "docs/specs"\n')
+        code, out, err = self.call("instructions", "--role", "product", "--project", "p")
+        self.assertEqual(0, code, err)
+        self.assertTrue(out.splitlines()[-1].startswith("Specs: root `docs/specs` ([specs] dir)"), out)
+
+    def test_specs_left_at_the_root_are_said_to_stop_shaping_without_failing(self):
+        (self.project / "features").mkdir()
+        code, out, err = self.call("instructions", "--role", "product", "--project", "p")
+        self.assertEqual(0, code, err)
+        self.assertTrue(out.splitlines()[-1].startswith("Specs: shaping stops here: "), out)
 
     def test_an_unknown_role_is_refused_with_the_known_names(self):
         code, _, err = self.call("instructions", "--role", "nobody")
