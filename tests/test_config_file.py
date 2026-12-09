@@ -17,7 +17,7 @@ from tests.test_launch import make_ports
 DEFAULTS = (plugin_root() / "config" / "default.toml").read_text(encoding="utf-8")
 
 ORCHARD = """\
-# La config de Orchard.
+# The config of Orchard.
 project = "acme/orchard-specs"
 
 [[repos]]
