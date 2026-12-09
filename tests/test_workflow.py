@@ -238,3 +238,11 @@ class TestCouches(unittest.TestCase):
         (link).mkdir()
         (link / ".runwright").symlink_to(self.home)
         self.assertEqual({f.layer for f in workflow.layered(str(link)) if f.name == "build"}, {"plugin", "machine"})
+
+    def test_c5_sans_dossier_de_la_machine_discover_rend_le_plugin_et_le_projet(self):
+        """Pas de `<home>/workflows/` : le même résultat qu'avant la couche, et aucun dossier créé."""
+        (self.home / "workflows").rmdir()
+        mine = self._put(self.project / ".runwright" / "workflows", "mine")
+        found = workflow.discover(str(self.project))
+        self.assertEqual(found, {**workflow._yaml_files(workflow.BUILTIN_DIR), "mine": mine})
+        self.assertFalse((self.home / "workflows").exists())

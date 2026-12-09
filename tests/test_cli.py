@@ -577,6 +577,14 @@ class CliTest(unittest.TestCase):
         self.assertEqual(1, code)
         self.assertIn(f"shared: INVALID [machine], {file}: line 7: unknown action 'reindex' in node 'index'", out)
 
+    def test_c5_workflows_ne_cree_pas_le_dossier_de_la_machine(self):
+        home = tempfile.TemporaryDirectory()
+        self.addCleanup(home.cleanup)
+        with mock.patch.dict(os.environ, {"RUNWRIGHT_HOME": home.name}):
+            code, out, _ = self.call("workflows")
+        self.assertEqual(0, code, out)
+        self.assertFalse((Path(home.name) / "workflows").exists())
+
     def test_run_joue_un_run_jusqu_a_sa_fin_et_note_son_processus(self):
         run_id = launch(self.ports, self.config, "shape", PROJECT, request="idea")
         self.ports.orchestrator.script("product", [{"result": "done", "summary": "ready"}])

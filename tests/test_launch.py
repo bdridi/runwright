@@ -224,6 +224,13 @@ class LaunchTest(unittest.TestCase):
             run_id = self._launch("review-only")
         self.assertEqual("review-only", self.ports.store.load_run(run_id)["workflow"])
 
+    def test_c5_un_lancement_ne_cree_pas_le_dossier_de_la_machine(self):
+        home = tempfile.TemporaryDirectory()
+        self.addCleanup(home.cleanup)
+        with mock.patch.dict(os.environ, {"RUNWRIGHT_HOME": home.name}):
+            self._launch("quick")
+        self.assertFalse((Path(home.name) / "workflows").exists())
+
     def test_c5_improve_n_est_plus_un_workflow_et_le_refus_dit_quoi_lancer(self):
         message = self._refused(workflow="improve")
         self.assertTrue(message.startswith("unknown workflow 'improve'; known workflows: "), message)
