@@ -2,12 +2,14 @@
 sont sautés."""
 
 import json
+import os
 import re
 import shutil
+import subprocess
 import unittest
 
 from runwright import shipyard
-from tests.test_dashboard_english import EMPTY_OVERVIEW, _play, _words
+from tests.test_dashboard_english import EMPTY_OVERVIEW, FAKE_BROWSER, PAGE, _play, _words
 
 PLUGIN = ["build", "frame", "heal", "qualify", "quick", "shape", "strict-quick"]
 DESCRIPTIONS = {"build": "Plan, code, prove and review an issue.", "shape": "Frame a request into issues."}
@@ -184,6 +186,27 @@ class ShipyardWorkflowTest(unittest.TestCase):
 
     def test_c3_un_workflow_introuvable_le_dit(self):
         self.assertIn("not found any more", _open({"error": "not found"}))
+
+
+def _play_async(body: str):
+    """Comme `_play`, pour un corps qui attend (`loadRoute`) : `fetch` note chaque adresse demandée et rend `{}`."""
+    page = PAGE.read_text()
+    script = page[page.index("<script>") + len("<script>"):page.index("document.addEventListener('click'")]
+    fetching = "const urls = []; globalThis.fetch = async url => (urls.push(url), {json: async () => ({workflows: []})});"
+    play = f"(async () => {{ {body} process.stdout.write(JSON.stringify(urls)); }})();"
+    done = subprocess.run(["node", "-e", "\n".join([FAKE_BROWSER, script, fetching, "OV = " + json.dumps(EMPTY_OVERVIEW) + ";", play])],
+                          capture_output=True, text=True, timeout=30, env={**os.environ, "TZ": "UTC"})
+    if done.returncode:
+        raise AssertionError(done.stderr)
+    return json.loads(done.stdout)
+
+
+@unittest.skipUnless(shutil.which("node"), "node is not installed")
+class ShipyardPollTest(unittest.TestCase):
+    def test_c3_une_relecture_de_la_vue_d_ensemble_ne_relit_pas_le_shipyard_mais_un_autre_projet_oui(self):
+        urls = _play_async("location.hash = '#/shipyard/workflows'; await loadRoute(); await loadRoute(); await loadRoute();"
+                           "project = 'bdridi/flownest'; await loadRoute(); await loadRoute();")
+        self.assertEqual(["/api/shipyard/workflows?project=", "/api/shipyard/workflows?project=bdridi%2Fflownest"], urls)
 
 
 if __name__ == "__main__":
