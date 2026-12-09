@@ -12,7 +12,7 @@ right folder.
 
 In **Shipyard › Workflows**, three ways into an **editor**: **New workflow** (an empty skeleton), **Duplicate** (on any
 workflow, of any layer) and **Edit** (machine and project workflows only, never the plugin's). The editor shows the
-YAML on one side and, on the other, the graph and the validity, both refreshed as the director types, with the
+graph, full width, above the YAML, with the validity, both refreshed as the director types, with the
 validator `runwright workflows` uses (the project's roles and actions).
 
 **Save** writes the file in the layer chosen: **machine** (`~/.runwright/workflows/<name>.yaml`, for every project)
