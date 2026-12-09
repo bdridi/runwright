@@ -55,6 +55,18 @@ When the director opens `runwright workspace "Branch names by issue type"`, then
 Given a run that created `runwright/150-…` before the upgrade, when it resumes after it, then it goes on with
 `runwright/150-…`; existing branches are neither renamed nor deleted.
 
+**C5: an invalid prefix is refused before any branch is created.**
+A prefix must be a non-empty, valid git ref component: letters, digits, `.`, `_`, `-` and an inner `/`; no `..`, no
+space, no leading or trailing `/` or `.`. Given a project config with `[branches] Bug = "my fix"`, when a run starts on
+a Bug of that project, then it creates no branch and fails with `invalid branch prefix "my fix" for branches.Bug
+(project): use letters, digits, '.', '_', '-' or an inner '/'`; and `runwright doctor` reports the same key, value and
+layer. The same holds for `""`, `"a..b"` and `"fix/"`.
+
+## Release note
+
+New branches no longer start with `runwright/`: a project whose CI or branch protection matches `runwright/*` must
+match the new prefixes (`feat/`, `fix/`, `chore/`, `spike/`, `shape/` by default, or its own `[branches]`).
+
 ## Out of scope
 
 - Translating or rewording a French request into an English slug (a shaping without issue keeps the director's words, accents dropped).
