@@ -596,6 +596,32 @@ pre.text { white-space:pre-wrap; word-break:break-word; margin:6px 0 0; padding:
   .dr-fix.failing { --fixc:var(--bad); } .dr-fix b { color:var(--fg); white-space:nowrap; } .dr-fix code { background:var(--card); border:1px solid var(--line); padding:0 5px; border-radius:4px; font-size:12px; }
   .phone-brand, .phone-scope, .side-close, .backdrop { display:none; }
   /* téléphone : la marque et le bouton du périmètre ouvrent la page ; la sidebar devient un tiroir posé sur elle */
+  /* Le Shipyard : les workflows par couche, un workflow ouvert (son graphe, son YAML) */
+  .sy-head { display:flex; flex-wrap:wrap; align-items:center; gap:10px 14px; margin:12px 0 14px; } .sy-head h1 { margin:0; font-size:22px; } .sy-head .sub { color:var(--muted); font-size:13px; }
+  .sy-group { margin-bottom:16px; padding:0; overflow:hidden; } .sy-group > h3 { margin:0; padding:11px 16px; border-bottom:1px solid var(--line); display:flex; align-items:baseline; gap:8px; }
+  .sy-group > h3 small { color:var(--faint); font-family:"Geist Mono", ui-monospace, monospace; font-weight:400; font-size:12px; text-transform:none; letter-spacing:0; }
+  .sy-group > h3 .path { margin-left:auto; color:var(--faint); font-family:"Geist Mono", ui-monospace, monospace; font-size:11.5px; font-weight:400; text-transform:none; letter-spacing:0; }
+  .sy-row { display:grid; grid-template-columns:minmax(120px, 170px) 104px 120px minmax(0, 1fr) auto; gap:4px 16px; align-items:center; padding:11px 16px; border-top:1px solid var(--line); color:inherit; text-decoration:none; }
+  .sy-row:first-of-type { border-top:0; } .sy-row:hover { background:var(--soft); }
+  .sy-row .nm { font-family:"Geist Mono", ui-monospace, monospace; font-weight:600; font-size:13px; } .sy-row .in { color:var(--muted); font-size:12.5px; } .sy-row .ds { color:var(--muted); font-size:12.5px; min-width:0; }
+  .sy-row .mk { display:flex; flex-wrap:wrap; gap:6px; justify-content:flex-end; align-items:center; }
+  .sy-row.under { opacity:.55; } .sy-row .err { grid-column:1 / -1; font-family:"Geist Mono", ui-monospace, monospace; font-size:12px; color:var(--bad); }
+  .sy-v { display:inline-flex; align-items:center; gap:5px; font-size:11.5px; font-weight:600; padding:1px 8px; border-radius:999px; white-space:nowrap; } .sy-v.ok { background:var(--ok-bg); color:var(--ok); } .sy-v.bad { background:var(--bad-bg); color:var(--bad); }
+  .sy-tag { display:inline-flex; align-items:center; gap:5px; font-size:11.5px; padding:1px 8px; border-radius:999px; border:1px solid var(--line); color:var(--muted); white-space:nowrap; }
+  .sy-empty { padding:14px 16px; color:var(--muted); font-size:13px; }
+  .sy-note { margin:4px 0 16px; padding:10px 14px; border:1px dashed var(--line); border-radius:var(--radius); color:var(--muted); font-size:13px; }
+  .sy-meta { display:flex; flex-wrap:wrap; gap:8px 14px; align-items:center; color:var(--muted); font-size:13px; margin:-4px 0 14px; } .sy-meta code { font-size:12px; }
+  .sy-card { margin-bottom:16px; } .sy-card > h3 { display:flex; align-items:center; gap:10px; flex-wrap:wrap; } .sy-card .glegend { margin:2px 0 10px; } .sy-card > h3 .sy-v { text-transform:none; letter-spacing:0; }
+  .sy-nograph { padding:26px 16px; text-align:center; color:var(--muted); border:1px dashed var(--line); border-radius:8px; }
+  .gn.bp { opacity:1; } .gn.bp.end { border-style:dashed; background:color-mix(in srgb, var(--c) 6%, var(--card)); } .gl.bk { border-style:dashed; font-weight:500; }
+  .ycode { position:relative; font-family:"Geist Mono", ui-monospace, monospace; font-size:12.5px; line-height:20px; border:1px solid var(--line); border-radius:8px; background:var(--surface); overflow:auto; max-height:640px; }
+  .yl { display:grid; grid-template-columns:44px max-content; min-width:100%; } .yl i { font-style:normal; text-align:right; padding-right:12px; color:var(--faint); user-select:none; background:var(--soft); }
+  .yl code { white-space:pre; padding:0 12px 0 10px; font:inherit; } .yl.bad { background:var(--bad-bg); } .yl.bad i { background:var(--bad); color:#fff; font-weight:600; }
+  .yl code em { font-style:normal; color:var(--faint); } .yl code b { font-weight:500; color:var(--architect); }
+  @media (max-width:900px) {
+    .sy-row { grid-template-columns:minmax(0, 1fr); gap:6px; padding:12px 14px; min-height:44px; } .sy-row > * { justify-self:start; } .sy-row .in { display:none; } .sy-row .mk { justify-content:flex-start; }
+    .sy-group > h3 .path { display:none; }
+  }
   @media (max-width:900px) {
     body { display:block; }
     body.drawer { overflow:hidden; }
@@ -624,32 +650,6 @@ pre.text { white-space:pre-wrap; word-break:break-word; margin:6px 0 0; padding:
     .dr-row { grid-template-columns:minmax(0, 1fr); } .dr-fix { grid-column:1; flex-direction:column; gap:2px; }
   }
   @media (prefers-reduced-motion: reduce) { .side, body.drawer .side, .backdrop { transition:none; } }
-  /* Le Shipyard : les workflows par couche, un workflow ouvert (son graphe, son YAML) */
-  .sy-head { display:flex; flex-wrap:wrap; align-items:center; gap:10px 14px; margin:12px 0 14px; } .sy-head h1 { margin:0; font-size:22px; } .sy-head .sub { color:var(--muted); font-size:13px; }
-  .sy-group { margin-bottom:16px; padding:0; overflow:hidden; } .sy-group > h3 { margin:0; padding:11px 16px; border-bottom:1px solid var(--line); display:flex; align-items:baseline; gap:8px; }
-  .sy-group > h3 small { color:var(--faint); font-family:"Geist Mono", ui-monospace, monospace; font-weight:400; font-size:12px; text-transform:none; letter-spacing:0; }
-  .sy-group > h3 .path { margin-left:auto; color:var(--faint); font-family:"Geist Mono", ui-monospace, monospace; font-size:11.5px; font-weight:400; text-transform:none; letter-spacing:0; }
-  .sy-row { display:grid; grid-template-columns:minmax(120px, 170px) 104px 120px minmax(0, 1fr) auto; gap:4px 16px; align-items:center; padding:11px 16px; border-top:1px solid var(--line); color:inherit; text-decoration:none; }
-  .sy-row:first-of-type { border-top:0; } .sy-row:hover { background:var(--soft); }
-  .sy-row .nm { font-family:"Geist Mono", ui-monospace, monospace; font-weight:600; font-size:13px; } .sy-row .in { color:var(--muted); font-size:12.5px; } .sy-row .ds { color:var(--muted); font-size:12.5px; min-width:0; }
-  .sy-row .mk { display:flex; flex-wrap:wrap; gap:6px; justify-content:flex-end; align-items:center; }
-  .sy-row.under { opacity:.55; } .sy-row .err { grid-column:1 / -1; font-family:"Geist Mono", ui-monospace, monospace; font-size:12px; color:var(--bad); }
-  .sy-v { display:inline-flex; align-items:center; gap:5px; font-size:11.5px; font-weight:600; padding:1px 8px; border-radius:999px; white-space:nowrap; } .sy-v.ok { background:var(--ok-bg); color:var(--ok); } .sy-v.bad { background:var(--bad-bg); color:var(--bad); }
-  .sy-tag { display:inline-flex; align-items:center; gap:5px; font-size:11.5px; padding:1px 8px; border-radius:999px; border:1px solid var(--line); color:var(--muted); white-space:nowrap; }
-  .sy-empty { padding:14px 16px; color:var(--muted); font-size:13px; }
-  .sy-note { margin:4px 0 16px; padding:10px 14px; border:1px dashed var(--line); border-radius:var(--radius); color:var(--muted); font-size:13px; }
-  .sy-meta { display:flex; flex-wrap:wrap; gap:8px 14px; align-items:center; color:var(--muted); font-size:13px; margin:-4px 0 14px; } .sy-meta code { font-size:12px; }
-  .sy-card { margin-bottom:16px; } .sy-card > h3 { display:flex; align-items:center; gap:10px; flex-wrap:wrap; } .sy-card .glegend { margin:2px 0 10px; } .sy-card > h3 .sy-v { text-transform:none; letter-spacing:0; }
-  .sy-nograph { padding:26px 16px; text-align:center; color:var(--muted); border:1px dashed var(--line); border-radius:8px; }
-  .gn.bp { opacity:1; } .gn.bp.end { border-style:dashed; background:color-mix(in srgb, var(--c) 6%, var(--card)); } .gl.bk { border-style:dashed; font-weight:500; }
-  .ycode { position:relative; font-family:"Geist Mono", ui-monospace, monospace; font-size:12.5px; line-height:20px; border:1px solid var(--line); border-radius:8px; background:var(--surface); overflow:auto; max-height:640px; }
-  .yl { display:grid; grid-template-columns:44px max-content; min-width:100%; } .yl i { font-style:normal; text-align:right; padding-right:12px; color:var(--faint); user-select:none; background:var(--soft); }
-  .yl code { white-space:pre; padding:0 12px 0 10px; font:inherit; } .yl.bad { background:var(--bad-bg); } .yl.bad i { background:var(--bad); color:#fff; font-weight:600; }
-  .yl code em { font-style:normal; color:var(--faint); } .yl code b { font-weight:500; color:var(--architect); }
-  @media (max-width:900px) {
-    .sy-row { grid-template-columns:minmax(0, 1fr); gap:6px; padding:12px 14px; min-height:44px; } .sy-row > * { justify-self:start; } .sy-row .in { display:none; } .sy-row .mk { justify-content:flex-start; }
-    .sy-group > h3 .path { display:none; }
-  }
 </style>
 </head>
 <body>
