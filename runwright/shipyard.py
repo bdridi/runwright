@@ -3,6 +3,7 @@ Le dashboard ne lit rien d'autre que ces fichiers (ADR 0003, ADR 0005)."""
 
 import hashlib
 import os
+import subprocess
 import tempfile
 from pathlib import Path
 
@@ -41,8 +42,30 @@ def workflows(project: str | None) -> dict:
     le registre ne connaît pas est répondu comme *All projects* (pas de couche projet)."""
     folder = _folder(project)
     project_config, machine_config = load_config(folder), load_config(None)
-    rows = [_row(file, project_config, machine_config) for file in definitions.layered(folder)]
+    pending = _uncommitted(folder)
+    rows = [{**_row(file, project_config, machine_config), "uncommitted": _is_pending(file, pending)}
+            for file in definitions.layered(folder)]
     return {"project": project or None, "project_layer": folder is not None, "workflows": rows}
+
+
+def _uncommitted(folder: str | None) -> set[Path]:
+    """Les fichiers de workflow du projet que git ne tient pas à jour (non suivis ou modifiés) ; rien quand le dossier
+    n'est pas un dépôt git ou que git échoue. Une seule lecture, jamais d'écriture."""
+    if folder is None:
+        return set()
+    try:
+        done = subprocess.run(["git", "-C", folder, "status", "--porcelain", "--untracked-files=all", "--",
+                               ".runwright/workflows"], capture_output=True, text=True, timeout=5, check=False)
+    except (OSError, subprocess.SubprocessError):
+        return set()
+    if done.returncode != 0:
+        return set()
+    shown = (line[3:].strip().strip('"') for line in done.stdout.splitlines() if len(line) > 3)
+    return {Path(folder) / ".runwright" / "workflows" / Path(path).name for path in shown}
+
+
+def _is_pending(file: definitions.WorkflowFile, pending: set[Path]) -> bool:
+    return file.layer == "project" and file.path in pending
 
 
 def _folder(project: str | None) -> str | None:
@@ -78,7 +101,7 @@ def workflow(project: str | None, layer: str, name: str) -> dict | None:
     project_config, machine_config = load_config(folder), load_config(None)
     for file in definitions.layered(folder):
         if (file.layer, file.name) == (layer, name):
-            row = _row(file, project_config, machine_config)
+            row = {**_row(file, project_config, machine_config), "uncommitted": _is_pending(file, _uncommitted(folder))}
             text = file.path.read_text(encoding="utf-8")
             return {**row, "text": text, "digest": _digest(file.path),
                     "flow": _flow(row, file, project_config, machine_config)}

@@ -1,4 +1,6 @@
 import os
+import shutil
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -187,7 +189,7 @@ class ShipyardTest(unittest.TestCase):
         self.assertEqual(text.encode(), path.read_bytes())
         self.assertEqual([], list(path.parent.glob("*.tmp")))
         self.assertEqual(path, workflow.discover(str(self.folder))["build-copy"])
-        run.assert_not_called()
+        self.assertEqual([], [call for call in run.call_args_list if call.args[0][3] != "status"])  # lecture seule
         self.assertEqual(("project", "build-copy", text), (saved["layer"], saved["name"], saved["text"]))
         self.assertEqual(shipyard._digest(path), saved["digest"])
 
@@ -305,6 +307,33 @@ class ShipyardTest(unittest.TestCase):
             shipyard.save(FakeStore([self._run("r1")]), body)
         self.assertEqual("1 live run uses review-only: it takes the new version when it resumes", str(raised.exception))
         shipyard.save(FakeStore(), body)
+
+    def _git(self, *args):
+        subprocess.run(["git", "-C", str(self.folder), "-c", "user.email=t@t", "-c", "user.name=t", *args],
+                       check=True, capture_output=True)
+
+    @unittest.skipUnless(shutil.which("git"), "git is needed")
+    def test_c3_un_workflow_de_projet_non_commite_est_marque(self):
+        self._register()
+        self._git("init", "-q")
+        self._project("build", self._copy("build"))
+        self._git("add", ".")
+        self._git("commit", "-qm", "build")
+        self._project("build-copy", self._copy())
+        self._machine("review-only", self._review_only())
+        rows = self._rows("bdridi/flownest")
+        self.assertTrue(self._by(rows, "project", "build-copy")["uncommitted"])
+        self.assertFalse(self._by(rows, "project", "build")["uncommitted"])
+        self.assertFalse(self._by(rows, "machine", "review-only")["uncommitted"])
+        self.assertFalse(self._by(rows, "plugin", "build")["uncommitted"])
+        self.assertTrue(shipyard.workflow("bdridi/flownest", "project", "build-copy")["uncommitted"])
+        self._project("build", self._copy("build") + "# edited\n")
+        self.assertTrue(self._by(self._rows("bdridi/flownest"), "project", "build")["uncommitted"])
+
+    def test_c3_hors_d_un_depot_git_rien_n_est_marque(self):
+        self._register()
+        self._project("build-copy", self._copy())
+        self.assertFalse(any(row["uncommitted"] for row in self._rows("bdridi/flownest")))
 
 
 class FakeStore:
