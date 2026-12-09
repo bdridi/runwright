@@ -56,8 +56,8 @@ def workflow(project: str | None, layer: str, name: str) -> dict | None:
     for file in definitions.layered(folder):
         if (file.layer, file.name) == (layer, name):
             row = _row(file, project_config, machine_config)
-            return {**row, "text": file.path.read_text(encoding="utf-8"), "flow": _flow(row, file, project_config,
-                                                                                         machine_config)}
+            text = file.path.read_text(encoding="utf-8")
+            return {**row, "text": text, "flow": _flow(row, file, project_config, machine_config)}
     return None
 
 

@@ -498,7 +498,9 @@ class _Handler(BaseHTTPRequestHandler):
             body = read(*arguments)
         except Exception as error:  # la page affiche la panne ; le reste du dashboard répond
             return self._reply_json(500, {"error": str(error)})
-        self._reply_json(404 if body is None else 200, {"error": "not found"} if body is None else body)
+        if body is None:
+            return self._reply_json(404, {"error": "not found"})
+        self._reply_json(200, body)
 
     def _reply_file(self, path):
         name = "index.html" if path in ("/", "/index.html") else path.lstrip("/")
