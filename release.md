@@ -1,5 +1,11 @@
 # Release notes
 
+## 0.54.0
+
+### Features
+
+- Shape light: a second plugin, `runwright-shape`, whose `/runwright-shape:shape-light` shapes a request in a Claude cloud session with no CLI, no machine and no Orca; it commits the features and ADRs on the session's branch, without publishing them yet. (#180)
+
 ## 0.53.0
 
 ### Features
