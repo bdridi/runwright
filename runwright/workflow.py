@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass, field
 from pathlib import Path
+import re
 import tomllib
 
 from runwright import config, yamlish
@@ -16,6 +17,7 @@ INPUTS = ("issue", "request", "issue_or_request")
 BUILTIN_DIR = Path(__file__).resolve().parent.parent / "workflows"
 DEFAULT_CONFIG = Path(__file__).resolve().parent.parent / "config" / "default.toml"
 LAST = "last"  # valeur réservée d'une cellule `[triggers]` : le workflow du dernier run de l'issue
+NAME = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")  # le nom d'un workflow est celui de son fichier
 REMOVED = {"improve": "build"}  # les workflows retirés, avec celui qui les remplace
 BUILTIN_ACTIONS = ("worktree", "proof", "push", "open_pull_request", "wait_ci", "merge", "publish_issues",
                    "comment_report", "mark_verdict", "mark_qualified", "cleanup")
@@ -80,6 +82,11 @@ def validate(data, roles: set[str], actions: set[str]) -> Workflow:
         name=data["name"], family=data["family"], input=data["input"], start=start,
         nodes=nodes, description=data.get("description", "") or "",
     )
+
+
+def valid_name(name: str) -> bool:
+    """Un nom de workflow : minuscules, chiffres et tirets, 64 caractères au plus, et pas `last` (réservé)."""
+    return isinstance(name, str) and NAME.fullmatch(name) is not None and name != LAST
 
 
 def removed_note(name: str) -> str:
