@@ -768,7 +768,7 @@ const FAMILY_HUE = {shaping:'--product', building:'--architect'};
 const famHue = f => `var(${FAMILY_HUE[f] || '--script'})`;
 const titleOf = r => r.title || (r.issue ? '' : r.request || '');
 const repoOf = p => String(p).split('/').pop();
-const issueLink = r => r.issue ? `<a class="iss" href="https://github.com/${esc(r.project)}/issues/${r.issue}" target="_blank" rel="noopener" title="Open the issue on GitHub">#${r.issue}<i class="fa-solid fa-arrow-up-right-from-square"></i></a>` : '<span class="iss req" title="A request, not an issue yet"><i class="fa-solid fa-pen-ruler"></i></span>';
+const issueLink = r => r.issue ? `<a class="iss" href="${esc(r.url || `https://github.com/${r.project}/issues/${r.issue}`)}" target="_blank" rel="noopener" title="Open the issue on GitHub">#${r.issue}<i class="fa-solid fa-arrow-up-right-from-square"></i></a>` : '<span class="iss req" title="A request, not an issue yet"><i class="fa-solid fa-pen-ruler"></i></span>';
 const wfBadge = r => `<span class="wfb" style="--h:${famHue(r.family)}"><i></i>${esc(r.workflow)}</span>`;
 const projCell = p => `<span class="pj"><span class="avs" style="--c:var(${hueOf(p)})">${esc(repoOf(p)[0].toUpperCase())}</span>${esc(repoOf(p))}</span>`;
 const itemOf = r => r.issue ? `#${r.issue}` : r.request ? esc(r.request.length > 60 ? r.request.slice(0, 59) + '…' : r.request) : '<span class="faint">—</span>';
@@ -833,7 +833,7 @@ function waitingList() {
 function waitingTable(waiting) {
   const {rows, pager} = paged('waiting', waiting);
   return `${pager}<div class="tscroll"><table class="list"><thead><tr><th>Project</th><th>Issue</th><th>Title</th><th>Workflow</th></tr></thead><tbody>
-    ${rows.map(r => `<tr><td><span class="proj">${esc(r.project)}</span></td><td>#${esc(r.issue)}</td><td>${esc(r.title)}</td><td>${esc(r.workflow)}</td></tr>`).join('')}</tbody></table></div>`;
+    ${rows.map(r => `<tr><td><span class="proj">${esc(r.project)}</span></td><td>${issueLink(r)}</td><td>${esc(r.title)}</td><td>${esc(r.workflow)}</td></tr>`).join('')}</tbody></table></div>`;
 }
 /* La première section, toujours là : les runs qui attendent une décision, ou la phrase qui dit qu'il n'y en a pas. */
 function decisionsSection(open) {

@@ -75,3 +75,16 @@ class NothingOrUnknownTest(unittest.TestCase):
     def test_sans_instantane_la_file_n_est_pas_dite_vide(self):
         for choose in ("all", MURPHY):
             self.assertEqual(self.read(_page(None, choose)), "Queue not read yet")
+
+
+@unittest.skipUnless(shutil.which("node"), "node is not installed")
+class IssueLinkTest(unittest.TestCase):
+    """C4 : le numéro ouvre l'issue sur GitHub."""
+
+    def test_chaque_numero_est_un_lien_vers_l_url_de_l_issue_dans_un_nouvel_onglet(self):
+        links = re.findall(r'<a class="iss" href="([^"]+)" target="_blank" rel="noopener"', _section(_page(WAITING)))
+        self.assertEqual(links, [row["url"] for row in WAITING])
+
+    def test_une_ligne_sans_url_garde_un_lien_vers_l_issue(self):
+        html = _page([{**WAITING[0], "url": ""}])
+        self.assertIn(f'href="https://github.com/{MURPHY}/issues/12"', _section(html))
