@@ -2038,7 +2038,6 @@ function listRow(w) {
 const fileOf = (layer, name) => layer === 'plugin' ? `workflows/${name}.yaml` : layer === 'machine' ? `~/.runwright/workflows/${name}.yaml` : `${syAlias(project)}/.runwright/workflows/${name}.yaml`;
 /* Un workflow ouvert : son graphe, puis son YAML tel qu'écrit, la ligne fautive marquée. */
 function shipyardWorkflow(w) {
-  if (w.error === 'not found') return '<p class="empty">This workflow is not found any more.</p>';
   const meta = [`<span class="sy-tag">${esc(w.layer)}</span>`, `<code>${esc(fileOf(w.layer, w.name))}</code>`, `input: ${esc(inputWord(w.input) || '—')}`,
     ...w.overrides.map(l => `overrides the ${esc(l)}'s ${esc(w.name)}`), w.overridden_by ? `overridden by the ${esc(w.overridden_by)}'s ${esc(w.name)}` : ''].filter(Boolean).map(x => `<span>${x}</span>`).join('<span class="faint">·</span>');
   const graph = w.valid ? `${blueprintLegend()}${blueprint(w.flow)}` : '<div class="sy-nograph"><i class="fa-solid fa-diagram-project"></i> No graph: the workflow does not load</div>';
@@ -2059,7 +2058,7 @@ function focusBadLine() {
 }
 function shipyardPage() {
   if (!DATA) return '<p class="loading" role="status">Reading the Shipyard…</p>';
-  if (DATA.error) return `<p class="empty">${esc(DATA.error)}</p>`;
+  if (DATA.error && !DATA.name) return `<p class="empty">${DATA.error === 'not found' ? 'This workflow is not found any more.' : esc(DATA.error)}</p>`;
   return shipyardRoute().layer ? shipyardWorkflow(DATA) : shipyardList(DATA);
 }
 /* Rendu seulement au changement de route ou de projet : le Shipyard n'est pas sur le rythme de la vue d'ensemble. */

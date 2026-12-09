@@ -115,7 +115,8 @@ class ShipyardValidityTest(unittest.TestCase):
 
 
 def _open(found: dict, project: str = "all") -> str:
-    return _play(f"project = {json.dumps(project)}; return shipyardWorkflow(given.data);",
+    hash_ = f"#/shipyard/workflows/{found.get('layer', 'plugin')}/{found.get('name', 'build')}"
+    return _play(f"project = {json.dumps(project)}; location.hash = {json.dumps(hash_)}; DATA = given.data; return shipyardPage();",
                  {**EMPTY_OVERVIEW, "aliases": {}}, found)
 
 
