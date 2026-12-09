@@ -823,6 +823,12 @@ function rowsTable(rows) {
     ${rows.map(r => `<tr data-href="#/run/${encodeURIComponent(r.id)}"><td class="mono">${esc(r.id)}</td><td>${esc(r.workflow)}</td><td>${itemOf(r)}</td><td><span class="proj">${esc(r.project)}</span></td>
     <td class="mono">${esc(r.node)}</td><td>${statusCell(r)}</td><td>${esc(r.mode)}</td><td class="elapsed num">${liveDur(r.started_at, ENDED.has(r.status) ? r.updated_at : null)}</td><td class="num">${money(r.cost_usd)}</td></tr>`).join('')}</tbody></table>`;
 }
+/* Les issues prêtes qui attendent de démarrer (`OV.waiting`, dans l'ordre du monitor). */
+function waitingTable(waiting) {
+  const {rows, pager} = paged('waiting', waiting);
+  return `${pager}<div class="tscroll"><table class="list"><thead><tr><th>Project</th><th>Issue</th><th>Title</th><th>Workflow</th></tr></thead><tbody>
+    ${rows.map(r => `<tr><td><span class="proj">${esc(r.project)}</span></td><td>#${esc(r.issue)}</td><td>${esc(r.title)}</td><td>${esc(r.workflow)}</td></tr>`).join('')}</tbody></table></div>`;
+}
 /* La première section, toujours là : les runs qui attendent une décision, ou la phrase qui dit qu'il n'y en a pas. */
 function decisionsSection(open) {
   const count = open.length ? ` <span class="cnt q">${open.length}</span>` : '';
@@ -844,6 +850,7 @@ function overviewPage() {
       <div class="kpi"><small>Since the start</small><b>${usd(all.usd)}</b><em>${known(all.runs, all.priced)}</em></div></div>
       <div class="dgrid" style="margin-top:8px">${quotaGauge(OV.quota)}</div></section>
     <section><h3>Live runs</h3>${runs.length ? runTable(runs, 'live') : '<p class="empty">Nothing is running.</p>'}</section>
+    <section><h3>Ready, waiting to start</h3>${waitingTable(OV.waiting || [])}</section>
     <section><h3>Workflows</h3><div class="now-grid">${workflows().map(w => `<a class="card now-card" href="#/wf/${encodeURIComponent(w.name)}">
       <div class="now-big"><b>${esc(w.name)}</b><span class="tag">${esc(w.family)}</span></div>
       <div class="muted">${plural(w.runs, 'run')}${w.live ? ` · ${w.live} live` : ''}${w.escalated ? ` · <span style="color:var(--warn)">${needText(w.escalated)}</span>` : ''}${w.last_at ? ' · last ' + when(w.last_at) : ''}</div></a>`).join('') || '<p class="empty">No run in the database.</p>'}</div></section>`;

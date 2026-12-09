@@ -131,7 +131,7 @@ class OneMeaningPerCountTest(unittest.TestCase):
         self.assertIn(".cnt.teal { background:#14b8a6;", PAGE.read_text())
 
 
-OVERVIEW_ORDER = ["Needs a decision", "Health · agents", "Costs", "Live runs", "Workflows"]
+OVERVIEW_ORDER = ["Needs a decision", "Health · agents", "Costs", "Live runs", "Ready, waiting to start", "Workflows"]
 
 
 def _headings(page: str) -> list[str]:

@@ -1,0 +1,49 @@
+"""#194 : sous les runs vivants, la table « Ready, waiting to start ». La page se joue dans `node` (#139)."""
+
+import re
+import shutil
+import unittest
+
+from tests.test_dashboard_english import EMPTY_OVERVIEW, _labels, _play, _words
+
+MURPHY, TETHER = "acme/anti-murphy", "acme/tether"
+
+
+def _row(project: str, issue: int, title: str, workflow: str) -> dict:
+    return {"project": project, "issue": issue, "title": title, "workflow": workflow,
+            "url": f"https://github.com/{project}/issues/{issue}"}
+
+
+WAITING = [_row(MURPHY, 12, "Retry the upload", "build"), _row(MURPHY, 9, "Fix the <b> tag", "heal"),
+           _row(TETHER, 3, "Dark mode", "strict-quick")]
+
+
+def _page(waiting: list | None, choose: str = "all") -> str:
+    """Le HTML de la vue d'ensemble de ce projet (ou de tous), avec cette file."""
+    return _play(f"project = '{choose}'; return overviewPage();", {**EMPTY_OVERVIEW, "waiting": waiting})
+
+
+def _section(html: str, title: str = "Ready, waiting to start") -> str:
+    return re.search(rf"<section><h3>{title}</h3>(.*?)</section>", html, re.S).group(1)
+
+
+def _lines(html: str) -> list[list[str]]:
+    """Les cellules lues de chaque ligne de la table."""
+    return [_labels(row, "td") for row in re.findall(r"<tr>\s*(<td.*?)</tr>", _section(html), re.S)]
+
+
+@unittest.skipUnless(shutil.which("node"), "node is not installed")
+class OverviewTableTest(unittest.TestCase):
+    """C1 : la vue d'ensemble."""
+
+    def test_la_table_suit_les_runs_vivants(self):
+        titles = _labels(_page(WAITING), "h3")
+        self.assertEqual(titles[titles.index("Live runs") + 1], "Ready, waiting to start")
+
+    def test_ses_colonnes(self):
+        self.assertEqual(_labels(_section(_page(WAITING)), "th"), ["Project", "Issue", "Title", "Workflow"])
+
+    def test_une_ligne_par_issue_dans_l_ordre_recu(self):
+        self.assertEqual(_lines(_page(WAITING)), [
+            [MURPHY, "#12", "Retry the upload", "build"], [MURPHY, "#9", "Fix the &lt;b&gt; tag", "heal"],
+            [TETHER, "#3", "Dark mode", "strict-quick"]])
