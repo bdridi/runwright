@@ -10,7 +10,7 @@ examples:
 
 You bootstrap the current project, from its home folder. Ask the director only what you cannot read from the repo, and show what you write before writing it.
 
-1. **`.runwright/config.toml`**: ask the director which rule sets the project applies, and write them in `[philosophy]`:
+1. **`.runwright/config.toml`**: ask the director which rule sets the project applies. Write only the **active** part, what this project needs:
 
 ```toml
 project = "<owner>/<repo>"     # the GitHub repo that holds the issues
@@ -33,36 +33,9 @@ command = "<the command whose success means green, e.g. make test>"
 # (`ux` when it has screens). A set left out is not applied, except `clean-code` by the reviewer and `tdd` by the diagnoser
 [philosophy]
 sets = ["<the sets the director chose>"]
-
-# optional: only for a project whose pull requests run no CI. Otherwise a pull request without any check
-# stops the run (`wait_ci.no_checks`).
-# [ci]
-# required = false
-
-# optional: the port range of each run (defaults below). Give each project of the machine its own `port_base`.
-# [runs]
-# port_base = 20000
-# ports_per_run = 20
-
-# optional: the trust level of a run whose issue gives none (full, review, supervised; review when unset: the merge
-# waits for the director), and per-workflow exceptions
-# [trust]
-# default = "full"
-# [trust.review]
-# heal.diagnosis = "ask"
-# build.merge = "skip"         # the way to loosen it: review waits for the merge by default
-
-# optional: which workflow the status of an issue starts, `"<status>.<Type>.<size>" = "<workflow>"`, `*` for any, the most
-# specific cell wins, `""` starts nothing (the plugin's defaults: Bug -> heal, tiny/small -> strict-quick, medium/large -> build,
-# a proposed Opportunity -> qualify; `rework` replays the last workflow that ran on the issue)
-# [triggers]
-# "ready.*.small" = "quick"
-# "proposed.Opportunity" = ""
-
-# optional: override a role, or add a project workflow in .runwright/workflows/
-[roles.reviewer]
-model = "opus"
 ```
+
+   Add an override only when the director asked for it (a role's model, `[ci] required = false`, a trust level, a trigger...). Then run `runwright config --complete`: it adds every other setting of a project, commented out, with its default value and explanation, without changing a value. Safe to rerun; on a project that already has a config, running it is all this step does.
 
    A role's skill is its core, which no file changes; its method can be changed per project (diagnoser, developer, reviewer, architect, product). `.runwright/roles/<role>.extend.md` adds to it (how this project reproduces a bug, runs its harness, names its tests), `.runwright/roles/<role>.override.md` replaces it, and `.runwright/roles/<role>.md` is still read as an extend. Create them only when the director has something to say. A project may also hold `.runwright/philosophy/` (`values.md`, `rules/R-<name>.md`, `meditations/<id>.md`), the director's values, rules and meditations that every agent applies, created only when the director has something to say.
 

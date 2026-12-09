@@ -12,7 +12,7 @@ import shlex
 import sys
 from pathlib import Path
 
-from runwright import monitor, quota, routing
+from runwright import config_file, monitor, quota, routing
 from runwright.config import runwright_home
 
 FIRST_MATE_PROMPT = ("Load the skill /runwright:first-mate. You are the first-mate of this machine. "
@@ -26,7 +26,7 @@ LAUNCHER_MARK = "# runwright-launcher"
 
 def setup(ports, config: dict, launcher: Path | None = None, path_env: str | None = None) -> list[str]:
     """Prépare la machine ; rend un rapport, une ligne par élément (créé ou déjà là), en anglais."""
-    report = [_ensure_home()]
+    report = [_ensure_home(), _ensure_machine_config()]
     report += install_launcher(launcher, path_env)
     ports.orchestrator.open_folder(str(runwright_home()))  # idempotent
     ports.orchestrator.open_box(routing.FIRST_MATE, "first-mate")  # idempotent
@@ -144,6 +144,15 @@ def _ensure_home() -> str:
     existed = home.is_dir()
     home.mkdir(parents=True, exist_ok=True)
     return f"{home}: {'already there' if existed else 'created'}"
+
+
+def _ensure_machine_config() -> str:
+    """Le fichier de la machine, tous ses réglages en commentaire ; jamais réécrit s'il existe."""
+    path = runwright_home() / "config.toml"
+    if path.exists():
+        return f"{path}: already there (left untouched; `runwright config --complete --machine` adds what it lacks)"
+    config_file.complete(path, "machine")
+    return f"{path}: created, every setting commented"
 
 
 def _write_launcher(target: Path) -> str:

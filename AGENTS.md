@@ -30,6 +30,10 @@ While shaping, never edit production code, tests or config and never create a br
   fonctionnalité ne tient pas sans grossir le moteur, on le dit et on revoit le design avant de coder.
 - Messages affichés (erreurs, refus, rapports, aide), notes de release et documentation du plugin en anglais ;
   docstrings, commentaires et noms de tests en français.
+- Un réglage de `config/default.toml` s'écrit sur une ligne clé (ou une valeur sur plusieurs lignes indentées), son
+  commentaire en fin de ligne puis sur les lignes indentées qui suivent : le fichier de config commenté le recopie tel
+  quel. Un réglage qui n'a de sens que pour toute la machine se déclare machine-only ; il n'entre pas dans le fichier
+  d'un projet.
 - Chaque port a un adapter `fake` ; les tests ne touchent jamais au vrai GitHub ni au vrai Orca.
 - Le skill d'un rôle ou d'un agent (`skills/<skill>/SKILL.md`) est son **core** : tout ce qu'un autre nœud ou le moteur
   lit (périmètre, droits git, `ask` / `report`, fin, gates, charte, confiance, formats qu'un autre rôle relit). Sa façon
