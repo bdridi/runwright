@@ -10,6 +10,11 @@
 
 ```
 .claude-plugin/plugin.json      name "runwright"
+plugins/runwright-shape/        le second plugin du marketplace, « shape light » (ADR 0005, §14) : `plugin.json` (name
+                                "runwright-shape", sans `version` : chaque commit en est une), son seul fichier propre
+                                `skills/shape-light/SKILL.md`, et des liens symboliques relatifs, jamais des copies,
+                                vers `runwright`, `config`, `philosophy` et `skills/{product,architect,ux,ddd}`, et `cli`
+                                vers `bin` (claude.ai refuse un plugin qui a un dossier `bin/`)
 bin/runwright                   le point d'entrée du CLI : python3, ajoute la racine du repo au sys.path
 bin/runwright-launcher          le lanceur copié dans ~/.local/bin/runwright : exécute le bin/runwright de la version la
                                 plus haute du cache de Claude Code (autonome, aucun import de runwright)
@@ -693,3 +698,5 @@ Le monitor observe et envoie des faits ; le first-mate (ou le captain) lance ; `
 
 - **`runwright workspace "<sujet>"`** (`runwright/workspace.py`) : `actions.worktree` sur le repo home (branche `runwright/shape-<id court>-<slug>`), puis inscrit en base un run `shape` de niveau `interactive`, `running`, sans pid ni terminal (le monitor ne le juge donc pas mort), avec ses événements `run_started` (qui porte `instructions`, §7), `node_started`, `action_done`, `node_result` ; affiche l'id et le chemin du worktree. Un workspace par sujet, autant que l'on veut en parallèle.
 - **`runwright publish <id> --drafts <fichier>`** (`runwright/publish.py`) : sur l'état du run, joue `push`, `open_pull_request`, `merge`, `publish_issues`, `cleanup` (les actions de §5), chacune journalisée comme par un run et notée par `action_done` (clé `<run>:<action>:1`) : relancée après une erreur, elle reprend où elle s'était arrêtée, sans repousser ni rouvrir la PR. Une action qui échoue (conflit, PR, merge) arrête la publication avec la raison en anglais et met le run `failed` ; le succès le met `done`. Les issues sont publiées comme le fait `publish_issues` ; l'avis de l'architect vient d'un sous-agent de la session, jamais du run.
+
+**Shape light** (`/runwright-shape:shape-light`, `plugins/runwright-shape/`) est la version cloud de `/runwright:shape`, pour une session Claude sans machine, sans Orca et sans lanceur : les mêmes étapes (cadrer avec le rôle product, l'avis de l'architect par un sous-agent), sur la branche de la session, sans `runwright workspace`, un commit par feature et par ADR. La seule commande est le résolveur, `RUNWRIGHT_HOME="$(mktemp -d)" python3 "<racine du plugin>/cli/runwright" instructions --role <rôle>` : le `RUNWRIGHT_HOME` vide écarte toute couche machine, les couches du projet s'appliquent au-dessus de celles du plugin. `runwright/` et `bin/runwright` restent exécutables sous Python 3.11. Rien n'est publié (ni PR ni issues) tant que #181 n'est pas livré.

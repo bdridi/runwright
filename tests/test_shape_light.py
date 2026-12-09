@@ -1,0 +1,156 @@
+"""Shape light (#180) : le second plugin du marketplace, qui cadre dans une session cloud de Claude (ADR 0005)."""
+
+import ast
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+from runwright import commands
+
+ROOT = Path(__file__).resolve().parent.parent
+PLUGIN = ROOT / "plugins" / "runwright-shape"
+MANIFEST = PLUGIN / ".claude-plugin" / "plugin.json"
+SKILL = PLUGIN / "skills" / "shape-light" / "SKILL.md"
+# chaque lien du plugin et ce qu'il désigne dans le repo ; `bin` y est `cli` : claude.ai refuse un plugin avec un `bin/`
+LINKS = {"cli": "bin", **{name: name for name in ("runwright", "config", "philosophy", "skills/product",
+                                                  "skills/architect", "skills/ux", "skills/ddd")}}
+CLOUD_PYTHON = (3, 11)
+
+
+def _real_files(folder: Path) -> set[Path]:
+    """Les fichiers du dossier qui ne passent par aucun lien symbolique."""
+    return {Path(parent) / name for parent, _, names in os.walk(folder) for name in names
+            if not (Path(parent) / name).is_symlink()}
+
+
+def _write(root: Path, relative: str, content: str) -> Path:
+    path = root / relative
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(content)
+    return path
+
+
+def _shipped_method(role: str) -> Path:
+    return ROOT / "skills" / role / "method.md"
+
+
+def _skill_command() -> str:
+    """La ligne du skill qui lance le résolveur."""
+    [command] = [line for line in SKILL.read_text(encoding="utf-8").splitlines() if " instructions --role " in line]
+    return command
+
+
+class PluginTest(unittest.TestCase):
+    def test_le_marketplace_liste_le_plugin_dans_son_propre_dossier(self):
+        marketplace = json.loads((ROOT / ".claude-plugin" / "marketplace.json").read_text())
+        sources = {plugin["name"]: plugin["source"] for plugin in marketplace["plugins"]}
+        self.assertEqual("./plugins/runwright-shape", sources.get("runwright-shape"))
+
+    def test_le_manifeste_n_a_pas_de_version_chaque_commit_en_est_une(self):
+        manifest = json.loads(MANIFEST.read_text())
+        self.assertEqual("runwright-shape", manifest["name"])
+        self.assertNotIn("version", manifest)
+
+    def test_chaque_fichier_partage_est_un_lien_relatif_vers_celui_du_repo(self):
+        for link, target in LINKS.items():
+            with self.subTest(link=link):
+                self.assertTrue((PLUGIN / link).is_symlink())
+                self.assertFalse(os.path.isabs(os.readlink(PLUGIN / link)))
+                self.assertEqual(ROOT / target, (PLUGIN / link).resolve())
+
+    def test_le_plugin_n_a_pas_de_dossier_bin_que_claude_ai_refuse(self):
+        self.assertFalse((PLUGIN / "bin").exists())
+
+    def test_les_seuls_fichiers_propres_au_plugin_sont_son_manifeste_et_son_skill(self):
+        self.assertEqual({MANIFEST, SKILL}, _real_files(PLUGIN))
+
+    def test_le_skill_est_la_commande_runwright_shape_shape_light(self):
+        [command] = commands.slash_commands(PLUGIN / "skills")
+        self.assertEqual("shape-light", command["name"])
+        self.assertTrue(command["usage"].startswith("/runwright-shape:shape-light"), command["usage"])
+        self.assertEqual(1, len(command["examples"]))
+
+
+class ResolverTestCase(unittest.TestCase):
+    """Le résolveur lancé par le `cli` du plugin, depuis un projet, avec un `RUNWRIGHT_HOME` neuf et vide."""
+
+    def setUp(self):
+        self.project, self.home = self.folder(), self.folder()
+
+    def folder(self) -> Path:
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        return Path(folder.name).resolve()
+
+    def instructions(self, role: str) -> str:
+        done = subprocess.run([sys.executable, str(PLUGIN / "cli" / "runwright"), "instructions", "--role", role],
+                              cwd=self.project, env={**os.environ, "RUNWRIGHT_HOME": str(self.home)},
+                              capture_output=True, text=True)
+        self.assertEqual((0, ""), (done.returncode, done.stderr))
+        return done.stdout
+
+
+class ProjectLayersTest(ResolverTestCase):
+    def setUp(self):
+        super().setUp()
+        self.override = _write(self.project, ".runwright/roles/product.override.md", "project way of framing")
+        self.extend = _write(self.project, ".runwright/roles/architect.extend.md", "project way of advising")
+
+    def test_l_override_du_projet_remplace_la_methode_du_plugin(self):
+        _write(self.project, ".runwright/config.toml", "")
+        output = self.instructions("product")
+        self.assertIn(f"- method (project override): {self.override}", output)
+        self.assertNotIn(str(_shipped_method("product")), output)
+
+    def test_l_extend_du_projet_se_lit_apres_la_methode_du_plugin_avec_la_preseance(self):
+        _write(self.project, ".runwright/config.toml", "")
+        self.assertIn(f"- method (plugin): {_shipped_method('architect')}\n"
+                      f"- extend (project): {self.extend}\n"
+                      "Precedence: ", self.instructions("architect"))
+
+    def test_sans_config_de_projet_le_plugin_seul_s_applique_et_rien_ne_manque(self):
+        for role in ("product", "architect"):
+            with self.subTest(role=role):
+                output = self.instructions(role)
+                self.assertIn(f"Read your method before you start: {_shipped_method(role)}", output)
+                self.assertIn("## The director's philosophy", output)
+                self.assertNotIn(str(self.project), output)
+                self.assertNotIn("missing", output.lower())
+
+
+class MachineLayerTest(ResolverTestCase):
+    """La commande telle que le skill l'écrit, lancée là où une couche machine existe."""
+
+    def setUp(self):
+        super().setUp()
+        _write(self.project, ".runwright/config.toml", "")
+        self.machine = _write(self.home, "roles/product.extend.md", "machine way of framing")
+
+    def test_la_commande_du_skill_ne_lit_aucun_fichier_de_la_machine(self):
+        self.assertIn(str(self.machine), self.instructions("product"), "the machine layer is there to be hidden")
+        command = _skill_command().replace("<root>", str(PLUGIN)).replace("<role>", "product")
+        done = subprocess.run(command, shell=True, cwd=self.project, capture_output=True, text=True,
+                              env={**os.environ, "RUNWRIGHT_HOME": str(self.home), "TMPDIR": str(self.folder())})
+        self.assertEqual((0, ""), (done.returncode, done.stderr))
+        self.assertIn(str(_shipped_method("product")), done.stdout)
+        self.assertNotIn(str(self.machine), done.stdout)
+
+    def test_le_skill_dit_d_abord_que_seules_les_couches_du_projet_s_appliquent(self):
+        body = SKILL.read_text(encoding="utf-8")
+        self.assertIn('Say this first, once: "Only the project\'s layers apply in the cloud."', body)
+        self.assertTrue(_skill_command().startswith('RUNWRIGHT_HOME="$(mktemp -d)" '), _skill_command())
+
+
+class CloudPythonTest(unittest.TestCase):
+    def test_le_code_du_resolveur_se_lit_avec_le_python_d_une_session_cloud(self):
+        for path in [ROOT / "bin" / "runwright", *sorted((ROOT / "runwright").rglob("*.py"))]:
+            with self.subTest(path=str(path.relative_to(ROOT))):
+                ast.parse(path.read_text(encoding="utf-8"), feature_version=CLOUD_PYTHON)
+
+
+if __name__ == "__main__":
+    unittest.main()
