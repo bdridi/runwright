@@ -1,146 +1,150 @@
-# Premier essai sur un vrai projet
+# First try on a real project
 
-Ce guide mène d'une machine vide à un premier `quick`, puis un `build` et un `shape`. Runwright n'a encore jamais tourné
-contre un vrai Orca ni un vrai GitHub : lis la dernière section avant de commencer, et garde un oeil sur les sorties.
+This guide goes from an empty machine to a first `quick`, then a `build` and a `shape`. Runwright has never yet run
+against a real Orca nor a real GitHub: read the last section before starting, and keep an eye on the outputs.
 
-## Avant de commencer
+## Before you start
 
-- `git`, `python3` récent, `gh` connecté (scope `repo`), `claude`, l'application Orca **ouverte**.
-- Le plugin installé dans Claude Code (voir `README.md`, *Installation*) ; `/runwright:setup` installe le lanceur
-  `~/.local/bin/runwright`, qui doit être dans le `PATH`.
-- Un petit projet GitHub de test, cloné en local, avec une commande de preuve (par exemple `make test`).
-- Pour s'entraîner sans rien toucher : `RUNWRIGHT_FAKE=1 runwright ...` branche les adapters en mémoire.
+- `git`, a recent `python3`, `gh` logged in (scope `repo`), `claude`, the Orca application **open**.
+- The plugin installed in Claude Code (see `README.md`, *Installation*); `/runwright:setup` installs the launcher
+  `~/.local/bin/runwright`, which must be in the `PATH`.
+- A small GitHub test project, cloned locally, with a proof command (for example `make test`).
+- To practise without touching anything: `RUNWRIGHT_FAKE=1 runwright ...` plugs in the in-memory adapters.
 
-## 1. Préparer la machine
+## 1. Prepare the machine
 
-Dans Claude Code : `/runwright:setup`. Le skill vérifie les outils, crée `~/.runwright/` (et, s'il manque, son
-`config.toml` avec tous les réglages en commentaire), installe le lanceur
-`~/.local/bin/runwright`, enregistre le projet, démarre le first-mate, le monitor et le dashboard dans leurs terminaux
-Orca (un seul de chaque). Chaque étape se rejoue
-sans danger. Vérifie ensuite :
+In Claude Code: `/runwright:setup`. The skill checks the tools, creates `~/.runwright/` (and, if missing, its
+`config.toml` with every setting commented out), installs the launcher
+`~/.local/bin/runwright`, registers the project, starts the first-mate, the monitor and the dashboard in their Orca
+terminals (one of each only). Every step can be run again
+safely. Then check:
 
 ```
-runwright workflows        # les six workflows intégrés doivent être "ok"
+runwright workflows        # the six built-in workflows must be "ok"
 runwright status           # "Live runs (0)", "Open escalations (0)"
 ```
 
-## 2. Préparer le projet
+## 2. Prepare the project
 
-Dans le dossier du projet : `/runwright:init-project`. Il écrit `.runwright/config.toml` (le projet, ses repos, la commande de
-preuve actifs, tous les autres réglages d'un projet en commentaire : `runwright config --complete`), complète `AGENTS.md`, crée sur GitHub les types d'issue (`Feature`, `Bug`, `Task`, `Slice`) et les champs
-`Runwright Size` et `Runwright Trust`. Contrôle le fichier : `[proof] command` doit être la commande dont le succès veut dire « vert ».
-Sans elle, `proof` refuse.
+In the project folder: `/runwright:init-project`. It writes `.runwright/config.toml` (the project, its repos, the proof
+command active, every other project setting commented out: `runwright config --complete`), completes `AGENTS.md`,
+creates on GitHub the issue types (`Feature`, `Bug`, `Task`, `Slice`) and the
+`Runwright Size` and `Runwright Trust` fields. Check the file: `[proof] command` must be the command whose success means
+"green". Without it, `proof` refuses.
 
-## 3. Démarrer le monitor et le dashboard
+## 3. Start the monitor and the dashboard
 
-`/runwright:setup` les a déjà démarrés. À la main, sinon :
+`/runwright:setup` has already started them. Otherwise, by hand:
 
 ```
-runwright monitor                 # dans son propre terminal Orca, un seul
-runwright dashboard               # dans son propre terminal Orca : http://127.0.0.1:7800 (--port pour changer)
+runwright monitor                 # in its own Orca terminal, only one
+runwright dashboard               # in its own Orca terminal: http://127.0.0.1:7800 (--port to change)
 ```
 
-Le monitor réveille le first-mate quand sa boîte a du non-lu ; au repos, aucun token n'est consommé.
+The monitor wakes the first-mate when its mailbox has unread mail; at rest, no token is consumed.
 
-## 4. Un `quick` sur une petite issue
+## 4. A `quick` on a small issue
 
-Crée une petite issue claire (un bug de une ligne, un texte à changer), ouverte, sans *Blocked by*. Puis, depuis le
-first-mate ou à la main :
+Create a small clear issue (a one-line bug, a text to change), open, with no *Blocked by*. Then, from the
+first-mate or by hand:
 
 ```
 runwright launch quick --project owner/repo --issue 12
 ```
 
-Le lancement refuse, en anglais et avec la raison, si l'issue est fermée, déjà jouée, bloquée, ou si la capacité est
-atteinte. Sinon il crée le run et l'ouvre dans un terminal Orca (`runwright run <id>`). Le run : worktree, un tour du
-developer, preuve, push, PR, merge, nettoyage.
+The launch refuses, in English and with the reason, if the issue is closed, already played, blocked, or if capacity is
+reached. Otherwise it creates the run and opens it in an Orca terminal (`runwright run <id>`). The run: worktree, one
+developer turn, proof, push, PR, merge, cleanup.
 
-## 5. Suivre sur le dashboard
+## 5. Follow on the dashboard
 
-Ouvre le dashboard : le run apparaît dans l'onglet de son workflow, avec son nœud courant, ses événements, ses
-rapports et ses coûts. Côté terminal : `runwright status --project owner/repo`.
+Open the dashboard: the run appears in the tab of its workflow, with its current node, its events, its
+reports and its costs. On the terminal side: `runwright status --project owner/repo`.
 
-## 6. Répondre à une escalade
+## 6. Answer an escalation
 
-Un run qui ne peut pas avancer passe en `escalated` et écrit une escalade (cause, contexte, ce qui a été tenté) dans la
-boîte de son propriétaire : le first-mate, ou le captain d'une mission. Le monitor le réveille. En main propre :
+A run that cannot move forward becomes `escalated` and writes an escalation (cause, context, what was tried) in the
+mailbox of its owner: the first-mate, or the captain of a mission. The monitor wakes it. By hand:
 
 ```
-runwright check                                   # lit et acquitte la boîte (--as captain:<projet>:<milestone>)
-runwright remedy <run> retry --instruction "relis le test qui échoue"
-runwright remedy <run> answer --answer "oui, garde l'ancien format"      # cause `question`
+runwright check                                   # reads and acknowledges the mailbox (--as captain:<project>:<milestone>)
+runwright remedy <run> retry --instruction "reread the failing test"
+runwright remedy <run> answer --answer "yes, keep the old format"      # cause `question`
 runwright remedy <run> send_back --node code --instruction "..."
 ```
 
-Remèdes : `answer`, `retry`, `send_back`, `consult`, `reask`, `resume`, `rerun_ci`, `park`, `override`, et `approve` /
-`revise` pour un gate. Ajoute `--decided-alone` quand un agent tranche seul : c'est journalisé et marqué `decided-alone`
-sur l'issue. Une cause `integrity` va toujours au director.
+Remedies: `answer`, `retry`, `send_back`, `consult`, `reask`, `resume`, `rerun_ci`, `park`, `override`, and `approve` /
+`revise` for a gate. Add `--decided-alone` when an agent settles alone: it is journaled and marked `decided-alone`
+on the issue. An `integrity` cause always goes to the director.
 
-## 7. Un `build` supervisé
+## 7. A supervised `build`
 
 ```
 runwright launch build --project owner/repo --issue 14 --trust supervised
 ```
 
-En `supervised`, tous les gates sont `ask` : le run s'arrête au gate `plan` (après le plan de l'architect) et escalade
-`gate.plan`. Lis le plan sur l'issue, puis `runwright remedy <run> approve` (ou `revise --instruction "..."`). Le run
-enchaîne code, preuve, PR, review du reviewer, CI, puis s'arrête au gate `merge` : merge la PR sur GitHub (le monitor
-approuve le gate) ou `runwright remedy <run> approve`. En `review` (le défaut), seul le merge attend ; en `full`,
-rien n'attend. Le niveau vient du champ `Runwright Trust` de l'issue, sinon de `[trust] default` ; `--trust` et `--gate` ne
-peuvent que serrer.
+In `supervised`, all gates are `ask`: the run stops at the `plan` gate (after the architect's plan) and escalates
+`gate.plan`. Read the plan on the issue, then `runwright remedy <run> approve` (or `revise --instruction "..."`). The
+run goes on with code, proof, PR, the reviewer's review, CI, then stops at the `merge` gate: merge the PR on GitHub
+(the monitor approves the gate) or `runwright remedy <run> approve`. In `review` (the default), only the merge waits;
+in `full`, nothing waits. The level comes from the issue's `Runwright Trust` field, else from `[trust] default`;
+`--trust` and `--gate` can only tighten.
 
-## 8. Un `shape`
+## 8. A `shape`
 
 ```
-runwright launch shape --project owner/repo --request "permettre d'exporter les rapports en CSV"
+runwright launch shape --project owner/repo --request "allow exporting reports as CSV"
 ```
 
-Pas d'issue : le product cadre la demande, l'architect donne la taille (`small` ou `medium`) et les points techniques, puis le gate
-`ready`. Après `approve`, l'action `publish_issues` crée les issues (type, taille, milestone, *Blocked by*). Elles
-sont ensuite jouables par `quick` ou `build`. Pour une capability entière, `frame` découpe en features et slices.
+No issue: the product frames the request, the architect gives the size (`small` or `medium`) and the technical points,
+then the `ready` gate. After `approve`, the `publish_issues` action creates the issues (type, size, milestone,
+*Blocked by*). They can then be played by `quick` or `build`. For a whole capability, `frame` splits it into features
+and slices.
 
-## Ce qui n'a pas encore été essayé contre un vrai Orca / GitHub
+## What has not yet been tried against a real Orca / GitHub
 
-Tout le code passe ses 300 tests sur des fakes ; les adapters réels sont écrits d'après la documentation des CLI, pas
-d'après une exécution. Au premier essai, le director surveille :
+All the code passes its 300 tests on fakes; the real adapters are written from the CLI documentation, not
+from an execution. On the first try, the director watches:
 
 **Orca** (`runwright/adapters/orca.py`)
-- **Les formes JSON des reçus sont supposées.** L'adapter cherche des clés par nom, où qu'elles soient : `messageId`
-  / `id` (un message), `path` / `worktreePath` (un worktree), `dispatchId` (un worker), `terminalHandle` / `terminal` /
-  `handle`, `status` / `state`, et des chaînes qui commencent par `run_` ou `term_`. Une clé différente donne une
-  erreur « returned no ... id » ou un chemin vide.
-- **Orca n'a pas d'accusé par message.** `ack` est tenu par Runwright dans `~/.runwright/orca-boxes.json` (liste `acked`) et
-  `check` lit toujours en `--peek`. Ce fichier est donc l'état des boîtes : ne pas le supprimer en route.
-- **La boîte nommée crée un terminal.** `first-mate` et `captain:...` sont chacun un terminal titré plus une Run Orca
-  liée (`terminal create`, puis `orchestration run-create --from`) : vérifie qu'il n'apparaît pas un terminal en trop
-  ni que la boîte du first-mate est créée deux fois.
-- **Le format des messages** : une ligne d'en-tête JSON `{"runwright": "message", ...}` puis le corps JSON, dans `--body`.
-  Un message natif d'Orca (`worker_done`, `ask`) est traduit ; si Orca change ses champs, il devient un simple `fact`.
-- **Les questions des workers** passent par `orchestration ask`, la réponse par `orchestration reply` : le worker
-  doit être réveillé avec la réponse.
-- **Les workers** : `worker-start --spec-file -` (prompt sur l'entrée standard), `worker-stop`, `worker-show`. Une
-  relance (`reask`, `resume`) écrit dans le terminal du worker : il faut que son handle soit connu.
-- **`runwright run` dans son terminal** : le terminal du run est ouvert par `terminal create --command ... --keep-open` ;
-  le monitor suit le pid et le handle du terminal pour dire qu'un run est mort.
-- **L'attente** : `check --wait --timeout-ms` d'un run bloque jusqu'à un message ; vérifie qu'elle rend bien la main
-  à l'échéance (sinon la relance d'un worker silencieux ne se déclenche pas).
+- **The JSON shapes of the receipts are assumed.** The adapter looks for keys by name, wherever they are: `messageId`
+  / `id` (a message), `path` / `worktreePath` (a worktree), `dispatchId` (a worker), `terminalHandle` / `terminal` /
+  `handle`, `status` / `state`, and strings starting with `run_` or `term_`. A different key gives a
+  "returned no ... id" error or an empty path.
+- **Orca has no per-message acknowledgement.** `ack` is kept by Runwright in `~/.runwright/orca-boxes.json` (`acked`
+  list) and `check` always reads with `--peek`. This file is therefore the state of the mailboxes: do not delete it
+  along the way.
+- **The named mailbox creates a terminal.** `first-mate` and `captain:...` are each a titled terminal plus a bound
+  Orca Run (`terminal create`, then `orchestration run-create --from`): check that no extra terminal appears
+  and that the first-mate's mailbox is not created twice.
+- **The message format**: one JSON header line `{"runwright": "message", ...}` then the JSON body, in `--body`.
+  A native Orca message (`worker_done`, `ask`) is translated; if Orca changes its fields, it becomes a plain `fact`.
+- **The workers' questions** go through `orchestration ask`, the answer through `orchestration reply`: the worker
+  must be woken with the answer.
+- **The workers**: `worker-start --spec-file -` (prompt on standard input), `worker-stop`, `worker-show`. A
+  nudge (`reask`, `resume`) writes in the worker's terminal: its handle must be known.
+- **`runwright run` in its terminal**: the run's terminal is opened by `terminal create --command ... --keep-open`;
+  the monitor follows the pid and the terminal handle to say that a run is dead.
+- **Waiting**: a run's `check --wait --timeout-ms` blocks until a message; check that it does give back control
+  at the deadline (otherwise the nudge of a silent worker is not triggered).
 
 **GitHub** (`runwright/adapters/github.py`)
-- **GraphQL récent** : `issueType`, `issueFieldValues` / `issueFields` / `setIssueFieldValue` (champs d'issue, `Size`,
-  `Mode`) et `blockedBy` / `addBlockedBy` sont des API récentes ; l'en-tête `X-Github-Next-Global-ID: 1` est envoyé.
-  Un compte personnel peut demander `gh auth refresh -h github.com -s user`.
-- Le champ ou le type absent est refusé avec un message : crée-les d'abord (`/runwright:init-project`).
-- **Le milestone** : retrouvé par titre (`milestones(query:)`, 100 issues au plus) ; une mission en dépend.
-- **La CI** : l'état agrégé (`none`, `pending`, `red`, `green`) est déduit des `statusCheckRollup` ; un dépôt sans CI
-  rend `none`, que `wait_ci` n'accepte que s'il se déclare sans CI (`ci_required = false` dans son entrée `[[repos]]`,
-  ou `[ci] required = false`) ; sinon le run escalade `wait_ci.no_checks`.
+- **Recent GraphQL**: `issueType`, `issueFieldValues` / `issueFields` / `setIssueFieldValue` (issue fields, `Size`,
+  `Mode`) and `blockedBy` / `addBlockedBy` are recent APIs; the `X-Github-Next-Global-ID: 1` header is sent.
+  A personal account may ask for `gh auth refresh -h github.com -s user`.
+- A missing field or type is refused with a message: create them first (`/runwright:init-project`).
+- **The milestone**: found by title (`milestones(query:)`, 100 issues at most); a mission depends on it.
+- **CI**: the aggregated state (`none`, `pending`, `red`, `green`) is deduced from the `statusCheckRollup`; a
+  repository without CI returns `none`, which `wait_ci` only accepts if it declares itself without CI
+  (`ci_required = false` in its `[[repos]]` entry, or `[ci] required = false`); otherwise the run escalates
+  `wait_ci.no_checks`.
 
-**Runwright lui-même**
-- Le `repos` de la config est lu comme une liste de `{name, path}` par le moteur, alors que `/runwright:init-project`
-  l'écrit comme une liste de noms : à vérifier sur un projet à plusieurs repos (sans `repos`, le projet a un seul repo,
-  son dossier).
-- Aucun worker (`claude`) n'a encore suivi les prompts des skills : les rapports par `runwright report` sont à lire de près.
-- Le coût (table `costs`) n'est renseigné par rien d'automatique pour l'instant : les budgets de mission ne mordent pas.
+**Runwright itself**
+- The config's `repos` is read as a list of `{name, path}` by the engine, while `/runwright:init-project`
+  writes it as a list of names: to check on a project with several repos (without `repos`, the project has one repo,
+  its folder).
+- No worker (`claude`) has yet followed the skills' prompts: read the `runwright report` reports closely.
+- The cost (`costs` table) is filled by nothing automatic for now: mission budgets do not bite.
 
-Au premier essai, regarde dans cet ordre : `runwright status`, le dashboard, `~/.runwright/orca-boxes.json`, puis les événements
-du run. Un run qui plante passe en `failed` (message sur la sortie d'erreur) et `runwright run <id>` le reprend.
+On the first try, look in this order: `runwright status`, the dashboard, `~/.runwright/orca-boxes.json`, then the
+run's events. A run that crashes becomes `failed` (message on standard error) and `runwright run <id>` resumes it.
