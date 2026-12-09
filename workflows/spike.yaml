@@ -16,9 +16,9 @@ nodes:
       Outcome: confirmed | refuted | inconclusive — the answer in one line
       Hypothesis    what we wanted to know
       Tried         the least code that was written, and how it was run
-      Result        what was observed
+      Result        what was observed (numbers, errors, limits), and what it means for the shaping
       Branch        the link to the branch, `https://github.com/<owner>/<repo>/tree/<branch>` (the origin URL, the branch from `git branch --show-current`)
-      Proposed ADR  the path of the proposed ADR; absent when there is none
+      Proposed ADR  the link to the file on the branch, `https://github.com/<owner>/<repo>/blob/<branch>/docs/adr/spike-<issue>-<slug>.md`, with its decision in one line; absent when there is none
       The first line is `Outcome:` with one outcome only. An `inconclusive` outcome is a `done`; report `blocked` only when the hypothesis cannot be tried. Give `{"outcome": "<confirmed | refuted | inconclusive>"}` as your report data, nothing else.
     for_each: repos
     on:

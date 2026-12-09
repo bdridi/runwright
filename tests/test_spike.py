@@ -87,7 +87,6 @@ class FermeLIssue(unittest.TestCase):
         self.assertEqual([], [call for call in self.host.calls if call[0] == "close_issue"])
 
 
-
 class UnSpikeReadyDemarreSpike(BuildingCase):
     """C1 : un Spike `ready` lance le workflow `spike`, sans en passer par sa Size."""
 
@@ -169,6 +168,13 @@ class LArchitecteSaitCeQuIlRend(unittest.TestCase):
             with self.subTest(name):
                 self.assertIn("docs/adr/spike-<issue>-<slug>.md", text)
                 self.assertIn("`Proposed`", text)
+
+    def test_c4_l_adr_est_un_lien_et_le_resultat_dit_ce_qu_il_change_pour_le_shaping(self):
+        for name, text in self.texts().items():
+            with self.subTest(name):
+                self.assertIn("/blob/<branch>/docs/adr/spike-<issue>-<slug>.md", text)
+                self.assertIn("decision in one line", text)
+                self.assertIn("what it means for the shaping", text)
 
     def test_c4_jamais_de_push_ni_de_pull_request(self):
         for name, text in self.texts().items():

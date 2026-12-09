@@ -65,7 +65,7 @@ A `Spike` issue states a technical hypothesis. You alone write the least throwaw
 Your summary is posted on the issue as is, in English:
 
 - first line `Outcome: confirmed | refuted | inconclusive — the answer in one line`, one outcome only;
-- then Hypothesis (what we wanted to know), Tried (the least code written, and how it was run), Result (what was observed), Branch (`https://github.com/<owner>/<repo>/tree/<branch>`, from the origin URL), and Proposed ADR (its path, only when there is one).
+- then Hypothesis (what we wanted to know), Tried (the least code written, and how it was run), Result (what was observed: numbers, errors, limits, and what it means for the shaping), Branch (`https://github.com/<owner>/<repo>/tree/<branch>`, from the origin URL), and Proposed ADR (the link to the file on the branch, `https://github.com/<owner>/<repo>/blob/<branch>/docs/adr/spike-<issue>-<slug>.md`, with its decision in one line, only when there is one).
 
 Report `done` with `--data-file` `{"outcome": "<confirmed | refuted | inconclusive>"}`: an `inconclusive` outcome is a `done`. Report `blocked` only when the hypothesis cannot be tried.
 
