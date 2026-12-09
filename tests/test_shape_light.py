@@ -15,8 +15,9 @@ ROOT = Path(__file__).resolve().parent.parent
 PLUGIN = ROOT / "plugins" / "runwright-shape"
 MANIFEST = PLUGIN / ".claude-plugin" / "plugin.json"
 SKILL = PLUGIN / "skills" / "shape-light" / "SKILL.md"
-LINKS = ("bin", "runwright", "config", "philosophy",
-         "skills/product", "skills/architect", "skills/ux", "skills/ddd")
+# chaque lien du plugin et ce qu'il désigne dans le repo ; `bin` y est `cli` : claude.ai refuse un plugin avec un `bin/`
+LINKS = {"cli": "bin", **{name: name for name in ("runwright", "config", "philosophy", "skills/product",
+                                                  "skills/architect", "skills/ux", "skills/ddd")}}
 CLOUD_PYTHON = (3, 11)
 
 
@@ -55,11 +56,14 @@ class PluginTest(unittest.TestCase):
         self.assertNotIn("version", manifest)
 
     def test_chaque_fichier_partage_est_un_lien_relatif_vers_celui_du_repo(self):
-        for link in LINKS:
+        for link, target in LINKS.items():
             with self.subTest(link=link):
                 self.assertTrue((PLUGIN / link).is_symlink())
                 self.assertFalse(os.path.isabs(os.readlink(PLUGIN / link)))
-                self.assertEqual(ROOT / link, (PLUGIN / link).resolve())
+                self.assertEqual(ROOT / target, (PLUGIN / link).resolve())
+
+    def test_le_plugin_n_a_pas_de_dossier_bin_que_claude_ai_refuse(self):
+        self.assertFalse((PLUGIN / "bin").exists())
 
     def test_les_seuls_fichiers_propres_au_plugin_sont_son_manifeste_et_son_skill(self):
         self.assertEqual({MANIFEST, SKILL}, _real_files(PLUGIN))
@@ -72,7 +76,7 @@ class PluginTest(unittest.TestCase):
 
 
 class ResolverTestCase(unittest.TestCase):
-    """Le résolveur lancé par le `bin` du plugin, depuis un projet, avec un `RUNWRIGHT_HOME` neuf et vide."""
+    """Le résolveur lancé par le `cli` du plugin, depuis un projet, avec un `RUNWRIGHT_HOME` neuf et vide."""
 
     def setUp(self):
         self.project, self.home = self.folder(), self.folder()
@@ -83,7 +87,7 @@ class ResolverTestCase(unittest.TestCase):
         return Path(folder.name).resolve()
 
     def instructions(self, role: str) -> str:
-        done = subprocess.run([sys.executable, str(PLUGIN / "bin" / "runwright"), "instructions", "--role", role],
+        done = subprocess.run([sys.executable, str(PLUGIN / "cli" / "runwright"), "instructions", "--role", role],
                               cwd=self.project, env={**os.environ, "RUNWRIGHT_HOME": str(self.home)},
                               capture_output=True, text=True)
         self.assertEqual((0, ""), (done.returncode, done.stderr))

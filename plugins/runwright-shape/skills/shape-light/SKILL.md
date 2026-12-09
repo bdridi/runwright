@@ -19,7 +19,7 @@ While shaping, never edit production code, tests or config and never create a br
 The plugin root is two folders above this skill's base directory. Before playing a role, run its resolver from the project's folder, with `<root>` and `<role>` filled in:
 
 ```sh
-RUNWRIGHT_HOME="$(mktemp -d)" python3 "<root>/bin/runwright" instructions --role <role>
+RUNWRIGHT_HOME="$(mktemp -d)" python3 "<root>/cli/runwright" instructions --role <role>
 ```
 
 Keep the command as it is: the empty `RUNWRIGHT_HOME` keeps any machine file out. Read the files it prints, the director's philosophy included. Where it names the skill `/runwright:<skill>`, load `/runwright-shape:<skill>`.
