@@ -135,6 +135,41 @@ class ShipyardTest(unittest.TestCase):
         self.assertIsNone(shipyard.workflow(None, "machine", "build"))
         self.assertIsNone(shipyard.workflow(None, "project", "build"))
 
+    def test_c2_le_texte_de_build_est_valide_avec_son_dessin_et_son_nom(self):
+        text = (PLUGIN / "build.yaml").read_text()
+        answer = shipyard.check({"project": None, "layer": "project", "text": text})
+        self.assertEqual((True, None, None, "build"), (answer["valid"], answer["error"], answer["line"], answer["name"]))
+        self.assertEqual(flow.shape(workflow.load(PLUGIN / "build.yaml")), answer["flow"])
+
+    def test_c2_une_cible_inconnue_est_invalide_avec_sa_ligne(self):
+        text = (PLUGIN / "build.yaml").read_text()
+        old = "      rejected:\n        next: code\n"
+        self.assertIn(old, text)
+        broken = text.replace(old, "      rejected:\n        next: coder\n")
+        answer = shipyard.check({"project": None, "layer": "project", "text": broken})
+        self.assertFalse(answer["valid"])
+        self.assertIsNone(answer["flow"])
+        self.assertTrue(answer["line"])
+        self.assertEqual(f"line {answer['line']}: node 'review': unknown target node 'coder'", answer["error"])
+        self.assertEqual("build", answer["name"])
+
+    def test_c2_un_texte_qui_ne_se_lit_pas_est_invalide_sans_nom(self):
+        answer = shipyard.check({"project": None, "layer": "machine", "text": "name: [\n"})
+        self.assertFalse(answer["valid"])
+        self.assertIsNone(answer["name"])
+
+    def test_c2_une_action_de_projet_est_valide_en_couche_projet_seulement(self):
+        self._register()
+        (self.folder / ".runwright").mkdir()
+        (self.folder / ".runwright" / "config.toml").write_text('[actions.reindex]\ncommand = "true"\n')
+        text = ("name: shared\nfamily: building\ninput: issue\nstart: index\nnodes:\n  index:\n"
+                "    action: reindex\n    on:\n      ok: done\n")
+        project = shipyard.check({"project": "bdridi/flownest", "layer": "project", "text": text})
+        machine = shipyard.check({"project": "bdridi/flownest", "layer": "machine", "text": text})
+        self.assertTrue(project["valid"])
+        self.assertFalse(machine["valid"])
+        self.assertIn("unknown action 'reindex'", machine["error"])
+
 
 if __name__ == "__main__":
     unittest.main()

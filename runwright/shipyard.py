@@ -72,6 +72,31 @@ def _flow(row: dict, file: definitions.WorkflowFile, project_config: dict, machi
     return flow.shape(load_file(file, project_config, machine_config)) if row["valid"] else None
 
 
+def check(body: dict) -> dict:
+    """Le verdict d'un texte en cours d'écriture, avec le validateur de `runwright workflows` (rôles et actions de la
+    couche visée) : `{valid, error, line, flow, name}`. Ne lève jamais pour un YAML cassé ; une couche autre que
+    `machine` est lue comme `project`."""
+    layer = "machine" if body.get("layer") == "machine" else "project"
+    folder = _folder(body.get("project"))
+    roles, known = _validator(layer, load_config(folder), load_config(None))
+    text = body.get("text") or ""
+    try:
+        loaded = definitions.load_text(text, roles, known)
+    except definitions.WorkflowError as error:
+        return {"valid": False, "error": str(error), "line": error.line, "flow": None, "name": _name_of(text)}
+    return {"valid": True, "error": None, "line": None, "flow": flow.shape(loaded), "name": loaded.name}
+
+
+def _name_of(text: str) -> str | None:
+    """Le `name:` d'un texte qui se lit comme un mapping, sinon None."""
+    try:
+        data = yamlish.parse(text)
+    except yamlish.YamlishError:
+        return None
+    name = data.get("name") if isinstance(data, dict) else None
+    return name if isinstance(name, str) else None
+
+
 def blocks(project: str | None) -> dict:
     """Les briques d'un workflow dans le périmètre : les actions du plugin et du projet, les rôles de la config
     effective (avec la couche qui les pose), les gates et les fins. *All projects* : celles du plugin et de la machine."""
