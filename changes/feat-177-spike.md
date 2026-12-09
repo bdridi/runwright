@@ -1,1 +1,0 @@
-A ready Spike issue starts the new `spike` workflow: the architect checks a hypothesis with throwaway code on its own branch, which the run pushes without a pull request, then labels the outcome, posts the report and closes the issue.

@@ -1,5 +1,15 @@
 # Release notes
 
+## 0.53.0
+
+### Features
+
+- A ready Spike issue starts the new `spike` workflow: the architect checks a hypothesis with throwaway code on its own branch, which the run pushes without a pull request, then labels the outcome, posts the report and closes the issue. (#177)
+
+### Fixes
+
+- A developer sent back to code by a red CI now reads in its prompt which checks failed (name, link, log tail). (#172)
+
 ## 0.52.0
 
 ### Features
