@@ -11,7 +11,7 @@ from pathlib import Path
 
 from runwright import (actions, building, capacity, commands as director_commands, defects, dock as docking, finish, launch as launching, machine,
                        publish as publishing, quota, rework, doctor as doctoring, doctor_report, effective, filing,
-                       instructions, journal, routing, scope, shipyard, upgrade as upgrading, workflow as workflows,
+                       drafts as issue_drafts, instructions, journal, routing, scope, shipyard, upgrade as upgrading, workflow as workflows,
                        workspace as workspaces)
 from runwright.adapters.fake_code_host import FakeCodeHost
 from runwright.adapters.fake_orchestrator import FakeOrchestrator
@@ -341,6 +341,27 @@ def _instructions(args, wiring) -> int:
         raise CommandError(f"unknown role '{args.role}' (one of: {', '.join(skills)})")
     print(instructions.describe(args.role, skills[args.role], project_dir))
     return 0
+
+
+def _drafts(args, wiring) -> int:
+    """Ne lit que des fichiers : ni base, ni port, ni GitHub, `wiring` ne sert pas."""
+    project_dir = _project_layer(args.project_dir)
+    config = load_config(project_dir) if project_dir else None
+    found = _read_drafts(args.drafts)
+    try:
+        issues = issue_drafts.issues(found, config, args.repo)
+    except ValueError as error:
+        raise CommandError(str(error)) from error
+    print(json.dumps({"runwright": config is not None, "issues": issues}, ensure_ascii=False, indent=2))
+    return 0
+
+
+def _read_drafts(path: str) -> list[dict]:
+    text = _read_text(path)
+    try:
+        return issue_drafts.read(text)
+    except ValueError as error:
+        raise CommandError(f"{error} in {path}") from error
 
 
 def _project_layer(folder: str) -> str | None:
@@ -891,6 +912,7 @@ def _add_launch(commands) -> None:
 def _add_run_commands(commands) -> None:
     _add_config(commands)
     _add_instructions(commands)
+    _add_drafts(commands)
     sub = _command(commands, "status", _status, "Show the live runs, the open escalations, the parked runs and the active missions.",
                    examples=['runwright status --project flownest'])
     sub.add_argument("--project")
@@ -960,6 +982,13 @@ def _add_instructions(commands) -> None:
                                                             "and the layers' files, with their precedence.")
     sub.add_argument("--role", required=True, help="a role of the config, first-mate or captain")
     sub.add_argument("--project", help="alias or owner/repo (default: the current folder's project, if it is one)")
+
+
+def _add_drafts(commands) -> None:
+    sub = _command(commands, "drafts", _drafts, "Print, as JSON, the issues to create from a drafts file, in order "
+                                                "(read-only).")
+    sub.add_argument("--repo", required=True, help="owner/name of the repository that holds the specs")
+    sub.add_argument("--drafts", required=True, help="a drafts JSON, or the specs pull request's description")
 
 
 def _add_messaging(commands) -> None:
