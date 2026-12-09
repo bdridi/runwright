@@ -250,6 +250,62 @@ class ShipyardTest(unittest.TestCase):
             self._save(project="bdridi/home")
         self.assertEqual("this project has no project layer", str(raised.exception))
 
+    def test_c4_une_edition_avec_le_digest_ouvert_ecrit_sinon_le_fichier_a_change(self):
+        self._register()
+        path = self._project("build-copy", self._copy())
+        opened = shipyard.workflow("bdridi/flownest", "project", "build-copy")
+        edited = self._copy() + "# edited\n"
+        path.write_text(self._copy() + "# in an IDE\n")
+        with self.assertRaises(shipyard.Refused) as raised:
+            self._save(mode="edit", base=opened["digest"], text=edited)
+        self.assertEqual("build-copy changed on disk since you opened it: reload it", str(raised.exception))
+        self.assertEqual(self._copy() + "# in an IDE\n", path.read_text())
+        self._save(mode="edit", base=shipyard._digest(path), text=edited)
+        self.assertEqual(edited, path.read_text())
+
+    def _run(self, id, status="running", project="bdridi/flownest", workflow="review-only", **over):
+        return {"id": id, "project": project, "issue": 7, "status": status, "workflow": workflow, **over}
+
+    def _review_only(self):
+        return (PLUGIN / "quick.yaml").read_text().replace("name: quick", "name: review-only")
+
+    def test_c4_runs_using_ne_garde_que_les_runs_vivants_qui_jouent_ce_fichier(self):
+        (self.home / "config.toml").write_text(
+            f'[projects.a]\nproject = "o/a"\npath = "{self.folder}/a"\n[projects.b]\nproject = "o/b"\n'
+            f'path = "{self.folder}/b"\n')
+        self._write(self.folder / "b" / ".runwright" / "workflows", "review-only", self._review_only())
+        store = FakeStore([
+            self._run("r1", "running", "o/a"), self._run("r2", "parked", "o/a"), self._run("r3", "done", "o/a"),
+            self._run("r4", "running", "o/a", trust="interactive"), self._run("r5", "running", "o/b"),
+            self._run("r6", "waiting", "o/ailleurs"), self._run("r7", "running", "o/a", workflow="build")])
+        found = shipyard.runs_using(store, "o/a", "machine", "review-only")
+        self.assertEqual(["r1", "r2", "r6"], [run["id"] for run in found])
+        self.assertEqual({"id": "r1", "project": "o/a", "issue": 7, "status": "running"}, found[0])
+        self.assertEqual(["r5"], [run["id"] for run in shipyard.runs_using(store, "o/b", "project", "review-only")])
+
+    def test_c4_une_ecriture_sur_des_runs_vivants_demande_confirmation(self):
+        self._register()
+        store = FakeStore([self._run("r1"), self._run("r2", "parked")])
+        text = self._review_only()
+        body = {"project": "bdridi/flownest", "layer": "machine", "name": "review-only", "text": text, "mode": "new"}
+        with self.assertRaises(shipyard.Refused) as raised:
+            shipyard.save(store, body)
+        self.assertEqual("2 live runs use review-only: they take the new version when they resume",
+                         str(raised.exception))
+        self.assertEqual(["r1", "r2"], [run["id"] for run in raised.exception.runs])
+        self.assertFalse((self.home / "workflows" / "review-only.yaml").exists())
+        shipyard.save(store, {**body, "confirm": True})
+        self.assertTrue((self.home / "workflows" / "review-only.yaml").exists())
+
+    def test_c4_un_seul_run_vivant_se_dit_au_singulier_et_aucun_ne_demande_rien(self):
+        self._register()
+        body = {"project": "bdridi/flownest", "layer": "machine", "name": "review-only", "text": self._review_only(),
+                "mode": "new"}
+        with self.assertRaises(shipyard.Refused) as raised:
+            shipyard.save(FakeStore([self._run("r1")]), body)
+        self.assertEqual("1 live run uses review-only: it takes the new version when it resumes", str(raised.exception))
+        shipyard.save(FakeStore(), body)
+
 
 class FakeStore:
     def __init__(self, runs=()):

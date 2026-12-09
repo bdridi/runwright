@@ -6,10 +6,11 @@ import os
 import tempfile
 from pathlib import Path
 
-from runwright import actions, blocks as building_blocks, workflow as definitions, yamlish
+from runwright import actions, blocks as building_blocks, workspace, workflow as definitions, yamlish
 from runwright.dashboard import flow
 from runwright.config import layers, load_config, registered_dir
 
+LIVE = ("running", "waiting", "escalated", "parked")  # les runs qui reprendront avec la version écrite
 MAX_BYTES = 256 * 1024  # la taille d'un workflow écrit par le Shipyard
 
 
@@ -124,7 +125,8 @@ def save(store, body: dict) -> dict:
     roles, known = _validator(layer, load_config(_folder(project)), load_config(None))
     _check_text(text, name, roles, known)
     path = _target(folder, layer, name)
-    _check_free(path, layer, name, body.get("mode"))
+    _check_free(path, layer, name, body.get("mode"), body.get("base"))
+    _confirm_live_runs(runs_using(store, project, layer, name), name, body.get("confirm"))
     _write(path, text)
     return workflow(project, layer, name)
 
@@ -169,9 +171,37 @@ def _target(folder: Path, layer: str, name: str) -> Path:
     return path
 
 
-def _check_free(path: Path, layer: str, name: str, mode: str | None) -> None:
+def _check_free(path: Path, layer: str, name: str, mode: str | None, base: str | None) -> None:
     if mode == "new" and path.exists():
         raise Refused(f"a {layer} workflow named {name} already exists")
+    if mode == "edit" and (not path.exists() or _digest(path) != base):
+        raise Refused(f"{name} changed on disk since you opened it: reload it")
+
+
+def _confirm_live_runs(runs: list[dict], name: str, confirm) -> None:
+    if not runs or confirm is True:
+        return
+    many = len(runs) > 1
+    raise Refused(f"{len(runs)} live runs use {name}: they take the new version when they resume" if many else
+                  f"1 live run uses {name}: it takes the new version when it resumes", runs)
+
+
+def runs_using(store, project: str | None, layer: str, name: str) -> list[dict]:
+    """Les runs vivants (hors session du director) qui jouent le fichier `(layer, name)` : ceux du projet pour un
+    workflow de projet ; pour un workflow de la machine, ceux dont le projet n'en a pas un de même nom (un projet non
+    inscrit est gardé : sa couche projet est inconnue, mieux vaut avertir que manquer). Partagé avec la suppression."""
+    machine = load_config(None)
+    chosen = _folder(project)
+    return [{"id": run["id"], "project": run["project"], "issue": run["issue"], "status": run["status"]}
+            for run in store.runs(None)
+            if run["status"] in LIVE and not workspace.is_interactive(run) and run["workflow"] == name
+            and _plays(registered_dir(run["project"], machine), layer, name, chosen)]
+
+
+def _plays(run_folder: str | None, layer: str, name: str, chosen: str | None) -> bool:
+    if layer == "project":
+        return run_folder is not None and run_folder == chosen
+    return not any((file.layer, file.name) == ("project", name) for file in definitions.layered(run_folder))
 
 
 def _write(path: Path, text: str) -> None:
