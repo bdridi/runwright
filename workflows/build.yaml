@@ -5,8 +5,8 @@ description: An issue to a merged pull request, with a plan, a proof, a review a
 start: home_worktree
 nodes:
   home_worktree:
-    # Sans for_each : le worktree du repo home. Le plan s'y écrit, sur la branche du run, jamais dans le dossier du
-    # repo ; le nœud `worktree` le réutilise si le plan met le home en jeu.
+    # Without for_each: the home repo's worktree. The plan is written there, on the run's branch, never in the repo's
+    # folder; the `worktree` node reuses it if the plan puts the home in play.
     action: worktree
     on:
       ok: plan
@@ -70,7 +70,7 @@ nodes:
         next: resolve
         max: 1
   resolve:
-    # La PR est en conflit avec sa base : GitHub n'y lance aucune CI.
+    # The PR conflicts with its base: GitHub runs no CI on it.
     role: developer
     prompt: "The pull request conflicts with its base branch. Run git fetch, merge origin's default branch into your branch, resolve the conflicts and commit. Never rebase, never push."
     for_each: repos
@@ -78,8 +78,8 @@ nodes:
       done: proof
       blocked: escalate
   merge_gate:
-    # Selon la confiance du run : `skip` merge seul ; `ask` attend le director (il merge la PR sur GitHub, ou répond
-    # approve ; revise renvoie au code avec sa consigne).
+    # According to the run's trust: `skip` merges alone; `ask` waits for the director (they merge the PR on GitHub, or
+    # answer approve; revise sends back to the code with their instruction).
     gate: merge
     on:
       approve: merge
@@ -99,8 +99,8 @@ nodes:
     on:
       ok: home_cleanup
   home_cleanup:
-    # Le worktree du home, quand le plan ne l'a pas mis en jeu (déjà retiré sinon).
-    # `red` : il porte des commits sur aucun remote, le propriétaire les pousse ou les abandonne.
+    # The home's worktree, when the plan did not put it in play (already removed otherwise).
+    # `red`: it holds commits that are on no remote, the owner pushes them or abandons them.
     action: cleanup
     on:
       ok: done

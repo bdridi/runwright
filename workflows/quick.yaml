@@ -43,7 +43,7 @@ nodes:
         next: resolve
         max: 1
   resolve:
-    # La PR est en conflit avec sa base : GitHub n'y lance aucune CI.
+    # The PR conflicts with its base: GitHub runs no CI on it.
     role: developer
     prompt: "The pull request conflicts with its base branch. Run git fetch, merge origin's default branch into your branch, resolve the conflicts and commit. Never rebase, never push."
     for_each: repos

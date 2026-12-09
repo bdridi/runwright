@@ -68,7 +68,7 @@ class ScenarioTest(_TemporaryFolders):
         text = path.read_text(encoding="utf-8")
         self.assertEqual(0, code)
         self.assertEqual(tomllib.loads(active), tomllib.loads(text))
-        self.assertIn("# lanes = 2                      # runs vivants de la famille par projet\n", text)
+        self.assertIn("# lanes = 2                      # live runs of the family per project\n", text)
         self.assertIn("# [roles.developer]\n", text)
         self.assertNotIn("machine_lanes = 10", text)
         self.assertNotIn("[dashboard]", text)
@@ -161,7 +161,7 @@ class ExistingFileTest(unittest.TestCase):
 
     def test_une_cle_commentee_sous_une_autre_valeur_ou_un_autre_commentaire_ne_manque_pas(self):
         complete, _ = self.completed("", "machine")
-        for before, after in (("# lanes = 2                      # runs vivants de la famille par projet", "# lanes = 7 # mine"),
+        for before, after in (("# lanes = 2                      # live runs of the family per project", "# lanes = 7 # mine"),
                               ('# "ready.Bug"            = "heal"', '#"ready.Bug" = "build"'),
                               ('# default = "review"  ', '# default = "full"  ')):
             self.assertIn(before, complete)
