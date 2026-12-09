@@ -1,0 +1,130 @@
+"""Tests du fichier de config commenté (#196) : tous les réglages des défauts, actifs seulement s'ils sont donnés, pour
+un projet et pour la machine. Jamais le vrai `~/.runwright` : `RUNWRIGHT_HOME` est un dossier temporaire."""
+
+import contextlib
+import io
+import os
+import tempfile
+import tomllib
+import unittest
+from pathlib import Path
+from unittest import mock
+
+from runwright import cli, effective, machine
+from runwright.config import plugin_root
+from tests.test_launch import make_ports
+
+DEFAULTS = (plugin_root() / "config" / "default.toml").read_text(encoding="utf-8")
+
+FLOWNEST = """\
+# La config de FlowNest.
+project = "FlowNestFR/flownest-specs"
+
+[[repos]]
+name = "specs"
+path = "/work/flownest-specs"
+role = "home"
+
+[[repos]]
+name = "api"
+path = "/work/flownest-api"
+
+[proof]
+command = "make test"
+
+[roles.reviewer]
+model = "opus"
+"""
+
+
+class _TemporaryFolders(unittest.TestCase):
+    """Une machine et un projet dans des dossiers temporaires."""
+
+    def setUp(self):
+        self.home = self._folder()
+        self.project = self._folder()
+        patcher = mock.patch.dict(os.environ, {"RUNWRIGHT_HOME": str(self.home)})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def _folder(self) -> Path:
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        return Path(folder.name)
+
+    def write_project_config(self, text: str) -> Path:
+        path = self.project / ".runwright" / "config.toml"
+        path.parent.mkdir(exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+        return path
+
+
+class ScenarioTest(_TemporaryFolders):
+    @unittest.expectedFailure
+    def test_c1_un_projet_neuf_garde_son_actif_et_recoit_chaque_reglage_de_projet_commente(self):
+        active = 'project = "acme/app"\n\n[proof]\ncommand = "make test"\n\n[philosophy]\nsets = ["tdd"]\n'
+        path = self.write_project_config(active)
+        with contextlib.redirect_stdout(io.StringIO()):
+            code = cli.main(["config", "--complete", "--project-dir", str(self.project)])
+        text = path.read_text(encoding="utf-8")
+        self.assertEqual(0, code)
+        self.assertEqual(tomllib.loads(active), tomllib.loads(text))
+        self.assertIn("# lanes = 2                      # runs vivants de la famille par projet\n", text)
+        self.assertIn("# [roles.developer]\n", text)
+        self.assertNotIn("machine_lanes = 10", text)
+        self.assertNotIn("[dashboard]", text)
+
+    @unittest.expectedFailure
+    def test_c2_setup_ecrit_le_fichier_de_la_machine_quand_il_manque(self):
+        ports, config = make_ports()
+        self.addCleanup(ports.store.close)
+        machine.setup(ports, config, launcher=self.project / "bin" / "runwright", path_env="")
+        text = (self.home / "config.toml").read_text(encoding="utf-8")
+        self.assertEqual({}, tomllib.loads(text))
+        self.assertIn("# machine_lanes = 10", text)
+        self.assertIn("# [dashboard]\n", text)
+
+    @unittest.expectedFailure
+    def test_c3_la_config_effective_ne_change_pas(self):
+        from runwright import config_file
+        path = self.write_project_config(FLOWNEST)
+        before = effective.layered(str(self.project), None)
+        config_file.complete(path, "project")
+        self.assertEqual(before, effective.layered(str(self.project), None))
+
+    @unittest.expectedFailure
+    def test_c4_le_fichier_de_flownest_est_complete_une_seule_fois(self):
+        from runwright import config_file
+        path = self.write_project_config(FLOWNEST)
+        config_file.complete(path, "project")
+        completed = path.read_text(encoding="utf-8")
+        self.assertEqual(f"{path}: already complete", config_file.complete(path, "project"))
+        self.assertEqual(completed, path.read_text(encoding="utf-8"))
+        self.assertEqual(tomllib.loads(FLOWNEST), tomllib.loads(completed))
+
+
+class DefaultsDriftTest(unittest.TestCase):
+    """Le gabarit vient des défauts eux-mêmes : décommenté en entier, il les redonne."""
+
+    @unittest.expectedFailure
+    def test_le_rendu_de_la_machine_decommente_redonne_tous_les_defauts(self):
+        from runwright import config_file
+        text, _ = config_file.completed("", "machine")
+        self.assertEqual(tomllib.loads(DEFAULTS), tomllib.loads(_uncommented(text.removeprefix(config_file.MACHINE_PREAMBLE))))
+
+    @unittest.expectedFailure
+    def test_chaque_reglage_de_la_machine_seule_existe_dans_les_defauts(self):
+        from runwright import config_file
+        for dotted in config_file.MACHINE_ONLY:
+            table = tomllib.loads(DEFAULTS)
+            for key in dotted.split("."):
+                self.assertIn(key, table, dotted)
+                table = table[key]
+
+
+def _uncommented(text: str) -> str:
+    return "\n".join(line.removeprefix("# ") for line in text.splitlines())
+
+
+if __name__ == "__main__":
+    unittest.main()
