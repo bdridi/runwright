@@ -21,7 +21,8 @@ Code docs (`cloud-environments`, `security`, `discover-plugins`, read on 2026-12
 - Ubuntu with Python 3.x, `gh`, `git`, Chrome for Testing.
 
 Runwright's GitHub adapter creates issues, sets their type, *Blocked by* and issue fields over GraphQL; it cannot run
-there. The bdridi/runwright repo is private.
+there. The bdridi/runwright repo is private today; the director will open it to the public (2026-12-09), so the
+marketplace is public.
 
 Checked locally: `bin/runwright instructions --role <role>` reads only files, needs no `~/.runwright/` and no Orca,
 runs under Python 3.11 and 3.12 (the code parses with the 3.10 grammar), gives the plugin's method and philosophy in a
@@ -39,9 +40,8 @@ REST create of an issue takes `type` and `issue_field_values`.
    drifts once per project), not the repo's `.claude/settings.json` (not honoured in the cloud), not the whole
    `runwright` plugin (its machine skills cannot run in the cloud). How the second plugin points at the files
    (an entry with `source: "./"`, `strict: false` and only its skill listed, or a subfolder whose links point into the
-   repo) is settled by **spike S1**, with the director in a claude.ai session: add the private marketplace, start a
-   cloud session on another repo, load the skill, run its resolver. **Fallback** if the account cannot add the private
-   marketplace: the session attaches the runwright repo and reads `skills/shape-light/SKILL.md` from that checkout
+   repo) is settled by **spike S1**, with the director in a claude.ai session: add the (public) marketplace, enable `runwright-shape` alone,
+   start a cloud session on another repo, load the skill, run its resolver. **Fallback** if the one-skill wiring fails: the session attaches the runwright repo and reads `skills/shape-light/SKILL.md` from that checkout
    (done by hand on Flownest, it worked); the skill and its files stay the same.
 2. **One resolver.** Shape light runs `python3 <plugin root>/bin/runwright instructions --role <role>` from the
    project's folder, the plugin root taken from the skill's base directory; it never restates the layers in prose.

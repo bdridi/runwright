@@ -32,9 +32,10 @@ previews. The roles it plays (product, architect, and the rule `ux`) are read fr
 
 ## Criteria
 
-**C1: shape light runs in a cloud session without the plugin.**
-Given a Claude cloud session on a repo where the Runwright plugin is not installed and no `runwright` command exists,
-when the director starts shape light with a request, then the session frames it with the product role, one question at
+**C1: enabled once on the account, shape light starts with one command in any cloud session.**
+Given the plugin `runwright-shape` enabled once on the director's claude.ai account (from the public Runwright
+marketplace), and a Claude cloud session on any repo where the full Runwright plugin is not installed and no
+`runwright` command exists, when the director types `/runwright-shape:shape-light "<request>"`, then the session frames it with the product role, one question at
 a time, and writes each feature in `features/<slug>.md` on the session's branch, one commit per feature, without
 calling `runwright` and without failing for lack of it.
 
