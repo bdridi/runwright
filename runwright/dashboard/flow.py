@@ -15,6 +15,11 @@ def flow_of(name: str, project: str | None) -> dict | None:
         loaded = workflows.load(found[name], roles=set(config.get("roles", {})), actions=set(actions.registry(config)))
     except workflows.WorkflowError:
         return None
+    return shape(loaded)
+
+
+def shape(loaded: workflows.Workflow) -> dict:
+    """`{"start", "nodes": [...]}` d'un workflow chargé : ce que la page de run et le Shipyard dessinent."""
     return {"start": loaded.start, "nodes": [_node(node) for node in loaded.nodes.values()]}
 
 
