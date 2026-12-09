@@ -71,3 +71,24 @@ REST create of an issue takes `type` and `issue_field_values`.
   build it.
 - Spikes S1 and S2 need the director in a claude.ai session; they run before `shape-light` and `shape-light-publish`
   are built.
+
+## Amendments
+
+- 2026-12-09, plan of #180 (`shape-light`), decision 1, after a local experiment (Claude Code 2.1.340, a directory
+  marketplace, an isolated `CLAUDE_CONFIG_DIR`). An entry `source: "./"` with `strict: false` fails to load
+  (« conflicting manifests »: the repo's `plugin.json` is read anyway). With `strict: true` and `skills` listed, only
+  that skill loads but the plugin takes the name of the repo's `plugin.json`: `/runwright:shape-light`, not the
+  `/runwright-shape:shape-light` of the feature. So the second plugin is a **folder of its own**,
+  `plugins/runwright-shape/`, listed as `source: "./plugins/runwright-shape"`, with its own `.claude-plugin/plugin.json`
+  (`name: "runwright-shape"`, **no `version`**: Claude Code then versions it by commit, so every merge on `main` reaches
+  the cloud with no change to the release) and its one real file, `skills/shape-light/SKILL.md`. Everything else is a
+  relative symbolic link into the repo, never a copy: `bin`, `runwright`, `config`, `philosophy`, and
+  `skills/{product,architect,ux,ddd}`. Installed, the links are copied as real files into the cache, so the plugin
+  root holds the layout the resolver expects (`<root>/skills/<skill>`, `<root>/philosophy`, `<root>/config`) and
+  `python3 <root>/bin/runwright instructions --role <role>` runs unchanged. A plugin's default `skills/` cannot be
+  narrowed (a `skills` list only adds to it), so the four role skills also show as `/runwright-shape:<skill>`: accepted,
+  the session loads them as skills the way `/runwright:shape` loads `/runwright:product`. What stays for spike S1 in a
+  claude.ai session: the same links copied from a **GitHub** marketplace, and the slash name there.
+- Same plan, decision 2: shape light runs the resolver with `RUNWRIGHT_HOME` set to a new empty folder, so no machine
+  layer is read even where a `~/.runwright/` exists. The floor is Python 3.11 (checked: `bin/runwright instructions`
+  runs under 3.11 and 3.12, and every module parses with the 3.11 grammar).
