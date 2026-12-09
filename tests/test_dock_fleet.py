@@ -111,6 +111,54 @@ class MovingOnTest(unittest.TestCase):
         self.assertEqual([], self.moves(reduced=True))
 
 
+def _waiting(count: int) -> list:
+    projects = [MURPHY, OUTSIDE, FLOWNEST]
+    return [{"project": projects[n % 3], "issue": 60 + n, "title": f"Issue {n}", "workflow": "build"} for n in range(count)]
+
+
+@unittest.skipUnless(shutil.which("node"), "node is not installed")
+class WaitingToStartTest(unittest.TestCase):
+    """C2 et C3 : les issues qui attendent sont à l'ancre, à gauche."""
+
+    def test_un_bateau_a_l_ancre_par_issue_dans_l_ordre_de_la_file(self):
+        boats = _boats(_band(waiting=_waiting(3)), "anchored")
+        self.assertEqual(["antimurphy · #60 · build", f"{OUTSIDE} · #61 · build", "flownest · #62 · build"],
+                         [boat["title"] for boat in boats])
+        self.assertEqual(["6px", "28px", "50px"], [boat["place"] for boat in boats])
+
+    def test_chacun_dans_la_couleur_de_son_projet(self):
+        band = _band(waiting=_waiting(3))
+        at_sea = {boat["title"].split(" · ")[0]: boat["colour"] for boat in _boats(band)}
+        anchored = {boat["title"].split(" · ")[0]: boat["colour"] for boat in _boats(band, "anchored")}
+        self.assertEqual((at_sea["antimurphy"], at_sea["flownest"]), (anchored["antimurphy"], anchored["flownest"]))
+
+    def test_seul_un_bateau_a_l_ancre_a_son_ancre(self):
+        band = _band(waiting=_waiting(3))
+        self.assertEqual(3, len(re.findall(r'<span class="dk-anchor" aria-hidden="true"[^>]*><svg[^>]*data-drawing="anchor"', band)))
+        self.assertNotIn("dk-anchor", _band())
+
+    def test_au_dela_de_quatre_un_plus_n(self):
+        band = _band(waiting=_waiting(9))
+        self.assertEqual(4, len(_boats(band, "anchored")))
+        self.assertRegex(band, r'<span class="dk-more"[^>]*>\+5</span>')
+        self.assertNotIn("dk-more", _band(waiting=_waiting(4)))
+
+    def test_la_mer_commence_apres_les_bateaux_a_l_ancre(self):
+        for count, start in ((0, 6), (3, 76), (9, 128)):
+            places = {boat["place"] for boat in _boats(_band(BUSY[:1], waiting=_waiting(count)))}
+            self.assertEqual({f"calc({start}px + 0.62 * (100% - {start + 28}px))"}, places)
+
+    def test_les_mots_comptent_ceux_qui_attendent(self):
+        self.assertEqual("Sailing · 4 runs at sea · 3 waiting", _words_of(_band(waiting=_waiting(3))))
+        self.assertEqual("Sailing · no run at sea · 9 waiting", _words_of(_band([], waiting=_waiting(9))))
+
+    def test_rien_ne_se_dit_d_une_file_vide_ou_inconnue(self):
+        for queue in ([], None):
+            band = _band(waiting=queue)
+            self.assertEqual("Sailing · 4 runs at sea", _words_of(band))
+            self.assertEqual([], _boats(band, "anchored"))
+
+
 class FleetStyleTest(unittest.TestCase):
 
     def test_un_bateau_en_mer_est_a_sa_place_dans_sa_couleur(self):
