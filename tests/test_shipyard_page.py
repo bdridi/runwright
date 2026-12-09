@@ -85,7 +85,7 @@ class ShipyardListTest(unittest.TestCase):
 
     def test_c1_une_route_shipyard_se_lit_et_se_decode(self):
         route = _play("location.hash = '#/shipyard/workflows/machine/review%20only'; return [route().page, shipyardRoute()];")
-        self.assertEqual(["shipyard", {"view": "workflows", "layer": "machine", "name": "review only"}], route)
+        self.assertEqual(["shipyard", {"view": "workflows", "layer": "machine", "name": "review only", "from": ""}], route)
         self.assertEqual("#/shipyard/workflows", _play("return sectionHref('shipyard');"))
 
 
@@ -182,7 +182,7 @@ class ShipyardWorkflowTest(unittest.TestCase):
 
     def test_c3_l_adresse_ouvre_le_workflow_et_le_shipyard_le_demande_au_serveur(self):
         route = _play("location.hash = '#/shipyard/workflows/plugin/build'; return shipyardRoute();")
-        self.assertEqual({"view": "workflows", "layer": "plugin", "name": "build"}, route)
+        self.assertEqual({"view": "workflows", "layer": "plugin", "name": "build", "from": ""}, route)
         asked = _play("location.hash = '#/shipyard/workflows/machine/review-only'; project = 'bdridi/flownest';"
                       "const one = shipyardUrl(); location.hash = '#/shipyard/workflows'; project = 'all'; return [one, shipyardUrl()];")
         self.assertEqual(["/api/shipyard/workflow?project=bdridi%2Fflownest&layer=machine&name=review-only",

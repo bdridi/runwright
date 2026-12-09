@@ -1,0 +1,151 @@
+"""#165 : l'éditeur de workflows du Shipyard. La page se joue dans `node`, avec un navigateur et un serveur faux ; sans
+`node`, ces tests sont sautés. Le verdict et les refus sont ceux du vrai fournisseur, passés tels quels à la page."""
+
+import json
+import os
+import re
+import shutil
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+from runwright import shipyard
+from tests.node_script import run_node
+from tests.test_dashboard_english import EMPTY_OVERVIEW, FAKE_BROWSER, PAGE, _words
+from tests.test_shipyard_page import _flownest, _row
+
+HINT = "a workflow name is lowercase letters, digits and hyphens (e.g. review-only)"
+ALIASES = {**EMPTY_OVERVIEW, "aliases": {"bdridi/flownest": "flownest"}}
+
+# Les éléments que la page touche, avec ce qu'il faut pour qu'elle les peigne ; `fetch` note chaque appel et répond
+# par `given.respond[<route>]` (une file : la dernière réponse se répète).
+PRELUDE = """
+const given = JSON.parse(require('fs').readFileSync(0, 'utf8')); OV = given.overview;
+for (const id of ['sy-name', 'sy-save', 'sy-banner', 'sy-validity', 'sy-graph', 'sy-file', 'sy-name-hint', 'sy-gutter'])
+  document.getElementById(id);
+Object.assign(document.getElementById('sy-mark'), {style:{}});
+Object.assign(document.getElementById('sy-modal'), {remove() {}});
+const area = Object.assign(document.getElementById('sy-text'), {scrollTop:0, clientHeight:440, listeners:{},
+  addEventListener(type, fn) { this.listeners[type] = fn; }});
+document.getElementById('sy-name').addEventListener = function (type, fn) { this.listener = fn; };
+const calls = [], modals = [];
+globalThis.fetch = async (url, init) => {
+  const route = url.replace('/api/shipyard/', '').split('?')[0], queue = given.respond[route] || [{}];
+  const reply = queue.length > 1 ? queue.shift() : queue[0];
+  calls.push({route, url, body: init?.body ? JSON.parse(init.body) : null});
+  return {ok: reply.status === undefined, json: async () => reply.body ?? reply};
+};
+openModal = html => modals.push(html);
+const wait = ms => new Promise(done => setTimeout(done, ms));
+"""
+
+
+def _editor(body: str, respond: dict | None = None, overview: dict | None = None):
+    """Joue `body` (async) après le script de la page ; rend `[résultat, appels de fetch, modales ouvertes]`."""
+    page = PAGE.read_text()
+    script = page[page.index("<script>") + len("<script>"):page.index("document.addEventListener('click'")]
+    play = ("(async () => { const result = await (async () => { " + body + " })();"
+            " process.stdout.write(JSON.stringify([result, calls, modals])); })();")
+    done = run_node("\n".join([FAKE_BROWSER, script, PRELUDE, play]),
+                    input=json.dumps({"overview": overview or ALIASES, "respond": respond or {}}),
+                    capture_output=True, text=True, timeout=30, env={**os.environ, "TZ": "UTC"})
+    if done.returncode:
+        raise AssertionError(done.stderr)
+    return json.loads(done.stdout)
+
+
+def _plugin_build() -> dict:
+    return shipyard.workflow(None, "plugin", "build")
+
+
+def _list(*extra, project_layer=True) -> dict:
+    found = _flownest()
+    return {**found, "project_layer": project_layer, "workflows": found["workflows"] + list(extra)}
+
+
+def _open_editor(hash_: str, list_=None, source=None, project="bdridi/flownest", then="return ED;"):
+    respond = {"workflows": [list_ or _list()], "workflow": [source or {"error": "not found"}]}
+    return _editor(f"project = {json.dumps(project)}; location.hash = {json.dumps(hash_)};"
+                   "await loadEditor(shipyardRoute()); " + then, respond)
+
+
+@unittest.skipUnless(shutil.which("node"), "node is not installed")
+class ShipyardWaysInTest(unittest.TestCase):
+    """C1 : trois entrées vers l'éditeur."""
+
+    def test_c1_new_workflow_est_dans_l_en_tete_de_la_liste(self):
+        html, _, _ = _editor("project = 'bdridi/flownest'; location.hash = '#/shipyard/workflows'; DATA = given.respond.data;"
+                             "return shipyardPage();", {"data": _list()})
+        self.assertIn('href="#/shipyard/new"', html)
+        self.assertIn("New workflow", _words(html))
+
+    def test_c1_un_workflow_du_plugin_a_duplicate_et_pas_edit(self):
+        html = self._open(_plugin_build())
+        self.assertIn('href="#/shipyard/new?from=plugin/build"', html)
+        self.assertNotIn("/shipyard/edit/", html)
+
+    def test_c1_un_workflow_de_la_machine_ou_du_projet_a_les_deux(self):
+        for layer in ("machine", "project"):
+            found = {**_plugin_build(), "layer": layer, "name": "review-only"}
+            html = self._open(found)
+            self.assertIn(f'href="#/shipyard/edit/{layer}/review-only"', html)
+            self.assertIn('href="#/shipyard/new?from=' + layer + '/review-only"', html)
+
+    def _open(self, found):
+        hash_ = f"#/shipyard/workflows/{found['layer']}/{found['name']}"
+        return _editor(f"project = 'bdridi/flownest'; location.hash = {json.dumps(hash_)}; DATA = given.respond.data;"
+                       "return shipyardPage();", {"data": found})[0]
+
+    def test_c1_dupliquer_un_workflow_du_plugin_ouvre_son_yaml_sous_le_nom_copy(self):
+        ed, _, _ = _open_editor("#/shipyard/new?from=plugin/build", source=_plugin_build())
+        self.assertEqual(("new", "build-copy", "project"), (ed["mode"], ed["name"], ed["layer"]))
+        self.assertTrue(ed["text"].startswith("name: build-copy\n"))
+        self.assertEqual(_plugin_build()["text"].split("\n", 1)[1], ed["text"].split("\n", 1)[1])
+
+    def test_c1_le_nom_copy_est_pris_dans_n_importe_quelle_couche(self):
+        taken = _row("build-copy", "machine")
+        ed, _, _ = _open_editor("#/shipyard/new?from=plugin/build", _list(taken), _plugin_build())
+        self.assertEqual("build-copy-2", ed["name"])
+        more = _row("build-copy-2", "plugin")
+        ed, _, _ = _open_editor("#/shipyard/new?from=plugin/build", _list(taken, more), _plugin_build())
+        self.assertEqual("build-copy-3", ed["name"])
+
+    def test_c1_l_editeur_d_un_doublon_propose_la_machine_et_le_projet(self):
+        html, _, _ = _open_editor("#/shipyard/new?from=plugin/build", source=_plugin_build(), then="return shipyardEditor();")
+        self.assertIn("Duplicate of build", _words(html))
+        self.assertEqual(["Machine", "Project flownest"], re.findall(r'data-sy-layer="\w+" aria-pressed="\w+" >([^<]+)<', html))
+        self.assertNotIn("Project", _open_editor("#/shipyard/new", _list(project_layer=False), project="all",
+                                                   then="return shipyardEditor();")[0].split("Save in")[1])
+
+    def test_c1_new_workflow_ouvre_le_squelette_valide_sous_le_nom_new_workflow(self):
+        ed, _, _ = _open_editor("#/shipyard/new")
+        self.assertEqual(("new-workflow", "project"), (ed["name"], ed["layer"]))
+        self.assertTrue(ed["text"].startswith("name: new-workflow\n"))
+        for layer in ("machine", "project"):
+            answer = shipyard.check({"project": None, "layer": layer, "text": ed["text"]})
+            self.assertTrue(answer["valid"], answer["error"])
+            self.assertEqual("new-workflow", answer["name"])
+
+    def test_c1_edit_montre_le_nom_et_la_couche_sans_les_laisser_changer(self):
+        source = {**_plugin_build(), "layer": "machine", "name": "review-only"}
+        html, _, _ = _open_editor("#/shipyard/edit/machine/review-only", source=source, then="return shipyardEditor();")
+        self.assertIn('id="sy-name" value="review-only" disabled', html)
+        self.assertEqual(1, len(re.findall(r"data-sy-layer", html)))
+        self.assertIn("disabled>Machine<", html)
+        ed, _, _ = _open_editor("#/shipyard/edit/machine/review-only", source=source)
+        self.assertEqual((source["digest"], "edit"), (ed["base"], ed["mode"]))
+
+    def test_c1_un_workflow_du_plugin_n_a_pas_d_edition(self):
+        html, calls, _ = _open_editor("#/shipyard/edit/plugin/build", then="return shipyardEditor();")
+        self.assertIn("cannot be edited", html)
+        self.assertEqual(["workflows"], [call["route"] for call in calls])
+
+    def test_c1_un_nom_hors_regle_se_dit_et_bloque_enregistrer(self):
+        flow = _plugin_build()["flow"]
+        out, _, _ = _open_editor("#/shipyard/new", then=f"""
+          ED.name = 'Build'; ED.check = {{valid:true, error:null, line:null, name:null, flow:{json.dumps(flow)}}};
+          paintVerdict(); const bad = [elements['sy-name-hint'].textContent, elements['sy-save'].disabled];
+          ED.name = 'build-2'; paintVerdict(); const good = [elements['sy-name-hint'].textContent, elements['sy-save'].disabled];
+          ED.name = 'last'; const last = nameProblem(); return [bad, good, last];""")
+        self.assertEqual([[HINT, True], ["", False], HINT], out)
