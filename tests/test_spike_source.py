@@ -1,12 +1,15 @@
 """Tests de la source d'un Spike (#178, ADR 0006) : la ligne « Spiked in », le rework de la source, le garde-fou."""
 
 import unittest
+from pathlib import Path
 from types import SimpleNamespace
 
-from runwright import actions
+from runwright import actions, workflow
 from runwright.adapters.fake_code_host import FakeCodeHost
 from tests.test_e2e import PROJECT, BancSansCi, done
+from tests.test_rework import ReworkCase
 
+ROOT = Path(__file__).resolve().parent.parent
 BRANCH = "runwright/95-does-it-hold"
 LINE = f"Spiked in #95: refuted — https://github.com/{PROJECT}/tree/{BRANCH}"
 BLOCK = "```toml # runwright\nsource = 90\n```"
@@ -76,6 +79,30 @@ class RapporteDeBoutEnBout(unittest.TestCase):
                           ("report", "ok"), ("close", "ok"), ("cleanup", "ok")], banc.results("s95"))
         (line,) = [body for _, number, body in banc.host.comments if number == 90]
         self.assertRegex(line, rf"^Spiked in #95: refuted — https://github\.com/{PROJECT}/tree/runwright/95-")
+
+
+class RequalifieAvecLesSpikes(ReworkCase):
+    """C2 : le rework de la source rejoue `qualify`, dont la consigne porte les lignes de ses spikes."""
+
+    def test_c2_qualify_repart_avec_les_deux_lignes_spiked_in(self):
+        self.rework(90, type="Opportunity")
+        run_id = self.past_run(90, "qualify")
+        lines = ("Spiked in #95: refuted — https://github.com/o/r/tree/a",
+                 "Spiked in #96: confirmed — https://github.com/o/r/tree/b")
+        for seconds, line in enumerate(lines, start=2):
+            self.comment_after(run_id, line, 90, seconds=seconds, author="same-account")
+        (launched,) = self.next_lines()
+        self.assertRegex(launched, rf"^launched qualify-90-\w+ \(qualify: rework of {run_id}; ")
+        instruction = self.instructions_of(launched)["draft"]
+        self.assertEqual([], [line for line in lines if line not in instruction])
+
+    def test_c2_les_consignes_du_product_font_lire_et_peser_les_spikes(self):
+        nodes = workflow.load(ROOT / "workflows" / "qualify.yaml").nodes
+        for node in ("draft", "verdict"):
+            with self.subTest(node):
+                prompt = nodes[node].prompt
+                phrases = ("Spiked in", "Outcome:", "Value and Proof", "#<n>")
+                self.assertEqual([], [phrase for phrase in phrases if phrase not in prompt])
 
 
 if __name__ == "__main__":
