@@ -205,7 +205,7 @@ class CliTest(unittest.TestCase):
     def test_dashboard_migre_la_base_avant_de_la_servir(self):
         columns = []
 
-        def read(db_path, *_):
+        def read(db_path, *_, **__):
             with contextlib.closing(sqlite3.connect(db_path)) as base:
                 columns.extend(row[1] for row in base.execute("PRAGMA table_info(runs)"))
 
@@ -222,6 +222,13 @@ class CliTest(unittest.TestCase):
             self.call("dashboard")
         never = serve.call_args.args[-1]
         self.assertEqual(never("me/shop", {"charter": ["push"]}), ["deploy on a Friday", "push"])
+
+    def test_dashboard_donne_au_serveur_les_deux_lectures_du_shipyard(self):
+        with mock.patch("runwright.dashboard.server.serve") as serve:
+            self.call("dashboard")
+        shipyard = serve.call_args.kwargs["shipyard"]
+        self.assertEqual({"workflows", "workflow"}, set(shipyard))
+        self.assertTrue(shipyard["workflows"](None)["workflows"])
 
     def test_ask_envoie_une_question_avec_son_ask_id(self):
         run_id = self.launched()

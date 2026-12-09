@@ -11,7 +11,8 @@ from pathlib import Path
 
 from runwright import (actions, building, capacity, defects, dock as docking, finish, launch as launching, machine,
                        publish as publishing, quota, doctor as doctoring, doctor_report, effective, filing,
-                       instructions, journal, routing, scope, shipyard, upgrade as upgrading, workflow as workflows, workspace as workspaces)
+                       instructions, journal, routing, scope, shipyard, upgrade as upgrading, workflow as workflows,
+                       workspace as workspaces)
 from runwright.adapters.fake_code_host import FakeCodeHost
 from runwright.adapters.fake_orchestrator import FakeOrchestrator
 from runwright.adapters.github import GitHub
@@ -435,7 +436,8 @@ def _dashboard(args, wiring) -> int:
     SqliteStore(default_path()).close()  # le serveur lit en `mode=ro` : la base est migrée ici, une fois
     server.serve(default_path(), args.port or config.get("dashboard", {}).get("port", 7800), dock_file(),
                  _dock_commands(args.project_dir, wiring, server.Refused), _lanes_view(args.project_dir, wiring),
-                 doctor_report.default_path(), _aliases_view(), _charter_view())
+                 doctor_report.default_path(), _aliases_view(), _charter_view(),
+                 shipyard={"workflows": shipyard.workflows, "workflow": shipyard.workflow})
     return 0
 
 

@@ -20,7 +20,11 @@ API JSON :
 - `/api/missions` : les missions, leur objectif, leurs phases (préparation, navigation), leur programme et son
   avancement, leur budget, leur rapport, les décisions prises seul et `never`, ce que leur captain ne fait jamais (le
   fournisseur `charter` de l'appelant ; `null` sans lui) ;
-- `/api/costs?project=` : le Box Office (les runs, le pilotage) et le quota de Claude.
+- `/api/costs?project=` : le Box Office (les runs, le pilotage) et le quota de Claude ;
+- `/api/shipyard/workflows?project=` et `/api/shipyard/workflow?project=&layer=&name=` : les workflows d'un périmètre
+  (`project=` vide : tous les projets) et l'un d'eux avec son YAML et son dessin, que rend le fournisseur `shipyard` de
+  l'appelant (`{"workflows": fn(project), "workflow": fn(project, layer, name)}` ; 404 sans lui, 500 s'il échoue). Ces
+  routes ne touchent pas à la base.
 
 Il ne lit jamais les fichiers de config : l'appelant lui donne les couloirs, les alias et le charter du captain. Hors de
 la base, il ne lit que le quota que `runwright statusline` note à côté d'elle (`capacity/claude.json`) et les deux
@@ -64,9 +68,9 @@ class Refused(Exception):
 
 
 def serve(db_path, port=DEFAULT_PORT, dock_path=None, commands=None, lanes=None, doctor_path=None, aliases=None,
-          charter=None):
+          charter=None, shipyard=None):
     """Sert le dashboard jusqu'à l'interruption."""
-    server = make_server(db_path, port, dock_path, commands, lanes, doctor_path, aliases, charter)
+    server = make_server(db_path, port, dock_path, commands, lanes, doctor_path, aliases, charter, shipyard)
     print(f"The dashboard is on http://127.0.0.1:{server.server_address[1]}")
     try:
         server.serve_forever()
@@ -77,7 +81,7 @@ def serve(db_path, port=DEFAULT_PORT, dock_path=None, commands=None, lanes=None,
 
 
 def make_server(db_path, port=DEFAULT_PORT, dock_path=None, commands=None, lanes=None, doctor_path=None, aliases=None,
-                charter=None):
+                charter=None, shipyard=None):
     """Le serveur prêt à servir (port 0 : un port libre) ; l'appelant lance `serve_forever`."""
     server = ThreadingHTTPServer(("127.0.0.1", port), _Handler)
     server.db_path = str(db_path)
@@ -87,6 +91,7 @@ def make_server(db_path, port=DEFAULT_PORT, dock_path=None, commands=None, lanes
     server.doctor_path = doctor_path
     server.aliases = aliases  # fn() -> {owner/repo: alias}, les alias du registre
     server.charter = charter  # fn(project, orders) -> les lignes que le captain d'une mission ne franchit pas
+    server.shipyard = shipyard  # {"workflows": fn(project), "workflow": fn(project, layer, name)}, les workflows lus
     return server
 
 
@@ -469,6 +474,8 @@ class _Handler(BaseHTTPRequestHandler):
 
     def _reply_api(self, url):
         query = {key: values[0] for key, values in parse_qs(url.query).items()}
+        if url.path.startswith("/api/shipyard/"):
+            return self._reply_shipyard(url.path.removeprefix("/api/shipyard/"), query)
         try:
             with closing(_read_only(self.server.db_path)) as connection:
                 body = _api(connection, url.path, query, _capacity_of(self.server.db_path), self.server.dock_path,
@@ -478,6 +485,20 @@ class _Handler(BaseHTTPRequestHandler):
         except (sqlite3.Error, OSError) as error:
             return self._reply_json(503, {"error": str(error)})
         self._reply_json(200, body)
+
+    def _reply_shipyard(self, route, query):
+        """Les workflows ne viennent pas de la base : le fournisseur de l'appelant les lit (ADR 0005)."""
+        read = (self.server.shipyard or {}).get(route)
+        if read is None:
+            return self._reply_json(404, {"error": "not found"})
+        arguments = [query.get("project") or None]
+        if route == "workflow":
+            arguments += [query.get("layer", ""), query.get("name", "")]
+        try:
+            body = read(*arguments)
+        except Exception as error:  # la page affiche la panne ; le reste du dashboard répond
+            return self._reply_json(500, {"error": str(error)})
+        self._reply_json(404 if body is None else 200, {"error": "not found"} if body is None else body)
 
     def _reply_file(self, path):
         name = "index.html" if path in ("/", "/index.html") else path.lstrip("/")
