@@ -68,6 +68,7 @@ que ce qui demande de réfléchir (une spec, un plan, du code, une relecture, un
 | `quick` | building | une issue devient une PR mergée : developer, preuve, merge, sans plan ni review |
 | `strict-quick` | building | une issue devient une PR mergée : sans plan, mais validée par un reviewer avant publication (défaut des issues `small`) |
 | `heal` | building | un Bug devient une PR mergée : diagnostic et test rouge, remède, preuve, validation, CI |
+| `spike` | building | un Spike `ready` : l'architect vérifie l'hypothèse avec du code jetable sur sa branche, poussée sans PR ; conclusion `outcome:*` et rapport sur l'issue, qui est fermée |
 
 Un projet ajoute les siens dans `<projet>/.runwright/workflows/*.yaml` (un fichier du même nom remplace l'intégré).
 

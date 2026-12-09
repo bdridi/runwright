@@ -322,6 +322,9 @@ Un seul nom par concept, partout : doc, skills, clés de config, commandes.
 | un point de décision | porte | **gate** |
 | une action déterministe | brique | **action** |
 | la conclusion de `qualify` sur une Opportunity | — | **verdict** : pursue, reshape, not yet, drop, director decides |
+| une hypothèse technique vérifiée par du code jetable (issue de type `Spike`, workflow `spike`) | — | **spike** : l'architect seul, sur sa propre branche du run, poussée sans pull request et jamais mergée |
+| la conclusion d'un spike | — | **outcome** : confirmed, refuted, inconclusive (label `outcome:*`) |
+| l'ADR qu'un spike écrit sur sa branche | — | **proposed ADR** : `docs/adr/spike-<issue>-<slug>.md`, statut `Proposed`, sans numéro ; un shaping l'adopte plus tard |
 | le tableau de bord | Scène | **dashboard** |
 | rôles | Dramaturg, Choreographer, Dancer, Critic | **product, architect, developer, reviewer** |
 | modes | assisted / autopilot | **trust** : full / review / supervised |
