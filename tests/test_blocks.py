@@ -22,7 +22,7 @@ class BlocksTest(unittest.TestCase):
         (self.folder / ".runwright").mkdir()
         (self.folder / ".runwright" / "config.toml").write_text(project_config)
 
-    def test_c1_chaque_action_integree_est_decrite_et_aucune_ne_manque(self):
+    def test_c1_each_built_in_action_is_described_and_none_is_missing(self):
         self.assertEqual(set(actions.ACTIONS), set(blocks.BUILTIN))
         built_in = shipyard.blocks(None)["actions"]
         self.assertEqual(14, len(built_in))
@@ -32,13 +32,13 @@ class BlocksTest(unittest.TestCase):
         self.assertEqual(["ok", "red", "conflict", "unknown_mergeable", "no_checks"], results["wait_ci"])
         self.assertEqual(["ok", "red"], results["mark_qualified"])
 
-    def test_c1_une_action_du_projet_montre_sa_commande_et_pas_pour_tous_les_projets(self):
+    def test_c1_a_project_action_shows_its_command_and_not_for_all_projects(self):
         self._register('[actions.reindex]\ncommand = "make reindex"\n')
         mine = shipyard.blocks("acme/orchard")["project_actions"]
         self.assertEqual([("reindex", "make reindex", "project")], [(a["name"], a["command"], a["layer"]) for a in mine])
         self.assertEqual([], shipyard.blocks(None)["project_actions"])
 
-    def test_c2_les_cinq_roles_disent_skill_modele_resultats_et_couche(self):
+    def test_c2_the_five_roles_say_skill_model_results_and_layer(self):
         self._register('[roles.developer]\nmodel = "opus"\n')
         roles = {r["name"]: r for r in shipyard.blocks("acme/orchard")["roles"]}
         self.assertEqual(["product", "architect", "developer", "diagnoser", "reviewer"], list(roles))
@@ -46,12 +46,12 @@ class BlocksTest(unittest.TestCase):
                          tuple(roles["reviewer"][k] for k in ("skill", "model", "results", "layer")))
         self.assertEqual(("opus", "project"), (roles["developer"]["model"], roles["developer"]["layer"]))
 
-    def test_c2_un_role_du_projet_apparait_sans_toucher_au_tableau_de_bord(self):
+    def test_c2_a_project_role_appears_without_touching_the_dashboard(self):
         self._register('[roles.spiker]\nskill = "spiker"\nmodel = "haiku"\nresults = ["done"]\n')
         roles = {r["name"]: r for r in shipyard.blocks("acme/orchard")["roles"]}
         self.assertEqual(("haiku", ["done"], "project"), (roles["spiker"]["model"], roles["spiker"]["results"], roles["spiker"]["layer"]))
 
-    def test_c3_les_gates_et_les_fins(self):
+    def test_c3_the_gates_and_the_ends(self):
         view = shipyard.blocks(None)
         self.assertEqual([("gate", ["approve", "revise"]), ("parallel", ["ok", "(first failing branch's result)"])], [(k[0], k[2]) for k in view["kinds"]])
         self.assertEqual(["done", "escalate", "park"], [e[0] for e in view["ends"]])

@@ -1,7 +1,7 @@
-"""#142 : la Clinic. Le rapport du doctor gardé dans `doctor.json`, écrit par la CLI et le monitor, lu par le dashboard.
+"""#142: the Clinic. The doctor report kept in `doctor.json`, written by the CLI and the monitor, read by the dashboard.
 
-Chaque fichier vit dans un dossier temporaire sous un `RUNWRIGHT_HOME` détourné, jamais le vrai ; le doctor est simulé
-partout où il sonderait la machine."""
+Each file lives in a temporary folder under a redirected `RUNWRIGHT_HOME`, never the real one; the doctor is simulated
+wherever it would probe the machine."""
 
 import contextlib
 import dataclasses
@@ -32,7 +32,7 @@ from tests.test_dashboard_english import EMPTY_OVERVIEW, PAGE, _labels, _play, _
 NOW = datetime(2026, 12, 7, 12, 0, tzinfo=timezone.utc)
 FIELD_FIX = "add the option(s) in the owner's issue field settings on GitHub"
 
-# Le fichier du critère C2 : tout est `ok` sauf la version de la machine et le champ de file d'`bakery`.
+# The file of criterion C2: everything is `ok` except the machine's version and the queue field of `bakery`.
 CHECKS = [
     Check("ok", "machine", "tool git", "git version 2.47.1"),
     Check("warning", "machine", "version", "installed 0.33.2, running 0.34.0", "runwright upgrade"),
@@ -44,7 +44,7 @@ CHECKS = [
 
 
 class ClinicCase(unittest.TestCase):
-    """Un `RUNWRIGHT_HOME` temporaire par test."""
+    """A temporary `RUNWRIGHT_HOME` per test."""
 
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
@@ -65,9 +65,9 @@ class ClinicCase(unittest.TestCase):
 
 
 class SnapshotTest(ClinicCase):
-    """C2 : l'instantané est écrit et relu."""
+    """C2: the snapshot is written and read back."""
 
-    def test_ecrit_puis_relu(self):
+    def test_written_then_read_back(self):
         self.assertTrue(doctor_report.write(CHECKS[:2], now=NOW))
         found = doctor_report.read(self.snapshot)
         self.assertEqual("2026-12-07T12:00:00+00:00", found["captured_at"])
@@ -78,27 +78,27 @@ class SnapshotTest(ClinicCase):
         ], found["checks"])
         self.assertEqual(["doctor.json"], os.listdir(self.home))
 
-    def test_ecrire_sans_dossier_runwright_ne_cree_rien(self):
+    def test_writing_without_a_runwright_folder_creates_nothing(self):
         path = self.home / "absent" / "doctor.json"
         self.assertFalse(doctor_report.write(CHECKS, path, NOW))
         self.assertEqual([], os.listdir(self.home))
 
-    def test_une_ecriture_qui_echoue_se_dit_sans_lever(self):
-        self.snapshot.mkdir()  # un dossier à la place du fichier
+    def test_a_failing_write_says_so_without_raising(self):
+        self.snapshot.mkdir()  # a folder instead of the file
         self.assertFalse(doctor_report.write(CHECKS, now=NOW))
 
-    def test_un_fichier_absent_ou_illisible_ne_donne_rien(self):
+    def test_a_missing_or_unreadable_file_gives_nothing(self):
         self.assertIsNone(doctor_report.read(self.snapshot))
         for text in ("pas du JSON", "[]", '{"checks": 3}', '{"captured_at": "hier", "checks": []}',
                      '{"captured_at": "2026-12-07T12:00:00+00:00", "checks": 3}'):
             self.snapshot.write_text(text)
             self.assertIsNone(doctor_report.read(self.snapshot), text)
 
-    def test_une_entree_qui_n_est_pas_un_controle_tombe(self):
+    def test_an_entry_that_is_not_a_check_drops(self):
         self.snapshot.write_text(json.dumps({"captured_at": NOW.isoformat(), "checks": [3, {"status": "ok"}]}))
         self.assertEqual([{"status": "ok"}], doctor_report.read(self.snapshot)["checks"])
 
-    def test_du_quand_le_fichier_manque_ou_a_l_age_donne(self):
+    def test_due_when_the_file_is_missing_or_has_the_given_age(self):
         self.assertTrue(doctor_report.is_due(self.snapshot, NOW, 600))
         doctor_report.write(CHECKS, now=NOW)
         self.assertFalse(doctor_report.is_due(self.snapshot, NOW + timedelta(seconds=599), 600))
@@ -106,25 +106,25 @@ class SnapshotTest(ClinicCase):
 
 
 class CommandsWriteTheSnapshotTest(ClinicCase):
-    """C2 : `doctor`, `setup` et `upgrade` écrivent l'instantané."""
+    """C2: `doctor`, `setup` and `upgrade` write the snapshot."""
 
     def call(self, *argv) -> int:
         with contextlib.redirect_stdout(io.StringIO()):
             return cli.main(list(argv), wiring=lambda _: (self.ports, {}))
 
-    def test_runwright_doctor_ecrit_le_rapport(self):
+    def test_runwright_doctor_writes_the_report(self):
         self.patch_doctor()
         self.assertEqual(1, self.call("doctor"))
         self.assertEqual("queue field Runwright Status", doctor_report.read(self.snapshot)["checks"][-1]["name"])
 
-    def test_runwright_doctor_d_un_seul_projet_ne_touche_pas_au_rapport(self):
+    def test_runwright_doctor_of_a_single_project_does_not_touch_the_report(self):
         doctor_report.write(CHECKS, now=NOW)
         before = self.snapshot.read_text()
         self.patch_doctor([Check("ok", "bakery", "config", "loaded")])
         self.assertEqual(0, self.call("doctor", "--project", "bakery"))
         self.assertEqual(before, self.snapshot.read_text())
 
-    def test_setup_et_upgrade_ecrivent_le_rapport(self):
+    def test_setup_and_upgrade_write_the_report(self):
         self.patch_doctor()
         for command, target in (("setup", "runwright.machine.setup"), ("upgrade", "runwright.upgrade.upgrade")):
             self.snapshot.unlink(missing_ok=True)
@@ -134,41 +134,41 @@ class CommandsWriteTheSnapshotTest(ClinicCase):
 
 
 class MonitorRefreshTest(ClinicCase):
-    """C4 : le monitor refait l'instantané à sa cadence."""
+    """C4: the monitor redoes the snapshot at its pace."""
 
     CONFIG = {"monitor": {"doctor_interval_seconds": 600}}
 
     def probe(self) -> list[str]:
         return monitor.probe_doctor(self.ports, self.CONFIG, NOW)
 
-    def test_sans_fichier_le_doctor_est_joue_et_note(self):
+    def test_without_a_file_the_doctor_is_played_and_noted(self):
         played = self.patch_doctor()
         self.assertEqual(["doctor report written: 2 problem(s)"], self.probe())
         played.assert_called_once_with(self.ports, self.CONFIG)
         self.assertEqual("2026-12-07T12:00:00+00:00", doctor_report.read(self.snapshot)["captured_at"])
 
-    def test_un_rapport_de_4_minutes_est_garde(self):
+    def test_a_4_minute_old_report_is_kept(self):
         doctor_report.write(CHECKS, now=NOW - timedelta(minutes=4))
         played = self.patch_doctor()
         self.assertEqual([], self.probe())
         played.assert_not_called()
 
-    def test_un_rapport_de_11_minutes_est_refait(self):
+    def test_an_11_minute_old_report_is_redone(self):
         doctor_report.write(CHECKS, now=NOW - timedelta(minutes=11))
         played = self.patch_doctor()
         self.probe()
         played.assert_called_once()
 
-    def test_un_rapport_qui_ne_s_ecrit_pas_se_dit(self):
+    def test_a_report_that_cannot_be_written_says_so(self):
         self.patch_doctor()
         self.snapshot.mkdir()
         self.assertEqual([f"doctor report not written: {self.snapshot}"], self.probe())
 
-    def test_la_cadence_par_defaut_est_de_10_minutes(self):
+    def test_the_default_pace_is_10_minutes(self):
         self.assertEqual(600, load_config(None)["monitor"]["doctor_interval_seconds"])
         self.assertEqual(600, monitor.DOCTOR_INTERVAL)
 
-    def test_hors_d_un_tour_github_la_sonde_ne_passe_pas(self):
+    def test_outside_a_github_round_the_probe_does_not_run(self):
         played = self.patch_doctor()
         self.assertIn(monitor.probe_doctor, monitor.PROBES)
         self.assertEqual([], monitor.run_probes(self.ports, self.CONFIG, NOW, [monitor.probe_doctor], github=False))
@@ -179,7 +179,7 @@ ALIASES = {"acme/bakery": "bakery", "acme/orchard-specs": "orchard"}
 
 
 class OverviewTest(ClinicCase):
-    """C2 : la vue d'ensemble sert l'instantané et les alias."""
+    """C2: the overview serves the snapshot and the aliases."""
 
     def setUp(self):
         super().setUp()
@@ -192,22 +192,22 @@ class OverviewTest(ClinicCase):
     def overview(self, since="", **given):
         return overview(self.connection, since, **given)
 
-    def test_le_rapport_est_servi_tel_qu_il_est_note(self):
+    def test_the_report_is_served_as_noted(self):
         doctor_report.write(CHECKS, now=NOW)
         served = self.overview(doctor_path=self.snapshot)["doctor"]
         self.assertEqual(json.loads(self.snapshot.read_text()), served)
 
-    def test_sans_chemin_ou_avec_un_fichier_illisible_le_rapport_est_nul(self):
+    def test_without_a_path_or_with_an_unreadable_file_the_report_is_null(self):
         self.assertIsNone(self.overview()["doctor"])
         self.assertIsNone(self.overview(doctor_path=self.snapshot)["doctor"])
         self.snapshot.write_text("pas du JSON")
         self.assertIsNone(self.overview(doctor_path=self.snapshot)["doctor"])
 
-    def test_les_alias_viennent_du_fournisseur(self):
+    def test_the_aliases_come_from_the_provider(self):
         self.assertEqual(ALIASES, self.overview(aliases=lambda: ALIASES)["aliases"])
         self.assertIsNone(self.overview()["aliases"])
 
-    def test_un_fournisseur_qui_echoue_ne_prive_pas_la_page_du_reste(self):
+    def test_a_failing_provider_does_not_deprive_the_page_of_the_rest(self):
         def broken():
             raise OSError("unreadable registry")
         doctor_report.write(CHECKS, now=NOW)
@@ -215,7 +215,7 @@ class OverviewTest(ClinicCase):
         self.assertIsNone(served["aliases"])
         self.assertEqual(len(CHECKS), len(served["doctor"]["checks"]))
 
-    def test_un_nouveau_rapport_ou_un_autre_registre_change_la_version(self):
+    def test_a_new_report_or_another_registry_changes_the_version(self):
         doctor_report.write(CHECKS, now=NOW)
         given = {"doctor_path": self.snapshot, "aliases": lambda: ALIASES}
         before = self.overview(**given)["version"]
@@ -224,7 +224,7 @@ class OverviewTest(ClinicCase):
         doctor_report.write(CHECKS, now=NOW + timedelta(minutes=10))
         self.assertNotIn("unchanged", self.overview(before, **given))
 
-    def test_interroger_le_serveur_ne_lance_jamais_le_doctor(self):
+    def test_querying_the_server_never_runs_the_doctor(self):
         doctor_report.write(CHECKS, now=NOW)
         played = self.patch_doctor()
         server = make_server(self.base, 0, doctor_path=self.snapshot)
@@ -238,13 +238,13 @@ class OverviewTest(ClinicCase):
 
 
 class DashboardCommandTest(ClinicCase):
-    """C2 : le registre donne les alias, et `runwright dashboard` les passe au serveur avec le chemin du rapport."""
+    """C2: the registry gives the aliases, and `runwright dashboard` passes them to the server with the report's path."""
 
-    def test_les_alias_du_registre(self):
+    def test_the_registry_aliases(self):
         config = {"projects": {"bakery": {"project": "acme/bakery"}, "sans-repo": {"path": "/x"}}}
         self.assertEqual({"acme/bakery": "bakery"}, registry_aliases(config))
 
-    def test_le_dashboard_recoit_le_chemin_du_rapport_et_les_alias(self):
+    def test_the_dashboard_receives_the_report_path_and_the_aliases(self):
         with mock.patch("runwright.dashboard.server.serve") as serve, \
                 mock.patch.dict(os.environ, {"RUNWRIGHT_DB": str(self.home / "runwright.db")}):
             self.assertEqual(0, cli.main(["dashboard"], wiring=lambda _: (self.ports, {})))
@@ -256,42 +256,42 @@ class DashboardCommandTest(ClinicCase):
 
 
 def _report(checks=CHECKS, age=timedelta(minutes=4)) -> dict:
-    """Le contenu de `doctor.json` pour ces contrôles, noté il y a `age`."""
+    """The content of `doctor.json` for these checks, noted `age` ago."""
     captured = (datetime.now(timezone.utc) - age).isoformat(timespec="seconds")
     return {"captured_at": captured, "checks": [dataclasses.asdict(check) for check in checks]}
 
 
 def _overview(doctor=None, **values) -> dict:
-    """La vue d'ensemble du critère C2 : ce rapport (celui du critère par défaut) et les alias du registre."""
+    """The overview of criterion C2: this report (the criterion's by default) and the registry aliases."""
     return {**EMPTY_OVERVIEW, "doctor": _report() if doctor is None else doctor, "aliases": ALIASES,
             "projects": sorted(ALIASES), **values}
 
 
 def _cards(page: str) -> list[str]:
-    """Chaque section du rapport, dans l'ordre."""
+    """Each section of the report, in order."""
     return page.split('<div class="card dr-card">')[1:]
 
 
 def _rows(card: str) -> list[str]:
-    """Chaque ligne d'une section, dans l'ordre."""
+    """Each line of a section, in order."""
     return card.split('<div class="dr-row">')[1:]
 
 
 @unittest.skipUnless(shutil.which("node"), "node is not installed")
 class ClinicTabsTest(unittest.TestCase):
-    """C1 : la Clinic et ses onglets."""
+    """C1: the Clinic and its tabs."""
 
-    def test_le_menu_finit_par_la_clinic(self):
+    def test_the_menu_ends_with_the_clinic(self):
         nav = _play("return menu(route()).nav;")
         self.assertEqual(["Overview", "Workflows", "Missions", "Shipyard", "Costs", "Clinic"], _labels(nav, "a"))
         self.assertIn('href="#/clinic"', nav)
 
-    def test_la_clinic_ouvre_le_rapport_sans_barre_d_onglets(self):
+    def test_the_clinic_opens_the_report_without_a_tab_bar(self):
         sub, shown = _play("location.hash = '#/clinic'; return [menu(route()).sub, doctorPage()];", _overview())
         self.assertEqual("", sub)
         self.assertEqual(["Doctor report"], _labels(shown, "h1"))
 
-    def test_les_anciennes_adresses_ouvrent_la_capacite_du_shipyard(self):
+    def test_the_old_addresses_open_the_shipyard_capacity(self):
         routes = _play("return ['#/insights', '#/insights/doctor', '#/clinic/capacity'].map(hash => {"
                        "  location.hash = hash; const rt = route(); return [rt.page, rt.id, location.hash]; });")
         self.assertEqual([["shipyard", "capacity", "#/shipyard/capacity"]] * 3, routes)
@@ -299,77 +299,77 @@ class ClinicTabsTest(unittest.TestCase):
 
 @unittest.skipUnless(shutil.which("node"), "node is not installed")
 class DoctorReportTest(unittest.TestCase):
-    """C2 : le rapport, avec ses problèmes."""
+    """C2: the report, with its problems."""
 
     @classmethod
     def setUpClass(cls):
         cls.page = _play("return doctorPage();", _overview())
         cls.cards = _cards(cls.page)
 
-    def test_l_en_tete_dit_quand_et_comment_rafraichir(self):
+    def test_the_header_says_when_and_how_to_refresh(self):
         hero = re.search(r'<div class="hero-line">.*?</div>', self.page, re.S).group()
         self.assertRegex(hero, r'checked <time class="tick" data-at="[^"]+"></time> · run')
         self.assertEqual("Doctor report checked · run runwright doctor to refresh", _words(hero))
 
-    def test_la_machine_puis_les_projets_a_problemes_puis_les_autres(self):
+    def test_the_machine_then_the_projects_with_problems_then_the_others(self):
         titles = [re.search(r'<div class="dr-h">(.*?)<span class="sp', card, re.S).group(1) for card in self.cards]
         self.assertEqual(["Machine", "bakery acme/bakery", "orchard acme/orchard-specs"],
                          [_words(title) for title in titles])
         self.assertIn("<small>acme/bakery</small>", titles[1])
         self.assertNotIn("<small>", titles[0])
 
-    def test_les_problemes_viennent_les_premiers_avec_leur_correctif(self):
+    def test_the_problems_come_first_with_their_fix(self):
         machine, bakery = _rows(self.cards[0]), _rows(self.cards[1])
         self.assertEqual("warning version · installed 0.33.2, running 0.34.0 fix runwright upgrade", _words(machine[0]))
         self.assertEqual(f"failing queue field Runwright Status · lacks parked fix {FIELD_FIX}", _words(bakery[0]))
         self.assertEqual(["ok tool git · git version 2.47.1", "ok gh auth · logged in"],
                          [_words(row) for row in machine[1:]])
 
-    def test_chaque_ligne_porte_son_icone_et_son_mot(self):
+    def test_each_line_has_its_icon_and_its_word(self):
         found = re.findall(r'<span class="ck (\w+)"><i class="fa-solid ([\w-]+)"></i>(\w+)</span>', self.page)
         self.assertEqual(len(CHECKS), len(found))
         self.assertEqual({("ok", "fa-check", "ok"), ("warning", "fa-triangle-exclamation", "warning"),
                           ("failing", "fa-circle-xmark", "failing")}, set(found))
 
-    def test_chaque_section_dit_ce_qu_il_y_a_a_regarder(self):
+    def test_each_section_says_what_there_is_to_look_at(self):
         self.assertEqual(["1 check to look at", "1 check to look at", "all ok"],
                          [_words(re.search(r'<span class="sp.*?</span>', card, re.S).group()) for card in self.cards])
         self.assertIn("2 problems to fix. machine: version · bakery: queue field Runwright Status",
                       _words(self.page))
 
-    def test_un_correctif_met_ses_commandes_en_code_et_rien_ne_s_injecte(self):
+    def test_a_fix_puts_its_commands_in_code_and_nothing_is_injected(self):
         checks = [Check("warning", "elsewhere", "<b>", "x < y", "run `orca <run-use>` now")]
         page = _play("return doctorPage();", _overview(_report(checks), aliases=None))
         self.assertIn("<code>orca &lt;run-use&gt;</code>", page)
         self.assertIn('<b class="mono">&lt;b&gt;</b>', page)
-        self.assertIn("<b>elsewhere</b>\n", page)  # sans nom complet, pas de seconde ligne
+        self.assertIn("<b>elsewhere</b>\n", page)  # without a full name, no second line
 
 
 ALL_OK = [dataclasses.replace(check, status="ok", fix="") for check in CHECKS]
 
 
 def _clinic_entry(nav: str) -> str:
-    """Le lien « Clinic » du menu."""
+    """The "Clinic" link of the menu."""
     return re.search(r'<a href="#/clinic".*?</a>', nav, re.S).group()
 
 
 @unittest.skipUnless(shutil.which("node"), "node is not installed")
 class SignalsTest(unittest.TestCase):
-    """C3 : les signaux."""
+    """C3: the signals."""
 
-    def test_le_menu_et_l_onglet_comptent_les_problemes_en_rouge(self):
+    def test_the_menu_and_the_tab_count_the_problems_in_red(self):
         nav, sub = _play("location.hash = '#/clinic'; const m = menu(route()); return [m.nav, m.sub];", _overview())
         self.assertEqual("Clinic 2", _words(_clinic_entry(nav)))
         self.assertIn('class="cnt bad"', _clinic_entry(nav))
         self.assertEqual("", sub)
 
-    def test_la_ligne_d_etat_mene_au_rapport(self):
+    def test_the_state_line_leads_to_the_report(self):
         line = _play("return healthLine();", _overview())
         self.assertEqual(("health bad", "2 problems · see Clinic"), (line["cls"], _words(line["html"])))
         self.assertIn("fa-triangle-exclamation", line["html"])
         self.assertIn('<a class="health" id="health" href="#/clinic/doctor"></a>', PAGE.read_text())
 
-    def test_le_projet_signale_porte_son_nombre_de_problemes(self):
+    def test_the_signalled_project_shows_its_number_of_problems(self):
         items = _play("return ['acme/bakery', 'acme/orchard-specs', 'all']"
                       ".map(projectCard);", _overview())
         self.assertIn("1 problem", _words(items[0]))
@@ -377,7 +377,7 @@ class SignalsTest(unittest.TestCase):
         for item in items[1:]:
             self.assertNotIn("problem", _words(item))
 
-    def test_tout_est_ok(self):
+    def test_everything_is_ok(self):
         nav, line, page, item = _play("return [menu(route()).nav, healthLine(), doctorPage(),"
                                       " projectCard('acme/bakery')];", _overview(_report(ALL_OK)))
         self.assertEqual("Clinic", _words(_clinic_entry(nav)))
@@ -385,16 +385,16 @@ class SignalsTest(unittest.TestCase):
         self.assertIn("All checks pass", _words(page))
         self.assertNotIn("problem", _words(item))
 
-    def test_une_escalade_ne_change_plus_la_ligne_d_etat(self):
+    def test_an_escalation_no_longer_changes_the_state_line(self):
         line = _play("return healthLine();", _overview(_report(ALL_OK), escalations=[{"run": "r1"}]))
         self.assertEqual("Runwright OK", _words(line["html"]))
 
 
 @unittest.skipUnless(shutil.which("node"), "node is not installed")
 class NoReportAndStaleReportTest(unittest.TestCase):
-    """C4 : pas encore de rapport, et un rapport qui date."""
+    """C4: no report yet, and a dated report."""
 
-    def test_sans_rapport(self):
+    def test_without_a_report(self):
         page, nav, line = _play("return [doctorPage(), menu(route()).nav, healthLine()];",
                                 {**_overview(), "doctor": None})
         self.assertEqual("No doctor report yet: run runwright doctor", _words(page))
@@ -402,7 +402,7 @@ class NoReportAndStaleReportTest(unittest.TestCase):
         self.assertEqual("Clinic", _words(_clinic_entry(nav)))
         self.assertEqual(("health", "Runwright OK"), (line["cls"], _words(line["html"])))
 
-    def test_un_rapport_de_2_heures(self):
+    def test_a_2_hour_old_report(self):
         page, shown = _play("const page = doctorPage(); return [page, ago(page.match(/data-at=\"([^\"]+)\"/)[1])];",
                             _overview(_report(age=timedelta(hours=2))))
         self.assertEqual("2 h ago", shown)
@@ -410,9 +410,9 @@ class NoReportAndStaleReportTest(unittest.TestCase):
 
 
 class OldNameTest(unittest.TestCase):
-    """C1 : l'ancien nom ne reste que dans l'ancienne adresse."""
+    """C1: the old name only stays in the old address."""
 
-    def test_la_page_ne_dit_le_mot_qu_une_fois_en_minuscules(self):
+    def test_the_page_says_the_word_only_once_in_lowercase(self):
         text = PAGE.read_text()
         self.assertEqual(1, text.lower().count("insights"))
         self.assertIn("page === 'insights'", text)

@@ -17,7 +17,7 @@ class _Issue:
 
 
 class _Host:
-    """Double minimal du code_host."""
+    """Minimal double of the code_host."""
 
     def __init__(self):
         self.issues, self.fields, self.comments, self.prs = {}, [], [], {}
@@ -89,12 +89,12 @@ def _ctx(config=None, issue=42, context=None, family="building", request=None):
 
 
 class TestMarkQualified(unittest.TestCase):
-    def test_pose_qualified_et_se_rejoue_sans_changer_d_avis(self):
+    def test_sets_qualified_and_replays_without_changing_its_mind(self):
         ctx = _ctx()
         self.assertEqual(["ok", "ok"], [actions.mark_qualified(ctx).result for _ in range(2)])
         self.assertEqual({(42, "Runwright Status", "qualified")}, set(ctx.ports.code_host.fields))
 
-    def test_un_champ_qui_refuse_la_valeur_rend_red_avec_le_message(self):
+    def test_a_field_that_refuses_the_value_returns_red_with_the_message(self):
         ctx = _ctx()
         ctx.ports.code_host.set_field = mock.Mock(side_effect=RuntimeError("has no option 'qualified'"))
         outcome = actions.mark_qualified(ctx)
@@ -113,23 +113,23 @@ class TestShapedOpportunity(unittest.TestCase):
             actions.publish_issues(ctx)
         return host
 
-    def test_l_opportunity_mise_en_forme_est_commentee_et_fermee_une_seule_fois(self):
+    def test_the_shaped_opportunity_is_commented_and_closed_only_once(self):
         host = self.publish(times=2)
         self.assertEqual([(42, "Shaped into #101, #102")], host.comments)
         self.assertEqual([42], host.closed)
 
-    def test_c2_la_capability_decoupee_est_commentee_framed_into_et_fermee_une_seule_fois(self):
+    def test_c2_the_split_capability_is_commented_framed_into_and_closed_only_once(self):
         host = self.publish(kind="Capability", times=2)
         self.assertEqual([(42, "Framed into #101, #102")], host.comments)
         self.assertEqual([42], host.closed)
 
-    def test_une_autre_issue_ou_aucune_issue_reste_intacte(self):
+    def test_another_issue_or_no_issue_stays_intact(self):
         for host in (self.publish(kind="Feature"), self.publish(issue=None)):
             self.assertEqual(([], []), (host.comments, host.closed))
 
 
 class TestActions(unittest.TestCase):
-    def test_worktree_nomme_la_branche_avec_le_numero_et_un_slug_ascii(self):
+    def test_worktree_names_the_branch_with_the_number_and_an_ascii_slug(self):
         ctx = _ctx()
         r = actions.worktree(ctx)
         self.assertEqual(r.result, "ok")
@@ -137,32 +137,32 @@ class TestActions(unittest.TestCase):
         self.assertEqual(mine["branch"], "chore/42-ajouter-la-page-d-accueil")
         self.assertEqual(mine["worktree"], "/repo-wt")
 
-    def test_worktree_rejoue_ne_recree_rien(self):
+    def test_replayed_worktree_recreates_nothing(self):
         ctx = _ctx()
         actions.worktree(ctx)
         actions.worktree(ctx)
         self.assertEqual(len(ctx.ports.orchestrator.created), 1)
 
-    def test_proof_sans_commande_est_red_avec_la_raison(self):
+    def test_proof_without_a_command_is_red_with_the_reason(self):
         r = actions.proof(_ctx({"proof": {"command": ""}}))
         self.assertEqual(r.result, "red")
         self.assertIn("no proof command", r.data["reason"])
 
-    def test_proof_lance_la_commande_dans_le_worktree(self):
+    def test_proof_runs_the_command_in_the_worktree(self):
         ctx = _ctx({"proof": {"command": "make test"}}, context={"repos": {"app": {"worktree": "/wt"}}})
         with mock.patch.object(actions, "_run", return_value=(0, "all good")) as run:
             r = actions.proof(ctx)
         self.assertEqual(r.result, "ok")
         self.assertEqual(run.call_args.args[:2], ("make test", "/wt"))
 
-    def test_proof_prend_la_commande_du_repo_avant_celle_du_projet(self):
+    def test_proof_takes_the_repo_command_before_the_project_one(self):
         ctx = _ctx({"proof": {"command": "make test"}}, context={"repos": {"app": {"worktree": "/wt"}}})
         ctx.repo["proof"] = "./gradlew test"
         with mock.patch.object(actions, "_run", return_value=(0, "")) as run:
             actions.proof(ctx)
         self.assertEqual(run.call_args.args[0], "./gradlew test")
 
-    def test_proof_en_echec_garde_la_fin_de_la_sortie(self):
+    def test_failed_proof_keeps_the_end_of_the_output(self):
         ctx = _ctx({"proof": {"command": "make test"}}, context={"repos": {"app": {"worktree": "/wt"}}})
         with mock.patch.object(actions, "_run", return_value=(1, "x" * 10000 + "FIN")):
             r = actions.proof(ctx)
@@ -170,20 +170,20 @@ class TestActions(unittest.TestCase):
         self.assertTrue(r.data["output"].endswith("FIN"))
         self.assertLessEqual(len(r.data["output"]), actions.OUTPUT_TAIL)
 
-    def test_push_pousse_la_branche_depuis_le_worktree(self):
+    def test_push_pushes_the_branch_from_the_worktree(self):
         ctx = _ctx(context={"repos": {"app": {"worktree": "/wt", "branch": "runwright/1-x"}}})
         with mock.patch.object(actions, "_run", return_value=(0, "")) as run:
             r = actions.push(ctx)
         self.assertEqual(r.result, "ok")
         self.assertEqual([mock.call(["git", "push", "-u", "origin", "HEAD:refs/heads/runwright/1-x"], "/wt"),
-                          mock.call(["git", "rev-parse", "HEAD"], "/wt")], run.call_args_list)  # puis le commit noté
+                          mock.call(["git", "rev-parse", "HEAD"], "/wt")], run.call_args_list)  # then the noted commit
 
-    def test_push_refuse_est_red(self):
+    def test_refused_push_is_red(self):
         ctx = _ctx(context={"repos": {"app": {"worktree": "/wt", "branch": "b"}}})
         with mock.patch.object(actions, "_run", return_value=(1, "rejected")):
             self.assertEqual(actions.push(ctx).result, "red")
 
-    def test_open_pull_request_ouvre_avec_closes_puis_reutilise(self):
+    def test_open_pull_request_opens_with_closes_then_reuses(self):
         ctx = _ctx(context={"repos": {"app": {"branch": "runwright/42-x"}}})
         first = actions.open_pull_request(ctx)
         again = actions.open_pull_request(ctx)
@@ -193,32 +193,32 @@ class TestActions(unittest.TestCase):
         self.assertTrue(again.data["reused"])
         self.assertNotIn("reused", first.data)
 
-    def test_worktree_d_un_shaping_sans_issue_nomme_la_branche_avec_l_id_court_et_la_demande(self):
+    def test_worktree_of_a_shaping_without_issue_names_the_branch_with_the_short_id_and_the_request(self):
         ctx = _ctx(issue=None, family="shaping", request="Une liste de souhaits")
         ctx.state.id = "shape-req-ab12"
         actions.worktree(ctx)
         self.assertEqual("shape/ab12-une-liste-de-souhaits", ctx.state.context["repos"]["app"]["branch"])
 
-    def test_open_pull_request_d_un_shaping_ne_ferme_rien(self):
+    def test_open_pull_request_of_a_shaping_closes_nothing(self):
         ctx = _ctx(issue=None, family="shaping", request="Wishlist", context={"repos": {"app": {"branch": "b"}}})
         actions.open_pull_request(ctx)
         pr = ctx.ports.code_host.prs["b"]
         self.assertEqual("Wishlist", pr.title)
         self.assertNotIn("Closes", pr.body)
 
-    def test_push_joue_tous_les_repos_en_jeu(self):
+    def test_push_plays_all_the_repos_in_play(self):
         for action in (actions.push, actions.wait_ci):
             with self.subTest(action=action.__name__):
                 self.assertTrue(getattr(action, "plays_all_in_play", False))
 
-    def test_wait_ci_traduit_les_statuts(self):
+    def test_wait_ci_translates_the_statuses(self):
         ctx = _ctx(context={"repos": {"app": {"pr": 7}}})
         for statut, attendu in (("green", "ok"), ("none", "no_checks"), ("red", "red"), ("pending", "wait")):
             ctx.ports.code_host.ci = statut
             with mock.patch("time.sleep"):
                 self.assertEqual(actions.wait_ci(ctx).result, attendu)
 
-    def test_wait_ci_rouge_rapporte_les_checks_echoues_au_developer(self):
+    def test_red_wait_ci_reports_the_failed_checks_to_the_developer(self):
         ctx = _ctx(context={"repos": {"app": {"pr": 7}}})
         ctx.ports.code_host.ci = "red"
         ctx.ports.code_host.failed = [{"name": "lint", "link": "https://ci/1", "log": "E501 line too long"}]
@@ -228,7 +228,7 @@ class TestActions(unittest.TestCase):
         for attendu in ("CI is red on PR #7", "lint https://ci/1", "E501 line too long"):
             self.assertIn(attendu, rapport["summary"])
 
-    def test_wait_ci_sans_check_passe_seulement_pour_un_repo_declare_sans_ci(self):
+    def test_wait_ci_without_a_check_passes_only_for_a_repo_declared_without_ci(self):
         for config, repo, attendu in (({}, {}, "no_checks"), ({"ci": {"required": False}}, {}, "ok"),
                                       ({}, {"ci_required": False}, "ok"),
                                       ({"ci": {"required": False}}, {"ci_required": True}, "no_checks")):
@@ -238,14 +238,14 @@ class TestActions(unittest.TestCase):
             with mock.patch("time.sleep"):
                 self.assertEqual(attendu, actions.wait_ci(ctx).result)
 
-    def test_wait_ci_rend_conflict_sur_une_pr_en_conflit_sans_attendre(self):
+    def test_wait_ci_returns_conflict_on_a_conflicting_pr_without_waiting(self):
         ctx = _ctx(context={"repos": {"app": {"pr": 7}}})
         ctx.ports.code_host.ci, ctx.ports.code_host.merge_state = "none", "conflicting"
         with mock.patch("time.sleep") as pause:
             self.assertEqual("conflict", actions.wait_ci(ctx).result)
         pause.assert_not_called()
 
-    def test_wait_ci_n_attend_une_mergeabilite_inconnue_que_si_la_ci_tourne(self):
+    def test_wait_ci_waits_for_an_unknown_mergeability_only_if_the_ci_is_running(self):
         ctx = _ctx(context={"repos": {"app": {"pr": 7}}})
         ctx.ports.code_host.merge_state = "unknown"
         for statut, attendu in (("green", "unknown_mergeable"), ("pending", "wait"), ("red", "red")):
@@ -253,19 +253,19 @@ class TestActions(unittest.TestCase):
             with mock.patch("time.sleep"):
                 self.assertEqual(attendu, actions.wait_ci(ctx).result)
 
-    def test_wait_ci_conclut_sans_ci_au_bout_du_delai_de_grace_configure(self):
+    def test_wait_ci_concludes_without_ci_after_the_configured_grace_delay(self):
         ctx = _ctx({"ci": {"grace_seconds": 25, "required": False}}, context={"repos": {"app": {"pr": 7}}})
         ctx.ports.code_host.ci = "none"
         with mock.patch("time.sleep") as pause:
             self.assertEqual("ok", actions.wait_ci(ctx).result)
         self.assertEqual([10, 10, 5], [c.args[0] for c in pause.call_args_list])
 
-    def test_wait_ci_n_ouvre_pas_le_merge_tant_que_les_checks_d_une_pr_neuve_ne_sont_pas_enregistres(self):
-        """#7 : GitHub enregistre les checks d'une PR neuve quelques secondes après son ouverture. Lus trop tôt, ils
-        sont vides (`none`) : wait_ci ne doit pas prendre ce vide pour « pas de CI » et laisser merger."""
+    def test_wait_ci_does_not_open_the_merge_while_the_checks_of_a_new_pr_are_not_recorded(self):
+        """#7: GitHub records the checks of a new PR a few seconds after it opens. Read too early, they are empty
+        (`none`): wait_ci must not take this emptiness for "no CI" and let it merge."""
         ctx = _ctx(context={"repos": {"app": {"branch": "runwright/7-x"}}})
         host = ctx.ports.code_host
-        lectures = iter(["none", "pending"])  # vide à l'ouverture, puis les checks apparaissent
+        lectures = iter(["none", "pending"])  # empty at opening, then the checks appear
         host.ci_status = lambda project, pr: next(lectures, "pending")
         actions.open_pull_request(ctx)
         with mock.patch("time.sleep"):
@@ -273,52 +273,52 @@ class TestActions(unittest.TestCase):
         self.assertNotEqual("ok", resultat.result, "a repo whose checks register late is merged as if it had no CI")
         self.assertEqual("wait", resultat.result)
 
-    def test_merge_ne_remerge_pas_une_pr_deja_mergee(self):
+    def test_merge_does_not_remerge_an_already_merged_pr(self):
         ctx = _ctx(context={"repos": {"app": {"pr": 7}}})
         actions.merge(ctx)
         actions.merge(ctx)
         self.assertEqual(ctx.ports.code_host.merged, [7])
 
-    def test_merge_en_retard_merge_la_base_puis_pousse_avant_de_merger(self):
+    def test_late_merge_merges_the_base_then_pushes_before_merging(self):
         ctx = _ctx(context={"repos": {"app": {"pr": 7, "branch": "runwright/1-x", "worktree": "/wt"}}})
         appels = []
 
-        def faux(args, cwd, **_):
+        def fake_run(args, cwd, **_):
             appels.append(args)
             if args[:2] == ["git", "symbolic-ref"]:
                 return 0, "origin/trunk\n"
             return (1 if args[:2] == ["git", "merge-base"] else 0), ""
 
-        with mock.patch.object(actions, "_run", faux):
+        with mock.patch.object(actions, "_run", fake_run):
             r = actions.merge(ctx)
         self.assertEqual("ok", r.result)
         self.assertEqual(["git", "merge", "--no-edit", "origin/trunk"], appels[3])
         self.assertEqual(["git", "push", "-u", "origin", "HEAD:refs/heads/runwright/1-x"], appels[4])
         self.assertEqual([7], ctx.ports.code_host.merged)
 
-    def test_merge_a_jour_ne_merge_pas_la_base(self):
+    def test_up_to_date_merge_does_not_merge_the_base(self):
         ctx = _ctx(context={"repos": {"app": {"pr": 7, "branch": "b", "worktree": "/wt"}}})
         with mock.patch.object(actions, "_run", return_value=(0, "")) as run:
             actions.merge(ctx)
         self.assertNotIn("merge", [c.args[0][1] for c in run.call_args_list])
         self.assertEqual([7], ctx.ports.code_host.merged)
 
-    def test_merge_en_conflit_abandonne_le_merge_et_rend_conflict(self):
+    def test_conflicting_merge_aborts_the_merge_and_returns_conflict(self):
         ctx = _ctx(context={"repos": {"app": {"pr": 7, "branch": "b", "worktree": "/wt"}}})
         appels = []
 
-        def faux(args, cwd, **_):
+        def fake_run(args, cwd, **_):
             appels.append(args)
             return (1, "CONFLICT") if args[:2] in (["git", "merge-base"], ["git", "merge"]) and "--abort" not in args else (0, "")
 
-        with mock.patch.object(actions, "_run", faux):
+        with mock.patch.object(actions, "_run", fake_run):
             r = actions.merge(ctx)
         self.assertEqual("conflict", r.result)
         self.assertIn(["git", "merge", "--abort"], appels)
         self.assertEqual([], ctx.ports.code_host.merged)
 
-    def test_un_repo_sans_pr_dit_comment_s_en_sortir(self):
-        """#110 : un home entré en jeu après `publish` n'a pas de PR ; l'escalade dit quoi faire."""
+    def test_a_repo_without_a_pr_says_how_to_get_out(self):
+        """#110: a home that came into play after `publish` has no PR; the escalation says what to do."""
         ctx = _ctx(context={"repos": {"app": {"worktree": "/wt", "branch": "b"}}})
         for action in (actions.wait_ci, actions.merge):
             with self.subTest(action=action.__name__), self.assertRaises(ValueError) as refus:
@@ -326,27 +326,27 @@ class TestActions(unittest.TestCase):
             self.assertEqual("app has no pull request: it joined the run after publish (a consulted role committed in "
                              "it); send the run back to proof", str(refus.exception))
 
-    def test_merge_refuse_car_la_base_a_bouge_met_la_branche_a_jour_et_rend_base_modified(self):
-        """#79 : le push de la base déplace la tête de la branche, wait_ci attend donc la CI sur celle-ci."""
-        r, appels, ctx = self._merge_refuse_base_modifiee(code_du_merge_git=0)
+    def test_merge_refused_because_the_base_moved_updates_the_branch_and_returns_base_modified(self):
+        """#79: pushing the base moves the head of the branch, so wait_ci waits for the CI on that one."""
+        r, appels, ctx = self._merge_refused_base_modified(code_du_merge_git=0)
         self.assertEqual(("base_modified", {"pr": 7}), (r.result, r.data))
         self.assertIn(["git", "merge", "--no-edit", "origin/main"], appels)
         self.assertEqual([["git", "push", "-u", "origin", "HEAD:refs/heads/b"], ["git", "rev-parse", "HEAD"]], appels[-2:])
         self.assertEqual([], ctx.ports.code_host.merged)
 
-    def test_merge_refuse_car_la_base_a_bouge_et_en_conflit_rend_conflict(self):
-        r, appels, _ = self._merge_refuse_base_modifiee(code_du_merge_git=1)
+    def test_merge_refused_because_the_base_moved_and_conflicting_returns_conflict(self):
+        r, appels, _ = self._merge_refused_base_modified(code_du_merge_git=1)
         self.assertEqual("conflict", r.result)
         self.assertIn(["git", "merge", "--abort"], appels)
 
-    def _merge_refuse_base_modifiee(self, code_du_merge_git):
-        """La branche est à jour avant le merge ; GitHub le refuse, et elle est alors en retard."""
+    def _merge_refused_base_modified(self, code_du_merge_git):
+        """The branch is up to date before the merge; GitHub refuses it, and it is then behind."""
         ctx = _ctx(context={"repos": {"app": {"pr": 7, "branch": "b", "worktree": "/wt"}}})
         refus = RuntimeError("GraphQL: Base branch was modified. Review and try the merge again. (mergePullRequest)")
         ctx.ports.code_host.merge = mock.Mock(side_effect=refus)
         appels = []
 
-        def faux(args, cwd, shell=False, timeout=0):
+        def fake_run(args, cwd, shell=False, timeout=0):
             appels.append(args)
             if args[1] == "merge-base":
                 return (1 if ctx.ports.code_host.merge.called else 0), ""
@@ -354,16 +354,16 @@ class TestActions(unittest.TestCase):
                 return 0, "origin/main\n"
             return (code_du_merge_git if args[1:3] == ["merge", "--no-edit"] else 0), ""
 
-        with mock.patch.object(actions, "_run", faux):
+        with mock.patch.object(actions, "_run", fake_run):
             return actions.merge(ctx), appels, ctx
 
-    def test_merge_attend_que_github_ait_calcule_la_mergeabilite_avant_de_merger(self):
-        """#52 : juste après le feu vert de la CI (ou le push d'une mise à jour de la branche), GitHub recalcule la
-        mergeabilité et la rend `unknown` ; `gh pr merge` échoue alors (« Pull Request is not mergeable ») alors que
-        la PR est propre. merge doit relire la mergeabilité jusqu'à ce qu'elle soit connue, puis merger."""
+    def test_merge_waits_for_github_to_compute_the_mergeability_before_merging(self):
+        """#52: right after the CI's green light (or the push of a branch update), GitHub recomputes the mergeability and
+        returns it `unknown`; `gh pr merge` then fails ("Pull Request is not mergeable") although the PR is clean.
+        merge must read the mergeability again until it is known, then merge."""
         ctx = _ctx(context={"repos": {"app": {"pr": 7}}})
         host = ctx.ports.code_host
-        lectures = iter(["unknown", "unknown", "mergeable"])  # GitHub calcule encore, puis conclut
+        lectures = iter(["unknown", "unknown", "mergeable"])  # GitHub is still computing, then concludes
         host.mergeable = lambda project, pr: host.merge_state
         host.merge_state = next(lectures)
 
@@ -381,9 +381,9 @@ class TestActions(unittest.TestCase):
         self.assertEqual("ok", r.result)
         self.assertEqual([7], host.merged)
 
-    def test_merge_rend_conflict_quand_github_conclut_au_conflit_au_moment_du_merge(self):
-        """#52 : une PR que GitHub déclare `conflicting` au moment du merge suit la route `conflict` du workflow,
-        pas une exception (escalade `action.error`)."""
+    def test_merge_returns_conflict_when_github_concludes_to_a_conflict_at_merge_time(self):
+        """#52: a PR GitHub declares `conflicting` at merge time follows the workflow's `conflict` route, not an
+        exception (`action.error` escalation)."""
         ctx = _ctx(context={"repos": {"app": {"pr": 7}}})
         host = ctx.ports.code_host
         host.merge_state = "conflicting"
@@ -396,7 +396,7 @@ class TestActions(unittest.TestCase):
             r = actions.merge(ctx)
         self.assertEqual("conflict", r.result)
 
-    def test_publish_issues_met_le_lien_de_la_spec_dans_le_corps(self):
+    def test_publish_issues_puts_the_spec_link_in_the_body(self):
         draft = {"key": "a", "title": "A", "body": "Do it", "size": "small", "spec": "features/wishlist.md"}
         ctx = _ctx(context={"drafts": [draft]})
         r = actions.publish_issues(ctx)
@@ -405,7 +405,7 @@ class TestActions(unittest.TestCase):
         self.assertEqual({}, issue_block.read(body))
         self.assertEqual(ctx.state.context["published"], r.data["published"])
 
-    def test_publish_issues_resout_les_dependances_et_pose_la_taille(self):
+    def test_publish_issues_resolves_the_dependencies_and_sets_the_size(self):
         drafts = [
             {"key": "b", "title": "B", "blocked_by": ["a", 5], "size": "medium"},
             {"key": "a", "title": "A", "type": "Task", "size": "small"},
@@ -418,24 +418,24 @@ class TestActions(unittest.TestCase):
         self.assertEqual(ctx.ports.code_host.issues[published["b"]].blocked_by, [published["a"], 5])
         self.assertIn((published["a"], "Runwright Size", "small"), ctx.ports.code_host.fields)
 
-    def _etat_publie(self, config=None, context=None):
+    def _published_state(self, config=None, context=None):
         ctx = _ctx(config=config, context={"drafts": [{"key": "a", "title": "A"}], **(context or {})})
         actions.publish_issues(ctx)
         return [value for _, name, value in ctx.ports.code_host.fields if name == "Runwright Status"]
 
-    def test_publish_issues_pose_proposed_par_defaut(self):
-        self.assertEqual(["proposed"], self._etat_publie())
+    def test_publish_issues_sets_proposed_by_default(self):
+        self.assertEqual(["proposed"], self._published_state())
 
-    def test_publish_issues_pose_la_valeur_de_publish_as_de_la_config(self):
-        self.assertEqual(["ready"], self._etat_publie(config={"queue": {"publish_as": "ready"}}))
+    def test_publish_issues_sets_the_publish_as_value_of_the_config(self):
+        self.assertEqual(["ready"], self._published_state(config={"queue": {"publish_as": "ready"}}))
 
-    def test_publish_issues_prefere_publish_as_du_contexte_a_la_config(self):
+    def test_publish_issues_prefers_publish_as_of_the_context_to_the_config(self):
         config = {"fields": {"status": "Legacy status"}, "queue": {"publish_as": "proposed"}}
         ctx = _ctx(config=config, context={"drafts": [{"key": "a", "title": "A"}], "publish_as": "ready"})
         actions.publish_issues(ctx)
         self.assertEqual([("Legacy status", "ready")], [(n, v) for _, n, v in ctx.ports.code_host.fields])
 
-    def test_publish_issues_ecrit_le_bloc_des_repos_sans_la_taille(self):
+    def test_publish_issues_writes_the_repos_block_without_the_size(self):
         draft = {"key": "a", "title": "A", "body": "Do it", "size": "small", "repos": ["api", "web"]}
         ctx = _ctx(context={"drafts": [draft]})
         actions.publish_issues(ctx)
@@ -443,50 +443,50 @@ class TestActions(unittest.TestCase):
         self.assertEqual({"repos": ["api", "web"]}, issue_block.read(body))
         self.assertTrue(body.startswith("Do it"))
 
-    def test_open_pull_request_ouvre_dans_le_repo_github_du_repo(self):
+    def test_open_pull_request_opens_in_the_github_repo_of_the_repo(self):
         ctx = _ctx(context={"repos": {"api": {"branch": "b"}}})
         ctx.repo = {"name": "api", "path": "/api", "project": "acme/api"}
         actions.open_pull_request(ctx)
         self.assertIn("Closes acme/app#42", ctx.ports.code_host.prs["b"].body)
 
-    def test_publish_issues_rejoue_ne_cree_pas_de_doublon(self):
+    def test_replayed_publish_issues_creates_no_duplicate(self):
         ctx = _ctx(context={"drafts": [{"key": "a", "title": "A", "size": "small"}]})
         actions.publish_issues(ctx)
         ctx.state.context.pop("published")
         actions.publish_issues(ctx)
         self.assertEqual(len([i for i in ctx.ports.code_host.issues.values() if i.title == "A"]), 1)
 
-    def test_publish_issues_refuse_un_cycle(self):
+    def test_publish_issues_refuses_a_cycle(self):
         drafts = [{"key": "a", "title": "A", "blocked_by": ["b"]}, {"key": "b", "title": "B", "blocked_by": ["a"]}]
         with self.assertRaises(ValueError):
             actions.publish_issues(_ctx(context={"drafts": drafts}))
 
-    def test_comment_report_commente_le_dernier_rapport(self):
+    def test_comment_report_comments_the_last_report(self):
         reports = {"plan": {"result": "done", "summary": "ancien"}, "build": {"result": "done", "summary": "fini"}}
         ctx = _ctx(context={"reports": reports})
         actions.comment_report(ctx)
         self.assertEqual(len(ctx.ports.code_host.comments), 1)
         self.assertIn("fini", ctx.ports.code_host.comments[0][1])
 
-    def test_comment_report_sans_rapport_ne_fait_rien(self):
+    def test_comment_report_without_a_report_does_nothing(self):
         ctx = _ctx()
         self.assertEqual(actions.comment_report(ctx).result, "ok")
         self.assertEqual(ctx.ports.code_host.comments, [])
 
-    def test_cleanup_retire_le_worktree_une_seule_fois(self):
+    def test_cleanup_removes_the_worktree_only_once(self):
         ctx = _ctx(context={"repos": {"app": {"worktree": "/wt"}}})
         actions.cleanup(ctx)
         actions.cleanup(ctx)
         self.assertEqual(ctx.ports.orchestrator.removed, ["/wt"])
 
-    def test_les_actions_du_projet_sont_ajoutees_au_registre(self):
+    def test_the_project_actions_are_added_to_the_registry(self):
         config = {"actions": {"lint": {"command": "make lint"}, "vide": {}}}
         reg = actions.registry(config)
         self.assertIn("lint", reg)
         self.assertNotIn("vide", reg)
         self.assertIn("worktree", reg)
 
-    def test_une_action_de_projet_traduit_le_code_de_sortie(self):
+    def test_a_project_action_translates_the_exit_code(self):
         lint = actions.project_actions({"actions": {"lint": {"command": "make lint"}}})["lint"]
         ctx = _ctx(context={"repos": {"app": {"worktree": "/wt"}}})
         with mock.patch.object(actions, "_run", return_value=(0, "")):
@@ -500,13 +500,13 @@ if __name__ == "__main__":
 
 
 def _git(cwd, *args):
-    """Lance git dans `cwd` (un vrai git local, jamais un remote réel) et rend sa sortie."""
+    """Run git in `cwd` (a real local git, never a real remote) and return its output."""
     import subprocess
     return subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True, text=True).stdout.strip()
 
 
-class TestMergeBranchePublieeEnConflit(unittest.TestCase):
-    """#24 : la PR d'un run en conflit avec main ne s'en remet jamais, le merge rebase et perd la résolution."""
+class TestMergeOfAConflictingPublishedBranch(unittest.TestCase):
+    """#24: the PR of a run in conflict with main never recovers, the merge rebases and loses the resolution."""
 
     def setUp(self):
         import tempfile
@@ -531,24 +531,24 @@ class TestMergeBranchePublieeEnConflit(unittest.TestCase):
         _git(cwd, "add", fichier)
         _git(cwd, "commit", "-q", "-m", message)
 
-    def test_merge_garde_la_resolution_d_un_merge_de_main_quand_main_avance_encore(self):
-        # La branche du run change f.txt et est publiée (PR ouverte).
+    def test_merge_keeps_the_resolution_of_a_merge_of_main_when_main_moves_again(self):
+        # The run's branch changes f.txt and is published (PR open).
         self._commit(self.wt, "f.txt", "branche\n", "feat: branche")
         _git(self.wt, "push", "-q", "-u", "origin", "runwright/12-x")
-        # Main change la même ligne : la PR est en conflit.
+        # Main changes the same line: the PR is in conflict.
         self._commit(self.main, "f.txt", "main\n", "feat: main")
         _git(self.main, "push", "-q")
-        # Le developer, renvoyé à code, merge main dans la branche et résout ; publish pousse en fast-forward.
+        # The developer, sent back to code, merges main into the branch and resolves; publish pushes as a fast-forward.
         _git(self.wt, "fetch", "-q", "origin")
         import subprocess
-        subprocess.run(["git", "merge", "-q", "--no-edit", "origin/main"], cwd=self.wt, capture_output=True)  # conflit
+        subprocess.run(["git", "merge", "-q", "--no-edit", "origin/main"], cwd=self.wt, capture_output=True)  # conflict
         with open(f"{self.wt}/f.txt", "w") as f:
             f.write("main\nbranche\n")
         _git(self.wt, "add", "f.txt")
         _git(self.wt, "commit", "-q", "--no-edit")
         _git(self.wt, "push", "-q", "origin", "runwright/12-x")
         publiee = _git(self.wt, "rev-parse", "HEAD")
-        # Une autre PR (ou le commit de release) atterrit sur main avant l'action merge.
+        # Another PR (or the release commit) lands on main before the merge action.
         self._commit(self.main, "autre.txt", "autre\n", "chore: release")
         _git(self.main, "push", "-q")
 
@@ -558,13 +558,13 @@ class TestMergeBranchePublieeEnConflit(unittest.TestCase):
         self.assertEqual("ok", r.result, r.data.get("output", ""))
         self.assertEqual([7], ctx.ports.code_host.merged)
         distante = _git(self.wt, "rev-parse", "origin/runwright/12-x")
-        _git(self.wt, "merge-base", "--is-ancestor", publiee, distante)  # la branche publiée n'est pas réécrite
-        _git(self.wt, "merge-base", "--is-ancestor", "origin/main", distante)  # et elle est à jour de main
+        _git(self.wt, "merge-base", "--is-ancestor", publiee, distante)  # the published branch is not rewritten
+        _git(self.wt, "merge-base", "--is-ancestor", "origin/main", distante)  # and it is up to date with main
         self.assertEqual("main\nbranche\n", _git(self.wt, "show", f"{distante}:f.txt") + "\n")
 
 
-class TestCleanupGardeLesCommitsNonPousses(unittest.TestCase):
-    """#110 : `cleanup` ne retire jamais un worktree dont des commits ne sont sur aucun remote."""
+class TestCleanupKeepsUnpushedCommits(unittest.TestCase):
+    """#110: `cleanup` never removes a worktree with commits that are on no remote."""
 
     def setUp(self):
         import tempfile
@@ -588,7 +588,7 @@ class TestCleanupGardeLesCommitsNonPousses(unittest.TestCase):
         _git(self.wt, "commit", "-q", "-m", contenu)
         return _git(self.wt, "rev-parse", "HEAD")
 
-    def _refuse(self, sha):
+    def _refused(self, sha):
         r = actions.cleanup(self.ctx)
         self.assertEqual("red", r.result)
         self.assertEqual((self.wt, sha), (r.data["worktree"], r.data["unpushed"].strip()))
@@ -597,36 +597,36 @@ class TestCleanupGardeLesCommitsNonPousses(unittest.TestCase):
         self.assertEqual([], self.ctx.ports.orchestrator.removed)
         self.assertEqual(self.wt, self.ctx.state.context["repos"]["app"]["worktree"], "a retry must check again")
 
-    def _retire(self):
+    def _removed(self):
         self.assertEqual("ok", actions.cleanup(self.ctx).result)
         self.assertEqual([self.wt], self.ctx.ports.orchestrator.removed)
 
-    def test_un_commit_en_avance_sur_son_remote_est_refuse(self):
-        self._refuse(self._commit("contrat"))
+    def test_a_commit_ahead_of_its_remote_is_refused(self):
+        self._refused(self._commit("contrat"))
 
-    def test_un_worktree_sans_commit_a_lui_est_retire(self):
-        self._retire()
+    def test_a_worktree_without_a_commit_of_its_own_is_removed(self):
+        self._removed()
 
-    def test_une_branche_poussee_puis_supprimee_du_remote_est_retiree(self):
-        """Après un squash merge, la branche distante disparaît : ses commits ne sont plus sur aucun remote."""
+    def test_a_branch_pushed_then_deleted_from_the_remote_is_removed(self):
+        """After a squash merge, the remote branch disappears: its commits are on no remote any more."""
         self._commit("feat")
         self.assertEqual("ok", actions.push(self.ctx).result)
         _git(self.origin, "branch", "-q", "-D", "runwright/12-x")
         _git(self.wt, "fetch", "-q", "--prune", "origin")
-        self._retire()
+        self._removed()
 
-    def test_un_commit_fait_apres_le_push_est_refuse(self):
+    def test_a_commit_made_after_the_push_is_refused(self):
         self._commit("feat")
         actions.push(self.ctx)
-        self._refuse(self._commit("contrat"))
+        self._refused(self._commit("contrat"))
 
-    def test_un_push_refuse_ne_note_rien(self):
+    def test_a_refused_push_notes_nothing(self):
         self._commit("feat")
         _git(self.wt, "remote", "set-url", "origin", f"{self.dossier.name}/absent.git")
         self.assertEqual("red", actions.push(self.ctx).result)
         self.assertNotIn("pushed", self.ctx.state.context["repos"]["app"])
 
-    def test_une_erreur_de_git_est_refusee(self):
+    def test_a_git_error_is_refused(self):
         import shutil
         shutil.rmtree(f"{self.wt}/.git")
         r = actions.cleanup(self.ctx)
@@ -634,15 +634,15 @@ class TestCleanupGardeLesCommitsNonPousses(unittest.TestCase):
         self.assertIn("cannot check", r.data["reason"])
         self.assertEqual([], self.ctx.ports.orchestrator.removed)
 
-    def test_un_dossier_deja_parti_est_retire(self):
+    def test_an_already_gone_folder_is_removed(self):
         import shutil
         shutil.rmtree(self.wt)
-        self._retire()
+        self._removed()
 
 
-class TestPushDuneBrancheSuffixee(unittest.TestCase):
-    """#29 : la relance d'une issue dont la branche existe déjà ; Orca suffixe la branche du worktree (`-3`),
-    le slot garde le nom demandé, et `push` pousse la vieille branche locale de ce nom au lieu du HEAD validé."""
+class TestPushOfASuffixedBranch(unittest.TestCase):
+    """#29: relaunching an issue whose branch already exists; Orca suffixes the worktree's branch (`-3`), the slot keeps
+    the requested name, and `push` pushes the old local branch of that name instead of the validated HEAD."""
 
     def setUp(self):
         import tempfile
@@ -656,12 +656,12 @@ class TestPushDuneBrancheSuffixee(unittest.TestCase):
             _git(self.wt, "config", cle, valeur)
         self._commit("f.txt", "base\n", "base")
         _git(self.wt, "push", "-q", "-u", "origin", "main")
-        # Un premier run a publié la branche (sa PR est ouverte) : la branche locale de ce nom existe.
+        # A first run published the branch (its PR is open): the local branch of that name exists.
         _git(self.wt, "checkout", "-q", "-b", "runwright/16-x")
         self._commit("f.txt", "ancien\n", "feat: premier passage")
         _git(self.wt, "push", "-q", "-u", "origin", "runwright/16-x")
         self.ancienne = _git(self.wt, "rev-parse", "HEAD")
-        # La relance : le nom est pris, Orca crée le worktree sur `runwright/16-x-3` ; le developer y travaille.
+        # The relaunch: the name is taken, Orca creates the worktree on `runwright/16-x-3`; the developer works there.
         _git(self.wt, "checkout", "-q", "-b", "runwright/16-x-3")
         self._commit("f.txt", "valide\n", "fix: notes de review")
         self.validee = _git(self.wt, "rev-parse", "HEAD")
@@ -672,7 +672,7 @@ class TestPushDuneBrancheSuffixee(unittest.TestCase):
         _git(self.wt, "add", fichier)
         _git(self.wt, "commit", "-q", "-m", message)
 
-    def test_push_publie_le_head_du_worktree_sur_la_branche_du_slot(self):
+    def test_push_publishes_the_worktree_head_on_the_slot_branch(self):
         ctx = _ctx(context={"repos": {"app": {"branch": "runwright/16-x", "worktree": self.wt}}})
 
         r = actions.push(ctx)

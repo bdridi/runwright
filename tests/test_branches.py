@@ -1,4 +1,4 @@
-"""Les noms de branche : un préfixe par type d'issue, pris dans la table `[branches]` en couches."""
+"""Branch names: one prefix per issue type, taken from the layered `[branches]` table."""
 
 import os
 import tempfile
@@ -15,7 +15,7 @@ SLUG = "captain-card-meet-the-mission-s-captain"
 
 
 class _Layers(unittest.TestCase):
-    """Une machine et un projet jetables, dont chaque test écrit la config."""
+    """A throwaway machine and project, whose config each test writes."""
 
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
@@ -40,13 +40,13 @@ class _Layers(unittest.TestCase):
 
 
 class DefaultTableTest(_Layers):
-    def test_c1_la_branche_d_un_building_prend_le_prefixe_de_son_type(self):
+    def test_c1_the_branch_of_a_building_takes_the_prefix_of_its_type(self):
         config = self.config()
         for issue_type, prefix in (("Feature", "feat"), ("Bug", "fix"), ("Task", "chore"), ("Spike", "spike")):
             with self.subTest(issue_type):
                 self.assertEqual(f"{prefix}/148-{SLUG}", self.branch(config, issue_type))
 
-    def test_c1_sans_type_ou_d_un_type_inconnu_la_branche_est_chore(self):
+    def test_c1_without_a_type_or_of_an_unknown_type_the_branch_is_chore(self):
         config = self.config()
         for issue_type in (None, "Epic"):
             with self.subTest(issue_type):
@@ -54,7 +54,7 @@ class DefaultTableTest(_Layers):
 
 
 class ShapingTest(_Layers):
-    def test_c3_un_shaping_est_prefixe_shape_quel_que_soit_le_type_de_l_issue(self):
+    def test_c3_a_shaping_is_prefixed_shape_whatever_the_issue_type(self):
         config = self.config(project='[branches]\nFeature = "feature"\n')
         for issue_type, number in (("Opportunity", 124), ("Feature", 60)):
             with self.subTest(issue_type):
@@ -68,13 +68,13 @@ class LayeredTableTest(_Layers):
     MACHINE = '[branches]\nTask = "task"\n'
     PROJECT = '[branches]\nBug = "bugfix"\n'
 
-    def test_c2_la_machine_et_le_projet_remplacent_le_plugin_cle_par_cle(self):
+    def test_c2_the_machine_and_the_project_replace_the_plugin_key_by_key(self):
         config = self.config(self.MACHINE, self.PROJECT)
         for issue_type, prefix in (("Task", "task"), ("Bug", "bugfix"), ("Feature", "feat")):
             with self.subTest(issue_type):
                 self.assertEqual(f"{prefix}/148-{SLUG}", self.branch(config, issue_type))
 
-    def test_c2_la_config_effective_dit_la_couche_de_chaque_prefixe(self):
+    def test_c2_the_effective_config_says_the_layer_of_each_prefix(self):
         self.config(self.MACHINE, self.PROJECT)
         found = {entry.key: (entry.value, entry.layer) for entry in effective.layered(str(self.project), None)}
         self.assertEqual([("task", "machine"), ("bugfix", "project"), ("feat", "plugin")],
@@ -90,16 +90,16 @@ class ExistingBranchTest(_Layers):
         actions.worktree(ctx)
         return ctx
 
-    def test_c4_un_run_repris_garde_sa_branche(self):
+    def test_c4_a_resumed_run_keeps_its_branch(self):
         self.assertEqual(self.OLD, self.resumed("app").state.context["repos"]["app"]["branch"])
 
-    def test_c4_un_repo_entre_en_jeu_apres_prend_la_branche_du_run(self):
+    def test_c4_a_repo_that_came_into_play_later_takes_the_run_branch(self):
         ctx = self.resumed("web")
         self.assertEqual([("/web", self.OLD)], ctx.ports.orchestrator.created)
 
 
 class InvalidPrefixTest(_Layers):
-    def test_c5_un_prefixe_invalide_est_refuse_sans_creer_de_branche(self):
+    def test_c5_an_invalid_prefix_is_refused_without_creating_a_branch(self):
         for value in ("my fix", "", "a..b", "fix/", "/fix", ".fix", "fix.", "a//b", "a/.b", "-fix", "a.lock"):
             with self.subTest(value):
                 ctx = _ctx(self.config(project=f'[branches]\nBug = "{value}"\n'))
@@ -110,11 +110,11 @@ class InvalidPrefixTest(_Layers):
                                  "use letters, digits, '.', '_', '-' or an inner '/'", str(refusal.exception))
                 self.assertEqual([], ctx.ports.orchestrator.created)
 
-    def test_c5_une_barre_interieure_et_les_signes_permis_passent(self):
+    def test_c5_an_inner_slash_and_the_allowed_signs_pass(self):
         config = self.config(project='[branches]\nBug = "team/bug_fix-1.x"\n')
         self.assertEqual(f"team/bug_fix-1.x/148-{SLUG}", self.branch(config, "Bug"))
 
-    def test_c5_le_refus_nomme_la_couche_qui_donne_la_valeur(self):
+    def test_c5_the_refusal_names_the_layer_that_gives_the_value(self):
         config = self.config(machine='[branches]\n"*" = "my work"\n')
         self.assertEqual(['invalid branch prefix "my work" for branches.* (machine): '
                           "use letters, digits, '.', '_', '-' or an inner '/'"], branches.errors(config))
