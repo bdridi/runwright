@@ -28,7 +28,15 @@ not grow with images that would drift from the product.
 
 This changes rule `ux` (§4) for every shaping, local or cloud, not for shape light alone: « keep the screenshots with
 the feature » and « drop the preview code » become « push the preview (code, mockup, screenshots) on
-`preview/<slug>`, never merged; the issue points to it; the director deletes it ».
+`preview/<slug>`, never merged; the issue points to it; the director deletes it ». Two more sentences enter rule
+`ux`:
+
+- **What must stay true of a screen after its acceptance is written as a criterion, never as a screenshot.** The
+  preview agrees the visual intent (hierarchy, density, what is seen first); a lasting requirement (« the negative
+  balance is shown first, with its amount ») is a criterion, checkable and testable, and changed only by a later spec.
+- **Nobody compares to the pixel, not even while building.** A developer who departs from the preview for a reason
+  (a component's constraint, a forgotten case) says so in their report; the reviewer checks the criteria, never the
+  likeness to the screenshots; whether the building is faithful is the director's call, once, at acceptance.
 
 ## Criteria
 
@@ -54,6 +62,7 @@ still become ready.
 
 ## Out of scope
 
+- Keeping any screenshot on `main`: they stay on `preview/<slug>` only.
 - Comparing the built screens with the preview automatically, now or later: after acceptance the product is the
   only reference.
 - The screenshots already kept in `features/` by earlier features (`dock-band`...): left as they are.

@@ -25,8 +25,10 @@ locally, the project layer exists only when `.runwright/config.toml` does: a pro
 defaults. The machine layer (`~/.runwright/`) does not exist in a cloud
 session and is not read: what must hold in the cloud lives in the project.
 
-This feature covers the framing (product and architect); publishing is feature `shape-light-publish`, the previews
-feature `shape-light-preview`.
+Shape light is **one skill**, the only one the director installs and starts: it frames, agrees the previews and
+publishes. The three features are three steps of building that one skill, not three skills: this one covers the
+framing (product and architect), feature `shape-light-publish` the publishing, feature `shape-light-preview` the
+previews. The roles it plays (product, architect, and the rule `ux`) are read from the plugin's files, never copied.
 
 ## Criteria
 
@@ -55,8 +57,8 @@ in the cloud.
 
 ## Glossary
 
-- **shape light** (UI « shape light », code `shape-light`): Runwright's interactive shaping, packaged alone to run in a
-  Claude cloud session on any project, without the plugin's CLI, machine or Orca.
+- **shape light** (UI « shape light », code `shape-light`): Runwright's interactive shaping, one skill packaged alone
+  to run in a Claude cloud session on any project, without the plugin's CLI, machine or Orca.
 
 ## Out of scope
 
