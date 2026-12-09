@@ -36,7 +36,7 @@ def _slash(skill: str, header: dict) -> dict | None:
 
 
 def _terminal(name: str, sub) -> dict:
-    usage = " ".join(sub.format_usage().removeprefix("usage:").replace("[-h] ", "").split())
+    usage = " ".join(sub.format_usage().removeprefix("usage:").replace("[-h]", "").split())
     return {"name": name, "usage": usage, "what": sub.description or "", "examples": list(sub.examples)}
 
 

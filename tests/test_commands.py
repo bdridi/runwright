@@ -1,7 +1,7 @@
 import unittest
 from pathlib import Path
 
-from runwright import commands
+from runwright import cli, commands
 
 SKILLS = Path(__file__).resolve().parent.parent / "skills"
 DIRECTOR_SLASH = ["init-project", "launch", "setup", "shape", "upgrade"]
@@ -38,6 +38,46 @@ class SlashCommandsTest(unittest.TestCase):
                                             "examples:\n  - '/runwright:tidy #1'\n---\n# tidy\n")
             self.assertEqual([{"name": "tidy", "usage": "/runwright:tidy", "what": "Tidies up.",
                                "examples": ["/runwright:tidy #1"]}], commands.slash_commands(Path(folder)))
+
+
+TERMINAL = ["doctor", "workflows", "status", "journal", "config", "dock", "sail", "resume", "remedy", "abandon", "tell",
+            "dashboard", "setup", "upgrade", "migrate-fields"]
+RUN_AND_AGENT = ["report", "ask", "progress", "run", "monitor", "statusline", "check", "launch", "next", "file-issue",
+                 "mission", "workspace", "publish", "instructions"]
+
+
+class TerminalCommandsTest(unittest.TestCase):
+    def setUp(self):
+        self.terminal = {c["name"]: c for c in commands.terminal_commands(cli._parser())}
+
+    def test_c2_exactement_les_commandes_du_director(self):
+        self.assertEqual(sorted(TERMINAL), sorted(self.terminal))
+
+    def test_c2_aucune_commande_d_un_run_ou_d_un_agent(self):
+        self.assertEqual([], [name for name in RUN_AND_AGENT if name in self.terminal])
+
+    def test_c2_chacune_a_sa_syntaxe_sa_ligne_et_au_moins_un_exemple_qui_commence_par_son_nom(self):
+        for name, command in self.terminal.items():
+            self.assertTrue(command["usage"].startswith(f"runwright {name}"), name)
+            self.assertNotIn("-h]", command["usage"])
+            self.assertTrue(command["what"], name)
+            self.assertTrue(command["examples"], f"{name} has no example")
+            for example in command["examples"]:
+                self.assertTrue(example.startswith(f"runwright {name}"), example)
+
+    def test_c2_les_exemples_de_la_spec(self):
+        self.assertIn('runwright resume build-212-913a --instruction "the CI token is fixed, retry"',
+                      self.terminal["resume"]["examples"])
+        self.assertIn("runwright config --effective --project flownest --issue 12", self.terminal["config"]["examples"])
+        self.assertIn("runwright doctor --project flownest", self.terminal["doctor"]["examples"])
+
+    def test_c2_les_exemples_sont_des_lignes_que_la_cli_accepte(self):
+        import shlex
+        parser = cli._parser()
+        for command in self.terminal.values():
+            for example in command["examples"]:
+                args = shlex.split(example)[1:]
+                parser.parse_args(args)  # une ligne que la CLI refuserait fait quitter le test
 
 
 if __name__ == "__main__":
