@@ -16,7 +16,7 @@ from runwright import actions, capacity, escalations, instructions, machine, quo
 from runwright.config import dock_state, merge, migrated_capacity, plugin_version, project_config, registered_dir, upgrade_lock
 from runwright.engine import Ports, RunState
 
-ORDERS_BLOCK = re.compile(r"```toml[ \t]+#[ \t]*(?:runwright|adze)[ \t]*\n(.*?)```", re.DOTALL)  # adze : avant 0.6.0
+ORDERS_BLOCK = re.compile(r"```toml[ \t]+#[ \t]*(?:runwright|adze)[ \t]*\n(.*?)```", re.DOTALL)  # also accepts the adze tag
 RESUMED = ("This run was parked and is resumed: the worktree already holds the previous attempt's work; "
            "read git log and git status, then continue")
 

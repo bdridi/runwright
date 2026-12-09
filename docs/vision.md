@@ -3,15 +3,14 @@
 > Vision en cours, discussion du 2026-11-30. Elle remplace la direction de `opp-106-workflows.md` (six ports,
 > Conductor en session) sans en jeter l'analyse du code d'aujourd'hui. Rien n'est implémenté.
 >
-> **Statut de chaque point** : ✅ validé · 🟡 proposé, pas validé · ❓ ouvert (§11).
-> **Noms** : ceux de la V2 (§10). `<plugin>` tient la place du nom du plugin, pas encore choisi.
+> **Statut de chaque point** : ✅ validé · 🟡 proposé, pas validé.
+> **Noms** : ceux de la V2 (§9). `<plugin>` tient la place du nom du plugin, pas encore choisi.
 
 ## 1. Pourquoi une V2
 
 | Douleur | Cause |
 |---|---|
 | Le director est sollicité sans arrêt, et parfois ne sait pas débloquer | l'agent de la machine est passif ; les scripts refusent au lieu de réparer ; une escalade est un texte libre |
-| Le moteur est codé en dur et lourd (`scripts/` : 14 700 lignes, `ballet_rehearsal.py` : 3 211) | le chemin, la mécanique et les cas particuliers sont mêlés dans des drapeaux et des `if` |
 
 Ce qu'on veut en sortie : **fiable** (un run reprend où il s'est arrêté, sans rejouer un merge), **léger** (aucun LLM
 pour ce qui est mécanique, plus de session par élément), **flexible** (des workflows adaptés au travail),
@@ -77,7 +76,7 @@ Trois interfaces, chacune avec un adapter `fake` pour les tests ✅ :
 - **ADR** : stratégiques au shaping (bounded context, contrat entre repos, stockage) ; tactiques et détails à la
   planification du building.
 - **Un élément = une issue, toujours** : GitHub reste l'espace tampon entre shaping et building, et la trace de tout
-  travail (une nuit autonome hors Ballet était invisible).
+  travail.
 
 ### 3.3 La grammaire 🟡
 
@@ -290,61 +289,41 @@ director fait l'upgrade ; si la même signature réapparaît sur une version qui
 au first-mate, qui redépose le défaut : l'issue est rouverte comme récidive. Les instructions propres à un projet
 s'ajoutent à chaque rôle dans `.runwright/roles/<rôle>.md`.
 
-## 8. Ce qui disparaît
-
-✅ Le Conductor (session LLM) et les lignes `NEXT:` ; la planification qui crée des slices ; le retour building →
-shaping ; le Premiere (le merge n'est qu'une `action`) ; le vocabulaire du ballet.
-🟡 Les drapeaux de `ballet_rehearsal.py`, les libellés comme état, les réglages qui ne disent que « le director
-dit-il oui ? » (`plan_approval`, `queue_approval_skipped`, `auto_launch`).
-
-## 9. Garde-fous contre l'usine à gaz 🟡
+## 8. Garde-fous contre l'usine à gaz 🟡
 
 - Aucun `if` propre à un cas dans le run : un nouveau cas est un nœud, une action ou une escalade.
 - Le moteur sous ~500 lignes ; un nouveau workflow n'exige aucun mot de grammaire ; la liste des causes ne grossit
   pas chaque semaine. Un signal allumé : on s'arrête et on simplifie.
 - Le moteur n'importe rien de GitHub ni d'Orca : il passe par les interfaces (test d'imports).
 
-## 10. Le vocabulaire ✅
+## 9. Le vocabulaire ✅
 
 Un seul nom par concept, partout : doc, skills, clés de config, commandes.
 
-| Concept | Avant (Ballet) | V2 |
-|---|---|---|
-| le dernier recours | Director | **director** |
-| l'agent de la machine | Maestro | **first-mate** |
-| l'agent d'une mission | capitaine | **captain** |
-| des ordres à un captain | croisière | **mission** |
-| ce qu'un agent fait seul | charte | **charter** |
-| un workflow en cours (une instance du moteur) | Conductor | **run** |
-| ce qui observe | Monitor | **monitor** |
-| les deux familles | Workshop / Rehearsal | **shaping / building** |
-| une part d'une feature | Slice | **slice** |
-| un point de décision | porte | **gate** |
-| une action déterministe | brique | **action** |
-| la conclusion de `qualify` sur une Opportunity | — | **verdict** : pursue, reshape, not yet, drop, director decides |
-| une hypothèse technique vérifiée par du code jetable (issue de type `Spike`, workflow `spike`) | — | **spike** : l'architect seul, sur sa propre branche du run, poussée sans pull request et jamais mergée |
-| l'issue qu'un Spike sert (clé `source` du bloc de son issue, « Source: #90 ») | — | **source** : elle reçoit la ligne « Spiked in… » à la fin du spike |
-| la conclusion d'un spike | — | **outcome** : confirmed, refuted, inconclusive (label `outcome:*`) |
-| l'ADR qu'un spike écrit sur sa branche | — | **proposed ADR** : `docs/adr/spike-<issue>-<slug>.md`, statut `Proposed`, sans numéro ; un shaping l'adopte plus tard |
-| le tableau de bord | Scène | **dashboard** |
-| rôles | Dramaturg, Choreographer, Dancer, Critic | **product, architect, developer, reviewer** |
-| modes | assisted / autopilot | **trust** : full / review / supervised |
+| Concept | V2 |
+|---|---|
+| le dernier recours | **director** |
+| l'agent de la machine | **first-mate** |
+| l'agent d'une mission | **captain** |
+| des ordres à un captain | **mission** |
+| ce qu'un agent fait seul | **charter** |
+| un workflow en cours (une instance du moteur) | **run** |
+| ce qui observe | **monitor** |
+| les deux familles | **shaping / building** |
+| une part d'une feature | **slice** |
+| un point de décision | **gate** |
+| une action déterministe | **action** |
+| la conclusion de `qualify` sur une Opportunity | **verdict** : pursue, reshape, not yet, drop, director decides |
+| une hypothèse technique vérifiée par du code jetable (issue de type `Spike`, workflow `spike`) | **spike** : l'architect seul, sur sa propre branche du run, poussée sans pull request et jamais mergée |
+| l'issue qu'un Spike sert (clé `source` du bloc de son issue, « Source: #90 ») | **source** : elle reçoit la ligne « Spiked in… » à la fin du spike |
+| la conclusion d'un spike | **outcome** : confirmed, refuted, inconclusive (label `outcome:*`) |
+| l'ADR qu'un spike écrit sur sa branche | **proposed ADR** : `docs/adr/spike-<issue>-<slug>.md`, statut `Proposed`, sans numéro ; un shaping l'adopte plus tard |
+| le tableau de bord | **dashboard** |
+| rôles | **product, architect, developer, reviewer** |
+| modes | **trust** : full / review / supervised |
 
-## 11. Le dashboard : la Scène, gardée 🟡
+## 10. Le dashboard 🟡
 
-La Scène d'aujourd'hui devient le dashboard, renommée, sans être refaite. Ce qui change :
-
-- **Journal** : un onglet par workflow, tiré du journal (un workflow qui a des runs a son onglet), au lieu des onglets
-  Workshops et Rehearsals écrits en dur : un workflow de projet apparaît sans toucher au dashboard.
-- **Premieres** disparaît : le merge est le dernier pas d'un run de building.
+- **Journal** : un onglet par workflow, tiré du journal (un workflow qui a des runs a son onglet) : un workflow de projet apparaît sans toucher au dashboard.
 - **Missions**, nouvel onglet : le milestone et son avancement, le budget, le rapport du captain, et les décisions
   prises seul (`decided-alone`) à revoir.
-- Les noms des autres onglets passent au vocabulaire de la V2.
-
-## 12. Questions ouvertes
-
-1. Le nom du plugin : *Ballet* est pris par un produit d'orchestration d'agents (Brainfish, plugin Claude Code et
-   connecteur Claude depuis août 2026). Shapewright écarté (long et lourd). Fermée 🟢 : **Runwright** (0.6.0, après le nom de travail *Adze*).
-2. Un deuxième plugin : la V2 comme plugin neuf, dans un repo neuf, à côté de Ballet gelé ? Proposé 🟡.
-
-Le chemin de livraison (par étapes, chacune validée sur un vrai projet) s'écrira une fois ces questions fermées.

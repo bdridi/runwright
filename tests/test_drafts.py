@@ -10,7 +10,7 @@ from runwright.adapters.fake_code_host import FakeCodeHost
 DRAFTS = [{"key": "b", "title": "Export", "body": "Do it", "spec": "features/export.md", "repos": ["api", "web"],
            "type": "Feature", "size": "medium", "milestone": "v1", "blocked_by": ["a", 5]},
           {"key": "a", "title": "Préparer"}]
-CONFIG = {"fields": {"status": "Ballet status", "size": "Ballet size"},
+CONFIG = {"fields": {"status": "Legacy status", "size": "Legacy size"},
           "queue": {"proposed": "à valider", "publish_as": "ready"}}
 
 
@@ -67,8 +67,8 @@ class IssuesTest(unittest.TestCase):
     def test_les_issues_sortent_dans_l_ordre_avec_les_champs_de_la_config_en_proposed(self):
         first, second = drafts.issues(DRAFTS, CONFIG, "acme/app")
         self.assertEqual({"key": "a", "title": "Préparer", "body": "", "type": None, "milestone": None, "blocked_by": [],
-                          "status": {"field": "Ballet status", "value": "à valider"}, "size": None}, first)
-        self.assertEqual(("b", "Feature", "v1", ["a", 5], {"field": "Ballet size", "value": "medium"}),
+                          "status": {"field": "Legacy status", "value": "à valider"}, "size": None}, first)
+        self.assertEqual(("b", "Feature", "v1", ["a", 5], {"field": "Legacy size", "value": "medium"}),
                          tuple(second[name] for name in ("key", "type", "milestone", "blocked_by", "size")))
 
     def test_sans_config_de_projet_ce_sont_des_issues_ordinaires(self):

@@ -430,10 +430,10 @@ class TestActions(unittest.TestCase):
         self.assertEqual(["ready"], self._etat_publie(config={"queue": {"publish_as": "ready"}}))
 
     def test_publish_issues_prefere_publish_as_du_contexte_a_la_config(self):
-        config = {"fields": {"status": "Ballet status"}, "queue": {"publish_as": "proposed"}}
+        config = {"fields": {"status": "Legacy status"}, "queue": {"publish_as": "proposed"}}
         ctx = _ctx(config=config, context={"drafts": [{"key": "a", "title": "A"}], "publish_as": "ready"})
         actions.publish_issues(ctx)
-        self.assertEqual([("Ballet status", "ready")], [(n, v) for _, n, v in ctx.ports.code_host.fields])
+        self.assertEqual([("Legacy status", "ready")], [(n, v) for _, n, v in ctx.ports.code_host.fields])
 
     def test_publish_issues_ecrit_le_bloc_des_repos_sans_la_taille(self):
         draft = {"key": "a", "title": "A", "body": "Do it", "size": "small", "repos": ["api", "web"]}

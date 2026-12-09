@@ -1,6 +1,6 @@
 # Runwright
 
-Runwright (la V2 de Ballet, nom de travail *Adze* jusqu'à 0.5.5) fait travailler des agents Claude sur un projet
+Runwright fait travailler des agents Claude sur un projet
 GitHub, dans Orca, sans session qui relaie : fiable, légère, flexible, extensible.
 
 L'idée tient en une phrase : **ce qui est mécanique est joué par du Python, ce qui demande du jugement est confié à un
@@ -169,27 +169,6 @@ lancement changé, une session qui garde l'ancien skill), au lieu de prévenir, 
 chaque captain actif et en ouvre un neuf, avec la même commande qu'au premier lancement. Les sessions repartent de
 zéro : leur conversation est perdue, leur boîte et leur charte les remettent au travail.
 
-## Migration depuis adze (0.5.x → 0.6.0)
-
-0.6.0 renomme tout : le plugin, la commande, les skills (`/runwright:…`), `~/.adze` → `~/.runwright`, `.adze/` →
-`.runwright/` dans les projets, `ADZE_*` → `RUNWRIGHT_*`. Seuls les blocs ```` ```toml # adze ```` déjà écrits dans les
-issues et milestones sont encore relus. La migration se fait une fois, à la main, sans run vivant (`adze status`) :
-
-1. **Arrêter l'ancienne pile** : fermer dans Orca les terminaux du first-mate et du monitor, arrêter le dashboard
-   (`adze dashboard`, port 7800).
-2. **Retirer l'ancienne installation** : depuis le clone, `git worktree remove ~/.adze/release`, puis
-   `rm ~/.local/bin/adze` (le lien vers ce worktree).
-3. **Déplacer l'état de la machine** : `mv ~/.adze ~/.runwright`, puis
-   `mv ~/.runwright/adze.db ~/.runwright/runwright.db` (la config, le registre des projets, les boîtes Orca et le
-   quota suivent).
-4. **Renommer la config de chaque projet** : `git mv .adze .runwright` (avec ses `workflows/`), remplacer `adze` par
-   `runwright` dans son `AGENTS.md` s'il le nomme, commit et merge.
-5. **Changer de plugin** : `claude plugin uninstall adze@adze-local`, `claude plugin marketplace remove adze-local`,
-   puis les gestes 1 et 2 de l'installation (le clone sur 0.6.0).
-6. **Remonter la machine** : dans une nouvelle session Claude Code, `/runwright:setup` (installe le lanceur, rouvre le
-   first-mate, le monitor et le dashboard), puis `runwright upgrade` une fois pour noter la version.
-7. Retirer de la barre d'Orca l'ancien dossier `~/.adze` s'il y figure encore.
-
 ## Commandes
 
 | Commande | Fait |
@@ -198,7 +177,7 @@ issues et milestones sont encore relus. La migration se fait une fois, à la mai
 | `runwright next --project p [--issue N ...]` | lance ce que le statut de chaque issue déclenche, par la table `[triggers]` (le bloc de l'issue ne remplace que le workflow d'une cellule) |
 | `runwright rework --project owner/repo --issue N [--anyway]` | passe l'issue en `rework` ; refusé tant qu'un spike qui la nomme comme source tourne encore, sauf `--anyway` |
 | `runwright file-issue (--runwright \| --project p) --type Bug\|Task\|Feature\|Capability\|Opportunity\|Spike ...` | dépose une issue ; avec `--observation-file`, un défaut vu par un agent, dédoublonné par sa signature |
-| `runwright migrate-fields --project p [--status-from "Ballet status"]` | à quai : recopie les anciens champs (statut, `Size`, `Trust`, `Mode`) et le bloc dans les champs `Runwright …` |
+| `runwright migrate-fields --project p [--status-from "<field>"]` | à quai : recopie les anciens champs (statut, `Size`, `Trust`, `Mode`) et le bloc dans les champs `Runwright …` |
 | `runwright run <id>` · `runwright resume <id> [--instruction t]` | joue un run (son terminal) ; reprend un run `parked` ou `failed` sur son nœud dans un nouveau terminal |
 | `runwright abandon <id>` | renonce à un run `parked` ou `failed`, ou à un shaping interactif ouvert : retire ses worktrees, laisse les branches (nommées) et la PR |
 | `runwright status [--project p]` | runs vivants, workers attendus, escalades ouvertes, runs parqués qui se reprennent, missions actives |

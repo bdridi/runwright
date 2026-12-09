@@ -11,7 +11,7 @@ const PROJECTS = [
   ['bakery', 'acme/bakery', {building:3, shaping:2}],
   ['runwright', 'bdridi/runwright', {building:2, shaping:2}],
   ['tether', 'bdridi/tether', {building:2, shaping:2}],
-  ['ballet', 'bdridi/ballet-v2', {building:2, shaping:1}],
+  ['workshop', 'acme/workshop', {building:2, shaping:1}],
   ['atelier', 'bdridi/atelier-web', {building:2, shaping:2}],
   ['lumo', 'bdridi/lumo-app', {building:2, shaping:2}],
   ['harbor', 'acme-labs/harbor-api', {building:1, shaping:1}],

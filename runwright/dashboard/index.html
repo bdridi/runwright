@@ -1047,7 +1047,7 @@ function transitionsOf(events, run) {
   if (end && path.length) add(path.at(-1), end, results[path.length - 1] ?? '');
   return {path, edges:[...edges.values()], end};
 }
-/* Le workflow connu d'avance (d.flow), dessiné comme la Scène de Ballet, de gauche à droite : le scénario nominal est tracé
+/* Le workflow connu d'avance (d.flow), dessiné de gauche à droite : le scénario nominal est tracé
    grisé, les nœuds faits prennent leur couleur, celui en cours est cerclé d'orange qui clignote. Un retour (boucle) ou une
    escalade n'apparaissent que s'ils ont eu lieu. Avec un seul repo en jeu, un nœud `for_each` porte sa ligne : ✓ fait,
    ● en cours, ○ à venir. À plusieurs, chaque suite de nœuds `for_each` se dessine en voies, une par repo. */
@@ -1253,7 +1253,7 @@ function scene(d, model, lanes) {
   }
   return {placed:placeSteps(d, model), arrows:model.edges.map(e => ({...e, from:e.a, to:e.b}))};
 }
-/* Le dessin d'une flèche entre deux nœuds posés : la courbe, sa pointe, et où poser sa pastille (celui de la Scène de Ballet). */
+/* Le dessin d'une flèche entre deux nœuds posés : la courbe, sa pointe, et où poser sa pastille. */
 function curve(a, b, back) {
   const H = NODE_H, acx = a.x + a.w / 2, bcx = b.x + b.w / 2, sameRow = a.y === b.y;
   let p0, p1, p2, p3;

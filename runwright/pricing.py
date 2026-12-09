@@ -4,7 +4,7 @@ Le dollar est un équivalent : le director est sur un abonnement, dont la vraie 
 gardés à côté. Un modèle sans prix connu rend `None` (ses tokens restent comptés).
 """
 
-# Source : https://platform.claude.com/docs/en/about-claude/pricing (relevée le 2026-11-23, reprise de la V1).
+# Source : https://platform.claude.com/docs/en/about-claude/pricing (relevée le 2026-11-23).
 # Dollars par million de tokens. Le cache écrit coûte 1,25 × l'entrée pour 5 min, 2 × pour 1 h ; le cache lu, 0,05 ×.
 KINDS = ("input", "output", "cache_write_5m", "cache_write_1h", "cache_read")
 PRICES = {

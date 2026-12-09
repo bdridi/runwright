@@ -3,8 +3,7 @@
     read(body) -> dict          # {} sans bloc
     write(body, data) -> str    # le corps avec le bloc remplacé, ou ajouté à la fin
 
-Un bloc ```toml # adze``` (le nom du plugin avant 0.6.0, encore dans les issues déjà publiées) est relu, et réécrit
-en ```toml # runwright```.
+A ```toml # adze``` block is read too, and rewritten as ```toml # runwright```.
 
 Valeurs permises : chaînes, entiers, booléens, listes de chaînes ou d'entiers (pas de tables).
 """
@@ -13,7 +12,7 @@ import json
 import re
 import tomllib
 
-_BLOCK = re.compile(r"```toml # (?:runwright|adze)\n(.*?)```", re.DOTALL)  # `adze` : le nom d'avant 0.6.0, relu
+_BLOCK = re.compile(r"```toml # (?:runwright|adze)\n(.*?)```", re.DOTALL)  # also accepts the adze tag
 
 
 def read(body: str) -> dict:

@@ -120,9 +120,9 @@ class NextTest(BuildingCase):
         self.assertEqual(self.triggered(), [1, 2])
 
     def test_le_champ_de_la_file_vient_de_la_config(self):
-        self.config["fields"] = {"status": "Ballet status"}
+        self.config["fields"] = {"status": "Legacy status"}
         self.host.add_issue(PROJECT, 1, fields={"Runwright Status": "ready"})
-        self.host.add_issue(PROJECT, 2, fields={"Ballet status": "ready"})
+        self.host.add_issue(PROJECT, 2, fields={"Legacy status": "ready"})
         self.assertEqual(self.triggered(), [2])
 
     def test_lancer_ne_touche_pas_au_champ_sans_in_progress(self):
@@ -524,7 +524,7 @@ class ReadyProbeTest(BuildingCase):
         root = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, root)
         (root / "other" / ".runwright").mkdir(parents=True)
-        (root / "other" / ".runwright" / "config.toml").write_text('[fields]\nstatus = "Ballet status"\n')
+        (root / "other" / ".runwright" / "config.toml").write_text('[fields]\nstatus = "Legacy status"\n')
         patcher = mock.patch.dict(os.environ, {"RUNWRIGHT_HOME": str(root / "home")})
         patcher.start()
         self.addCleanup(patcher.stop)
@@ -593,7 +593,7 @@ class ReadyProbeTest(BuildingCase):
 
     def test_les_projets_inscrits_sont_sondes_avec_le_champ_de_leur_propre_config(self):
         self.host.add_issue("acme/other", 5)
-        self.host.set_field("acme/other", 5, "Ballet status", "ready")
+        self.host.set_field("acme/other", 5, "Legacy status", "ready")
         self.probe({**self.config, "projects": {"other": {"project": "acme/other", "path": self.other_dir()}}})
         self.assertEqual([m.body["detail"]["project"] for m in self.facts()], ["acme/other"])
 
@@ -607,7 +607,7 @@ class ReadyProbeTest(BuildingCase):
 
     def test_un_projet_illisible_n_arrete_pas_les_autres(self):
         self.host.add_issue("acme/other", 5)
-        self.host.set_field("acme/other", 5, "Ballet status", "ready")
+        self.host.set_field("acme/other", 5, "Legacy status", "ready")
         lire = self.host.issues_with_field
 
         def capricieux(project, field, value):
@@ -832,5 +832,5 @@ class MigrateFieldsTest(unittest.TestCase):
         self.store.save_run({"id": "r1", "workflow": "quick", "family": "building", "project": PROJECT, "issue": 1,
                              "node": "code", "status": "running"})
         with self.assertRaises(launching.LaunchRefused):
-            building.migrate_fields(self.ports, {}, PROJECT, "Ballet status")
+            building.migrate_fields(self.ports, {}, PROJECT, "Legacy status")
 

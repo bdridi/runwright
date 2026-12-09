@@ -2,9 +2,6 @@
 
 > Ce document est **le contrat** entre les modules. La vision (le pourquoi) est dans `docs/vision.md`. Un module
 > implémente ce qui est écrit ici ; s'il lui faut changer le contrat, il le dit dans son rapport au lieu de l'inventer.
-> Le plugin s'appelle **runwright** depuis 0.6.0 (nom de travail *adze* avant : `runwright/`, `bin/runwright`,
-> `.runwright/`, `~/.runwright/`, `plugin.json`, `RUNWRIGHT_*`). Un bloc ```` ```toml # adze ```` d'une issue ou d'un
-> milestone écrit avant le renommage est encore relu.
 
 ## 1. L'arbre du repo
 
@@ -91,7 +88,7 @@ runwright/
   dashboard/run_list.py         la liste de la page Workflows : les runs d'un périmètre filtrés, comptés et paginés en SQL
   dashboard/at_work.py          qui tient un run vivant (agent, script, celui qui décide), déduit sans rien enregistrer (ADR 0003, 0004)
   dashboard/issue_cost.py       ce qu'a coûté une issue sur tous ses runs, par rôle, clé projet + issue (ADR 0003, décision 5)
-  dashboard/index.html          la page (la Scène reprise)
+  dashboard/index.html          la page
 tests/test_*.py                 unittest, `python3 -m unittest discover -s tests`
 ```
 
@@ -586,16 +583,16 @@ machine_lanes = 10             # tous projets confondus ; réservé au plugin et
 
 ## 9. Les sept workflows intégrés
 
-| Fichier | Famille | Ce qu'il fait | Ex-Ballet |
-|---|---|---|---|
-| `shape.yaml` | shaping | une demande ou une ligne de backlog → une feature prête (product, avis architect : taille tiny/small/medium/large et points techniques) → gate `ready` → `publish_issues` | Workshop |
-| `frame.yaml` | shaping | une capability ou une grosse demande → plusieurs features et leurs slices, par consensus product + architect (aller-retour plafonné), ADR stratégiques → gate `ready` → `publish_issues` | — |
-| `build.yaml` | building | une issue → `worktree` → plan (architect) → gate `plan` → code (developer) → `proof` → `push` + `open_pull_request` → review (reviewer) → `wait_ci` → gate `merge` → `merge` → `cleanup` | Rehearsal |
-| `quick.yaml` | building | une issue → `worktree` → code (developer) → `proof` → `push` + `open_pull_request` → `wait_ci` → gate `merge` → `merge` → `cleanup` | — |
-| `strict-quick.yaml` | building | une issue → `worktree` → code (developer) → `proof` → validate (reviewer) → `push` + `open_pull_request` → `comment_report` → `wait_ci` → gate `merge` → `merge` → `cleanup` | — |
-| `heal.yaml` | building | un Bug → `worktree` → diagnose (diagnoser : qualifie, reproduit par un test commité rouge, cause, remède) → `comment_report` → gate `diagnosis` → remedy (developer) → `proof` → validate (reviewer : rejoue la repro) → `push` + `open_pull_request` → `comment_report` → `wait_ci` → gate `merge` → `merge` → `cleanup` ; `not_reproduced`/`not_a_bug` : le rapport sur l'issue, qui reste ouverte | — |
-| `qualify.yaml` | shaping | une Opportunity `proposed` → brouillon (product) → avis (architect) → verdict (product, une seule reprise de l'avis) → `mark_verdict` (label `verdict:<verdict>`, un seul ; verdict absent ou inconnu : escalade, rien posé) → `comment_report` → `mark_qualified` (statut `qualified`, jamais `ready` ni fermeture) ; sans worktree, sans gate | — |
-| `spike.yaml` | building | un Spike `ready` → `worktree` → spike (architect seul : le moins de code jetable qui tranche l'hypothèse, commité sur la branche du run, jamais poussé par lui ; `done` ou `blocked`) → `push` (la branche, sans PR ni merge) → `mark_outcome` (label `outcome:<outcome>`, un seul ; absent ou inconnu : escalade, rien posé) → `comment_source` (nœud `source`, par repo : `Spiked in #<spike>: <outcome> — <lien de la branche>` sur la source, sauté sans source) → `comment_report` (`Outcome:` en première ligne) → `close_issue` → `cleanup` ; ni preuve, ni review, ni gate ; un repo par spike (le rapport est celui du dernier architect s'il y en a deux) | — |
+| Fichier | Famille | Ce qu'il fait |
+|---|---|---|
+| `shape.yaml` | shaping | une demande ou une ligne de backlog → une feature prête (product, avis architect : taille tiny/small/medium/large et points techniques) → gate `ready` → `publish_issues` |
+| `frame.yaml` | shaping | une capability ou une grosse demande → plusieurs features et leurs slices, par consensus product + architect (aller-retour plafonné), ADR stratégiques → gate `ready` → `publish_issues` |
+| `build.yaml` | building | une issue → `worktree` → plan (architect) → gate `plan` → code (developer) → `proof` → `push` + `open_pull_request` → review (reviewer) → `wait_ci` → gate `merge` → `merge` → `cleanup` |
+| `quick.yaml` | building | une issue → `worktree` → code (developer) → `proof` → `push` + `open_pull_request` → `wait_ci` → gate `merge` → `merge` → `cleanup` |
+| `strict-quick.yaml` | building | une issue → `worktree` → code (developer) → `proof` → validate (reviewer) → `push` + `open_pull_request` → `comment_report` → `wait_ci` → gate `merge` → `merge` → `cleanup` |
+| `heal.yaml` | building | un Bug → `worktree` → diagnose (diagnoser : qualifie, reproduit par un test commité rouge, cause, remède) → `comment_report` → gate `diagnosis` → remedy (developer) → `proof` → validate (reviewer : rejoue la repro) → `push` + `open_pull_request` → `comment_report` → `wait_ci` → gate `merge` → `merge` → `cleanup` ; `not_reproduced`/`not_a_bug` : le rapport sur l'issue, qui reste ouverte |
+| `qualify.yaml` | shaping | une Opportunity `proposed` → brouillon (product) → avis (architect) → verdict (product, une seule reprise de l'avis) → `mark_verdict` (label `verdict:<verdict>`, un seul ; verdict absent ou inconnu : escalade, rien posé) → `comment_report` → `mark_qualified` (statut `qualified`, jamais `ready` ni fermeture) ; sans worktree, sans gate |
+| `spike.yaml` | building | un Spike `ready` → `worktree` → spike (architect seul : le moins de code jetable qui tranche l'hypothèse, commité sur la branche du run, jamais poussé par lui ; `done` ou `blocked`) → `push` (la branche, sans PR ni merge) → `mark_outcome` (label `outcome:<outcome>`, un seul ; absent ou inconnu : escalade, rien posé) → `comment_source` (nœud `source`, par repo : `Spiked in #<spike>: <outcome> — <lien de la branche>` sur la source, sauté sans source) → `comment_report` (`Outcome:` en première ligne) → `close_issue` → `cleanup` ; ni preuve, ni review, ni gate ; un repo par spike (le rapport est celui du dernier architect s'il y en a deux) |
 
 Dans `build`, `heal`, `quick` et `strict-quick`, un `wait_ci` en `conflict` (PR en conflit avec sa base)
 mène à `resolve` (developer : merge la branche par défaut, une seule fois) → `proof`, puis la suite du workflow.

@@ -603,7 +603,7 @@ trust the director gives a run.
   every turn's prompt and read by the first-mate and the captains on each wake.
 - **The queue field is `Runwright status`** (proposed, ready, running, review), with `Trust` beside it. The GitHub
   adapter creates `Runwright status`, `Trust` and `Size` on the repo owner the first time it sets a missing one.
-  `runwright migrate-fields --project <p> --status-from "Ballet status"` copies an older queue (and `Mode`) once the
+  `runwright migrate-fields --project <p>` copies an older queue (and `Mode`) once the
   fields exist; setting `running` or `review` never stops a launch.
 - **Release on merge**: a pull request adds `changes/<fix|feat>-<issue>-<slug>.md` instead of editing the version;
   the `release` GitHub workflow turns the fragments into the next version, tags it and publishes the release. A
@@ -685,21 +685,20 @@ Le défaut D6 du build #44 de Orchard (`proof`, `publish` et `review` rendaient 
 
 ## 0.6.1
 
-- **Les messages d'avant le renommage sont encore lus** : un message Orca dont l'en-tête dit `"adze": "message"` (écrit par 0.5.x, encore dans une boîte au moment de la migration) était lu comme un message natif d'Orca, et perdait son type (escalade, rapport, fait). Il est relu comme avant. Vu en migrant la machine de Orchard.
+- **Les messages à l'en-tête `adze` sont lus** : un message Orca dont l'en-tête dit `"adze": "message"` était lu comme un message natif d'Orca, et perdait son type (escalade, rapport, fait). Il est relu comme avant.
 
 ## 0.6.0
 
-Adze devient **Runwright**, et une nouvelle version s'installe en une commande.
+Une nouvelle version s'installe en une commande.
 
-- **Le renommage, partout** : le plugin `runwright` (marketplace `runwright-local`), le paquet `runwright/`, la commande `runwright`, les skills `/runwright:…`, `~/.runwright/` (base `runwright.db`), `.runwright/` dans les projets, les variables `RUNWRIGHT_*` (`RUNWRIGHT_CALLER`, `RUNWRIGHT_HOME`, `RUNWRIGHT_DB`, `RUNWRIGHT_FAKE`, `RUNWRIGHT_WORKER`), les branches `runwright/…` et le bloc ```` ```toml # runwright ````. Un bloc ```` ```toml # adze ```` d'une issue ou d'un milestone déjà publié est encore relu, et réécrit sous le nouveau nom. Rien d'autre ne relit l'ancien nom : la machine et les projets se migrent à la main (voir le README, *Migration depuis adze*).
 - **Le lanceur `~/.local/bin/runwright`** (`bin/runwright-launcher`) remplace le lien vers un worktree tenu à la main : il exécute le `bin/runwright` de la version la plus haute du plugin que Claude Code a installé (`~/.claude/plugins/cache/*/runwright/<X.Y.Z>/`, ordre numérique, `CLAUDE_CONFIG_DIR` honoré, nom du marketplace indifférent). Le CLI et les skills viennent donc de la même copie. Il ne remplace qu'un lien symbolique ou un fichier qui porte son marqueur.
 - **`runwright upgrade`** : après `/plugin update runwright@runwright-local`, une commande passe la machine sur la nouvelle version. Refusé depuis une session d'agent (`RUNWRIGHT_CALLER`), et tant qu'un run vit (pas de `--force` : un worker lancé avant parlerait à un code plus récent que son run). Pose `~/.runwright/upgrade.lock` (`launch` et `resume` refusent tant qu'il existe, retiré même en cas d'erreur), réinstalle le lanceur, note la version dans `~/.runwright/version`, relance le dashboard puis le monitor dans leurs terminaux (Ctrl-C puis la commande) et finit par les notes de release entre les deux versions. Sur la même version : `already on X`, le lanceur est rafraîchi, rien d'autre.
 - **Notifier sans redémarrer** : le first-mate et les captains des missions actives reçoivent le fait `runwright.upgraded` (`from`, `to`, `notes`, `reload`, `skills`) ; le monitor les réveille, ils rechargent leur skill et leur charte, disent une ligne au director et ne relancent rien.
-- **`runwright upgrade --restart-sessions`**, quand une notification ne suffit pas (un skill renommé, un prompt changé, comme ici) : au lieu de notifier, ferme le terminal du first-mate et de chaque captain actif et en ouvre un neuf avec la commande du premier lancement. Session neuve : la conversation est perdue. Port Orchestrator : `close_terminal` et `restart_in_terminal`.
+- **`runwright upgrade --restart-sessions`**, quand une notification ne suffit pas (un skill renommé, un prompt changé) : au lieu de notifier, ferme le terminal du first-mate et de chaque captain actif et en ouvre un neuf avec la commande du premier lancement. Session neuve : la conversation est perdue. Port Orchestrator : `close_terminal` et `restart_in_terminal`.
 - **Le dashboard a son terminal** : `runwright setup` l'ouvre dans `~/.runwright/` comme le monitor (il s'était arrêté seul, lancé détaché). Ni réveillé ni compté comme anormal.
 - **Le skill `/runwright:upgrade`**, à lancer depuis la session du director : mettre à jour le plugin dans Claude Code, `runwright upgrade`, rapporter ses lignes telles quelles, et sur un refus dire quoi faire sans forcer.
 - **La première installation en trois gestes** : ajouter le marketplace, installer le plugin, `/runwright:setup` ; sans `runwright` dans le `PATH`, le skill lance la copie du plugin (`${CLAUDE_PLUGIN_ROOT}/bin/runwright setup`), qui installe le lanceur.
-- **Le README** explique le fonctionnement, l'installation, l'upgrade et la migration depuis adze.
+- **Le README** explique le fonctionnement, l'installation et l'upgrade.
 
 ## 0.5.5
 
@@ -716,7 +715,7 @@ Défauts relevés sur le build #44 de Orchard (2026-12-01).
 
 ## 0.5.3
 
-- **Le graphe d'un run reprend le style de la Scène de Ballet** (0.5.2 l'avait dessiné en Mermaid, de haut en bas, avec toutes les transitions) : de gauche à droite, des cartes à icône, des flèches courbes, `×N` sur les passages répétés. Seul le scénario nominal est tracé d'avance (grisé, en pointillé tant qu'il n'est pas pris) ; un retour (arche rouge `retour ×N`) ou une escalade (carte sous le nœud d'où l'on part, avec sa cause) n'apparaissent que s'ils ont eu lieu. Le nœud en cours est cerclé d'orange qui clignote, un nœud bloqué de rouge ; un nœud `for_each` liste ses repos (`✓` `●` `○`). La scène s'ouvre centrée sur le nœud en cours et garde son défilement d'un rafraîchissement à l'autre.
+- **Le graphe d'un run change de style** (0.5.2 l'avait dessiné en Mermaid, de haut en bas, avec toutes les transitions) : de gauche à droite, des cartes à icône, des flèches courbes, `×N` sur les passages répétés. Seul le scénario nominal est tracé d'avance (grisé, en pointillé tant qu'il n'est pas pris) ; un retour (arche rouge `retour ×N`) ou une escalade (carte sous le nœud d'où l'on part, avec sa cause) n'apparaissent que s'ils ont eu lieu. Le nœud en cours est cerclé d'orange qui clignote, un nœud bloqué de rouge ; un nœud `for_each` liste ses repos (`✓` `●` `○`). La scène s'ouvre centrée sur le nœud en cours et garde son défilement d'un rafraîchissement à l'autre.
 
 ## 0.5.2
 
@@ -763,7 +762,7 @@ Les coûts mesurés (la table `costs` existait, rien ne l'écrivait).
 
 ## 0.4.0
 
-- La file `[queue]` (`field`, `proposed`, `ready`, `publish_as`, `in_progress`) : le passage de `proposed` à `ready` est le seul déclencheur du building ; un projet change le champ (`field = "Ballet status"`).
+- La file `[queue]` (`field`, `proposed`, `ready`, `publish_as`, `in_progress`) : le passage de `proposed` à `ready` est le seul déclencheur du building ; un projet change le champ.
 - `publish_issues` pose `publish_as` (`proposed` par défaut, `ready` si `context["publish_as"]` ou la config le dit) sur chaque issue publiée.
 - Port codeHost `issues_with_field(project, field, value)` : GitHub (GraphQL paginé, repli sur le label `<champ>:<valeur>`) et fake.
 - Sonde du monitor `issue.ready` (un appel par projet et par tour, projets des runs plus `projects` de la config machine), une fois par issue et par essai ; `issue.unblocked` porte désormais sur les issues `ready`.

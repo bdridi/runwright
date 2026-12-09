@@ -451,7 +451,7 @@ def _header_of(line: str) -> dict | None:
         header = json.loads(line)
     except json.JSONDecodeError:
         return None
-    tagged = isinstance(header, dict) and "message" in (header.get("runwright"), header.get("adze"))  # adze : avant 0.6.0
+    tagged = isinstance(header, dict) and "message" in (header.get("runwright"), header.get("adze"))  # also accepts the adze tag
     return header if tagged and header.get("kind") else None
 
 
