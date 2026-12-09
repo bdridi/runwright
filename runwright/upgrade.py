@@ -24,7 +24,7 @@ import re
 from contextlib import contextmanager
 from pathlib import Path
 
-from runwright import dock, launch, machine, monitor, routing, workspace
+from runwright import config_file, dock, launch, machine, monitor, routing, workspace
 from runwright.config import dock_state, registered_dir, runwright_home, upgrade_lock
 
 PLUGIN_ROOT = Path(__file__).resolve().parent.parent
@@ -49,6 +49,7 @@ def upgrade(ports, config: dict, restart_sessions: bool = False, environ=None, l
         notes = release_notes(_release_text(plugin_root), previous, current) if changed else ""
         report = [f"version: {previous or 'unknown'} -> {current}" if changed else f"version: already on {current}"]
         report += machine.install_launcher(launcher, path_env)
+        _sync_config_files(config)
         if restart_sessions:
             report += _restart_sessions(ports, config)
         elif changed:
@@ -113,6 +114,18 @@ def _upgrade_lock():
         yield
     finally:
         lock.unlink(missing_ok=True)
+
+
+# ---------- les fichiers de config ----------
+
+def _sync_config_files(config: dict) -> None:
+    """Ajoute à la config de la machine et de chaque projet inscrit, en commentaire seulement, les réglages qui leur
+    manquent."""
+    config_file.add_missing(runwright_home() / "config.toml", "machine")
+    for entry in (config.get("projects") or {}).values():
+        path = Path(entry.get("path") or "", ".runwright", "config.toml")
+        if entry.get("path") and path.is_file():
+            config_file.add_missing(path, "project")
 
 
 # ---------- les agents : prévenir, ou redémarrer leur session ----------

@@ -10,7 +10,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from runwright import upgrade
+from runwright import config_file, effective, upgrade
 from runwright import config as configuring
 from runwright.launch import captain_address
 from tests.test_launch import PROJECT, make_ports
@@ -239,6 +239,37 @@ class UpgradeTest(unittest.TestCase):
         self.assertEqual(report[-2], "release notes 0.5.9 -> 0.6.0:")
         self.assertIn("## 0.5.10", report[-1])
         self.assertNotIn("## 0.5.9", report[-1])
+
+    # ---------- les fichiers de config ----------
+
+    def _synced_machine(self) -> tuple[Path, Path]:
+        """La config de la machine et celle d'un projet inscrit, à jour pour la version précédente."""
+        project = self.home.parent / "app"
+        paths = (self.home / "config.toml", project / ".runwright" / "config.toml")
+        paths[1].parent.mkdir(parents=True)
+        paths[1].write_text('project = "acme/app"\n\n[launch]\nfallback = "refuse"\n')
+        self.config["projects"] = {"app": {"project": PROJECT, "path": str(project)}}
+        config_file.add_missing(paths[0], "machine")
+        config_file.add_missing(paths[1], "project")
+        return paths
+
+    def _new_version_adds_a_setting(self) -> None:
+        defaults = configuring._DEFAULT.read_text(encoding="utf-8")
+        newer = self.home.parent / "default.toml"
+        newer.write_text(defaults.replace("[launch]\n", "[launch]\nnew_option = 1  # une option neuve\n"), "utf-8")
+        patcher = mock.patch.object(configuring, "_DEFAULT", newer)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_c1_un_reglage_neuf_arrive_commente_dans_la_machine_et_chaque_projet_inscrit(self):
+        machine_file, project_file = self._synced_machine()
+        self._new_version_adds_a_setting()
+        project = str(project_file.parent.parent)
+        before = effective.layered(project, None)
+        self._upgrade()
+        for path in (machine_file, project_file):
+            self.assertIn("# new_option = 1  # une option neuve\n", path.read_text())
+        self.assertEqual(before, effective.layered(project, None))
 
 
 class ReleaseNotesTest(unittest.TestCase):
