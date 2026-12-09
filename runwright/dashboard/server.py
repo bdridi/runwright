@@ -1,50 +1,51 @@
-"""Le dashboard : une page locale de tout ce que les runs jouent sur la machine, en lecture seule hors du quai.
+"""The dashboard: a local page of everything the runs play on the machine, read-only apart from the dock.
 
     python3 -m runwright.dashboard.server ~/.runwright/runwright.db --port 7800
 
-Il lit la base (schéma de `docs/architecture.md` §7), par une connexion `mode=ro` : aucun journal d'agent,
-aucun appel à GitHub ni à Orca. N'écoute que sur 127.0.0.1.
+It reads the database (schema of `docs/architecture.md` §7), through a `mode=ro` connection: no agent log, no call to
+GitHub nor Orca. Only listens on 127.0.0.1.
 
-API JSON :
-- `/api/overview?since=<version>` : runs vivants (chacun avec `worker`, qui le tient : `at_work.py`, et `progress`,
-  jusqu'où il est allé, de 0 à 1 ou `null` : `progress.py`), escalades
-  ouvertes (chacune avec `holder`, qui doit décider), agents, workflows, missions, coûts, capacité
-  (les couloirs que donne le fournisseur `lanes` de l'appelant, et leur usage ; `null` sans fournisseur), `doctor`
-  (le dernier rapport du doctor, tel que `doctor.json` le porte ; `null` sans lui) et `aliases` (`{owner/repo: alias}`,
-  du fournisseur `aliases` de l'appelant ; `null` sans fournisseur) et `waiting` (les issues prêtes qui attendent de
-  démarrer, `[{project, issue, title, url, workflow}]` d'après `waiting.json`, moins celles qui ont un run vivant ;
-  `null` sans lui : la file est inconnue) ;
-  `{"version", "unchanged": true}` quand la base n'a pas bougé depuis `since` ;
-- `/api/runs?project=&status=&family=&workflow=&q=&page=&per_page=` : une page des runs d'un périmètre, les actifs
-  d'abord (`run_list.py`) ; `status=running|needs|parked|done|failed` (`active`, gardé pour les anciens liens : running
-  et needs) ;
-- `/api/run/<id>` : un run (état, workflow dessiné d'avance, événements, rapports, coûts ; `issue_cost`, ce que son issue
-  a coûté tous runs réunis, par rôle : `issue_cost.py` ; pour un shaping, l'aboutissement de ses drafts) ;
-- `/api/missions` : les missions, leur objectif, leurs phases (préparation, navigation), leur programme et son
-  avancement, leur budget, leur rapport, les décisions prises seul et `never`, ce que leur captain ne fait jamais (le
-  fournisseur `charter` de l'appelant ; `null` sans lui) ;
-- `/api/costs?project=` : le Box Office (les runs, le pilotage) et le quota de Claude ;
-- `/api/shipyard/commands` : les commandes du director (slash et terminal), lues dans leur source par le fournisseur ;
-- `/api/shipyard/workflows?project=` et `/api/shipyard/workflow?project=&layer=&name=` : les workflows d'un périmètre
-  (`project=` vide : tous les projets) et l'un d'eux avec son YAML et son dessin, que rend le fournisseur `shipyard` de
-  l'appelant (`{"workflows": fn(project), "workflow": fn(project, layer, name)}` ; 404 sans lui, 500 s'il échoue). Ces
-  routes ne touchent pas à la base.
-- `POST /api/shipyard/check` (`{project, layer, text}` : le verdict d'un texte en cours d'écriture) et
-  `POST /api/shipyard/save` (`{project, layer, name, text, mode, base, confirm}` : écrit le fichier du workflow, sans
-  git ni GitHub) et `POST /api/shipyard/delete` (`{project, layer, name, confirm}` : supprime ce fichier, refusé
-  tant qu'un run vivant le joue ; sans `confirm: true` il ne fait que vérifier) : le fournisseur de l'appelant reçoit le corps JSON, seul argument (`{"check": fn(body), "save":
-  fn(body), "delete": fn(body)}`). Mêmes garde-fous que le quai (403) ; corps qui n'est pas un objet : 400 ; route inconnue ou sans
-  fournisseur : 404 ; `Refused(message, runs)` : 409 `{"error", "runs"}` ; autre panne : 500.
+JSON API:
+- `/api/overview?since=<version>`: live runs (each with `worker`, who holds it: `at_work.py`, and `progress`, how far
+  it has gone, from 0 to 1 or `null`: `progress.py`), open
+  escalations (each with `holder`, who must decide), agents, workflows, missions, costs, capacity
+  (the lanes the caller's `lanes` provider gives, and their usage; `null` without a provider), `doctor`
+  (the last doctor report, as `doctor.json` holds it; `null` without it) and `aliases` (`{owner/repo: alias}`,
+  from the caller's `aliases` provider; `null` without a provider) and `waiting` (the ready issues waiting to
+  start, `[{project, issue, title, url, workflow}]` according to `waiting.json`, minus those that have a live run;
+  `null` without it: the queue is unknown);
+  `{"version", "unchanged": true}` when the database has not moved since `since`;
+- `/api/runs?project=&status=&family=&workflow=&q=&page=&per_page=`: one page of the runs of a scope, the active ones
+  first (`run_list.py`); `status=running|needs|parked|done|failed` (`active`, kept for the old links: running
+  and needs);
+- `/api/run/<id>`: a run (state, workflow drawn ahead, events, reports, costs; `issue_cost`, what its issue cost over
+  all runs, per role: `issue_cost.py`; for a shaping, the outcome of its drafts);
+- `/api/missions`: the missions, their objective, their phases (preparation, sailing), their programme and its
+  progress, their budget, their report, the decisions taken alone and `never`, what their captain never does (the
+  caller's `charter` provider; `null` without it);
+- `/api/costs?project=`: the Box Office (the runs, the steering) and Claude's quota;
+- `/api/shipyard/commands`: the director's commands (slash and terminal), read in their source by the provider;
+- `/api/shipyard/workflows?project=` and `/api/shipyard/workflow?project=&layer=&name=`: the workflows of a scope
+  (empty `project=`: all projects) and one of them with its YAML and its drawing, which the caller's `shipyard`
+  provider returns (`{"workflows": fn(project), "workflow": fn(project, layer, name)}`; 404 without it, 500 if it
+  fails). These routes do not touch the database.
+- `POST /api/shipyard/check` (`{project, layer, text}`: the verdict of a text being written) and
+  `POST /api/shipyard/save` (`{project, layer, name, text, mode, base, confirm}`: writes the workflow file, without
+  git nor GitHub) and `POST /api/shipyard/delete` (`{project, layer, name, confirm}`: deletes this file, refused
+  while a live run plays it; without `confirm: true` it only checks): the caller's provider receives the JSON body, its
+  only argument (`{"check": fn(body), "save": fn(body), "delete": fn(body)}`). Same guards as the dock (403); a body
+  that is not an object: 400; unknown route or without a provider: 404; `Refused(message, runs)`: 409
+  `{"error", "runs"}`; other failure: 500.
 
-Il ne lit jamais les fichiers de config : l'appelant lui donne les couloirs, les alias et le charter du captain. Hors de
-la base, il ne lit que le quota que `runwright statusline` note à côté d'elle (`capacity/claude.json`) et les trois
-fichiers que l'appelant lui désigne pour la vue d'ensemble : le quai (`dock.json`), le rapport du doctor
-(`doctor.json`) et la file des issues qui attendent (`waiting.json`). Il ne lance jamais le doctor.
+It never reads the config files: the caller gives it the lanes, the aliases and the captain's charter. Outside the
+database, it only reads the quota `runwright statusline` notes beside it (`capacity/claude.json`) and the three files
+the caller points it to for the overview: the dock (`dock.json`), the doctor report (`doctor.json`) and the queue of
+waiting issues (`waiting.json`). It never runs the doctor.
 
-Ses seules écritures, `POST /api/dock` (`{"park_gated": bool}`) et `POST /api/sail`, jouent les commandes que
-l'appelant lui donne (sans elles : 404), et `POST /api/shipyard/save`, le fichier d'un workflow (ci-dessus). Elles
-exigent un `Host` et un `Origin` locaux et un corps JSON (sinon 403) ; celles du quai rendent `{"lines": [...]}`, ou
-`{"error"}` (409) sur un refus. La base reste lue en `mode=ro`.
+Its only writes, `POST /api/dock` (`{"park_gated": bool}`) and `POST /api/sail`, play the commands the caller gives it
+(without them: 404), and `POST /api/shipyard/save`, the file of a workflow (above). They require a local `Host` and
+`Origin` and a JSON body (else 403); those of the dock return `{"lines": [...]}`, or `{"error"}` (409) on a refusal.
+The database stays read in `mode=ro`.
 """
 
 import hashlib
@@ -68,19 +69,19 @@ ROOT = Path(__file__).resolve().parent
 DEFAULT_PORT = 7800
 LOCAL_HOSTS = {"127.0.0.1", "localhost"}
 LIVE = ("running", "waiting", "escalated")
-EVENTS_LIMIT = 2000   # les événements rendus pour un run
+EVENTS_LIMIT = 2000   # the events returned for a run
 
 
 class NotFound(Exception):
-    """Ce qui est demandé n'existe pas dans la base."""
+    """What is asked for does not exist in the database."""
 
 
-SHIPYARD_WRITES = ("check", "save", "delete")  # les routes POST du Shipyard : les seules qui écrivent (ADR 0005)
+SHIPYARD_WRITES = ("check", "save", "delete")  # the Shipyard's POST routes: the only ones that write (ADR 0005)
 
 
 class Refused(Exception):
-    """Une commande du quai ou une écriture du Shipyard refusée ; le message, en anglais, est rendu à la page, avec
-    `runs` (les runs vivants en cause, pour le Shipyard) ; la réponse du quai ne rend que `error`."""
+    """A refused dock command or Shipyard write; the message, in English, is returned to the page, with `runs` (the
+    live runs at stake, for the Shipyard); the dock's response only returns `error`."""
 
     def __init__(self, message: str, runs: list | None = None):
         super().__init__(message)
@@ -89,7 +90,7 @@ class Refused(Exception):
 
 def serve(db_path, port=DEFAULT_PORT, dock_path=None, commands=None, lanes=None, doctor_path=None, aliases=None,
           charter=None, shipyard=None, waiting_path=None):
-    """Sert le dashboard jusqu'à l'interruption."""
+    """Serve the dashboard until interrupted."""
     server = make_server(db_path, port, dock_path, commands, lanes, doctor_path, aliases, charter, shipyard,
                          waiting_path)
     print(f"The dashboard is on http://127.0.0.1:{server.server_address[1]}")
@@ -103,26 +104,26 @@ def serve(db_path, port=DEFAULT_PORT, dock_path=None, commands=None, lanes=None,
 
 def make_server(db_path, port=DEFAULT_PORT, dock_path=None, commands=None, lanes=None, doctor_path=None, aliases=None,
                 charter=None, shipyard=None, waiting_path=None):
-    """Le serveur prêt à servir (port 0 : un port libre) ; l'appelant lance `serve_forever`."""
+    """The server ready to serve (port 0: a free port); the caller runs `serve_forever`."""
     server = ThreadingHTTPServer(("127.0.0.1", port), _Handler)
     server.db_path = str(db_path)
     server.dock_path = dock_path
-    server.commands = commands or {}  # {"dock": fn(park_gated) -> lignes, "sail": fn() -> lignes}
-    server.lanes = lanes  # fn() -> la config des couloirs (`capacity.view`)
+    server.commands = commands or {}  # {"dock": fn(park_gated) -> lines, "sail": fn() -> lines}
+    server.lanes = lanes  # fn() -> the lanes config (`capacity.view`)
     server.doctor_path = doctor_path
     server.waiting_path = waiting_path
-    server.aliases = aliases  # fn() -> {owner/repo: alias}, les alias du registre
-    server.charter = charter  # fn(project, orders) -> les lignes que le captain d'une mission ne franchit pas
-    server.shipyard = shipyard  # {"workflows": fn(project), "workflow": fn(project, layer, name)}, les workflows lus
+    server.aliases = aliases  # fn() -> {owner/repo: alias}, the registry aliases
+    server.charter = charter  # fn(project, orders) -> the lines a mission's captain does not cross
+    server.shipyard = shipyard  # {"workflows": fn(project), "workflow": fn(project, layer, name)}, the workflows read
     return server
 
 
-# --- les réponses de l'API ------------------------------------------------------------------------------------------
+# --- the API responses ----------------------------------------------------------------------------------------------
 
 def overview(connection, since="", capacity=None, dock_path=None, lanes=None, doctor_path=None, aliases=None,
              charter=None, waiting_path=None):
-    """Ce que la page d'ensemble affiche ; `unchanged` quand ni la base, ni le quota, ni le quai, ni les couloirs, ni le
-    rapport du doctor, ni les alias, ni les charters, ni la file en attente n'ont bougé depuis `since`."""
+    """What the overview page displays; `unchanged` when neither the database, the quota, the dock, the lanes, the
+    doctor report, the aliases, the charters nor the waiting queue have moved since `since`."""
     gauge = quota.read(capacity) if capacity else None
     dock = _dock_of(dock_path)
     given = _given(lanes)
@@ -156,13 +157,13 @@ def overview(connection, since="", capacity=None, dock_path=None, lanes=None, do
 
 
 def _not_started(rows, live_runs):
-    """L'instantané est plus ancien qu'un run qui vient de partir : la ligne d'une issue au run vivant tombe (ADR 0007)."""
+    """The snapshot is older than a run that has just left: the row of an issue with a live run drops (ADR 0007)."""
     started = {(run["project"], run["issue"]) for run in live_runs}
     return [row for row in rows if (row.get("project"), row.get("issue")) not in started]
 
 
 def _given(provider, *asked):
-    """Ce que donne un fournisseur de l'appelant ; None sans lui, ou s'il échoue : le reste de la page s'affiche."""
+    """What a provider of the caller gives; None without it, or if it fails: the rest of the page displays."""
     try:
         return provider(*asked) if provider else None
     except Exception:
@@ -170,13 +171,13 @@ def _given(provider, *asked):
 
 
 def _charters(connection, provider):
-    """Par id de mission, ce que son captain ne fait jamais, d'après le fournisseur `charter`."""
+    """Per mission id, what its captain never does, according to the `charter` provider."""
     rows = _rows(connection, "SELECT id, project, orders_json FROM missions")
     return {row["id"]: _given(provider, row["project"], _json(row["orders_json"])) for row in rows}
 
 
 def _lane_usage(connection):
-    """Les couloirs pris : les runs vivants par projet et par famille, le shaping en direct (`interactive`) à part."""
+    """The lanes taken: the live runs per project and per family, live shaping (`interactive`) apart."""
     used = {}
     for row in connection.execute("""SELECT project, family, count(*) AS runs FROM runs
                                      WHERE status IN (?,?,?) AND coalesce(mode, '') != 'interactive'
@@ -186,9 +187,9 @@ def _lane_usage(connection):
 
 
 def costs_report(connection, project="", capacity=None, today=None):
-    """La page Costs : le Box Office des runs (du projet, ou de tous) et celui du pilotage, avec le quota.
+    """The Costs page: the Box Office of the runs (of the project, or all) and that of steering, with the quota.
 
-    Le first-mate sert toute la machine : il compte dans le pilotage quel que soit le projet ; un captain, dans le sien."""
+    The first-mate serves the whole machine: it counts in steering whatever the project; a captain, in its own."""
     today = today or datetime.now(timezone.utc).date().isoformat()
     where, values = ("WHERE project = ?", [project]) if project else ("", [])
     runs = _rows(connection, f"SELECT id, workflow, status, mode, project, issue, request FROM runs {where}", values)
@@ -203,7 +204,7 @@ def costs_report(connection, project="", capacity=None, today=None):
 
 
 def run_detail(connection, run_id):
-    """Un run : son état, ses événements, ses rapports et ses coûts."""
+    """A run: its state, its events, its reports and its costs."""
     row = connection.execute("SELECT * FROM runs WHERE id = ?", (run_id,)).fetchone()
     if row is None:
         raise NotFound(run_id)
@@ -229,7 +230,7 @@ def run_detail(connection, run_id):
 
 
 def _outcome(connection, row, state):
-    """L'aboutissement d'un shaping : ses drafts, l'issue publiée de chacun et où en est sa construction ; None sinon."""
+    """The outcome of a shaping: its drafts, the published issue of each and where its building stands; else None."""
     if row["family"] != "shaping" or not programme.drafts_of(state):
         return None
     published = set(((state.get("context") or {}).get("published") or {}).values())
@@ -238,7 +239,8 @@ def _outcome(connection, row, state):
 
 
 def _repos(context):
-    """Une ligne par repo du run (branche, PR, jeu en cours) ; un run à l'ancienne forme (`pr` à plat) donne une ligne sans nom."""
+    """One row per repo of the run (branch, PR, play in progress); a run in the old shape (flat `pr`) gives a nameless
+    row."""
     if not isinstance(context.get("repos"), dict):
         return [{"name": None, "branch": context.get("branch"), "pr": context.get("pr"), "pr_url": None,
                  "in_play": False, "focus": False}] if context.get("pr") or context.get("branch") else []
@@ -248,7 +250,7 @@ def _repos(context):
 
 
 def _pr_url(repo):
-    """Le lien de la PR : celui gardé par le run (`pr_url`), sinon construit sur l'URL du repo (`url`), sinon rien."""
+    """The PR link: the one the run kept (`pr_url`), else built on the repo's URL (`url`), else nothing."""
     if repo.get("pr_url"):
         return repo["pr_url"]
     base, pr = str(repo.get("url") or "").rstrip("/"), repo.get("pr")
@@ -256,13 +258,13 @@ def _pr_url(repo):
 
 
 def missions(connection, charters=None):
-    """Les missions : milestone, avancement, budget, rapport du captain, décisions prises seul à revoir, et `never`, ce que
-    `charters` dit que leur captain ne fait jamais."""
+    """The missions: milestone, progress, budget, captain's report, decisions taken alone to review, and `never`, what
+    `charters` says their captain never does."""
     rows = _rows(connection, "SELECT * FROM missions ORDER BY started_at DESC")
     return [{**_mission(connection, row), "never": (charters or {}).get(row["id"])} for row in rows]
 
 
-# --- les runs et leurs événements -----------------------------------------------------------------------------------
+# --- the runs and their events --------------------------------------------------------------------------------------
 
 def _runs(connection, where, values=(), limit=1000):
     sql = f"""SELECT id, workflow, family, project, issue, request, mission, owner, mode, node, status, started_at, updated_at,
@@ -280,15 +282,15 @@ def _events(connection, run_id):
 
 
 def _report(event):
-    """Le rapport d'un worker, tel que son événement le porte (le corps du message ou la donnée seule)."""
+    """A worker's report, as its event holds it (the message body or the data alone)."""
     body = event["data"].get("body", event["data"])
     return {"at": event["at"], "node": event["node"], "result": body.get("result"), "summary": body.get("summary"),
             "data": body.get("data")}
 
 
 def _escalations(connection, live_runs):
-    """Chaque run `escalated` avec son dernier événement `escalation` (cause, nœud, tentatives, recommandation,
-    destinataire) et qui tient la décision."""
+    """Each `escalated` run with its last `escalation` event (cause, node, attempts, recommendation, recipient) and who
+    holds the decision."""
     found = []
     for run in live_runs:
         if run["status"] != "escalated":
@@ -310,7 +312,7 @@ def _open_escalation(events):
 
 
 def _workflows(connection):
-    """Un workflow par nom trouvé dans les runs : aucun nom écrit en dur."""
+    """One workflow per name found in the runs: no name hard-coded."""
     return _rows(connection, """SELECT workflow AS name, max(family) AS family, count(*) AS runs,
                                        sum(status IN ('running','waiting','escalated')) AS live,
                                        sum(status = 'escalated') AS escalated, max(started_at) AS last_at
@@ -318,7 +320,7 @@ def _workflows(connection):
 
 
 def _plugin_version():
-    """La version du plugin qui sert le dashboard (`.claude-plugin/plugin.json`) ; None si on ne la lit pas."""
+    """The version of the plugin serving the dashboard (`.claude-plugin/plugin.json`); None if it cannot be read."""
     try:
         return json.loads((ROOT.parent.parent / ".claude-plugin" / "plugin.json").read_text())["version"]
     except (OSError, ValueError, KeyError):
@@ -330,10 +332,11 @@ def _projects(connection):
     return [r[0] for r in rows if r[0]]
 
 
-# --- les missions ---------------------------------------------------------------------------------------------------
+# --- the missions ---------------------------------------------------------------------------------------------------
 
 def _mission(connection, row):
-    """Une mission : sa préparation (les runs de shaping), sa navigation (les runs building) et le programme qui en sort."""
+    """A mission: its preparation (the shaping runs), its sailing (the building runs) and the programme that comes
+    out."""
     keys = [row["id"], row["milestone"]]
     orders = _json(row["orders_json"])
     shaping = _preparation(connection, row, keys)
@@ -353,7 +356,7 @@ def _mission(connection, row):
 
 
 def _preparation(connection, mission, keys):
-    """Les runs de shaping de la mission : rattachés à elle, ou (lancés hors d'elle) dont les drafts visent son milestone."""
+    """The mission's shaping runs: attached to it, or (launched outside it) whose drafts target its milestone."""
     rows = connection.execute(f"""SELECT {RUN_COLUMNS}, mission, state_json FROM runs
                                   WHERE family = 'shaping' AND project = ? ORDER BY started_at""", [mission["project"]])
     runs = []
@@ -381,16 +384,16 @@ def _decided_alone(connection, mission_keys):
     return [{"id": r["id"], "run": r["run_id"], "at": r["at"], "node": r["node"], "data": _json(r["data_json"])} for r in rows]
 
 
-# --- les coûts ------------------------------------------------------------------------------------------------------
+# --- the costs ------------------------------------------------------------------------------------------------------
 
 TOKEN_SUMS = ("sum(tokens_in) AS tokens_in, sum(tokens_out) AS tokens_out, sum(cache_read) AS cache_read, "
               "sum(cache_write) AS cache_write")
-PERIODS = (("today", 0), ("week", 6), ("month", 29))  # le jour même, 7 jours, 30 jours (jours UTC des réponses)
-PILOTING = "pilotage"  # first-mate et captains : ce que coûte l'orchestration, hors de tout run
+PERIODS = (("today", 0), ("week", 6), ("month", 29))  # the same day, 7 days, 30 days (UTC days of the answers)
+PILOTING = "pilotage"  # first-mate and captains: what orchestration costs, outside any run
 
 
 def _cost_totals(connection):
-    """Les coûts connus seulement : « N of M priced » dit combien de runs ont un coût ; le pilotage est à part."""
+    """Known costs only: "N of M priced" says how many runs have a cost; steering is apart."""
     totals = connection.execute(f"SELECT coalesce(sum(usd), 0) AS usd, {TOKEN_SUMS} FROM costs").fetchone()
     return {
         **{key: totals[key] or 0 for key in totals.keys()},
@@ -404,7 +407,7 @@ def _cost_totals(connection):
 
 
 def _period(connection, days):
-    """Ce qui a été dépensé depuis `days` jours (0 : aujourd'hui), dont le pilotage."""
+    """What was spent over the last `days` days (0: today), steering included."""
     row = connection.execute("""SELECT coalesce(sum(usd), 0) AS usd,
                                        coalesce(sum(CASE WHEN agent IS NOT NULL THEN usd END), 0) AS piloting
                                 FROM costs WHERE day >= date('now', ?)""", (f"-{days} days",)).fetchone()
@@ -422,10 +425,10 @@ def _sum_usd(costs):
     return sum(known) if known else None
 
 
-# --- la version et les petits outils --------------------------------------------------------------------------------
+# --- the version and the small tools --------------------------------------------------------------------------------
 
 def _version(connection):
-    """Une empreinte de ce qui est lu : elle ne change que si la base a bougé."""
+    """A fingerprint of what is read: it only changes if the database has moved."""
     queries = ("SELECT max(id), count(*) FROM events", "SELECT max(updated_at), count(*) FROM runs",
                "SELECT max(updated_at), count(*) FROM missions", "SELECT max(updated_at), count(*) FROM agents",
                "SELECT max(id), count(*) FROM costs")
@@ -438,7 +441,7 @@ def _stamp(value):
 
 
 def _dock_of(path):
-    """Le fichier du quai tel quel ; absent ou illisible, la machine navigue."""
+    """The dock file as it is; absent or unreadable, the machine sails."""
     try:
         return json.loads(Path(path).read_text()) if path else {"state": "sailing"}
     except (OSError, ValueError):
@@ -486,7 +489,7 @@ class _Handler(BaseHTTPRequestHandler):
         self._run_command(name, command)
 
     def _post_shipyard(self, route):
-        """Les écritures du Shipyard (`check`, `save`) : le fournisseur de l'appelant reçoit le corps JSON, seul argument."""
+        """The Shipyard writes (`check`, `save`): the caller's provider receives the JSON body, its only argument."""
         provider = (self.server.shipyard or {}).get(route) if route in SHIPYARD_WRITES else None
         if provider is None:
             return self._reply_json(404, {"error": "not found"})
@@ -500,12 +503,12 @@ class _Handler(BaseHTTPRequestHandler):
             answer = provider(body)
         except Refused as error:
             return self._reply_json(409, {"error": str(error), "runs": error.runs or []})
-        except Exception as error:  # la page affiche la panne plutôt qu'une connexion coupée
+        except Exception as error:  # the page shows the failure rather than a cut connection
             return self._reply_json(500, {"error": str(error)})
         self._reply_json(200, answer)
 
     def _is_a_local_json_post(self):
-        """Ni un autre hôte, ni un formulaire d'un autre site : `Host` et `Origin` locaux, corps JSON."""
+        """Neither another host, nor a form of another site: local `Host` and `Origin`, JSON body."""
         origin = urlparse(self.headers.get("Origin") or "").hostname
         kind = (self.headers.get("Content-Type") or "").split(";")[0].strip()
         return _is_local(self.headers.get("Host", "")) and origin in LOCAL_HOSTS and kind == "application/json"
@@ -520,7 +523,7 @@ class _Handler(BaseHTTPRequestHandler):
             lines = command(*arguments)
         except Refused as error:
             return self._reply_json(409, {"error": str(error)})
-        except Exception as error:  # la page affiche la panne plutôt qu'une connexion coupée
+        except Exception as error:  # the page shows the failure rather than a cut connection
             return self._reply_json(500, {"error": str(error)})
         self._reply_json(200, {"lines": lines})
 
@@ -540,7 +543,7 @@ class _Handler(BaseHTTPRequestHandler):
         self._reply_json(200, body)
 
     def _reply_shipyard(self, route, query):
-        """Les workflows ne viennent pas de la base : le fournisseur de l'appelant les lit (ADR 0005)."""
+        """The workflows do not come from the database: the caller's provider reads them (ADR 0005)."""
         read = None if route in SHIPYARD_WRITES else (self.server.shipyard or {}).get(route)
         if read is None:
             return self._reply_json(404, {"error": "not found"})
@@ -549,7 +552,7 @@ class _Handler(BaseHTTPRequestHandler):
             arguments += [query.get("layer", ""), query.get("name", "")]
         try:
             body = read(*arguments)
-        except Exception as error:  # la page affiche la panne ; le reste du dashboard répond
+        except Exception as error:  # the page shows the failure; the rest of the dashboard answers
             return self._reply_json(500, {"error": str(error)})
         if body is None:
             return self._reply_json(404, {"error": "not found"})
@@ -580,7 +583,7 @@ class _Handler(BaseHTTPRequestHandler):
 
 
 def _capacity_of(db_path):
-    """Le quota de Claude est noté à côté de la base (`~/.runwright/capacity/claude.json`, par `runwright statusline`)."""
+    """Claude's quota is noted beside the database (`~/.runwright/capacity/claude.json`, by `runwright statusline`)."""
     return Path(db_path).parent / "capacity" / "claude.json"
 
 

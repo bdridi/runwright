@@ -1,11 +1,11 @@
-"""La release au merge : les fragments de `changes/` deviennent une version (docs/architecture.md §8.3).
+"""The release on merge: the fragments of `changes/` become a version (docs/architecture.md §8.3).
 
-Une PR n'écrit jamais la version : elle ajoute `changes/<fix|feat>-<issue>-<slug>.md` (la note, en anglais).
-Au merge sur `main`, l'action GitHub `release` appelle `bin/release` : la version monte (minor s'il y a un `feat`,
-sinon patch), la section `## X.Y.Z` entre en tête de `release.md`, les fragments partent ; l'action commite, tague
-`vX.Y.Z` et publie la release GitHub avec ces notes.
+A PR never writes the version: it adds `changes/<fix|feat>-<issue>-<slug>.md` (the note, in English).
+On merge to `main`, the GitHub action `release` calls `bin/release`: the version goes up (minor if there is a `feat`,
+else patch), the section `## X.Y.Z` enters at the top of `release.md`, the fragments leave; the action commits, tags
+`vX.Y.Z` and publishes the GitHub release with these notes.
 
-    release(root) -> (version, notes) | None    # None : aucun fragment, rien à sortir
+    release(root) -> (version, notes) | None    # None: no fragment, nothing to release
 """
 
 import json
@@ -17,7 +17,7 @@ HEADINGS = {"feat": "Features", "fix": "Fixes"}
 
 
 def release(root: Path):
-    """Sort une version des fragments de `root/changes/` ; rend (version, notes), ou None sans fragment."""
+    """Release a version from the fragments of `root/changes/`; return (version, notes), or None without a fragment."""
     fragments = _fragments(root / "changes")
     if not fragments:
         return None
@@ -26,7 +26,7 @@ def release(root: Path):
     version = bump(json.loads(text)["version"], minor=any(kind == "feat" for kind, _, _ in fragments))
     notes = _notes(fragments)
     _prepend(root / "release.md", f"## {version}\n\n{notes}\n")
-    plugin.write_text(re.sub(r'("version"\s*:\s*)"[^"]*"', rf'\g<1>"{version}"', text, count=1))  # le reste intact
+    plugin.write_text(re.sub(r'("version"\s*:\s*)"[^"]*"', rf'\g<1>"{version}"', text, count=1))  # the rest intact
     for _, _, path in fragments:
         path.unlink()
     return version, notes
@@ -38,7 +38,7 @@ def bump(version: str, minor: bool) -> str:
 
 
 def _fragments(folder: Path) -> list:
-    """(genre, note, chemin) de chaque fragment, dans l'ordre des noms ; un nom hors format est refusé."""
+    """(kind, note, path) of each fragment, in the order of the names; a name out of format is refused."""
     found = []
     for path in sorted(folder.glob("*.md")) if folder.is_dir() else []:
         if path.name == "README.md":

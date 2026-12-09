@@ -1,4 +1,4 @@
-"""Tests des couloirs par famille : refus, origine des valeurs, anomalies de config, vue du dashboard."""
+"""Tests of the lanes per family: refusals, origin of the values, config anomalies, dashboard view."""
 
 import os
 import tempfile
@@ -15,7 +15,7 @@ PROJECT = "acme/app"
 
 
 class CapacityCase(unittest.TestCase):
-    """Un projet et une machine sur disque, une base en mémoire."""
+    """A project and a machine on disk, a database in memory."""
 
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
@@ -50,28 +50,28 @@ class CapacityCase(unittest.TestCase):
 
 
 class RefusalTest(CapacityCase):
-    def test_un_projet_sans_couloir_libre_est_refuse_avec_la_valeur_et_sa_couche(self):
+    def test_a_project_without_a_free_lane_is_refused_with_the_value_and_its_layer(self):
         self.run_of(1)
         self.assertIsNone(self.refusal())
         self.run_of(2)
         self.assertEqual("acme/app has no free shaping lane: 2 shaping runs alive, capacity.shaping.lanes is 2 (plugin)",
                          self.refusal())
 
-    def test_la_couche_est_la_plus_forte_qui_donne_la_valeur(self):
+    def test_the_layer_is_the_strongest_that_gives_the_value(self):
         self.run_of(1)
         self.machine("[capacity.shaping]\nlanes = 1\n")
         self.assertIn("is 1 (machine)", self.refusal())
         self.project("[capacity.shaping]\nlanes = 1\n")
         self.assertIn("is 1 (project)", self.refusal())
 
-    def test_la_machine_pleine_refuse_quel_que_soit_le_lanes_du_projet(self):
+    def test_a_full_machine_refuses_whatever_the_project_lanes(self):
         self.project("[capacity.building]\nlanes = 9\n")
         for number in range(10):
             self.run_of(number, "building", project=f"acme/other{number % 3}")
         self.assertEqual("the machine has no free building lane: 10 building runs alive, "
                          "capacity.building.machine_lanes is 10", self.refusal("building"))
 
-    def test_chaque_famille_a_ses_propres_couloirs(self):
+    def test_each_family_has_its_own_lanes(self):
         for number in range(10):
             self.run_of(number, "building", project="acme/other")
         self.assertIsNone(self.refusal("shaping"))
@@ -80,7 +80,7 @@ class RefusalTest(CapacityCase):
             self.run_of(number)
         self.assertIn("no free shaping lane", self.refusal("shaping"))
 
-    def test_la_session_de_shaping_en_direct_ne_prend_aucun_couloir(self):
+    def test_the_live_shaping_session_takes_no_lane(self):
         self.run_of(1, trust="interactive")
         self.run_of(2)
         self.assertEqual([f"shaping-{PROJECT}-2"], [run["id"] for run in capacity.live_runs(self.store, None, "shaping")])
@@ -88,15 +88,15 @@ class RefusalTest(CapacityCase):
 
 
 class MachineOnlyTest(CapacityCase):
-    def test_machine_lanes_dans_la_config_d_un_projet_refuse_le_lancement(self):
+    def test_machine_lanes_in_a_project_config_refuses_the_launch(self):
         for text in ("[capacity.building]\nmachine_lanes = 20\n", "[capacity]\nmachine_lanes = 20\n"):
             with self.subTest(text=text):
                 self.project(text)
                 self.assertEqual("capacity.building.machine_lanes is set in the project config: it is machine-only, "
                                  "set it in ~/.runwright/config.toml", self.refusal("building"))
-                self.assertIn("machine-only", self.refusal("shaping"))  # toute famille du projet est refusée
+                self.assertIn("machine-only", self.refusal("shaping"))  # every family of the project is refused
 
-    def test_la_machine_peut_le_donner(self):
+    def test_the_machine_can_give_it(self):
         self.machine("[capacity.building]\nmachine_lanes = 20\n")
         self.assertIsNone(self.refusal("building"))
 
@@ -106,22 +106,22 @@ class FindingsTest(CapacityCase):
         layers = capacity.layers_of(self.config(), None)
         return capacity.errors(self.config(), layers), capacity.warnings(self.config(), layers)
 
-    def test_au_dessus_du_plafond_est_une_erreur_sans_avertissement(self):
+    def test_above_the_ceiling_is_an_error_without_a_warning(self):
         self.project("[capacity.building]\nlanes = 11\n")
         self.assertEqual((["capacity.building.lanes is 11 (project), above capacity.building.machine_lanes 10"], []),
                          self.findings())
 
-    def test_la_moitie_de_la_machine_ou_plus_est_un_avertissement(self):
+    def test_half_of_the_machine_or_more_is_a_warning(self):
         self.project("[capacity.shaping]\nlanes = 5\n")
         self.assertEqual(([], ["capacity.shaping.lanes is 5 (project), 50% of capacity.shaping.machine_lanes 10: "
                                "one project can take half the machine"]), self.findings())
 
-    def test_les_defauts_ne_disent_rien(self):
+    def test_the_defaults_say_nothing(self):
         self.assertEqual(([], []), self.findings())
 
 
 class ViewTest(CapacityCase):
-    """La part « config » de la capacité du dashboard, sur les projets inscrits."""
+    """The "config" share of the dashboard's capacity, over the registered projects."""
 
     def register(self, alias: str, text: str) -> None:
         folder = self.root / alias
@@ -136,7 +136,7 @@ class ViewTest(CapacityCase):
     def view(self) -> dict:
         return capacity.view(self.store, load_config(None))
 
-    def test_une_ligne_par_projet_avec_la_valeur_la_couche_et_la_mission(self):
+    def test_one_row_per_project_with_the_value_the_layer_and_the_mission(self):
         self.register("app", "")
         self.register("web", "[capacity.shaping]\nlanes = 6\n")
         self.store.save_mission({"id": "acme/app:v1", "project": "acme/app", "milestone": "v1", "captain": "c",
@@ -152,12 +152,12 @@ class ViewTest(CapacityCase):
                            "detail": "capacity.shaping.lanes is 6 (project), 60% of capacity.shaping.machine_lanes 10: "
                                      "one project can take half the machine"}], view["findings"])
 
-    def test_le_plafond_de_la_machine_dit_sa_couche(self):
+    def test_the_machine_ceiling_says_its_layer(self):
         self.assertEqual({"building": "plugin", "shaping": "plugin"}, self.view()["machine_layer"])
         self.machine("[capacity.building]\nmachine_lanes = 4\n")
         self.assertEqual({"building": "machine", "shaping": "plugin"}, self.view()["machine_layer"])
 
-    def test_un_projet_illisible_a_un_constat_et_pas_de_ligne(self):
+    def test_an_unreadable_project_has_a_finding_and_no_row(self):
         self.register("bad", "[capacity\n")
         view = self.view()
         self.assertEqual({}, view["projects"])

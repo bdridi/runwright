@@ -1,6 +1,7 @@
-"""Déposer une issue ordinaire (`runwright file-issue` sans observation) : les mots du director, tels quels, dans la file.
+"""File an ordinary issue (`runwright file-issue` without observation): the director's words, as they are, in the queue.
 
-Ni signature, ni dédoublonnage, ni label de défaut : un défaut passe par `runwright/defects.py` (docs/architecture.md §8.2).
+No signature, no deduplication, no defect label: a defect goes through `runwright/defects.py` (docs/architecture.md
+§8.2).
 """
 
 from dataclasses import dataclass
@@ -28,12 +29,12 @@ class Plain:
 
 
 def file_plain(ports, config: dict, plain: Plain, now: datetime | None = None) -> str:
-    """Crée l'issue et la pose dans la file ; rend une ligne qui dit ce qui est fait."""
+    """Create the issue and put it in the queue; return a line saying what was done."""
     _check(plain)
     config = project_config(plain.project, config)
-    level = defects.checked_trust(config, plain.trust)  # avant de créer : un niveau trop lâche ne dépose rien
+    level = defects.checked_trust(config, plain.trust)  # before creating: a level too loose files nothing
     issue = _create(ports, plain)
-    note = _set_size(ports, config, plain, issue)  # avant la file : la taille route le lancement
+    note = _set_size(ports, config, plain, issue)  # before the queue: the size routes the launch
     state, refused = defects.enqueue(ports, config, plain.project, issue.number, plain.state, level)
     _journal(ports, plain, issue.number, state, now)
     return f"Filed #{issue.number} ({plain.type}, {state}){note}{refused}: {issue.url or plain.title}"
@@ -65,7 +66,7 @@ def _set_size(ports, config: dict, plain: Plain, issue) -> str:
     name = field_names(config)["size"]
     try:
         ports.code_host.set_field(plain.project, issue.number, name, plain.size)
-    except Exception as error:  # le champ refuse la valeur : l'issue existe déjà
+    except Exception as error:  # the field refuses the value: the issue already exists
         return f" (cannot set {name!r}: {error})"
     return ""
 

@@ -1,10 +1,10 @@
-"""L'installation de la machine : `~/.runwright/`, le lanceur `runwright`, la boîte et le terminal du first-mate, les
-terminaux du monitor et du dashboard.
+"""The installation of the machine: `~/.runwright/`, the `runwright` launcher, the first-mate's mailbox and terminal,
+the monitor's and dashboard's terminals.
 
-Le first-mate, le monitor et le dashboard sont ceux de la machine, pas d'un projet : leurs terminaux vivent dans
-`~/.runwright/`, et une commande nomme son projet (`--project`), dont le registre de la machine donne le dossier.
+The first-mate, the monitor and the dashboard belong to the machine, not to a project: their terminals live in
+`~/.runwright/`, and a command names its project (`--project`), whose folder the machine registry gives.
 
-Déterministe et relançable sans risque : ce qui vit déjà n'est pas recréé (architecture §8).
+Deterministic and safe to rerun: what already lives is not recreated (architecture §8).
 """
 
 import os
@@ -17,7 +17,7 @@ from runwright.config import runwright_home
 
 FIRST_MATE_PROMPT = ("Load the skill /runwright:first-mate. You are the first-mate of this machine. "
                      "Your mailbox address is first-mate. Check it now with `runwright check`, then go back to sleep.")
-DASHBOARD = "dashboard"  # le nom de l'agent et du terminal du dashboard : ni réveillé, ni jugé
+DASHBOARD = "dashboard"  # the name of the dashboard's agent and terminal: neither woken nor judged
 MONITOR_COMMAND = "runwright monitor"
 DASHBOARD_COMMAND = "runwright dashboard"
 LAUNCHER_SOURCE = Path(__file__).resolve().parent.parent / "bin" / "runwright-launcher"
@@ -25,7 +25,7 @@ LAUNCHER_MARK = "# runwright-launcher"
 
 
 def setup(ports, config: dict, launcher: Path | None = None, path_env: str | None = None) -> list[str]:
-    """Prépare la machine ; rend un rapport, une ligne par élément (créé ou déjà là), en anglais."""
+    """Prepare the machine; return a report, one line per element (created or already there), in English."""
     report = [_ensure_home(), _ensure_machine_config()]
     report += install_launcher(launcher, path_env)
     ports.orchestrator.open_folder(str(runwright_home()))  # idempotent
@@ -40,9 +40,8 @@ def setup(ports, config: dict, launcher: Path | None = None, path_env: str | Non
 
 
 def install_launcher(target: Path | None = None, path_env: str | None = None) -> list[str]:
-    """Copie le lanceur dans `~/.local/bin/runwright` (exécutable) ; remplace un lien symbolique (l'ancienne installation)
-    ou un lanceur précédent, jamais un fichier étranger. Rend le rapport, plus un avertissement si son dossier n'est
-    pas dans le PATH."""
+    """Copy the launcher to `~/.local/bin/runwright` (executable); replace a symbolic link (the old installation) or a
+    previous launcher, never a foreign file. Return the report, plus a warning if its folder is not in the PATH."""
     target = Path(target or launcher_path())
     if target.exists() and not target.is_symlink() and not is_launcher(target):
         return [f"launcher: {target} exists and is not runwright's launcher: left alone (move it away, then rerun)"]
@@ -51,12 +50,12 @@ def install_launcher(target: Path | None = None, path_env: str | None = None) ->
 
 
 def launcher_path() -> Path:
-    """L'emplacement du lanceur sur la machine."""
+    """The location of the launcher on the machine."""
     return Path.home() / ".local" / "bin" / "runwright"
 
 
 def is_launcher(path: Path) -> bool:
-    """Vrai quand le fichier porte le marqueur du lanceur de runwright."""
+    """True when the file holds the marker of runwright's launcher."""
     try:
         return LAUNCHER_MARK in path.read_text(errors="replace").splitlines()[:2]
     except OSError:
@@ -64,19 +63,19 @@ def is_launcher(path: Path) -> bool:
 
 
 def ensure_terminal(ports, name: str, command: str, model: str) -> str:
-    """Ouvre le terminal de l'agent `name` dans `~/.runwright/`, sauf s'il vit déjà ; l'inscrit en base."""
+    """Open the terminal of agent `name` in `~/.runwright/`, unless it already lives; record it in the database."""
     alive = living_terminal(ports, name)
     if alive:
         return f"{name} terminal: already alive ({alive})"
-    close_terminal_if_any(ports, name, registered_terminal(ports, name))  # jugé mort, il peut rester à l'écran
+    close_terminal_if_any(ports, name, registered_terminal(ports, name))  # judged dead, it may stay on screen
     terminal = ports.orchestrator.open_terminal(name, command, str(runwright_home()))
     ports.store.save_agent(name, terminal, "running", model)
     return f"{name} terminal: created ({terminal})"
 
 
 def remove_closed_captains(ports) -> list[str]:
-    """Retire les captains restés inscrits `closed` (clos avant que `mission close` ne les retire), sauf celui d'une
-    mission active ; une ligne de rapport par captain retiré, en anglais."""
+    """Remove the captains still recorded `closed` (closed before `mission close` removed them), except that of an
+    active mission; one report line per removed captain, in English."""
     active = {mission["captain"] for mission in ports.store.missions() if mission["status"] == "active"}
     closed = [agent["name"] for agent in ports.store.agents()
               if agent["name"].startswith("captain:") and agent["status"] == "closed" and agent["name"] not in active]
@@ -86,8 +85,8 @@ def remove_closed_captains(ports) -> list[str]:
 
 
 def retire_agent(ports, name: str, announce=lambda: None) -> None:
-    """Retire l'agent `name` : sa ligne, sa boîte, puis son terminal, en dernier (l'appelant peut y tourner : `announce`
-    parle avant). Un terminal ou une boîte qu'Orca refuse de fermer est signalé, sans rien arrêter."""
+    """Remove agent `name`: its row, its mailbox, then its terminal, last (the caller may be running in it: `announce`
+    speaks before). A terminal or mailbox Orca refuses to close is reported, stopping nothing."""
     terminal = registered_terminal(ports, name)
     ports.store.delete_agent(name)
     _best_effort(f"close the mailbox of {name}", ports.orchestrator.close_box, name)
@@ -96,7 +95,7 @@ def retire_agent(ports, name: str, announce=lambda: None) -> None:
 
 
 def registered_terminal(ports, name: str) -> str:
-    """Le terminal inscrit de l'agent `name`, vivant ou non ; "" sans lui."""
+    """The recorded terminal of agent `name`, alive or not; "" without it."""
     return next((agent["terminal"] or "" for agent in ports.store.agents() if agent["name"] == name), "")
 
 
@@ -106,7 +105,7 @@ def close_terminal_if_any(ports, name: str, terminal: str) -> None:
 
 
 def living_terminal(ports, name: str) -> str | None:
-    """Le terminal inscrit de l'agent `name` s'il vit encore ; sinon None."""
+    """The recorded terminal of agent `name` if it still lives; else None."""
     for agent in ports.store.agents():
         if agent["name"] == name and agent.get("terminal") and ports.orchestrator.terminal_alive(agent["terminal"]):
             return agent["terminal"]
@@ -118,24 +117,24 @@ def first_mate_model(config: dict) -> str:
 
 
 def remote_control(config: dict) -> bool:
-    """Le réglage `[agents] remote_control` : les sessions longues démarrent avec Remote Control, sauf à `false`."""
+    """The `[agents] remote_control` setting: long sessions start with Remote Control, unless set to `false`."""
     return config.get("agents", {}).get("remote_control", True)
 
 
 def first_mate_command(model: str, remote: bool = True) -> str:
-    """La commande qui lance la session du first-mate (avec la statusline qui note le quota de Claude)."""
+    """The command that launches the first-mate's session (with the statusline that notes Claude's quota)."""
     model_option = f"--model {shlex.quote(model)} " if model else ""
     settings = f"--settings {shlex.quote(quota.SETTINGS)} "
     remote_option = f"--remote-control {routing.FIRST_MATE} " if remote else ""
     return f"RUNWRIGHT_CALLER={routing.FIRST_MATE} claude {model_option}{remote_option}{settings}{shlex.quote(FIRST_MATE_PROMPT)}"
 
 
-# ---------- les détails ----------
+# ---------- the details ----------
 
 def _best_effort(what: str, close, target: str) -> None:
     try:
         close(target)
-    except Exception as error:  # déjà parti, ou Orca en panne : le retrait continue
+    except Exception as error:  # already gone, or Orca down: the removal goes on
         print(f"warning: could not {what}: {error}", file=sys.stderr)
 
 
@@ -147,7 +146,7 @@ def _ensure_home() -> str:
 
 
 def _ensure_machine_config() -> str:
-    """Le fichier de la machine, tous ses réglages en commentaire ; jamais réécrit s'il existe."""
+    """The machine's file, all its settings as comments; never rewritten if it exists."""
     path = runwright_home() / "config.toml"
     if path.exists():
         return f"{path}: already there (left untouched; `runwright config --complete --machine` adds what it lacks)"
@@ -156,7 +155,7 @@ def _ensure_machine_config() -> str:
 
 
 def _write_launcher(target: Path) -> str:
-    """Écrit le lanceur à côté puis le met en place d'un coup (`os.replace`) : un appel en cours n'est jamais coupé."""
+    """Write the launcher aside then put it in place in one go (`os.replace`): a call in progress is never cut."""
     source = LAUNCHER_SOURCE.read_text()
     if target.is_symlink():
         outcome = f"installed (replaced the link to {os.readlink(target)})"

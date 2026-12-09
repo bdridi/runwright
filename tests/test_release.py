@@ -1,4 +1,4 @@
-"""Tests de la release au merge : fragments -> version, notes en tête de release.md, fragments retirés."""
+"""Tests of the release on merge: fragments -> version, notes at the top of release.md, fragments removed."""
 
 import json
 import tempfile
@@ -20,11 +20,11 @@ class TestRelease(unittest.TestCase):
     def fragment(self, name, text):
         (self.root / "changes" / name).write_text(text)
 
-    def test_sans_fragment_rien_ne_sort(self):
+    def test_without_a_fragment_nothing_comes_out(self):
         self.assertIsNone(release(self.root))
         self.assertIn("0.8.0", (self.root / ".claude-plugin" / "plugin.json").read_text())
 
-    def test_des_correctifs_montent_le_patch_et_citent_leur_issue(self):
+    def test_fixes_bump_the_patch_and_cite_their_issue(self):
         self.fragment("fix-12-proof-ok.md", "The proof node runs its command.\n")
         version, notes = release(self.root)
         self.assertEqual(version, "0.8.1")
@@ -35,7 +35,7 @@ class TestRelease(unittest.TestCase):
         self.assertEqual(json.loads((self.root / ".claude-plugin" / "plugin.json").read_text())["version"], "0.8.1")
         self.assertEqual([p.name for p in (self.root / "changes").iterdir()], ["README.md"])
 
-    def test_une_fonctionnalite_monte_la_mineure_et_passe_en_premier(self):
+    def test_a_feature_bumps_the_minor_and_goes_first(self):
         self.fragment("fix-3-a.md", "A fix.")
         self.fragment("feat-4-b.md", "A feature.\n\nWith details.")
         version, notes = release(self.root)
@@ -43,18 +43,18 @@ class TestRelease(unittest.TestCase):
         self.assertLess(notes.index("### Features"), notes.index("### Fixes"))
         self.assertIn("- A feature. (#4)\n\n  With details.", notes)
 
-    def test_un_slug_qui_commence_par_un_chiffre_n_est_pas_une_issue(self):
+    def test_a_slug_starting_with_a_digit_is_not_an_issue(self):
         self.fragment("fix-2fa-login.md", "Login with 2FA.")
         self.assertEqual(release(self.root)[1], "### Fixes\n\n- Login with 2FA.")
 
-    def test_le_reste_de_plugin_json_garde_sa_forme(self):
+    def test_the_rest_of_plugin_json_keeps_its_shape(self):
         plugin = self.root / ".claude-plugin" / "plugin.json"
         plugin.write_text('{\n  "name": "runwright",\n  "version": "0.8.0",\n  "author": { "name": "B" }\n}\n')
         self.fragment("fix-1-a.md", "A.")
         release(self.root)
         self.assertEqual(plugin.read_text(), '{\n  "name": "runwright",\n  "version": "0.8.1",\n  "author": { "name": "B" }\n}\n')
 
-    def test_un_fragment_mal_nomme_est_refuse(self):
+    def test_a_badly_named_fragment_is_refused(self):
         self.fragment("notes.md", "x")
         with self.assertRaisesRegex(ValueError, "<fix|feat>-<issue>-<slug>.md"):
             release(self.root)

@@ -11,17 +11,17 @@ class SlashCommandsTest(unittest.TestCase):
     def setUp(self):
         self.slash = {c["name"]: c for c in commands.slash_commands(SKILLS)}
 
-    def test_c1_les_cinq_slash_commands_du_director_et_aucun_role_ni_aucune_regle(self):
+    def test_c1_the_five_director_slash_commands_and_no_role_nor_rule(self):
         self.assertEqual(DIRECTOR_SLASH, sorted(self.slash))
 
-    def test_c1_chacune_dit_son_usage_sa_ligne_et_au_moins_un_exemple(self):
+    def test_c1_each_says_its_usage_its_line_and_at_least_one_example(self):
         for name, command in self.slash.items():
             self.assertTrue(command["usage"].startswith(f"/runwright:{name}"), name)
             self.assertTrue(command["what"].endswith("."), name)
             self.assertNotIn("\n", command["what"])
             self.assertTrue(command["examples"], f"{name} has no example")
 
-    def test_c1_launch_donne_l_usage_et_les_exemples_du_skill(self):
+    def test_c1_launch_gives_the_usage_and_examples_of_the_skill(self):
         launch = self.slash["launch"]
         self.assertEqual('/runwright:launch <workflow> #<issue> | "<request>" [full|review|supervised]', launch["usage"])
         self.assertEqual(['/runwright:launch quick #42', '/runwright:launch shape "let a user export their data"'],
@@ -29,7 +29,7 @@ class SlashCommandsTest(unittest.TestCase):
         self.assertEqual("Launches a Runwright workflow (shape, frame, build, quick, strict-quick, heal, qualify, spike, or one of "
                          "the project's own) on an issue or a request, from the project's home folder.", launch["what"])
 
-    def test_c1_un_nouveau_skill_avec_un_usage_apparait_de_lui_meme(self):
+    def test_c1_a_new_skill_with_a_usage_appears_by_itself(self):
         import tempfile
         with tempfile.TemporaryDirectory() as folder:
             skill = Path(folder) / "tidy"
@@ -50,13 +50,13 @@ class TerminalCommandsTest(unittest.TestCase):
     def setUp(self):
         self.terminal = {c["name"]: c for c in commands.terminal_commands(cli._parser())}
 
-    def test_c2_exactement_les_commandes_du_director(self):
+    def test_c2_exactly_the_director_commands(self):
         self.assertEqual(sorted(TERMINAL), sorted(self.terminal))
 
-    def test_c2_aucune_commande_d_un_run_ou_d_un_agent(self):
+    def test_c2_no_command_of_a_run_or_an_agent(self):
         self.assertEqual([], [name for name in RUN_AND_AGENT if name in self.terminal])
 
-    def test_c2_chacune_a_sa_syntaxe_sa_ligne_et_au_moins_un_exemple_qui_commence_par_son_nom(self):
+    def test_c2_each_has_its_syntax_its_line_and_at_least_one_example_starting_with_its_name(self):
         for name, command in self.terminal.items():
             self.assertTrue(command["usage"].startswith(f"runwright {name}"), name)
             self.assertNotIn("-h]", command["usage"])
@@ -65,19 +65,19 @@ class TerminalCommandsTest(unittest.TestCase):
             for example in command["examples"]:
                 self.assertTrue(example.startswith(f"runwright {name}"), example)
 
-    def test_c2_les_exemples_de_la_spec(self):
+    def test_c2_the_examples_of_the_spec(self):
         self.assertIn('runwright resume build-212-913a --instruction "the CI token is fixed, retry"',
                       self.terminal["resume"]["examples"])
-        self.assertIn("runwright config --effective --project flownest --issue 12", self.terminal["config"]["examples"])
-        self.assertIn("runwright doctor --project flownest", self.terminal["doctor"]["examples"])
+        self.assertIn("runwright config --effective --project orchard --issue 12", self.terminal["config"]["examples"])
+        self.assertIn("runwright doctor --project orchard", self.terminal["doctor"]["examples"])
 
-    def test_c2_les_exemples_sont_des_lignes_que_la_cli_accepte(self):
+    def test_c2_the_examples_are_lines_the_cli_accepts(self):
         import shlex
         parser = cli._parser()
         for command in self.terminal.values():
             for example in command["examples"]:
                 args = shlex.split(example)[1:]
-                parser.parse_args(args)  # une ligne que la CLI refuserait fait quitter le test
+                parser.parse_args(args)  # a line the CLI would refuse makes the test exit
 
 
 if __name__ == "__main__":

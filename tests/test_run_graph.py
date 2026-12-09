@@ -1,5 +1,5 @@
-"""#67 : le graphe d'un run. La scène est du JavaScript dans la page : on l'extrait et on la joue avec `node` (présent
-sur la CI) ; sans lui, ces tests sont sautés."""
+"""#67: the graph of a run. The scene is JavaScript in the page: we extract it and play it with `node` (present on
+the CI); without it, these tests are skipped."""
 
 import json
 import re
@@ -32,7 +32,7 @@ def _draw(detail: dict) -> str:
 
 
 def _boxes(html: str) -> dict:
-    """Les boîtes dessinées, par `nœud` ou `nœud@repo` : état, position et mention."""
+    """The drawn boxes, by `node` or `node@repo`: state, position and mention."""
     found = {}
     pattern = (r'<div class="gn (\w+)"(?: data-lane="([^"]*)")? style="[^"]*left:([\d.]+)px;top:([\d.]+)px;.*?'
                r'<b>([^<]*)</b><small>([^<]*)</small>')
@@ -42,12 +42,12 @@ def _boxes(html: str) -> dict:
 
 
 def _arrows(html: str) -> dict:
-    """Les flèches d'une scène à voies : `départ>arrivée` -> nombre de passages (0 : pas empruntée)."""
+    """The arrows of a scene with lanes: `start>end` -> number of passes (0: not taken)."""
     return {key.replace("&gt;", ">"): int(n) for key, n in re.findall(r'<path data-edge="([^"]*)" data-n="(\d+)"', html)}
 
 
 class Journal:
-    """Le journal d'un run, dans la forme que le moteur écrit."""
+    """The journal of a run, in the shape the engine writes."""
 
     def __init__(self):
         self.events, self.passes, self.node = [], {}, None
@@ -104,7 +104,7 @@ def _single_repo_run():
 
 @unittest.skipUnless(shutil.which("node"), "node is not installed")
 class SingleRepoGraphTest(unittest.TestCase):
-    def test_un_run_a_un_seul_repo_est_dessine_comme_avant(self):
+    def test_a_single_repo_run_is_drawn_as_before(self):
         self.assertEqual(_draw(_single_repo_run()), SINGLE_REPO_GOLDEN.read_text())
 
 REPOS = ["api", "web", "mobile"]
@@ -126,7 +126,7 @@ class ForkedGraphTest(unittest.TestCase):
         self.html = _draw(_forked_run())
         self.boxes, self.arrows = _boxes(self.html), _arrows(self.html)
 
-    def test_chaque_repo_en_jeu_a_sa_voie_nommee_dans_l_ordre_de_la_config(self):
+    def test_each_repo_in_play_has_its_named_lane_in_config_order(self):
         self.assertEqual(re.findall(r'<span class="glane"[^>]*>([^<]*)</span>', self.html), REPOS * 2)
         for node in BEFORE_MERGE + ["merge", "cleanup"]:
             tops = [self.boxes[f"{node}@{repo}"]["y"] for repo in REPOS]
@@ -134,7 +134,7 @@ class ForkedGraphTest(unittest.TestCase):
             self.assertEqual(len({self.boxes[f"{node}@{repo}"]["x"] for repo in REPOS}), 1, node)
             self.assertNotIn(node, self.boxes)
 
-    def test_les_voies_partent_du_plan_gate_se_rejoignent_au_merge_gate_puis_repartent(self):
+    def test_the_lanes_leave_the_plan_gate_join_at_the_merge_gate_then_leave_again(self):
         for repo in REPOS:
             for arrow in [f"plan_gate>worktree@{repo}", f"wait_ci@{repo}>merge_gate", f"merge_gate>merge@{repo}",
                           f"cleanup@{repo}>home_cleanup"]:
@@ -144,16 +144,16 @@ class ForkedGraphTest(unittest.TestCase):
         self.assertLess(self.boxes["plan_gate"]["x"], self.boxes["worktree@api"]["x"])
         self.assertLess(self.boxes["wait_ci@api"]["x"], self.boxes["merge_gate"]["x"])
 
-    def test_une_boite_de_voie_ne_porte_plus_la_liste_des_repos(self):
+    def test_a_lane_box_no_longer_carries_the_list_of_repos(self):
         self.assertNotIn('class="gr"', self.html)
 
-    def test_un_workflow_qui_commence_sur_les_repos_ouvre_ses_voies_des_le_debut(self):
+    def test_a_workflow_starting_on_the_repos_opens_its_lanes_from_the_start(self):
         journal = Journal().enter("worktree")
         boxes = _boxes(_draw(_detail(journal, REPOS, units=[_unit("worktree", r) for r in REPOS], workflow="quick")))
         self.assertEqual({boxes[f"worktree@{repo}"]["x"] for repo in REPOS}, {0.0})
 
 def _web_goes_red():
-    """api et web passent le code, mobile aussi ; la proof passe sur api et rougit sur web : le run rejoue web seul."""
+    """api and web pass the code, mobile too; the proof passes on api and goes red on web: the run replays web alone."""
     journal = _forked_run_until_code_done()
     journal.enter("proof").action("api").action("web", "red").result("red")
     return journal.enter("code").role("web", "developer")
@@ -177,7 +177,7 @@ def _scene(journal, node=None, repo=None, status="running"):
 
 @unittest.skipUnless(shutil.which("node"), "node is not installed")
 class LaneStateGraphTest(unittest.TestCase):
-    def test_apres_un_rouge_sur_web_chaque_voie_dit_ou_en_est_son_repo(self):
+    def test_after_a_red_on_web_each_lane_says_where_its_repo_is(self):
         html = _scene(_web_goes_red(), "code", "web")
         boxes, arrows = _boxes(html), _arrows(html)
         self.assertEqual((boxes["code@web"]["state"], boxes["code@web"]["sub"]), ("now", "developer · ×2"))
@@ -189,7 +189,7 @@ class LaneStateGraphTest(unittest.TestCase):
         self.assertEqual((arrows["code@api>proof@api"], arrows["code@mobile>proof@mobile"]), (1, 0))
         self.assertNotIn("proof@api>code@api", arrows)
 
-    def test_le_compte_des_passages_ignore_les_sondages_et_les_deux_actions_d_une_unite(self):
+    def test_the_pass_count_ignores_the_polls_and_the_two_actions_of_a_unit(self):
         journal = _forked_run_until_code_done()
         journal.enter("publish").action("api", name="push").action("api", name="open_pull_request").result("ok")
         journal.enter("wait_ci").action("api", "wait").action("api", "wait").action("api", "wait")
@@ -197,24 +197,24 @@ class LaneStateGraphTest(unittest.TestCase):
         self.assertEqual((boxes["publish@api"]["sub"], boxes["wait_ci@api"]["sub"]), ("script", "script"))
         self.assertEqual((boxes["wait_ci@api"]["state"], boxes["wait_ci@web"]["state"]), ("now", "idle"))
 
-    def test_la_question_relayee_a_un_autre_role_ne_compte_pas_un_passage(self):
+    def test_a_question_relayed_to_another_role_does_not_count_a_pass(self):
         journal = _planned(Journal()).enter("code").role("api", "developer").role("api", "architect")
         self.assertEqual(_boxes(_scene(journal, "code", "api"))["code@api"]["sub"], "developer")
 
-    def test_un_revise_au_merge_gate_rentre_dans_chaque_voie(self):
+    def test_a_revise_at_the_merge_gate_goes_back_into_each_lane(self):
         journal = _forked_run_until_code_done().enter("merge_gate").result("revise").enter("code")
         arrows = _arrows(_scene(journal, "code", "api"))
         for repo in REPOS:
             self.assertEqual(arrows[f"merge_gate>code@{repo}"], 1)
 
-    def test_une_escalade_part_de_la_voie_du_repo_qui_l_a_levee(self):
+    def test_an_escalation_leaves_the_lane_of_the_repo_that_raised_it(self):
         journal = _forked_run_until_code_done().enter("proof").action("api").action("web", "red")
         journal._add("escalation", cause="proof.loop")
         arrows = _arrows(_scene(journal, status="escalated"))
         self.assertEqual(arrows["proof@web>escalate"], 1)
         self.assertNotIn("proof@api>escalate", arrows)
 
-    def test_une_action_qui_plante_leve_l_escalade_depuis_le_repo_qui_tournait(self):
+    def test_a_crashing_action_raises_the_escalation_from_the_repo_that_was_running(self):
         journal = _forked_run_until_code_done().enter("proof").action("api")
         journal._add("escalation", cause="action.error")
         detail = _detail(journal, REPOS, status="escalated",
@@ -225,7 +225,7 @@ class LaneStateGraphTest(unittest.TestCase):
         self.assertEqual(_arrows(html)["proof@web>escalate"], 1)
         self.assertNotIn("proof@api>escalate", _arrows(html))
 
-    def test_une_action_plantee_puis_rejouee_garde_son_escalade_sur_son_repo(self):
+    def test_an_action_crashed_then_replayed_keeps_its_escalation_on_its_repo(self):
         journal = _web_goes_red().result("done").enter("proof")
         journal._add("escalation", cause="action.error")
         journal.enter("proof").action("web").result("ok").enter("publish")
@@ -233,7 +233,7 @@ class LaneStateGraphTest(unittest.TestCase):
         self.assertEqual(arrows["proof@web>escalate"], 1)
         self.assertNotIn("proof@api>escalate", arrows)
 
-    def test_une_seconde_action_qui_plante_leve_l_escalade_depuis_son_repo(self):
+    def test_a_second_crashing_action_raises_the_escalation_from_its_repo(self):
         journal = _forked_run_until_code_done().enter("publish")
         journal.action("api", name="push").action("api", name="open_pull_request").action("web", name="push")
         journal._add("escalation", cause="action.error")
@@ -242,21 +242,21 @@ class LaneStateGraphTest(unittest.TestCase):
         self.assertEqual(arrows["publish@web>escalate"], 1)
         self.assertNotIn("publish@api>escalate", arrows)
 
-    def test_un_noeud_hors_nominal_n_a_de_boite_que_pour_le_repo_qui_l_a_joue(self):
+    def test_an_off_nominal_node_only_has_a_box_for_the_repo_that_played_it(self):
         journal = _forked_run_until_code_done().enter("wait_ci").action("api").action("web", "conflict")
         journal.result("conflict").enter("resolve").role("web", "developer")
         boxes = _boxes(_scene(journal, "resolve", "web"))
         self.assertEqual(boxes["resolve@web"]["state"], "now")
         self.assertNotIn("resolve@api", boxes)
 
-    def test_une_fleche_de_voie_n_est_pas_prise_si_le_repo_n_a_pas_joue_son_depart(self):
+    def test_a_lane_arrow_is_not_taken_if_the_repo_did_not_play_its_start(self):
         journal = _web_goes_red().result("done").enter("proof").action("web").result("ok").enter("publish")
         for repo in REPOS:
             journal.action(repo, name="push").action(repo, name="open_pull_request")
         arrows = _arrows(_scene(journal.result("ok").enter("review"), "review", "api"))
         self.assertEqual((arrows["proof@web>publish@web"], arrows["proof@mobile>publish@mobile"]), (1, 0))
 
-    def test_dans_un_heal_un_diagnose_reproduit_laisse_la_voie_faite(self):
+    def test_in_a_heal_a_reproduced_diagnose_leaves_the_lane_done(self):
         journal = Journal().enter("worktree")
         for repo in REPOS:
             journal.action(repo)

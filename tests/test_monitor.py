@@ -1,4 +1,4 @@
-"""Tests du monitor : réveil par lot, faits sur les runs vivants, dédoublonnage en base."""
+"""Tests of the monitor: waking by batch, facts on the live runs, deduplication in the database."""
 
 import os
 import tempfile
@@ -20,7 +20,7 @@ CONFIG = {"monitor": {"interval_seconds": 1}}
 
 
 class FakeTerminals(FakeOrchestrator):
-    """Le fake d'orchestrator, qui note les réveils et sait quels terminaux sont morts."""
+    """The orchestrator fake, which notes the wake-ups and knows which terminals are dead."""
 
     def __init__(self):
         super().__init__()
@@ -36,12 +36,13 @@ class FakeTerminals(FakeOrchestrator):
 
 class MonitorTestCase(unittest.TestCase):
     def setUp(self):
-        home = tempfile.TemporaryDirectory()  # chaque test a son quai
+        home = tempfile.TemporaryDirectory()  # each test has its dock
         self.addCleanup(home.cleanup)
         patcher = mock.patch.dict(os.environ, {"RUNWRIGHT_HOME": home.name})
         patcher.start()
         self.addCleanup(patcher.stop)
-        doctor_off = mock.patch("runwright.doctor_report.is_due", return_value=False)  # le doctor sonderait la machine
+        # the doctor would probe the machine
+        doctor_off = mock.patch("runwright.doctor_report.is_due", return_value=False)
         doctor_off.start()
         self.addCleanup(doctor_off.stop)
         self.host, self.orch, self.store = FakeCodeHost(), FakeTerminals(), SqliteStore(":memory:")
@@ -49,7 +50,7 @@ class MonitorTestCase(unittest.TestCase):
         self.ports = Ports(self.host, self.orch, self.store, CONFIG)
         self.memory: dict = {}
         self.alive_pids: set[int] = set()
-        monitor._MILESTONES.clear()  # le cache des lectures de milestone dure le temps du processus
+        monitor._MILESTONES.clear()  # the cache of the milestone reads lasts as long as the process
         self.addCleanup(monitor._MILESTONES.clear)
 
     def tick(self) -> list[str]:
@@ -65,8 +66,8 @@ class MonitorTestCase(unittest.TestCase):
         return [m.body["fact"] for m in self.orch.messages_to(address, "fact")]
 
 
-class BoiteOuvrable(FakeTerminals):
-    """Le fake dont la boîte du first-mate refuse d'abord les envois, puis les accepte."""
+class OpenableBox(FakeTerminals):
+    """The fake whose first-mate box refuses the sends at first, then accepts them."""
 
     def __init__(self):
         super().__init__()
@@ -78,18 +79,18 @@ class BoiteOuvrable(FakeTerminals):
         return super().send(to, kind, body, sender)
 
 
-class TestEscalationsNonLivrees(MonitorTestCase):
+class TestUndeliveredEscalations(MonitorTestCase):
     def setUp(self):
         super().setUp()
-        self.orch = BoiteOuvrable()
+        self.orch = OpenableBox()
         self.ports = Ports(self.host, self.orch, self.store, CONFIG)
         self.add_run(status="escalated", node="ready")
         self.store.append("r1", "escalation", "ready", {"item": "acme/app#1", "run": "r1", "node": "ready",
                                                         "cause": "gate.ready", "to": "first-mate",
                                                         "undelivered": True, "error": "unknown address"})
 
-    def test_relivre_une_fois_des_que_l_envoi_passe(self):
-        self.assertEqual(self.tick(), [])  # boîte fermée : rien ne part, rien n'est perdu
+    def test_redelivers_once_as_soon_as_the_send_passes(self):
+        self.assertEqual(self.tick(), [])  # closed box: nothing leaves, nothing is lost
         self.orch.closed = False
         self.assertIn("delivered the escalation of run:r1 to first-mate", self.tick()[0])
         self.assertEqual(self.orch.messages_to("first-mate", "escalation")[0].body["cause"], "gate.ready")
@@ -98,47 +99,47 @@ class TestEscalationsNonLivrees(MonitorTestCase):
         self.tick()
         self.assertEqual(len(self.orch.messages_to("first-mate", "escalation")), 1)
 
-    def test_un_run_qui_n_est_plus_escalated_n_est_pas_relivre(self):
+    def test_a_run_no_longer_escalated_is_not_redelivered(self):
         self.add_run(status="running", node="ready")
         self.orch.closed = False
         self.assertEqual(self.tick(), [])
 
 
-class TestReveil(MonitorTestCase):
+class TestWakeUp(MonitorTestCase):
     def setUp(self):
         super().setUp()
         self.store.save_agent("first-mate", "term-fm", "running")
         self.store.save_agent("captain:acme/app:M1", "term-c1", "running")
         self.store.save_agent("monitor", "term-mon", "running")
 
-    def test_boite_vide_ne_reveille_personne(self):
+    def test_an_empty_box_wakes_nobody(self):
         self.assertEqual(self.tick(), [])
         self.assertEqual(self.orch.wakes, [])
 
-    def test_non_lu_reveille_l_agent_dans_son_terminal(self):
+    def test_unread_wakes_the_agent_in_its_terminal(self):
         self.orch.send("first-mate", "escalation", {"cause": "x"}, "run:r1")
         self.tick()
         self.assertEqual(self.orch.wakes, [("term-fm", monitor.WAKE_TEXT)])
 
-    def test_le_monitor_ne_se_reveille_pas_lui_meme(self):
+    def test_the_monitor_does_not_wake_itself(self):
         self.orch.send("monitor", "fact", {}, "x")
         self.tick()
         self.assertEqual(self.orch.wakes, [])
 
-    def test_le_meme_lot_ne_reveille_qu_une_fois(self):
+    def test_the_same_batch_wakes_only_once(self):
         self.orch.send("captain:acme/app:M1", "escalation", {}, "run:r1")
         self.tick()
         self.tick()
         self.assertEqual(len(self.orch.wakes), 1)
 
-    def test_un_nouveau_message_fait_un_nouveau_lot(self):
+    def test_a_new_message_makes_a_new_batch(self):
         self.orch.send("first-mate", "escalation", {}, "run:r1")
         self.tick()
         self.orch.send("first-mate", "escalation", {}, "run:r2")
         self.tick()
         self.assertEqual(len(self.orch.wakes), 2)
 
-    def test_boite_lue_puis_nouveau_message_reveille_de_nouveau(self):
+    def test_a_box_read_then_a_new_message_wakes_again(self):
         message_id = self.orch.send("first-mate", "escalation", {}, "run:r1")
         self.tick()
         self.orch.ack("first-mate", message_id)
@@ -147,52 +148,52 @@ class TestReveil(MonitorTestCase):
         self.tick()
         self.assertEqual(len(self.orch.wakes), 2)
 
-    def test_le_monitor_ne_consomme_pas_la_boite(self):
+    def test_the_monitor_does_not_consume_the_box(self):
         self.orch.send("first-mate", "escalation", {}, "run:r1")
         self.tick()
         self.assertTrue(self.orch.has_unread("first-mate"))
 
 
-class TestRunsMorts(MonitorTestCase):
-    def test_processus_mort_envoie_run_dead_au_first_mate(self):
+class TestDeadRuns(MonitorTestCase):
+    def test_a_dead_process_sends_run_dead_to_the_first_mate(self):
         self.add_run(pid=42)
         self.tick()
         self.assertEqual(self.facts_to("first-mate"), ["run.dead"])
 
-    def test_processus_vivant_rien_a_signaler(self):
+    def test_a_live_process_has_nothing_to_report(self):
         self.add_run(pid=42)
         self.alive_pids.add(42)
         self.assertEqual(self.tick(), [])
 
-    def test_terminal_mort_envoie_run_dead(self):
+    def test_a_dead_terminal_sends_run_dead(self):
         self.add_run(terminal="term-r1")
         self.orch.dead_terminals.add("term-r1")
         self.tick()
         self.assertEqual(self.facts_to("first-mate"), ["run.dead"])
 
-    def test_run_sans_processus_connu_n_est_pas_declare_mort(self):
+    def test_a_run_without_a_known_process_is_not_declared_dead(self):
         self.add_run()
         self.assertEqual(self.tick(), [])
 
-    def test_run_mort_d_une_mission_va_au_captain(self):
+    def test_a_dead_run_of_a_mission_goes_to_the_captain(self):
         self.host.add_issue(PROJECT, 1, milestone="M1")
         self.store.save_mission({"id": "mi1", "project": PROJECT, "milestone": "M1", "status": "active"})
         self.add_run(pid=42)
         self.tick()
         self.assertEqual(self.facts_to(f"captain:{PROJECT}:M1"), ["run.dead"])
 
-    def test_run_termine_n_est_pas_surveille(self):
+    def test_a_finished_run_is_not_watched(self):
         self.add_run(status="done", pid=42)
         self.assertEqual(self.tick(), [])
 
-    def test_run_dead_n_est_envoye_qu_une_fois_meme_apres_redemarrage(self):
+    def test_run_dead_is_sent_only_once_even_after_a_restart(self):
         self.add_run(pid=42)
         self.tick()
-        self.memory = {}  # un monitor redémarré n'a plus de mémoire, la base suffit
+        self.memory = {}  # a restarted monitor has no memory any more, the database is enough
         self.tick()
         self.assertEqual(self.facts_to("first-mate"), ["run.dead"])
 
-    def test_un_run_relance_avec_un_autre_pid_peut_remourir(self):
+    def test_a_run_relaunched_with_another_pid_can_die_again(self):
         self.add_run(pid=42)
         self.tick()
         self.add_run(pid=43)
@@ -206,34 +207,34 @@ class TestPullRequest(MonitorTestCase):
         self.pr = self.host.open_pull_request(PROJECT, "feat/1", "t", "b")
         self.add_run(context={"pr": self.pr.number})
 
-    def test_ci_verte_envoie_ci_green_au_run(self):
+    def test_green_ci_sends_ci_green_to_the_run(self):
         self.host.set_ci(PROJECT, self.pr.number, "green")
         self.tick()
         self.assertEqual(self.facts_to("run:r1"), ["ci.green"])
 
-    def test_ci_rouge_envoie_ci_red_au_run(self):
+    def test_red_ci_sends_ci_red_to_the_run(self):
         self.host.set_ci(PROJECT, self.pr.number, "red")
         self.tick()
         self.assertEqual(self.facts_to("run:r1"), ["ci.red"])
 
-    def test_ci_en_cours_n_envoie_rien(self):
+    def test_a_running_ci_sends_nothing(self):
         self.host.set_ci(PROJECT, self.pr.number, "pending")
         self.assertEqual(self.tick(), [])
 
-    def test_meme_etat_n_est_envoye_qu_une_fois(self):
+    def test_the_same_state_is_sent_only_once(self):
         self.host.set_ci(PROJECT, self.pr.number, "red")
         self.tick()
         self.tick()
         self.assertEqual(self.facts_to("run:r1"), ["ci.red"])
 
-    def test_dedoublonnage_survit_a_un_redemarrage(self):
+    def test_the_deduplication_survives_a_restart(self):
         self.host.set_ci(PROJECT, self.pr.number, "green")
         self.tick()
         self.memory = {}
         self.tick()
         self.assertEqual(self.facts_to("run:r1"), ["ci.green"])
 
-    def test_rouge_relance_puis_rouge_envoie_deux_fois(self):
+    def test_red_rerun_then_red_sends_twice(self):
         self.host.set_ci(PROJECT, self.pr.number, "red")
         self.tick()
         self.host.set_ci(PROJECT, self.pr.number, "pending")
@@ -242,43 +243,43 @@ class TestPullRequest(MonitorTestCase):
         self.tick()
         self.assertEqual(self.facts_to("run:r1"), ["ci.red", "ci.red"])
 
-    def test_rouge_puis_vert_envoie_les_deux(self):
+    def test_red_then_green_sends_both(self):
         self.host.set_ci(PROJECT, self.pr.number, "red")
         self.tick()
         self.host.set_ci(PROJECT, self.pr.number, "green")
         self.tick()
         self.assertEqual(self.facts_to("run:r1"), ["ci.red", "ci.green"])
 
-    def test_pr_mergee_envoie_pr_merged(self):
+    def test_a_merged_pr_sends_pr_merged(self):
         self.host.merge(PROJECT, self.pr.number)
         self.tick()
         self.assertEqual(self.facts_to("run:r1"), ["pr.merged"])
 
-    def test_pr_fermee_envoie_pr_closed(self):
+    def test_a_closed_pr_sends_pr_closed(self):
         self.pr.state = "closed"
         self.tick()
         self.assertEqual(self.facts_to("run:r1"), ["pr.closed"])
 
-    def test_run_qui_n_attend_pas_n_est_pas_interroge(self):
+    def test_a_run_that_does_not_wait_is_not_queried(self):
         self.add_run(status="running", context={"pr": self.pr.number})
         self.host.set_ci(PROJECT, self.pr.number, "green")
         self.assertEqual(self.tick(), [])
 
-    def test_le_fait_porte_le_sujet_et_le_detail(self):
+    def test_the_fact_carries_the_subject_and_the_detail(self):
         self.host.set_ci(PROJECT, self.pr.number, "green")
         self.tick()
         body = self.orch.messages_to("run:r1")[0].body
         self.assertEqual(body["subject"], f"pr:{self.pr.number}")
         self.assertEqual(body["detail"]["project"], PROJECT)
 
-    def test_le_monitor_n_agit_pas_sur_la_pr(self):
+    def test_the_monitor_does_not_act_on_the_pr(self):
         self.host.set_ci(PROJECT, self.pr.number, "red")
         self.tick()
         self.assertEqual([c for c in self.host.calls if c[0] in ("merge", "rerun_ci")], [])
 
 
-class TestGateMerge(MonitorTestCase):
-    """Le gate `merge` attend le director : merger la PR sur GitHub, c'est son oui."""
+class TestMergeGate(MonitorTestCase):
+    """The `merge` gate waits for the director: merging the PR on GitHub is their yes."""
 
     def setUp(self):
         super().setUp()
@@ -291,11 +292,11 @@ class TestGateMerge(MonitorTestCase):
     def remedies(self):
         return [m.body for m in self.orch.messages_to("run:r1", "remedy")]
 
-    def test_tant_que_la_pr_est_ouverte_rien_n_est_approuve(self):
+    def test_while_the_pr_is_open_nothing_is_approved(self):
         self.tick()
         self.assertEqual(self.remedies(), [])
 
-    def test_la_pr_mergee_par_le_director_approuve_le_gate_une_seule_fois(self):
+    def test_the_pr_merged_by_the_director_approves_the_gate_only_once(self):
         self.host.merge(PROJECT, self.pr.number)
         self.tick()
         self.tick()
@@ -309,7 +310,7 @@ class TestGateMerge(MonitorTestCase):
         self.add_run(status="escalated" if cause else "running", node="merge_gate", passes={"merge_gate": 1},
                      waiting={"units": [], "escalation": escalation}, **more)
 
-    def test_un_gate_qui_attend_passe_l_issue_en_to_approve_une_seule_fois(self):
+    def test_a_waiting_gate_moves_the_issue_to_to_approve_only_once(self):
         for cause in ("gate.plan", "gate.merge"):
             self.place(cause)
             self.tick()
@@ -318,7 +319,7 @@ class TestGateMerge(MonitorTestCase):
         self.tick()
         self.assertEqual(self.status(), "other")
 
-    def test_une_escalade_bloque_l_issue_puis_running_revient(self):
+    def test_an_escalation_blocks_the_issue_then_running_comes_back(self):
         self.place("worker.dead")
         self.tick()
         self.assertEqual(self.status(), "blocked")
@@ -326,7 +327,7 @@ class TestGateMerge(MonitorTestCase):
         self.tick()
         self.assertEqual(self.status(), "running")
 
-    def test_approved_pose_par_le_director_approuve_le_gate_une_seule_fois(self):
+    def test_approved_set_by_the_director_approves_the_gate_only_once(self):
         self.place("gate.plan")
         self.tick()
         self.host.set_field(PROJECT, 1, "Runwright Status", "approved")
@@ -335,19 +336,19 @@ class TestGateMerge(MonitorTestCase):
         self.assertEqual(self.remedies(), [{"remedy": "approve"}])
         self.assertEqual(self.status(), "running")
 
-    def test_un_run_de_shaping_ne_touche_pas_au_statut(self):
+    def test_a_shaping_run_does_not_touch_the_status(self):
         self.place("gate.ready", family="shaping")
         self.tick()
         self.assertIsNone(self.status())
 
-    def test_un_autre_gate_n_est_pas_concerne(self):
+    def test_another_gate_is_not_concerned(self):
         self.add_run(status="escalated", waiting={"units": [], "escalation": {"cause": "gate.plan"}},
                      context={"repos": {"app": {"pr": self.pr.number}}})
         self.host.merge(PROJECT, self.pr.number)
         self.tick()
         self.assertEqual(self.remedies(), [])
 
-    def test_une_review_request_changes_envoie_un_revise_avec_ses_commentaires(self):
+    def test_a_request_changes_review_sends_a_revise_with_its_comments(self):
         self.host.add_review(PROJECT, self.pr.number, 31, "Rename x",
                              comments=[ReviewComment("runwright/a.py", 12, "too long")])
         done = self.tick()
@@ -360,15 +361,15 @@ class TestGateMerge(MonitorTestCase):
         self.assertEqual([e["data"]["fact"] for e in self.store.events("r1", "fact") if e["data"]["key"] == key],
                          ["review.handled"])
 
-    def test_une_review_traitee_ne_repart_pas_meme_apres_un_redemarrage(self):
+    def test_a_handled_review_does_not_leave_again_even_after_a_restart(self):
         self.host.add_review(PROJECT, self.pr.number, 31, "Rename x")
         self.tick()
         self.assertEqual(self.tick(), [])
-        self.memory = {}  # un monitor redémarré n'a plus que la base
+        self.memory = {}  # a restarted monitor only has the database
         self.assertEqual(self.tick(), [])
         self.assertEqual(len(self.remedies()), 1)
 
-    def test_un_revise_en_commentaire_de_l_auteur_de_la_pr_compte_sans_son_prefixe(self):
+    def test_a_revise_commented_by_the_pr_author_counts_without_its_prefix(self):
         self.host.add_review(PROJECT, self.pr.number, 32, "/revise use the store", state="COMMENTED",
                              author_is_pr_author=True)
         self.tick()
@@ -376,7 +377,7 @@ class TestGateMerge(MonitorTestCase):
             f"The director requested changes on pull request {PROJECT}#{self.pr.number} (review 32):\n"
             "use the store")}])
 
-    def test_les_autres_commentaires_et_reviews_ne_declenchent_rien(self):
+    def test_the_other_comments_and_reviews_trigger_nothing(self):
         self.host.comment(PROJECT, self.pr.number, "/revise a plain comment")
         number = self.pr.number
         self.host.add_review(PROJECT, number, 1, "great", state="APPROVED", author_is_pr_author=True)
@@ -385,7 +386,7 @@ class TestGateMerge(MonitorTestCase):
         self.assertEqual(self.tick(), ["marked acme/app#1 'to-approve'"])
         self.assertEqual(self.remedies(), [])
 
-    def test_hors_du_gate_merge_la_review_attend_puis_declenche_une_fois(self):
+    def test_outside_the_merge_gate_the_review_waits_then_triggers_once(self):
         self.host.add_review(PROJECT, self.pr.number, 31, "Rename x")
         context = {"repos": {"app": {"pr": self.pr.number}}}
         elsewhere = [{"node": "code", "status": "running", "waiting": None},
@@ -404,7 +405,7 @@ class TestGateMerge(MonitorTestCase):
         self.tick()
         self.assertEqual([r["remedy"] for r in self.remedies()], ["revise"])
 
-    def test_les_reviews_d_un_meme_tour_font_un_seul_revise_les_plus_anciennes_d_abord(self):
+    def test_the_reviews_of_a_same_round_make_one_revise_the_oldest_first(self):
         other = self.host.open_pull_request("acme/web", "runwright/1-fix-it", "t", "b")
         self.add_run(status="escalated", node="merge_gate", waiting={"units": [], "escalation": {"cause": "gate.merge"}},
                      context={"repos": {"app": {"pr": self.pr.number},
@@ -418,7 +419,7 @@ class TestGateMerge(MonitorTestCase):
         self.assertIn("revised the merge gate of run:r1: the director requested changes (review 41, 42)", done)
         self.assertEqual(self.tick(), [])
 
-    def test_le_merge_l_emporte_sur_une_review(self):
+    def test_the_merge_wins_over_a_review(self):
         self.host.add_review(PROJECT, self.pr.number, 31, "Rename x")
         self.host.merge(PROJECT, self.pr.number)
         self.tick()
@@ -426,8 +427,8 @@ class TestGateMerge(MonitorTestCase):
         self.assertEqual(self.remedies(), [{"remedy": "approve"}])
 
 
-class TestRecidive(MonitorTestCase):
-    """Une escalade qui porte la signature d'un défaut de Runwright fermé : `defect.recurred` au first-mate."""
+class TestRecurrence(MonitorTestCase):
+    """An escalation carrying the signature of a closed Runwright defect: `defect.recurred` to the first-mate."""
 
     HOME = "bdridi/runwright"
 
@@ -447,25 +448,25 @@ class TestRecidive(MonitorTestCase):
     def probe(self):
         return monitor.probe_defects(self.ports, self.config, NOW)
 
-    def test_la_meme_signature_apres_le_correctif_previent_le_first_mate_une_fois(self):
+    def test_the_same_signature_after_the_fix_warns_the_first_mate_once(self):
         self.escalate()
         self.probe()
         self.probe()
         [fact] = self.orch.messages_to("first-mate", "fact")
         self.assertEqual((fact.body["fact"], fact.body["detail"]["issue"]), ("defect.recurred", 900))
 
-    def test_une_autre_cause_ne_dit_rien(self):
+    def test_another_cause_says_nothing(self):
         self.escalate(cause="gate.merge")
         self.probe()
         self.assertEqual(self.facts_to("first-mate"), [])
 
-    def test_vu_sur_une_version_d_avant_le_correctif_ce_n_est_pas_une_recidive(self):
+    def test_seen_on_a_version_before_the_fix_it_is_not_a_recurrence(self):
         self.escalate(version="0.0.1")
         with mock.patch.object(monitor, "release_notes", return_value="## 0.0.2\n\n- fix (#900)\n"):
             self.probe()
         self.assertEqual(self.facts_to("first-mate"), [])
 
-    def test_un_action_error_ne_recidive_que_sur_le_meme_message(self):
+    def test_an_action_error_only_recurs_on_the_same_message(self):
         self.host.add_issue(self.HOME, 901, "merge refused", state="closed", labels=["runwright:defect"],
                             body='```toml # runwright\nsignature = "action.error:merge-graphql-base-branch-was-modified'
                                  '@build.code"\n```')
@@ -477,13 +478,13 @@ class TestRecidive(MonitorTestCase):
         [fact] = self.orch.messages_to("first-mate", "fact")
         self.assertEqual(901, fact.body["detail"]["issue"])
 
-    def test_les_signatures_ne_sont_relues_qu_a_l_intervalle(self):
+    def test_the_signatures_are_only_read_again_at_the_interval(self):
         self.probe()
         self.probe()
         self.assertEqual(1, len([c for c in self.host.calls if c[0] == "issues_with_label"]))
 
 
-class TestIssuesDuMilestone(MonitorTestCase):
+class TestMilestoneIssues(MonitorTestCase):
     MISSION = f"{PROJECT}:M1"
 
     def setUp(self):
@@ -499,7 +500,7 @@ class TestIssuesDuMilestone(MonitorTestCase):
     def numbers(self):
         return [issue["number"] for issue in self.store.mission(self.MISSION)["issues"]]
 
-    def test_une_issue_ajoutee_au_milestone_est_notee_une_fois(self):
+    def test_an_issue_added_to_the_milestone_is_noted_once(self):
         self.host.add_issue(PROJECT, 61, "Late", milestone="M1")
         self.assertIn(f"milestone {self.MISSION}: 2 issues", self.tick())
         self.assertEqual(self.numbers(), [49, 61])
@@ -507,14 +508,14 @@ class TestIssuesDuMilestone(MonitorTestCase):
             self.assertEqual(self.probe(), [])
         save.assert_not_called()
 
-    def test_une_erreur_de_github_garde_la_liste_et_laisse_passer_les_autres_sondes(self):
+    def test_a_github_error_keeps_the_list_and_lets_the_other_probes_pass(self):
         after = lambda ports, config, now: ["next probe ran"]
         with mock.patch.object(self.host, "milestone_issues", side_effect=RuntimeError("down")):
             done = monitor.run_probes(self.ports, CONFIG, NOW, [monitor.probe_milestones, after])
         self.assertEqual(done, [f"error on {self.MISSION}: down", "next probe ran"])
         self.assertEqual(self.numbers(), [49])
 
-    def test_une_mission_modifiee_pendant_la_lecture_de_github_ne_perd_que_son_ancienne_liste(self):
+    def test_a_mission_modified_while_reading_github_only_loses_its_old_list(self):
         self.host.add_issue(PROJECT, 61, "Late", milestone="M1")
         read = self.host.milestone_issues
 
@@ -530,36 +531,36 @@ class TestIssuesDuMilestone(MonitorTestCase):
                          ("closed", "done", {"budget_usd": 5}))
         self.assertEqual(self.numbers(), [49, 61])
 
-    def test_une_mission_close_n_est_pas_relue(self):
+    def test_a_closed_mission_is_not_read_again(self):
         self.store.save_mission({**self.store.mission(self.MISSION), "status": "closed"})
         self.host.add_issue(PROJECT, 61, "Late", milestone="M1")
         self.assertEqual(self.probe(), [])
         self.assertEqual(self.numbers(), [49])
 
 
-class TestSondesEtBoucle(MonitorTestCase):
-    def test_une_sonde_est_appelee_et_son_rapport_rendu(self):
+class TestProbesAndLoop(MonitorTestCase):
+    def test_a_probe_is_called_and_its_report_returned(self):
         seen = []
         probe = lambda ports, config, now: seen.append(now) or ["probe ran"]
         done = monitor.tick(self.ports, CONFIG, NOW, self.memory, probes=[probe])
         self.assertEqual((done, seen), (["probe ran"], [NOW]))
 
-    def test_la_boucle_s_enregistre_comme_agent_et_tourne(self):
+    def test_the_loop_registers_as_an_agent_and_turns(self):
         tours = []
         monitor.main(self.ports, CONFIG, sleep=tours.append, keep_going=lambda: len(tours) < 2)
         self.assertEqual(tours, [1, 1])
         self.assertEqual([a["name"] for a in self.store.agents()], ["monitor"])
 
-    def test_un_run_en_panne_n_arrete_pas_les_autres(self):
-        self.add_run("r1", issue=1, context={"pr": 99})  # PR inconnue du fake : lève
+    def test_a_failing_run_does_not_stop_the_others(self):
+        self.add_run("r1", issue=1, context={"pr": 99})  # PR unknown to the fake: raises
         self.add_run("r2", issue=2, pid=42)
         done = self.tick()
         self.assertTrue(any(line.startswith("error on run:r1") for line in done))
         self.assertEqual(self.facts_to("first-mate"), ["run.dead"])
 
 
-class TestQualifySansCouloir(BuildingCase):
-    """Un `qualify` qu'aucun couloir de shaping n'attend n'est pas signalé ; il l'est à nouveau quand un shaping finit."""
+class TestQualifyWithoutLane(BuildingCase):
+    """A `qualify` that no shaping lane waits for is not reported; it is again when a shaping finishes."""
 
     def setUp(self):
         super().setUp()
@@ -575,15 +576,15 @@ class TestQualifySansCouloir(BuildingCase):
     def probe(self):
         return monitor.probe_issues(self.ports, self.config, datetime(2026, 12, 1, tzinfo=timezone.utc))
 
-    def test_couloirs_pleins_rien_n_est_envoye_ni_note(self):
+    def test_full_lanes_nothing_is_sent_or_noted(self):
         self.assertEqual(self.probe(), [])
         self.assertEqual(self.store.events(kind="fact"), [])
 
-    def test_un_couloir_libre_signale_une_fois_puis_de_nouveau_quand_un_autre_shaping_finit(self):
+    def test_a_free_lane_reports_once_then_again_when_another_shaping_finishes(self):
         self.shaping(1, "done")
         self.assertEqual(self.probe(), ["sent issue.triggered to first-mate"])
         self.assertEqual(self.probe(), [])
-        self.shaping(3, "running")  # le lancement signalé a été refusé : les couloirs sont repris
+        self.shaping(3, "running")  # the reported launch was refused: the lanes are taken again
         self.assertEqual(self.probe(), [])
         self.shaping(2, "done")
         self.assertEqual(self.probe(), ["sent issue.triggered to first-mate"])
@@ -594,8 +595,8 @@ if __name__ == "__main__":
     unittest.main()
 
 
-class BoiteClotureeFencee(FakeTerminals):
-    """Le fake dont la boîte du captain clos refuse toute lecture, comme Orca une fois son Run sans coordinateur."""
+class FencedClosedBox(FakeTerminals):
+    """The fake whose closed captain box refuses every read, like Orca once its Run has no coordinator."""
 
     FENCED = "captain:acme/app:M0"
 
@@ -606,18 +607,18 @@ class BoiteClotureeFencee(FakeTerminals):
         return super().has_unread(address)
 
 
-class TestBoiteOrphelineDUnCaptainClos(MonitorTestCase):
-    """Issue #74 : la boîte orpheline d'un captain clos fait échouer chaque tour du monitor."""
+class TestOrphanBoxOfAClosedCaptain(MonitorTestCase):
+    """Issue #74: the orphan box of a closed captain makes every round of the monitor fail."""
 
     def setUp(self):
         super().setUp()
-        self.orch = BoiteClotureeFencee()
+        self.orch = FencedClosedBox()
         self.ports = Ports(self.host, self.orch, self.store, CONFIG)
         self.store.save_agent("first-mate", "term-fm", "running")
-        self.store.save_agent(BoiteClotureeFencee.FENCED, "term-c0", "closed")  # ligne laissée par un `mission close` d'avant #97
+        self.store.save_agent(FencedClosedBox.FENCED, "term-c0", "closed")  # row left by a `mission close` from before #97
         self.orch.send("first-mate", "escalation", {"cause": "x"}, "run:r1")
 
-    def test_un_captain_clos_n_est_pas_juge_et_le_tour_va_au_bout(self):
+    def test_a_closed_captain_is_not_judged_and_the_round_goes_to_the_end(self):
         seen = []
         probe = lambda ports, config, now: seen.append(now) or ["probe ran"]
         done = monitor.tick(self.ports, CONFIG, NOW, self.memory, probes=[probe])
@@ -625,19 +626,19 @@ class TestBoiteOrphelineDUnCaptainClos(MonitorTestCase):
         self.assertEqual(seen, [NOW])
         self.assertIn("probe ran", done)
 
-    def test_une_boite_en_panne_n_arrete_ni_les_autres_boites_ni_les_sondes(self):
-        self.store.save_agent(BoiteClotureeFencee.FENCED, "term-c0", "running")  # même un captain inscrit vivant
+    def test_a_failing_box_stops_neither_the_other_boxes_nor_the_probes(self):
+        self.store.save_agent(FencedClosedBox.FENCED, "term-c0", "running")  # even a captain registered as alive
         seen = []
         probe = lambda ports, config, now: seen.append(now) or ["probe ran"]
         done = monitor.tick(self.ports, CONFIG, NOW, self.memory, probes=[probe])
         self.assertEqual(self.orch.wakes, [("term-fm", monitor.WAKE_TEXT)])
         self.assertEqual(seen, [NOW])
-        self.assertTrue(any(line.startswith(f"error on {BoiteClotureeFencee.FENCED}") for line in done))
+        self.assertTrue(any(line.startswith(f"error on {FencedClosedBox.FENCED}") for line in done))
 
-    def test_une_etape_en_panne_n_arrete_pas_les_suivantes(self):
-        def runs_illisibles(*args, **kwargs):
+    def test_a_failing_step_does_not_stop_the_following_ones(self):
+        def unreadable_runs(*args, **kwargs):
             raise RuntimeError("database is locked")
-        self.store.runs = runs_illisibles  # la relivraison et la surveillance lisent les runs
+        self.store.runs = unreadable_runs  # the redelivery and the watch read the runs
         probe = lambda ports, config, now: ["probe ran"]
         done = monitor.tick(self.ports, CONFIG, NOW, self.memory, probes=[probe])
         self.assertIn("error in redeliver: database is locked", done)

@@ -1,5 +1,5 @@
-"""Tests du fichier de config commenté (#196) : tous les réglages des défauts, actifs seulement s'ils sont donnés, pour
-un projet et pour la machine. Jamais le vrai `~/.runwright` : `RUNWRIGHT_HOME` est un dossier temporaire."""
+"""Tests of the commented config file (#196): all the settings of the defaults, active only if given, for a project and
+for the machine. Never the real `~/.runwright`: `RUNWRIGHT_HOME` is a temporary folder."""
 
 import contextlib
 import io
@@ -16,18 +16,18 @@ from tests.test_launch import make_ports
 
 DEFAULTS = (plugin_root() / "config" / "default.toml").read_text(encoding="utf-8")
 
-FLOWNEST = """\
-# La config de FlowNest.
-project = "FlowNestFR/flownest-specs"
+ORCHARD = """\
+# The config of Orchard.
+project = "acme/orchard-specs"
 
 [[repos]]
 name = "specs"
-path = "/work/flownest-specs"
+path = "/work/orchard-specs"
 role = "home"
 
 [[repos]]
 name = "api"
-path = "/work/flownest-api"
+path = "/work/orchard-api"
 
 [proof]
 command = "make test"
@@ -38,7 +38,7 @@ model = "opus"
 
 
 class _TemporaryFolders(unittest.TestCase):
-    """Une machine et un projet dans des dossiers temporaires."""
+    """A machine and a project in temporary folders."""
 
     def setUp(self):
         self.home = self._folder()
@@ -60,7 +60,7 @@ class _TemporaryFolders(unittest.TestCase):
 
 
 class ScenarioTest(_TemporaryFolders):
-    def test_c1_un_projet_neuf_garde_son_actif_et_recoit_chaque_reglage_de_projet_commente(self):
+    def test_c1_a_new_project_keeps_its_active_lines_and_receives_each_project_setting_commented(self):
         active = 'project = "acme/app"\n\n[proof]\ncommand = "make test"\n\n[philosophy]\nsets = ["tdd"]\n'
         path = self.write_project_config(active)
         with contextlib.redirect_stdout(io.StringIO()):
@@ -68,12 +68,12 @@ class ScenarioTest(_TemporaryFolders):
         text = path.read_text(encoding="utf-8")
         self.assertEqual(0, code)
         self.assertEqual(tomllib.loads(active), tomllib.loads(text))
-        self.assertIn("# lanes = 2                      # runs vivants de la famille par projet\n", text)
+        self.assertIn("# lanes = 2                      # live runs of the family per project\n", text)
         self.assertIn("# [roles.developer]\n", text)
         self.assertNotIn("machine_lanes = 10", text)
         self.assertNotIn("[dashboard]", text)
 
-    def test_c2_setup_ecrit_le_fichier_de_la_machine_quand_il_manque(self):
+    def test_c2_setup_writes_the_machine_file_when_missing(self):
         report = self.setup_machine()
         path = self.home / "config.toml"
         text = path.read_text(encoding="utf-8")
@@ -83,7 +83,7 @@ class ScenarioTest(_TemporaryFolders):
         self.assertIn("# machine_lanes = 10", text)
         self.assertIn("# [dashboard]\n", text)
 
-    def test_c2_setup_laisse_intact_un_fichier_qui_existe(self):
+    def test_c2_setup_leaves_an_existing_file_intact(self):
         path = self.home / "config.toml"
         path.write_bytes(b'[projects.app]\r\nproject = "acme/app"')
         os.utime(path, ns=(0, 0))
@@ -97,34 +97,34 @@ class ScenarioTest(_TemporaryFolders):
         self.addCleanup(ports.store.close)
         return machine.setup(ports, config, launcher=self.project / "bin" / "runwright", path_env="")
 
-    def test_c3_la_config_effective_ne_change_pas(self):
-        path = self.write_project_config(FLOWNEST)
+    def test_c3_the_effective_config_does_not_change(self):
+        path = self.write_project_config(ORCHARD)
         before = effective.layered(str(self.project), None)
         config_file.complete(path, "project")
         self.assertEqual(before, effective.layered(str(self.project), None))
 
-    def test_c4_le_fichier_de_flownest_est_complete_une_seule_fois(self):
-        path = self.write_project_config(FLOWNEST)
+    def test_c4_the_orchard_file_is_completed_only_once(self):
+        path = self.write_project_config(ORCHARD)
         config_file.complete(path, "project")
         completed = path.read_text(encoding="utf-8")
         self.assertEqual(f"{path}: already complete", config_file.complete(path, "project"))
         self.assertEqual(completed, path.read_text(encoding="utf-8"))
-        self.assertEqual(tomllib.loads(FLOWNEST), tomllib.loads(completed))
+        self.assertEqual(tomllib.loads(ORCHARD), tomllib.loads(completed))
 
 
 class CompletedTest(_TemporaryFolders):
-    def test_c3_les_valeurs_lues_ne_changent_pas(self):
-        for text in ("", FLOWNEST):
+    def test_c3_the_read_values_do_not_change(self):
+        for text in ("", ORCHARD):
             result, added = config_file.completed(text, "project")
             self.assertGreater(added, 0)
             self.assertEqual(tomllib.loads(text), tomllib.loads(result))
 
-    def test_c3_rien_ne_s_insere_dans_une_valeur_sur_plusieurs_lignes(self):
-        text = 'note = """\n[ci]\n# fin"""\n\n[charters.captain]\nnever = [\n"a",\n]'
+    def test_c3_nothing_is_inserted_inside_a_multiline_value(self):
+        text = 'note = """\n[ci]\n# end"""\n\n[charters.captain]\nnever = [\n"a",\n]'
         result, _ = config_file.completed(text, "project")
         self.assertEqual(tomllib.loads(text), tomllib.loads(result))
 
-    def test_c3_une_table_active_recoit_ses_reglages_a_leur_place(self):
+    def test_c3_an_active_table_receives_its_settings_in_their_place(self):
         result, _ = config_file.completed('[trust]\ndefault = "full"\n\n[proof]\ncommand = "make test"\n', "project")
         self.assertTrue(result.startswith("# max_exchange_rounds = 3"), result)
         self.assertIn('[trust]\ndefault = "full"\n\n[proof]\n', result)
@@ -136,13 +136,13 @@ class ExistingFileTest(unittest.TestCase):
     def setUp(self):
         self.completed = config_file.completed
 
-    def test_c4_chaque_ligne_d_origine_reste_dans_l_ordre(self):
-        result, _ = self.completed(FLOWNEST, "project")
+    def test_c4_each_original_line_stays_in_order(self):
+        result, _ = self.completed(ORCHARD, "project")
         remaining = iter(result.splitlines())
-        self.assertTrue(all(line in remaining for line in FLOWNEST.splitlines()), result)
+        self.assertTrue(all(line in remaining for line in ORCHARD.splitlines()), result)
 
-    def test_c4_chaque_reglage_de_projet_est_present_commente(self):
-        result, _ = self.completed(FLOWNEST, "project")
+    def test_c4_each_project_setting_is_present_commented(self):
+        result, _ = self.completed(ORCHARD, "project")
         project, _ = self.completed("", "project")
         for line in project.splitlines():
             if line and not line.startswith(("# [", '# model = "sonnet"', '# command = ""')):
@@ -153,27 +153,27 @@ class ExistingFileTest(unittest.TestCase):
         self.assertNotIn("# [roles.reviewer]", result)
         self.assertIn("\n# [roles.product]\n", result)
 
-    def test_c4_relancer_n_ajoute_rien(self):
+    def test_c4_running_again_adds_nothing(self):
         for level in ("project", "machine"):
-            for text in ("", FLOWNEST, '# [runs]\nproject = "acme/app"\n', 'note = """\n[ci]\n# fin"""\n'):
+            for text in ("", ORCHARD, '# [runs]\nproject = "acme/app"\n', 'note = """\n[ci]\n# end"""\n'):
                 once, _ = self.completed(text, level)
                 self.assertEqual((once, 0), self.completed(once, level), f"{level}: {text!r}")
 
-    def test_une_cle_commentee_sous_une_autre_valeur_ou_un_autre_commentaire_ne_manque_pas(self):
+    def test_a_key_commented_under_another_value_or_comment_is_not_missing(self):
         complete, _ = self.completed("", "machine")
-        for before, after in (("# lanes = 2                      # runs vivants de la famille par projet", "# lanes = 7 # mine"),
+        for before, after in (("# lanes = 2                      # live runs of the family per project", "# lanes = 7 # mine"),
                               ('# "ready.Bug"            = "heal"', '#"ready.Bug" = "build"'),
                               ('# default = "review"  ', '# default = "full"  ')):
             self.assertIn(before, complete)
             text = complete.replace(before, after, 1)
             self.assertEqual((text, 0), self.completed(text, "machine"), after)
 
-    def test_la_meme_cle_commentee_dans_une_autre_table_ou_en_retrait_ne_compte_pas(self):
+    def test_the_same_key_commented_in_another_table_or_indented_does_not_count(self):
         for text in ('# [dashboard]\n# default = "full"\n', '[trust]\n#   default = "full"\n'):
             result, _ = self.completed(text, "project")
             self.assertIn('# default = "review"', result, text)
 
-    def test_c4_un_ancien_capacity_a_plat_compte_comme_donne(self):
+    def test_c4_an_old_flat_capacity_counts_as_given(self):
         result, _ = self.completed("[capacity]\nlanes = 3\n", "project")
         self.assertNotIn("# [capacity.building]", result)
         self.assertIn("# [capacity.shaping]", result)
@@ -186,44 +186,44 @@ class CompleteCommandTest(_TemporaryFolders):
             code = cli.main(["config", *argv, "--project-dir", str(self.project)], wiring=self.fail)
         return code, out.getvalue(), err.getvalue()
 
-    def test_c1_dit_ce_qu_elle_a_ajoute_puis_que_le_fichier_est_complet(self):
+    def test_c1_says_what_it_added_then_that_the_file_is_complete(self):
         path = self.write_project_config('project = "acme/app"\n').resolve()
         code, out, _ = self.call("--complete")
         self.assertEqual(0, code)
         self.assertRegex(out, rf"{path.name}: \d+ settings added, commented\n$")
         self.assertRegex(self.call("--complete")[1], r"config\.toml: already complete\n$")
 
-    def test_c4_complete_le_fichier_de_la_machine_meme_absent(self):
+    def test_c4_completes_the_machine_file_even_when_absent(self):
         code, out, _ = self.call("--complete", "--machine")
         self.assertEqual(0, code)
         self.assertIn(f"{self.home / 'config.toml'}: ", out)
         self.assertIn("# machine_lanes = 10", (self.home / "config.toml").read_text(encoding="utf-8"))
 
-    def test_refuse_un_projet_sans_config(self):
+    def test_refuses_a_project_without_config(self):
         code, _, err = self.call("--complete")
         self.assertEqual((1, f"error: no .runwright/config.toml in {self.project}: run /runwright:init-project first\n"),
                          (code, err))
 
-    def test_refuse_une_config_illisible_sans_la_toucher(self):
+    def test_refuses_an_unreadable_config_without_touching_it(self):
         path = self.write_project_config("project =\n")
         code, _, err = self.call("--complete")
         self.assertEqual(1, code)
         self.assertIn("error: unreadable ", err)
         self.assertEqual("project =\n", path.read_text(encoding="utf-8"))
 
-    def test_refuse_issue_avec_complete_et_machine_avec_effective(self):
+    def test_refuses_issue_with_complete_and_machine_with_effective(self):
         self.assertEqual("error: --issue goes with --effective\n", self.call("--complete", "--issue", "5")[2])
         self.assertEqual("error: --machine goes with --complete\n", self.call("--effective", "--machine")[2])
 
 
 class DefaultsDriftTest(unittest.TestCase):
-    """Le gabarit vient des défauts eux-mêmes : décommenté en entier, il les redonne."""
+    """The template comes from the defaults themselves: uncommented in full, it gives them back."""
 
-    def test_le_rendu_de_la_machine_decommente_redonne_tous_les_defauts(self):
+    def test_the_uncommented_machine_rendering_gives_all_the_defaults_back(self):
         text, _ = config_file.completed("", "machine")
         self.assertEqual(tomllib.loads(DEFAULTS), tomllib.loads(_uncommented(text.removeprefix(config_file.MACHINE_PREAMBLE))))
 
-    def test_chaque_reglage_de_la_machine_seule_existe_dans_les_defauts(self):
+    def test_each_machine_only_setting_exists_in_the_defaults(self):
         for dotted in config_file.MACHINE_ONLY:
             table = tomllib.loads(DEFAULTS)
             for key in dotted.split("."):

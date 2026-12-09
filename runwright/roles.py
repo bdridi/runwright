@@ -1,4 +1,4 @@
-"""Les rôles (config `[roles.<nom>]`) et le prompt d'un tour de rôle (docs/architecture.md §5)."""
+"""The roles (config `[roles.<name>]`) and the prompt of a role's turn (docs/architecture.md §5)."""
 
 from dataclasses import dataclass, field
 
@@ -18,7 +18,7 @@ class Role:
 
 
 def load_roles(config: dict) -> dict[str, Role]:
-    """Lit la table des rôles de la configuration."""
+    """Read the roles table of the configuration."""
     roles = {}
     for name, spec in config.get("roles", {}).items():
         roles[name] = Role(name=name, skill=spec.get("skill", name), cli=spec.get("cli", "claude"),
@@ -28,7 +28,7 @@ def load_roles(config: dict) -> dict[str, Role]:
 
 
 def prompt(role: Role, state, node, instruction: str, unit_key: str = "") -> str:
-    """Le prompt d'un tour : le skill, l'élément, le nœud, la consigne, les rapports utiles, comment rendre."""
+    """The prompt of a turn: the skill, the item, the node, the instruction, the useful reports, how to report."""
     sections = [
         f"Load the skill /runwright:{role.skill} and play the role {role.name}.",
         f"Item: {_item(state)}",
@@ -59,7 +59,7 @@ def _reports(reports: dict) -> str:
 
 
 def _isolation(context: dict) -> str:
-    """Les variables du run à exporter : l'orchestrateur ne pose pas l'environnement d'un worker, le prompt le dit."""
+    """The run's variables to export: the orchestrator does not set a worker's environment, the prompt says them."""
     variables = run_environment(context)
     if not variables:
         return ""

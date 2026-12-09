@@ -1,7 +1,7 @@
-"""Publier un shaping interactif : push, PR des specs, merge, issues `proposed`, nettoyage, sans moteur.
+"""Publish an interactive shaping: push, specs PR, merge, `proposed` issues, cleanup, without an engine.
 
-Les étapes sont les actions existantes, journalisées comme le ferait un run (le dashboard les affiche) et notées
-par `action_done` : relancer après une erreur reprend où l'on s'était arrêté, sans repousser ni rouvrir la PR.
+The steps are the existing actions, journaled as a run would (the dashboard displays them) and noted by
+`action_done`: rerunning after an error resumes where it stopped, without pushing or reopening the PR again.
 """
 
 from dataclasses import asdict
@@ -15,15 +15,16 @@ REASON_TAIL = 600
 
 
 class PublishError(Exception):
-    """Une publication qui s'arrête ; le message est en anglais et dit quoi faire."""
+    """A publication that stops; the message is in English and says what to do."""
 
 
 def publish(ports, config: dict, run_id: str, drafts: list[dict], publish_as: str | None = None) -> dict:
-    """Joue les étapes sur l'état du run, rend `published` (clé -> numéro d'issue) ; échec : le run est `failed`, relançable."""
+    """Play the steps on the run's state, return `published` (key -> issue number); failure: the run is `failed`,
+    rerunnable."""
     state = _load_publishable(ports, run_id)
     state.context["drafts"] = drafts
     if publish_as:
-        state.context["publish_as"] = publish_as  # lu par `publish_issues` : `ready` ou `proposed`
+        state.context["publish_as"] = publish_as  # read by `publish_issues`: `ready` or `proposed`
     _set_status(ports, state, "running")
     try:
         for step in STEPS:
@@ -70,7 +71,7 @@ def _run_action(ports, config: dict, state: RunState, step: str) -> tuple[str, d
     context = ActionContext(state, ports, config, scope.home_repo(repos))
     try:
         outcome = plain_registry(config)[step](context)
-    except Exception as error:  # une action qui plante arrête la publication, elle ne la perd pas
+    except Exception as error:  # an action that crashes stops the publication, it does not lose it
         return "error", {"reason": str(error)}
     return outcome.result, outcome.data
 

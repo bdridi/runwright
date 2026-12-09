@@ -19,7 +19,7 @@ project workflow replaces both. Everything that finds a workflow by name finds t
 
 **C1: a machine workflow is launched like any other.**
 Given `~/.runwright/workflows/review-only.yaml` (valid, `name: review-only`) and no project with that name, when the
-director runs `runwright launch review-only --project flownest --issue 12`, then the run starts on that workflow. A
+director runs `runwright launch review-only --project orchard --issue 12`, then the run starts on that workflow. A
 `[triggers]` cell `"ready.Task.small" = "review-only"` routes to it, and `runwright doctor` does not report it as an
 unknown workflow.
 
@@ -35,7 +35,7 @@ Given the three layers, when the director runs `runwright workflows`, then each 
 machine's section, with the fix `fix ~/.runwright/workflows/<name>.yaml`.
 
 **C4: a machine workflow uses only the plugin's and the machine's blocks.**
-Given a machine workflow whose node uses the action `reindex`, declared only in `flownest`'s `[actions.reindex]`, then
+Given a machine workflow whose node uses the action `reindex`, declared only in `orchard`'s `[actions.reindex]`, then
 `runwright doctor` reports it `failing` in the machine's section (`unknown action 'reindex' in node 'index'`, fix: move it
 to the project's `.runwright/workflows/` or declare the action in `~/.runwright/config.toml`), and so does
 `runwright workflows`, from any project. A workflow shared by every project never depends on one of them.

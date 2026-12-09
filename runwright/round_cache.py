@@ -1,10 +1,10 @@
-"""Les lectures du code host d'un tour du monitor, faites une seule fois : une liste d'issues ouvertes par projet."""
+"""The code host reads of a monitor round, done only once: one list of open issues per project."""
 
 from runwright.ports.code_host import has_field_value
 
 
 class RoundCache:
-    """Enveloppe le code host le temps d'un tour (un cache neuf à chaque tour) ; les écritures passent telles quelles."""
+    """Wrap the code host for the length of a round (a new cache each round); writes pass through as they are."""
 
     def __init__(self, code_host):
         self._host = code_host
@@ -20,7 +20,7 @@ class RoundCache:
         return [issue for issue in self.open_issues(project) if has_field_value(issue, field, value)]
 
     def get_issue(self, project: str, number: int):
-        """L'issue de la liste déjà lue ce tour-ci, sinon une seule lecture par issue."""
+        """The issue from the list already read this round, else a single read per issue."""
         for issue in self._listed.get(project, []):
             if issue.number == number:
                 return issue

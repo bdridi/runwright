@@ -1,6 +1,6 @@
-# Au merge sur main : les fragments de changes/ deviennent une version (runwright/release.py), commitée, taguée
-# vX.Y.Z et publiée comme release GitHub. Sans fragment, rien ne se passe. Le commit du bot (GITHUB_TOKEN) ne
-# redéclenche aucun workflow.
+# On merge to main: the fragments of changes/ become a version (runwright/release.py), committed, tagged
+# vX.Y.Z and published as a GitHub release. Without a fragment, nothing happens. The bot's commit (GITHUB_TOKEN)
+# does not trigger any workflow again.
 name: release
 
 on:

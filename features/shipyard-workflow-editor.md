@@ -26,9 +26,9 @@ renames; renaming is duplicating under the new name, then deleting the old one.
 ## Criteria
 
 **C1: three ways in.**
-Given `bdridi/flownest` chosen, when the director clicks **Duplicate** on the plugin's `build`, then the editor opens
+Given `acme/orchard` chosen, when the director clicks **Duplicate** on the plugin's `build`, then the editor opens
 with its YAML, the name `build-copy` (`build-copy-2` if `build-copy` exists in any layer) which they may change, and
-the layer to choose (machine or project `flownest`). **New workflow** opens a valid skeleton (`start`, one role node,
+the layer to choose (machine or project `orchard`). **New workflow** opens a valid skeleton (`start`, one role node,
 `done`) named `new-workflow`. **Edit** shows on machine and project workflows only; a plugin workflow has **Duplicate**
 and no **Edit**. In the editor of an existing workflow, the name is shown, not editable. A name is lowercase letters, digits and
 hyphens, starts with a letter or a digit, 64 characters at most, and is not `last`; otherwise « a workflow name is
@@ -42,12 +42,12 @@ back transitions dashed as in the Shipyard's view (`shipyard-workflows`, C3).
 
 **C3: save, and its refusals.**
 **Save** is disabled while the workflow is invalid. Given a valid `build-copy` and the layer project, when the director
-saves, then `flownest/.runwright/workflows/build-copy.yaml` holds exactly the editor's text, the workflow appears under
+saves, then `orchard/.runwright/workflows/build-copy.yaml` holds exactly the editor's text, the workflow appears under
 Project with « uncommitted: commit it to share it », and nothing is committed. A saved project workflow is used by this
 machine's next launch at once, before any commit. Given the name `build` and the layer project, then before saving the
-page says « overrides the plugin's build in flownest » and asks to confirm; with the layer machine, « overrides the
+page says « overrides the plugin's build in orchard » and asks to confirm; with the layer machine, « overrides the
 plugin's build in every project that has no build of its own »; a project save over a machine workflow, « overrides
-the machine's review-only in flownest ». Given a
+the machine's review-only in orchard ». Given a
 name that already exists in the chosen layer (outside its own Edit), then saving is refused: « a project workflow named
 build-copy already exists ». The YAML's `name:` must match the name chosen, or the editor says so and Save stays
 disabled.

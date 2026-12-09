@@ -1,4 +1,4 @@
-"""Tests de la lecture des journaux de Claude Code : sessions, premier prompt, réponses, instants."""
+"""Tests of reading the Claude Code logs: sessions, first prompt, responses, instants."""
 
 import json
 import os
@@ -33,26 +33,26 @@ class TranscriptsTest(unittest.TestCase):
     def setUp(self):
         self.root = Path(tempfile.mkdtemp())
 
-    def test_le_dossier_d_un_chemin_remplace_tout_sauf_lettres_et_chiffres(self):
-        self.assertEqual(transcripts.folder_name("/Users/me/.runwright"), "-Users-me--runwright")
-        self.assertEqual(transcripts.folder_name("/w/flownest-specs"), "-w-flownest-specs")
+    def test_the_folder_of_a_path_replaces_everything_but_letters_and_digits(self):
+        self.assertEqual(transcripts.folder_name("/home/me/.runwright"), "-home-me--runwright")
+        self.assertEqual(transcripts.folder_name("/w/orchard-specs"), "-w-orchard-specs")
 
-    def test_les_journaux_recents_d_un_dossier_seulement(self):
+    def test_the_recent_logs_of_one_folder_only(self):
         old = write_journal(self.root / "-a" / "old.jsonl", [user("x")])
         new = write_journal(self.root / "-a" / "new.jsonl", [user("y")])
         write_journal(self.root / "-a" / "new" / "subagents" / "s.jsonl", [user("z")])
         os.utime(old, (1_000, 1_000))
         self.assertEqual(transcripts.journals(self.root, since=2_000), [new])
 
-    def test_le_premier_prompt_est_le_premier_message_de_l_utilisateur(self):
+    def test_the_first_prompt_is_the_first_user_message(self):
         path = write_journal(self.root / "-a" / "s.jsonl", [
             {"type": "summary"}, user([{"type": "text", "text": "Load the skill"}]), user("later")])
         self.assertEqual(transcripts.first_prompt(path), "Load the skill")
 
-    def test_un_journal_sans_message_n_a_pas_encore_de_premier_prompt(self):
+    def test_a_log_without_a_message_has_no_first_prompt_yet(self):
         self.assertIsNone(transcripts.first_prompt(write_journal(self.root / "-a" / "s.jsonl", [{"type": "summary"}])))
 
-    def test_une_reponse_ecrite_sur_plusieurs_lignes_compte_une_fois_la_derniere(self):
+    def test_a_response_written_on_several_lines_counts_once_the_last(self):
         path = write_journal(self.root / "-a" / "s.jsonl", [
             answer("m1", "2026-12-01T10:00:01Z", output=5), answer("m1", "2026-12-01T10:00:02Z", output=50),
             answer("m2", "2026-12-01T10:00:03Z"), answer("syn", "2026-12-01T10:00:04Z", model="<synthetic>")])
@@ -60,12 +60,12 @@ class TranscriptsTest(unittest.TestCase):
         self.assertEqual([(r["id"], r["usage"]["output_tokens"]) for r in found], [("m1", 50), ("m2", 10)])
         self.assertEqual(found[0]["speed"], "standard")
 
-    def test_les_sous_agents_d_une_session_sont_comptes_avec_elle(self):
+    def test_the_subagents_of_a_session_are_counted_with_it(self):
         path = write_journal(self.root / "-a" / "s.jsonl", [answer("m1", "2026-12-01T10:00:01Z")])
         write_journal(self.root / "-a" / "s" / "subagents" / "agent-1.jsonl", [answer("m9", "2026-12-01T10:00:05Z")])
         self.assertEqual([r["id"] for r in transcripts.responses(path)], ["m1", "m9"])
 
-    def test_les_marques_d_un_motif_dans_les_resultats_d_outil(self):
+    def test_the_marks_of_a_pattern_in_the_tool_results(self):
         path = write_journal(self.root / "-a" / "s.jsonl", [
             tool_result("Workspace shape-1 on branch runwright/x", "2026-12-01T10:00:00Z"),
             answer("m1", "2026-12-01T10:10:00Z"),

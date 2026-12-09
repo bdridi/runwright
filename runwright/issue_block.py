@@ -1,23 +1,22 @@
-"""Le bloc ```toml # runwright``` d'une issue (ou d'un milestone) : les descripteurs qu'un humain lit et qu'un run relit.
+"""The ```toml # runwright``` block of an issue (or a milestone): the descriptors a human reads and a run reads back.
 
-    read(body) -> dict          # {} sans bloc
-    write(body, data) -> str    # le corps avec le bloc remplacé, ou ajouté à la fin
+    read(body) -> dict          # {} without a block
+    write(body, data) -> str    # the body with the block replaced, or added at the end
 
-Un bloc ```toml # adze``` (le nom du plugin avant 0.6.0, encore dans les issues déjà publiées) est relu, et réécrit
-en ```toml # runwright```.
+A ```toml # adze``` block is read too, and rewritten as ```toml # runwright```.
 
-Valeurs permises : chaînes, entiers, booléens, listes de chaînes ou d'entiers (pas de tables).
+Allowed values: strings, integers, booleans, lists of strings or integers (no tables).
 """
 
 import json
 import re
 import tomllib
 
-_BLOCK = re.compile(r"```toml # (?:runwright|adze)\n(.*?)```", re.DOTALL)  # `adze` : le nom d'avant 0.6.0, relu
+_BLOCK = re.compile(r"```toml # (?:runwright|adze)\n(.*?)```", re.DOTALL)  # also accepts the adze tag
 
 
 def read(body: str) -> dict:
-    """Les descripteurs du bloc ; une erreur de syntaxe est dite en anglais."""
+    """The descriptors of the block; a syntax error is said in English."""
     match = _BLOCK.search(body or "")
     if not match:
         return {}
@@ -28,7 +27,7 @@ def read(body: str) -> dict:
 
 
 def write(body: str, data: dict) -> str:
-    """Le corps avec son bloc remplacé par `data` (ajouté à la fin s'il n'y en avait pas) ; sans donnée, retiré."""
+    """The body with its block replaced by `data` (added at the end if there was none); without data, removed."""
     if not data:
         return _BLOCK.sub("", body or "", count=1).rstrip() + "\n"
     block = "```toml # runwright\n" + "".join(f"{key} = {_value(value)}\n" for key, value in data.items()) + "```"

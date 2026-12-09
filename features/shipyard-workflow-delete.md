@@ -23,7 +23,7 @@ file is gone and the workflow leaves the list. A plugin workflow has no **Delete
 
 **C2: what it uncovers.**
 Given a project `build` that overrides the plugin's, then the confirmation adds « The plugin's build applies again in
-flownest. »; deleting a machine `build` adds « The plugin's build applies again in every project that has no build of
+orchard. »; deleting a machine `build` adds « The plugin's build applies again in every project that has no build of
 its own. » A deleted project workflow that was committed shows in the confirmation « The deletion is not committed:
 commit it to share it. »
 

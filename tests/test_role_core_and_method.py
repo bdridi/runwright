@@ -1,4 +1,4 @@
-"""Le core et la méthode d'un rôle, puis les fichiers que les couches y ajoutent (ADR 0002, bdridi/runwright#127)."""
+"""The core and the method of a role, then the files the layers add to them (ADR 0002, bdridi/runwright#127)."""
 
 import os
 import re
@@ -21,7 +21,7 @@ def shipped(skill: str, name: str) -> Path:
 
 
 def headings(path: Path) -> set[str]:
-    """Les titres de niveau 2 à 6 d'un fichier, hors blocs de code."""
+    """The level 2 to 6 headings of a file, outside code blocks."""
     found, fenced = set(), False
     for line in path.read_text(encoding="utf-8").splitlines():
         if line.strip().startswith(("```", "~~~")):
@@ -31,8 +31,8 @@ def headings(path: Path) -> set[str]:
     return found
 
 
-class CoucheTestCase(unittest.TestCase):
-    """Une machine et un projet sans aucun fichier de rôle."""
+class LayerTestCase(unittest.TestCase):
+    """A machine and a project without any role file."""
 
     def setUp(self):
         self.home, self.project = self.folder(), self.folder()
@@ -60,51 +60,51 @@ class CoucheTestCase(unittest.TestCase):
         return path
 
 
-class CoreEtMethodeLivresTest(CoucheTestCase):
-    def test_sans_fichier_de_couche_chaque_role_lit_son_core_puis_la_methode_du_plugin(self):
+class ShippedCoreAndMethodTest(LayerTestCase):
+    def test_without_a_layer_file_each_role_reads_its_core_then_the_plugin_method(self):
         for skill in SKILLS:
             with self.subTest(skill=skill):
                 self.assertEqual([RoleFile("core", "plugin", shipped(skill, "SKILL.md")),
                                   RoleFile("method", "plugin", shipped(skill, "method.md"))], self.files(skill))
 
-    def test_le_core_et_la_methode_ne_partagent_aucun_titre(self):
+    def test_the_core_and_the_method_share_no_heading(self):
         for skill in SKILLS:
             with self.subTest(skill=skill):
                 self.assertEqual(set(), headings(shipped(skill, "SKILL.md")) & headings(shipped(skill, "method.md")))
 
-    def test_le_core_d_un_role_de_run_dit_ou_est_sa_methode(self):
+    def test_the_core_of_a_run_role_says_where_its_method_is(self):
         for role in RUN_ROLES:
             with self.subTest(role=role):
                 self.assertIn(METHOD_LINE, shipped(role, "SKILL.md").read_text(encoding="utf-8"))
 
-    def test_la_description_nomme_le_skill_du_core_puis_ce_qu_il_faut_lire(self):
+    def test_the_description_names_the_core_skill_then_what_to_read(self):
         self.assertEqual(f"Core: the skill /runwright:developer ({shipped('developer', 'SKILL.md')})\n"
                          f"Read your method before you start: {shipped('developer', 'method.md')}\n"
                          f"{section('developer', str(self.project))}",
                          describe("developer", "developer", str(self.project)))
 
 
-class CouchesTest(CoucheTestCase):
-    def test_un_override_remplace_la_methode_et_un_extend_s_y_ajoute(self):
+class LayersTest(LayerTestCase):
+    def test_an_override_replaces_the_method_and_an_extend_adds_to_it(self):
         override = self.project_file("developer.override.md")
         extend = self.machine_file("developer.extend.md")
         self.assertEqual([RoleFile("core", "plugin", shipped("developer", "SKILL.md")),
                           RoleFile("method", "project", override), RoleFile("extend", "machine", extend)],
                          self.files("developer"))
 
-    def test_seul_l_override_de_la_couche_la_plus_forte_est_lu(self):
+    def test_only_the_override_of_the_strongest_layer_is_read(self):
         self.machine_file("developer.override.md")
         override = self.project_file("developer.override.md")
         self.assertEqual([RoleFile("core", "plugin", shipped("developer", "SKILL.md")),
                           RoleFile("method", "project", override)], self.files("developer"))
 
-    def test_l_ancien_fichier_de_role_est_un_extend(self):
+    def test_the_old_role_file_is_an_extend(self):
         extend = self.machine_file("developer.md")
         self.assertEqual([RoleFile("core", "plugin", shipped("developer", "SKILL.md")),
                           RoleFile("method", "plugin", shipped("developer", "method.md")),
                           RoleFile("extend", "machine", extend)], self.files("developer"))
 
-    def test_les_extends_vont_de_la_machine_au_projet_l_ancien_nom_d_abord(self):
+    def test_the_extends_go_from_machine_to_project_the_old_name_first(self):
         names = ("developer.md", "developer.extend.md")
         machine = [self.machine_file(name) for name in names]
         project = [self.project_file(name) for name in names]

@@ -1,7 +1,7 @@
-"""Les couloirs d'une famille de workflows : combien, d'où vient la valeur, qui les occupe, et pourquoi c'est refusé.
+"""The lanes of a workflow family: how many, where the value comes from, who occupies them, and why it is refused.
 
-Une famille (`family:` du workflow) a ses couloirs par projet (`capacity.<famille>.lanes`) et un plafond pour la
-machine (`capacity.<famille>.machine_lanes`).
+A family (the workflow's `family:`) has its lanes per project (`capacity.<family>.lanes`) and a ceiling for the
+machine (`capacity.<family>.machine_lanes`).
 """
 
 from dataclasses import dataclass
@@ -14,46 +14,46 @@ FAMILIES = ("building", "shaping")
 @dataclass
 class Lanes:
     family: str
-    lanes: int  # par projet
-    layer: str  # la couche la plus forte qui donne `lanes` : plugin | machine | project | mission
+    lanes: int  # per project
+    layer: str  # the strongest layer that gives `lanes`: plugin | machine | project | mission
     machine_lanes: int
 
 
 def layers_of(config: dict, mission: dict | None) -> list[tuple[str, dict]]:
-    """Les couches de la config d'un projet, de la plus faible à la plus forte, les ordres de la mission en dernier."""
+    """The layers of a project's config, from weakest to strongest, the mission's orders last."""
     return configs.layers(config.get("project_dir")) + mission_layers(mission)
 
 
 def mission_layers(mission: dict | None) -> list[tuple[str, dict]]:
-    """La couche `[config]` des ordres d'une mission, s'ils en ont une."""
+    """The `[config]` layer of a mission's orders, if they have one."""
     overrides = ((mission or {}).get("orders") or {}).get("config")
     return [("mission", configs.migrated_capacity(overrides))] if isinstance(overrides, dict) else []
 
 
 def lanes_of(config: dict, layers: list, family: str) -> Lanes:
-    """Les valeurs viennent de la config déjà fusionnée ; les couches ne disent que leur origine."""
+    """The values come from the already merged config; the layers only say their origin."""
     values = config["capacity"][family]
     return Lanes(family, values["lanes"], _layer_of(layers, family, "lanes"), values["machine_lanes"])
 
 
 def live_runs(store, project: str | None, family: str) -> list[dict]:
-    """Les runs vivants de la famille, d'un projet ou de toute la machine (`project` à None).
+    """The live runs of the family, of one project or of the whole machine (`project` at None).
 
-    L'espace d'un shaping en direct est inscrit `running`, mais c'est la session du director : il ne prend aucun couloir."""
+    The workspace of a live shaping is recorded `running`, but it is the director's session: it takes no lane."""
     return [run for run in workspace.engine_runs(store, project) if run.get("family") == family]
 
 
 def ended_runs(store, family: str) -> int:
-    """Combien de runs de la famille ont rendu leur couloir, sur toute la machine."""
+    """How many runs of the family have given back their lane, on the whole machine."""
     alive = {run["id"] for run in workspace.engine_runs(store)}
     return sum(1 for run in store.runs()
                if run.get("family") == family and not workspace.is_interactive(run) and run["id"] not in alive)
 
 
 def refusal(store, config: dict, mission: dict | None, family: str, project: str) -> str | None:
-    """Pourquoi aucun run de la famille ne peut partir dans le projet (en anglais) ; None s'il y a un couloir.
+    """Why no run of the family can leave in the project (in English); None if there is a lane.
 
-    Une config en erreur refuse tout lancement, quelle que soit la famille."""
+    A config in error refuses every launch, whatever the family."""
     layers = layers_of(config, mission)
     wrong = errors(config, layers)
     if wrong:
@@ -63,12 +63,12 @@ def refusal(store, config: dict, mission: dict | None, family: str, project: str
 
 
 def errors(config: dict, layers: list) -> list[str]:
-    """Ce qui rend la config des couloirs inutilisable, en anglais."""
+    """What makes the lanes config unusable, in English."""
     return misplaced_ceilings(layers) + _above_ceiling(config, layers)
 
 
 def misplaced_ceilings(layers: list) -> list[str]:
-    """Les `machine_lanes` donnés ailleurs que par le plugin ou la machine."""
+    """The `machine_lanes` given elsewhere than by the plugin or the machine."""
     return [f"capacity.{family}.machine_lanes is set in the {name} config: it is machine-only, "
             f"set it in ~/.runwright/config.toml"
             for family in FAMILIES for name, layer in layers
@@ -76,7 +76,7 @@ def misplaced_ceilings(layers: list) -> list[str]:
 
 
 def warnings(config: dict, layers: list) -> list[str]:
-    """Les familles, sans erreur, où un seul projet peut prendre la moitié de la machine ou plus."""
+    """The families, without errors, where a single project can take half of the machine or more."""
     found = [lanes_of(config, layers, family) for family in FAMILIES if not _in_error(config, layers, family)]
     return [f"capacity.{each.family}.lanes is {each.lanes} ({each.layer}), "
             f"{each.lanes * 100 // each.machine_lanes}% of capacity.{each.family}.machine_lanes {each.machine_lanes}: "
@@ -96,8 +96,8 @@ def _above_ceiling(config: dict, layers: list) -> list[str]:
 
 
 def view(store, machine_config: dict) -> dict:
-    """La part « config » de la capacité, pour le dashboard : le plafond de la machine, les couloirs de chaque projet
-    inscrit (mission active comprise) et les constats ; l'usage vient de la base."""
+    """The "config" share of the capacity, for the dashboard: the machine's ceiling, the lanes of each registered
+    project (active mission included) and the findings; the usage comes from the database."""
     machine_layers = configs.layers(None)
     shown = {"machine": {family: machine_config["capacity"][family]["machine_lanes"] for family in FAMILIES},
              "machine_layer": {family: _layer_of(machine_layers, family, "machine_lanes") for family in FAMILIES},
@@ -105,7 +105,7 @@ def view(store, machine_config: dict) -> dict:
     for project in configs.registered_projects(machine_config):
         try:
             row, findings = _project_view(store, machine_config, project)
-        except Exception as error:  # un projet illisible n'a pas de ligne, et n'arrête pas les autres
+        except Exception as error:  # an unreadable project has no row, and does not stop the others
             shown["findings"].append(_finding("failing", project, str(error)))
             continue
         shown["projects"][project] = row
@@ -129,7 +129,7 @@ def _project_view(store, machine_config: dict, project: str) -> tuple[dict, list
 
 
 def _layer_of(layers: list, family: str, key: str) -> str:
-    """La dernière couche qui pose `key` pour la famille, ou le plugin quand aucune ne le pose."""
+    """The last layer that sets `key` for the family, or the plugin when none does."""
     setting = [name for name, layer in layers if key in _table(layer, family)]
     return setting[-1] if setting else "plugin"
 

@@ -1,269 +1,250 @@
 # Runwright
 
-Runwright (la V2 de Ballet, nom de travail *Adze* jusqu'à 0.5.5) fait travailler des agents Claude sur un projet
-GitHub, dans Orca, sans session qui relaie : fiable, légère, flexible, extensible.
+Runwright puts Claude agents to work on a GitHub
+project, in Orca, with no session relaying in between: reliable, light, flexible, extensible.
 
-L'idée tient en une phrase : **ce qui est mécanique est joué par du Python, ce qui demande du jugement est confié à un
-agent**. Un workflow décrit en YAML ce qu'il faut faire ; un moteur bête l'exécute pas à pas ; les agents n'écrivent
-que ce qui demande de réfléchir (une spec, un plan, du code, une relecture, une décision).
+The idea fits in one sentence: **what is mechanical is played by Python, what takes judgement is given to an
+agent**. A workflow describes in YAML what has to be done; a dumb engine executes it step by step; the agents only write
+what takes thinking (a spec, a plan, code, a review, a decision).
 
-## Comment ça marche
+## How it works
 
 ```
-   director ◄── first-mate ─────── lance ───────┐
-   (parole)      │  un par machine,             │
-                 │  tous les projets            ▼
-                 └─ lance ─► captain ── lance ─► run ── un par workflow en cours
-                             un par mission      │  (une issue, ou aucune : shaping)
+   director ◄── first-mate ────── launches ─────┐
+   (word)        │  one per machine,            │
+                 │  every project               ▼
+                 └ launches ► captain ─ launches ► run ── one per workflow in progress
+                             one per mission     │  (one issue, or none: shaping)
                                                  │
-   les messages : boîtes Orca ◄──────────────────┤  rapports des rôles, faits, remèdes, escalades
+   messages: Orca mailboxes ◄────────────────────┤  role reports, facts, remedies, escalations
         ▲                                        │
-     monitor (un seul, observe)                  ├─► eventStore : le journal (SQLite, le dashboard)
+     monitor (only one, observes)                ├─► eventStore: the journal (SQLite, the dashboard)
                                                  └─► codeHost (GitHub) · orchestrator (Orca)
 ```
 
-### Les pièces
+### The pieces
 
-- **Workflow** : un fichier YAML, un graphe de nœuds. Un nœud est un tour d'agent (`role`), une action déterministe
-  (`action` : créer le worktree, lancer la preuve, pousser, ouvrir la PR, attendre la CI, merger…), une décision
-  (`gate`) ou un groupe joué ensemble (`parallel`). Chaque résultat mène au nœud suivant (`on:`), avec des retours
-  plafonnés (`max`) ; un résultat imprévu escalade.
-- **Run** : l'exécution d'un workflow sur une issue (building) ou une demande (shaping). Il tourne dans son propre
-  terminal Orca (`runwright run <id>`), sauvegarde son état après chaque pas et reprend où il s'est arrêté ; ses actions
-  sont idempotentes. Il lance les **workers** (des sessions Claude, une par tour de rôle) et lit leurs rapports.
-- **Rôles** : `product` (cadre le besoin), `architect` (le plan technique), `developer` (le code), `reviewer` (la
-  relecture). Chacun a son skill, son modèle et la liste des résultats qu'il peut rendre.
-- **Agents qui jugent** : le **first-mate** (un par machine, l'unique interlocuteur du director) et un **captain** par
-  **mission** (un milestone GitHub). Ils lancent les runs, répondent aux escalades par des remèdes (`retry`, `send_back`,
-  `answer`, `park`…) sous leur **charter**, et notent ce qu'ils ont décidé seuls. Au repos, ils ne consomment rien.
-- **Monitor** : un seul par machine. Il observe (GitHub, les runs, les workers), envoie des **faits** (`issue.triggered`,
-  `run.done`, `ci.red`, `worker.dead`…) et réveille un agent dès que sa boîte Orca a du non-lu.
-- **Director** : vous. Le dernier recours, pas la première question. Vous validez ce qui est publié (`proposed` →
-  `ready`), démarrez les missions, tranchez ce que la charte interdit.
-- **Journal** : une base SQLite (`~/.runwright/runwright.db`) : runs, événements, missions, coûts. Le **dashboard**
-  (`http://127.0.0.1:7800`) la lit : graphe de chaque run, escalades, missions, coûts et quota de Claude.
+- **Workflow**: a YAML file, a graph of nodes. A node is an agent turn (`role`), a deterministic action
+  (`action`: create the worktree, run the proof, push, open the PR, wait for CI, merge…), a decision
+  (`gate`) or a group played together (`parallel`). Each result leads to the next node (`on:`), with capped
+  returns (`max`); an unexpected result escalates.
+- **Run**: the execution of a workflow on an issue (building) or a request (shaping). It runs in its own
+  Orca terminal (`runwright run <id>`), saves its state after each step and resumes where it stopped; its actions
+  are idempotent. It launches the **workers** (Claude sessions, one per role turn) and reads their reports.
+- **Roles**: `product` (frames the need), `architect` (the technical plan), `developer` (the code), `reviewer` (the
+  review). Each has its skill, its model and the list of results it may return.
+- **Agents that judge**: the **first-mate** (one per machine, the director's only interlocutor) and one **captain** per
+  **mission** (a GitHub milestone). They launch the runs, answer escalations with remedies (`retry`, `send_back`,
+  `answer`, `park`…) under their **charter**, and note what they decided alone. At rest, they consume nothing.
+- **Monitor**: only one per machine. It observes (GitHub, the runs, the workers), sends **facts** (`issue.triggered`,
+  `run.done`, `ci.red`, `worker.dead`…) and wakes an agent as soon as its Orca mailbox has unread mail.
+- **Director**: you. The last resort, not the first question. You approve what is published (`proposed` →
+  `ready`), start the missions, settle what the charter forbids.
+- **Journal**: a SQLite database (`~/.runwright/runwright.db`): runs, events, missions, costs. The **dashboard**
+  (`http://127.0.0.1:7800`) reads it: the graph of each run, escalations, missions, costs and Claude quota.
 
-### Le chemin d'une feature
+### The path of a feature
 
-1. **Shaping** : `/runwright:shape "<demande>"` dans votre session (interactif), ou le workflow `shape` / `frame`
-   (autonome). Le product écrit la feature, l'architect donne son avis (taille `small` ou `medium`, slices) ; les specs sont mergées
-   par une PR et les issues publiées en `proposed`.
-2. **Validation** : vous passez l'issue à `ready` sur GitHub. Le statut d'une issue déclenche un workflow par la table
-   `[triggers]` (voir plus bas) : `ready` démarre le building.
-3. **Building** : le monitor envoie `issue.triggered` ; le first-mate (ou le captain) lance `runwright next`, qui démarre le
-   workflow que la table `[triggers]` donne pour le statut, le type et la Size de l'issue (par défaut `Bug` → `heal`,
-   `tiny` et `small` → `strict-quick`, `medium` et `large` → `build`). Le run crée le worktree,
-   fait écrire le plan puis le code, lance la preuve, ouvre la PR, la fait relire, attend la CI et merge.
-4. **Escalade** : quand un run bloque (preuve rouge en boucle, question au propriétaire, gate), il écrit au first-mate
-   ou au captain, qui répond par un remède ; seul ce qui sort de la charte remonte jusqu'à vous.
+1. **Shaping**: `/runwright:shape "<request>"` in your session (interactive), or the `shape` / `frame` workflow
+   (autonomous). The product writes the feature, the architect gives its advice (size `small` or `medium`, slices); the
+   specs are merged by a PR and the issues published as `proposed`.
+2. **Approval**: you move the issue to `ready` on GitHub. The status of an issue triggers a workflow through the
+   `[triggers]` table (see below): `ready` starts building.
+3. **Building**: the monitor sends `issue.triggered`; the first-mate (or the captain) runs `runwright next`, which
+   starts the workflow the `[triggers]` table gives for the issue's status, type and Size (by default `Bug` → `heal`,
+   `tiny` and `small` → `strict-quick`, `medium` and `large` → `build`). The run creates the worktree,
+   has the plan then the code written, runs the proof, opens the PR, has it reviewed, waits for CI and merges.
+4. **Escalation**: when a run is stuck (proof red in a loop, question to the owner, gate), it writes to the first-mate
+   or the captain, who answers with a remedy; only what falls outside the charter comes up to you.
 
-### Les workflows intégrés
+### The built-in workflows
 
-| Workflow | Famille | Ce qu'il fait |
+| Workflow | Family | What it does |
 |---|---|---|
-| `shape` | shaping | une demande ou une ligne de backlog devient une feature prête |
-| `frame` | shaping | une capability devient des features et leurs slices, par consensus product + architect |
-| `qualify` | shaping | une Opportunity `proposed` reçoit un verdict (product, avis de l'architect) en commentaire et passe `qualified` |
-| `build` | building | une issue devient une PR mergée : plan, code, preuve, review, CI |
-| `quick` | building | une issue devient une PR mergée : developer, preuve, merge, sans plan ni review |
-| `strict-quick` | building | une issue devient une PR mergée : sans plan, mais validée par un reviewer avant publication (défaut des issues `small`) |
-| `heal` | building | un Bug devient une PR mergée : diagnostic et test rouge, remède, preuve, validation, CI |
-| `spike` | building | un Spike `ready` : l'architect vérifie l'hypothèse avec du code jetable sur sa branche, poussée sans PR ; conclusion `outcome:*` et rapport sur l'issue, qui est fermée |
+| `shape` | shaping | a request or a backlog line becomes a ready feature |
+| `frame` | shaping | a capability becomes features and their slices, by product + architect consensus |
+| `qualify` | shaping | a `proposed` Opportunity gets a verdict (product, with the architect's advice) as a comment and becomes `qualified` |
+| `build` | building | an issue becomes a merged PR: plan, code, proof, review, CI |
+| `quick` | building | an issue becomes a merged PR: developer, proof, merge, with no plan and no review |
+| `strict-quick` | building | an issue becomes a merged PR: no plan, but validated by a reviewer before publication (default for `small` issues) |
+| `heal` | building | a Bug becomes a merged PR: diagnosis and red test, remedy, proof, validation, CI |
+| `spike` | building | a `ready` Spike: the architect checks the hypothesis with throwaway code on its branch, pushed with no PR; `outcome:*` conclusion and report on the issue, which is closed |
 
-Un projet ajoute les siens dans `<projet>/.runwright/workflows/*.yaml` (un fichier du même nom remplace l'intégré).
+A project adds its own in `<project>/.runwright/workflows/*.yaml` (a file of the same name replaces the built-in one).
 
-### Quel workflow démarre une issue : `[triggers]`
+### Which workflow an issue starts: `[triggers]`
 
-Une table, en couches comme `[trust]` (plugin < machine `~/.runwright/config.toml` < projet `.runwright/config.toml` <
-ordres de la mission). Une cellule `"<statut>.<Type>.<size>" = "<workflow>"` ; `*` vaut n'importe lequel ; la cellule la plus
-précise gagne (`statut.Type.size`, `statut.Type`, `statut.*.size`, `statut.*`) ; `""` ne démarre rien.
+A table, in layers like `[trust]` (plugin < machine `~/.runwright/config.toml` < project `.runwright/config.toml` <
+mission orders). A cell `"<status>.<Type>.<size>" = "<workflow>"`; `*` matches any; the most precise cell
+wins (`status.Type.size`, `status.Type`, `status.*.size`, `status.*`); `""` starts nothing.
 
 ```toml
 [triggers]
-"ready.Task.large"     = "frame"         # une grosse Task se découpe d'abord
-"ready.*.small"        = "quick"         # le quick nu pour les petites issues
-"proposed.Opportunity" = ""              # ce projet ne qualifie pas ses Opportunities
+"ready.Task.large"     = "frame"         # a big Task is split first
+"ready.*.small"        = "quick"         # the bare quick for small issues
+"proposed.Opportunity" = ""              # this project does not qualify its Opportunities
 ```
 
-`runwright config --effective --project p --issue N` dit quelle cellule a décidé, et de quelle couche. Un ancien
-`[launch.by_type]` / `[launch.by_size]` est refusé (le message donne les cellules à écrire) ; `improve` n'existe plus : `build`.
+`runwright config --effective --project p --issue N` says which cell decided, and from which layer. An old
+`[launch.by_type]` / `[launch.by_size]` is refused (the message gives the cells to write); `improve` no longer exists:
+use `build`.
 
 ## Installation
 
-Prérequis : macOS ou Linux, `python3` récent (bibliothèque standard seulement), `git`, `gh` connecté (scope `repo`),
-`claude` (Claude Code) et l'application **Orca ouverte**.
+Requirements: macOS or Linux, a recent `python3` (standard library only), `git`, `gh` logged in (scope `repo`),
+`claude` (Claude Code) and the **Orca application open**.
 
-Trois gestes (le repo est privé : `gh` ou git doit pouvoir le cloner) :
-
-```
-claude plugin marketplace add bdridi/runwright          # 1. le marketplace `runwright`, suivi sur GitHub (main)
-claude plugin install runwright@runwright               # 2. le plugin (ou `/plugin install runwright@runwright`)
-```
-
-Pour essayer une branche non publiée, un marketplace local reste possible : `claude plugin marketplace add
-/chemin/vers/le/clone` déclare le même nom `runwright` (retirer d'abord celui de GitHub).
-
-3. Dans une nouvelle session Claude Code : **`/runwright:setup`**. Le skill vérifie les outils, puis lance `runwright
-   setup` (la copie du plugin, `${CLAUDE_PLUGIN_ROOT}/bin/runwright setup`, tant que `runwright` n'est pas dans le
-   `PATH`). Cette commande :
-   - crée `~/.runwright/` et, s'il manque, `~/.runwright/config.toml` avec tous les réglages en commentaire ;
-   - installe le **lanceur** `~/.local/bin/runwright` (et avertit si `~/.local/bin` n'est pas dans le `PATH`) ;
-   - ouvre la boîte du first-mate et trois terminaux Orca dans `~/.runwright/` : le **first-mate**, le **monitor** et le
-     **dashboard** (jamais en double : relancer la commande ne recrée que ce qui est mort).
-
-   Le skill inscrit ensuite vos projets dans `~/.runwright/config.toml` et vous donne l'adresse du dashboard.
-
-Puis, dans chaque projet : **`/runwright:init-project`** (sa config `.runwright/config.toml` avec la commande de preuve
-active et tous les autres réglages en commentaire,
-son `AGENTS.md`, les types d'issue et les champs `Runwright Status`, `Runwright Size` et `Runwright Trust` sur GitHub). Le pas à pas d'un premier essai est
-dans `docs/getting-started.md`.
-
-### Le lanceur
-
-`~/.local/bin/runwright` ne contient aucune logique : il cherche dans le cache de Claude Code
-(`~/.claude/plugins/cache/*/runwright/<X.Y.Z>/`, ou sous `CLAUDE_CONFIG_DIR`) la version la plus haute du plugin et lui
-passe la main. Le CLI et les skills viennent donc toujours de la même copie, celle que Claude Code a installée, quel
-que soit le marketplace. Sans plugin installé, il le dit et sort avec 1. Il ne remplace jamais un fichier `runwright`
-qui n'est pas le sien.
-
-## Mettre à jour
-
-Depuis **votre** session Claude Code (jamais celle du first-mate ou d'un captain) : **`/runwright:upgrade`**. Ou à la
-main :
+Three moves (the repo is private: `gh` or git must be able to clone it):
 
 ```
-claude plugin marketplace update runwright               # relit main sur GitHub
-claude plugin update runwright@runwright                 # ou `/plugin update runwright@runwright`
+claude plugin marketplace add bdridi/runwright          # 1. the `runwright` marketplace, followed on GitHub (main)
+claude plugin install runwright@runwright               # 2. the plugin (or `/plugin install runwright@runwright`)
+```
+
+To try an unpublished branch, a local marketplace remains possible: `claude plugin marketplace add
+/path/to/the/clone` declares the same name `runwright` (remove the GitHub one first).
+
+3. In a new Claude Code session: **`/runwright:setup`**. The skill checks the tools, then runs `runwright
+   setup` (the plugin's copy, `${CLAUDE_PLUGIN_ROOT}/bin/runwright setup`, as long as `runwright` is not in the
+   `PATH`). This command:
+   - creates `~/.runwright/` and, if missing, `~/.runwright/config.toml` with every setting commented out;
+   - installs the **launcher** `~/.local/bin/runwright` (and warns if `~/.local/bin` is not in the `PATH`);
+   - opens the first-mate's mailbox and three Orca terminals in `~/.runwright/`: the **first-mate**, the **monitor**
+     and the **dashboard** (never twice: running the command again only recreates what is dead).
+
+   The skill then registers your projects in `~/.runwright/config.toml` and gives you the dashboard address.
+
+Then, in each project: **`/runwright:init-project`** (its config `.runwright/config.toml` with the proof command
+active and every other setting commented out,
+its `AGENTS.md`, the issue types and the `Runwright Status`, `Runwright Size` and `Runwright Trust` fields on GitHub).
+The step by step of a first try is in `docs/getting-started.md`.
+
+### The launcher
+
+`~/.local/bin/runwright` holds no logic: it looks in the Claude Code cache
+(`~/.claude/plugins/cache/*/runwright/<X.Y.Z>/`, or under `CLAUDE_CONFIG_DIR`) for the highest version of the plugin
+and hands over to it. So the CLI and the skills always come from the same copy, the one Claude Code installed, whatever
+the marketplace. With no plugin installed, it says so and exits with 1. It never replaces a `runwright` file
+that is not its own.
+
+## Upgrading
+
+From **your** Claude Code session (never the first-mate's or a captain's): **`/runwright:upgrade`**. Or by
+hand:
+
+```
+claude plugin marketplace update runwright               # rereads main on GitHub
+claude plugin update runwright@runwright                 # or `/plugin update runwright@runwright`
 runwright upgrade
 ```
 
-Claude Code range chaque version dans son propre dossier du cache : sans nouvelle version dans
-`.claude-plugin/plugin.json`, rien ne change. `runwright upgrade` fait ensuite, dans l'ordre :
+Claude Code files each version in its own cache folder: without a new version in
+`.claude-plugin/plugin.json`, nothing changes. `runwright upgrade` then does, in order:
 
-1. **refuse** depuis une session d'agent (`RUNWRIGHT_CALLER` posée) ;
-2. **refuse** tant qu'un run vit (`running`, `waiting`, `escalated`), en donnant leurs ids : le lanceur prend la
-   nouvelle version à chaque appel, et un worker lancé avant l'upgrade rapporterait à un code plus récent que celui de
-   son run. Ce refus **met la machine à quai** (`docking` : rien de neuf ne part, les runs vivants finissent) ; relancez
-   l'upgrade quand le first-mate annonce `machine docked`. `runwright dock --park-gated` parque les runs qui attendent
-   un gate du director, `runwright sail` renonce ; il n'y a pas de `--force` ;
-3. pose `~/.runwright/upgrade.lock` : `runwright launch` refuse tant qu'il existe (retiré à la fin, même en cas
-   d'erreur) ;
-4. réinstalle le lanceur ;
-5. **complète les fichiers de config**, celui de la machine et le `.runwright/config.toml` de chaque projet inscrit : un
-   réglage neuf y arrive **en commentaire** seulement, rien ne change à l'exécution ; le rapport liste les ajouts par
-   fichier, et nomme un projet dont le fichier manque ou ne se complète pas. Le fichier d'un projet modifié reste à
-   commiter ;
-6. **prévient sans redémarrer** le first-mate et les captains actifs (fait `runwright.upgraded`, avec les notes de
-   release) : le monitor les réveille, ils rechargent leur skill et leur charte et vous le disent en une ligne ;
-7. relance le **dashboard** puis le **monitor** dans leurs terminaux (leur code Python reste chargé tant qu'on ne les
-   relance pas) ; un terminal mort est recréé ;
-8. note la version dans `~/.runwright/version` et affiche le rapport, une ligne par étape, puis les notes de release
-   entre l'ancienne et la nouvelle version ;
-9. **fait repartir** une machine à quai (`sail`) : les runs parqués par le quai sont relancés.
+1. **refuses** from an agent session (`RUNWRIGHT_CALLER` set);
+2. **refuses** while a run is live (`running`, `waiting`, `escalated`), giving their ids: the launcher takes the
+   new version at each call, and a worker launched before the upgrade would report to code newer than that of
+   its run. This refusal **docks the machine** (`docking`: nothing new leaves, the live runs finish); run the
+   upgrade again when the first-mate announces `machine docked`. `runwright dock --park-gated` parks the runs waiting
+   on a director's gate, `runwright sail` gives up; there is no `--force`;
+3. sets `~/.runwright/upgrade.lock`: `runwright launch` refuses while it exists (removed at the end, even on
+   error);
+4. reinstalls the launcher;
+5. **completes the config files**, the machine's and the `.runwright/config.toml` of each registered project: a
+   new setting arrives there **as a comment** only, nothing changes at run time; the report lists the additions per
+   file, and names a project whose file is missing or cannot be completed. A modified project file remains to be
+   committed;
+6. **warns without restarting** the first-mate and the active captains (`runwright.upgraded` fact, with the release
+   notes): the monitor wakes them, they reload their skill and their charter and tell you in one line;
+7. restarts the **dashboard** then the **monitor** in their terminals (their Python code stays loaded until they are
+   restarted); a dead terminal is recreated;
+8. notes the version in `~/.runwright/version` and prints the report, one line per step, then the release notes
+   between the old and the new version;
+9. **sets sail** again on a docked machine (`sail`): the runs parked by the dock are relaunched.
 
-Sur la même version, il dit `already on X`, rafraîchit le lanceur, complète les fichiers de config et ne prévient
-personne.
+On the same version, it says `already on X`, refreshes the launcher, completes the config files and warns
+nobody.
 
-**`runwright upgrade --restart-sessions`** : quand une notification ne suffit pas (un skill renommé, un prompt de
-lancement changé, une session qui garde l'ancien skill), au lieu de prévenir, il ferme le terminal du first-mate et de
-chaque captain actif et en ouvre un neuf, avec la même commande qu'au premier lancement. Les sessions repartent de
-zéro : leur conversation est perdue, leur boîte et leur charte les remettent au travail.
+**`runwright upgrade --restart-sessions`**: when a notification is not enough (a renamed skill, a changed launch
+prompt, a session keeping the old skill), instead of warning, it closes the terminal of the first-mate and of
+each active captain and opens a new one, with the same command as at the first launch. The sessions start from
+scratch: their conversation is lost, their mailbox and charter put them back to work.
 
-## Migration depuis adze (0.5.x → 0.6.0)
+## Commands
 
-0.6.0 renomme tout : le plugin, la commande, les skills (`/runwright:…`), `~/.adze` → `~/.runwright`, `.adze/` →
-`.runwright/` dans les projets, `ADZE_*` → `RUNWRIGHT_*`. Seuls les blocs ```` ```toml # adze ```` déjà écrits dans les
-issues et milestones sont encore relus. La migration se fait une fois, à la main, sans run vivant (`adze status`) :
-
-1. **Arrêter l'ancienne pile** : fermer dans Orca les terminaux du first-mate et du monitor, arrêter le dashboard
-   (`adze dashboard`, port 7800).
-2. **Retirer l'ancienne installation** : depuis le clone, `git worktree remove ~/.adze/release`, puis
-   `rm ~/.local/bin/adze` (le lien vers ce worktree).
-3. **Déplacer l'état de la machine** : `mv ~/.adze ~/.runwright`, puis
-   `mv ~/.runwright/adze.db ~/.runwright/runwright.db` (la config, le registre des projets, les boîtes Orca et le
-   quota suivent).
-4. **Renommer la config de chaque projet** : `git mv .adze .runwright` (avec ses `workflows/`), remplacer `adze` par
-   `runwright` dans son `AGENTS.md` s'il le nomme, commit et merge.
-5. **Changer de plugin** : `claude plugin uninstall adze@adze-local`, `claude plugin marketplace remove adze-local`,
-   puis les gestes 1 et 2 de l'installation (le clone sur 0.6.0).
-6. **Remonter la machine** : dans une nouvelle session Claude Code, `/runwright:setup` (installe le lanceur, rouvre le
-   first-mate, le monitor et le dashboard), puis `runwright upgrade` une fois pour noter la version.
-7. Retirer de la barre d'Orca l'ancien dossier `~/.adze` s'il y figure encore.
-
-## Commandes
-
-| Commande | Fait |
+| Command | Does |
 |---|---|
-| `runwright launch <workflow> --project owner/repo [--issue N \| --request "..."] [--trust <niveau>] [--gate <gate>=ask]` | vérifie la capacité, le propriétaire et les *Blocked by*, fige la confiance et les gates, crée le run, l'ouvre dans un terminal Orca |
-| `runwright next --project p [--issue N ...]` | lance ce que le statut de chaque issue déclenche, par la table `[triggers]` (le bloc de l'issue ne remplace que le workflow d'une cellule) |
-| `runwright rework --project owner/repo --issue N [--anyway]` | passe l'issue en `rework` ; refusé tant qu'un spike qui la nomme comme source tourne encore, sauf `--anyway` |
-| `runwright file-issue (--runwright \| --project p) --type Bug\|Task\|Feature\|Capability\|Opportunity\|Spike ...` | dépose une issue ; avec `--observation-file`, un défaut vu par un agent, dédoublonné par sa signature |
-| `runwright migrate-fields --project p [--status-from "Ballet status"]` | à quai : recopie les anciens champs (statut, `Size`, `Trust`, `Mode`) et le bloc dans les champs `Runwright …` |
-| `runwright run <id>` · `runwright resume <id> [--instruction t]` | joue un run (son terminal) ; reprend un run `parked` ou `failed` sur son nœud dans un nouveau terminal |
-| `runwright abandon <id>` | renonce à un run `parked` ou `failed`, ou à un shaping interactif ouvert : retire ses worktrees, laisse les branches (nommées) et la PR |
-| `runwright status [--project p]` | runs vivants, workers attendus, escalades ouvertes, runs parqués qui se reprennent, missions actives |
-| `runwright journal <run> [--node n] [--kind k] [--last N] [--full]` | les événements d'un run, une ligne lisible chacun ; `--full` montre leur donnée entière (lecture seule) |
-| `runwright check [--as <adresse>]` | lit et acquitte la boîte d'un agent |
-| `runwright remedy <run> <remède> [--node --instruction --role --answer --repo --decided-alone]` | répond à une escalade |
-| `runwright mission start\|report\|close --project p --milestone m` | une mission (un milestone) |
-| `runwright workspace "<sujet>"` · `runwright publish <id> --drafts f.json` | le shaping interactif (`/runwright:shape`) |
-| `runwright setup` · `runwright upgrade [--restart-sessions]` | installer la machine ; passer à la version installée |
-| `runwright config --effective [--project p] [--issue N]` | chaque valeur effective et sa couche ; ce qu'un lancement résoudrait |
-| `runwright config --complete [--machine]` | ajoute au fichier de config (du projet, ou de la machine) les réglages qu'il n'a pas, en commentaire |
-| `runwright dock [--park-gated]` · `runwright sail` | mettre la machine à quai avant un upgrade ; la faire repartir (jamais un captain) |
-| `runwright monitor` · `runwright dashboard [--port 7800]` | la boucle du monitor ; la page, sur 127.0.0.1 |
-| `runwright workflows` | liste et valide les workflows (intégrés et du projet) |
-| `runwright report`, `runwright ask`, `runwright progress` | pour les workers : rapport, question, note de progrès |
-| `runwright statusline` | la statusline des sessions d'agent : note le quota de Claude |
+| `runwright launch <workflow> --project owner/repo [--issue N \| --request "..."] [--trust <level>] [--gate <gate>=ask]` | checks capacity, owner and *Blocked by*, freezes trust and gates, creates the run, opens it in an Orca terminal |
+| `runwright next --project p [--issue N ...]` | launches what the status of each issue triggers, through the `[triggers]` table (the issue's block only replaces the workflow of a cell) |
+| `runwright rework --project owner/repo --issue N [--anyway]` | moves the issue to `rework`; refused while a spike naming it as source is still running, unless `--anyway` |
+| `runwright file-issue (--runwright \| --project p) --type Bug\|Task\|Feature\|Capability\|Opportunity\|Spike ...` | files an issue; with `--observation-file`, a defect seen by an agent, deduplicated by its signature |
+| `runwright migrate-fields --project p [--status-from "<field>"]` | docked: copies the old fields (status, `Size`, `Trust`, `Mode`) and the block into the `Runwright …` fields |
+| `runwright run <id>` · `runwright resume <id> [--instruction t]` | plays a run (its terminal); resumes a `parked` or `failed` run on its node in a new terminal |
+| `runwright abandon <id>` | gives up on a `parked` or `failed` run, or an open interactive shaping: removes its worktrees, leaves the branches (named) and the PR |
+| `runwright status [--project p]` | live runs, awaited workers, open escalations, parked runs that can resume, active missions |
+| `runwright journal <run> [--node n] [--kind k] [--last N] [--full]` | the events of a run, one readable line each; `--full` shows their whole data (read-only) |
+| `runwright check [--as <address>]` | reads and acknowledges an agent's mailbox |
+| `runwright remedy <run> <remedy> [--node --instruction --role --answer --repo --decided-alone]` | answers an escalation |
+| `runwright mission start\|report\|close --project p --milestone m` | a mission (a milestone) |
+| `runwright workspace "<subject>"` · `runwright publish <id> --drafts f.json` | interactive shaping (`/runwright:shape`) |
+| `runwright setup` · `runwright upgrade [--restart-sessions]` | install the machine; move to the installed version |
+| `runwright config --effective [--project p] [--issue N]` | each effective value and its layer; what a launch would resolve |
+| `runwright config --complete [--machine]` | adds to the config file (of the project, or of the machine) the settings it lacks, as comments |
+| `runwright dock [--park-gated]` · `runwright sail` | dock the machine before an upgrade; set sail again (never a captain) |
+| `runwright monitor` · `runwright dashboard [--port 7800]` | the monitor loop; the page, on 127.0.0.1 |
+| `runwright workflows` | lists and validates the workflows (built-in and the project's) |
+| `runwright report`, `runwright ask`, `runwright progress` | for the workers: report, question, progress note |
+| `runwright statusline` | the statusline of agent sessions: notes the Claude quota |
 
-Variables : `RUNWRIGHT_CALLER` (ou `--caller`) dit qui parle (`first-mate` par défaut, ou
-`captain:<projet>:<milestone>` ; pour `dock` et `sail`, `director` par défaut) ; `RUNWRIGHT_FAKE=1` branche les adapters en mémoire, sans GitHub ni Orca ;
-`RUNWRIGHT_HOME` (défaut `~/.runwright`) et `RUNWRIGHT_DB` déplacent la config de la machine et la base.
+Variables: `RUNWRIGHT_CALLER` (or `--caller`) says who is speaking (`first-mate` by default, or
+`captain:<project>:<milestone>`; for `dock` and `sail`, `director` by default); `RUNWRIGHT_FAKE=1` plugs in the
+in-memory adapters, without GitHub or Orca; `RUNWRIGHT_HOME` (default `~/.runwright`) and `RUNWRIGHT_DB` move the
+machine config and the database.
 
 ## Configuration
 
-Fusion en couches, la plus proche gagne :
+Layered merge, the closest wins:
 
-1. `config/default.toml` (le plugin : rôles, niveaux de confiance, charters, capacité, file, défauts) ;
-2. `~/.runwright/config.toml` (la machine, et le registre des projets `[projects.<alias>]`) ;
-3. `<projet>/.runwright/config.toml` (le projet : `proof`, `repos`, rôles surchargés, actions, `[fields]`, `[queue]`) ;
-4. les ordres d'une mission (bloc ```` ```toml # runwright ```` de la description du milestone, table `[config]`).
+1. `config/default.toml` (the plugin: roles, trust levels, charters, capacity, queue, defaults);
+2. `~/.runwright/config.toml` (the machine, and the project registry `[projects.<alias>]`);
+3. `<project>/.runwright/config.toml` (the project: `proof`, `repos`, overridden roles, actions, `[fields]`, `[queue]`);
+4. the orders of a mission (```` ```toml # runwright ```` block of the milestone description, table `[config]`).
 
-Les fichiers de la machine et d'un projet montrent tout ce qui se règle : actif ce qui est choisi, en commentaire le
-reste, avec son défaut. `runwright config --complete` (`--machine`) y ajoute ce qui manque.
+The machine's and a project's files show everything that can be set: what is chosen is active, the rest is commented
+out, with its default. `runwright config --complete` (`--machine`) adds what is missing.
 
-Un rôle a un **core**, son skill (`skills/<skill>/SKILL.md` : ce que les autres nœuds et le moteur lisent), et une
-**méthode**, sa façon de travailler (`skills/<skill>/method.md`). La machine (`~/.runwright/roles/`) puis le projet
-(`<projet>/.runwright/roles/`) peuvent remplacer la méthode (`<rôle>.override.md`) ou y ajouter (`<rôle>.extend.md` ;
-`<rôle>.md` est lu comme un ajout) ; le core, les chartes, les gates et la confiance gagnent toujours. Le prompt d'un
-tour cite ces fichiers ; le first-mate, le captain et `/runwright:shape` demandent les leurs à
-`runwright instructions --role <rôle> [--project <p>]`.
+A role has a **core**, its skill (`skills/<skill>/SKILL.md`: what the other nodes and the engine read), and a
+**method**, its way of working (`skills/<skill>/method.md`). The machine (`~/.runwright/roles/`) then the project
+(`<project>/.runwright/roles/`) may replace the method (`<role>.override.md`) or add to it (`<role>.extend.md`;
+`<role>.md` is read as an addition); the core, the charters, the gates and trust always win. The prompt of a
+turn cites these files; the first-mate, the captain and `/runwright:shape` ask for theirs with
+`runwright instructions --role <role> [--project <p>]`.
 
-La **philosophie du director** est ce que chaque agent applique, en markdown et dans les mêmes couches (plugin,
-`~/.runwright/philosophy/`, `<projet>/.runwright/philosophy/`) : les valeurs (`values.md`), toujours lues, qui
-s'empilent d'une couche à l'autre (un `values.md` `off: true` écarte celles d'en dessous et met son texte à leur
-place) ; les règles (`rules/R-<nom>.md`), filtrées par rôle (`roles: [reviewer]`) ; les méditations
-(`meditations/<id>.md`, une `line` et les moments `when`), listées par moment et ouvertes à ce moment. Le plugin livre
-quelques valeurs par défaut, des méditations et des règles (`philosophy/`). Ses règles sont rangées par set (`tdd`,
-`bdd`, `ddd`, `clean-code`, `ux`) : un projet liste les siens (`[philosophy] sets` dans `.runwright/config.toml`, aucun
-par défaut), le reviewer lit toujours `clean-code` et le diagnoser `tdd`. Une couche plus forte remplace une règle ou
-une méditation de même nom, ou la retire (`off: true`). Le core, les chartes, les gates et la confiance gagnent
-toujours. `runwright instructions` imprime la même section, pour le first-mate, le captain et `/runwright:shape`.
+The **director's philosophy** is what every agent applies, in markdown and in the same layers (plugin,
+`~/.runwright/philosophy/`, `<project>/.runwright/philosophy/`): the values (`values.md`), always read, which
+stack from one layer to the next (a `values.md` with `off: true` discards those below and puts its text in their
+place); the rules (`rules/R-<name>.md`), filtered by role (`roles: [reviewer]`); the meditations
+(`meditations/<id>.md`, a `line` and the moments `when`), listed by moment and opened at that moment. The plugin ships
+a few default values, meditations and rules (`philosophy/`). Its rules are grouped by set (`tdd`,
+`bdd`, `ddd`, `clean-code`, `ux`): a project lists its own (`[philosophy] sets` in `.runwright/config.toml`, none
+by default), the reviewer always reads `clean-code` and the diagnoser `tdd`. A stronger layer replaces a rule or
+a meditation of the same name, or removes it (`off: true`). The core, the charters, the gates and trust always
+win. `runwright instructions` prints the same section, for the first-mate, the captain and `/runwright:shape`.
 
-## Développer
+## Developing
 
 ```
 python3 -m unittest discover -s tests
 ```
 
-Une PR n'écrit ni la version ni `release.md` : elle ajoute un fragment `changes/<fix|feat>-<issue>-<slug>.md` (une
-note en anglais, voir `changes/README.md`). Au merge sur `main`, le workflow GitHub `release` sort la version, la
-tague `vX.Y.Z` et publie la release. Runwright est aussi un projet Runwright (`.runwright/`) : ses défauts, déposés par
-le first-mate ou un captain (`runwright file-issue --runwright`), partent en `heal`.
+A PR writes neither the version nor `release.md`: it adds a fragment `changes/<fix|feat>-<issue>-<slug>.md` (a
+note in English, see `changes/README.md`). On merge to `main`, the GitHub workflow `release` cuts the version,
+tags it `vX.Y.Z` and publishes the release. Runwright is also a Runwright project (`.runwright/`): its defects, filed
+by the first-mate or a captain (`runwright file-issue --runwright`), go to `heal`.
 
-Python 3.15, bibliothèque standard seulement. Les tests n'appellent jamais le vrai GitHub ni le vrai Orca (chaque port
-a un adapter `fake`), ni le vrai `~/.runwright` ou `~/.local/bin`. Le moteur (`runwright/engine.py` et ses satellites)
-a un budget de 500 lignes, vérifié par `tests/test_engine_budget.py`. Les règles du repo sont dans `AGENTS.md`.
+Python 3.15, standard library only. The tests never call the real GitHub nor the real Orca (every port
+has a `fake` adapter), nor the real `~/.runwright` or `~/.local/bin`. The engine (`runwright/engine.py` and its
+satellites) has a budget of 500 lines, checked by `tests/test_engine_budget.py`. The repo rules are in `AGENTS.md`.
 
-Pour aller plus loin : `docs/vision.md` (le pourquoi), `docs/architecture.md` (le contrat entre modules),
-`docs/getting-started.md` (le premier essai), `release.md` (ce qui est livré).
+To go further: `docs/vision.md` (the why), `docs/architecture.md` (the contract between modules),
+`docs/getting-started.md` (the first try), `release.md` (what is shipped).

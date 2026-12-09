@@ -1,4 +1,4 @@
-"""Tests du lancement et des missions : refus, création du run, ordres d'une mission."""
+"""Tests of the launch and the missions: refusals, creation of the run, orders of a mission."""
 
 import contextlib
 import io
@@ -22,8 +22,8 @@ from runwright.cli import _parked_runs_section
 
 ROOT = Path(__file__).resolve().parent.parent
 PROJECT = "acme/app"
-# La suite ne lit jamais le `~/.runwright` de la vraie machine : à quai, tous les lancements des tests seraient refusés.
-_HOME = tempfile.TemporaryDirectory(prefix="runwright-tests-")  # retiré à la fin du processus
+# The suite never reads the `~/.runwright` of the real machine: docked, every launch of the tests would be refused.
+_HOME = tempfile.TemporaryDirectory(prefix="runwright-tests-")  # removed at the end of the process
 os.environ["RUNWRIGHT_HOME"] = _HOME.name
 PARKS = """name: parks
 family: building
@@ -74,7 +74,7 @@ class LaunchTest(unittest.TestCase):
         return self.ports.store._db.execute("SELECT title FROM runs WHERE id = ?", (run_id,)).fetchone()[0]
 
     def _write_instructions(self):
-        """Des instructions de la machine et du projet, dans des dossiers propres au test ; rend celui de la machine."""
+        """Instructions of the machine and of the project, in folders of the test; returns the machine's one."""
         home, project = (tempfile.TemporaryDirectory() for _ in range(2))
         for folder in (home, project):
             self.addCleanup(folder.cleanup)
@@ -90,7 +90,7 @@ class LaunchTest(unittest.TestCase):
     def _recorded_instructions(self, run_id):
         return self.ports.store.events(run_id, "run_started")[0]["data"]["instructions"]
 
-    def test_le_lancement_note_l_empreinte_des_instructions(self):
+    def test_the_launch_notes_the_instruction_fingerprint(self):
         self._write_instructions()
         recorded = self._recorded_instructions(self._launch("build"))
         self.assertRegex(recorded["hash"], r"^[0-9a-f]{64}$")
@@ -98,7 +98,7 @@ class LaunchTest(unittest.TestCase):
         self.assertIn("machine:roles/developer.md", names)
         self.assertIn("project:AGENTS.md", names)
 
-    def test_deux_lancements_different_du_seul_fichier_edite_entre_eux(self):
+    def test_two_launches_differ_only_by_the_file_edited_between_them(self):
         home = self._write_instructions()
         for number in (43, 44):
             self.host.add_issue(PROJECT, number, f"Other {number}", type="Task")
@@ -112,46 +112,46 @@ class LaunchTest(unittest.TestCase):
         changed = [new["path"] for old, new in zip(first["files"], edited["files"], strict=True) if old != new]
         self.assertEqual(["machine:roles/developer.md"], changed)
 
-    def test_le_lancement_du_first_mate_note_les_memes_instructions(self):
+    def test_the_first_mate_launch_notes_the_same_instructions(self):
         self._write_instructions()
         self.host.add_issue(PROJECT, 43, "Other", type="Task", fields={"Runwright Status": "ready"})
-        typed = self._recorded_instructions(self._launch("build"))  # sans `caller`, comme la commande tapée à la main
+        typed = self._recorded_instructions(self._launch("build"))  # without `caller`, like the command typed by hand
         relayed = self._recorded_instructions(self._launch("build", issue=43, caller="first-mate"))
         self.assertEqual(typed, relayed)
 
-    def test_le_titre_de_l_issue_est_note_au_lancement(self):
+    def test_the_issue_title_is_noted_at_launch(self):
         self.assertEqual("Fix it", self._recorded_title(self._launch()))
 
-    def test_c1_frame_part_d_une_issue_dont_le_titre_et_le_corps_sont_la_demande(self):
+    def test_c1_frame_leaves_from_an_issue_whose_title_and_body_are_the_request(self):
         self.host.add_issue(PROJECT, 95, "Offline mode", type="Capability", body="Work without network.")
         run_id = self._launch("frame", issue=95)
         run = self.ports.store.load_run(run_id)
         self.assertEqual((95, "Offline mode\n\nWork without network."), (run["issue"], run["request"]))
 
-    def test_c3_frame_sur_une_demande_est_inchange(self):
+    def test_c3_frame_on_a_request_is_unchanged(self):
         run = self.ports.store.load_run(self._launch("frame", issue=None, request="An idea"))
         self.assertEqual((None, "An idea"), (run["issue"], run["request"]))
 
-    def test_frame_sans_issue_ni_demande_est_refuse(self):
+    def test_frame_without_an_issue_or_a_request_is_refused(self):
         self.assertIn("plays an issue or a request: pass --issue N or --request", self._refused(workflow="frame", issue=None))
 
-    def test_shape_reste_sur_une_demande_seule(self):
+    def test_shape_stays_on_a_request_alone(self):
         self.assertIn("plays a request", self._refused(workflow="shape"))
 
-    def test_un_run_sur_une_demande_n_a_pas_de_titre(self):
+    def test_a_run_on_a_request_has_no_title(self):
         self.assertIsNone(self._recorded_title(self._launch("shape", issue=None, request="An idea")))
 
-    def test_la_confiance_vient_du_bloc_de_l_issue_quand_le_champ_est_absent(self):
+    def test_the_trust_comes_from_the_issue_block_when_the_field_is_absent(self):
         self.host.add_issue(PROJECT, 44, "Reviewed", body='```toml # runwright\ntrust = "review"\n```')
         state = self.ports.store.load_run(self._launch(issue=44))
         self.assertEqual(("review", {"merge": "ask"}), (state["trust"], state["gates"]))
 
-    def test_le_bloc_et_le_champ_mode_ne_donnent_plus_la_confiance(self):
+    def test_the_block_and_the_mode_field_no_longer_give_the_trust(self):
         self.host.add_issue(PROJECT, 44, "Old", body='```toml # runwright\nmode = "assisted"\ntrust = "full"\n```',
                             fields={"Mode": "autopilot"})
         self.assertEqual("review", self.ports.store.load_run(self._launch(issue=44))["trust"])
 
-    def test_le_slot_d_un_run_fini_est_repris_et_donne_la_meme_plage(self):
+    def test_the_slot_of_a_finished_run_is_taken_again_and_gives_the_same_range(self):
         for number in (43, 44):
             self.host.add_issue(PROJECT, number, f"Other {number}", type="Task")
         first = self.ports.store.load_run(self._launch())
@@ -160,7 +160,7 @@ class LaunchTest(unittest.TestCase):
         third = self.ports.store.load_run(self._launch(issue=44))["context"]
         self.assertEqual((0, 20000, 20), (third["slot"], third["port_base"], third["ports_per_run"]))
 
-    def test_lance_un_run_et_ouvre_son_terminal(self):
+    def test_launches_a_run_and_opens_its_terminal(self):
         run_id = self._launch()
         state = self.ports.store.load_run(run_id)
         self.assertTrue(run_id.startswith("quick-42-"))
@@ -168,37 +168,37 @@ class LaunchTest(unittest.TestCase):
         self.assertTrue(state["node"])
         self.assertEqual((state["trust"], state["gates"]), ("review", {"merge": "ask"}))
         self.assertEqual(self.ports.store.events(run_id, "run_started")[0]["data"]["gates"], {"merge": "ask"})
-        self.assertNotIn(f"run:{run_id}", self.ports.orchestrator.opened)  # Orca lie une Run à qui la crée : `runwright run`
+        self.assertNotIn(f"run:{run_id}", self.ports.orchestrator.opened)  # Orca binds a Run to its creator: `runwright run`
         self.assertEqual(self.ports.store.events(run_id, "run_started")[0]["data"]["workflow"], "quick")
         self.assertEqual(state["context"]["terminal"], f"terminal:run {run_id}")
 
-    def test_sans_defaut_configure_le_merge_attend_le_director(self):
+    def test_without_a_configured_default_the_merge_waits_for_the_director(self):
         del self.config["trust"]["default"]
         state = self.ports.store.load_run(self._launch())
         self.assertEqual(("review", {"merge": "ask"}), (state["trust"], state["gates"]))
 
-    def test_le_lanceur_ne_peut_que_serrer_la_confiance_de_l_issue(self):
+    def test_the_launcher_can_only_tighten_the_issue_trust(self):
         self.host.issues[(PROJECT, 42)].fields["Runwright Trust"] = "review"
         self.assertEqual({"merge": "ask"}, self.ports.store.load_run(self._launch(trust="full"))["gates"])
         self.host.add_issue(PROJECT, 43, "Other", fields={"Runwright Trust": "full"})
         state = self.ports.store.load_run(self._launch(issue=43, trust="review"))
         self.assertEqual(("full", {"merge": "ask"}), (state["trust"], state["gates"]))
 
-    def test_un_gate_peut_etre_serre_au_lancement(self):
+    def test_a_gate_can_be_tightened_at_launch(self):
         state = self.ports.store.load_run(self._launch(gates={"merge": "ask", "unknown": "ask"}))
         self.assertEqual({"merge": "ask"}, state["gates"])
 
-    def test_l_issue_deroge_gate_par_gate_dans_son_bloc(self):
+    def test_the_issue_overrides_gate_by_gate_in_its_block(self):
         self.host.add_issue(PROJECT, 44, "Trusted", fields={"Runwright Trust": "review"},
                             body='```toml # runwright\ngates = { merge = "skip" }\n```')
         self.assertEqual({"merge": "skip"}, self.ports.store.load_run(self._launch(issue=44))["gates"])
 
-    def test_la_politique_la_plus_precise_gagne_workflow_puis_gate_puis_etoile(self):
+    def test_the_most_precise_policy_wins_workflow_then_gate_then_star(self):
         self.config["trust"]["review"]["quick"] = {"merge": "park"}
         self.host.issues[(PROJECT, 42)].fields["Runwright Trust"] = "review"
         self.assertEqual({"merge": "park"}, self.ports.store.load_run(self._launch())["gates"])
 
-    def test_la_mission_donne_le_niveau_de_ses_issues(self):
+    def test_the_mission_gives_the_level_of_its_issues(self):
         self.host.issues[(PROJECT, 42)].milestone = "v1"
         self.ports.store.save_mission({"id": f"{PROJECT}:v1", "project": PROJECT, "milestone": "v1",
                                        "captain": f"captain:{PROJECT}:v1", "status": "active",
@@ -207,15 +207,15 @@ class LaunchTest(unittest.TestCase):
         state = self.ports.store.load_run(self._launch(caller=f"captain:{PROJECT}:v1"))
         self.assertEqual("review", state["trust"])
 
-    def test_refuse_un_niveau_ou_une_politique_inconnus(self):
+    def test_refuses_an_unknown_level_or_policy(self):
         self.assertIn("unknown trust level 'blind'", self._refused(trust="blind"))
         self.assertIn("unknown policy 'maybe'", self._refused(gates={"merge": "maybe"}))
 
-    def test_refuse_un_workflow_inconnu(self):
+    def test_refuses_an_unknown_workflow(self):
         self.assertIn("unknown workflow", self._refused(workflow="nope"))
 
-    def test_c1_un_workflow_de_la_machine_se_lance_comme_les_autres(self):
-        """`review-only.yaml` dans `<home>/workflows/` seulement : le lancement part sur lui."""
+    def test_c1_a_machine_workflow_launches_like_the_others(self):
+        """`review-only.yaml` in `<home>/workflows/` only: the launch leaves on it."""
         home = tempfile.TemporaryDirectory()
         self.addCleanup(home.cleanup)
         (Path(home.name) / "workflows").mkdir()
@@ -224,47 +224,47 @@ class LaunchTest(unittest.TestCase):
             run_id = self._launch("review-only")
         self.assertEqual("review-only", self.ports.store.load_run(run_id)["workflow"])
 
-    def test_c5_un_lancement_ne_cree_pas_le_dossier_de_la_machine(self):
+    def test_c5_a_launch_does_not_create_the_machine_folder(self):
         home = tempfile.TemporaryDirectory()
         self.addCleanup(home.cleanup)
         with mock.patch.dict(os.environ, {"RUNWRIGHT_HOME": home.name}):
             self._launch("quick")
         self.assertFalse((Path(home.name) / "workflows").exists())
 
-    def test_c5_improve_n_est_plus_un_workflow_et_le_refus_dit_quoi_lancer(self):
+    def test_c5_improve_is_no_longer_a_workflow_and_the_refusal_says_what_to_launch(self):
         message = self._refused(workflow="improve")
         self.assertTrue(message.startswith("unknown workflow 'improve'; known workflows: "), message)
         self.assertNotIn("improve,", message.split("known workflows: ")[1])
         self.assertTrue(message.endswith("; improve was removed, use build"), message)
         self.assertNotIn("removed", self._refused(workflow="nope"))
 
-    def test_refuse_une_entree_manquante(self):
+    def test_refuses_a_missing_input(self):
         self.assertIn("--issue", self._refused(issue=None))
         with self.assertRaises(LaunchRefused):
             launch(self.ports, self.config, "shape", PROJECT)
 
-    def test_lance_un_shaping_sur_une_demande(self):
+    def test_launches_a_shaping_on_a_request(self):
         run_id = launch(self.ports, self.config, "shape", PROJECT, request="a feature")
         self.assertEqual(self.ports.store.load_run(run_id)["request"], "a feature")
 
-    def test_refuse_une_issue_deja_jouee(self):
+    def test_refuses_an_already_played_issue(self):
         run_id = self._launch()
         self.assertIn(run_id, self._refused())
 
-    def test_refuse_une_issue_bloquee_par_une_issue_ouverte(self):
+    def test_refuses_an_issue_blocked_by_an_open_issue(self):
         self.host.add_issue(PROJECT, 7, "Blocker")
         self.host.issues[(PROJECT, 42)].blocked_by = [7]
         self.assertIn("blocked by the open issue #7", self._refused())
         self.host.issues[(PROJECT, 7)].state = "closed"
         self._launch()
 
-    def test_refuse_quand_les_couloirs_du_projet_sont_pleins(self):
+    def test_refuses_when_the_project_lanes_are_full(self):
         for number in (1, 2):
             self.host.add_issue(PROJECT, number)
             self._launch(issue=number)
         self.assertIn("no free building lane", self._refused())
 
-    def test_refuse_quand_les_couloirs_de_la_machine_sont_pleins(self):
+    def test_refuses_when_the_machine_lanes_are_full(self):
         self.config["capacity"]["building"] = {"lanes": 1, "machine_lanes": 1}
         self._launch()
         self.host.add_issue("acme/other", 1)
@@ -272,7 +272,7 @@ class LaunchTest(unittest.TestCase):
             launch(self.ports, self.config, "quick", "acme/other", issue=1)
         self.assertIn("machine", str(raised.exception))
 
-    def test_refuse_de_lancer_ou_de_reprendre_pendant_un_upgrade(self):
+    def test_refuses_to_launch_or_resume_during_an_upgrade(self):
         home = tempfile.TemporaryDirectory()
         self.addCleanup(home.cleanup)
         with mock.patch.dict(os.environ, {"RUNWRIGHT_HOME": home.name}):
@@ -286,7 +286,7 @@ class LaunchTest(unittest.TestCase):
             Path(home.name, "upgrade.lock").unlink()
             self._launch(issue=43)
 
-    def test_un_shaping_prend_un_couloir_de_shaping_pas_de_building(self):
+    def test_a_shaping_takes_a_shaping_lane_not_a_building_one(self):
         self.config["capacity"]["building"]["lanes"] = 0
         for number in (1, 2):
             launch(self.ports, self.config, "shape", PROJECT, request=f"idea {number}")
@@ -294,13 +294,13 @@ class LaunchTest(unittest.TestCase):
                                                    r"capacity.shaping.lanes is 2 \(plugin\)$"):
             launch(self.ports, self.config, "frame", PROJECT, request="idea 3")
 
-    def test_l_espace_d_un_shaping_en_direct_ne_prend_pas_de_couloir(self):
+    def test_the_space_of_a_direct_shaping_takes_no_lane(self):
         self.ports.store.save_run({"id": "shape-req-live", "workflow": "shape", "family": "shaping", "project": PROJECT,
                                    "status": "running", "trust": "interactive", "context": {}})
         launch(self.ports, self.config, "shape", PROJECT, request="idea 1")
         launch(self.ports, self.config, "frame", PROJECT, request="idea 2")
 
-    def test_la_reprise_d_un_shaping_sans_couloir_est_refusee(self):
+    def test_resuming_a_shaping_without_a_lane_is_refused(self):
         run_id = launch(self.ports, self.config, "frame", PROJECT, request="idea")
         self.ports.store.save_run({**self.ports.store.load_run(run_id), "status": "parked"})
         for number in (1, 2):
@@ -308,7 +308,7 @@ class LaunchTest(unittest.TestCase):
         with self.assertRaisesRegex(LaunchRefused, "no free shaping lane"):
             resume(self.ports, self.config, run_id)
 
-    def test_le_refus_dit_que_la_valeur_vient_de_la_mission(self):
+    def test_the_refusal_says_the_value_comes_from_the_mission(self):
         mission_id = self._start_mission()
         mission = self.ports.store.mission(mission_id)
         orders = {**mission["orders"], "workflows": [], "config": {"capacity": {"shaping": {"lanes": 0}}}}
@@ -316,56 +316,56 @@ class LaunchTest(unittest.TestCase):
         with self.assertRaisesRegex(LaunchRefused, r"capacity.shaping.lanes is 0 \(mission\)"):
             launch(self.ports, self.config, "frame", PROJECT, request="x", caller="captain:acme/app:CAP-1")
 
-    def test_refuse_une_issue_d_une_mission_pour_le_first_mate(self):
+    def test_refuses_an_issue_of_a_mission_for_the_first_mate(self):
         self._start_mission()
         self.host.add_issue(PROJECT, 50, "In mission", milestone="CAP-1")
         self.assertIn("belongs to captain:acme/app:CAP-1", self._refused(issue=50))
 
-    def test_le_captain_lance_une_issue_de_sa_mission(self):
+    def test_the_captain_launches_an_issue_of_its_mission(self):
         self._start_mission()
         self.host.add_issue(PROJECT, 50, "In mission", milestone="CAP-1")
         run_id = self._launch(issue=50, caller="captain:acme/app:CAP-1")
         self.assertEqual(self.ports.store.load_run(run_id)["mission"], "acme/app:CAP-1")
 
-    def test_un_shaping_lance_par_le_captain_entre_dans_sa_mission(self):
+    def test_a_shaping_launched_by_the_captain_enters_its_mission(self):
         mission_id = self._start_mission()
         mission = self.ports.store.mission(mission_id)
         self.ports.store.save_mission({**mission, "orders": {**mission["orders"], "workflows": ["quick", "shape"]}})
         run_id = launch(self.ports, self.config, "shape", PROJECT, request="frame CAP-1", caller="captain:acme/app:CAP-1")
         self.assertEqual(self.ports.store.load_run(run_id)["mission"], "acme/app:CAP-1")
 
-    def test_un_shaping_du_captain_respecte_les_workflows_autorises(self):
+    def test_a_shaping_of_the_captain_respects_the_allowed_workflows(self):
         self._start_mission()
         with self.assertRaisesRegex(LaunchRefused, "not allowed"):
             launch(self.ports, self.config, "shape", PROJECT, request="frame CAP-1", caller="captain:acme/app:CAP-1")
 
-    def test_un_shaping_lance_par_le_first_mate_reste_hors_mission(self):
+    def test_a_shaping_launched_by_the_first_mate_stays_outside_a_mission(self):
         self._start_mission()
         run_id = launch(self.ports, self.config, "shape", PROJECT, request="an idea")
         self.assertIsNone(self.ports.store.load_run(run_id)["mission"])
 
-    def test_le_captain_ne_lance_pas_une_issue_hors_mission(self):
+    def test_the_captain_does_not_launch_an_issue_outside_its_mission(self):
         self._start_mission()
         self.assertIn("belongs to first-mate", self._refused(caller="captain:acme/app:CAP-1"))
 
-    def test_le_captain_respecte_les_workflows_autorises(self):
+    def test_the_captain_respects_the_allowed_workflows(self):
         self._start_mission()
         self.host.add_issue(PROJECT, 50, "In mission", milestone="CAP-1")
         self.assertIn("not allowed", self._refused(workflow="build", issue=50, caller="captain:acme/app:CAP-1"))
 
-    def test_le_first_mate_ne_lance_rien_tant_qu_un_couloir_est_pris_pendant_une_mission(self):
+    def test_the_first_mate_launches_nothing_while_a_lane_is_taken_during_a_mission(self):
         self._start_mission()
         self.host.add_issue(PROJECT, 50, "In mission", milestone="CAP-1")
         self._launch(issue=50, caller="captain:acme/app:CAP-1")
         self.assertIn("holds the lanes", self._refused())
 
-    def test_le_captain_ne_lance_plus_rien_quand_le_budget_de_la_mission_est_depense(self):
+    def test_the_captain_launches_nothing_more_once_the_mission_budget_is_spent(self):
         mission_id = self._start_mission()
         self.host.add_issue(PROJECT, 50, "In mission", milestone="CAP-1")
         self.ports.store.save_mission({**self.ports.store.mission(mission_id), "spent_usd": 20.4})
         self.assertIn("spent its budget (20.40 of 20.00 USD)", self._refused(issue=50, caller="captain:acme/app:CAP-1"))
 
-    def test_un_terminal_qui_echoue_laisse_un_run_failed_et_un_refus(self):
+    def test_a_failing_terminal_leaves_a_failed_run_and_a_refusal(self):
         def broken(*_):
             raise RuntimeError("orca is down")
         self.ports.orchestrator.open_terminal = broken
@@ -378,7 +378,7 @@ class LaunchTest(unittest.TestCase):
 
 
 class MisplacedCeilingTest(unittest.TestCase):
-    """`capacity.<famille>.machine_lanes` est réservé à la machine : un projet ou des ordres qui le donnent sont refusés."""
+    """`capacity.<family>.machine_lanes` is reserved to the machine: a project or orders giving it are refused."""
 
     def setUp(self):
         self.ports, self.config = make_ports()
@@ -393,7 +393,7 @@ class MisplacedCeilingTest(unittest.TestCase):
     def misplace(self):
         (self.project_dir / ".runwright" / "config.toml").write_text("[capacity.building]\nmachine_lanes = 20\n")
 
-    def test_le_lancement_et_la_reprise_sont_refuses(self):
+    def test_the_launch_and_the_resume_are_refused(self):
         run_id = launch(self.ports, self.config, "quick", PROJECT, issue=42)
         self.ports.store.save_run({**self.ports.store.load_run(run_id), "status": "failed", "node": "proof"})
         self.misplace()
@@ -402,7 +402,7 @@ class MisplacedCeilingTest(unittest.TestCase):
         with self.assertRaisesRegex(LaunchRefused, "set in the project config: it is machine-only"):
             launch(self.ports, self.config, "quick", PROJECT, issue=42)
 
-    def test_des_ordres_qui_le_donnent_sont_refuses_au_start_et_au_reload(self):
+    def test_orders_giving_it_are_refused_at_start_and_reload(self):
         bad = ORDERS.replace('workflow = "quick"\n', 'workflow = "quick"\nconfig = { capacity = { building = '
                                                      '{ machine_lanes = 20 } } }\n')
         self.ports.code_host.add_milestone(PROJECT, "Bad", bad)
@@ -416,7 +416,7 @@ class MisplacedCeilingTest(unittest.TestCase):
 
 
 class MissionLanesTest(unittest.TestCase):
-    """Les ordres d'une mission montent les `lanes` du projet (un seul pool), jamais au-dessus de `machine_lanes`."""
+    """The orders of a mission raise the project `lanes` (a single pool), never above `machine_lanes`."""
 
     def setUp(self):
         self.ports, self.config = make_ports()
@@ -438,15 +438,15 @@ class MissionLanesTest(unittest.TestCase):
         with self.assertRaisesRegex(LaunchRefused, r"4 building runs alive, capacity.building.lanes is 4 \(mission\)"):
             self.play(5)
 
-    def test_les_ordres_montent_les_couloirs_du_projet(self):
+    def test_the_orders_raise_the_project_lanes(self):
         self.start("config = { capacity = { building = { lanes = 4 } } }")
         self.assert_four_lanes()
 
-    def test_des_ordres_a_plat_font_de_meme(self):
+    def test_flat_orders_do_the_same(self):
         self.start("config = { capacity = { lanes = 4 } }")
         self.assert_four_lanes()
 
-    def test_jamais_au_dessus_du_plafond_de_la_machine(self):
+    def test_never_above_the_machine_cap(self):
         self.start("config = { capacity = { building = { lanes = 12 } } }")
         with self.assertRaisesRegex(LaunchRefused, r"^capacity.building.lanes is 12 \(mission\), "
                                                    r"above capacity.building.machine_lanes 10$"):
@@ -459,21 +459,21 @@ class MissionTest(unittest.TestCase):
         self.addCleanup(self.ports.store.close)
         self.ports.code_host.add_milestone(PROJECT, "CAP-1", ORDERS)
 
-    def test_le_captain_est_lance_avec_la_statusline_qui_note_le_quota(self):
+    def test_the_captain_is_launched_with_the_statusline_noting_the_quota(self):
         opened = []
         self.ports.orchestrator.open_terminal = lambda title, command, cwd: opened.append(command) or "t1"
         start_mission(self.ports, self.config, PROJECT, "CAP-1")
         self.assertIn("--settings", opened[0])
         self.assertIn("runwright statusline", opened[0])
 
-    def test_le_captain_demarre_sans_remote_control_quand_le_reglage_le_coupe(self):
+    def test_the_captain_starts_without_remote_control_when_the_setting_turns_it_off(self):
         opened = []
         self.ports.orchestrator.open_terminal = lambda title, command, cwd: opened.append(command) or "t1"
         self.config["agents"]["remote_control"] = False
         start_mission(self.ports, self.config, PROJECT, "CAP-1")
         self.assertNotIn("--remote-control", opened[0])
 
-    def test_la_mission_note_les_issues_de_son_milestone(self):
+    def test_the_mission_notes_the_issues_of_its_milestone(self):
         host = self.ports.code_host
         host.add_issue(PROJECT, 49, "A", milestone="CAP-1")
         host.add_issue(PROJECT, 52, "B", milestone="CAP-1", state="closed", blocked_by=[49])
@@ -482,12 +482,12 @@ class MissionTest(unittest.TestCase):
                          [{"number": 49, "title": "A", "state": "open", "blocked_by": []},
                           {"number": 52, "title": "B", "state": "closed", "blocked_by": [49]}])
 
-    def test_une_lecture_des_issues_en_echec_ne_refuse_pas_la_mission(self):
+    def test_a_failing_read_of_the_issues_does_not_refuse_the_mission(self):
         with mock.patch.object(self.ports.code_host, "milestone_issues", side_effect=RuntimeError("down")):
             mission_id = start_mission(self.ports, self.config, PROJECT, "CAP-1")
         self.assertEqual(self.ports.store.mission(mission_id)["issues"], [])
 
-    def test_demarre_une_mission_et_son_captain(self):
+    def test_starts_a_mission_and_its_captain(self):
         mission_id = start_mission(self.ports, self.config, PROJECT, "CAP-1")
         mission = self.ports.store.mission(mission_id)
         self.assertEqual((mission["status"], mission["budget_usd"]), ("active", 20.0))
@@ -496,28 +496,28 @@ class MissionTest(unittest.TestCase):
         self.assertEqual((agent["name"], agent["model"]), ("captain:acme/app:CAP-1", "opus"))
         self.assertIn("captain:acme/app:CAP-1", self.ports.orchestrator.boxes)
 
-    def test_un_captain_qui_ne_peut_pas_s_ouvrir_ne_laisse_pas_de_mission_active(self):
-        """#85 : Orca refuse la boîte du captain (consumer_fenced) ; la mission ne reste pas `active` sans captain."""
+    def test_a_captain_that_cannot_open_leaves_no_active_mission(self):
+        """#85: Orca refuses the captain's box (consumer_fenced); the mission does not stay `active` without one."""
         self.ports.orchestrator.open_box = mock.Mock(side_effect=RuntimeError("consumer_fenced: attested as term_fm"))
         with self.assertRaises(Exception):
             start_mission(self.ports, self.config, PROJECT, "CAP-1")
         self.assertIsNone(self.ports.store.active_mission(PROJECT))
         self.assertEqual(self.ports.store.agents(), [])
 
-    def test_refuse_une_deuxieme_mission_active(self):
+    def test_refuses_a_second_active_mission(self):
         start_mission(self.ports, self.config, PROJECT, "CAP-1")
         self.ports.code_host.add_milestone(PROJECT, "CAP-2", ORDERS)
         with self.assertRaises(LaunchRefused) as raised:
             start_mission(self.ports, self.config, PROJECT, "CAP-2")
         self.assertIn("already has the active mission", str(raised.exception))
 
-    def test_refuse_un_milestone_sans_ordres_ou_inconnu(self):
+    def test_refuses_a_milestone_without_orders_or_unknown(self):
         self.ports.code_host.add_milestone(PROJECT, "Bare", "nothing here")
         for title in ("Bare", "Ghost"):
             with self.assertRaises(LaunchRefused):
                 start_mission(self.ports, self.config, PROJECT, title)
 
-    def test_range_le_rapport_puis_cloture(self):
+    def test_files_the_report_then_closes(self):
         start_mission(self.ports, self.config, PROJECT, "CAP-1")
         mission_report(self.ports, PROJECT, "CAP-1", "all delivered")
         close_mission(self.ports, PROJECT, "CAP-1")
@@ -527,18 +527,18 @@ class MissionTest(unittest.TestCase):
         with self.assertRaises(LaunchRefused):
             close_mission(self.ports, PROJECT, "CAP-1")
 
-    def test_le_terminal_du_captain_se_ferme_apres_la_mission_enregistree_et_le_message(self):
+    def test_the_captain_terminal_closes_after_the_recorded_mission_and_the_message(self):
         start_mission(self.ports, self.config, PROJECT, "CAP-1")
-        ordre = []
-        self.ports.orchestrator.close_terminal = lambda terminal: ordre.append(
+        order = []
+        self.ports.orchestrator.close_terminal = lambda terminal: order.append(
             ("terminal", self.ports.store.mission("acme/app:CAP-1")["status"], self.ports.store.agents()))
-        close_mission(self.ports, PROJECT, "CAP-1", announce=lambda: ordre.append("message"))
-        self.assertEqual(ordre, ["message", ("terminal", "closed", [])])
+        close_mission(self.ports, PROJECT, "CAP-1", announce=lambda: order.append("message"))
+        self.assertEqual(order, ["message", ("terminal", "closed", [])])
 
-    def test_une_panne_d_orca_n_empeche_pas_la_cloture(self):
+    def test_an_orca_failure_does_not_prevent_closing(self):
         start_mission(self.ports, self.config, PROJECT, "CAP-1")
-        panne = mock.Mock(side_effect=RuntimeError("orca is down"))
-        self.ports.orchestrator.close_box = self.ports.orchestrator.close_terminal = panne
+        failure = mock.Mock(side_effect=RuntimeError("orca is down"))
+        self.ports.orchestrator.close_box = self.ports.orchestrator.close_terminal = failure
         with contextlib.redirect_stderr(io.StringIO()) as err:
             close_mission(self.ports, PROJECT, "CAP-1")
         self.assertEqual((self.ports.store.mission("acme/app:CAP-1")["status"], self.ports.store.agents()),
@@ -567,12 +567,12 @@ class ReloadMissionTest(unittest.TestCase):
     def _facts(self):
         return self.ports.orchestrator.messages_to(self.CAPTAIN, "fact")
 
-    def test_reload_relit_les_issues_sans_les_compter_comme_un_ordre_change(self):
+    def test_reload_reads_the_issues_again_without_counting_them_as_a_changed_order(self):
         self.ports.code_host.add_issue(PROJECT, 61, "Late", milestone="CAP-1")
         self.assertEqual(self._reload(), [])
         self.assertEqual([i["number"] for i in self.ports.store.mission(self.MISSION)["issues"]], [61])
 
-    def test_relit_les_ordres_et_previent_le_captain(self):
+    def test_reads_the_orders_again_and_warns_the_captain(self):
         self._write_orders(workflows='["quick"]')
         self.assertEqual(self._reload(), ["workflows"])
         self.assertEqual(self.ports.store.mission(self.MISSION)["orders"]["workflows"], ["quick"])
@@ -582,7 +582,7 @@ class ReloadMissionTest(unittest.TestCase):
                                      "detail": {"mission": self.MISSION, "changed": ["workflows"],
                                                 "by": "first-mate"}})
 
-    def test_un_workflow_retire_des_ordres_est_refuse_sans_redemarrer(self):
+    def test_a_workflow_removed_from_the_orders_is_refused_without_restarting(self):
         self.ports.code_host.add_issue(PROJECT, 50, "In mission", milestone="CAP-1")
         self._write_orders(workflows='["quick"]')
         self._reload()
@@ -590,7 +590,7 @@ class ReloadMissionTest(unittest.TestCase):
             launch(self.ports, self.config, "build", PROJECT, issue=50, caller=self.CAPTAIN)
         self.assertIn("workflow 'build' is not allowed by the mission's orders", str(raised.exception))
 
-    def test_un_budget_releve_garde_la_depense_et_rouvre_les_lancements(self):
+    def test_a_raised_budget_keeps_the_spend_and_reopens_the_launches(self):
         self.ports.code_host.add_issue(PROJECT, 50, "In mission", milestone="CAP-1")
         self.ports.store.save_mission({**self.ports.store.mission(self.MISSION), "spent_usd": 21.0})
         self._write_orders(budget="50.0")
@@ -600,16 +600,16 @@ class ReloadMissionTest(unittest.TestCase):
         self.assertEqual(self._facts()[0].body["detail"]["changed"], ["budget_usd"])
         self.assertTrue(launch(self.ports, self.config, "quick", PROJECT, issue=50, caller=self.CAPTAIN))
 
-    def test_des_ordres_identiques_n_envoient_rien(self):
+    def test_identical_orders_send_nothing(self):
         self.assertEqual(self._reload(), [])
         self.assertEqual(self._facts(), [])
 
-    def test_le_captain_qui_recharge_n_est_pas_prevenu(self):
+    def test_the_reloading_captain_is_not_warned(self):
         self._write_orders(workflows='["quick"]')
         self.assertEqual(self._reload(caller=self.CAPTAIN), ["workflows"])
         self.assertEqual(self._facts(), [])
 
-    def test_des_ordres_illisibles_sont_refuses_et_les_anciens_restent(self):
+    def test_unreadable_orders_are_refused_and_the_old_ones_stay(self):
         stored = self.ports.store.mission(self.MISSION)
         for block, reason in (("objective =", "are not valid TOML"), ("budget_usd = 5", "need an `objective`")):
             self.ports.code_host.add_milestone(PROJECT, "CAP-1", f"```toml # runwright\n{block}\n```")
@@ -619,7 +619,7 @@ class ReloadMissionTest(unittest.TestCase):
         self.assertEqual(self.ports.store.mission(self.MISSION), stored)
         self.assertEqual(self._facts(), [])
 
-    def test_refuse_une_mission_close_ou_jamais_demarree(self):
+    def test_refuses_a_closed_or_never_started_mission(self):
         close_mission(self.ports, PROJECT, "CAP-1")
         for milestone, reason in (("CAP-1", "mission acme/app:CAP-1 is closed, not active"),
                                   ("CAP-2", "no mission acme/app:CAP-2: start it first")):
@@ -641,7 +641,7 @@ class ResumeTest(unittest.TestCase):
         self.ports.store.save_run(state)
         return run_id
 
-    def test_reprend_un_run_failed_sur_son_noeud_dans_un_nouveau_terminal(self):
+    def test_resumes_a_failed_run_on_its_node_in_a_new_terminal(self):
         run_id = self.failed_run()
         self.assertEqual(resume(self.ports, self.config, run_id), run_id)
         state = self.ports.store.load_run(run_id)
@@ -649,20 +649,20 @@ class ResumeTest(unittest.TestCase):
         self.assertEqual(self.ports.store.events(run_id, "run_resumed")[0]["node"], "proof")
         self.assertEqual(state["context"]["terminal"], f"terminal:run {run_id}")
 
-    def test_refuse_un_run_qui_n_est_pas_failed(self):
+    def test_refuses_a_run_that_is_not_failed(self):
         run_id = launch(self.ports, self.config, "quick", PROJECT, issue=42)
         with self.assertRaises(LaunchRefused) as raised:
             resume(self.ports, self.config, run_id)
         self.assertIn("only a parked or failed run", str(raised.exception))
 
-    def test_refuse_quand_l_issue_a_deja_un_run_vivant(self):
+    def test_refuses_when_the_issue_already_has_a_live_run(self):
         run_id = self.failed_run()
         launch(self.ports, self.config, "quick", PROJECT, issue=42)
         with self.assertRaises(LaunchRefused) as raised:
             resume(self.ports, self.config, run_id)
         self.assertIn("already played", str(raised.exception))
 
-    def test_un_run_failed_en_gate_renvoie_son_escalade(self):
+    def test_a_failed_run_at_a_gate_sends_its_escalation_again(self):
         run_id = self.failed_run(waiting={"units": [], "escalation": {"cause": "gate.ready"}})
         self.ports.store.append(run_id, "escalation", "proof", {"item": "acme/app#42", "run": run_id, "node": "proof",
                                                                 "cause": "gate.ready", "to": "first-mate"})
@@ -672,15 +672,15 @@ class ResumeTest(unittest.TestCase):
         self.assertEqual([m.body["cause"] for m in sent], ["gate.ready"])
         self.assertEqual(sent[0].sender, f"run:{run_id}")
 
-    def test_la_reprise_remet_a_zero_le_compteur_de_questions_de_l_unite(self):
-        """#60 : un run failed dont l'unité a épuisé ses tours de questions repart sur un compteur neuf ; sa première
-        question est relayée au rôle, pas escaladée en `code.loop`."""
+    def test_the_resume_resets_the_question_counter_of_the_unit(self):
+        """#60: a failed run whose unit exhausted its question rounds leaves on a fresh counter; its first question is
+        relayed to the role, not escalated as `code.loop`."""
         run_id = self.failed_run()
         state = self.ports.store.load_run(run_id)
         state["node"] = "code"
         exhausted = {**new_unit(run_id, "code", 1, None), "worker": "w-old",
                      "rounds": self.config.get("max_exchange_rounds", 3)}
-        state["waiting"] = {"units": [exhausted], "escalation": None}  # comme l'a laissé le passage tombé
+        state["waiting"] = {"units": [exhausted], "escalation": None}  # as the fallen pass left it
         self.ports.store.save_run(state)
         resume(self.ports, self.config, run_id)
         self.ports.orchestrator.send(f"run:{run_id}", "question", {"unit": f"{run_id}:code:1", "to": "architect",
@@ -691,7 +691,7 @@ class ResumeTest(unittest.TestCase):
         self.assertEqual([], [m.body["cause"] for m in self.ports.orchestrator.messages_to("first-mate", "escalation")])
         self.assertIn("C2?", self.ports.orchestrator.started[-1]["prompt"])
 
-    def test_une_escalade_jamais_journalisee_est_reconstruite(self):
+    def test_a_never_journaled_escalation_is_rebuilt(self):
         run_id = self.failed_run(waiting={"units": [], "escalation": {"cause": "gate.ready"}})
         resume(self.ports, self.config, run_id)
         self.assertEqual(self.ports.orchestrator.messages_to("first-mate", "escalation")[0].body["node"], "proof")
@@ -703,7 +703,7 @@ if __name__ == "__main__":
 
 class ParkedCase(unittest.TestCase):
     def setUp(self):
-        home = tempfile.TemporaryDirectory()  # jamais le registre de la vraie machine
+        home = tempfile.TemporaryDirectory()  # never the registry of the real machine
         self.addCleanup(home.cleanup)
         patcher = mock.patch.dict(os.environ, {"RUNWRIGHT_HOME": home.name})
         patcher.start()
@@ -715,7 +715,7 @@ class ParkedCase(unittest.TestCase):
             self.ports.code_host.add_issue(PROJECT, number, f"Issue {number}", type="Task")
 
     def parked_run(self, node="merge_gate", issue=12, context=None, **changes) -> str:
-        """Un run de build parqué sur `node`, comme le laisse le moteur (`waiting` vidé)."""
+        """A build run parked on `node`, as the engine leaves it (`waiting` emptied)."""
         run_id = launch(self.ports, self.config, "build", PROJECT, issue=issue, trust="review")
         state = self.store.load_run(run_id)
         state.update({"status": "parked", "node": node, "waiting": None, **changes})
@@ -739,7 +739,7 @@ class ParkedCase(unittest.TestCase):
         return str(raised.exception)
 
     def parked_by_its_workflow(self, issue=12) -> str:
-        """Un run mené par son workflow jusqu'à `plan.done -> park` ; le workflow est celui du projet."""
+        """A run led by its workflow up to `plan.done -> park`; the workflow is the project's."""
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         workflows = Path(folder.name, ".runwright", "workflows")
@@ -753,7 +753,7 @@ class ParkedCase(unittest.TestCase):
 
 
 class ResumeParkedTest(ParkedCase):
-    def test_un_run_parque_en_gate_reprend_sur_ce_gate_avec_sa_pr(self):
+    def test_a_run_parked_at_a_gate_resumes_on_that_gate_with_its_pr(self):
         run_id = self.parked_run(context={"repos": {"app": {"pr": 7, "branch": "runwright/12-x"}}})
         self.assertEqual(run_id, resume(self.ports, self.config, run_id))
         state = self.play(run_id)
@@ -763,11 +763,11 @@ class ResumeParkedTest(ParkedCase):
         self.assertEqual([], self.orch.worktrees)
         self.assertEqual("parked", self.events(run_id, "run_resumed")[0]["from"])
 
-    def test_un_run_ni_parque_ni_failed_n_est_pas_repris(self):
+    def test_a_run_neither_parked_nor_failed_is_not_resumed(self):
         run_id = launch(self.ports, self.config, "build", PROJECT, issue=12)
         self.assertEqual(f"run {run_id} is running: only a parked or failed run can be resumed", self.refused(run_id))
 
-    def test_un_noeud_de_worker_repart_dans_le_meme_worktree_avec_la_consigne_de_reprise(self):
+    def test_a_worker_node_leaves_again_in_the_same_worktree_with_the_resume_instruction(self):
         run_id = self.parked_run(node="code", context={"repos": {PROJECT: {"worktree": "/work/w"}}})
         resume(self.ports, self.config, run_id)
         state = self.play(run_id)
@@ -777,7 +777,7 @@ class ResumeParkedTest(ParkedCase):
         self.assertEqual(1, state.passes["code"])
         self.assertEqual(["code"], [event["node"] for event in self.store.events(run_id, "node_started")])
 
-    def test_un_gate_dont_la_politique_est_park_redemande_au_lieu_de_reparquer(self):
+    def test_a_gate_whose_policy_is_park_asks_again_instead_of_parking_again(self):
         run_id = self.parked_run(gates={"merge": "park", "plan": "skip"})
         resume(self.ports, self.config, run_id)
         state = self.play(run_id)
@@ -785,13 +785,13 @@ class ResumeParkedTest(ParkedCase):
                          (state.status, state.waiting["escalation"]["cause"], state.gates["merge"]))
         self.assertEqual({"merge": "ask", "plan": "skip"}, self.events(run_id, "gates")[0]["gates"])
 
-    def test_l_instruction_de_la_reprise_arrive_au_worker(self):
+    def test_the_resume_instruction_reaches_the_worker(self):
         run_id = self.parked_run(node="code")
         resume(self.ports, self.config, run_id, instruction="apply the review on X")
         self.play(run_id)
         self.assertIn("apply the review on X", self.orch.started[0]["prompt"])
 
-    def test_sans_couloir_libre_la_reprise_est_refusee_et_le_run_reste_parque(self):
+    def test_without_a_free_lane_the_resume_is_refused_and_the_run_stays_parked(self):
         run_id = self.parked_run()
         for number in (13, 14):
             launch(self.ports, self.config, "build", PROJECT, issue=number)
@@ -799,7 +799,7 @@ class ResumeParkedTest(ParkedCase):
                          self.refused(run_id))
         self.assertEqual("parked", self.store.load_run(run_id)["status"])
 
-    def test_un_slot_repris_entre_temps_est_remplace_par_le_plus_petit_libre(self):
+    def test_a_slot_taken_in_the_meantime_is_replaced_by_the_smallest_free_one(self):
         run_id = self.parked_run()
         other = launch(self.ports, self.config, "build", PROJECT, issue=13)
         self.assertEqual(0, self.store.load_run(other)["context"]["slot"])
@@ -807,12 +807,12 @@ class ResumeParkedTest(ParkedCase):
         context = self.store.load_run(run_id)["context"]
         self.assertEqual((1, 20020), (context["slot"], context["port_base"]))
 
-    def test_un_run_parque_par_son_workflow_ne_se_reprend_pas(self):
+    def test_a_run_parked_by_its_workflow_is_not_resumed(self):
         run_id = self.parked_by_its_workflow()
         self.assertEqual(f"run {run_id} was parked by its workflow after node plan (plan.done -> park): "
                          f"nothing to resume; abandon it", self.refused(run_id))
 
-    def test_c6_un_run_improve_parque_ne_se_reprend_pas_et_son_worktree_reste(self):
+    def test_c6_a_parked_improve_run_is_not_resumed_and_its_worktree_stays(self):
         run_id = self.parked_run(workflow="improve", node="proposal_gate",
                                  context={"repos": {"app": {"worktree": "/work/w", "branch": "runwright/12-x"}}})
         self.orch.worktrees.append("/work/w")
@@ -822,11 +822,11 @@ class ResumeParkedTest(ParkedCase):
         self.assertEqual("/work/w", self.store.load_run(run_id)["context"]["repos"]["app"]["worktree"])
         self.assertEqual("parked", self.store.load_run(run_id)["status"])
 
-    def test_c6_un_run_improve_failed_est_refuse_de_meme(self):
+    def test_c6_a_failed_improve_run_is_refused_the_same(self):
         run_id = self.parked_run(workflow="improve", node="code", status="failed")
         self.assertEqual(f"run {run_id} plays improve, which was removed: launch build on #12", self.refused(run_id))
 
-    def test_launch_refuse_de_repartir_par_dessus_un_run_parque(self):
+    def test_launch_refuses_to_start_over_a_parked_run(self):
         run_id = self.parked_run()
         with self.assertRaises(LaunchRefused) as raised:
             launch(self.ports, self.config, "build", PROJECT, issue=12)
@@ -834,7 +834,7 @@ class ResumeParkedTest(ParkedCase):
                          f"runwright resume {run_id}, or runwright abandon {run_id} to start over",
                          str(raised.exception))
 
-    def test_un_noeud_disparu_du_workflow_est_un_refus_et_non_une_erreur(self):
+    def test_a_node_gone_from_the_workflow_is_a_refusal_and_not_an_error(self):
         for status in ("parked", "failed"):
             with self.subTest(status):
                 run_id = self.parked_run(node="old_node", status=status)
@@ -846,7 +846,7 @@ class ResumeParkedTest(ParkedCase):
                 self.assertNotEqual(run_id, other)
                 self.store.save_run({**self.store.load_run(other), "status": "done"})
 
-    def test_launch_n_est_pas_refuse_par_un_run_parque_par_son_workflow(self):
+    def test_launch_is_not_refused_by_a_run_parked_by_its_workflow(self):
         run_id = self.parked_by_its_workflow()
         self.assertNotEqual(run_id, launch(self.ports, self.config, "parks", PROJECT, issue=12))
 
@@ -859,7 +859,7 @@ class AbandonTest(ParkedCase):
         self.ports.code_host.open_pull_request(PROJECT, "runwright/12-x", "t", "b")
         self.pr = self.ports.code_host.find_pull_request(PROJECT, "runwright/12-x").number
 
-    def test_abandon_retire_les_worktrees_et_nomme_la_pr_laissee_ouverte(self):
+    def test_abandon_removes_the_worktrees_and_names_the_pr_left_open(self):
         paths = [self.orch.create_worktree(f"/r/{name}", "runwright/12-x") for name in ("api", "web")]
         run_id = self.parked_run(context={"repos": {"api": {"worktree": paths[0], "pr": self.pr},
                                                     "web": {"worktree": paths[1]}}})
@@ -873,8 +873,8 @@ class AbandonTest(ParkedCase):
         with self.assertRaisesRegex(LaunchRefused, f"run {run_id} is already abandoned"):
             abandon(self.ports, run_id, "director")
 
-    def test_abandon_va_au_bout_quand_un_worktree_ne_se_retire_pas(self):
-        """#49 : un worktree déjà parti (ou un repo en échec) ne laisse pas le run parqué ; les autres sont retirés."""
+    def test_abandon_goes_to_the_end_when_a_worktree_cannot_be_removed(self):
+        """#49: a worktree already gone (or a failing repo) does not leave the run parked; the others are removed."""
         gone, present = "/r/api/.worktrees/gone", self.orch.create_worktree("/r/web", "runwright/12-x")
         run_id = self.parked_run(context={"repos": {"api": {"worktree": gone}, "web": {"worktree": present}}})
         remove = self.orch.remove_worktree
@@ -890,8 +890,8 @@ class AbandonTest(ParkedCase):
         self.assertTrue(report[0].startswith(f"Abandoned run {run_id}"))
         self.assertEqual("director", self.store.load_run(run_id)["context"]["abandoned"]["by"])
 
-    def test_abandon_nomme_chaque_worktree_qu_il_n_a_pas_retire(self):
-        """#49 : le rapport dit quel worktree reste et pourquoi ; l'état le garde."""
+    def test_abandon_names_each_worktree_it_did_not_remove(self):
+        """#49: the report says which worktree remains and why; the state keeps it."""
         run_id = self.parked_run(context={"repos": {"api": {"worktree": "/r/api/.worktrees/locked"}}})
         with mock.patch.object(self.orch, "remove_worktree", side_effect=RuntimeError("worktree is locked")):
             report = abandon(self.ports, run_id, "director")
@@ -900,14 +900,14 @@ class AbandonTest(ParkedCase):
         self.assertEqual("/r/api/.worktrees/locked",
                          self.store.load_run(run_id)["context"]["repos"]["api"]["worktree"])
 
-    def test_un_run_abandonne_n_est_pas_ranime_par_run(self):
+    def test_an_abandoned_run_is_not_revived_by_run(self):
         run_id = self.parked_run(status="failed")
         abandon(self.ports, run_id, "director")
         with self.assertRaisesRegex(LaunchRefused, f"run {run_id} was abandoned: launch the issue again"):
             revive(self.ports, RunState(**self.store.load_run(run_id)))
         self.assertEqual("failed", self.store.load_run(run_id)["status"])
 
-    def test_un_run_vivant_ne_s_abandonne_pas(self):
+    def test_a_live_run_cannot_be_abandoned(self):
         run_id = launch(self.ports, self.config, "build", PROJECT, issue=12)
         with self.assertRaises(LaunchRefused) as raised:
             abandon(self.ports, run_id, "director")

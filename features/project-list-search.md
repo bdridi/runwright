@@ -32,8 +32,8 @@ and the counters ("2 need a decision"); the list is not in the page. When the di
 about 86% of the width over a dimmed backdrop, with the search, the cards and the status pinned in it.
 
 **C4: the drawer closes.**
-Given the drawer open, then it closes on a tap on the backdrop, on Esc, on choosing `flownest` (the top button now reads
-`flownest`), and when the route changes (back button). Focus returns to the top button.
+Given the drawer open, then it closes on a tap on the backdrop, on Esc, on choosing `orchard` (the top button now reads
+`orchard`), and when the route changes (back button). Focus returns to the top button.
 
 ## Out of scope
 

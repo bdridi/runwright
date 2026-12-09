@@ -1,4 +1,4 @@
-"""Tests du rendu d'un journal : le résumé de chaque kind et la coupe à 120 caractères."""
+"""Tests of the rendering of a journal: the summary of each kind and the cut at 120 characters."""
 
 import unittest
 
@@ -10,8 +10,8 @@ def summary(kind: str, data: dict, full: bool = False) -> str:
     return journal.render(None, "r", [event], full)[1].split("  ", 4)[4]
 
 
-class ResumesTest(unittest.TestCase):
-    def test_chaque_kind_a_son_resume(self):
+class SummariesTest(unittest.TestCase):
+    def test_each_kind_has_its_summary(self):
         cases = [
             ("run_started", {"workflow": "quick", "trust": "full", "gates": {"merge": "ask"}},
              'workflow quick, trust full, gates {"merge":"ask"}'),
@@ -42,27 +42,27 @@ class ResumesTest(unittest.TestCase):
             with self.subTest(kind=kind, data=data):
                 self.assertEqual(summary(kind, data), expected)
 
-    def test_un_kind_inconnu_montre_sa_donnee_en_json_compact(self):
+    def test_an_unknown_kind_shows_its_data_in_compact_json(self):
         self.assertEqual(summary("something_new", {"a": [1, 2], "b": "é"}), '{"a":[1,2],"b":"é"}')
 
-    def test_une_donnee_sans_aucun_champ_ne_leve_jamais(self):
+    def test_data_without_any_field_never_raises(self):
         for kind in [*journal._SUMMARIES, "something_new"]:
             with self.subTest(kind=kind):
                 self.assertIsInstance(summary(kind, {}, full=True), str)
 
-    def test_le_resume_est_coupe_au_dela_de_120_caracteres(self):
+    def test_the_summary_is_cut_beyond_120_characters(self):
         self.assertEqual(summary("node_result", {"result": "a" * 120}), "a" * 120)
         self.assertEqual(summary("node_result", {"result": "a" * 121}), "a" * 119 + "…")
 
-    def test_un_resume_sur_plusieurs_lignes_tient_sur_une_seule_avec_des_espaces(self):
+    def test_a_multiline_summary_fits_on_one_line_with_spaces(self):
         data = {"result": "done", "summary": "First.\nSecond.\r\nThird."}
         for full in (False, True):
             with self.subTest(full=full):
                 self.assertEqual(summary("worker_report", data, full), "done: First. Second. Third.")
 
 
-class EnTeteTest(unittest.TestCase):
-    def test_un_run_sans_issue_est_une_demande_sur_son_projet(self):
+class HeaderTest(unittest.TestCase):
+    def test_a_run_without_an_issue_is_a_request_on_its_project(self):
         run = {"workflow": "shape", "project": "acme/app", "issue": None, "status": "running", "node": "frame"}
         self.assertEqual(journal.render(run, "shape-1", [], False)[0],
                          "Journal of run shape-1: shape on request in acme/app, running at node frame, 0 event(s)")

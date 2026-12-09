@@ -1,11 +1,11 @@
-"""Le fichier de config commenté : chaque réglage de `config/default.toml`, ajouté en commentaire à une config qui ne le
-donne pas. Seuls des commentaires s'ajoutent : aucune valeur ne change, aucune ligne du fichier n'est touchée.
+"""The commented config file: every setting of `config/default.toml`, added as a comment to a config that does not give
+it. Only comments are added: no value changes, no line of the file is touched.
 
-Le gabarit est le texte des défauts, relu à chaque appel : un défaut ajouté plus tard y paraît.
+The template is the text of the defaults, read again on each call: a default added later appears in it.
 
-    completed(text, level) -> (texte, nombre de réglages ajoutés)
-    add_missing(path, level) -> les noms des réglages ajoutés au fichier
-    complete(path, level) -> la ligne du rapport
+    completed(text, level) -> (text, number of settings added)
+    add_missing(path, level) -> the names of the settings added to the file
+    complete(path, level) -> the report line
 """
 
 import re
@@ -15,26 +15,26 @@ from pathlib import Path
 
 from runwright import config as configs
 
-# Ce qui n'a de sens que pour toute la machine (un réglage ou une table) : le fichier d'un projet ne le reçoit pas.
+# What only makes sense for the whole machine (a setting or a table): a project's file does not get it.
 MACHINE_ONLY = ("capacity.building.machine_lanes", "capacity.shaping.machine_lanes", "monitor", "dashboard", "costs",
                 "agents.remote_control", "agents.first-mate", "charters.first-mate", "defects.home",
                 "defects.recheck_minutes")
 
-# La tête d'un fichier de la machine neuf. `<alias>` empêche de lire l'exemple comme une table.
+# The head of a new machine file. `<alias>` keeps the example from being read as a table.
 MACHINE_PREAMBLE = """\
-# La configuration de Runwright pour cette machine. Fusion, de la plus faible à la plus forte : les défauts du plugin
-# < ce fichier < <projet>/.runwright/config.toml < les ordres d'une mission. Un réglage commenté montre son défaut.
-# Le registre des projets s'ajoute à la fin du fichier, une table par projet :
+# Runwright's configuration for this machine. Merge, from weakest to strongest: the plugin's defaults
+# < this file < <project>/.runwright/config.toml < the orders of a mission. A commented setting shows its default.
+# The project registry goes at the end of the file, one table per project:
 # [projects.<alias>]
 # project = "<owner>/<repo>"
-# path = "<le dossier du projet>"
+# path = "<the project folder>"
 
 """
 
 
 @dataclass(frozen=True)
 class _Setting:
-    """Un réglage des défauts : sa table, sa clé, et ses lignes (la clé puis ses commentaires)."""
+    """A setting of the defaults: its table, its key, and its lines (the key then its comments)."""
 
     table: tuple
     key: str
@@ -46,7 +46,7 @@ class _Setting:
 
     @property
     def written_key(self) -> str:
-        """La clé telle que les défauts l'écrivent, guillemets compris."""
+        """The key as the defaults write it, quotes included."""
         return self.lines[0].partition("=")[0].strip()
 
     @property
@@ -55,14 +55,15 @@ class _Setting:
 
 
 def completed(text: str, level: str) -> tuple[str, int]:
-    """Le texte avec chaque réglage du niveau (`project` ou `machine`) qui lui manque, ajouté en commentaire, et leur
-    nombre."""
+    """The text with each setting of the level (`project` or `machine`) it lacks, added as a comment, and their
+    number."""
     result, added = _completion(text, level)
     return result, len(added)
 
 
 def add_missing(path: Path, level: str) -> list[str]:
-    """Complète le fichier (absent : vide) ; ne l'écrit que si un réglage s'ajoute. Rend les noms des réglages ajoutés."""
+    """Complete the file (absent: empty); only write it if a setting is added. Return the names of the added
+    settings."""
     text = path.read_bytes().decode("utf-8") if path.is_file() else ""
     result, added = _completion(text, level)
     if added:
@@ -72,7 +73,7 @@ def add_missing(path: Path, level: str) -> list[str]:
 
 
 def complete(path: Path, level: str) -> str:
-    """Comme `add_missing`, et rend la ligne du rapport."""
+    """Like `add_missing`, and return the report line."""
     added = add_missing(path, level)
     return f"{path}: {len(added)} settings added, commented" if added else f"{path}: already complete"
 
@@ -86,10 +87,10 @@ def _completion(text: str, level: str) -> tuple[str, list[_Setting]]:
     return head + _with_settings(text, missing, headers), missing
 
 
-# ---------- le gabarit, tiré du texte des défauts ----------
+# ---------- the template, taken from the text of the defaults ----------
 
 def _template(defaults: str) -> tuple[dict, list[_Setting]]:
-    """Les en-têtes de table (chemin -> lignes) et les réglages des défauts, dans leur ordre."""
+    """The table headers (path -> lines) and the settings of the defaults, in their order."""
     headers, settings, table = {}, [], ()
     for block in _blocks(defaults.splitlines()):
         if block[0].startswith("["):
@@ -102,8 +103,8 @@ def _template(defaults: str) -> tuple[dict, list[_Setting]]:
 
 
 def _blocks(lines: list[str]):
-    """Les blocs du texte : une ligne d'en-tête ou de clé, puis les lignes indentées ou en commentaire qui la suivent.
-    Ce qui précède le premier bloc (le commentaire de tête du fichier) est laissé."""
+    """The blocks of the text: a header or key line, then the indented or comment lines that follow it.
+    What precedes the first block (the head comment of the file) is left out."""
     block = []
     for line in lines:
         if line and not line[0].isspace() and line[0] != "#":
@@ -120,7 +121,7 @@ def _blocks(lines: list[str]):
 
 
 def _table_of(line: str) -> tuple | None:
-    """Le chemin de la table qu'une ligne d'en-tête ouvre (`[a.b]`, `[[a]]`) ; None si ce n'en est pas une."""
+    """The path of the table a header line opens (`[a.b]`, `[[a]]`); None if it is not one."""
     if not line.startswith("["):
         return None
     try:
@@ -135,7 +136,7 @@ def _table_of(line: str) -> tuple | None:
 
 
 def _belongs(setting: _Setting, level: str) -> bool:
-    """La machine peut tout régler pour ses projets ; un projet, tout sauf `MACHINE_ONLY`."""
+    """The machine may set everything for its projects; a project, everything but `MACHINE_ONLY`."""
     if level == "machine":
         return True
     only = [tuple(dotted.split(".")) for dotted in MACHINE_ONLY]
@@ -143,7 +144,7 @@ def _belongs(setting: _Setting, level: str) -> bool:
 
 
 def _missing(text: str, settings: list[_Setting]) -> list[_Setting]:
-    """Les réglages que le fichier ne donne pas et dont il ne porte pas déjà la clé en commentaire."""
+    """The settings the file does not give and whose key it does not already hold as a comment."""
     values = configs.migrated_capacity(tomllib.loads(text))
     lines = _lines_by_table(text)
     return [setting for setting in settings
@@ -151,8 +152,8 @@ def _missing(text: str, settings: list[_Setting]) -> list[_Setting]:
 
 
 def _has_commented_key(lines: set[tuple[tuple, str]], setting: _Setting) -> bool:
-    """Une ligne `# <clé> =` de sa table, quelle que soit sa valeur : un défaut ou un commentaire changé n'est pas un
-    réglage nouveau. Une seule espace au plus après `#` : les lignes d'explication en retrait ne comptent pas."""
+    """A `# <key> =` line of its table, whatever its value: a changed default or comment is not a new setting. One space
+    at most after `#`: the indented explanation lines do not count."""
     pattern = re.compile(rf"#\s?{re.escape(setting.written_key)}\s*=")
     return any(table == setting.table and pattern.match(line) for table, line in lines)
 
@@ -166,8 +167,8 @@ def _given(values, path: tuple) -> bool:
 
 
 def _lines_by_table(text: str) -> set[tuple[tuple, str]]:
-    """Les lignes du fichier, chacune avec sa table : le dernier en-tête vu, actif ou commenté. Une ligne active rend la
-    main à l'en-tête actif."""
+    """The lines of the file, each with its table: the last header seen, active or commented. An active line gives
+    control back to the active header."""
     lines = text.splitlines(keepends=True)
     tables = _active_tables(lines)
     found, active, current = set(), (), ()
@@ -182,10 +183,10 @@ def _lines_by_table(text: str) -> set[tuple[tuple, str]]:
     return found
 
 
-# ---------- la place des réglages ajoutés ----------
+# ---------- where the added settings go ----------
 
 def _with_settings(text: str, settings: list[_Setting], headers: dict) -> str:
-    """Le texte et ses réglages ajoutés : dans leur table quand le fichier l'a, sinon à la fin sous son en-tête."""
+    """The text and its added settings: in their table when the file has it, else at the end under its header."""
     lines = text.splitlines(keepends=True)
     if lines and not lines[-1].endswith("\n"):
         lines[-1] += "\n"
@@ -200,7 +201,7 @@ def _with_settings(text: str, settings: list[_Setting], headers: dict) -> str:
 
 
 def _active_tables(lines: list[str]) -> dict:
-    """La ligne de chaque en-tête actif du fichier, et la table qu'il ouvre. Un `[` dans une valeur n'en est pas un."""
+    """The line of each active header of the file, and the table it opens. A `[` inside a value is not one."""
     tables = {}
     for at, line in enumerate(lines):
         table = _table_of(line)
@@ -210,8 +211,8 @@ def _active_tables(lines: list[str]) -> dict:
 
 
 def _insertion_point(lines: list[str], tables: dict, table: tuple) -> int:
-    """Après la dernière ligne active de la table et les commentaires indentés qui la continuent ; le haut du fichier
-    pour une racine sans ligne active."""
+    """After the last active line of the table and the indented comments that continue it; the top of the file for a
+    root without an active line."""
     start = next((at for at, found in tables.items() if found == table), 0) if table else 0
     end = next((at for at in sorted(tables) if at > start or not table), len(lines))
     active = [at for at in range(start, end) if _is_active(lines[at])]
@@ -230,7 +231,7 @@ def _is_active(line: str) -> bool:
 
 
 def _between_statements(lines: list[str], at: int) -> bool:
-    """Vrai quand ce qui précède la ligne `at` est du TOML complet : on n'est dans aucune valeur sur plusieurs lignes."""
+    """True when what precedes line `at` is complete TOML: we are inside no multi-line value."""
     try:
         tomllib.loads("".join(lines[:at]))
     except tomllib.TOMLDecodeError:
@@ -239,7 +240,7 @@ def _between_statements(lines: list[str], at: int) -> bool:
 
 
 def _appended(lines: list[str], settings: list[_Setting], headers: dict) -> list[str]:
-    """Les tables que le fichier n'a pas, en commentaire, dans l'ordre des défauts, une ligne vide avant chacune."""
+    """The tables the file does not have, as comments, in the order of the defaults, an empty line before each."""
     added = []
     for table in dict.fromkeys(setting.table for setting in settings):
         if lines or added:

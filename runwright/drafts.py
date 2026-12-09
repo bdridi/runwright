@@ -1,6 +1,6 @@
-"""Le format des issues que le shaping publie (ADR 0005) : leurs drafts, leur ordre, leur corps et leur valeur de file.
+"""The format of the issues shaping publishes (ADR 0005): their drafts, their order, their body and their queue value.
 
-Logique pure : `publish_issues` et le shape light d'une session cloud écrivent ainsi la même issue.
+Pure logic: `publish_issues` and the shape light of a cloud session write the same issue this way.
 """
 
 import json
@@ -9,13 +9,13 @@ import re
 from runwright import issue_block
 from runwright.config import field_names, queue_settings
 
-# la fin du bloc est en début de ligne : un ``` dans une chaîne JSON, qui tient sur sa ligne, ne le ferme pas
+# the end of the block is at the start of a line: a ``` in a JSON string, which holds on its line, does not close it
 _BLOCK = re.compile(r"^```json # runwright-drafts[ \t]*\r?\n(.*?)^```", re.DOTALL | re.MULTILINE)
 NO_BLOCK = "no runwright-drafts block"
 
 
 def read(text: str) -> list[dict]:
-    """Les drafts d'un JSON (`{"drafts": [...]}` ou la liste) ou du bloc d'une description de pull request."""
+    """The drafts of a JSON (`{"drafts": [...]}` or the list) or of the block of a pull request description."""
     try:
         data = json.loads(text)
     except json.JSONDecodeError:
@@ -27,18 +27,18 @@ def read(text: str) -> list[dict]:
 
 
 def issues(drafts: list[dict], config: dict | None, repo: str) -> list[dict]:
-    """Les issues à créer, dépendances d'abord ; sans config de projet, ni type, ni milestone, ni champ."""
+    """The issues to create, dependencies first; without a project config, no type, no milestone, no field."""
     base = spec_base(repo)
     return [_issue(draft, config, base) for draft in in_dependency_order(drafts)]
 
 
 def spec_base(repo: str) -> str:
-    """Là où une issue du repo `owner/name` lit sa spec."""
+    """Where an issue of the repo `owner/name` reads its spec."""
     return f"https://github.com/{repo}/blob/main"
 
 
 def in_dependency_order(drafts: list[dict]) -> list[dict]:
-    """Tri topologique : un draft passe après les drafts dont il dépend (les numéros n'imposent rien)."""
+    """Topological sort: a draft goes after the drafts it depends on (the numbers impose nothing)."""
     keys = {d["key"] for d in drafts}
     ordered, placed = [], set()
     pending = list(drafts)
@@ -54,7 +54,7 @@ def in_dependency_order(drafts: list[dict]) -> list[dict]:
 
 
 def body(draft: dict, spec_base: str) -> str:
-    """Le corps du draft, avec le lien vers sa spec et le bloc `toml # runwright` de ses repos s'il en porte."""
+    """The draft's body, with the link to its spec and the `toml # runwright` block of its repos if it holds any."""
     text = draft.get("body", "")
     if draft.get("spec"):
         text = f"{text}\n\nSpec: {spec_base}/{draft['spec']}".strip()
@@ -62,7 +62,8 @@ def body(draft: dict, spec_base: str) -> str:
 
 
 def published_state(queue: dict) -> str:
-    """La valeur de file des issues publiées : `publish_as` (`proposed` ou `ready`) donne la clé, sinon la valeur telle quelle."""
+    """The queue value of the published issues: `publish_as` (`proposed` or `ready`) gives the key, else the value as
+    it is."""
     return queue.get(queue["publish_as"], queue["publish_as"])
 
 
@@ -85,7 +86,7 @@ def _issue(draft: dict, config: dict | None, base: str) -> dict:
 
 
 def _fields(draft: dict, config: dict) -> dict:
-    """Les champs d'issue à poser : le statut est `proposed`, jamais `publish_as` (le director valide)."""
+    """The issue fields to set: the status is `proposed`, never `publish_as` (the director validates)."""
     names = field_names(config)
     size = {"field": names["size"], "value": draft["size"]} if draft.get("size") else None
     return {"status": {"field": names["status"], "value": queue_settings(config)["proposed"]}, "size": size}

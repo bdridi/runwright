@@ -30,15 +30,15 @@ Given the dashboard, then the menu entry reads "Clinic" (no "Insights" anywhere)
 
 **C2: the report, with problems.**
 Given a `doctor.json` captured 4 min ago with `version` at warning ("installed 0.33.2, running 0.34.0", fix
-`runwright upgrade`) and, for project `antimurphy`, `queue field Runwright Status` failing ("lacks parked", fix: the
+`runwright upgrade`) and, for project `bakery`, `queue field Runwright Status` failing ("lacks parked", fix: the
 doctor's own text), then Doctor report shows "checked 4 min ago · run `runwright doctor` to refresh", the section
-"Machine" then one section per project (its alias, e.g. `antimurphy`, full name small), each check on one line with a
+"Machine" then one section per project (its alias, e.g. `bakery`, full name small), each check on one line with a
 status icon and word (ok, warning, failing: never colour alone), its detail, and for a problem its fix. Problems come
 first in a section.
 
 **C3: the signals.**
 Given the same file (2 problems), then the Clinic menu entry shows a red "2", the sidebar-bottom status line reads
-"2 problems · see Clinic" and a click opens Doctor report, and the `antimurphy` card shows "1 problem". Given every check
+"2 problems · see Clinic" and a click opens Doctor report, and the `bakery` card shows "1 problem". Given every check
 `ok`, then there is no count on the menu, the status line reads "Runwright OK", and the report says "All checks pass".
 
 **C4: no report yet, and a stale one.**

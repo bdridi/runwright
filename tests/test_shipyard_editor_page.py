@@ -1,5 +1,5 @@
-"""#165 : l'éditeur de workflows du Shipyard. La page se joue dans `node`, avec un navigateur et un serveur faux ; sans
-`node`, ces tests sont sautés. Le verdict et les refus sont ceux du vrai fournisseur, passés tels quels à la page."""
+"""#165: the workflow editor of the Shipyard. The page runs in `node`, with a fake browser and server; without `node`,
+these tests are skipped. The verdict and refusals are the real provider's, passed as is to the page."""
 
 import json
 import os
@@ -13,13 +13,13 @@ from unittest import mock
 from runwright import shipyard
 from tests.node_script import run_node
 from tests.test_dashboard_english import EMPTY_OVERVIEW, FAKE_BROWSER, PAGE, _words
-from tests.test_shipyard_page import _flownest, _row
+from tests.test_shipyard_page import _orchard, _row
 
 HINT = "a workflow name is lowercase letters, digits and hyphens (e.g. review-only)"
-ALIASES = {**EMPTY_OVERVIEW, "aliases": {"bdridi/flownest": "flownest"}}
+ALIASES = {**EMPTY_OVERVIEW, "aliases": {"acme/orchard": "orchard"}}
 
-# Les éléments que la page touche, avec ce qu'il faut pour qu'elle les peigne ; `fetch` note chaque appel et répond
-# par `given.respond[<route>]` (une file : la dernière réponse se répète).
+# The elements the page touches, with what it takes to paint them; `fetch` notes each call and answers by
+# `given.respond[<route>]` (a queue: the last answer repeats).
 PRELUDE = """
 const given = JSON.parse(require('fs').readFileSync(0, 'utf8')); OV = given.overview;
 for (const id of ['sy-name', 'sy-save', 'sy-banner', 'sy-validity', 'sy-graph', 'sy-file', 'sy-name-hint', 'sy-gutter'])
@@ -42,7 +42,7 @@ const wait = ms => new Promise(done => setTimeout(done, ms));
 
 
 def _editor(body: str, respond: dict | None = None, overview: dict | None = None):
-    """Joue `body` (async) après le script de la page ; rend `[résultat, appels de fetch, modales ouvertes]`."""
+    """Plays `body` (async) after the page script; returns `[result, fetch calls, modals opened]`."""
     page = PAGE.read_text()
     script = page[page.index("<script>") + len("<script>"):page.index("document.addEventListener('click'")]
     play = ("(async () => { const result = await (async () => { " + body + " })();"
@@ -60,11 +60,11 @@ def _plugin_build() -> dict:
 
 
 def _list(*extra, project_layer=True) -> dict:
-    found = _flownest()
+    found = _orchard()
     return {**found, "project_layer": project_layer, "workflows": found["workflows"] + list(extra)}
 
 
-def _open_editor(hash_: str, list_=None, source=None, project="bdridi/flownest", then="return ED;"):
+def _open_editor(hash_: str, list_=None, source=None, project="acme/orchard", then="return ED;"):
     respond = {"workflows": [list_ or _list()], "workflow": [source or {"error": "not found"}]}
     return _editor(f"project = {json.dumps(project)}; location.hash = {json.dumps(hash_)};"
                    "await loadEditor(shipyardRoute()); " + then, respond)
@@ -72,20 +72,20 @@ def _open_editor(hash_: str, list_=None, source=None, project="bdridi/flownest",
 
 @unittest.skipUnless(shutil.which("node"), "node is not installed")
 class ShipyardWaysInTest(unittest.TestCase):
-    """C1 : trois entrées vers l'éditeur."""
+    """C1: three ways into the editor."""
 
-    def test_c1_new_workflow_est_dans_l_en_tete_de_la_liste(self):
-        html, _, _ = _editor("project = 'bdridi/flownest'; location.hash = '#/shipyard/workflows'; DATA = given.respond.data;"
+    def test_c1_new_workflow_is_in_the_list_header(self):
+        html, _, _ = _editor("project = 'acme/orchard'; location.hash = '#/shipyard/workflows'; DATA = given.respond.data;"
                              "return shipyardPage();", {"data": _list()})
         self.assertIn('href="#/shipyard/new"', html)
         self.assertIn("New workflow", _words(html))
 
-    def test_c1_un_workflow_du_plugin_a_duplicate_et_pas_edit(self):
+    def test_c1_a_plugin_workflow_has_duplicate_and_no_edit(self):
         html = self._open(_plugin_build())
         self.assertIn('href="#/shipyard/new?from=plugin/build"', html)
         self.assertNotIn("/shipyard/edit/", html)
 
-    def test_c1_un_workflow_de_la_machine_ou_du_projet_a_les_deux(self):
+    def test_c1_a_machine_or_project_workflow_has_both(self):
         for layer in ("machine", "project"):
             found = {**_plugin_build(), "layer": layer, "name": "review-only"}
             html = self._open(found)
@@ -94,16 +94,16 @@ class ShipyardWaysInTest(unittest.TestCase):
 
     def _open(self, found):
         hash_ = f"#/shipyard/workflows/{found['layer']}/{found['name']}"
-        return _editor(f"project = 'bdridi/flownest'; location.hash = {json.dumps(hash_)}; DATA = given.respond.data;"
+        return _editor(f"project = 'acme/orchard'; location.hash = {json.dumps(hash_)}; DATA = given.respond.data;"
                        "return shipyardPage();", {"data": found})[0]
 
-    def test_c1_dupliquer_un_workflow_du_plugin_ouvre_son_yaml_sous_le_nom_copy(self):
+    def test_c1_duplicating_a_plugin_workflow_opens_its_yaml_under_the_copy_name(self):
         ed, _, _ = _open_editor("#/shipyard/new?from=plugin/build", source=_plugin_build())
         self.assertEqual(("new", "build-copy", "project"), (ed["mode"], ed["name"], ed["layer"]))
         self.assertTrue(ed["text"].startswith("name: build-copy\n"))
         self.assertEqual(_plugin_build()["text"].split("\n", 1)[1], ed["text"].split("\n", 1)[1])
 
-    def test_c1_le_nom_copy_est_pris_dans_n_importe_quelle_couche(self):
+    def test_c1_the_copy_name_is_taken_in_any_layer(self):
         taken = _row("build-copy", "machine")
         ed, _, _ = _open_editor("#/shipyard/new?from=plugin/build", _list(taken), _plugin_build())
         self.assertEqual("build-copy-2", ed["name"])
@@ -111,14 +111,14 @@ class ShipyardWaysInTest(unittest.TestCase):
         ed, _, _ = _open_editor("#/shipyard/new?from=plugin/build", _list(taken, more), _plugin_build())
         self.assertEqual("build-copy-3", ed["name"])
 
-    def test_c1_l_editeur_d_un_doublon_propose_la_machine_et_le_projet(self):
+    def test_c1_the_editor_of_a_duplicate_offers_machine_and_project(self):
         html, _, _ = _open_editor("#/shipyard/new?from=plugin/build", source=_plugin_build(), then="return shipyardEditor();")
         self.assertIn("Duplicate of build", _words(html))
-        self.assertEqual(["Machine", "Project flownest"], re.findall(r'data-sy-layer="\w+" aria-pressed="\w+" >([^<]+)<', html))
+        self.assertEqual(["Machine", "Project orchard"], re.findall(r'data-sy-layer="\w+" aria-pressed="\w+" >([^<]+)<', html))
         self.assertNotIn("Project", _open_editor("#/shipyard/new", _list(project_layer=False), project="all",
                                                    then="return shipyardEditor();")[0].split("Save in")[1])
 
-    def test_c1_new_workflow_ouvre_le_squelette_valide_sous_le_nom_new_workflow(self):
+    def test_c1_new_workflow_opens_the_valid_skeleton_under_the_name_new_workflow(self):
         ed, _, _ = _open_editor("#/shipyard/new")
         self.assertEqual(("new-workflow", "project"), (ed["name"], ed["layer"]))
         self.assertTrue(ed["text"].startswith("name: new-workflow\n"))
@@ -127,7 +127,7 @@ class ShipyardWaysInTest(unittest.TestCase):
             self.assertTrue(answer["valid"], answer["error"])
             self.assertEqual("new-workflow", answer["name"])
 
-    def test_c1_edit_montre_le_nom_et_la_couche_sans_les_laisser_changer(self):
+    def test_c1_edit_shows_the_name_and_layer_without_letting_them_change(self):
         source = {**_plugin_build(), "layer": "machine", "name": "review-only"}
         html, _, _ = _open_editor("#/shipyard/edit/machine/review-only", source=source, then="return shipyardEditor();")
         self.assertIn('id="sy-name" value="review-only" disabled', html)
@@ -136,12 +136,12 @@ class ShipyardWaysInTest(unittest.TestCase):
         ed, _, _ = _open_editor("#/shipyard/edit/machine/review-only", source=source)
         self.assertEqual((source["digest"], "edit"), (ed["base"], ed["mode"]))
 
-    def test_c1_un_workflow_du_plugin_n_a_pas_d_edition(self):
+    def test_c1_a_plugin_workflow_has_no_edit_mode(self):
         html, calls, _ = _open_editor("#/shipyard/edit/plugin/build", then="return shipyardEditor();")
         self.assertIn("cannot be edited", html)
         self.assertEqual(["workflows"], [call["route"] for call in calls])
 
-    def test_c1_un_nom_hors_regle_se_dit_et_bloque_enregistrer(self):
+    def test_c1_an_invalid_name_is_said_and_blocks_saving(self):
         flow = _plugin_build()["flow"]
         out, _, _ = _open_editor("#/shipyard/new", then=f"""
           ED.name = 'Build'; ED.check = {{valid:true, error:null, line:null, name:null, flow:{json.dumps(flow)}}};
@@ -165,25 +165,25 @@ def _verdict(text: str, layer="project") -> dict:
 
 @unittest.skipUnless(shutil.which("node"), "node is not installed")
 class ShipyardLiveCheckTest(unittest.TestCase):
-    """C2 : le graphe et la validité, pendant la frappe ; le verdict est celui du serveur."""
+    """C2: the graph and the validity, while typing; the verdict is the server's."""
 
     def _open(self, then):
         return _open_editor("#/shipyard/new?from=plugin/build", source=_plugin_build(), then=then)
 
-    def test_c2_la_frappe_envoie_le_texte_apres_le_delai_et_une_seule_fois(self):
+    def test_c2_typing_sends_the_text_after_the_delay_and_only_once(self):
         valid = _verdict(_plugin_build()["text"])
         out, calls, _ = _editor("""
-          project = 'bdridi/flownest'; location.hash = '#/shipyard/new?from=plugin/build';
+          project = 'acme/orchard'; location.hash = '#/shipyard/new?from=plugin/build';
           await loadEditor(shipyardRoute()); ED.shell = shipyardEditor(); mountEditor();
           calls.length = 0;
           for (const text of ['a', 'ab', 'abc']) { area.value = text; area.listeners.input(); }
           await wait(100); const early = calls.length; await wait(400);
           return [early, ED.dirty];""", {"workflows": [_list()], "workflow": [_plugin_build()], "check": [valid]})
         self.assertEqual([0, True], out)
-        self.assertEqual([{"project": "bdridi/flownest", "layer": "project", "text": "abc"}],
+        self.assertEqual([{"project": "acme/orchard", "layer": "project", "text": "abc"}],
                          [call["body"] for call in calls if call["route"] == "check"])
 
-    def test_c2_une_reponse_plus_vieille_que_la_derniere_envoyee_est_jetee(self):
+    def test_c2_a_response_older_than_the_last_sent_is_thrown_away(self):
         valid = _verdict(_plugin_build()["text"])
         out, _, _ = self._open(f"""
           const old = {json.dumps({**valid, 'name': 'old'})}, fresh = {json.dumps({**valid, 'name': 'fresh'})};
@@ -194,7 +194,7 @@ class ShipyardLiveCheckTest(unittest.TestCase):
           release(); await first; return ED.check.name;""")
         self.assertEqual("fresh", out)
 
-    def test_c2_un_yaml_invalide_dit_son_erreur_sa_ligne_et_garde_le_dernier_graphe_grise(self):
+    def test_c2_an_invalid_yaml_says_its_error_and_line_and_keeps_the_last_graph_greyed(self):
         text = _copy_text()
         good, bad = _verdict(text), _verdict(_broken(text))
         self.assertEqual(f"line {bad['line']}: node 'review': unknown target node 'coder'", bad["error"])
@@ -214,7 +214,7 @@ class ShipyardLiveCheckTest(unittest.TestCase):
         self.assertIn(f'<div class="bad">{bad["line"]}</div>', gutter)
         self.assertEqual((True, False), (disabled, mark_hidden))
 
-    def test_c2_corrige_il_redit_valid_et_redessine_les_retours_en_pointilles(self):
+    def test_c2_fixed_it_says_valid_again_and_redraws_the_dashed_returns(self):
         good = _verdict(_copy_text())
         out, _, _ = self._open(f"""
           ED.check = {json.dumps(good)}; paintVerdict(); return [elements['sy-validity'].innerHTML, elements['sy-graph'].innerHTML,
@@ -226,14 +226,14 @@ class ShipyardLiveCheckTest(unittest.TestCase):
         self.assertIn('class="gl bk"', graph)
         self.assertFalse(disabled)
 
-    def test_c2_un_nom_du_yaml_different_du_nom_choisi_se_dit_et_bloque_enregistrer(self):
+    def test_c2_a_yaml_name_different_from_the_chosen_name_is_said_and_blocks_saving(self):
         good = _verdict(_plugin_build()["text"])
         out, _, _ = self._open(f"""
           ED.check = {json.dumps(good)}; ED.name = 'build-copy'; paintVerdict();
           return [elements['sy-name-hint'].textContent, elements['sy-save'].disabled];""")
         self.assertEqual(["the YAML's name: is build, it must be build-copy", True], out)
 
-    def test_c2_changer_de_couche_relance_le_verdict_avec_cette_couche(self):
+    def test_c2_changing_layer_reruns_the_verdict_with_that_layer(self):
         out, calls, _ = self._open("""
           calls.length = 0; const seg = {dataset:{syLayer:'machine'}, disabled:false, setAttribute() {}};
           shipyardClick(seg); await wait(50); return ED.layer;""")
@@ -243,41 +243,41 @@ class ShipyardLiveCheckTest(unittest.TestCase):
 
 @unittest.skipUnless(shutil.which("node"), "node is not installed")
 class ShipyardSaveTest(unittest.TestCase):
-    """C3 : enregistrer, ce que la page dit d'avance, et ce qu'elle montre du refus."""
+    """C3: saving, what the page says beforehand, and what it shows of the refusal."""
 
     def _copy(self, then, *extra, respond=None):
         return _open_editor("#/shipyard/new?from=plugin/build", _list(*extra), _plugin_build(), then=then) if respond is None \
-            else _editor("project = 'bdridi/flownest'; location.hash = '#/shipyard/new?from=plugin/build';"
+            else _editor("project = 'acme/orchard'; location.hash = '#/shipyard/new?from=plugin/build';"
                          "await loadEditor(shipyardRoute()); " + then, respond)
 
-    def _notes(self, layer, name, *rows, project="bdridi/flownest"):
+    def _notes(self, layer, name, *rows, project="acme/orchard"):
         return _editor(f"project = {json.dumps(project)}; ED = {{mode:'new', layer:{json.dumps(layer)}, name:{json.dumps(name)},"
                        f" list:given.respond.list}}; return overrideNote();",
                        {"list": _list(*rows)})[0]
 
-    def test_c3_les_trois_avertissements_d_ecrasement(self):
-        self.assertEqual("overrides the plugin's build in flownest", self._notes("project", "build", _row("x", "machine")))
-        self.assertEqual("overrides the machine's review-only in flownest",
+    def test_c3_the_three_overwrite_warnings(self):
+        self.assertEqual("overrides the plugin's build in orchard", self._notes("project", "build", _row("x", "machine")))
+        self.assertEqual("overrides the machine's review-only in orchard",
                          self._notes("project", "review-only", _row("review-only", "machine")))
         self.assertEqual("overrides the plugin's build in every project that has no build of its own",
                          self._notes("machine", "build"))
         self.assertEqual("", self._notes("machine", "brand-new"))
 
-    def test_c3_la_couche_la_plus_haute_en_dessous_l_emporte(self):
+    def test_c3_the_highest_layer_below_wins(self):
         rows = (_row("review-only", "plugin"), _row("review-only", "machine"))
-        self.assertEqual("overrides the machine's review-only in flownest", self._notes("project", "review-only", *rows))
+        self.assertEqual("overrides the machine's review-only in orchard", self._notes("project", "review-only", *rows))
 
-    def test_c3_ecraser_demande_confirmation_avant_toute_requete(self):
+    def test_c3_overwriting_asks_confirmation_before_any_request(self):
         out, calls, modals = self._copy("""
           ED.name = 'quick'; ED.layer = 'project'; await saveWorkflow(); const asked = calls.filter(c => c.route === 'save').length;
           return asked;""")
         self.assertEqual(0, out)
         self.assertEqual(1, len(modals))
-        self.assertIn("overrides the plugin's quick in flownest", _words(modals[0]))
+        self.assertIn("overrides the plugin's quick in orchard", _words(modals[0]))
         self.assertIn('data-sy="save-override"', modals[0])
         self.assertIn("Nothing is committed", _words(modals[0]))
 
-    def test_c3_un_nom_deja_pris_dans_la_couche_est_dit_sans_requete(self):
+    def test_c3_a_name_already_taken_in_the_layer_is_said_without_a_request(self):
         out, calls, modals = self._copy("""
           ED.name = 'review-only'; ED.layer = 'machine'; await saveWorkflow();
           return [elements['sy-banner'].innerHTML, calls.filter(c => c.route === 'save').length];""",
@@ -286,60 +286,60 @@ class ShipyardSaveTest(unittest.TestCase):
         self.assertEqual(0, out[1])
         self.assertEqual([], modals)
 
-    def test_c3_un_enregistrement_envoie_le_corps_puis_va_au_workflow_enregistre(self):
+    def test_c3_a_save_sends_the_body_then_goes_to_the_saved_workflow(self):
         out, calls, _ = self._copy("""
           ED.name = 'build-copy'; await saveWorkflow(); return [location.hash, ED];""",
                                    respond={"workflows": [_list()], "workflow": [_plugin_build()], "save": [{"name": "build-copy"}]})
         self.assertEqual(["#/shipyard/workflows/project/build-copy", None], out)
         sent = next(call["body"] for call in calls if call["route"] == "save")
-        self.assertEqual({"project": "bdridi/flownest", "layer": "project", "name": "build-copy", "mode": "new",
+        self.assertEqual({"project": "acme/orchard", "layer": "project", "name": "build-copy", "mode": "new",
                           "base": None, "confirm": False}, {k: v for k, v in sent.items() if k != "text"})
         self.assertTrue(sent["text"].startswith("name: build-copy\n"))
 
-    def test_c3_un_workflow_non_commite_porte_la_marque_dans_la_liste_et_la_fiche(self):
+    def test_c3_an_uncommitted_workflow_carries_the_mark_in_the_list_and_sheet(self):
         found = _list()
         found["workflows"][-1]["uncommitted"] = True
-        html, _, _ = _editor("project = 'bdridi/flownest'; location.hash = '#/shipyard/workflows'; DATA = given.respond.data;"
+        html, _, _ = _editor("project = 'acme/orchard'; location.hash = '#/shipyard/workflows'; DATA = given.respond.data;"
                              "return shipyardPage();", {"data": found})
         rows = re.findall(r'<a class="sy-row.*?</a>', html, re.S)
         marked = [_words(row).split()[0] for row in rows if "uncommitted: commit it to share it" in row]
         self.assertEqual(["build"], marked)
         self.assertIn("fa-code-commit", html)
         open_ = {**_plugin_build(), "layer": "project", "uncommitted": True}
-        page, _, _ = _editor("project = 'bdridi/flownest'; location.hash = '#/shipyard/workflows/project/build';"
+        page, _, _ = _editor("project = 'acme/orchard'; location.hash = '#/shipyard/workflows/project/build';"
                              "DATA = given.respond.data; return shipyardPage();", {"data": open_})
         self.assertIn("uncommitted: commit it to share it", _words(page))
 
 
 @unittest.skipUnless(shutil.which("node"), "node is not installed")
 class ShipyardRefusalsTest(unittest.TestCase):
-    """C4 : les refus du serveur, la sortie de l'éditeur, le téléphone."""
+    """C4: the server refusals, leaving the editor, the phone."""
 
-    RUNS = [{"id": "run-1", "project": "bdridi/flownest", "issue": 7, "status": "running"},
-            {"id": "run-2", "project": "bdridi/flownest", "issue": 9, "status": "parked"}]
+    RUNS = [{"id": "run-1", "project": "acme/orchard", "issue": 7, "status": "running"},
+            {"id": "run-2", "project": "acme/orchard", "issue": 9, "status": "parked"}]
     MESSAGE = "2 live runs use review-only: they take the new version when they resume"
 
     def _edit(self, then, save):
         source = {**_plugin_build(), "layer": "machine", "name": "review-only"}
-        return _editor("project = 'bdridi/flownest'; location.hash = '#/shipyard/edit/machine/review-only';"
+        return _editor("project = 'acme/orchard'; location.hash = '#/shipyard/edit/machine/review-only';"
                        "await loadEditor(shipyardRoute()); " + then,
                        {"workflows": [_list(_row("review-only", "machine"))], "workflow": [source], "save": save})
 
-    def test_c4_des_runs_vivants_ouvrent_la_confirmation_avec_leurs_liens_et_renvoient_confirm(self):
+    def test_c4_live_runs_open_the_confirmation_with_their_links_and_send_confirm(self):
         out, calls, modals = self._edit("""
           ED.text += '# edit\\n'; await saveWorkflow(); const first = location.hash; await saveWorkflow(true, true);
           return [first, location.hash];""", [{"status": 409, "body": {"error": self.MESSAGE, "runs": self.RUNS}}, {"name": "review-only"}])
         self.assertEqual(["#/shipyard/edit/machine/review-only", "#/shipyard/workflows/machine/review-only"], out)
         self.assertIn(self.MESSAGE, _words(modals[0]))
         self.assertEqual(['#/run/run-1', '#/run/run-2'], re.findall(r'href="(#/run/[^"]+)"', modals[0]))
-        self.assertIn("run-1 · bdridi/flownest#7", _words(modals[0]))
+        self.assertIn("run-1 · acme/orchard#7", _words(modals[0]))
         self.assertIn('data-sy="save-live"', modals[0])
         sent = [call["body"] for call in calls if call["route"] == "save"]
         self.assertEqual([False, True], [body["confirm"] for body in sent])
         self.assertEqual(["edit", "edit"], [body["mode"] for body in sent])
         self.assertTrue(all(body["base"] == _plugin_build()["digest"] for body in sent))
 
-    def test_c4_un_fichier_change_sur_le_disque_se_dit_et_l_editeur_garde_le_texte(self):
+    def test_c4_a_file_changed_on_disk_is_said_and_the_editor_keeps_the_text(self):
         message = "review-only changed on disk since you opened it: reload it"
         out, _, modals = self._edit("""
           ED.text += '# mine\\n'; const mine = ED.text; await saveWorkflow();
@@ -349,7 +349,7 @@ class ShipyardRefusalsTest(unittest.TestCase):
         self.assertEqual([True, "#/shipyard/edit/machine/review-only"], [out[1], out[3]])
         self.assertEqual([], modals)
 
-    def test_c4_quitter_avec_des_changements_demande_de_les_abandonner(self):
+    def test_c4_leaving_with_changes_asks_to_discard_them(self):
         out, _, modals = self._edit("""
           shipyardEditor(); ED.dirty = true; shipyardClick({dataset:{sy:'cancel'}}); const asked = modals.length;
           const event = {target:{closest: () => ({getAttribute: () => '#/missions'})}, preventDefault() {}, stopPropagation() {}};
@@ -361,7 +361,7 @@ class ShipyardRefusalsTest(unittest.TestCase):
             self.assertIn("Discard your changes?", _words(html))
             self.assertIn("Keep editing", html)
 
-    def test_c4_abandonner_puis_rouvrir_relit_le_fichier(self):
+    def test_c4_discarding_then_reopening_reads_the_file_again(self):
         out, _, _ = self._edit("""
           const disk = ED.text; ED.text += '# discarded\\n'; ED.dirty = true;
           shipyardClick({dataset:{sy:'discard', href:'#/missions'}}); forgetEditorAway();
@@ -369,19 +369,19 @@ class ShipyardRefusalsTest(unittest.TestCase):
           return [gone, ED.text === disk, !!ED.dirty];""", [{}, {}])
         self.assertEqual([None, True, False], out)
 
-    def test_c4_sans_changement_rien_n_est_demande(self):
+    def test_c4_without_a_change_nothing_is_asked(self):
         out, _, modals = self._edit("""
           shipyardEditor(); const event = {target:{closest: () => ({getAttribute: () => '#/missions'})}, preventDefault() {}, stopPropagation() {}};
           const guarded = leaveGuard(event); shipyardClick({dataset:{sy:'cancel'}}); return [guarded, location.hash];""", [{}])
         self.assertEqual([False, "#/shipyard/workflows/machine/review-only"], out)
         self.assertEqual([], modals)
 
-    def test_c4_un_texte_change_puis_remis_n_est_plus_un_changement(self):
+    def test_c4_a_text_changed_then_put_back_is_no_longer_a_change(self):
         dirty, _, _ = self._edit("""
           shipyardEditor(); const before = ED.text; ED.text += 'x'; const a = isDirty(); ED.text = before; return [a, isDirty()];""", [{}])
         self.assertEqual([True, False], dirty)
 
-    def test_c4_sur_telephone_le_graphe_passe_avant_le_yaml_en_une_colonne(self):
+    def test_c4_on_a_phone_the_graph_goes_before_the_yaml_in_one_column(self):
         html, _, _ = _open_editor("#/shipyard/new", then="return shipyardEditor();")
         self.assertLess(html.index('class="card sy-gcard"'), html.index("<textarea"))
         page = PAGE.read_text()

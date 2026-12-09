@@ -1,98 +1,97 @@
-# V2 · Vision : fiable, légère, flexible, extensible
+# V2 · Vision: reliable, light, flexible, extensible
 
-> Vision en cours, discussion du 2026-11-30. Elle remplace la direction de `opp-106-workflows.md` (six ports,
-> Conductor en session) sans en jeter l'analyse du code d'aujourd'hui. Rien n'est implémenté.
+> Vision in progress, discussion of 2026-11-30. It replaces the direction of `opp-106-workflows.md` (six ports,
+> Conductor in a session) without throwing away its analysis of today's code. Nothing is implemented.
 >
-> **Statut de chaque point** : ✅ validé · 🟡 proposé, pas validé · ❓ ouvert (§11).
-> **Noms** : ceux de la V2 (§10). `<plugin>` tient la place du nom du plugin, pas encore choisi.
+> **Status of each point**: ✅ validated · 🟡 proposed, not validated.
+> **Names**: those of V2 (§9). `<plugin>` stands for the plugin name, not chosen yet.
 
-## 1. Pourquoi une V2
+## 1. Why a V2
 
-| Douleur | Cause |
+| Pain | Cause |
 |---|---|
-| Le director est sollicité sans arrêt, et parfois ne sait pas débloquer | l'agent de la machine est passif ; les scripts refusent au lieu de réparer ; une escalade est un texte libre |
-| Le moteur est codé en dur et lourd (`scripts/` : 14 700 lignes, `ballet_rehearsal.py` : 3 211) | le chemin, la mécanique et les cas particuliers sont mêlés dans des drapeaux et des `if` |
+| The director is called on all the time, and sometimes does not know how to unblock | the machine's agent is passive; the scripts refuse instead of repairing; an escalation is free text |
 
-Ce qu'on veut en sortie : **fiable** (un run reprend où il s'est arrêté, sans rejouer un merge), **léger** (aucun LLM
-pour ce qui est mécanique, plus de session par élément), **flexible** (des workflows adaptés au travail),
-**extensible** (un projet ajoute ses workflows et ses rôles sans toucher au core). Coût plutôt que cérémonie ; pas
-d'usine à gaz, pas de god engine.
+What we want as an outcome: **reliable** (a run resumes where it stopped, without replaying a merge), **light** (no LLM
+for what is mechanical, no more session per item), **flexible** (workflows fitted to the work),
+**extensible** (a project adds its workflows and roles without touching the core). Cost over ceremony; no
+overbuilt machinery, no god engine.
 
-## 2. Le tout, en une image
+## 2. The whole, in one picture
 
 ```
-   director ◄── first-mate ─────── lance ───────┐
-   (parole)      │  un par machine,             │
-                 │  tous les projets            ▼
-                 └─ lance ─► captain ── lance ─► run ── un par workflow en cours
-                             un par mission      │  (une issue, ou aucune : shaping)
+   director ◄── first-mate ────── launches ─────┐
+   (word)        │  one per machine,            │
+                 │  every project               ▼
+                 └ launches ► captain ─ launches ► run ── one per workflow in progress
+                             one per mission     │  (one issue, or none: shaping)
                                                  │
-   les messages : boîtes Orca ◄──────────────────┤  rapports des rôles, faits, remèdes, escalades
+   messages: Orca mailboxes ◄────────────────────┤  role reports, facts, remedies, escalations
         ▲                                        │
-     monitor (un seul, observe)                  ├─► eventStore : le journal (SQLite → Cloudflare, le dashboard)
+     monitor (only one, observes)                ├─► eventStore: the journal (SQLite → Cloudflare, the dashboard)
                                                  └─► codeHost (GitHub) · orchestrator (Orca)
 ```
 
-Deux choses séparées ✅ : **les messages passent par les boîtes d'Orca** (le transport, qui réveille) ; **la base est
-le journal** (la mémoire, qu'on relit et qu'on affiche). Personne n'attend sur la base.
+Two separate things ✅: **messages go through Orca's mailboxes** (the transport, which wakes); **the database is
+the journal** (the memory, which is read again and displayed). Nobody waits on the database.
 
-| Pièce | Son objectif | Ne fait jamais | |
+| Piece | Its purpose | Never does | |
 |---|---|---|---|
-| **run** | une instance du moteur : exécute bêtement un workflow YAML, pour une issue ou sans issue | choisir quoi lancer, juger | ✅ |
-| **monitor** | un seul, surveille tout, envoie ses faits, réveille les agents | décider, lancer | ✅ |
-| **first-mate** | l'agent de la machine : lance les workflows et les captains, débloque sous son charter, parle au director | jouer une mission (trop de contexte) | ✅ |
-| **captain** | l'agent d'une mission : répartit les éléments et lance leurs workflows, débloque sous son charter | jouer un élément | ✅ |
-| **eventStore** | garde le journal et l'état des runs ; aucune logique | réveiller quelqu'un | ✅ |
+| **run** | an instance of the engine: dumbly executes a YAML workflow, for an issue or without one | choose what to launch, judge | ✅ |
+| **monitor** | only one, watches everything, sends its facts, wakes the agents | decide, launch | ✅ |
+| **first-mate** | the machine's agent: launches workflows and captains, unblocks under its charter, talks to the director | play a mission (too much context) | ✅ |
+| **captain** | the agent of a mission: distributes the items and launches their workflows, unblocks under its charter | play an item | ✅ |
+| **eventStore** | keeps the journal and the state of runs; no logic | wake anyone | ✅ |
 
-Trois interfaces, chacune avec un adapter `fake` pour les tests ✅ :
+Three interfaces, each with a `fake` adapter for tests ✅:
 
-| Interface | Aujourd'hui | Opérations |
+| Interface | Today | Operations |
 |---|---|---|
-| `codeHost` | GitHub | issues, milestones, champs, liens, PR, CI, merge |
-| `orchestrator` | Orca | worktrees, workers (lancer, envoyer, lire, arrêter), sessions des agents, boîtes (`send`, `wait`) |
-| `eventStore` | SQLite, copié vers Cloudflare | journal, état des runs, coûts |
+| `codeHost` | GitHub | issues, milestones, fields, links, PR, CI, merge |
+| `orchestrator` | Orca | worktrees, workers (launch, send, read, stop), agent sessions, mailboxes (`send`, `wait`) |
+| `eventStore` | SQLite, copied to Cloudflare | journal, state of runs, costs |
 
-- **Plus de Conductor-LLM** ✅ : un run est un processus Python, pas une session qui relaie `NEXT`.
-- **Qui lance** ✅ : le first-mate ou un captain, quel que soit le type de workflow. La capacité (couloirs, plafonds,
-  *Blocked by*) est gardée par la commande de lancement elle-même 🟡, pas par une pièce de plus.
-- **Le partage des rôles est la défense contre le god engine** : le monitor voit, le run exécute, les agents jugent
-  et lancent. Aucune pièce ne fait deux de ces choses.
+- **No more Conductor-LLM** ✅: a run is a Python process, not a session relaying `NEXT`.
+- **Who launches** ✅: the first-mate or a captain, whatever the type of workflow. Capacity (lanes, ceilings,
+  *Blocked by*) is guarded by the launch command itself 🟡, not by one more piece.
+- **The split of roles is the defence against the god engine**: the monitor sees, the run executes, the agents judge
+  and launch. No piece does two of these things.
 
-## 3. Les workflows
+## 3. The workflows
 
-### 3.1 Deux familles, des workflows adaptés ✅
+### 3.1 Two families, fitted workflows ✅
 
-| Famille | Espace | Entrée | Sortie | Workflows intégrés (exemples) |
+| Family | Space | Input | Output | Built-in workflows (examples) |
 |---|---|---|---|---|
-| **shaping** | problème | un besoin, une ligne, un CAP | des issues prêtes (features, slices, *Blocked by*), ADR stratégiques | cadrage complet ; cadrage léger d'un CAP déjà spécifié |
-| **building** | solution | une issue | une PR mergée | planifiée (`medium`) ; sans plan (`small`) ; `strict-quick` (défaut) = developer + preuve + reviewer + merge, `quick` = developer + preuve + merge |
+| **shaping** | problem | a need, a line, a CAP | ready issues (features, slices, *Blocked by*), strategic ADRs | full framing; light framing of an already specified CAP |
+| **building** | solution | an issue | a merged PR | planned (`medium`); without a plan (`small`); `strict-quick` (default) = developer + proof + reviewer + merge, `quick` = developer + proof + merge |
 
-- Des workflows **adaptés**, pas des « mini » versions : chacun est le bon chemin pour son travail.
-- Un projet définit les siens dans `.<plugin>/workflows/`.
+- **Fitted** workflows, not "mini" versions: each is the right path for its work.
+- A project defines its own in `.<plugin>/workflows/`.
 
-### 3.2 Les slices et les ADR ✅
+### 3.2 Slices and ADRs ✅
 
-- **Les slices naissent au shaping**, par consensus product + architect. Un building ne découpe jamais et ne renvoie
-  jamais au shaping. Une issue trop grosse se joue quand même.
-- **ADR** : stratégiques au shaping (bounded context, contrat entre repos, stockage) ; tactiques et détails à la
-  planification du building.
-- **Un élément = une issue, toujours** : GitHub reste l'espace tampon entre shaping et building, et la trace de tout
-  travail (une nuit autonome hors Ballet était invisible).
+- **Slices are born at shaping**, by product + architect consensus. A building never splits and never sends back to
+  shaping. A too big issue is played anyway.
+- **ADRs**: strategic ones at shaping (bounded context, contract between repos, storage); tactical ones and details at
+  building planning.
+- **One item = one issue, always**: GitHub stays the buffer between shaping and building, and the trace of all
+  work.
 
-### 3.3 La grammaire 🟡
+### 3.3 The grammar 🟡
 
-Un en-tête (`name`, `family`, `input`, `start`), quatre sortes de nœuds, deux fins :
+A header (`name`, `family`, `input`, `start`), four kinds of nodes, two ends:
 
-| Nœud | Fait | Rend |
+| Node | Does | Returns |
 |---|---|---|
-| `role` | un tour d'agent | le résultat de son rapport (`done`, `blocked`, `approved`, `rejected`…) |
-| `action` | une action déterministe, ou une commande du projet | `ok`, `red` |
-| `gate` | une décision (§7) | `approve`, `revise` |
-| `parallel` | plusieurs branches à la fois | la combinaison des résultats |
-| `done`, `escalate` | fin, ou remontée au propriétaire | — |
+| `role` | an agent turn | the result of its report (`done`, `blocked`, `approved`, `rejected`…) |
+| `action` | a deterministic action, or a project command | `ok`, `red` |
+| `gate` | a decision (§7) | `approve`, `revise` |
+| `parallel` | several branches at once | the combination of the results |
+| `done`, `escalate` | end, or hand back to the owner | — |
 
-Transitions `résultat → nœud` ; un retour en arrière porte son plafond (`max`). Pas de langage d'expression.
-**Une validation n'est qu'un nœud** : la retirer, c'est retirer un nœud. `for_each: repos` joue un nœud par repo
+Transitions `result → node`; a step back carries its cap (`max`). No expression language.
+**A validation is just a node**: removing it means removing a node. `for_each: repos` plays one node per repo
 (multi-repo).
 
 ```yaml
@@ -132,219 +131,201 @@ nodes:
       ok: done
 ```
 
-Une seule forme, en blocs indentés : jamais d'accolades ni de crochets (la forme « JSON » de YAML) ✅. Elle est lue
-par un parseur maison de ce sous-ensemble, en bibliothèque standard ✅ (OPP-104) : un écart est refusé avec sa ligne.
+One shape only, in indented blocks: never braces nor brackets (the "JSON" shape of YAML) ✅. It is read
+by a home-made parser of this subset, in the standard library ✅ (OPP-104): a deviation is refused with its line.
 
-**Le protocole reste dans le run, jamais dans le YAML** 🟡 : relais des questions entre rôles, relance d'un worker
-silencieux, sauvegarde après chaque pas, idempotence des actions, escalade au propriétaire.
+**The protocol stays in the run, never in the YAML** 🟡: relaying questions between roles, nudging a silent
+worker, saving after each step, idempotence of actions, escalation to the owner.
 
-### 3.4 Les rôles 🟡
+### 3.4 The roles 🟡
 
-Un rôle = un skill + une table (CLI, modèle) + un périmètre (ce qu'il peut écrire) + un contrat de rapport (les
-résultats qu'il peut rendre). Le run ne connaît aucun rôle par son nom. Les quatre rôles intégrés (product,
-architect, developer, reviewer) sont remplaçables ; un projet complète un skill ou ajoute un rôle sans toucher au core.
+A role = a skill + a table (CLI, model) + a scope (what it may write) + a report contract (the
+results it may return). The run knows no role by its name. The four built-in roles (product,
+architect, developer, reviewer) are replaceable; a project completes a skill or adds a role without touching the core.
 
-## 4. La mission et le captain ✅
+## 4. The mission and the captain ✅
 
-- Une **mission** (ex. « finir CAP-008 ») est confiée à **un captain**, lancé par le first-mate sur la parole du
-  director.
-- **La mission n'est pas un workflow** : ce sont des ordres + le rôle captain (ses instructions).
-- Le captain **ne joue pas les éléments** : il les répartit (ordre, couloirs, dépendances, déblocages) et lance pour
-  chacun un workflow fixé par la mission, ou choisi par lui dans une liste autorisée.
-- **Une mission est un milestone GitHub** ; ses issues sont celles du milestone. Le director ajoute ou retire une issue
-  à la main. Une issue n'a qu'un milestone, donc au plus une mission.
-- Chaque issue a **un seul propriétaire** : le captain de sa mission, sinon le first-mate.
-- **Une seule mission active par projet** : pendant la mission, le captain tient les couloirs du projet ; le
-  first-mate ne lance rien d'autre dans ce projet tant qu'un couloir est pris.
+- A **mission** (e.g. "finish CAP-008") is given to **one captain**, launched by the first-mate on the director's
+  word.
+- **The mission is not a workflow**: it is orders + the captain role (its instructions).
+- The captain **does not play the items**: it distributes them (order, lanes, dependencies, unblocking) and launches for
+  each a workflow fixed by the mission, or chosen by it from an allowed list.
+- **A mission is a GitHub milestone**; its issues are those of the milestone. The director adds or removes an issue
+  by hand. An issue has only one milestone, so at most one mission.
+- Each issue has **a single owner**: the captain of its mission, else the first-mate.
+- **Only one active mission per project**: during the mission, the captain holds the project's lanes; the
+  first-mate launches nothing else in this project while a lane is taken.
 
-Proposé 🟡 :
+Proposed 🟡:
 
-- Les ordres (objectif, budget, workflows autorisés, charter propre) dans un bloc toml de la description du milestone.
-- Le rapport du captain et la parole du director passent par les boîtes et le journal (le dashboard), puisqu'un
-  milestone n'a pas de commentaires.
-- Sur un projet à plusieurs repos, la mission est le milestone du même nom dans chaque repo.
+- The orders (objective, budget, allowed workflows, own charter) in a toml block of the milestone description.
+- The captain's report and the director's word go through the mailboxes and the journal (the dashboard), since a
+  milestone has no comments.
+- On a project with several repos, the mission is the milestone of the same name in each repo.
 
-## 5. Le charter ✅
+## 5. The charter ✅
 
-Le first-mate et le captain ont chacun un **charter** : ce qu'ils résolvent seuls avant de solliciter le director.
+The first-mate and the captain each have a **charter**: what they solve alone before calling on the director.
 
-**Le principe : agir puis rendre compte, plutôt que demander puis agir.** Un charter n'est pas une liste de
-permissions : tout est permis sauf une courte liste d'interdits. Ce qui borne, c'est le budget et la trace, pas des
-plafonds par remède.
+**The principle: act then report, rather than ask then act.** A charter is not a list of
+permissions: everything is allowed except a short list of prohibitions. What bounds is the budget and the trace, not
+caps per remedy.
 
-| | captain (sa mission) | first-mate (la machine, et tout ce qui est hors mission) |
+| | captain (its mission) | first-mate (the machine, and everything outside a mission) |
 |---|---|---|
-| **Fait seul** | tout ce qui fait avancer la mission : ordre, workflows, gates, remèdes, relances ; trancher une question de produit dans l'esprit de la spec ; créer dans le milestone les issues qui manquent (bug trouvé en route, test instable à réparer, cadrage d'un trou) ; changer de modèle un rôle qui échoue ; `override` d'une politique qui refuse à tort | tout ce qui fait tourner la machine : lancer, relancer, réparer l'infrastructure (registre, sessions, monitor), arbitrer la capacité entre projets selon leur priorité ; traiter les escalades hors mission avec la même latitude qu'un captain |
-| **Jamais** | merger sans preuve verte ; contredire la spec validée ; sortir de l'objectif de la mission ; dépasser son budget | lancer une mission sans la parole du director ; dépasser le budget de la machine |
-| **Toujours au director** | une cause `integrity` : `main` cassée, secret, historique réécrit, action destructive | idem |
+| **Does alone** | everything that moves the mission forward: order, workflows, gates, remedies, retries; settling a product question in the spirit of the spec; creating in the milestone the missing issues (a bug found on the way, a flaky test to fix, framing a gap); changing the model of a role that fails; `override` of a policy that wrongly refuses | everything that keeps the machine running: launching, relaunching, repairing the infrastructure (registry, sessions, monitor), arbitrating capacity between projects by their priority; handling escalations outside a mission with the same latitude as a captain |
+| **Never** | merge without a green proof; contradict the validated spec; leave the mission's objective; exceed its budget | launch a mission without the director's word; exceed the machine's budget |
+| **Always to the director** | an `integrity` cause: broken `main`, secret, rewritten history, destructive action | same |
 
-- **La trace remplace la permission** : chaque décision prise seul est journalisée (le dashboard) et marquée sur son
-  issue (`decided-alone`). Le rapport de fin de mission, et celui du first-mate chaque matin, les listent pour une
-  revue après coup.
-- **Pas de boucle** : la même cause deux fois sur une issue sans progrès, on change d'approche (autre modèle, autre
-  workflow, `park`) au lieu de rejouer.
-- **Une seule escalade possible** : un interdit ou une cause `integrity`. Le director reçoit alors la cause, ce qui a
-  été tenté et une recommandation.
-- Les charters par défaut vivent dans la configuration ; le bloc d'une mission peut les changer pour elle.
+- **The trace replaces the permission**: each decision taken alone is journaled (the dashboard) and marked on its
+  issue (`decided-alone`). The end-of-mission report, and the first-mate's every morning, list them for a
+  review after the fact.
+- **No loop**: the same cause twice on an issue with no progress, we change approach (another model, another
+  workflow, `park`) instead of replaying.
+- **Only one possible escalation**: a prohibition or an `integrity` cause. The director then receives the cause, what
+  was tried and a recommendation.
+- The default charters live in the configuration; a mission's block may change them for itself.
 
-### 5.1 Modèle et rythme des agents qui jugent ✅
+### 5.1 Model and pace of the agents that judge ✅
 
-- **Au repos, aucun token** : le first-mate et le captain finissent leur tour et restent à leur invite. Le monitor,
-  dans sa boucle, regarde leurs boîtes sans les consommer (`check --peek`, local, gratuit) et, s'il y a du non-lu,
-  réveille l'agent dans son terminal (`orca terminal send`), une fois pour tout le lot. Plus de `wait` qui expire et
-  repart toutes les 9 minutes, plus d'agent sourd (B4).
-- **À chaque réveil**, l'agent lit tout son non-lu, relit ses ordres (son charter, et pour le captain le bloc du
-  milestone), agit, puis se rendort.
-- **Contexte** : quand il est presque plein, la session repart avec un récapitulatif tiré du journal.
-- **Modèle**, réglable par agent : le captain sur Opus (peu de réveils, mais des décisions qui étaient celles du
-  director : produit, `override`) ; le first-mate sur Sonnet (des réveils plus nombreux, surtout de l'infrastructure).
+- **At rest, no token**: the first-mate and the captain finish their turn and stay at their prompt. The monitor,
+  in its loop, looks at their mailboxes without consuming them (`check --peek`, local, free) and, if there is unread
+  mail, wakes the agent in its terminal (`orca terminal send`), once for the whole batch. No more `wait` that expires
+  and starts again every 9 minutes, no more deaf agent (B4).
+- **At each wake-up**, the agent reads all its unread mail, rereads its orders (its charter, and for the captain the
+  milestone's block), acts, then goes back to sleep.
+- **Context**: when it is almost full, the session starts again with a summary drawn from the journal.
+- **Model**, settable per agent: the captain on Opus (few wake-ups, but decisions that were the director's:
+  product, `override`); the first-mate on Sonnet (more numerous wake-ups, mostly infrastructure).
 
-## 6. Escalades, remèdes, routage
+## 6. Escalations, remedies, routing
 
-### 6.1 Une escalade est typée 🟡
+### 6.1 An escalation is typed 🟡
 
 ```toml
-item    = "antimurphy#120"
+item    = "bakery#120"
 node    = "proof"
 cause   = "proof.red"
-context = "3 tests rouges : http-api.test.ts:2450 …, PR #131"
+context = "3 red tests: http-api.test.ts:2450 …, PR #131"
 tried   = { retry = 2 }
 ```
 
-Elle va au propriétaire, qui diagnostique (lecture seule) puis renvoie un **remède** au run :
+It goes to the owner, who diagnoses (read-only) then sends a **remedy** back to the run:
 
-| Remède | Effet |
+| Remedy | Effect |
 |---|---|
-| `answer` | répond à la question en attente |
-| `retry [consigne]` | rejoue le nœud courant |
-| `send_back <nœud> [consigne]` | renvoie à un nœud précédent |
-| `consult <rôle> <question>` | fait répondre un autre rôle, puis reprend |
-| `reask`, `resume` | relances d'un worker |
-| `rerun_ci` | relance la CI, puis reprend |
-| `park` | met l'issue de côté |
-| `override` | force une politique qui refuse à tort |
+| `answer` | answers the pending question |
+| `retry [instruction]` | replays the current node |
+| `send_back <node> [instruction]` | sends back to an earlier node |
+| `consult <role> <question>` | has another role answer, then resumes |
+| `reask`, `resume` | nudges a worker |
+| `rerun_ci` | reruns CI, then resumes |
+| `park` | puts the issue aside |
+| `override` | forces a policy that wrongly refuses |
 
-Le run applique le remède du propriétaire ; seul un interdit de son charter fait monter l'escalade d'un cran
-(captain → first-mate → director). Une cause `integrity` va toujours au director : la cause, ce qui a été tenté, une
-recommandation, une réponse en un mot.
+The run applies the owner's remedy; only a prohibition of its charter raises the escalation one level
+(captain → first-mate → director). An `integrity` cause always goes to the director: the cause, what was tried, a
+recommendation, a one-word answer.
 
-### 6.2 Le routage : une adresse par fait ✅
+### 6.2 Routing: one address per fact ✅
 
-Tout ce qui circule (fait du monitor, rapport d'un rôle, escalade, remède) est un **message adressé**, envoyé dans
-une **boîte Orca**. Chaque pièce attend sur **sa seule boîte** : un run bloque sur `orca orchestration check --wait`,
-un agent est réveillé par le monitor (§5.1).
+Everything that circulates (monitor fact, role report, escalation, remedy) is an **addressed message**, sent to
+an **Orca mailbox**. Each piece waits on **its own mailbox only**: a run blocks on `orca orchestration check --wait`,
+an agent is woken by the monitor (§5.1).
 
-- **Un run = une Run Orca.** Ses workers sont lancés dessous : leurs rapports et leurs questions (`ask`) arrivent
-  déjà dans sa boîte, sans rien ajouter. Le first-mate et le captain ont chacun la leur.
-- **Le monitor envoie ses faits** (`send --to run:<id>`) à l'adresse que donne la règle ci-dessous.
-- **Fiable** : le run lit sans consommer (`--peek`), applique, journalise l'id du message, puis l'acquitte ; un
-  message déjà journalisé est ignoré. Un run qui redémarre retrouve son non-lu.
-- **Le dashboard en ligne** ne fait que lire le journal copié sur Cloudflare (des écritures en lot, aucune relecture
-  par la machine). Une réponse tapée sur le dashboard est un fait du dehors : le monitor la ramène à son rythme et
-  l'envoie à la bonne boîte.
+- **One run = one Orca Run.** Its workers are launched under it: their reports and questions (`ask`) already arrive
+  in its mailbox, with nothing to add. The first-mate and the captain each have theirs.
+- **The monitor sends its facts** (`send --to run:<id>`) to the address the rule below gives.
+- **Reliable**: the run reads without consuming (`--peek`), applies, journals the message id, then acknowledges it; an
+  already journaled message is ignored. A restarting run finds its unread mail again.
+- **The online dashboard** only reads the journal copied to Cloudflare (batched writes, no reading back
+  by the machine). An answer typed on the dashboard is a fact from outside: the monitor brings it back at its own pace
+  and sends it to the right mailbox.
 
-Une règle unique résout l'adresse, au moment où le message est envoyé :
+A single rule resolves the address, when the message is sent:
 
 ```
-le sujet du fait ──► son issue ──► le run vivant de cette issue
-   (worker → son run,            sinon le captain de sa mission
-    PR → son issue)              sinon le first-mate
-fait de machine ou de projet (capacité, Orca, main rouge) ──► first-mate
+the fact's subject ──► its issue ──► the live run of this issue
+   (worker → its run,             else the captain of its mission
+    PR → its issue)               else the first-mate
+machine or project fact (capacity, Orca, red main) ──► first-mate
 ```
 
-- Pas d'abonnements : un seul run vivant par issue, donc l'issue suffit comme clé.
-- Un run sans issue (shaping) est joint par ses workers (registre worker → run).
-- Le run n'a qu'un point d'attente : rapports, remèdes et faits arrivent dans la même boîte.
-- Personne ne trie le flux : l'adresse est posée à l'envoi.
+- No subscriptions: only one live run per issue, so the issue is enough as a key.
+- A run without an issue (shaping) is reached through its workers (worker → run registry).
+- The run has only one waiting point: reports, remedies and facts arrive in the same mailbox.
+- Nobody sorts the stream: the address is set at sending.
 
-## 7. La confiance ✅
+## 7. Trust ✅
 
-La confiance (`trust`) que le director accorde à un run règle ses gates : `ask` (attendre le décideur), `skip`
-(passer), `park` (mettre de côté). Un seul workflow sert tous les cas : on ne multiplie pas les variantes.
+The trust (`trust`) the director grants a run sets its gates: `ask` (wait for the decider), `skip`
+(pass), `park` (put aside). A single workflow serves all cases: we do not multiply variants.
 
-| Niveau livré | Ce qui attend le director |
+| Shipped level | What waits for the director |
 |---|---|
-| `full` | rien : confiance totale |
-| `review` | le merge : il relit la PR (et la merge lui-même) |
-| `supervised` | chaque gate |
+| `full` | nothing: full trust |
+| `review` | the merge: the director reviews the PR (and merges it themselves) |
+| `supervised` | every gate |
 
-Le défaut est `review` partout : chaque projet ou chaque issue desserre s'il le veut.
+The default is `review` everywhere: each project or each issue loosens it if wanted.
 
-- **Deux axes** : le niveau (choisi par issue, champ `Runwright Trust`) dit combien on fait confiance ; une clé qualifiée
-  (`heal.merge`) dit la différence entre workflows sous un même niveau. Seules les exceptions s'écrivent.
-- **Les couches** : plugin < machine < projet < mission < issue (`Runwright Trust`, bloc `gates`) < lanceur, figé au lancement.
-- **L'asymétrie** : le lanceur (first-mate, captain) et les rôles pendant le run ne peuvent que **serrer** (le
-  diagnoser demande le merge en `ask` pour un remède risqué). Seul le director desserre, sur l'issue ou dans la config.
-- Dans une mission, le captain répond aux gates sous son charter, sauf le `merge` : il le porte au director.
+- **Two axes**: the level (chosen per issue, `Runwright Trust` field) says how much we trust; a qualified key
+  (`heal.merge`) says the difference between workflows under the same level. Only the exceptions are written.
+- **The layers**: plugin < machine < project < mission < issue (`Runwright Trust`, `gates` block) < launcher, frozen at
+  launch.
+- **The asymmetry**: the launcher (first-mate, captain) and the roles during the run can only **tighten** (the
+  diagnoser asks for the merge in `ask` for a risky remedy). Only the director loosens, on the issue or in the config.
+- In a mission, the captain answers the gates under its charter, except the `merge`: it takes it to the director.
 
-## 7.1 La boucle de correction (`heal`) ✅
+## 7.1 The fix loop (`heal`) ✅
 
-Runwright se répare avec Runwright. Le first-mate ou un captain voit un défaut (de Runwright, ou d'un projet) : il le
-dépose (`runwright file-issue`), avec son observation, sa recommandation et la signature de la cause ; il ne le
-corrige jamais lui-même. Un Bug part en `heal` : **diagnose** (le diagnoser qualifie, reproduit par un test commité
-rouge, trouve la cause, propose le remède ; rapport sur l'issue), **remedy** (le developer), **retest and validate**
-(le reviewer rejoue la reproduction), puis la PR avec les rapports. La confiance dit si le director relit.
+Runwright repairs itself with Runwright. The first-mate or a captain sees a defect (of Runwright, or of a project): it
+files it (`runwright file-issue`), with its observation, its recommendation and the signature of the cause; it never
+fixes it itself. A Bug goes to `heal`: **diagnose** (the diagnoser qualifies, reproduces with a test committed
+red, finds the cause, proposes the remedy; report on the issue), **remedy** (the developer), **retest and validate**
+(the reviewer replays the reproduction), then the PR with the reports. Trust says whether the director reviews.
 
-La boucle se ferme sur la machine : au merge, la release sort seule (`changes/` → version, tag, release GitHub) ; le
-director fait l'upgrade ; si la même signature réapparaît sur une version qui porte le correctif, le monitor le dit
-au first-mate, qui redépose le défaut : l'issue est rouverte comme récidive. Les instructions propres à un projet
-s'ajoutent à chaque rôle dans `.runwright/roles/<rôle>.md`.
+The loop closes on the machine: on merge, the release comes out on its own (`changes/` → version, tag, GitHub release);
+the director upgrades; if the same signature reappears on a version that carries the fix, the monitor says so
+to the first-mate, who files the defect again: the issue is reopened as a recurrence. A project's own instructions
+are added to each role in `.runwright/roles/<role>.md`.
 
-## 8. Ce qui disparaît
+## 8. Guard rails against overbuilding 🟡
 
-✅ Le Conductor (session LLM) et les lignes `NEXT:` ; la planification qui crée des slices ; le retour building →
-shaping ; le Premiere (le merge n'est qu'une `action`) ; le vocabulaire du ballet.
-🟡 Les drapeaux de `ballet_rehearsal.py`, les libellés comme état, les réglages qui ne disent que « le director
-dit-il oui ? » (`plan_approval`, `queue_approval_skipped`, `auto_launch`).
+- No `if` specific to a case in the run: a new case is a node, an action or an escalation.
+- The engine under ~500 lines; a new workflow requires no new grammar word; the list of causes does not grow
+  every week. A signal lit: we stop and simplify.
+- The engine imports nothing from GitHub nor Orca: it goes through the interfaces (import test).
 
-## 9. Garde-fous contre l'usine à gaz 🟡
+## 9. The vocabulary ✅
 
-- Aucun `if` propre à un cas dans le run : un nouveau cas est un nœud, une action ou une escalade.
-- Le moteur sous ~500 lignes ; un nouveau workflow n'exige aucun mot de grammaire ; la liste des causes ne grossit
-  pas chaque semaine. Un signal allumé : on s'arrête et on simplifie.
-- Le moteur n'importe rien de GitHub ni d'Orca : il passe par les interfaces (test d'imports).
+One name per concept, everywhere: docs, skills, config keys, commands.
 
-## 10. Le vocabulaire ✅
+| Concept | V2 |
+|---|---|
+| the last resort | **director** |
+| the machine's agent | **first-mate** |
+| the agent of a mission | **captain** |
+| orders to a captain | **mission** |
+| what an agent does alone | **charter** |
+| a workflow in progress (an instance of the engine) | **run** |
+| what observes | **monitor** |
+| the two families | **shaping / building** |
+| a part of a feature | **slice** |
+| a decision point | **gate** |
+| a deterministic action | **action** |
+| the conclusion of `qualify` on an Opportunity | **verdict**: pursue, reshape, not yet, drop, director decides |
+| a technical hypothesis checked by throwaway code (issue of type `Spike`, workflow `spike`) | **spike**: the architect alone, on its own run branch, pushed without a pull request and never merged |
+| the issue a Spike serves (`source` key of its issue's block, "Source: #90") | **source**: it receives the line "Spiked in…" at the end of the spike |
+| the conclusion of a spike | **outcome**: confirmed, refuted, inconclusive (label `outcome:*`) |
+| the ADR a spike writes on its branch | **proposed ADR**: `docs/adr/spike-<issue>-<slug>.md`, status `Proposed`, without a number; a shaping adopts it later |
+| the dashboard | **dashboard** |
+| roles | **product, architect, developer, reviewer** |
+| modes | **trust**: full / review / supervised |
 
-Un seul nom par concept, partout : doc, skills, clés de config, commandes.
+## 10. The dashboard 🟡
 
-| Concept | Avant (Ballet) | V2 |
-|---|---|---|
-| le dernier recours | Director | **director** |
-| l'agent de la machine | Maestro | **first-mate** |
-| l'agent d'une mission | capitaine | **captain** |
-| des ordres à un captain | croisière | **mission** |
-| ce qu'un agent fait seul | charte | **charter** |
-| un workflow en cours (une instance du moteur) | Conductor | **run** |
-| ce qui observe | Monitor | **monitor** |
-| les deux familles | Workshop / Rehearsal | **shaping / building** |
-| une part d'une feature | Slice | **slice** |
-| un point de décision | porte | **gate** |
-| une action déterministe | brique | **action** |
-| la conclusion de `qualify` sur une Opportunity | — | **verdict** : pursue, reshape, not yet, drop, director decides |
-| une hypothèse technique vérifiée par du code jetable (issue de type `Spike`, workflow `spike`) | — | **spike** : l'architect seul, sur sa propre branche du run, poussée sans pull request et jamais mergée |
-| l'issue qu'un Spike sert (clé `source` du bloc de son issue, « Source: #90 ») | — | **source** : elle reçoit la ligne « Spiked in… » à la fin du spike |
-| la conclusion d'un spike | — | **outcome** : confirmed, refuted, inconclusive (label `outcome:*`) |
-| l'ADR qu'un spike écrit sur sa branche | — | **proposed ADR** : `docs/adr/spike-<issue>-<slug>.md`, statut `Proposed`, sans numéro ; un shaping l'adopte plus tard |
-| le tableau de bord | Scène | **dashboard** |
-| rôles | Dramaturg, Choreographer, Dancer, Critic | **product, architect, developer, reviewer** |
-| modes | assisted / autopilot | **trust** : full / review / supervised |
-
-## 11. Le dashboard : la Scène, gardée 🟡
-
-La Scène d'aujourd'hui devient le dashboard, renommée, sans être refaite. Ce qui change :
-
-- **Journal** : un onglet par workflow, tiré du journal (un workflow qui a des runs a son onglet), au lieu des onglets
-  Workshops et Rehearsals écrits en dur : un workflow de projet apparaît sans toucher au dashboard.
-- **Premieres** disparaît : le merge est le dernier pas d'un run de building.
-- **Missions**, nouvel onglet : le milestone et son avancement, le budget, le rapport du captain, et les décisions
-  prises seul (`decided-alone`) à revoir.
-- Les noms des autres onglets passent au vocabulaire de la V2.
-
-## 12. Questions ouvertes
-
-1. Le nom du plugin : *Ballet* est pris par un produit d'orchestration d'agents (Brainfish, plugin Claude Code et
-   connecteur Claude depuis août 2026). Shapewright écarté (long et lourd). Fermée 🟢 : **Runwright** (0.6.0, après le nom de travail *Adze*).
-2. Un deuxième plugin : la V2 comme plugin neuf, dans un repo neuf, à côté de Ballet gelé ? Proposé 🟡.
-
-Le chemin de livraison (par étapes, chacune validée sur un vrai projet) s'écrira une fois ces questions fermées.
+- **Journal**: one tab per workflow, drawn from the journal (a workflow that has runs has its tab): a project workflow
+  appears without touching the dashboard.
+- **Missions**, new tab: the milestone and its progress, the budget, the captain's report, and the decisions
+  taken alone (`decided-alone`) to review.

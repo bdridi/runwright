@@ -1,4 +1,4 @@
-"""Le fait `run.done` : un run qui finit le dit à son propriétaire (architecture §4 « Du shaping au building »)."""
+"""The `run.done` fact: a run that ends tells its owner (architecture §4 "From shaping to building")."""
 
 from functools import partial
 
@@ -6,8 +6,8 @@ from runwright import routing
 
 
 def announce(ports, state, sender: str) -> bool:
-    """Envoie `run.done` au propriétaire et dit s'il est parti ; raté, il est journalisé (`run_done_undelivered`) avec
-    son message, que le monitor relivre. L'issue du run n'en dépend pas."""
+    """Send `run.done` to the owner and say whether it left; failed, it is journaled (`run_done_undelivered`) with its
+    message, which the monitor redelivers. The run's outcome does not depend on it."""
     body = {"fact": "run.done", "subject": f"run:{state.id}", "detail": _detail(state)}
     address = partial(routing.owner_of, ports.store, ports.code_host, state.project, state.issue, state.mission)
     delivery = routing.deliver(ports.orchestrator, address, "fact", body, sender)

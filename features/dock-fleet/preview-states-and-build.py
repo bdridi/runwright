@@ -55,19 +55,19 @@ const BOAT = '%(boat)s', ANCHOR = '%(anchor)s', LIGHTHOUSE = '%(lighthouse)s';
 const PALETTE = ['#e11d48', '#9333ea', '#16a34a', '#d97706', '#db2777', '#4d7c0f', '#7c2d12', '#475569'];
 const hash = s => [...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
 const colour = project => PALETTE[Object.values(PROJECTS).indexOf(project) %% PALETTE.length];
-const PROJECTS = {flownest:'FlowNestFR/flownest-specs', antimurphy:'bdridi/anti-murphy', runwright:'bdridi/runwright', tether:'bdridi/tether'};
+const PROJECTS = {orchard:'acme/orchard-specs', bakery:'acme/bakery', runwright:'bdridi/runwright', tether:'bdridi/tether'};
 /* NEW in /api/overview: live[] already exists (project, issue, id, workflow); ready[] = ready issues waiting for a lane (project, issue, title) */
 const live = (p, issue, wf, progress) => ({id:`${wf}-${issue}-x`, project:PROJECTS[p], alias:p, issue, workflow:wf, progress});
 const wait = (p, issue, title) => ({project:PROJECTS[p], alias:p, issue, title});
 const STATES = [
  {name:'busy-machine', note:'Normal day: 4 runs at sea (further right = further along the run), 3 ready issues waiting for a lane: anchored in a row on the far left, anchor dropped.',
-  live:[live('flownest', 49, 'build', .62), live('flownest', 56, 'heal', .18), live('antimurphy', 31, 'quick', .85), live('runwright', 192, 'quick', .35)],
-  ready:[wait('antimurphy', 33, 'Sort the tray'), wait('tether', 12, 'Pairing screen'), wait('flownest', 57, 'Import budget')]},
+  live:[live('orchard', 49, 'build', .62), live('orchard', 56, 'heal', .18), live('bakery', 31, 'quick', .85), live('runwright', 192, 'quick', .35)],
+  ready:[wait('bakery', 33, 'Sort the tray'), wait('tether', 12, 'Pairing screen'), wait('orchard', 57, 'Import budget')]},
  {name:'one-run', note:'One run at sea, nothing waits: no anchored boat, the sea is all there is.', live:[live('runwright', 192, 'quick', .4)], ready:[]},
  {name:'empty-sea', note:'Nothing live, nothing waiting: the band keeps its current look (wave only).', live:[], ready:[]},
- {name:'crowded-harbour', note:'9 issues wait: the first 4 are anchored, then "+5". The sea starts after them.', live:[live('flownest', 49, 'build', .3), live('antimurphy', 31, 'quick', .75)],
-  ready:[1,2,3,4,5,6,7,8,9].map(n => wait(['flownest', 'antimurphy', 'tether', 'runwright'][n %% 4], 60 + n, 'Issue ' + (60 + n)))},
- {name:'docking', note:'Docking (existing look kept): boats finish their run, the existing boat to the lighthouse stays. Fleet not drawn: nothing new will leave the harbour.', dock:'docking', live:[live('flownest', 49, 'build', .9)], ready:[wait('tether', 12, 'Pairing screen')]},
+ {name:'crowded-harbour', note:'9 issues wait: the first 4 are anchored, then "+5". The sea starts after them.', live:[live('orchard', 49, 'build', .3), live('bakery', 31, 'quick', .75)],
+  ready:[1,2,3,4,5,6,7,8,9].map(n => wait(['orchard', 'bakery', 'tether', 'runwright'][n %% 4], 60 + n, 'Issue ' + (60 + n)))},
+ {name:'docking', note:'Docking (existing look kept): boats finish their run, the existing boat to the lighthouse stays. Fleet not drawn: nothing new will leave the harbour.', dock:'docking', live:[live('orchard', 49, 'build', .9)], ready:[wait('tether', 12, 'Pairing screen')]},
 ];
 const title = r => `${r.alias} · ${r.issue != null ? '#' + r.issue : ''} ${r.workflow || r.title || ''}`.trim();
 const boat = (r, extra) => `<span class="dk-boat ${extra.cls || ''}" style="--c:${colour(r.project)};${extra.style || ''}" title="${title(r)}" role="img" aria-label="${title(r)}">${BOAT}</span>`;

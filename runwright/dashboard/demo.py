@@ -1,6 +1,6 @@
-"""Une base de démonstration pour regarder le dashboard : les quatre workflows, une mission, une escalade, des coûts.
+"""A demonstration database to look at the dashboard: the four workflows, a mission, an escalation, costs.
 
-    python3 -m runwright.dashboard.demo /tmp/runwright-demo.db   # remplit la base
+    python3 -m runwright.dashboard.demo /tmp/runwright-demo.db   # fills the database
     python3 -m runwright.dashboard.server /tmp/runwright-demo.db
 """
 
@@ -15,8 +15,8 @@ OPUS, SONNET = "claude-opus-4-7", "claude-sonnet-4-6"
 
 
 def seed(db_path):
-    """Remplit la base de démonstration (la crée si besoin) ; chaque appel ajoute un jeu complet."""
-    SqliteStore(db_path).close()  # le schéma et ses migrations sont ceux de la vraie base
+    """Fill the demonstration database (create it if needed); each call adds a full set."""
+    SqliteStore(db_path).close()  # the schema and its migrations are those of the real database
     with sqlite3.connect(db_path) as connection:
         clock = _Clock()
         _agents(connection, clock)
@@ -29,7 +29,7 @@ def seed(db_path):
 
 
 class _Clock:
-    """Une horloge qui recule depuis maintenant : `at(minutes)` rend l'instant « il y a N minutes »."""
+    """A clock that goes back from now: `at(minutes)` returns the instant "N minutes ago"."""
 
     def __init__(self):
         self.now = datetime.now(timezone.utc)
@@ -102,7 +102,7 @@ def _quick_run(connection, clock):
 
 
 def _live_shaping(connection, clock):
-    """Un shaping vivant dans le second projet : les deux familles se voient dans les couloirs."""
+    """A live shaping in the second project: both families show in the lanes."""
     _run(connection, clock, "frame-2", "frame", "shaping", "blog", None, "Newsletter capability", "running", "split", 4, [
         ("node_started", "split", {}, 4), ("worker_started", "split", {"role": "product"}, 3)],
         [("product", OPUS, 9000, 1500, 0.2)])
@@ -122,7 +122,7 @@ def _mission(connection, clock):
 
 def _run(connection, clock, run_id, workflow, family, project, issue, request, status, node, started, events, costs, owner="first-mate", mission=None,
          title=None):
-    # la forme exacte de `RunState` (engine.py), telle que le moteur la sérialise
+    # the exact shape of `RunState` (engine.py), as the engine serialises it
     history = [{"node": e[1], "result": e[2]["result"], "at": 0} for e in events if e[0] == "node_result"]
     state = {"id": run_id, "workflow": workflow, "family": family, "project": project, "issue": issue, "request": request,
              "mission": mission, "owner": owner, "mode": "assisted", "node": node, "status": status, "passes": {},

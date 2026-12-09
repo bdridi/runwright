@@ -1,4 +1,4 @@
-"""Les sous-commandes de `bin/runwright` (docs/architecture.md §8) : chacune assemble les ports et raconte son histoire."""
+"""The subcommands of `bin/runwright` (docs/architecture.md §8): each assembles the ports and tells its story."""
 
 import argparse
 import json
@@ -28,16 +28,16 @@ from runwright.roles import load_roles
 
 
 class CommandError(Exception):
-    """Une commande qui ne peut pas aboutir ; le message est affiché tel quel, en anglais."""
+    """A command that cannot succeed; the message is displayed as it is, in English."""
 
 
 REFUSALS = (LaunchRefused, upgrading.UpgradeRefused, defects.DefectRefused, docking.DockRefused)
 
 
-# ---------- l'assemblage ----------
+# ---------- the assembly ----------
 
 def wire(project_dir: str, store_path=default_path) -> tuple[Ports, dict]:
-    """Assemble les vrais adapters (ou les fakes avec `RUNWRIGHT_FAKE=1`) et la config du projet."""
+    """Assemble the real adapters (or the fakes with `RUNWRIGHT_FAKE=1`) and the project's config."""
     config = load_config(project_dir)
     config["project_dir"] = os.path.abspath(project_dir)
     if os.environ.get("RUNWRIGHT_FAKE"):
@@ -48,12 +48,12 @@ def wire(project_dir: str, store_path=default_path) -> tuple[Ports, dict]:
 
 
 def wire_read_only(project_dir: str) -> tuple[Ports, dict]:
-    """Comme `wire`, sans rien créer sur la machine : une base absente est lue vide, en mémoire."""
+    """Like `wire`, creating nothing on the machine: a missing database is read empty, in memory."""
     return wire(project_dir, store_path=existing_path)
 
 
 def main(argv: list[str] | None = None, wiring=None) -> int:
-    """Lit la ligne de commande, joue la sous-commande, rend le code de sortie."""
+    """Read the command line, play the subcommand, return the exit code."""
     args = _parser().parse_args(argv)
     args.project_dir = _project_dir(args)
     try:
@@ -65,15 +65,15 @@ def main(argv: list[str] | None = None, wiring=None) -> int:
 
 
 def _project_dir(args) -> str:
-    """Le dossier du projet : `--project-dir` s'il est donné, sinon celui que le registre de la machine inscrit pour
-    `--project`, sinon le dossier courant. Le first-mate vit dans `~/.runwright/` et sert tous les projets inscrits."""
+    """The project's folder: `--project-dir` if given, else the one the machine registry records for `--project`,
+    else the current folder. The first-mate lives in `~/.runwright/` and serves every registered project."""
     project = getattr(args, "project", None)
     if args.project_dir or not project:
         return args.project_dir or os.getcwd()
     return registered_dir(project, load_config(None)) or os.getcwd()
 
 
-# ---------- les sous-commandes ----------
+# ---------- the subcommands ----------
 
 def _launch(args, wiring) -> int:
     ports, config = wiring(args.project_dir)
@@ -235,7 +235,7 @@ def _upgrade(args, wiring) -> int:
 
 
 def _append_doctor(ports: Ports, config: dict) -> None:
-    """Le rapport du doctor après celui de setup ou d'upgrade : il informe, il ne bloque jamais."""
+    """The doctor's report after that of setup or upgrade: it informs, it never blocks."""
     print()
     checks = doctoring.doctor(ports, config)
     _print_doctor(checks)
@@ -247,14 +247,14 @@ def _print_doctor(checks: list) -> None:
 
 
 def _doctor(args, wiring) -> int:
-    # le dossier de runwright, pas celui d'un projet : une config de projet cassée est un contrôle, pas une panne
+    # runwright's folder, not a project's: a broken project config is a check, not a failure
     ports, config = wiring(str(runwright_home()))
     try:
         checks = doctoring.doctor(ports, config, args.project)
     except doctoring.UnknownProject as error:
         raise CommandError(str(error)) from error
     _print_doctor(checks)
-    if args.project is None:  # le contrôle d'un seul projet effacerait ceux de la machine et des autres
+    if args.project is None:  # checking a single project would erase the checks of the machine and the others
         doctor_report.write(checks)
     return 1 if doctoring.has_failure(checks) else 0
 
@@ -322,7 +322,7 @@ def _config(args, wiring) -> int:
 
 
 def _complete_config(args) -> int:
-    """Seule forme de `config` qui écrit, et seulement des commentaires : ni base ni port."""
+    """The only form of `config` that writes, and only comments: no database nor port."""
     if args.issue is not None:
         raise CommandError("--issue goes with --effective")
     if args.machine:
@@ -358,7 +358,7 @@ def _print_launch_view(ports: Ports, config: dict, args) -> None:
 
 
 def _instructions(args, wiring) -> int:
-    """Ne lit que des fichiers : ni base ni port, `wiring` ne sert pas."""
+    """Reads only files: no database nor port, `wiring` is not used."""
     project_dir = _project_layer(args.project_dir)
     skills = instructions.role_and_agent_skills(load_config(project_dir))
     if args.role not in skills:
@@ -368,7 +368,7 @@ def _instructions(args, wiring) -> int:
 
 
 def _drafts(args, wiring) -> int:
-    """Ne lit que des fichiers : ni base, ni port, ni GitHub, `wiring` ne sert pas."""
+    """Reads only files: no database, no port, no GitHub, `wiring` is not used."""
     project_dir = _project_layer(args.project_dir)
     config = load_config(project_dir) if project_dir else None
     found = _read_drafts(args.drafts)
@@ -389,8 +389,8 @@ def _read_drafts(path: str) -> list[dict]:
 
 
 def _project_layer(folder: str) -> str | None:
-    """Le dossier s'il porte la config d'un projet ; ni `~/.runwright/`, où vit le first-mate, ni `~`, dont le
-    `.runwright/` est celui de la machine."""
+    """The folder if it holds a project's config; neither `~/.runwright/`, where the first-mate lives, nor `~`, whose
+    `.runwright/` is the machine's."""
     settings = Path(folder) / ".runwright"
     if not (settings / "config.toml").is_file() or settings.resolve() == runwright_home().resolve():
         return None
@@ -458,7 +458,7 @@ def _mission_report(args, wiring) -> int:
 def _mission_close(args, wiring) -> int:
     ports, _ = wiring(args.project_dir)
     closed = f"Mission {launching.mission_id(args.project, args.milestone)} closed."
-    # dit et vidé avant la fermeture du terminal du captain, d'où la commande peut venir
+    # said and flushed before the captain's terminal closes, which the command may come from
     launching.close_mission(ports, args.project, args.milestone, announce=lambda: print(closed, flush=True))
     return 0
 
@@ -473,30 +473,30 @@ def _mission_reload(args, wiring) -> int:
 
 
 def _statusline(args, wiring) -> int:
-    """La statusline des sessions de runwright : note le quota, rend la ligne ; ne lève jamais, sort toujours avec 0."""
+    """The statusline of runwright's sessions: note the quota, return the line; never raises, always exits with 0."""
     try:
         print(quota.statusline(sys.stdin.read(), quota.default_path()))
-    except Exception:  # une statusline ne doit jamais casser une session : pas de ligne plutôt qu'une trace
+    except Exception:  # a statusline must never break a session: no line rather than a traceback
         print("")
     return 0
 
 
 def _monitor(args, wiring) -> int:
-    from runwright import monitor  # écrit à part : import paresseux
+    from runwright import monitor  # written apart: lazy import
     ports, config = wiring(args.project_dir)
     monitor.main(ports, config, keep_going=_monitor_keep_going)
     return 0
 
 
 def _monitor_keep_going() -> bool:
-    """Le monitor tourne sans fin ; les tests remplacent cette fonction pour ne jouer qu'une boucle."""
+    """The monitor runs endlessly; tests replace this function to play a single loop."""
     return True
 
 
 def _dashboard(args, wiring) -> int:
     from runwright.dashboard import server
     config = load_config(args.project_dir)
-    SqliteStore(default_path()).close()  # le serveur lit en `mode=ro` : la base est migrée ici, une fois
+    SqliteStore(default_path()).close()  # the server reads in `mode=ro`: the database is migrated here, once
     server.serve(default_path(), args.port or config.get("dashboard", {}).get("port", 7800), dock_file(),
                  _dock_commands(args.project_dir, wiring, server.Refused), _lanes_view(args.project_dir, wiring),
                  doctor_report.default_path(), _aliases_view(), _charter_view(),
@@ -510,7 +510,7 @@ def _dashboard(args, wiring) -> int:
 
 
 def _lanes_view(project_dir: str, wiring):
-    """Les couloirs que le dashboard affiche. Comme les boutons du quai, chaque appel assemble ses ports (autre fil)."""
+    """The lanes the dashboard displays. Like the dock buttons, each call assembles its ports (other thread)."""
     def view() -> dict:
         ports, _ = wiring(project_dir)
         try:
@@ -522,13 +522,13 @@ def _lanes_view(project_dir: str, wiring):
 
 
 def _aliases_view():
-    """Les alias du registre que le dashboard affiche, relus à chaque appel : un registre modifié se voit sans
-    redémarrer."""
+    """The registry aliases the dashboard displays, read again on each call: a changed registry shows without a
+    restart."""
     return lambda: registry_aliases(load_config(None))
 
 
 def _charter_view():
-    """Ce que le captain de chaque mission ne fait jamais, relu à chaque appel dans la config de son projet."""
+    """What the captain of each mission never does, read again on each call in its project's config."""
     def never(project: str, orders: dict) -> list[str]:
         config = project_config(project, load_config(None))
         return captain_never(launching.config_of_mission(config, {"orders": orders}), orders)
@@ -537,8 +537,8 @@ def _charter_view():
 
 
 def _dock_commands(project_dir: str, wiring, refused: type) -> dict:
-    """Les boutons du dashboard jouent le même code que `runwright dock` et `sail`. Chaque appel assemble ses ports : le
-    serveur répond dans un autre fil, et une connexion SQLite ne change pas de fil."""
+    """The dashboard buttons play the same code as `runwright dock` and `sail`. Each call assembles its ports: the
+    server answers in another thread, and a SQLite connection does not change thread."""
     def play(command) -> list[str]:
         ports, config = wiring(project_dir)
         try:
@@ -552,8 +552,8 @@ def _dock_commands(project_dir: str, wiring, refused: type) -> dict:
 
 
 def _shipyard_write(write, project_dir: str, wiring, refused: type):
-    """Une écriture du Shipyard (enregistrer, supprimer). Comme les boutons du quai, chaque appel assemble ses ports (le
-    serveur répond dans un autre fil)."""
+    """A Shipyard write (save, delete). Like the dock buttons, each call assembles its ports (the server answers in
+    another thread)."""
     def save(body: dict) -> dict:
         ports, _ = wiring(project_dir)
         try:
@@ -568,7 +568,7 @@ def _shipyard_write(write, project_dir: str, wiring, refused: type):
 
 def _workflows(args, wiring) -> int:
     _, project_config = wiring(args.project_dir)
-    machine_config = load_config(None)  # un workflow de la machine ne dépend d'aucun projet
+    machine_config = load_config(None)  # a workflow of the machine depends on no project
     invalid = 0
     for file in workflows.layered(args.project_dir):
         tag = _layer_tag(file)
@@ -582,7 +582,7 @@ def _workflows(args, wiring) -> int:
 
 
 def _layer_tag(file: workflows.WorkflowFile) -> str:
-    """`machine, overrides plugin` : la couche du fichier, ce qu'il remplace et ce qui le remplace."""
+    """`machine, overrides plugin`: the file's layer, what it replaces and what replaces it."""
     parts = [file.layer]
     if file.overrides:
         parts.append(f"overrides {', '.join(file.overrides)}")
@@ -591,12 +591,12 @@ def _layer_tag(file: workflows.WorkflowFile) -> str:
     return ", ".join(parts)
 
 
-# ---------- le run ----------
+# ---------- the run ----------
 
 def _wire_for_run(args, wiring) -> tuple[Ports, dict, RunState]:
-    """Un run se joue avec la config de son projet (le registre de la machine donne son dossier), d'où qu'on le lance :
-    le first-mate, qui vit dans `~/.runwright/`, reprend les runs de tous les projets. Sans elle, le run ne connaîtrait
-    pas les repos du projet et ses nœuds `for_each` n'auraient rien à jouer."""
+    """A run plays with its project's config (the machine registry gives its folder), wherever it is launched from:
+    the first-mate, who lives in `~/.runwright/`, resumes the runs of every project. Without it, the run would not know
+    the project's repos and its `for_each` nodes would have nothing to play."""
     ports, config = wiring(args.project_dir)
     state = _load_state(ports, args.run_id)
     config = project_config(state.project, config)
@@ -620,7 +620,7 @@ def _play(ports: Ports, config: dict, state: RunState) -> str:
     run = Run(flow, state, ports, actions.registry(config), load_roles(config))
     try:
         return run.play()
-    except Exception as error:  # un run qui plante est noté, pas perdu : `runwright run` le reprend
+    except Exception as error:  # a run that crashes is noted, not lost: `runwright run` resumes it
         state.status = "failed"
         ports.store.save_run(asdict(state))
         ports.store.append(state.id, "run_finished", state.node, {"status": "failed", "error": str(error)})
@@ -636,10 +636,11 @@ def _workflow_of(config: dict, name: str):
     return workflows.load(found[name], roles=set(config.get("roles", {})), actions=set(actions.registry(config)))
 
 
-# ---------- le ménage d'un run fini ----------
+# ---------- the cleanup of a finished run ----------
 
 def _tear_down(ports: Ports, state: RunState) -> None:
-    """Arrête les workers d'un run `done`, le note, puis ferme son terminal. La fermeture tue ce process : rien après."""
+    """Stop the workers of a `done` run, note it, then close its terminal. Closing it kills this process: nothing
+    after."""
     stopped, failed = _stop_all_workers(ports, state.id)
     terminal = _terminal_verdict(state)
     ports.store.append(state.id, "teardown", state.node,
@@ -649,7 +650,8 @@ def _tear_down(ports: Ports, state: RunState) -> None:
 
 
 def _stop_all_workers(ports: Ports, run_id: str) -> tuple[list[str], dict[str, str]]:
-    """Tous les workers lancés par le run, rapport rendu ou non ; un refus (dispatch déjà fini) n'arrête pas les autres."""
+    """All the workers launched by the run, report given or not; a refusal (dispatch already over) does not stop the
+    others."""
     stopped, failed = [], {}
     for worker in dict.fromkeys(event["data"]["worker"] for event in ports.store.events(run_id, "worker_started")):
         try:
@@ -661,8 +663,8 @@ def _stop_all_workers(ports: Ports, run_id: str) -> tuple[list[str], dict[str, s
 
 
 def _terminal_verdict(state: RunState) -> dict:
-    """Le terminal du run n'est fermé que si `runwright run` y tourne : relancé à la main d'ailleurs, ni la session
-    appelante ni l'ancien terminal ne sont sûrement à fermer."""
+    """The run's terminal is only closed if `runwright run` runs in it: relaunched by hand from elsewhere, neither the
+    calling session nor the old terminal is surely to be closed."""
     terminal = state.context.get("terminal")
     current = os.environ.get("ORCA_TERMINAL_HANDLE")
     if current and current == terminal:
@@ -673,11 +675,11 @@ def _terminal_verdict(state: RunState) -> dict:
 def _close_terminal(ports: Ports, terminal: str) -> None:
     try:
         ports.orchestrator.close_terminal(terminal)
-    except Exception as error:  # le run est `done` : un terminal resté ouvert ne change pas son issue
+    except Exception as error:  # the run is `done`: a terminal left open does not change its issue
         print(f"Could not close terminal {terminal}: {error}", file=sys.stderr)
 
 
-# ---------- les messages ----------
+# ---------- the messages ----------
 
 def _require_run(ports: Ports, run_id: str) -> None:
     if ports.store.load_run(run_id) is None:
@@ -709,7 +711,7 @@ def _read_json(path: str):
 
 
 def _gate_options(options: list[str]) -> dict:
-    """`--gate merge=ask` répété : {gate: politique}."""
+    """`--gate merge=ask` repeated: {gate: policy}."""
     gates = {}
     for option in options:
         gate, _, policy = option.partition("=")
@@ -745,7 +747,7 @@ def _describe_message(message) -> str:
 
 
 def _check_note(ports: Ports, address: str, text: str) -> None:
-    """Une note a un texte et va au first-mate ou au captain d'une mission, inscrit `running`."""
+    """A note has a text and goes to the first-mate or to the captain of a mission, recorded `running`."""
     if not text.strip():
         raise LaunchRefused("the message is empty")
     reachable = address == routing.FIRST_MATE or address.startswith("captain:")
@@ -754,7 +756,7 @@ def _check_note(ports: Ports, address: str, text: str) -> None:
         raise LaunchRefused(f"unknown agent {address}: tell reaches the first-mate or the captain of an active mission")
 
 
-# ---------- le statut ----------
+# ---------- the status ----------
 
 def _live_runs_section(ports: Ports, project: str | None) -> str:
     runs = ports.store.runs(project, live_only=True)
@@ -768,7 +770,7 @@ def _live_runs_section(ports: Ports, project: str | None) -> str:
 
 
 def _awaited_workers(ports: Ports, run: dict) -> list[str]:
-    """Les workers qu'un run attend : depuis quand il n'a rien dit, et sa dernière note de progrès."""
+    """The workers a run is waiting for: since when it has said nothing, and its last progress note."""
     units = (run.get("waiting") or {}).get("units", [])
     awaited = [u for u in units if u.get("worker") and u.get("result") is None]
     notes = {e["data"].get("unit"): e["data"].get("text") for e in ports.store.events(run["id"], "fact")
@@ -799,7 +801,7 @@ def _last_escalation(ports: Ports, run_id: str) -> dict:
 
 
 def _parked_runs_section(ports: Ports, config: dict, project: str | None) -> str:
-    """Les seuls runs parqués que `resume` accepterait, jugés avec la config de leur propre projet."""
+    """Only the parked runs `resume` would accept, judged with the config of their own project."""
     lines = []
     for run in ports.store.runs(project):
         if run["status"] != "parked":
@@ -837,7 +839,7 @@ def _milestone_lines(ports: Ports, mission: dict) -> list[str]:
     return lines
 
 
-# ---------- la ligne de commande ----------
+# ---------- the command line ----------
 
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="runwright", description="Runwright: runs workflows with agents, on Orca and GitHub.")
@@ -853,8 +855,8 @@ def _parser() -> argparse.ArgumentParser:
 
 
 def _command(commands, name: str, handler, help: str, examples: list[str] | None = None) -> argparse.ArgumentParser:
-    """`examples` : les lignes à taper, pour une commande du director (le Shipyard les liste, `--help` les montre) ;
-    sans `examples`, la commande est celle d'un run ou d'un agent et le Shipyard ne la liste pas."""
+    """`examples`: the lines to type, for a director's command (the Shipyard lists them, `--help` shows them);
+    without `examples`, the command is a run's or an agent's and the Shipyard does not list it."""
     epilog = None if examples is None else "examples:\n" + "\n".join(f"  {line}" for line in examples)
     sub = commands.add_parser(name, help=help, description=help, epilog=epilog,
                               formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -899,7 +901,7 @@ def _add_launch(commands) -> None:
     sub.add_argument("--caller", default=_caller(), help="who files (default: $RUNWRIGHT_CALLER or first-mate)")
     sub = _command(commands, "migrate-fields", _migrate_fields, "Copy the older fields (status, Size, Trust, Mode) into the "
                                                                 "[fields] ones, open and closed issues (docked).",
-                   examples=['runwright migrate-fields --project bdridi/flownest'])
+                   examples=['runwright migrate-fields --project acme/orchard'])
     sub.add_argument("--project", required=True, help="owner/repo")
     sub.add_argument("--status-from", default="Runwright status",
                      help="the older status field (default: Runwright status)")
@@ -910,7 +912,7 @@ def _add_launch(commands) -> None:
     sub.add_argument("--caller", default=_caller(), help="who launches (default: $RUNWRIGHT_CALLER or first-mate)")
     sub = _command(commands, "rework", _rework, "Send an issue back: set its status to rework, unless a spike on it "
                                                 "still runs.",
-                   examples=['runwright rework --project flownest --issue 90'])
+                   examples=['runwright rework --project orchard --issue 90'])
     sub.add_argument("--project", required=True, help="owner/repo")
     sub.add_argument("--issue", type=int, required=True)
     sub.add_argument("--anyway", action="store_true", help="rework even while a spike on the issue still runs")
@@ -939,7 +941,7 @@ def _add_run_commands(commands) -> None:
     _add_instructions(commands)
     _add_drafts(commands)
     sub = _command(commands, "status", _status, "Show the live runs, the open escalations, the parked runs and the active missions.",
-                   examples=['runwright status --project flownest'])
+                   examples=['runwright status --project orchard'])
     sub.add_argument("--project")
     _add_journal(commands)
     _add_dock(commands)
@@ -987,16 +989,16 @@ def _add_dock(commands) -> None:
 
 
 def _add_dock_caller(sub) -> None:
-    """Les agents ont toujours `RUNWRIGHT_CALLER` : sans lui, c'est le director dans son terminal, et le first-mate doit
-    l'apprendre."""
+    """Agents always have `RUNWRIGHT_CALLER`: without it, it is the director in their terminal, and the first-mate must
+    learn of it."""
     sub.add_argument("--caller", default=os.environ.get("RUNWRIGHT_CALLER") or "director",
                      help="who asks (default: $RUNWRIGHT_CALLER or director)")
 
 
 def _add_config(commands) -> None:
     sub = _command(commands, "config", _config, "Show the project's config, or complete a config file with comments.",
-                   examples=['runwright config --effective --project flownest --issue 12',
-                             'runwright config --complete --project flownest', 'runwright config --complete --machine'])
+                   examples=['runwright config --effective --project orchard --issue 12',
+                             'runwright config --complete --project orchard', 'runwright config --complete --machine'])
     action = sub.add_mutually_exclusive_group(required=True)
     action.add_argument("--effective", action="store_true",
                         help="every effective value, the layer it comes from and the values it overrides (read-only)")
@@ -1074,7 +1076,7 @@ def _add_machine(commands) -> None:
                           "their conversation is lost) instead of only notifying them")
     sub = _command(commands, "doctor", _doctor,
                    "Check the health of the machine and of each registered project (read-only).",
-                   examples=['runwright doctor', 'runwright doctor --project flownest'])
+                   examples=['runwright doctor', 'runwright doctor --project orchard'])
     sub.add_argument("--project", help="alias or owner/repo of a registered project (default: all of them)")
     sub.set_defaults(wiring=wire_read_only)
     _command(commands, "monitor", _monitor, "Run the monitor loop.")

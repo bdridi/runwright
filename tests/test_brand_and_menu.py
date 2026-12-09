@@ -1,4 +1,4 @@
-"""#141 : la marque, le menu des sections et ses comptes. La page se joue dans `node`, comme pour l'anglais (#139)."""
+"""#141: the brand, the section menu and its counts. The page plays in `node`, as for the English one (#139)."""
 
 import re
 import shutil
@@ -12,25 +12,25 @@ def _sidebar() -> str:
 
 
 def _brand() -> str:
-    """Le premier élément de la sidebar."""
+    """The first element of the sidebar."""
     return re.match(r'<aside class="side">\s*(<a class="brand".*?</a>)', _sidebar(), re.S).group(1)
 
 
 class BrandTest(unittest.TestCase):
-    """C1 : la marque en tête de la sidebar."""
+    """C1: the brand at the head of the sidebar."""
 
-    def test_la_sidebar_commence_par_le_logo_et_le_nom(self):
+    def test_the_sidebar_starts_with_the_logo_and_the_name(self):
         self.assertEqual("Runwright", _words(_brand()))
         self.assertIn('<svg class="logo" viewBox="0 0 32 32" aria-hidden="true">', _brand())
 
-    def test_le_logo_est_un_dessin_vectoriel_d_un_chapeau_a_ruban_rouge_sur_une_barre_a_roue(self):
+    def test_the_logo_is_a_vector_drawing_of_a_hat_with_a_red_band_on_a_ship_wheel(self):
         for part in ('class="wheel"', 'class="hat"', 'class="hat-band"'):
             self.assertIn(part, _brand())
         self.assertNotIn("<image", _brand())
         self.assertIn(".logo .hat-band { fill:#d62839; }", PAGE.read_text())
 
     @unittest.skipUnless(shutil.which("node"), "node is not installed")
-    def test_un_clic_depuis_les_workflows_ouvre_la_vue_d_ensemble(self):
+    def test_a_click_from_the_workflows_opens_the_overview(self):
         href = re.search(r'href="([^"]*)"', _brand()).group(1)
         before, after = _play(f"location.hash = '#/wf'; const before = route().page; location.hash = '{href}';"
                               "return [before, route().page];")
@@ -42,31 +42,31 @@ ICONS = ["fa-compass", "fa-diagram-project", "fa-flag", "fa-ship", "fa-coins", "
 
 
 def _entries(menu: str) -> list[str]:
-    """Chaque lien d'un menu, dans l'ordre."""
+    """Each link of a menu, in order."""
     return re.findall(r"<a\b.*?</a>", menu, re.S)
 
 
 @unittest.skipUnless(shutil.which("node"), "node is not installed")
 class SectionMenuTest(unittest.TestCase):
-    """C2 : le menu des sections, en haut sur un écran large et en bas sur un téléphone."""
+    """C2: the section menu, at the top on a wide screen and at the bottom on a phone."""
 
-    def test_six_entrees_dans_l_ordre_chacune_avec_une_icone_et_son_nom(self):
+    def test_six_entries_in_order_each_with_an_icon_and_its_name(self):
         for menu in _play("const m = menu(route()); return [m.nav, m.tabs];"):
             self.assertEqual(SECTIONS, [_words(entry) for entry in _entries(menu)])
             self.assertEqual(ICONS, [re.search(r'<i class="fa-solid (fa-[\w-]+)" aria-hidden="true">', entry).group(1)
                                      for entry in _entries(menu)])
 
-    def test_seule_la_page_courante_est_marquee(self):
+    def test_only_the_current_page_is_marked(self):
         for menu in _play("location.hash = '#/costs/runs'; const m = menu(route()); return [m.nav, m.tabs];"):
             self.assertEqual(["Costs"], [_words(entry) for entry in _entries(menu) if 'class="on"' in entry])
             self.assertEqual(["Costs"], [_words(entry) for entry in _entries(menu) if 'aria-current="page"' in entry])
 
-    def test_l_entree_courante_est_remplie_et_grasse(self):
+    def test_the_current_entry_is_filled_and_bold(self):
         page = PAGE.read_text()
         self.assertIn(".top nav a.on { background:var(--accent-bg); color:var(--accent); font-weight:600;", page)
         self.assertIn(".tabbar a.on { color:var(--accent); font-weight:600; }", page)
 
-    def test_sur_un_telephone_les_six_tiennent_sur_une_rangee_d_au_moins_44_px(self):
+    def test_on_a_phone_the_six_fit_in_a_row_of_at_least_44_px(self):
         page = PAGE.read_text()
         self.assertIn(".tabbar { display:grid; grid-template-columns:repeat(6, minmax(0, 1fr));", page)
         height = re.search(r"\.tabbar a \{[^}]*min-height:(\d+)px", page).group(1)
@@ -74,7 +74,7 @@ class SectionMenuTest(unittest.TestCase):
 
 
 def _busy(running: int = 5, needing: int = 2, missions: int = 1) -> dict:
-    """La machine occupée : des runs qui tournent (dont un en attente), des runs à décider, des missions actives."""
+    """The busy machine: running runs (one of them waiting), runs to decide, active missions."""
     runs = [{"id": f"r{i}", "project": "shop", "status": "waiting" if i == 0 else "running"} for i in range(running)]
     escalated = [{"id": f"e{i}", "project": "shop", "status": "escalated"} for i in range(needing)]
     active = [{"id": f"m{i}", "project": "shop", "milestone": f"v{i}", "status": "active"} for i in range(missions)]
@@ -84,7 +84,7 @@ def _busy(running: int = 5, needing: int = 2, missions: int = 1) -> dict:
 
 
 def _counted(overview: dict) -> dict[str, tuple]:
-    """Par entrée du menu du haut : son compte, la couleur du compte et ce que dit son survol."""
+    """Per entry of the top menu: its count, the count's colour and what its hover says."""
     found = {}
     for entry in _entries(_play("return menu(route()).nav;", overview)):
         count = re.search(r'<span class="cnt ?(\w*)">(\d+)</span>', entry)
@@ -96,38 +96,38 @@ def _counted(overview: dict) -> dict[str, tuple]:
 
 @unittest.skipUnless(shutil.which("node"), "node is not installed")
 class OneMeaningPerCountTest(unittest.TestCase):
-    """C3 : chaque compte n'a qu'un sens, et le survol le dit."""
+    """C3: each count has a single meaning, and the hover says it."""
 
-    def test_la_machine_occupee(self):
+    def test_the_busy_machine(self):
         found = _counted(_busy())
         self.assertEqual(("2", "q", "2 runs need a decision"), found["Overview"])
         self.assertEqual(("5", "teal", "5 runs running"), found["Workflows"])
         self.assertEqual(("1", "", "1 active mission"), found["Missions"])
         self.assertEqual((None, None, None), found["Costs"])
 
-    def test_au_singulier_et_au_pluriel(self):
+    def test_in_the_singular_and_in_the_plural(self):
         found = _counted(_busy(running=1, needing=1, missions=2))
         self.assertEqual("1 run needs a decision", found["Overview"][2])
         self.assertEqual("1 run running", found["Workflows"][2])
         self.assertEqual("2 active missions", found["Missions"][2])
 
-    def test_a_zero_ni_compte_ni_survol(self):
+    def test_at_zero_neither_count_nor_hover(self):
         found = _counted(_busy(running=0, needing=0, missions=0))
         for name in ("Overview", "Workflows", "Missions"):
             self.assertEqual((None, None, None), found[name], name)
 
-    def test_la_vue_d_ensemble_ne_compte_jamais_les_runs_qui_tournent(self):
+    def test_the_overview_never_counts_the_running_runs(self):
         found = _counted(_busy(needing=0))
         self.assertEqual((None, None, None), found["Overview"])
         self.assertEqual("5", found["Workflows"][0])
 
-    def test_la_barre_du_telephone_compte_pareil(self):
+    def test_the_phone_bar_counts_the_same(self):
         tabs = _play("return menu(route()).tabs;", _busy())
         self.assertEqual(["2 Overview", "5 Workflows", "1 Missions", "Shipyard", "Costs", "Clinic"],
                          [_words(entry) for entry in _entries(tabs)])
         self.assertIn('title="2 runs need a decision"', _entries(tabs)[0])
 
-    def test_le_compte_des_workflows_est_sarcelle(self):
+    def test_the_workflows_count_is_teal(self):
         self.assertIn(".cnt.teal { background:#14b8a6;", PAGE.read_text())
 
 
@@ -135,7 +135,7 @@ OVERVIEW_ORDER = ["Needs a decision", "Health · agents", "Costs", "Live runs", 
 
 
 def _headings(page: str) -> list[str]:
-    """Les titres de section de la vue d'ensemble, sans leur compte ni leur lien."""
+    """The section titles of the overview, without their count nor their link."""
     titles = re.findall(r"<section><h3>(.*?)</h3>", page, re.S)
     return [re.split(r"\s*<", title)[0] for title in titles]
 
@@ -147,9 +147,9 @@ def _escalation(run: str, issue: int, cause: str, holder: str) -> dict:
 
 @unittest.skipUnless(shutil.which("node"), "node is not installed")
 class OverviewStartsWithDecisionsTest(unittest.TestCase):
-    """C4 : la vue d'ensemble commence par ce qui attend une décision."""
+    """C4: the overview starts with what waits for a decision."""
 
-    def test_les_runs_a_decider_sont_la_premiere_section_au_dessus_des_agents(self):
+    def test_the_runs_to_decide_are_the_first_section_above_the_agents(self):
         escalations = [_escalation("e0", 136, "wait_ci.no_checks", "first-mate"),
                        _escalation("e1", 44, "gate.plan", "director")]
         page = _play("return overviewPage();", {**_busy(), "escalations": escalations})
@@ -159,7 +159,7 @@ class OverviewStartsWithDecisionsTest(unittest.TestCase):
         for shown in ("wait_ci.no_checks with the first-mate", "build #136", "plan gate with you", "build #44", "shop"):
             self.assertIn(shown, first)
 
-    def test_sur_une_machine_au_repos_la_section_le_dit_et_la_page_garde_son_ordre(self):
+    def test_on_a_machine_at_rest_the_section_says_so_and_the_page_keeps_its_order(self):
         page = _play("return overviewPage();", {**EMPTY_OVERVIEW, "dock": {"state": "docked"}})
         self.assertEqual(OVERVIEW_ORDER, _headings(page))
         first = _words(re.search(r"<section>.*?</section>", page, re.S).group())

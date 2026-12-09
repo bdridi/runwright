@@ -1,22 +1,22 @@
-"""`runwright upgrade` : mettre la machine sur la version du plugin qui s'exécute, sans casser ce qui tourne.
+"""`runwright upgrade`: put the machine on the version of the running plugin, without breaking what runs.
 
-Claude Code installe la nouvelle version du plugin (`/plugin update`) ; le lanceur `~/.local/bin/runwright` prend toujours
-la plus haute du cache. Ce module fait le reste : il garde, réinstalle le lanceur, complète en commentaire les fichiers de
-config de la machine et des projets inscrits (`config_file`), prévient le first-mate et les captains, relance le monitor
-et le dashboard (leur code Python reste chargé tant qu'on ne les relance pas) et note la version installée dans
-`~/.runwright/version`.
+Claude Code installs the new version of the plugin (`/plugin update`); the launcher `~/.local/bin/runwright` always
+takes the highest of the cache. This module does the rest: it guards, reinstalls the launcher, completes with comments
+the config files of the machine and of the registered projects (`config_file`), tells the first-mate and the captains,
+restarts the monitor and the dashboard (their Python code stays loaded until they are restarted) and notes the
+installed version in `~/.runwright/version`.
 
-Pourquoi aucun run vivant, et pas de --force : le lanceur résout la version à chaque appel. Un `runwright report` d'un
-worker lancé avant l'upgrade passerait sur un code plus récent que celui de son run, dont le moteur tourne encore sur
-l'ancien : les deux bouts d'un même run ne parleraient plus la même version.
+Why no live run, and no --force: the launcher resolves the version on each call. A `runwright report` from a worker
+launched before the upgrade would run on code newer than that of its run, whose engine still runs on the old one: the
+two ends of a same run would no longer speak the same version.
 
-Un upgrade refusé pour des runs vivants met la machine à quai (`runwright/dock.py`) ; un upgrade réussi la fait repartir.
+An upgrade refused for live runs puts the machine at the dock (`runwright/dock.py`); a successful upgrade makes it sail.
 
-Pourquoi jamais depuis un agent : le first-mate ou un captain qui lancerait l'upgrade se couperait sous lui-même.
+Why never from an agent: the first-mate or a captain launching the upgrade would cut the ground from under itself.
 
-Les agents ne sont pas redémarrés par défaut : ils reçoivent le fait `runwright.upgraded` (le monitor les réveille) et
-rechargent leur skill et leur charte. Avec `restart_sessions`, leur terminal est fermé et un neuf ouvert : une session
-neuve, qui charge la nouvelle version du plugin mais perd sa conversation.
+Agents are not restarted by default: they receive the `runwright.upgraded` fact (the monitor wakes them) and reload
+their skill and their charter. With `restart_sessions`, their terminal is closed and a new one opened: a new session,
+which loads the new version of the plugin but loses its conversation.
 """
 
 import json
@@ -36,12 +36,12 @@ SECTION = re.compile(r"^## (\d+\.\d+\.\d+)[ \t]*$", re.MULTILINE)
 
 
 class UpgradeRefused(Exception):
-    """Un upgrade refusé ; le message est la raison, en anglais. Rien n'a été installé."""
+    """A refused upgrade; the message is the reason, in English. Nothing was installed."""
 
 
 def upgrade(ports, config: dict, restart_sessions: bool = False, environ=None, launcher: Path | None = None,
             path_env: str | None = None, plugin_root: Path = PLUGIN_ROOT) -> list[str]:
-    """Garde, puis passe la machine sur la version qui s'exécute ; rend le rapport, une ligne par étape, en anglais."""
+    """Guard, then put the machine on the running version; return the report, one line per step, in English."""
     _refuse_from_an_agent(os.environ if environ is None else environ)
     _refuse_while_runs_live(ports)
     with _upgrade_lock():
@@ -60,11 +60,11 @@ def upgrade(ports, config: dict, restart_sessions: bool = False, environ=None, l
             report += _restart_services(ports)
             report += [f"release notes {previous or 'unknown'} -> {current}:", notes or "(none)"]
         _write_installed_version(current)
-    return report + (dock.sail(ports, config, by=SENDER) if dock_state() else [])  # feu vert : le verrou est levé
+    return report + (dock.sail(ports, config, by=SENDER) if dock_state() else [])  # green light: the lock is lifted
 
 
 def installed_version() -> str | None:
-    """La version notée par le dernier upgrade (`~/.runwright/version`) ; None si elle est inconnue."""
+    """The version noted by the last upgrade (`~/.runwright/version`); None if it is unknown."""
     path = runwright_home() / "version"
     if not path.is_file():
         return None
@@ -72,18 +72,18 @@ def installed_version() -> str | None:
 
 
 def running_version(plugin_root: Path = PLUGIN_ROOT) -> str:
-    """La version du code qui s'exécute, lue dans `.claude-plugin/plugin.json` à la racine du plugin."""
+    """The version of the running code, read in `.claude-plugin/plugin.json` at the root of the plugin."""
     return json.loads((plugin_root / ".claude-plugin" / "plugin.json").read_text())["version"]
 
 
 def release_notes(text: str, since: str | None, until: str) -> str:
-    """Les entrées de release.md (sections `## X.Y.Z`) après `since` et jusqu'à `until` compris, dans l'ordre du
-    fichier ; seulement celle de `until` quand `since` est inconnue."""
+    """The entries of release.md (`## X.Y.Z` sections) after `since` and up to `until` included, in the order of the
+    file; only that of `until` when `since` is unknown."""
     kept = [body for version, body in _sections(text) if _between(version, since, until)]
     return "\n\n".join(kept)
 
 
-# ---------- les gardes ----------
+# ---------- the guards ----------
 
 def _refuse_from_an_agent(environ) -> None:
     caller = environ.get("RUNWRIGHT_CALLER")
@@ -93,7 +93,8 @@ def _refuse_from_an_agent(environ) -> None:
 
 
 def _refuse_while_runs_live(ports) -> None:
-    """Des runs vivants : la machine se met à quai (rien de neuf ne part) et l'upgrade attendra qu'elle y soit."""
+    """Live runs: the machine puts itself at the dock (nothing new leaves) and the upgrade will wait for it to be
+    there."""
     live = [run["id"] for run in workspace.engine_runs(ports.store)]
     if live:
         dock.dock(ports, by=SENDER)
@@ -103,7 +104,7 @@ def _refuse_while_runs_live(ports) -> None:
 
 @contextmanager
 def _upgrade_lock():
-    """Pose `~/.runwright/upgrade.lock` (`runwright launch` refuse tant qu'il existe) et le retire quoi qu'il arrive."""
+    """Set `~/.runwright/upgrade.lock` (`runwright launch` refuses while it exists) and remove it whatever happens."""
     lock = upgrade_lock()
     lock.parent.mkdir(parents=True, exist_ok=True)
     try:
@@ -117,11 +118,11 @@ def _upgrade_lock():
         lock.unlink(missing_ok=True)
 
 
-# ---------- les fichiers de config ----------
+# ---------- the config files ----------
 
 def _sync_config_files(config: dict) -> list[str]:
-    """Ajoute à la config de la machine et de chaque projet inscrit, en commentaire seulement, les réglages qui leur
-    manquent ; rend les lignes du rapport. Un fichier qu'on ne peut pas compléter est nommé et passé."""
+    """Add to the config of the machine and of each registered project, as comments only, the settings they lack;
+    return the report lines. A file that cannot be completed is named and skipped."""
     added, skipped = [], []
     for owner, level, path in _config_files(config):
         try:
@@ -132,7 +133,7 @@ def _sync_config_files(config: dict) -> list[str]:
 
 
 def _config_files(config: dict):
-    """(propriétaire, niveau, fichier) : la machine, puis chaque projet inscrit (fichier None sans `path`)."""
+    """(owner, level, file): the machine, then each registered project (file None without `path`)."""
     yield "the machine", "machine", runwright_home() / "config.toml"
     for alias, entry in (config.get("projects") or {}).items():
         folder = entry.get("path")
@@ -140,7 +141,7 @@ def _config_files(config: dict):
 
 
 def _add_missing_settings(path: Path | None, level: str) -> list[str]:
-    """Le fichier d'un projet n'est jamais créé : son dossier a pu disparaître."""
+    """A project's file is never created: its folder may have disappeared."""
     if path is None:
         raise FileNotFoundError("no path in the registry")
     if level == "project" and not path.is_file():
@@ -158,7 +159,7 @@ def _sync_report(added: list[tuple[Path, list[str]]]) -> list[str]:
     return ["config: new in this version, added commented; nothing is active, uncomment what you want:", *lines]
 
 
-# ---------- les agents : prévenir, ou redémarrer leur session ----------
+# ---------- the agents: warn them, or restart their session ----------
 
 def _notify_agents(ports, detail: dict) -> list[str]:
     return [_notify(ports, address, detail) for address in routing.judging_agents(ports.store)]
@@ -168,7 +169,7 @@ def _notify(ports, address: str, detail: dict) -> str:
     body = {"fact": FACT, "subject": f"runwright {detail['to']}", "detail": detail}
     try:
         ports.orchestrator.send(address, "fact", body, SENDER)
-    except Exception as error:  # une boîte absente ne doit pas arrêter l'upgrade : on le dit
+    except Exception as error:  # a missing mailbox must not stop the upgrade: we say so
         return f"{address}: not notified ({error})"
     return f"{address}: notified ({FACT}), session kept"
 
@@ -186,7 +187,7 @@ def _restart_sessions(ports, config: dict) -> list[str]:
 
 
 def _restart_session(ports, name: str, title: str, command: str, cwd: str, model: str) -> str:
-    """Ferme le terminal de la session (s'il vit) et en ouvre un neuf avec la même commande qu'au premier lancement."""
+    """Close the session's terminal (if it lives) and open a new one with the same command as at the first launch."""
     old = machine.living_terminal(ports, name)
     if old:
         ports.orchestrator.close_terminal(old)
@@ -199,10 +200,10 @@ def _agent(ports, name: str) -> dict:
     return next((agent for agent in ports.store.agents() if agent["name"] == name), {})
 
 
-# ---------- le monitor et le dashboard ----------
+# ---------- the monitor and the dashboard ----------
 
 def _restart_services(ports) -> list[str]:
-    """Le dashboard d'abord, le monitor en dernier : il réveille les agents prévenus sur le nouveau code."""
+    """The dashboard first, the monitor last: it wakes the warned agents on the new code."""
     return [_restart_service(ports, machine.DASHBOARD, machine.DASHBOARD_COMMAND),
             _restart_service(ports, monitor.AGENT_NAME, machine.MONITOR_COMMAND)]
 
@@ -210,12 +211,12 @@ def _restart_services(ports) -> list[str]:
 def _restart_service(ports, name: str, command: str) -> str:
     terminal = machine.living_terminal(ports, name)
     if terminal is None:
-        return machine.ensure_terminal(ports, name, command, "")  # mort ou absent : recréé comme le fait setup
+        return machine.ensure_terminal(ports, name, command, "")  # dead or missing: recreated as setup does
     ports.orchestrator.restart_in_terminal(terminal, command)
     return f"{name}: restarted in its terminal ({terminal})"
 
 
-# ---------- la version et les notes ----------
+# ---------- the version and the notes ----------
 
 def _write_installed_version(version: str) -> None:
     (runwright_home() / "version").write_text(version + "\n")
@@ -227,7 +228,7 @@ def _release_text(plugin_root: Path) -> str:
 
 
 def _sections(text: str) -> list[tuple[str, str]]:
-    """(version, texte de la section, titre compris) pour chaque `## X.Y.Z` de release.md."""
+    """(version, text of the section, heading included) for each `## X.Y.Z` of release.md."""
     starts = list(SECTION.finditer(text))
     ends = [match.start() for match in starts[1:]] + [len(text)]
     return [(match.group(1), text[match.start():end].strip()) for match, end in zip(starts, ends)]

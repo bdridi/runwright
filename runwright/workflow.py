@@ -1,4 +1,4 @@
-"""Charge et valide un workflow (docs/architecture.md §2) : un graphe de nœuds, sans exécution."""
+"""Load and validate a workflow (docs/architecture.md §2): a graph of nodes, without execution."""
 
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -11,21 +11,21 @@ END_NODES = ("done", "escalate", "park")
 KINDS = ("role", "action", "gate", "parallel")
 HEADER_KEYS = {"name", "family", "input", "start", "nodes", "description", "gates"}
 NODE_KEYS = set(KINDS) | {"prompt", "for_each", "on"}
-LAYERS = ("plugin", "machine", "project")  # du plus bas au plus haut : la plus haute gagne
+LAYERS = ("plugin", "machine", "project")  # from the lowest to the highest: the highest wins
 FAMILIES = ("shaping", "building")
 INPUTS = ("issue", "request", "issue_or_request")
 BUILTIN_DIR = Path(__file__).resolve().parent.parent / "workflows"
 DEFAULT_CONFIG = Path(__file__).resolve().parent.parent / "config" / "default.toml"
-LAST = "last"  # valeur réservée d'une cellule `[triggers]` : le workflow du dernier run de l'issue
-NAME = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")  # le nom d'un workflow est celui de son fichier
-REMOVED = {"improve": "build"}  # les workflows retirés, avec celui qui les remplace
+LAST = "last"  # reserved value of a `[triggers]` cell: the workflow of the issue's last run
+NAME = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")  # a workflow's name is that of its file
+REMOVED = {"improve": "build"}  # the removed workflows, with the one that replaces them
 BUILTIN_ACTIONS = ("worktree", "proof", "push", "open_pull_request", "wait_ci", "merge", "publish_issues",
                    "comment_report", "mark_verdict", "mark_qualified", "mark_outcome", "comment_source",
                    "close_issue", "cleanup")
 
 
 class WorkflowError(ValueError):
-    """Un workflow refusé ; `line` vaut 0 quand la ligne est inconnue."""
+    """A refused workflow; `line` is 0 when the line is unknown."""
 
     def __init__(self, message: str, line: int = 0):
         super().__init__(f"line {line}: {message}" if line else message)
@@ -43,7 +43,7 @@ class Transition:
 class Node:
     name: str
     kind: str  # role | action | gate | parallel
-    target: str | list[str]  # rôle, liste d'actions, nom de gate ou liste de branches
+    target: str | list[str]  # role, list of actions, gate name or list of branches
     prompt: str | None = None
     for_each: str | None = None
     on: dict[str, Transition] = field(default_factory=dict)
@@ -60,18 +60,19 @@ class Workflow:
 
 
 def load(path, roles: set[str] | None = None, actions: set[str] | None = None) -> Workflow:
-    """Lit un fichier YAML et rend le workflow validé (rôles de config/default.toml et actions intégrées par défaut)."""
+    """Read a YAML file and return the validated workflow (roles of config/default.toml and built-in actions by
+    default)."""
     data = _read(Path(path))
     return validate(data, roles or _default_roles(), actions or set(BUILTIN_ACTIONS))
 
 
 def load_text(text: str, roles: set[str], actions: set[str]) -> Workflow:
-    """Valide un texte YAML (sans fichier) avec les rôles et actions donnés : le verdict de l'éditeur du Shipyard."""
+    """Validate a YAML text (without a file) with the given roles and actions: the verdict of the Shipyard's editor."""
     return validate(_parse(text), roles, actions)
 
 
 def validate(data, roles: set[str], actions: set[str]) -> Workflow:
-    """Vérifie la forme et le graphe, puis rend le Workflow."""
+    """Check the shape and the graph, then return the Workflow."""
     _check_header(data)
     nodes = _build_nodes(data["nodes"], roles, actions)
     start = data["start"]
@@ -86,18 +87,18 @@ def validate(data, roles: set[str], actions: set[str]) -> Workflow:
 
 
 def valid_name(name: str) -> bool:
-    """Un nom de workflow : minuscules, chiffres et tirets, 64 caractères au plus, et pas `last` (réservé)."""
+    """A workflow name: lowercase letters, digits and dashes, 64 characters at most, and not `last` (reserved)."""
     return isinstance(name, str) and NAME.fullmatch(name) is not None and name != LAST
 
 
 def removed_note(name: str) -> str:
-    """`; <name> was removed, use <autre>` quand le workflow a été retiré, sinon rien (en anglais)."""
+    """`; <name> was removed, use <other>` when the workflow was removed, else nothing (in English)."""
     return f"; {name} was removed, use {REMOVED[name]}" if name in REMOVED else ""
 
 
 @dataclass
 class WorkflowFile:
-    """Un fichier de workflow et sa couche ; `overrides` liste les couches basses qu'il remplace."""
+    """A workflow file and its layer; `overrides` lists the lower layers it replaces."""
     name: str
     layer: str  # plugin | machine | project
     path: Path
@@ -106,12 +107,12 @@ class WorkflowFile:
 
 
 def machine_dir() -> Path:
-    """Les workflows de la machine : `<home de runwright>/workflows/` (jamais créé ici)."""
+    """The machine's workflows: `<runwright home>/workflows/` (never created here)."""
     return config.runwright_home() / "workflows"
 
 
 def layered(project_dir: str | None) -> list[WorkflowFile]:
-    """Tous les fichiers, une entrée par couche, triés par nom puis par couche ; la plus haute couche gagne."""
+    """All the files, one entry per layer, sorted by name then by layer; the highest layer wins."""
     files = [WorkflowFile(name, layer, path) for layer, folder in _folders(project_dir)
              for name, path in _yaml_files(folder).items()]
     files.sort(key=lambda file: (file.name, LAYERS.index(file.layer)))
@@ -124,7 +125,7 @@ def layered(project_dir: str | None) -> list[WorkflowFile]:
 
 
 def discover(project_dir: str | None) -> dict[str, Path]:
-    """Les workflows par nom : plugin < machine < projet (`<projet>/.runwright/workflows/`)."""
+    """The workflows by name: plugin < machine < project (`<project>/.runwright/workflows/`)."""
     return {file.name: file.path for file in layered(project_dir) if file.overridden_by is None}
 
 
@@ -132,12 +133,12 @@ def _folders(project_dir: str | None) -> list[tuple[str, Path]]:
     folders = [("plugin", BUILTIN_DIR), ("machine", machine_dir())]
     if project_dir:
         project = Path(project_dir) / ".runwright" / "workflows"
-        if project.resolve() != machine_dir().resolve():  # le home comme dossier courant n'est pas un projet
+        if project.resolve() != machine_dir().resolve():  # the home as current folder is not a project
             folders.append(("project", project))
     return folders
 
 
-# -- lecture -------------------------------------------------------------------
+# -- reading -------------------------------------------------------------------
 
 def _read(path: Path) -> dict:
     return _parse(path.read_text(encoding="utf-8"))
@@ -162,7 +163,7 @@ def _yaml_files(folder: Path) -> dict[str, Path]:
     return {file.stem: file for file in sorted(folder.glob("*.yaml"))}
 
 
-# -- en-tête -------------------------------------------------------------------
+# -- header --------------------------------------------------------------------
 
 def _check_header(data) -> None:
     if not isinstance(data, dict):
@@ -194,7 +195,7 @@ def _check_start(data: dict, nodes: dict[str, Node]) -> None:
         raise WorkflowError(f"start node '{data['start']}' does not exist", _line(data, "start"))
 
 
-# -- nœuds ---------------------------------------------------------------------
+# -- nodes ---------------------------------------------------------------------
 
 def _build_nodes(raw_nodes: dict, roles: set[str], actions: set[str]) -> dict[str, Node]:
     nodes = {}
@@ -293,7 +294,7 @@ def _transition(name: str, result: str, target, on: dict) -> Transition:
     return Transition(next=target["next"], max=limit)
 
 
-# -- graphe --------------------------------------------------------------------
+# -- graph ---------------------------------------------------------------------
 
 def _check_transitions(raw_nodes: dict, nodes: dict[str, Node]) -> None:
     for node in nodes.values():

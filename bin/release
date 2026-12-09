@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Sort une version des fragments de `changes/` (runwright/release.py) ; écrit `X.Y.Z` sur la sortie et les notes dans
-le fichier donné en argument. Sans fragment : n'écrit rien, sort avec 0."""
+"""Release a version from the fragments of `changes/` (runwright/release.py); write `X.Y.Z` on the output and the notes
+in the file given as argument. Without a fragment: write nothing, exit with 0."""
 
 import sys
 from pathlib import Path

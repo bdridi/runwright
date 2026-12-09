@@ -1,20 +1,21 @@
-"""Le programme d'une mission : les issues de sa Préparation et de son milestone, et où en est chacune.
+"""A mission's programme: the issues of its Preparation and of its milestone, and where each one stands.
 
-Une ligne par draft des runs de shaping (avec son numéro une fois publié), puis chaque issue du milestone qui n'est pas
-déjà une ligne, puis chaque issue d'un run building encore absente (une issue ajoutée en route par le captain). Une issue
-est terminée quand un run building a fini sur elle (`done`) ou qu'elle est fermée sur GitHub. Tout se lit dans la base
-(les issues du milestone sont notées sur la mission) : le dashboard n'appelle jamais GitHub.
+One row per draft of the shaping runs (with its number once published), then each issue of the milestone that is not
+already a row, then each issue of a building run still missing (an issue the captain added on the way). An issue is
+finished when a building run has ended on it (`done`) or it is closed on GitHub. Everything is read in the database
+(the milestone issues are noted on the mission): the dashboard never calls GitHub.
 
-États d'une ligne : done, running, waiting, escalated (le run building en cours), stopped (son dernier run a échoué ou
-est parqué), draft (pas encore publiée), blocked (publiée, un bloquant du programme n'est pas terminé), todo (publiée, prête).
+States of a row: done, running, waiting, escalated (the current building run), stopped (its last run failed or is
+parked), draft (not yet published), blocked (published, a blocker of the programme is not finished), todo (published,
+ready).
 """
 
 LIVE = ("running", "waiting", "escalated")
 
 
 def items(shaping_runs: list[dict], building_runs: list[dict], milestone_issues=()) -> list[dict]:
-    """Les lignes du programme ; `shaping_runs` portent leur `state` lu, `building_runs` vont du plus ancien au plus récent,
-    `milestone_issues` sont celles notées sur la mission."""
+    """The rows of the programme; `shaping_runs` hold their read `state`, `building_runs` go from the oldest to the most
+    recent, `milestone_issues` are those noted on the mission."""
     rows = _from_drafts(shaping_runs)
     rows += [_from_milestone(issue) for issue in milestone_issues if issue["number"] not in _numbers(rows)]
     rows += [_added_on_the_way(issue) for issue in _issues_of(building_runs) if issue not in _numbers(rows)]
@@ -26,16 +27,16 @@ def items(shaping_runs: list[dict], building_runs: list[dict], milestone_issues=
 
 
 def progress(programme: list[dict]) -> dict:
-    """Les issues terminées sur les issues du programme."""
+    """The finished issues out of the programme's issues."""
     return {"done": sum(row["state"] == "done" for row in programme), "total": len(programme)}
 
 
 def drafts_of(state: dict) -> list[dict]:
-    """Les drafts qu'un run de shaping a rendus (dans son contexte, dès que product a fini)."""
+    """The drafts a shaping run returned (in its context, as soon as product finished)."""
     return list((state.get("context") or {}).get("drafts") or [])
 
 
-# --- les lignes -----------------------------------------------------------------------------------------------------
+# --- the rows -------------------------------------------------------------------------------------------------------
 
 def _from_drafts(shaping_runs: list[dict]) -> list[dict]:
     rows, seen = [], set()
@@ -64,7 +65,7 @@ def _row(issue, title, key, source, blocked_by) -> dict:
 
 
 def _identity(row: dict):
-    """Ce par quoi une autre ligne la désigne comme bloquant : son numéro, sinon la clé de son draft."""
+    """What another row designates it by as a blocker: its number, else the key of its draft."""
     return row["key"] if row["issue"] is None else row["issue"]
 
 

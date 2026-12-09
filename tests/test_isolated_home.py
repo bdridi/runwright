@@ -1,4 +1,4 @@
-"""Isole toute la suite du vrai `~/.runwright/` : `discover -s tests` importe ce module avant le premier test."""
+"""Isolates the whole suite from the real `~/.runwright/`: `discover -s tests` imports this before any test."""
 
 import os
 import tempfile
@@ -12,6 +12,6 @@ os.environ["RUNWRIGHT_HOME"] = _HOME.name
 
 
 class TestIsolatedHome(unittest.TestCase):
-    def test_la_suite_ne_lit_pas_le_home_reel(self):
-        """Les workflows de la machine ne sont pas ceux de `~/.runwright/workflows/`."""
+    def test_the_suite_does_not_read_the_real_home(self):
+        """The machine workflows are not those of `~/.runwright/workflows/`."""
         self.assertFalse(workflow.machine_dir().is_relative_to(Path.home() / ".runwright"))

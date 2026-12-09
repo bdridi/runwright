@@ -1,4 +1,4 @@
-"""Les enveloppes de ce qui circule : Message, et les corps typés Report, Escalation, Remedy (architecture §3)."""
+"""The envelopes of what circulates: Message, and the typed bodies Report, Escalation, Remedy (architecture §3)."""
 
 from dataclasses import asdict, dataclass, field
 
@@ -19,7 +19,7 @@ class Message:
 
 @dataclass
 class Escalation:
-    item: str  # "<projet>#<issue>" ou "run:<id>" pour un shaping sans issue
+    item: str  # "<project>#<issue>" or "run:<id>" for a shaping without an issue
     run: str
     node: str
     cause: str

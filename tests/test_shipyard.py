@@ -10,7 +10,7 @@ from runwright import shipyard, workflow
 from runwright.dashboard import flow
 
 PLUGIN = Path(workflow.BUILTIN_DIR)
-CASSE = ("name: casse\nfamily: building\ninput: issue\ndescription: Un workflow cassé.\nstart: review\nnodes:\n"
+BROKEN_YAML = ("name: broken\nfamily: building\ninput: issue\ndescription: A broken workflow.\nstart: review\nnodes:\n"
          "  review:\n    role: reviewer\n    on:\n      approved: ship\n      rejected: escalate\n")
 
 
@@ -28,7 +28,7 @@ class ShipyardTest(unittest.TestCase):
 
     def _register(self):
         (self.home / "config.toml").write_text(
-            f'[projects.flownest]\nproject = "bdridi/flownest"\npath = "{self.folder}"\n')
+            f'[projects.orchard]\nproject = "acme/orchard"\npath = "{self.folder}"\n')
 
     def _write(self, folder: Path, name: str, text: str) -> Path:
         folder.mkdir(parents=True, exist_ok=True)
@@ -47,11 +47,11 @@ class ShipyardTest(unittest.TestCase):
     def _by(self, rows, layer, name):
         return next(row for row in rows if row["layer"] == layer and row["name"] == name)
 
-    def test_c1_les_workflows_d_un_projet_inscrit_sont_rendus_par_couche(self):
+    def test_c1_the_workflows_of_a_registered_project_are_returned_by_layer(self):
         self._register()
         self._machine("review-only", (PLUGIN / "quick.yaml").read_text().replace("name: quick", "name: review-only"))
         self._project("build", (PLUGIN / "build.yaml").read_text())
-        answer = shipyard.workflows("bdridi/flownest")
+        answer = shipyard.workflows("acme/orchard")
         rows = answer["workflows"]
         self.assertTrue(answer["project_layer"])
         self.assertEqual(8, len([row for row in rows if row["layer"] == "plugin"]))
@@ -63,7 +63,7 @@ class ShipyardTest(unittest.TestCase):
         self.assertEqual(("building", "issue"), (build["family"], build["input"]))
         self.assertTrue(build["description"])
 
-    def test_c1_sans_projet_ni_couche_projet(self):
+    def test_c1_without_a_project_no_project_layer(self):
         self._register()
         self._project("build", (PLUGIN / "build.yaml").read_text())
         answer = shipyard.workflows(None)
@@ -71,52 +71,52 @@ class ShipyardTest(unittest.TestCase):
         self.assertIsNone(answer["project"])
         self.assertEqual({"plugin"}, {row["layer"] for row in answer["workflows"]})
 
-    def test_c1_un_projet_non_inscrit_est_repondu_comme_tous_les_projets(self):
+    def test_c1_an_unregistered_project_is_answered_like_all_projects(self):
         answer = shipyard.workflows("bdridi/inconnu")
         self.assertFalse(answer["project_layer"])
         self.assertEqual({"plugin"}, {row["layer"] for row in answer["workflows"]})
 
-    def test_c2_un_workflow_invalide_dit_sa_raison_et_sa_ligne(self):
+    def test_c2_an_invalid_workflow_says_its_reason_and_line(self):
         self._register()
-        self._project("casse", CASSE)
-        row = self._by(self._rows("bdridi/flownest"), "project", "casse")
+        self._project("broken", BROKEN_YAML)
+        row = self._by(self._rows("acme/orchard"), "project", "broken")
         self.assertFalse(row["valid"])
         self.assertEqual("line 10: node 'review': unknown target node 'ship'", row["error"])
         self.assertEqual(10, row["line"])
-        self.assertEqual(("building", "issue", "Un workflow cassé."),
+        self.assertEqual(("building", "issue", "A broken workflow."),
                          (row["family"], row["input"], row["description"]))
 
-    def test_c2_le_verdict_est_celui_de_runwright_workflows(self):
+    def test_c2_the_verdict_is_the_one_of_runwright_workflows(self):
         self._register()
-        file = self._project("casse", CASSE)
-        row = self._by(self._rows("bdridi/flownest"), "project", "casse")
+        file = self._project("broken", BROKEN_YAML)
+        row = self._by(self._rows("acme/orchard"), "project", "broken")
         loaded = next(f for f in workflow.layered(str(self.folder)) if f.path == file)
         with self.assertRaises(workflow.WorkflowError) as raised:
             shipyard.load_file(loaded, {}, {})
         self.assertEqual(str(raised.exception), row["error"])
 
-    def test_c2_un_workflow_valide_n_a_ni_erreur_ni_ligne(self):
+    def test_c2_a_valid_workflow_has_neither_error_nor_line(self):
         row = self._by(self._rows(None), "plugin", "build")
         self.assertEqual((True, None, None), (row["valid"], row["error"], row["line"]))
 
-    def test_c2_un_workflow_de_la_machine_n_utilise_pas_une_action_de_projet(self):
+    def test_c2_a_machine_workflow_does_not_use_a_project_action(self):
         self._register()
         (self.folder / ".runwright").mkdir()
         (self.folder / ".runwright" / "config.toml").write_text('[actions.reindex]\ncommand = "true"\n')
         self._machine("shared", "name: shared\nfamily: building\ninput: issue\nstart: index\nnodes:\n  index:\n"
                                 "    action: reindex\n    on:\n      ok: done\n")
-        for project in ("bdridi/flownest", None):
+        for project in ("acme/orchard", None):
             row = self._by(self._rows(project), "machine", "shared")
             self.assertFalse(row["valid"], project)
             self.assertIn("unknown action 'reindex'", row["error"])
 
-    def test_c2_un_fichier_qui_ne_se_lit_pas_donne_une_ligne_sans_entete(self):
-        self._machine("illisible", "name: [\n")
-        row = self._by(self._rows(None), "machine", "illisible")
+    def test_c2_an_unreadable_file_gives_a_row_without_a_header(self):
+        self._machine("unreadable", "name: [\n")
+        row = self._by(self._rows(None), "machine", "unreadable")
         self.assertFalse(row["valid"])
         self.assertEqual((None, None, None), (row["family"], row["input"], row["description"]))
 
-    def test_c3_le_yaml_est_rendu_tel_qu_ecrit_avec_son_dessin(self):
+    def test_c3_the_yaml_is_returned_as_written_with_its_drawing(self):
         found = shipyard.workflow(None, "plugin", "build")
         text = (PLUGIN / "build.yaml").read_bytes().decode()
         self.assertEqual(text, found["text"])
@@ -124,26 +124,26 @@ class ShipyardTest(unittest.TestCase):
         self.assertEqual(flow.shape(workflow.load(PLUGIN / "build.yaml")), found["flow"])
         self.assertTrue(found["valid"])
 
-    def test_c3_un_workflow_invalide_rend_son_yaml_sans_dessin_et_sa_ligne(self):
+    def test_c3_an_invalid_workflow_returns_its_yaml_without_drawing_and_its_line(self):
         self._register()
-        self._project("casse", CASSE)
-        found = shipyard.workflow("bdridi/flownest", "project", "casse")
+        self._project("broken", BROKEN_YAML)
+        found = shipyard.workflow("acme/orchard", "project", "broken")
         self.assertIsNone(found["flow"])
-        self.assertEqual(CASSE, found["text"])
+        self.assertEqual(BROKEN_YAML, found["text"])
         self.assertEqual(10, found["line"])
 
-    def test_c3_un_workflow_inconnu_ne_rend_rien(self):
+    def test_c3_an_unknown_workflow_returns_nothing(self):
         self.assertIsNone(shipyard.workflow(None, "plugin", "nope"))
         self.assertIsNone(shipyard.workflow(None, "machine", "build"))
         self.assertIsNone(shipyard.workflow(None, "project", "build"))
 
-    def test_c2_le_texte_de_build_est_valide_avec_son_dessin_et_son_nom(self):
+    def test_c2_the_text_of_build_is_valid_with_its_drawing_and_name(self):
         text = (PLUGIN / "build.yaml").read_text()
         answer = shipyard.check({"project": None, "layer": "project", "text": text})
         self.assertEqual((True, None, None, "build"), (answer["valid"], answer["error"], answer["line"], answer["name"]))
         self.assertEqual(flow.shape(workflow.load(PLUGIN / "build.yaml")), answer["flow"])
 
-    def test_c2_une_cible_inconnue_est_invalide_avec_sa_ligne(self):
+    def test_c2_an_unknown_target_is_invalid_with_its_line(self):
         text = (PLUGIN / "build.yaml").read_text()
         old = "      rejected:\n        next: code\n"
         self.assertIn(old, text)
@@ -155,19 +155,19 @@ class ShipyardTest(unittest.TestCase):
         self.assertEqual(f"line {answer['line']}: node 'review': unknown target node 'coder'", answer["error"])
         self.assertEqual("build", answer["name"])
 
-    def test_c2_un_texte_qui_ne_se_lit_pas_est_invalide_sans_nom(self):
+    def test_c2_an_unreadable_text_is_invalid_without_a_name(self):
         answer = shipyard.check({"project": None, "layer": "machine", "text": "name: [\n"})
         self.assertFalse(answer["valid"])
         self.assertIsNone(answer["name"])
 
-    def test_c2_une_action_de_projet_est_valide_en_couche_projet_seulement(self):
+    def test_c2_a_project_action_is_valid_in_the_project_layer_only(self):
         self._register()
         (self.folder / ".runwright").mkdir()
         (self.folder / ".runwright" / "config.toml").write_text('[actions.reindex]\ncommand = "true"\n')
         text = ("name: shared\nfamily: building\ninput: issue\nstart: index\nnodes:\n  index:\n"
                 "    action: reindex\n    on:\n      ok: done\n")
-        project = shipyard.check({"project": "bdridi/flownest", "layer": "project", "text": text})
-        machine = shipyard.check({"project": "bdridi/flownest", "layer": "machine", "text": text})
+        project = shipyard.check({"project": "acme/orchard", "layer": "project", "text": text})
+        machine = shipyard.check({"project": "acme/orchard", "layer": "machine", "text": text})
         self.assertTrue(project["valid"])
         self.assertFalse(machine["valid"])
         self.assertIn("unknown action 'reindex'", machine["error"])
@@ -176,11 +176,11 @@ class ShipyardTest(unittest.TestCase):
         return (PLUGIN / "build.yaml").read_text().replace("name: build", f"name: {name}", 1)
 
     def _save(self, **over):
-        body = {"project": "bdridi/flownest", "layer": "project", "name": "build-copy", "text": self._copy(),
+        body = {"project": "acme/orchard", "layer": "project", "name": "build-copy", "text": self._copy(),
                 "mode": "new", "base": None, "confirm": False}
         return shipyard.save(FakeStore(), {**body, **over})
 
-    def test_c3_un_workflow_de_projet_s_ecrit_tel_quel_sans_git(self):
+    def test_c3_a_project_workflow_is_written_as_is_without_git(self):
         self._register()
         text = self._copy()
         with mock.patch("subprocess.run") as run:
@@ -189,15 +189,15 @@ class ShipyardTest(unittest.TestCase):
         self.assertEqual(text.encode(), path.read_bytes())
         self.assertEqual([], list(path.parent.glob("*.tmp")))
         self.assertEqual(path, workflow.discover(str(self.folder))["build-copy"])
-        self.assertEqual([], [call for call in run.call_args_list if call.args[0][3] != "status"])  # lecture seule
+        self.assertEqual([], [call for call in run.call_args_list if call.args[0][3] != "status"])  # read only
         self.assertEqual(("project", "build-copy", text), (saved["layer"], saved["name"], saved["text"]))
         self.assertEqual(shipyard._digest(path), saved["digest"])
 
-    def test_c3_un_workflow_de_la_machine_s_ecrit_sous_le_home(self):
+    def test_c3_a_machine_workflow_is_written_under_home(self):
         self._save(layer="machine")
         self.assertTrue((self.home / "workflows" / "build-copy.yaml").is_file())
 
-    def test_c3_workflow_rend_le_digest_du_fichier(self):
+    def test_c3_workflow_returns_the_file_digest(self):
         self.assertEqual(shipyard._digest(PLUGIN / "build.yaml"), shipyard.workflow(None, "plugin", "build")["digest"])
 
     def _refused(self, message, **over):
@@ -207,7 +207,7 @@ class ShipyardTest(unittest.TestCase):
         for folder in (self.home / "workflows", self.folder / ".runwright" / "workflows"):
             self.assertEqual([], list(folder.glob("*")) if folder.exists() else [])
 
-    def test_c1_les_refus_de_save_ecrivent_rien(self):
+    def test_c1_the_save_refusals_write_nothing(self):
         self._register()
         bad = "a workflow name is lowercase letters, digits and hyphens (e.g. review-only)"
         self._refused(bad, name="Build")
@@ -218,21 +218,21 @@ class ShipyardTest(unittest.TestCase):
         self._refused("a workflow needs its text", text=None)
         self._refused("the YAML's name: is build, it must be build-copy", text=self._copy("build"))
 
-    def test_c3_un_yaml_invalide_est_refuse_avec_son_verdict(self):
+    def test_c3_an_invalid_yaml_is_refused_with_its_verdict(self):
         self._register()
         broken = self._copy().replace("      approved: wait_ci", "      approved: nowhere")
         with self.assertRaises(shipyard.Refused) as raised:
             self._save(text=broken)
         self.assertIn("unknown target node 'nowhere'", str(raised.exception))
 
-    def test_c3_un_nom_deja_pris_dans_la_couche_est_refuse(self):
+    def test_c3_a_name_already_taken_in_the_layer_is_refused(self):
         self._register()
         self._project("build-copy", self._copy())
         with self.assertRaises(shipyard.Refused) as raised:
             self._save()
         self.assertEqual("a project workflow named build-copy already exists", str(raised.exception))
 
-    def test_c3_un_lien_symbolique_n_est_jamais_suivi(self):
+    def test_c3_a_symlink_is_never_followed(self):
         self._register()
         target = self.folder / "elsewhere.yaml"
         target.write_text("keep")
@@ -244,8 +244,8 @@ class ShipyardTest(unittest.TestCase):
         self.assertEqual("refused: build-copy.yaml is not a plain file of the project folder", str(raised.exception))
         self.assertEqual("keep", target.read_text())
 
-    def test_c3_le_home_comme_projet_n_a_pas_de_couche_projet(self):
-        user = self.folder / "user"  # le home de la machine est `<dossier>/.runwright` : ce dossier n'est pas un projet
+    def test_c3_home_as_a_project_has_no_project_layer(self):
+        user = self.folder / "user"  # the machine home is `<folder>/.runwright`: that folder is not a project
         home = user / ".runwright"
         home.mkdir(parents=True)
         (home / "config.toml").write_text(f'[projects.home]\nproject = "bdridi/home"\npath = "{user}"\n')
@@ -253,10 +253,10 @@ class ShipyardTest(unittest.TestCase):
             self._save(project="bdridi/home")
         self.assertEqual("this project has no project layer", str(raised.exception))
 
-    def test_c4_une_edition_avec_le_digest_ouvert_ecrit_sinon_le_fichier_a_change(self):
+    def test_c4_an_edit_with_the_opened_digest_writes_else_the_file_has_changed(self):
         self._register()
         path = self._project("build-copy", self._copy())
-        opened = shipyard.workflow("bdridi/flownest", "project", "build-copy")
+        opened = shipyard.workflow("acme/orchard", "project", "build-copy")
         edited = self._copy() + "# edited\n"
         path.write_text(self._copy() + "# in an IDE\n")
         with self.assertRaises(shipyard.Refused) as raised:
@@ -266,13 +266,13 @@ class ShipyardTest(unittest.TestCase):
         self._save(mode="edit", base=shipyard._digest(path), text=edited)
         self.assertEqual(edited, path.read_text())
 
-    def _run(self, id, status="running", project="bdridi/flownest", workflow="review-only", **over):
+    def _run(self, id, status="running", project="acme/orchard", workflow="review-only", **over):
         return {"id": id, "project": project, "issue": 7, "status": status, "workflow": workflow, **over}
 
     def _review_only(self):
         return (PLUGIN / "quick.yaml").read_text().replace("name: quick", "name: review-only")
 
-    def test_c4_runs_using_ne_garde_que_les_runs_vivants_qui_jouent_ce_fichier(self):
+    def test_c4_runs_using_only_keeps_the_live_runs_playing_this_file(self):
         (self.home / "config.toml").write_text(
             f'[projects.a]\nproject = "o/a"\npath = "{self.folder}/a"\n[projects.b]\nproject = "o/b"\n'
             f'path = "{self.folder}/b"\n')
@@ -286,11 +286,11 @@ class ShipyardTest(unittest.TestCase):
         self.assertEqual({"id": "r1", "project": "o/a", "issue": 7, "status": "running"}, found[0])
         self.assertEqual(["r5"], [run["id"] for run in shipyard.runs_using(store, "o/b", "project", "review-only")])
 
-    def test_c4_une_ecriture_sur_des_runs_vivants_demande_confirmation(self):
+    def test_c4_a_write_over_live_runs_asks_confirmation(self):
         self._register()
         store = FakeStore([self._run("r1"), self._run("r2", "parked")])
         text = self._review_only()
-        body = {"project": "bdridi/flownest", "layer": "machine", "name": "review-only", "text": text, "mode": "new"}
+        body = {"project": "acme/orchard", "layer": "machine", "name": "review-only", "text": text, "mode": "new"}
         with self.assertRaises(shipyard.Refused) as raised:
             shipyard.save(store, body)
         self.assertEqual("2 live runs use review-only: they take the new version when they resume",
@@ -300,36 +300,36 @@ class ShipyardTest(unittest.TestCase):
         shipyard.save(store, {**body, "confirm": True})
         self.assertTrue((self.home / "workflows" / "review-only.yaml").exists())
 
-    def test_c1_supprimer_un_workflow_de_la_machine_ne_touche_que_son_fichier(self):
+    def test_c1_deleting_a_machine_workflow_only_touches_its_file(self):
         self._register()
-        keep = self._machine("autre", self._review_only().replace("review-only", "autre"))
+        keep = self._machine("other", self._review_only().replace("review-only", "other"))
         path = self._machine("review-only", self._review_only())
-        body = {"project": "bdridi/flownest", "layer": "machine", "name": "review-only"}
+        body = {"project": "acme/orchard", "layer": "machine", "name": "review-only"}
         self.assertEqual({"deleted": False}, shipyard.delete(FakeStore(), body))
         self.assertTrue(path.exists())
         self.assertEqual({"deleted": True}, shipyard.delete(FakeStore(), {**body, "confirm": True}))
         self.assertFalse(path.exists())
         self.assertTrue(keep.exists())
 
-    def test_c1_supprimer_refuse_le_plugin_un_nom_hors_regle_et_un_fichier_absent(self):
+    def test_c1_delete_refuses_the_plugin_an_invalid_name_and_a_missing_file(self):
         self._register()
         for layer, name in (("plugin", "build"), ("machine", "../config"), ("machine", "absent")):
             with self.assertRaises(shipyard.Refused):
-                shipyard.delete(FakeStore(), {"project": "bdridi/flownest", "layer": layer, "name": name,
+                shipyard.delete(FakeStore(), {"project": "acme/orchard", "layer": layer, "name": name,
                                               "confirm": True})
         self.assertTrue((PLUGIN / "build.yaml").exists())
 
-    def test_c1_supprimer_un_workflow_du_projet_retire_son_fichier(self):
+    def test_c1_deleting_a_project_workflow_removes_its_file(self):
         self._register()
         path = self._project("build", (PLUGIN / "build.yaml").read_text())
-        shipyard.delete(FakeStore(), {"project": "bdridi/flownest", "layer": "project", "name": "build",
+        shipyard.delete(FakeStore(), {"project": "acme/orchard", "layer": "project", "name": "build",
                                       "confirm": True})
         self.assertFalse(path.exists())
 
-    def test_c3_un_run_vivant_refuse_la_suppression_et_le_fichier_reste(self):
+    def test_c3_a_live_run_refuses_the_deletion_and_the_file_stays(self):
         self._register()
         path = self._machine("review-only", self._review_only())
-        body = {"project": "bdridi/flownest", "layer": "machine", "name": "review-only", "confirm": True}
+        body = {"project": "acme/orchard", "layer": "machine", "name": "review-only", "confirm": True}
         with self.assertRaises(shipyard.Refused) as raised:
             shipyard.delete(FakeStore([self._run("r1", "escalated")]), body)
         self.assertEqual("1 live run uses review-only: finish or abandon it first", str(raised.exception))
@@ -339,9 +339,9 @@ class ShipyardTest(unittest.TestCase):
             shipyard.delete(FakeStore([self._run("r1"), self._run("r2", "parked")]), body)
         self.assertEqual("2 live runs use review-only: finish or abandon them first", str(raised.exception))
 
-    def test_c4_un_seul_run_vivant_se_dit_au_singulier_et_aucun_ne_demande_rien(self):
+    def test_c4_a_single_live_run_is_said_in_the_singular_and_none_asks_nothing(self):
         self._register()
-        body = {"project": "bdridi/flownest", "layer": "machine", "name": "review-only", "text": self._review_only(),
+        body = {"project": "acme/orchard", "layer": "machine", "name": "review-only", "text": self._review_only(),
                 "mode": "new"}
         with self.assertRaises(shipyard.Refused) as raised:
             shipyard.save(FakeStore([self._run("r1")]), body)
@@ -353,7 +353,7 @@ class ShipyardTest(unittest.TestCase):
                        check=True, capture_output=True)
 
     @unittest.skipUnless(shutil.which("git"), "git is needed")
-    def test_c3_un_workflow_de_projet_non_commite_est_marque(self):
+    def test_c3_an_uncommitted_project_workflow_is_marked(self):
         self._register()
         self._git("init", "-q")
         self._project("build", self._copy("build"))
@@ -361,19 +361,19 @@ class ShipyardTest(unittest.TestCase):
         self._git("commit", "-qm", "build")
         self._project("build-copy", self._copy())
         self._machine("review-only", self._review_only())
-        rows = self._rows("bdridi/flownest")
+        rows = self._rows("acme/orchard")
         self.assertTrue(self._by(rows, "project", "build-copy")["uncommitted"])
         self.assertFalse(self._by(rows, "project", "build")["uncommitted"])
         self.assertFalse(self._by(rows, "machine", "review-only")["uncommitted"])
         self.assertFalse(self._by(rows, "plugin", "build")["uncommitted"])
-        self.assertTrue(shipyard.workflow("bdridi/flownest", "project", "build-copy")["uncommitted"])
+        self.assertTrue(shipyard.workflow("acme/orchard", "project", "build-copy")["uncommitted"])
         self._project("build", self._copy("build") + "# edited\n")
-        self.assertTrue(self._by(self._rows("bdridi/flownest"), "project", "build")["uncommitted"])
+        self.assertTrue(self._by(self._rows("acme/orchard"), "project", "build")["uncommitted"])
 
-    def test_c3_hors_d_un_depot_git_rien_n_est_marque(self):
+    def test_c3_outside_a_git_repository_nothing_is_marked(self):
         self._register()
         self._project("build-copy", self._copy())
-        self.assertFalse(any(row["uncommitted"] for row in self._rows("bdridi/flownest")))
+        self.assertFalse(any(row["uncommitted"] for row in self._rows("acme/orchard")))
 
 
 class FakeStore:

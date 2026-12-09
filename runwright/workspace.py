@@ -1,6 +1,6 @@
-"""L'espace de travail d'un shaping interactif : une branche, son worktree, un run inscrit en base, sans moteur.
+"""The workspace of an interactive shaping: a branch, its worktree, a run recorded in the database, without an engine.
 
-La session du director cadre en direct dans ce worktree ; `runwright publish` (runwright/publish.py) le publie ensuite.
+The director's session frames live in this worktree; `runwright publish` (runwright/publish.py) then publishes it.
 """
 
 import secrets
@@ -16,21 +16,21 @@ NODE = "workspace"
 
 
 class WorkspaceError(Exception):
-    """Un espace qui ne peut pas s'ouvrir ; le message est en anglais."""
+    """A workspace that cannot open; the message is in English."""
 
 
 def is_interactive(run: dict) -> bool:
-    """La session du director, inscrite comme un run : aucun moteur ne la joue."""
+    """The director's session, recorded like a run: no engine plays it."""
     return run.get("trust") == MODE
 
 
 def engine_runs(store, project: str | None = None) -> list[dict]:
-    """Les runs vivants qu'un moteur joue : les seuls que la machine attend (couloirs, quai, upgrade)."""
+    """The live runs an engine plays: the only ones the machine waits for (lanes, dock, upgrade)."""
     return [run for run in store.runs(project, live_only=True) if not is_interactive(run)]
 
 
 def open_workspace(ports, config: dict, subject: str) -> RunState:
-    """Crée la branche et son worktree sur le repo home, inscrit le run `running` (sans processus), le rend."""
+    """Create the branch and its worktree on the home repo, record the run `running` (without a process), return it."""
     _check_ready(config, subject)
     state = _new_run(config, subject)
     result = actions.worktree(ActionContext(state, ports, config, scope.home_repo(config["repos"])))
@@ -52,7 +52,7 @@ def _new_run(config: dict, subject: str) -> RunState:
 
 
 def _record(ports, config: dict, state: RunState, worktree: dict) -> None:
-    """Inscrit le run et son journal comme le ferait un run, pour que le dashboard l'affiche."""
+    """Record the run and its journal as a run would, so that the dashboard displays it."""
     store = ports.store
     fingerprint = instructions.fingerprint(store, config)
     store.save_run(asdict(state))

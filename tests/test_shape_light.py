@@ -1,4 +1,4 @@
-"""Shape light (#180) : le second plugin du marketplace, qui cadre dans une session cloud de Claude (ADR 0005)."""
+"""Shape light (#180): the second plugin of the marketplace, which frames in a Claude cloud session (ADR 0005)."""
 
 import ast
 import json
@@ -17,14 +17,15 @@ ROOT = Path(__file__).resolve().parent.parent
 PLUGIN = ROOT / "plugins" / "runwright-shape"
 MANIFEST = PLUGIN / ".claude-plugin" / "plugin.json"
 SKILL = PLUGIN / "skills" / "shape-light" / "SKILL.md"
-# chaque lien du plugin et ce qu'il désigne dans le repo ; `bin` y est `cli` : claude.ai refuse un plugin avec un `bin/`
+# each link of the plugin and what it points to in the repo; `bin` is `cli` there: claude.ai refuses a plugin with
+# `bin/`
 LINKS = {"cli": "bin", **{name: name for name in ("runwright", "config", "philosophy", "skills/product",
                                                   "skills/architect", "skills/ux", "skills/ddd")}}
 CLOUD_PYTHON = (3, 11)
 
 
 def _real_files(folder: Path) -> set[Path]:
-    """Les fichiers du dossier qui ne passent par aucun lien symbolique."""
+    """The files of the folder that go through no symbolic link."""
     return {Path(parent) / name for parent, _, names in os.walk(folder) for name in names
             if not (Path(parent) / name).is_symlink()}
 
@@ -41,43 +42,43 @@ def _shipped_method(role: str) -> Path:
 
 
 def _step(name: str) -> str:
-    """Le texte d'une étape du skill, de son titre au suivant."""
+    """The text of a step of the skill, from its heading to the next."""
     steps = SKILL.read_text(encoding="utf-8").split("## Steps", 1)[1]
     [step] = [step for step in re.split(r"(?m)^(?=\d\. \*\*)", steps) if re.match(rf"\d\. \*\*{name}\*\*", step)]
     return step
 
 
 def _skill_command() -> str:
-    """La ligne du skill qui lance le résolveur."""
+    """The line of the skill that runs the resolver."""
     [command] = [line for line in SKILL.read_text(encoding="utf-8").splitlines() if " instructions --role " in line]
     return command
 
 
 class PluginTest(unittest.TestCase):
-    def test_le_marketplace_liste_le_plugin_dans_son_propre_dossier(self):
+    def test_the_marketplace_lists_the_plugin_in_its_own_folder(self):
         marketplace = json.loads((ROOT / ".claude-plugin" / "marketplace.json").read_text())
         sources = {plugin["name"]: plugin["source"] for plugin in marketplace["plugins"]}
         self.assertEqual("./plugins/runwright-shape", sources.get("runwright-shape"))
 
-    def test_le_manifeste_n_a_pas_de_version_chaque_commit_en_est_une(self):
+    def test_the_manifest_has_no_version_each_commit_is_one(self):
         manifest = json.loads(MANIFEST.read_text())
         self.assertEqual("runwright-shape", manifest["name"])
         self.assertNotIn("version", manifest)
 
-    def test_chaque_fichier_partage_est_un_lien_relatif_vers_celui_du_repo(self):
+    def test_each_shared_file_is_a_relative_link_to_the_repo_one(self):
         for link, target in LINKS.items():
             with self.subTest(link=link):
                 self.assertTrue((PLUGIN / link).is_symlink())
                 self.assertFalse(os.path.isabs(os.readlink(PLUGIN / link)))
                 self.assertEqual(ROOT / target, (PLUGIN / link).resolve())
 
-    def test_le_plugin_n_a_pas_de_dossier_bin_que_claude_ai_refuse(self):
+    def test_the_plugin_has_no_bin_folder_which_claude_ai_refuses(self):
         self.assertFalse((PLUGIN / "bin").exists())
 
-    def test_les_seuls_fichiers_propres_au_plugin_sont_son_manifeste_et_son_skill(self):
+    def test_the_only_files_of_the_plugin_are_its_manifest_and_skill(self):
         self.assertEqual({MANIFEST, SKILL}, _real_files(PLUGIN))
 
-    def test_le_skill_est_la_commande_runwright_shape_shape_light(self):
+    def test_the_skill_is_the_command_runwright_shape_shape_light(self):
         [command] = commands.slash_commands(PLUGIN / "skills")
         self.assertEqual("shape-light", command["name"])
         self.assertTrue(command["usage"].startswith("/runwright-shape:shape-light"), command["usage"])
@@ -85,7 +86,7 @@ class PluginTest(unittest.TestCase):
 
 
 class ResolverTestCase(unittest.TestCase):
-    """Le résolveur lancé par le `cli` du plugin, depuis un projet, avec un `RUNWRIGHT_HOME` neuf et vide."""
+    """The resolver run by the `cli` of the plugin, from a project, with a new and empty `RUNWRIGHT_HOME`."""
 
     def setUp(self):
         self.project, self.home = self.folder(), self.folder()
@@ -111,19 +112,19 @@ class ProjectLayersTest(ResolverTestCase):
         self.override = _write(self.project, ".runwright/roles/product.override.md", "project way of framing")
         self.extend = _write(self.project, ".runwright/roles/architect.extend.md", "project way of advising")
 
-    def test_l_override_du_projet_remplace_la_methode_du_plugin(self):
+    def test_the_project_override_replaces_the_plugin_method(self):
         _write(self.project, ".runwright/config.toml", "")
         output = self.instructions("product")
         self.assertIn(f"- method (project override): {self.override}", output)
         self.assertNotIn(str(_shipped_method("product")), output)
 
-    def test_l_extend_du_projet_se_lit_apres_la_methode_du_plugin_avec_la_preseance(self):
+    def test_the_project_extend_is_read_after_the_plugin_method_with_precedence(self):
         _write(self.project, ".runwright/config.toml", "")
         self.assertIn(f"- method (plugin): {_shipped_method('architect')}\n"
                       f"- extend (project): {self.extend}\n"
                       "Precedence: ", self.instructions("architect"))
 
-    def test_sans_config_de_projet_le_plugin_seul_s_applique_et_rien_ne_manque(self):
+    def test_without_a_project_config_the_plugin_alone_applies_and_nothing_is_missing(self):
         for role in ("product", "architect"):
             with self.subTest(role=role):
                 output = self.instructions(role)
@@ -134,14 +135,14 @@ class ProjectLayersTest(ResolverTestCase):
 
 
 class MachineLayerTest(ResolverTestCase):
-    """La commande telle que le skill l'écrit, lancée là où une couche machine existe."""
+    """The command as the skill writes it, run where a machine layer exists."""
 
     def setUp(self):
         super().setUp()
         _write(self.project, ".runwright/config.toml", "")
         self.machine = _write(self.home, "roles/product.extend.md", "machine way of framing")
 
-    def test_la_commande_du_skill_ne_lit_aucun_fichier_de_la_machine(self):
+    def test_the_skill_command_reads_no_machine_file(self):
         self.assertIn(str(self.machine), self.instructions("product"), "the machine layer is there to be hidden")
         command = _skill_command().replace("<root>", str(PLUGIN)).replace("<role>", "product")
         done = subprocess.run(command, shell=True, cwd=self.project, capture_output=True, text=True,
@@ -150,7 +151,7 @@ class MachineLayerTest(ResolverTestCase):
         self.assertIn(str(_shipped_method("product")), done.stdout)
         self.assertNotIn(str(self.machine), done.stdout)
 
-    def test_le_skill_dit_d_abord_que_seules_les_couches_du_projet_s_appliquent(self):
+    def test_the_skill_first_says_that_only_the_project_layers_apply(self):
         body = SKILL.read_text(encoding="utf-8")
         self.assertIn('Say this first, once: "Only the project\'s layers apply in the cloud."', body)
         self.assertTrue(_skill_command().startswith('RUNWRIGHT_HOME="$(mktemp -d)" '), _skill_command())
@@ -161,21 +162,21 @@ class DraftsCommandTest(ResolverTestCase):
         file = _write(self.folder(), "drafts.json", content)
         return self.runwright("drafts", "--repo", "acme/app", "--drafts", str(file))
 
-    def test_la_commande_rend_les_issues_en_json_sans_base_ni_github(self):
+    def test_the_command_returns_the_issues_as_json_without_database_or_github(self):
         _write(self.project, ".runwright/config.toml", "")
-        done = self.drafts(json.dumps([{"key": "a", "title": "Préparer", "size": "small"}]))
+        done = self.drafts(json.dumps([{"key": "a", "title": "Prepare the café", "size": "small"}]))
         self.assertEqual((0, ""), (done.returncode, done.stderr))
-        self.assertIn("Préparer", done.stdout)
+        self.assertIn("Prepare the café", done.stdout)
         printed = json.loads(done.stdout)
         self.assertTrue(printed["runwright"])
         self.assertEqual([{"field": "Runwright Size", "value": "small"}], [issue["size"] for issue in printed["issues"]])
         self.assertEqual([], list(self.home.iterdir()))
 
-    def test_sans_config_de_projet_la_commande_le_dit(self):
+    def test_without_a_project_config_the_command_says_so(self):
         done = self.drafts(json.dumps([{"key": "a", "title": "A"}]))
         self.assertFalse(json.loads(done.stdout)["runwright"])
 
-    def test_un_fichier_sans_drafts_et_un_cycle_sont_refuses(self):
+    def test_a_file_without_drafts_and_a_cycle_are_refused(self):
         none = self.drafts("Specs only.")
         self.assertEqual(1, none.returncode)
         self.assertRegex(none.stderr, "error: no runwright-drafts block in .*drafts.json")
@@ -184,76 +185,76 @@ class DraftsCommandTest(ResolverTestCase):
 
 
 class ScreensTest(unittest.TestCase):
-    def test_les_ecrans_se_voient_apres_le_cadrage_et_avant_l_avis_technique(self):
+    def test_the_screens_are_seen_after_framing_and_before_the_technical_advice(self):
         titles = re.findall(r"(?m)^\d\. \*\*(.+?)\*\*", SKILL.read_text(encoding="utf-8").split("## Steps", 1)[1])
         self.assertEqual(["Frame", "Screens", "Technical advice", "Go", "Publish"], titles)
         self.assertIn("load `/runwright-shape:ux`", _step("Screens"))
 
-    def test_un_nouvel_ecran_a_sa_maquette_puis_sa_preview_capturee(self):
+    def test_a_new_screen_has_its_mockup_then_its_captured_preview(self):
         step = _step("Screens")
         self.assertLess(step.index("greyscale low-fidelity mockup"), step.index("once the director agrees the frame"))
         self.assertIn("390 x 664", step)
         self.assertIn("desktop", step)
 
-    def test_une_application_qui_ne_tourne_pas_se_dit_et_n_empeche_pas_d_etre_ready(self):
+    def test_an_application_that_does_not_run_is_said_and_does_not_prevent_ready(self):
         step = _step("Screens")
         self.assertIn("say why, never work around it", step)
         self.assertIn("the mockup alone or `Preview: skipped`", step)
         self.assertIn("can still become ready", step)
 
-    def test_le_go_met_la_preview_dans_le_corps_du_draft(self):
+    def test_the_go_puts_the_preview_in_the_draft_body(self):
         self.assertIn("`## Preview` section", _step("Go"))
 
 
 class GoTest(unittest.TestCase):
-    def test_la_pull_request_s_ouvre_en_rest_jamais_par_graphql(self):
+    def test_the_pull_request_opens_in_rest_never_by_graphql(self):
         self.assertIn("gh api repos/<repo>/pulls -X POST", _step("Go"))
         self.assertNotRegex(SKILL.read_text(encoding="utf-8"), r"\bgh (pr|issue)\b")
 
-    def test_la_description_montree_se_lit_comme_des_drafts(self):
+    def test_the_shown_description_is_read_like_drafts(self):
         [description] = re.findall(r"(?s)````markdown\n(.*?)````", _step("Go"))
         [draft] = drafts.read(textwrap.dedent(description))
         self.assertEqual("features/<slug>.md", draft["spec"])
 
 
 class PublishTest(unittest.TestCase):
-    def test_le_merge_se_verifie_avant_de_demander_les_issues(self):
+    def test_the_merge_is_checked_before_asking_for_the_issues(self):
         step = _step("Publish")
         self.assertLess(step.index("--jq '{merged, state}'"), step.index('cli/runwright" drafts --repo'))
         self.assertIn("If `merged` is false, create nothing", step)
         self.assertIn("closed without merge", step)
 
-    def test_le_format_des_issues_vient_de_la_commande_pas_du_skill(self):
+    def test_the_issue_format_comes_from_the_command_not_from_the_skill(self):
         step = _step("Publish")
         self.assertIn("you have no format of your own", step)
         for written_by_the_command in ("Spec:", "toml # runwright", "blob/main"):
             self.assertNotIn(written_by_the_command, step)
 
-    def test_le_statut_ne_se_pose_que_vide_et_les_champs_s_ajoutent(self):
+    def test_the_status_is_only_set_when_empty_and_the_fields_are_added(self):
         step = _step("Publish")
         self.assertIn("Set `status` only when that field has no value there", step)
         self.assertIn("issue-field-values -X POST", step)
         self.assertNotIn("-X PUT", step)
 
-    def test_ce_qui_n_a_pas_pu_se_poser_est_liste_pour_le_director(self):
+    def test_what_could_not_be_set_is_listed_for_the_director(self):
         step = _step("Publish")
         self.assertIn("goes on the by-hand list", step)
         self.assertIn("nothing is dropped silently", step)
 
-    def test_publier_a_nouveau_reprend_les_issues_trouvees_par_leur_titre(self):
+    def test_publishing_again_takes_up_the_issues_found_by_title(self):
         step = _step("Publish")
         self.assertLess(step.index("Look for its exact title"), step.index("repos/<repo>/issues -X POST"))
         self.assertIn("Publishing again (an interrupted session) is this same step", step)
         self.assertIn("no new *Blocked by* links, and no status when it already has one", step)
         self.assertIn("Only the missing issues are created", step)
 
-    def test_les_drafts_se_demandent_avec_un_runwright_home_vide(self):
+    def test_the_drafts_are_asked_with_an_empty_runwright_home(self):
         [command] = [line.strip() for line in _step("Publish").splitlines() if "cli/runwright" in line]
         self.assertTrue(command.startswith('RUNWRIGHT_HOME="$(mktemp -d)" '), command)
 
 
 class CloudPythonTest(unittest.TestCase):
-    def test_le_code_du_resolveur_se_lit_avec_le_python_d_une_session_cloud(self):
+    def test_the_resolver_code_reads_with_the_python_of_a_cloud_session(self):
         for path in [ROOT / "bin" / "runwright", *sorted((ROOT / "runwright").rglob("*.py"))]:
             with self.subTest(path=str(path.relative_to(ROOT))):
                 ast.parse(path.read_text(encoding="utf-8"), feature_version=CLOUD_PYTHON)

@@ -1,8 +1,8 @@
-"""Quels repos un run joue : l'ensemble en jeu, le focus, le repo home, l'emplacement d'état de chaque repo.
+"""Which repos a run plays: the set in play, the focus, the home repo, the state slot of each repo.
 
-Logique pure (aucun port) : le moteur et les actions la partagent. Un repo est une entrée de `config["repos"]`
-(`name`, `path`, et optionnellement `role = "home"`, `proof`, `project`, `url`). L'état d'un repo vit dans
-`context["repos"][<nom>]` : `branch`, `worktree`, `pr`, `pr_url`.
+Pure logic (no port): the engine and the actions share it. A repo is an entry of `config["repos"]`
+(`name`, `path`, and optionally `role = "home"`, `proof`, `project`, `url`). A repo's state lives in
+`context["repos"][<name>]`: `branch`, `worktree`, `pr`, `pr_url`.
 """
 
 from pathlib import Path
@@ -11,22 +11,22 @@ from runwright.messages import SUCCESS
 
 
 class ScopeError(ValueError):
-    """Les repos d'une issue sont inconnus ou ambigus ; le message est en anglais."""
+    """The repos of an issue are unknown or ambiguous; the message is in English."""
 
 
 def code_repos(repos: list[dict]) -> list[dict]:
-    """Les repos où l'on code : tous sauf le repo home (sauf si l'issue le nomme) ; un home seul (un monorepo) code."""
+    """The repos where we code: all but the home repo (unless the issue names it); a lone home (a monorepo) codes."""
     return [repo for repo in repos if repo.get("role") != "home"] or list(repos)
 
 
 def home_repo(repos: list[dict]) -> dict:
-    """Le dossier de travail du shaping et du plan : le repo home, sinon le premier."""
+    """The working folder of the shaping and the plan: the home repo, else the first."""
     return next((repo for repo in repos if repo.get("role") == "home"), repos[0])
 
 
 def repos_for_run(repos: list[dict], context: dict) -> list[dict]:
-    """Les repos de la config sous les noms que le run connaît. Un run lancé quand l'unique repo portait le nom de son
-    dossier (avant #36) garde cette clé jusqu'à sa fin : ses emplacements et ses repos en jeu sont rangés dessous."""
+    """The config's repos under the names the run knows. A run launched when the only repo bore the name of its folder
+    (before #36) keeps that key until it ends: its slots and its repos in play are filed under it."""
     if len(repos) != 1:
         return repos
     folder = Path(repos[0]["path"]).resolve().name
@@ -36,10 +36,10 @@ def repos_for_run(repos: list[dict], context: dict) -> list[dict]:
 
 def resolve_in_play(repos: list[dict], named: list[str] | None, reported: list[str] | None = None,
                     family: str | None = None) -> list[str]:
-    """Les repos du run, dans l'ordre de la config.
+    """The run's repos, in the config's order.
 
-    Shaping : le seul repo home (sinon le premier), l'issue n'y change rien. Building : le rapport de l'architect,
-    sinon le bloc de l'issue, sinon l'unique repo de code.
+    Shaping: the home repo only (else the first), the issue changes nothing. Building: the architect's report,
+    else the issue's block, else the only code repo.
     """
     if family == "shaping":
         return [home_repo(repos)["name"]]
@@ -55,8 +55,9 @@ def resolve_in_play(repos: list[dict], named: list[str] | None, reported: list[s
 
 
 def widened_in_play(context: dict, reported: list[str] | None) -> list[str] | None:
-    """Les repos en jeu, élargis aux repos rapportés qui ont déjà un worktree dans ce run (le home de `home_worktree`) ;
-    jamais rétrécis. None si rien ne s'ajoute, ou avant le premier nœud `for_each` (pas encore de repos en jeu)."""
+    """The repos in play, widened to the reported repos that already have a worktree in this run (the home's from
+    `home_worktree`); never narrowed. None if nothing is added, or before the first `for_each` node (no repos in play
+    yet)."""
     in_play, slots = context.get("in_play"), context.get("repos") or {}
     if not in_play:
         return None
@@ -65,9 +66,9 @@ def widened_in_play(context: dict, reported: list[str] | None) -> list[str] | No
 
 
 def repos_to_play(repos: list[dict], in_play: list[str], focus: list[str]) -> list[dict]:
-    """Les repos qu'un nœud `for_each` joue : le focus s'il y en a un, sinon tous ceux en jeu, dans l'ordre de la config.
-    Des repos en jeu dont aucun n'est dans la config : ValueError (le run escalade `repos.unknown`), jamais une liste
-    vide, qui ferait rendre `ok` au nœud sans rien jouer."""
+    """The repos a `for_each` node plays: the focus if there is one, else all those in play, in the config's order.
+    Repos in play none of which is in the config: ValueError (the run escalates `repos.unknown`), never an empty
+    list, which would make the node return `ok` without playing anything."""
     names = [name for name in focus if name in in_play] or in_play
     playing = [repo for repo in repos if repo["name"] in names]
     if names and not playing:
@@ -78,7 +79,7 @@ def repos_to_play(repos: list[dict], in_play: list[str], focus: list[str]) -> li
 
 
 def focus_of(context: dict, node, actions: dict) -> list[str]:
-    """Le focus qui s'applique à ce nœud : aucun pour une action marquée `plays_all_in_play` (`wait_ci`)."""
+    """The focus that applies to this node: none for an action marked `plays_all_in_play` (`wait_ci`)."""
     names = []
     if node and node.kind == "action":
         names = [node.target] if isinstance(node.target, str) else node.target
@@ -88,44 +89,45 @@ def focus_of(context: dict, node, actions: dict) -> list[str]:
 
 
 def slot(context: dict, name: str) -> dict:
-    """L'emplacement d'état d'un repo (créé à la demande)."""
+    """The state slot of a repo (created on demand)."""
     return context.setdefault("repos", {}).setdefault(name, {})
 
 
 def working_dir(context: dict, repo: dict) -> str:
-    """Là où un rôle ou une commande travaille : le worktree du repo s'il existe, sinon son dossier."""
+    """Where a role or a command works: the repo's worktree if it exists, else its folder."""
     return (context.get("repos") or {}).get(repo["name"], {}).get("worktree") or repo["path"]
 
 
 def failed_repo(units: list[dict]) -> str | None:
-    """Le premier repo dont l'unité n'a pas réussi."""
+    """The first repo whose unit did not succeed."""
     return next((u["repo"]["name"] for u in units if u["repo"] and u["result"] not in (None, *SUCCESS)), None)
 
 
 def focus_on(context: dict, node: str, repo: str) -> None:
-    """Ne rejouer que ce repo, jusqu'à ce que `node` repasse en succès (un focus déjà posé garde son nœud)."""
+    """Replay only this repo, until `node` succeeds again (a focus already set keeps its node)."""
     if not context.get("focus"):
         context.update(focus=[repo], focus_node=node)
 
 
 def refocus(context: dict, node: str, repo: str) -> None:
-    """Le repo nommé par un remède remplace le focus déjà posé."""
+    """The repo named by a remedy replaces the focus already set."""
     context.update(focus=[repo], focus_node=node)
 
 
 def update_focus(context: dict, node: str, result: str, goes_back: bool, units: list[dict]) -> None:
-    """Un retour en arrière après l'échec d'un repo ne rejoue que ce repo ; le succès du nœud fautif rend tous les repos."""
+    """A step back after a repo's failure only replays that repo; the success of the faulty node gives all repos
+    back."""
     if result in SUCCESS:
         return release_focus(context, node)
     failed = failed_repo(units)
     if goes_back and failed:
-        if context.get("focus_node") == node:  # le nœud fautif échoue sur un autre repo : le focus le suit
+        if context.get("focus_node") == node:  # the faulty node fails on another repo: the focus follows it
             context["focus"] = [failed]
         focus_on(context, node, failed)
 
 
 def release_focus(context: dict, node: str) -> None:
-    """Le nœud qui avait échoué repasse en succès : tous les repos rejouent."""
+    """The node that had failed succeeds again: all repos replay."""
     if context.get("focus_node") == node:
         context["focus"] = []
         context.pop("focus_node")

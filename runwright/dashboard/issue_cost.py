@@ -1,15 +1,15 @@
-"""Ce qu'a coûté une issue, tous ses runs réunis, par rôle (clé projet + issue, ADR 0003, décision 5).
+"""What an issue cost, all its runs together, per role (key project + issue, ADR 0003, decision 5).
 
-La connexion est celle du serveur (lecture seule, lignes nommées). Seules les lignes de coût rattachées à un run
-comptent : les sessions du first-mate et des captains n'en ont pas et ne sont jamais réparties entre les issues. Les
-rôles sortent tels qu'ils sont notés ; la page les regroupe.
+The connection is the server's (read-only, named rows). Only the cost lines attached to a run count: the sessions of
+the first-mate and the captains have none and are never split between the issues. The roles come out as they are noted;
+the page groups them.
 """
 
 import sqlite3
 
 
 def of(connection: sqlite3.Connection, project: str, issue: int | None) -> dict | None:
-    """Le coût de l'issue : son total connu, sa part par rôle et ses runs ; None pour un run sans issue."""
+    """The cost of the issue: its known total, its share per role and its runs; None for a run without an issue."""
     if issue is None:
         return None
     by_role = _by_role(connection, project, issue)
@@ -25,7 +25,7 @@ def _by_role(connection: sqlite3.Connection, project: str, issue: int) -> list[d
 
 
 def _runs(connection: sqlite3.Connection, project: str, issue: int) -> list[dict]:
-    """Les runs de l'issue, le plus récent d'abord, chacun avec son coût connu."""
+    """The issue's runs, the most recent first, each with its known cost."""
     rows = connection.execute("""SELECT id, workflow, status, (SELECT sum(usd) FROM costs WHERE run_id = runs.id) AS usd
                                  FROM runs WHERE project = ? AND issue = ? ORDER BY started_at DESC, id DESC""",
                               (project, issue))

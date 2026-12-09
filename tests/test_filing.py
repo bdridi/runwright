@@ -1,15 +1,15 @@
-"""Tests du dépôt d'une issue ordinaire (`runwright file-issue` sans observation) : tous les types."""
+"""Tests of filing an ordinary issue (`runwright file-issue` without an observation): every type."""
 
 from runwright import defects, filing, issue_block
 from tests.test_defects import NOW, RUNWRIGHT, DefectCase, refuse_trust
 
 
-class TestDepotOrdinaire(DefectCase):
+class TestOrdinaryFiling(DefectCase):
     def plain(self, **changes):
         fields = {"project": RUNWRIGHT, "type": "Opportunity", "title": "Dark mode", "body": "I want it dark."}
         return filing.file_plain(self.ports, self.config, filing.Plain(**{**fields, **changes}), NOW)
 
-    def test_chaque_type_est_depose_proposed_avec_les_mots_du_director(self):
+    def test_each_type_is_filed_proposed_with_the_director_s_words(self):
         for kind in filing.TYPES:
             line = self.plain(type=kind, title=f"A {kind}")
             issue = self.host.find_issue_by_title(RUNWRIGHT, f"A {kind}")
@@ -19,40 +19,40 @@ class TestDepotOrdinaire(DefectCase):
             self.assertIn("- Filed by: first-mate", issue.body)
             self.assertEqual(issue.fields["Runwright Status"], "proposed")
 
-    def test_etat_taille_milestone_et_confiance_sont_poses(self):
+    def test_state_size_milestone_and_trust_are_set(self):
         self.plain(state="ready", size="large", milestone="v1", trust="supervised", caller="captain:acme/app:v1")
         issue = self.only_issue()
         self.assertEqual((issue.fields["Runwright Status"], issue.fields["Runwright Size"], issue.milestone), ("ready", "large", "v1"))
         self.assertEqual((issue.fields["Runwright Trust"], issue_block.read(issue.body)), ("supervised", {}))
         self.assertEqual(issue.labels, ["filed-by:captain"])
 
-    def test_la_confiance_n_est_jamais_plus_lache(self):
+    def test_the_trust_is_never_looser(self):
         self.config["trust"] = {**self.config.get("trust", {}), "default": "review"}
         with self.assertRaises(defects.DefectRefused):
             self.plain(trust="full")
 
-    def test_le_journal_garde_le_depot(self):
+    def test_the_journal_keeps_the_filing(self):
         self.plain()
         [event] = self.store.events(f"defects:{RUNWRIGHT}", "issue_filed")
         self.assertEqual((event["data"]["type"], event["data"]["state"], event["data"]["by"]),
                          ("Opportunity", "proposed", "first-mate"))
 
-    def test_sans_titre_c_est_refuse(self):
+    def test_without_a_title_it_is_refused(self):
         with self.assertRaises(defects.DefectRefused):
             self.plain(title=" ")
 
-    def test_la_confiance_est_posee_avant_le_statut(self):
+    def test_the_trust_is_set_before_the_status(self):
         self.plain(state="ready", trust="supervised")
         written = [call[3] for call in self.host.calls if call[0] == "set_field"]
         self.assertLess(written.index("Runwright Trust"), written.index("Runwright Status"))
 
-    def test_un_champ_de_confiance_renomme_et_absent_ne_laisse_pas_ready(self):
+    def test_a_renamed_and_missing_trust_field_does_not_leave_ready(self):
         self.config["fields"] = {**self.config.get("fields", {}), "trust": "Autonomy"}
         line = self.plain(state="ready", trust="supervised")
         self.assertEqual(self.only_issue().fields["Runwright Status"], "proposed")
         self.assertIn("cannot set 'Autonomy': no such field", line)
 
-    def test_sans_sa_confiance_une_issue_n_est_pas_ready(self):
+    def test_without_its_trust_an_issue_is_not_ready(self):
         refuse_trust(self.host)
         line = self.plain(state="ready", trust="supervised")
         self.assertEqual(self.only_issue().fields["Runwright Status"], "proposed")

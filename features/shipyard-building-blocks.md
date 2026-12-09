@@ -25,7 +25,7 @@ Nothing is written by hand in the page: a new action or role in the config appea
 ## Criteria
 
 **C1: the actions.**
-Given `bdridi/flownest` with `[actions.reindex] command = "make reindex"`, when the director opens **Shipyard ›
+Given `acme/orchard` with `[actions.reindex] command = "make reindex"`, when the director opens **Shipyard ›
 Building blocks**, then Actions lists the 11 built-in actions (`worktree`, `proof`, `push`, `open_pull_request`,
 `wait_ci`, `merge`, `publish_issues`, `comment_report`, `mark_verdict`, `mark_qualified`, `cleanup`), each with one
 line on what it does and its results, then `reindex` under « Project » with `make reindex`. Given *All projects*, then

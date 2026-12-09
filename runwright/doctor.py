@@ -1,7 +1,7 @@
-"""`runwright doctor` : le contrôle de santé, en lecture seule, de la machine et de chaque projet inscrit.
+"""`runwright doctor`: the read-only health check of the machine and of each registered project.
 
-Une panne d'infrastructure (boîte clôturée, secret de CI absent, registre périmé, terminal mort) se voit ici avant
-qu'un run ne tombe dessus. Rien n'est réparé, acquitté ni consommé : une ligne par contrôle, avec quoi faire.
+An infrastructure failure (closed mailbox, missing CI secret, stale registry, dead terminal) shows here before a run
+falls on it. Nothing is repaired, acknowledged nor consumed: one line per check, with what to do.
 """
 
 import re
@@ -23,20 +23,20 @@ INIT_PROJECT = "/runwright:init-project"
 
 
 class UnknownProject(ValueError):
-    """Un `--project` que le registre n'inscrit pas ; le message est affiché tel quel, en anglais."""
+    """A `--project` the registry does not record; the message is displayed as it is, in English."""
 
 
 @dataclass
 class Check:
     status: str  # ok | warning | failing
-    scope: str  # machine, ou l'alias du projet
+    scope: str  # machine, or the project's alias
     name: str
     detail: str
     fix: str = ""
 
 
 def _probe(args: list[str]) -> tuple[int, str]:
-    """Lance un outil et rend son code de sortie et ce qu'il a écrit."""
+    """Run a tool and return its exit code and what it wrote."""
     try:
         done = subprocess.run(args, capture_output=True, text=True)
     except FileNotFoundError:
@@ -45,11 +45,11 @@ def _probe(args: list[str]) -> tuple[int, str]:
 
 
 def doctor(ports, config: dict, project: str | None = None, probe=_probe) -> list[Check]:
-    """Les contrôles de la machine, puis ceux de chaque projet inscrit (ou du seul `project`)."""
+    """The checks of the machine, then those of each registered project (or of `project` alone)."""
     projects = _selected(config.get("projects") or {}, project)
     checks = _machine_checks(ports, probe) + _guarded(MACHINE, "roles", _machine_roles)
     checks += _guarded(MACHINE, "philosophy", partial(_philosophy, MACHINE, None))
-    if workflows.machine_dir().is_dir():  # sans dossier, rien à dire (et rien n'est créé)
+    if workflows.machine_dir().is_dir():  # without a folder, nothing to say (and nothing is created)
         checks += _guarded(MACHINE, "workflows", _machine_workflows)
     for alias, entry in projects.items():
         checks += _guarded(alias, "registry", partial(_project_checks, ports, alias, entry))
@@ -57,19 +57,19 @@ def doctor(ports, config: dict, project: str | None = None, probe=_probe) -> lis
 
 
 def format_report(checks: list[Check]) -> list[str]:
-    """Une ligne par contrôle, puis le décompte ; en anglais."""
+    """One line per check, then the count; in English."""
     counts = {status: sum(check.status == status for check in checks) for status in (OK, WARNING, FAILING)}
     summary = f"doctor: {counts[OK]} ok, {counts[WARNING]} warning(s), {counts[FAILING]} failing"
     return [_line(check) for check in checks] + [summary]
 
 
 def has_failure(checks: list[Check]) -> bool:
-    """Vrai dès qu'un contrôle est en échec : `runwright doctor` sort alors en 1."""
+    """True as soon as a check fails: `runwright doctor` then exits with 1."""
     return any(check.status == FAILING for check in checks)
 
 
 def _selected(projects: dict, project: str | None) -> dict:
-    """Les entrées du registre à contrôler : toutes, ou celle que `project` nomme (alias ou owner/repo)."""
+    """The registry entries to check: all, or the one `project` names (alias or owner/repo)."""
     if project is None:
         return projects
     found = {alias: entry for alias, entry in projects.items() if project in (alias, entry.get("project"))}
@@ -84,7 +84,7 @@ def _line(check: Check) -> str:
 
 
 def _guarded(scope: str, name: str, run) -> list[Check]:
-    """Les contrôles de `run` ; ce qu'il lève devient un échec, et n'arrête pas les contrôles suivants."""
+    """The checks of `run`; what it raises becomes a failure, and does not stop the following checks."""
     try:
         found = run()
     except Exception as error:
@@ -93,7 +93,7 @@ def _guarded(scope: str, name: str, run) -> list[Check]:
 
 
 def _read_from_code_host(scope: str, name: str, run) -> list[Check]:
-    """Comme `_guarded`, mais une lecture du codeHost qui échoue ne prouve aucune panne : un simple avertissement."""
+    """Like `_guarded`, but a failing codeHost read proves no failure: a mere warning."""
     try:
         return run()
     except Exception as error:
@@ -104,7 +104,7 @@ def _reason(error: Exception) -> str:
     return str(error) or type(error).__name__
 
 
-# ---------- la machine ----------
+# ---------- the machine ----------
 
 def _machine_checks(ports, probe) -> list[Check]:
     checks = [check for tool in TOOLS for check in _guarded(MACHINE, f"tool {tool}", partial(_tool, tool, probe))]
@@ -117,7 +117,7 @@ def _machine_checks(ports, probe) -> list[Check]:
 
 
 def _agent_checks(ports) -> list[Check]:
-    """La boîte du first-mate et de chaque captain inscrit `running`, puis le terminal de chaque captain."""
+    """The mailbox of the first-mate and of each captain recorded `running`, then the terminal of each captain."""
     checks = []
     for address in routing.judging_agents(ports.store):
         checks += _guarded(MACHINE, f"mailbox {address}", partial(_mailbox, ports, address))
@@ -184,7 +184,7 @@ def _terminal(ports, name: str) -> Check:
 
 
 def _mailbox(ports, address: str) -> Check:
-    ports.orchestrator.check(address)  # lecture seule : ni attente ni accusé
+    ports.orchestrator.check(address)  # read-only: neither wait nor acknowledgement
     stuck, error = ports.orchestrator.unread_acked(address)
     if stuck:
         cause = f" (last error: {error})" if error else ""
@@ -207,21 +207,21 @@ def _machine_roles() -> list[Check]:
     return _role_files(MACHINE, runwright_home() / "roles", load_config(None))
 
 
-# ---------- les fichiers de rôle d'une couche ----------
+# ---------- the role files of a layer ----------
 
 def _role_files(scope: str, folder: Path, settings: dict) -> list[Check]:
-    """Les noms des fichiers de rôle et les titres des overrides, jamais leur prose."""
+    """The names of the role files and the headings of the overrides, never their prose."""
     problems = instructions.layer_problems(folder, instructions.role_and_agent_skills(settings))
     found = [Check(WARNING, scope, "roles", detail, fix) for detail, fix in problems]
     count = len(list(folder.glob("*.md")))
     return found or [Check(OK, scope, "roles", f"{count} role file(s)" if count else "no role file")]
 
 
-# ---------- la philosophie d'une couche ----------
+# ---------- the philosophy of a layer ----------
 
 def _philosophy(scope: str, project_dir: str | None, repos: list[dict] = ()) -> list[Check]:
-    """La structure de la philosophie de la machine, ou d'un projet, jamais sa prose ; pour un projet, aussi les sets
-    que ses `AGENTS.md` nomment sans que sa config les liste."""
+    """The structure of the philosophy of the machine, or of a project, never its prose; for a project, also the sets
+    its `AGENTS.md` names without its config listing them."""
     problems = [*philosophy.layer_problems(project_dir), *_unlisted_sets(project_dir, repos)]
     found = [Check(WARNING, scope, "philosophy", detail, fix) for detail, fix in problems]
     return found or [Check(OK, scope, "philosophy", philosophy.layer_summary(project_dir))]
@@ -235,10 +235,10 @@ def _unlisted_sets(project_dir: str | None, repos: list[dict]) -> list[tuple[str
             for name in philosophy.unlisted_sets(project_dir, repos)]
 
 
-# ---------- un projet ----------
+# ---------- one project ----------
 
 def _project_checks(ports, alias: str, entry: dict) -> list[Check]:
-    """Le registre d'abord, puis la config : sans l'un ou l'autre, les autres contrôles du projet sont sautés."""
+    """The registry first, then the config: without one or the other, the project's other checks are skipped."""
     path = Path(entry.get("path") or "")
     if not entry.get("path") or not (path / ".runwright" / "config.toml").is_file():
         return [_stale_registry(alias, f"{entry.get('path') or '(no path)'} has no .runwright/config.toml")]
@@ -282,7 +282,7 @@ def _config(alias: str, settings: dict) -> Check:
 
 
 def _capacity(alias: str, path: Path, settings: dict) -> list[Check]:
-    """Les couloirs du projet ; les ordres d'une mission sont vérifiés à `mission start`, pas ici."""
+    """The project's lanes; the orders of a mission are checked at `mission start`, not here."""
     settings = {**settings, "project_dir": str(path)}
     layers = capacity.layers_of(settings, None)
     found = [Check(FAILING, alias, "capacity", error, "fix .runwright/config.toml")
@@ -293,7 +293,7 @@ def _capacity(alias: str, path: Path, settings: dict) -> list[Check]:
 
 
 def _triggers(alias: str, path: Path, settings: dict) -> list[Check]:
-    """La table `[triggers]` de chaque couche, et ce qui reste de `[launch.by_type]` ou `[launch.by_size]`."""
+    """The `[triggers]` table of each layer, and what remains of `[launch.by_type]` or `[launch.by_size]`."""
     settings = {**settings, "project_dir": str(path)}
     found = [Check(FAILING, alias, "triggers", error, "fix .runwright/config.toml")
              for error in triggers.errors(settings, capacity.layers_of(settings, None))]
@@ -301,7 +301,7 @@ def _triggers(alias: str, path: Path, settings: dict) -> list[Check]:
 
 
 def _branches(alias: str, path: Path, settings: dict) -> list[Check]:
-    """La table `[branches]` : chaque préfixe doit pouvoir commencer un nom de branche."""
+    """The `[branches]` table: each prefix must be able to start a branch name."""
     settings = {**settings, "project_dir": str(path)}
     found = [Check(FAILING, alias, "branches", error, "fix [branches] in that layer's config")
              for error in branches.errors(settings)]
@@ -309,7 +309,7 @@ def _branches(alias: str, path: Path, settings: dict) -> list[Check]:
 
 
 def _lower_lanes(warning: str) -> str:
-    key = warning.split()[0]  # `capacity.<famille>.lanes`, en tête du message
+    key = warning.split()[0]  # `capacity.<family>.lanes`, at the head of the message
     return f"lower {key} or raise machine_lanes in ~/.runwright/config.toml"
 
 
@@ -319,13 +319,13 @@ def _lanes_of_each_family(settings: dict, layers: list) -> str:
 
 
 def _workflows(alias: str, path: Path, settings: dict) -> Check:
-    """Les workflows du projet seul : ceux du plugin et de la machine sont contrôlés dans la section de la machine."""
+    """The project's own workflows: those of the plugin and the machine are checked in the machine's section."""
     own = [file for file in workflows.layered(str(path)) if file.layer == "project"]
     return _workflow_files(alias, own, settings, "no project workflow", lambda file, error: f"fix {file.path}")
 
 
 def _machine_workflows() -> Check:
-    """Les workflows de la machine, contrôlés avec les blocs du plugin et de ceux de la machine seulement."""
+    """The machine's workflows, checked with the blocks of the plugin and of the machine only."""
     own = [file for file in workflows.layered(None) if file.layer == "machine"]
     return _workflow_files(MACHINE, own, load_config(None), "no machine workflow", _machine_fix)
 
@@ -363,15 +363,15 @@ def _repo(alias: str, project_dir: Path, repo: dict) -> Check:
 def _queue_fields(ports, alias: str, path: Path, settings: dict) -> list[Check]:
     found = ports.code_host.issue_field_options(settings["project"])
     expected = {**FIELD_VALUES, "status": _status_values(settings)}
-    # sans le champ de la file, le monitor ne voit jamais une issue prête
+    # without the queue's field, the monitor never sees a ready issue
     checks = [_queue_field(alias, name, found.get(name), expected[key], FAILING if key == "status" else WARNING)
               for key, name in field_names(settings).items()]
     return checks + _director_status_checks(alias, path, settings, found.get(field_names(settings)["status"]))
 
 
 def _director_status_checks(alias: str, path: Path, settings: dict, options: list | None) -> list[Check]:
-    """Un statut du director que le champ n'offre pas : rien ne casse, mais le director ne peut pas le poser."""
-    if options is None:  # le champ manque : `_queue_field` l'a déjà dit
+    """A director's status the field does not offer: nothing breaks, but the director cannot set it."""
+    if options is None:  # the field is missing: `_queue_field` already said so
         return []
     settings = {**settings, "project_dir": str(path)}
     lacking = [status for status in director_statuses(settings, capacity.layers_of(settings, None))
@@ -401,12 +401,12 @@ def _queue_field(alias: str, name: str, options: list | None, values: list, if_w
 def _ci_secrets(ports, alias: str, project_dir: Path, repo: dict, settings: dict) -> list[Check]:
     name, path = f"ci secrets {repo['name']}", project_dir / (repo.get("path") or "")
     if not repo.get("path") or not path.is_dir():
-        return []  # déjà dit par le contrôle du repo
+        return []  # already said by the repo check
     used = _secrets_used(path)
     if not used:
         return [Check(OK, alias, name, "no secret used")]
     project = repo.get("project") or settings["project"]
-    known = {secret.upper() for secret in ports.code_host.secret_names(project)}  # GitHub ignore la casse
+    known = {secret.upper() for secret in ports.code_host.secret_names(project)}  # GitHub ignores case
     missing = [secret for secret in used if secret.upper() not in known]
     if not missing:
         return [Check(OK, alias, name, f"{len(used)} secret(s) present")]
@@ -416,7 +416,7 @@ def _ci_secrets(ports, alias: str, project_dir: Path, repo: dict, settings: dict
 
 
 def _secrets_used(repo_path: Path) -> list[str]:
-    """Les `secrets.NOM` que lisent les workflows GitHub du repo, hors le jeton fourni par GitHub."""
+    """The `secrets.NAME` the repo's GitHub workflows read, except the token GitHub provides."""
     folder = repo_path / ".github" / "workflows"
     names = set()
     for file in [*folder.glob("*.yml"), *folder.glob("*.yaml")]:

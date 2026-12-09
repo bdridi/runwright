@@ -1,11 +1,11 @@
-"""Reproduction de #107 : une limite de débit GitHub fait planter le run à `publish`, et son `run.done` est perdu.
+"""Reproduction of #107: a GitHub rate limit crashes the run at `publish`, and its `run.done` is lost.
 
-`build-73-3ae2` (0.25.0) : au nœud `publish`, `push` passe, puis `open_pull_request` lève « API rate limit already
-exceeded ». Le moteur attrape l'erreur de l'action et escalade `action.error` ; mais l'escalade cherche son
-propriétaire (`routing.owner_of`), qui lit le milestone de l'issue sur GitHub, hors de toute garde : la même limite
-lève à nouveau, l'exception sort de `Run.play`, et `cli._play` marque le run `failed`. `finish.announce` bute sur la
-même lecture : `run_done_undelivered`, et rien ne relivre jamais un `run.done` (le monitor ne relivre que les
-escalades des runs encore `escalated`). Le captain n'apprend rien.
+`build-73-3ae2` (0.25.0): at node `publish`, `push` passes, then `open_pull_request` raises "API rate limit already
+exceeded". The engine catches the action error and escalates `action.error`; but the escalation looks for its
+owner (`routing.owner_of`), which reads the issue milestone on GitHub, outside any guard: the same limit
+raises again, the exception leaves `Run.play`, and `cli._play` marks the run `failed`. `finish.announce` trips on the
+same read: `run_done_undelivered`, and nothing ever redelivers a `run.done` (the monitor only redelivers the
+escalations of runs still `escalated`). The captain learns nothing.
 """
 
 import unittest
@@ -23,8 +23,8 @@ RATE_LIMIT = "gh: API rate limit already exceeded for user ID 12127617."
 CAPTAIN = f"captain:{PROJECT}:M1"
 
 
-class GitHubLimite(FakeCodeHost):
-    """Un GitHub dont la limite de débit est atteinte : toute lecture d'issue lève, jusqu'à ce qu'elle soit levée."""
+class LimitedGitHub(FakeCodeHost):
+    """A GitHub whose rate limit is reached: every issue read raises, until it is lifted."""
 
     def __init__(self):
         super().__init__()
@@ -37,26 +37,26 @@ class GitHubLimite(FakeCodeHost):
 
 
 def publish():
-    """Le nœud `publish` d'un build : pousser, puis ouvrir la PR."""
+    """The `publish` node of a build: push, then open the PR."""
     return workflow("publish", node("publish", "action", ["push", "open_pull_request"], {"ok": "done"}))
 
 
-class TestUneLimiteDeDebitAPublish(EngineCase):
-    """L'action qui bute sur la limite de débit doit escalader, pas faire planter le run."""
+class TestARateLimitAtPublish(EngineCase):
+    """The action tripping on the rate limit must escalate, not crash the run."""
 
     def setUp(self):
         super().setUp()
-        self.host = GitHubLimite()
+        self.host = LimitedGitHub()
         self.host.add_issue(PROJECT, 7, "Add search")
         self.host.issues[(PROJECT, 7)].milestone = "M1"
         self.store.mission = {"id": "mi1", "milestone": "M1"}
-        self.actions["open_pull_request"] = self._pr_limitee
+        self.actions["open_pull_request"] = self._limited_pr
 
-    def _pr_limitee(self, ctx):
-        self.host.limited = True  # la limite tombe entre `push` et `open_pull_request`, comme dans build-73-3ae2
+    def _limited_pr(self, ctx):
+        self.host.limited = True  # the limit falls between `push` and `open_pull_request`, as in build-73-3ae2
         raise RuntimeError(RATE_LIMIT)
 
-    def test_l_action_qui_bute_sur_la_limite_escalade_au_lieu_de_faire_planter_le_run(self):
+    def test_the_action_hitting_the_limit_escalates_instead_of_crashing_the_run(self):
         run = self.run_of(publish())
         try:
             run.play(wait=False)
@@ -69,157 +69,157 @@ class TestUneLimiteDeDebitAPublish(EngineCase):
                         "an escalation whose owner cannot be resolved must be kept for the monitor to redeliver")
 
 
-class RunSurSqlite(unittest.TestCase):
-    """Un run de l'issue 7 (milestone M1) sur une vraie base, pour que le monitor puisse le reprendre."""
+class RunOnSqlite(unittest.TestCase):
+    """A run of issue 7 (milestone M1) on a real database, so that the monitor can take it up."""
 
     def setUp(self):
-        self.host, self.orch, self.store = GitHubLimite(), FakeOrchestrator(), SqliteStore(":memory:")
+        self.host, self.orch, self.store = LimitedGitHub(), FakeOrchestrator(), SqliteStore(":memory:")
         self.addCleanup(self.store.close)
         self.host.add_issue(PROJECT, 7, "Add search")
         self.host.issues[(PROJECT, 7)].milestone = "M1"
         self.store.save_mission({"id": "mi1", "project": PROJECT, "milestone": "M1", "status": "active"})
         self.ports = Ports(self.host, self.orch, self.store, CONFIG)
 
-    def etat(self, **champs) -> RunState:
-        state = RunState(id="r1", workflow="test", family="building", project=PROJECT, issue=7, **champs)
+    def read_state(self, **fields) -> RunState:
+        state = RunState(id="r1", workflow="test", family="building", project=PROJECT, issue=7, **fields)
         self.store.save_run(asdict(state))
         return state
 
-    def tour(self):
+    def round(self):
         monitor.tick(self.ports, CONFIG, 0, {}, pid_alive=lambda pid: False, probes=[])
 
-    def escalades_au_captain(self) -> list[dict]:
+    def escalations_to_captain(self) -> list[dict]:
         return [m.body for m in self.orch.messages_to(CAPTAIN, "escalation")]
 
 
-class TestLEscaladeSansProprietaireEstRelivree(RunSurSqlite):
-    """Une escalade dont le propriétaire était illisible part quand GitHub revient, à l'adresse alors résolue."""
+class TestTheOwnerlessEscalationIsRedelivered(RunOnSqlite):
+    """An escalation whose owner was unreadable leaves when GitHub is back, to the address then resolved."""
 
-    def _run_escalade_pendant_la_limite(self) -> RunState:
-        def pr_limitee(ctx):
+    def _run_escalated_during_the_limit(self) -> RunState:
+        def limited_pr(ctx):
             self.host.limited = True
             raise RuntimeError(RATE_LIMIT)
 
-        state = self.etat(node="publish")
-        actions = {"push": lambda ctx: ActionResult("ok", {}), "open_pull_request": pr_limitee}
+        state = self.read_state(node="publish")
+        actions = {"push": lambda ctx: ActionResult("ok", {}), "open_pull_request": limited_pr}
         Run(publish(), state, self.ports, actions, load_roles(CONFIG)).play(wait=False)
         self.store.save_run(asdict(state))
         return state
 
-    def test_le_monitor_la_livre_une_fois_au_captain_quand_github_revient(self):
-        self._run_escalade_pendant_la_limite()
-        self.tour()  # toujours limité : rien ne part, rien n'est perdu
-        self.assertEqual(self.escalades_au_captain(), [])
+    def test_the_monitor_delivers_it_once_to_the_captain_when_github_is_back(self):
+        self._run_escalated_during_the_limit()
+        self.round()  # still limited: nothing leaves, nothing is lost
+        self.assertEqual(self.escalations_to_captain(), [])
         self.host.limited = False
-        self.tour()
-        self.tour()
-        (body,) = self.escalades_au_captain()
+        self.round()
+        self.round()
+        (body,) = self.escalations_to_captain()
         self.assertEqual(body["cause"], "action.error")
         self.assertNotIn("to", body)
-        (livree,) = self.store.events("r1", "escalation_delivered")
-        self.assertEqual(livree["data"], {"to": CAPTAIN})
+        (shipped,) = self.store.events("r1", "escalation_delivered")
+        self.assertEqual(shipped["data"], {"to": CAPTAIN})
 
-    def test_une_reprise_pendant_la_limite_sans_escalade_journalisee_ne_plante_pas(self):
-        state = self.etat(node="publish", status="escalated",
+    def test_a_resume_during_the_limit_without_a_journaled_escalation_does_not_crash(self):
+        state = self.read_state(node="publish", status="escalated",
                           waiting={"units": [], "escalation": {"cause": "action.error"}})
         self.host.limited = True
         escalations.requeue(self.ports, state)
         self.assertTrue(self.store.events("r1", "escalation")[-1]["data"]["undelivered"])
         self.host.limited = False
-        self.tour()
-        self.assertEqual([body["cause"] for body in self.escalades_au_captain()], ["action.error"])
+        self.round()
+        self.assertEqual([body["cause"] for body in self.escalations_to_captain()], ["action.error"])
 
-    def test_le_journal_et_le_status_disent_le_proprietaire_inconnu(self):
-        self._run_escalade_pendant_la_limite()
+    def test_the_journal_and_the_status_say_the_owner_is_unknown(self):
+        self._run_escalated_during_the_limit()
         (event,) = self.store.events("r1", "escalation")
         self.assertIn("action.error to unknown:", journal.render(None, "r1", [event], False)[1])
         self.assertIn("to: ?", cli._escalations_section(self.ports, PROJECT))
 
 
-class TestCeQuiEstRelivreOuNon(RunSurSqlite):
-    """La relivraison d'un `run.done` : seulement la dernière fin d'un run fini, une fois."""
+class TestWhatIsRedeliveredOrNot(RunOnSqlite):
+    """The redelivery of a `run.done`: only the last end of a finished run, once."""
 
-    def finir(self, status="done") -> RunState:
-        """Un run qui finit comme le moteur le fait : `run_finished` au journal, puis l'annonce."""
-        state = self.etat(node="publish", status=status)
+    def end_run(self, status="done") -> RunState:
+        """A run that finishes as the engine does: `run_finished` in the journal, then the announcement."""
+        state = self.read_state(node="publish", status=status)
         self.store.append(state.id, "run_finished", state.node, {"status": status})
         finish.announce(self.ports, state, "run:r1")
         return state
 
-    def run_done_au_captain(self) -> list[str]:
+    def run_done_to_captain(self) -> list[str]:
         return [m.body["detail"]["status"] for m in self.orch.messages_to(CAPTAIN, "fact")
                 if m.body.get("fact") == "run.done"]
 
-    def test_l_annonce_dit_si_elle_est_partie_et_garde_ce_qu_il_faut_pour_la_renvoyer(self):
-        self.assertTrue(finish.announce(self.ports, self.etat(status="done"), "run:r1"))
+    def test_the_announcement_says_if_it_left_and_keeps_what_is_needed_to_resend_it(self):
+        self.assertTrue(finish.announce(self.ports, self.read_state(status="done"), "run:r1"))
         self.host.limited = True
-        self.assertFalse(finish.announce(self.ports, self.etat(status="done"), "run:r1"))
-        (perdu,) = self.store.events("r1", "run_done_undelivered")
-        self.assertIsNone(perdu["data"]["to"])
-        self.assertEqual(perdu["data"]["body"]["detail"]["status"], "done")
+        self.assertFalse(finish.announce(self.ports, self.read_state(status="done"), "run:r1"))
+        (lost,) = self.store.events("r1", "run_done_undelivered")
+        self.assertIsNone(lost["data"]["to"])
+        self.assertEqual(lost["data"]["body"]["detail"]["status"], "done")
 
-    def test_un_proprietaire_connu_est_garde_quand_seul_l_envoi_echoue(self):
-        send, self.orch.send = self.orch.send, self._boite_fermee
-        self.finir("parked")
+    def test_a_known_owner_is_kept_when_only_the_send_fails(self):
+        send, self.orch.send = self.orch.send, self._closed_box
+        self.end_run("parked")
         self.assertEqual(self.store.events("r1", "run_done_undelivered")[0]["data"]["to"], CAPTAIN)
         self.orch.send = send
-        self.host.limited = True  # l'adresse est connue : GitHub n'est plus nécessaire
-        self.tour()
-        self.assertEqual(self.run_done_au_captain(), ["parked"])
+        self.host.limited = True  # the address is known: GitHub is no longer needed
+        self.round()
+        self.assertEqual(self.run_done_to_captain(), ["parked"])
 
-    def _boite_fermee(self, to, kind, body, sender):
+    def _closed_box(self, to, kind, body, sender):
         raise RuntimeError("unknown address: open its box first")
 
-    def test_une_fin_remplacee_par_une_fin_annoncee_n_est_pas_relivree(self):
+    def test_an_end_replaced_by_an_announced_end_is_not_redelivered(self):
         self.host.limited = True
-        self.finir("failed")
+        self.end_run("failed")
         self.host.limited = False
-        self.finir("done")  # le run repris finit et son annonce passe
-        self.tour()
-        self.assertEqual(self.run_done_au_captain(), ["done"])
+        self.end_run("done")  # the resumed run finishes and its announcement passes
+        self.round()
+        self.assertEqual(self.run_done_to_captain(), ["done"])
 
-    def test_un_run_repris_qui_vit_encore_n_est_pas_annonce_fini(self):
+    def test_a_resumed_run_still_alive_is_not_announced_finished(self):
         self.host.limited = True
-        self.finir("parked")
-        self.etat(node="publish", status="running")
+        self.end_run("parked")
+        self.read_state(node="publish", status="running")
         self.host.limited = False
-        self.tour()
-        self.assertEqual(self.run_done_au_captain(), [])
+        self.round()
+        self.assertEqual(self.run_done_to_captain(), [])
 
-    def test_un_evenement_d_avant_le_correctif_sans_message_garde_est_ignore(self):
-        self.etat(status="failed")
+    def test_an_event_from_before_the_fix_without_a_kept_message_is_ignored(self):
+        self.read_state(status="failed")
         self.store.append("r1", "run_done_undelivered", "publish", {"undelivered": True, "error": RATE_LIMIT})
         self.assertEqual(monitor.redeliver_run_done(self.ports), [])
-        self.assertEqual(self.run_done_au_captain(), [])
+        self.assertEqual(self.run_done_to_captain(), [])
 
 
-class TestLeRunDonePerduEstRelivre(unittest.TestCase):
-    """Un `run.done` qui n'a pas pu partir doit finir par arriver au captain, une fois GitHub revenu."""
+class TestTheLostRunDoneIsRedelivered(unittest.TestCase):
+    """A `run.done` that could not leave must end up reaching the captain, once GitHub is back."""
 
     def setUp(self):
-        self.host, self.orch, self.store = GitHubLimite(), FakeOrchestrator(), SqliteStore(":memory:")
+        self.host, self.orch, self.store = LimitedGitHub(), FakeOrchestrator(), SqliteStore(":memory:")
         self.addCleanup(self.store.close)
         self.host.add_issue(PROJECT, 7, "Add search")
         self.host.issues[(PROJECT, 7)].milestone = "M1"
         self.store.save_mission({"id": "mi1", "project": PROJECT, "milestone": "M1", "status": "active"})
         self.ports = Ports(self.host, self.orch, self.store, CONFIG)
 
-    def _run_qui_finit_pendant_la_limite(self) -> str:
-        """Un run qui finit `done` alors que la limite vient de tomber : son `run.done` ne peut pas partir."""
-        def pr_ouverte_puis_limite(ctx):
+    def _run_finishing_during_the_limit(self) -> str:
+        """A run that finishes `done` when the limit has just fallen: its `run.done` cannot leave."""
+        def pr_opened_then_limit(ctx):
             self.host.limited = True
             return ActionResult("ok", {})
 
         state = RunState(id="r1", workflow="test", family="building", project=PROJECT, issue=7, node="publish")
         self.store.save_run(asdict(state))
-        actions = {"push": lambda ctx: ActionResult("ok", {}), "open_pull_request": pr_ouverte_puis_limite}
+        actions = {"push": lambda ctx: ActionResult("ok", {}), "open_pull_request": pr_opened_then_limit}
         self.assertEqual(Run(publish(), state, self.ports, actions, load_roles(CONFIG)).play(wait=False), "done")
         return state.id
 
-    def test_le_run_done_non_livre_arrive_au_captain_quand_github_revient(self):
-        run_id = self._run_qui_finit_pendant_la_limite()
+    def test_the_undelivered_run_done_reaches_the_captain_when_github_is_back(self):
+        run_id = self._run_finishing_during_the_limit()
         self.assertEqual(len(self.store.events(run_id, "run_done_undelivered")), 1)
-        self.host.limited = False  # la limite est levée
+        self.host.limited = False  # the limit is lifted
         monitor.tick(self.ports, CONFIG, 0, {}, pid_alive=lambda pid: False, probes=[])
         monitor.tick(self.ports, CONFIG, 0, {}, pid_alive=lambda pid: False, probes=[])
         delivered = [m.body for m in self.orch.messages_to(CAPTAIN, "fact") if m.body.get("fact") == "run.done"]

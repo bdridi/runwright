@@ -1,7 +1,7 @@
-"""La commande de lancement : capacité, propriétaire, *Blocked by*, puis le run dans son terminal ; les missions.
+"""The launch command: capacity, owner, *Blocked by*, then the run in its terminal; the missions.
 
-Les refus lèvent `LaunchRefused` avec la raison, en anglais : un agent la lit et attend, il ne contourne pas
-(docs/architecture.md §8, vision §2 et §4).
+Refusals raise `LaunchRefused` with the reason, in English: an agent reads it and waits, it does not work around it
+(docs/architecture.md §8, vision §2 and §4).
 """
 
 import os
@@ -16,24 +16,25 @@ from runwright import actions, capacity, escalations, instructions, machine, quo
 from runwright.config import dock_state, merge, migrated_capacity, plugin_version, project_config, registered_dir, upgrade_lock
 from runwright.engine import Ports, RunState
 
-ORDERS_BLOCK = re.compile(r"```toml[ \t]+#[ \t]*(?:runwright|adze)[ \t]*\n(.*?)```", re.DOTALL)  # adze : avant 0.6.0
+# also accepts the adze tag
+ORDERS_BLOCK = re.compile(r"```toml[ \t]+#[ \t]*(?:runwright|adze)[ \t]*\n(.*?)```", re.DOTALL)
 RESUMED = ("This run was parked and is resumed: the worktree already holds the previous attempt's work; "
            "read git log and git status, then continue")
 
 
 class LaunchRefused(Exception):
-    """Un lancement (ou une mission) refusé ; le message est la raison, en anglais."""
+    """A refused launch (or mission); the message is the reason, in English."""
 
 
-# ---------- lancer un run ----------
+# ---------- launch a run ----------
 
 def launch(ports: Ports, config: dict, workflow: str, project: str, issue: int | None = None,
            request: str | None = None, trust: str | None = None, caller: str = "first-mate",
            gates: dict | None = None, instruction: str | None = None) -> str:
-    """Vérifie tout, crée le run, l'ouvre dans un terminal ; rend l'id du run.
+    """Check everything, create the run, open it in a terminal; return the run id.
 
-    `trust` et `gates` (le lanceur) ne peuvent que serrer ce que disent la config, la mission et l'issue ;
-    `instruction` va au premier worker du workflow."""
+    `trust` and `gates` (the launcher) may only tighten what the config, the mission and the issue say;
+    `instruction` goes to the workflow's first worker."""
     _check_not_upgrading()
     _check_not_docked()
     flow = known_workflow(config, workflow)
@@ -58,9 +59,9 @@ def launch(ports: Ports, config: dict, workflow: str, project: str, issue: int |
 
 
 def resume(ports: Ports, config: dict, run_id: str, instruction: str | None = None) -> str:
-    """Reprend un run parqué ou `failed` : le remet en vie sur son nœud, puis l'ouvre dans un terminal ; rend l'id.
+    """Resume a parked or `failed` run: bring it back to life on its node, then open it in a terminal; return the id.
 
-    `instruction` va au worker du nœud repris."""
+    `instruction` goes to the worker of the resumed node."""
     _check_not_upgrading()
     _check_not_docked()
     check_triggers(config)
@@ -68,12 +69,12 @@ def resume(ports: Ports, config: dict, run_id: str, instruction: str | None = No
 
 
 def check_playable(ports: Ports, project: str, issue: int, caller: str) -> None:
-    """Les gardes de `launch` sur l'issue elle-même, pour `next` qui reprend : ouverte, et à `caller`."""
+    """The guards of `launch` on the issue itself, for `next` when it resumes: open, and `caller`'s."""
     _check_owner(ports, project, _read_issue(ports, project, issue), caller)
 
 
 def relaunch_parked(ports: Ports, config: dict, run_id: str) -> str:
-    """La reprise de `sail` : un run que `dock --park-gated` a parqué, dans le dossier de son projet ; rend l'id."""
+    """The resume of `sail`: a run that `dock --park-gated` parked, in its project's folder; return the id."""
     _check_not_upgrading()
     state = _known_run(ports, run_id)
     if state.status != "parked":
@@ -85,15 +86,15 @@ def relaunch_parked(ports: Ports, config: dict, run_id: str) -> str:
 
 
 def abandon(ports: Ports, run_id: str, by: str) -> list[str]:
-    """Renonce à un run parqué ou `failed`, ou à un shaping interactif ouvert : retire ses worktrees, le marque ; rend
-    le rapport, en anglais.
+    """Give up a parked or `failed` run, or an open interactive shaping: remove its worktrees, mark it; return the
+    report, in English.
 
-    La branche distante et la PR restent : elles sont nommées, pas touchées."""
+    The remote branch and the PR stay: they are named, not touched."""
     state = _known_run(ports, run_id)
     _check_abandonable(state)
     removed, left_over = _remove_worktrees(ports, state)
     state.context["abandoned"] = {"by": by, "at": datetime.now(UTC).isoformat(timespec="seconds")}
-    if state.status == "running":  # un shaping interactif : aucun moteur ne le terminera
+    if state.status == "running":  # an interactive shaping: no engine will finish it
         state.status = "parked"
     ports.store.save_run(asdict(state))
     ports.store.append(state.id, "run_abandoned", state.node, {"by": by, "removed": removed})
@@ -102,9 +103,9 @@ def abandon(ports: Ports, run_id: str, by: str) -> list[str]:
 
 
 def resume_refusal(state: RunState, config: dict) -> str | None:
-    """Pourquoi ce run ne se reprend pas, quel que soit l'instant (en anglais) ; None s'il se reprend.
+    """Why this run cannot be resumed, whatever the moment (in English); None if it can.
 
-    `config` est celle de son projet. La capacité, qui change d'un instant à l'autre, n'en fait pas partie."""
+    `config` is its project's. The capacity, which changes from one moment to another, is not part of it."""
     if state.status not in ("parked", "failed"):
         return f"run {state.id} is {state.status}: only a parked or failed run can be resumed"
     if state.context.get("abandoned"):
@@ -127,9 +128,9 @@ def _abandoned(state: RunState) -> str:
 
 
 def _parked_by_workflow(state: RunState, flow) -> str | None:
-    """Le refus d'un run que son workflow a terminé : le dernier nœud fini est celui où il est, et mène à `park`.
+    """The refusal of a run its workflow has ended: the last finished node is the one it is on, and leads to `park`.
 
-    Un `park` de gate ou de remède n'écrit rien dans l'historique pour le nœud en cours."""
+    A `park` from a gate or a remedy writes nothing in the history for the current node."""
     last = state.history[-1] if state.history else {}
     if last.get("node") != state.node:
         return None
@@ -149,9 +150,10 @@ def _check_abandonable(state: RunState) -> None:
 
 
 def _remove_worktrees(ports: Ports, state: RunState) -> tuple[list[str], list[str]]:
-    """Retire le worktree de chaque repo du run ; rend les chemins retirés et une ligne de rapport par chemin resté.
+    """Remove the worktree of each repo of the run; return the removed paths and one report line per path that stayed.
 
-    L'état est écrit après chaque retrait ; un échec n'arrête pas les suivants et laisse son chemin dans l'état."""
+    The state is written after each removal; a failure does not stop the following ones and leaves its path in the
+    state."""
     removed, left_over = [], []
     for slot in (state.context.get("repos") or {}).values():
         if path := slot.get("worktree"):
@@ -183,7 +185,7 @@ def _prs_left_open(ports: Ports, state: RunState) -> list[str]:
 
 
 def _may_be_open(ports: Ports, project: str, number: int) -> bool:
-    """Une PR qu'on ne peut pas lire est nommée : mieux vaut la signaler à tort que l'oublier."""
+    """A PR we cannot read is named: better to report it wrongly than to forget it."""
     try:
         return ports.code_host.pull_request(project, number).state == "open"
     except Exception:
@@ -205,7 +207,7 @@ def _resume(ports: Ports, config: dict, state: RunState, instruction: str | None
 
 
 def _prepare(ports: Ports, config: dict, state: RunState, flow, instruction: str | None) -> None:
-    """Ce qu'il faut changer à l'état avant de le remettre en vie."""
+    """What to change in the state before bringing it back to life."""
     node = flow.nodes[state.node]
     _leave_a_taken_slot(ports, config, state)
     _ask_instead_of_parking(ports, state, node)
@@ -214,14 +216,14 @@ def _prepare(ports: Ports, config: dict, state: RunState, flow, instruction: str
 
 
 def _leave_a_taken_slot(ports: Ports, config: dict, state: RunState) -> None:
-    """Un run vivant a pu prendre le slot que ce run avait libéré : il prend alors le plus petit libre."""
+    """A live run may have taken the slot this run had freed: it then takes the smallest free one."""
     live = ports.store.runs(state.project, live_only=True)
     if state.context.get("slot") in {run["context"].get("slot") for run in live}:
         state.context.update(_port_range(ports, config, state.project))
 
 
 def _ask_instead_of_parking(ports: Ports, state: RunState, node) -> None:
-    """Un gate à `park` reparquerait aussitôt le run repris : sa politique est serrée à `ask`."""
+    """A gate at `park` would park the resumed run again at once: its policy is tightened to `ask`."""
     if node.kind != "gate" or (state.gates.get(node.target) or state.gates.get("*", "ask")) != "park":
         return
     state.gates = trusting.tighten(state.gates, {node.target: "ask"})
@@ -229,13 +231,14 @@ def _ask_instead_of_parking(ports: Ports, state: RunState, node) -> None:
 
 
 def _fresh_exchanges(state: RunState) -> None:
-    """Une reprise est un nouveau départ du nœud : chaque unité en cours retrouve tous ses tours de questions."""
+    """A resume is a new start of the node: each current unit gets all its question rounds back."""
     for unit in (state.waiting or {}).get("units", []):
         unit["rounds"] = 0
 
 
 def _brief_workers(state: RunState, node, parts: list[str]) -> None:
-    """Range la consigne pour les workers du nœud (ses branches s'il est parallèle), après celle qui attend déjà."""
+    """File the instruction for the workers of the node (its branches if it is parallel), after the one already
+    waiting."""
     names = node.target if node.kind == "parallel" else [node.name] if node.kind == "role" else []
     given = [part for part in parts if part]
     for name in names if given else []:
@@ -244,8 +247,8 @@ def _brief_workers(state: RunState, node, parts: list[str]) -> None:
 
 
 def _brief_first_workers(state: RunState, flow, instruction: str | None) -> None:
-    """Range la consigne pour le premier worker du workflow : on suit le `ok` des actions depuis le départ jusqu'à un rôle ou
-    des branches ; un workflow qui n'en atteint aucun ne la garde pas."""
+    """File the instruction for the workflow's first worker: we follow the `ok` of the actions from the start up to a
+    role or branches; a workflow that reaches none does not keep it."""
     node = flow.nodes[flow.start]
     for _ in flow.nodes:
         if node.kind != "action":
@@ -257,7 +260,7 @@ def _brief_first_workers(state: RunState, flow, instruction: str | None) -> None
 
 
 def resumable_run(store, config: dict, project: str, issue: int) -> dict | None:
-    """Le dernier run de l'issue quand il est parqué et se reprend ; `config` est celle du projet."""
+    """The issue's last run when it is parked and can be resumed; `config` is the project's."""
     runs = [run for run in store.runs(project) if run.get("issue") == issue]
     if not runs or runs[-1]["status"] != "parked":
         return None
@@ -265,9 +268,10 @@ def resumable_run(store, config: dict, project: str, issue: int) -> dict | None:
 
 
 def revive(ports: Ports, state: RunState) -> None:
-    """Remet un run `failed` ou parqué sur le nœud où il était, sans rejouer les nœuds passés ; renvoie l'escalade d'un gate.
+    """Put a `failed` or parked run back on the node it was on, without replaying past nodes; send a gate's escalation
+    again.
 
-    Un run abandonné n'a plus ses worktrees : il est refusé."""
+    An abandoned run no longer has its worktrees: it is refused."""
     if state.context.get("abandoned"):
         raise LaunchRefused(_abandoned(state))
     _check_not_already_played(ports, state.project, state.issue)
@@ -281,14 +285,14 @@ def revive(ports: Ports, state: RunState) -> None:
 
 
 def config_of_mission(config: dict, mission: dict | None) -> dict:
-    """La config d'une mission : la config courante, couverte par le bloc `[config]` de ses ordres."""
+    """The config of a mission: the current config, covered by the `[config]` block of its orders."""
     return _config_of(config, mission)
 
 
-# ---------- les missions ----------
+# ---------- the missions ----------
 
 def start_mission(ports: Ports, config: dict, project: str, milestone: str) -> str:
-    """Lit les ordres du milestone, lance le captain, enregistre la mission ; rend l'id de la mission."""
+    """Read the orders of the milestone, launch the captain, record the mission; return the mission id."""
     _check_no_active_mission(ports, project)
     orders = _read_orders(ports, project, milestone)
     mission = _new_mission(ports, project, milestone, orders)
@@ -298,14 +302,14 @@ def start_mission(ports: Ports, config: dict, project: str, milestone: str) -> s
 
 
 def mission_report(ports: Ports, project: str, milestone: str, text: str) -> None:
-    """Range le rapport du captain dans la base (le dashboard l'affiche)."""
+    """File the captain's report in the database (the dashboard displays it)."""
     mission = _known_mission(ports, project, milestone)
     mission["report"] = text
     ports.store.save_mission(mission)
 
 
 def reload_mission(ports: Ports, project: str, milestone: str, caller: str) -> list[str]:
-    """Relit les ordres du milestone dans la mission active et prévient son captain ; rend les clés changées."""
+    """Read the orders of the milestone again into the active mission and tell its captain; return the changed keys."""
     mission = _known_mission(ports, project, milestone)
     _check_active(mission)
     orders = _read_orders(ports, project, milestone)
@@ -318,9 +322,9 @@ def reload_mission(ports: Ports, project: str, milestone: str, caller: str) -> l
 
 
 def record_milestone_issues(ports: Ports, mission: dict) -> bool:
-    """Relit les issues du milestone de la mission ; ne la sauvegarde (et ne rend vrai) que si la liste a changé.
+    """Read again the issues of the mission's milestone; only save it (and return true) if the list changed.
 
-    La mission est relue après GitHub : seule sa liste change, pas ce qu'une commande a écrit entre-temps."""
+    The mission is read again after GitHub: only its list changes, not what a command wrote in the meantime."""
     issues = _milestone_issues(ports, mission["project"], mission["milestone"])
     current = ports.store.mission(mission["id"])
     mission["issues"] = issues
@@ -331,8 +335,8 @@ def record_milestone_issues(ports: Ports, mission: dict) -> bool:
 
 
 def close_mission(ports: Ports, project: str, milestone: str, announce=lambda: None) -> None:
-    """Clôt la mission active et retire son captain : le projet peut en accueillir une autre. `announce` dit la clôture
-    avant que le terminal du captain ne se ferme (le captain peut l'appeler depuis ce terminal)."""
+    """Close the active mission and remove its captain: the project can host another. `announce` says the closing
+    before the captain's terminal closes (the captain may call it from that terminal)."""
     mission = _known_mission(ports, project, milestone)
     if mission["status"] != "active":
         raise LaunchRefused(f"mission {mission['id']} is already {mission['status']}")
@@ -349,10 +353,10 @@ def captain_address(project: str, milestone: str) -> str:
     return f"captain:{project}:{milestone}"
 
 
-# ---------- les vérifications d'un lancement ----------
+# ---------- the checks of a launch ----------
 
 def check_triggers(config: dict, mission: dict | None = None) -> None:
-    """Refuse une table `[triggers]` fausse (ou un reste de `[launch.by_type]`) dans une couche de la config."""
+    """Refuse a wrong `[triggers]` table (or a leftover of `[launch.by_type]`) in a layer of the config."""
     try:
         triggers.check(config, capacity.layers_of(config, mission))
     except triggers.TriggerError as error:
@@ -360,7 +364,7 @@ def check_triggers(config: dict, mission: dict | None = None) -> None:
 
 
 def known_workflow(config: dict, name: str):
-    """Le workflow du projet de ce nom, chargé et validé ; refuse un nom inconnu ou un workflow invalide."""
+    """The project's workflow of that name, loaded and validated; refuse an unknown name or an invalid workflow."""
     found = workflows.discover(_project_dir(config))
     if name not in found:
         raise LaunchRefused(f"unknown workflow {name!r}; known workflows: {', '.join(sorted(found))}"
@@ -372,13 +376,13 @@ def known_workflow(config: dict, name: str):
 
 
 def _check_not_upgrading() -> None:
-    """Pendant `runwright upgrade`, le code change sous les pieds : aucun run ne part avant la fin."""
+    """During `runwright upgrade`, the code changes underfoot: no run leaves before the end."""
     if upgrade_lock().exists():
         raise LaunchRefused(f"runwright is being upgraded ({upgrade_lock()} exists): launch again once it is done")
 
 
 def _check_not_docked() -> None:
-    """À quai (`runwright dock`) : rien de neuf ne part, les runs vivants finissent."""
+    """At the dock (`runwright dock`): nothing new leaves, the live runs finish."""
     dock = dock_state()
     if dock:
         raise LaunchRefused(f"docking: upgrade pending (machine {dock['state']} since {dock['at']}, by {dock['by']}): "
@@ -395,7 +399,7 @@ def _check_input(flow, issue: int | None, request: str | None) -> None:
 
 
 def _request_of(flow, item) -> str | None:
-    """Un workflow qui joue une issue ou une demande part, sur une issue, de son titre et de son corps."""
+    """A workflow that plays an issue or a request starts, on an issue, from its title and body."""
     if flow.input != "issue_or_request" or item is None:
         return None
     return f"{item.title}\n\n{item.body}".strip()
@@ -435,7 +439,7 @@ def _check_not_blocked(ports: Ports, project: str, item) -> None:
 
 
 def _check_owner(ports: Ports, project: str, item, caller: str) -> str:
-    """Rend le propriétaire ; refuse un autre appelant que lui (vision §4 : une issue, un seul propriétaire)."""
+    """Return the owner; refuse a caller other than them (vision §4: one issue, a single owner)."""
     mission = ports.store.active_mission(project)
     owner = _owner(ports, project, item, caller, mission)
     if item is not None and owner != caller:
@@ -449,7 +453,8 @@ def _check_owner(ports: Ports, project: str, item, caller: str) -> str:
 
 
 def _owner(ports: Ports, project: str, item, caller: str, mission: dict | None) -> str:
-    """Une issue a le propriétaire de sa mission ; un run sans issue lancé par le captain actif entre dans sa mission."""
+    """An issue has the owner of its mission; a run without an issue launched by the active captain joins their
+    mission."""
     if item is None:
         return caller if mission and caller == mission["captain"] else routing.FIRST_MATE
     return routing.owner_of(ports.store, ports.code_host, project, item.number)
@@ -463,7 +468,7 @@ def _check_workflow_allowed(flow, mission: dict | None, caller: str) -> None:
 
 
 def _check_budget(mission: dict | None) -> None:
-    """Une mission qui a dépensé son budget ne lance plus rien : son captain le rapporte au director."""
+    """A mission that has spent its budget launches nothing more: its captain reports it to the director."""
     budget, spent = (mission or {}).get("budget_usd"), (mission or {}).get("spent_usd") or 0
     if budget and spent >= budget:
         raise LaunchRefused(f"mission {mission['id']} spent its budget ({spent:.2f} of {budget:.2f} USD): "
@@ -483,7 +488,7 @@ def _check_capacity(ports: Ports, config: dict, flow, project: str, mission: dic
         raise LaunchRefused(reason)
 
 
-# ---------- créer et ouvrir le run ----------
+# ---------- create and open the run ----------
 
 def _new_state(ports: Ports, config: dict, flow, project: str, item, request: str | None, mission: dict | None,
                launcher_trust: str | None, launcher_gates: dict | None, owner: str) -> RunState:
@@ -491,7 +496,7 @@ def _new_state(ports: Ports, config: dict, flow, project: str, item, request: st
     try:
         level = trusting.level_of(config, item, mission)
         gates = trusting.gates_for(flow, level, config, item, launcher_trust, launcher_gates)
-    except ValueError as error:  # niveau ou politique inconnus, bloc de l'issue illisible
+    except ValueError as error:  # unknown level or policy, unreadable issue block
         raise LaunchRefused(f"{error}" + (f" (in {project}#{issue})" if issue else "")) from error
     return RunState(id=_run_id(flow.name, issue), workflow=flow.name, family=flow.family, project=project,
                     issue=issue, request=request, mission=mission["id"] if mission else None, trust=level,
@@ -500,7 +505,7 @@ def _new_state(ports: Ports, config: dict, flow, project: str, item, request: st
 
 
 def _port_range(ports: Ports, config: dict, project: str) -> dict:
-    """Le plus petit slot qu'aucun run vivant du projet ne tient, et la plage de ports qui va avec."""
+    """The smallest slot no live run of the project holds, and the port range that goes with it."""
     taken = {run["context"].get("slot") for run in ports.store.runs(project, live_only=True)}
     slot = next(number for number in range(len(taken) + 1) if number not in taken)
     size = config["runs"]["ports_per_run"]
@@ -512,8 +517,9 @@ def _run_id(workflow: str, issue: int | None) -> str:
 
 
 def _start(ports: Ports, config: dict, state: RunState, flow) -> None:
-    """Ce que le moteur ferait à son premier tour, sauf la boîte : Orca lie une Run à qui la crée, et c'est `runwright run`,
-    dans le terminal du run, qui la lit ; il l'ouvre lui-même."""
+    """What the engine would do on its first round, except the mailbox: Orca binds a Run to whoever creates it, and it
+    is
+    `runwright run`, in the run's terminal, that reads it; it opens it itself."""
     state.node = flow.start
     state.passes[flow.start] = 1
     fingerprint = instructions.fingerprint(ports.store, config)
@@ -536,7 +542,7 @@ def _open_terminal(ports: Ports, config: dict, state: RunState) -> None:
     ports.store.set_run_process(state.id, None, terminal)
 
 
-# ---------- les détails d'une mission ----------
+# ---------- the details of a mission ----------
 
 def _check_no_active_mission(ports: Ports, project: str) -> None:
     active = ports.store.active_mission(project)
@@ -567,7 +573,7 @@ def _read_orders(ports: Ports, project: str, milestone: str) -> dict:
 
 
 def _check_orders_capacity(orders: dict) -> None:
-    """Refuse tôt, au `mission start` et au `reload`, des ordres qui touchent au plafond de la machine."""
+    """Refuse early, at `mission start` and at `reload`, orders that touch the machine's ceiling."""
     wrong = capacity.misplaced_ceilings(capacity.mission_layers({"orders": orders}))
     if wrong:
         raise LaunchRefused(wrong[0])
@@ -581,7 +587,7 @@ def _new_mission(ports: Ports, project: str, milestone: str, orders: dict) -> di
 
 
 def _first_milestone_issues(ports: Ports, project: str, milestone: str) -> list[dict]:
-    """Au démarrage, une lecture en échec ne refuse rien : la sonde du monitor remplira la liste."""
+    """At start, a failing read refuses nothing: the monitor's probe will fill the list."""
     try:
         return _milestone_issues(ports, project, milestone)
     except Exception:
@@ -594,7 +600,7 @@ def _milestone_issues(ports: Ports, project: str, milestone: str) -> list[dict]:
 
 
 def _changed_keys(old: dict, new: dict) -> list[str]:
-    """Les clés de premier niveau des ordres ajoutées, retirées ou modifiées."""
+    """The top-level keys of the orders that were added, removed or changed."""
     return sorted(key for key in old.keys() | new.keys() if old.get(key) != new.get(key))
 
 
@@ -605,11 +611,11 @@ def _notify_captain(ports: Ports, mission: dict, changed: list[str], caller: str
 
 
 def _open_captain_or_refuse(ports: Ports, config: dict, mission: dict) -> None:
-    """Une mission n'existe qu'avec son captain : un port qui échoue refuse le démarrage, rien n'est enregistré."""
+    """A mission only exists with its captain: a failing port refuses the start, nothing is recorded."""
     try:
         _open_captain(ports, config, mission)
     except Exception as error:
-        reason = " ".join(str(error).split())  # le refus tient sur une ligne
+        reason = " ".join(str(error).split())  # the refusal holds on one line
         raise LaunchRefused(f"could not open the captain of mission {mission['id']}: {reason}") from error
 
 
@@ -627,7 +633,7 @@ def captain_command(mission: dict, model: str, remote: bool = True) -> str:
               f"Your mailbox address is {mission['captain']}. Read your orders in the milestone's description, "
               f"then distribute its issues.")
     model_option = f"--model {shlex.quote(model)} " if model else ""
-    settings = f"--settings {shlex.quote(quota.SETTINGS)} "  # sa statusline note le quota de Claude
+    settings = f"--settings {shlex.quote(quota.SETTINGS)} "  # its statusline notes Claude's quota
     remote_option = f"--remote-control {shlex.quote(mission['captain'])} " if remote else ""
     return f"RUNWRIGHT_CALLER={shlex.quote(mission['captain'])} claude {model_option}{remote_option}{settings}{shlex.quote(prompt)}"
 
@@ -646,7 +652,7 @@ def _known_run(ports: Ports, run_id: str) -> RunState:
     return RunState(**saved)
 
 
-# ---------- petits outils ----------
+# ---------- small tools ----------
 
 def _config_of(config: dict, mission: dict | None) -> dict:
     overrides = ((mission or {}).get("orders") or {}).get("config")
@@ -654,5 +660,5 @@ def _config_of(config: dict, mission: dict | None) -> dict:
 
 
 def _project_dir(config: dict) -> str:
-    """Le dossier du projet : `project_dir` de la config (posé par la CLI), sinon le dossier courant."""
+    """The project's folder: `project_dir` of the config (set by the CLI), else the current folder."""
     return config.get("project_dir") or os.getcwd()

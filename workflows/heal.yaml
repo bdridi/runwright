@@ -10,8 +10,8 @@ nodes:
     on:
       ok: diagnose
   diagnose:
-    # Qualifier et reproduire : un test rouge commité, et le rapport (symptôme, cause, remède proposé). Dans un projet
-    # à plusieurs repos, le diagnoser du premier repo en jeu décide : l'issue nomme ses repos.
+    # Qualify and reproduce: a red test committed, and the report (symptom, cause, proposed remedy). In a project
+    # with several repos, the diagnoser of the first repo in play decides: the issue names its repos.
     role: diagnoser
     prompt: Qualify the issue (a real bug, the expected behaviour, a duplicate), reproduce it with a test committed red, find the root cause and propose the remedy. Never fix it. If the fix needs the director's eyes, tighten the merge gate with `gates` in your report data.
     for_each: repos
@@ -77,7 +77,7 @@ nodes:
         next: resolve
         max: 1
   resolve:
-    # La PR est en conflit avec sa base : GitHub n'y lance aucune CI.
+    # The PR conflicts with its base: GitHub runs no CI on it.
     role: developer
     prompt: "The pull request conflicts with its base branch. Run git fetch, merge origin's default branch into your branch, resolve the conflicts and commit. Never rebase, never push."
     for_each: repos
@@ -104,7 +104,7 @@ nodes:
     on:
       ok: done
   report_outcome:
-    # Pas de bug à réparer : le rapport sur l'issue, qui reste ouverte ; le propriétaire décide (fermer, préciser).
+    # No bug to fix: the report on the issue, which stays open; the owner decides (close, clarify).
     action: comment_report
     on:
       ok: drop_worktree

@@ -1,4 +1,4 @@
-"""Tests du dépôt d'un défaut (`runwright file-issue`) : signature, dédoublonnage, récidive, gabarit, file, disjoncteur."""
+"""Tests of filing a defect (`runwright file-issue`): signature, deduplication, recurrence, template, queue, breaker."""
 
 import tomllib
 import unittest
@@ -18,7 +18,7 @@ RELEASE = "# Release notes\n\n## 0.8.1\n\n- fix (#5)\n\n## 0.8.0\n\n- other (#4)
 
 
 def refuse_trust(host) -> None:
-    """Le champ de confiance refuse toute écriture ; les autres champs répondent."""
+    """The trust field refuses every write; the other fields answer."""
     write = host.set_field
 
     def set_field(project, number, name, value):
@@ -55,8 +55,8 @@ class DefectCase(unittest.TestCase):
         return issue
 
 
-class TestDepot(DefectCase):
-    def test_un_bug_est_depose_ready_avec_son_label_et_son_gabarit(self):
+class TestFiling(DefectCase):
+    def test_a_bug_is_filed_ready_with_its_label_and_template(self):
         self.config["queue"] = {"file_as": {"Bug": "ready"}}
         line = self.file()
         issue = self.only_issue()
@@ -66,17 +66,17 @@ class TestDepot(DefectCase):
         for part in ("## Observation", "## Recommendation", "- Filed by: first-mate"):
             self.assertIn(part, issue.body)
 
-    def test_par_defaut_un_bug_d_un_projet_attend_le_oui_du_director(self):
+    def test_by_default_a_bug_of_a_project_waits_for_the_director_s_yes(self):
         self.file(project="acme/app", caller="captain:acme/app:v1")
         [issue] = self.host.issues.values()
         self.assertEqual(issue.fields["Runwright Status"], "proposed")
         self.assertIn("filed-by:captain", issue.labels)
 
-    def test_une_task_attend_le_oui_du_director(self):
+    def test_a_task_waits_for_the_director_s_yes(self):
         self.file(type="Task")
         self.assertEqual(self.only_issue().fields["Runwright Status"], "proposed")
 
-    def test_le_run_donne_sa_signature_sa_version_et_son_journal(self):
+    def test_the_run_gives_its_signature_version_and_journal(self):
         self.escalated_run()
         self.file(run="build-44-ab12")
         issue = self.only_issue()
@@ -85,7 +85,7 @@ class TestDepot(DefectCase):
         for part in ("- Runwright: 0.8.0", "`build-44-ab12` (build, node `code`) on acme/app#44", "`repos.unknown`"):
             self.assertIn(part, issue.body)
 
-    def test_au_dela_du_plafond_du_jour_un_bug_arrive_proposed(self):
+    def test_beyond_the_day_cap_a_bug_arrives_proposed(self):
         self.config["defects"]["daily_ready"] = 1
         self.config["queue"] = {"file_as": {"Bug": "ready"}}
         self.file(signature="a@x.y")
@@ -93,7 +93,7 @@ class TestDepot(DefectCase):
         states = sorted(i.fields["Runwright Status"] for i in self.host.issues.values())
         self.assertEqual(states, ["proposed", "ready"])
 
-    def test_refuse_un_type_inconnu_ou_une_confiance_plus_lache_que_le_defaut(self):
+    def test_refuses_an_unknown_type_or_a_looser_trust_than_the_default(self):
         with self.assertRaises(defects.DefectRefused):
             self.file(type="Feature")
         self.config["trust"]["default"] = "review"
@@ -107,17 +107,17 @@ class TestDepot(DefectCase):
         self.assertNotIn("trust", issue_block.read(self.only_issue().body))
 
 
-class TestConfianceAvantLaFile(DefectCase):
+class TestTrustBeforeTheQueue(DefectCase):
     def setUp(self):
         super().setUp()
         self.config.setdefault("queue", {})["file_as"] = {"Bug": "ready"}
 
-    def test_la_confiance_est_posee_avant_le_statut(self):
+    def test_the_trust_is_set_before_the_status(self):
         self.file(trust="supervised")
         written = [call[3] for call in self.host.calls if call[0] == "set_field"]
         self.assertLess(written.index("Runwright Trust"), written.index("Runwright Status"))
 
-    def test_sans_sa_confiance_un_defaut_n_est_pas_ready(self):
+    def test_without_its_trust_a_defect_is_not_ready(self):
         refuse_trust(self.host)
         line = self.file(trust="supervised")
         self.assertEqual(self.only_issue().fields["Runwright Status"], "proposed")
@@ -125,25 +125,25 @@ class TestConfianceAvantLaFile(DefectCase):
         self.assertIn("cannot set 'Runwright Trust'", line)
 
 
-class TestDedoublonnage(DefectCase):
-    def test_la_meme_signature_ouverte_devient_un_commentaire(self):
+class TestDeduplication(DefectCase):
+    def test_the_same_open_signature_becomes_a_comment(self):
         self.file(signature="repos.unknown@build.code")
         line = self.file(signature="repos.unknown@build.code", title="same again")
         self.assertIn("Seen again: commented", line)
         self.assertEqual(len(self.host.issues), 1)
         self.assertEqual(len(self.host.comments), 1)
 
-    def test_une_issue_fermee_qui_revient_est_rouverte(self):
+    def test_a_closed_issue_coming_back_is_reopened(self):
         self.file(signature="repos.unknown@build.code")
         issue = self.only_issue()
-        issue.state = "closed"  # aucune note de release ne la cite : le correctif n'est pas connu
+        issue.state = "closed"  # no release note cites it: the fix is not known
         self.escalated_run(version="0.9.0")
         line = self.file(run="build-44-ab12")
         self.assertIn(f"Recurred: reopened #{issue.number}", line)
         self.assertEqual(issue.state, "open")
         self.assertIn("**Recurred.**", self.host.comments[-1][2])
 
-    def test_vu_sur_une_version_plus_ancienne_que_le_correctif_on_conseille_l_upgrade(self):
+    def test_seen_on_a_version_older_than_the_fix_we_advise_the_upgrade(self):
         self.host.add_issue(RUNWRIGHT, 5, "old defect", state="closed", labels=[defects.LABEL],
                             body=issue_block.write("", {"signature": "repos.unknown@build.code"}))
         self.escalated_run(version="0.8.0")
@@ -153,7 +153,7 @@ class TestDedoublonnage(DefectCase):
 
 
 class TestNotes(unittest.TestCase):
-    def test_la_premiere_version_qui_cite_l_issue_porte_le_correctif(self):
+    def test_the_first_version_citing_the_issue_carries_the_fix(self):
         text = "## 0.9.0\n\n- again #12\n\n## 0.8.2\n\n- fix (#12)\n\n## 0.8.1\n\n- #120 is not #12x\n"
         self.assertEqual(defects.fixed_in(text, 12), "0.8.2")
         self.assertIsNone(defects.fixed_in(text, 7))

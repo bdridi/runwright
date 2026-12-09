@@ -1,9 +1,9 @@
-"""Le budget du moteur : le run tient en 500 lignes de code, satellites compris (AGENTS.md, « Le budget du moteur »).
+"""The engine budget: the run holds in 500 lines of code, satellites included (AGENTS.md, "The engine's budget").
 
-Le run, c'est `runwright/engine.py` plus tout module de `runwright/` qu'il importe et qui n'existe que pour lui. Les modules
-importés par le moteur mais qui servent ailleurs sont déclarés dans PARTAGES : ils ont leur propre objectif et d'autres
-lecteurs (actions, publish, launch, monitor, cli). Tout autre module importé par le moteur compte dans le budget : on
-ne peut donc pas le soustraire en sortant du code dans un nouveau module (le test le voit).
+The run is `runwright/engine.py` plus every module of `runwright/` it imports and that exists only for it. The modules
+imported by the engine but serving elsewhere are declared in SHARED: they have their own purpose and other readers
+(actions, publish, launch, monitor, cli). Any other module imported by the engine counts in the budget: so it cannot
+be subtracted by moving code out into a new module (the test sees it).
 """
 
 import ast
@@ -13,60 +13,60 @@ import unittest
 from pathlib import Path
 
 RUNWRIGHT = Path(__file__).resolve().parent.parent / "runwright"
-PLAFOND = 500
-LARGEUR = 120
-# Importés par le moteur, mais écrits pour tout le monde : scope (actions, publish, workspace), messages (enveloppes
-# du contrat), roles (config et prompts, lus par le CLI), routing (adressage, lu par le monitor et la machine),
-# issue_block (bloc TOML des issues, lu par actions et launch), trust (niveaux et politiques des gates, résolus par
-# launch et par file-issue ; le run ne fait que serrer).
-PARTAGES = {"scope", "messages", "roles", "routing", "issue_block", "trust"}
+CEILING = 500
+WIDTH = 120
+# Imported by the engine, but written for everyone: scope (actions, publish, workspace), messages (envelopes of the
+# contract), roles (config and prompts, read by the CLI), routing (addressing, read by the monitor and the machine),
+# issue_block (TOML block of the issues, read by actions and launch), trust (levels and gate policies, resolved by
+# launch and by file-issue; the run only tightens).
+SHARED = {"scope", "messages", "roles", "routing", "issue_block", "trust"}
 
 
-def modules_du_run() -> list[Path]:
-    """engine.py et les modules de `runwright/` qu'il importe, hors PARTAGES."""
-    arbre = ast.parse((RUNWRIGHT / "engine.py").read_text())
-    noms = set()
-    for noeud in ast.walk(arbre):
-        if isinstance(noeud, ast.ImportFrom) and noeud.module == "runwright":
-            noms.update(alias.name for alias in noeud.names)
-        elif isinstance(noeud, ast.ImportFrom) and noeud.module and noeud.module.startswith("runwright."):
-            noms.add(noeud.module.split(".")[1])
-    satellites = sorted(n for n in noms if (RUNWRIGHT / f"{n}.py").exists() and n not in PARTAGES and n != "engine")
+def run_modules() -> list[Path]:
+    """engine.py and the modules of `runwright/` it imports, except SHARED."""
+    tree = ast.parse((RUNWRIGHT / "engine.py").read_text())
+    name_list = set()
+    for node_name in ast.walk(tree):
+        if isinstance(node_name, ast.ImportFrom) and node_name.module == "runwright":
+            name_list.update(alias.name for alias in node_name.names)
+        elif isinstance(node_name, ast.ImportFrom) and node_name.module and node_name.module.startswith("runwright."):
+            name_list.add(node_name.module.split(".")[1])
+    satellites = sorted(n for n in name_list if (RUNWRIGHT / f"{n}.py").exists() and n not in SHARED and n != "engine")
     return [RUNWRIGHT / "engine.py"] + [RUNWRIGHT / f"{n}.py" for n in satellites]
 
 
-def lignes_de_code(chemin: Path) -> int:
-    """Les lignes qui portent du code : ni vides, ni commentaires, ni docstrings."""
-    source = chemin.read_text()
+def code_lines(file_path: Path) -> int:
+    """The lines that carry code: neither blank, nor comments, nor docstrings."""
+    source = file_path.read_text()
     docstrings = set()
-    for noeud in ast.walk(ast.parse(source)):
-        if isinstance(noeud, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)) and ast.get_docstring(noeud):
-            premier = noeud.body[0]
-            docstrings.update(range(premier.lineno, premier.end_lineno + 1))
+    for node_name in ast.walk(ast.parse(source)):
+        if isinstance(node_name, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)) and ast.get_docstring(node_name):
+            first_one = node_name.body[0]
+            docstrings.update(range(first_one.lineno, first_one.end_lineno + 1))
     ignores = {tokenize.COMMENT, tokenize.NL, tokenize.NEWLINE, tokenize.INDENT, tokenize.DEDENT, tokenize.ENDMARKER}
-    lignes = set()
-    for jeton in tokenize.generate_tokens(io.StringIO(source).readline):
-        if jeton.type not in ignores:
-            lignes.update(range(jeton.start[0], jeton.end[0] + 1))
-    return len(lignes - docstrings)
+    lines = set()
+    for token in tokenize.generate_tokens(io.StringIO(source).readline):
+        if token.type not in ignores:
+            lines.update(range(token.start[0], token.end[0] + 1))
+    return len(lines - docstrings)
 
 
-class TestBudgetDuMoteur(unittest.TestCase):
-    def test_le_run_tient_dans_le_plafond_satellites_compris(self):
-        detail = {chemin.name: lignes_de_code(chemin) for chemin in modules_du_run()}
-        self.assertLessEqual(sum(detail.values()), PLAFOND, f"the run is over its budget: {detail}")
+class TestEngineBudget(unittest.TestCase):
+    def test_the_run_fits_under_the_ceiling_satellites_included(self):
+        detail = {file_path.name: code_lines(file_path) for file_path in run_modules()}
+        self.assertLessEqual(sum(detail.values()), CEILING, f"the run is over its budget: {detail}")
 
-    def test_aucune_ligne_ne_depasse_la_largeur(self):
-        for chemin in modules_du_run():
-            for numero, ligne in enumerate(chemin.read_text().splitlines(), 1):
-                self.assertLessEqual(len(ligne), LARGEUR, f"{chemin.name}:{numero} is too long")
+    def test_no_line_exceeds_the_width(self):
+        for file_path in run_modules():
+            for number, line in enumerate(file_path.read_text().splitlines(), 1):
+                self.assertLessEqual(len(line), WIDTH, f"{file_path.name}:{number} is too long")
 
-    def test_une_seule_instruction_par_ligne(self):
-        for chemin in modules_du_run():
-            jetons = tokenize.generate_tokens(io.StringIO(chemin.read_text()).readline)
-            for jeton in jetons:
-                self.assertFalse(jeton.type == tokenize.OP and jeton.string == ";",
-                                 f"{chemin.name}:{jeton.start[0]} has several statements on one line")
+    def test_a_single_statement_per_line(self):
+        for file_path in run_modules():
+            tokens = tokenize.generate_tokens(io.StringIO(file_path.read_text()).readline)
+            for token in tokens:
+                self.assertFalse(token.type == tokenize.OP and token.string == ";",
+                                 f"{file_path.name}:{token.start[0]} has several statements on one line")
 
 
 if __name__ == "__main__":

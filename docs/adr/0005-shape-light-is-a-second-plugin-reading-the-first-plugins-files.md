@@ -42,7 +42,7 @@ REST create of an issue takes `type` and `issue_field_values`.
    (an entry with `source: "./"`, `strict: false` and only its skill listed, or a subfolder whose links point into the
    repo) is settled by **spike S1**, with the director in a claude.ai session: add the (public) marketplace, enable `runwright-shape` alone,
    start a cloud session on another repo, load the skill, run its resolver. **Fallback** if the one-skill wiring fails: the session attaches the runwright repo and reads `skills/shape-light/SKILL.md` from that checkout
-   (done by hand on Flownest, it worked); the skill and its files stay the same.
+   (done by hand on Orchard, it worked); the skill and its files stay the same.
 2. **One resolver.** Shape light runs `python3 <plugin root>/bin/runwright instructions --role <role>` from the
    project's folder, the plugin root taken from the skill's base directory; it never restates the layers in prose.
    The machine layer is absent in the cloud because `~/.runwright/` is. The resolver and what it imports stay

@@ -1,7 +1,7 @@
-"""Adapter SQLite du port eventStore (schéma : docs/architecture.md §7).
+"""SQLite adapter of the eventStore port (schema: docs/architecture.md §7).
 
-`SqliteStore(":memory:")` sert de fake. Sur un fichier, le mode WAL laisse plusieurs processus
-(runs, monitor, dashboard) lire et écrire la même base.
+`SqliteStore(":memory:")` serves as a fake. On a file, WAL mode lets several processes (runs, monitor, dashboard)
+read and write the same database.
 """
 
 import json
@@ -14,7 +14,7 @@ LIVE_STATUSES = ("running", "waiting", "escalated")
 COST_COLUMNS = ("run_id", "agent", "unit", "node", "role", "model", "day", "tokens_in", "tokens_out", "cache_read",
                 "cache_write", "usd", "responses", "at")
 
-# Migrations ordonnées : l'index + 1 est la version du schéma.
+# Ordered migrations: the index + 1 is the schema version.
 _MIGRATIONS = [
     """
     CREATE TABLE runs(
@@ -32,7 +32,7 @@ _MIGRATIONS = [
         tokens_in INTEGER, tokens_out INTEGER, usd REAL, at TEXT);
     CREATE TABLE agents(name TEXT PRIMARY KEY, terminal TEXT, status TEXT, model TEXT, updated_at TEXT);
     """,
-    # 2 : les coûts lus dans les journaux de Claude Code (une ligne par source, modèle, jour), et ces journaux.
+    # 2: the costs read in Claude Code's logs (one line per source, model, day), and those logs.
     """
     DROP TABLE costs;
     CREATE TABLE costs(
@@ -43,24 +43,25 @@ _MIGRATIONS = [
     CREATE INDEX costs_source ON costs(source);
     CREATE TABLE cost_sessions(path TEXT PRIMARY KEY, owner TEXT, mtime REAL);
     """,
-    # 3 : les issues du milestone d'une mission, telles que GitHub les donnait à la dernière lecture.
+    # 3: the issues of a mission's milestone, as GitHub gave them at the last read.
     "ALTER TABLE missions ADD COLUMN issues_json TEXT",
-    # 4 : le titre de l'issue d'un run, lu à son lancement, que le dashboard affiche.
+    # 4: the title of a run's issue, read at its launch, which the dashboard displays.
     "ALTER TABLE runs ADD COLUMN title TEXT",
-    # 5 : le texte de chaque version d'un fichier d'instructions, rangé une fois sous son hash (ADR 0002).
+    # 5: the text of each version of an instruction file, filed once under its hash (ADR 0002).
     "CREATE TABLE instruction_texts(hash TEXT PRIMARY KEY, content TEXT)",
 ]
 
 
 def default_path() -> str:
-    """Le fichier de la base : `RUNWRIGHT_DB`, sinon `~/.runwright/runwright.db` (le dossier est créé)."""
+    """The database file: `RUNWRIGHT_DB`, else `~/.runwright/runwright.db` (the folder is created)."""
     path = _location()
     path.parent.mkdir(parents=True, exist_ok=True)
     return str(path)
 
 
 def existing_path() -> str:
-    """Le fichier de la base s'il existe, sinon une base en mémoire : pour qui lit sans rien créer sur la machine."""
+    """The database file if it exists, else an in-memory database: for who reads without creating anything on the
+    machine."""
     path = _location()
     return str(path) if path.is_file() else ":memory:"
 
@@ -84,7 +85,7 @@ class SqliteStore:
     # ---------- runs ----------
 
     def save_run(self, state: dict) -> None:
-        """Écrit l'état d'un run : colonnes lisibles par le dashboard et `state_json` complet."""
+        """Write a run's state: columns readable by the dashboard and the full `state_json`."""
         now = _now()
         self._db.execute(
             """
@@ -118,7 +119,7 @@ class SqliteStore:
         return [_with_process(row) for row in rows]
 
     def first_run_at(self) -> str | None:
-        """L'instant de départ du tout premier run (ISO), None si la base n'en a aucun."""
+        """The start instant of the very first run (ISO), None if the database has none."""
         return self._db.execute("SELECT min(started_at) FROM runs").fetchone()[0]
 
     def live_run_for_issue(self, project: str, issue: int) -> dict | None:
@@ -160,7 +161,7 @@ class SqliteStore:
         return [_event(row) for row in rows]
 
     def action_done(self, key: str) -> dict | None:
-        """Le résultat noté du dernier `action_done` de cette clé, sinon None."""
+        """The noted result of the last `action_done` of this key, else None."""
         rows = self._db.execute(
             "SELECT data_json FROM events WHERE kind = 'action_done' ORDER BY id DESC"
         )
@@ -170,7 +171,7 @@ class SqliteStore:
                 return data
         return None
 
-    # ---------- dédoublonnage des messages ----------
+    # ---------- message deduplication ----------
 
     def seen(self, message_id: str) -> bool:
         row = self._db.execute("SELECT 1 FROM messages WHERE id = ?", (message_id,)).fetchone()
@@ -216,7 +217,7 @@ class SqliteStore:
         return _mission(row) if row else None
 
     def active_mission(self, project: str) -> dict | None:
-        """La mission la plus récente du projet dont le statut est `active`."""
+        """The most recent mission of the project whose status is `active`."""
         row = self._db.execute(
             "SELECT * FROM missions WHERE project = ? AND status = 'active' ORDER BY started_at DESC, rowid DESC LIMIT 1",
             (project,),
@@ -247,10 +248,10 @@ class SqliteStore:
         rows = self._db.execute("SELECT * FROM agents ORDER BY name")
         return [dict(row) for row in rows]
 
-    # ---------- coûts ----------
+    # ---------- costs ----------
 
     def replace_costs(self, source: str, rows: list[dict]) -> None:
-        """Remplace, d'un bloc, les lignes de coût d'une source (un journal de session)."""
+        """Replace, in one block, the cost lines of a source (a session log)."""
         with self._db:
             self._db.execute("BEGIN")
             self._db.execute("DELETE FROM costs WHERE source = ?", (source,))
@@ -266,14 +267,14 @@ class SqliteStore:
         return [dict(row) for row in rows]
 
     def mission_spent(self, mission_id: str, captain: str) -> float:
-        """Ce qu'a coûté une mission : ses runs et son captain (les coûts connus seulement)."""
+        """What a mission cost: its runs and its captain (known costs only)."""
         return self._db.execute(
             "SELECT coalesce(sum(usd), 0) FROM costs WHERE run_id IN (SELECT id FROM runs WHERE mission = ?) OR agent = ?",
             (mission_id, captain),
         ).fetchone()[0]
 
     def cost_session(self, path: str) -> dict | None:
-        """Un journal déjà vu : son propriétaire (`run:<id>`, une adresse d'agent, `shaping`, ou vide) et son instant."""
+        """An already seen log: its owner (`run:<id>`, an agent address, `shaping`, or empty) and its instant."""
         row = self._db.execute("SELECT * FROM cost_sessions WHERE path = ?", (path,)).fetchone()
         return dict(row) if row else None
 
@@ -284,7 +285,7 @@ class SqliteStore:
             (path, owner, mtime),
         )
 
-    # ---------- textes des instructions ----------
+    # ---------- instruction texts ----------
 
     def keep_instruction_text(self, digest: str, content: str) -> None:
         self._db.execute("INSERT OR IGNORE INTO instruction_texts(hash, content) VALUES (?, ?)", (digest, content))
@@ -296,7 +297,7 @@ class SqliteStore:
     # ---------- migrations ----------
 
     def _migrate(self) -> None:
-        """Applique les migrations manquantes, chacune dans une transaction."""
+        """Apply the missing migrations, each in a transaction."""
         self._db.execute("CREATE TABLE IF NOT EXISTS schema_version(version INTEGER)")
         current = self._schema_version()
         for version, script in enumerate(_MIGRATIONS, start=1):
@@ -310,7 +311,7 @@ class SqliteStore:
     def _apply_migration(self, version: int, script: str) -> None:
         self._db.execute("BEGIN IMMEDIATE")
         try:
-            # Une autre connexion a pu migrer entre-temps.
+            # Another connection may have migrated in the meantime.
             if version > self._schema_version():
                 for statement in script.split(";"):
                     if statement.strip():
@@ -332,7 +333,7 @@ def _placeholders(values: tuple) -> str:
 
 def _run_columns(state: dict) -> dict:
     columns = ("id", "workflow", "family", "project", "issue", "request", "mission", "owner", "node", "status")
-    return {**{name: state.get(name) for name in columns}, "mode": state.get("trust"),  # la colonne `mode` : la confiance
+    return {**{name: state.get(name) for name in columns}, "mode": state.get("trust"),  # the `mode` column: the trust
             "title": (state.get("context") or {}).get("title")}
 
 
@@ -350,7 +351,7 @@ def _mission(row: sqlite3.Row) -> dict:
 
 
 def _with_process(row) -> dict:
-    """L'état d'un run, avec le pid et le terminal de son processus (colonnes hors de `state_json`) pour le monitor."""
+    """A run's state, with the pid and terminal of its process (columns outside `state_json`) for the monitor."""
     process = {key: row[key] for key in ("pid", "terminal") if row[key] is not None}
     return {**_state(row["state_json"]), **process}
 
@@ -359,10 +360,10 @@ LEGACY_MODES = {"autopilot": "full", "assisted": "supervised"}
 
 
 def _state(state_json: str) -> dict:
-    """L'état d'un run ; celui d'un run d'avant 0.8.0 (`mode`) est relu avec son niveau de confiance (`trust`)."""
+    """A run's state; that of a run from before 0.8.0 (`mode`) is read again with its trust level (`trust`)."""
     state = json.loads(state_json)
     if "mode" in state:
         mode = state.pop("mode")
         state.setdefault("trust", LEGACY_MODES.get(mode, mode))
-        state.setdefault("gates", {"*": "ask" if mode == "assisted" else "skip"})  # la règle de l'ancien mode
+        state.setdefault("gates", {"*": "ask" if mode == "assisted" else "skip"})  # the rule of the old mode
     return state

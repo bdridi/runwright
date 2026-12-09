@@ -59,4 +59,4 @@ Given Spike #96 on #90 still running, when the director asks the first-mate to r
 
 - `qualify.yaml`: on a rework whose instruction names spikes, read their reports.
 - The first-mate and captain skills: the offer after `not yet`, « spike #n » and « spike: … », the warning of C4.
-- The glossary (vision §10) and `docs/architecture.md` (the block key `source`).
+- The glossary (vision §9) and `docs/architecture.md` (the block key `source`).

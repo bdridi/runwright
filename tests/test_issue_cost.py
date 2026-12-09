@@ -1,5 +1,5 @@
-"""#146 : ce qu'une issue a coûté, tous ses runs réunis, par rôle, sur la page d'un run. La page se joue dans `node`,
-comme pour l'anglais (#139)."""
+"""#146: what an issue cost, all its runs together, by role, on the page of a run. The page runs in `node`, as for
+English (#139)."""
 
 import re
 import shutil
@@ -13,10 +13,10 @@ from runwright.adapters.sqlite_store import SqliteStore
 from runwright.dashboard import demo, server
 from tests.test_dashboard_english import _labels, _play, _words
 
-PROJECT, OTHER = "acme/runwright", "acme/tether"  # non inscrits au registre : leurs workflows sont les intégrés
+PROJECT, OTHER = "acme/runwright", "acme/tether"  # not in the registry: their workflows are the built-in ones
 CURRENT = "strict-quick-136-fc2f"
 
-THREE = [  # id, workflow, famille, nœud, statut, il y a (minutes), coûts par rôle
+THREE = [  # id, workflow, family, node, status, how long ago (minutes), costs by role
     ("shape-136-a1b2", "shape", "shaping", "publish", "done", 1800,
      {"product": 0.85, "architect": 0.45, "captain": 0.10}),
     ("heal-136-c3d4", "heal", "building", "cleanup", "failed", 180,
@@ -27,7 +27,7 @@ THREE = [  # id, workflow, famille, nœud, statut, il y a (minutes), coûts par 
 
 
 class _Base(unittest.TestCase):
-    """Une base vide au schéma du vrai store, relue comme le serveur la lit : `mode=ro`, lignes nommées."""
+    """An empty database with the schema of the real store, read back as the server reads it: `mode=ro`, named rows."""
 
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
@@ -46,7 +46,7 @@ class _Base(unittest.TestCase):
         self.spend(run_id, costs or {}, run_id=run_id)
 
     def spend(self, source, costs, **attribution):
-        """Les lignes de coût d'un journal de session, notées comme le monitor les note."""
+        """The cost lines of a session log, noted as the monitor notes them."""
         store = SqliteStore(str(self.path))
         store.replace_costs(source, [{"role": role, "usd": usd, "model": "m", "tokens_in": 1, "tokens_out": 1,
                                       "cache_read": 1, "cache_write": 1, "responses": 1, **attribution}
@@ -58,7 +58,7 @@ class _Base(unittest.TestCase):
 
 
 class _Issue136(_Base):
-    """Les trois runs de l'issue #136 des critères, et une session du first-mate rattachée à aucun run."""
+    """The three runs of issue #136 of the criteria, and a first-mate session attached to no run."""
 
     def setUp(self):
         super().setUp()
@@ -68,81 +68,81 @@ class _Issue136(_Base):
 
 
 def _block(page: str) -> str:
-    """Le bloc du coût de l'issue sur la page d'un run ; vide quand elle n'en a pas."""
+    """The block of the issue cost on the page of a run; empty when it has none."""
     found = re.search(r'<div class="card icost">.*?<div class="ic-runs">.*?</div></div>', page, re.S)
     return found.group() if found else ""
 
 
 @unittest.skipUnless(shutil.which("node"), "node is not installed")
 class BlockTest(_Issue136):
-    """C1 : le bloc."""
+    """C1: the block."""
 
-    def test_le_titre_donne_le_total_de_l_issue_et_le_nombre_de_ses_runs(self):
+    def test_the_title_gives_the_total_of_the_issue_and_the_number_of_its_runs(self):
         self.assertEqual("Issue #136 · $6.40 across 3 runs", _labels(_block(self.page()), "b")[0])
 
-    def test_la_legende_donne_a_chaque_role_son_montant_et_sa_part(self):
+    def test_the_legend_gives_each_role_its_amount_and_share(self):
         self.assertEqual(["product $0.85 · 13%", "architect $1.30 · 20%", "developer $2.45 · 38%",
                           "reviewer $1.05 · 16%", "diagnoser $0.30 · 5%", "steering $0.45 · 7%"],
                          _labels(_block(self.page()), "li"))
 
-    def test_la_barre_a_un_segment_par_role_a_sa_largeur(self):
+    def test_the_bar_has_one_segment_per_role_at_its_width(self):
         widths = re.findall(r'<i style="--c:var\((--\w+)\);width:([\d.]+)%"', _block(self.page()))
         self.assertEqual(["--product", "--architect", "--developer", "--reviewer", "--diagnoser", "--steering"],
                          [color for color, _ in widths])
         self.assertAlmostEqual(100, sum(float(width) for _, width in widths))
 
-    def test_un_role_sans_depense_garde_sa_ligne_grisee_sans_part_ni_segment(self):
+    def test_a_role_without_spend_keeps_its_greyed_line_without_share_or_segment(self):
         self.add("build-7-0001", costs={"developer": 1.0}, issue=7)
         block = _block(self.page("build-7-0001"))
         self.assertEqual("steering $0.00", _labels(block, "li")[-1])
         self.assertEqual(5, block.count('<li class="zero"'))
         self.assertEqual(1, block.count("width:"))
 
-    def test_un_role_hors_des_six_a_sa_ligne_apres_eux(self):
+    def test_a_role_outside_the_six_has_its_line_after_them(self):
         self.add("build-7-0001", costs={"developer": 1.0, "director": 3.0, "": 1.0}, issue=7)
         lines = _labels(_block(self.page("build-7-0001")), "li")
         self.assertEqual(["no role $1.00 · 20%", "director $3.00 · 60%"], lines[6:])
 
-    def test_le_chiffre_du_run_se_distingue_de_celui_de_l_issue(self):
+    def test_the_figure_of_the_run_is_told_apart_from_the_issue_one(self):
         self.assertIn("Cost of this run $3.65", _words(self.page()))
 
 
 @unittest.skipUnless(shutil.which("node"), "node is not installed")
 class ChipsTest(_Issue136):
-    """C2 : une pastille par run."""
+    """C2: a chip per run."""
 
     def chips(self, run_id=CURRENT) -> list[tuple[str, str, str]]:
-        """Chaque pastille : sa classe, son adresse, ce qu'on y lit."""
+        """Each chip: its class, its address, what is read in it."""
         found = re.findall(r'<a class="([^"]*)" href="([^"]*)"[^>]*>(.*?)</a>', _block(self.page(run_id)), re.S)
         return [(marked, address, _words(inside)) for marked, address, inside in found]
 
-    def test_chaque_run_dit_son_workflow_son_cout_et_son_statut_le_plus_recent_d_abord(self):
+    def test_each_run_says_its_workflow_cost_and_status_the_most_recent_first(self):
         self.assertEqual(["strict-quick $3.65 Needs a decision", "heal $1.35 Failed", "shape $1.40 Done"],
                          [words for _, _, words in self.chips()])
 
-    def test_seule_la_pastille_du_run_affiche_est_marquee(self):
+    def test_only_the_chip_of_the_displayed_run_is_marked(self):
         self.assertEqual(["here", "", ""], [marked for marked, _, _ in self.chips()])
         self.assertEqual(["", "here", ""], [marked for marked, _, _ in self.chips("heal-136-c3d4")])
 
-    def test_chaque_pastille_ouvre_la_page_de_son_run(self):
+    def test_each_chip_opens_the_page_of_its_run(self):
         self.assertEqual([f"#/run/{CURRENT}", "#/run/heal-136-c3d4", "#/run/shape-136-a1b2"],
                          [address for _, address, _ in self.chips()])
 
 
 @unittest.skipUnless(shutil.which("node"), "node is not installed")
 class KeyedByProjectAndIssueTest(_Issue136):
-    """C3 : la clé est (projet, issue)."""
+    """C3: the key is (project, issue)."""
 
     def setUp(self):
         super().setUp()
         self.add("build-136-9999", costs={"developer": 5.0}, project=OTHER)
 
-    def test_chaque_projet_ne_somme_que_ses_runs(self):
+    def test_each_project_only_sums_its_runs(self):
         self.assertEqual("Issue #136 · $6.40 across 3 runs", _labels(_block(self.page()), "b")[0])
         self.assertEqual("Issue #136 · $5.00 across 1 run", _labels(_block(self.page("build-136-9999")), "b")[0])
         self.assertNotIn("build-136-9999", _block(self.page()))
 
-    def test_un_run_sans_issue_n_a_pas_de_bloc(self):
+    def test_a_run_without_an_issue_has_no_block(self):
         self.add("shape-req-1bd5", "shape", "shaping", "frame", costs={"director": 1.07}, issue=None)
         self.add("shape-req-2ce6", "shape", "shaping", "frame", costs={"director": 2.0}, issue=None)
         self.assertIsNone(server.run_detail(self.connection, "shape-req-1bd5")["issue_cost"])
@@ -153,7 +153,7 @@ class KeyedByProjectAndIssueTest(_Issue136):
 
 @unittest.skipUnless(shutil.which("node"), "node is not installed")
 class UnpricedTest(_Base):
-    """C4 : les coûts sans prix."""
+    """C4: the costs without a price."""
 
     def setUp(self):
         super().setUp()
@@ -165,21 +165,21 @@ class UnpricedTest(_Base):
     def tab(self, run_id) -> str:
         return _play("return costTab(given.data);", data=server.run_detail(self.connection, run_id))
 
-    def test_le_titre_dit_combien_de_runs_ont_un_prix(self):
+    def test_the_title_says_how_many_runs_have_a_price(self):
         self.assertEqual("Issue #136 · $4.80 · 2 of 3 priced", _labels(_block(self.page()), "b")[0])
 
-    def test_la_pastille_d_un_run_sans_prix_le_dit(self):
+    def test_the_chip_of_a_run_without_a_price_says_so(self):
         chips = [_words(inside) for inside in re.findall(r"<a [^>]*>(.*?)</a>", _block(self.page()), re.S)]
         self.assertEqual(["strict-quick $3.40 Needs a decision", "heal not priced Failed", "shape $1.40 Done"], chips)
 
-    def test_l_onglet_cost_donne_la_repartition_du_seul_run(self):
+    def test_the_cost_tab_gives_the_breakdown_of_the_run_alone(self):
         tab = self.tab(CURRENT)
         self.assertEqual(["This run by role"], _labels(tab, "h3"))
         self.assertEqual(["product $0.00", "architect $0.00", "developer $2.40 · 71%", "reviewer $1.00 · 29%",
                           "diagnoser $0.00", "steering $0.00"], _labels(tab, "li"))
         self.assertIn("Total · API-rate equivalent $3.40", _words(tab))
 
-    def test_un_run_sans_prix_n_a_pas_de_repartition_a_zero(self):
+    def test_a_run_without_a_price_has_no_zero_breakdown(self):
         tab = self.tab("heal-136-c3d4")
         self.assertEqual([], _labels(tab, "li"))
         self.assertIn("Total · API-rate equivalent —", _words(tab))

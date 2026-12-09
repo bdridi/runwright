@@ -1,4 +1,4 @@
-"""Les actions intégrées d'un run (architecture §5) : toutes idempotentes, rejouables après un crash."""
+"""The built-in actions of a run (architecture §5): all idempotent, replayable after a crash."""
 
 import functools
 import os
@@ -28,19 +28,19 @@ PROOF_TIMEOUT_SECONDS = 1800
 GIT_TIMEOUT_SECONDS = 300
 OUTPUT_TAIL = 4000
 SLUG_MAX = 40
-CI_GRACE_SECONDS = 60  # sans `[ci] grace_seconds` dans la config
+CI_GRACE_SECONDS = 60  # without `[ci] grace_seconds` in the config
 CI_GRACE_STEP_SECONDS = 10
-RATE_LIMIT_WAIT_SECONDS = 900  # sans `[github] rate_limit_wait_seconds` : un run reste sourd à sa boîte 15 minutes au plus
-BASE_MODIFIED = "Base branch was modified"  # le refus de GitHub quand la base bouge pendant le merge
-VERDICTS = ("pursue", "reshape", "not yet", "drop", "director decides")  # la conclusion de qualify sur une Opportunity
+RATE_LIMIT_WAIT_SECONDS = 900  # without `[github] rate_limit_wait_seconds`: deaf to its mailbox 15 min at most
+BASE_MODIFIED = "Base branch was modified"  # GitHub's refusal when the base moves during the merge
+VERDICTS = ("pursue", "reshape", "not yet", "drop", "director decides")  # the conclusion of qualify on an Opportunity
 VERDICT_PREFIX = "verdict:"
-OUTCOMES = ("confirmed", "refuted", "inconclusive")  # la conclusion de spike sur une hypothèse
+OUTCOMES = ("confirmed", "refuted", "inconclusive")  # the conclusion of spike on a hypothesis
 OUTCOME_PREFIX = "outcome:"
 
 
 def _run(args, cwd, shell=False, timeout=GIT_TIMEOUT_SECONDS, env=None) -> tuple[int, str]:
-    """Lance un processus et rend (code de sortie, sortie fusionnée) ; sans `env`, il hérite du nôtre.
-    Les tests remplacent cette fonction."""
+    """Run a process and return (exit code, merged output); without `env`, it inherits ours.
+    Tests replace this function."""
     try:
         done = subprocess.run(args, cwd=cwd, shell=shell, capture_output=True, text=True, timeout=timeout, env=env)
     except subprocess.TimeoutExpired:
@@ -48,10 +48,10 @@ def _run(args, cwd, shell=False, timeout=GIT_TIMEOUT_SECONDS, env=None) -> tuple
     return done.returncode, (done.stdout or "") + (done.stderr or "")
 
 
-# --- actions intégrées -------------------------------------------------------------------------
+# --- built-in actions --------------------------------------------------------------------------
 
 def worktree(ctx: "ActionContext") -> "ActionResult":
-    """Crée la branche et le worktree du repo, une seule fois."""
+    """Create the repo's branch and worktree, only once."""
     mine = _slot(ctx)
     if mine.get("worktree"):
         return ActionResult("ok", {"worktree": mine["worktree"], "reused": True})
@@ -62,7 +62,7 @@ def worktree(ctx: "ActionContext") -> "ActionResult":
 
 
 def proof(ctx: "ActionContext") -> "ActionResult":
-    """Lance la commande de preuve du repo (sa clé `proof`), sinon celle du projet, dans son worktree, avec les variables du run."""
+    """Run the repo's proof command (its `proof` key), else the project's, in its worktree, with the run's variables."""
     command = (ctx.repo.get("proof") or (ctx.config.get("proof") or {}).get("command", "")).strip()
     if not command:
         return ActionResult("red", {"reason": "no proof command configured ([proof] command is empty)"})
@@ -74,17 +74,17 @@ def proof(ctx: "ActionContext") -> "ActionResult":
 
 
 def push(ctx: "ActionContext") -> "ActionResult":
-    """Publie le HEAD du worktree sur la branche du repo (un push répété est sans effet)."""
+    """Publish the worktree's HEAD on the repo's branch (a repeated push has no effect)."""
     mine = _slot(ctx)
     code, output = _push_head(mine)
     return ActionResult("ok" if code == 0 else "red", {"branch": mine["branch"], "output": output[-OUTPUT_TAIL:]})
 
 
-push.plays_all_in_play = True  # un repo hors du focus a pu avancer : un rôle consulté y commite
+push.plays_all_in_play = True  # a repo out of the focus may have moved on: a consulted role commits there
 
 
 def open_pull_request(ctx: "ActionContext") -> "ActionResult":
-    """Réutilise la PR de la branche si elle existe, sinon l'ouvre dans le repo GitHub du repo."""
+    """Reuse the branch's PR if there is one, else open it in the repo's GitHub repo."""
     mine, host, project = _slot(ctx), ctx.ports.code_host, _host_project(ctx)
     existing = host.find_pull_request(project, mine["branch"])
     pr, reused = existing or _open(ctx, project, mine["branch"]), existing is not None
@@ -93,10 +93,10 @@ def open_pull_request(ctx: "ActionContext") -> "ActionResult":
 
 
 def wait_ci(ctx: "ActionContext") -> "ActionResult":
-    """Traduit l'état de la PR : déjà mergée = ok (rien à attendre), en conflit = conflict, CI rouge = red, en cours = attendre un fait `ci.*`,
-    verte = ok.
+    """Translate the PR's state: already merged = ok (nothing to wait for), conflicting = conflict, CI red = red,
+    in progress = wait for a `ci.*` fact, green = ok.
 
-    « Absente » et « mergeabilité inconnue » ne sont crues qu'après le délai de grâce `[ci] grace_seconds`.
+    "Absent" and "unknown mergeability" are only believed after the grace delay `[ci] grace_seconds`.
     """
     merged = _already_merged(ctx)
     if merged:
@@ -108,8 +108,9 @@ def wait_ci(ctx: "ActionContext") -> "ActionResult":
 
 
 def _report_red_ci(ctx: "ActionContext") -> None:
-    """Renvoyé au code par une CI rouge, le developer doit le lire dans son prompt : un rapport `wait_ci` y dit quels
-    checks ont échoué (lien, fin du journal)."""
+    """Sent back to the code by a red CI, the developer must read it in their prompt: a `wait_ci` report there says
+    which
+    checks failed (link, end of the log)."""
     number = _pr_number(ctx)
     lines = [f"CI is red on PR #{number} although the local proof passed."]
     for check in ctx.ports.code_host.failed_checks(_host_project(ctx), number):
@@ -119,15 +120,15 @@ def _report_red_ci(ctx: "ActionContext") -> None:
     reports["wait_ci"] = {"result": "red", "summary": "\n".join(lines)}
 
 
-wait_ci.plays_all_in_play = True  # une PR hors du focus a pu rester rouge
+wait_ci.plays_all_in_play = True  # a PR out of the focus may have stayed red
 
 
 def merge(ctx: "ActionContext") -> "ActionResult":
-    """Met la branche à jour si elle est en retard, puis merge la PR du repo (rien si elle l'est déjà).
+    """Update the branch if it is behind, then merge the repo's PR (nothing if it already is).
 
-    Un conflit (au merge de la branche, ou conclu par GitHub) rend `conflict` : le workflow l'escalade.
-    Une mergeabilité encore inconnue après le délai de grâce n'empêche pas de tenter le merge, une fois.
-    Une base qui bouge pendant le merge rend `base_modified`, la branche remise à jour : le workflow le rejoue.
+    A conflict (when merging the branch, or concluded by GitHub) returns `conflict`: the workflow escalates it.
+    A mergeability still unknown after the grace delay does not prevent trying the merge, once.
+    A base that moves during the merge returns `base_modified`, the branch updated again: the workflow replays it.
     """
     host, number, project = ctx.ports.code_host, _pr_number(ctx), _host_project(ctx)
     merged = _already_merged(ctx)
@@ -140,7 +141,7 @@ def merge(ctx: "ActionContext") -> "ActionResult":
         return ActionResult("conflict", {"pr": number, "mergeable": "conflicting"})
     try:
         host.merge(project, number)
-    except Exception as error:  # reconnu à son message : les actions n'importent pas l'adapter
+    except Exception as error:  # recognised by its message: the actions do not import the adapter
         if BASE_MODIFIED not in str(error):
             raise
         return _bring_up_to_date(_slot(ctx)) or ActionResult("base_modified", {"pr": number})
@@ -148,10 +149,12 @@ def merge(ctx: "ActionContext") -> "ActionResult":
 
 
 def publish_issues(ctx: "ActionContext") -> "ActionResult":
-    """Crée les issues des drafts, dépendances d'abord (avec le lien vers leur spec), en `proposed` (le director les valide), ou en `ready`
-    si `publish_as` le dit : `context["publish_as"]` d'abord (ordres d'une mission), sinon `[queue] publish_as`.
+    """Create the issues of the drafts, dependencies first (with the link to their spec), as `proposed` (the director
+    validates them), or as `ready` if `publish_as` says so: `context["publish_as"]` first (orders of a mission), else
+    `[queue] publish_as`.
 
-    Note key -> numéro dans `published`. Un rejeu ne repose pas `proposed` sur une issue qui a déjà une valeur de file.
+    Note key -> number in `published`. A replay does not set `proposed` again on an issue that already has a queue
+    value.
     """
     context, host = ctx.state.context, ctx.ports.code_host
     published = context.setdefault("published", {})
@@ -167,7 +170,7 @@ def publish_issues(ctx: "ActionContext") -> "ActionResult":
 
 
 def comment_report(ctx: "ActionContext") -> "ActionResult":
-    """Commente sur l'issue le dernier rapport du run."""
+    """Comment the run's last report on the issue."""
     report = _last_report(ctx.state.context.get("reports"))
     if report is None or ctx.state.issue is None:
         return ActionResult("ok", {"skipped": True})
@@ -176,8 +179,8 @@ def comment_report(ctx: "ActionContext") -> "ActionResult":
 
 
 def mark_verdict(ctx: "ActionContext") -> "ActionResult":
-    """Pose le label `verdict:<verdict>` du dernier rapport sur l'issue, à la place de tout autre label `verdict:*` ; un
-    verdict absent ou inconnu lève une erreur : le run escalade sans rien poser."""
+    """Set the label `verdict:<verdict>` of the last report on the issue, in place of any other `verdict:*` label; a
+    missing or unknown verdict raises an error: the run escalates without setting anything."""
     verdict = _reported(ctx.state.context.get("reports"), "verdict", VERDICTS)
     label = verdict_label(verdict)
     _remove_other_labels(ctx, VERDICT_PREFIX, label)
@@ -186,13 +189,13 @@ def mark_verdict(ctx: "ActionContext") -> "ActionResult":
 
 
 def verdict_label(verdict: str) -> str:
-    """Le label d'un verdict : `not yet` donne `verdict:not-yet`."""
+    """The label of a verdict: `not yet` gives `verdict:not-yet`."""
     return VERDICT_PREFIX + verdict.replace(" ", "-")
 
 
 def mark_outcome(ctx: "ActionContext") -> "ActionResult":
-    """Pose le label `outcome:<outcome>` du dernier rapport sur l'issue, à la place de tout autre label `outcome:*` ; une
-    conclusion absente ou inconnue lève une erreur : le run escalade sans rien poser."""
+    """Set the label `outcome:<outcome>` of the last report on the issue, in place of any other `outcome:*` label; a
+    missing or unknown outcome raises an error: the run escalates without setting anything."""
     outcome = _reported(ctx.state.context.get("reports"), "outcome", OUTCOMES)
     label = OUTCOME_PREFIX + outcome
     _remove_other_labels(ctx, OUTCOME_PREFIX, label)
@@ -201,8 +204,8 @@ def mark_outcome(ctx: "ActionContext") -> "ActionResult":
 
 
 def comment_source(ctx: "ActionContext") -> "ActionResult":
-    """Dit à la source du Spike (clé `source` de son bloc) sa conclusion et sa branche, une seule fois ; rien d'autre
-    n'y change. Sans source, rien ; une source qui n'est pas un numéro d'issue lève : le run escalade."""
+    """Tell the Spike's source (key `source` of its block) its outcome and its branch, only once; nothing else
+    changes there. Without a source, nothing; a source that is not an issue number raises: the run escalates."""
     source, mine = _source_of(ctx), _slot(ctx)
     if source is None or mine.get("source_commented"):
         return ActionResult("ok", {"skipped": True})
@@ -215,7 +218,7 @@ def comment_source(ctx: "ActionContext") -> "ActionResult":
 
 
 def close_issue(ctx: "ActionContext") -> "ActionResult":
-    """Ferme l'issue du run (sans effet sur une issue déjà fermée) ; sans issue, rien à fermer."""
+    """Close the run's issue (no effect on an issue already closed); without an issue, nothing to close."""
     if ctx.state.issue is None:
         return ActionResult("ok", {"skipped": True})
     ctx.ports.code_host.close_issue(ctx.state.project, ctx.state.issue)
@@ -223,17 +226,17 @@ def close_issue(ctx: "ActionContext") -> "ActionResult":
 
 
 def mark_qualified(ctx: "ActionContext") -> "ActionResult":
-    """Pose la valeur `qualified` de la file sur l'issue ; jamais `ready`, jamais de fermeture (le director décide)."""
+    """Set the queue's `qualified` value on the issue; never `ready`, never a close (the director decides)."""
     queue = queue_settings(ctx.config)
     try:
         ctx.ports.code_host.set_field(ctx.state.project, ctx.state.issue, queue["field"], queue["qualified"])
-    except Exception as error:  # le champ manque d'une option : le run escalade avec le message
+    except Exception as error:  # the field lacks an option: the run escalates with the message
         return ActionResult("red", {"reason": str(error)})
     return ActionResult("ok", {queue["field"]: queue["qualified"]})
 
 
 def cleanup(ctx: "ActionContext") -> "ActionResult":
-    """Retire le worktree du repo s'il y en a un ; `red`, sans rien retirer, s'il porte des commits qui se perdraient."""
+    """Remove the repo's worktree if there is one; `red`, removing nothing, if it holds commits that would be lost."""
     mine = _slot(ctx)
     refused = _would_lose_commits(mine)
     if refused:
@@ -251,31 +254,31 @@ ACTIONS = {"worktree": worktree, "proof": proof, "push": push, "open_pull_reques
            "cleanup": cleanup}
 
 
-# --- actions du projet -------------------------------------------------------------------------
+# --- project actions ---------------------------------------------------------------------------
 
 def project_actions(config: dict) -> dict:
-    """Une action par `[actions.<nom>] command = "..."` : code de sortie 0 = ok, sinon red."""
+    """One action per `[actions.<name>] command = "..."`: exit code 0 = ok, else red."""
     return {name: _command_action(spec["command"]) for name, spec in (config.get("actions") or {}).items()
             if isinstance(spec, dict) and spec.get("command")}
 
 
 def plain_registry(config: dict) -> dict:
-    """Les actions intégrées, puis celles du projet (qui peuvent les remplacer), telles quelles : une limite de débit
-    y échoue aussitôt, avec l'heure de sa fin (`runwright publish`, une commande qu'un agent attend)."""
+    """The built-in actions, then the project's (which may replace them), as they are: a rate limit fails them at once,
+    with the time it ends (`runwright publish`, a command an agent waits on)."""
     return {**ACTIONS, **project_actions(config)}
 
 
 def registry(config: dict) -> dict:
-    """Les actions de `plain_registry`, chacune patiente sous une limite de débit de GitHub (`_patient`) : celles
-    du run, dont le process peut dormir."""
+    """The actions of `plain_registry`, each patient under a GitHub rate limit (`_patient`): those of the run, whose
+    process may sleep."""
     wait = (config.get("github") or {}).get("rate_limit_wait_seconds", RATE_LIMIT_WAIT_SECONDS)
     return {name: _patient(name, action, wait) for name, action in plain_registry(config).items()}
 
 
 def _patient(name: str, action, wait_seconds: float):
-    """Sous une limite de débit qui tombe dans les `wait_seconds`, l'action attend sa fin, journalise `rate_limited` et
-    se rejoue une fois (GitHub refuse avant d'agir : rejouer est sans danger). Plus loin, ou si la limite revient,
-    l'erreur part telle quelle : le run escalade `action.error`."""
+    """Under a rate limit that falls within `wait_seconds`, the action waits for its end, journals `rate_limited` and
+    replays once (GitHub refuses before acting: replaying is safe). Further away, or if the limit comes back, the
+    error goes as it is: the run escalates `action.error`."""
     @functools.wraps(action)
     def patient(ctx: "ActionContext") -> "ActionResult":
         try:
@@ -298,19 +301,20 @@ def _command_action(command: str):
     return action
 
 
-# --- détails privés ----------------------------------------------------------------------------
+# --- private details ---------------------------------------------------------------------------
 
 def _slot(ctx: "ActionContext") -> dict:
     return scope.slot(ctx.state.context, ctx.repo["name"])
 
 
 def _host_project(ctx: "ActionContext") -> str:
-    """Le repo GitHub (`owner/repo`) du repo : sa clé `project`, sinon le projet du run."""
+    """The GitHub repo (`owner/repo`) of the repo: its `project` key, else the run's project."""
     return ctx.repo.get("project") or ctx.state.project
 
 
 def _pr_number(ctx: "ActionContext") -> int:
-    """Le numéro de la PR du repo. Un repo entré en jeu après `publish` n'en a pas : l'erreur dit comment s'en sortir."""
+    """The number of the repo's PR. A repo that came into play after `publish` has none: the error says how to get
+    out."""
     number = _slot(ctx).get("pr")
     if number is None:
         raise ValueError(f"{ctx.repo['name']} has no pull request: it joined the run after publish (a consulted role "
@@ -319,8 +323,8 @@ def _pr_number(ctx: "ActionContext") -> int:
 
 
 def _already_merged(ctx: "ActionContext") -> "ActionResult | None":
-    """`ok` si la PR du repo est déjà mergée (à la main, ou avant un rejeu), sinon `None`. GitHub ne calcule plus
-    sa mergeabilité : l'attendre ne mènerait à rien."""
+    """`ok` if the repo's PR is already merged (by hand, or before a replay), else `None`. GitHub no longer computes
+    its mergeability: waiting for it would lead nowhere."""
     number = _pr_number(ctx)
     if ctx.ports.code_host.pull_request(_host_project(ctx), number).state != "merged":
         return None
@@ -328,8 +332,8 @@ def _already_merged(ctx: "ActionContext") -> "ActionResult | None":
 
 
 def _settled_pull_request(ctx: "ActionContext") -> tuple[str, str]:
-    """(CI, mergeabilité), relus tant que GitHub n'a pas fini : il enregistre les checks et calcule la mergeabilité
-    d'une PR neuve avec du retard. Un conflit est définitif : GitHub n'y lancera aucune CI."""
+    """(CI, mergeability), read again as long as GitHub has not finished: it records the checks and computes the
+    mergeability of a new PR with a delay. A conflict is final: GitHub will run no CI on it."""
     host, project, pr = ctx.ports.code_host, _host_project(ctx), _pr_number(ctx)
     left = _grace_seconds(ctx)
     status, mergeable = host.ci_status(project, pr), host.mergeable(project, pr)
@@ -342,8 +346,8 @@ def _settled_pull_request(ctx: "ActionContext") -> tuple[str, str]:
 
 
 def _settled_mergeability(ctx: "ActionContext") -> str:
-    """La mergeabilité, relue tant que GitHub la calcule : après un push ou un feu vert de la CI, il la rend
-    `unknown` un moment et refuse le merge d'une PR pourtant propre."""
+    """The mergeability, read again while GitHub computes it: after a push or a green CI, it returns `unknown` for a
+    while and refuses to merge a PR that is nevertheless clean."""
     host, project, pr = ctx.ports.code_host, _host_project(ctx), _pr_number(ctx)
     left = _grace_seconds(ctx)
     mergeable = host.mergeable(project, pr)
@@ -356,17 +360,17 @@ def _settled_mergeability(ctx: "ActionContext") -> str:
 
 
 def _grace_seconds(ctx: "ActionContext") -> int:
-    """Le temps laissé à GitHub pour finir ses calculs : `[ci] grace_seconds`."""
+    """The time given to GitHub to finish its computations: `[ci] grace_seconds`."""
     return (ctx.config.get("ci") or {}).get("grace_seconds", CI_GRACE_SECONDS)
 
 
 def _ci_required(ctx: "ActionContext") -> bool:
-    """Le repo attend-il des checks ? Sa clé `ci_required`, sinon `[ci] required`, sinon oui."""
+    """Does the repo expect checks? Its `ci_required` key, else `[ci] required`, else yes."""
     return ctx.repo.get("ci_required", (ctx.config.get("ci") or {}).get("required", True))
 
 
 def _ci_outcome(status: str, mergeable: str, required: bool) -> str:
-    """`wait` seulement pour une CI en cours : seul un fait `ci.*` y met fin."""
+    """`wait` only for a CI in progress: only a `ci.*` fact ends it."""
     if mergeable == "conflicting":
         return "conflict"
     if status in ("red", "pending"):
@@ -386,7 +390,7 @@ def _open(ctx: "ActionContext", project: str, branch: str):
 
 
 def _pull_request_text(ctx: "ActionContext", project: str) -> tuple[str, str]:
-    """Titre et corps de la PR : un building ferme son issue ; un shaping propose ses specs, sans rien fermer."""
+    """Title and body of the PR: a building closes its issue; a shaping proposes its specs, closing nothing."""
     if _is_shaping(ctx):
         title = _subject(ctx)
         return title, f"Specs proposed by the shaping run {ctx.state.id}.\n\nSource: {title}"
@@ -396,13 +400,13 @@ def _pull_request_text(ctx: "ActionContext", project: str) -> tuple[str, str]:
 
 
 def _run_branch(ctx: "ActionContext") -> str | None:
-    """La branche qu'un autre repo du run a déjà : un run n'en a qu'une, qu'un upgrade ne renomme pas."""
+    """The branch another repo of the run already has: a run has only one, which an upgrade does not rename."""
     others = (ctx.state.context.get("repos") or {}).values()
     return next((other["branch"] for other in others if other.get("branch")), None)
 
 
 def _branch_name(ctx: "ActionContext") -> str:
-    """`<préfixe du type>/<issue>-<slug>` ; un shaping : `shape/<issue ou id court du run>-<slug>`."""
+    """`<type prefix>/<issue>-<slug>`; a shaping: `shape/<issue or short run id>-<slug>`."""
     if _is_shaping(ctx):
         reference = ctx.state.issue if ctx.state.issue is not None else ctx.state.id.rsplit("-", 1)[-1]
         return f"{branches.SHAPING_PREFIX}/{reference}-{_slug(_subject(ctx))}"
@@ -415,14 +419,14 @@ def _is_shaping(ctx: "ActionContext") -> bool:
 
 
 def _subject(ctx: "ActionContext") -> str:
-    """Ce que le shaping met en forme : le titre de son issue, sinon sa demande."""
+    """What the shaping puts into shape: the title of its issue, else its request."""
     if ctx.state.issue is not None:
         return ctx.ports.code_host.get_issue(ctx.state.project, ctx.state.issue).title
     return " ".join((ctx.state.request or "specs").split())
 
 
 def _bring_up_to_date(mine: dict) -> "ActionResult | None":
-    """Merge la branche par défaut dans la branche si elle est en retard, puis la publie ; `None` si elle est à jour."""
+    """Merge the default branch into the branch if it is behind, then publish it; `None` if it is up to date."""
     worktree = mine.get("worktree")
     if not worktree:
         return None
@@ -442,8 +446,8 @@ def _bring_up_to_date(mine: dict) -> "ActionResult | None":
 
 
 def _push_head(mine: dict) -> tuple[int, str]:
-    """Pousse le HEAD du worktree, pas la branche locale du même nom : Orca a pu suffixer celle du worktree.
-    Sans force : un push non fast-forward reste refusé. Réussi, il note le commit poussé dans `pushed`."""
+    """Push the worktree's HEAD, not the local branch of the same name: Orca may have suffixed the worktree's.
+    Without force: a non fast-forward push stays refused. On success, it notes the pushed commit in `pushed`."""
     code, output = _run(["git", "push", "-u", "origin", f"HEAD:refs/heads/{mine['branch']}"], mine.get("worktree"))
     if code == 0:
         mine["pushed"] = _head(mine.get("worktree"))
@@ -455,9 +459,9 @@ def _head(worktree: str) -> str:
 
 
 def _would_lose_commits(mine: dict) -> "ActionResult | None":
-    """`red` si le worktree porte des commits sur aucun remote et que son HEAD n'est pas le dernier poussé : après un
-    squash merge, la branche distante est supprimée et les commits poussés ne sont plus sur aucun remote. `None` si le
-    retirer ne perd rien, ou si son dossier n'existe déjà plus."""
+    """`red` if the worktree holds commits that are on no remote and its HEAD is not the last pushed: after a squash
+    merge, the remote branch is deleted and the pushed commits are on no remote any more. `None` if removing it loses
+    nothing, or if its folder no longer exists."""
     worktree = mine.get("worktree")
     if not worktree or not os.path.isdir(worktree):
         return None
@@ -474,7 +478,7 @@ def _would_lose_commits(mine: dict) -> "ActionResult | None":
 
 
 def _default_ref(worktree: str) -> str:
-    """`origin/<branche par défaut>` : lue dans le repo, sinon `origin/main`."""
+    """`origin/<default branch>`: read in the repo, else `origin/main`."""
     code, output = _run(["git", "symbolic-ref", "--short", "refs/remotes/origin/HEAD"], worktree)
     return output.strip() if code == 0 and output.strip() else "origin/main"
 
@@ -484,7 +488,7 @@ def _slug(title: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", ascii_title).strip("-")[:SLUG_MAX].strip("-") or "work"
 
 
-CLOSING_VERBS = {"Opportunity": "Shaped into", "Capability": "Framed into"}  # le type de l'issue source, et ce que dit son commentaire
+CLOSING_VERBS = {"Opportunity": "Shaped into", "Capability": "Framed into"}  # source issue type -> its comment's words
 
 
 def _publish_one(host, project: str, draft: dict, published: dict, spec_base: str, queue: dict,
@@ -494,7 +498,7 @@ def _publish_one(host, project: str, draft: dict, published: dict, spec_base: st
         blockers = [published[b] if b in published else b for b in draft.get("blocked_by") or []]
         issue = host.create_issue(project, draft["title"], drafts.body(draft, spec_base), type=draft.get("type"),
                                   milestone=draft.get("milestone"), blocked_by=blockers)
-    if not issue.fields.get(queue["field"]):  # neuve, ou le crash a eu lieu avant `proposed` ; jamais sur une issue déjà avancée
+    if not issue.fields.get(queue["field"]):  # new, or crashed before `proposed`; never an issue further along
         host.set_field(project, issue.number, queue["field"], drafts.published_state(queue))
     if draft.get("size"):
         host.set_field(project, issue.number, size_field, draft["size"])
@@ -502,7 +506,7 @@ def _publish_one(host, project: str, draft: dict, published: dict, spec_base: st
 
 
 def _close_shaped_source(ctx: "ActionContext", published: dict) -> None:
-    """Une Opportunity mise en forme, une Capability découpée, se ferme en nommant les issues qui la reprennent, une seule fois."""
+    """An Opportunity put into shape, a Capability split, closes naming the issues that take it over, only once."""
     number, host = ctx.state.issue, ctx.ports.code_host
     if number is None or not published or ctx.state.context.get("source_closed"):
         return
@@ -516,7 +520,7 @@ def _close_shaped_source(ctx: "ActionContext", published: dict) -> None:
 
 
 def _source_of(ctx: "ActionContext") -> int | None:
-    """Le numéro de la source du Spike, lu dans le bloc de son issue ; None sans issue ni source."""
+    """The number of the Spike's source, read in its issue's block; None without an issue or a source."""
     if ctx.state.issue is None:
         return None
     issue = ctx.ports.code_host.get_issue(ctx.state.project, ctx.state.issue)
@@ -535,7 +539,7 @@ def _last_report(reports):
 
 
 def _reported(reports, key: str, allowed: tuple) -> str:
-    """La valeur de `key` que donne le dernier rapport, l'une de `allowed` ; sinon `ValueError`."""
+    """The value of `key` the last report gives, one of `allowed`; else `ValueError`."""
     value = ((_last_report(reports) or {}).get("data") or {}).get(key)
     expected = ", ".join(allowed)
     if value is None:
@@ -546,7 +550,7 @@ def _reported(reports, key: str, allowed: tuple) -> str:
 
 
 def _remove_other_labels(ctx: "ActionContext", prefix: str, kept: str) -> None:
-    """Retire de l'issue tout label commençant par `prefix` autre que `kept`."""
+    """Remove from the issue every label starting with `prefix` other than `kept`."""
     host, project, number = ctx.ports.code_host, ctx.state.project, ctx.state.issue
     for label in list(host.get_issue(project, number).labels):
         if label.startswith(prefix) and label != kept:

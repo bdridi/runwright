@@ -25,9 +25,9 @@ The dashboard only reads the files: it never runs a workflow, never calls GitHub
 ## Criteria
 
 **C1: the list, by layer, for the chosen project.**
-Given `bdridi/flownest` chosen in the sidebar, the 7 plugin workflows, a machine `review-only` and a project `build`,
+Given `acme/orchard` chosen in the sidebar, the 7 plugin workflows, a machine `review-only` and a project `build`,
 when the director opens **Shipyard**, then the Workflows tab shows the sections Plugin (7), Machine (1), Project
-`flownest` (1); each row shows the name, the family pill, the input (`issue`, `request`, `issue or request`) and the
+`orchard` (1); each row shows the name, the family pill, the input (`issue`, `request`, `issue or request`) and the
 description. The plugin's `build` reads « overridden by project » (greyed), the project's `build` reads « overrides
 plugin ». Given *All projects*, then Plugin and Machine only, and « Choose a project to see its own workflows ».
 
@@ -66,9 +66,9 @@ sideways), the YAML below.
 
 ## Preview
 
-Agreed with the director on 2026-12-09 (`features/shipyard/`): `desktop-1-workflows-flownest.png`, `desktop-2-workflows-all-projects.png`, `desktop-3-workflow-open-build.png`,
+Agreed with the director on 2026-12-09 (`features/shipyard/`): `desktop-1-workflows-orchard.png`, `desktop-2-workflows-all-projects.png`, `desktop-3-workflow-open-build.png`,
 `wide-build-graph.png`, `desktop-4-workflow-invalid.png`, `desktop-15-workflow-open-dark.png`,
-`phone-390x664-1-workflows.png`, `phone-390x664-2-workflow-open.png`. States: `flownest`, `all-projects`,
+`phone-390x664-1-workflows.png`, `phone-390x664-2-workflow-open.png`. States: `orchard`, `all-projects`,
 `workflow-open`, `workflow-invalid`.
 
 Layout agreed: the graph full width above the YAML (a long workflow does not fit half the width), the links to

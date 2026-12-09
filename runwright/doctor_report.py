@@ -1,8 +1,9 @@
-"""Le rapport du doctor gardé sur la machine, `~/.runwright/doctor.json` : le dashboard le lit au lieu de lancer le doctor.
+"""The doctor's report kept on the machine, `~/.runwright/doctor.json`: the dashboard reads it instead of running the
+doctor.
 
-Il porte `captured_at` et `checks`, chaque contrôle tel que le doctor le rend (`status`, `scope`, `name`, `detail`,
-`fix`), dans son ordre. Ce module seul l'écrit et le relit ; il n'importe ni le doctor ni un adapter, pour que le
-serveur du dashboard puisse l'importer (ADR 0003, décision 1).
+It holds `captured_at` and `checks`, each check as the doctor returns it (`status`, `scope`, `name`, `detail`,
+`fix`), in its order. This module alone writes and reads it; it imports neither the doctor nor an adapter, so that the
+dashboard server may import it (ADR 0003, decision 1).
 """
 
 import dataclasses
@@ -15,13 +16,13 @@ from runwright.config import runwright_home
 
 
 def default_path() -> Path:
-    """Le fichier du rapport : `~/.runwright/doctor.json`."""
+    """The report file: `~/.runwright/doctor.json`."""
     return runwright_home() / "doctor.json"
 
 
 def write(checks: list, path: Path | None = None, now: datetime | None = None) -> bool:
-    """Note ces contrôles, d'un coup (le lecteur ne voit jamais un fichier à moitié écrit). Faux si rien n'est écrit :
-    le dossier de runwright n'existe pas (il n'est jamais créé ici) ou l'écriture échoue ; elle ne lève jamais."""
+    """Note these checks, in one go (the reader never sees a half-written file). False if nothing is written:
+    runwright's folder does not exist (it is never created here) or the write fails; it never raises."""
     path = Path(path or default_path())
     if not path.parent.is_dir():
         return False
@@ -30,7 +31,7 @@ def write(checks: list, path: Path | None = None, now: datetime | None = None) -
 
 
 def read(path: Path) -> dict | None:
-    """Le dernier rapport noté ; None s'il manque ou ne se lit pas."""
+    """The last noted report; None if it is missing or cannot be read."""
     try:
         noted = json.loads(Path(path).read_text(encoding="utf-8"))
         datetime.fromisoformat(noted["captured_at"])
@@ -43,7 +44,7 @@ def read(path: Path) -> dict | None:
 
 
 def replace_file(path: Path, text: str) -> bool:
-    """Écrit `text` d'un coup (un brouillon puis un renommage) ; faux si l'écriture échoue."""
+    """Write `text` in one go (a draft then a rename); false if the write fails."""
     draft = path.with_name(f"{path.name}.tmp")
     try:
         draft.write_text(text, encoding="utf-8")
@@ -54,6 +55,6 @@ def replace_file(path: Path, text: str) -> bool:
 
 
 def is_due(path: Path, now: datetime, every_seconds: float) -> bool:
-    """Vrai sans rapport lisible, ou quand le dernier a `every_seconds` ou plus."""
+    """True without a readable report, or when the last one is `every_seconds` old or more."""
     noted = read(path)
     return noted is None or (now - datetime.fromisoformat(noted["captured_at"])).total_seconds() >= every_seconds

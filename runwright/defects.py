@@ -1,10 +1,10 @@
-"""Déposer une issue de défaut (`runwright file-issue`) : un Bug ou une Task qu'un agent a observé, dédoublonné par sa
-signature, rédigé d'un gabarit fixe, posé dans la file selon `[queue] file_as` (docs/architecture.md §8.2).
+"""File a defect issue (`runwright file-issue`): a Bug or a Task an agent observed, deduplicated by its signature,
+written from a fixed template, put in the queue according to `[queue] file_as` (docs/architecture.md §8.2).
 
-La signature d'un défaut est `<cause>@<workflow>.<nœud>` (ex. `repos.unknown@build.code`) : la cause d'escalade
-qu'un run journalise, ou celle que l'agent choisit pour un défaut silencieux. Une issue fermée qui porte la même
-signature est une récidive : elle est rouverte, sauf si le correctif est sorti dans une version plus récente que
-celle qui a vu le défaut (il suffit alors de mettre la machine à jour).
+A defect's signature is `<cause>@<workflow>.<node>` (e.g. `repos.unknown@build.code`): the escalation cause a run
+journals, or the one the agent picks for a silent defect. A closed issue that holds the same signature is a
+recurrence: it is reopened, unless the fix shipped in a version newer than the one that saw the defect (then updating
+the machine is enough).
 """
 
 import re
@@ -15,14 +15,14 @@ from runwright import issue_block, trust as trusting
 from runwright.config import FIELD_DEFAULTS, field_names, plugin_version, project_config, queue_settings
 
 LABEL = "runwright:defect"
-SOURCE_LABEL = "filed-by:{}"  # qui a déposé : first-mate ou captain
+SOURCE_LABEL = "filed-by:{}"  # who filed: first-mate or captain
 TYPES = ("Bug", "Task")
-JOURNAL_EVENTS = 12  # les derniers événements du run, joints à l'issue
-SLUG_WORDS = 6  # l'action et le début de son message, dans la signature d'un `action.error`
+JOURNAL_EVENTS = 12  # the last events of the run, attached to the issue
+SLUG_WORDS = 6  # the action and the start of its message, in the signature of an `action.error`
 
 
 class DefectRefused(Exception):
-    """Un dépôt refusé ; le message est la raison, en anglais."""
+    """A refused filing; the message is the reason, in English."""
 
 
 @dataclass
@@ -40,7 +40,8 @@ class Defect:
 
 
 def file_issue(ports, config: dict, defect: Defect, release_text: str = "", now: datetime | None = None) -> str:
-    """Dépose le défaut ou le rattache à l'issue qui porte déjà sa signature ; rend une ligne qui dit ce qui est fait."""
+    """File the defect or attach it to the issue that already holds its signature; return a line saying what was
+    done."""
     _check(defect)
     context = run_context(ports, defect.run)
     signature = defect.signature or context.get("signature")
@@ -51,7 +52,7 @@ def file_issue(ports, config: dict, defect: Defect, release_text: str = "", now:
 
 
 def run_context(ports, run_id: str | None) -> dict:
-    """Ce qu'un run dit du défaut : workflow, nœud, version, sa dernière escalade et sa signature, ses derniers événements."""
+    """What a run says about the defect: workflow, node, version, its last escalation and signature, its last events."""
     if not run_id:
         return {"version": plugin_version()}
     state = ports.store.load_run(run_id)
@@ -72,14 +73,14 @@ def run_context(ports, run_id: str | None) -> dict:
 
 
 def signature_of(cause: str, workflow: str, node: str, detail: str = "") -> str:
-    """`action.error` couvre toutes les erreurs : sa signature porte aussi le début du message (`detail`)."""
+    """`action.error` covers all errors: its signature also holds the start of the message (`detail`)."""
     if cause == "action.error" and (slug := _message_slug(detail)):
         cause = f"{cause}:{slug}"
     return f"{cause}@{workflow}.{node}"
 
 
 def same_signature(ports, project: str, signature: str):
-    """L'issue de défaut qui porte la signature : une ouverte d'abord, sinon la plus récente des fermées."""
+    """The defect issue that holds the signature: an open one first, else the most recent of the closed ones."""
     found = [issue for issue in ports.code_host.issues_with_label(project, LABEL)
              if block_of(issue).get("signature") == signature]
     found.sort(key=lambda issue: (issue.state == "open", issue.number), reverse=True)
@@ -87,7 +88,7 @@ def same_signature(ports, project: str, signature: str):
 
 
 def fixed_in(release_text: str, number: int) -> str | None:
-    """La première version dont les notes citent `#<numéro>` : celle qui porte le correctif ; None sinon."""
+    """The first version whose notes cite `#<number>`: the one that holds the fix; else None."""
     versions = [version for version, body in _sections(release_text) if re.search(rf"#{number}\b", body)]
     return min(versions, key=version_key) if versions else None
 
@@ -97,12 +98,12 @@ def version_key(version: str) -> tuple:
 
 
 def _message_slug(message: str) -> str:
-    """Les premiers mots du message, sans chemins ni chiffres : ils changent d'un run à l'autre."""
+    """The first words of the message, without paths nor digits: they change from one run to another."""
     text = " ".join(word for word in message.lower().split() if "/" not in word)
     return "-".join(re.findall(r"[^\W\d_]+", text)[:SLUG_WORDS])
 
 
-# ---------- une signature déjà connue ----------
+# ---------- an already known signature ----------
 
 def _seen_again(ports, defect: Defect, known, context: dict, release_text: str) -> str:
     seen_on, fixed = context.get("version") or "", fixed_in(release_text, known.number)
@@ -124,7 +125,7 @@ def _seen_again_text(defect: Defect, context: dict) -> str:
     return f"Seen again by {defect.caller}{where}, Runwright {context.get('version') or '?'}.\n\n{defect.observation}"
 
 
-# ---------- une issue neuve ----------
+# ---------- a new issue ----------
 
 def _create(ports, config: dict, defect: Defect, signature: str | None, context: dict, now) -> str:
     level = checked_trust(config, defect.trust)
@@ -157,7 +158,7 @@ def _body(defect: Defect, context: dict) -> str:
 
 
 def _queue_state(ports, config: dict, defect: Defect, now) -> str:
-    """`[queue] file_as` du type ; au-delà de `[defects] daily_ready` issues `ready` déposées le même jour, `proposed`."""
+    """`[queue] file_as` of the type; beyond `[defects] daily_ready` `ready` issues filed the same day, `proposed`."""
     wanted = ((queue_settings(config).get("file_as") or {}).get(defect.type) or "proposed")
     if wanted != "ready":
         return wanted
@@ -168,8 +169,8 @@ def _queue_state(ports, config: dict, defect: Defect, now) -> str:
 
 
 def enqueue(ports, config: dict, project: str, number: int, state: str, level: str | None) -> tuple[str, str]:
-    """La confiance d'abord, le statut ensuite : une issue `ready` est lançable aussitôt. Sans la confiance demandée,
-    elle reste `proposed`. Rend l'état posé et ce qui n'a pas pu l'être."""
+    """Trust first, status second: a `ready` issue can be launched at once. Without the requested trust, it stays
+    `proposed`. Return the state set and what could not be."""
     refused = set_trust(ports, config, project, number, level)
     if refused and state == "ready":
         state = "proposed"
@@ -180,7 +181,7 @@ def set_state(ports, config: dict, project: str, number: int, state: str) -> str
     queue = queue_settings(config)
     try:
         ports.code_host.set_field(project, number, queue["field"], queue.get(state) or state)
-    except Exception as error:  # le champ manque ou refuse : l'issue existe, la file le dira
+    except Exception as error:  # the field is missing or refuses: the issue exists, the queue will say so
         return f" (cannot set {queue['field']!r}: {error})"
     return ""
 
@@ -190,16 +191,16 @@ def set_trust(ports, config: dict, project: str, number: int, level: str | None)
         return ""
     name = field_names(config)["trust"]
     try:
-        if missing_custom_fields(ports, project, [name]):  # un label de repli ne serait lu par personne
+        if missing_custom_fields(ports, project, [name]):  # a fallback label would be read by nobody
             return f" (cannot set {name!r}: no such field)"
         ports.code_host.set_field(project, number, name, level)
-    except Exception as error:  # le champ manque ou refuse : l'issue existe déjà
+    except Exception as error:  # the field is missing or refuses: the issue already exists
         return f" (cannot set {name!r}: {error})"
     return ""
 
 
 def missing_custom_fields(ports, project: str, names) -> list[str]:
-    """Les champs renommés qui n'existent pas : l'adapter ne crée que ceux aux noms par défaut."""
+    """The renamed fields that do not exist: the adapter only creates those with the default names."""
     custom = [name for name in names if name not in FIELD_DEFAULTS.values()]
     if not custom:
         return []
@@ -208,7 +209,7 @@ def missing_custom_fields(ports, project: str, names) -> list[str]:
 
 
 def checked_trust(config: dict, level: str | None) -> str | None:
-    """Un agent ne dépose jamais une issue plus lâche que le niveau par défaut du projet."""
+    """An agent never files an issue looser than the project's default level."""
     if not level:
         return None
     try:
@@ -221,7 +222,7 @@ def checked_trust(config: dict, level: str | None) -> str | None:
     return chosen
 
 
-# ---------- détails ----------
+# ---------- details ----------
 
 def _check(defect: Defect) -> None:
     if defect.type not in TYPES:

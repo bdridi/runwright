@@ -1,5 +1,5 @@
---- /Users/dridibilel/orca/workspaces/ballet-v2/runwright-shape-eca2-atelier-des-workflows-lister-builtin-use/runwright/dashboard/index.html	2026-12-09 00:45:42
-+++ /private/tmp/claude-501/-Users-dridibilel-Workspace-side-projects-ballet-v2/79f754a4-bf9e-490d-8e46-1fd7bdf1a7ed/scratchpad/preview/index.html	2026-12-09 09:59:41
+--- a/runwright/dashboard/index.html	2026-12-09 00:45:42
++++ b/runwright/dashboard/index.html	2026-12-09 09:59:41
 @@ -3,7 +3,7 @@
  <head>
  <meta charset="utf-8">
@@ -464,7 +464,7 @@
 +  const later = (f, ms = 500) => setTimeout(f, ms);
 +  if (state === 'editor-invalid' && area) { previewPlayed = true; later(() => { type(area.value.replace(/(      rejected:\n        next: )code/, '$1coder')); later(() => gotoLine(ED.check?.line), 400); }); }
 +  if (state === 'editor-override' && area) { previewPlayed = true; later(() => { const n = document.getElementById('sy-name'); n.value = 'quick'; n.dispatchEvent(new Event('input')); type(area.value.replace(/^name:.*$/m, 'name: quick')); later(() => document.getElementById('sy-save').click(), 500); }); }
-+  if (['editor-live-runs', 'editor-changed'].includes(state) && area) { previewPlayed = true; later(() => { type(area.value.replace('read-only.', 'read-only, and its CI.').replace('description: An issue', 'description: An issue (flownest)')); later(() => document.getElementById('sy-save').click(), 500); }); }
++  if (['editor-live-runs', 'editor-changed'].includes(state) && area) { previewPlayed = true; later(() => { type(area.value.replace('read-only.', 'read-only, and its CI.').replace('description: An issue', 'description: An issue (orchard)')); later(() => document.getElementById('sy-save').click(), 500); }); }
 +  if (['delete-confirm', 'delete-refused'].includes(state) && DATA?.name) { previewPlayed = true; later(() => askDelete(DATA), 300); }
 +}
 +const PAGES = {overview:overviewPage, wf:workflowsPage, run:runPage, missions:rt => missionsPage(rt.id), shipyard:shipyardPage, costs:costsPage, clinic:clinicPage};

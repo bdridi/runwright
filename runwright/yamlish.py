@@ -1,15 +1,15 @@
-"""Parseur du sous-ensemble YAML des workflows (docs/architecture.md §2).
+"""Parser of the YAML subset of the workflows (docs/architecture.md §2).
 
-Accepté : mappings et listes `- ` en blocs indentés par espaces, scalaires nus ou entre guillemets, entiers,
-`true`/`false`, commentaires `#`, chaînes multilignes `|`.
-Refusé avec son numéro de ligne : tabulations, `{`, `[`, ancres, tags, documents multiples.
+Accepted: mappings and `- ` lists in space-indented blocks, bare or quoted scalars, integers, `true`/`false`,
+`#` comments, `|` multiline strings.
+Refused with its line number: tabs, `{`, `[`, anchors, tags, multiple documents.
 """
 
 import re
 
 
 class YamlishError(ValueError):
-    """Une construction refusée ou mal formée ; porte le numéro de ligne (à partir de 1)."""
+    """A refused or malformed construction; holds the line number (starting at 1)."""
 
     def __init__(self, line: int, message: str):
         super().__init__(f"line {line}: {message}")
@@ -18,7 +18,7 @@ class YamlishError(ValueError):
 
 
 class LineDict(dict):
-    """Un mapping qui se souvient de la ligne de chaque clé (`lines[clé]`)."""
+    """A mapping that remembers the line of each key (`lines[key]`)."""
 
     def __init__(self):
         super().__init__()
@@ -26,7 +26,7 @@ class LineDict(dict):
 
 
 class LineList(list):
-    """Une liste qui se souvient de la ligne de chaque élément (`lines[i]`)."""
+    """A list that remembers the line of each element (`lines[i]`)."""
 
     def __init__(self):
         super().__init__()
@@ -34,12 +34,12 @@ class LineList(list):
 
 
 def parse(text: str) -> dict | list:
-    """Lit un texte et rend le mapping ou la liste de premier niveau."""
+    """Read a text and return the top-level mapping or list."""
     return _Parser(text).parse_document()
 
 
 def line_of(container, key, default: int = 0) -> int:
-    """Ligne d'une clé (mapping) ou d'un indice (liste), `default` si inconnue."""
+    """Line of a key (mapping) or an index (list), `default` if unknown."""
     lines = getattr(container, "lines", None)
     if isinstance(lines, dict):
         return lines.get(key, default)
@@ -51,7 +51,7 @@ def line_of(container, key, default: int = 0) -> int:
 class _Parser:
     def __init__(self, text: str):
         self.raw = text.split("\n")
-        self.pos = 0  # indice (0-based) de la prochaine ligne à lire
+        self.pos = 0  # index (0-based) of the next line to read
 
     def parse_document(self) -> dict | list:
         self._reject_forbidden_lines()
@@ -68,7 +68,7 @@ class _Parser:
             raise YamlishError(leftover[0], "unexpected indentation")
         return result
 
-    # -- contrôles préalables -------------------------------------------------
+    # -- preliminary checks ---------------------------------------------------
 
     def _reject_forbidden_lines(self) -> None:
         markers = 0
@@ -92,10 +92,10 @@ class _Parser:
         if self.pos < len(self.raw) and self.raw[self.pos].rstrip() == "---":
             self.pos += 1
 
-    # -- lecture ligne à ligne -----------------------------------------------
+    # -- line by line reading -------------------------------------------------
 
     def _peek(self):
-        """Prochaine ligne utile : (numéro, indentation, texte sans commentaire), sans la consommer."""
+        """Next useful line: (number, indentation, text without comment), without consuming it."""
         index = self.pos
         while index < len(self.raw):
             line = self.raw[index]
@@ -106,10 +106,10 @@ class _Parser:
 
     def _consume(self) -> tuple[int, int, str]:
         number, indent, text = self._peek()
-        self.pos = number  # numéro 1-based = indice de la ligne suivante
+        self.pos = number  # 1-based number = index of the next line
         return number, indent, text
 
-    # -- blocs ---------------------------------------------------------------
+    # -- blocks --------------------------------------------------------------
 
     def _block(self, indent: int):
         _, _, text = self._peek()
@@ -164,7 +164,7 @@ class _Parser:
         return self._block(following[1])
 
     def _multiline(self, parent_indent: int) -> str:
-        """Corps d'un `|` : les lignes plus indentées que le parent, retrait commun enlevé."""
+        """Body of a `|`: the lines more indented than the parent, common indent removed."""
         body = []
         while self.pos < len(self.raw):
             line = self.raw[self.pos]
@@ -179,14 +179,14 @@ class _Parser:
         return "\n".join(line[margin:] for line in body) + "\n" if body else ""
 
 
-# -- fonctions de texte ------------------------------------------------------
+# -- text functions ----------------------------------------------------------
 
 def _indent_of(line: str) -> int:
     return len(line) - len(line.lstrip(" "))
 
 
 def _strip_comment(line: str) -> str:
-    """Retire un commentaire `#` (en début de mot) hors des guillemets."""
+    """Remove a `#` comment (at the start of a word) outside quotes."""
     quote = None
     for index, char in enumerate(line):
         if quote:

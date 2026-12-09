@@ -1,23 +1,26 @@
-# La configuration par défaut de runwright. Fusion, de la plus faible à la plus forte :
-# config/default.toml < ~/.runwright/config.toml (la machine) < <projet>/.runwright/config.toml (le projet) < ordres d'une mission.
+# runwright's default configuration. Merge, from weakest to strongest:
+# config/default.toml < ~/.runwright/config.toml (the machine) < <project>/.runwright/config.toml (the project)
+# < mission orders.
 
-max_exchange_rounds = 3        # questions entre rôles, par nœud
-worker_silence_minutes = 20    # au-delà : reask, puis resume, puis escalade worker.dead
+max_exchange_rounds = 3        # questions between roles, per node
+worker_silence_minutes = 20    # beyond that: reask, then resume, then escalate worker.dead
 
 [proof]
-command = ""                   # la commande de preuve du projet (ex. "make test") ; vide = refus de proof
+command = ""                   # the project's proof command (e.g. "make test"); empty = proof refuses
 
-[philosophy]                   # les sets de règles de la philosophie du director que le projet applique, parmi
-sets = []                      # "tdd", "bdd", "ddd", "clean-code", "ux" ; même sans eux, le reviewer lit toujours
-                               # `clean-code` et le diagnoser `tdd`
+[philosophy]                   # the rule sets of the director's philosophy the project applies, among
+sets = []                      # "tdd", "bdd", "ddd", "clean-code", "ux"; even without them, the reviewer always reads
+                               # `clean-code` and the diagnoser `tdd`
 
 [ci]
-required = true                # sans aucun check, wait_ci escalade (wait_ci.no_checks) ; un repo sans CI met `ci_required = false`
-                               # dans son entrée [[repos]], un projet sans CI `required = false` ici
-grace_seconds = 60             # sans aucun check, wait_ci relit (toutes les 10 s) pendant ce délai avant de conclure qu'il n'y en a pas
+required = true                # without any check, wait_ci escalates (wait_ci.no_checks); a repo without CI sets
+                               # `ci_required = false` in its [[repos]] entry, a project without CI `required = false`
+                               # here
+grace_seconds = 60             # without any check, wait_ci reads again (every 10 s) for this long before concluding
+                               # there is none
 
-[branches]                     # le préfixe d'une branche, `<préfixe>/<issue>-<slug>`, selon le type de l'issue ; `"*"` : sans type, ou un type
-Feature = "feat"               # absent de la table. Les couches (plugin < machine < projet) se fusionnent clé par clé.
+[branches]                     # branch prefix, `<prefix>/<issue>-<slug>`, by issue type; `"*"`: no type, or a type
+Feature = "feat"               # missing from the table. The layers (plugin < machine < project) merge key by key.
 Bug = "fix"
 Task = "chore"
 Spike = "spike"
@@ -25,30 +28,32 @@ Capability = "shape"
 Opportunity = "shape"
 "*" = "chore"
 
-[capacity.building]            # les couloirs des workflows de `family: building` (build, quick, strict-quick, heal, spike)
-lanes = 2                      # runs vivants de la famille par projet
-machine_lanes = 10             # tous projets confondus ; réservé à la machine (~/.runwright/config.toml)
+[capacity.building]            # the lanes of the `family: building` workflows (build, quick, strict-quick, heal, spike)
+lanes = 2                      # live runs of the family per project
+machine_lanes = 10             # all projects together; reserved to the machine (~/.runwright/config.toml)
 
-[capacity.shaping]             # `family: shaping` (shape, frame, qualify) ; le /runwright:shape en direct n'en prend aucun
+[capacity.shaping]             # `family: shaping` (shape, frame, qualify); the live /runwright:shape takes none
 lanes = 2
 machine_lanes = 10
 
-[runs]                         # chaque run vivant d'un projet a un slot et sa plage de ports, pour les serveurs de la preuve
-port_base = 20000              # le premier port du slot 0
-ports_per_run = 20             # la taille de la plage d'un slot
+[runs]                         # each live run of a project has a slot and its port range, for the servers of the proof
+port_base = 20000              # the first port of slot 0
+ports_per_run = 20             # the size of a slot's range
 
 [launch]
-fallback = "launch"            # `next` sur une issue que seule la cellule `statut.*` de [triggers] a routée (sans Size connue) :
-                               # "launch" part sur son workflow et le dit, "refuse" la laisse attendre
+fallback = "launch"            # `next` on an issue only the `status.*` cell of [triggers] routed (no known Size):
+                               # "launch" leaves on its workflow and says so, "refuse" lets it wait
 
-[triggers]                     # quel workflow démarre une issue selon son statut du director, son type et sa Size : `"<statut>.<Type>.<size>" = "<workflow>"`,
-                               # `*` pour n'importe lequel. Les couches (plugin < machine < projet < ordres de la mission) se fusionnent
-                               # d'abord, puis la cellule la plus précise l'emporte : `statut.Type.size`, `statut.Type`, `statut.*.size`,
-                               # `statut.*`. `""` ne démarre rien et arrête la recherche ; un statut du director sans cellule ne démarre rien.
-                               # Une cellule du plugin ou de la machine sur un statut qu'un projet ne nomme pas reste sans effet pour lui.
-                               # `workflow = "..."` dans le bloc de l'issue et `runwright launch <wf>` y dérogent.
-                               # `last` (réservé, aucun workflow ne s'appelle ainsi) rejoue le workflow qui a joué l'issue en dernier, même devant le bloc :
-                               # c'est la cellule du plugin pour `rework`, qu'une cellule nommant un workflow (`"rework.Task" = "build"`) ou `""` remplace.
+[triggers]                     # which workflow starts an issue by its director's status, type and Size:
+                               # `"<status>.<Type>.<size>" = "<workflow>"`, `*` for any. The layers (plugin < machine <
+                               # project < mission orders) merge first, then the most precise cell wins:
+                               # `status.Type.size`, `status.Type`, `status.*.size`, `status.*`. `""` starts nothing and
+                               # stops the search; a director's status without a cell starts nothing. A cell of the
+                               # plugin or the machine on a status a project does not name has no effect for it.
+                               # `workflow = "..."` in the issue's block and `runwright launch <wf>` override it. `last`
+                               # (reserved, no workflow bears that name) replays the workflow that last played the
+                               # issue, even before the block: it is the plugin's cell for `rework`, which a cell naming
+                               # a workflow (`"rework.Task" = "build"`) or `""` replaces.
 "proposed.Opportunity" = "qualify"
 "ready.Bug"            = "heal"
 "ready.Capability"     = "frame"
@@ -60,42 +65,46 @@ fallback = "launch"            # `next` sur une issue que seule la cellule `stat
 "ready.*"              = "build"
 "rework.*"             = "last"
 
-[fields]                       # les champs d'issue GitHub de Runwright (créés par /runwright:init-project)
+[fields]                       # Runwright's GitHub issue fields (created by /runwright:init-project)
 status = "Runwright Status"
 size = "Runwright Size"
 trust = "Runwright Trust"
 
-[queue]                        # la file, portée par `[fields] status`. Chaque statut du director que `[triggers]` relie à un workflow le démarre,
-                               # une fois par entrée. `proposed` et `ready` (les valeurs ci-dessous) en sont toujours ; `director` en ajoute (chaque couche
-                               # ajoute aux autres, une mission n'en ajoute pas). Un statut interne (`qualified`, `running`, `to-approve`, `approved`,
-                               # `blocked`) ne déclenche jamais : seuls les runs le posent.
-director = ["rework"]          # les statuts du director en plus : le plugin ajoute `rework` (renvoie l'issue au workflow qui l'a jouée en dernier) ; un projet
-                               # ajoute les siens, ex. `["to-spike"]` (à créer aussi parmi les options du champ de statut)
-proposed = "proposed"          # posé par le shaping sur chaque issue publiée ; attend le oui du director
-ready = "ready"                # le oui du director : l'issue part (issue.triggered -> runwright next)
-publish_as = "proposed"        # l'état des issues publiées par le shaping : "proposed" (le director valide) ou "ready" (elles partent)
-in_progress = "running"        # posé quand `runwright next` lance l'issue ; vide = rien n'est écrit ; l'issue reste alors dans son statut du director
-                               # et repart à chaque fin de run
-to_approve = "to-approve"      # un gate attend le director ; vide = rien n'est écrit
-approved = "approved"          # le oui du director au gate qui attend : le monitor l'approuve
-blocked = "blocked"            # une escalade ouverte ; `running` revient quand elle est répondue
-file_as = { Bug = "proposed", Task = "proposed" }  # l'état d'une issue déposée par un agent (`runwright file-issue`) ;
-                               # un projet qui fait confiance à son `heal` met `Bug = "ready"` (Runwright le fait)
+[queue]                        # the queue, held by `[fields] status`. Each director's status `[triggers]` links to a
+                               # workflow starts it, once per entry. `proposed` and `ready` (the values below) are
+                               # always among them; `director` adds some (each layer adds to the others, a mission adds
+                               # none). An internal status (`qualified`, `running`, `to-approve`, `approved`, `blocked`)
+                               # never triggers: only the runs set it.
+director = ["rework"]          # the extra director's statuses: the plugin adds `rework` (sends the issue back to the
+                               # workflow that last played it); a project adds its own, e.g. `["to-spike"]` (to create
+                               # too among the options of the status field)
+proposed = "proposed"          # set by shaping on each published issue; awaits the director's yes
+ready = "ready"                # the director's yes: the issue leaves (issue.triggered -> runwright next)
+publish_as = "proposed"        # the state of the issues shaping publishes: "proposed" (the director validates) or
+                               # "ready" (they leave)
+in_progress = "running"        # set when `runwright next` launches the issue; empty = nothing is written; the issue
+                               # then stays in its director's status and leaves again at each end of run
+to_approve = "to-approve"      # a gate awaits the director; empty = nothing is written
+approved = "approved"          # the director's yes to the waiting gate: the monitor approves it
+blocked = "blocked"            # an open escalation; `running` comes back when it is answered
+file_as = { Bug = "proposed", Task = "proposed" }  # the state of an issue an agent filed (`runwright file-issue`);
+                               # a project that trusts its `heal` sets `Bug = "ready"` (Runwright does)
 
-[trust]                        # la confiance accordée à un run : la politique de ses gates (ask | skip | park)
-default = "review"             # sans niveau sur l'issue (champ Runwright Trust) ni la mission : le merge attend le director
-# Un niveau est une table : `"<workflow>.<gate>"` (ou la table `[trust.<niveau>.<workflow>]`), sinon `<gate>`,
-# sinon `"*"`, sinon ask. Un projet ajoute ses niveaux ou déroge, ex. `[trust.review] build.merge = "skip"`.
-# Un projet (`[trust] default`) ou une issue (champ Trust) desserre s'il le veut.
+[trust]                        # the trust given to a run: the policy of its gates (ask | skip | park)
+default = "review"             # without a level on the issue (Runwright Trust field) nor the mission: the merge awaits
+                               # the director
+# A level is a table: `"<workflow>.<gate>"` (or the table `[trust.<level>.<workflow>]`), else `<gate>`,
+# else `"*"`, else ask. A project adds its levels or overrides, e.g. `[trust.review] build.merge = "skip"`.
+# A project (`[trust] default`) or an issue (Trust field) loosens if it wants to.
 
-[trust.full]                   # confiance totale : tout passe
+[trust.full]                   # full trust: everything passes
 "*" = "skip"
 
-[trust.review]                 # le director relit la PR : le merge attend son oui
+[trust.review]                 # the director reviews the PR: the merge awaits their yes
 "*" = "skip"
 merge = "ask"
 
-[trust.supervised]             # le director voit tout : chaque gate attend
+[trust.supervised]             # the director sees everything: each gate waits
 "*" = "ask"
 
 
@@ -135,7 +144,7 @@ results = ["approved", "rejected", "escalate"]
 writes = "nothing (read-only)"
 
 [agents]
-remote_control = true          # le first-mate et les captains démarrent avec Remote Control (`claude --remote-control`)
+remote_control = true          # the first-mate and the captains start with Remote Control (`claude --remote-control`)
 
 [agents.first-mate]
 model = "sonnet"
@@ -150,23 +159,26 @@ never = ["merge without a green proof", "contradict the validated spec", "leave 
 [charters.first-mate]
 never = ["start a mission without the director's word", "exceed the machine's budget"]
 
-[defects]                      # les défauts que le first-mate et les captains déposent (`runwright file-issue`)
-home = "bdridi/runwright"      # le repo des défauts de Runwright lui-même (`--runwright`)
-daily_ready = 3                # au-delà, par projet et par jour, un Bug déposé arrive `proposed` (disjoncteur)
-recheck_minutes = 60           # le monitor relit les signatures des défauts connus à cet intervalle
+[defects]                      # the defects the first-mate and the captains file (`runwright file-issue`)
+home = "bdridi/runwright"      # the repo of Runwright's own defects (`--runwright`)
+daily_ready = 3                # beyond that, per project and per day, a filed Bug arrives `proposed` (circuit breaker)
+recheck_minutes = 60           # the monitor reads the signatures of the known defects again at this interval
 
 [monitor]
-interval_seconds = 30              # un tour : les boîtes à réveiller, les processus morts
-github_interval_seconds = 120      # un tour GitHub : PR, CI, merge, file, sondes de projet (le reste de l'intervalle n'y touche pas)
-milestone_interval_seconds = 300   # le milestone d'une mission active n'est relu (programme du dashboard) qu'à cet intervalle
-doctor_interval_seconds = 600      # le rapport du doctor (`~/.runwright/doctor.json`, la Clinic du dashboard) n'est refait qu'à cet âge
+interval_seconds = 30              # one round: the mailboxes to wake, the dead processes
+github_interval_seconds = 120      # one GitHub round: PR, CI, merge, queue, project probes (the rest of the interval
+                                   # does not touch them)
+milestone_interval_seconds = 300   # the milestone of an active mission is only read again (dashboard programme) at this
+                                   # interval
+doctor_interval_seconds = 600      # the doctor report (`~/.runwright/doctor.json`, the dashboard's Clinic) is only
+                                   # redone at this age
 
 [github]
-rate_limit_wait_seconds = 900      # sous une limite de débit qui tombe dans ce délai, l'action d'un run attend sa fin et se rejoue ;
-                                   # plus loin, le run escalade (le propriétaire rejoue avec `retry`)
+rate_limit_wait_seconds = 900      # under a rate limit that falls within this delay, a run's action waits for its end
+                                   # and replays; further away, the run escalates (the owner replays with `retry`)
 
 [costs]
-transcripts = "~/.claude/projects"   # les journaux de Claude Code que le monitor chiffre ; vide = aucun coût mesuré
+transcripts = "~/.claude/projects"   # the Claude Code logs the monitor prices; empty = no measured cost
 
 [dashboard]
 port = 7800
