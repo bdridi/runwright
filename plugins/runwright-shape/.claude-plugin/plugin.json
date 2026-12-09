@@ -1,0 +1,5 @@
+{
+  "name": "runwright-shape",
+  "description": "Shape light: Runwright's interactive shaping in a Claude cloud session, with no CLI, no machine and no Orca.",
+  "author": { "name": "Bilel Dridi" }
+}

@@ -16,6 +16,8 @@ While shaping, never edit production code, tests or config and never create a br
 ## Code
 
 - Python 3.15, bibliothèque standard uniquement. Tests : `python3 -m unittest discover -s tests`.
+- Le code de `runwright/` et `bin/runwright` reste exécutable sous Python 3.11, le Python d'une session cloud où shape light
+  lance le résolveur (ADR 0005) : ni syntaxe ni module de la bibliothèque standard plus récents.
 - Un module a un seul objectif. Une fonction publique se lit comme une histoire : des étapes nommées, un seul niveau
   d'abstraction ; les détails descendent dans des fonctions privées bien nommées. La lisibilité prime sur l'astuce.
 - Le moteur (`runwright/engine.py`) n'importe ni `runwright.adapters` ni GitHub ni Orca.
