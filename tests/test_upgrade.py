@@ -290,6 +290,32 @@ class UpgradeTest(unittest.TestCase):
         self.assertEqual(["config: nothing new, no config file changed"],
                          [line for line in report if line.startswith(("config:", "  "))])
 
+    def test_c4_un_projet_au_chemin_disparu_ou_illisible_est_nomme_et_les_autres_sont_completes(self):
+        _, project_file = self._synced_machine()
+        gone = self.home.parent / "gone"
+        broken = self.home.parent / "broken" / ".runwright" / "config.toml"
+        broken.parent.mkdir(parents=True)
+        broken.write_text("project =\n")
+        self.config["projects"] = {"gone": {"path": str(gone)}, "broken": {"path": str(broken.parent.parent)},
+                                   "pathless": {"project": "acme/pathless"}, **self.config["projects"]}
+        self._new_version_adds_a_setting()
+        report = self._upgrade()
+        skipped = [line for line in report if line.startswith("config: skipped")]
+        self.assertEqual(f"config: skipped project gone: no {gone / '.runwright' / 'config.toml'}", skipped[0])
+        self.assertTrue(skipped[1].startswith(f"config: skipped project broken: cannot complete {broken} ("), skipped[1])
+        self.assertEqual("config: skipped project pathless: no path in the registry", skipped[2])
+        self.assertEqual(3, len(skipped))
+        self.assertFalse(gone.exists())
+        self.assertEqual("project =\n", broken.read_text())
+        self.assertIn("# new_option = 1", project_file.read_text())
+        self.assertEqual("0.6.0", (self.home / "version").read_text().strip())
+
+    def test_un_dossier_inscrit_deux_fois_garde_ses_ajouts_dans_le_rapport(self):
+        _, project_file = self._synced_machine()
+        self.config["projects"]["again"] = self.config["projects"]["app"]
+        self._new_version_adds_a_setting()
+        self.assertIn(f"  {project_file}: launch.new_option", self._upgrade())
+
 
 class ReleaseNotesTest(unittest.TestCase):
     def test_les_entrees_apres_from_jusqu_a_to_compris_en_ordre_numerique(self):

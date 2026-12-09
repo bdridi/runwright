@@ -120,22 +120,38 @@ def _upgrade_lock():
 
 def _sync_config_files(config: dict) -> list[str]:
     """Ajoute à la config de la machine et de chaque projet inscrit, en commentaire seulement, les réglages qui leur
-    manquent ; rend les lignes du rapport."""
-    added = {path: config_file.add_missing(path, level) for path, level in _config_files(config)}
-    return _sync_report(added)
+    manquent ; rend les lignes du rapport. Un fichier qu'on ne peut pas compléter est nommé et passé."""
+    added, skipped = [], []
+    for owner, level, path in _config_files(config):
+        try:
+            added.append((path, _add_missing_settings(path, level)))
+        except (OSError, ValueError) as error:
+            skipped.append(f"config: skipped {owner}: {error}")
+    return _sync_report(added) + skipped
 
 
 def _config_files(config: dict):
-    """(fichier, niveau) : la config de la machine, puis celle de chaque projet inscrit qui en a une."""
-    yield runwright_home() / "config.toml", "machine"
-    for entry in (config.get("projects") or {}).values():
-        path = Path(entry.get("path") or "", ".runwright", "config.toml")
-        if entry.get("path") and path.is_file():
-            yield path, "project"
+    """(propriétaire, niveau, fichier) : la machine, puis chaque projet inscrit (fichier None sans `path`)."""
+    yield "the machine", "machine", runwright_home() / "config.toml"
+    for alias, entry in (config.get("projects") or {}).items():
+        folder = entry.get("path")
+        yield f"project {alias}", "project", Path(folder, ".runwright", "config.toml") if folder else None
 
 
-def _sync_report(added: dict) -> list[str]:
-    lines = [f"  {path}: {', '.join(names)}" for path, names in added.items() if names]
+def _add_missing_settings(path: Path | None, level: str) -> list[str]:
+    """Le fichier d'un projet n'est jamais créé : son dossier a pu disparaître."""
+    if path is None:
+        raise FileNotFoundError("no path in the registry")
+    if level == "project" and not path.is_file():
+        raise FileNotFoundError(f"no {path}")
+    try:
+        return config_file.add_missing(path, level)
+    except (OSError, ValueError) as error:
+        raise OSError(f"cannot complete {path} ({error})") from error
+
+
+def _sync_report(added: list[tuple[Path, list[str]]]) -> list[str]:
+    lines = [f"  {path}: {', '.join(names)}" for path, names in added if names]
     if not lines:
         return ["config: nothing new, no config file changed"]
     return ["config: new in this version, added commented; nothing is active, uncomment what you want:", *lines]
