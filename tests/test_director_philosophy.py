@@ -1,4 +1,4 @@
-"""La philosophie du director : valeurs, règles et méditations en couches (bdridi/runwright#128, ADR 0002)."""
+"""The director's philosophy: values, rules and meditations in layers (bdridi/runwright#128, ADR 0002)."""
 
 import os
 import re
@@ -31,8 +31,8 @@ class FakeNode:
     name: str
 
 
-class PhilosophieTestCase(unittest.TestCase):
-    """Un plugin, une machine et un projet sans aucune philosophie ; chaque test écrit la sienne."""
+class PhilosophyTestCase(unittest.TestCase):
+    """A plugin, a machine and a project without any philosophy; each test writes its own."""
 
     def setUp(self):
         self.plugin, self.home, self.project = self.folder(), self.folder(), self.folder()
@@ -63,7 +63,7 @@ class PhilosophieTestCase(unittest.TestCase):
         return philosophy.section(role, str(self.project), self.plugin)
 
 
-class InjectionParSorteTest(PhilosophieTestCase):
+class InjectionByKindTest(PhilosophyTestCase):
     def setUp(self):
         super().setUp()
         self.machine_text("values.md", "Readability first.\n")
@@ -72,21 +72,21 @@ class InjectionParSorteTest(PhilosophieTestCase):
         self.amor_fati = self.plugin_text(
             "meditations/amor-fati.md", '---\nline: "A red proof is your work."\nwhen: [red]\n---\nRead it whole.\n')
 
-    def test_un_developer_lit_la_valeur_et_la_regle_de_tous_avec_son_id(self):
+    def test_a_developer_reads_the_value_and_the_rule_for_all_with_its_id(self):
         section = self.section()
         self.assertIn("### Values (machine)\nReadability first.", section)
         self.assertIn("### Rule R-red-test (machine)\nA failing test first.", section)
 
-    def test_une_regle_d_un_autre_role_n_est_pas_lue(self):
+    def test_a_rule_of_another_role_is_not_read(self):
         self.assertNotIn("R-review-batch", self.section())
         self.assertIn("### Rule R-review-batch (machine)\nOne batch of points.", self.section("reviewer"))
 
-    def test_une_meditation_est_listee_sous_son_moment_par_son_chemin_et_sa_ligne_seulement(self):
+    def test_a_meditation_is_listed_under_its_moment_by_path_and_line_only(self):
         section = self.section()
         self.assertIn(f"- red:\n  - {self.amor_fati}: A red proof is your work.", section)
         self.assertNotIn("Read it whole.", section)
 
-    def test_la_section_dit_la_preseance_puis_les_valeurs_les_regles_et_les_moments_dans_leur_ordre(self):
+    def test_the_section_says_precedence_then_values_rules_and_moments_in_order(self):
         self.plugin_text("values.md", "Shipped value.\n")
         self.project_text("values.md", "Project value.\n")
         tidy = self.project_text("meditations/tidy-first.md", "---\nline: Tidy first.\nwhen: [report, start]\n---\nWhy.\n")
@@ -105,39 +105,39 @@ class InjectionParSorteTest(PhilosophieTestCase):
             f"- report:\n  - {tidy}: Tidy first.",
             self.section())
 
-    def test_le_prompt_d_un_tour_porte_la_section_de_son_role(self):
+    def test_the_prompt_of_a_turn_carries_the_section_of_its_role(self):
         with mock.patch.object(philosophy, "plugin_root", lambda: self.plugin):
             text = developer_prompt(self.project)
         self.assertIn(self.section(), text)
 
 
-class SansPhilosophieTest(PhilosophieTestCase):
-    def test_toutes_les_couches_vides_ne_font_aucune_section(self):
+class WithoutPhilosophyTest(PhilosophyTestCase):
+    def test_all_layers_empty_make_no_section(self):
         self.assertEqual("", self.section())
         with mock.patch.object(philosophy, "plugin_root", lambda: self.plugin):
             self.assertNotIn(HEADING, developer_prompt(self.project))
 
-    def test_un_front_matter_mal_forme_laisse_le_texte_dehors(self):
+    def test_a_malformed_front_matter_leaves_the_text_out(self):
         self.machine_text("values.md", "---\nline: never closed\n")
         self.machine_text("rules/R-open.md", "---\nroles: [developer]\nBody.\n")
         self.machine_text("meditations/no-colon.md", "---\nline: A line.\nwhen\n---\n")
         self.assertEqual("", self.section())
 
-    def test_un_fichier_de_regle_sans_id_dans_son_nom_n_est_pas_une_regle(self):
+    def test_a_rule_file_without_an_id_in_its_name_is_not_a_rule(self):
         for name in ("red-test", "R_", "R-Red"):
             self.machine_text(f"rules/{name}.md", "Body.\n")
         self.assertEqual("", self.section())
 
 
-class FusionParIdTest(PhilosophieTestCase):
-    def test_la_regle_du_projet_remplace_celle_de_la_machine_de_meme_id(self):
+class MergeByIdTest(PhilosophyTestCase):
+    def test_the_project_rule_replaces_the_machine_one_of_same_id(self):
         self.machine_text("rules/R-red-test.md", "Machine way.\n")
         self.project_text("rules/R-red-test.md", "Project way.\n")
         section = self.section()
         self.assertIn("### Rule R-red-test (project)\nProject way.", section)
         self.assertNotIn("Machine way.", section)
 
-    def test_une_regle_off_disparait_de_ce_projet_et_de_lui_seul(self):
+    def test_an_off_rule_disappears_from_this_project_and_only_it(self):
         self.machine_text("rules/R-red-test.md", "Machine way.\n")
         self.project_text("rules/R-red-test.md", "---\noff: true\n---\n")
         self.assertNotIn("R-red-test", self.section())
@@ -145,7 +145,7 @@ class FusionParIdTest(PhilosophieTestCase):
             with self.subTest(project=elsewhere):
                 self.assertIn("Machine way.", philosophy.section("developer", elsewhere, self.plugin))
 
-    def test_une_meditation_se_fusionne_et_se_retire_de_la_meme_facon(self):
+    def test_a_meditation_merges_and_is_removed_the_same_way(self):
         shipped = self.plugin_text("meditations/amor-fati.md", "---\nline: Shipped.\nwhen: [red]\n---\n")
         mine = self.machine_text("meditations/amor-fati.md", "---\nline: Mine.\nwhen: [report]\n---\n")
         self.assertIn(f"- report:\n  - {mine}: Mine.", self.section())
@@ -154,24 +154,24 @@ class FusionParIdTest(PhilosophieTestCase):
         self.assertEqual("", self.section())
         self.assertIn(str(mine), philosophy.section("developer", None, self.plugin))
 
-    def test_la_regle_qui_remplace_porte_ses_propres_roles(self):
+    def test_the_replacing_rule_carries_its_own_roles(self):
         self.machine_text("rules/R-red-test.md", "Machine way.\n")
         self.project_text("rules/R-red-test.md", "---\nroles: [reviewer]\n---\nReview it.\n")
         self.assertEqual("", self.section("developer"))
 
 
-class ValeursTest(PhilosophieTestCase):
-    """Les valeurs s'empilent ; un `values.md` `off: true` écarte celles d'en dessous (bdridi/runwright#136)."""
+class ValuesTest(PhilosophyTestCase):
+    """Values stack; a `values.md` with `off: true` discards those below (bdridi/runwright#136)."""
 
     def setUp(self):
         super().setUp()
         self.plugin_text("values.md", "Shipped value.\n")
 
-    def test_les_valeurs_de_chaque_couche_s_empilent_sous_leur_nom(self):
+    def test_the_values_of_each_layer_stack_under_their_name(self):
         self.machine_text("values.md", "Readability first.\n")
         self.assertIn("### Values (plugin)\nShipped value.\n### Values (machine)\nReadability first.", self.section())
 
-    def test_un_values_off_remplace_les_valeurs_d_en_dessous_par_les_siennes_pour_ce_projet_seul(self):
+    def test_a_values_off_replaces_the_values_below_with_its_own_for_this_project_only(self):
         self.machine_text("values.md", "Readability first.\n")
         self.project_text("values.md", "---\noff: true\n---\nShip weekly.\n")
         section = self.section()
@@ -182,33 +182,33 @@ class ValeursTest(PhilosophieTestCase):
         self.assertIn("Shipped value.", elsewhere)
         self.assertIn("Readability first.", elsewhere)
 
-    def test_un_values_off_sans_texte_ne_laisse_aucune_valeur(self):
+    def test_a_values_off_without_text_leaves_no_value(self):
         self.machine_text("values.md", "---\noff: true\n---\n")
         for project in (str(self.project), None):
             with self.subTest(project=project):
                 self.assertNotIn("### Values", philosophy.section("developer", project, self.plugin))
 
-    def test_les_valeurs_au_dessus_d_un_values_off_s_empilent_sur_les_siennes(self):
+    def test_the_values_above_a_values_off_stack_on_its_own(self):
         self.machine_text("values.md", "---\noff: true\n---\nReadability first.\n")
         self.project_text("values.md", "Project value.\n")
         section = self.section()
         self.assertIn("### Values (machine)\nReadability first.\n### Values (project)\nProject value.", section)
         self.assertNotIn("Shipped value.", section)
 
-    def test_les_valeurs_ecartees_sortent_de_l_empreinte_et_le_fichier_off_y_reste(self):
+    def test_the_discarded_values_leave_the_fingerprint_and_the_off_file_stays(self):
         self.machine_text("values.md", "---\noff: true\n---\n")
         layers = [layer for layer, inside, _ in philosophy.files(str(self.project), self.plugin)
                   if inside == "philosophy/values.md"]
         self.assertEqual(["machine"], layers)
 
 
-class ResumeDUneCoucheTest(PhilosophieTestCase):
-    def test_sans_aucun_texte_nulle_part_il_n_y_a_pas_de_philosophie(self):
+class LayerSummaryTest(PhilosophyTestCase):
+    def test_without_any_text_anywhere_there_is_no_philosophy(self):
         self.assertEqual("no philosophy", philosophy.layer_summary(str(self.project), self.plugin))
 
 
-class MemePhilosophiePourTousTest(PhilosophieTestCase):
-    """`runwright instructions` rend à tout agent la section qu'aurait son prompt."""
+class SamePhilosophyForAllTest(PhilosophyTestCase):
+    """`runwright instructions` gives any agent the section its prompt would have."""
 
     def setUp(self):
         super().setUp()
@@ -218,13 +218,13 @@ class MemePhilosophiePourTousTest(PhilosophieTestCase):
     def described(self, agent: str) -> str:
         return describe(agent, agent, str(self.project), self.plugin)
 
-    def test_la_description_d_un_role_porte_la_section_de_son_tour_inchangee(self):
+    def test_the_description_of_a_role_carries_the_section_of_its_turn_unchanged(self):
         with mock.patch.object(philosophy, "plugin_root", lambda: self.plugin):
             turn = developer_prompt(self.project)
         self.assertIn(self.section("developer"), turn)
         self.assertIn(self.section("developer"), self.described("developer"))
 
-    def test_le_first_mate_et_le_captain_lisent_la_section_de_leur_agent(self):
+    def test_the_first_mate_and_the_captain_read_the_section_of_their_agent(self):
         for agent in ("first-mate", "captain"):
             with self.subTest(agent=agent):
                 self.assertIn(self.section(agent), self.described(agent))
@@ -232,14 +232,14 @@ class MemePhilosophiePourTousTest(PhilosophieTestCase):
         self.assertNotIn("R-mission-report", self.described("first-mate"))
 
 
-class MeditationsLivreesTest(PhilosophieTestCase):
-    """Le plugin livre les méditations de départ ; ses règles attendent un set (bdridi/runwright#129)."""
+class ShippedMeditationsTest(PhilosophyTestCase):
+    """The plugin ships the starting meditations; its rules wait for a set (bdridi/runwright#129)."""
 
     def setUp(self):
         super().setUp()
         self.shipped = philosophy.section("developer", str(self.project))
 
-    def test_le_plugin_livre_les_neuf_meditations_a_leurs_moments(self):
+    def test_the_plugin_ships_the_nine_meditations_at_their_moments(self):
         listed, moment = {}, None
         for line in self.shipped.splitlines():
             if line.startswith("- "):
@@ -251,19 +251,19 @@ class MeditationsLivreesTest(PhilosophieTestCase):
                 listed.setdefault(moment, []).append(Path(path).stem)
         self.assertEqual(SEEDS, listed)
 
-    def test_le_controle_de_structure_ne_leur_trouve_rien(self):
-        # la couche contrôlée est la plus forte : la machine, posée ici sur le dossier du plugin
+    def test_the_structure_check_finds_nothing_in_them(self):
+        # the checked layer is the strongest one: the machine, set here on the plugin folder
         with mock.patch.dict(os.environ, {"RUNWRIGHT_HOME": str(ROOT)}):
             self.assertEqual([], philosophy.layer_problems(None))
 
-    def test_un_developer_sans_set_ne_recoit_du_plugin_aucune_regle(self):
+    def test_a_developer_without_a_set_gets_no_rule_from_the_plugin(self):
         self.assertNotIn("### Rule", self.shipped)
 
 
-class ValeursLivreesTest(PhilosophieTestCase):
-    """Sur une installation neuve, tout agent lit les valeurs par défaut du plugin (bdridi/runwright#136)."""
+class ShippedValuesTest(PhilosophyTestCase):
+    """On a fresh install, every agent reads the plugin's default values (bdridi/runwright#136)."""
 
-    def test_chaque_agent_lit_les_valeurs_du_plugin_dans_leur_ordre(self):
+    def test_each_agent_reads_the_plugin_values_in_their_order(self):
         for agent in AGENT_SKILLS:
             with self.subTest(agent=agent):
                 described = describe(agent, agent, str(self.project))
@@ -275,7 +275,7 @@ class ValeursLivreesTest(PhilosophieTestCase):
 
 
 class CoresTest(unittest.TestCase):
-    def test_chaque_core_dit_d_ouvrir_les_meditations_de_son_moment(self):
+    def test_each_core_says_to_open_the_meditations_of_its_moment(self):
         for skill in AGENT_SKILLS:
             with self.subTest(skill=skill):
                 core = (ROOT / "skills" / skill / "SKILL.md").read_text(encoding="utf-8")

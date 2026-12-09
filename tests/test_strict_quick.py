@@ -2,7 +2,7 @@
 
 import unittest
 
-from test_e2e import PROJECT, BancSansCi, done
+from test_e2e import PROJECT, BenchWithoutCi, done
 
 APPROVED = {"result": "approved", "summary": "matches the issue"}
 REJECTED = {"result": "rejected", "summary": "1. out of scope"}
@@ -10,7 +10,7 @@ REJECTED = {"result": "rejected", "summary": "1. out of scope"}
 
 class StrictQuickCase(unittest.TestCase):
     def setUp(self):
-        self.banc = BancSansCi()
+        self.banc = BenchWithoutCi()
         self.banc.host.add_issue(PROJECT, 7, "Add a wishlist")
 
     def play(self, *verdicts, passes=1):

@@ -7,7 +7,7 @@ from types import SimpleNamespace
 from runwright import actions, workflow
 from runwright.adapters.fake_code_host import FakeCodeHost
 from tests.test_building import BuildingCase
-from tests.test_e2e import PROJECT, BancSansCi, done
+from tests.test_e2e import PROJECT, BenchWithoutCi, done
 
 ROOT = Path(__file__).resolve().parent.parent
 THREE = "confirmed, refuted, inconclusive"
@@ -105,7 +105,7 @@ class SpikeDeBoutEnBout(unittest.TestCase):
     """C2, C3 : la branche est poussée sans PR ni merge, puis la conclusion est labellée, commentée, l'issue fermée."""
 
     def setUp(self):
-        self.banc = BancSansCi()
+        self.banc = BenchWithoutCi()
         self.banc.host.add_issue(PROJECT, 95, "Does the queue survive a restart", type="Spike")
 
     def play(self, report):

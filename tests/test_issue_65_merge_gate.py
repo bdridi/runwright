@@ -2,7 +2,7 @@
 
 import unittest
 
-from tests.test_e2e import API, BLOCK, PROJECT, SPECS, WEB, Banc, done
+from tests.test_e2e import API, BLOCK, PROJECT, SPECS, WEB, Bench, done
 
 
 class CiScriptee:
@@ -20,7 +20,7 @@ class CiScriptee:
 class TestMergeGateSansPreuveVerte(unittest.TestCase):
 
     def test_une_pr_web_restee_rouge_n_ouvre_pas_le_gate_apres_la_correction_d_api(self):
-        banc = Banc(repos=[SPECS, API, WEB])
+        banc = Bench(repos=[SPECS, API, WEB])
         banc.host.add_issue(PROJECT, 7, "Add a wishlist", body=BLOCK.format('["api", "web"]'))
         CiScriptee(banc.host, {("acme/api", 8): ["red", "green"], ("acme/web", 9): ["red"]})
         banc.orch.script("architect", [done("plan")])
@@ -34,7 +34,7 @@ class TestMergeGateSansPreuveVerte(unittest.TestCase):
 
     def test_une_pr_sans_aucun_check_ne_passe_pas_wait_ci(self):
         # PR en conflit : GitHub ne lance aucune CI `pull_request`, ci_status reste « none »
-        banc = Banc()
+        banc = Bench()
         banc.host.add_issue(PROJECT, 9, "Proof returns ok in 2 ms", type="Bug")
         banc.orch.script("diagnoser", [{"result": "reproduced", "summary": "repro"}])
         banc.orch.script("developer", [done("fixed")])

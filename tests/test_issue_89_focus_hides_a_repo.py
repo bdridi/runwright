@@ -16,7 +16,7 @@ class TestFocusDuWaitCiEtPublish(EngineCase):
 
     def setUp(self):
         super().setUp()
-        self.deux_repos()
+        self.two_repos()
         self.actions["ci"] = self._ci()
 
     def _ci(self):

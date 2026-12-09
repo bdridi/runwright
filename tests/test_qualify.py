@@ -8,7 +8,7 @@ from runwright import actions, workflow
 from runwright.adapters.fake_code_host import FakeCodeHost
 from runwright.engine import Run, RunState
 from runwright.roles import load_roles
-from tests.test_e2e import PROJECT, BancSansCi, done
+from tests.test_e2e import PROJECT, BenchWithoutCi, done
 from tests.test_rework import ReworkCase
 
 FIVE = "pursue, reshape, not yet, drop, director decides"
@@ -88,7 +88,7 @@ class QualifyDeBoutEnBout(unittest.TestCase):
     """C3 : le verdict est vérifié et labellé avant le commentaire et le statut."""
 
     def setUp(self):
-        self.banc = BancSansCi()
+        self.banc = BenchWithoutCi()
         self.banc.host.add_issue(PROJECT, 90, "Let the captain retry a failed run", type="Opportunity")
 
     def play(self, *verdicts):

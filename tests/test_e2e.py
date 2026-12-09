@@ -1,4 +1,4 @@
-"""Tests de bout en bout : les workflows intégrés, le vrai moteur, les vraies actions, des fakes aux ports."""
+"""End-to-end tests: the built-in workflows, the real engine, the real actions, fakes at the ports."""
 
 import json
 import os
@@ -33,24 +33,24 @@ def _size_order(line):
     return 0 if "(strict-quick:" in line else 1
 
 
-class Banc:
-    """Tout ce qu'il faut pour jouer un workflow : config, fakes, base, et un `_run` de processus scripté."""
+class Bench:
+    """All that is needed to play a workflow: config, fakes, database, and a scripted process `_run`."""
 
     def __init__(self, db_path=":memory:", proofs=(), repos=None, red_in=None):
         with tempfile.TemporaryDirectory() as home, mock.patch.dict(os.environ, {"RUNWRIGHT_HOME": home}):
-            self.config = load_config(None)  # les défauts du plugin, jamais la config de la vraie machine
+            self.config = load_config(None)  # the plugin defaults, never the config of the real machine
         self.config["repos"] = repos or [{"name": "app", "path": REPO}]
-        self.red_in = dict(red_in or {})  # préfixe de dossier -> nombre de preuves rouges restantes
+        self.red_in = dict(red_in or {})  # folder prefix -> number of red proofs left
         self.config["proof"] = {"command": "make test"}
         self.roles = load_roles(self.config)
         self.registry = actions.registry(self.config)
         self.host, self.orch, self.store = FakeCodeHost(), FakeOrchestrator(), SqliteStore(db_path)
-        unittest.addModuleCleanup(self.store.close)  # un banc vit au plus le temps du module
+        unittest.addModuleCleanup(self.store.close)  # a bench lives at most as long as the module
         self.ports = Ports(self.host, self.orch, self.store, self.config)
-        self.proofs = list(proofs)  # codes de sortie successifs de la preuve
+        self.proofs = list(proofs)  # successive exit codes of the proof
         self.processes: list = []
-        self.behind: set = set()  # dossiers dont la branche est en retard sur la branche par défaut
-        self.conflicts: set = set()  # dossiers dont le merge de la base tombe en conflit
+        self.behind: set = set()  # folders whose branch is behind the default branch
+        self.conflicts: set = set()  # folders whose base merge ends in conflict
 
     def fake_run(self, args, cwd, shell=False, timeout=0, env=None):
         self.processes.append((args, cwd))
@@ -75,8 +75,8 @@ class Banc:
         return workflow.load(WORKFLOWS / f"{name}.yaml", set(self.roles), set(self.registry))
 
     def state(self, name, run_id, issue=None, request=None, mode="autopilot", mission=None, owner=None):
-        """`mode` : un ancien nom (autopilot, assisted) ou un niveau de confiance ; les gates sont résolus comme au
-        lancement, avec la config du banc ; `owner` est celui que le lancement pose."""
+        """`mode`: an old name (autopilot, assisted) or a trust level; the gates are resolved as at
+        launch, with the bench config; `owner` is the one the launch sets."""
         flow = self.workflow(name)
         level = trust.known_level(self.config, mode)
         return RunState(id=run_id, workflow=name, family=flow.family, project=PROJECT, issue=issue,
@@ -87,11 +87,11 @@ class Banc:
         return Run(self.workflow(name), state, self.ports, self.registry, self.roles)
 
     def play(self, run, wait=False):
-        with mock.patch.object(actions, "_run", self.fake_run), mock.patch("time.sleep"):  # le délai de grâce de la CI
+        with mock.patch.object(actions, "_run", self.fake_run), mock.patch("time.sleep"):  # the grace period of the CI
             return run.play(wait=wait)
 
     def reload(self, name, run_id):
-        """Un nouvel objet Run sur l'état relu de la base (le processus précédent est mort)."""
+        """A new Run object on the state read back from the database (the previous process is dead)."""
         return self.run(name, RunState(**self.store.load_run(run_id)))
 
     def kinds(self, run_id):
@@ -104,313 +104,313 @@ class Banc:
         self.orch.send(f"run:{run_id}", "remedy", body, "first-mate")
 
 
-class BancSansCi(Banc):
-    """Un projet sans CI le déclare : `[ci] required = false`, sinon `wait_ci` escalade."""
+class BenchWithoutCi(Bench):
+    """A project without CI declares it: `[ci] required = false`, otherwise `wait_ci` escalates."""
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.config["ci"] = {**self.config["ci"], "required": False}
 
 
-class TestPrEnConflit(unittest.TestCase):
-    def test_une_pr_en_conflit_passe_par_resolve_puis_la_preuve(self):
-        banc = BancSansCi()
-        banc.host.add_issue(PROJECT, 9, "Proof returns ok in 2 ms")
+class TestConflictingPr(unittest.TestCase):
+    def test_a_conflicting_pr_goes_through_resolve_then_the_proof(self):
+        bench = BenchWithoutCi()
+        bench.host.add_issue(PROJECT, 9, "Proof returns ok in 2 ms")
         etats = iter(["conflicting"])
-        banc.host.mergeable = lambda project, pr: next(etats, "mergeable")
-        banc.host.set_ci_after_open(PROJECT, "green")
-        banc.orch.script("developer", [done("fixed"), done("merged main")])
+        bench.host.mergeable = lambda project, pr: next(etats, "mergeable")
+        bench.host.set_ci_after_open(PROJECT, "green")
+        bench.orch.script("developer", [done("fixed"), done("merged main")])
 
-        self.assertEqual("done", banc.play(banc.run("quick", banc.state("quick", "q1", issue=9))))
+        self.assertEqual("done", bench.play(bench.run("quick", bench.state("quick", "q1", issue=9))))
 
-        nodes = [node for node, _ in banc.results("q1")]
+        nodes = [node for node, _ in bench.results("q1")]
         self.assertEqual(["wait_ci", "resolve", "proof", "publish", "wait_ci"], nodes[nodes.index("wait_ci"):][:5])
 
 
 class TestHeal(unittest.TestCase):
-    """La boucle de correction : diagnostic (test rouge), remède, revalidation, PR ; les rapports sur l'issue."""
+    """The fix loop: diagnosis (red test), remedy, revalidation, PR; the reports on the issue."""
 
     def setUp(self):
-        self.banc = BancSansCi()
-        self.banc.host.add_issue(PROJECT, 9, "Proof returns ok in 2 ms", type="Bug")
+        self.bench = BenchWithoutCi()
+        self.bench.host.add_issue(PROJECT, 9, "Proof returns ok in 2 ms", type="Bug")
 
     def diagnosis(self, result="reproduced", **data):
         return {"result": result, "summary": f"Qualification: defect. {result}", **({"data": data} if data else {})}
 
-    def test_reproduit_corrige_revalide_puis_merge_en_confiance_totale(self):
-        banc = self.banc
-        banc.orch.script("diagnoser", [self.diagnosis()])
-        banc.orch.script("developer", [done("fixed")])
-        banc.orch.script("reviewer", [{"result": "approved", "summary": "red before, green now"}])
+    def test_reproduced_fixed_revalidated_then_merged_at_full_trust(self):
+        bench = self.bench
+        bench.orch.script("diagnoser", [self.diagnosis()])
+        bench.orch.script("developer", [done("fixed")])
+        bench.orch.script("reviewer", [{"result": "approved", "summary": "red before, green now"}])
 
-        self.assertEqual("done", banc.play(banc.run("heal", banc.state("heal", "h1", issue=9))))
+        self.assertEqual("done", bench.play(bench.run("heal", bench.state("heal", "h1", issue=9))))
 
-        self.assertEqual([n for n, _ in banc.results("h1")],
+        self.assertEqual([n for n, _ in bench.results("h1")],
                          ["worktree", "diagnose", "report_diagnosis", "diagnosis_gate", "remedy", "proof", "validate",
                           "publish", "report_validation", "wait_ci", "merge_gate", "merge", "cleanup"])
-        comments = [body for _, number, body in banc.host.comments if number == 9]
+        comments = [body for _, number, body in bench.host.comments if number == 9]
         self.assertEqual(["**reproduced** — Qualification: defect. reproduced", "**approved** — red before, green now"],
                          comments)
-        self.assertEqual("merged", next(iter(banc.host.pulls.values())).state)
+        self.assertEqual("merged", next(iter(bench.host.pulls.values())).state)
 
-    def test_en_review_la_pr_attend_le_director(self):
-        banc = self.banc
-        banc.orch.script("diagnoser", [self.diagnosis()])
-        banc.orch.script("developer", [done("fixed")])
-        banc.orch.script("reviewer", [{"result": "approved", "summary": "ok"}])
+    def test_in_review_the_pr_waits_for_the_director(self):
+        bench = self.bench
+        bench.orch.script("diagnoser", [self.diagnosis()])
+        bench.orch.script("developer", [done("fixed")])
+        bench.orch.script("reviewer", [{"result": "approved", "summary": "ok"}])
 
-        self.assertEqual("escalated", banc.play(banc.run("heal", banc.state("heal", "h1", issue=9, mode="review"))))
-        self.assertEqual("gate.merge", banc.orch.messages_to("first-mate", "escalation")[-1].body["cause"])
-        self.assertEqual("open", next(iter(banc.host.pulls.values())).state)
+        self.assertEqual("escalated", bench.play(bench.run("heal", bench.state("heal", "h1", issue=9, mode="review"))))
+        self.assertEqual("gate.merge", bench.orch.messages_to("first-mate", "escalation")[-1].body["cause"])
+        self.assertEqual("open", next(iter(bench.host.pulls.values())).state)
 
-    def test_le_diagnoser_serre_le_merge_d_un_run_en_confiance_totale(self):
-        banc = self.banc
-        banc.orch.script("diagnoser", [self.diagnosis(gates={"merge": "ask"})])
-        banc.orch.script("developer", [done("fixed")])
-        banc.orch.script("reviewer", [{"result": "approved", "summary": "ok"}])
+    def test_the_diagnoser_tightens_the_merge_of_a_full_trust_run(self):
+        bench = self.bench
+        bench.orch.script("diagnoser", [self.diagnosis(gates={"merge": "ask"})])
+        bench.orch.script("developer", [done("fixed")])
+        bench.orch.script("reviewer", [{"result": "approved", "summary": "ok"}])
 
-        self.assertEqual("escalated", banc.play(banc.run("heal", banc.state("heal", "h1", issue=9))))
-        self.assertEqual("merge_gate", banc.store.load_run("h1")["node"])
+        self.assertEqual("escalated", bench.play(bench.run("heal", bench.state("heal", "h1", issue=9))))
+        self.assertEqual("merge_gate", bench.store.load_run("h1")["node"])
 
-    def test_non_reproduit_le_rapport_va_sur_l_issue_et_rien_n_est_corrige(self):
-        banc = self.banc
-        banc.orch.script("diagnoser", [self.diagnosis("not_reproduced")])
+    def test_not_reproduced_the_report_goes_on_the_issue_and_nothing_is_fixed(self):
+        bench = self.bench
+        bench.orch.script("diagnoser", [self.diagnosis("not_reproduced")])
 
-        self.assertEqual("done", banc.play(banc.run("heal", banc.state("heal", "h1", issue=9))))
-        self.assertEqual(["diagnoser"], [w["role"] for w in banc.orch.started])
-        self.assertEqual([], list(banc.host.pulls.values()))
-        self.assertIn("not_reproduced", banc.host.comments[-1][2])
-        self.assertEqual([], banc.orch.worktrees)
+        self.assertEqual("done", bench.play(bench.run("heal", bench.state("heal", "h1", issue=9))))
+        self.assertEqual(["diagnoser"], [w["role"] for w in bench.orch.started])
+        self.assertEqual([], list(bench.host.pulls.values()))
+        self.assertIn("not_reproduced", bench.host.comments[-1][2])
+        self.assertEqual([], bench.orch.worktrees)
 
 
 class TestQuick(unittest.TestCase):
-    def test_quick_heureux_jusqu_au_merge(self):
-        banc = BancSansCi()
-        banc.host.add_issue(PROJECT, 7, "Add a wishlist")
-        banc.orch.script("developer", [done("coded")])
-        run = banc.run("quick", banc.state("quick", "q1", issue=7))
+    def test_happy_quick_up_to_the_merge(self):
+        bench = BenchWithoutCi()
+        bench.host.add_issue(PROJECT, 7, "Add a wishlist")
+        bench.orch.script("developer", [done("coded")])
+        run = bench.run("quick", bench.state("quick", "q1", issue=7))
 
-        self.assertEqual("done", banc.play(run))
+        self.assertEqual("done", bench.play(run))
 
         self.assertEqual([("worktree", "ok"), ("code", "done"), ("proof", "ok"), ("publish", "ok"),
                           ("wait_ci", "ok"), ("merge_gate", "approve"), ("merge", "ok"), ("cleanup", "ok")],
-                         banc.results("q1"))
-        pr = next(iter(banc.host.pulls.values()))
+                         bench.results("q1"))
+        pr = next(iter(bench.host.pulls.values()))
         self.assertEqual("merged", pr.state)
         self.assertEqual("chore/7-add-a-wishlist", pr.branch)
-        self.assertEqual([], banc.orch.worktrees)
-        self.assertIn(["git", "push", "-u", "origin", "HEAD:refs/heads/chore/7-add-a-wishlist"], [p[0] for p in banc.processes])
-        self.assertEqual("run_finished", banc.kinds("q1")[-1])
-        self.assertEqual("done", banc.store.load_run("q1")["status"])
+        self.assertEqual([], bench.orch.worktrees)
+        self.assertIn(["git", "push", "-u", "origin", "HEAD:refs/heads/chore/7-add-a-wishlist"], [p[0] for p in bench.processes])
+        self.assertEqual("run_finished", bench.kinds("q1")[-1])
+        self.assertEqual("done", bench.store.load_run("q1")["status"])
 
-    def test_quick_avec_proof_rouge_puis_verte(self):
-        banc = BancSansCi(proofs=[1, 0])
-        banc.host.add_issue(PROJECT, 7, "Fix rounding")
-        banc.orch.script("developer", [done("first try"), done("second try")])
-        run = banc.run("quick", banc.state("quick", "q1", issue=7))
+    def test_quick_with_a_red_then_green_proof(self):
+        bench = BenchWithoutCi(proofs=[1, 0])
+        bench.host.add_issue(PROJECT, 7, "Fix rounding")
+        bench.orch.script("developer", [done("first try"), done("second try")])
+        run = bench.run("quick", bench.state("quick", "q1", issue=7))
 
-        self.assertEqual("done", banc.play(run))
+        self.assertEqual("done", bench.play(run))
 
-        self.assertEqual([("proof", "red"), ("proof", "ok")], [r for r in banc.results("q1") if r[0] == "proof"])
-        self.assertEqual(2, len(banc.orch.started))
-        self.assertEqual(1, [c[0] for c in banc.host.calls].count("merge"))
+        self.assertEqual([("proof", "red"), ("proof", "ok")], [r for r in bench.results("q1") if r[0] == "proof"])
+        self.assertEqual(2, len(bench.orch.started))
+        self.assertEqual(1, [c[0] for c in bench.host.calls].count("merge"))
 
-    def test_quick_escalade_au_first_mate_quand_le_developer_est_bloque(self):
-        banc = BancSansCi()
-        banc.host.add_issue(PROJECT, 7, "Hard one")
-        banc.orch.script("developer", [{"result": "blocked", "summary": "no idea"}])
-        run = banc.run("quick", banc.state("quick", "q1", issue=7))
+    def test_quick_escalates_to_the_first_mate_when_the_developer_is_blocked(self):
+        bench = BenchWithoutCi()
+        bench.host.add_issue(PROJECT, 7, "Hard one")
+        bench.orch.script("developer", [{"result": "blocked", "summary": "no idea"}])
+        run = bench.run("quick", bench.state("quick", "q1", issue=7))
 
-        self.assertEqual("escalated", banc.play(run))
+        self.assertEqual("escalated", bench.play(run))
 
-        [escalation] = banc.orch.messages_to("first-mate", "escalation")
+        [escalation] = bench.orch.messages_to("first-mate", "escalation")
         self.assertEqual("code.blocked", escalation.body["cause"])
         self.assertEqual(f"{PROJECT}#7", escalation.body["item"])
 
-    def test_issue_d_une_mission_active_escalade_au_captain(self):
-        banc = BancSansCi()
-        banc.host.add_issue(PROJECT, 7, "In mission", milestone="v1")
-        banc.store.save_mission({"id": "mi1", "project": PROJECT, "milestone": "v1",
+    def test_an_issue_of_an_active_mission_escalates_to_the_captain(self):
+        bench = BenchWithoutCi()
+        bench.host.add_issue(PROJECT, 7, "In mission", milestone="v1")
+        bench.store.save_mission({"id": "mi1", "project": PROJECT, "milestone": "v1",
                                  "captain": f"captain:{PROJECT}:v1", "status": "active"})
-        banc.orch.script("developer", [{"result": "blocked", "summary": "stuck"}])
-        run = banc.run("quick", banc.state("quick", "q1", issue=7, mission="v1"))
+        bench.orch.script("developer", [{"result": "blocked", "summary": "stuck"}])
+        run = bench.run("quick", bench.state("quick", "q1", issue=7, mission="v1"))
 
-        self.assertEqual("escalated", banc.play(run))
+        self.assertEqual("escalated", bench.play(run))
 
-        self.assertEqual(1, len(banc.orch.messages_to(f"captain:{PROJECT}:v1", "escalation")))
-        self.assertEqual([], banc.orch.messages_to("first-mate", "escalation"))
-        self.assertEqual(f"captain:{PROJECT}:v1", banc.store.events("q1", "escalation")[0]["data"]["to"])
+        self.assertEqual(1, len(bench.orch.messages_to(f"captain:{PROJECT}:v1", "escalation")))
+        self.assertEqual([], bench.orch.messages_to("first-mate", "escalation"))
+        self.assertEqual(f"captain:{PROJECT}:v1", bench.store.events("q1", "escalation")[0]["data"]["to"])
 
-    def test_quick_ne_merge_pas_une_pr_dont_la_ci_est_rouge(self):
-        """#5 : en confiance totale, quick merge juste après publish, sans lire la CI de la PR."""
-        banc = BancSansCi()
-        banc.host.add_issue(PROJECT, 7, "Add a wishlist")
-        banc.orch.script("developer", [done("coded"), done("fixed ci")])
-        banc.host.set_ci(PROJECT, 8, "red")
-        run = banc.run("quick", banc.state("quick", "q1", issue=7))
+    def test_quick_does_not_merge_a_pr_whose_ci_is_red(self):
+        """#5: at full trust, quick merges right after publish, without reading the CI of the PR."""
+        bench = BenchWithoutCi()
+        bench.host.add_issue(PROJECT, 7, "Add a wishlist")
+        bench.orch.script("developer", [done("coded"), done("fixed ci")])
+        bench.host.set_ci(PROJECT, 8, "red")
+        run = bench.run("quick", bench.state("quick", "q1", issue=7))
 
-        banc.play(run)
+        bench.play(run)
 
-        self.assertNotEqual("merged", banc.host.pulls[(PROJECT, 8)].state)
-        self.assertNotIn("merge", [c[0] for c in banc.host.calls])
+        self.assertNotEqual("merged", bench.host.pulls[(PROJECT, 8)].state)
+        self.assertNotIn("merge", [c[0] for c in bench.host.calls])
 
-    def test_quick_attend_une_ci_en_cours_avant_de_merger(self):
-        """#5 : une CI en cours doit faire attendre le run, pas le laisser merger."""
-        banc = BancSansCi()
-        banc.host.add_issue(PROJECT, 7, "Add a wishlist")
-        banc.orch.script("developer", [done("coded")])
-        banc.host.set_ci(PROJECT, 8, "pending")
-        run = banc.run("quick", banc.state("quick", "q1", issue=7))
+    def test_quick_waits_for_a_running_ci_before_merging(self):
+        """#5: a running CI must make the run wait, not let it merge."""
+        bench = BenchWithoutCi()
+        bench.host.add_issue(PROJECT, 7, "Add a wishlist")
+        bench.orch.script("developer", [done("coded")])
+        bench.host.set_ci(PROJECT, 8, "pending")
+        run = bench.run("quick", bench.state("quick", "q1", issue=7))
 
-        self.assertEqual("waiting", banc.play(run))
+        self.assertEqual("waiting", bench.play(run))
 
-        self.assertNotEqual("merged", banc.host.pulls[(PROJECT, 8)].state)
+        self.assertNotEqual("merged", bench.host.pulls[(PROJECT, 8)].state)
 
-    def test_quick_ne_merge_pas_avant_ci_green_quand_les_checks_arrivent_apres_l_ouverture(self):
-        """#7 : en confiance totale, les checks d'une PR neuve ne sont pas encore là à la première lecture."""
-        banc = BancSansCi()
-        banc.host.add_issue(PROJECT, 7, "Add a wishlist")
-        banc.orch.script("developer", [done("coded")])
-        banc.host.set_ci_after_open(PROJECT, "pending")
+    def test_quick_does_not_merge_before_ci_green_when_the_checks_arrive_after_opening(self):
+        """#7: at full trust, the checks of a new PR are not there yet at the first read."""
+        bench = BenchWithoutCi()
+        bench.host.add_issue(PROJECT, 7, "Add a wishlist")
+        bench.orch.script("developer", [done("coded")])
+        bench.host.set_ci_after_open(PROJECT, "pending")
 
-        self.assertEqual("waiting", banc.play(banc.run("quick", banc.state("quick", "q1", issue=7, mode="full"))))
-        self.assertEqual("wait_ci", banc.store.load_run("q1")["node"])
-        self.assertNotIn("merge", [c[0] for c in banc.host.calls])
+        self.assertEqual("waiting", bench.play(bench.run("quick", bench.state("quick", "q1", issue=7, mode="full"))))
+        self.assertEqual("wait_ci", bench.store.load_run("q1")["node"])
+        self.assertNotIn("merge", [c[0] for c in bench.host.calls])
 
-        banc.host.set_ci(PROJECT, 8, "green")
-        banc.orch.send("run:q1", "fact", {"fact": "ci.green", "subject": "pr 8"}, "monitor")
+        bench.host.set_ci(PROJECT, 8, "green")
+        bench.orch.send("run:q1", "fact", {"fact": "ci.green", "subject": "pr 8"}, "monitor")
 
-        self.assertEqual("done", banc.play(banc.reload("quick", "q1")))
-        self.assertEqual("merged", banc.host.pulls[(PROJECT, 8)].state)
+        self.assertEqual("done", bench.play(bench.reload("quick", "q1")))
+        self.assertEqual("merged", bench.host.pulls[(PROJECT, 8)].state)
 
 
 class TestBuild(unittest.TestCase):
-    def build(self, banc, **kwargs):
-        banc.host.add_issue(PROJECT, 7, "Add a wishlist")
-        return banc.run("build", banc.state("build", "b1", issue=7, **kwargs))
+    def build(self, bench, **kwargs):
+        bench.host.add_issue(PROJECT, 7, "Add a wishlist")
+        return bench.run("build", bench.state("build", "b1", issue=7, **kwargs))
 
-    def test_build_autopilot_review_rejetee_puis_approuvee(self):
-        banc = BancSansCi()
-        banc.orch.script("architect", [done("plan written")])
-        banc.orch.script("developer", [done("coded"), done("fixed")])
-        banc.orch.script("reviewer", [{"result": "rejected", "summary": "missing test"},
+    def test_build_autopilot_review_rejected_then_approved(self):
+        bench = BenchWithoutCi()
+        bench.orch.script("architect", [done("plan written")])
+        bench.orch.script("developer", [done("coded"), done("fixed")])
+        bench.orch.script("reviewer", [{"result": "rejected", "summary": "missing test"},
                                       {"result": "approved", "summary": "good"}])
-        banc.host.set_ci(PROJECT, 8, "green")  # le numéro de la PR : le suivant après l'issue 7
-        run = self.build(banc)
+        bench.host.set_ci(PROJECT, 8, "green")  # the PR number: the one after issue 7
+        run = self.build(bench)
 
-        self.assertEqual("done", banc.play(run))
+        self.assertEqual("done", bench.play(run))
 
-        nodes = [n for n, _ in banc.results("b1")]
+        nodes = [n for n, _ in bench.results("b1")]
         self.assertEqual(["home_worktree", "plan", "plan_gate", "worktree", "code", "proof", "publish", "review",
                           "code", "proof", "publish", "review", "wait_ci", "merge_gate", "merge", "cleanup", "home_cleanup"], nodes)
-        self.assertIn(("plan_gate", "approve"), banc.results("b1"))
-        self.assertEqual(["gate", "gate"], [k for k in banc.kinds("b1") if k == "gate"])  # plan et merge, passés
-        self.assertEqual("merged", banc.host.pulls[(PROJECT, 8)].state)
-        self.assertEqual(1, len([c for c in banc.host.calls if c[0] == "open_pull_request"]))
-        codes = [e for e in banc.store.events("b1", "worker_report") if e["node"] == "code"]
+        self.assertIn(("plan_gate", "approve"), bench.results("b1"))
+        self.assertEqual(["gate", "gate"], [k for k in bench.kinds("b1") if k == "gate"])  # plan and merge, passed
+        self.assertEqual("merged", bench.host.pulls[(PROJECT, 8)].state)
+        self.assertEqual(1, len([c for c in bench.host.calls if c[0] == "open_pull_request"]))
+        codes = [e for e in bench.store.events("b1", "worker_report") if e["node"] == "code"]
         self.assertEqual(2, len(codes))
 
-    def test_build_assisted_gate_plan_escalade_puis_approve(self):
-        banc = BancSansCi()
-        banc.orch.script("architect", [done("plan")])
-        banc.orch.script("developer", [done("coded")])
-        banc.orch.script("reviewer", [{"result": "approved", "summary": "good"}])
-        run = self.build(banc, mode="assisted")
+    def test_build_assisted_plan_gate_escalates_then_approve(self):
+        bench = BenchWithoutCi()
+        bench.orch.script("architect", [done("plan")])
+        bench.orch.script("developer", [done("coded")])
+        bench.orch.script("reviewer", [{"result": "approved", "summary": "good"}])
+        run = self.build(bench, mode="assisted")
 
-        self.assertEqual("escalated", banc.play(run))
-        [escalation] = banc.orch.messages_to("first-mate", "escalation")
+        self.assertEqual("escalated", bench.play(run))
+        [escalation] = bench.orch.messages_to("first-mate", "escalation")
         self.assertEqual("gate.plan", escalation.body["cause"])
         self.assertEqual("plan_gate", escalation.body["node"])
-        self.assertEqual(["architect"], [w["role"] for w in banc.orch.started])  # le developer attend le gate
+        self.assertEqual(["architect"], [w["role"] for w in bench.orch.started])  # the developer waits for the gate
 
-        banc.remedy("b1", remedy="approve")
-        self.assertEqual("escalated", banc.play(banc.reload("build", "b1")))  # supervised : le merge attend aussi
-        self.assertEqual("gate.merge", banc.orch.messages_to("first-mate", "escalation")[-1].body["cause"])
-        self.assertEqual("open", next(iter(banc.host.pulls.values())).state)
+        bench.remedy("b1", remedy="approve")
+        self.assertEqual("escalated", bench.play(bench.reload("build", "b1")))  # supervised: the merge waits too
+        self.assertEqual("gate.merge", bench.orch.messages_to("first-mate", "escalation")[-1].body["cause"])
+        self.assertEqual("open", next(iter(bench.host.pulls.values())).state)
 
-        banc.remedy("b1", remedy="approve")
-        self.assertEqual("done", banc.play(banc.reload("build", "b1")))
-        self.assertIn(("plan_gate", "approve"), banc.results("b1"))
-        self.assertEqual(["remedy", "remedy"], [k for k in banc.kinds("b1") if k == "remedy"])
-        self.assertEqual("merged", next(iter(banc.host.pulls.values())).state)
+        bench.remedy("b1", remedy="approve")
+        self.assertEqual("done", bench.play(bench.reload("build", "b1")))
+        self.assertIn(("plan_gate", "approve"), bench.results("b1"))
+        self.assertEqual(["remedy", "remedy"], [k for k in bench.kinds("b1") if k == "remedy"])
+        self.assertEqual("merged", next(iter(bench.host.pulls.values())).state)
 
-    def test_build_avec_une_question_du_developer_a_l_architect(self):
-        banc = BancSansCi()
-        banc.orch.script("architect", [done("plan"), done("use the existing table")])
-        banc.orch.script("developer", [{"question": "which table?", "to": "architect", "ask_id": "a1"},
+    def test_build_with_a_question_from_the_developer_to_the_architect(self):
+        bench = BenchWithoutCi()
+        bench.orch.script("architect", [done("plan"), done("use the existing table")])
+        bench.orch.script("developer", [{"question": "which table?", "to": "architect", "ask_id": "a1"},
                                        done("coded")])
-        banc.orch.script("reviewer", [{"result": "approved", "summary": "good"}])
-        run = self.build(banc)
+        bench.orch.script("reviewer", [{"result": "approved", "summary": "good"}])
+        run = self.build(bench)
 
-        self.assertEqual("done", banc.play(run))
+        self.assertEqual("done", bench.play(run))
 
-        self.assertEqual(1, len(banc.orch.answers))
-        self.assertEqual(("a1", "use the existing table"), banc.orch.answers[0][1:])
-        kinds = banc.kinds("b1")
+        self.assertEqual(1, len(bench.orch.answers))
+        self.assertEqual(("a1", "use the existing table"), bench.orch.answers[0][1:])
+        kinds = bench.kinds("b1")
         self.assertIn("question", kinds)
         self.assertIn("answer", kinds)
-        self.assertEqual([], banc.orch.messages_to("first-mate", "escalation"))
+        self.assertEqual([], bench.orch.messages_to("first-mate", "escalation"))
 
-    def test_build_ci_rouge_renvoie_au_developer(self):
-        banc = BancSansCi()
-        banc.orch.script("architect", [done("plan")])
-        banc.orch.script("developer", [done("coded"), done("fixed ci")])
-        banc.orch.script("reviewer", [{"result": "approved", "summary": "ok"}] * 2)
-        banc.host.set_ci(PROJECT, 8, "red")
-        run = self.build(banc)
+    def test_build_red_ci_sends_back_to_the_developer(self):
+        bench = BenchWithoutCi()
+        bench.orch.script("architect", [done("plan")])
+        bench.orch.script("developer", [done("coded"), done("fixed ci")])
+        bench.orch.script("reviewer", [{"result": "approved", "summary": "ok"}] * 2)
+        bench.host.set_ci(PROJECT, 8, "red")
+        run = self.build(bench)
 
-        self.assertEqual("escalated", banc.play(run))
-        # la CI reste rouge : après un retour au code, le plafond (max 1) escalade
-        self.assertEqual("escalated", banc.store.load_run("b1")["status"])
-        [escalation] = banc.orch.messages_to("first-mate", "escalation")
+        self.assertEqual("escalated", bench.play(run))
+        # the CI stays red: after one return to code, the cap (max 1) escalates
+        self.assertEqual("escalated", bench.store.load_run("b1")["status"])
+        [escalation] = bench.orch.messages_to("first-mate", "escalation")
         self.assertEqual("wait_ci.loop", escalation.body["cause"])
 
-    def test_ci_rouge_le_developer_renvoye_au_code_apprend_que_la_ci_est_rouge(self):
-        """#172 : renvoyé au code par `wait_ci.red`, le developer ne voit que des rapports verts (code, validate) ; rien
-        ne lui dit que la CI de la PR est rouge, il ne change rien et la même branche repart."""
-        banc = BancSansCi()
-        banc.host.add_issue(PROJECT, 7, "Add a wishlist")
-        banc.orch.script("developer", [done("coded"), done("nothing blocking, no change")])
-        banc.orch.script("reviewer", [{"result": "approved", "summary": "ok"}] * 2)
-        banc.host.set_ci(PROJECT, 8, "red")
+    def test_red_ci_the_developer_sent_back_to_code_learns_the_ci_is_red(self):
+        """#172: sent back to code by `wait_ci.red`, the developer only sees green reports (code, validate); nothing
+        tells it that the CI of the PR is red, it changes nothing and the same branch leaves again."""
+        bench = BenchWithoutCi()
+        bench.host.add_issue(PROJECT, 7, "Add a wishlist")
+        bench.orch.script("developer", [done("coded"), done("nothing blocking, no change")])
+        bench.orch.script("reviewer", [{"result": "approved", "summary": "ok"}] * 2)
+        bench.host.set_ci(PROJECT, 8, "red")
 
-        banc.play(banc.run("strict-quick", banc.state("strict-quick", "s1", issue=7)))
+        bench.play(bench.run("strict-quick", bench.state("strict-quick", "s1", issue=7)))
 
-        [_, retour] = [w["prompt"] for w in banc.orch.started if w["role"] == "developer"]
+        [_, retour] = [w["prompt"] for w in bench.orch.started if w["role"] == "developer"]
         self.assertRegex(retour, r"CI[^\n]*\bred\b")
 
 
-    def test_build_ci_en_cours_attend_le_fait_puis_merge(self):
-        banc = BancSansCi()
-        banc.orch.script("architect", [done("plan")])
-        banc.orch.script("developer", [done("coded")])
-        banc.orch.script("reviewer", [{"result": "approved", "summary": "ok"}])
-        banc.host.set_ci(PROJECT, 8, "pending")
-        run = self.build(banc)
-        self.assertEqual("waiting", banc.play(run))
-        self.assertEqual("wait_ci", banc.store.load_run("b1")["node"])
+    def test_build_running_ci_waits_for_the_fact_then_merges(self):
+        bench = BenchWithoutCi()
+        bench.orch.script("architect", [done("plan")])
+        bench.orch.script("developer", [done("coded")])
+        bench.orch.script("reviewer", [{"result": "approved", "summary": "ok"}])
+        bench.host.set_ci(PROJECT, 8, "pending")
+        run = self.build(bench)
+        self.assertEqual("waiting", bench.play(run))
+        self.assertEqual("wait_ci", bench.store.load_run("b1")["node"])
 
-        banc.host.set_ci(PROJECT, 8, "green")
-        banc.orch.send("run:b1", "fact", {"fact": "ci.green", "subject": "pr 8"}, "monitor")
+        bench.host.set_ci(PROJECT, 8, "green")
+        bench.orch.send("run:b1", "fact", {"fact": "ci.green", "subject": "pr 8"}, "monitor")
 
-        self.assertEqual("done", banc.play(banc.reload("build", "b1")))
-        self.assertEqual("merged", banc.host.pulls[(PROJECT, 8)].state)
+        self.assertEqual("done", bench.play(bench.reload("build", "b1")))
+        self.assertEqual("merged", bench.host.pulls[(PROJECT, 8)].state)
 
-    def test_question_au_proprietaire_escalade_puis_remede_answer(self):
-        banc = BancSansCi()
-        banc.host.add_issue(PROJECT, 7, "Add a wishlist")
-        banc.orch.script("developer", [{"question": "which colour?", "to": "owner", "ask_id": "a1"}, done("coded")])
-        run = banc.run("quick", banc.state("quick", "q1", issue=7))
-        self.assertEqual("escalated", banc.play(run))
-        [escalation] = banc.orch.messages_to("first-mate", "escalation")
+    def test_question_to_the_owner_escalates_then_remedy_answer(self):
+        bench = BenchWithoutCi()
+        bench.host.add_issue(PROJECT, 7, "Add a wishlist")
+        bench.orch.script("developer", [{"question": "which colour?", "to": "owner", "ask_id": "a1"}, done("coded")])
+        run = bench.run("quick", bench.state("quick", "q1", issue=7))
+        self.assertEqual("escalated", bench.play(run))
+        [escalation] = bench.orch.messages_to("first-mate", "escalation")
         self.assertEqual("question", escalation.body["cause"])
 
-        banc.remedy("q1", remedy="answer", answer="blue", decided_alone=True)
+        bench.remedy("q1", remedy="answer", answer="blue", decided_alone=True)
 
-        self.assertEqual("done", banc.play(banc.reload("quick", "q1")))
-        self.assertEqual(("a1", "blue"), banc.orch.answers[0][1:])
-        self.assertIn("decided-alone", banc.host.issues[(PROJECT, 7)].labels)
-        self.assertIn("decided_alone", banc.kinds("q1"))
+        self.assertEqual("done", bench.play(bench.reload("quick", "q1")))
+        self.assertEqual(("a1", "blue"), bench.orch.answers[0][1:])
+        self.assertIn("decided-alone", bench.host.issues[(PROJECT, 7)].labels)
+        self.assertIn("decided_alone", bench.kinds("q1"))
 
 
 SPECS = {"name": "specs", "path": "/specs", "role": "home", "project": "acme/specs"}
@@ -420,168 +420,168 @@ BLOCK = '```toml # runwright\nrepos = {}\n```'
 
 
 class TestMonorepo(unittest.TestCase):
-    """Un seul repo, specs et code ensemble : le plan et le code partagent le worktree, une seule PR."""
+    """A single repo, specs and code together: the plan and the code share the worktree, a single PR."""
 
-    def test_contrat_et_code_partent_dans_une_seule_pr_avec_ou_sans_role_home(self):
+    def test_contract_and_code_leave_in_a_single_pr_with_or_without_a_home_role(self):
         for repo in ({"name": "app", "path": REPO}, {"name": "app", "path": REPO, "role": "home"}):
             with self.subTest(role=repo.get("role")):
-                banc = BancSansCi(repos=[repo])
-                banc.host.add_issue(PROJECT, 7, "Add a wishlist")
-                banc.orch.script("architect", [done("plan, contract committed", repos=["app"])])
-                banc.orch.script("developer", [done("contract synced, coded")])
-                banc.orch.script("reviewer", [{"result": "approved", "summary": "ok"}])
-                run = banc.run("build", banc.state("build", "b1", issue=7))
+                bench = BenchWithoutCi(repos=[repo])
+                bench.host.add_issue(PROJECT, 7, "Add a wishlist")
+                bench.orch.script("architect", [done("plan, contract committed", repos=["app"])])
+                bench.orch.script("developer", [done("contract synced, coded")])
+                bench.orch.script("reviewer", [{"result": "approved", "summary": "ok"}])
+                run = bench.run("build", bench.state("build", "b1", issue=7))
 
-                self.assertEqual("done", banc.play(run))
+                self.assertEqual("done", bench.play(run))
 
                 worktree = f"{REPO}/.worktrees/chore/7-add-a-wishlist"
                 self.assertEqual([("architect", worktree), ("developer", worktree), ("reviewer", worktree)],
-                                 [(w["role"], w["cwd"]) for w in banc.orch.started])
-                reused = [e["data"].get("reused") for e in banc.store.events("b1", "action_done")
+                                 [(w["role"], w["cwd"]) for w in bench.orch.started])
+                reused = [e["data"].get("reused") for e in bench.store.events("b1", "action_done")
                           if e["node"] == "worktree"]
                 self.assertEqual([True], reused)
-                self.assertEqual([(PROJECT, 8)], list(banc.host.pulls))
-                self.assertEqual(1, len([c for c in banc.host.calls if c[0] == "merge"]))
-                self.assertEqual([], banc.orch.worktrees)
+                self.assertEqual([(PROJECT, 8)], list(bench.host.pulls))
+                self.assertEqual(1, len([c for c in bench.host.calls if c[0] == "merge"]))
+                self.assertEqual([], bench.orch.worktrees)
 
-    def test_un_repo_home_seul_sans_repos_dans_l_issue_ne_escalade_plus(self):
-        banc = BancSansCi(repos=[{"name": "app", "path": REPO, "role": "home"}])
-        banc.host.add_issue(PROJECT, 7, "Add a wishlist")
-        banc.orch.script("architect", [done("plan")])
-        banc.orch.script("developer", [done("coded")])
-        banc.orch.script("reviewer", [{"result": "approved", "summary": "ok"}])
+    def test_a_lone_home_repo_without_repos_in_the_issue_no_longer_escalates(self):
+        bench = BenchWithoutCi(repos=[{"name": "app", "path": REPO, "role": "home"}])
+        bench.host.add_issue(PROJECT, 7, "Add a wishlist")
+        bench.orch.script("architect", [done("plan")])
+        bench.orch.script("developer", [done("coded")])
+        bench.orch.script("reviewer", [{"result": "approved", "summary": "ok"}])
 
-        self.assertEqual("done", banc.play(banc.run("build", banc.state("build", "b1", issue=7))))
-        self.assertEqual([], banc.orch.messages_to("first-mate", "escalation"))
+        self.assertEqual("done", bench.play(bench.run("build", bench.state("build", "b1", issue=7))))
+        self.assertEqual([], bench.orch.messages_to("first-mate", "escalation"))
 
 
 class TestMultiRepo(unittest.TestCase):
-    def banc(self, repos_of_issue='["api", "web"]', **kwargs):
-        banc = BancSansCi(repos=[SPECS, API, WEB], **kwargs)
+    def bench(self, repos_of_issue='["api", "web"]', **kwargs):
+        bench = BenchWithoutCi(repos=[SPECS, API, WEB], **kwargs)
         body = BLOCK.format(repos_of_issue) if repos_of_issue else ""
-        banc.host.add_issue(PROJECT, 7, "Add a wishlist", body=body)
-        return banc
+        bench.host.add_issue(PROJECT, 7, "Add a wishlist", body=body)
+        return bench
 
-    def started(self, banc, role):
-        return [w["cwd"] for w in banc.orch.started if w["role"] == role]
+    def started(self, bench, role):
+        return [w["cwd"] for w in bench.orch.started if w["role"] == role]
 
-    def test_build_sur_api_et_web_ouvre_deux_pr_et_merge_api_puis_web(self):
-        banc = self.banc()
-        banc.orch.script("architect", [done("plan")])
-        banc.orch.script("developer", [done("api coded"), done("web coded")])
-        banc.orch.script("reviewer", [{"result": "approved", "summary": "ok"}] * 2)
-        run = banc.run("build", banc.state("build", "b1", issue=7))
+    def test_build_on_api_and_web_opens_two_prs_and_merges_api_then_web(self):
+        bench = self.bench()
+        bench.orch.script("architect", [done("plan")])
+        bench.orch.script("developer", [done("api coded"), done("web coded")])
+        bench.orch.script("reviewer", [{"result": "approved", "summary": "ok"}] * 2)
+        run = bench.run("build", bench.state("build", "b1", issue=7))
 
-        self.assertEqual("done", banc.play(run))
+        self.assertEqual("done", bench.play(run))
 
-        merges = [c[1:] for c in banc.host.calls if c[0] == "merge"]
+        merges = [c[1:] for c in bench.host.calls if c[0] == "merge"]
         self.assertEqual([("acme/api", 8), ("acme/web", 9)], merges)
-        # le plan s'écrit dans le worktree du repo home, sur la branche du run, jamais dans son dossier
-        self.assertEqual(["/specs/.worktrees/chore/7-add-a-wishlist"], self.started(banc, "architect"))
+        # the plan is written in the worktree of the home repo, on the run branch, never in its folder
+        self.assertEqual(["/specs/.worktrees/chore/7-add-a-wishlist"], self.started(bench, "architect"))
         self.assertEqual(["/api/.worktrees/chore/7-add-a-wishlist", "/web/.worktrees/chore/7-add-a-wishlist"],
-                         self.started(banc, "developer"))
-        self.assertEqual([], banc.orch.worktrees)  # celui du home aussi, retiré par `home_cleanup`
-        repos = banc.store.load_run("b1")["context"]["repos"]
-        self.assertNotIn("pr", repos["specs"])  # hors jeu, le repo home n'est jamais un repo de code
+                         self.started(bench, "developer"))
+        self.assertEqual([], bench.orch.worktrees)  # the home one too, removed by `home_cleanup`
+        repos = bench.store.load_run("b1")["context"]["repos"]
+        self.assertNotIn("pr", repos["specs"])  # out of play, the home repo is never a code repo
         self.assertEqual([8, 9], [repos["api"]["pr"], repos["web"]["pr"]])
-        self.assertEqual(["acme/api", "acme/web"], [project for (project, _) in banc.host.pulls])
+        self.assertEqual(["acme/api", "acme/web"], [project for (project, _) in bench.host.pulls])
 
-    def test_proof_rouge_sur_web_ne_relance_que_web(self):
-        banc = self.banc(red_in={"/web": 1})
-        banc.orch.script("architect", [done("plan")])
-        banc.orch.script("developer", [done("api"), done("web"), done("web fixed")])
-        banc.orch.script("reviewer", [{"result": "approved", "summary": "ok"}] * 2)
-        run = banc.run("build", banc.state("build", "b1", issue=7))
+    def test_red_proof_on_web_only_reruns_web(self):
+        bench = self.bench(red_in={"/web": 1})
+        bench.orch.script("architect", [done("plan")])
+        bench.orch.script("developer", [done("api"), done("web"), done("web fixed")])
+        bench.orch.script("reviewer", [{"result": "approved", "summary": "ok"}] * 2)
+        run = bench.run("build", bench.state("build", "b1", issue=7))
 
-        self.assertEqual("done", banc.play(run))
+        self.assertEqual("done", bench.play(run))
 
-        coded = self.started(banc, "developer")
+        coded = self.started(bench, "developer")
         self.assertEqual(["/api", "/web", "/web"], [c[:c.index("/.")] for c in coded])
-        proofs = [cwd for args, cwd in banc.processes if args == "make test"]
+        proofs = [cwd for args, cwd in bench.processes if args == "make test"]
         self.assertEqual(1, len([c for c in proofs if c.startswith("/api")]))
         self.assertEqual(2, len([c for c in proofs if c.startswith("/web")]))
-        self.assertEqual([], banc.store.load_run("b1")["context"]["focus"])
-        self.assertEqual(["merged", "merged"], [pr.state for pr in banc.host.pulls.values()])
+        self.assertEqual([], bench.store.load_run("b1")["context"]["focus"])
+        self.assertEqual(["merged", "merged"], [pr.state for pr in bench.host.pulls.values()])
 
-    def test_la_boucle_de_wait_ci_sur_un_second_repo_deplace_le_focus_vers_lui(self):
-        banc = self.banc()
-        states = {"acme/api": ["red", "green"], "acme/web": ["red", "green"]}  # le dernier état se répète
-        banc.host.ci_status = lambda project, pr: states[project].pop(0) if len(states[project]) > 1 else states[project][0]
-        banc.orch.script("architect", [done("plan")])
-        banc.orch.script("developer", [done("api"), done("web"), done("api fixed"), done("web fixed")])
-        banc.orch.script("reviewer", [{"result": "approved", "summary": "ok"}] * 4)
-        banc.play(banc.run("build", banc.state("build", "b1", issue=7)))
-        self.assertEqual("wait_ci.loop", banc.store.load_run("b1")["waiting"]["escalation"]["cause"])
-        self.assertEqual(["web"], banc.store.load_run("b1")["context"]["focus"])
+    def test_the_wait_ci_loop_on_a_second_repo_moves_the_focus_to_it(self):
+        bench = self.bench()
+        states = {"acme/api": ["red", "green"], "acme/web": ["red", "green"]}  # the last state repeats
+        bench.host.ci_status = lambda project, pr: states[project].pop(0) if len(states[project]) > 1 else states[project][0]
+        bench.orch.script("architect", [done("plan")])
+        bench.orch.script("developer", [done("api"), done("web"), done("api fixed"), done("web fixed")])
+        bench.orch.script("reviewer", [{"result": "approved", "summary": "ok"}] * 4)
+        bench.play(bench.run("build", bench.state("build", "b1", issue=7)))
+        self.assertEqual("wait_ci.loop", bench.store.load_run("b1")["waiting"]["escalation"]["cause"])
+        self.assertEqual(["web"], bench.store.load_run("b1")["context"]["focus"])
 
-        banc.remedy("b1", remedy="send_back", node="code", repo="web")
+        bench.remedy("b1", remedy="send_back", node="code", repo="web")
 
-        self.assertEqual("done", banc.play(banc.reload("build", "b1")))
-        coded = [cwd[:cwd.index("/.")] for cwd in self.started(banc, "developer")]
+        self.assertEqual("done", bench.play(bench.reload("build", "b1")))
+        coded = [cwd[:cwd.index("/.")] for cwd in self.started(bench, "developer")]
         self.assertEqual(["/api", "/web", "/api", "/web"], coded)
 
-    def test_issue_sans_repos_dans_un_projet_a_deux_repos_de_code_escalade(self):
-        banc = self.banc(repos_of_issue=None)
-        run = banc.run("quick", banc.state("quick", "q1", issue=7))
+    def test_an_issue_without_repos_in_a_project_with_two_code_repos_escalates(self):
+        bench = self.bench(repos_of_issue=None)
+        run = bench.run("quick", bench.state("quick", "q1", issue=7))
 
-        self.assertEqual("escalated", banc.play(run))
+        self.assertEqual("escalated", bench.play(run))
 
-        [escalation] = banc.orch.messages_to("first-mate", "escalation")
+        [escalation] = bench.orch.messages_to("first-mate", "escalation")
         self.assertEqual("repos.unknown", escalation.body["cause"])
-        self.assertEqual([], banc.orch.started)
+        self.assertEqual([], bench.orch.started)
 
-    def test_le_plan_de_l_architect_corrige_les_repos(self):
-        banc = self.banc(repos_of_issue='["api"]')
-        banc.orch.script("architect", [done("plan", repos=["web"])])
-        banc.orch.script("developer", [done("web coded")])
-        banc.orch.script("reviewer", [{"result": "approved", "summary": "ok"}])
-        run = banc.run("build", banc.state("build", "b1", issue=7))
+    def test_the_architect_plan_corrects_the_repos(self):
+        bench = self.bench(repos_of_issue='["api"]')
+        bench.orch.script("architect", [done("plan", repos=["web"])])
+        bench.orch.script("developer", [done("web coded")])
+        bench.orch.script("reviewer", [{"result": "approved", "summary": "ok"}])
+        run = bench.run("build", bench.state("build", "b1", issue=7))
 
-        self.assertEqual("done", banc.play(run))
+        self.assertEqual("done", bench.play(run))
 
-        self.assertEqual(["/web/.worktrees/chore/7-add-a-wishlist"], self.started(banc, "developer"))
-        self.assertEqual(["acme/web"], [project for (project, _) in banc.host.pulls])
+        self.assertEqual(["/web/.worktrees/chore/7-add-a-wishlist"], self.started(bench, "developer"))
+        self.assertEqual(["acme/web"], [project for (project, _) in bench.host.pulls])
 
-    def test_le_plan_qui_ecrit_un_contrat_met_le_home_en_jeu_et_le_merge_en_premier(self):
-        """L'architect commite le contrat dans le worktree du home et l'ajoute à ses repos : le home joue tout le
-        cycle (tour de code vide, sa propre preuve, PR, review, CI, merge) avant les repos de code."""
+    def test_a_plan_writing_a_contract_puts_home_in_play_and_merges_it_first(self):
+        """The architect commits the contract in the home worktree and adds it to its repos: home plays the whole
+        cycle (empty code turn, its own proof, PR, review, CI, merge) before the code repos."""
         specs = {**SPECS, "proof": "make check-contract"}
-        banc = BancSansCi(repos=[specs, API, WEB])
-        banc.host.add_issue(PROJECT, 7, "Add a wishlist", body=BLOCK.format('["api", "web"]'))
-        banc.orch.script("architect", [done("plan, contract committed", repos=["api", "web", "specs"])])
-        banc.orch.script("developer", [done("nothing to do"), done("api"), done("web")])
-        banc.orch.script("reviewer", [{"result": "approved", "summary": "ok"}] * 3)
-        run = banc.run("build", banc.state("build", "b1", issue=7))
+        bench = BenchWithoutCi(repos=[specs, API, WEB])
+        bench.host.add_issue(PROJECT, 7, "Add a wishlist", body=BLOCK.format('["api", "web"]'))
+        bench.orch.script("architect", [done("plan, contract committed", repos=["api", "web", "specs"])])
+        bench.orch.script("developer", [done("nothing to do"), done("api"), done("web")])
+        bench.orch.script("reviewer", [{"result": "approved", "summary": "ok"}] * 3)
+        run = bench.run("build", bench.state("build", "b1", issue=7))
 
-        self.assertEqual("done", banc.play(run))
+        self.assertEqual("done", bench.play(run))
 
         branch = "chore/7-add-a-wishlist"
-        self.assertEqual(["specs", "api", "web"], banc.store.load_run("b1")["context"]["in_play"])
-        self.assertEqual([f"/specs/.worktrees/{branch}"], self.started(banc, "architect"))
+        self.assertEqual(["specs", "api", "web"], bench.store.load_run("b1")["context"]["in_play"])
+        self.assertEqual([f"/specs/.worktrees/{branch}"], self.started(bench, "architect"))
         self.assertEqual([f"/{name}/.worktrees/{branch}" for name in ("specs", "api", "web")],
-                         self.started(banc, "developer"))
-        reused = [e["data"].get("reused") for e in banc.store.events("b1", "action_done") if e["node"] == "worktree"]
-        self.assertEqual([True, None, None], reused)  # le worktree du plan est celui du home, pas un second
-        proofs = [(args, cwd) for args, cwd in banc.processes if isinstance(args, str)]
+                         self.started(bench, "developer"))
+        reused = [e["data"].get("reused") for e in bench.store.events("b1", "action_done") if e["node"] == "worktree"]
+        self.assertEqual([True, None, None], reused)  # the plan worktree is the home one, not a second one
+        proofs = [(args, cwd) for args, cwd in bench.processes if isinstance(args, str)]
         self.assertEqual([("make check-contract", f"/specs/.worktrees/{branch}"),
                           ("make test", f"/api/.worktrees/{branch}"), ("make test", f"/web/.worktrees/{branch}")],
                          proofs)
-        pushes = [cwd for args, cwd in banc.processes if args[:2] == ["git", "push"]]
+        pushes = [cwd for args, cwd in bench.processes if args[:2] == ["git", "push"]]
         self.assertEqual([f"/{name}/.worktrees/{branch}" for name in ("specs", "api", "web")], pushes)
-        self.assertEqual(3, len(self.started(banc, "reviewer")))
-        self.assertEqual(3, len([e for e in banc.store.events("b1", "action_done") if e["node"] == "wait_ci"]))
-        merges = [c[1] for c in banc.host.calls if c[0] == "merge"]
-        self.assertEqual(["acme/specs", "acme/api", "acme/web"], merges)  # le contrat d'abord
-        self.assertEqual([], banc.orch.worktrees)
+        self.assertEqual(3, len(self.started(bench, "reviewer")))
+        self.assertEqual(3, len([e for e in bench.store.events("b1", "action_done") if e["node"] == "wait_ci"]))
+        merges = [c[1] for c in bench.host.calls if c[0] == "merge"]
+        self.assertEqual(["acme/specs", "acme/api", "acme/web"], merges)  # the contract first
+        self.assertEqual([], bench.orch.worktrees)
 
-    def test_issue_qui_nomme_le_repo_home_le_joue_comme_un_repo_de_code(self):
-        banc = self.banc(repos_of_issue='["specs", "api"]')
-        banc.orch.script("developer", [done("specs"), done("api")])
-        run = banc.run("quick", banc.state("quick", "q1", issue=7))
+    def test_an_issue_naming_the_home_repo_plays_it_as_a_code_repo(self):
+        bench = self.bench(repos_of_issue='["specs", "api"]')
+        bench.orch.script("developer", [done("specs"), done("api")])
+        run = bench.run("quick", bench.state("quick", "q1", issue=7))
 
-        self.assertEqual("done", banc.play(run))
+        self.assertEqual("done", bench.play(run))
 
-        self.assertEqual(["/specs", "/api"], [c[:c.index("/.")] for c in self.started(banc, "developer")])
+        self.assertEqual(["/specs", "/api"], [c[:c.index("/.")] for c in self.started(bench, "developer")])
 
 
 class TestShaping(unittest.TestCase):
@@ -591,143 +591,143 @@ class TestShaping(unittest.TestCase):
         {"key": "A", "title": "Store the wishlist", "body": "Table", "type": "Feature", "size": "medium", "milestone": "v1"},
     ]
 
-    def test_shape_jusqu_a_publish_issues(self):
-        banc = BancSansCi()
-        banc.orch.script("product", [done("drafted", drafts=self.DRAFTS)])
-        banc.orch.script("architect", [{"result": "agreed", "summary": "size S"}])
-        run = banc.run("shape", banc.state("shape", "s1", request="A wishlist"))
+    def test_shape_up_to_publish_issues(self):
+        bench = BenchWithoutCi()
+        bench.orch.script("product", [done("drafted", drafts=self.DRAFTS)])
+        bench.orch.script("architect", [{"result": "agreed", "summary": "size S"}])
+        run = bench.run("shape", bench.state("shape", "s1", request="A wishlist"))
 
-        self.assertEqual("done", banc.play(run))
+        self.assertEqual("done", bench.play(run))
 
         self.assertEqual([("worktree", "ok"), ("frame", "done"), ("advice", "agreed"), ("propose", "ok"),
                           ("ready", "approve"), ("merge", "ok"), ("publish", "ok"), ("cleanup", "ok")],
-                         banc.results("s1"))
-        self._verifie_issues_publiees(banc)
+                         bench.results("s1"))
+        self._check_published_issues(bench)
 
-    def test_shape_publie_en_proposed_puis_ready_declenche_le_building_selon_la_taille(self):
+    def test_shape_publishes_proposed_then_ready_triggers_building_by_size(self):
         from datetime import datetime, timezone
-        banc = BancSansCi()
-        banc.orch.script("product", [done("drafted", drafts=self.DRAFTS)])
-        banc.orch.script("architect", [{"result": "agreed", "summary": "size S"}])
-        banc.play(banc.run("shape", banc.state("shape", "s1", request="A wishlist")))
-        by_title = {issue.title: issue for issue in banc.host.issues.values()}
+        bench = BenchWithoutCi()
+        bench.orch.script("product", [done("drafted", drafts=self.DRAFTS)])
+        bench.orch.script("architect", [{"result": "agreed", "summary": "size S"}])
+        bench.play(bench.run("shape", bench.state("shape", "s1", request="A wishlist")))
+        by_title = {issue.title: issue for issue in bench.host.issues.values()}
         small, big = by_title["Show the wishlist"], by_title["Store the wishlist"]
         now = datetime(2026, 12, 1, tzinfo=timezone.utc)
 
         self.assertEqual(["proposed", "proposed"], [small.fields["Runwright Status"], big.fields["Runwright Status"]])
-        self.assertEqual([], monitor.probe_issues(banc.ports, banc.config, now))
-        self.assertEqual([], building.start_next(banc.ports, banc.config, PROJECT, None, "first-mate"))
+        self.assertEqual([], monitor.probe_issues(bench.ports, bench.config, now))
+        self.assertEqual([], building.start_next(bench.ports, bench.config, PROJECT, None, "first-mate"))
 
-        for issue in (small, big):  # le oui du director, sur GitHub
-            banc.host.set_field(PROJECT, issue.number, "Runwright Status", "ready")
-        small.blocked_by = []  # le bloqueur n'est pas l'objet du test
-        self.assertEqual(["sent issue.triggered to first-mate"] * 2, monitor.probe_issues(banc.ports, banc.config, now))
-        lines = building.start_next(banc.ports, banc.config, PROJECT, None, "first-mate")
+        for issue in (small, big):  # the director's yes, on GitHub
+            bench.host.set_field(PROJECT, issue.number, "Runwright Status", "ready")
+        small.blocked_by = []  # the blocker is not what this test is about
+        self.assertEqual(["sent issue.triggered to first-mate"] * 2, monitor.probe_issues(bench.ports, bench.config, now))
+        lines = building.start_next(bench.ports, bench.config, PROJECT, None, "first-mate")
         launched = [line.rsplit("(", 1)[1].partition(":")[0] for line in sorted(lines, key=_size_order)]
         self.assertEqual(["strict-quick", "build"], launched)
 
-    def test_frame_jusqu_a_publish_issues(self):
-        banc = BancSansCi()
-        banc.orch.script("product", [done("cut", drafts=self.DRAFTS)])
-        banc.orch.script("architect", [{"result": "agreed", "summary": "cut holds"}])
-        run = banc.run("frame", banc.state("frame", "f1", request="Wishlist capability"))
+    def test_frame_up_to_publish_issues(self):
+        bench = BenchWithoutCi()
+        bench.orch.script("product", [done("cut", drafts=self.DRAFTS)])
+        bench.orch.script("architect", [{"result": "agreed", "summary": "cut holds"}])
+        run = bench.run("frame", bench.state("frame", "f1", request="Wishlist capability"))
 
-        self.assertEqual("done", banc.play(run))
+        self.assertEqual("done", bench.play(run))
 
         self.assertEqual([("worktree", "ok"), ("split", "done"), ("slice", "agreed"), ("propose", "ok"),
                           ("ready", "approve"), ("merge", "ok"), ("publish", "ok"), ("cleanup", "ok")],
-                         banc.results("f1"))
-        self._verifie_issues_publiees(banc)
+                         bench.results("f1"))
+        self._check_published_issues(bench)
 
-    def test_shape_objections_renvoient_au_product(self):
-        banc = BancSansCi()
-        banc.orch.script("product", [done("v1", drafts=self.DRAFTS[1:]), done("v2", drafts=self.DRAFTS[1:])])
-        banc.orch.script("architect", [{"result": "objections", "summary": "gaps"},
+    def test_shape_objections_send_back_to_the_product(self):
+        bench = BenchWithoutCi()
+        bench.orch.script("product", [done("v1", drafts=self.DRAFTS[1:]), done("v2", drafts=self.DRAFTS[1:])])
+        bench.orch.script("architect", [{"result": "objections", "summary": "gaps"},
                                        {"result": "agreed", "summary": "ok"}])
-        run = banc.run("shape", banc.state("shape", "s1", request="A wishlist"))
+        run = bench.run("shape", bench.state("shape", "s1", request="A wishlist"))
 
-        self.assertEqual("done", banc.play(run))
-        self.assertEqual(["product", "architect", "product", "architect"], [w["role"] for w in banc.orch.started])
+        self.assertEqual("done", bench.play(run))
+        self.assertEqual(["product", "architect", "product", "architect"], [w["role"] for w in bench.orch.started])
 
-    def test_shape_travaille_dans_un_worktree_et_merge_une_pr_de_specs(self):
-        banc = BancSansCi()
-        banc.orch.script("product", [done("drafted", drafts=self.DRAFTS[1:])])
-        banc.orch.script("architect", [{"result": "agreed", "summary": "ok"}])
-        run = banc.run("shape", banc.state("shape", "shape-req-ab12", request="A wishlist!"))
+    def test_shape_works_in_a_worktree_and_merges_a_specs_pr(self):
+        bench = BenchWithoutCi()
+        bench.orch.script("product", [done("drafted", drafts=self.DRAFTS[1:])])
+        bench.orch.script("architect", [{"result": "agreed", "summary": "ok"}])
+        run = bench.run("shape", bench.state("shape", "shape-req-ab12", request="A wishlist!"))
 
-        self.assertEqual("done", banc.play(run))
+        self.assertEqual("done", bench.play(run))
 
         branch = "shape/ab12-a-wishlist"
-        self.assertEqual([f"{REPO}/.worktrees/{branch}"] * 2, [w["cwd"] for w in banc.orch.started])
-        [pr] = banc.host.pulls.values()
+        self.assertEqual([f"{REPO}/.worktrees/{branch}"] * 2, [w["cwd"] for w in bench.orch.started])
+        [pr] = bench.host.pulls.values()
         self.assertEqual((branch, "merged"), (pr.branch, pr.state))
-        self.assertEqual([], banc.orch.worktrees)
-        self.assertNotIn("Closes", [c for c in banc.host.calls if c[0] == "open_pull_request"][0][-1])
+        self.assertEqual([], bench.orch.worktrees)
+        self.assertNotIn("Closes", [c for c in bench.host.calls if c[0] == "open_pull_request"][0][-1])
 
-    def test_deux_shapes_en_parallele_deux_worktrees_deux_pr_le_second_apres_merge_de_la_base(self):
-        banc = BancSansCi()
-        banc.orch.script("product", [done("one", drafts=[self._draft("a", "One", "features/one.md")]),
+    def test_two_shapes_in_parallel_two_worktrees_two_prs_the_second_after_merging_the_base(self):
+        bench = BenchWithoutCi()
+        bench.orch.script("product", [done("one", drafts=[self._draft("a", "One", "features/one.md")]),
                                      done("two", drafts=[self._draft("b", "Two", "features/two.md")])])
-        banc.orch.script("architect", [{"result": "agreed", "summary": "ok"}] * 2)
-        first = banc.run("shape", banc.state("shape", "shape-req-aaaa", request="One", mode="assisted"))
-        second = banc.run("shape", banc.state("shape", "shape-req-bbbb", request="Two", mode="assisted"))
+        bench.orch.script("architect", [{"result": "agreed", "summary": "ok"}] * 2)
+        first = bench.run("shape", bench.state("shape", "shape-req-aaaa", request="One", mode="assisted"))
+        second = bench.run("shape", bench.state("shape", "shape-req-bbbb", request="Two", mode="assisted"))
 
-        self.assertEqual("escalated", banc.play(first))
-        self.assertEqual("escalated", banc.play(second))
+        self.assertEqual("escalated", bench.play(first))
+        self.assertEqual("escalated", bench.play(second))
 
-        self.assertEqual(2, len(banc.orch.worktrees))
-        self.assertEqual({"shape/aaaa-one", "shape/bbbb-two"}, {pr.branch for pr in banc.host.pulls.values()})
-        banc.behind.add(f"{REPO}/.worktrees/shape/bbbb-two")  # le premier merge fait prendre du retard au second
+        self.assertEqual(2, len(bench.orch.worktrees))
+        self.assertEqual({"shape/aaaa-one", "shape/bbbb-two"}, {pr.branch for pr in bench.host.pulls.values()})
+        bench.behind.add(f"{REPO}/.worktrees/shape/bbbb-two")  # the first merge makes the second fall behind
         for run_id, name in (("shape-req-aaaa", "first"), ("shape-req-bbbb", "second")):
-            banc.remedy(run_id, remedy="approve")
-            self.assertEqual("done", banc.play(banc.reload("shape", run_id)), name)
+            bench.remedy(run_id, remedy="approve")
+            self.assertEqual("done", bench.play(bench.reload("shape", run_id)), name)
 
-        self.assertEqual(["merged", "merged"], [pr.state for pr in banc.host.pulls.values()])
-        merges = [(args, cwd) for args, cwd in banc.processes if args[:2] == ["git", "merge"]]
+        self.assertEqual(["merged", "merged"], [pr.state for pr in bench.host.pulls.values()])
+        merges = [(args, cwd) for args, cwd in bench.processes if args[:2] == ["git", "merge"]]
         self.assertEqual([(["git", "merge", "--no-edit", "origin/main"], f"{REPO}/.worktrees/shape/bbbb-two")], merges)
-        pushes = [args for args, _ in banc.processes if args[:2] == ["git", "push"] and "shape/bbbb-two" in args[-1]]
-        # la publication de la branche, puis celle de sa mise à jour avant le merge
+        pushes = [args for args, _ in bench.processes if args[:2] == ["git", "push"] and "shape/bbbb-two" in args[-1]]
+        # the publication of the branch, then of its update before the merge
         self.assertEqual([["git", "push", "-u", "origin", "HEAD:refs/heads/shape/bbbb-two"]] * 2, pushes)
-        issues = {i.title: i for i in banc.host.issues.values()}
+        issues = {i.title: i for i in bench.host.issues.values()}
         self.assertIn("Spec: https://github.com/acme/app/blob/main/features/two.md", issues["Two"].body)
-        self.assertEqual({"a": issues["One"].number}, banc.store.load_run("shape-req-aaaa")["context"]["published"])
+        self.assertEqual({"a": issues["One"].number}, bench.store.load_run("shape-req-aaaa")["context"]["published"])
 
-    def test_conflit_au_merge_escalade_merge_conflict_sans_merger(self):
-        banc = BancSansCi()
-        banc.orch.script("product", [done("one", drafts=[self._draft("a", "One", "features/one.md")])])
-        banc.orch.script("architect", [{"result": "agreed", "summary": "ok"}])
-        banc.behind.add(f"{REPO}/.worktrees/shape/aaaa-one")
-        banc.conflicts.add(f"{REPO}/.worktrees/shape/aaaa-one")
-        run = banc.run("shape", banc.state("shape", "shape-req-aaaa", request="One"))
+    def test_a_merge_conflict_escalates_merge_conflict_without_merging(self):
+        bench = BenchWithoutCi()
+        bench.orch.script("product", [done("one", drafts=[self._draft("a", "One", "features/one.md")])])
+        bench.orch.script("architect", [{"result": "agreed", "summary": "ok"}])
+        bench.behind.add(f"{REPO}/.worktrees/shape/aaaa-one")
+        bench.conflicts.add(f"{REPO}/.worktrees/shape/aaaa-one")
+        run = bench.run("shape", bench.state("shape", "shape-req-aaaa", request="One"))
 
-        self.assertEqual("escalated", banc.play(run))
+        self.assertEqual("escalated", bench.play(run))
 
-        [escalation] = banc.orch.messages_to("first-mate", "escalation")
+        [escalation] = bench.orch.messages_to("first-mate", "escalation")
         self.assertEqual("merge.conflict", escalation.body["cause"])
-        self.assertEqual("open", next(iter(banc.host.pulls.values())).state)
-        self.assertIn(["git", "merge", "--abort"], [args for args, _ in banc.processes])
-        self.assertEqual([], [c for c in banc.host.calls if c[0] == "create_issue"])
+        self.assertEqual("open", next(iter(bench.host.pulls.values())).state)
+        self.assertIn(["git", "merge", "--abort"], [args for args, _ in bench.processes])
+        self.assertEqual([], [c for c in bench.host.calls if c[0] == "create_issue"])
 
-    def test_conflit_au_merge_d_un_quick_escalade_aussi(self):
-        banc = BancSansCi()
-        banc.host.add_issue(PROJECT, 7, "Add a wishlist")
-        banc.orch.script("developer", [done("coded")])
+    def test_a_merge_conflict_of_a_quick_escalates_too(self):
+        bench = BenchWithoutCi()
+        bench.host.add_issue(PROJECT, 7, "Add a wishlist")
+        bench.orch.script("developer", [done("coded")])
         worktree = f"{REPO}/.worktrees/chore/7-add-a-wishlist"
-        banc.behind.add(worktree)
-        banc.conflicts.add(worktree)
-        run = banc.run("quick", banc.state("quick", "q1", issue=7))
+        bench.behind.add(worktree)
+        bench.conflicts.add(worktree)
+        run = bench.run("quick", bench.state("quick", "q1", issue=7))
 
-        self.assertEqual("escalated", banc.play(run))
+        self.assertEqual("escalated", bench.play(run))
 
-        [escalation] = banc.orch.messages_to("first-mate", "escalation")
+        [escalation] = bench.orch.messages_to("first-mate", "escalation")
         self.assertEqual("merge.conflict", escalation.body["cause"])
 
     @staticmethod
     def _draft(key, title, spec):
         return {"key": key, "title": title, "body": "Do it", "type": "Feature", "size": "small", "spec": spec}
 
-    def _verifie_issues_publiees(self, banc):
-        by_title = {issue.title: issue for issue in banc.host.issues.values()}
+    def _check_published_issues(self, bench):
+        by_title = {issue.title: issue for issue in bench.host.issues.values()}
         store, show = by_title["Store the wishlist"], by_title["Show the wishlist"]
         self.assertEqual([store.number], show.blocked_by)
         self.assertEqual("medium", store.fields["Runwright Size"])
@@ -737,76 +737,76 @@ class TestShaping(unittest.TestCase):
 
 
 class TestQualify(unittest.TestCase):
-    def test_brouillon_avis_verdict_commentaire_puis_qualified_sans_worktree(self):
-        banc = BancSansCi()
-        banc.host.add_issue(PROJECT, 5, "Dark mode", type="Opportunity")
-        banc.orch.script("product", [done("draft"), done("Verdict: pursue", verdict="pursue")])
-        banc.orch.script("architect", [{"result": "objections", "summary": "risky"}])
+    def test_draft_advice_verdict_comment_then_qualified_without_a_worktree(self):
+        bench = BenchWithoutCi()
+        bench.host.add_issue(PROJECT, 5, "Dark mode", type="Opportunity")
+        bench.orch.script("product", [done("draft"), done("Verdict: pursue", verdict="pursue")])
+        bench.orch.script("architect", [{"result": "objections", "summary": "risky"}])
 
-        self.assertEqual("done", banc.play(banc.run("qualify", banc.state("qualify", "q5", issue=5))))
+        self.assertEqual("done", bench.play(bench.run("qualify", bench.state("qualify", "q5", issue=5))))
 
         self.assertEqual([("draft", "done"), ("advice", "objections"), ("verdict", "done"), ("label", "ok"),
-                          ("report", "ok"), ("mark", "ok")], banc.results("q5"))
-        self.assertEqual(["**done** — Verdict: pursue"], [body for _, _, body in banc.host.comments])
-        self.assertEqual("qualified", banc.host.get_issue(PROJECT, 5).fields["Runwright Status"])
-        self.assertEqual("open", banc.host.get_issue(PROJECT, 5).state)
-        self.assertEqual([], banc.orch.worktrees)
-        self.assertEqual([REPO] * 3, [w["cwd"] for w in banc.orch.started])
+                          ("report", "ok"), ("mark", "ok")], bench.results("q5"))
+        self.assertEqual(["**done** — Verdict: pursue"], [body for _, _, body in bench.host.comments])
+        self.assertEqual("qualified", bench.host.get_issue(PROJECT, 5).fields["Runwright Status"])
+        self.assertEqual("open", bench.host.get_issue(PROJECT, 5).state)
+        self.assertEqual([], bench.orch.worktrees)
+        self.assertEqual([REPO] * 3, [w["cwd"] for w in bench.orch.started])
 
 
-class TestReprise(unittest.TestCase):
-    def test_run_interrompu_pendant_le_merge_reprend_sans_rejouer_le_merge(self):
-        banc = BancSansCi()
-        banc.host.add_issue(PROJECT, 7, "Add a wishlist")
-        banc.orch.script("developer", [done("coded")])
-        run = banc.run("quick", banc.state("quick", "q1", issue=7))
-        vrai_merge = banc.host.merge
+class TestResume(unittest.TestCase):
+    def test_a_run_interrupted_during_the_merge_resumes_without_replaying_the_merge(self):
+        bench = BenchWithoutCi()
+        bench.host.add_issue(PROJECT, 7, "Add a wishlist")
+        bench.orch.script("developer", [done("coded")])
+        run = bench.run("quick", bench.state("quick", "q1", issue=7))
+        vrai_merge = bench.host.merge
 
-        def merge_puis_mort(project, pr):
+        def merge_then_die(project, pr):
             vrai_merge(project, pr)
             raise KeyboardInterrupt("the process dies right after the merge")
 
-        banc.host.merge = merge_puis_mort
+        bench.host.merge = merge_then_die
         with self.assertRaises(KeyboardInterrupt):
-            banc.play(run)
-        banc.host.merge = vrai_merge
-        self.assertEqual("merge", banc.store.load_run("q1")["node"])
+            bench.play(run)
+        bench.host.merge = vrai_merge
+        self.assertEqual("merge", bench.store.load_run("q1")["node"])
 
-        self.assertEqual("done", banc.play(banc.reload("quick", "q1")))
+        self.assertEqual("done", bench.play(bench.reload("quick", "q1")))
 
-        self.assertEqual(1, [c[0] for c in banc.host.calls].count("merge"))
-        self.assertEqual(1, len(banc.orch.started))
-        self.assertEqual(1, len(banc.host.pulls))
-        self.assertEqual("done", banc.store.load_run("q1")["status"])
+        self.assertEqual(1, [c[0] for c in bench.host.calls].count("merge"))
+        self.assertEqual(1, len(bench.orch.started))
+        self.assertEqual(1, len(bench.host.pulls))
+        self.assertEqual("done", bench.store.load_run("q1")["status"])
 
-    def test_run_en_attente_d_un_worker_reprend_sur_l_etat_relu(self):
-        banc = BancSansCi()
-        banc.host.add_issue(PROJECT, 7, "Add a wishlist")
-        banc.orch.script("developer", [{"silent": True}])
-        run = banc.run("quick", banc.state("quick", "q1", issue=7))
-        self.assertEqual("waiting", banc.play(run))
+    def test_a_run_waiting_for_a_worker_resumes_on_the_state_read_back(self):
+        bench = BenchWithoutCi()
+        bench.host.add_issue(PROJECT, 7, "Add a wishlist")
+        bench.orch.script("developer", [{"silent": True}])
+        run = bench.run("quick", bench.state("quick", "q1", issue=7))
+        self.assertEqual("waiting", bench.play(run))
 
-        worker = banc.orch.started[0]["worker"]
-        unit = banc.orch.started[0]["prompt"].split("--unit ")[1].split()[0]
-        banc.orch.send("run:q1", "report", {**done("late report"), "unit": unit}, worker)
-        self.assertEqual("done", banc.play(banc.reload("quick", "q1")))
+        worker = bench.orch.started[0]["worker"]
+        unit = bench.orch.started[0]["prompt"].split("--unit ")[1].split()[0]
+        bench.orch.send("run:q1", "report", {**done("late report"), "unit": unit}, worker)
+        self.assertEqual("done", bench.play(bench.reload("quick", "q1")))
 
-        self.assertEqual(1, len(banc.orch.started))
-        self.assertEqual("merged", next(iter(banc.host.pulls.values())).state)
+        self.assertEqual(1, len(bench.orch.started))
+        self.assertEqual("merged", next(iter(bench.host.pulls.values())).state)
 
 
 class TestDashboard(unittest.TestCase):
-    def test_le_dashboard_lit_ce_que_le_moteur_ecrit(self):
+    def test_the_dashboard_reads_what_the_engine_writes(self):
         with tempfile.TemporaryDirectory() as folder:
             db = str(Path(folder) / "runwright.db")
-            banc = BancSansCi(db)
-            banc.host.add_issue(PROJECT, 7, "Add a wishlist", milestone="v1")
-            banc.store.save_mission({"id": "mi1", "project": PROJECT, "milestone": "v1",
+            bench = BenchWithoutCi(db)
+            bench.host.add_issue(PROJECT, 7, "Add a wishlist", milestone="v1")
+            bench.store.save_mission({"id": "mi1", "project": PROJECT, "milestone": "v1",
                                      "captain": f"captain:{PROJECT}:v1", "status": "active"})
-            banc.orch.script("architect", [done("plan written")])
-            run = banc.run("build", banc.state("build", "b1", issue=7, mode="assisted", mission="v1",
+            bench.orch.script("architect", [done("plan written")])
+            run = bench.run("build", bench.state("build", "b1", issue=7, mode="assisted", mission="v1",
                                                 owner=f"captain:{PROJECT}:v1"))
-            self.assertEqual("escalated", banc.play(run))
+            self.assertEqual("escalated", bench.play(run))
 
             server = make_server(db, 0)
             thread = threading.Thread(target=server.serve_forever, daemon=True)
@@ -817,7 +817,7 @@ class TestDashboard(unittest.TestCase):
                 overview = self._get(base, "/api/overview")
                 missions = self._get(base, "/api/missions")
             finally:
-                banc.store.close()
+                bench.store.close()
                 server.shutdown()
                 server.server_close()
                 thread.join()
@@ -835,15 +835,15 @@ class TestDashboard(unittest.TestCase):
         self.assertEqual("b1", overview["escalations"][0]["run"])
         self.assertEqual(["b1"], [r["id"] for r in missions["missions"][0]["runs"]])
 
-    def test_la_demo_ecrit_des_donnees_de_la_forme_du_moteur(self):
+    def test_the_demo_writes_data_of_the_engine_shape(self):
         with tempfile.TemporaryDirectory() as folder:
             db = str(Path(folder) / "demo.db")
             demo.seed(db)
             store = SqliteStore(db)
-            banc = BancSansCi()
+            bench = BenchWithoutCi()
             for state in store.runs():
-                RunState(**state)  # la même forme que celle sérialisée par le moteur
-                nodes = banc.workflow(state["workflow"]).nodes
+                RunState(**state)  # the same shape as the one the engine serializes
+                nodes = bench.workflow(state["workflow"]).nodes
                 for event in store.events(state["id"]):
                     if event["kind"] in ("node_started", "node_result", "gate"):
                         self.assertIn(event["node"], nodes, f"{state['id']}: {event['kind']}")

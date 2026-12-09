@@ -1,4 +1,4 @@
-"""Tests de `runwright config --effective` : les couches de la config et ce qu'un lancement résoudrait."""
+"""Tests of `runwright config --effective`: the config layers and what a launch would resolve."""
 
 import os
 import re
@@ -36,7 +36,7 @@ class EffectiveTestCase(unittest.TestCase):
         _write(self.project_dir / ".runwright", text)
 
     def line(self, key: str, mission: dict | None = None) -> str:
-        """La ligne affichée d'une clé, colonnes resserrées à deux espaces."""
+        """The displayed line of a key, columns tightened to two spaces."""
         lines = effective.render(effective.layered(str(self.project_dir), mission))
         found = next(line for line in lines if line.split()[0] == key)
         return re.sub(r" {2,}", "  ", found)
@@ -48,35 +48,35 @@ def _write(folder: Path, text: str) -> None:
 
 
 class DirectorStatusesTest(EffectiveTestCase):
-    def test_c2_queue_director_montre_les_statuts_du_director_que_chaque_couche_complete(self):
+    def test_c2_queue_director_shows_the_director_statuses_each_layer_completes(self):
         self.machine('[queue]\ndirector = ["to-design"]\n')
         self.project('[queue]\ndirector = ["to-spike"]\n')
         self.assertEqual('queue.director  ["proposed", "ready", "rework", "to-design", "to-spike"]  project  '
                          '(overrides machine: ["to-design"], plugin: ["rework"])', self.line("queue.director"))
 
-    def test_c2_sans_ajout_la_ligne_dit_proposed_ready_et_rework(self):
+    def test_c2_without_an_addition_the_line_says_proposed_ready_and_rework(self):
         self.assertEqual('queue.director  ["proposed", "ready", "rework"]  plugin', self.line("queue.director"))
 
 
 class LayersTest(EffectiveTestCase):
-    def test_e1_le_projet_l_emporte_sur_le_plugin_et_le_dit(self):
+    def test_e1_the_project_wins_over_the_plugin_and_says_so(self):
         self.project("[capacity]\nlanes = 3\n")
         self.assertEqual("capacity.building.lanes  3  project  (overrides plugin: 2)", self.line("capacity.building.lanes"))
 
-    def test_e2_la_machine_l_emporte_sur_le_plugin(self):
+    def test_e2_the_machine_wins_over_the_plugin(self):
         self.machine("[trust]\ndefault = \"full\"\n")
         self.assertEqual("trust.default  \"full\"  machine  (overrides plugin: \"review\")", self.line("trust.default"))
 
-    def test_e3_une_cle_du_plugin_seul_ne_couvre_rien(self):
+    def test_e3_a_key_of_the_plugin_alone_covers_nothing(self):
         self.assertEqual("monitor.interval_seconds  30  plugin", self.line("monitor.interval_seconds"))
 
-    def test_e4_les_ordres_de_la_mission_active_couvrent_le_projet(self):
+    def test_e4_the_orders_of_the_active_mission_cover_the_project(self):
         self.project("[capacity]\nlanes = 3\n")
         mission = {"id": f"{PROJECT}:v1", "orders": {"config": {"capacity": {"lanes": 1}}}}
         self.assertEqual(f"capacity.building.lanes  1  mission {PROJECT}:v1  (overrides project: 3, plugin: 2)",
                          self.line("capacity.building.lanes", mission))
 
-    def test_e5_sans_repos_ils_sont_derives_du_dossier_du_projet(self):
+    def test_e5_without_repos_they_are_derived_from_the_project_folder(self):
         self.assertRegex(self.line("repos"), r"^repos  \[\{\"name\": \"app\", .*\}\]  derived$")
 
 
@@ -91,7 +91,7 @@ class LaunchViewTest(EffectiveTestCase):
         ports = Ports(self.host, FakeOrchestrator(), self.store, config)
         return effective.launch_view(ports, config, PROJECT, number)
 
-    def test_e6_sans_type_ni_size_le_lancement_dit_build_et_la_confiance_de_la_machine(self):
+    def test_e6_without_type_or_size_the_launch_says_build_and_the_machine_trust(self):
         self.machine('[trust]\ndefault = "full"\n')
         self.host.add_issue(PROJECT, 170, type="Task", fields={"Runwright Status": "ready"})
         lines = self.view(170)
@@ -102,12 +102,12 @@ class LaunchViewTest(EffectiveTestCase):
         self.assertEqual([], [line for line in gates if not line.endswith("  skip  trust.full")])
         self.assertEqual("A launcher's --trust/--gate can only tighten these.", lines[-1])
 
-    def test_c2_la_cellule_et_sa_couche_sont_dites(self):
+    def test_c2_the_cell_and_its_layer_are_said(self):
         self.project('[triggers]\n"ready.Task.large" = "frame"\n')
         self.host.add_issue(PROJECT, 171, type="Task", fields={"Runwright Status": "ready", "Runwright Size": "large"})
         self.assertIn("workflow  frame  (triggers ready.Task.large, project)", self.view(171))
 
-    def test_c2_un_statut_du_director_du_projet_route_vers_son_workflow(self):
+    def test_c2_a_director_status_of_the_project_routes_to_its_workflow(self):
         self.project('[queue]\ndirector = ["to-spike"]\n[triggers]\n"to-spike.*" = "spike"\n')
         workflows = self.project_dir / ".runwright" / "workflows"
         workflows.mkdir()
@@ -116,21 +116,21 @@ class LaunchViewTest(EffectiveTestCase):
         self.host.add_issue(PROJECT, 175, type="Task", fields={"Runwright Status": "to-spike", "Runwright Size": "small"})
         self.assertIn("workflow  spike  (triggers to-spike.*, project)", self.view(175))
 
-    def test_c1_une_capability_ready_part_en_frame_de_la_table_du_plugin(self):
+    def test_c1_a_ready_capability_leaves_for_frame_of_the_plugin_table(self):
         self.host.add_issue(PROJECT, 95, "Offline mode", type="Capability", fields={"Runwright Status": "ready"})
         self.assertIn("workflow  frame  (triggers ready.Capability, plugin)", self.view(95))
 
-    def test_c2_une_cellule_vide_dit_none_puis_la_confiance_et_aucun_gate(self):
+    def test_c2_an_empty_cell_says_none_then_the_trust_and_no_gate(self):
         self.project('[triggers]\n"ready.*.small" = ""\n')
         self.host.add_issue(PROJECT, 172, type="Task", fields={"Runwright Status": "ready", "Runwright Size": "small"})
         self.assertEqual([f"Launch of {PROJECT}#172", "workflow  none  (triggers ready.*.small, project)",
                           "trust  review  trust.default (plugin)"], self.view(172))
 
-    def test_c2_un_statut_sans_cellule_dit_none(self):
+    def test_c2_a_status_without_a_cell_says_none(self):
         self.host.add_issue(PROJECT, 173, type="Task", fields={"Runwright Status": "running"})
         self.assertIn("workflow  none  (no trigger for running.Task.*)", self.view(173))
 
-    def test_c4_une_cellule_fausse_ou_un_reste_de_launch_by_size_refuse_la_vue(self):
+    def test_c4_a_wrong_cell_or_a_leftover_launch_by_size_refuses_the_view(self):
         self.host.add_issue(PROJECT, 174, type="Task", fields={"Runwright Status": "ready"})
         self.project('[triggers]\n"ready.Task.large" = "biuld"\n')
         with self.assertRaisesRegex(effective.LaunchViewError, r"unknown workflow 'biuld' in \[triggers\] \"ready.Task.large\" \(project\)"):
@@ -139,18 +139,18 @@ class LaunchViewTest(EffectiveTestCase):
         with self.assertRaisesRegex(effective.LaunchViewError, r"\[launch.by_type\] and \[launch.by_size\] are replaced by \[triggers\] \(project\)"):
             self.view(174)
 
-    def test_e7_le_bloc_de_l_issue_bat_la_regle_du_type(self):
+    def test_e7_the_issue_block_beats_the_type_rule(self):
         self.host.add_issue(PROJECT, 12, type="Bug", body="```toml # runwright\nworkflow = \"build\"\n```", fields={"Runwright Status": "ready"})
         self.assertIn("workflow  build  (issue block workflow)", self.view(12))
 
-    def test_e8_le_champ_trust_traduit_et_le_gate_du_bloc(self):
+    def test_e8_the_trust_field_translated_and_the_gate_of_the_block(self):
         self.host.add_issue(PROJECT, 13, fields={"Runwright Trust": "autopilot", "Runwright Status": "ready"},
                             body="```toml # runwright\ngates = { merge = \"ask\" }\n```")
         lines = self.view(13)
         self.assertIn("trust  full  issue field Runwright Trust", lines)
         self.assertIn("gate merge  ask  issue block gates", lines)
 
-    def test_e9_un_run_vivant_montre_ce_qu_il_a_fige(self):
+    def test_e9_a_live_run_shows_what_it_froze(self):
         self.host.add_issue(PROJECT, 14)
         self.store.save_run(asdict(RunState(id="build-14-ab12", workflow="build", family="building", project=PROJECT,
                                             issue=14, trust="review", gates={"merge": "ask"}, status="waiting")))

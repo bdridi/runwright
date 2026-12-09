@@ -10,7 +10,7 @@ from unittest import mock
 from runwright import actions, cli, filing, issue_block, workflow
 from runwright.adapters.fake_code_host import FakeCodeHost
 from tests.test_building import BuildingCase
-from tests.test_e2e import PROJECT, BancSansCi, done
+from tests.test_e2e import PROJECT, BenchWithoutCi, done
 from tests.test_rework import ReworkCase
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -74,7 +74,7 @@ class RapporteDeBoutEnBout(unittest.TestCase):
     """C1 : le run d'un Spike avec une source la commente après son label et avant son rapport."""
 
     def test_c1_le_run_commente_la_source_une_fois(self):
-        banc = BancSansCi()
+        banc = BenchWithoutCi()
         banc.host.add_issue(PROJECT, 90, type="Opportunity")
         banc.host.add_issue(PROJECT, 95, "Does it hold", type="Spike", body=BLOCK)
         banc.orch.script("architect", [done("Outcome: refuted — it does not", outcome="refuted")])
