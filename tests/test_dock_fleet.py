@@ -187,7 +187,7 @@ class FleetStyleTest(unittest.TestCase):
 
     def test_les_points_remplacent_la_mer_sur_un_telephone_seulement(self):
         self.assertIn("display:none", _rule(".dk-chips"))
-        phone = PAGE.read_text().split("/* sur un téléphone la mer n'a pas la place")[1].split("@media (prefers-reduced-motion")[0]
+        phone = PAGE.read_text().split("/* on a phone the sea has no room")[1].split("@media (prefers-reduced-motion")[0]
         self.assertIn(".dk-scene { display:none; }", phone)
         self.assertIn(".dk-chips { display:inline-flex; }", phone)
 

@@ -1,7 +1,7 @@
-"""Le retour du director (`rework`) : le run qu'il rejoue et ses commentaires comme consigne (ADR 0001, décision 5).
+"""The director's return (`rework`): the run it replays and their comments as the instruction (ADR 0001, decision 5).
 
-Lit le store et le code host ; ne lance rien et n'envoie rien : `building` (pour `next`) et `monitor` (pour un run qui
-attend) l'enchaînent.
+Reads the store and the code host; launches nothing and sends nothing: `building` (for `next`) and `monitor` (for a
+run that waits) chain it.
 """
 
 from datetime import datetime
@@ -12,13 +12,14 @@ from runwright.workflow import LAST
 
 
 def last_run(store, project: str, number: int) -> dict | None:
-    """Le dernier run de l'issue (le store les rend par date de départ) ; None quand elle n'en a pas."""
+    """The issue's last run (the store returns them by start date); None when it has none."""
     runs = [run for run in store.runs(project) if run.get("issue") == number]
     return runs[-1] if runs else None
 
 
 def replayed(store, project: str, number: int, route: Route) -> Route:
-    """La route où `last` est le workflow du dernier run de l'issue ; sans run, elle reste `last` (`next` le dira)."""
+    """The route where `last` is the workflow of the issue's last run; without a run, it stays `last` (`next` will say
+    so)."""
     run = last_run(store, project, number) if route.workflow == LAST else None
     if run is None:
         return route
@@ -26,7 +27,7 @@ def replayed(store, project: str, number: int, route: Route) -> Route:
 
 
 def running_spikes(ports, project: str, number: int) -> list[int]:
-    """Les Spikes en cours dont la source est l'issue : un rework maintenant se passerait de leur résultat."""
+    """The Spikes in progress whose source is the issue: a rework now would do without their result."""
     live = ports.store.runs(project, live_only=True)
     spikes = [run["issue"] for run in live if run["workflow"] == "spike" and run.get("issue") is not None]
     return [spike for spike in spikes
@@ -34,15 +35,15 @@ def running_spikes(ports, project: str, number: int) -> list[int]:
 
 
 def ended_at(store, run_id: str) -> str | None:
-    """L'instant où le run a fini : son dernier `run_finished`, sinon son dernier événement (un vieux run) ; None sans événement."""
+    """The instant the run ended: its last `run_finished`, else its last event (an old run); None without an event."""
     events = store.events(run_id)
     finished = [event for event in events if event["kind"] == "run_finished"]
     return (finished or events)[-1]["at"] if events else None
 
 
 def comments_since(code_host, project: str, number: int, since: str | None) -> list:
-    """Les commentaires de l'issue créés après `since`, anciens d'abord. Le temps décide, jamais l'auteur (Runwright et le
-    director peuvent partager un compte) ; les instants se comparent en dates, le store écrit des millisecondes, GitHub non."""
+    """The issue's comments created after `since`, oldest first. Time decides, never the author (Runwright and the
+    director may share an account); instants compare as dates, the store writes milliseconds, GitHub does not."""
     comments = code_host.issue_comments(project, number)
     if since is None:
         return comments
@@ -51,7 +52,8 @@ def comments_since(code_host, project: str, number: int, since: str | None) -> l
 
 
 def instruction(number: int, comments: list, since_what: str) -> str:
-    """La consigne (en anglais) que porte un rework : les commentaires du director, ou de quoi relire l'issue."""
+    """The instruction (in English) a rework holds: the director's comments, or what is needed to read the issue
+    again."""
     if not comments:
         return (f"The director sent #{number} back (rework) with no new comment on the issue: "
                 "read the issue again and redo the work.")
@@ -61,7 +63,7 @@ def instruction(number: int, comments: list, since_what: str) -> str:
 
 
 def instruction_after_last_run(ports, project: str, number: int) -> str | None:
-    """La consigne depuis la fin du dernier run de l'issue ; None quand elle n'a aucun run."""
+    """The instruction since the end of the issue's last run; None when it has no run."""
     run = last_run(ports.store, project, number)
     if run is None:
         return None
@@ -70,8 +72,9 @@ def instruction_after_last_run(ports, project: str, number: int) -> str | None:
 
 
 def remedy_for(escalation: dict, text: str) -> dict:
-    """Le remède qui répond à ce qu'un run attend avec le texte du director : un gate est révisé, une question reçoit sa
-    réponse, tout autre blocage (`<node>.blocked`, `worker.dead`…) repart du nœud avec le texte."""
+    """The remedy that answers what a run is waiting for with the director's text: a gate is revised, a question gets
+    its
+    answer, any other blockage (`<node>.blocked`, `worker.dead`…) starts again from the node with the text."""
     cause = escalation.get("cause", "")
     if cause.startswith("gate."):
         return {"remedy": "revise", "instruction": text}

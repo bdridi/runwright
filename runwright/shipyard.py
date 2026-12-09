@@ -1,5 +1,5 @@
-"""Le Shipyard côté lecture : les workflows d'un projet et de la machine, avec leur verdict, leur YAML et leur dessin.
-Le dashboard ne lit rien d'autre que ces fichiers (ADR 0003, ADR 0005)."""
+"""The Shipyard on the read side: the workflows of a project and of the machine, with their verdict, their YAML and
+their drawing. The dashboard reads nothing but these files (ADR 0003, ADR 0005)."""
 
 import hashlib
 import os
@@ -11,12 +11,12 @@ from runwright import actions, blocks as building_blocks, workspace, workflow as
 from runwright.dashboard import flow
 from runwright.config import layers, load_config, registered_dir
 
-LIVE = ("running", "waiting", "escalated", "parked")  # les runs qui reprendront avec la version écrite
-MAX_BYTES = 256 * 1024  # la taille d'un workflow écrit par le Shipyard
+LIVE = ("running", "waiting", "escalated", "parked")  # the runs that will resume with the written version
+MAX_BYTES = 256 * 1024  # the size of a workflow written by the Shipyard
 
 
 class Refused(Exception):
-    """Une écriture refusée ; le message, en anglais, est rendu à la page, avec les runs vivants qui en sont la cause."""
+    """A refused write; the message, in English, is returned to the page, with the live runs that cause it."""
 
     def __init__(self, message: str, runs: list | None = None):
         super().__init__(message)
@@ -24,22 +24,22 @@ class Refused(Exception):
 
 
 def load_file(file: definitions.WorkflowFile, project_config: dict, machine_config: dict) -> definitions.Workflow:
-    """Charge un fichier avec la config de sa couche (celle de la machine pour un workflow de la machine) : le verdict
-    de `runwright workflows` et celui du Shipyard. Lève `WorkflowError` quand il est refusé."""
+    """Load a file with the config of its layer (the machine's for a workflow of the machine): the verdict of
+    `runwright workflows` and that of the Shipyard. Raises `WorkflowError` when it is refused."""
     roles, known = _validator(file.layer, project_config, machine_config)
     return definitions.load(file.path, roles=roles, actions=known)
 
 
 def _validator(layer: str, project_config: dict, machine_config: dict) -> tuple[set[str], set[str]]:
-    """Les rôles et les actions connus de la couche : ceux de la machine pour un workflow de la machine, sinon ceux du
-    projet (le plugin se lit avec la config du projet)."""
+    """The roles and actions known to the layer: the machine's for a workflow of the machine, else the project's
+    (the plugin reads with the project's config)."""
     config = machine_config if layer == "machine" else project_config
     return set(config.get("roles", {})), set(actions.registry(config))
 
 
 def workflows(project: str | None) -> dict:
-    """`{"project", "project_layer", "workflows": [ligne]}` : tous les workflows du périmètre, par couche. Un projet que
-    le registre ne connaît pas est répondu comme *All projects* (pas de couche projet)."""
+    """`{"project", "project_layer", "workflows": [row]}`: all the workflows of the scope, by layer. A project the
+    registry does not know is answered like *All projects* (no project layer)."""
     folder = _folder(project)
     project_config, machine_config = load_config(folder), load_config(None)
     pending = _uncommitted(folder)
@@ -49,8 +49,8 @@ def workflows(project: str | None) -> dict:
 
 
 def _uncommitted(folder: str | None) -> set[Path]:
-    """Les fichiers de workflow du projet que git ne tient pas à jour (non suivis ou modifiés) ; rien quand le dossier
-    n'est pas un dépôt git ou que git échoue. Une seule lecture, jamais d'écriture."""
+    """The project's workflow files git does not hold up to date (untracked or modified); nothing when the folder is
+    not a git repository or git fails. A single read, never a write."""
     if folder is None:
         return set()
     try:
@@ -84,8 +84,8 @@ def _row(file: definitions.WorkflowFile, project_config: dict, machine_config: d
 
 
 def _header(file: definitions.WorkflowFile) -> dict:
-    """La famille, l'entrée et la description lues telles quelles (chaînes seulement) : une ligne invalide montre ce
-    qu'elle peut ; un fichier qui ne se lit pas ne donne rien."""
+    """The family, input and description read as they are (strings only): an invalid row shows what it can; a file
+    that cannot be read gives nothing."""
     try:
         data = yamlish.parse(file.path.read_text(encoding="utf-8"))
     except (yamlish.YamlishError, OSError, UnicodeDecodeError):
@@ -95,8 +95,8 @@ def _header(file: definitions.WorkflowFile) -> dict:
 
 
 def workflow(project: str | None, layer: str, name: str) -> dict | None:
-    """La ligne du workflow `(layer, name)` avec son `text` (le fichier tel qu'écrit) et son `flow` (None s'il est
-    invalide) ; None quand aucun fichier ne porte ce nom dans cette couche. Jamais de chemin en entrée."""
+    """The row of workflow `(layer, name)` with its `text` (the file as written) and its `flow` (None if it is
+    invalid); None when no file bears this name in this layer. Never a path as input."""
     folder = _folder(project)
     project_config, machine_config = load_config(folder), load_config(None)
     for file in definitions.layered(folder):
@@ -113,9 +113,9 @@ def _flow(row: dict, file: definitions.WorkflowFile, project_config: dict, machi
 
 
 def check(body: dict) -> dict:
-    """Le verdict d'un texte en cours d'écriture, avec le validateur de `runwright workflows` (rôles et actions de la
-    couche visée) : `{valid, error, line, flow, name}`. Ne lève jamais pour un YAML cassé ; une couche autre que
-    `machine` est lue comme `project`."""
+    """The verdict of a text being written, with the validator of `runwright workflows` (roles and actions of the
+    targeted layer): `{valid, error, line, flow, name}`. Never raises for a broken YAML; a layer other than
+    `machine` is read as `project`."""
     layer = "machine" if body.get("layer") == "machine" else "project"
     folder = _folder(body.get("project"))
     roles, known = _validator(layer, load_config(folder), load_config(None))
@@ -128,7 +128,7 @@ def check(body: dict) -> dict:
 
 
 def _name_of(text: str) -> str | None:
-    """Le `name:` d'un texte qui se lit comme un mapping, sinon None."""
+    """The `name:` of a text that reads as a mapping, else None."""
     try:
         data = yamlish.parse(text)
     except yamlish.YamlishError:
@@ -138,8 +138,8 @@ def _name_of(text: str) -> str | None:
 
 
 def save(store, body: dict) -> dict:
-    """Écrit le workflow `body["name"]` dans sa couche (`machine` ou `project`) et rend sa ligne, comme `workflow`.
-    Ne fait que ça : jamais de `git`, jamais GitHub. Chaque refus lève `Refused`, avant d'écrire quoi que ce soit."""
+    """Write workflow `body["name"]` in its layer (`machine` or `project`) and return its row, like `workflow`.
+    Does only that: never `git`, never GitHub. Each refusal raises `Refused`, before writing anything."""
     name, layer, text = (body.get(key) for key in ("name", "layer", "text"))
     project = body.get("project")
     _check_name(name)
@@ -155,8 +155,8 @@ def save(store, body: dict) -> dict:
 
 
 def delete(store, body: dict) -> dict:
-    """Supprime le fichier du workflow `(layer, name)` (`machine` ou `project`) : rien d'autre, jamais de `git`. Refusé
-    tant qu'un run vivant le joue. Sans `confirm: true`, ne fait que vérifier : la page confirme après ce premier appel."""
+    """Delete the file of workflow `(layer, name)` (`machine` or `project`): nothing else, never `git`. Refused while a
+    live run plays it. Without `confirm: true`, only checks: the page confirms after this first call."""
     name, layer, project = body.get("name"), body.get("layer"), body.get("project")
     _check_name(name)
     folder = _check_layer(project, layer)
@@ -182,7 +182,7 @@ def _check_name(name) -> None:
 
 
 def _check_layer(project: str | None, layer: str) -> Path:
-    """Le dossier de la couche visée, ou un refus."""
+    """The folder of the targeted layer, or a refusal."""
     if layer not in ("machine", "project"):
         raise Refused("only a machine or project workflow can be written")
     if layer == "machine":
@@ -234,9 +234,9 @@ def _confirm_live_runs(runs: list[dict], name: str, confirm) -> None:
 
 
 def runs_using(store, project: str | None, layer: str, name: str) -> list[dict]:
-    """Les runs vivants (hors session du director) qui jouent le fichier `(layer, name)` : ceux du projet pour un
-    workflow de projet ; pour un workflow de la machine, ceux dont le projet n'en a pas un de même nom (un projet non
-    inscrit est gardé : sa couche projet est inconnue, mieux vaut avertir que manquer). Partagé avec la suppression."""
+    """The live runs (excluding the director's session) that play file `(layer, name)`: those of the project for a
+    project workflow; for a workflow of the machine, those whose project does not have one of the same name (an
+    unregistered project is kept: its project layer is unknown, better to warn than to miss). Shared with deletion."""
     machine = load_config(None)
     chosen = _folder(project)
     return [{"id": run["id"], "project": run["project"], "issue": run["issue"], "status": run["status"]}
@@ -252,7 +252,7 @@ def _plays(run_folder: str | None, layer: str, name: str, chosen: str | None) ->
 
 
 def _write(path: Path, text: str) -> None:
-    """Le texte tel quel : un fichier temporaire (`.tmp`, que la découverte des `*.yaml` ne voit pas) puis `os.replace`."""
+    """The text as it is: a temporary file (`.tmp`, which the discovery of `*.yaml` does not see) then `os.replace`."""
     path.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.NamedTemporaryFile("w", encoding="utf-8", newline="", dir=path.parent, suffix=".tmp",
                                      delete=False) as tmp:
@@ -273,7 +273,8 @@ def _digest(path: Path) -> str:
 
 
 def blocks(project: str | None) -> dict:
-    """Les briques d'un workflow dans le périmètre : les actions du plugin et du projet, les rôles de la config
-    effective (avec la couche qui les pose), les gates et les fins. *All projects* : celles du plugin et de la machine."""
+    """The building blocks of a workflow in the scope: the actions of the plugin and the project, the roles of the
+    effective config (with the layer that sets them), the gates and the ends. *All projects*: the plugin's and
+    machine's."""
     folder = _folder(project)
     return building_blocks.view(load_config(folder), layers(folder))

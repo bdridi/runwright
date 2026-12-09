@@ -1,7 +1,7 @@
-"""`runwright config --effective` : la config effective, couche par couche. En lecture seule.
+"""`runwright config --effective`: the effective config, layer by layer. Read-only.
 
-Un lecteur pour la CLI, hors du run. Il affiche toutes les valeurs : la config ne porte aucun secret aujourd'hui, une
-future clé qui en porterait un (un jeton) devrait être masquée ici.
+A reader for the CLI, outside the run. It displays every value: the config holds no secret today, a future key that
+held one (a token) should be masked here.
 
     layered(project_dir, mission) -> list[Entry]
     render(entries) -> list[str]
@@ -14,11 +14,11 @@ from dataclasses import dataclass, field
 from runwright import capacity, config as configs, launch as launching, routing, triggers, trust as trusting
 
 TIGHTEN_NOTE = "A launcher's --trust/--gate can only tighten these."
-NOT_LISTED = ("projects", "project_dir")  # la tuyauterie de la machine, et le dossier déjà dit dans le titre
+NOT_LISTED = ("projects", "project_dir")  # the machine's plumbing, and the folder already said in the title
 
 
 class LaunchViewError(Exception):
-    """Une vue de lancement qui s'arrête ; `lines` porte ce qui a pu être résolu, le message est en anglais."""
+    """A launch view that stops; `lines` holds what could be resolved, the message is in English."""
 
     def __init__(self, message: str, lines: list[str] | None = None):
         super().__init__(message)
@@ -30,11 +30,11 @@ class Entry:
     key: str
     value: object
     layer: str
-    overridden: list = field(default_factory=list)  # (couche, valeur), de la plus forte à la plus faible
+    overridden: list = field(default_factory=list)  # (layer, value), from strongest to weakest
 
 
 def layered(project_dir: str, mission: dict | None) -> list[Entry]:
-    """Chaque clé feuille de la config effective, triée, avec la couche qui la donne et celles qu'elle couvre."""
+    """Each leaf key of the effective config, sorted, with the layer that gives it and those it covers."""
     files = configs.layers(project_dir)
     stack = files + [("derived", _derived(files, project_dir))] + _mission_layer(mission)
     effective = _with_director_statuses(_merged(stack), files)
@@ -43,15 +43,15 @@ def layered(project_dir: str, mission: dict | None) -> list[Entry]:
 
 
 def render(entries: list[Entry]) -> list[str]:
-    """Une ligne par clé, en colonnes : clé, valeur, couche, puis les valeurs couvertes."""
+    """One line per key, in columns: key, value, layer, then the covered values."""
     rows = [(entry.key, _shown(entry.value), entry.layer, _overrides(entry)) for entry in entries]
     widths = [max((len(row[column]) for row in rows), default=0) for column in range(3)]
     return ["  ".join([*(cell.ljust(width) for cell, width in zip(row, widths)), row[3]]).rstrip() for row in rows]
 
 
 def launch_view(ports, config: dict, project: str, number: int) -> list[str]:
-    """Ce qu'un lancement de l'issue résoudrait (workflow, confiance, gates) et pourquoi ; si un run la joue, ce que
-    ce run a figé, sans rien recalculer."""
+    """What a launch of the issue would resolve (workflow, trust, gates) and why; if a run plays it, what that run has
+    frozen, recomputing nothing."""
     live = ports.store.live_run_for_issue(project, number)
     if live:
         return _frozen_lines(live)
@@ -63,21 +63,21 @@ def launch_view(ports, config: dict, project: str, number: int) -> list[str]:
         triggers.check(config, layers)
         route = triggers.route_for(issue, config, layers)
         level, level_reason = trusting.level_and_reason(config, issue, mission)
-    except ValueError as error:  # table fausse (TriggerError), bloc illisible, niveau inconnu
+    except ValueError as error:  # wrong table (TriggerError), unreadable block, unknown level
         raise LaunchViewError(str(error)) from error
     head = [f"Launch of {project}#{number}", _workflow_line(route),
             f"trust  {level}  {_with_layer(level_reason, config, mission)}"]
-    if not route.workflow:  # aucune cellule ne démarre rien : ni workflow, ni gates
+    if not route.workflow:  # no cell starts anything: neither workflow nor gates
         return head
     try:
         flow = launching.known_workflow(config, route.workflow)
         gates = _gate_lines(config, flow, level, issue)
-    except (launching.LaunchRefused, ValueError) as error:  # workflow inconnu ou invalide, politique inconnue
+    except (launching.LaunchRefused, ValueError) as error:  # unknown or invalid workflow, unknown policy
         raise LaunchViewError(str(error), head) from error
     return head + gates + [TIGHTEN_NOTE]
 
 
-# ---------- détails ----------
+# ---------- details ----------
 
 def _merged(stack: list) -> dict:
     merged = {}
@@ -87,21 +87,21 @@ def _merged(stack: list) -> dict:
 
 
 def _with_director_statuses(effective: dict, files: list) -> dict:
-    """La liste `queue.director` qu'on lit est celle des statuts du director : chaque couche y ajoute, aucune ne remplace."""
+    """The `queue.director` list one reads is that of the director's statuses: each layer adds to it, none replaces."""
     if isinstance(effective.get("queue"), dict):
         effective["queue"]["director"] = configs.director_statuses(effective, files)
     return effective
 
 
 def _derived(files: list, project_dir: str) -> dict:
-    """Ce que `load_config` complète à partir du dossier du projet : les clés que les fichiers ne donnent pas."""
+    """What `load_config` completes from the project's folder: the keys the files do not give."""
     given = _merged(files)
     completed = configs.with_project_defaults(given, project_dir)
     return {key: value for key, value in completed.items() if value != given.get(key)}
 
 
 def _mission_layer(mission: dict | None) -> list[tuple[str, dict]]:
-    """Le `[config]` des ordres de la mission, comme `launch` l'applique."""
+    """The `[config]` of the mission's orders, as `launch` applies it."""
     overrides = ((mission or {}).get("orders") or {}).get("config")
     if not isinstance(overrides, dict):
         return []
@@ -111,7 +111,7 @@ def _mission_layer(mission: dict | None) -> list[tuple[str, dict]]:
 def _read_issue(ports, project: str, number: int):
     try:
         return ports.code_host.get_issue(project, number)
-    except Exception as error:  # chaque adapter a ses erreurs
+    except Exception as error:  # each adapter has its errors
         raise LaunchViewError(f"cannot read {project}#{number}: {error}") from error
 
 
@@ -122,13 +122,13 @@ def _frozen_lines(run: dict) -> list[str]:
 
 
 def _workflow_line(route) -> str:
-    """`workflow  <wf>  (<raison>[; <repli>])` ; `none` quand rien ne démarre."""
+    """`workflow  <wf>  (<reason>[; <fallback>])`; `none` when nothing starts."""
     detail = route.reason + (f"; {route.fallback}" if route.fallback else "")
     return f"workflow  {route.workflow or 'none'}  ({detail})"
 
 
 def _with_layer(reason: str, config: dict, mission: dict | None) -> str:
-    """`trust.default` dit aussi de quelle couche il vient."""
+    """`trust.default` also says which layer it comes from."""
     if reason != "trust.default":
         return reason
     entries = layered(config["project_dir"], mission)
@@ -143,7 +143,7 @@ def _gate_lines(config: dict, flow, level: str, issue) -> list[str]:
 
 
 def _leaves(table: dict, prefix: tuple = ()):
-    """Les (chemin, valeur) d'une table : les tables se parcourent, tout le reste est une feuille."""
+    """The (path, value) of a table: tables are walked, everything else is a leaf."""
     for key, value in table.items():
         if isinstance(value, dict):
             yield from _leaves(value, (*prefix, key))
@@ -157,9 +157,9 @@ def _entry(path: tuple, value, stack: list) -> Entry:
 
 
 def _held(values: dict, path: tuple) -> tuple:
-    """Ce qu'une couche dit d'un chemin, en tuple d'un élément ; vide si elle n'en dit rien.
+    """What a layer says of a path, as a one-element tuple; empty if it says nothing.
 
-    Une valeur simple posée plus haut sur le chemin compte : une couche plus forte l'a remplacée par une table."""
+    A simple value set higher on the path counts: a stronger layer replaced it with a table."""
     for key in path:
         if not isinstance(values, dict):
             break
@@ -170,7 +170,7 @@ def _held(values: dict, path: tuple) -> tuple:
 
 
 def _shown(value) -> str:
-    """La valeur à la façon de TOML (JSON s'accorde avec lui sur les chaînes, les nombres, les booléens, les listes)."""
+    """The value the TOML way (JSON agrees with it on strings, numbers, booleans, lists)."""
     return json.dumps(value, ensure_ascii=False, default=str)
 
 

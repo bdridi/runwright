@@ -1,10 +1,11 @@
-"""Les briques d'un workflow, pour le Shipyard : les actions (celles du plugin, celles du projet), les rôles de la
-config effective, les nœuds `gate` et `parallel` et les fins. Les rôles et les actions du projet viennent de la
-config ; seul ce que le plugin dit de ses propres briques est écrit ici."""
+"""The building blocks of a workflow, for the Shipyard: the actions (the plugin's, the project's), the roles of the
+effective config, the `gate` and `parallel` nodes and the ends. The project's roles and actions come from the config;
+only what the plugin says about its own blocks is written here."""
 
 from runwright import actions
 
-# (ce qu'elle fait, ses résultats, où elle joue) : « per repo » quand le workflow met `for_each: repos` sur le nœud, « once » sinon.
+# (what it does, its results, where it plays): "per repo" when the workflow puts `for_each: repos` on the node, "once"
+# otherwise.
 BUILTIN = {
     "worktree": ("Opens the run's branch and worktree: per repo, or the home repo's alone.", ["ok"], "per repo or once"),
     "proof": ("Runs the repo's proof command in its worktree.", ["ok", "red"], "per repo"),
@@ -33,8 +34,9 @@ ENDS = [["done", "The run ends well."],
 
 
 def view(config: dict, layers: list[tuple[str, dict]]) -> dict:
-    """`config` : la config effective ; `layers` : ses couches (plugin, machine, projet), pour dire d'où vient un rôle."""
-    project = dict(layers).get("project", {})  # *All projects* : aucune couche projet, donc que les briques du plugin
+    """`config`: the effective config; `layers`: its layers (plugin, machine, project), to say where a role comes
+    from."""
+    project = dict(layers).get("project", {})  # *All projects*: no project layer, so only the plugin's blocks
     return {"actions": [_action(name, *BUILTIN[name]) for name in actions.ACTIONS],
             "project_actions": [_project_action(name, project["actions"][name]["command"])
                                 for name in sorted(actions.project_actions(project))],
@@ -56,6 +58,6 @@ def _role(name: str, role: dict, layer: str) -> dict:
 
 
 def _layer_of(layers: list, role: str) -> str:
-    """La dernière couche qui écrit quelque chose du rôle : « project » quand le projet le surcharge."""
+    """The last layer that writes something about the role: "project" when the project overrides it."""
     setting = [name for name, layer in layers if (layer.get("roles") or {}).get(role)]
     return setting[-1] if setting else "plugin"

@@ -1,21 +1,21 @@
-"""Le Box Office : où part l'argent, pour décider quoi alléger. Les runs d'un côté, le pilotage de l'autre.
+"""The Box Office: where the money goes, to decide what to lighten. The runs on one side, steering on the other.
 
-Le module ne lit rien : il compte les lignes de coût (`costs`) et les runs que le serveur lui passe. Rien n'est deviné :
-un run sans coût ou une ligne sans prix sont comptés dans la couverture, pas dans les dollars. Un run n'entre dans les
-statistiques par run (médiane, distribution) que fini et chiffré.
+The module reads nothing: it counts the cost lines (`costs`) and the runs the server passes it. Nothing is guessed: a
+run without a cost or a line without a price are counted in the coverage, not in the dollars. A run only enters the
+per-run statistics (median, distribution) once finished and priced.
 """
 
 from datetime import date, timedelta
 from statistics import mean, median
 
 FINISHED = ("done", "parked", "failed")
-BUCKETS = (1, 2, 3, 5, 8)  # les bornes en dollars de la distribution des runs finis
+BUCKETS = (1, 2, 3, 5, 8)  # the dollar bounds of the distribution of finished runs
 DAYS = 30
 TOP = 10
 
 
 def runs_report(runs: list[dict], rows: list[dict], today: str) -> dict:
-    """Ce que coûtent les runs : couverture, totaux, par workflow, distribution, rôle, modèle, shaping, jour, top."""
+    """What the runs cost: coverage, totals, per workflow, distribution, role, model, shaping, day, top."""
     by_run = _usd_by_run(rows)
     finished = [run for run in runs if run["status"] in FINISHED and by_run.get(run["id"]) is not None]
     return {
@@ -33,16 +33,16 @@ def runs_report(runs: list[dict], rows: list[dict], today: str) -> dict:
 
 
 def piloting_report(rows: list[dict], runs_usd: float, today: str) -> dict:
-    """Ce que coûte l'orchestration (first-mate, captains) : total, part du tout, par agent, par jour."""
+    """What orchestration costs (first-mate, captains): total, share of the whole, per agent, per day."""
     usd = _sum(row["usd"] for row in rows)
     return {"usd": usd, "share": usd / (usd + runs_usd) if usd + runs_usd else 0.0, "totals": _totals(rows),
             "by_agent": _by_key(rows, "agent"), "by_day": _by_day(rows, today)}
 
 
-# ---------- les morceaux ----------
+# ---------- the pieces ----------
 
 def _usd_by_run(rows: list[dict]) -> dict:
-    """Le coût connu de chaque run ; None pour un run dont aucune ligne n'a de prix."""
+    """The known cost of each run; None for a run none of whose lines has a price."""
     found: dict = {}
     for row in rows:
         if row["usd"] is not None:
@@ -96,7 +96,7 @@ def _by_key(rows: list[dict], key: str) -> list[dict]:
 
 
 def _shaping(finished: list[dict], by_run: dict) -> list[dict]:
-    """Le shaping interactif (la session du director) face à l'autopilot et à l'assisted : coût médian d'un run."""
+    """Interactive shaping (the director's session) against autopilot and assisted: median cost of a run."""
     modes: dict = {}
     for run in finished:
         if run["workflow"] in ("shape", "frame"):

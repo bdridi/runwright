@@ -1,7 +1,8 @@
-"""Les issues qu'un statut de la file déclenche, et le lancement de la suite (`runwright next`).
+"""The issues a queue status triggers, and the launch of what follows (`runwright next`).
 
-Le statut du director (`proposed`, `ready`, ou ceux que `[queue] director` ajoute) déclenche l'issue quand la table `[triggers]` y nomme un workflow.
-Déterministe : il choisit le workflow par la table des déclencheurs (`triggers.route_for`) et laisse `launch` garder la capacité.
+The director's status (`proposed`, `ready`, or those `[queue] director` adds) triggers the issue when the `[triggers]`
+table names a workflow for it. Deterministic: it picks the workflow by the trigger table (`triggers.route_for`) and
+leaves `launch` to guard the capacity.
 """
 
 from typing import NamedTuple
@@ -12,16 +13,17 @@ from runwright.workflow import LAST
 
 
 def start_next(ports, config: dict, project: str, issues: list[int] | None, caller: str) -> list[str]:
-    """Lance ou reprend ce qui peut l'être ; rend une ligne par issue : `resumed <run> at <node>`, `launched <run> (<workflow>: <raison>[; <repli>])`
-    (la cellule qui a décidé, sa couche, et le repli quand le fourre-tout a décidé) ou `waiting: <raison>`."""
+    """Launch or resume what can be; return one line per issue: `resumed <run> at <node>`, `launched <run> (<workflow>:
+    <reason>[; <fallback>])`
+    (the cell that decided, its layer, and the fallback when the catch-all decided) or `waiting: <reason>`."""
     launching.check_triggers(config)
     numbers = issues if issues else _discovered(ports, config, project, caller)
     return [_start_one(ports, config, project, number, caller) for number in numbers]
 
 
 class Triggered(NamedTuple):
-    """Une issue qu'un statut de la file démarre : son statut, sa route (None si son bloc est illisible) et la famille
-    du workflow (`building` quand il est inconnu ou que la route l'est : `next` dira pourquoi)."""
+    """An issue a queue status starts: its status, its route (None if its block is unreadable) and the family of the
+    workflow (`building` when it is unknown or the route is: `next` will say why)."""
     issue: object
     status: str
     route: object
@@ -29,13 +31,13 @@ class Triggered(NamedTuple):
 
 
 def triggered_issues(ports, config: dict, project: str) -> list[Triggered]:
-    """Les issues ouvertes dans un statut du director (`proposed`, `ready`, `[queue] director`) dont la table
-    `[triggers]` nomme un workflow, sans run vivant. Ne lève jamais pour une issue : un bloc illisible ou un workflow
-    inconnu la gardent.
+    """The open issues in a director's status (`proposed`, `ready`, `[queue] director`) for which the `[triggers]`
+    table names a workflow, without a live run. Never raises for an issue: an unreadable block or an unknown workflow
+    keeps it.
 
-    Rien d'autre ne la cache : une issue qui revient dans un statut du director (un run fini, un retour du director)
-    est une nouvelle entrée, que la clé du monitor (`issue.triggered:<projet>#<n>:<statut>:<runs de l'issue>`) ne
-    signale qu'une fois (ADR 0001, décision 3)."""
+    Nothing else hides it: an issue that comes back to a director's status (a finished run, a return from the director)
+    is a new entry, which the monitor's key (`issue.triggered:<project>#<n>:<status>:<runs of the issue>`) signals
+    only once (ADR 0001, decision 3)."""
     families: dict[str, str] = {}
     found = []
     for status in director_statuses(config, capacity.layers_of(config, None)):
@@ -47,9 +49,9 @@ def triggered_issues(ports, config: dict, project: str) -> list[Triggered]:
 
 
 def waiting_rows(ports, config: dict, project: str, triggered: list[Triggered]) -> list[dict]:
-    """Parmi les issues déclenchées, celles qui attendent de démarrer, dans leur ordre : `ready`, sans bloqueur ouvert,
-    chacune avec le workflow que `next` lui donnera. Un bloqueur est ouvert quand la liste des issues ouvertes le porte :
-    aucune lecture de plus dans un tour du monitor."""
+    """Among the triggered issues, those waiting to start, in their order: `ready`, without an open blocker, each with
+    the workflow `next` will give it. A blocker is open when the list of open issues holds it: no extra read in a
+    monitor round."""
     ready = queue_settings(config)["ready"]
     still_open = {issue.number for issue in ports.code_host.open_issues(project)}
     rows = []
@@ -63,8 +65,8 @@ def waiting_rows(ports, config: dict, project: str, triggered: list[Triggered]) 
 
 
 def _next_workflow(ports, config: dict, project: str, found: Triggered) -> str | None:
-    """Le workflow du run parqué que `next` reprendra, sinon celui de la route ; None quand `next` ne démarrerait rien
-    (bloc illisible, `rework` sans run à rejouer)."""
+    """The workflow of the parked run `next` will resume, else the route's; None when `next` would start nothing
+    (unreadable block, `rework` without a run to replay)."""
     if parked := launching.resumable_run(ports.store, config, project, found.issue.number):
         return parked["workflow"]
     if found.route is None or found.route.workflow == LAST:
@@ -73,7 +75,8 @@ def _next_workflow(ports, config: dict, project: str, found: Triggered) -> str |
 
 
 def attempts(store, project: str, number: int) -> int:
-    """Combien de runs l'issue a déjà eu : la clé qui permet de signaler de nouveau une issue relancée après un échec."""
+    """How many runs the issue has already had: the key that allows signalling again an issue relaunched after a
+    failure."""
     return sum(1 for run in store.runs(project) if run.get("issue") == number)
 
 
@@ -86,8 +89,8 @@ def _discovered(ports, config: dict, project: str, caller: str) -> list[int]:
 
 
 def _route_of(ports, config: dict, project: str, issue) -> tuple:
-    """La route de l'issue, où `last` est déjà le workflow de son dernier run, et la config qui la juge (celle de sa mission) ;
-    lève `ValueError` d'un bloc illisible."""
+    """The issue's route, where `last` is already the workflow of its last run, and the config that judges it (its
+    mission's); raises `ValueError` for an unreadable block."""
     mission = routing.mission_of(ports.store, project, issue)
     policy = launching.config_of_mission(config, mission)
     route = triggers.route_for(issue, policy, capacity.layers_of(config, mission))
@@ -97,12 +100,12 @@ def _route_of(ports, config: dict, project: str, issue) -> tuple:
 def _route_or_none(ports, config: dict, project: str, issue):
     try:
         return _route_of(ports, config, project, issue)[0]
-    except ValueError:  # bloc illisible : l'issue est gardée, `next` dira pourquoi
+    except ValueError:  # unreadable block: the issue is kept, `next` will say why
         return None
 
 
 def _family_of(config: dict, route, families: dict) -> str:
-    """La famille du workflow de la route, chaque nom chargé une fois ; `building` quand il est inconnu ou invalide."""
+    """The family of the route's workflow, each name loaded once; `building` when it is unknown or invalid."""
     if route is None or not route.workflow:
         return "building"
     if route.workflow not in families:
@@ -130,21 +133,21 @@ def _start_one(ports, config: dict, project: str, number: int, caller: str) -> s
         note = _mark_in_progress(ports, config, project, number)
     except launching.LaunchRefused as error:
         return f"waiting: {error}"
-    except Exception as error:  # issue illisible, bloc mal formé
+    except Exception as error:  # unreadable issue, malformed block
         return f"waiting: cannot start {project}#{number}: {error}"
     return f"launched {run_id} ({_label(route)}){note}"
 
 
 def _rework_instruction(ports, config: dict, project: str, issue) -> str | None:
-    """Ce que le director a dit depuis le dernier run, quand l'issue est en `rework` (quelle que soit la cellule) ; calculée
-    avant le lancement, car le run neuf devient le dernier."""
+    """What the director said since the last run, when the issue is in `rework` (whatever the cell); computed before
+    the launch, since the new run becomes the last one."""
     if str(issue.fields.get(field_names(config)["status"]) or "").lower() != REWORK:
         return None
     return rework.instruction_after_last_run(ports, project, issue.number)
 
 
 def _resume_one(ports, config: dict, parked: dict, caller: str, instruction: str | None) -> str:
-    """Le run parqué repart sur son nœud au lieu d'un run neuf, sous les gardes de l'issue."""
+    """The parked run starts again on its node instead of a new run, under the guards of the issue."""
     launching.check_playable(ports, parked["project"], parked["issue"], caller)
     launching.resume(ports, config, parked["id"], instruction)
     note = _mark_in_progress(ports, config, parked["project"], parked["issue"])
@@ -152,13 +155,13 @@ def _resume_one(ports, config: dict, parked: dict, caller: str, instruction: str
 
 
 def _status_of(config: dict, issue) -> str:
-    """Le statut de l'issue, dit comme une phrase (« is 'ready' » ou « has no status »)."""
+    """The issue's status, said as a sentence ("is 'ready'" or "has no status")."""
     status = issue.fields.get(field_names(config)["status"])
     return f"is {status!r}" if status else "has no status"
 
 
 def _check_fallback(route, config: dict, project: str, number: int) -> None:
-    """Avec `[launch] fallback = "refuse"`, une issue que la règle n'a pas su router attend."""
+    """With `[launch] fallback = "refuse"`, an issue the rule could not route waits."""
     if not route.fallback:
         return
     policy = config.get("launch", {}).get("fallback", "launch")
@@ -170,7 +173,7 @@ def _check_fallback(route, config: dict, project: str, number: int) -> None:
 
 
 def _note_fallback(ports, run_id: str, route) -> None:
-    """Un choix par défaut se lit aussi dans le journal du run."""
+    """A default choice also reads in the run's journal."""
     if route.fallback:
         ports.store.append(run_id, "workflow_defaulted", None,
                            {"workflow": route.workflow, "reason": route.fallback})
@@ -181,7 +184,7 @@ def _label(route) -> str:
 
 
 def _mark_in_progress(ports, config: dict, project: str, number: int) -> str:
-    """Pose la valeur `in_progress` de la file, si le projet en définit une ; le run part même si le champ refuse."""
+    """Set the queue's `in_progress` value, if the project defines one; the run leaves even if the field refuses."""
     queue = queue_settings(config)
     if not queue["in_progress"]:
         return ""
@@ -192,20 +195,20 @@ def _mark_in_progress(ports, config: dict, project: str, number: int) -> str:
     return ""
 
 
-# ---------- migrer vers les champs préfixés ----------
+# ---------- migrate to the prefixed fields ----------
 
 LEGACY_TRUST = {"autopilot": "full", "assisted": "supervised"}
 LEGACY_STATUS = {"review": "to-approve"}
 LEGACY_SIZE = {"s": "small", "m": "medium", "l": "large"}
-MIGRATED_KEYS = {"size": ("size",), "trust": ("trust", "mode")}  # les clés du bloc que chaque champ remplace
+MIGRATED_KEYS = {"size": ("size",), "trust": ("trust", "mode")}  # the block keys each field replaces
 
 
 def migrate_fields(ports, config: dict, project: str, status_from: str = "Runwright status",
                    mode_from: str = "Mode") -> list[str]:
-    """Recopie les anciens champs (et la taille et la confiance du bloc) dans les champs de `[fields]`, issues ouvertes
-    et fermées, puis retire du bloc ce qui est recopié. Un champ déjà rempli n'est pas écrasé : rejouable.
+    """Copy the old fields (and the size and trust of the block) into the `[fields]` fields, open and closed issues,
+    then remove from the block what is copied. A field already filled is not overwritten: replayable.
 
-    Refuse hors du quai, ou tant qu'un run du projet est vivant. Une ligne par écriture ou échec, puis la fin."""
+    Refuses outside the dock, or while a run of the project is live. One line per write or failure, then the end."""
     _check_can_migrate(ports, project)
     names = field_names(config)
     _check_targets_exist(ports, project, names)
@@ -239,7 +242,7 @@ def _migrate_issue(ports, names: dict, issue, project: str, status_from: str, mo
             continue
         try:
             ports.code_host.set_field(project, issue.number, names[key], value)
-        except Exception as error:  # la valeur reste dans le bloc : un rejeu la reprendra
+        except Exception as error:  # the value stays in the block: a replay will take it again
             kept.add(key)
             lines.append(f"#{issue.number}: cannot set {names[key]} = {value}: {error}")
         else:

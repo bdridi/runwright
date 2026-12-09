@@ -1,11 +1,11 @@
-"""Le quota de l'abonnement Claude : la part utilisée des fenêtres de 5 heures et de 7 jours, et quand elles repartent.
+"""The quota of the Claude subscription: the used share of the 5-hour and 7-day windows, and when they start again.
 
-Claude Code envoie à sa statusline, sur l'entrée standard, un JSON dont `rate_limits` porte ces fenêtres
-(`used_percentage`, ou `utilization` ; `resets_at` en secondes ou millisecondes) ; c'est la seule voie qui donne ce
-chiffre. `runwright statusline`, passée aux sessions que runwright lance (first-mate, captains), le note dans
-`~/.runwright/capacity/claude.json`, puis lance la statusline des réglages de l'utilisateur avec la même entrée (celle d'Orca
-continue ainsi de lui poster ses chiffres) et rend son affichage, à défaut une ligne courte. Elle ne lève jamais.
-Le quota est global au compte : c'est une jauge, pas un coût attribuable à un run.
+Claude Code sends its statusline, on standard input, a JSON whose `rate_limits` holds these windows
+(`used_percentage`, or `utilization`; `resets_at` in seconds or milliseconds); it is the only way that gives this
+figure. `runwright statusline`, passed to the sessions runwright launches (first-mate, captains), notes it in
+`~/.runwright/capacity/claude.json`, then runs the statusline of the user's settings with the same input (Orca's thus
+keeps posting its figures to it) and returns its display, failing that a short line. It never raises.
+The quota is global to the account: it is a gauge, not a cost that can be attributed to a run.
 """
 
 import json
@@ -15,21 +15,21 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 WINDOWS = {"five_hour": "5h", "seven_day": "7d"}
-STALE_AFTER = timedelta(minutes=45)  # au-delà, le chiffre date : aucune session de runwright n'a tourné depuis
+STALE_AFTER = timedelta(minutes=45)  # beyond that, the figure is dated: no runwright session has run since
 CHAIN_TIMEOUT_SECONDS = 5
-MILLISECONDS_FROM = 1e10  # un instant au-delà est en millisecondes
+MILLISECONDS_FROM = 1e10  # an instant beyond this is in milliseconds
 SELF = "runwright statusline"
-SETTINGS = json.dumps({"statusLine": {"type": "command", "command": SELF}})  # pour `claude --settings`
+SETTINGS = json.dumps({"statusLine": {"type": "command", "command": SELF}})  # for `claude --settings`
 
 
 def default_path() -> Path:
-    """Le fichier du quota de Claude : `~/.runwright/capacity/claude.json`."""
+    """Claude's quota file: `~/.runwright/capacity/claude.json`."""
     from runwright.config import runwright_home
     return runwright_home() / "capacity" / "claude.json"
 
 
 def statusline(payload: str, path: Path, config_dir: Path | None = None, now: str | None = None) -> str:
-    """Note les fenêtres du JSON de Claude Code, puis rend l'affichage de la statusline de l'utilisateur, ou la nôtre."""
+    """Note the windows of Claude Code's JSON, then return the display of the user's statusline, or ours."""
     windows = _windows_of(_rate_limits_in(payload))
     if windows:
         _record(path, windows, now or datetime.now(timezone.utc).isoformat())
@@ -38,7 +38,7 @@ def statusline(payload: str, path: Path, config_dir: Path | None = None, now: st
 
 
 def read(path: Path, now: str | None = None) -> dict | None:
-    """Le dernier quota noté, `stale` s'il date de plus de 45 minutes ; None si rien n'a jamais été noté."""
+    """The last noted quota, `stale` if it is more than 45 minutes old; None if nothing was ever noted."""
     try:
         noted = json.loads(Path(path).read_text(encoding="utf-8"))
         captured = datetime.fromisoformat(noted["captured_at"])
@@ -48,7 +48,7 @@ def read(path: Path, now: str | None = None) -> dict | None:
     return {**noted, "stale": moment - captured > STALE_AFTER}
 
 
-# ---------- les détails ----------
+# ---------- the details ----------
 
 def _rate_limits_in(payload: str):
     try:
@@ -75,7 +75,7 @@ def _window(raw) -> dict | None:
 
 
 def _instant(moment) -> str:
-    """L'instant de remise à zéro en ISO UTC ; vide s'il n'est ni un nombre (secondes ou millisecondes) ni une date."""
+    """The reset instant in ISO UTC; empty if it is neither a number (seconds or milliseconds) nor a date."""
     try:
         if isinstance(moment, str) and not moment.strip().replace(".", "", 1).isdigit():
             return datetime.fromisoformat(moment.replace("Z", "+00:00")).astimezone(timezone.utc).isoformat()
@@ -89,13 +89,13 @@ def _record(path: Path, windows: dict, now: str) -> None:
     try:
         Path(path).parent.mkdir(parents=True, exist_ok=True)
         Path(path).write_text(json.dumps({"captured_at": now, "windows": windows}), encoding="utf-8")
-    except OSError:  # un dossier illisible ne coûte que ce chiffre : la statusline continue
+    except OSError:  # an unreadable folder only costs this figure: the statusline goes on
         pass
 
 
 def _users_statusline(payload: str, config_dir: Path | None) -> str:
-    """L'affichage de la statusline des réglages de l'utilisateur ; vide s'il n'en a pas, si c'est la nôtre, ou si elle
-    échoue."""
+    """The display of the statusline of the user's settings; empty if they have none, if it is ours, or if it
+    fails."""
     command = _users_command(config_dir)
     if not command or SELF in command:
         return ""

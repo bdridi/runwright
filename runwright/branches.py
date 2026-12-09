@@ -1,4 +1,4 @@
-"""Le préfixe d'une branche : la table `[branches]`, un préfixe par type d'issue, `"*"` pour les autres.
+"""A branch's prefix: the `[branches]` table, one prefix per issue type, `"*"` for the others.
 
     prefix(config, issue_type) -> str
     errors(config) -> list[str]
@@ -8,18 +8,18 @@ import re
 
 from runwright import config as configs
 
-SHAPING_PREFIX = "shape"  # une branche de shaping porte des specs, pas le travail de l'issue : la table n'y change rien
+SHAPING_PREFIX = "shape"  # a shaping branch holds specs, not the work of the issue: the table changes nothing there
 FALLBACK_KEY = "*"
-FALLBACK_PREFIX = "chore"  # une config sans `[branches]` : celle du plugin le dit toujours
-COMPONENT = re.compile(r"[A-Za-z0-9_-][A-Za-z0-9_.-]*")  # ce qu'il y a entre deux `/`
+FALLBACK_PREFIX = "chore"  # a config without `[branches]`: the plugin's always gives it
+COMPONENT = re.compile(r"[A-Za-z0-9_-][A-Za-z0-9_.-]*")  # what lies between two `/`
 
 
 class InvalidPrefix(ValueError):
-    """Un préfixe dont git ne ferait pas une branche ; le message est en anglais."""
+    """A prefix git would not make a branch of; the message is in English."""
 
 
 def prefix(config: dict, issue_type: str | None) -> str:
-    """Le préfixe du type d'issue, sinon celui de `"*"` ; lève `InvalidPrefix` s'il n'est pas valide."""
+    """The prefix of the issue type, else that of `"*"`; raises `InvalidPrefix` if it is not valid."""
     table = _table(config)
     key = issue_type if issue_type in table else FALLBACK_KEY
     if not _is_valid(table[key]):
@@ -28,11 +28,11 @@ def prefix(config: dict, issue_type: str | None) -> str:
 
 
 def errors(config: dict) -> list[str]:
-    """Le refus de chaque préfixe invalide de la table."""
+    """The refusal of each invalid prefix of the table."""
     return [_refusal(config, key, value) for key, value in _table(config).items() if not _is_valid(value)]
 
 
-# ---------- détails ----------
+# ---------- details ----------
 
 def _table(config: dict) -> dict:
     return {FALLBACK_KEY: FALLBACK_PREFIX, **(config.get("branches") or {})}
@@ -51,7 +51,7 @@ def _refusal(config: dict, key: str, value) -> str:
 
 
 def _layer_of(config: dict, key: str, value) -> str | None:
-    """La couche la plus forte qui donne cette valeur ; None quand aucun fichier ne la donne (ordres d'une mission)."""
+    """The strongest layer that gives this value; None when no file gives it (orders of a mission)."""
     holders = [name for name, values in configs.layers(config.get("project_dir"))
                if (values.get("branches") or {}).get(key) == value]
     return holders[-1] if holders else None

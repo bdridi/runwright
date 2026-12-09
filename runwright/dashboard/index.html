@@ -6,7 +6,7 @@
 <title>Runwright · Dashboard</title>
 <link rel="stylesheet" href="/vendor/fontawesome/css/all.min.css">
 <style>
-/* Thème d'Orca : les jetons de l'app, clair puis sombre (le système par défaut, le bouton pour forcer). */
+/* Orca's theme: the app's tokens, light then dark (the system by default, the button to force it). */
 @font-face { font-family:"Geist"; src:url("/vendor/geist/geist-latin-wght-normal.woff2") format("woff2"); font-weight:100 900; font-display:swap; }
 @font-face { font-family:"Geist Mono"; src:url("/vendor/geist/geist-mono-latin-wght-normal.woff2") format("woff2"); font-weight:100 900; font-display:swap; }
 :root {
@@ -50,7 +50,7 @@ h2 { font-size:15px; margin:0; }
 h3 { font-size:11px; text-transform:uppercase; letter-spacing:.07em; color:var(--muted); margin:0 0 8px; display:flex; align-items:center; gap:8px; }
 .empty { color:var(--muted); padding:24px 0; text-align:center; }
 
-/* rôles, pastilles, badges */
+/* roles, pills, badges */
 .role { display:inline-flex; align-items:center; gap:5px; font-weight:600; color:var(--r); }
 .role::before { content:""; width:7px; height:7px; border-radius:50%; background:var(--r); }
 .r-product { --r:var(--product); } .r-architect { --r:var(--architect); } .r-developer { --r:var(--developer); }
@@ -65,7 +65,7 @@ h3 { font-size:11px; text-transform:uppercase; letter-spacing:.07em; color:var(-
 @keyframes blink { 50% { opacity:.25; } }
 @keyframes pulse { 0% { stroke-opacity:1; } 50% { stroke-opacity:.25; } 100% { stroke-opacity:1; } }
 
-/* cartes génériques */
+/* generic cards */
 .card { background:var(--card); border:1px solid var(--line); border-radius:var(--radius); padding:14px 16px; }
 .metrics { display:grid; grid-template-columns:repeat(auto-fit, minmax(130px, 1fr)); gap:8px; }
 .metric { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:9px 12px; }
@@ -87,13 +87,13 @@ table.list tr[data-href] { cursor:pointer; } table.list tr[data-href]:hover td {
 .tabs button { border:0; background:none; padding:3px 10px; border-radius:6px; font-size:12px; color:var(--muted); }
 .tabs button[aria-pressed="true"] { background:var(--card); color:var(--fg); box-shadow:0 1px 2px rgba(0,0,0,.08); }
 
-/* le fil (v1) */
+/* the thread (v1) */
 .steps { margin:2px 0 0; padding:0; list-style:none; font-size:12px; }
 .steps li::before { content:"· "; color:var(--faint); }
 pre.text { white-space:pre-wrap; word-break:break-word; margin:6px 0 0; padding:8px 10px; border-radius:8px; background:var(--soft); font-size:12px; line-height:1.5; }
 
-  /* Le dashboard : vue d'ensemble, un onglet par workflow, missions, coûts ; le graphe d'un run en Mermaid. Données : /api/*, lues dans la base. */
-  /* le quai : un bandeau nautique bas sous l'en-tête (l'icône, les mots, la mer, les boutons) */
+  /* The dashboard: overview, one tab per workflow, missions, costs; a run's graph in Mermaid. Data: /api/*, read from the database. */
+  /* the dock: a low nautical banner under the header (the icon, the words, the sea, the buttons) */
   .dockbar { display:flex; align-items:center; gap:10px 12px; min-height:48px; padding:4px 16px; overflow:hidden; border-bottom:1px solid var(--line); background:var(--sea-bg); font-size:13px; }
   .dockbar[hidden] { display:none; }
   .dockbar.docking { background:var(--warn-bg); --sea-line:var(--q-dot); }
@@ -109,11 +109,11 @@ pre.text { white-space:pre-wrap; word-break:break-word; margin:6px 0 0; padding:
   @keyframes dkbob { 0%, 100% { transform:translateY(0) rotate(-3deg); } 50% { transform:translateY(-2px) rotate(3deg); } }
   .dk-scene.approach .dk-boat { animation:dkapproach 16s ease-in-out infinite; }
   @keyframes dkapproach { 0% { left:-30px; opacity:0; } 8% { opacity:1; } 85% { left:calc(100% - 62px); opacity:1; } 100% { left:calc(100% - 62px); opacity:0; } }
-  /* la flotte : un bateau par run vivant, à la place que dit son avancement, dans la couleur de son projet */
+  /* the fleet: one boat per live run, at the place its progress says, in the colour of its project */
   .dk-scene.fleet { flex:1 1 220px; min-width:120px; height:48px; }
   .dk-scene.fleet .dk-boat { bottom:14px; left:var(--x); color:var(--c); }
   .dk-scene.fleet .dk-boat.row2 { bottom:21px; }
-  /* les issues prêtes qui attendent : à l'ancre en rang à gauche, l'ancre dans l'eau */
+  /* the ready issues that wait: anchored in a row on the left, the anchor in the water */
   .dk-scene.fleet .dk-boat.anchored { width:20px; height:19px; bottom:15px; }
   .dk-boat.anchored svg { animation:dkmoor 5s ease-in-out infinite; }
   @keyframes dkmoor { 0%, 100% { transform:rotate(-1.5deg); } 50% { transform:rotate(1.5deg); } }
@@ -127,20 +127,20 @@ pre.text { white-space:pre-wrap; word-break:break-word; margin:6px 0 0; padding:
   .dockbar .dock-acts label { display:inline-flex; align-items:center; gap:7px; min-height:36px; font-size:12.5px; color:var(--muted); cursor:pointer; }
   .dockbar .btn { min-height:34px; padding:0 14px; border-radius:8px; font-weight:600; }
   .dockbar.docking .btn, .dockbar.docked .btn { background:var(--strong); color:var(--on-strong); border-color:var(--strong); }
-  /* sur un téléphone la mer n'a pas la place : les mots et les boutons passent à la ligne, la flotte devient des points ;
-     au retour au port seul le phare reste */
+  /* on a phone the sea has no room: the words and buttons wrap, the fleet becomes dots;
+     on the return to port only the lighthouse stays */
   @media (max-width:900px) {
     .dockbar { flex-wrap:wrap; padding:6px 16px; } .dk-txt { flex:1 1 150px; } .dk-scene { display:none; }
     .dk-chips { display:inline-flex; }
     .dk-scene.approach { display:block; flex:none; min-width:0; width:30px; } .approach .dk-wave, .approach .dk-boat { display:none; }
     .dockbar .dock-acts label { min-height:40px; font-size:12px; } .dockbar .btn { min-height:40px; }
   }
-  /* « réduire les animations » : la même image, arrêtée */
+  /* "reduce motion": the same picture, stopped */
   @media (prefers-reduced-motion: reduce) {
     .dk-wave, .dk-boat, .dk-scene.approach .dk-boat, .dk-boat svg, .dk-boat.anchored svg { animation:none; }
     .dk-scene.approach .dk-boat { left:calc(100% - 62px); }
   }
-  /* l'en-tête : le nom, le projet, les quatre sections ; une deuxième ligne de sous-onglets sur les pages de liste */
+  /* the header: the name, the project, the four sections; a second row of sub-tabs on the list pages */
   body { display:flex; flex-direction:column; min-height:100%; }
   .top { min-height:52px; display:flex; align-items:center; gap:16px; padding:0 16px; border-bottom:1px solid var(--line); background:var(--bg); position:sticky; top:0; z-index:5; flex-wrap:wrap; }
   .top nav { display:flex; gap:4px; margin-left:8px; }
@@ -160,7 +160,7 @@ pre.text { white-space:pre-wrap; word-break:break-word; margin:6px 0 0; padding:
   .subnav a:hover { color:var(--fg); } .subnav a.on { border-bottom-color:var(--fg); color:var(--fg); font-weight:500; }
   .subnav a small { color:var(--faint); font-family:"Geist Mono", ui-monospace, monospace; font-size:11.5px; font-weight:400; }
   .tabbar { display:none; }
-  /* les workflows : le bandeau des actifs */
+  /* the workflows: the banner of the active ones */
   .lband { display:flex; align-items:stretch; gap:0; margin:4px 0 14px; background:var(--card); border:1px solid var(--line); border-radius:12px; box-shadow:0 1px 2px rgba(0,0,0,.04); overflow:hidden; }
   .lt-row { display:flex; border-right:1px solid var(--line); }
   .lt { display:grid; grid-template-columns:auto auto; grid-template-rows:auto auto; column-gap:8px; align-items:center; padding:12px 18px; border:0; background:none; text-align:left; position:relative; min-width:112px; }
@@ -191,7 +191,7 @@ pre.text { white-space:pre-wrap; word-break:break-word; margin:6px 0 0; padding:
   .lf-w button b { color:var(--fg); font-variant-numeric:tabular-nums; } .lf-w button:hover, .lf-w button.on { color:var(--fg); } .lf-w button.on { text-decoration:underline; text-underline-offset:3px; }
   .lquiet { display:flex; align-items:center; gap:8px; padding:0 18px; color:var(--faint); font-size:12.5px; }
   .fclear { display:inline-flex; align-items:center; gap:5px; border:0; background:none; color:var(--muted); font-size:12.5px; cursor:pointer; padding:0 6px; } .fclear:hover { color:var(--fg); }
-  /* les workflows : la barre de filtres */
+  /* the workflows: the filter bar */
   .wf-hero { display:flex; align-items:center; } .wf-hero .reset { margin-left:auto; }
   .reset { display:inline-flex; align-items:center; gap:7px; height:32px; padding:0 12px; border:1px solid var(--line); border-radius:9px; background:var(--card); font-size:12.5px; color:var(--faint); }
   .reset.on { color:var(--fg); border-color:color-mix(in srgb, var(--fg) 25%, transparent); box-shadow:0 1px 2px rgba(0,0,0,.06); } .reset.on:hover { background:var(--soft); } .reset:disabled { cursor:default; opacity:.6; }
@@ -223,7 +223,7 @@ pre.text { white-space:pre-wrap; word-break:break-word; margin:6px 0 0; padding:
   .fq.set { border-color:var(--accent, var(--focus)); box-shadow:0 0 0 3px color-mix(in srgb, var(--accent, var(--focus)) 14%, transparent); color:var(--accent, var(--focus)); }
   .fq input { border:0; background:none; outline:none; color:var(--fg); font:inherit; font-size:12.5px; width:180px; }
   .fq:focus-within { border-color:var(--focus); }
-  /* les workflows : une ligne dit ce qu'est l'élément, l'en-tête d'un run aussi */
+  /* the workflows: one line says what the item is, so does a run's header */
   .d-kick { display:flex; align-items:center; gap:8px; margin-bottom:6px; } .d-title { margin:0; } .d-branch { display:flex; width:fit-content; align-items:center; gap:7px; margin:6px 0 8px; font-size:12px; color:var(--muted); background:var(--soft); padding:3px 9px; border-radius:7px; }
   table.wfl td.el { max-width:420px; } .el-1 { display:flex; align-items:center; gap:8px; min-width:0; } .ttl { font-weight:500; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .rid { font-family:"Geist Mono", ui-monospace, monospace; font-size:11px; color:var(--faint); margin-top:1px; padding-left:2px; }
@@ -243,14 +243,14 @@ pre.text { white-space:pre-wrap; word-break:break-word; margin:6px 0 0; padding:
   .crumbs { font-size:13px; color:var(--muted); display:flex; gap:6px; flex-wrap:wrap; align-items:center; } .crumbs a { text-decoration:underline; text-underline-offset:3px; text-decoration-color:var(--line); } .crumbs a:hover { color:var(--fg); } .crumbs b { color:var(--fg); font-weight:500; }
   .hero-line { display:flex; flex-wrap:wrap; align-items:center; gap:10px; color:var(--muted); font-size:13px; }
   .more { font-size:12.5px; color:var(--focus); }
-  /* runner : robot pour un agent, engrenage pour le script, silhouette pour le Director */
+  /* runner: a robot for an agent, a gear for the script, a silhouette for the Director */
   .rn { display:inline-grid; place-items:center; width:22px; height:22px; border-radius:50%; font-size:11px; flex:none; color:var(--r); background:color-mix(in srgb, var(--r) 15%, transparent); }
   .rn.script { --r:var(--script); border-radius:5px; } .rn.human { --r:var(--director); }
   .outc { font-size:11px; font-weight:700; padding:0 7px; border-radius:999px; white-space:nowrap; }
   .outc.ok { color:var(--ok); background:var(--ok-bg); } .outc.failed { color:var(--bad); background:var(--bad-bg); } .outc.escalated, .outc.stopped, .outc.timeout { color:var(--warn); background:var(--warn-bg); }
   .outc.running { color:var(--run); background:var(--run-bg); }
   .elapsed { font-variant-numeric:tabular-nums; }
-  /* Les cartes de workflows */
+  /* The workflow cards */
   .now-grid { display:grid; gap:12px; grid-template-columns:repeat(auto-fit, minmax(400px, 1fr)); }
   .now-card { display:grid; gap:10px; } .now-card:hover { border-color:var(--faint); } .now-card.esc { border-color:color-mix(in srgb, var(--warn) 50%, var(--line)); }
   .now-big { display:flex; gap:10px; align-items:center; font-size:16px; } .now-big .elapsed { margin-left:auto; font-size:20px; font-weight:700; }
@@ -263,12 +263,12 @@ pre.text { white-space:pre-wrap; word-break:break-word; margin:6px 0 0; padding:
   .chips { display:flex; flex-wrap:wrap; gap:6px; }
   .chip { display:inline-flex; gap:6px; align-items:center; padding:3px 9px; border:1px solid var(--line); border-radius:999px; font-size:12px; background:var(--card); }
   .chip:hover { border-color:var(--faint); } .chip.on { border-color:var(--fg); box-shadow:0 0 0 1px var(--fg) inset; }
-  /* diagrammes */
+  /* diagrams */
   .diagrams { display:grid; gap:14px; }
   .diag { background:var(--card); border:1px solid var(--line); border-radius:var(--radius); padding:12px 14px; overflow:auto; }
   .diag .mermaid { display:flex; justify-content:center; } .diag svg { max-width:100%; height:auto; }
   .diag-note { font-size:12px; color:var(--muted); margin-top:4px; }
-  /* la scène d'un workflow : en cours cerclé d'orange qui clignote, bloqué cerclé de rouge ; son SVG garde sa taille */
+  /* a workflow's scene: running circled in blinking orange, blocked circled in red; its SVG keeps its size */
   .diag.stage svg { max-width:none; }
   .gn.now { border-color:var(--q-dot); background:color-mix(in srgb, var(--q-dot) 16%, var(--card)); box-shadow:0 0 0 3px var(--q-dot); animation:ring 1.4s infinite; }
   .gn.stuck { border-color:var(--bad); background:var(--bad-bg); box-shadow:0 0 0 3px var(--bad); }
@@ -334,7 +334,7 @@ pre.text { white-space:pre-wrap; word-break:break-word; margin:6px 0 0; padding:
   .fr { list-style:none; margin:0; padding:0; display:grid; gap:6px; font-size:13px; }
   .fr li { display:grid; grid-template-columns:22px minmax(0,1fr); gap:6px; align-items:start; }
   .fr li i { color:var(--warn); padding-top:3px; }
-  /* Les dépenses : types de tokens et modèles : palette catégorielle validée (clair puis sombre). */
+  /* The spending: token types and models: validated categorical palette (light then dark). */
   :root { --k1:#2a78d6; --k2:#eb6834; --k3:#1baf7a; --k4:#eda100; --k5:#e87ba4; }
   @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --k1:#3987e5; --k2:#d95926; --k3:#199e70; --k4:#c98500; --k5:#d55181; } }
   :root[data-theme="dark"] { --k1:#3987e5; --k2:#d95926; --k3:#199e70; --k4:#c98500; --k5:#d55181; }
@@ -349,7 +349,7 @@ pre.text { white-space:pre-wrap; word-break:break-word; margin:6px 0 0; padding:
   .dgrid .card { min-width:0; overflow-x:auto; }
   .dgrid table.costs td:first-child { white-space:normal; } .dgrid table.costs th { white-space:nowrap; }
   table.list tr.grp td { background:var(--soft); font-size:11px; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); font-weight:600; padding:5px 12px; }
-  /* la page détail d'un run : l'en-tête, les chiffres, un panneau à onglets (Graphe, Chronologie, Rapports, Coût) */
+  /* a run's detail page: the header, the figures, a tabbed panel (Graph, Timeline, Reports, Cost) */
   .sp { display:inline-flex; align-items:center; gap:6px; font-size:11px; font-weight:600; padding:1px 8px; border-radius:999px; white-space:nowrap; background:var(--soft); color:var(--muted); }
   .sp.ok { background:var(--ok-bg); color:var(--ok); } .sp.run { background:var(--run-bg); color:var(--run); } .sp.q { background:var(--q-bg); color:var(--q); } .sp.bad { background:var(--bad-bg); color:var(--bad); }
   .sp.big { font-size:11.5px; padding:2px 9px; } .sp i.dot { width:6px; height:6px; border-radius:50%; background:currentColor; } .sp.run i.dot { background:var(--run-dot); } .sp.q i.dot { background:var(--q-dot); }
@@ -376,7 +376,7 @@ pre.text { white-space:pre-wrap; word-break:break-word; margin:6px 0 0; padding:
   .ptabs button:hover { color:var(--fg); } .ptabs button[aria-selected="true"] { border-bottom-color:var(--fg); color:var(--fg); font-weight:500; }
   .panel-b { padding:12px 16px 16px; display:grid; gap:12px; } .panel-b > * { min-width:0; }
   .filter-bar { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
-  /* le Fil : une ligne par événement, elle se déplie */
+  /* the Thread: one line per event, it unfolds */
   ol.fil { list-style:none; margin:0; padding:0; } ol.fil > li { border-bottom:1px solid var(--line); }
   .er { width:100%; display:grid; grid-template-columns:44px 28px minmax(140px, 220px) minmax(0, 1fr) auto 16px; grid-template-areas:"at ic who sm bd ch"; gap:10px; align-items:center; padding:9px 0; border:0; background:transparent; color:var(--fg); text-align:left; }
   .er.nox { cursor:default; }
@@ -390,7 +390,7 @@ pre.text { white-space:pre-wrap; word-break:break-word; margin:6px 0 0; padding:
   .kv { display:grid; grid-template-columns:140px minmax(0, 1fr); gap:4px 12px; font-size:12.5px; } .kv > span:nth-child(odd) { color:var(--muted); } .kv > span:nth-child(even) { word-break:break-word; }
   .kv .mono { font-size:12px; }
   pre.term { margin:0; padding:10px 12px; border-radius:8px; background:#0a0a0a; color:#e5e5e5; border:1px solid rgba(255,255,255,.09); font-size:12px; line-height:1.5; white-space:pre-wrap; word-break:break-word; overflow:auto; max-height:360px; }
-  /* Transitions : un graphe en HTML et SVG */
+  /* Transitions: a graph in HTML and SVG */
   .tscroll { overflow-x:auto; }
   .quota .stack { grid-template-columns:140px minmax(0,1fr) 52px; } .quota .small { font-size:11.5px; margin:-2px 0 6px 150px; }
   .quota .track { position:relative; height:12px; background:var(--soft); border-radius:3px; overflow:hidden; }
@@ -410,7 +410,7 @@ pre.text { white-space:pre-wrap; word-break:break-word; margin:6px 0 0; padding:
   .metric b { font-weight:600; }
   .metric .unit { display:block; color:var(--muted); font-size:11.5px; line-height:1.35; }
   .now-grid { grid-template-columns:repeat(auto-fit, minmax(min(400px, 100%), 1fr)); } .dgrid { grid-template-columns:repeat(auto-fit, minmax(min(440px, 100%), 1fr)); }
-  /* téléphone : une barre de cinq sections en bas, les sous-onglets en pastilles qu'on fait défiler */
+  /* phone: a bar of five sections at the bottom, the sub-tabs as scrollable pills */
   @media (max-width:900px) {
     html, body { height:auto; }
     body { padding-bottom:72px; }
@@ -427,7 +427,7 @@ pre.text { white-space:pre-wrap; word-break:break-word; margin:6px 0 0; padding:
     .fbar, .sstrip { max-width:calc(100vw - 32px); }
     table.wfl td { padding:10px 8px; } table.wfl th { padding:8px; }
     .fclear { min-height:44px; }
-    /* des cibles de 44 px sans changer le dessin : la zone touchée déborde ce qui est peint */
+    /* 44 px targets without changing the drawing: the touch area overflows what is painted */
     .stseg { margin:-4px 0; } .stseg button { min-height:44px; position:relative; z-index:0; }
     .stseg button[aria-pressed="true"] { background:none; box-shadow:none; }
     .stseg button[aria-pressed="true"]::before { content:""; position:absolute; inset:4px 0; z-index:-1; border-radius:8px; background:var(--card); box-shadow:0 1px 2px rgba(0,0,0,.08), 0 0 0 1px var(--line); }
@@ -442,14 +442,14 @@ pre.text { white-space:pre-wrap; word-break:break-word; margin:6px 0 0; padding:
     .ptabs { margin-left:0; width:100%; }
   }
 
-  /* Ajouts V2 : les agents de la machine (first-mate, captain, monitor) et les rôles de la V2 */
+  /* V2 additions: the machine's agents (first-mate, captain, monitor) and the V2 roles */
   :root { --first-mate:#be123c; --monitor:#0f766e; }
   @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --first-mate:#fb7185; --monitor:#2dd4bf; } }
   :root[data-theme="dark"] { --first-mate:#fb7185; --monitor:#2dd4bf; }
   .r-first-mate { --r:var(--first-mate); } .r-monitor { --r:var(--monitor); } .r-captain { --r:var(--captain); }
   .r-product { --r:var(--product); } .r-architect { --r:var(--architect); } .r-developer { --r:var(--developer); } .r-reviewer { --r:var(--reviewer); }
   .sp.park { background:var(--soft); color:var(--muted); }
-  /* Le coût par rôle : une barre empilée et sa légende. */
+  /* The cost per role: a stacked bar and its legend. */
   .icost { display:grid; gap:10px; } .runsplit { display:grid; gap:8px; margin-bottom:12px; } .runsplit h3 { margin:0; }
   .ic-h { display:flex; align-items:baseline; gap:6px 12px; flex-wrap:wrap; } .ic-h b { font-size:15px; font-weight:650; } .ic-h span { color:var(--muted); font-size:12.5px; }
   .rsplit { display:flex; gap:2px; height:18px; border-radius:6px; overflow:hidden; background:var(--soft); }
@@ -465,7 +465,7 @@ pre.text { white-space:pre-wrap; word-break:break-word; margin:6px 0 0; padding:
   .esc-card { display:grid; gap:8px; border-color:color-mix(in srgb, var(--warn) 50%, var(--line)); }
   .esc-card .head { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
   .rec { padding:8px 10px; border-radius:8px; background:var(--soft); }
-  /* La mission : le titre, l'objectif et sa cible, le voyage en mer (clair ou sombre avec le thème), les deux phases. */
+  /* The mission: the title, the objective and its target, the voyage at sea (light or dark with the theme), the two phases. */
   .mission { display:grid; gap:12px; margin-bottom:28px; }
   .mission > *, .phases > * { min-width:0; } .pg-t { overflow-wrap:anywhere; }
   .m-title { font-size:23px; font-weight:600; line-height:1.3; letter-spacing:-.01em; margin:8px 0 0; overflow-wrap:anywhere; }
@@ -510,7 +510,7 @@ pre.text { white-space:pre-wrap; word-break:break-word; margin:6px 0 0; padding:
   details.card summary { cursor:pointer; } details.card[open] summary { margin-bottom:8px; }
   @media (max-width:820px) { .phases { grid-template-columns:minmax(0, 1fr); } }
   @media (max-width:520px) { .m-title { font-size:21px; } .obj-more { min-height:40px; } .pg-row { grid-template-columns:40px minmax(0, 1fr); } .pg-row > .sp { grid-column:2; justify-self:start; } }
-  /* La carte du captain : l'avatar et sa bulle, puis les faits. */
+  /* The captain's card: the avatar and its bubble, then the facts. */
   .captain { display:grid; grid-template-columns:minmax(260px, 1fr) minmax(0, 1.6fr); gap:12px 24px; align-items:start; }
   .cap-l { display:flex; gap:14px; align-items:flex-start; min-width:0; }
   .cap-av { width:84px; height:84px; flex:none; border-radius:50%; border:1px solid var(--line); }
@@ -526,23 +526,23 @@ pre.text { white-space:pre-wrap; word-break:break-word; margin:6px 0 0; padding:
   @media (max-width:520px) { .cap-av { width:72px; height:72px; } }
   .graph-note { font-size:12px; color:var(--muted); }
 
-  /* La sidebar : les projets avec leurs signaux (runs vivants, escalades), puis la santé, le thème, l'horloge et la
-     version du plugin. Une couleur d'accent marque où l'on est ; un chiffre en couleur demande qu'on le regarde. */
+  /* The sidebar: the projects with their signals (live runs, escalations), then the health, the theme, the clock and the
+     plugin version. An accent colour marks where one is; a coloured figure asks to be looked at. */
   :root { --accent:#4f46e5; --accent-bg:#eef2ff; --on-accent:#fff; }
   @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --accent:#a5b4fc; --accent-bg:rgba(99,102,241,.18); --on-accent:#1e1b4b; } }
   :root[data-theme="dark"] { --accent:#a5b4fc; --accent-bg:rgba(99,102,241,.18); --on-accent:#1e1b4b; }
   body { display:grid; grid-template-columns:300px minmax(0, 1fr); height:100%; }
   .shell { display:flex; flex-direction:column; min-width:0; min-height:0; }
   .side { display:flex; flex-direction:column; gap:14px; min-height:0; overflow:auto; padding:14px 10px; border-right:1px solid var(--line); background:var(--bg); }
-  /* la marque : un chapeau de paille à ruban rouge posé sur une barre à roue, un dessin vectoriel */
+  /* the brand: a straw hat with a red band on a ship's wheel, a vector drawing */
   .side .brand { display:flex; align-items:center; gap:9px; flex:none; min-height:40px; padding:2px 6px; border-radius:9px; }
   .side .brand:hover { background:var(--soft); } .side .brand b { font-size:15px; font-weight:650; letter-spacing:-.01em; }
   .logo { width:28px; height:28px; flex:none; } .logo .tile { fill:var(--accent); }
   .logo .wheel { fill:none; stroke:var(--on-accent); stroke-linecap:round; } .logo .hub { fill:var(--on-accent); }
   .logo .hat { fill:#f2d27e; } .logo .hat-brim { fill:#e9c46a; } .logo .hat-band { fill:#d62839; } .logo .hat-edge { fill:none; stroke:#c99a3c; stroke-width:.9; }
   .side-h { padding:0 8px; font-size:11px; font-weight:600; text-transform:uppercase; letter-spacing:.07em; color:var(--faint); margin-bottom:-8px; }
-  /* une carte bordée par projet, la choisie mise en avant ; « All projects » reste en place, la liste des projets défile
-     seule entre elle et le pied de la sidebar. La marge négative laisse la place au contour d'une carte. */
+  /* a bordered card per project, the chosen one highlighted; "All projects" stays in place, the project list scrolls
+     alone between it and the foot of the sidebar. The negative margin leaves room for a card's outline. */
   .side > * { flex:none; }
   .plist { display:grid; grid-template-columns:minmax(0, 1fr); grid-auto-rows:max-content; align-content:start; gap:8px; flex:1 1 0; min-height:96px; overflow-y:auto; padding:4px; margin:-4px; }
   .pc { display:grid; grid-template-columns:minmax(0, 1fr); gap:7px; width:100%; padding:10px 11px; border:1px solid var(--line); border-radius:11px; background:var(--card); color:var(--fg); font-size:13px; text-align:left; }
@@ -574,7 +574,7 @@ pre.text { white-space:pre-wrap; word-break:break-word; margin:6px 0 0; padding:
   .subnav a.on { border-bottom-color:var(--accent); color:var(--accent); }
   .more { color:var(--accent); }
   .kpi b.run, .metric b.run { color:var(--run); } .kpi b.q, .metric b.q { color:var(--q); } .kpi b.accent { color:var(--accent); } .kpi b.bad { color:var(--bad); }
-  /* les couloirs par famille : sous chaque projet, les jauges de la machine en pied, la page Shipyard > Capacity */
+  /* the lanes per family: under each project, the machine's gauges at the foot, the Shipyard > Capacity page */
   :root { --shaping:#9333ea; }
   @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --shaping:#c084fc; } }
   :root[data-theme="dark"] { --shaping:#c084fc; }
@@ -597,7 +597,7 @@ pre.text { white-space:pre-wrap; word-break:break-word; margin:6px 0 0; padding:
   .scroll-x { overflow-x:auto; }
   .note { padding:9px 12px; border-radius:var(--radius); background:var(--warn-bg); color:var(--warn); } .note.failing { background:var(--bad-bg); color:var(--bad); }
   .note.ok { background:var(--ok-bg); color:var(--ok); }
-  /* la Clinic : le rapport du doctor, une carte par portée, un contrôle par ligne */
+  /* the Clinic: the doctor report, one card per scope, one check per line */
   .dr-card { display:grid; gap:2px; padding:0; overflow:hidden; }
   .dr-h { display:flex; align-items:center; gap:10px; flex-wrap:wrap; padding:11px 16px; border-bottom:1px solid var(--line); background:var(--soft); }
   .dr-h b { font-size:14px; } .dr-h small { color:var(--muted); font-family:"Geist Mono", ui-monospace, monospace; font-size:11.5px; } .dr-h .sp { margin-left:auto; }
@@ -609,8 +609,8 @@ pre.text { white-space:pre-wrap; word-break:break-word; margin:6px 0 0; padding:
   .dr-fix { grid-column:2; display:flex; gap:10px; align-items:flex-start; margin-top:2px; padding:8px 11px; border-radius:8px; background:var(--soft); border-left:3px solid var(--fixc, var(--q-dot)); font-size:12.5px; }
   .dr-fix.failing { --fixc:var(--bad); } .dr-fix b { color:var(--fg); white-space:nowrap; } .dr-fix code { background:var(--card); border:1px solid var(--line); padding:0 5px; border-radius:4px; font-size:12px; }
   .phone-brand, .phone-scope, .side-close, .backdrop { display:none; }
-  /* téléphone : la marque et le bouton du périmètre ouvrent la page ; la sidebar devient un tiroir posé sur elle */
-  /* Le Shipyard : les workflows par couche, un workflow ouvert (son graphe, son YAML) */
+  /* phone: the brand and the scope button open the page; the sidebar becomes a drawer laid over it */
+  /* The Shipyard: the workflows by layer, an open workflow (its graph, its YAML) */
   .sy-head { display:flex; flex-wrap:wrap; align-items:center; gap:10px 14px; margin:12px 0 14px; } .sy-head h1 { margin:0; font-size:22px; } .sy-head .sub { color:var(--muted); font-size:13px; }
   .sy-group { margin-bottom:16px; padding:0; overflow:hidden; } .sy-group > h3 { margin:0; padding:11px 16px; border-bottom:1px solid var(--line); display:flex; align-items:baseline; gap:8px; }
   .sy-group > h3 small { color:var(--faint); font-family:"Geist Mono", ui-monospace, monospace; font-weight:400; font-size:12px; text-transform:none; letter-spacing:0; }
@@ -648,7 +648,7 @@ pre.text { white-space:pre-wrap; word-break:break-word; margin:6px 0 0; padding:
     .sy-row { grid-template-columns:minmax(0, 1fr); gap:6px; padding:12px 14px; min-height:44px; } .sy-row > * { justify-self:start; } .sy-row .in { display:none; } .sy-row .mk { justify-content:flex-start; }
     .sy-group > h3 .path { display:none; }
   }
-  /* L'éditeur : le YAML, sa validité et son graphe, côte à côte puis empilés (le graphe d'abord) */
+  /* The editor: the YAML, its validity and its graph, side by side then stacked (the graph first) */
   .sy-btn.strong { background:var(--strong); border-color:var(--strong); color:var(--on-strong); } .sy-btn.danger { color:var(--bad); } .sy-btn.danger.strong { background:var(--bad); border-color:var(--bad); color:#fff; }
   .sy-btn:disabled { opacity:.45; cursor:not-allowed; }
   .sy-tag.warn { border-color:transparent; background:var(--warn-bg); color:var(--warn); }
@@ -741,24 +741,24 @@ pre.text { white-space:pre-wrap; word-break:break-word; margin:6px 0 0; padding:
 <div class="offline" id="offline" hidden></div>
 <div class="tip" id="tip" role="tooltip" hidden></div>
 <script>
-/* --- outils --------------------------------------------------------------------------------- */
-let OV = null, version = '', DATA = null;   // OV : la vue d'ensemble ; DATA : ce que la route courante a demandé en plus
+/* --- tools ---------------------------------------------------------------------------------- */
+let OV = null, version = '', DATA = null;   // OV: the overview; DATA: what the current route asked for on top
 const now = () => Date.now();
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;'}[c]));
 const clock = at => new Date(at).toLocaleTimeString('en-GB', {hour:'2-digit', minute:'2-digit'});
 const stamp = at => `${new Date(at).toLocaleDateString('en-GB', {day:'numeric', month:'short'})}, ${clock(at)}`;
 const secs = (a, b) => Math.max(0, Math.round(((b ? +new Date(b) : now()) - +new Date(a)) / 1000));
 const dur = s => s < 60 ? `${s} s` : s < 3600 ? `${Math.floor(s / 60)} min${s < 600 ? ' ' + String(s % 60).padStart(2, '0') : ''}` : s < 172800 ? `${Math.floor(s / 3600)} h ${String(Math.floor(s % 3600 / 60)).padStart(2, '0')}` : `${Math.round(s / 86400)} d`;
-/* Une date relative ne garde qu'une unité : à la minute près, les secondes ne disent plus rien. */
+/* A relative date keeps a single unit: down to the minute, the seconds say nothing any more. */
 const agoText = s => s < 60 ? 'just now' : s < 3600 ? `${Math.floor(s / 60)} min ago` : s < 172800 ? `${Math.floor(s / 3600)} h ago` : `${Math.round(s / 86400)} d ago`;
 const ago = at => at ? agoText(secs(at)) : '—';
-/* Le temps relatif n'est pas dans le HTML peint : un tick le remplit, et une minute de plus ne reconstruit pas la page. */
+/* The relative time is not in the painted HTML: a tick fills it, and one more minute does not rebuild the page. */
 const when = at => at ? `<time class="tick" data-at="${esc(at)}"></time>` : '—';
 const liveDur = (from, to) => to ? dur(secs(from, to)) : `<time class="tick" data-from="${esc(from)}"></time>`;
-/* Les nombres à l'anglaise : un point pour les décimales, une virgule pour les milliers. */
+/* Numbers the English way: a point for decimals, a comma for thousands. */
 const grouped = (n, digits = 0) => Number(n).toLocaleString('en-GB', {minimumFractionDigits:digits, maximumFractionDigits:digits});
 const plural = (n, one) => `${grouped(n)} ${n === 1 ? one : one + 's'}`;
-/* Les tokens : exacts sous 10,000, puis abrégés ; ce qui s'arrondirait à « 1000 k » passe en millions. */
+/* Tokens: exact under 10,000, then abbreviated; what would round to "1000 k" goes into millions. */
 const tok = n => n >= 999500 ? `${grouped(n / 1e6, 1)} M` : n >= 1e4 ? `${Math.round(n / 1e3)} k` : grouped(n ?? 0);
 const usd = x => `$${grouped(x, 2)}`;
 const money = x => x == null ? '<span class="faint">—</span>' : usd(x);
@@ -766,18 +766,18 @@ const known = (n, c) => `${grouped(c)} of ${grouped(n)} priced`;
 const roleName = who => String(who || '').replace(/^captain:.*/, 'captain');
 const role = who => `<span class="role r-${esc(roleName(who))}">${esc(who)}</span>`;
 const ENDED = new Set(['done', 'parked', 'failed']);
-/* Les mots du director : « Running » réunit running et waiting, « Needs a decision » est escalated (ADR 0003). */
+/* The director's words: "Running" gathers running and waiting, "Needs a decision" is escalated (ADR 0003). */
 const STATUS = {running:['run', 'Running'], waiting:['run', 'Running'], escalated:['q', 'Needs a decision'], done:['ok', 'Done'], parked:['park', 'Parked'], failed:['bad', 'Failed']};
 const pill = (status, gate) => { const [cls, text] = STATUS[status] || ['', status]; return `<span class="sp ${cls}"><i class="dot"></i>${esc(gate ? `${text} · ${gate} gate` : text)}</span>`; };
 const needs = n => `need${n === 1 ? 's' : ''} a decision`;
 const needText = n => `${grouped(n)} ${needs(n)}`;
 const gateOf = cause => String(cause || '').startsWith('gate.') ? String(cause).slice('gate.'.length) : '';
-/* Qui tient le run (`worker`, déduit par le serveur) : l'agent d'un rôle, un script, ou celui qui doit décider. */
+/* Who holds the run (`worker`, deduced by the server): the agent of a role, a script, or the one who must decide. */
 const HOLDERS = {'first-mate':'the first-mate', captain:'the captain', director:'you'};
 const holderText = holder => `with ${HOLDERS[holder] || HOLDERS['first-mate']}`;
 const workerText = w => w?.kind === 'agent' ? `${w.role} at work` : w?.kind === 'script' ? `script · ${w.node}` : w?.kind === 'decision' ? holderText(w.holder) : '';
 const statusCell = x => { const who = workerText(x.worker); return pill(x.status, gateOf(x.worker?.cause)) + (who ? ` <small class="who">${esc(who)}</small>` : ''); };
-/* La couleur d'une famille ; le shaping vient avant le building (l'ordre est celui du serveur). */
+/* A family's colour; shaping comes before building (the order is the server's). */
 const FAMILY_HUE = {shaping:'--product', building:'--architect'};
 const famHue = f => `var(${FAMILY_HUE[f] || '--script'})`;
 const titleOf = r => r.title || (r.issue ? '' : r.request || '');
@@ -792,7 +792,7 @@ let project = 'all', theme = stored('runwright-theme') || 'auto', tab = 'graph';
 const inProject = x => project === 'all' || x.project === project;
 const workflows = () => OV.workflows;
 const live = () => OV.live.filter(inProject);
-/* Les runs vivants qui tournent : ceux qui n'attendent pas une décision. */
+/* The live runs that are running: those not waiting for a decision. */
 const runningOf = runs => runs.filter(r => r.status !== 'escalated');
 const escalations = () => OV.escalations.filter(inProject);
 const missions = () => OV.missions.filter(inProject);
@@ -810,7 +810,7 @@ function pagerOf(key, at, total) {
 const metric = (label, value, unit = '') => `<div class="metric"><small>${label}</small><b>${value}</b>${unit ? `<span class="unit">${unit}</span>` : ''}</div>`;
 const bar = (done, total, cls = '') => `<div class="bar"><i class="${cls}" style="width:${total ? Math.min(100, 100 * done / total) : 0}%"></i></div>`;
 
-/* --- vue d'ensemble : les décisions attendues en tête, puis la santé et les runs vivants ----- */
+/* --- overview: the expected decisions first, then the health and the live runs -------------- */
 const AGENT_OK = new Set(['running', 'idle', 'ready', 'alive']);
 function agentsStrip() {
   if (!OV.agents.length) return '<p class="empty">No agent recorded in the database.</p>';
@@ -837,8 +837,8 @@ function rowsTable(rows) {
     ${rows.map(r => `<tr data-href="#/run/${encodeURIComponent(r.id)}"><td class="mono">${esc(r.id)}</td><td>${esc(r.workflow)}</td><td>${itemOf(r)}</td><td><span class="proj">${esc(r.project)}</span></td>
     <td class="mono">${esc(r.node)}</td><td>${statusCell(r)}</td><td>${esc(r.mode)}</td><td class="elapsed num">${liveDur(r.started_at, ENDED.has(r.status) ? r.updated_at : null)}</td><td class="num">${money(r.cost_usd)}</td></tr>`).join('')}</tbody></table>`;
 }
-/* Les issues prêtes qui attendent de démarrer (`OV.waiting`, dans l'ordre du monitor) ; sans instantané (null), la file
-   est inconnue, ce qui n'est pas vide. */
+/* The ready issues waiting to start (`OV.waiting`, in the monitor's order); without a snapshot (null), the queue
+   is unknown, which is not empty. */
 function waitingList() {
   if (!OV.waiting) return '<p class="empty">Queue not read yet</p>';
   const rows = OV.waiting.filter(inProject);
@@ -849,7 +849,7 @@ function waitingTable(waiting) {
   return `${pager}<div class="tscroll"><table class="list"><thead><tr><th>Project</th><th>Issue</th><th>Title</th><th>Workflow</th></tr></thead><tbody>
     ${rows.map(r => `<tr><td><span class="proj">${esc(r.project)}</span></td><td>${issueLink(r)}</td><td>${esc(r.title)}</td><td>${esc(r.workflow)}</td></tr>`).join('')}</tbody></table></div>`;
 }
-/* La première section, toujours là : les runs qui attendent une décision, ou la phrase qui dit qu'il n'y en a pas. */
+/* The first section, always there: the runs waiting for a decision, or the sentence saying there are none. */
 function decisionsSection(open) {
   const count = open.length ? ` <span class="cnt q">${open.length}</span>` : '';
   const cards = open.length ? `<div class="diagrams">${open.map(escalationCard).join('')}</div>` : '<p class="empty">Nothing needs a decision.</p>';
@@ -876,7 +876,7 @@ function overviewPage() {
       <div class="muted">${plural(w.runs, 'run')}${w.live ? ` · ${w.live} live` : ''}${w.escalated ? ` · <span style="color:var(--warn)">${needText(w.escalated)}</span>` : ''}${w.last_at ? ' · last ' + when(w.last_at) : ''}</div></a>`).join('') || '<p class="empty">No run in the database.</p>'}</div></section>`;
 }
 
-/* --- les workflows : une seule liste des runs du périmètre, filtrée et paginée par le serveur ------- */
+/* --- the workflows: a single list of the scope's runs, filtered and paginated by the server --------- */
 function workflowsPage() {
   if (!DATA?.scope) return '<p class="empty">The run list could not be read.</p>';
   const scope = project === 'all' ? 'all projects' : project;
@@ -887,7 +887,7 @@ function workflowsPage() {
   return `<div class="hero-line wf-hero"><h1 style="margin:0">Workflows</h1><span>${esc(scope)} · ${plural(DATA.scope.runs, 'run')}</span>
     <button class="reset ${filtered ? 'on' : ''}" data-wff="clear:" ${filtered ? '' : 'disabled'} title="Back to the default view"><i class="fa-solid fa-rotate-left"></i> Reset filters</button></div>${activeBand(DATA.active)}${filterBar(DATA.facets)}${body}`;
 }
-/* Le bandeau : les runs actifs du périmètre, quels que soient les filtres ; un clic filtre la liste. */
+/* The banner: the scope's active runs, whatever the filters; a click filters the list. */
 function activeBand(active) {
   const tile = (status, label, cls, icon) => { const n = active[status]; return `<button class="lt ${cls} ${n ? 'hot' : 'cold'} ${F.status === status && !F.family && !F.workflow ? 'on' : ''}" data-wff="status:${status}">
     <span class="lt-i">${icon}</span><b>${grouped(n)}</b><small>${label}</small></button>`; };
@@ -902,7 +902,7 @@ function familyBlock({family, runs, workflows}) {
     <div class="lf-bar">${workflows.map((w, i) => `<i style="flex:${w.runs};${shade(i)}" title="${esc(w.workflow)} ${w.runs}"></i>`).join('')}</div>
     <div class="lf-w">${workflows.map((w, i) => `<button class="${F.workflow === w.workflow && F.status === 'active' ? 'on' : ''}" data-wff="workflow:${esc(w.workflow)}"><i style="${shade(i)}"></i>${esc(w.workflow)} <b>${grouped(w.runs)}</b></button>`).join('')}</div></div>`;
 }
-/* La barre de filtres : les comptes sont ceux du serveur (`facets`), la page n'en calcule que les totaux. */
+/* The filter bar: the counts are the server's (`facets`), the page only computes their totals. */
 const STATUS_CHIPS = [['', 'All', ''], ['running', 'Running', 'run'], ['needs', 'Needs a decision', 'q'], ['parked', 'Parked', 'park'], ['done', 'Done', 'ok'], ['failed', 'Failed', 'bad']];
 let openDD = '';
 const sumRuns = lines => lines.reduce((total, line) => total + line.runs, 0);
@@ -935,7 +935,7 @@ function toggleMenu(key) {
   openDD = openDD === key ? '' : key;
   render();
 }
-/* La recherche attend la fin de la frappe, puis rend le curseur à sa place. */
+/* The search waits for the typing to end, then puts the cursor back in its place. */
 let searchTimer = null;
 function search(text) {
   F.q = text;
@@ -952,7 +952,7 @@ function keepingCaret(paint) {
 }
 const DEFAULT_FILTERS = {status:'', family:'', workflow:'', q:''};
 const F = {...DEFAULT_FILTERS};
-/* Un clic du bandeau, d'un statut ou de « Clear filters » : la famille et le workflow du bandeau disent « actifs ». */
+/* A click on the banner, on a status or on "Clear filters": the banner's family and workflow say "active". */
 function applyFilter(kind, value) {
   if (kind === 'clear') clearFilters();
   else if (kind === 'status') F.status = value;
@@ -975,13 +975,13 @@ function clearFilters() {
   openDD = '';
   pages.wf = 0;
 }
-/* Arriver sur la liste par le menu (ou d'une autre section), c'est la vue par défaut ; revenir d'un run garde les filtres. */
+/* Reaching the list through the menu (or from another section) is the default view; coming back from a run keeps the filters. */
 let lastPage = 'wf';
 function arriveOn(page) {
   if (page === 'wf' && !['wf', 'run'].includes(lastPage)) clearFilters();
   lastPage = page;
 }
-/* Un lien `#/wf/<nom>` ou `#/wf?status=…` ouvre la liste ainsi filtrée ; l'adresse redevient celle de la liste. */
+/* A link `#/wf/<name>` or `#/wf?status=…` opens the list filtered that way; the address becomes the list's again. */
 function adoptLink(name, query) {
   const asked = [...query].filter(([key]) => Object.hasOwn(DEFAULT_FILTERS, key));
   Object.assign(F, DEFAULT_FILTERS, {workflow:name}, Object.fromEntries(asked));
@@ -989,7 +989,7 @@ function adoptLink(name, query) {
   history.replaceState(null, '', '#/wf');
 }
 
-/* --- un run : graphe, chronologie, rapports, coût -------------------------------------------- */
+/* --- a run: graph, timeline, reports, cost -------------------------------------------------- */
 const KIND_LOOK = {run_started:['fa-play', '--script'], node_started:['fa-circle-notch', '--script'], node_result:['fa-flag-checkered', '--script'],
   worker_started:['fa-robot', '--developer'], worker_report:['fa-file-lines', '--developer'], question:['fa-circle-question', '--q-dot'], answer:['fa-comment', '--architect'],
   action_done:['fa-gear', '--script'], action_result:['fa-gear', '--script'], gate:['fa-scale-balanced', '--policy'], escalation:['fa-triangle-exclamation', '--q-dot'], remedy:['fa-life-ring', '--ok'],
@@ -1016,7 +1016,7 @@ function eventLine(e) {
   }
 }
 const opened = new Set();
-/* Les repos d'un run : une ligne par repo (branche, PR avec lien si l'URL du repo est connue), `in_play` et `focus` en étiquettes. */
+/* A run's repos: one line per repo (branch, PR with a link if the repo URL is known), `in_play` and `focus` as labels. */
 function reposPanel(repos) {
   if (!repos || !repos.length) return '';
   const pr = x => x.pr == null ? '<span class="muted">no PR</span>' : x.pr_url ? `<a href="${esc(x.pr_url)}" target="_blank" rel="noopener">#${esc(x.pr)}</a>` : `#${esc(x.pr)}`;
@@ -1033,7 +1033,7 @@ function timeline(events, start) {
       ${open ? `<div class="ex"><div class="hint">${esc(stamp(e.at))} · +${dur(secs(start, e.at))}</div><pre class="text">${esc(JSON.stringify(e.data, null, 2))}</pre></div>` : ''}</li>`;
   }).join('')}</ol>`;
 }
-/* Le diagramme des transitions parcourues : une arête par couple (nœud, nœud suivant), son résultat et le nombre de passages. */
+/* The diagram of the transitions taken: one edge per pair (node, next node), its result and the number of passes. */
 function transitionsOf(events, run) {
   const path = [], results = {};
   for (const e of events) {
@@ -1047,15 +1047,15 @@ function transitionsOf(events, run) {
   if (end && path.length) add(path.at(-1), end, results[path.length - 1] ?? '');
   return {path, edges:[...edges.values()], end};
 }
-/* Le workflow connu d'avance (d.flow), dessiné de gauche à droite : le scénario nominal est tracé
-   grisé, les nœuds faits prennent leur couleur, celui en cours est cerclé d'orange qui clignote. Un retour (boucle) ou une
-   escalade n'apparaissent que s'ils ont eu lieu. Avec un seul repo en jeu, un nœud `for_each` porte sa ligne : ✓ fait,
-   ● en cours, ○ à venir. À plusieurs, chaque suite de nœuds `for_each` se dessine en voies, une par repo. */
+/* The workflow known ahead (d.flow), drawn from left to right: the nominal scenario is drawn
+   greyed, the done nodes take their colour, the current one is circled in blinking orange. A return (loop) or an
+   escalation only appear if they happened. With a single repo in play, a `for_each` node holds its line: ✓ done,
+   ● in progress, ○ to come. With several, each sequence of `for_each` nodes is drawn in lanes, one per repo. */
 const NOMINAL_OK = new Set(['ok', 'done', 'approved', 'agreed', 'approve']);
 const STAGE = {gap:64, minWidth:138, below:60, laneGap:44, laneTop:50};
 let NODE_H = 58;
 const round1 = x => Math.round(x * 10) / 10;
-/* Le scénario nominal : depuis `start`, la première sortie de succès qui ne revient pas en arrière, jusqu'à `done`. */
+/* The nominal scenario: from `start`, the first success exit that does not go back, down to `done`. */
 function nominalPath(flow) {
   const by = Object.fromEntries(flow.nodes.map(n => [n.name, n])), path = [];
   for (let name = flow.start; by[name] && !path.includes(name);) {
@@ -1083,7 +1083,7 @@ function repoMarks(node, state, d) {
   const mark = name => { const unit = units.find(u => u.repo?.name === name); return state === 'done' || unit?.result != null ? '✓' : unit ? '●' : '○'; };
   return repoNames(d).map(name => `${mark(name)} ${name}`);
 }
-/* Ce que dit chaque nœud : sa couleur, son icône, sa mention. */
+/* What each node says: its colour, its icon, its mention. */
 function stepLook(node, name, cause) {
   const fixed = {done:{c:'ok', icon:'fa-flag-checkered', sub:'done'}, escalate:{c:'director', icon:'fa-user', sub:cause || 'escalation'}, park:{c:'script', icon:'fa-pause', sub:'parked'}}[name];
   if (fixed) return fixed;
@@ -1091,7 +1091,7 @@ function stepLook(node, name, cause) {
   if (node.kind === 'gate') return {c:'policy', icon:'fa-scale-balanced', sub:'gate'};
   return {c:'script', icon:node.kind === 'parallel' ? 'fa-code-branch' : 'fa-gear', sub:node.kind === 'parallel' ? 'in parallel' : 'script'};
 }
-/* Les données de la scène : le nominal, les nœuds hors nominal réellement joués, les flèches comptées. */
+/* The data of the scene: the nominal, the off-nominal nodes actually played, the counted arrows. */
 function stageOf(d) {
   const nominal = nominalPath(d.flow), by = Object.fromEntries(d.flow.nodes.map(n => [n.name, n]));
   const path = d.events.filter(e => e.kind === 'node_started').map(e => e.node), count = {}, visits = {}, causes = {};
@@ -1106,9 +1106,9 @@ function stageOf(d) {
   const edges = [...new Set([...nominal.slice(1).map((n, i) => `${nominal[i]}>${n}`), ...Object.keys(count)])].map(k => k.split('>')).map(([a, b]) => ({a, b, n:count[`${a}>${b}`] || 0}));
   return {nominal, extras, edges, visits, causes, by};
 }
-/* Un retour : vers un nœud du nominal déjà passé, ou depuis un nœud hors nominal. */
+/* A return: to a nominal node already passed, or from an off-nominal node. */
 const isBack = (e, stage) => { const a = stage.nominal.indexOf(e.a), b = stage.nominal.indexOf(e.b); return b !== -1 && (a === -1 || b <= a); };
-/* Où chaque nœud se pose : le nominal sur une ligne, les autres dessous, sous celui d'où l'on y est allé. */
+/* Where each node goes: the nominal on one line, the others below, under the one they were reached from. */
 function placeSteps(d, stage) {
   const stateOf = nodeStateOf(d), placed = {};
   const make = name => {
@@ -1129,19 +1129,19 @@ function placeSteps(d, stage) {
   }
   return placed;
 }
-/* Les voies : les repos en jeu, dans l'ordre de la config, dès qu'ils sont plusieurs. */
+/* The lanes: the repos in play, in the config's order, as soon as there are several. */
 function lanesOf(d) {
   const names = d.state?.context?.in_play || [];
   return names.length > 1 && d.flow.nodes.some(n => n.for_each) ? names : [];
 }
-/* Ce que chaque repo a joué, lu au journal : ses passages par nœud (jamais comptés sur `action_result`, répété à chaque
-   sondage), son dernier résultat, et les sauts du run, chacun avec le passage où il arrive. */
+/* What each repo played, read in the journal: its passes per node (never counted on `action_result`, repeated at each
+   poll), its last result, and the run's jumps, each with the pass it arrives at. */
 function repoJournal(d, model, lanes) {
   const passage = {}, played = {}, results = {}, hops = [], last = {};
   const passagesOf = (repo, name) => (played[repo] ||= {})[name] ||= new Set();
   const result = (repo, name, value) => { (results[repo] ||= {})[name] = value; };
   const done = {}, doneAt = (name, at) => done[`${name}:${at}`] ||= {};
-  let current = null, before = null;   // `before` : le dernier nœud `for_each` joué avant le nœud courant
+  let current = null, before = null;   // `before`: the last `for_each` node played before the current node
   for (const e of d.events) {
     const data = e.data.body || e.data, node = model.by[e.node];
     if (e.kind === 'node_started') {
@@ -1151,7 +1151,7 @@ function repoJournal(d, model, lanes) {
       current = e.node;
     } else if (e.kind === 'worker_started' && data.repo) {
       last[e.node] = data.repo;
-      if (data.role === node?.target) passagesOf(data.repo, e.node).add(passage[e.node]);   // pas le relais d'une question
+      if (data.role === node?.target) passagesOf(data.repo, e.node).add(passage[e.node]);   // not the relay of a question
     } else if (e.kind === 'worker_report' && data.repo) {
       last[e.node] = data.repo; result(data.repo, e.node, data.result);
     } else if (e.kind === 'action_result' && data.repo) {
@@ -1161,7 +1161,7 @@ function repoJournal(d, model, lanes) {
       passagesOf(repo, e.node).add(at); result(repo, e.node, data.result);
       (doneAt(e.node, at)[repo] ||= []).push(data.result);
     } else if (e.kind === 'escalation') {
-      const crashed = data.cause === 'action.error' && node?.for_each;   // l'unité qui plante n'a rien journalisé
+      const crashed = data.cause === 'action.error' && node?.for_each;   // the unit that crashes journaled nothing
       const running = crashed && runningRepo(node, lanes, passagesBy(played, before), doneAt(e.node, passage[e.node]));
       hops.push({a:e.node || d.run.node, b:'escalate', repo:running || last[e.node]});
     }
@@ -1174,8 +1174,8 @@ function repoJournal(d, model, lanes) {
   return {played, results, hops, live};
 }
 const passagesBy = (played, name) => Object.fromEntries(Object.entries(played).filter(([, nodes]) => nodes[name]).map(([repo, nodes]) => [repo, nodes[name]]));
-/* L'unité qui tournait lors d'une escalade passée, relue au journal : la première voie sans toutes ses actions, parmi
-   les repos qui ont joué le nœud `for_each` précédent (un retour ne rejoue qu'eux). */
+/* The unit that was running at a past escalation, read back from the journal: the first lane without all its actions,
+   among the repos that played the previous `for_each` node (a return only replays them). */
 function runningRepo(node, lanes, before, done) {
   const actions = Array.isArray(node.target) ? node.target.length : 1;
   const previous = Object.values(before || {}), latest = Math.max(0, ...previous.flatMap(at => [...at].map(Number)));
@@ -1183,7 +1183,7 @@ function runningRepo(node, lanes, before, done) {
   const finished = lane => (done[lane]?.length || 0) >= actions || (done[lane] || []).some(r => r !== 'ok');
   return lanes.find(lane => replayed(lane) && !finished(lane));
 }
-/* L'unité en cours du nœud courant : la première sans résultat, si elle a démarré. */
+/* The current unit of the current node: the first without a result, if it has started. */
 function liveUnit(d, model) {
   const unit = (d.state.waiting?.units || []).find(u => u.node === d.run.node && u.result == null);
   if (!unit?.repo || !(unit.worker || model.by[unit.node]?.kind === 'action')) return null;
@@ -1194,17 +1194,17 @@ function laneStateOf(d, journal, name, lane) {
   const result = journal.results[lane]?.[name];
   return result == null ? 'idle' : movesOn(d, name, result) ? 'done' : 'stuck';
 }
-/* Un résultat qui fait avancer le workflow : un succès, ou une transition qui n'est ni un retour borné (`max`) ni une
-   sortie vers le propriétaire (`reproduced` d'un heal). */
+/* A result that moves the workflow forward: a success, or a transition that is neither a bounded return (`max`) nor an
+   exit to the owner (`reproduced` of a heal). */
 function movesOn(d, name, result) {
   const move = d.flow.nodes.find(n => n.name === name)?.on.find(t => t.result === result);
   return NOMINAL_OK.has(result) || Boolean(move && !move.max && !['escalate', 'park'].includes(move.next));
 }
 const boxKey = (name, lane) => lane ? `${name}@${lane}` : name;
-/* Les boîtes qu'un nœud occupe : une par voie pour un `for_each`, sinon la sienne. */
+/* The boxes a node occupies: one per lane for a `for_each`, else its own. */
 const keysOf = (name, model, lanes) => model.by[name]?.for_each ? lanes.map(lane => boxKey(name, lane)) : [name];
-/* Une flèche du workflow, entre boîtes : elle reste dans sa voie, bifurque vers toutes, ou les rejoint. Dans une voie, un
-   saut ne compte que si le repo a joué le départ et l'arrivée ; une escalade ne part que de la voie qui l'a levée. */
+/* A workflow arrow, between boxes: it stays in its lane, forks to all, or joins them. In a lane, a jump only counts
+   if the repo played the start and the end; an escalation only leaves from the lane that raised it. */
 function laneArrows(edge, model, lanes, journal) {
   const from = keysOf(edge.a, model, lanes), to = keysOf(edge.b, model, lanes), within = from.length > 1 && to.length > 1;
   const pairs = within ? lanes.map((lane, i) => [from[i], to[i], lane]) : from.flatMap((a, i) => to.map(b => [a, b, from.length > 1 ? lanes[i] : null]));
@@ -1219,7 +1219,7 @@ function laneBox(d, model, journal, name, lane) {
   const visits = lane ? journal.played[lane]?.[name]?.size || 0 : model.visits[name] || 0;
   return {name, node, lane, state, look, repos:[], w:Math.max(STAGE.minWidth, Math.round(text * 7.4) + 62), visits};
 }
-/* Les colonnes du nominal : les voies empilées, les nœuds communs à mi-hauteur ; les nœuds hors nominal dessous. */
+/* The nominal columns: the lanes stacked, the common nodes at mid-height; the off-nominal nodes below. */
 function placeLanes(d, model, lanes, journal) {
   const placed = {}, pitch = NODE_H + STAGE.laneGap, middle = (lanes.length - 1) * pitch / 2;
   const jump = e => Math.abs(model.nominal.indexOf(e.a) - model.nominal.indexOf(e.b)) * (STAGE.minWidth + STAGE.gap);
@@ -1245,7 +1245,7 @@ function placeLanes(d, model, lanes, journal) {
   }
   return placed;
 }
-/* La scène : les boîtes posées et les flèches qui les relient. */
+/* The scene: the placed boxes and the arrows that link them. */
 function scene(d, model, lanes) {
   if (lanes.length) {
     const journal = repoJournal(d, model, lanes);
@@ -1253,22 +1253,22 @@ function scene(d, model, lanes) {
   }
   return {placed:placeSteps(d, model), arrows:model.edges.map(e => ({...e, from:e.a, to:e.b}))};
 }
-/* Le dessin d'une flèche entre deux nœuds posés : la courbe, sa pointe, et où poser sa pastille. */
+/* The drawing of an arrow between two placed nodes: the curve, its head, and where to put its pill. */
 function curve(a, b, back) {
   const H = NODE_H, acx = a.x + a.w / 2, bcx = b.x + b.w / 2, sameRow = a.y === b.y;
   let p0, p1, p2, p3;
-  if (back && b.lane && !a.extra) {   // un retour dans une voie : une arche basse, dans l'intervalle au-dessus d'elle
+  if (back && b.lane && !a.extra) {   // a return in a lane: a low arch, in the gap above it
     p0 = [acx - 20, a.y]; p3 = [bcx + 20, b.y]; p1 = [p0[0], b.y - 34]; p2 = [p3[0], b.y - 34];
-  } else if (sameRow && back) {            // un retour sur la même ligne : une arche au-dessus, d'autant plus haute que le saut est long
+  } else if (sameRow && back) {            // a return on the same line: an arch above, the higher the longer the jump
     const lift = (30 + Math.abs(acx - bcx) * .14) / .75;
     p0 = [acx - 20, a.y]; p3 = [bcx + 20, b.y]; p1 = [p0[0], a.y - lift]; p2 = [p3[0], b.y - lift];
-  } else if (Math.abs(acx - bcx) < Math.max(a.w, b.w) && !sameRow) {   // l'un sous l'autre : une verticale, décalée selon le sens
+  } else if (Math.abs(acx - bcx) < Math.max(a.w, b.w) && !sameRow) {   // one under the other: a vertical, offset according to the direction
     const down = b.y > a.y, off = down ? -14 : 14;
     p0 = [acx + off, down ? a.y + H : a.y]; p3 = [bcx + off, down ? b.y : b.y + H];
     p1 = [p0[0], (p0[1] + p3[1]) / 2]; p2 = [p3[0], (p0[1] + p3[1]) / 2];
-  } else if (back && !sameRow) {    // un retour depuis le dessous : sortir par le côté, arriver par en dessous
+  } else if (back && !sameRow) {    // a return from below: leave by the side, arrive from underneath
     p0 = [a.x, a.y + H / 2]; p3 = [bcx + 18, b.y + H]; p1 = [a.x - 70, a.y + H / 2]; p2 = [p3[0], b.y + H + 50];
-  } else {                          // le cas courant : de la droite d'un nœud à la gauche du suivant
+  } else {                          // the common case: from the right of a node to the left of the next
     const forward = b.x >= a.x;
     p0 = forward ? [a.x + a.w, a.y + H / 2] : [a.x, a.y + H / 2]; p3 = forward ? [b.x, b.y + H / 2] : [b.x + b.w, b.y + H / 2];
     const k = Math.max(30, Math.abs(p3[0] - p0[0]) / 2) * (forward ? 1 : -1); p1 = [p0[0] + k, p0[1]]; p2 = [p3[0] - k, p3[1]];
@@ -1298,7 +1298,7 @@ function stage(d) {
   const width = Math.max(...Object.values(placed).map(n => n.x + n.w)) + 20, height = Math.max(...Object.values(placed).map(n => n.y)) + NODE_H + 70;
   return `<div class="gwrap"><div class="graph" style="width:${width}px;height:${height}px"><svg width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" aria-hidden="true">${paths}</svg>${labels}${laneNames(placed, model)}${nodes}</div></div>`;
 }
-/* Le nom de chaque voie, au-dessus de la première boîte de chacune de ses suites. */
+/* The name of each lane, above the first box of each of its sequences. */
 function laneNames(placed, model) {
   const opens = box => box.lane && !box.extra && !model.by[model.nominal[model.nominal.indexOf(box.name) - 1]]?.for_each;
   return Object.values(placed).filter(opens).map(box => `<span class="glane" style="left:${box.x}px;top:${box.y - 17}px">${esc(box.lane)}</span>`).join('');
@@ -1306,11 +1306,11 @@ function laneNames(placed, model) {
 const graphLegend = () => `<div class="glegend">
   <span><i class="ln" style="background:var(--developer)"></i>step taken, coloured by where it starts</span><span><i class="ln" style="background:var(--back)"></i>back (rejection, loop)</span>
   <span><i class="ln" style="height:0;border-top:2px dashed var(--muted)"></i>not taken</span><span><i style="width:10px;height:10px;border-radius:3px;box-shadow:0 0 0 3px var(--q-dot);display:inline-block"></i>current</span><span>×N: number of passes</span></div>`;
-/* Le dessin d'un workflow sans run : le nominal sur une ligne, les autres nœuds et les fins dessous ; chaque transition
-   tracée, les retours en arches pointillées (« back ≤N »), les sorties vers escalate et park en traits pâles. */
+/* The drawing of a workflow without a run: the nominal on one line, the other nodes and the ends below; each transition
+   drawn, the returns as dotted arches ("back ≤N"), the exits to escalate and park as faint strokes. */
 const ENDINGS = ['escalate', 'park'];
 function blueprint(flow) {
-  NODE_H = 58;   // `curve` lit NODE_H : le dessin sans run a la hauteur d'un nœud simple
+  NODE_H = 58;   // `curve` reads NODE_H: the drawing without a run has the height of a simple node
   const nominal = nominalPath(flow), by = Object.fromEntries(flow.nodes.map(n => [n.name, n])), stage = {nominal};
   const pairs = {};
   for (const n of flow.nodes) for (const t of n.on) (pairs[`${n.name}>${t.next}`] ||= {a:n.name, b:t.next, results:[], max:null}).results.push(t.result), t.max && (pairs[`${n.name}>${t.next}`].max = t.max);
@@ -1321,13 +1321,13 @@ function blueprint(flow) {
     return {name, node, look:{...look, sub}, w:Math.max(118, Math.round(Math.max(name.length, sub.length + 2) * 7.2) + 56)};
   };
   const backs = edges.filter(e => nominal.includes(e.a) && isBack(e, stage));
-  // le nominal sur une ligne, assez bas pour que l'arche la plus haute (30 + 0,14 × l'écart) et sa pastille tiennent
+  // the nominal on one line, low enough for the highest arch (30 + 0.14 × the gap) and its pill to fit
   const GAP = 46, placed = {}, center = n => placed[n].x + placed[n].w / 2;
   let x = 0;
   for (const name of nominal) { placed[name] = {...box(name), x}; x += placed[name].w + GAP; }
   const top = Math.max(24, ...backs.map(e => 30 + Math.abs(center(e.a) - center(e.b)) * .14 + 18));
   for (const name of nominal) placed[name].y = top;
-  // dessous : les nœuds hors nominal, sous celui d'où l'on y va, puis les fins
+  // below: the off-nominal nodes, under the one they are reached from, then the ends
   const under = top + NODE_H + STAGE.below + 20, others = flow.nodes.map(n => n.name).filter(n => !nominal.includes(n));
   const ends = ENDINGS.filter(n => edges.some(e => e.b === n));
   let right = 0;
@@ -1338,7 +1338,7 @@ function blueprint(flow) {
   for (const name of ends) { placed[name] = {...box(name), extra:true, end:true, y:under}; placed[name].x = Math.max(right, x / 2 - placed[name].w / 2); right = placed[name].x + placed[name].w + 30; }
   const NH = NODE_H, drawn = edges.filter(e => placed[e.a] && placed[e.b]).map(e => {
     const a = placed[e.a], b = placed[e.b], toEnd = ENDINGS.includes(e.b), back = !toEnd && isBack(e, stage);
-    if (toEnd && !a.extra) {   // vers une fin : on descend du nœud et l'on rejoint la fin par en haut
+    if (toEnd && !a.extra) {   // towards an end: go down from the node and join the end from above
       const p0 = [a.x + a.w / 2, a.y + NH], p3 = [b.x + b.w / 2, b.y], k = (p3[1] - p0[1]) / 2;
       return {...e, toEnd, d:`M ${round1(p0[0])} ${round1(p0[1])} C ${round1(p0[0])} ${round1(p0[1] + k)}, ${round1(p3[0])} ${round1(p3[1] - k)}, ${round1(p3[0])} ${round1(p3[1] - 7)}`,
         head:`M ${round1(p3[0])} ${round1(p3[1])} L ${round1(p3[0] - 4.5)} ${round1(p3[1] - 9)} L ${round1(p3[0] + 4.5)} ${round1(p3[1] - 9)} Z`};
@@ -1382,7 +1382,7 @@ function reportsTab(d) {
   return d.reports.map(r => `<div class="card" style="margin-bottom:8px"><div class="pills"><b class="mono">${esc(r.node)}</b>${r.result ? `<span class="badge ${/approved|done|ok|agreed/.test(r.result) ? 'ok' : 'warn'}">${esc(r.result)}</span>` : ''}<span class="muted">${stamp(r.at)}</span></div>
     ${r.summary ? `<pre class="text">${esc(r.summary)}</pre>` : ''}${r.data ? `<pre class="text">${esc(JSON.stringify(r.data, null, 2))}</pre>` : ''}</div>`).join('');
 }
-/* La répartition du seul run ; sans aucun prix connu, la table suffit : des zéros passeraient pour un coût. */
+/* The breakdown of the single run; without any known price, the table is enough: zeros would pass for a cost. */
 function runSplit(d) {
   if (d.run.cost_usd == null) return '';
   return `<div class="runsplit"><h3>This run by role</h3>${roleSplit(d.costs.map(c => ({name:c.role, usd:c.usd})), 'Cost of the run by role')}</div>`;
@@ -1393,8 +1393,8 @@ function costTab(d) {
     ${d.costs.map(c => `<tr><td class="mono">${esc(c.node)}</td><td>${esc(c.role)}</td><td>${esc(c.model)}</td><td class="num">${c.responses == null ? '—' : grouped(c.responses)}</td><td class="num">${tok(c.tokens_in)}</td><td class="num">${tok(c.tokens_out)}</td><td class="num">${tok(c.cache_read)}</td><td class="num">${tok(c.cache_write)}</td><td class="num">${money(c.usd)}</td></tr>`).join('')}
     <tr class="grp"><td colspan="8">Total · API-rate equivalent</td><td class="num">${money(d.run.cost_usd)}</td></tr></tbody></table></div>`;
 }
-/* Le coût par rôle : les six du métier, toujours dans cet ordre, first-mate et captain réunis en « steering ». Un autre
-   rôle n'a sa ligne que s'il a dépensé : la légende s'additionne toujours au total. */
+/* The cost per role: the six of the trade, always in this order, first-mate and captain gathered as "steering". Another
+   role only has its line if it spent: the legend always adds up to the total. */
 const COST_ROLES = ['product', 'architect', 'developer', 'reviewer', 'diagnoser', 'steering'];
 const roleGroup = name => /^(first-mate|captain(:.*)?)$/.test(name) ? 'steering' : name || 'no role';
 function roleSums(lines) {
@@ -1443,11 +1443,11 @@ function runPage() {
     ${d.outcome ? `<div class="card"><h3>Outcome</h3><p class="muted" style="margin:0 0 10px">What this shaping produced, and where each issue stands.</p>${programmeRows(d.outcome, true)}</div>` : ''}`;
 }
 
-/* --- missions : l'objectif, le voyage (l'avancement du programme), la préparation et la navigation --------------- */
-/* Une ligne du programme : l'issue (ou le draft pas encore publié), son état, le run building qui la porte. */
+/* --- missions: the objective, the voyage (the programme's progress), the preparation and the sailing -------------- */
+/* One line of the programme: the issue (or the draft not yet published), its state, the building run that carries it. */
 const STEP = {done:['ok', 'done'], running:STATUS.running, waiting:STATUS.waiting, escalated:STATUS.escalated,
   stopped:['bad', 'stopped'], blocked:['park', 'blocked'], draft:['park', 'draft'], todo:['park', 'ready']};
-/* Une ligne en cours ajoute qui tient son run (précédé de la gate attendue) ; à défaut, son nœud. */
+/* A line in progress adds who holds its run (preceded by the awaited gate); failing that, its node. */
 function stepPill(row) {
   const [cls, text] = STEP[row.state] || ['', row.state], gate = gateOf(row.worker?.cause);
   const live = ['running', 'waiting', 'escalated'].includes(row.state);
@@ -1462,15 +1462,15 @@ function programmeRows(rows, withKey = false) {
     <span class="pg-sub">${withKey && row.key ? `<span class="mono faint">draft ${esc(row.key)}</span>` : ''}${row.run ? `<a class="more" href="#/run/${encodeURIComponent(row.run)}">${esc(row.run)} →</a>` : ''}
       ${row.state === 'done' ? '<span>merged</span>' : ''}${row.blocked_by.length && row.state !== 'done' ? `<span>blocked by ${row.blocked_by.map(issueOf).join(', ')}</span>` : ''}</span></div>`).join('')}</div>`;
 }
-/* L'objectif des ordres tient en trois lignes ; « more » / « less » n'apparaissent que s'il déborde. */
-const unfolded = new Set();  // les missions dont l'objectif est déplié
+/* The objective of the orders holds in three lines; "more" / "less" only appear if it overflows. */
+const unfolded = new Set();  // the missions whose objective is unfolded
 function objectiveBlock(m) {
   if (!m.objective) return '';
   const open = unfolded.has(m.id);
   return `<div class="obj">${TARGET}<div><small>Objective</small><p class="obj-t${open ? '' : ' clamp'}">${esc(m.objective)}</p>
     <button class="obj-more" data-objective="${esc(m.id)}" aria-expanded="${open}"${open ? '' : ' hidden'}>${open ? 'less' : 'more'}</button></div></div>`;
 }
-/* Le débordement ne se mesure que peint : à jouer après chaque peinture. */
+/* Overflow can only be measured once painted: to play after each paint. */
 function fitObjectives() {
   for (const text of document.querySelectorAll('.obj-t.clamp')) text.nextElementSibling.hidden = text.scrollHeight <= text.clientHeight + 1;
 }
@@ -1480,25 +1480,25 @@ function toggleObjective(id) {
 }
 const TARGET =`<svg class="target" viewBox="0 0 56 56" aria-hidden="true"><circle cx="28" cy="28" r="26" fill="#ef4444"/><circle cx="28" cy="28" r="19" fill="var(--card)"/><circle cx="28" cy="28" r="12" fill="#ef4444"/><circle cx="28" cy="28" r="5" fill="var(--card)"/>
   <path d="M28 28 L50 6" stroke="var(--fg)" stroke-width="2.5" stroke-linecap="round"/><path d="M50 6 l-7 1 m7 -1 l-1 7 M46 10 l-6 1 m6 -1 l-1 6" stroke="var(--fg)" stroke-width="2" stroke-linecap="round"/><circle cx="28" cy="28" r="2.5" fill="var(--fg)"/></svg>`;
-/* Le voyage : une mer basse ; le port, une île par issue dans l'ordre du programme, puis l'île au trésor (l'objectif).
-   La route se compte en étapes : 0 est le port, i la i-ème île, la dernière le trésor. */
-const svgId = id => String(id).replace(/[^A-Za-z0-9_-]/g, c => '_' + c.codePointAt(0).toString(16));  // un id d'url(#…) sûr
+/* The voyage: a low sea; the port, one island per issue in the programme's order, then the treasure island (the objective).
+   The route is counted in stages: 0 is the port, i the i-th island, the last one the treasure. */
+const svgId = id => String(id).replace(/[^A-Za-z0-9_-]/g, c => '_' + c.codePointAt(0).toString(16));  // a safe url(#…) id
 const underway = row => ['running', 'waiting', 'escalated'].includes(row.state);
 const SEA = {height:130, middle:68, swell:12, port:30, treasure:46};
 function voyage(m) {
   const W = bandWidth(), narrow = W < 520, H = SEA.height, rows = m.programme, key = svgId(m.id);
   const treasure = rows.length + 1, leg = (W - SEA.port - SEA.treasure) / treasure, place = seaRoute(leg), ship = shipStep(rows);
-  const islands = rows.map((row, i) => issueIsland(place(i + 1), row, leg >= 16)).join('');  // trop serrés, les numéros se chevauchent
+  const islands = rows.map((row, i) => issueIsland(place(i + 1), row, leg >= 16)).join('');  // too tight, the numbers overlap
   return `<svg class="v-svg" viewBox="0 0 ${W} ${H}" role="group" aria-label="Voyage: ${m.progress.done} of ${plural(rows.length, 'island')} taken">
     <defs><linearGradient id="sea-${key}" x1="0" y1="0" x2="0" y2="1"><stop class="vy-sea1" offset="0"/><stop class="vy-sea2" offset="1"/></linearGradient></defs>
     <rect width="${W}" height="${H}" fill="url(#sea-${key})"/>${swellLines(W)}
     <path class="vy-route" d="${routeTo(place, treasure)}"/>${ship === AT_PORT ? '' : `<path class="vy-done" d="${routeTo(place, allTaken(rows) ? treasure : ship)}"/>`}
     ${port(place(0))}${islands}${treasureIsland(place(treasure), narrow)}${pirateShip(place(ship), narrow)}</svg>`;
 }
-/* La largeur du dessin est celle de la carte, sans ses bordures : une unité du dessin vaut un pixel. */
+/* The drawing's width is the card's, without its borders: one unit of the drawing is one pixel. */
 const bandWidth = () => Math.max(280, Math.round(document.getElementById('page')?.clientWidth || 900) - 2);
-/* La houle : la route monte et descend d'une île à la suivante, assez pour que deux cibles de 44 px voisines ne se
-   recouvrent pas quand la page est étroite. */
+/* The swell: the route goes up and down from one island to the next, enough for two neighbouring 44 px targets not to
+   overlap when the page is narrow. */
 function seaRoute(leg) {
   const swell = Math.max(SEA.swell, Math.sqrt(Math.max(0, 44 ** 2 - leg ** 2)) / 2);
   return step => [SEA.port + leg * step, SEA.middle - swell * Math.cos(step * Math.PI)];
@@ -1511,8 +1511,8 @@ function swellLines(width) {
   return [.2, .8].map((at, k) => `<path class="vy-wave" d="${Array.from({length:61}, (_, i) => `${i ? 'L' : 'M'}${(width * i / 60).toFixed(0)} ${(SEA.height * at + Math.sin(i * .9 + k * 2) * 3).toFixed(1)}`).join('')}"/>`).join('');
 }
 const allTaken = rows => rows.length > 0 && rows.every(row => row.state === 'done');
-/* Rien de commencé : au port ; tout pris : au trésor ; sinon entre l'île précédente et celle de l'issue en cours (à
-   défaut, la première à prendre). */
+/* Nothing started: at the port; all taken: at the treasure; else between the previous island and that of the issue in
+   progress (failing that, the first one to take). */
 const AT_PORT = .3;
 function shipStep(rows) {
   if (allTaken(rows)) return rows.length + .7;
@@ -1521,9 +1521,9 @@ function shipStep(rows) {
   return rows.some(row => row.state === 'done') ? rows.findIndex(row => row.state !== 'done') + .5 : AT_PORT;
 }
 const at = ([x, y]) => `transform="translate(${x.toFixed(1)} ${y.toFixed(1)})"`;
-/* Une île se survole, se touche ou se parcourt au clavier : sa bulle (`data-tip`) la nomme. */
+/* An island can be hovered, touched or walked through with the keyboard: its bubble (`data-tip`) names it. */
 const isle = (kind, tip, point, drawing) => `<g class="isl ${kind}" data-tip="${esc(tip)}" tabindex="0" role="img" aria-label="${esc(tip)}" ${at(point)}><circle class="hit" r="22"/>${drawing}</g>`;
-/* Prise : un drapeau ; en cours : un halo et un numéro en gras ; à venir : estompée. */
+/* Taken: a flag; in progress: a halo and a bold number; to come: faded. */
 function issueIsland(point, row, labelled) {
   const kind = row.state === 'done' ? 'done' : underway(row) ? 'current' : 'future';
   const name = row.issue != null ? `#${row.issue}` : `draft ${row.key}`;
@@ -1532,7 +1532,7 @@ function issueIsland(point, row, labelled) {
     ${kind === 'done' ? '<line class="pole" x1="2" y1="-4" x2="2" y2="-21"/><path class="flag" d="M2 -21 L13 -17.5 L2 -14 Z"/>' : ''}</g>
     ${labelled || kind === 'current' ? `<text class="vy-lbl" y="27">${esc(row.issue != null ? name : row.key)}</text>` : ''}`);
 }
-/* Son nom passe sous les numéros des îles : long, il en croiserait un. */
+/* Its name goes under the island numbers: when long, it would cross one. */
 function treasureIsland(point, narrow) {
   const name = 'Treasure: the objective';
   return isle('treasure', name, point, `<ellipse class="sand" cy="6" rx="22" ry="8"/><path class="mound" d="M-12 5 Q-10 -9 -2 -9 Q8 -9 11 5 Z"/><path class="x" d="M-7 -1 L7 9 M7 -1 L-7 9"/>
@@ -1542,13 +1542,13 @@ function port(point) {
   return `<g class="port" ${at(point)}><ellipse class="sand" cy="6" rx="16" ry="6"/><rect class="plank" x="-18" y="4" width="26" height="4" rx="1"/><rect class="post" x="-16" y="4" width="2.5" height="10"/><rect class="post" x="4" y="4" width="2.5" height="10"/>
     <rect class="hut" x="-6" y="-9" width="14" height="12" rx="1"/><path class="roof" d="M-8 -9 L1 -17 L10 -9 Z"/><text class="vy-lbl" y="27">Start</text></g>`;
 }
-/* Le bateau pirate, un dessin à nous ; posé au-dessus de la route, jamais plus haut que la bande. */
+/* The pirate ship, a drawing of our own; placed above the route, never higher than the band. */
 function pirateShip([x, y], narrow) {
   return `<g class="ship" aria-hidden="true" transform="translate(${x.toFixed(1)} ${Math.max(50, y - 12).toFixed(1)}) scale(${narrow ? 1 : 1.2})"><g class="ship-b"><path class="hull" d="M-17 0 H17 L12 9 H-12 Z"/><path class="deck" d="M-17 0 H17 L16 2 H-16 Z"/>
     <rect class="mast" x="-1" y="-29" width="2" height="29"/><path class="sail" d="M2.5 -26 Q18 -15 2.5 -4 Z"/><path class="sail" d="M-2.5 -24 Q-15 -14 -2.5 -4 Z"/>
     <path class="jolly" d="M1 -37 h11 v8 h-11 z"/><circle class="skull" cx="6.5" cy="-34" r="2"/><path class="bones" d="M3.4 -31.2 L9.6 -29.4 M9.6 -31.2 L3.4 -29.4"/></g></g>`;
 }
-/* Le compteur : les îles prises, puis ce que fait le reste du programme. */
+/* The counter: the islands taken, then what the rest of the programme is doing. */
 function voyageCount(m) {
   const {done, total} = m.progress, rest = voyageNote(m);
   if (!total) return `<span class="muted">${rest}</span>`;
@@ -1562,7 +1562,7 @@ function voyageNote(m) {
   return [`${count('running', 'waiting')} running`, `${count('todo', 'draft', 'blocked')} planned`,
     escalated && `${escalated} ${needs(escalated)}`, stopped && `${stopped} stopped`].filter(Boolean).join(' · ');
 }
-/* La bulle d'une île : au survol, au focus, ou au toucher sur un téléphone ; ailleurs, elle se ferme. */
+/* An island's bubble: on hover, on focus, or on touch on a phone; elsewhere, it closes. */
 function showTip(el) {
   const tip = document.getElementById('tip'), box = el.getBoundingClientRect();
   tip.textContent = el.dataset.tip;
@@ -1582,8 +1582,8 @@ function preparation(runs) {
     <div class="muted">${plural(r.drafts, 'draft')} returned · node <span class="mono">${esc(r.node || '—')}</span> · ${when(r.started_at)}</div>
     <span class="more">See the run →</span></a>`).join('');
 }
-/* --- le captain : sa carte sur la fiche de la mission -------------------------------------------------------------- */
-/* L'avatar, un personnage à nous. */
+/* --- the captain: their card on the mission sheet -------------------------------------------------------------- */
+/* The avatar, a character of our own. */
 const CAPTAIN = `<svg class="cap-av" viewBox="0 0 100 100" role="img" aria-label="The captain: a cheerful young pirate in a big straw hat"><defs><clipPath id="capclip"><circle cx="50" cy="50" r="50"/></clipPath></defs>
   <g clip-path="url(#capclip)"><rect width="100" height="100" fill="#bfe3f4"/><path d="M0 84 Q25 78 50 84 T100 84 V100 H0Z" fill="#8fcbe6"/>
   <rect x="42" y="62" width="16" height="16" fill="#dfa77c"/>
@@ -1604,40 +1604,40 @@ const CAPTAIN = `<svg class="cap-av" viewBox="0 0 100 100" role="img" aria-label
   <path d="M29.5 34 Q29 9 50 9 Q71 9 70.5 34 Q50 41 29.5 34Z" fill="#f2d27e"/>
   <path d="M41 10 L39.5 36 M50 8.6 V38 M59 10 L60.5 36" stroke="#d9ae52" stroke-width="1" fill="none"/><path d="M33 17 Q50 12 67 17" stroke="#e6bd62" stroke-width="1" fill="none"/>
   <path d="M29.6 29 Q50 36.5 70.4 29 L70.5 34 Q50 41 29.5 34Z" fill="#d62839"/><path d="M29.6 29 Q50 36.5 70.4 29" stroke="#a81c2b" stroke-width="1" fill="none"/></g></svg>`;
-/* La réplique : un gabarit rempli par l'état de la mission, jamais écrit par un modèle. */
+/* The line: a template filled by the mission's state, never written by a model. */
 function captainLine(m) {
   const {done, total} = m.progress, current = m.programme.find(underway);
   if (total && done === total) return 'Anchored at the treasure: the mission is complete.';
   if (current) return currentIssueLine(current);
   return done ? `All hands: ${done} of ${total} islands taken.` : 'Weighing anchor: no island taken yet.';
 }
-/* L'issue en cours, d'après qui tient son run : il n'appelle le director que si la décision est à lui. */
+/* The issue in progress, according to who holds its run: they only call the director if the decision is theirs. */
 function currentIssueLine({issue, state, worker}) {
   if (state === 'escalated') return `Trouble off #${issue}: it needs a decision${worker?.holder === 'director' ? ', director' : ''}.`;
   if (worker?.kind === 'agent') return `Land ho! #${issue} is with the ${worker.role}.`;
   if (worker?.kind === 'script') return `Land ho! #${issue} is waiting on a script (${worker.node}).`;
   return `Land ho! #${issue} is underway.`;
 }
-/* Un milestone « CAP-007 · Sourced assumptions » se dit par son code. */
+/* A milestone "CAP-007 · Sourced assumptions" is said by its code. */
 const shortName = milestone => String(milestone).split(' · ')[0];
-/* Ce que le captain ne fait jamais : les lignes de son charter puis de ses ordres, telles que le serveur les rend. */
+/* What the captain never does: the lines of their charter then of their orders, as the server returns them. */
 function neverList(lines) {
   if (!lines) return '<p class="muted">Not available.</p>';
   return lines.length ? `<ul>${lines.map(line => `<li>${esc(line)}</li>`).join('')}</ul>` : '<p class="muted">No line in the charter.</p>';
 }
-/* Ce qu'il a décidé seul : le run, et les deux champs que sa décision journalise. */
+/* What they decided alone: the run, and the two fields their decision journals. */
 function aloneList(decisions) {
   if (!decisions.length) return '<p class="muted">Nothing yet.</p>';
   return `<ul class="alone">${decisions.map(({run, data}) => `<li><a class="more" href="#/run/${encodeURIComponent(run)}">${esc(run)}</a>
     <span class="muted">remedy: ${esc(data.remedy || '—')}${data.instruction ? ` · instruction: “${esc(data.instruction)}”` : ''}</span></li>`).join('')}</ul>`;
 }
-/* Dépensé sur le budget : un montant rond se dit sans centimes. */
+/* Spent out of the budget: a round amount is said without cents. */
 const amount = x => Number.isInteger(x) ? `$${grouped(x)}` : usd(x);
 function budgetGauge(m) {
   const spent = m.spent_usd || 0, budget = m.budget_usd;
   return `<b class="v-big">${amount(spent)}<em> / ${budget != null ? amount(budget) : '—'}</em></b>${bar(spent, budget || 0, budget && spent > budget ? 'over' : '')}`;
 }
-/* Le modèle est celui de son agent ; un captain retiré (mission close) n'en a plus. */
+/* The model is their agent's; a removed captain (closed mission) has none any more. */
 const modelOf = name => OV.agents.find(agent => agent.name === name)?.model || '—';
 function captainCard(m) {
   return `<div class="card captain"><div class="cap-l">${CAPTAIN}<div class="cap-who"><h3>Meet your captain</h3><b class="cap-name">Captain of ${esc(shortName(m.milestone))}</b>
@@ -1661,16 +1661,16 @@ function missionCard(m) {
   <div class="card"><h3>Captain's report</h3>${m.report ? `<pre class="text">${esc(m.report)}</pre>` : '<span class="muted">No report yet.</span>'}</div>
   ${m.orders && Object.keys(m.orders).length ? `<details class="card"><summary><b>Orders</b></summary>${kv(m.orders)}</details>` : ''}</section>`;
 }
-/* Le quai : où en est une mission active (sailing, docking tant qu'un de ses runs vit, docked). */
+/* The dock: where an active mission stands (sailing, docking while one of its runs lives, docked). */
 function dockTag(m) {
   if (m.status !== 'active' || !OV.dock) return '';
   const machine = OV.dock.state, busy = m.runs.some(r => !ENDED.has(r.status));
   const state = machine === 'docking' && !busy ? 'docked' : machine;
   return ` <span class="badge ${state === 'sailing' ? 'ok' : state === 'docking' ? 'warn' : ''}">${esc(state)}</span>`;
 }
-/* La page : sans id, la liste (ou la seule mission) ; #/missions/<id>, la fiche de cette mission seule. */
+/* The page: without an id, the list (or the only mission); #/missions/<id>, the sheet of that mission alone. */
 const missionHref = key => `#/missions/${encodeURIComponent(key)}`;
-/* Un run désigne sa mission par son id ou par son milestone ; l'id l'emporte. */
+/* A run designates its mission by its id or by its milestone; the id wins. */
 const missionOf = key => missions().find(m => m.id === key) || missions().find(m => m.milestone === key);
 const shownMission = key => key ? missionOf(key) : missions().length === 1 ? missions()[0] : null;
 function missionList() {
@@ -1686,19 +1686,19 @@ function missionDetail(key) {
     ${m ? missionCard(m) : '<p class="empty">Mission not found.</p>'}`;
 }
 const missionsPage = key => key || shownMission(key) ? missionDetail(key) : `<div class="hero-line"><h1 style="margin:0">Missions</h1></div>${missionList()}`;
-/* Sur une fiche, le sous-menu passe d'une mission à l'autre. */
+/* On a sheet, the submenu goes from one mission to another. */
 function missionTabs(key) {
   const on = shownMission(key);
   if (!on || missions().length < 2) return '';
   return missions().map(m => `<a href="${missionHref(m.id)}" role="tab" class="${m.id === on.id ? 'on' : ''}" aria-selected="${m.id === on.id}">${esc(m.milestone)}</a>`).join('');
 }
 
-/* --- coûts : ce qui est chiffré seulement, « N sur M chiffrés » ------------------------------ */
+/* --- costs: only what is priced, "N of M priced" ------------------------------ */
 function breakdown(title, rows) {
   const max = Math.max(...rows.map(r => r.usd || 0), 0.0001);
   return `<div class="card"><h3>${title}</h3>${rows.length ? rows.map(r => `<div class="stack"><span>${esc(r.name)}</span><span class="segs"><i style="width:${100 * (r.usd || 0) / max}%;background:var(--k1)"></i></span><b class="num">${money(r.usd)}</b></div>`).join('') : '<span class="muted">Nothing.</span>'}</div>`;
 }
-/* --- la page des dépenses : le Box Office des runs, le pilotage ; le quota de Claude en tête --- */
+/* --- the spending page: the Box Office of the runs, the steering; Claude's quota first --- */
 const COST_TABS = [['runs', 'Runs'], ['pilotage', 'Steering']];
 const costTabOf = rt => COST_TABS.some(([k]) => k === rt.id) ? rt.id : 'runs';
 const pct = x => `${Math.round(100 * (x || 0))}%`;
@@ -1762,7 +1762,7 @@ function costsPage(rt) {
     ${on === 'pilotage' ? pilotingCosts(DATA.piloting) : runsCosts(DATA.runs)}`;
 }
 
-/* --- les couloirs par famille : la config vient du serveur (`capacity.view`), l'usage de la base --- */
+/* --- the lanes per family: the config comes from the server (`capacity.view`), the usage from the database --- */
 const FAMILIES = [['building', 'Building'], ['shaping', 'Shaping']];
 const usedBy = (project, family) => OV.capacity.used[project]?.[family] || 0;
 const usedOnMachine = family => Object.keys(OV.capacity.used).reduce((n, p) => n + usedBy(p, family), 0);
@@ -1776,7 +1776,7 @@ function laneCells(project, family, label) {
   const cells = Array.from({length:lanes}, (_, i) => `<i class="${i < used ? 'on' : ''}"></i>`).join('');
   return `<span class="lns fam-${family}" title="${label}: ${used} of ${plural(lanes, 'lane')} taken">${cells}<small>${used}/${lanes}</small></span>`;
 }
-/* Un couloir sur la carte d'un projet : son nom et son compte écrits, des segments égaux sur toute la largeur. */
+/* A lane on a project card: its name and count written, equal segments over the whole width. */
 function laneBar(project, family, label) {
   const used = usedBy(project, family), lanes = OV.capacity.projects[project][family].lanes;
   const segments = Array.from({length:lanes}, (_, i) => `<i class="${i < used ? 'on' : ''}"></i>`).join('');
@@ -1809,9 +1809,9 @@ function capacityPage() {
     ${OV.capacity.findings.map(f => `<div class="note ${esc(f.status)}"><b>${esc(f.project)}</b>: ${esc(f.detail)}</div>`).join('')}`;
 }
 
-/* --- la Clinic : le rapport du doctor ---------------------------------------------- */
-/* `OV.doctor` est `doctor.json` tel quel : {captured_at, checks:[{status, scope, name, detail, fix}]} ; `scope` vaut
-   'machine' ou l'alias d'un projet. Un problème est un contrôle en `warning` ou en `failing`. */
+/* --- the Clinic: the doctor report ---------------------------------------------- */
+/* `OV.doctor` is `doctor.json` as it is: {captured_at, checks:[{status, scope, name, detail, fix}]}; `scope` is
+   'machine' or a project's alias. A problem is a check in `warning` or `failing`. */
 const CHECK = {ok:['fa-check', 'ok'], warning:['fa-triangle-exclamation', 'warning'], failing:['fa-circle-xmark', 'failing']};
 const PROBLEMS = new Set(['warning', 'failing']);
 const problemsIn = checks => checks.filter(c => PROBLEMS.has(c.status));
@@ -1819,14 +1819,14 @@ const problems = () => problemsIn(OV?.doctor?.checks || []);
 const aliasOf = project => OV.aliases?.[project] || null;
 const fullNameOf = alias => Object.entries(OV.aliases || {}).find(([, a]) => a === alias)?.[0] || '';
 const problemsOf = project => aliasOf(project) ? problems().filter(c => c.scope === aliasOf(project)) : [];
-/* La ligne d'état au pied de la sidebar ne parle que pour le doctor ; l'icône accompagne les mots. */
+/* The state line at the foot of the sidebar only speaks for the doctor; the icon goes with the words. */
 function healthLine() {
   const n = problems().length;
   return n ? {cls:'health bad', html:`<i class="fa-solid fa-triangle-exclamation"></i><span>${plural(n, 'problem')} · see Clinic</span>`}
     : {cls:'health', html:'<i class="dot"></i><span>Runwright OK</span>'};
 }
 const code = text => esc(text).replace(/`([^`]+)`/g, '<code>$1</code>');
-/* La machine d'abord, puis les projets qui ont un problème, puis les autres ; à rang égal, l'ordre du fichier. */
+/* The machine first, then the projects that have a problem, then the others; at equal rank, the order of the file. */
 function doctorScopes() {
   const by = new Map();
   for (const check of OV.doctor.checks) by.set(check.scope, [...(by.get(check.scope) || []), check]);
@@ -1859,7 +1859,7 @@ function doctorPage() {
     ${problemsCallout(scopes)}${scopes.map(scopeCard).join('')}`;
 }
 
-/* --- le menu : la vue d'ensemble, les workflows (un onglet chacun), les missions, les coûts, la Clinic --- */
+/* --- the menu: the overview, the workflows (one tab each), the missions, the costs, the Clinic --- */
 const SECTIONS = [['overview', 'Overview'], ['wf', 'Workflows'], ['missions', 'Missions'], ['shipyard', 'Shipyard'], ['costs', 'Costs'], ['clinic', 'Clinic']];
 function route() {
   const [path, search = ''] = location.hash.slice(2).split(/\?(.*)/s, 2);
@@ -1870,7 +1870,7 @@ function route() {
 }
 const sectionOf = rt => rt.page === 'run' ? 'wf' : rt.page;
 const sectionHref = k => k === 'costs' ? '#/costs/runs' : k === 'clinic' ? '#/clinic' : k === 'shipyard' ? '#/shipyard/workflows' : `#/${k}`;
-/* Un compte par entrée, d'un seul sens, que `tip` dit au survol ; le compte de la Clinic est celui du doctor. */
+/* One count per entry, with a single meaning, which `tip` says on hover; the Clinic's count is the doctor's. */
 const SECTION_COUNTS = {
   overview:() => { const n = escalations().length; return {n, cls:'q', tip:`${plural(n, 'run')} ${needs(n)}`}; },
   wf:() => { const n = runningOf(live()).length; return {n, cls:'teal', tip:`${plural(n, 'run')} running`}; },
@@ -1883,7 +1883,7 @@ const iconOf = k => `<i class="fa-solid ${SECTION_ICON[k]}" aria-hidden="true"><
 const countBadge = (n, cls) => n ? `<span class="cnt ${cls}">${cls === 'bad' ? '<i class="dot"></i>' : ''}${n}</span>` : '';
 const badgeOf = k => { const {n, cls} = sectionCount(k); return countBadge(n, cls); };
 const tipOf = k => { const {n, tip} = sectionCount(k); return n && tip ? `title="${tip}"` : ''; };
-/* Une entrée de menu : le même lien en haut et en bas, seul son dessin change. */
+/* A menu entry: the same link at the top and the bottom, only its drawing changes. */
 const sectionLink = (k, on, inside) => `<a href="${sectionHref(k)}" class="${k === on ? 'on' : ''}" ${k === on ? 'aria-current="page"' : ''} ${tipOf(k)}>${inside}</a>`;
 function menu(rt) {
   const on = sectionOf(rt), shipyardTab = shipyardTabOf(shipyardRoute());
@@ -1897,7 +1897,7 @@ function menu(rt) {
   };
 }
 
-/* --- thème, Mermaid (chargé seulement à l'ouverture d'un graphe), rendu -------------------------- */
+/* --- theme, Mermaid (loaded only when a graph opens), rendering -------------------------- */
 const isDark = () => theme === 'dark' || (theme === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
 const THEMES = {auto:['fa-circle-half-stroke', 'Theme: auto'], light:['fa-sun', 'Theme: light'], dark:['fa-moon', 'Theme: dark']};
 function applyTheme() {
@@ -1925,11 +1925,11 @@ function paintFrame(rt) {
   const m = menu(rt);
   document.getElementById('nav').innerHTML = m.nav; document.getElementById('tabbar').innerHTML = m.tabs; document.getElementById('subnav').innerHTML = m.sub;
 }
-/* La sidebar : « All projects » puis une carte par projet, titrée de son alias, avec ses runs qui tournent et ceux qui
-   attendent une décision (orange), en toutes lettres ; sa couleur vient de son nom complet. */
+/* The sidebar: "All projects" then a card per project, titled with its alias, with its running runs and those waiting
+   for a decision (orange), in words; its colour comes from its full name. */
 const PROJECT_HUES = ['--developer', '--product', '--architect', '--reviewer', '--mutation', '--policy', '--size'];
 const hueOf = name => PROJECT_HUES[[...name].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % PROJECT_HUES.length];
-/* Le titre d'une carte et sa seconde ligne : l'alias et le nom complet ; sans alias, le nom complet seul. */
+/* A card's title and its second line: the alias and the full name; without an alias, the full name alone. */
 function cardName(key) {
   if (key === 'all') return {title:'All projects', sub:plural(OV.projects.length, 'project')};
   const alias = aliasOf(key);
@@ -1942,7 +1942,7 @@ function cardHead(key) {
   return `<span class="pc-h">${avatarOf(key)}<span class="pc-n"><b>${esc(title)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span></span>`;
 }
 const counter = (tone, icon, text) => `<span class="w ${tone}"><i class="fa-solid ${icon}" aria-hidden="true"></i>${text}</span>`;
-/* Les compteurs en toutes lettres : un zéro ne montre rien. */
+/* The counters in words: a zero shows nothing. */
 function liveCounters(key) {
   const mine = x => key === 'all' || x.project === key;
   const running = runningOf(OV.live.filter(mine)).length, open = OV.escalations.filter(mine).length;
@@ -1961,14 +1961,14 @@ function projectCard(key) {
   const name = key === 'all' ? 'All projects' : key;
   return `<button class="pc${project === key ? ' on' : ''}" data-project="${esc(key)}" aria-pressed="${project === key}" title="${esc(name)}">${cardHead(key)}${cardSignals(key)}${projectLanes(key)}</button>`;
 }
-/* On ne réécrit un morceau de la sidebar que s'il change : une carte garde son focus d'un rafraîchissement à l'autre. */
+/* A piece of the sidebar is only rewritten if it changes: a card keeps its focus from one refresh to the next. */
 const paintedSide = {};
 function paintWhenChanged(id, html) {
   if (paintedSide[id] === html) return;
   document.getElementById(id).innerHTML = html; paintedSide[id] = html;
 }
-/* La recherche des projets, par alias ou nom complet : la boîte n'apparaît que pour une longue liste, et le texte ne vit
-   que le temps de la page. */
+/* The project search, by alias or full name: the box only appears for a long list, and the text only lives as long as
+   the page. */
 const SEARCH_FROM = 6;
 let projectQuery = '';
 const searchable = () => OV.projects.length >= SEARCH_FROM;
@@ -1987,12 +1987,12 @@ function clearSearch() {
   const box = document.getElementById('psearch'); box.value = ''; box.focus();
   searchProjects('');
 }
-/* Sur un téléphone, le bouton du haut dit le périmètre choisi : son avatar, son nom et ses compteurs. */
+/* On a phone, the top button says the chosen scope: its avatar, its name and its counters. */
 function paintScopeButton() {
   const chevron = '<i class="fa-solid fa-chevron-down" aria-hidden="true"></i>';
   paintWhenChanged('drawer-open', `${avatarOf(project)}<b>${esc(cardName(project).title)}</b>${cardSignals(project)}${chevron}`);
 }
-/* La sidebar posée sur la page comme un tiroir : ce qui est derrière ne se touche ni ne se parcourt. */
+/* The sidebar laid over the page as a drawer: what is behind can neither be touched nor walked through. */
 function setDrawer(open) {
   document.body.classList.toggle('drawer', open);
   document.getElementById('drawer-open').setAttribute('aria-expanded', open);
@@ -2002,7 +2002,7 @@ function openDrawer() {
   setDrawer(true);
   document.getElementById('drawer-close').focus();
 }
-/* Fermer rend le focus au bouton qui a ouvert le tiroir. */
+/* Closing gives the focus back to the button that opened the drawer. */
 function closeDrawer() {
   if (!document.body.classList.contains('drawer')) return;
   setDrawer(false);
@@ -2016,7 +2016,7 @@ function paintSide() {
   document.getElementById('gauges').innerHTML = OV.capacity ? FAMILIES.map(machineGauge).join('') : '';
   document.getElementById('ver').textContent = OV.plugin_version ? `Runwright v${OV.plugin_version}` : '';
 }
-/* La bannière du quai et ses deux boutons : les seules écritures de la page (POST /api/dock, /api/sail). */
+/* The dock banner and its two buttons: the only writes of the page (POST /api/dock, /api/sail). */
 let paintedDock = '', dockError = '';
 function finishingRuns() {
   const gate = id => OV.escalations.find(e => e.run === id && String(e.cause).startsWith('gate.'));
@@ -2026,7 +2026,7 @@ const BOAT = '<svg viewBox="0 0 26 24" aria-hidden="true"><path d="M13 1V16" str
 const LIGHTHOUSE = '<svg viewBox="0 0 22 36" aria-hidden="true"><path d="M8 12H14L16 33H6Z" fill="currentColor" opacity=".9"/><rect x="8.5" y="8" width="5" height="4" fill="#f59e0b"/><path d="M7 8L11 3L15 8Z" fill="currentColor"/><path d="M7.4 19H14.6M7 26H15" stroke="var(--bg)" stroke-width="2"/><path d="M2 33H20" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
 const ANCHOR = '<svg viewBox="0 0 22 24" aria-hidden="true" data-drawing="anchor"><circle cx="11" cy="4" r="2.6" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M11 6.6V21M5.5 11H16.5M3 14Q4 20.5 11 21Q18 20.5 19 14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';
 const WAVE = '<span class="dk-wave"></span>', BOAT_AT_SEA = `<span class="dk-boat">${BOAT}</span>`;
-/* La flotte : une couleur par projet, la même partout, prise à son rang dans le registre (aucun bleu : c'est la mer). */
+/* The fleet: one colour per project, the same everywhere, taken at its rank in the registry (no blue: that is the sea). */
 const FLEET_COLOURS = ['#e11d48', '#9333ea', '#16a34a', '#d97706', '#db2777', '#4d7c0f', '#7c2d12'], FLEET_GREY = '#8b8b8b';
 function fleetColour(project) {
   const rank = Object.keys(OV.aliases || {}).indexOf(project);
@@ -2038,11 +2038,11 @@ function fleetBoat(x, classes, place, run = '') {
   return `<span class="dk-boat ${classes}"${run ? ` data-run="${esc(run)}"` : ''} style="--c:${fleetColour(x.project)}${place}" title="${name}" role="img" aria-label="${name}">${BOAT}</span>`;
 }
 const byProgress = () => [...OV.live].sort((a, b) => (a.progress || 0) - (b.progress || 0));
-/* Les runs vivants de gauche à droite : plus loin à droite, plus avancé ; un avancement inconnu reste au départ. */
+/* The live runs from left to right: further right, further along; an unknown progress stays at the start. */
 function boatsAtSea(from) {
   return byProgress().map((r, i) => fleetBoat(r, `at-sea${i % 2 ? ' row2' : ''}`, `;--x:calc(${from}px + ${r.progress || 0} * (100% - ${from + 28}px))`, r.id)).join('');
 }
-/* Les premières issues de la file sont à l'ancre, les autres se comptent ; `width` est la place qu'elles prennent. */
+/* The first issues of the queue are anchored, the others are counted; `width` is the room they take. */
 const MOORINGS = 4, BERTH = 22;
 function harbour() {
   const queue = OV.waiting || [], shown = queue.slice(0, MOORINGS), more = queue.length - shown.length;
@@ -2055,18 +2055,18 @@ function fleet() {
   const {drawing, width} = harbour();
   return `<span class="dk-wave" aria-hidden="true"></span>${drawing}${boatsAtSea(width)}`;
 }
-/* Sur un téléphone : un point par run vivant et le nombre de ceux qui attendent ; les mots le disent déjà. */
+/* On a phone: one dot per live run and the number of those waiting; the words already say it. */
 function fleetChips() {
   const dots = byProgress().map(r => `<span class="dk-dot" style="--c:${fleetColour(r.project)}"></span>`).join('');
   const waiting = OV.waiting?.length ? `<span class="dk-wait">⚓ ${grouped(OV.waiting.length)}</span>` : '';
   return `<span class="dk-chips" aria-hidden="true">${dots}${waiting}</span>`;
 }
-/* Les mots disent les nombres ; d'une file vide ou inconnue, rien. */
+/* The words say the numbers; of an empty or unknown queue, nothing. */
 function fleetWords() {
   const atSea = OV.live.length ? `${plural(OV.live.length, 'run')} at sea` : 'no run at sea';
   return OV.waiting?.length ? `${atSea} · ${grouped(OV.waiting.length)} waiting` : atSea;
 }
-/* Ce que montre chaque état : son icône, ses mots et sa mer (`approach` : le bateau va vers le phare). */
+/* What each state shows: its icon, its words and its sea (`approach`: the boat heads for the lighthouse). */
 function dockLook(state) {
   const n = OV.live.length;
   if (state === 'docked') return {icon:ANCHOR, words:'<b>Docked</b> <span>· in harbour, no new runs</span>', sea:'<span class="dk-wave calm"></span>'};
@@ -2084,7 +2084,7 @@ function dockBanner() {
   const scene = atSea ? '<span class="dk-scene fleet">' : `<span class="dk-scene${approach ? ' approach' : ''}" aria-hidden="true">`;
   return `<span class="dk-ic">${icon}</span><span class="dk-txt">${words}</span>${atSea ? fleetChips() : ''}${scene}${sea}</span><span class="dock-acts">${dockActions(state)}</span>`;
 }
-/* Le bandeau est réécrit en entier : un bateau repart de sa place d'avant et glisse jusqu'à la nouvelle. */
+/* The banner is rewritten as a whole: a boat starts again from its former place and glides to the new one. */
 const boatsOf = bar => [...bar.querySelectorAll?.('[data-run]') || []];
 function sailOn(bar, before) {
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
@@ -2117,7 +2117,7 @@ async function dockCommand(name) {
   paintDock();
   await refresh();
 }
-/* --- le Shipyard : les workflows d'un projet et de la machine, lus dans leurs fichiers (jamais joués) --- */
+/* --- the Shipyard: the workflows of a project and of the machine, read in their files (never played) --- */
 const SHIPYARD_TABS = [['workflows', 'Workflows'], ['blocks', 'Building blocks'], ['commands', 'Commands'], ['capacity', 'Capacity']];
 const LAYERS = ['plugin', 'machine', 'project'];
 const LAYER_WORD = {plugin:'Plugin', machine:'Machine', project:'Project'};
@@ -2135,7 +2135,7 @@ const famPill = f => f ? `<span class="wfb" style="--h:${famHue(f)}"><i></i>${es
 const validity = w => w.valid ? '<span class="sy-v ok"><i class="fa-solid fa-check"></i>valid</span>' : '<span class="sy-v bad"><i class="fa-solid fa-triangle-exclamation"></i>invalid</span>';
 const shipyardHead = (title, sub, actions = '') => `<div class="sy-head"><h1>${title}</h1><span class="sub">${sub}</span>${actions ? `<span class="sy-act">${actions}</span>` : ''}</div>`;
 const uncommittedTag = w => w.uncommitted ? '<span class="sy-tag warn"><i class="fa-solid fa-code-commit"></i>uncommitted: commit it to share it</span>' : '';
-/* La liste : une section par couche, celle du projet seulement quand un projet est choisi (et inscrit). */
+/* The list: one section per layer, the project's only when a project is chosen (and registered). */
 function shipyardList(found) {
   const rows = found.workflows;
   const group = layer => {
@@ -2157,7 +2157,7 @@ function listRow(w) {
     ${w.valid ? '' : `<span class="err">${esc(w.error)}</span>`}</a>`;
 }
 const fileOf = (layer, name) => layer === 'plugin' ? `workflows/${name}.yaml` : layer === 'machine' ? `~/.runwright/workflows/${name}.yaml` : `${syAlias(project)}/.runwright/workflows/${name}.yaml`;
-/* Un workflow ouvert : son graphe, puis son YAML tel qu'écrit, la ligne fautive marquée. */
+/* An open workflow: its graph, then its YAML as written, the faulty line marked. */
 function shipyardWorkflow(w) {
   const meta = [`<span class="sy-tag">${esc(w.layer)}</span>`, `<code>${esc(fileOf(w.layer, w.name))}</code>`, `input: ${esc(inputWord(w.input) || '—')}`,
     ...w.overrides.map(l => `overrides the ${esc(l)}'s ${esc(w.name)}`), w.overridden_by ? `overridden by the ${esc(w.overridden_by)}'s ${esc(w.name)}` : '', uncommittedTag(w)].filter(Boolean).map(x => `<span>${x}</span>`).join('<span class="faint">·</span>');
@@ -2174,7 +2174,7 @@ function yamlView(text, bad) {
   const paint = line => esc(line).replace(/^(\s*(?:- )?)([\w-]+):/, '$1<b>$2</b>:').replace(/(^|\s)(#.*)$/, '$1<em>$2</em>');
   return `<div class="ycode">${text.replace(/\n$/, '').split('\n').map((line, i) => `<div class="yl${i + 1 === bad ? ' bad' : ''}"><i>${i + 1}</i><code>${paint(line) || ' '}</code></div>`).join('')}</div>`;
 }
-/* Un YAML invalide s'ouvre sur sa ligne fautive. */
+/* An invalid YAML opens on its faulty line. */
 function focusBadLine() {
   const code = document.querySelector('.ycode'), bad = code?.querySelector('.yl.bad');
   if (bad && !code.dataset.focused) { code.dataset.focused = '1'; code.scrollTop = Math.max(0, bad.offsetTop - code.clientHeight / 3); }
@@ -2189,9 +2189,9 @@ function shipyardPage() {
   if (DATA.error && !DATA.name) return `<p class="empty">${DATA.error === 'not found' ? 'This workflow is not found any more.' : esc(DATA.error)}</p>`;
   return shipyardRoute().layer ? shipyardWorkflow(DATA) : shipyardList(DATA);
 }
-/* Rendu seulement au changement de route ou de projet : le Shipyard n'est pas sur le rythme de la vue d'ensemble. */
+/* Rendered only on a change of route or project: the Shipyard is not on the overview's rhythm. */
 const shipyardKey = () => { const {view, layer, name, from} = shipyardRoute(); return `shipyard/${view}/${layer}/${name}${from ? `?${from}` : ''}@${project}`; };
-/* Les briques : lues dans la config effective et dans leur source, rien d'écrit en dur dans la page. */
+/* The building blocks: read from the effective config and from their source, nothing hard-coded in the page. */
 const results = list => `<span class="sy-res">${list.map(r => `<code>${esc(r)}</code>`).join('')}</span>`;
 function shipyardBlocks(b) {
   const action = a => `<tr><td class="nm">${esc(a.name)}</td><td>${esc(a.what)}${a.command ? `<div><code>${esc(a.command)}</code></div>` : ''}</td><td>${results(a.results)}</td><td class="faint">${esc(a.plays)}</td></tr>`;
@@ -2205,7 +2205,7 @@ function shipyardBlocks(b) {
       ${b.kinds.map(([k, what, res]) => `<tr><td class="nm">${esc(k)}</td><td>${esc(what)}</td><td>${results(res)}</td></tr>`).join('')}
       ${b.ends.map(([k, what]) => `<tr><td class="nm">${esc(k)}</td><td colspan="2">${esc(what)}</td></tr>`).join('')}</tbody></table></div></section>`;
 }
-/* Les commandes : lues dans leur source (skills, CLI). La page ne les lance jamais : elle ne sait que les copier. */
+/* The commands: read from their source (skills, CLI). The page never runs them: it can only copy them. */
 function shipyardCommands(c) {
   const one = cmd => `<div class="sy-cmd"><span class="us">${esc(cmd.usage)}</span><span class="wh">${esc(cmd.what)}</span>
     ${cmd.examples.map(x => `<div class="sy-ex"><code>${esc(x)}</code><button class="sy-btn sy-copy" data-copy="${esc(x)}"><i class="fa-solid fa-copy"></i>Copy</button></div>`).join('')}</div>`;
@@ -2213,7 +2213,7 @@ function shipyardCommands(c) {
   return `${shipyardHead('Commands', 'what you can type, ready to copy: the dashboard never runs a command')}
     ${group('Slash commands', 'in a Claude session', c.slash)}${group('Terminal', 'in a terminal', c.terminal)}`;
 }
-/* Copy : la ligne va au presse-papiers ; si le navigateur le refuse, elle est sélectionnée pour une copie à la main. */
+/* Copy: the line goes to the clipboard; if the browser refuses, it is selected for a copy by hand. */
 async function copyExample(button) {
   try {
     await navigator.clipboard.writeText(button.dataset.copy);
@@ -2235,10 +2235,10 @@ const loadShipyard = async () => {
   if (isEditor(sr)) return loadEditor(sr);
   return shipyardTabOf(sr) === 'capacity' ? {} : (await fetch(shipyardUrl(), {cache:'no-store'})).json();
 };
-/* --- l'éditeur : le YAML, sa validité et son graphe rafraîchis pendant la frappe ; enregistrer écrit le fichier de la
-   couche choisie, rien d'autre (aucun commit, aucun GitHub). Le verdict et les refus sont ceux du serveur. --- */
+/* --- the editor: the YAML, its validity and its graph refreshed while typing; saving writes the file of the
+   chosen layer, nothing else (no commit, no GitHub). The verdict and the refusals are the server's. --- */
 let ED = null;
-const NAME_RULE = /^[a-z0-9][a-z0-9-]{0,63}$/;  // pour l'indice de saisie seulement : le serveur décide à l'enregistrement
+const NAME_RULE = /^[a-z0-9][a-z0-9-]{0,63}$/;  // for the input hint only: the server decides on save
 const NAME_HINT = 'a workflow name is lowercase letters, digits and hyphens (e.g. review-only)';
 const SKELETON = 'name: new-workflow\nfamily: building\ninput: issue\ndescription: \nstart: work\nnodes:\n  work:\n    role: developer\n    prompt: \n    on:\n      done: done\n      blocked: escalate\n';
 const scopeOf = () => project === 'all' ? null : project;
@@ -2294,7 +2294,7 @@ function mountEditor() {
   document.getElementById('sy-name').addEventListener('input', e => { ED.name = e.target.value.trim(); ED.dirty = isDirty(); paintVerdict(); });
   checkNow();
 }
-/* Chaque question porte un numéro : une réponse plus vieille que la dernière envoyée est jetée. */
+/* Each question holds a number: an answer older than the last one sent is dropped. */
 async function checkNow() {
   const editor = ED, seq = ++ED.sent;
   let answer;
@@ -2339,8 +2339,8 @@ function paintGutter() {
   mark.hidden = !bad; if (bad) mark.style.top = `${8 + (bad - 1) * 20 - area.scrollTop}px`;
 }
 const banner = html => { document.getElementById('sy-banner').innerHTML = html ? `<i class="fa-solid fa-ban"></i><span>${html}</span>` : ''; };
-/* Enregistrer : la page ne sait que dire d'avance ce qui sera remplacé ; le reste (nom pris, fichier changé, runs vivants)
-   est le refus du serveur, que la page montre. */
+/* Save: the page can only say beforehand what will be replaced; the rest (name taken, file changed, live runs)
+   is the server's refusal, which the page shows. */
 function overrideNote() {
   const lower = ED.list.workflows.filter(w => w.name === ED.name && LAYERS.indexOf(w.layer) < LAYERS.indexOf(ED.layer)).map(w => w.layer).sort((a, b) => LAYERS.indexOf(b) - LAYERS.indexOf(a))[0];
   if (ED.mode !== 'new' || !lower) return '';
@@ -2363,8 +2363,8 @@ async function saveWorkflow(overrideOk = false, liveOk = false) {
   if (answer.runs?.length) return confirmBox(esc(answer.error), [`<ul>${answer.runs.map(r => `<li><a class="more" href="#/run/${encodeURIComponent(r.id)}">${esc(r.id)} · ${esc(r.project)}#${esc(r.issue)}</a> ${pill(r.status)}</li>`).join('')}</ul>`], 'save-live');
   banner(esc(answer.error || 'the workflow was not saved'));
 }
-/* Supprimer : le serveur refuse tant qu'un run vivant joue le fichier (premier appel, rien n'est supprimé) ; sinon on
-   confirme en disant ce que la suppression découvre, puis le second appel supprime. */
+/* Delete: the server refuses while a live run plays the file (first call, nothing is deleted); else we
+   confirm by saying what the deletion uncovers, then the second call deletes. */
 const deleteBody = (w, confirm) => ({project:scopeOf(), layer:w.layer, name:w.name, confirm});
 async function askDelete(w) {
   let reply;
@@ -2388,11 +2388,11 @@ async function deleteWorkflow(w) {
 }
 function openModal(html) { closeModal(); const m = document.createElement('div'); m.className = 'sy-modal'; m.id = 'sy-modal'; m.innerHTML = `<div class="sy-box" role="dialog" aria-modal="true">${html}</div>`; document.body.append(m); }
 const closeModal = () => document.getElementById('sy-modal')?.remove();
-/* Quitter l'éditeur avec du texte non enregistré demande d'abord ; un lien ou Cancel y mène après « Discard ». */
+/* Leaving the editor with unsaved text asks first; a link or Cancel leads there after "Discard". */
 function askDiscard(href) {
   openModal(`<h2>Discard your changes?</h2><p>The editor's text is not saved.</p><div class="acts"><button class="sy-btn" data-sy="close">Keep editing</button><button class="sy-btn danger strong" data-sy="discard" data-href="${esc(href)}">Discard</button></div>`);
 }
-/* Hors de l'éditeur, son état n'existe plus : le rouvrir relit le fichier et son empreinte. */
+/* Outside the editor, its state no longer exists: reopening it reads the file and its fingerprint again. */
 const forgetEditorAway = () => { if (ED && !(route().page === 'shipyard' && isEditor(shipyardRoute()))) ED = null; };
 function leaveGuard(e) {
   const link = e.target.closest?.('a[href^="#"]');
@@ -2435,8 +2435,8 @@ async function render() {
   if (rt.page === 'shipyard') { focusBadLine(); mountEditor(); }
 }
 let drawnDark = null;
-/* Le HTML peint ne contient pas le temps relatif. On ne réécrit #page qu'au changement de route, ou quand la structure
-   change. Un nœud qui reste le nœud courant garde son élément, donc son clignotement. */
+/* The painted HTML does not contain the relative time. #page is only rewritten on a change of route, or when the
+   structure changes. A node that stays the current node keeps its element, hence its blinking. */
 let painted = '', paintedAt = '';
 function graphSignature(wrap) {
   const names = [...wrap.querySelectorAll('.gn b')].map(n => n.textContent).join('|');
@@ -2468,7 +2468,7 @@ function paintPage(html) {
   painted = html; paintedAt = location.hash;
   return {same, top, scrolled, key:location.hash};
 }
-/* La scène d'un run est plus large que la page : elle garde son défilement d'un rafraîchissement à l'autre, et s'ouvre centrée sur le nœud en cours. */
+/* A run's scene is wider than the page: it keeps its scroll from one refresh to the next, and opens centred on the current node. */
 let stageKey = null;
 function keepStageScroll(scrolled, key) {
   const wrap = document.querySelector('.gwrap'); if (!wrap) return;
@@ -2482,14 +2482,14 @@ function restoreScroll(saved) {
     keepStageScroll(saved.scrolled, saved.key);
   });
 }
-/* Ce que la route demande en plus de la vue d'ensemble : les runs d'un workflow, le détail d'un run. */
+/* What the route asks for on top of the overview: the runs of a workflow, the detail of a run. */
 let asked = 0, loadedRoute = '';
 async function loadRoute() {
   const rt = route(), key = rt.page === 'shipyard' ? shipyardKey() : `${rt.page}/${rt.id}`;
-  if (rt.page === 'shipyard' && key === loadedRoute && DATA) return;  // le Shipyard ne suit pas la vue d'ensemble
+  if (rt.page === 'shipyard' && key === loadedRoute && DATA) return;  // the Shipyard does not follow the overview
   const ask = ++asked;
   let found = null;
-  if (key !== loadedRoute) { DATA = null; loadedRoute = key; }  // la même route garde ses données le temps de relire
+  if (key !== loadedRoute) { DATA = null; loadedRoute = key; }  // the same route keeps its data while reading again
   arriveOn(rt.page);
   try {
     if (rt.page === 'wf') { if (rt.id || String(rt.query)) adoptLink(rt.id, rt.query); found = await (await fetch('/api/runs?' + runsQuery(), {cache:'no-store'})).json(); }
@@ -2497,7 +2497,7 @@ async function loadRoute() {
     else if (rt.page === 'shipyard') found = await loadShipyard();
     else if (rt.page === 'costs') found = await (await fetch(`/api/costs?project=${project === 'all' ? '' : encodeURIComponent(project)}`, {cache:'no-store'})).json();
   } catch { found = null; }
-  if (ask === asked) DATA = found;  // une réponse en retard ne remplace pas la plus récente
+  if (ask === asked) DATA = found;  // a late answer does not replace the most recent one
 }
 const reload = async () => { await loadRoute(); await render(); };
 function paintTicks() {
@@ -2536,7 +2536,7 @@ document.addEventListener('keydown', e => {
   if (e.key !== 'Escape') return;
   if (document.body.classList.contains('drawer')) closeDrawer(); else if (openDD) toggleMenu(openDD);
 });
-// un écran redevenu large n'a plus de tiroir : la page derrière redevient utilisable
+// a screen become wide again has no drawer any more: the page behind becomes usable again
 matchMedia('(max-width:900px)').addEventListener('change', e => { if (!e.matches) setDrawer(false); });
 document.addEventListener('input', e => { const q = e.target.closest('[data-wfq]'); if (q) search(q.value); });
 document.addEventListener('input', e => { if (e.target.closest('#psearch')) searchProjects(e.target.value); });
@@ -2547,7 +2547,7 @@ document.addEventListener('click', leaveGuard, true);
 addEventListener('beforeunload', e => { if (ED?.dirty) { e.preventDefault(); e.returnValue = ''; } });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && ED) closeModal(); });
 addEventListener('hashchange', () => { forgetEditorAway(); hideTip(); closeDrawer(); if (route().page === 'run') tab = 'graph'; if (OV) reload(); document.querySelector('main').scrollTop = 0; });
-/* Les données : /api/overview, relu toutes les 3 secondes ; la page ne se redessine que quand la base a bougé. */
+/* The data: /api/overview, read again every 3 seconds; the page only redraws when the database has moved. */
 async function refresh() {
   const off = document.getElementById('offline');
   try {

@@ -1,11 +1,11 @@
-"""La table des déclencheurs (`[triggers]`) : quel workflow le statut d'une issue démarre (ADR 0001).
+"""The trigger table (`[triggers]`): which workflow an issue's status starts (ADR 0001).
 
     resolve(config, layers, status, type, size) -> Trigger
     route_for(issue, config, layers) -> Route
 
-Une cellule est `"<statut>.<Type>.<size>" = "<workflow>"`, `*` pour n'importe lequel. Les couches se fusionnent d'abord
-(`config["triggers"]`), puis la cellule la plus précise l'emporte : `statut.Type.size`, `statut.Type`, `statut.*.size`,
-`statut.*`. La première cellule présente décide, même vide (`""` : rien ne démarre).
+A cell is `"<status>.<Type>.<size>" = "<workflow>"`, `*` for any. The layers merge first (`config["triggers"]`), then
+the most precise cell wins: `status.Type.size`, `status.Type`, `status.*.size`, `status.*`. The first cell present
+decides, even empty (`""`: nothing starts).
 """
 
 import os
@@ -20,22 +20,22 @@ LEGACY_EXAMPLE = '"ready.Bug" = "heal", "ready.*.small" = "quick"'
 
 
 class Route(NamedTuple):
-    """Le workflow choisi pour une issue et ce qui le donne ; `fallback` : la raison (en anglais) d'un choix par
-    défaut, sinon None."""
+    """The workflow picked for an issue and what gives it; `fallback`: the reason (in English) of a default choice,
+    else None."""
     workflow: str
     reason: str
     fallback: str | None = None
 
 
 class Trigger(NamedTuple):
-    """La cellule qui décide : son workflow (vide : rien ne démarre), son nom et la couche qui la porte."""
+    """The cell that decides: its workflow (empty: nothing starts), its name and the layer that holds it."""
     workflow: str
     cell: str | None
     layer: str | None
 
 
 def resolve(config: dict, layers: list, status: str, type: str | None, size: str | None) -> Trigger:
-    """La cellule la plus précise de la table fusionnée ; `Trigger("", None, None)` quand aucune ne correspond."""
+    """The most precise cell of the merged table; `Trigger("", None, None)` when none matches."""
     table = config.get("triggers") or {}
     for cell in _candidates(status, type, size):
         if cell in table:
@@ -44,10 +44,10 @@ def resolve(config: dict, layers: list, status: str, type: str | None, size: str
 
 
 def route_for(issue, config: dict, layers: list) -> Route:
-    """Le workflow d'une issue et ce qui le donne : la table `[triggers]` d'abord, le bloc ensuite.
+    """The workflow of an issue and what gives it: the `[triggers]` table first, the block second.
 
-    Sans cellule, ou avec une cellule vide, rien ne démarre quoi que dise le bloc (ADR 0001, décision 2) ; le
-    `workflow = ...` du bloc ne remplace que le workflow qu'une cellule nomme. Un bloc illisible lève `ValueError`."""
+    Without a cell, or with an empty cell, nothing starts whatever the block says (ADR 0001, decision 2); the block's
+    `workflow = ...` only replaces the workflow a cell names. An unreadable block raises `ValueError`."""
     names = field_names(config)
     status = str(issue.fields.get(names["status"]) or "").lower()
     given = issue.fields.get(names["size"])
@@ -57,18 +57,18 @@ def route_for(issue, config: dict, layers: list) -> Route:
         return Route("", f"no trigger for {status or 'no status'}.{issue.type or '*'}.{size or '*'}")
     if not trigger.workflow:
         return Route("", _reason(trigger))
-    if trigger.workflow == workflows.LAST:  # le bloc dit comment construire l'issue, un rework rejoue ce qui a joué
+    if trigger.workflow == workflows.LAST:  # the block says how to build the issue, a rework replays what played
         return Route(workflows.LAST, _reason(trigger))
     if workflow := issue_block.read(issue.body).get("workflow"):
         return Route(workflow, "issue block workflow")
     return Route(trigger.workflow, _reason(trigger), _fallback_of(issue, given, trigger, status))
 
 
-# ---------- détails ----------
+# ---------- details ----------
 
 def _candidates(status: str, type: str | None, size: str | None) -> list[str]:
-    """Les cellules à essayer, de la plus précise à la plus large ; sans type ou sans taille connue, celles qui les
-    nomment sont sautées."""
+    """The cells to try, from the most precise to the widest; without a type or a known size, those that name them
+    are skipped."""
     sized = size in SIZES
     cells = []
     if type:
@@ -79,7 +79,7 @@ def _candidates(status: str, type: str | None, size: str | None) -> list[str]:
 
 
 def _layer_of(layers: list, cell: str) -> str | None:
-    """La couche la plus forte dont `[triggers]` porte la cellule ; None quand aucune (une config en mémoire)."""
+    """The strongest layer whose `[triggers]` holds the cell; None when none does (an in-memory config)."""
     holders = [name for name, values in layers if cell in (values.get("triggers") or {})]
     return holders[-1] if holders else None
 
@@ -89,7 +89,7 @@ def _reason(trigger: Trigger) -> str:
 
 
 def _fallback_of(issue, given, trigger: Trigger, status: str) -> str | None:
-    """La raison (en anglais) d'un choix par défaut : la cellule fourre-tout a décidé d'une issue sans Size connue."""
+    """The reason (in English) of a default choice: the catch-all cell decided for an issue without a known Size."""
     if trigger.cell != f"{status}.*" or str(given or "").lower() in SIZES:
         return None
     if not given:
@@ -97,26 +97,27 @@ def _fallback_of(issue, given, trigger: Trigger, status: str) -> str | None:
     return f"unknown Size '{given}'"
 
 
-# ---------- les vérifications ----------
+# ---------- the checks ----------
 
 class TriggerError(ValueError):
-    """Une table `[triggers]` (ou un reste de `[launch.by_type]`) refusée ; le message est en anglais."""
+    """A refused `[triggers]` table (or a leftover of `[launch.by_type]`); the message is in English."""
 
 
 def check(config: dict, layers: list) -> None:
-    """Refuse (`TriggerError`) quand `errors` en trouve, tous les messages à la suite."""
+    """Refuse (`TriggerError`) when `errors` finds some, all the messages in a row."""
     if found := errors(config, layers):
         raise TriggerError("; ".join(found))
 
 
 class _Statuses(NamedTuple):
-    """Les statuts que les vérifications comparent : ceux du director (qui déclenchent), les internes (qui ne le font jamais)."""
+    """The statuses the checks compare: the director's (which trigger), the internal ones (which never do)."""
     director: list[str]
     internal: list[str]
 
 
 def errors(config: dict, layers: list) -> list[str]:
-    """Ce qui ne va pas dans les tables `[triggers]` et les `[queue] director` des couches, une couche après l'autre, pour la nommer."""
+    """What is wrong in the `[triggers]` tables and `[queue] director` of the layers, one layer after another, to name
+    it."""
     known = workflows.discover(config.get("project_dir") or os.getcwd())
     statuses = _Statuses(director_statuses(config, layers), internal_statuses(config))
     found = []
@@ -129,7 +130,7 @@ def errors(config: dict, layers: list) -> list[str]:
 
 
 def _director_errors(layer: str, listed, statuses: _Statuses) -> list[str]:
-    """Le `[queue] director` d'une couche : une liste de statuts simples, que ni une mission ni un statut interne n'alimentent."""
+    """A layer's `[queue] director`: a list of plain statuses, which neither a mission nor an internal status feeds."""
     if listed is None:
         return []
     if layer.startswith("mission"):
@@ -141,7 +142,7 @@ def _director_errors(layer: str, listed, statuses: _Statuses) -> list[str]:
 
 
 def _is_status(item) -> bool:
-    """Un statut s'écrit dans la clé d'une cellule : ni vide, ni `.`, ni `*`."""
+    """A status is written in a cell's key: neither empty, nor `.`, nor `*`."""
     return isinstance(item, str) and item not in ("", "*") and "." not in item
 
 
@@ -158,9 +159,9 @@ def _cell_errors(layer: str, cell: str, workflow, known: dict, statuses: _Status
 
 
 def _status_errors(layer: str, cell: str, status: str, statuses: _Statuses) -> list[str]:
-    """Seul un statut du director porte une cellule : une cellule sur un autre statut ne partirait jamais. Un statut
-    interne est refusé dans toute couche ; les couches partagées (plugin, machine) peuvent nommer un statut que le projet
-    renomme ou ne liste pas : la cellule reste alors sans effet pour lui, elle n'est pas refusée."""
+    """Only a director's status holds a cell: a cell on another status would never fire. An internal status is refused
+    in any layer; the shared layers (plugin, machine) may name a status the project renames or does not list: the cell
+    then has no effect for it, it is not refused."""
     if status in statuses.director:
         return []
     listed = f"only director statuses trigger ({', '.join(statuses.director)})"
@@ -172,7 +173,7 @@ def _status_errors(layer: str, cell: str, status: str, statuses: _Statuses) -> l
 
 
 def _legacy_errors(layer: str, launch: dict) -> list[str]:
-    """`[launch.by_type]` et `[launch.by_size]` d'avant la table : refusés, avec les cellules qui les remplacent."""
+    """`[launch.by_type]` and `[launch.by_size]` from before the table: refused, with the cells that replace them."""
     if "by_type" not in launch and "by_size" not in launch:
         return []
     cells = [f'"ready.{kind}" = "{_replacement(workflow)}"' for kind, workflow in (launch.get("by_type") or {}).items()]
@@ -182,5 +183,5 @@ def _legacy_errors(layer: str, launch: dict) -> list[str]:
 
 
 def _replacement(workflow: str) -> str:
-    """Le workflow à écrire dans la cellule : celui qui remplace un workflow retiré."""
+    """The workflow to write in the cell: the one that replaces a removed workflow."""
     return workflows.REMOVED.get(workflow, workflow)

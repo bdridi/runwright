@@ -1,7 +1,7 @@
-"""Le run : exécute bêtement un workflow validé (docs/architecture.md §4).
+"""The run: executes a validated workflow, dumbly (docs/architecture.md §4).
 
-Le moteur ne connaît ni GitHub ni Orca : tout passe par les ports. Le protocole (boîte, dédoublonnage, relais des
-questions, relance, idempotence, escalade, remèdes) vit ici, jamais dans le YAML.
+The engine knows neither GitHub nor Orca: everything goes through the ports. The protocol (mailbox, deduplication,
+question relay, nudge, idempotence, escalation, remedies) lives here, never in the YAML.
 """
 
 import math
@@ -14,14 +14,14 @@ from runwright.roles import prompt as role_prompt
 from runwright.trust import POLICIES
 
 FINAL = ("done", "parked", "failed")
-RELAY = ":relay"  # suffixe de la clé d'unité du worker qui répond à la question d'un autre
+RELAY = ":relay"  # suffix of the unit key of the worker that answers another's question
 NUDGES = {"reask": "Are you still working? Reply with a short status, then continue.",
           "resume": "Resume your task where you stopped, then report with `runwright report`."}
 
 
 def _is_from(relay: dict | None, sender: str) -> bool:
-    """Le message vient-il du relais attendu ? `runwright` ne sait pas toujours qui l'envoie (`worker:unknown`) ; un
-    worker nommé doit être celui du relais."""
+    """Does the message come from the awaited relay? `runwright` does not always know who sends it (`worker:unknown`); a
+    named worker must be the relay's."""
     return bool(relay) and sender in ("worker:unknown", relay["worker"])
 
 
@@ -34,9 +34,9 @@ class RunState:
     issue: int | None = None
     request: str | None = None
     mission: str | None = None
-    owner: str | None = None  # à qui vont ses escalades : posé par le lancement, lu par le dashboard
-    trust: str = "full"  # le niveau de confiance, figé au lancement (runwright/trust.py)
-    gates: dict = field(default_factory=dict)  # la politique de chaque gate : skip | park | ask
+    owner: str | None = None  # who gets its escalations: set by the launch, read by the dashboard
+    trust: str = "full"  # the trust level, frozen at launch (runwright/trust.py)
+    gates: dict = field(default_factory=dict)  # the policy of each gate: skip | park | ask
     node: str = ""
     status: str = "running"  # running | waiting | escalated | done | parked | failed
     passes: dict = field(default_factory=dict)
@@ -75,7 +75,7 @@ class Run:
         self.address = f"run:{state.id}"
 
     def play(self, wait: bool = True) -> str:
-        """Joue jusqu'à une fin ; avec `wait=False`, rend la main dès que le run attend et que sa boîte est vide."""
+        """Play up to an end; with `wait=False`, give back control as soon as the run waits and its mailbox is empty."""
         self._begin()
         while True:
             self._read_mailbox()
@@ -88,11 +88,12 @@ class Run:
                     return self.state.status
                 self.orch.check(self.address, wait=True, timeout=self._next_deadline())
 
-    # ---------- l'histoire d'un run ----------
+    # ---------- the story of a run ----------
 
     def _begin(self) -> None:
-        # Orca lie une Run à qui la crée et refuse (consumer_fenced) qu'un autre la lise : la boîte du run s'ouvre ici,
-        # dans le process qui la lit, même pour un run lancé (`runwright launch`) ou repris. open_box est idempotent.
+        # Orca binds a Run to whoever creates it and refuses (consumer_fenced) that another reads it: the run's mailbox
+        # opens here, in the process that reads it, even for a launched (`runwright launch`) or resumed run. open_box
+        # is idempotent.
         self.orch.open_box(self.address, f"{self.state.workflow} {self.state.id}")
         if self.state.node:
             return
@@ -120,9 +121,9 @@ class Run:
         if self.state.waiting is None:
             try:
                 units = self._units(node)
-            except ValueError as error:  # repos de l'issue inconnus ou ambigus
+            except ValueError as error:  # repos of the issue unknown or ambiguous
                 return self._escalate("repos.unknown", str(error))
-            except Exception as error:  # l'issue n'a pas pu être lue (GitHub) : `retry` relira
+            except Exception as error:  # the issue could not be read (GitHub): `retry` will read again
                 return self._escalate("issue.unreadable", str(error))
             self.state.waiting = {"units": units, "escalation": None}
             self._log("node_started", node.name, passage=self.state.passes.get(node.name, 1))
@@ -131,7 +132,7 @@ class Run:
         else:
             self._advance_units(node)
 
-    # ---------- les messages ----------
+    # ---------- the messages ----------
 
     def _apply(self, message) -> None:
         handlers = {"report": self._on_report, "question": self._on_question, "remedy": self._on_remedy,
@@ -139,22 +140,22 @@ class Run:
         if message.kind in handlers and self.state.status not in FINAL:
             handlers[message.kind](message)
         if self.state.status == "waiting" and not (self.state.waiting or {}).get("consult"):
-            self.state.status = "running"  # le pas suivant décide s'il faut encore attendre
+            self.state.status = "running"  # the next step decides whether to wait further
 
     def _on_fact(self, message) -> None:
-        if message.body.get("unit"):  # une note de progrès d'un worker : il n'est pas silencieux
+        if message.body.get("unit"):  # a progress note from a worker: it is not silent
             self._live_unit(message)
         self._log("fact", self.state.node, message.body)
 
     def _live_unit(self, message) -> dict | None:
-        """L'unité du pas en cours que désigne la clé `unit` du message ; sinon il est ignoré. La clé d'un relais ne
-        la désigne que si elle attend ce relais."""
+        """The unit of the current step the message's `unit` key designates; else it is ignored. A relay's key only
+        designates it if it awaits that relay."""
         key, units = message.body.get("unit"), (self.state.waiting or {}).get("units", [])
         unit = next((u for u in units if key == u["key"]
                      or key == u["key"] + RELAY and _is_from(u["relay"], message.sender)), None)
         if unit is None:
             self._log("fact", self.state.node, ignored=message.kind, sender=message.sender)
-        else:  # chacun son silence : le relais et le demandeur
+        else:  # each its own silence: the relay and the asker
             (unit["relay"] if key != unit["key"] else unit)["active_at"] = self.clock()
         return unit
 
@@ -169,7 +170,7 @@ class Run:
             return self._keep_late_answer(message) if relayed else None
         if relayed:
             return self._end_relay(unit, message)
-        if message.body.get("result") == "blocked" and unit["relay"]:  # il attend encore sa réponse
+        if message.body.get("result") == "blocked" and unit["relay"]:  # it still awaits its answer
             unit["relay"]["held"] = message.body.get("summary", "")
             return self._log("fact", unit["node"], held="blocked", summary=message.body.get("summary", ""))
         self._accept_report(unit, message.body)
@@ -183,7 +184,7 @@ class Run:
             return self._escalate(f"{node.name}.bad_report", f"result {result!r} is not one of {role.results}")
         unit["result"] = result
         reports = self.state.context.setdefault("reports", {})
-        reports.pop(node.name, None)  # l'ordre du dict est celui du dernier passage de chaque nœud
+        reports.pop(node.name, None)  # the order of the dict is that of the last pass of each node
         reports[node.name] = body
         data = body.get("data") or {}
         if data.get("drafts"):
@@ -194,7 +195,7 @@ class Run:
             self._tighten_gates(data["gates"])
 
     def _tighten_gates(self, wanted: dict) -> None:
-        """Un rôle peut serrer les gates qui restent (skip < park < ask), jamais les desserrer."""
+        """A role may tighten the remaining gates (skip < park < ask), never loosen them."""
         known = {gate: policy for gate, policy in wanted.items() if gate in self.state.gates and policy in POLICIES}
         self.state.gates = trust.tighten(self.state.gates, known)
         self._log("gates", self.state.node, gates=self.state.gates)
@@ -218,7 +219,7 @@ class Run:
 
     def _relay_question(self, unit: dict, body: dict) -> None:
         node = self.workflow.nodes[unit["node"]]
-        if relay := unit["relay"]:  # une seule question relayée à la fois (déjà journalisée)
+        if relay := unit["relay"]:  # only one question relayed at a time (already journaled)
             if (body["to"], body.get("question")) != (relay["role"], relay.get("question")):
                 self._refuse_question(unit, body.get("ask_id"), relay["role"])
             return
@@ -237,7 +238,7 @@ class Run:
         try:
             self.orch.answer_worker(unit["worker"], ask_id, answer)
             self._log("answer", unit["node"], ask_id=ask_id, answer=answer, by="run")
-        except Exception as error:  # une réponse non livrée ne tue pas le run
+        except Exception as error:  # an undelivered answer does not kill the run
             self._log("fact", unit["node"], undelivered=str(error))
 
     def _end_relay(self, unit: dict, message) -> None:
@@ -249,13 +250,13 @@ class Run:
             self._correct_repos(widened)
 
     def _keep_late_answer(self, message) -> None:
-        """La réponse d'un relais que personne n'attend plus : gardée au journal et sur l'escalade ouverte."""
+        """The answer of a relay nobody awaits any more: kept in the journal and on the open escalation."""
         answer = {"answer": message.body.get("summary", ""), "by": message.sender}
         self._log("answer", self.state.node, late=True, **answer)
         if escalation := (self.state.waiting or {}).get("escalation"):
             escalation.setdefault("late_answers", []).append(answer)
 
-    # ---------- les remèdes ----------
+    # ---------- the remedies ----------
 
     def _on_remedy(self, message) -> None:
         try:
@@ -273,7 +274,7 @@ class Run:
         effects[remedy.remedy](remedy, self.workflow.nodes[self.state.node])
 
     def _refuse_remedy(self, reason: str) -> None:
-        """Journalise le remède inapplicable ; l'escalade ouverte repart au propriétaire, qui sait ainsi son échec."""
+        """Journal the inapplicable remedy; the open escalation goes back to the owner, who thus knows its failure."""
         self._log("remedy", self.state.node, ignored=reason)
         if (self.state.waiting or {}).get("escalation"):
             escalations.requeue(self.ports, self.state)
@@ -282,7 +283,7 @@ class Run:
         if node.kind != "gate":
             return
         target = node.on[remedy.remedy].next if remedy.remedy in node.on else None
-        if remedy.instruction and target:  # la consigne d'un `revise` va au nœud qui reprend
+        if remedy.instruction and target:  # the instruction of a `revise` goes to the node that takes over
             self.state.context.setdefault("instructions", {})[target] = remedy.instruction
         self._finish_node(node, remedy.remedy)
 
@@ -298,7 +299,7 @@ class Run:
 
     def _restart(self, name: str, instruction: str | None, repo: str | None = None) -> None:
         self._stop_workers()
-        if repo:  # un remède `--repo` ne rejoue que ce repo
+        if repo:  # a `--repo` remedy only replays that repo
             scope.refocus(self.state.context, self.state.node, repo)
         if instruction:
             self.state.context.setdefault("instructions", {})[name] = instruction
@@ -310,7 +311,7 @@ class Run:
             return
         try:
             self.orch.answer_worker(escalation["worker"], escalation["ask_id"], remedy.answer)
-        except Exception as error:  # une réponse non livrée ne tue pas le run
+        except Exception as error:  # an undelivered answer does not kill the run
             return self._refuse_remedy(f"answer not delivered: {error}")
         self._log("answer", node.name, ask_id=escalation["ask_id"], answer=remedy.answer, by="owner")
         self.state.waiting["escalation"], self.state.status = None, "running"
@@ -344,7 +345,7 @@ class Run:
         self.state.context.setdefault("overrides", {})[node.name] = True
         self._restart(node.name, remedy.instruction)
 
-    # ---------- les nœuds : une même suite d'unités, une par worker, par repo ou par branche ----------
+    # ---------- the nodes: one same sequence of units, one per worker, per repo or per branch ----------
 
     def _units(self, node) -> list[dict]:
         if node.kind == "parallel":
@@ -409,7 +410,7 @@ class Run:
         repo = unit["repo"] or scope.home_repo(self._configured())
         try:
             outcome = self.actions[name](ActionContext(self.state, self.ports, self.ports.config, repo))
-        except Exception as error:  # une action qui plante remonte au propriétaire
+        except Exception as error:  # an action that crashes goes up to the owner
             self._escalate("action.error", f"{name}: {error}")
             return "error"
         self._log("action_result", unit["node"], action=name, result=outcome.result,
@@ -419,7 +420,7 @@ class Run:
         return outcome.result
 
     def _play_gate(self, node) -> None:
-        gates = self.state.gates  # `*` : un run d'avant 0.8.0 ; un gate que le lancement n'a pas résolu attend
+        gates = self.state.gates  # `*`: a run from before 0.8.0; a gate the launch did not resolve waits
         policy = gates.get(node.target) or gates.get("*", "ask")
         self._log("gate", node.name, gate=node.target, policy=policy)
         if policy == "skip":
@@ -459,7 +460,7 @@ class Run:
         self.state.node, self.state.waiting, self.state.status = name, None, "running"
         self.state.passes[name] = self.state.passes.get(name, 0) + 1
 
-    # ---------- escalade, silence, fin ----------
+    # ---------- escalation, silence, end ----------
 
     def _escalate(self, cause: str, context: str = "", extra: dict | None = None) -> None:
         self.state.waiting = self.state.waiting or {"units": []}
@@ -496,7 +497,7 @@ class Run:
 
     def _pending_workers(self) -> list[dict]:
         units = (self.state.waiting or {}).get("units", [])
-        return [u["relay"] or u for u in units if u["worker"] and u["result"] is None]  # qui l'on attend
+        return [u["relay"] or u for u in units if u["worker"] and u["result"] is None]  # whom we are waiting for
 
     def _end(self, status: str) -> None:
         self._stop_workers()
@@ -510,14 +511,14 @@ class Run:
                 if worker and unit["result"] is None:
                     self.orch.stop_worker(worker)
 
-    # ---------- petits outils ----------
+    # ---------- small tools ----------
 
     def _configured(self) -> list[dict]:
         repos = scope.repos_for_run(self.ports.config.get("repos") or [], self.state.context)
         return repos or [{"name": self.state.project, "path": self.state.context.get("repo_path", "")}]
 
     def _in_play(self, node=None) -> list[dict]:
-        """Les repos qu'un nœud `for_each` joue maintenant (les repos de l'issue, restreints par le focus)."""
+        """The repos a `for_each` node plays now (the repos of the issue, narrowed by the focus)."""
         context = self.state.context
         if "in_play" not in context:
             context["in_play"] = scope.resolve_in_play(self._configured(), self._issue_repos())

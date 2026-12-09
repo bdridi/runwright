@@ -1,7 +1,7 @@
-"""Qui tient un run vivant : l'agent d'un rôle, un script, ou celui qui doit décider (ADR 0003, décision 4 ; ADR 0004).
+"""Who holds a live run: the agent of a role, a script, or the one who must decide (ADR 0003, decision 4; ADR 0004).
 
-Rien n'est enregistré pour cela : tout se déduit de l'état du run, de sa dernière escalade et du dessin de son workflow
-(`flow.py`). La connexion est celle du serveur (lecture seule, lignes nommées).
+Nothing is recorded for that: everything is deduced from the run's state, its last escalation and the drawing of its
+workflow (`flow.py`). The connection is the server's (read-only, named rows).
 """
 
 import functools
@@ -14,14 +14,14 @@ PLAYING = ("running", "waiting")
 
 
 def with_workers(connection: sqlite3.Connection, runs: list[dict]) -> list[dict]:
-    """Chaque run avec son `worker`, sans le `state_json` qu'il apportait pour cela."""
-    flows = functools.cache(_loadable_flow)  # pour cet appel seulement : un workflow peut changer sur le disque
+    """Each run with its `worker`, without the `state_json` it brought for that."""
+    flows = functools.cache(_loadable_flow)  # for this call only: a workflow may change on disk
     return [_with_worker(connection, run, flows) for run in runs]
 
 
 def worker_of(run: dict, state: dict, escalation: dict | None, flow: dict | None) -> dict | None:
-    """Qui tient `run` : celui qui doit décider, le rôle consulté, sinon ce que joue son nœud ; None quand rien ne le dit
-    (run fini, gate en cours, workflow introuvable)."""
+    """Who holds `run`: the one who must decide, the consulted role, else what its node plays; None when nothing says
+    (finished run, gate in progress, workflow not found)."""
     if run["status"] == "escalated":
         return {"kind": "decision", "holder": holder_of(run, escalation), "cause": (escalation or {}).get("cause")}
     if run["status"] not in PLAYING:
@@ -32,8 +32,8 @@ def worker_of(run: dict, state: dict, escalation: dict | None, flow: dict | None
 
 
 def holder_of(run: dict, escalation: dict | None) -> str:
-    """Qui doit décider (ADR 0004) : le director pour une gate, sinon le destinataire de l'escalade, à défaut le
-    propriétaire du run."""
+    """Who must decide (ADR 0004): the director for a gate, else the recipient of the escalation, failing that the run's
+    owner."""
     escalation = escalation or {}
     if str(escalation.get("cause")).startswith("gate."):
         return "director"
@@ -55,7 +55,7 @@ def _with_worker(connection: sqlite3.Connection, run: dict, flows) -> dict:
 
 
 def _last_escalation(connection: sqlite3.Connection, run_id: str) -> dict | None:
-    """La cause et le destinataire (`to`) de la dernière escalade du run."""
+    """The cause and the recipient (`to`) of the run's last escalation."""
     found = connection.execute("SELECT data_json FROM events WHERE run_id = ? AND kind = 'escalation' "
                                "ORDER BY id DESC LIMIT 1", (run_id,)).fetchone()
     if found is None:
@@ -85,7 +85,7 @@ def _json_of(text: str | None) -> dict:
 
 
 def _loadable_flow(workflow: str, project: str | None) -> dict | None:
-    """Le dessin du workflow ; None quand il ne se lit pas : la config cassée d'un projet ne vide pas la page."""
+    """The drawing of the workflow; None when it cannot be read: a project's broken config does not empty the page."""
     try:
         return flow_of(workflow, project)
     except Exception:

@@ -1,7 +1,7 @@
-"""La liste de la page Workflows : les runs d'un périmètre (un projet, ou tous), filtrés, comptés et paginés en SQL.
+"""The list of the Workflows page: the runs of a scope (a project, or all), filtered, counted and paginated in SQL.
 
-La connexion est celle du serveur (lecture seule, lignes nommées). La requête est celle de `/api/runs`, en textes ;
-une valeur absente ou vide ne filtre rien.
+The connection is the server's (read-only, named rows). The query is that of `/api/runs`, as texts; a missing or empty
+value filters nothing.
 """
 
 import sqlite3
@@ -9,18 +9,18 @@ import sqlite3
 from runwright.dashboard.at_work import with_workers
 
 LIVE = ("running", "waiting", "escalated")
-# Les statuts du director (ADR 0003, décision 3) ; `active`, celui des anciens liens, réunit les deux premiers.
+# The director's statuses (ADR 0003, decision 3); `active`, that of the old links, gathers the first two.
 GROUPS = {"running": ("running", "waiting"), "needs": ("escalated",), "active": LIVE}
-STATUS_CHOICES = ("", "running", "needs", "parked", "done", "failed")  # `""` : tous
+STATUS_CHOICES = ("", "running", "needs", "parked", "done", "failed")  # `""`: all
 PER_PAGE = 10
 MAX_PER_PAGE = 100
-FAMILY_ORDER = ("shaping", "building")  # puis toute autre famille, par ordre alphabétique
+FAMILY_ORDER = ("shaping", "building")  # then any other family, in alphabetical order
 
 
 def page(connection: sqlite3.Connection, query: dict) -> dict:
-    """Une page de la liste : la taille du périmètre, ce qui y tourne, le nombre de runs qui passent les filtres et leurs
-    lignes. Le bandeau des actifs (`active`) ignore les filtres ; chaque
-    facette applique tous les filtres sauf le sien."""
+    """One page of the list: the size of the scope, what runs in it, the number of runs that pass the filters and their
+    rows. The banner of the active ones (`active`) ignores the filters; each
+    facet applies all the filters but its own."""
     filters = _filters(query)
     total = _count(connection, filters)
     per_page = min(max(_number(query, "per_page", PER_PAGE), 1), MAX_PER_PAGE)
@@ -39,7 +39,8 @@ def page(connection: sqlite3.Connection, query: dict) -> dict:
 
 
 def _active_band(connection: sqlite3.Connection, scope: dict) -> dict:
-    """Les runs actifs du périmètre : en cours et en attente d'une décision, puis par famille avec leurs workflows (les plus joués, puis les plus récents, d'abord)."""
+    """The active runs of the scope: running and waiting for a decision, then per family with their workflows (most
+    played, then most recent, first)."""
     where, values = _where({**scope, "status": _status_filter("active")})
     rows = connection.execute(f"""SELECT status, family, workflow, count(*) AS runs, max(started_at) AS last_at
                                   FROM runs {where} GROUP BY status, family, workflow""", values).fetchall()
@@ -62,14 +63,14 @@ def _status_facet(connection: sqlite3.Connection, filters: dict) -> dict:
 
 
 def _family_facet(connection: sqlite3.Connection, filters: dict, scope: dict) -> list[dict]:
-    """Toutes les familles du périmètre, même sans run qui passe les filtres."""
+    """All the families of the scope, even without a run that passes the filters."""
     counts = _counts_by(connection, "family", filters)
     families = sorted((family for family, in _counts_by(connection, "family", scope)), key=_family_rank)
     return [{"family": family, "runs": counts.get((family,), 0)} for family in families]
 
 
 def _workflow_facet(connection: sqlite3.Connection, filters: dict, scope: dict, family: tuple | None) -> list[dict]:
-    """Les workflows du périmètre, ou de la seule famille choisie, rangés par famille."""
+    """The workflows of the scope, or of the chosen family only, filed by family."""
     listed = _counts_by(connection, "family, workflow", {**scope, "family": family} if family else scope)
     counts = _counts_by(connection, "family, workflow", filters)
     return [{"family": found, "workflow": workflow, "runs": counts.get((found, workflow), 0)}
@@ -87,7 +88,7 @@ def _without(filters: dict, name: str) -> dict:
 
 
 def _totals(rows: list, key: str) -> dict:
-    """Pour chaque valeur de `key`, les runs de chacun de ses workflows."""
+    """For each value of `key`, the runs of each of its workflows."""
     found: dict = {}
     for row in rows:
         workflows = found.setdefault(row[key], {})
@@ -96,7 +97,7 @@ def _totals(rows: list, key: str) -> dict:
 
 
 def _latest_starts(rows: list) -> dict:
-    """Le dernier départ de chaque (famille, workflow)."""
+    """The last start of each (family, workflow)."""
     found: dict = {}
     for row in rows:
         key = row["family"], row["workflow"]
@@ -116,7 +117,7 @@ def _family_rank(family: str) -> tuple:
 
 
 def _filters(query: dict) -> dict:
-    """Chaque filtre demandé : son nom, sa condition SQL et ses valeurs."""
+    """Each requested filter: its name, its SQL condition and its values."""
     found = {name: (f"{name} = ?", [query[name]]) for name in ("project", "family", "workflow") if query.get(name)}
     if query.get("status"):
         found["status"] = _status_filter(query["status"])
@@ -131,7 +132,7 @@ def _status_filter(status: str) -> tuple[str, list]:
 
 
 def _text_filter(text: str) -> tuple[str, list]:
-    """Le texte, tel quel et sans égard à la casse, dans l'id, le titre, la demande ou `#<issue>`."""
+    """The text, as it is and regardless of case, in the id, the title, the request or `#<issue>`."""
     escaped = text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
     columns = ("id", "title", "request", "'#' || issue")
     clause = " OR ".join(f"{column} LIKE ? ESCAPE '\\'" for column in columns)
@@ -149,7 +150,7 @@ def _count(connection: sqlite3.Connection, filters: dict) -> int:
 
 
 def _rows_of_page(connection: sqlite3.Connection, filters: dict, limit: int, offset: int) -> list[dict]:
-    """Les actifs d'abord, puis du plus récent au plus ancien ; les coûts ne sont lus que pour les lignes rendues."""
+    """The active ones first, then from the most recent to the oldest; costs are only read for the returned rows."""
     where, values = _where(filters)
     order = f"ORDER BY coalesce(status IN ({_marks(LIVE)}), 0) DESC, started_at DESC, id DESC"
     sql = f"""SELECT shown.*,

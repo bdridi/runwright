@@ -1,13 +1,13 @@
-"""Ce que coûtent les sessions de Claude Code de runwright : les workers des runs, le shaping interactif et le pilotage.
+"""What runwright's Claude Code sessions cost: the run workers, interactive shaping and steering.
 
-Chaque journal de session est rangé une fois pour toutes d'après son premier prompt (son propriétaire) :
-- `run:<id>` : un worker ; son prompt porte `--run <id> --unit <clé>` et `play the role <rôle>` ;
-- une adresse d'agent (`first-mate`, `captain:...`) : le pilotage ; son prompt porte `Your mailbox address is <adresse>.` ;
-- `shaping` : une session du director ouverte par `/runwright:shape` ; chaque run qu'elle ouvre (`Workspace <id> on branch`)
-  y a sa tranche, depuis le `publish` précédent (ou le début) jusqu'au sien (`Run <id> done.`), ou jusqu'à maintenant ;
-- vide : une session étrangère à runwright, jamais chiffrée ni relue.
-Un journal n'est rechiffré que si son instant d'écriture a changé ; ses lignes (une par modèle et par jour) sont alors
-remplacées d'un bloc. Le dollar est un équivalent au tarif de l'API (`pricing`).
+Each session log is filed once and for all according to its first prompt (its owner):
+- `run:<id>`: a worker; its prompt holds `--run <id> --unit <key>` and `play the role <role>`;
+- an agent address (`first-mate`, `captain:...`): steering; its prompt holds `Your mailbox address is <address>.`;
+- `shaping`: a director's session opened by `/runwright:shape`; each run it opens (`Workspace <id> on branch`)
+  has its slice there, from the previous `publish` (or the start) up to its own (`Run <id> done.`), or up to now;
+- empty: a session foreign to runwright, never priced nor read again.
+A log is only priced again if its write time has changed; its lines (one per model and per day) are then replaced as a
+block. The dollar is an equivalent at the API rate (`pricing`).
 """
 
 import re
@@ -23,18 +23,18 @@ SHAPE_COMMAND = "<command-name>/runwright:shape</command-name>"
 OPENED = r"Workspace (\S+) on branch"
 PUBLISHED = r"Run (\S+) done\. Published"
 SHAPING = "shaping"
-END_OF_TIME = "~"  # après tout instant ISO : la tranche d'un shaping pas encore publié court jusqu'à maintenant
+END_OF_TIME = "~"  # after any ISO instant: the slice of a shaping not yet published runs up to now
 
 
 def collect(store, root: Path = transcripts.ROOT, since: float | None = None) -> list[str]:
-    """Chiffre les journaux écrits depuis `since` (par défaut : le premier run) qui ont bougé ; rend ce qui a été fait."""
+    """Price the logs written since `since` (by default: the first run) that have moved; return what was done."""
     done = []
     for path in transcripts.journals(root, _first_run_instant(store) if since is None else since):
         done += _collect_journal(store, path)
     return done
 
 
-# ---------- un journal ----------
+# ---------- one log ----------
 
 def _collect_journal(store, path: Path) -> list[str]:
     mtime = path.stat().st_mtime
@@ -43,7 +43,7 @@ def _collect_journal(store, path: Path) -> list[str]:
         return []
     owner = seen["owner"] if seen else _owner_of(store, path)
     if owner is None:
-        return []  # pas encore de premier message : il sera rangé au prochain tour
+        return []  # no first message yet: it will be filed on the next round
     if owner:
         store.replace_costs(str(path), _rows(store, path, owner))
     store.save_cost_session(str(path), owner, mtime)
@@ -51,7 +51,7 @@ def _collect_journal(store, path: Path) -> list[str]:
 
 
 def _owner_of(store, path: Path) -> str | None:
-    """Le propriétaire d'un journal d'après son premier prompt ; None s'il n'en a pas encore."""
+    """The owner of a log according to its first prompt; None if it has none yet."""
     prompt = transcripts.first_prompt(path)
     if prompt is None:
         return None
@@ -64,7 +64,7 @@ def _owner_of(store, path: Path) -> str | None:
 
 
 def _rows(store, path: Path, owner: str) -> list[dict]:
-    """Les lignes de coût d'un journal : ses réponses regroupées par attribution, modèle et jour."""
+    """The cost lines of a log: its answers grouped by attribution, model and day."""
     if owner == SHAPING:
         return [row for run_id, responses in _shaping_slices(store, path) for row in
                 _grouped(responses, {"run_id": run_id, "node": SHAPING, "role": "director"})]
@@ -82,7 +82,7 @@ def _worker_attribution(path: Path, owner: str) -> dict:
 
 
 def _shaping_slices(store, path: Path) -> list[tuple[str, list[dict]]]:
-    """Les tranches d'une session de shaping : chaque run ouvert, avec les réponses de sa tranche."""
+    """The slices of a shaping session: each opened run, with the answers of its slice."""
     published = dict((run_id, at) for at, run_id in transcripts.marks(path, PUBLISHED))
     responses, start, slices = transcripts.responses(path), "", []
     for _, run_id in transcripts.marks(path, OPENED):
@@ -93,10 +93,10 @@ def _shaping_slices(store, path: Path) -> list[tuple[str, list[dict]]]:
     return slices
 
 
-# ---------- le regroupement ----------
+# ---------- the grouping ----------
 
 def _grouped(responses: list[dict], attribution: dict) -> list[dict]:
-    """Une ligne par modèle et par jour : tokens par type, dollars (None si un prix manque), nombre de réponses."""
+    """One line per model and per day: tokens per type, dollars (None if a price is missing), number of answers."""
     rows: dict[tuple[str, str], dict] = {}
     for response in responses:
         key = (response["model"], response["at"][:10])
@@ -124,7 +124,7 @@ def _add(row: dict, response: dict) -> None:
 
 
 def _first_run_instant(store) -> float:
-    """L'instant du premier run : les journaux plus anciens n'ont rien à voir avec runwright."""
+    """The instant of the first run: older logs have nothing to do with runwright."""
     first = store.first_run_at()
     if not first:
         return datetime.now().timestamp()

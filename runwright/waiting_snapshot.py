@@ -1,9 +1,9 @@
-"""Les issues prêtes qui attendent de démarrer, `~/.runwright/waiting.json` : le monitor l'écrit, le dashboard le lit
+"""The ready issues waiting to start, `~/.runwright/waiting.json`: the monitor writes it, the dashboard reads it
 (ADR 0007).
 
-Il porte `captured_at` et `waiting`, une ligne `{project, issue, title, url, workflow}` par issue, dans l'ordre à
-afficher. Ce module seul l'écrit et le relit ; il n'importe ni le monitor ni un adapter, pour que le serveur du
-dashboard puisse l'importer.
+It holds `captured_at` and `waiting`, one row `{project, issue, title, url, workflow}` per issue, in the order to
+display. This module alone writes and reads it; it imports neither the monitor nor an adapter, so that the dashboard
+server may import it.
 """
 
 import json
@@ -15,13 +15,13 @@ from runwright.doctor_report import replace_file
 
 
 def default_path() -> Path:
-    """Le fichier de l'instantané : `~/.runwright/waiting.json`."""
+    """The snapshot file: `~/.runwright/waiting.json`."""
     return runwright_home() / "waiting.json"
 
 
 def write(rows: list[dict], path: Path | None = None, now: datetime | None = None) -> bool:
-    """Note ces lignes, d'un coup. Faux si rien n'est écrit : le dossier de runwright n'existe pas (il n'est jamais créé
-    ici) ou l'écriture échoue."""
+    """Note these rows, in one go. False if nothing is written: runwright's folder does not exist (it is never created
+    here) or the write fails."""
     path = Path(path or default_path())
     if not path.parent.is_dir():
         return False
@@ -30,7 +30,7 @@ def write(rows: list[dict], path: Path | None = None, now: datetime | None = Non
 
 
 def read(path: Path) -> dict | None:
-    """Le dernier instantané ; None s'il manque ou ne se lit pas : la file est alors inconnue, pas vide."""
+    """The last snapshot; None if it is missing or cannot be read: the queue is then unknown, not empty."""
     try:
         noted = json.loads(Path(path).read_text(encoding="utf-8"))
         datetime.fromisoformat(noted["captured_at"])

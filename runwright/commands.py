@@ -1,6 +1,6 @@
-"""Les commandes du director, pour l'onglet Commands du Shipyard : les slash commands lues dans l'en-tête des skills,
-les commandes du terminal lues dans le parseur de la CLI. Rien n'est écrit ici de ce qu'une commande dit ou montre :
-une nouvelle commande apparaît d'elle-même, et sans exemple elle fait échouer les tests."""
+"""The director's commands, for the Commands tab of the Shipyard: the slash commands read in the header of the skills,
+the terminal commands read in the CLI's parser. Nothing of what a command says or shows is written here: a new command
+appears by itself, and without an example it makes the tests fail."""
 
 import re
 from pathlib import Path
@@ -11,19 +11,19 @@ QUOTED = re.compile(r"'(.*)'$")
 
 
 def view(parser, skills: Path | None = None) -> dict:
-    """`parser` : le parseur de la CLI ; `skills` : le dossier des skills du plugin."""
+    """`parser`: the CLI's parser; `skills`: the plugin's skills folder."""
     return {"slash": slash_commands(skills or plugin_root() / "skills"), "terminal": terminal_commands(parser)}
 
 
 def slash_commands(skills: Path) -> list[dict]:
-    """Un skill est une commande du director quand son en-tête dit son `usage` ; les rôles, les agents et les règles
-    communes n'en ont pas."""
+    """A skill is a director's command when its header gives its `usage`; the roles, the agents and the common rules
+    have none."""
     found = (_slash(folder.name, _front_matter(folder / "SKILL.md")) for folder in sorted(skills.iterdir()))
     return [command for command in found if command]
 
 
 def terminal_commands(parser) -> list[dict]:
-    """Une commande de la CLI est au director quand elle a des exemples (`examples=` de sa déclaration)."""
+    """A CLI command is the director's when it has examples (`examples=` of its declaration)."""
     commands = next(action for action in parser._actions if action.dest == "command").choices
     return [_terminal(name, sub) for name, sub in commands.items() if getattr(sub, "examples", None) is not None]
 
@@ -41,8 +41,8 @@ def _terminal(name: str, sub) -> dict:
 
 
 def _front_matter(path: Path) -> dict:
-    """Les clés de l'en-tête d'un skill : `clé: valeur` et `clé:` suivi de lignes `  - valeur` ; une valeur peut
-    être entre apostrophes (YAML lirait ` #` comme un commentaire)."""
+    """The keys of a skill's header: `key: value` and `key:` followed by `  - value` lines; a value may be between
+    apostrophes (YAML would read ` #` as a comment)."""
     header, key = {}, ""
     for line in path.read_text(encoding="utf-8").split("\n")[1:]:
         if line == "---":
@@ -61,5 +61,5 @@ def _unquote(text: str) -> str:
 
 
 def _first_sentence(text: str) -> str:
-    """Une ligne : la description jusqu'à son premier point ou son premier « : »."""
+    """One line: the description up to its first period or its first ": "."""
     return re.split(r"(?<=\.) |: ", text, maxsplit=1)[0].rstrip(".") + "."

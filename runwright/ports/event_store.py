@@ -1,6 +1,6 @@
-"""Le port eventStore : le journal et l'état des runs, des missions, des agents et des coûts. Aucune logique.
+"""The eventStore port: the journal and the state of the runs, missions, agents and costs. No logic.
 
-Schéma : docs/architecture.md §7. L'adapter SQLite sur `:memory:` sert de fake.
+Schema: docs/architecture.md §7. The SQLite adapter on `:memory:` serves as a fake.
 """
 
 from typing import Protocol
@@ -8,7 +8,7 @@ from typing import Protocol
 
 class EventStore(Protocol):
     # runs
-    def save_run(self, state: dict) -> None: ...  # state = RunState sérialisé (asdict) ; met à jour les colonnes
+    def save_run(self, state: dict) -> None: ...  # state = serialised RunState (asdict); updates the columns
     def load_run(self, run_id: str) -> dict | None: ...
     def runs(self, project: str | None = None, live_only: bool = False) -> list[dict]: ...
     def first_run_at(self) -> str | None: ...
@@ -17,8 +17,8 @@ class EventStore(Protocol):
     # journal
     def append(self, run_id: str, kind: str, node: str | None, data: dict) -> None: ...
     def events(self, run_id: str | None = None, kind: str | None = None, since_id: int = 0) -> list[dict]: ...
-    def action_done(self, key: str) -> dict | None: ...  # le résultat noté d'une action (idempotence)
-    # dédoublonnage des messages
+    def action_done(self, key: str) -> dict | None: ...  # the noted result of an action (idempotence)
+    # message deduplication
     def seen(self, message_id: str) -> bool: ...
     def record_message(self, message_id: str, run_id: str | None) -> None: ...
     # missions
@@ -28,14 +28,14 @@ class EventStore(Protocol):
     def missions(self) -> list[dict]: ...
     # agents (first-mate, captains, monitor)
     def save_agent(self, name: str, terminal: str, status: str, model: str = "") -> None: ...
-    def delete_agent(self, name: str) -> None: ...  # un nom inconnu : rien à faire
+    def delete_agent(self, name: str) -> None: ...  # an unknown name: nothing to do
     def agents(self) -> list[dict]: ...
-    # coûts
-    def replace_costs(self, source: str, rows: list[dict]) -> None: ...  # les lignes d'un journal, remplacées d'un bloc
+    # costs
+    def replace_costs(self, source: str, rows: list[dict]) -> None: ...  # the lines of a log, replaced in one block
     def costs(self, run_id: str | None = None) -> list[dict]: ...
-    def mission_spent(self, mission_id: str, captain: str) -> float: ...  # ses runs et son captain
-    def cost_session(self, path: str) -> dict | None: ...  # {path, owner, mtime} d'un journal déjà vu
+    def mission_spent(self, mission_id: str, captain: str) -> float: ...  # its runs and its captain
+    def cost_session(self, path: str) -> dict | None: ...  # {path, owner, mtime} of an already seen log
     def save_cost_session(self, path: str, owner: str, mtime: float) -> None: ...
-    # textes des instructions (ADR 0002)
-    def keep_instruction_text(self, digest: str, content: str) -> None: ...  # un hash connu : rien à faire
+    # instruction texts (ADR 0002)
+    def keep_instruction_text(self, digest: str, content: str) -> None: ...  # a known hash: nothing to do
     def instruction_text(self, digest: str) -> str | None: ...

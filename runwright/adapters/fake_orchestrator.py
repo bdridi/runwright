@@ -1,8 +1,8 @@
-"""Le fake du port orchestrator : boîtes en mémoire et workers scriptables.
+"""The fake of the orchestrator port: in-memory mailboxes and scriptable workers.
 
-`script(role, entrées)` : à chaque `start_worker` de ce rôle, le fake dépose l'entrée suivante dans la boîte du run.
-Une entrée `{"result", "summary", "data"?}` est un rapport ; `{"question", "to"}` une question (l'entrée suivante part
-quand le worker reçoit sa réponse) ; `{"silent": True}` ne dépose rien.
+`script(role, entries)`: at each `start_worker` of this role, the fake drops the next entry in the run's mailbox.
+An entry `{"result", "summary", "data"?}` is a report; `{"question", "to"}` a question (the next entry leaves when the
+worker receives its answer); `{"silent": True}` drops nothing.
 """
 
 import re
@@ -19,20 +19,20 @@ class FakeOrchestrator:
         self.started: list[dict] = []
         self.answers: list[tuple[str, str, str]] = []
         self.asked: list[dict] = []
-        self.answers_to_ask: list[str] = []  # les réponses que `ask` rend, dans l'ordre (rien -> None)
+        self.answers_to_ask: list[str] = []  # the answers `ask` returns, in order (nothing -> None)
         self.nudges: list[tuple[str, str]] = []
         self.stopped: list[str] = []
         self.worktrees: list[str] = []
-        self.on_timeout = None  # appelé quand une attente avec délai expire (les tests y avancent l'horloge)
+        self.on_timeout = None  # called when a wait with a delay expires (tests advance the clock there)
         self._scripts: dict[str, list[dict]] = {}
         self._workers: dict[str, Worker] = {}
         self._prompts: dict[str, str] = {}
         self._counter = 0
-        self.opened: list[str] = []  # les boîtes ouvertes par open_box
-        self.closed_boxes: list[str] = []  # les boîtes rendues par close_box
-        self.folders: list[str] = []  # les dossiers ouverts par open_folder
-        self.restarted: list[tuple[str, str]] = []  # (terminal, commande) de chaque restart_in_terminal
-        self.closed: list[str] = []  # les terminaux fermés par close_terminal
+        self.opened: list[str] = []  # the mailboxes opened by open_box
+        self.closed_boxes: list[str] = []  # the mailboxes given back by close_box
+        self.folders: list[str] = []  # the folders opened by open_folder
+        self.restarted: list[tuple[str, str]] = []  # (terminal, command) of each restart_in_terminal
+        self.closed: list[str] = []  # the terminals closed by close_terminal
 
     def script(self, role: str, entries: list[dict]) -> None:
         self._scripts.setdefault(role, []).extend(entries)
@@ -40,7 +40,7 @@ class FakeOrchestrator:
     def messages_to(self, address: str, kind: str | None = None) -> list[Message]:
         return [m for m in self.sent if m.to == address and (kind is None or m.kind == kind)]
 
-    # ---------- boîtes ----------
+    # ---------- mailboxes ----------
 
     def open_box(self, address, title):
         self.opened.append(address)
@@ -79,7 +79,7 @@ class FakeOrchestrator:
         return bool(self.boxes.get(address))
 
     def unread_acked(self, address):
-        return 0, ""  # un acquittement du fake consomme toujours
+        return 0, ""  # an acknowledgement of the fake always consumes
 
     # ---------- worktrees ----------
 
@@ -111,7 +111,7 @@ class FakeOrchestrator:
         self._workers[worker_id].status = "done"
 
     def answer_worker(self, worker_id, ask_id, answer):
-        if not answer:  # comme Orca : `orchestration reply` sans `--body`
+        if not answer:  # like Orca: `orchestration reply` without `--body`
             raise ValueError("Missing --body")
         self.answers.append((worker_id, ask_id, answer))
         self._play_next(self._workers[worker_id])
@@ -134,11 +134,11 @@ class FakeOrchestrator:
             self.send(worker.run, "report", {**entry, **self._unit_of(worker)}, worker.id)
 
     def _unit_of(self, worker: Worker) -> dict:
-        """Comme un vrai worker : la clé d'unité lue dans `--unit` du prompt est rendue dans le corps du message."""
+        """Like a real worker: the unit key read in `--unit` of the prompt is returned in the message body."""
         found = re.search(r"--unit (\S+)", self._prompts.get(worker.id, ""))
         return {"unit": found.group(1)} if found else {}
 
-    # ---------- terminaux ----------
+    # ---------- terminals ----------
 
     def open_folder(self, path):
         if path not in self.folders:

@@ -1,10 +1,10 @@
-"""Les journaux de Claude Code : ce qu'une session a dit et ce que chaque réponse a consommé.
+"""Claude Code's logs: what a session said and what each answer consumed.
 
-Claude Code écrit chaque session dans `~/.claude/projects/<dossier>/<session>.jsonl`, le dossier étant le chemin où la
-session a été lancée, tout caractère hors lettres et chiffres devenu `-` ; ses sous-agents sont écrits à côté, dans
-`<session>/subagents/*.jsonl`. Une même réponse est écrite sur plusieurs lignes : on garde la dernière par `message.id`.
+Claude Code writes each session in `~/.claude/projects/<folder>/<session>.jsonl`, the folder being the path where the
+session was launched, every character other than letters and digits turned into `-`; its subagents are written beside,
+in `<session>/subagents/*.jsonl`. A same answer is written on several lines: we keep the last one per `message.id`.
 
-Le module ne fait que lire ; un journal illisible ou une ligne mal formée sont sautés.
+The module only reads; an unreadable log or a malformed line are skipped.
 """
 
 import json
@@ -12,16 +12,16 @@ import re
 from pathlib import Path
 
 ROOT = Path.home() / ".claude" / "projects"
-SYNTHETIC = "<synthetic>"  # les réponses fabriquées par Claude Code lui-même : aucun appel au modèle
+SYNTHETIC = "<synthetic>"  # the answers made up by Claude Code itself: no call to the model
 
 
 def folder_name(path: str) -> str:
-    """Le nom du dossier des journaux d'une session lancée dans `path`."""
+    """The name of the log folder of a session launched in `path`."""
     return re.sub(r"[^A-Za-z0-9]", "-", str(path))
 
 
 def journals(root: Path, since: float) -> list[Path]:
-    """Les journaux de session (pas ceux des sous-agents) écrits depuis l'instant `since` (secondes epoch)."""
+    """The session logs (not the subagents') written since instant `since` (epoch seconds)."""
     found = []
     for path in sorted(Path(root).glob("*/*.jsonl")):
         try:
@@ -33,7 +33,7 @@ def journals(root: Path, since: float) -> list[Path]:
 
 
 def first_prompt(path: Path) -> str | None:
-    """Le texte du premier message de l'utilisateur ; None tant que la session n'en a pas écrit."""
+    """The text of the user's first message; None as long as the session has written none."""
     for record in _records(path):
         if record.get("type") == "user":
             return _text_of(record["message"].get("content"))
@@ -41,7 +41,7 @@ def first_prompt(path: Path) -> str | None:
 
 
 def responses(path: Path) -> list[dict]:
-    """Les réponses du modèle de la session et de ses sous-agents, une par message, dans l'ordre du temps."""
+    """The model answers of the session and its subagents, one per message, in time order."""
     found = {}
     for journal in [path, *sorted(path.with_suffix("").glob("subagents/*.jsonl"))]:
         for record in _records(journal):
@@ -52,7 +52,7 @@ def responses(path: Path) -> list[dict]:
 
 
 def marks(path: Path, pattern: str) -> list[tuple[str, str]]:
-    """Où le motif apparaît dans les messages de l'utilisateur (résultats d'outil compris) : (instant, premier groupe)."""
+    """Where the pattern appears in the user's messages (tool results included): (instant, first group)."""
     found = []
     for record in _records(path):
         if record.get("type") == "user":
@@ -61,7 +61,7 @@ def marks(path: Path, pattern: str) -> list[tuple[str, str]]:
     return found
 
 
-# ---------- les détails ----------
+# ---------- the details ----------
 
 def _records(path: Path):
     try:
@@ -86,7 +86,7 @@ def _response_of(record: dict) -> dict | None:
 
 
 def _text_of(content) -> str:
-    """Le texte d'un contenu de message : une chaîne, ou les textes de ses blocs (résultats d'outil compris)."""
+    """The text of a message content: a string, or the texts of its blocks (tool results included)."""
     if isinstance(content, str):
         return content
     if isinstance(content, list):

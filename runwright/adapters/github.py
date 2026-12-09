@@ -1,7 +1,7 @@
-"""L'adapter GitHub du port codeHost, par la CLI `gh` (REST et GraphQL).
+"""The GitHub adapter of the codeHost port, through the `gh` CLI (REST and GraphQL).
 
-Le `runner` rend la sortie standard d'une commande `gh` (les arguments sans `gh`) ; il lève `GitHubError` si le
-code de sortie n'est pas 0. Les tests le remplacent par un runner factice : aucun appel au vrai GitHub.
+The `runner` returns the standard output of a `gh` command (the arguments without `gh`); it raises `GitHubError` if the
+exit code is not 0. Tests replace it with a fake runner: no call to the real GitHub.
 """
 
 import json
@@ -13,11 +13,11 @@ from runwright.config import FIELD_DEFAULTS, FIELD_VALUES
 from runwright.ports.code_host import (Issue, IssueComment, Milestone, PullRequest, RateLimited, Review,
                                        ReviewComment, asks_for_changes, has_field_value, without_prefix)
 
-NEXT_GLOBAL_ID = "X-Github-Next-Global-ID: 1"  # les ID d'issue et de champ au format actuel
+NEXT_GLOBAL_ID = "X-Github-Next-Global-ID: 1"  # the issue and field IDs in the current format
 GREEN_CONCLUSIONS = {"SUCCESS", "NEUTRAL", "SKIPPED"}
 FAILED_STATES = {"FAILURE", "ERROR"}
-FAILED_LOG_TAIL = 4000  # la fin du journal d'un check rouge, comme OUTPUT_TAIL des actions
-SECONDARY_LIMIT_SECONDS = 60  # la pause quand GitHub ne dit pas quand la limite tombe (limite secondaire)
+FAILED_LOG_TAIL = 4000  # the end of the log of a red check, like OUTPUT_TAIL of the actions
+SECONDARY_LIMIT_SECONDS = 60  # the pause when GitHub does not say when the limit falls (secondary limit)
 
 ISSUE_FIELDS = """number title body state url
     labels(first: 50) { nodes { name } }
@@ -29,7 +29,7 @@ ISSUE_FIELDS = """number title body state url
     } }"""
 GET_ISSUE = ("query($owner: String!, $name: String!, $number: Int!) {\n"
              "  repository(owner: $owner, name: $name) { issue(number: $number) { " + ISSUE_FIELDS + " } }\n}")
-MILESTONE_FIELDS = "number title state url blockedBy(first: 20) { nodes { number } }"  # de quoi dérouler un programme
+MILESTONE_FIELDS = "number title state url blockedBy(first: 20) { nodes { number } }"  # enough to unroll a programme
 MILESTONE_ISSUES = ("query($owner: String!, $name: String!, $title: String!) {\n"
                     "  repository(owner: $owner, name: $name) {\n"
                     "    milestones(first: 5, query: $title) { nodes { title issues(first: 100) { nodes { "
@@ -47,7 +47,7 @@ OWNER_FIELDS = """  repositoryOwner(login: $owner) {
 ISSUE_AND_FIELDS = ("query($owner: String!, $name: String!, $number: Int!) {\n"
                     "  repository(owner: $owner, name: $name) { issue(number: $number) { id } }\n" + OWNER_FIELDS + "\n}")
 FIELDS_OF_OWNER = "query($owner: String!) {\n" + OWNER_FIELDS + "\n}"
-# Les champs de Runwright et leurs options : créés sur le propriétaire du repo au premier usage s'ils manquent.
+# Runwright's fields and their options: created on the repo owner at first use if they are missing.
 KNOWN_FIELDS = {FIELD_DEFAULTS[key]: values for key, values in FIELD_VALUES.items()}
 OPTION_COLORS = ("GRAY", "BLUE", "YELLOW", "PURPLE", "GREEN", "ORANGE", "PINK", "RED")
 CREATE_FIELD = """mutation($owner: ID!, $name: String!) {
@@ -67,11 +67,11 @@ ADD_BLOCKED_BY = ("mutation($issue: ID!, $blocker: ID!) { addBlockedBy(input: {i
 
 
 class GitHubError(Exception):
-    """Une commande `gh` a échoué, ou GitHub a répondu une erreur."""
+    """A `gh` command failed, or GitHub answered with an error."""
 
 
 def subprocess_runner(args: list[str], input: str | None = None) -> str:
-    """Lance `gh <args>` ; rend la sortie standard, ou lève GitHubError."""
+    """Run `gh <args>`; return the standard output, or raise GitHubError."""
     completed = subprocess.run(["gh", *args], input=input, capture_output=True, text=True)
     if completed.returncode != 0:
         raise GitHubError(completed.stderr.strip() or f"gh {args[0]} failed")
@@ -82,7 +82,7 @@ class GitHub:
     def __init__(self, runner=subprocess_runner, clock=time.time):
         self._runner = runner
         self._clock = clock
-        self._limit: RateLimited | None = None  # la limite en cours : tant qu'elle dure, aucun appel ne part
+        self._limit: RateLimited | None = None  # the current limit: as long as it lasts, no call leaves
 
     # --- issues --------------------------------------------------------------
 
@@ -136,7 +136,7 @@ class GitHub:
         self._run(["issue", "comment", str(number), "--repo", project, "--body-file", "-"], body)
 
     def issue_comments(self, project: str, number: int) -> list[IssueComment]:
-        """Tous les commentaires de l'issue, anciens d'abord. Pas de `since` de GitHub : il filtre sur `updated_at`."""
+        """All the comments of the issue, oldest first. No GitHub `since`: it filters on `updated_at`."""
         return [IssueComment(item["body"] or "", item["created_at"], (item.get("user") or {}).get("login", ""))
                 for item in self._paginated(f"repos/{project}/issues/{number}/comments")]
 
@@ -209,7 +209,7 @@ class GitHub:
                 "log": self._failed_log(project, link)[-FAILED_LOG_TAIL:]}
 
     def _failed_log(self, project: str, link: str) -> str:
-        """Le journal des étapes échouées du job (ou du run) que vise le lien du check ; vide s'il n'en a pas."""
+        """The log of the failed steps of the job (or run) the check's link points to; empty if it has none."""
         found = re.search(r"/runs/(\d+)(?:/job/(\d+))?", link)
         if not found:
             return ""
@@ -236,7 +236,7 @@ class GitHub:
         output = self._run(["pr", "view", str(pr), "--repo", project, "--json", "number,headRefName,state,url"])
         return _pull_request_from(json.loads(output))
 
-    # --- état du projet (runwright doctor) -----------------------------------
+    # --- project state (runwright doctor) ------------------------------------
 
     def issue_field_options(self, project: str) -> dict[str, list[str]]:
         owner = project.split("/", 1)[0]
@@ -253,7 +253,7 @@ class GitHub:
     # --- reviews -------------------------------------------------------------
 
     def change_requests(self, project: str, pr: int) -> list[Review]:
-        """Les reviews soumises qui demandent des changements, les plus anciennes d'abord, avec leurs commentaires."""
+        """The submitted reviews that request changes, the oldest first, with their comments."""
         counted = self._counted_reviews(project, pr)
         if not counted:
             return []
@@ -261,15 +261,15 @@ class GitHub:
         return [_review_from(item, comments) for item in sorted(counted, key=lambda item: item["submitted_at"])]
 
     def rate_limited_until(self) -> float | None:
-        """La fin (epoch) de la limite de débit en cours, `None` s'il n'y en a pas (ou plus)."""
+        """The end (epoch) of the current rate limit, `None` if there is none (any more)."""
         if self._limit is not None and self._clock() < self._limit.until:
             return self._limit.until
         return None
 
-    # --- détails privés ------------------------------------------------------
+    # --- private details -----------------------------------------------------
 
     def _run(self, args: list[str], input: str | None = None) -> str:
-        """Le seul chemin vers `gh` : une limite de débit en cours refuse l'appel sans le lancer (disjoncteur)."""
+        """The only path to `gh`: a current rate limit refuses the call without running it (circuit breaker)."""
         if self.rate_limited_until() is not None:
             raise RateLimited(self._limit.until, self._limit.detail)
         try:
@@ -284,8 +284,8 @@ class GitHub:
         return self._limit
 
     def _reset_instant(self) -> float:
-        """La fin de la limite : la plus tardive des ressources épuisées de `gh api rate_limit` (qui ne compte pas dans
-        le quota), sinon une courte pause (limite secondaire, réponse illisible ou appel en échec)."""
+        """The end of the limit: the latest of the exhausted resources of `gh api rate_limit` (which does not count in
+        the quota), else a short pause (secondary limit, unreadable answer or failed call)."""
         try:
             resources = json.loads(self._runner(["api", "rate_limit"], None))["resources"].values()
             resets = [item["reset"] for item in resources if item.get("remaining") == 0]
@@ -304,7 +304,7 @@ class GitHub:
         return json.loads(output)["author"]["login"]
 
     def _paginated(self, path: str) -> list[dict]:
-        """Toutes les pages d'une liste REST : `gh` peut rendre un tableau JSON par page, mis bout à bout."""
+        """All the pages of a REST list: `gh` may return one JSON array per page, put end to end."""
         output, decoder, items, position = self._run(["api", "--paginate", path]).strip(), json.JSONDecoder(), [], 0
         while position < len(output):
             page, position = decoder.raw_decode(output, position)
@@ -322,7 +322,7 @@ class GitHub:
         return int(url.rsplit("/", 1)[-1])
 
     def _listed_issues(self, project: str, query: str) -> list[Issue]:
-        """Les issues que la requête liste, page par page (100 par appel GraphQL)."""
+        """The issues the query lists, page by page (100 per GraphQL call)."""
         issues, cursor = [], None
         while True:
             page = self._graphql(project, query, {"after": cursor} if cursor else {})
@@ -347,14 +347,14 @@ class GitHub:
                                                 "blocker": repository["blocker"]["id"]}, with_repo=False)
 
     def _create_field(self, project, number, name) -> None:
-        """Crée le champ (single select, options connues) sur le propriétaire du repo : user ou organisation."""
+        """Create the field (single select, known options) on the repo owner: user or organisation."""
         owner = self._graphql(project, ISSUE_AND_FIELDS, {"number": number})["data"]["repositoryOwner"]["id"]
         options = ", ".join(f'{{name: "{option}", color: {OPTION_COLORS[index % len(OPTION_COLORS)]}, priority: {index}}}'
                             for index, option in enumerate(KNOWN_FIELDS[name]))
         self._graphql(project, CREATE_FIELD % options, {"owner": owner, "name": name}, with_repo=False)
 
     def _issue_field(self, project, number, name):
-        """(id de l'issue, id du champ, options nom -> id), ou None si le champ n'existe pas."""
+        """(issue id, field id, options name -> id), or None if the field does not exist."""
         data = self._graphql(project, ISSUE_AND_FIELDS, {"number": number})["data"]
         nodes = data["repositoryOwner"]["issueFields"]["nodes"]
         for node in nodes:
@@ -418,7 +418,7 @@ def _review_from(item: dict, comments: list[dict]) -> Review:
 
 
 def _ci_verdict(checks: list[dict]) -> str:
-    """none sans check ; red si l'un a échoué ; pending si l'un n'est pas fini ; sinon green."""
+    """none without a check; red if one failed; pending if one is not finished; else green."""
     if not checks:
         return "none"
     if any(_is_failed(check) for check in checks):
@@ -435,7 +435,7 @@ def _is_green(check: dict) -> bool:
 
 
 def _is_failed(check: dict) -> bool:
-    """Rouge, et non simplement pas fini : attendre n'y changerait rien."""
+    """Red, and not merely unfinished: waiting would change nothing."""
     if check.get("__typename") == "StatusContext":
         return check.get("state") in FAILED_STATES
     return check.get("status") == "COMPLETED" and check.get("conclusion") not in GREEN_CONCLUSIONS

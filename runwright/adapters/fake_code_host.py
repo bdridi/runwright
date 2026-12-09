@@ -1,4 +1,4 @@
-"""Le fake du port codeHost : issues, milestones, PR et CI en mémoire, programmables, avec le journal des appels."""
+"""The fake of the codeHost port: issues, milestones, PRs and CI in memory, programmable, with the log of the calls."""
 
 from dataclasses import replace
 from datetime import datetime, timezone
@@ -18,15 +18,15 @@ class FakeCodeHost:
         self._late_ci: dict[tuple[str, int], str] = {}
         self.comments: list[tuple[str, int, str]] = []
         self.issue_threads: dict[tuple[str, int], list[IssueComment]] = {}
-        self.reviews: dict[tuple[str, int], list[tuple[str, bool, Review]]] = {}  # (état, par l'auteur, review)
+        self.reviews: dict[tuple[str, int], list[tuple[str, bool, Review]]] = {}  # (state, by the author, review)
         self.calls: list[tuple] = []
         self.issue_fields: dict[str, dict[str, list[str]]] = {}
         self.secrets: dict[str, list[str]] = {}
         self._next = 1
         self.merge_states: dict[tuple[str, int], str] = {}
-        self.limited_until: float | None = None  # la fin (epoch) d'une limite de débit simulée
+        self.limited_until: float | None = None  # the end (epoch) of a simulated rate limit
 
-    # ---------- programmation ----------
+    # ---------- programming ----------
 
     def add_issue(self, project: str, number: int, title: str = "", **fields) -> Issue:
         issue = Issue(number=number, title=title or f"Issue {number}", **fields)
@@ -46,21 +46,21 @@ class FakeCodeHost:
         self.merge_states[(project, pr)] = state
 
     def set_ci_after_open(self, project: str, status: str) -> None:
-        """Les checks d'une PR neuve : absents à la première lecture après son ouverture, `status` ensuite."""
+        """The checks of a new PR: absent on the first read after it opens, `status` afterwards."""
         self.ci_after_open[project] = status
 
     def add_comment(self, project: str, number: int, body: str, created_at: str, author: str = "director") -> None:
-        """Un commentaire d'issue posé à `created_at` (ISO) : avant ou après la fin d'un run."""
+        """An issue comment posted at `created_at` (ISO): before or after the end of a run."""
         self.issue_threads.setdefault((project, number), []).append(IssueComment(body, created_at, author))
 
     def add_review(self, project: str, pr: int, id: int, body: str, state: str = "CHANGES_REQUESTED",
                    author_is_pr_author: bool = False, comments=()) -> None:
-        """Une review soumise ; les dates suivent l'ordre des ajouts, toutes PR confondues."""
+        """A submitted review; the dates follow the order of the additions, all PRs together."""
         submitted = sum(len(found) for found in self.reviews.values())
         review = Review(id, body, f"{submitted:06d}", list(comments))
         self.reviews.setdefault((project, pr), []).append((state, author_is_pr_author, review))
 
-    # ---------- le port ----------
+    # ---------- the port ----------
 
     def get_issue(self, project, number):
         self.calls.append(("get_issue", project, number))
@@ -199,7 +199,7 @@ class FakeCodeHost:
 
 
 def _refuse_like_github(name: str) -> None:
-    """GitHub refuse de créer un champ d'issue dont le nom porte ces caractères ; le fake aussi."""
+    """GitHub refuses to create an issue field whose name holds these characters; so does the fake."""
     if any(char in name for char in ":\"'@"):
         raise RuntimeError(f"cannot create the field '{name}': Quotes, colons, and @ are not allowed.")
 

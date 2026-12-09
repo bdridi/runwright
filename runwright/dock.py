@@ -1,9 +1,9 @@
-"""`runwright dock` : mettre la machine à quai le temps d'un upgrade ; son état et ses transitions.
+"""`runwright dock`: put the machine at the dock while upgrading; its state and its transitions.
 
-`docking` : rien de neuf ne part (`launch` le refuse), les runs vivants finissent. L'état vit dans `~/.runwright/dock.json`
-(absent : la machine navigue), pour survivre à un redémarrage du monitor, du dashboard ou d'un agent ; chaque transition
-est journalisée sur `machine`. `dock`, `sail` et `settle` jouent un à la fois (verrou `dock.lock`) : aucun n'écrit
-par-dessus une transition faite pendant qu'il travaillait.
+`docking`: nothing new leaves (`launch` refuses it), the live runs finish. The state lives in `~/.runwright/dock.json`
+(absent: the machine sails), to survive a restart of the monitor, the dashboard or an agent; each transition is
+journaled on `machine`. `dock`, `sail` and `settle` play one at a time (lock `dock.lock`): none writes over a
+transition made while it was working.
 """
 
 import fcntl
@@ -20,22 +20,24 @@ JOURNAL = "machine"
 
 
 class DockRefused(Exception):
-    """Un `dock` ou un `sail` refusé ; le message est la raison, en anglais. Rien n'a été modifié."""
+    """A refused `dock` or `sail`; the message is the reason, in English. Nothing was changed."""
 
 
 @contextmanager
 def _one_transition_at_a_time():
-    """Entre processus (CLI, monitor, dashboard) comme entre fils : le suivant attend, puis lit l'état à jour."""
+    """Between processes (CLI, monitor, dashboard) as between threads: the next one waits, then reads the up-to-date
+    state."""
     path = dock_file().with_suffix(".lock")
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("a") as handle:
-        fcntl.flock(handle, fcntl.LOCK_EX)  # rendu à la fermeture
+        fcntl.flock(handle, fcntl.LOCK_EX)  # released on close
         yield
 
 
 @_one_transition_at_a_time()
 def dock(ports, by: str, park_gated: bool = False) -> list[str]:
-    """Met la machine à quai et le dit aux agents ; rend le rapport, en anglais. Relançable : l'instant et l'auteur restent."""
+    """Put the machine at the dock and tell the agents; return the report, in English. Rerunnable: instant and author
+    stay."""
     _refuse_a_captain(by)
     state = _docking_state(dock_state(), by, park_gated)
     _write(state)
@@ -49,7 +51,7 @@ def dock(ports, by: str, park_gated: bool = False) -> list[str]:
 
 @_one_transition_at_a_time()
 def sail(ports, config: dict, by: str) -> list[str]:
-    """Remet la machine en mer, relance les runs que le quai a parqués et le dit aux agents ; rend le rapport."""
+    """Put the machine back to sea, relaunch the runs the dock parked and tell the agents; return the report."""
     _refuse_a_captain(by)
     state = dock_state()
     if not state:
@@ -65,8 +67,8 @@ def sail(ports, config: dict, by: str) -> list[str]:
 
 @_one_transition_at_a_time()
 def settle(ports) -> list[str]:
-    """Le tour du monitor pendant le quai : parque les runs arrivés à un gate depuis, puis constate le quai quand plus
-    aucun run ne vit ; rend ce qui a été fait."""
+    """The monitor's round while at the dock: park the runs that have reached a gate since, then record the dock once no
+    run is live any more; return what was done."""
     state = dock_state()
     if state.get("state") != "docking":
         return []
@@ -74,11 +76,11 @@ def settle(ports) -> list[str]:
     return report if workspace.engine_runs(ports.store) else report + _arrive(ports, state)
 
 
-# ---------- repartir ----------
+# ---------- leave again ----------
 
 def _relaunch(ports, config: dict, marked: list[dict]) -> tuple[list[dict], list[dict]]:
-    """Les runs marqués relancés (avec leur propriétaire) et ceux qui ne le sont pas (avec la raison) ; ne lève jamais
-    pour un run."""
+    """The marked runs that were relaunched (with their owner) and those that were not (with the reason); never raises
+    for a run."""
     relaunched, refused = [], []
     for one in marked:
         try:
@@ -90,10 +92,11 @@ def _relaunch(ports, config: dict, marked: list[dict]) -> tuple[list[dict], list
     return relaunched, refused
 
 
-# ---------- à quai ----------
+# ---------- at the dock ----------
 
 def _arrive(ports, state: dict) -> list[str]:
-    """`docking` -> `docked`, une seule fois (le changement d'état fait le dédoublonnage), et le first-mate l'apprend."""
+    """`docking` -> `docked`, only once (the change of state does the deduplication), and the first-mate learns of
+    it."""
     docked = {**state, "state": "docked"}
     _write(docked)
     _journal(ports, docked, docked["by"])
@@ -102,7 +105,7 @@ def _arrive(ports, state: dict) -> list[str]:
 
 
 def describe(ports) -> str:
-    """La ligne d'état de `runwright status`, en anglais."""
+    """The state line of `runwright status`, in English."""
     state = dock_state().get("state")
     if not state:
         return "sailing"
@@ -117,10 +120,10 @@ def _finishing(live: list[dict]) -> str:
     return f"{count}: {', '.join(runs)}" if runs else count
 
 
-# ---------- parquer les runs qui attendent le director ----------
+# ---------- park the runs waiting for the director ----------
 
 def _park_gated_runs(ports, state: dict, by: str) -> list[str]:
-    """Envoie le remède `park` à chaque run en gate pas encore marqué, et le marque pour que `sail` le relance."""
+    """Send the `park` remedy to each run at a gate not yet marked, and mark it so that `sail` relaunches it."""
     marked = {one["run"] for one in state["parked"]}
     report = []
     for run in workspace.engine_runs(ports.store):
@@ -130,10 +133,10 @@ def _park_gated_runs(ports, state: dict, by: str) -> list[str]:
 
 
 def _park(ports, state: dict, run: dict, by: str) -> str:
-    try:  # le propriétaire d'abord : un run parqué sans marque ne serait jamais relancé
+    try:  # the owner first: a run parked without a mark would never be relaunched
         owner = routing.owner_of(ports.store, ports.code_host, run["project"], run.get("issue"), run.get("mission"))
         ports.orchestrator.send(f"run:{run['id']}", "remedy", {"remedy": "park"}, by)
-    except Exception as error:  # le prochain tour du monitor réessaie
+    except Exception as error:  # the next monitor round tries again
         return f"not parked {run['id']}: {error}"
     state["parked"].append({"run": run["id"], "owner": owner})
     _write(state)
@@ -141,12 +144,12 @@ def _park(ports, state: dict, run: dict, by: str) -> str:
 
 
 def _gate_of(run: dict) -> str | None:
-    """La cause `gate.<nom>` sur laquelle le run attend une décision ; None s'il n'attend pas à un gate."""
+    """The `gate.<name>` cause on which the run waits for a decision; None if it is not waiting at a gate."""
     cause = ((run.get("waiting") or {}).get("escalation") or {}).get("cause") or ""
     return cause if cause.startswith("gate.") else None
 
 
-# ---------- les gardes et l'état ----------
+# ---------- the guards and the state ----------
 
 def _refuse_a_captain(by: str) -> None:
     if by.startswith("captain:"):
@@ -161,7 +164,7 @@ def _docking_state(old: dict, by: str, park_gated: bool) -> dict:
 
 
 def _write(state: dict) -> None:
-    """D'un bloc : un lecteur ne voit jamais un fichier à moitié écrit."""
+    """In one go: a reader never sees a half-written file."""
     path = dock_file()
     path.parent.mkdir(parents=True, exist_ok=True)
     draft = path.with_name(f"{path.name}.{os.getpid()}")
@@ -174,7 +177,7 @@ def _journal(ports, state: dict, by: str) -> None:
     ports.store.append(JOURNAL, "dock", None, data)
 
 
-# ---------- dire ----------
+# ---------- tell ----------
 
 def _summary(state: dict, live: list[str]) -> str:
     finishing = f"{len(live)} run(s) finishing: {', '.join(live)}" if live else "no live run"
@@ -189,6 +192,6 @@ def _send(ports, address: str, fact: str, detail: dict) -> str:
     body = {"fact": fact, "subject": "machine", "detail": detail}
     try:
         ports.orchestrator.send(address, "fact", body, SENDER)
-    except Exception as error:  # une boîte absente n'arrête pas la transition : on le dit
+    except Exception as error:  # a missing mailbox does not stop the transition: we say so
         return f"{address}: not told ({error})"
     return f"{address}: told ({fact})"

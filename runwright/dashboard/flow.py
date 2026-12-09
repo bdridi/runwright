@@ -1,11 +1,11 @@
-"""Le dessin d'avance d'un workflow : ses nœuds et ses transitions, lus dans le YAML, pour que la page les trace avant
-même qu'ils soient joués. Lecture seule : rend None quand le workflow n'est plus trouvé ou ne se charge plus."""
+"""The drawing of a workflow ahead of time: its nodes and transitions, read in the YAML, so that the page draws them
+even before they are played. Read-only: returns None when the workflow is no longer found or no longer loads."""
 
 from runwright import actions, config as configs, workflow as workflows
 
 
 def flow_of(name: str, project: str | None) -> dict | None:
-    """`{"start", "nodes": [{name, kind, target, for_each, on: [{result, next, max}]}]}` du workflow `name`."""
+    """`{"start", "nodes": [{name, kind, target, for_each, on: [{result, next, max}]}]}` of workflow `name`."""
     folder = configs.registered_dir(project, configs.load_config(None))
     config = configs.load_config(folder)
     found = workflows.discover(folder)
@@ -19,7 +19,7 @@ def flow_of(name: str, project: str | None) -> dict | None:
 
 
 def shape(loaded: workflows.Workflow) -> dict:
-    """`{"start", "nodes": [...]}` d'un workflow chargé : ce que la page de run et le Shipyard dessinent."""
+    """`{"start", "nodes": [...]}` of a loaded workflow: what the run page and the Shipyard draw."""
     return {"start": loaded.start, "nodes": [_node(node) for node in loaded.nodes.values()]}
 
 

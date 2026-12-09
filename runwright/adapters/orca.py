@@ -1,29 +1,31 @@
-"""L'adapter Orca du port orchestrator : worktrees, workers, terminaux et boîtes de messages, par la CLI `orca`.
+"""The Orca adapter of the orchestrator port: worktrees, workers, terminals and message mailboxes, through the `orca`
+CLI.
 
-Adresses (architecture §6) -> Orca. Orca route le courrier vers une Run (`run:<id Orca>`), un dispatch ou un terminal.
-- `run:<id>`            : une Run Orca par run Runwright ; `open_box` la crée (`orchestration run-create`).
-- `first-mate`, `captain:...` : une boîte nommée = un terminal titré + une Run Orca liée à ce terminal (comme la boîte
-  de Maestro en V1). On y écrit par `--to run:<id Orca>`, on la lit par `check --terminal <t> --run <r>`.
-La table adresse -> identifiants Orca vit dans un fichier JSON (`~/.runwright/orca-boxes.json`, chemin injectable) :
-`{"boxes": {adresse: {"run", "terminal"?}}, "workers": {dispatch: {"run", "role", "terminal"}}, "acked": {adresse: [ids]},
-"held": {adresse: [messages Orca]}, "failures": {adresse: dernière erreur de consommation}}`. Il est partagé par tous les process de la machine : toute modification passe par
-`_updating`, sous un verrou (`orca-boxes.json.lock`).
+Addresses (architecture §6) -> Orca. Orca routes mail to a Run (`run:<Orca id>`), a dispatch or a terminal.
+- `run:<id>`            : one Orca Run per Runwright run; `open_box` creates it (`orchestration run-create`).
+- `first-mate`, `captain:...`: a named mailbox = a titled terminal + an Orca Run bound to that terminal.
+  We write to it with `--to run:<Orca id>`, we read it with `check --terminal <t> --run <r>`.
+The table address -> Orca identifiers lives in a JSON file (`~/.runwright/orca-boxes.json`, injectable path):
+`{"boxes": {address: {"run", "terminal"?}}, "workers": {dispatch: {"run", "role", "terminal"}}, "acked": {address:
+[ids]},
+"held": {address: [Orca messages]}, "failures": {address: last consumption error}}`. It is shared by all the processes
+of the machine: every change goes through `_updating`, under a lock (`orca-boxes.json.lock`).
 
-Format d'un message dans le texte Orca (`--body`) : une ligne d'en-tête JSON, puis le corps JSON de l'enveloppe :
+Format of a message in the Orca text (`--body`): one JSON header line, then the JSON body of the envelope:
     {"runwright": "message", "kind": "report", "from": "worker:d1", "to": "run:r1"}
     {"result": "done", "summary": "..."}
-Le sujet Orca est `<kind> from <sender>`. Un message sans cet en-tête (venu de `orca orchestration ask`/`worker_done`
-natifs) est traduit : worker_done -> report, question -> question (`ask_id` = id du message Orca), escalation ->
-escalation, le reste -> fact.
+The Orca subject is `<kind> from <sender>`. A message without this header (from the native `orca orchestration
+ask`/`worker_done`) is translated: worker_done -> report, question -> question (`ask_id` = id of the Orca message),
+escalation -> escalation, the rest -> fact.
 
-Orca n'a pas d'accusé par message : `ack` est tenu ici (liste `acked` du fichier) et `check` ne consomme rien (`--peek`).
-`--peek` ne rend que les 100 plus anciens non lus : `check` lit aussi `inbox` (les plus récents d'abord, avec leur drapeau
-`read`), sans quoi du courrier acquitté resté non lu cacherait tout ce qui arrive après lui.
-Pour qu'un message acquitté ne réveille plus les `--wait`, `ack` consomme ensuite le plus ancien lot non lu d'Orca.
-Les messages non lus pas encore acquittés sont d'abord gardés dans le fichier (`held`), d'où `check` les rend jusqu'à
-leur `ack`. Si la consommation n'a pas pris, un `--wait` qui ne rend que de l'acquitté patiente
-(2 s, doublées jusqu'à 30 s) au lieu de tourner à vide. Fenêtre restante : un message arrivé entre ce `--peek` et la consommation est perdu si la réponse de
-celle-ci se perd (ou si le process meurt avant de l'enregistrer).
+Orca has no per-message acknowledgement: `ack` is kept here (the file's `acked` list) and `check` consumes nothing
+(`--peek`). `--peek` only returns the 100 oldest unread: `check` also reads `inbox` (the most recent first, with their
+`read` flag), without which acknowledged mail left unread would hide everything that arrives after it.
+So that an acknowledged message no longer wakes the `--wait`s, `ack` then consumes Orca's oldest unread batch.
+The unread messages not yet acknowledged are first kept in the file (`held`), from which `check` returns them until
+their `ack`. If the consumption did not take, a `--wait` that only returns acknowledged mail waits
+(2 s, doubled up to 30 s) instead of spinning. Remaining window: a message arrived between that `--peek` and the
+consumption is lost if the answer of the latter is lost (or if the process dies before recording it).
 """
 
 import fcntl
@@ -41,10 +43,10 @@ from runwright.ports.orchestrator import Worker
 
 DEFAULT_BOXES_PATH = "~/.runwright/orca-boxes.json"
 TERMINAL_ID_PREFIX = "term_"
-INTERRUPT_PAUSE = 2  # secondes laissées à un process interrompu pour rendre son terminal
-IDLE_PAUSE, MAX_IDLE_PAUSE = 2, 30  # secondes, quand un `--wait` ne se réveille que sur de l'acquitté
-INBOX_LIMIT = 1000  # les messages les plus récents d'une boîte relus à chaque `check`
-ASK_TIMEOUT_MS = 1_800_000  # le maximum d'Orca pour une attente : 30 minutes
+INTERRUPT_PAUSE = 2  # seconds left to an interrupted process to give its terminal back
+IDLE_PAUSE, MAX_IDLE_PAUSE = 2, 30  # seconds, when a `--wait` only wakes on acknowledged mail
+INBOX_LIMIT = 1000  # the most recent messages of a mailbox read again at each `check`
+ASK_TIMEOUT_MS = 1_800_000  # Orca's maximum for a wait: 30 minutes
 DONE_STATES = ("done", "completed", "complete", "succeeded", "finished")
 DEAD_STATES = ("failed", "stopped", "fenced", "abandoned", "dead", "cancelled", "released")
 
@@ -54,26 +56,26 @@ class OrcaError(Exception):
 
 
 AGENT_SESSION_IDENTITY = ("ORCA_AGENT_SESSION_ID", "ORCA_AGENT_SESSION_SPAWN_TOKEN", "ORCA_STRUCTURED_SESSION")
-# ce dont la CLI orca tire la preuve de son appelant ; sans aucune de ces variables, Orca ne vérifie pas `--from`
+# what the orca CLI draws the proof of its caller from; without any of these variables, Orca does not check `--from`
 CALLER_EVIDENCE = ("ORCA_TERMINAL_HANDLE", "ORCA_PANE_KEY", "ORCA_AGENT_LAUNCH_TOKEN",
                    "ORCA_ORCHESTRATION_COMPATIBILITY_HOST_KIND", "ORCA_ORCHESTRATION_COMPATIBILITY_HOST_ID",
                    "ORCA_ORCHESTRATION_COMPATIBILITY_HOST_INCARNATION", "ORCA_ORCHESTRATION_COMPATIBILITY_ATTACHMENT")
 
 
-CALLER_OPTIONS = ("--from", "--terminal")  # une commande d'orchestration qui les passe nomme elle-même son appelant
+CALLER_OPTIONS = ("--from", "--terminal")  # an orchestration command that passes these names its caller itself
 
 
 def caller_env(args: list[str], env) -> dict:
-    """L'environnement d'une commande orca : une commande d'orchestration qui nomme son appelant (`--from`,
-    `--terminal`) n'emporte ni l'identité de la session agent qui lance runwright ni celle de son terminal, sinon Orca
-    la refuse (`consumer_fenced`)."""
+    """The environment of an orca command: an orchestration command that names its caller (`--from`, `--terminal`)
+    carries neither the identity of the agent session that runs runwright nor that of its terminal, else Orca refuses
+    it (`consumer_fenced`)."""
     if args[:1] != ["orchestration"] or not set(CALLER_OPTIONS) & set(args):
         return dict(env)
     return {name: value for name, value in env.items() if name not in AGENT_SESSION_IDENTITY + CALLER_EVIDENCE}
 
 
 def subprocess_runner(args: list[str], input: str | None = None) -> str:
-    """Lance `orca <args>` et rend sa sortie ; une commande qui échoue lève OrcaError."""
+    """Run `orca <args>` and return its output; a failing command raises OrcaError."""
     try:
         done = subprocess.run(["orca", *args], input=input, capture_output=True, text=True,
                               env=caller_env(args, os.environ))
@@ -91,13 +93,13 @@ class Orca:
         self._sleep = sleep
         self._path = Path(boxes_path).expanduser()
         self._base_branch = base_branch
-        self._idle_pauses: dict[str, int] = {}  # la dernière pause d'attente de chaque boîte
-        self._claimed: set[str] = set()  # les Runs Orca déjà rattachées au terminal de ce process
+        self._idle_pauses: dict[str, int] = {}  # the last wait pause of each mailbox
+        self._claimed: set[str] = set()  # the Orca Runs already attached to this process's terminal
 
-    # --- boîtes ---------------------------------------------------------------------------------------------
+    # --- mailboxes ------------------------------------------------------------------------------------------
 
     def open_box(self, address: str, title: str) -> None:
-        """Crée la boîte de l'adresse (idempotent) : une Run Orca, avec un terminal titré pour une boîte nommée."""
+        """Create the address's mailbox (idempotent): an Orca Run, with a titled terminal for a named mailbox."""
         state = self._load()
         if address in state["boxes"]:
             return self._claim_run(address, state["boxes"][address])
@@ -109,30 +111,30 @@ class Orca:
         except OrcaError:
             self._close_orphan_terminal(box.get("terminal"))
             raise
-        with self._updating() as state:  # relu : d'autres ont pu écrire pendant les commandes Orca
+        with self._updating() as state:  # read again: others may have written during the Orca commands
             state["boxes"][address] = box
 
     def _claim_run(self, address: str, box: dict) -> None:
-        """Une Run reprise dans un nouveau terminal est rattachée à ce terminal (`run-use`), sinon Orca la refuse
-        (`consumer_fenced`) : elle reste liée à l'ancien appelant."""
+        """A Run taken over in a new terminal is attached to that terminal (`run-use`), else Orca refuses it
+        (`consumer_fenced`): it stays bound to the old caller."""
         if address.startswith("run:") and address not in self._claimed:
             self._runner(["orchestration", "run-use", "--id", box["run"], "--json"], None)
             self._claimed.add(address)
 
     def close_box(self, address: str) -> None:
-        """Oublie la boîte (idempotent) et ferme son terminal. La CLI orca ne sait pas terminer une Run : elle reste,
-        sans coordinateur."""
+        """Forget the mailbox (idempotent) and close its terminal. The orca CLI cannot end a Run: it stays,
+        without a coordinator."""
         with self._updating() as state:
             box = state["boxes"].pop(address, {})
             for mail in ("acked", "held", "failures"):
                 state[mail].pop(address, None)
         try:
             self._close_orphan_terminal(box.get("terminal"))
-        except OrcaError as error:  # déjà fermé, ou Orca en panne : la boîte est rendue quand même
+        except OrcaError as error:  # already closed, or Orca down: the mailbox is given back anyway
             print(f"warning: could not close the mailbox terminal of {address}: {error}", file=sys.stderr)
 
     def send(self, to: str, kind: str, body: dict, sender: str) -> str:
-        """Écrit un message dans la boîte `to` et rend l'id Orca du message."""
+        """Write a message in mailbox `to` and return the Orca id of the message."""
         run = self._box(to)["run"]
         text = encode_message(kind, body, sender, to)
         if kind == "question":
@@ -143,7 +145,7 @@ class Orca:
         return _first_text(self._json(command), ("messageId", "id")) or ""
 
     def ask(self, run: str, body: dict, sender: str) -> str | None:
-        """Pose la question d'un worker par le `ask` natif d'Orca, qui bloque (`--wait`) et rend la réponse."""
+        """Ask a worker's question with Orca's native `ask`, which blocks (`--wait`) and returns the answer."""
         text = encode_message("question", body, sender, run)
         command = ["orchestration", "ask", "--question", text, "--to", f"run:{self._box(run)['run']}",
                    "--wait", "--timeout-ms", str(ASK_TIMEOUT_MS), "--json"]
@@ -151,18 +153,18 @@ class Orca:
             return _first_text(self._json(command), ("answer", "reply", "body"))
         except OrcaError as error:
             if "timed out" in str(error).lower() or "timeout" in str(error).lower():
-                return None  # la question reste en attente côté Orca
+                return None  # the question stays pending on the Orca side
             raise
 
     def check(self, address: str, wait: bool = False, timeout: int = 0) -> list[Message]:
-        """Les messages pas encore acquittés de la boîte, gardés ou non lus, sans rien consommer."""
+        """The messages of the mailbox not yet acknowledged, held or unread, consuming nothing."""
         state = self._load()
         held = state["held"].get(address, [])
-        wait = wait and not held  # un message gardé n'est plus non lu côté Orca : l'attendre bloquerait à tort
+        wait = wait and not held  # held is no longer unread for Orca: waiting would block
         command = ["orchestration", "check", *self._mailbox_options(address), "--peek", "--json"]
         if wait:
             command += ["--wait", *(["--timeout-ms", str(timeout * 1000)] if timeout else [])]
-        recent = self._recent_unread(address)  # avant le `--peek` : une attente se termine sur lui
+        recent = self._recent_unread(address)  # before the `--peek`: a wait ends on it
         unread = self._messages_of(command)
         pending = _pending(held + recent + unread, state["acked"].get(address, []))
         if pending:
@@ -172,9 +174,9 @@ class Orca:
         return [decode_message(item, address) for item in pending]
 
     def ack(self, address: str, message_id: str) -> None:
-        """Acquitte le message, puis le consomme côté Orca : à réserver à qui lit la boîte pour son compte (le run, ou
-        `runwright check`).
-        Une consommation qui échoue ne défait pas l'acquittement : elle est signalée, le prochain `ack` réessaie."""
+        """Acknowledge the message, then consume it on the Orca side: reserved to whoever reads the mailbox for
+        itself (the run, or `runwright check`).
+        A failing consumption does not undo the acknowledgement: it is reported, the next `ack` tries again."""
         self._record_ack(address, message_id)
         try:
             self._consume_batch(address)
@@ -185,22 +187,22 @@ class Orca:
             self._record_failure(address, "")
 
     def unread_acked(self, address: str) -> tuple[int, str]:
-        """Le nombre de messages acquittés qu'Orca tient encore pour non lus, et la dernière erreur de consommation."""
+        """The number of acknowledged messages Orca still holds as unread, and the last consumption error."""
         state = self._load()
         acked = set(state["acked"].get(address, []))
         stuck = sum(item.get("id") in acked for item in self._recent_unread(address))
         return stuck, state["failures"].get(address, "")
 
     def _recent_unread(self, address: str) -> list[dict]:
-        """Les non lus parmi les messages les plus récents de la boîte, dans leur ordre d'arrivée, même ceux que la
-        fenêtre de `--peek` ne montre pas."""
+        """The unread among the most recent messages of the mailbox, in their order of arrival, even those the
+        `--peek` window does not show."""
         command = ["orchestration", "inbox", "--terminal", f"run:{self._box(address)['run']}",
                    "--limit", str(INBOX_LIMIT), "--full", "--json"]
         newest_first = _find_list(self._json(command), "messages")
         return [item for item in reversed(newest_first) if not item.get("read")]
 
     def _pause_idle_wait(self, address: str, timeout: int) -> None:
-        """Freine une attente réveillée par du courrier déjà acquitté, sans dépasser son échéance."""
+        """Slow down a wait woken by already acknowledged mail, without going past its deadline."""
         pause = min(self._idle_pauses.get(address, IDLE_PAUSE // 2) * 2, MAX_IDLE_PAUSE)
         self._idle_pauses[address] = pause
         self._sleep(min(pause, timeout) if timeout else pause)
@@ -220,10 +222,10 @@ class Orca:
                 state["failures"].pop(address, None)
 
     def _consume_batch(self, address: str) -> None:
-        """Garde le non lu avant de le consommer : une réponse perdue ne perd alors rien de ce qui était déjà là."""
+        """Keep the unread before consuming it: a lost answer then loses nothing of what was already there."""
         check = ["orchestration", "check", *self._mailbox_options(address)]
         self._hold(address, _find_list(self._json([*check, "--peek", "--json"]), "messages"))
-        self._hold(address, _find_list(self._json([*check, "--json"]), "messages"))  # sans `--peek` : marque lu
+        self._hold(address, _find_list(self._json([*check, "--json"]), "messages"))  # without `--peek`: marks read
 
     def _hold(self, address: str, messages: list[dict]) -> None:
         with self._updating() as state:
@@ -236,7 +238,7 @@ class Orca:
     # --- worktrees ------------------------------------------------------------------------------------------
 
     def create_worktree(self, repo_path: str, branch: str) -> str:
-        """Crée le worktree de la branche et rend son chemin."""
+        """Create the worktree of the branch and return its path."""
         receipt = self._json(["worktree", "create", "--name", branch.replace("/", "-").replace(".", "-"),
                               "--repo", f"path:{repo_path}", "--base-branch", self._base_branch,
                               "--branch", branch, "--no-parent", "--json"])
@@ -249,7 +251,7 @@ class Orca:
         return path
 
     def remove_worktree(self, path: str) -> None:
-        """Retire le worktree ; idempotent : `selector_not_found` veut dire qu'Orca ne l'a déjà plus."""
+        """Remove the worktree; idempotent: `selector_not_found` means Orca no longer has it."""
         try:
             self._runner(["worktree", "rm", "--worktree", f"path:{path}", "--force", "--json"], None)
         except OrcaError as error:
@@ -259,7 +261,7 @@ class Orca:
     # --- workers --------------------------------------------------------------------------------------------
 
     def start_worker(self, run: str, role: str, prompt: str, cwd: str, cli: str, model: str) -> Worker:
-        """Lance un worker supervisé sous la Run du run, dans `cwd` ; le prompt part par l'entrée standard."""
+        """Launch a supervised worker under the run's Run, in `cwd`; the prompt goes through standard input."""
         command = ["orchestration", "worker-start", "--spec-file", "-", "--run", self._box(run)["run"],
                    "--worktree", f"path:{cwd}", "--agent", cli, "--task-title", role, "--json"]
         if model:
@@ -283,7 +285,7 @@ class Orca:
         self._runner(["orchestration", "worker-stop", "--dispatch", worker_id, "--json"], None)
 
     def answer_worker(self, worker_id: str, ask_id: str, answer: str) -> None:
-        """Répond à la question d'un worker par le `reply` natif d'Orca (le worker est réveillé avec la réponse)."""
+        """Answer a worker's question with Orca's native `reply` (the worker is woken with the answer)."""
         command = ["orchestration", "reply", "--id", ask_id, "--body", answer]
         run = self._load()["workers"].get(worker_id, {}).get("run")
         if run:
@@ -291,7 +293,7 @@ class Orca:
         self._runner(command + ["--json"], None)
 
     def nudge_worker(self, worker_id: str, text: str) -> None:
-        """Relance un worker : par son terminal, ou par un message Orca quand c'est un worker de chat (sans terminal)."""
+        """Nudge a worker: through its terminal, or through an Orca message when it is a chat worker (no terminal)."""
         terminal = self.worker(worker_id).terminal
         if terminal.startswith(TERMINAL_ID_PREFIX):
             try:
@@ -308,11 +310,11 @@ class Orca:
             command += ["--run", self._box(run)["run"]]
         self._runner(command + ["--json"], None)
 
-    # --- terminaux ------------------------------------------------------------------------------------------
+    # --- terminals ------------------------------------------------------------------------------------------
 
     def open_folder(self, path: str) -> None:
-        """Inscrit le dossier dans Orca (un dossier simple, pas un repo) : Orca n'ouvre un terminal que là où il connaît
-        le dossier. `repo add` d'un dossier déjà inscrit rend l'inscription existante."""
+        """Record the folder in Orca (a plain folder, not a repo): Orca only opens a terminal where it knows the folder.
+        `repo add` of an already recorded folder returns the existing record."""
         self._json(["repo", "add", "--path", path, "--kind", "folder", "--json"])
 
     def open_terminal(self, title: str, command: str, cwd: str) -> str:
@@ -327,28 +329,28 @@ class Orca:
         self._runner(["terminal", "send", "--terminal", terminal, "--text", text, "--enter"], None)
 
     def restart_in_terminal(self, terminal: str, command: str) -> None:
-        """Interrompt (Ctrl-C) ce qui tourne dans le terminal, laisse le temps au shell de reprendre la main, puis lance `command`."""
+        """Interrupt (Ctrl-C) what runs in the terminal, give the shell time to take over again, then run `command`."""
         self._runner(["terminal", "send", "--terminal", terminal, "--interrupt", "--text", "\x03"], None)
         self._sleep(INTERRUPT_PAUSE)
         self.send_to_terminal(terminal, command)
 
     def close_terminal(self, terminal: str) -> None:
-        """Ferme le terminal : Orca arrête le process qui y tourne (une session Claude, par exemple)."""
+        """Close the terminal: Orca stops the process running in it (a Claude session, for example)."""
         self._runner(["terminal", "close", "--terminal", terminal], None)
 
     def terminal_alive(self, terminal: str) -> bool:
         return terminal in _texts(self._json(["terminal", "list", "--json"]))
 
-    # --- détails privés -------------------------------------------------------------------------------------
+    # --- private details ------------------------------------------------------------------------------------
 
     def _create_box_terminal(self, title: str) -> str:
-        """Le terminal d'une boîte nommée naît à côté du fichier des boîtes (`~/.runwright/`), jamais dans le dossier d'où
-        l'on lance : la boîte est celle de la machine, pas d'un projet."""
+        """The terminal of a named mailbox is born beside the mailbox file (`~/.runwright/`), never in the folder we
+        launch from: the mailbox is the machine's, not a project's."""
         command = ["terminal", "create", "--title", title, "--worktree", f"path:{self._path.parent}", "--json"]
         return self._terminal_handle(self._json(command))
 
     def _close_orphan_terminal(self, terminal: str | None) -> None:
-        """Un terminal de boîte rattaché à rien (Run jamais née, ou boîte rendue) est fermé."""
+        """A mailbox terminal attached to nothing (Run never born, or mailbox given back) is closed."""
         if terminal:
             self._json(["terminal", "close", "--terminal", terminal, "--json"])
 
@@ -384,7 +386,7 @@ class Orca:
             return _find_list(self._json(command), "messages")
         except OrcaError as error:
             if "timed out" in str(error).lower() or "timeout" in str(error).lower():
-                return []  # une attente qui expire n'est pas une panne
+                return []  # an expiring wait is not a failure
             raise
 
     def _remember_worker(self, dispatch: str, run: str, role: str, terminal: str) -> None:
@@ -400,10 +402,10 @@ class Orca:
 
     @contextmanager
     def _updating(self):
-        """Lit, laisse modifier puis enregistre le fichier des boîtes, un seul process à la fois."""
+        """Read, let modify then save the mailbox file, one process at a time."""
         self._path.parent.mkdir(parents=True, exist_ok=True)
         with open(f"{self._path}.lock", "a") as lock:
-            fcntl.flock(lock, fcntl.LOCK_EX)  # rendu à la fermeture du fichier
+            fcntl.flock(lock, fcntl.LOCK_EX)  # released when the file closes
             state = self._load()
             yield state
             self._save(state)
@@ -423,16 +425,16 @@ class Orca:
         os.replace(tmp.name, self._path)
 
 
-# --- encodage des messages ------------------------------------------------------------------------------------
+# --- message encoding -----------------------------------------------------------------------------------------
 
 def encode_message(kind: str, body: dict, sender: str, to: str) -> str:
-    """Le texte Orca d'un message : la ligne d'en-tête JSON, puis le corps JSON."""
+    """The Orca text of a message: the JSON header line, then the JSON body."""
     header = {"runwright": "message", "kind": kind, "from": sender, "to": to}
     return json.dumps(header) + "\n" + json.dumps(body)
 
 
 def decode_message(item: dict, address: str) -> Message:
-    """Un message Orca devient un Message ; sans en-tête Runwright, on le traduit depuis son type natif."""
+    """An Orca message becomes a Message; without a Runwright header, we translate it from its native type."""
     text = item.get("body") or ""
     first, _, rest = text.partition("\n")
     header = _header_of(first)
@@ -440,7 +442,7 @@ def decode_message(item: dict, address: str) -> Message:
     if header:
         body = _body_of(rest)
         if header["kind"] == "question":
-            body["ask_id"] = item["id"]  # c'est l'id du message Orca que `reply` attend
+            body["ask_id"] = item["id"]  # it is the Orca message id `reply` expects
         return Message(id=item["id"], sender=header.get("from", ""), to=address, kind=header["kind"], body=body, at=at)
     kind, body = _native(item, text)
     return Message(id=item["id"], sender=_native_sender(item), to=address, kind=kind, body=body, at=at)
@@ -451,7 +453,7 @@ def _header_of(line: str) -> dict | None:
         header = json.loads(line)
     except json.JSONDecodeError:
         return None
-    tagged = isinstance(header, dict) and "message" in (header.get("runwright"), header.get("adze"))  # also accepts the adze tag
+    tagged = isinstance(header, dict) and "message" in (header.get("runwright"), header.get("adze"))  # adze too
     return header if tagged and header.get("kind") else None
 
 
@@ -492,7 +494,7 @@ def _payload_of(item: dict) -> dict:
 
 
 def _pending(items: list[dict], acked: list[str]) -> list[dict]:
-    """Les messages pas encore acquittés, une seule fois chacun, dans leur ordre d'arrivée."""
+    """The messages not yet acknowledged, once each, in their order of arrival."""
     unique = {item.get("id"): item for item in items}
     return [item for message_id, item in unique.items() if message_id not in acked]
 
@@ -504,10 +506,10 @@ def _status_of(state: str) -> str:
     return "dead" if state in DEAD_STATES else "running"
 
 
-# --- lecture des reçus JSON d'Orca ------------------------------------------------------------------------------
+# --- reading Orca's JSON receipts -----------------------------------------------------------------------------
 
 def _texts(value):
-    """Toutes les chaînes d'un reçu JSON, où qu'elles soient."""
+    """All the strings of a JSON receipt, wherever they are."""
     if isinstance(value, str):
         yield value
     elif isinstance(value, dict):
@@ -519,7 +521,7 @@ def _texts(value):
 
 
 def _first_text(value, keys: tuple[str, ...]) -> str | None:
-    """La première valeur texte d'une des clés, où qu'elle soit dans le reçu."""
+    """The first text value of one of the keys, wherever it is in the receipt."""
     if isinstance(value, dict):
         for key in keys:
             if isinstance(value.get(key), str):

@@ -1,4 +1,4 @@
-"""Le rendu d'un journal en texte : un en-tête, puis une ligne lisible par événement (docs/architecture.md §8)."""
+"""The rendering of a journal as text: a header, then one readable line per event (docs/architecture.md §8)."""
 
 import json
 
@@ -6,7 +6,7 @@ SUMMARY_WIDTH = 120
 
 
 def render(run: dict | None, journal_id: str, events: list[dict], full: bool) -> list[str]:
-    """L'en-tête du journal, puis ses événements dans l'ordre donné ; `full` ajoute leur donnée entière."""
+    """The journal's header, then its events in the given order; `full` adds their whole data."""
     lines = [_header(run, journal_id, len(events))]
     if not events:
         lines.append("  none")
@@ -18,7 +18,7 @@ def render(run: dict | None, journal_id: str, events: list[dict], full: bool) ->
 
 
 def select(events: list[dict], node: str | None, last: int | None) -> list[dict]:
-    """Les événements du nœud demandé, puis les `last` plus récents d'entre eux (au moins 1) ; None ne filtre pas."""
+    """The events of the asked node, then the `last` most recent of them (at least 1); None does not filter."""
     kept = [event for event in events if node is None or event["node"] == node]
     return kept if last is None else kept[-last:]
 
@@ -43,7 +43,7 @@ def _cut(summary: str) -> str:
 
 
 def _data_block(data: dict) -> list[str]:
-    """Un champ par ligne ; une chaîne telle quelle (ses lignes suivantes indentées), le reste en JSON."""
+    """One field per line; a string as it is (its following lines indented), the rest as JSON."""
     block = []
     for key, value in data.items():
         text = value if isinstance(value, str) else json.dumps(value, ensure_ascii=False)
@@ -64,7 +64,7 @@ def _compact(value) -> str:
 
 
 def _text(data: dict, key: str) -> str:
-    """La valeur d'un champ, vide s'il manque : la donnée d'un événement n'est pas un contrat typé."""
+    """The value of a field, empty if it is missing: an event's data is not a typed contract."""
     value = data.get(key)
     return "" if value is None else str(value)
 

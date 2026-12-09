@@ -1,25 +1,25 @@
-"""Le prix d'une réponse de Claude au tarif de l'API, en dollars, et ses tokens par type.
+"""The price of a Claude answer at the API rate, in dollars, and its tokens per type.
 
-Le dollar est un équivalent : le director est sur un abonnement, dont la vraie limite est le quota ; les tokens sont donc
-gardés à côté. Un modèle sans prix connu rend `None` (ses tokens restent comptés).
+The dollar is an equivalent: the director is on a subscription, whose real limit is the quota; the tokens are therefore
+kept alongside. A model without a known price returns `None` (its tokens are still counted).
 """
 
-# Source : https://platform.claude.com/docs/en/about-claude/pricing (relevée le 2026-11-23).
-# Dollars par million de tokens. Le cache écrit coûte 1,25 × l'entrée pour 5 min, 2 × pour 1 h ; le cache lu, 0,05 ×.
+# Source: https://platform.claude.com/docs/en/about-claude/pricing (recorded on 2026-11-23).
+# Dollars per million tokens. A written cache costs 1.25 × the input for 5 min, 2 × for 1 h; a read cache, 0.05 ×.
 KINDS = ("input", "output", "cache_write_5m", "cache_write_1h", "cache_read")
 PRICES = {
     "claude-opus-5-5": (4.00, 20.00, 5.000, 8.00, 0.20),
     "claude-sonnet-5-5": (2.00, 10.00, 2.500, 4.00, 0.10),
     "claude-haiku-5-5": (0.10, 0.50, 0.125, 0.20, 0.01),
 }
-# Haiku 5.5 : une requête dont le prompt (cache compris) dépasse 100 000 tokens est facturée à ce tarif.
+# Haiku 5.5: a request whose prompt (cache included) exceeds 100,000 tokens is billed at this rate.
 LONG_PROMPT = {"claude-haiku-5-5": (100_000, (0.50, 2.50, 0.625, 1.00, 0.05))}
-# Le mode rapide (`usage.speed == "fast"`) double le prix d'Opus 5.5.
+# Fast mode (`usage.speed == "fast"`) doubles the price of Opus 5.5.
 FAST_MULTIPLIER = {"claude-opus-5-5": 2}
 
 
 def tokens_of(usage: dict) -> dict:
-    """Les tokens d'une réponse par type ; un cache écrit sans détail compte en 5 minutes."""
+    """The tokens of an answer per type; a written cache without detail counts as 5 minutes."""
     detail = usage.get("cache_creation") or {}
     written = usage.get("cache_creation_input_tokens") or 0
     one_hour = detail.get("ephemeral_1h_input_tokens") or 0
@@ -30,7 +30,7 @@ def tokens_of(usage: dict) -> dict:
 
 
 def dollars(model: str, tokens: dict, speed: str | None) -> float | None:
-    """Ce que vaut la réponse au tarif de l'API ; None si le modèle n'a pas de prix connu."""
+    """What the answer is worth at the API rate; None if the model has no known price."""
     prices = _prices(model, tokens)
     if prices is None:
         return None

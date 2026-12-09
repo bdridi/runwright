@@ -125,7 +125,7 @@ class CalmWaterStyleTest(unittest.TestCase):
 def _band_style() -> str:
     """Les règles du bandeau : de son commentaire à celui de l'en-tête."""
     page = PAGE.read_text()
-    return page[page.index("/* le quai : un bandeau"):page.index("/* l'en-tête : le nom")]
+    return page[page.index("/* the dock: a low nautical banner"):page.index("/* the header: the name")]
 
 
 def _selectors(declaration: str, style: str) -> set[str]:

@@ -275,7 +275,7 @@ class VoyageEndsTest(unittest.TestCase):
 def _mission_style() -> str:
     """Les règles de la page d'une mission : de son commentaire à la règle suivante, celle du graphe."""
     page = PAGE.read_text()
-    return page[page.index("/* La mission : le titre"):page.index("  .graph-note {")]
+    return page[page.index("/* The mission: the title"):page.index("  .graph-note {")]
 
 
 def _animated(style: str) -> set[str]:
