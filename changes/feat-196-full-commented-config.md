@@ -1,1 +1,0 @@
-Config files now show every setting: `/runwright:init-project` and `runwright setup` write them commented out with their default and explanation, and `runwright config --complete [--machine]` adds the missing ones to an existing file without changing a value
