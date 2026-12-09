@@ -621,7 +621,8 @@ class TestShaping(unittest.TestCase):
         for issue in (small, big):  # the director's yes, on GitHub
             bench.host.set_field(PROJECT, issue.number, "Runwright Status", "ready")
         small.blocked_by = []  # the blocker is not what this test is about
-        self.assertEqual(["sent issue.triggered to first-mate"] * 2, monitor.probe_issues(bench.ports, bench.config, now))
+        self.assertEqual(["sent issue.triggered to first-mate"] * 2,
+                         monitor.probe_issues(bench.ports, bench.config, now))
         lines = building.start_next(bench.ports, bench.config, PROJECT, None, "first-mate")
         launched = [line.rsplit("(", 1)[1].partition(":")[0] for line in sorted(lines, key=_size_order)]
         self.assertEqual(["strict-quick", "build"], launched)

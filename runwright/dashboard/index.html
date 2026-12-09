@@ -526,8 +526,8 @@ pre.text { white-space:pre-wrap; word-break:break-word; margin:6px 0 0; padding:
   @media (max-width:520px) { .cap-av { width:72px; height:72px; } }
   .graph-note { font-size:12px; color:var(--muted); }
 
-  /* The sidebar: the projects with their signals (live runs, escalations), then the health, the theme, the clock and the
-     plugin version. An accent colour marks where one is; a coloured figure asks to be looked at. */
+  /* The sidebar: the projects with their signals (live runs, escalations), then the health, the theme, the clock and
+     the plugin version. An accent colour marks where one is; a coloured figure asks to be looked at. */
   :root { --accent:#4f46e5; --accent-bg:#eef2ff; --on-accent:#fff; }
   @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --accent:#a5b4fc; --accent-bg:rgba(99,102,241,.18); --on-accent:#1e1b4b; } }
   :root[data-theme="dark"] { --accent:#a5b4fc; --accent-bg:rgba(99,102,241,.18); --on-accent:#1e1b4b; }
@@ -1444,7 +1444,8 @@ function runPage() {
 }
 
 /* --- missions: the objective, the voyage (the programme's progress), the preparation and the sailing -------------- */
-/* One line of the programme: the issue (or the draft not yet published), its state, the building run that carries it. */
+/* One line of the programme: the issue (or the draft not yet published), its state, the building run that
+   carries it. */
 const STEP = {done:['ok', 'done'], running:STATUS.running, waiting:STATUS.waiting, escalated:STATUS.escalated,
   stopped:['bad', 'stopped'], blocked:['park', 'blocked'], draft:['park', 'draft'], todo:['park', 'ready']};
 /* A line in progress adds who holds its run (preceded by the awaited gate); failing that, its node. */
@@ -1480,8 +1481,8 @@ function toggleObjective(id) {
 }
 const TARGET =`<svg class="target" viewBox="0 0 56 56" aria-hidden="true"><circle cx="28" cy="28" r="26" fill="#ef4444"/><circle cx="28" cy="28" r="19" fill="var(--card)"/><circle cx="28" cy="28" r="12" fill="#ef4444"/><circle cx="28" cy="28" r="5" fill="var(--card)"/>
   <path d="M28 28 L50 6" stroke="var(--fg)" stroke-width="2.5" stroke-linecap="round"/><path d="M50 6 l-7 1 m7 -1 l-1 7 M46 10 l-6 1 m6 -1 l-1 6" stroke="var(--fg)" stroke-width="2" stroke-linecap="round"/><circle cx="28" cy="28" r="2.5" fill="var(--fg)"/></svg>`;
-/* The voyage: a low sea; the port, one island per issue in the programme's order, then the treasure island (the objective).
-   The route is counted in stages: 0 is the port, i the i-th island, the last one the treasure. */
+/* The voyage: a low sea; the port, one island per issue in the programme's order, then the treasure island (the
+   objective). The route is counted in stages: 0 is the port, i the i-th island, the last one the treasure. */
 const svgId = id => String(id).replace(/[^A-Za-z0-9_-]/g, c => '_' + c.codePointAt(0).toString(16));  // a safe url(#…) id
 const underway = row => ['running', 'waiting', 'escalated'].includes(row.state);
 const SEA = {height:130, middle:68, swell:12, port:30, treasure:46};

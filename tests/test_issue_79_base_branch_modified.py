@@ -39,7 +39,8 @@ class TestMergeWhenTheBaseMoved(unittest.TestCase):
             try:
                 outcome = actions.merge(_pr_whose_base_moved())
             except GitHubError as refused_http:
-                self.fail(f"merge raises instead of returning a result, so the engine escalates action.error: {refused_http}")
+                self.fail(
+                    f"merge raises instead of returning a result, so the engine escalates action.error: {refused_http}")
         self.assertEqual("base_modified", outcome.result)
 
     def test_another_merge_error_still_propagates(self):

@@ -357,7 +357,8 @@ class TestDashboard(unittest.TestCase):
             http_server = make_server(file_path, 0)
             threading.Thread(target=http_server.serve_forever, daemon=True).start()
             try:
-                with urllib.request.urlopen(f"http://127.0.0.1:{http_server.server_address[1]}/api/overview") as http_reply:
+                with urllib.request.urlopen(
+                        f"http://127.0.0.1:{http_server.server_address[1]}/api/overview") as http_reply:
                     page_data = json.loads(http_reply.read())
             finally:
                 http_server.shutdown()
