@@ -38,7 +38,7 @@ class PreviewBranchTest(unittest.TestCase):
 
     def test_nothing_of_it_enters_the_specs_and_only_the_director_deletes_it(self):
         ux = _skill("ux")
-        self.assertIn("Nothing of it enters the specs branch, its pull request or `features/`", ux)
+        self.assertIn("Nothing of it enters the specs branch, its pull request or the specs root", ux)
         self.assertIn("the director deletes it, never you", ux)
         self.assertIn("is written as a criterion, never as a screenshot", ux)
 

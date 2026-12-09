@@ -23,7 +23,7 @@ The preview is a reference until the feature is accepted, not beyond: the develo
 director compares the building with it after the merge. Then `main` is the only reference (rule `ux`: once a screen
 exists, the product is its reference): a screen keeps evolving, through fixes and later features, and is never
 compared to its preview again. The director deletes the preview branch themselves when they are done comparing; the
-issue's links then lead nowhere, by design. Nothing of the preview lands in `features/` on `main`, so the specs do
+issue's links then lead nowhere, by design. Nothing of the preview lands in `specs/features/` on `main`, so the specs do
 not grow with images that would drift from the product.
 
 This changes rule `ux` (§4) for every shaping, local or cloud, not for shape light alone: « keep the screenshots with
@@ -46,8 +46,8 @@ mockup of the screen with its states, and once the director agrees the frame, a 
 components, with a screenshot of each state on phone (390 x 664) and desktop.
 
 **C2: the preview lives on `preview/<slug>`, never with the specs.**
-Given a preview the director has agreed for `features/<slug>.md`, then its code, its mockup and its screenshots are on
-the branch `preview/<slug>`, pushed, and neither the specs pull request nor `features/` on `main` contains any of them.
+Given a preview the director has agreed for `specs/features/<slug>.md`, then its code, its mockup and its screenshots are on
+the branch `preview/<slug>`, pushed, and neither the specs pull request nor `specs/features/` on `main` contains any of them.
 The same holds for a local `/runwright:shape` (rule `ux` changed for every shaping).
 
 **C3: the issue points to the preview.**
@@ -65,7 +65,7 @@ still become ready.
 - Keeping any screenshot on `main`: they stay on `preview/<slug>` only.
 - Comparing the built screens with the preview automatically, now or later: after acceptance the product is the
   only reference.
-- The screenshots already kept in `features/` by earlier features (`dock-band`...): left as they are.
+- The screenshots already kept in `specs/features/` by earlier features (`dock-band`...): left as they are.
 - Deleting the preview branch automatically: the director deletes it by hand (they compare it with the building after
   the merge).
 - Serving the preview on a phone over the network from the cloud.

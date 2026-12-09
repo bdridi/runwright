@@ -47,6 +47,17 @@ def _write(folder: Path, text: str) -> None:
     (folder / "config.toml").write_text(text)
 
 
+class SpecsRootTest(EffectiveTestCase):
+    def test_without_a_setting_the_specs_root_is_specs_from_the_plugin(self):
+        self.assertEqual('specs.dir  "specs"  plugin', self.line("specs.dir"))
+
+    def test_the_project_sets_its_own_specs_root(self):
+        for root in (".", "docs/specs"):
+            with self.subTest(root=root):
+                self.project(f'[specs]\ndir = "{root}"\n')
+                self.assertEqual(f'specs.dir  "{root}"  project  (overrides plugin: "specs")', self.line("specs.dir"))
+
+
 class DirectorStatusesTest(EffectiveTestCase):
     def test_c2_queue_director_shows_the_director_statuses_each_layer_completes(self):
         self.machine('[queue]\ndirector = ["to-design"]\n')

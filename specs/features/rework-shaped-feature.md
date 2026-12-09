@@ -17,9 +17,9 @@ the director's comments, rewrites the same spec file and puts the issue back in 
 ## Criteria
 
 **C1: rework reshapes a shaped Feature.**
-Given Feature #82 published `proposed` by `shape` with spec `features/offline-notes.md`, when the director comments
+Given Feature #82 published `proposed` by `shape` with spec `specs/features/offline-notes.md`, when the director comments
 « split the sync from the conflict rule » and sets #82 to `rework`, then `shape` starts on #82 with that comment, its
-pull request changes `features/offline-notes.md` (no second file), and #82 is `proposed` again once published.
+pull request changes `specs/features/offline-notes.md` (no second file), and #82 is `proposed` again once published.
 
 **C2: a Feature no run published still says so.**
 Given Feature #86 filed by hand, when the director sets it to `rework`, then nothing starts and the owner is told

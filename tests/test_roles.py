@@ -61,6 +61,14 @@ class TestRoleInstructions(unittest.TestCase):
     def test_a_run_without_a_slot_does_not_speak_of_ports(self):
         self.assertNotIn("RUNWRIGHT_PORT", prompt(self.role, self.state, FakeNode("diagnose"), ""))
 
+    def test_a_shaping_is_told_where_its_specs_go_right_after_its_instruction(self):
+        self.state.context["specs"] = "docs/specs"
+        text = prompt(self.role, self.state, FakeNode("frame"), "Frame it.")
+        self.assertIn("Instruction: Frame it.\n\nSpecs: root `docs/specs` ([specs] dir)", text)
+
+    def test_a_run_without_a_specs_root_is_told_nothing_about_specs(self):
+        self.assertNotIn("Specs:", prompt(self.role, self.state, FakeNode("diagnose"), "Look."))
+
     def test_without_a_layer_file_the_prompt_only_names_the_plugin_method(self):
         text = prompt(Role("developer", "developer", results=["done"]), self.state, FakeNode("code"), "")
         self.assertIn(f"Read your method before you start: {plugin_root() / 'skills/developer/method.md'}\n", text)

@@ -12,7 +12,7 @@ You are the director's session, in the cloud: you frame with them, live. `/runwr
 
 Say this first, once: "Only the project's layers apply in the cloud."
 
-While shaping, never edit production code, tests or config and never create a branch of your own: a statement of what should be done is a decision to frame, not an order to build. Building starts only from a `ready` issue, through a run. What shaping writes, on the session's own branch: the specs in `features/` and ADRs. A UI feature's preview is apart: on its own branch `preview/<slug>`, pushed, never merged (step Screens).
+While shaping, never edit production code, tests or config and never create a branch of your own: a statement of what should be done is a decision to frame, not an order to build. Building starts only from a `ready` issue, through a run. What shaping writes, on the session's own branch: the specs under `<specs>/` and ADRs; `<specs>` is the specs root the Specs line of the resolver gives (`[specs] dir`, default `specs`). A UI feature's preview is apart: on its own branch `preview/<slug>`, pushed, never merged (step Screens).
 
 ## The roles' instructions
 
@@ -28,7 +28,7 @@ Two `runwright` commands run here, this resolver and `drafts` (step Publish), bo
 
 ## Steps
 
-1. **Frame**: load `/runwright-shape:product`, read what the resolver prints for `product`, and frame the request with the director, in direct, one question at a time. Write each feature in `features/<slug>.md`, one commit per feature written, never push the session's branch before the go.
+1. **Frame**: load `/runwright-shape:product`, read what the resolver prints for `product`, and frame the request with the director, in direct, one question at a time. When the Specs line says shaping stops here, stop: tell the director both ways out it names, and write nothing. Write each feature in `<specs>/features/<slug>.md`, one commit per feature written, never push the session's branch before the go.
 2. **Screens**, for a UI feature only: load `/runwright-shape:ux` and follow it, its §4 and the preview's branch included. Here there is no local network, so the director judges screenshots: do it for every UI feature, until their yes or their skip.
    - A new screen: first the greyscale low-fidelity mockup (§3) with its states; once the director agrees the frame, the throwaway preview made of the real components. A change to an existing screen: the preview directly.
    - Capture every state with the session's headless Chrome, on phone (390 x 664) and desktop, and check each image really has that width.
@@ -52,10 +52,10 @@ Two `runwright` commands run here, this resolver and `drafts` (step Publish), bo
    - Its description is a short list of the features and ADRs, then the drafts in one block, as below. A description is capped at 65,536 characters: keep the draft bodies short, the specs hold the detail.
 
      ````markdown
-     - features/<slug>.md: <one line>
+     - specs/features/<slug>.md: <one line>
 
      ```json # runwright-drafts
-     {"drafts": [{"key": "a", "title": "<title>", "body": "<short>", "spec": "features/<slug>.md", "type": "Feature", "size": "small", "blocked_by": []}]}
+     {"drafts": [{"key": "a", "title": "<title>", "body": "<short>", "spec": "specs/features/<slug>.md", "type": "Feature", "size": "small", "blocked_by": []}]}
      ```
      ````
 

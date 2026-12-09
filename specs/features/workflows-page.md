@@ -98,7 +98,7 @@ blocking point at review.
 
 ## Preview
 
-Agreed with the director on 2026-12-05. The screenshots are the reference of C8 (`features/workflows-page/`):
+Agreed with the director on 2026-12-05. The screenshots are the reference of C8 (`specs/features/workflows-page/`):
 
 | State | Desktop 1440 | Phone 390 × 664 | Phone 412 × 780 |
 | --- | --- | --- | --- |
@@ -113,7 +113,7 @@ Agreed with the director on 2026-12-05. The screenshots are the reference of C8 
 
 - **Fake-data states**: `tests/fixtures/workflows_page_states.py` (`busy-machine`, `quiet-machine`, the issue titles
   the page must show). Its docstring says how to serve them.
-- **Reference of the look**: `features/workflows-page/preview-reference.diff`, the preview's change to
+- **Reference of the look**: `specs/features/workflows-page/preview-reference.diff`, the preview's change to
   `runwright/dashboard/index.html`. Take its markup and its CSS (classes, tokens, sizes) to get the same screen; never
   apply it as is: it filters and counts in the browser and holds the titles in a constant (lines marked `PREVIEW`),
   where the real page gets both from the server (C1, C4).

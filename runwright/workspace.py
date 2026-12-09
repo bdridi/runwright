@@ -6,7 +6,7 @@ The director's session frames live in this worktree; `runwright publish` (runwri
 import secrets
 from dataclasses import asdict
 
-from runwright import actions, instructions, scope
+from runwright import actions, instructions, scope, specs
 from runwright.engine import ActionContext, RunState
 
 WORKFLOW = "shape"
@@ -43,6 +43,8 @@ def _check_ready(config: dict, subject: str) -> None:
         raise WorkspaceError("no `project` (owner/repo) in .runwright/config.toml: run /runwright:init-project first")
     if not subject.strip():
         raise WorkspaceError("the subject is empty: say what to shape")
+    if refusal := specs.refusal(config):
+        raise WorkspaceError(refusal)
 
 
 def _new_run(config: dict, subject: str) -> RunState:

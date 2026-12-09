@@ -5,6 +5,11 @@
 max_exchange_rounds = 3        # questions between roles, per node
 worker_silence_minutes = 20    # beyond that: reask, then resume, then escalate worker.dead
 
+[specs]
+dir = "specs"                  # the root of the specs, relative to the home repo's folder ("." = that folder itself):
+                               # a feature in `<dir>/features/<slug>.md`, a capability in
+                               # `<dir>/capabilities/<slug>.md`
+
 [proof]
 command = ""                   # the project's proof command (e.g. "make test"); empty = proof refuses
 

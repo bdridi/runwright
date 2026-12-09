@@ -184,6 +184,14 @@ class DraftsCommandTest(ResolverTestCase):
         self.assertEqual((1, "error: circular dependency between drafts: a\n"), (loop.returncode, loop.stderr))
 
 
+class FrameTest(unittest.TestCase):
+    def test_specs_left_at_the_root_stop_the_shaping_before_anything_is_written(self):
+        step = _step("Frame")
+        stop = step.index("When the Specs line says shaping stops here, stop")
+        self.assertLess(stop, step.index("Write each feature"))
+        self.assertIn("write nothing", step)
+
+
 class ScreensTest(unittest.TestCase):
     def test_the_screens_are_seen_after_framing_and_before_the_technical_advice(self):
         titles = re.findall(r"(?m)^\d\. \*\*(.+?)\*\*", SKILL.read_text(encoding="utf-8").split("## Steps", 1)[1])
@@ -214,7 +222,7 @@ class GoTest(unittest.TestCase):
     def test_the_shown_description_is_read_like_drafts(self):
         [description] = re.findall(r"(?s)````markdown\n(.*?)````", _step("Go"))
         [draft] = drafts.read(textwrap.dedent(description))
-        self.assertEqual("features/<slug>.md", draft["spec"])
+        self.assertEqual("specs/features/<slug>.md", draft["spec"])
 
 
 class PublishTest(unittest.TestCase):

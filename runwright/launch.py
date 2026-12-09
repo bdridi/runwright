@@ -12,7 +12,7 @@ import tomllib
 from dataclasses import asdict
 from datetime import UTC, datetime
 
-from runwright import actions, capacity, escalations, instructions, machine, quota, routing, scope, triggers, trust as trusting, workflow as workflows, workspace
+from runwright import actions, capacity, escalations, instructions, machine, quota, routing, scope, specs, triggers, trust as trusting, workflow as workflows, workspace
 from runwright.config import dock_state, merge, migrated_capacity, plugin_version, project_config, registered_dir, upgrade_lock
 from runwright.engine import Ports, RunState
 
@@ -501,7 +501,16 @@ def _new_state(ports: Ports, config: dict, flow, project: str, item, request: st
     return RunState(id=_run_id(flow.name, issue), workflow=flow.name, family=flow.family, project=project,
                     issue=issue, request=request, mission=mission["id"] if mission else None, trust=level,
                     owner=owner, gates=gates, context={"repo_path": _project_dir(config), **_port_range(ports, config, project),
-                                          **({"title": item.title} if item else {})})
+                                          **({"title": item.title} if item else {}), **_specs_of(config, flow)})
+
+
+def _specs_of(config: dict, flow) -> dict:
+    """Where a shaping writes its specs, for the prompts of its roles; a building writes none."""
+    if flow.family != "shaping":
+        return {}
+    if refusal := specs.refusal(config):
+        raise LaunchRefused(refusal)
+    return {"specs": specs.root(config)}
 
 
 def _port_range(ports: Ports, config: dict, project: str) -> dict:

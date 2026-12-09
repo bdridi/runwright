@@ -13,7 +13,7 @@ Your instructions list the director's meditations by moment (start, scope, ask, 
 
 ## Perimeter
 
-You write the project's specs and the issue drafts, and nothing else but a UI feature's preview: on its own branch `preview/<slug>`, pushed, never merged, the one exception to what follows (rule `ux`, §4). At shaping you work in a worktree of the home repo, on the run's own branch: write there, **commit one commit per feature written, never push** (the run pushes and opens the pull request). You read the code to understand the concepts at stake; you never change it. ADRs and plans are the architect's.
+You write the project's specs and the issue drafts, and nothing else but a UI feature's preview: on its own branch `preview/<slug>`, pushed, never merged, the one exception to what follows (rule `ux`, §4). At shaping you work in a worktree of the home repo, on the run's own branch: write there, **commit one commit per feature written, never push** (the run pushes and opens the pull request). You read the code to understand the concepts at stake; you never change it. ADRs and plans are the architect's. A feature is written in `<specs>/features/<slug>.md`, a capability in `<specs>/capabilities/<slug>.md`: `<specs>` is the specs root the Specs line of your prompt, or of `runwright instructions`, gives (`[specs] dir`, default `specs`).
 
 While shaping, never edit production code, tests or config and never create a branch of your own: a statement of what should be done is a decision to frame, not an order to build. Building starts only from a `ready` issue, through a run.
 
@@ -32,10 +32,10 @@ When the node asks for issues, write the files for the features, then report the
 
 ```json
 {"drafts": [{"key": "a", "title": "Sign in", "body": "<markdown: source, context, criteria, out of scope>",
-             "spec": "features/sign-in.md", "type": "Feature", "size": "medium", "repos": ["api", "web"], "milestone": "optional", "blocked_by": ["b"]}]}
+             "spec": "specs/features/sign-in.md", "type": "Feature", "size": "medium", "repos": ["api", "web"], "milestone": "optional", "blocked_by": ["b"]}]}
 ```
 
-One item is one issue, and the issue number is its only number: name a feature's file by a slug (`features/<slug>.md`), never `FEAT-NNN`, never "the next number" (parallel shapings would collide). `spec` is that file's path; the published issue links to it. A UI feature's `body` ends with its `## Preview` section, or the line `Preview: skipped` (rule `ux`, §4). `key` is yours, local to the file; `blocked_by` lists keys. `repos` lists the repos the feature touches, only when you know them from the specs or the glossary; otherwise leave it out, the architect sets it. Slices come from the consensus with the architect, never from a later planning. Cover every business rule of the capability with at least one criterion: a rule no feature takes up is a hole.
+One item is one issue, and the issue number is its only number: name a feature's file by a slug (`<specs>/features/<slug>.md`), never `FEAT-NNN`, never "the next number" (parallel shapings would collide). `spec` is that file's path; the published issue links to it. A UI feature's `body` ends with its `## Preview` section, or the line `Preview: skipped` (rule `ux`, §4). `key` is yours, local to the file; `blocked_by` lists keys. `repos` lists the repos the feature touches, only when you know them from the specs or the glossary; otherwise leave it out, the architect sets it. Slices come from the consensus with the architect, never from a later planning. Cover every business rule of the capability with at least one criterion: a rule no feature takes up is a hole.
 
 ## In qualify: an Opportunity
 

@@ -30,6 +30,7 @@ runwright/
   commands.py                   the director's commands for the Shipyard: the slash commands (`usage` / `examples` header of the skills), the terminal commands (`examples=` of their declaration in the CLI)
   shipyard.py                   the Shipyard: the workflows of a scope (layer, validity, YAML, drawing, *uncommitted* mark) and its building blocks (`blocks`) read-only; `check` (verdict of a text) and `save` (writes a workflow file of the machine or the project, never git nor GitHub); `load_file` gives the verdict of `runwright workflows` (ADR 0005)
   engine.py                     the run: dumbly executes a workflow (budget of 500 lines with its satellites, `tests/test_engine_budget.py`; imports neither GitHub nor Orca)
+  specs.py                      where a project's specs live (`[specs] dir`): the root, the line its readers are given, the stop on specs left at the home root (§12)
   scope.py                      pure multi-repo logic: repos in play, focus, home repo, locations (§11)
   units.py                      the units of a node (per repo or per branch) and their combination
   issue_block.py                reads and writes the ```` ```toml # runwright ```` block of an issue or a milestone
@@ -46,6 +47,7 @@ runwright/
   isolation.py                  the variables that separate the parallel runs of a project: slot and ports (§10)
   config.py                     reads config/default.toml + ~/.runwright/config.toml + <project>/.runwright/config.toml (merge);
                                 the project registry of the machine (`[projects.<alias>]`: `project`, `path`)
+                                `[specs] dir` (default `specs`): the root of the specs from the home repo's folder, `.` for that folder (§12)
   config_file.py                the commented config file: every setting of the defaults (their text), added as a comment
                                 to a project's or the machine's file
   routing.py                    the single addressing rule (§6), the agents that judge
@@ -436,7 +438,7 @@ dashboard makes a gauge of it (stale beyond 45 minutes without a runwright sessi
 | `runwright dashboard [--port 7800]` | director | the page; it gives the server the lanes (`lanes` provider, `capacity.view`, §8.5), the registry aliases (`aliases`) and, mission by mission, what its captain never does (`charter`, `config.captain_never`, ADR 0003); the Shipyard (menu between Missions and Costs, tabs Workflows, Building blocks and Commands) reads the workflow files, the building blocks and the director's commands through the `shipyard` provider (`shipyard.workflows`, `shipyard.workflow`, `shipyard.blocks`, `commands.view`), without playing them nor calling GitHub; its editor (*New workflow*, *Duplicate*, *Edit*) validates the text while typing (`shipyard.check`) and saves it (`shipyard.save`, wired by `cli._shipyard_save`) in the machine or project layer, never committing |
 | `runwright config --effective [--project p] [--issue N]` | all | read-only: each effective value, its layer (plugin, machine, project, mission, derived) and the covered values; with `--issue` (and `--project`), the workflow, trust and gates a launch would resolve and why, or what the live run froze (`runwright/effective.py`) |
 | `runwright config --complete [--machine] [--project p]` | director, `/runwright:init-project` | adds to the project's `.runwright/config.toml` (with `--machine`, to `~/.runwright/config.toml`, created if missing) each setting of `config/default.toml` it lacks, as a comment, with its default and explanation (a setting whose key is already commented in its table, whatever its value, is not missing); no existing line or value changes, safe to run again. A project receives everything but the machine-only settings (`config_file.MACHINE_ONLY`) (`runwright/config_file.py`) |
-| `runwright instructions --role <role\|first-mate\|captain> [--project <alias\|owner/repo>]` | all | read-only: what a turn of this role reads, resolved as in its prompt (§5): the skill of its core, the method, the layer files and the precedence, then the section of the director's philosophy. The project layer only exists if the folder holds `.runwright/config.toml` (that of `--project`, else the current one) and that `.runwright/` is not the machine's; an unknown role is refused. The first-mate (the project of the message it handles, none otherwise), the captain and `/runwright:shape` run it (`runwright/instructions.py`) |
+| `runwright instructions --role <role\|first-mate\|captain> [--project <alias\|owner/repo>]` | all | read-only: what a turn of this role reads, resolved as in its prompt (§5): the skill of its core, the method, the layer files and the precedence, then the section of the director's philosophy, then the Specs line, or why shaping stops (§12). The project layer only exists if the folder holds `.runwright/config.toml` (that of `--project`, else the current one) and that `.runwright/` is not the machine's; an unknown role is refused. The first-mate (the project of the message it handles, none otherwise), the captain and `/runwright:shape` run it (`runwright/instructions.py`) |
 | `runwright drafts --repo <owner/name> --drafts <file>` | the shape light skill (§14) | read-only, without database, port or GitHub: the file is a JSON of drafts or the description of a specs pull request (its ```` ```json # runwright-drafts ```` block); prints a JSON object, `{"runwright", "issues": [{key, title, body, type, milestone, blocked_by, status, size}]}`, the issues in dependency order, `status` and `size` as `{field, value}` (`[fields]`, and `[queue] proposed`, never `publish_as`); without `.runwright/config.toml` in the current folder, `runwright` is false and `type`, `milestone`, `status`, `size` are null (`runwright/drafts.py`) |
 | `runwright workflows` | all | lists and validates the workflows of each layer (§2), one per file, with its layer (`[machine, overrides plugin]`, `[plugin, overridden by machine]`); an invalid file says `INVALID`, its path and its line, code 1; the machine's are validated with the machine config |
 
@@ -698,15 +700,20 @@ gate `ready` (the owner's review is the PR) → `merge` → `publish_issues` →
 `[home]` (else the first repo), without issue or block.
 
 - **Branch**: `shape/<issue or short run id>-<slug>` (without an issue: the slug of the request), whatever the issue type. The PR closes nothing.
+- **Where the specs go**: a shaping run keeps `[specs] dir` in `context["specs"]`, and the prompt of its roles carries
+  the Specs line; `runwright workspace` and `runwright instructions` print it. A home folder with `features/` or
+  `capabilities/` at its root, no `specs/` and no `[specs] dir` above the plugin layer stops the shaping: `launch` and
+  `workspace` refuse before creating anything, `instructions` says it and exits 0.
 - **Commits**: the roles commit their specs in the worktree (one commit per feature), never push.
-- **No invented numbers**: one item = one issue. A feature's file is `features/<slug>.md`; the draft carries
-  `spec` (that path). `publish_issues` puts in the issue body `Spec: https://github.com/<project>/blob/main/<spec>`
+- **No invented numbers**: one item = one issue. A feature's file is `<specs>/features/<slug>.md` and a capability's
+  `<specs>/capabilities/<slug>.md`, `<specs>` being `[specs] dir` (`runwright/specs.py`); the draft carries
+  `spec` (the feature's path). `publish_issues` puts in the issue body `Spec: https://github.com/<project>/blob/main/<spec>`
   before the block, and keeps `context["published"]` (key → issue number), which the `run.done` fact reads.
 - **Conflicts at merge**: `merge` first updates the branch: `git fetch`, and if `origin/<default>` is not an
   ancestor of the branch, `git merge --no-edit origin/<default>` then `git push` (without force: the resolution of a
   conflict, committed in a merge and pushed, is kept); a merge conflict → `git merge --abort` and result `conflict`.
   In `shape`, `frame`, `build`, `quick` and `strict-quick`, `conflict` → `escalate` (cause `merge.conflict`).
-- **Shared index files** (e.g. `features/README.md`): nothing coded for them. A project regenerates them with an action
+- **Shared index files** (e.g. `<specs>/features/README.md`): nothing coded for them. A project regenerates them with an action
   (`[actions.reindex] command = "..."`, which commits the result) that it places in its own workflow
   (`.runwright/workflows/shape.yaml`) before `merge`; otherwise it does not commit them in the specs branches.
 

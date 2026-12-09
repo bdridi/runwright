@@ -40,7 +40,7 @@ Given a row, then a click on the issue number opens the issue on GitHub (its URL
 - Changing the order in which ready issues start, or launching, parking or reprioritising from the table.
 - Proposed issues, and issues blocked by an open one (only the ready, startable ones).
 - How long an issue has been ready (no data for it today).
-- The boats of the dock band (`features/dock-fleet.md`).
+- The boats of the dock band (`specs/features/dock-fleet.md`).
 
 ## Glossary
 
