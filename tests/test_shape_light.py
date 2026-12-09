@@ -201,6 +201,23 @@ class PublishTest(unittest.TestCase):
         self.assertIn("If `merged` is false, create nothing", step)
         self.assertIn("closed without merge", step)
 
+    def test_le_format_des_issues_vient_de_la_commande_pas_du_skill(self):
+        step = _step("Publish")
+        self.assertIn("you have no format of your own", step)
+        for written_by_the_command in ("Spec:", "toml # runwright", "blob/main"):
+            self.assertNotIn(written_by_the_command, step)
+
+    def test_le_statut_ne_se_pose_que_vide_et_les_champs_s_ajoutent(self):
+        step = _step("Publish")
+        self.assertIn("Set `status` only when that field has no value there", step)
+        self.assertIn("issue-field-values -X POST", step)
+        self.assertNotIn("-X PUT", step)
+
+    def test_ce_qui_n_a_pas_pu_se_poser_est_liste_pour_le_director(self):
+        step = _step("Publish")
+        self.assertIn("goes on the by-hand list", step)
+        self.assertIn("nothing is dropped silently", step)
+
     def test_les_drafts_se_demandent_avec_un_runwright_home_vide(self):
         [command] = [line.strip() for line in _step("Publish").splitlines() if "cli/runwright" in line]
         self.assertTrue(command.startswith('RUNWRIGHT_HOME="$(mktemp -d)" '), command)

@@ -63,3 +63,33 @@ Two `runwright` commands run here, this resolver and `drafts` (step Publish), bo
      gh api repos/<repo>/pulls/<n> --jq .body > <description file>
      RUNWRIGHT_HOME="$(mktemp -d)" python3 "<root>/cli/runwright" drafts --repo <repo> --drafts <description file>
      ```
+
+   - It prints `{"runwright": ..., "issues": [...]}`, the issues in the order to create them. Take `title`, `body`, `type`, `milestone`, `blocked_by`, `status` and `size` as printed: you have no format of your own. For each issue, in that order, keeping `key -> number`:
+     1. Look for its exact title among the repo's issues (the search API lags behind an issue just created):
+
+        ```sh
+        gh api --paginate "repos/<repo>/issues?state=all&per_page=100" --jq '.[] | select(.pull_request | not) | {number, id, title}'
+        ```
+
+        Found: that is the issue. Not found: create it from a JSON file holding `title`, `body`, `type` when it is not null, and `milestone` when it is not null, as its number (`gh api --paginate "repos/<repo>/milestones?state=all&per_page=100"`):
+
+        ```sh
+        gh api repos/<repo>/issues -X POST --input <issue file>
+        ```
+
+        A refused type or milestone, or a milestone no title matches: create the issue without it. Then add the new issue's *Blocked by* links (`blocked_by`: a key is the number published for it, a number is itself). The link takes the blocker's `id`, not its number (`gh api repos/<repo>/issues/<blocker> --jq .id`):
+
+        ```sh
+        gh api repos/<repo>/issues/<n>/dependencies/blocked_by -X POST -F issue_id=<id>
+        ```
+
+     2. Read `gh api repos/<repo>/issues/<n>/issue-field-values`. Set `status` only when that field has no value there, and set `size` when it is not null. A field's `id` is found by its name in `gh api orgs/<owner>/issue-fields` when the repo's `owner.type` is `Organization`, else in `gh api user/issue-fields`. One call per field, so a refusal costs only that one:
+
+        ```sh
+        gh api repos/<repo>/issues/<n>/issue-field-values -X POST --input <field file>
+        ```
+
+        The file holds `{"issue_field_values": [{"field_id": <id>, "value": "<value>"}]}`. Always `POST`, which adds: never `PUT`, which clears the other fields, and never an empty list, which clears them all.
+     3. Read the issue back (`gh api repos/<repo>/issues/<n>`, its `issue-field-values` and its `dependencies/blocked_by`). A type, milestone, field or *Blocked by* link that a call refused or that GitHub dropped goes on the by-hand list, under that issue only. The issue stays created: nothing is dropped silently.
+   - With `"runwright": false` the project has no Runwright config: say that these are plain issues, and that `/runwright:init-project`, on the director's machine, is the way. Never create a field, a type, a milestone or a config.
+   - End with the issues, `#n title`, each with its status (`proposed` for a new one), the by-hand list, and the reminder: nothing is built until an issue is `ready`.
