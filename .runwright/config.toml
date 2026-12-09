@@ -3,12 +3,150 @@
 # Without `repos`: a single repo, this folder.
 
 project = "bdridi/runwright"
+# max_exchange_rounds = 3        # questions between roles, per node
+# worker_silence_minutes = 20    # beyond that: reask, then resume, then escalate worker.dead
 
 [proof]
 command = "python3 -m unittest discover -s tests"
 
 [queue]
 file_as = { Bug = "ready", Task = "proposed" }  # a Runwright defect leaves alone to heal; an improvement waits
+# director = ["rework"]          # the extra director's statuses: the plugin adds `rework` (sends the issue back to the
+#                                # workflow that last played it); a project adds its own, e.g. `["to-spike"]` (to create
+#                                # too among the options of the status field)
+# proposed = "proposed"          # set by shaping on each published issue; awaits the director's yes
+# ready = "ready"                # the director's yes: the issue leaves (issue.triggered -> runwright next)
+# publish_as = "proposed"        # the state of the issues shaping publishes: "proposed" (the director validates) or
+#                                # "ready" (they leave)
+# in_progress = "running"        # set when `runwright next` launches the issue; empty = nothing is written; the issue
+#                                # then stays in its director's status and leaves again at each end of run
+# to_approve = "to-approve"      # a gate awaits the director; empty = nothing is written
+# approved = "approved"          # the director's yes to the waiting gate: the monitor approves it
+# blocked = "blocked"            # an open escalation; `running` comes back when it is answered
 
 [trust]
 default = "review"             # an engine fix gets reviewed: the merge awaits the director
+
+# [specs]
+# dir = "specs"                  # the root of the specs, relative to the home repo's folder ("." = that folder itself):
+#                                # a feature in `<dir>/features/<slug>.md`, a capability in
+#                                # `<dir>/capabilities/<slug>.md`
+
+# [philosophy]                   # the rule sets of the director's philosophy the project applies, among
+# sets = []                      # "tdd", "bdd", "ddd", "clean-code", "ux"; even without them, the reviewer always reads
+#                                # `clean-code` and the diagnoser `tdd`
+
+# [ci]
+# required = true                # without any check, wait_ci escalates (wait_ci.no_checks); a repo without CI sets
+#                                # `ci_required = false` in its [[repos]] entry, a project without CI `required = false`
+#                                # here
+# grace_seconds = 60             # without any check, wait_ci reads again (every 10 s) for this long before concluding
+#                                # there is none
+
+# [branches]                     # branch prefix, `<prefix>/<issue>-<slug>`, by issue type; `"*"`: no type, or a type
+# Feature = "feat"               # missing from the table. The layers (plugin < machine < project) merge key by key.
+# Bug = "fix"
+# Task = "chore"
+# Spike = "spike"
+# Capability = "shape"
+# Opportunity = "shape"
+# "*" = "chore"
+
+# [capacity.building]            # the lanes of the `family: building` workflows (build, quick, strict-quick, heal, spike)
+# lanes = 2                      # live runs of the family per project
+
+# [capacity.shaping]             # `family: shaping` (shape, frame, qualify); the live /runwright:shape takes none
+# lanes = 2
+
+# [runs]                         # each live run of a project has a slot and its port range, for the servers of the proof
+# port_base = 20000              # the first port of slot 0
+# ports_per_run = 20             # the size of a slot's range
+
+# [launch]
+# fallback = "launch"            # `next` on an issue only the `status.*` cell of [triggers] routed (no known Size):
+#                                # "launch" leaves on its workflow and says so, "refuse" lets it wait
+
+# [triggers]                     # which workflow starts an issue by its director's status, type and Size:
+#                                # `"<status>.<Type>.<size>" = "<workflow>"`, `*` for any. The layers (plugin < machine <
+#                                # project < mission orders) merge first, then the most precise cell wins:
+#                                # `status.Type.size`, `status.Type`, `status.*.size`, `status.*`. `""` starts nothing and
+#                                # stops the search; a director's status without a cell starts nothing. A cell of the
+#                                # plugin or the machine on a status a project does not name has no effect for it.
+#                                # `workflow = "..."` in the issue's block and `runwright launch <wf>` override it. `last`
+#                                # (reserved, no workflow bears that name) replays the workflow that last played the
+#                                # issue, even before the block: it is the plugin's cell for `rework`, which a cell naming
+#                                # a workflow (`"rework.Task" = "build"`) or `""` replaces.
+# "proposed.Opportunity" = "qualify"
+# "ready.Bug"            = "heal"
+# "ready.Capability"     = "frame"
+# "ready.Spike"          = "spike"
+# "ready.*.tiny"         = "strict-quick"
+# "ready.*.small"        = "strict-quick"
+# "ready.*.medium"       = "build"
+# "ready.*.large"        = "build"
+# "ready.*"              = "build"
+# "rework.*"             = "last"
+
+# [fields]                       # Runwright's GitHub issue fields (created by /runwright:init-project)
+# status = "Runwright Status"
+# size = "Runwright Size"
+# trust = "Runwright Trust"
+
+# [trust.full]                   # full trust: everything passes
+# "*" = "skip"
+
+# [trust.review]                 # the director reviews the PR: the merge awaits their yes
+# "*" = "skip"
+# merge = "ask"
+
+# [trust.supervised]             # the director sees everything: each gate waits
+# "*" = "ask"
+
+# [roles.product]
+# skill = "product"
+# cli = "claude"
+# model = "opus"
+# results = ["done", "revise", "blocked"]
+# writes = "specs and issue drafts, never code"
+
+# [roles.architect]
+# skill = "architect"
+# cli = "claude"
+# model = "opus"
+# results = ["done", "agreed", "objections", "blocked"]
+# writes = "plans, ADRs, spikes; never production code"
+
+# [roles.developer]
+# skill = "developer"
+# cli = "claude"
+# model = "sonnet"
+# results = ["done", "blocked"]
+# writes = "code and tests in its worktree, one commit per task; never pushes"
+
+# [roles.diagnoser]
+# skill = "diagnoser"
+# cli = "claude"
+# model = "opus"
+# results = ["reproduced", "not_reproduced", "not_a_bug", "blocked"]
+# writes = "a reproduction test committed red, and its report; never the fix"
+
+# [roles.reviewer]
+# skill = "reviewer"
+# cli = "claude"
+# model = "sonnet"
+# results = ["approved", "rejected", "escalate"]
+# writes = "nothing (read-only)"
+
+# [agents.captain]
+# model = "opus"
+
+# [charters.captain]
+# never = ["merge without a green proof", "contradict the validated spec", "leave the mission's objective",
+#          "exceed the mission's budget"]
+
+# [defects]                      # the defects the first-mate and the captains file (`runwright file-issue`)
+# daily_ready = 3                # beyond that, per project and per day, a filed Bug arrives `proposed` (circuit breaker)
+
+# [github]
+# rate_limit_wait_seconds = 900      # under a rate limit that falls within this delay, a run's action waits for its end
+#                                    # and replays; further away, the run escalates (the owner replays with `retry`)
