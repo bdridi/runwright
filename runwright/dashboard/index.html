@@ -2084,7 +2084,7 @@ function shipyardWorkflow(w) {
     ...w.overrides.map(l => `overrides the ${esc(l)}'s ${esc(w.name)}`), w.overridden_by ? `overridden by the ${esc(w.overridden_by)}'s ${esc(w.name)}` : '', uncommittedTag(w)].filter(Boolean).map(x => `<span>${x}</span>`).join('<span class="faint">·</span>');
   const graph = w.valid ? `${blueprintLegend()}${blueprint(w.flow)}` : '<div class="sy-nograph"><i class="fa-solid fa-diagram-project"></i> No graph: the workflow does not load</div>';
   const actions = `<a class="sy-btn" href="#/shipyard/new?from=${w.layer}/${encodeURIComponent(w.name)}"><i class="fa-solid fa-copy"></i>Duplicate</a>`
-    + (w.layer === 'plugin' ? '' : `<a class="sy-btn" href="#/shipyard/edit/${w.layer}/${encodeURIComponent(w.name)}"><i class="fa-solid fa-pen"></i>Edit</a>`);
+    + (w.layer === 'plugin' ? '' : `<a class="sy-btn" href="#/shipyard/edit/${w.layer}/${encodeURIComponent(w.name)}"><i class="fa-solid fa-pen"></i>Edit</a><button class="sy-btn danger" data-sy="delete"><i class="fa-solid fa-trash-can"></i>Delete</button>`);
   return `<div class="crumbs"><a href="#/shipyard/workflows">Shipyard</a> › <a href="#/shipyard/workflows">Workflows</a> › <b>${esc(w.name)}</b></div>
     ${shipyardHead(`<span class="mono">${esc(w.name)}</span>`, `${famPill(w.family)} ${validity(w)}`, actions)}
     <div class="sy-meta">${w.description ? `<span>${esc(w.description)}</span><span class="faint">·</span>` : ''}${meta}</div>
@@ -2284,6 +2284,29 @@ async function saveWorkflow(overrideOk = false, liveOk = false) {
   if (answer.runs?.length) return confirmBox(esc(answer.error), [`<ul>${answer.runs.map(r => `<li><a class="more" href="#/run/${encodeURIComponent(r.id)}">${esc(r.id)} · ${esc(r.project)}#${esc(r.issue)}</a> ${pill(r.status)}</li>`).join('')}</ul>`], 'save-live');
   banner(esc(answer.error || 'the workflow was not saved'));
 }
+/* Supprimer : le serveur refuse tant qu'un run vivant joue le fichier (premier appel, rien n'est supprimé) ; sinon on
+   confirme en disant ce que la suppression découvre, puis le second appel supprime. */
+const deleteBody = (w, confirm) => ({project:scopeOf(), layer:w.layer, name:w.name, confirm});
+async function askDelete(w) {
+  let reply;
+  try { reply = await postJson('delete', deleteBody(w, false)); } catch (error) { return openModal(`<h2>Delete failed</h2><p>${esc(error.message)}</p><div class="acts"><button class="sy-btn" data-sy="close">Close</button></div>`); }
+  const {ok, answer} = reply;
+  if (!ok) return openModal(`<h2><i class="fa-solid fa-ban" style="color:var(--bad)"></i>Delete refused</h2><p>${esc(answer.error)}</p>
+    ${answer.runs?.length ? `<ul>${answer.runs.map(r => `<li><a class="more" href="#/run/${encodeURIComponent(r.id)}">${esc(r.id)} · ${esc(r.project)}#${esc(r.issue)}</a> ${pill(r.status)}</li>`).join('')}</ul>` : ''}
+    <div class="acts"><button class="sy-btn" data-sy="close">Close</button></div>`);
+  const where = w.layer === 'machine' ? 'the machine' : esc(syAlias(project));
+  const lower = w.overrides.length ? w.overrides[w.overrides.length - 1] : '';
+  const uncovers = !lower ? '' : w.layer === 'machine' ? `The plugin's ${esc(w.name)} applies again in every project that has no ${esc(w.name)} of its own.` : `The ${esc(lower)}'s ${esc(w.name)} applies again in ${esc(syAlias(project))}.`;
+  openModal(`<h2>Delete ${esc(w.name)} from ${where}?</h2><p><code>${esc(fileOf(w.layer, w.name))}</code> is removed.</p>${uncovers ? `<p>${uncovers}</p>` : ''}
+    ${w.layer === 'project' && !w.uncommitted ? '<p class="warn">The deletion is not committed: commit it to share it.</p>' : ''}
+    <div class="acts"><button class="sy-btn" data-sy="close">Cancel</button><button class="sy-btn danger strong" data-sy="delete-confirmed"><i class="fa-solid fa-trash-can"></i>Delete</button></div>`);
+}
+async function deleteWorkflow(w) {
+  closeModal();
+  const {ok, answer} = await postJson('delete', deleteBody(w, true));
+  if (!ok) return openModal(`<h2>Delete refused</h2><p>${esc(answer.error)}</p><div class="acts"><button class="sy-btn" data-sy="close">Close</button></div>`);
+  location.hash = '#/shipyard/workflows';
+}
 function openModal(html) { closeModal(); const m = document.createElement('div'); m.className = 'sy-modal'; m.id = 'sy-modal'; m.innerHTML = `<div class="sy-box" role="dialog" aria-modal="true">${html}</div>`; document.body.append(m); }
 const closeModal = () => document.getElementById('sy-modal')?.remove();
 /* Quitter l'éditeur avec du texte non enregistré demande d'abord ; un lien ou Cancel y mène après « Discard ». */
@@ -2303,6 +2326,8 @@ function shipyardClick(button) {
   if (layer) { if (!button.disabled) { ED.layer = layer; document.querySelectorAll('[data-sy-layer]').forEach(b => b.setAttribute('aria-pressed', b === button)); checkNow(); } return; }
   const act = button.dataset.sy;
   if (act === 'close') closeModal();
+  if (act === 'delete') askDelete(DATA);
+  if (act === 'delete-confirmed') deleteWorkflow(DATA);
   if (act === 'goto') gotoLine(ED.check?.line);
   if (act === 'save') saveWorkflow();
   if (act === 'save-override') saveWorkflow(true);
