@@ -1,6 +1,7 @@
 """Tests de `spike` (#177) : une hypothèse vérifiée par du code jetable, sur la branche du run de l'architecte."""
 
 import unittest
+from pathlib import Path
 from types import SimpleNamespace
 
 from runwright import actions, workflow
@@ -8,6 +9,7 @@ from runwright.adapters.fake_code_host import FakeCodeHost
 from tests.test_building import BuildingCase
 from tests.test_e2e import PROJECT, BancSansCi, done
 
+ROOT = Path(__file__).resolve().parent.parent
 THREE = "confirmed, refuted, inconclusive"
 
 
@@ -140,3 +142,40 @@ class SpikeDeBoutEnBout(unittest.TestCase):
         self.assertEqual([], self.banc.host.comments)
         self.assertEqual([], self.issue().labels)
         self.assertEqual("open", self.issue().state)
+
+
+def _in_spike() -> str:
+    """La section « In spike » du skill de l'architecte."""
+    skill = (ROOT / "skills" / "architect" / "SKILL.md").read_text(encoding="utf-8")
+    return skill.split("\n## In spike")[1].split("\n## ")[0]
+
+
+class LArchitecteSaitCeQuIlRend(unittest.TestCase):
+    """C4 : le skill et la consigne du nœud demandent la conclusion, le rapport, l'ADR proposé et jamais de push."""
+
+    def texts(self) -> dict:
+        prompt = workflow.load(ROOT / "workflows" / "spike.yaml").nodes["spike"].prompt
+        return {"prompt": prompt, "skill": _in_spike()}
+
+    def test_c4_la_conclusion_et_les_sections_du_rapport(self):
+        phrases = ("Outcome:", "confirmed", "refuted", "inconclusive", "Hypothesis", "Tried", "Result", "Branch",
+                   "Proposed ADR")
+        for name, text in self.texts().items():
+            with self.subTest(name):
+                self.assertEqual([], [phrase for phrase in phrases if phrase not in text])
+
+    def test_c4_l_adr_est_propose_sans_numero_sur_la_branche(self):
+        for name, text in self.texts().items():
+            with self.subTest(name):
+                self.assertIn("docs/adr/spike-<issue>-<slug>.md", text)
+                self.assertIn("`Proposed`", text)
+
+    def test_c4_jamais_de_push_ni_de_pull_request(self):
+        for name, text in self.texts().items():
+            with self.subTest(name):
+                self.assertIn("never push", text.lower())
+                self.assertIn("pull request", text)
+
+    def test_c4_le_perimetre_nomme_l_exception(self):
+        skill = (ROOT / "skills" / "architect" / "SKILL.md").read_text(encoding="utf-8")
+        self.assertIn("The one exception to « never production code » is a spike", skill.split("## At shaping")[0])
