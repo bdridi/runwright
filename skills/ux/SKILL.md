@@ -54,6 +54,16 @@ git worktree add -b preview/<slug> "$(mktemp -d)/preview" origin/<default branch
 
 On yes, commit there, `git push -u origin preview/<slug>`, then `git worktree remove` that folder.
 
+**In the issue.** The feature's draft body ends with this section, one link per screenshot, `<repo>` being the `owner/name` the branch was pushed to; a skipped preview is the line `Preview: skipped` instead:
+
+```markdown
+## Preview
+
+- Branch: https://github.com/<repo>/tree/preview/<slug>
+- <state>, phone: https://github.com/<repo>/blob/preview/<slug>/<path of the screenshot>
+- <state>, desktop: https://github.com/<repo>/blob/preview/<slug>/<path of the screenshot>
+```
+
 The preview is a reference until the feature is accepted, not beyond: then the product is the only one.
 
 - **What must stay true of a screen after its acceptance is written as a criterion, never as a screenshot.** The preview agrees the visual intent (hierarchy, density, what is seen first); a lasting requirement ("the negative balance is shown first, with its amount") is a criterion, checkable and testable, changed only by a later spec.

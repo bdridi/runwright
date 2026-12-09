@@ -48,5 +48,17 @@ class PreviewBranchTest(unittest.TestCase):
                 self.assertIn("preview/<slug>", _skill(name))
 
 
+class IssuePointsToPreviewTest(unittest.TestCase):
+    def test_l_issue_lie_la_branche_et_chaque_capture_ou_dit_que_c_est_saute(self):
+        ux = _skill("ux")
+        self.assertIn("https://github.com/<repo>/tree/preview/<slug>", ux)
+        self.assertIn("https://github.com/<repo>/blob/preview/<slug>/<path of the screenshot>", ux)
+
+    def test_le_format_des_drafts_du_product_porte_la_section(self):
+        product = _skill("product")
+        self.assertIn("`## Preview`", product)
+        self.assertIn("`Preview: skipped`", product)
+
+
 if __name__ == "__main__":
     unittest.main()

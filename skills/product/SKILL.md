@@ -35,7 +35,7 @@ When the node asks for issues, write the files for the features, then report the
              "spec": "features/sign-in.md", "type": "Feature", "size": "medium", "repos": ["api", "web"], "milestone": "optional", "blocked_by": ["b"]}]}
 ```
 
-One item is one issue, and the issue number is its only number: name a feature's file by a slug (`features/<slug>.md`), never `FEAT-NNN`, never "the next number" (parallel shapings would collide). `spec` is that file's path; the published issue links to it. `key` is yours, local to the file; `blocked_by` lists keys. `repos` lists the repos the feature touches, only when you know them from the specs or the glossary; otherwise leave it out, the architect sets it. Slices come from the consensus with the architect, never from a later planning. Cover every business rule of the capability with at least one criterion: a rule no feature takes up is a hole.
+One item is one issue, and the issue number is its only number: name a feature's file by a slug (`features/<slug>.md`), never `FEAT-NNN`, never "the next number" (parallel shapings would collide). `spec` is that file's path; the published issue links to it. A UI feature's `body` ends with its `## Preview` section, or the line `Preview: skipped` (rule `ux`, §4). `key` is yours, local to the file; `blocked_by` lists keys. `repos` lists the repos the feature touches, only when you know them from the specs or the glossary; otherwise leave it out, the architect sets it. Slices come from the consensus with the architect, never from a later planning. Cover every business rule of the capability with at least one criterion: a rule no feature takes up is a hole.
 
 ## In qualify: an Opportunity
 
