@@ -13,6 +13,7 @@ class FakeCodeHost:
         self.milestones: dict[tuple[str, str], Milestone] = {}
         self.pulls: dict[tuple[str, int], PullRequest] = {}
         self.ci: dict[tuple[str, int], str] = {}
+        self.failed: dict[tuple[str, int], list[dict]] = {}
         self.ci_after_open: dict[str, str] = {}
         self._late_ci: dict[tuple[str, int], str] = {}
         self.comments: list[tuple[str, int, str]] = []
@@ -37,8 +38,9 @@ class FakeCodeHost:
         self.milestones[(project, title)] = Milestone(title, description)
         return self.milestones[(project, title)]
 
-    def set_ci(self, project: str, pr: int, status: str) -> None:
+    def set_ci(self, project: str, pr: int, status: str, failed: list[dict] | None = None) -> None:
         self.ci[(project, pr)] = status
+        self.failed[(project, pr)] = failed or []
 
     def set_mergeable(self, project: str, pr: int, state: str) -> None:
         self.merge_states[(project, pr)] = state
@@ -162,6 +164,9 @@ class FakeCodeHost:
         if (project, pr) in self._late_ci:
             self.ci[(project, pr)] = self._late_ci.pop((project, pr))
         return status
+
+    def failed_checks(self, project, pr):
+        return self.failed.get((project, pr), [])
 
     def mergeable(self, project, pr):
         return self.merge_states.get((project, pr), "mergeable")

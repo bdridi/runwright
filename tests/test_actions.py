@@ -56,6 +56,9 @@ class _Host:
     def ci_status(self, project, pr):
         return self.ci
 
+    def failed_checks(self, project, pr):
+        return getattr(self, "failed", [])
+
     def mergeable(self, project, pr):
         return self.merge_state
 
@@ -214,6 +217,16 @@ class TestActions(unittest.TestCase):
             ctx.ports.code_host.ci = statut
             with mock.patch("time.sleep"):
                 self.assertEqual(actions.wait_ci(ctx).result, attendu)
+
+    def test_wait_ci_rouge_rapporte_les_checks_echoues_au_developer(self):
+        ctx = _ctx(context={"repos": {"app": {"pr": 7}}})
+        ctx.ports.code_host.ci = "red"
+        ctx.ports.code_host.failed = [{"name": "lint", "link": "https://ci/1", "log": "E501 line too long"}]
+        self.assertEqual("red", actions.wait_ci(ctx).result)
+        rapport = ctx.state.context["reports"]["wait_ci"]
+        self.assertEqual("red", rapport["result"])
+        for attendu in ("CI is red on PR #7", "lint https://ci/1", "E501 line too long"):
+            self.assertIn(attendu, rapport["summary"])
 
     def test_wait_ci_sans_check_passe_seulement_pour_un_repo_declare_sans_ci(self):
         for config, repo, attendu in (({}, {}, "no_checks"), ({"ci": {"required": False}}, {}, "ok"),

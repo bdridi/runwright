@@ -102,7 +102,21 @@ def wait_ci(ctx: "ActionContext") -> "ActionResult":
     if merged:
         return merged
     status, mergeable = _settled_pull_request(ctx)
+    if status == "red":
+        _report_red_ci(ctx)
     return ActionResult(_ci_outcome(status, mergeable, _ci_required(ctx)), {"ci": status, "mergeable": mergeable})
+
+
+def _report_red_ci(ctx: "ActionContext") -> None:
+    """Renvoyé au code par une CI rouge, le developer doit le lire dans son prompt : un rapport `wait_ci` y dit quels
+    checks ont échoué (lien, fin du journal)."""
+    number = _pr_number(ctx)
+    lines = [f"CI is red on PR #{number} although the local proof passed."]
+    for check in ctx.ports.code_host.failed_checks(_host_project(ctx), number):
+        lines.append(f"{check['name']} {check['link']}".strip())
+        lines.append(check["log"][-OUTPUT_TAIL:])
+    reports = ctx.state.context.setdefault("reports", {})
+    reports["wait_ci"] = {"result": "red", "summary": "\n".join(lines)}
 
 
 wait_ci.plays_all_in_play = True  # une PR hors du focus a pu rester rouge

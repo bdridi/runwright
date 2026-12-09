@@ -53,7 +53,8 @@ def _item(state) -> str:
 def _reports(reports: dict) -> str:
     if not reports:
         return ""
-    lines = [f"- {node}: {report.get('result')} - {report.get('summary', '')}" for node, report in reports.items()]
+    lines = [f"- {node}: {report.get('result')} - {report.get('summary', '')}".replace("\n", "\n    ")
+             for node, report in reports.items()]
     return "Reports so far:\n" + "\n".join(lines)
 
 

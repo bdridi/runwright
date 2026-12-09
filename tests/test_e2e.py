@@ -365,6 +365,20 @@ class TestBuild(unittest.TestCase):
         [escalation] = banc.orch.messages_to("first-mate", "escalation")
         self.assertEqual("wait_ci.loop", escalation.body["cause"])
 
+    def test_ci_rouge_le_developer_renvoye_au_code_apprend_que_la_ci_est_rouge(self):
+        """#172 : renvoyé au code par `wait_ci.red`, le developer ne voit que des rapports verts (code, validate) ; rien
+        ne lui dit que la CI de la PR est rouge, il ne change rien et la même branche repart."""
+        banc = BancSansCi()
+        banc.host.add_issue(PROJECT, 7, "Add a wishlist")
+        banc.orch.script("developer", [done("coded"), done("nothing blocking, no change")])
+        banc.orch.script("reviewer", [{"result": "approved", "summary": "ok"}] * 2)
+        banc.host.set_ci(PROJECT, 8, "red")
+
+        banc.play(banc.run("strict-quick", banc.state("strict-quick", "s1", issue=7)))
+
+        [_, retour] = [w["prompt"] for w in banc.orch.started if w["role"] == "developer"]
+        self.assertRegex(retour, r"CI[^\n]*\bred\b")
+
 
     def test_build_ci_en_cours_attend_le_fait_puis_merge(self):
         banc = BancSansCi()

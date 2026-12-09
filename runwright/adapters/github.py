@@ -5,6 +5,7 @@ code de sortie n'est pas 0. Les tests le remplacent par un runner factice : aucu
 """
 
 import json
+import re
 import subprocess
 import time
 
@@ -15,6 +16,7 @@ from runwright.ports.code_host import (Issue, IssueComment, Milestone, PullReque
 NEXT_GLOBAL_ID = "X-Github-Next-Global-ID: 1"  # les ID d'issue et de champ au format actuel
 GREEN_CONCLUSIONS = {"SUCCESS", "NEUTRAL", "SKIPPED"}
 FAILED_STATES = {"FAILURE", "ERROR"}
+FAILED_LOG_TAIL = 4000  # la fin du journal d'un check rouge, comme OUTPUT_TAIL des actions
 SECONDARY_LIMIT_SECONDS = 60  # la pause quand GitHub ne dit pas quand la limite tombe (limite secondaire)
 
 ISSUE_FIELDS = """number title body state url
@@ -195,6 +197,28 @@ class GitHub:
         output = self._run(["pr", "view", str(pr), "--repo", project, "--json", "statusCheckRollup"])
         checks = json.loads(output).get("statusCheckRollup") or []
         return _ci_verdict(checks)
+
+    def failed_checks(self, project: str, pr: int) -> list[dict]:
+        output = self._run(["pr", "view", str(pr), "--repo", project, "--json", "statusCheckRollup"])
+        rollup = json.loads(output).get("statusCheckRollup") or []
+        return [self._failed_check(project, check) for check in rollup if _is_failed(check)]
+
+    def _failed_check(self, project: str, check: dict) -> dict:
+        link = check.get("detailsUrl") or check.get("targetUrl") or ""
+        return {"name": check.get("name") or check.get("context") or "check", "link": link,
+                "log": self._failed_log(project, link)[-FAILED_LOG_TAIL:]}
+
+    def _failed_log(self, project: str, link: str) -> str:
+        """Le journal des étapes échouées du job (ou du run) que vise le lien du check ; vide s'il n'en a pas."""
+        found = re.search(r"/runs/(\d+)(?:/job/(\d+))?", link)
+        if not found:
+            return ""
+        run_id, job_id = found.groups()
+        target = ["--job", job_id] if job_id else [run_id]
+        try:
+            return self._run(["run", "view", *target, "--repo", project, "--log-failed"])
+        except GitHubError:
+            return ""
 
     def mergeable(self, project: str, pr: int) -> str:
         output = self._run(["pr", "view", str(pr), "--repo", project, "--json", "mergeable"])
