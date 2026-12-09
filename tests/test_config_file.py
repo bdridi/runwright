@@ -60,7 +60,6 @@ class _TemporaryFolders(unittest.TestCase):
 
 
 class ScenarioTest(_TemporaryFolders):
-    @unittest.expectedFailure
     def test_c1_un_projet_neuf_garde_son_actif_et_recoit_chaque_reglage_de_projet_commente(self):
         active = 'project = "acme/app"\n\n[proof]\ncommand = "make test"\n\n[philosophy]\nsets = ["tdd"]\n'
         path = self.write_project_config(active)
@@ -161,6 +160,43 @@ class ExistingFileTest(unittest.TestCase):
         result, _ = self.completed("[capacity]\nlanes = 3\n", "project")
         self.assertNotIn("# [capacity.building]", result)
         self.assertIn("# [capacity.shaping]", result)
+
+
+class CompleteCommandTest(_TemporaryFolders):
+    def call(self, *argv):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = cli.main(["config", *argv, "--project-dir", str(self.project)], wiring=self.fail)
+        return code, out.getvalue(), err.getvalue()
+
+    def test_c1_dit_ce_qu_elle_a_ajoute_puis_que_le_fichier_est_complet(self):
+        path = self.write_project_config('project = "acme/app"\n').resolve()
+        code, out, _ = self.call("--complete")
+        self.assertEqual(0, code)
+        self.assertRegex(out, rf"{path.name}: \d+ settings added, commented\n$")
+        self.assertRegex(self.call("--complete")[1], r"config\.toml: already complete\n$")
+
+    def test_c4_complete_le_fichier_de_la_machine_meme_absent(self):
+        code, out, _ = self.call("--complete", "--machine")
+        self.assertEqual(0, code)
+        self.assertIn(f"{self.home / 'config.toml'}: ", out)
+        self.assertIn("# machine_lanes = 10", (self.home / "config.toml").read_text(encoding="utf-8"))
+
+    def test_refuse_un_projet_sans_config(self):
+        code, _, err = self.call("--complete")
+        self.assertEqual((1, f"error: no .runwright/config.toml in {self.project}: run /runwright:init-project first\n"),
+                         (code, err))
+
+    def test_refuse_une_config_illisible_sans_la_toucher(self):
+        path = self.write_project_config("project =\n")
+        code, _, err = self.call("--complete")
+        self.assertEqual(1, code)
+        self.assertIn("error: unreadable ", err)
+        self.assertEqual("project =\n", path.read_text(encoding="utf-8"))
+
+    def test_refuse_issue_avec_complete_et_machine_avec_effective(self):
+        self.assertEqual("error: --issue goes with --effective\n", self.call("--complete", "--issue", "5")[2])
+        self.assertEqual("error: --machine goes with --complete\n", self.call("--effective", "--machine")[2])
 
 
 class DefaultsDriftTest(unittest.TestCase):

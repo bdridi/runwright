@@ -5,11 +5,12 @@ import json
 import os
 import sys
 import time
+import tomllib
 import uuid
 from dataclasses import asdict, replace
 from pathlib import Path
 
-from runwright import (actions, building, capacity, commands as director_commands, defects, dock as docking, finish, launch as launching, machine,
+from runwright import (actions, building, capacity, commands as director_commands, config_file, defects, dock as docking, finish, launch as launching, machine,
                        publish as publishing, quota, rework, doctor as doctoring, doctor_report, effective, filing,
                        drafts as issue_drafts, instructions, journal, routing, scope, shipyard, upgrade as upgrading, workflow as workflows,
                        workspace as workspaces)
@@ -307,12 +308,35 @@ def _remedy(args, wiring) -> int:
 
 
 def _config(args, wiring) -> int:
+    if args.complete:
+        return _complete_config(args)
+    if args.machine:
+        raise CommandError("--machine goes with --complete")
     if args.issue is not None and not args.project:
         raise CommandError("--issue needs --project")
     ports, config = wiring(args.project_dir)
     _print_effective_config(ports, config, args)
     if args.issue is not None:
         _print_launch_view(ports, config, args)
+    return 0
+
+
+def _complete_config(args) -> int:
+    """Seule forme de `config` qui écrit, et seulement des commentaires : ni base ni port."""
+    if args.issue is not None:
+        raise CommandError("--issue goes with --effective")
+    if args.machine:
+        print(config_file.complete(runwright_home() / "config.toml", "machine"))
+        return 0
+    folder = _project_layer(args.project_dir)
+    if not folder:
+        folder = os.path.abspath(args.project_dir)
+        raise CommandError(f"no .runwright/config.toml in {folder}: run /runwright:init-project first")
+    path = Path(folder) / ".runwright" / "config.toml"
+    try:
+        print(config_file.complete(path, "project"))
+    except tomllib.TOMLDecodeError as error:
+        raise CommandError(f"unreadable {path}: {error}") from error
     return 0
 
 
@@ -969,10 +993,16 @@ def _add_dock_caller(sub) -> None:
 
 
 def _add_config(commands) -> None:
-    sub = _command(commands, "config", _config, "Show the project's config (read-only).",
-                   examples=['runwright config --effective --project flownest --issue 12'])
-    sub.add_argument("--effective", action="store_true", required=True,
-                     help="every effective value, the layer it comes from and the values it overrides")
+    sub = _command(commands, "config", _config, "Show the project's config, or complete a config file with comments.",
+                   examples=['runwright config --effective --project flownest --issue 12',
+                             'runwright config --complete --project flownest', 'runwright config --complete --machine'])
+    action = sub.add_mutually_exclusive_group(required=True)
+    action.add_argument("--effective", action="store_true",
+                        help="every effective value, the layer it comes from and the values it overrides (read-only)")
+    action.add_argument("--complete", action="store_true",
+                        help="add to the config file every setting it lacks, commented out (safe to rerun)")
+    sub.add_argument("--machine", action="store_true",
+                     help="with --complete: the machine's file (~/.runwright/config.toml), not the project's")
     sub.add_argument("--project", help="owner/repo (default: the current folder's project)")
     sub.add_argument("--issue", type=int, help="also show what a launch of this issue would resolve (needs --project)")
 
