@@ -505,8 +505,12 @@ def _new_state(ports: Ports, config: dict, flow, project: str, item, request: st
 
 
 def _specs_of(config: dict, flow) -> dict:
-    """Where a shaping writes its specs, for the prompts of its roles."""
-    return {"specs": specs.root(config)} if flow.family == "shaping" else {}
+    """Where a shaping writes its specs, for the prompts of its roles; a building writes none."""
+    if flow.family != "shaping":
+        return {}
+    if refusal := specs.refusal(config):
+        raise LaunchRefused(refusal)
+    return {"specs": specs.root(config)}
 
 
 def _port_range(ports: Ports, config: dict, project: str) -> dict:

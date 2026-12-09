@@ -801,8 +801,9 @@ class CliTest(unittest.TestCase):
 
     def test_runwright_fake_assembles_the_fakes(self):
         self.close_wired_stores()
-        with mock.patch.dict(os.environ, {"RUNWRIGHT_FAKE": "1"}), contextlib.redirect_stdout(io.StringIO()) as out:
-            code = cli.main(["launch", "shape", "--project", PROJECT, "--request", "an idea"])
+        with (mock.patch.dict(os.environ, {"RUNWRIGHT_FAKE": "1"}), tempfile.TemporaryDirectory() as folder,
+              contextlib.redirect_stdout(io.StringIO()) as out):
+            code = cli.main(["--project-dir", folder, "launch", "shape", "--project", PROJECT, "--request", "an idea"])
         self.assertEqual(code, 0)
         self.assertIn("Launched run shape-req-", out.getvalue())
 

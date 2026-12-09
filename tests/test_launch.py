@@ -252,6 +252,26 @@ class LaunchTest(unittest.TestCase):
         run_id = launch(self.ports, self.config, "shape", PROJECT, request="a feature")
         self.assertEqual("docs/specs", self.ports.store.load_run(run_id)["context"]["specs"])
 
+    def test_a_shaping_over_specs_left_at_the_root_is_refused_before_anything_is_created(self):
+        self._home_holding("features")
+        with self.assertRaises(LaunchRefused) as raised:
+            launch(self.ports, self.config, "shape", PROJECT, request="a feature")
+        self.assertIn('[specs] dir = "."', str(raised.exception))
+        self.assertIn("into `specs/`", str(raised.exception))
+        self.assertEqual([], self.ports.store.runs(PROJECT))
+        self.assertEqual({}, dict(self.ports.orchestrator.worktrees))
+
+    def test_a_shaping_starts_when_the_specs_folder_exists(self):
+        self._home_holding("features", "specs/features")
+        self.assertTrue(launch(self.ports, self.config, "shape", PROJECT, request="a feature"))
+
+    def _home_holding(self, *folders):
+        home = tempfile.TemporaryDirectory()
+        self.addCleanup(home.cleanup)
+        for folder in folders:
+            (Path(home.name) / folder).mkdir(parents=True)
+        self.config.update(project_dir=home.name, repos=[{"name": "app", "path": home.name}])
+
     def test_a_building_carries_no_specs_root(self):
         self.assertNotIn("specs", self.ports.store.load_run(self._launch())["context"])
 
