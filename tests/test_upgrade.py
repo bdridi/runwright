@@ -10,7 +10,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from runwright import upgrade
+from runwright import config_file, effective, upgrade
 from runwright import config as configuring
 from runwright.launch import captain_address
 from tests.test_launch import PROJECT, make_ports
@@ -239,6 +239,82 @@ class UpgradeTest(unittest.TestCase):
         self.assertEqual(report[-2], "release notes 0.5.9 -> 0.6.0:")
         self.assertIn("## 0.5.10", report[-1])
         self.assertNotIn("## 0.5.9", report[-1])
+
+    # ---------- les fichiers de config ----------
+
+    def _synced_machine(self) -> tuple[Path, Path]:
+        """La config de la machine et celle d'un projet inscrit, à jour pour la version précédente."""
+        project = self.home.parent / "app"
+        paths = (self.home / "config.toml", project / ".runwright" / "config.toml")
+        paths[1].parent.mkdir(parents=True)
+        paths[1].write_text('project = "acme/app"\n\n[launch]\nfallback = "refuse"\n')
+        self.config["projects"] = {"app": {"project": PROJECT, "path": str(project)}}
+        config_file.add_missing(paths[0], "machine")
+        config_file.add_missing(paths[1], "project")
+        return paths
+
+    def _new_version_adds_a_setting(self) -> None:
+        defaults = configuring._DEFAULT.read_text(encoding="utf-8")
+        newer = self.home.parent / "default.toml"
+        newer.write_text(defaults.replace("[launch]\n", "[launch]\nnew_option = 1  # une option neuve\n"), "utf-8")
+        patcher = mock.patch.object(configuring, "_DEFAULT", newer)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_c1_un_reglage_neuf_arrive_commente_dans_la_machine_et_chaque_projet_inscrit(self):
+        machine_file, project_file = self._synced_machine()
+        self._new_version_adds_a_setting()
+        project = str(project_file.parent.parent)
+        before = effective.layered(project, None)
+        self._upgrade()
+        for path in (machine_file, project_file):
+            self.assertIn("# new_option = 1  # une option neuve\n", path.read_text())
+        self.assertEqual(before, effective.layered(project, None))
+
+    def test_c2_le_rapport_nomme_chaque_fichier_ses_reglages_ajoutes_et_les_dit_inactifs(self):
+        machine_file, project_file = self._synced_machine()
+        self._new_version_adds_a_setting()
+        report = self._upgrade()
+        start = report.index("config: new in this version, added commented; nothing is active, uncomment what you want:")
+        self.assertEqual([f"  {machine_file}: launch.new_option", f"  {project_file}: launch.new_option"],
+                         report[start + 1:start + 3])
+
+    def test_c3_sans_reglage_neuf_aucun_fichier_ne_change_et_le_rapport_le_dit_en_une_ligne(self):
+        paths = self._synced_machine()
+        for path in paths:
+            os.utime(path, ns=(0, 0))
+        before = [path.read_bytes() for path in paths]
+        report = self._upgrade()
+        self.assertEqual(before, [path.read_bytes() for path in paths])
+        self.assertEqual([0, 0], [path.stat().st_mtime_ns for path in paths])
+        self.assertEqual(["config: nothing new, no config file changed"],
+                         [line for line in report if line.startswith(("config:", "  "))])
+
+    def test_c4_un_projet_au_chemin_disparu_ou_illisible_est_nomme_et_les_autres_sont_completes(self):
+        _, project_file = self._synced_machine()
+        gone = self.home.parent / "gone"
+        broken = self.home.parent / "broken" / ".runwright" / "config.toml"
+        broken.parent.mkdir(parents=True)
+        broken.write_text("project =\n")
+        self.config["projects"] = {"gone": {"path": str(gone)}, "broken": {"path": str(broken.parent.parent)},
+                                   "pathless": {"project": "acme/pathless"}, **self.config["projects"]}
+        self._new_version_adds_a_setting()
+        report = self._upgrade()
+        skipped = [line for line in report if line.startswith("config: skipped")]
+        self.assertEqual(f"config: skipped project gone: no {gone / '.runwright' / 'config.toml'}", skipped[0])
+        self.assertTrue(skipped[1].startswith(f"config: skipped project broken: cannot complete {broken} ("), skipped[1])
+        self.assertEqual("config: skipped project pathless: no path in the registry", skipped[2])
+        self.assertEqual(3, len(skipped))
+        self.assertFalse(gone.exists())
+        self.assertEqual("project =\n", broken.read_text())
+        self.assertIn("# new_option = 1", project_file.read_text())
+        self.assertEqual("0.6.0", (self.home / "version").read_text().strip())
+
+    def test_un_dossier_inscrit_deux_fois_garde_ses_ajouts_dans_le_rapport(self):
+        _, project_file = self._synced_machine()
+        self.config["projects"]["again"] = self.config["projects"]["app"]
+        self._new_version_adds_a_setting()
+        self.assertIn(f"  {project_file}: launch.new_option", self._upgrade())
 
 
 class ReleaseNotesTest(unittest.TestCase):

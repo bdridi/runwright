@@ -1,9 +1,10 @@
 """`runwright upgrade` : mettre la machine sur la version du plugin qui s'exécute, sans casser ce qui tourne.
 
 Claude Code installe la nouvelle version du plugin (`/plugin update`) ; le lanceur `~/.local/bin/runwright` prend toujours
-la plus haute du cache. Ce module fait le reste : il garde, réinstalle le lanceur, prévient le first-mate et les
-captains, relance le monitor et le dashboard (leur code Python reste chargé tant qu'on ne les relance pas) et note la
-version installée dans `~/.runwright/version`.
+la plus haute du cache. Ce module fait le reste : il garde, réinstalle le lanceur, complète en commentaire les fichiers de
+config de la machine et des projets inscrits (`config_file`), prévient le first-mate et les captains, relance le monitor
+et le dashboard (leur code Python reste chargé tant qu'on ne les relance pas) et note la version installée dans
+`~/.runwright/version`.
 
 Pourquoi aucun run vivant, et pas de --force : le lanceur résout la version à chaque appel. Un `runwright report` d'un
 worker lancé avant l'upgrade passerait sur un code plus récent que celui de son run, dont le moteur tourne encore sur
@@ -24,7 +25,7 @@ import re
 from contextlib import contextmanager
 from pathlib import Path
 
-from runwright import dock, launch, machine, monitor, routing, workspace
+from runwright import config_file, dock, launch, machine, monitor, routing, workspace
 from runwright.config import dock_state, registered_dir, runwright_home, upgrade_lock
 
 PLUGIN_ROOT = Path(__file__).resolve().parent.parent
@@ -49,6 +50,7 @@ def upgrade(ports, config: dict, restart_sessions: bool = False, environ=None, l
         notes = release_notes(_release_text(plugin_root), previous, current) if changed else ""
         report = [f"version: {previous or 'unknown'} -> {current}" if changed else f"version: already on {current}"]
         report += machine.install_launcher(launcher, path_env)
+        report += _sync_config_files(config)
         if restart_sessions:
             report += _restart_sessions(ports, config)
         elif changed:
@@ -113,6 +115,47 @@ def _upgrade_lock():
         yield
     finally:
         lock.unlink(missing_ok=True)
+
+
+# ---------- les fichiers de config ----------
+
+def _sync_config_files(config: dict) -> list[str]:
+    """Ajoute à la config de la machine et de chaque projet inscrit, en commentaire seulement, les réglages qui leur
+    manquent ; rend les lignes du rapport. Un fichier qu'on ne peut pas compléter est nommé et passé."""
+    added, skipped = [], []
+    for owner, level, path in _config_files(config):
+        try:
+            added.append((path, _add_missing_settings(path, level)))
+        except (OSError, ValueError) as error:
+            skipped.append(f"config: skipped {owner}: {error}")
+    return _sync_report(added) + skipped
+
+
+def _config_files(config: dict):
+    """(propriétaire, niveau, fichier) : la machine, puis chaque projet inscrit (fichier None sans `path`)."""
+    yield "the machine", "machine", runwright_home() / "config.toml"
+    for alias, entry in (config.get("projects") or {}).items():
+        folder = entry.get("path")
+        yield f"project {alias}", "project", Path(folder, ".runwright", "config.toml") if folder else None
+
+
+def _add_missing_settings(path: Path | None, level: str) -> list[str]:
+    """Le fichier d'un projet n'est jamais créé : son dossier a pu disparaître."""
+    if path is None:
+        raise FileNotFoundError("no path in the registry")
+    if level == "project" and not path.is_file():
+        raise FileNotFoundError(f"no {path}")
+    try:
+        return config_file.add_missing(path, level)
+    except (OSError, ValueError) as error:
+        raise OSError(f"cannot complete {path} ({error})") from error
+
+
+def _sync_report(added: list[tuple[Path, list[str]]]) -> list[str]:
+    lines = [f"  {path}: {', '.join(names)}" for path, names in added if names]
+    if not lines:
+        return ["config: nothing new, no config file changed"]
+    return ["config: new in this version, added commented; nothing is active, uncomment what you want:", *lines]
 
 
 # ---------- les agents : prévenir, ou redémarrer leur session ----------

@@ -4,6 +4,7 @@ donne pas. Seuls des commentaires s'ajoutent : aucune valeur ne change, aucune l
 Le gabarit est le texte des défauts, relu à chaque appel : un défaut ajouté plus tard y paraît.
 
     completed(text, level) -> (texte, nombre de réglages ajoutés)
+    add_missing(path, level) -> les noms des réglages ajoutés au fichier
     complete(path, level) -> la ligne du rapport
 """
 
@@ -43,27 +44,46 @@ class _Setting:
     def path(self) -> tuple:
         return (*self.table, self.key)
 
+    @property
+    def written_key(self) -> str:
+        """La clé telle que les défauts l'écrivent, guillemets compris."""
+        return self.lines[0].partition("=")[0].strip()
+
+    @property
+    def name(self) -> str:
+        return ".".join((*self.table, self.written_key))
+
 
 def completed(text: str, level: str) -> tuple[str, int]:
     """Le texte avec chaque réglage du niveau (`project` ou `machine`) qui lui manque, ajouté en commentaire, et leur
     nombre."""
-    headers, settings = _template(configs._DEFAULT.read_text(encoding="utf-8"))
-    missing = _missing(text, [setting for setting in settings if _belongs(setting, level)])
-    if not missing:
-        return text, 0
-    head = MACHINE_PREAMBLE if level == "machine" and not text.strip() else ""
-    return head + _with_settings(text, missing, headers), len(missing)
+    result, added = _completion(text, level)
+    return result, len(added)
+
+
+def add_missing(path: Path, level: str) -> list[str]:
+    """Complète le fichier (absent : vide) ; ne l'écrit que si un réglage s'ajoute. Rend les noms des réglages ajoutés."""
+    text = path.read_bytes().decode("utf-8") if path.is_file() else ""
+    result, added = _completion(text, level)
+    if added:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(result.encode("utf-8"))
+    return [setting.name for setting in added]
 
 
 def complete(path: Path, level: str) -> str:
-    """Complète le fichier (absent : vide) ; ne l'écrit que si un réglage s'ajoute. Rend la ligne du rapport."""
-    text = path.read_bytes().decode("utf-8") if path.is_file() else ""
-    result, added = completed(text, level)
-    if not added:
-        return f"{path}: already complete"
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(result.encode("utf-8"))
-    return f"{path}: {added} settings added, commented"
+    """Comme `add_missing`, et rend la ligne du rapport."""
+    added = add_missing(path, level)
+    return f"{path}: {len(added)} settings added, commented" if added else f"{path}: already complete"
+
+
+def _completion(text: str, level: str) -> tuple[str, list[_Setting]]:
+    headers, settings = _template(configs._DEFAULT.read_text(encoding="utf-8"))
+    missing = _missing(text, [setting for setting in settings if _belongs(setting, level)])
+    if not missing:
+        return text, []
+    head = MACHINE_PREAMBLE if level == "machine" and not text.strip() else ""
+    return head + _with_settings(text, missing, headers), missing
 
 
 # ---------- le gabarit, tiré du texte des défauts ----------
@@ -123,12 +143,18 @@ def _belongs(setting: _Setting, level: str) -> bool:
 
 
 def _missing(text: str, settings: list[_Setting]) -> list[_Setting]:
-    """Les réglages que le fichier ne donne pas et ne porte pas déjà en commentaire."""
+    """Les réglages que le fichier ne donne pas et dont il ne porte pas déjà la clé en commentaire."""
     values = configs.migrated_capacity(tomllib.loads(text))
-    commented = _commented_lines(text)
+    lines = _lines_by_table(text)
     return [setting for setting in settings
-            if not _given(values, setting.path)
-            and (setting.table, _commented(setting.lines)[0].rstrip()) not in commented]
+            if not _given(values, setting.path) and not _has_commented_key(lines, setting)]
+
+
+def _has_commented_key(lines: set[tuple[tuple, str]], setting: _Setting) -> bool:
+    """Une ligne `# <clé> =` de sa table, quelle que soit sa valeur : un défaut ou un commentaire changé n'est pas un
+    réglage nouveau. Une seule espace au plus après `#` : les lignes d'explication en retrait ne comptent pas."""
+    pattern = re.compile(rf"#\s?{re.escape(setting.written_key)}\s*=")
+    return any(table == setting.table and pattern.match(line) for table, line in lines)
 
 
 def _given(values, path: tuple) -> bool:
@@ -139,7 +165,7 @@ def _given(values, path: tuple) -> bool:
     return True
 
 
-def _commented_lines(text: str) -> set[tuple[tuple, str]]:
+def _lines_by_table(text: str) -> set[tuple[tuple, str]]:
     """Les lignes du fichier, chacune avec sa table : le dernier en-tête vu, actif ou commenté. Une ligne active rend la
     main à l'en-tête actif."""
     lines = text.splitlines(keepends=True)
