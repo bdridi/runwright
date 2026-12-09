@@ -1,0 +1,73 @@
+# ADR 0005: shape light is a second plugin that reads the first plugin's files, and publishes over REST
+
+Status: proposed (shaping `shape-req-9dda`, 2026-12-09); accepted when its specs merge. Two points wait on a spike
+(S1, S2 below); their fallback is written here.
+Extends: ADR 0002 (one resolver: shape light is one more caller of `runwright instructions`).
+Features: `shape-light`, `shape-light-publish`, `shape-light-preview`.
+
+## Context
+
+Shape light runs Runwright's interactive shaping in a Claude Code cloud session (claude.ai/code), on any project,
+without the machine (`~/.runwright/`), Orca or the `runwright` launcher. What a cloud session offers, from the Claude
+Code docs (`cloud-environments`, `security`, `discover-plugins`, read on 2026-12-09):
+
+- plugins are added to the claude.ai account (claude.ai/customize/plugins: a listed plugin, a marketplace, or an
+  upload); a repo's `.claude/settings.json` marketplaces are **not** added in an Anthropic-hosted environment; a repo's
+  own `.claude/skills/` is loaded (part of the clone);
+- a plugin is copied whole into the cache; files outside its directory are not, and a symlink leaving it is rejected
+  except between plugins of one marketplace;
+- **GitHub GraphQL is blocked** by the session's proxy (`gh pr`, `gh issue` included); REST (`gh api repos/...`) works,
+  only for the repositories attached to the session; pushes are limited by the repo's rulesets, not by branch name;
+- Ubuntu with Python 3.x, `gh`, `git`, Chrome for Testing.
+
+Runwright's GitHub adapter creates issues, sets their type, *Blocked by* and issue fields over GraphQL; it cannot run
+there. The bdridi/runwright repo is private.
+
+Checked locally: `bin/runwright instructions --role <role>` reads only files, needs no `~/.runwright/` and no Orca,
+runs under Python 3.11 and 3.12 (the code parses with the 3.10 grammar), gives the plugin's method and philosophy in a
+folder without `.runwright/config.toml`, and the project's override then extend when it has one. Read-only REST calls
+on bdridi/runwright answer: `GET /repos/{o}/{r}/issue-types`, `GET /user/issue-fields`,
+`GET /repos/{o}/{r}/issues/{n}/issue-field-values`, `GET /repos/{o}/{r}/issues/{n}/dependencies/blocked_by`; the
+REST create of an issue takes `type` and `issue_field_values`.
+
+## Decisions
+
+1. **A second plugin in the same marketplace.** `.claude-plugin/marketplace.json` lists a second plugin,
+   `runwright-shape` (UI « shape light »), that exposes one skill, `shape-light`, and nothing else of the plugin. It
+   carries the product, architect and ux skills, the plugin's `philosophy/` and the resolver's Python by reference to
+   the files of the repo, never by copy: one source, released with the same version. Not a copy in each project (it
+   drifts once per project), not the repo's `.claude/settings.json` (not honoured in the cloud), not the whole
+   `runwright` plugin (its machine skills cannot run in the cloud). How the second plugin points at the files
+   (an entry with `source: "./"`, `strict: false` and only its skill listed, or a subfolder whose links point into the
+   repo) is settled by **spike S1**, with the director in a claude.ai session: add the private marketplace, start a
+   cloud session on another repo, load the skill, run its resolver. **Fallback** if the account cannot add the private
+   marketplace: the session attaches the runwright repo and reads `skills/shape-light/SKILL.md` from that checkout
+   (done by hand on Flownest, it worked); the skill and its files stay the same.
+2. **One resolver.** Shape light runs `python3 <plugin root>/bin/runwright instructions --role <role>` from the
+   project's folder, the plugin root taken from the skill's base directory; it never restates the layers in prose.
+   The machine layer is absent in the cloud because `~/.runwright/` is. The resolver and what it imports stay
+   runnable on the cloud's Python (stdlib, no syntax newer than the cloud's interpreter): a line in `AGENTS.md`.
+3. **The drafts travel in the specs pull request's description**, in one fenced block ```` ```json # runwright-drafts ````,
+   never as a committed file: parallel shapings would collide on a fixed path, and `main` keeps no shaping leftovers.
+   After the merge, one REST read of the pull request gives both the merge check and the drafts. A draft's body stays
+   short (its spec holds the detail): a pull request description is capped at 65,536 characters.
+4. **The issue format has one source.** Dependency order, the body (text, `Spec:` link on `main`, ```` ```toml # runwright ````
+   block) and the queue's field names and published value move from `actions.py` into a pure module that both
+   `publish_issues` and a new read-only command use. The command prints, from a drafts file and the project's config,
+   each issue to create in order (title, body, type, milestone, keys it is blocked by, fields with their values; no
+   fields without `.runwright/config.toml`). The skill carries only the GitHub calls, over REST: find by exact
+   title, create, *Blocked by*, set the status only when empty, set the size. Which REST paths write the fields and
+   *Blocked by* through the cloud proxy (and whether `/user/issue-fields` or `/orgs/{org}/issue-fields` is reachable
+   there) is **spike S2**. **Fallback**: the issue is still created; the fields the session could not set are listed
+   for the director, never silently skipped.
+5. **Previews live on `preview/<slug>`**, a branch pushed from the session and never merged; the issue links to it.
+   Screenshots come from the session's headless Chrome at 390 x 664 and desktop width.
+
+## Consequences
+
+- The engine and the run do not change; `tests/test_engine_budget.py` stays as it is. The new module is shared, not a
+  satellite of the engine.
+- `docs/architecture.md` gains shape light (the second plugin, the command, the drafts block) in the features that
+  build it.
+- Spikes S1 and S2 need the director in a claude.ai session; they run before `shape-light` and `shape-light-publish`
+  are built.
