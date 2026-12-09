@@ -14,10 +14,15 @@ its spec is on `main` would point to nothing, and a `ready` one could start a bu
 On the director's go, the session pushes its branch and opens the specs pull request (the features, the ADRs and the
 drafts of the issues), and creates no issue. The director merges it themselves. Once merged, the director tells the
 session; the session checks on GitHub that the pull request is merged, then creates the issues itself, directly on
-GitHub, always `proposed`, in Runwright's format: it reads the project's `.runwright/config.toml` (`[fields]`,
-`[queue]`) and publishes as `runwright publish` does (type, Runwright Status `proposed`, size, the `toml # runwright`
-block of the repos, *Blocked by* links, the link to the spec on `main`). A project without `.runwright/config.toml`
-gets plain issues (title, body, *Blocked by*), and the session says so; it never creates a field, a type or a config.
+GitHub, always `proposed`, in Runwright's format.
+
+The config does not say how to create a Runwright issue, only the names and values (`[fields]`: the status and size
+fields; `[queue]`: the value of `proposed`). **The recipe is carried by the skill itself**, the one `runwright publish`
+follows (`publish_issues`): the drafts in dependency order; an issue that already exists with the same title is taken
+up, never created twice; the body gets the link to its spec on `main`, then the `toml # runwright` block of its repos;
+the issue gets its type, its milestone, its *Blocked by* links to the issues already published, the status field set
+to `proposed` only when empty, and the size field. A project without `.runwright/config.toml` gets plain issues
+(title, body, *Blocked by*), and the session says so; it never creates a field, a type or a config.
 
 ## Criteria
 
@@ -30,8 +35,9 @@ GitHub.
 Given that pull request merged by the director on a Runwright project whose fields exist on GitHub, when the director
 tells the session it is merged, then the session checks the merge on GitHub and creates one issue per draft,
 dependencies first, each with its type, Runwright Status `proposed`, its size, its `toml # runwright` block, its
-*Blocked by* links and the link to its spec on `main`; it lists them (`#n title`, `proposed`) and reminds the director
-that nothing is built until an issue is `ready`.
+*Blocked by* links and the link to its spec on `main`, field names and values taken from the config; it lists them
+(`#n title`, `proposed`) and reminds the director that nothing is built until an issue is `ready`. An issue published
+this way is read by the director's machine (monitor, `runwright launch`) exactly as one from `runwright publish`.
 
 **C3: nothing is published from a pull request that is not merged.**
 Given the pull request still open (or closed without merge), when the director says it is merged, then the session
