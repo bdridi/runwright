@@ -6,7 +6,7 @@ from types import SimpleNamespace
 from runwright import actions, workflow
 from runwright.adapters.fake_code_host import FakeCodeHost
 from tests.test_building import BuildingCase
-from tests.test_e2e import PROJECT
+from tests.test_e2e import PROJECT, BancSansCi, done
 
 THREE = "confirmed, refuted, inconclusive"
 
@@ -98,3 +98,45 @@ class UnSpikeReadyDemarreSpike(BuildingCase):
     def test_c1_la_config_effective_nomme_spike(self):
         self.assertEqual("spike", self.config["triggers"]["ready.Spike"])
         self.assertIn("spike", workflow.discover(None))
+
+
+class SpikeDeBoutEnBout(unittest.TestCase):
+    """C2, C3 : la branche est poussée sans PR ni merge, puis la conclusion est labellée, commentée, l'issue fermée."""
+
+    def setUp(self):
+        self.banc = BancSansCi()
+        self.banc.host.add_issue(PROJECT, 95, "Does the queue survive a restart", type="Spike")
+
+    def play(self, report):
+        self.banc.orch.script("architect", [report])
+        return self.banc.play(self.banc.run("spike", self.banc.state("spike", "s95", issue=95)))
+
+    def issue(self):
+        return self.banc.host.get_issue(PROJECT, 95)
+
+    def test_c2_le_run_pousse_la_branche_sans_pr_ni_merge_puis_nettoie(self):
+        self.assertEqual("done", self.play(done("Outcome: confirmed — it survives", outcome="confirmed")))
+        self.assertEqual([("worktree", "ok"), ("spike", "done"), ("push", "ok"), ("label", "ok"), ("report", "ok"),
+                          ("close", "ok"), ("cleanup", "ok")], self.banc.results("s95"))
+        pushes = [args for args, _ in self.banc.processes if args[:2] == ["git", "push"]]
+        self.assertEqual(1, len(pushes))
+        self.assertRegex(pushes[0][-1], r"^HEAD:refs/heads/runwright/95-")
+        self.assertEqual({}, self.banc.host.pulls)
+        self.assertEqual([], [call for call in self.banc.host.calls if call[0] in ("open_pull_request", "merge")])
+        self.assertEqual([], self.banc.orch.worktrees)
+
+    def test_c3_la_conclusion_est_labellee_commentee_et_l_issue_fermee(self):
+        self.play(done("Outcome: confirmed — it survives", outcome="confirmed"))
+        (comment,) = [body for _, _, body in self.banc.host.comments]
+        self.assertTrue(comment.startswith("**done** — Outcome: confirmed — "))
+        self.assertEqual(["outcome:confirmed"], self.issue().labels)
+        self.assertEqual("closed", self.issue().state)
+
+    def test_c3_une_conclusion_inconnue_escalade_sans_commentaire_ni_label_et_l_issue_reste_ouverte(self):
+        self.assertEqual("escalated", self.play(done("Outcome: x", outcome="x")))
+        escalation = self.banc.orch.messages_to("first-mate", "escalation")[-1].body
+        self.assertEqual("action.error", escalation["cause"])
+        self.assertIn(f"mark_outcome: outcome 'x' is not one of {THREE}", escalation["context"])
+        self.assertEqual([], self.banc.host.comments)
+        self.assertEqual([], self.issue().labels)
+        self.assertEqual("open", self.issue().state)
