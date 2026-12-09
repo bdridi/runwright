@@ -1737,6 +1737,7 @@ function capacityPage() {
   const rows = Object.entries(OV.capacity.projects).map(capacityRow).join('') || '<tr><td colspan="4" class="muted">No project registered.</td></tr>';
   return `${head}<div class="dgrid">${FAMILIES.map(familyGauge).join('')}</div>
     <div class="scroll-x"><table class="list"><thead><tr><th>Project</th>${FAMILIES.map(([, l]) => `<th>${l}</th>`).join('')}<th>Doctor</th></tr></thead><tbody>${rows}</tbody></table></div>
+    <p class="faint" style="font-size:12.5px">Set in <code>.runwright/config.toml</code> or <code>~/.runwright/config.toml</code>.</p>
     ${OV.capacity.findings.map(f => `<div class="note ${esc(f.status)}"><b>${esc(f.project)}</b>: ${esc(f.detail)}</div>`).join('')}`;
 }
 
@@ -1789,7 +1790,6 @@ function doctorPage() {
   return `<div class="hero-line"><h1 style="margin:0">Doctor report</h1><span>checked ${when(OV.doctor.captured_at)} · run <code>runwright doctor</code> to refresh</span></div>
     ${problemsCallout(scopes)}${scopes.map(scopeCard).join('')}`;
 }
-const clinicPage = () => doctorPage();
 
 /* --- le menu : la vue d'ensemble, les workflows (un onglet chacun), les missions, les coûts, la Clinic --- */
 const SECTIONS = [['overview', 'Overview'], ['wf', 'Workflows'], ['missions', 'Missions'], ['shipyard', 'Shipyard'], ['costs', 'Costs'], ['clinic', 'Clinic']];
@@ -1818,13 +1818,13 @@ const tipOf = k => { const {n, tip} = sectionCount(k); return n && tip ? `title=
 /* Une entrée de menu : le même lien en haut et en bas, seul son dessin change. */
 const sectionLink = (k, on, inside) => `<a href="${sectionHref(k)}" class="${k === on ? 'on' : ''}" ${k === on ? 'aria-current="page"' : ''} ${tipOf(k)}>${inside}</a>`;
 function menu(rt) {
-  const on = sectionOf(rt);
+  const on = sectionOf(rt), shipyardTab = shipyardTabOf(shipyardRoute());
   return {
     nav:SECTIONS.map(([k, l]) => sectionLink(k, on, `${iconOf(k)}${l}${badgeOf(k)}`)).join(''),
     tabs:SECTIONS.map(([k, l]) => sectionLink(k, on, `<span class="ti">${iconOf(k)}${badgeOf(k)}</span><span>${l}</span>`)).join(''),
     sub:on === 'missions' && OV ? missionTabs(rt.id)
       : on === 'costs' ? COST_TABS.map(([k, l]) => `<a href="#/costs/${k}" role="tab" class="${k === costTabOf(rt) ? 'on' : ''}" aria-selected="${k === costTabOf(rt)}">${l}</a>`).join('')
-      : on === 'shipyard' ? SHIPYARD_TABS.map(([k, l]) => `<a href="#/shipyard/${k}" role="tab" class="${k === shipyardTabOf(shipyardRoute()) ? 'on' : ''}" aria-selected="${k === shipyardTabOf(shipyardRoute())}">${l}</a>`).join('')
+      : on === 'shipyard' ? SHIPYARD_TABS.map(([k, l]) => `<a href="#/shipyard/${k}" role="tab" class="${k === shipyardTab ? 'on' : ''}" aria-selected="${k === shipyardTab}">${l}</a>`).join('')
       : '',
   };
 }
@@ -2055,12 +2055,8 @@ function focusBadLine() {
   const code = document.querySelector('.ycode'), bad = code?.querySelector('.yl.bad');
   if (bad && !code.dataset.focused) { code.dataset.focused = '1'; code.scrollTop = Math.max(0, bad.offsetTop - code.clientHeight / 3); }
 }
-/* Capacity : en lecture seule, la couche de chaque valeur est dite à côté d'elle. */
-function shipyardCapacity() {
-  return capacityPage().replace('</tbody></table></div>', '</tbody></table></div><p class="faint" style="font-size:12.5px">Set in <code>.runwright/config.toml</code> or <code>~/.runwright/config.toml</code>.</p>');
-}
 function shipyardPage() {
-  if (shipyardTabOf(shipyardRoute()) === 'capacity') return shipyardCapacity();
+  if (shipyardTabOf(shipyardRoute()) === 'capacity') return capacityPage();
   if (!DATA) return '<p class="loading" role="status">Reading the Shipyard…</p>';
   if (DATA.error && !DATA.name) return `<p class="empty">${DATA.error === 'not found' ? 'This workflow is not found any more.' : esc(DATA.error)}</p>`;
   return shipyardRoute().layer ? shipyardWorkflow(DATA) : shipyardList(DATA);
@@ -2072,7 +2068,7 @@ const shipyardUrl = () => {
   return `/api/shipyard/${layer ? `workflow?${scope}&layer=${encodeURIComponent(layer)}&name=${encodeURIComponent(name)}` : `workflows?${scope}`}`;
 };
 const loadShipyard = async () => shipyardTabOf(shipyardRoute()) === 'capacity' ? {} : (await fetch(shipyardUrl(), {cache:'no-store'})).json();
-const PAGES = {overview:overviewPage, wf:workflowsPage, run:runPage, missions:rt => missionsPage(rt.id), shipyard:shipyardPage, costs:costsPage, clinic:clinicPage};
+const PAGES = {overview:overviewPage, wf:workflowsPage, run:runPage, missions:rt => missionsPage(rt.id), shipyard:shipyardPage, costs:costsPage, clinic:doctorPage};
 async function render() {
   const rt = route();
   paintSide();

@@ -229,9 +229,6 @@ class ShipyardPhoneTest(unittest.TestCase):
         self.assertRegex(PAGE.read_text(), r"\.gwrap \{ overflow-x:auto;")
 
 
-if __name__ == "__main__":
-    unittest.main()
-
 
 def _capacity_overview() -> dict:
     """flownest au plugin (2 couloirs), antimurphy à 3 couloirs par son projet, la machine à 10 (plugin)."""
@@ -269,3 +266,7 @@ class ShipyardCapacityTest(unittest.TestCase):
         html = self.page[0]
         self.assertNotRegex(html, r"<(input|button|select|textarea)")
         self.assertRegex(_words(html), r"Set in \.runwright/config\.toml or ~/\.runwright/config\.toml \.$")
+
+
+if __name__ == "__main__":
+    unittest.main()

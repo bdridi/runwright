@@ -287,7 +287,7 @@ class ClinicTabsTest(unittest.TestCase):
         self.assertIn('href="#/clinic"', nav)
 
     def test_la_clinic_ouvre_le_rapport_sans_barre_d_onglets(self):
-        sub, shown = _play("location.hash = '#/clinic'; return [menu(route()).sub, clinicPage(route())];", _overview())
+        sub, shown = _play("location.hash = '#/clinic'; return [menu(route()).sub, doctorPage()];", _overview())
         self.assertEqual("", sub)
         self.assertEqual(["Doctor report"], _labels(shown, "h1"))
 
