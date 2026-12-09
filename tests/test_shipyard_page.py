@@ -6,7 +6,9 @@ import os
 import re
 import shutil
 import subprocess
+import tempfile
 import unittest
+from unittest import mock
 
 from runwright import shipyard
 from tests.test_dashboard_english import EMPTY_OVERVIEW, FAKE_BROWSER, PAGE, _labels, _play, _words
@@ -274,6 +276,11 @@ class ShipyardBlocksTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
+        home = tempfile.TemporaryDirectory()  # la config de la machine de celui qui lance les tests n'entre pas ici
+        cls.addClassCleanup(home.cleanup)
+        patcher = mock.patch.dict(os.environ, {"RUNWRIGHT_HOME": home.name})
+        patcher.start()
+        cls.addClassCleanup(patcher.stop)
         cls.blocks = {**shipyard.blocks(None), "project_actions": [
             {"name": "reindex", "what": "A project action: runs its command in the worktree.", "command": "make reindex",
              "results": ["ok", "red"], "plays": "per repo or once", "layer": "project"}]}
