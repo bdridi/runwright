@@ -1,23 +1,25 @@
-# Dock fleet: the dock band shows the runs at sea and the issues waiting for a lane
+# Dock fleet: the dock band shows the runs at sea and the issues waiting to start
 
 Source: the director, interactive shaping of 2026-12-09 (`shape-req-9cfc`), agreed on a preview (first idea, a harbour with a quay, refused; this one agreed).
 
 ## Problem
 
 The dock band shows one decorative boat, whatever the machine is doing. It says "Sailing" but not what sails: which runs
-are live, how far they went, what waits for a lane, which project they belong to.
+are live, how far they went, what waits to start, which project they belong to.
 
 ## Proposal
 
 The sea of the band becomes the picture of the fleet, under the existing words and buttons:
 
-- **A boat per live run.** It sails on the sea; the further right it is, the further along its run (nodes done over the
-  workflow's nodes). It moves a little at each refresh. When the run ends (done, parked, abandoned, failed) its boat is gone.
-- **A boat per ready issue waiting for a lane**, anchored: moored one after another on the far left, each with its
+- **A boat per live run**, escalated runs included (they wait on a decision, they are still at sea). It sails on the sea; the
+  further right it is, the further along its run: distinct nodes done over the workflow's nodes (a run whose progress is
+  unknown sits at the start of the sea). It moves a little at each refresh. When the run ends (done, parked, abandoned,
+  failed) its boat is gone.
+- **A boat per issue in "Ready, waiting to start"** (the same list as the table of `features/waiting-runs-table.md`), anchored: moored one after another on the far left, each with its
   anchor dropped in the water. Past four, a "+N". The boats at sea sail after them.
 - **One colour per project**, the same at sea and at anchor, taken from a fixed palette in the order of the project
-  registry (no blue: the sea is). Hovering a boat shows its project, its issue and its workflow.
-- The words say the numbers: "Sailing · 4 runs at sea · 3 waiting".
+  registry (no blue: the sea is); a project outside the registry gets a neutral grey. Hovering a boat shows its project, its issue and its workflow.
+- The words say the numbers: "Sailing · 4 runs at sea · 3 waiting" (nothing about the waiting is said while the queue is unknown).
 - On a phone the sea has no room: one coloured dot per live run and "⚓ N" for the waiting ones.
 
 ## Criteria
@@ -27,8 +29,8 @@ Given the busy-machine state (4 live runs on 3 projects, at 18 %, 35 %, 62 % and
 boats sail, ordered left to right by progress, and the two runs of the same project share their colour. Given one of
 them ends, on the next refresh its boat is gone.
 
-**C2: waiting for a lane.**
-Given 3 ready issues waiting while the lanes are taken, then three boats are anchored in a row on the far left, each with
+**C2: waiting to start.**
+Given 3 issues in "Ready, waiting to start", then three boats are anchored in a row on the far left, each with
 its anchor, coloured by project, and the band reads "· 3 waiting". Given 9 waiting, then four are anchored followed by
 "+5". Given an issue gets a lane, on the next refresh its anchored boat is gone and a boat sails for its run.
 
@@ -42,14 +44,14 @@ replaced by one dot per live run and "⚓ N"; the existing words and buttons kee
 
 ## Out of scope
 
-- The number of lanes, how a ready issue is chosen for a lane.
+- The number of lanes, how a ready issue is chosen to start.
 - The dock's behaviour and its two endpoints; the docking and docked looks (they keep their drawings).
-- The tables of the waiting issues (`features/waiting-runs-table.md`).
+- The table of the waiting issues, which this feature depends on (`features/waiting-runs-table.md`).
 
 ## Glossary
 
 - **fleet** (UI: the boats of the band): live runs and waiting issues as boats.
-- **anchored** (UI: "waiting"): a ready issue that waits for a lane.
+- **anchored** (UI: "waiting"): an issue of "Ready, waiting to start".
 
 ## Preview
 
