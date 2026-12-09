@@ -26,15 +26,21 @@ API JSON :
   (`project=` vide : tous les projets) et l'un d'eux avec son YAML et son dessin, que rend le fournisseur `shipyard` de
   l'appelant (`{"workflows": fn(project), "workflow": fn(project, layer, name)}` ; 404 sans lui, 500 s'il échoue). Ces
   routes ne touchent pas à la base.
+- `POST /api/shipyard/check` (`{project, layer, text}` : le verdict d'un texte en cours d'écriture) et
+  `POST /api/shipyard/save` (`{project, layer, name, text, mode, base, confirm}` : écrit le fichier du workflow, sans
+  git ni GitHub) : le fournisseur de l'appelant reçoit le corps JSON, seul argument (`{"check": fn(body), "save":
+  fn(body)}`). Mêmes garde-fous que le quai (403) ; corps qui n'est pas un objet : 400 ; route inconnue ou sans
+  fournisseur : 404 ; `Refused(message, runs)` : 409 `{"error", "runs"}` ; autre panne : 500.
 
 Il ne lit jamais les fichiers de config : l'appelant lui donne les couloirs, les alias et le charter du captain. Hors de
 la base, il ne lit que le quota que `runwright statusline` note à côté d'elle (`capacity/claude.json`) et les deux
 fichiers que l'appelant lui désigne pour la vue d'ensemble : le quai (`dock.json`) et le rapport du doctor
 (`doctor.json`). Il ne lance jamais le doctor.
 
-Ses deux seules écritures, `POST /api/dock` (`{"park_gated": bool}`) et `POST /api/sail`, jouent les commandes que
-l'appelant lui donne (sans elles : 404). Elles exigent un `Host` et un `Origin` locaux et un corps JSON (sinon 403) ;
-elles rendent `{"lines": [...]}`, ou `{"error"}` (409) sur un refus. La base reste lue en `mode=ro`.
+Ses seules écritures, `POST /api/dock` (`{"park_gated": bool}`) et `POST /api/sail`, jouent les commandes que
+l'appelant lui donne (sans elles : 404), et `POST /api/shipyard/save`, le fichier d'un workflow (ci-dessus). Elles
+exigent un `Host` et un `Origin` locaux et un corps JSON (sinon 403) ; celles du quai rendent `{"lines": [...]}`, ou
+`{"error"}` (409) sur un refus. La base reste lue en `mode=ro`.
 """
 
 import hashlib
