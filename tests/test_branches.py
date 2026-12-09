@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from runwright import actions
+from runwright import actions, effective
 from runwright.config import load_config
 from tests.test_actions import _ctx, _Issue
 
@@ -62,3 +62,20 @@ class ShapingTest(_Layers):
                 ctx.ports.code_host.issues[number] = _Issue(number, TITLE, type=issue_type)
                 actions.worktree(ctx)
                 self.assertEqual(f"shape/{number}-{SLUG}", ctx.state.context["repos"]["app"]["branch"])
+
+
+class LayeredTableTest(_Layers):
+    MACHINE = '[branches]\nTask = "task"\n'
+    PROJECT = '[branches]\nBug = "bugfix"\n'
+
+    def test_c2_la_machine_et_le_projet_remplacent_le_plugin_cle_par_cle(self):
+        config = self.config(self.MACHINE, self.PROJECT)
+        for issue_type, prefix in (("Task", "task"), ("Bug", "bugfix"), ("Feature", "feat")):
+            with self.subTest(issue_type):
+                self.assertEqual(f"{prefix}/148-{SLUG}", self.branch(config, issue_type))
+
+    def test_c2_la_config_effective_dit_la_couche_de_chaque_prefixe(self):
+        self.config(self.MACHINE, self.PROJECT)
+        found = {entry.key: (entry.value, entry.layer) for entry in effective.layered(str(self.project), None)}
+        self.assertEqual([("task", "machine"), ("bugfix", "project"), ("feat", "plugin")],
+                         [found[f"branches.{key}"] for key in ("Task", "Bug", "Feature")])
