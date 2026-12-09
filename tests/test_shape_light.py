@@ -218,6 +218,13 @@ class PublishTest(unittest.TestCase):
         self.assertIn("goes on the by-hand list", step)
         self.assertIn("nothing is dropped silently", step)
 
+    def test_publier_a_nouveau_reprend_les_issues_trouvees_par_leur_titre(self):
+        step = _step("Publish")
+        self.assertLess(step.index("Look for its exact title"), step.index("repos/<repo>/issues -X POST"))
+        self.assertIn("Publishing again (an interrupted session) is this same step", step)
+        self.assertIn("no new *Blocked by* links, and no status when it already has one", step)
+        self.assertIn("Only the missing issues are created", step)
+
     def test_les_drafts_se_demandent_avec_un_runwright_home_vide(self):
         [command] = [line.strip() for line in _step("Publish").splitlines() if "cli/runwright" in line]
         self.assertTrue(command.startswith('RUNWRIGHT_HOME="$(mktemp -d)" '), command)
