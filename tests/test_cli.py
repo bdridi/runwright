@@ -541,6 +541,42 @@ class CliTest(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertIn("quick: ok", out)
 
+    def _machine_workflow(self, name, text):
+        """Un workflow dans `<home>/workflows/` d'un home propre au test ; rend le chemin du fichier."""
+        home = tempfile.TemporaryDirectory()
+        self.addCleanup(home.cleanup)
+        patcher = mock.patch.dict(os.environ, {"RUNWRIGHT_HOME": home.name})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        (Path(home.name) / "workflows").mkdir()
+        file = Path(home.name) / "workflows" / f"{name}.yaml"
+        file.write_text(text)
+        return file
+
+    def test_c3_workflows_dit_la_couche_de_chaque_fichier(self):
+        self._machine_workflow("build", (plugin_root() / "workflows" / "build.yaml").read_text())
+        code, out, _ = self.call("workflows")
+        lines = out.splitlines()
+        self.assertEqual(0, code, out)
+        self.assertTrue(any(l.startswith("build: ok (building, input: issue) [machine, overrides plugin]") for l in lines))
+        self.assertTrue(any(l.startswith("build: ok (building, input: issue) [plugin, overridden by machine]") for l in lines))
+        self.assertTrue(any(l.startswith("quick: ok") and "[plugin]" in l for l in lines))
+
+    def test_c3_un_workflow_invalide_de_la_machine_dit_son_fichier_et_sa_ligne_et_sort_en_1(self):
+        file = self._machine_workflow("broken", "name: broken\nfamily: nope\n")
+        code, out, _ = self.call("workflows")
+        self.assertEqual(1, code)
+        self.assertIn(f"broken: INVALID [machine], {file}: missing key 'input'", out)
+
+    def test_c4_un_workflow_de_la_machine_n_utilise_pas_une_action_de_projet(self):
+        """`reindex` n'est déclarée que dans la config du projet : le workflow partagé est invalide."""
+        self.config.setdefault("actions", {})["reindex"] = {"run": "echo"}
+        file = self._machine_workflow("shared", "name: shared\nfamily: building\ninput: issue\nstart: index\n"
+                                                "nodes:\n  index:\n    action: reindex\n    on:\n      ok: done\n")
+        code, out, _ = self.call("workflows")
+        self.assertEqual(1, code)
+        self.assertIn(f"shared: INVALID [machine], {file}: line 7: unknown action 'reindex' in node 'index'", out)
+
     def test_run_joue_un_run_jusqu_a_sa_fin_et_note_son_processus(self):
         run_id = launch(self.ports, self.config, "shape", PROJECT, request="idea")
         self.ports.orchestrator.script("product", [{"result": "done", "summary": "ready"}])

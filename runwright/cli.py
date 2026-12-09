@@ -482,16 +482,29 @@ def _dock_commands(project_dir: str, wiring, refused: type) -> dict:
 
 
 def _workflows(args, wiring) -> int:
-    _, config = wiring(args.project_dir)
+    _, project_config = wiring(args.project_dir)
+    machine_config = load_config(None)  # un workflow de la machine ne dépend d'aucun projet
     invalid = 0
-    for name, path in sorted(workflows.discover(args.project_dir).items()):
+    for file in workflows.layered(args.project_dir):
+        config = machine_config if file.layer == "machine" else project_config
+        tag = _layer_tag(file)
         try:
-            flow = workflows.load(path, roles=set(config.get("roles", {})), actions=set(actions.registry(config)))
-            print(f"{name}: ok ({flow.family}, input: {flow.input}) {flow.description}".rstrip())
+            flow = workflows.load(file.path, roles=set(config.get("roles", {})), actions=set(actions.registry(config)))
+            print(f"{file.name}: ok ({flow.family}, input: {flow.input}) [{tag}] {flow.description}".rstrip())
         except workflows.WorkflowError as error:
             invalid += 1
-            print(f"{name}: INVALID, {error}")
+            print(f"{file.name}: INVALID [{tag}], {file.path}: {error}")
     return 1 if invalid else 0
+
+
+def _layer_tag(file: workflows.WorkflowFile) -> str:
+    """`machine, overrides plugin` : la couche du fichier, ce qu'il remplace et ce qui le remplace."""
+    parts = [file.layer]
+    if file.overrides:
+        parts.append(f"overrides {', '.join(file.overrides)}")
+    if file.overridden_by:
+        parts.append(f"overridden by {file.overridden_by}")
+    return ", ".join(parts)
 
 
 # ---------- le run ----------
