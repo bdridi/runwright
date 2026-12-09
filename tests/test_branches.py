@@ -51,3 +51,14 @@ class DefaultTableTest(_Layers):
         for issue_type in (None, "Epic"):
             with self.subTest(issue_type):
                 self.assertEqual(f"chore/148-{SLUG}", self.branch(config, issue_type))
+
+
+class ShapingTest(_Layers):
+    def test_c3_un_shaping_est_prefixe_shape_quel_que_soit_le_type_de_l_issue(self):
+        config = self.config(project='[branches]\nFeature = "feature"\n')
+        for issue_type, number in (("Opportunity", 124), ("Feature", 60)):
+            with self.subTest(issue_type):
+                ctx = _ctx(config, issue=number, family="shaping")
+                ctx.ports.code_host.issues[number] = _Issue(number, TITLE, type=issue_type)
+                actions.worktree(ctx)
+                self.assertEqual(f"shape/{number}-{SLUG}", ctx.state.context["repos"]["app"]["branch"])

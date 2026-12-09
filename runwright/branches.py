@@ -1,5 +1,6 @@
 """Le préfixe d'une branche : la table `[branches]`, un préfixe par type d'issue, `"*"` pour les autres."""
 
+SHAPING_PREFIX = "shape"  # une branche de shaping porte des specs, pas le travail de l'issue : la table n'y change rien
 FALLBACK_KEY = "*"
 FALLBACK_PREFIX = "chore"  # une config sans `[branches]` : celle du plugin le dit toujours
 

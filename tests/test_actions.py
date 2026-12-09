@@ -197,7 +197,7 @@ class TestActions(unittest.TestCase):
         ctx = _ctx(issue=None, family="shaping", request="Une liste de souhaits")
         ctx.state.id = "shape-req-ab12"
         actions.worktree(ctx)
-        self.assertEqual("runwright/shape-ab12-une-liste-de-souhaits", ctx.state.context["repos"]["app"]["branch"])
+        self.assertEqual("shape/ab12-une-liste-de-souhaits", ctx.state.context["repos"]["app"]["branch"])
 
     def test_open_pull_request_d_un_shaping_ne_ferme_rien(self):
         ctx = _ctx(issue=None, family="shaping", request="Wishlist", context={"repos": {"app": {"branch": "b"}}})

@@ -657,7 +657,7 @@ class TestShaping(unittest.TestCase):
 
         self.assertEqual("done", banc.play(run))
 
-        branch = "runwright/shape-ab12-a-wishlist"
+        branch = "shape/ab12-a-wishlist"
         self.assertEqual([f"{REPO}/.worktrees/{branch}"] * 2, [w["cwd"] for w in banc.orch.started])
         [pr] = banc.host.pulls.values()
         self.assertEqual((branch, "merged"), (pr.branch, pr.state))
@@ -676,18 +676,18 @@ class TestShaping(unittest.TestCase):
         self.assertEqual("escalated", banc.play(second))
 
         self.assertEqual(2, len(banc.orch.worktrees))
-        self.assertEqual({"runwright/shape-aaaa-one", "runwright/shape-bbbb-two"}, {pr.branch for pr in banc.host.pulls.values()})
-        banc.behind.add(f"{REPO}/.worktrees/runwright/shape-bbbb-two")  # le premier merge fait prendre du retard au second
+        self.assertEqual({"shape/aaaa-one", "shape/bbbb-two"}, {pr.branch for pr in banc.host.pulls.values()})
+        banc.behind.add(f"{REPO}/.worktrees/shape/bbbb-two")  # le premier merge fait prendre du retard au second
         for run_id, name in (("shape-req-aaaa", "first"), ("shape-req-bbbb", "second")):
             banc.remedy(run_id, remedy="approve")
             self.assertEqual("done", banc.play(banc.reload("shape", run_id)), name)
 
         self.assertEqual(["merged", "merged"], [pr.state for pr in banc.host.pulls.values()])
         merges = [(args, cwd) for args, cwd in banc.processes if args[:2] == ["git", "merge"]]
-        self.assertEqual([(["git", "merge", "--no-edit", "origin/main"], f"{REPO}/.worktrees/runwright/shape-bbbb-two")], merges)
-        pushes = [args for args, _ in banc.processes if args[:2] == ["git", "push"] and "runwright/shape-bbbb-two" in args[-1]]
+        self.assertEqual([(["git", "merge", "--no-edit", "origin/main"], f"{REPO}/.worktrees/shape/bbbb-two")], merges)
+        pushes = [args for args, _ in banc.processes if args[:2] == ["git", "push"] and "shape/bbbb-two" in args[-1]]
         # la publication de la branche, puis celle de sa mise à jour avant le merge
-        self.assertEqual([["git", "push", "-u", "origin", "HEAD:refs/heads/runwright/shape-bbbb-two"]] * 2, pushes)
+        self.assertEqual([["git", "push", "-u", "origin", "HEAD:refs/heads/shape/bbbb-two"]] * 2, pushes)
         issues = {i.title: i for i in banc.host.issues.values()}
         self.assertIn("Spec: https://github.com/acme/app/blob/main/features/two.md", issues["Two"].body)
         self.assertEqual({"a": issues["One"].number}, banc.store.load_run("shape-req-aaaa")["context"]["published"])
@@ -696,8 +696,8 @@ class TestShaping(unittest.TestCase):
         banc = BancSansCi()
         banc.orch.script("product", [done("one", drafts=[self._draft("a", "One", "features/one.md")])])
         banc.orch.script("architect", [{"result": "agreed", "summary": "ok"}])
-        banc.behind.add(f"{REPO}/.worktrees/runwright/shape-aaaa-one")
-        banc.conflicts.add(f"{REPO}/.worktrees/runwright/shape-aaaa-one")
+        banc.behind.add(f"{REPO}/.worktrees/shape/aaaa-one")
+        banc.conflicts.add(f"{REPO}/.worktrees/shape/aaaa-one")
         run = banc.run("shape", banc.state("shape", "shape-req-aaaa", request="One"))
 
         self.assertEqual("escalated", banc.play(run))
