@@ -1,0 +1,49 @@
+# Shape light publishes: specs by a pull request the director merges, then the issues
+
+Source: interactive shaping with the director of 2026-12-09 (`shape-req-9dda`), capability « shape light » (slice b).
+
+## Problem
+
+A shaping's specs must stay alive in the repo, and its issues on GitHub. Locally, `runwright publish` pushes, opens the
+specs pull request, merges it and publishes the issues in one go. A cloud session cannot run it, and the director does
+not want a merge on `main` without them: they want to read the specs one last time on GitHub. An issue published before
+its spec is on `main` would point to nothing, and a `ready` one could start a building from a spec not yet merged.
+
+## Proposal
+
+On the director's go, the session pushes its branch and opens the specs pull request (the features, the ADRs and the
+drafts of the issues), and creates no issue. The director merges it themselves. Once merged, the director tells the
+session; the session checks on GitHub that the pull request is merged, then creates the issues itself, directly on
+GitHub, always `proposed`, in Runwright's format: it reads the project's `.runwright/config.toml` (`[fields]`,
+`[queue]`) and publishes as `runwright publish` does (type, Runwright Status `proposed`, size, the `toml # runwright`
+block of the repos, *Blocked by* links, the link to the spec on `main`). A project without `.runwright/config.toml`
+gets plain issues (title, body, *Blocked by*), and the session says so; it never creates a field, a type or a config.
+
+## Criteria
+
+**C1: the go opens the pull request and creates no issue.**
+Given features written and the architect's advice agreed, when the director says go, then the session pushes its
+branch, opens a pull request carrying the specs, the ADRs and the drafts, gives its link, and no issue is created on
+GitHub.
+
+**C2: after the director's merge, the issues are created `proposed`, in Runwright's format.**
+Given that pull request merged by the director on a Runwright project whose fields exist on GitHub, when the director
+tells the session it is merged, then the session checks the merge on GitHub and creates one issue per draft,
+dependencies first, each with its type, Runwright Status `proposed`, its size, its `toml # runwright` block, its
+*Blocked by* links and the link to its spec on `main`; it lists them (`#n title`, `proposed`) and reminds the director
+that nothing is built until an issue is `ready`.
+
+**C3: nothing is published from a pull request that is not merged.**
+Given the pull request still open (or closed without merge), when the director says it is merged, then the session
+creates no issue and says what it found (open, or closed without merge).
+
+**C4: publishing again does not duplicate.**
+Given issues already created for part of the drafts (a session interrupted midway), when the session publishes again,
+then it creates only the missing ones and never resets the Status of an issue that already has one.
+
+## Out of scope
+
+- Merging the specs pull request from the session.
+- Publishing `ready` from the cloud: always `proposed`; the director moves an issue to `ready`.
+- Creating the GitHub fields or the Runwright config of a project: `/runwright:init-project` stays the way.
+- Closing a shaped Opportunity or Capability as `runwright publish` does: a later feature if the director wants it.
