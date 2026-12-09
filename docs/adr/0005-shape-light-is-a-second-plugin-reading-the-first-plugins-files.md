@@ -82,13 +82,18 @@ REST create of an issue takes `type` and `issue_field_values`.
   `plugins/runwright-shape/`, listed as `source: "./plugins/runwright-shape"`, with its own `.claude-plugin/plugin.json`
   (`name: "runwright-shape"`, **no `version`**: Claude Code then versions it by commit, so every merge on `main` reaches
   the cloud with no change to the release) and its one real file, `skills/shape-light/SKILL.md`. Everything else is a
-  relative symbolic link into the repo, never a copy: `bin`, `runwright`, `config`, `philosophy`, and
+  relative symbolic link into the repo, never a copy: `cli` (to the repo's `bin`), `runwright`, `config`, `philosophy`, and
   `skills/{product,architect,ux,ddd}`. Installed, the links are copied as real files into the cache, so the plugin
   root holds the layout the resolver expects (`<root>/skills/<skill>`, `<root>/philosophy`, `<root>/config`) and
-  `python3 <root>/bin/runwright instructions --role <role>` runs unchanged. A plugin's default `skills/` cannot be
+  `python3 <root>/cli/runwright instructions --role <role>` runs unchanged (`bin/runwright` takes its root as its folder's parent). A plugin's default `skills/` cannot be
   narrowed (a `skills` list only adds to it), so the four role skills also show as `/runwright-shape:<skill>`: accepted,
   the session loads them as skills the way `/runwright:shape` loads `/runwright:product`. What stays for spike S1 in a
   claude.ai session: the same links copied from a **GitHub** marketplace, and the slash name there.
 - Same plan, decision 2: shape light runs the resolver with `RUNWRIGHT_HOME` set to a new empty folder, so no machine
   layer is read even where a `~/.runwright/` exists. The floor is Python 3.11 (checked: `bin/runwright instructions`
   runs under 3.11 and 3.12, and every module parses with the 3.11 grammar).
+- 2026-12-09, building #180: the link to the repo's `bin` is named **`cli`**, not `bin`. `claude plugin validate
+  plugins/runwright-shape` warns that claude.ai refuses a plugin with files in its `bin/` folder (Claude Code loads
+  it), and shape light is the plugin enabled on claude.ai. The repo's `bin/` stays as it is for the `runwright`
+  plugin, which claude.ai never enables. Shape light runs `python3 <root>/cli/runwright instructions --role <role>`;
+  `bin/runwright` takes its root as its folder's parent, so the installed copy finds `<root>/runwright`.
