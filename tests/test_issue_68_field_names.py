@@ -1,4 +1,4 @@
-"""Reproduction de #68 : les noms par défaut des champs d'issue contiennent un deux-points, que GitHub refuse."""
+"""Reproduction of #68: the default names of the issue fields contain a colon, which GitHub refuses."""
 
 import re
 import unittest
@@ -6,26 +6,26 @@ import unittest
 from runwright import config as cfg
 from runwright.adapters.fake_code_host import FakeCodeHost
 
-# Ce que `createIssueField` refuse : « Quotes, colons, and @ are not allowed. »
+# What `createIssueField` refuses: "Quotes, colons, and @ are not allowed."
 REFUSES_PAR_GITHUB = re.compile(r"[:\"'@]")
 
-# Décision du director (2026-12-03) sur #68 : les noms par défaut, déjà créés sur les deux propriétaires.
+# Director's decision (2026-12-03) on #68: the default names, already created on both owners.
 NOMS_DECIDES = {"status": "Runwright Status", "size": "Runwright Size", "trust": "Runwright Trust"}
 
 
-class TestNomsDeChampsAcceptesParGitHub(unittest.TestCase):
-    def test_les_noms_par_defaut_n_ont_ni_deux_points_ni_guillemets_ni_arobase(self):
+class TestFieldNamesAcceptedByGitHub(unittest.TestCase):
+    def test_the_default_names_have_no_colon_quotes_or_at_sign(self):
         for cle, nom in cfg.FIELD_DEFAULTS.items():
             with self.subTest(champ=cle):
                 self.assertIsNone(REFUSES_PAR_GITHUB.search(nom), f"GitHub refuses the field name {nom!r}")
 
-    def test_la_config_du_plugin_donne_les_noms_decides_par_le_director(self):
+    def test_the_plugin_config_gives_the_names_decided_by_the_director(self):
         self.assertEqual(cfg.field_names(cfg.load_config(None)), NOMS_DECIDES)
 
-    def test_les_defauts_du_code_sont_les_noms_decides_par_le_director(self):
+    def test_the_code_defaults_are_the_names_decided_by_the_director(self):
         self.assertEqual(cfg.FIELD_DEFAULTS, NOMS_DECIDES)
 
-    def test_le_fake_refuse_comme_github_un_nom_de_champ_interdit(self):
+    def test_the_fake_refuses_like_github_a_forbidden_field_name(self):
         host = FakeCodeHost()
         host.add_issue("acme/app", 1)
         for nom in ("A: B", 'A "B"', "A 'B'", "A @B"):

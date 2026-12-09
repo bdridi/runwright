@@ -1,12 +1,12 @@
-"""Reproduction de #65 : le gate de merge s'ouvre alors qu'une PR du run est rouge ou n'a jamais eu de CI."""
+"""Reproduction of #65: the merge gate opens while a PR of the run is red or never had a CI."""
 
 import unittest
 
 from tests.test_e2e import API, BLOCK, PROJECT, SPECS, WEB, Bench, done
 
 
-class CiScriptee:
-    """Des états de CI successifs par PR ; le dernier se répète."""
+class ScriptedCi:
+    """Successive CI states per PR; the last one repeats."""
 
     def __init__(self, host, sequences):
         self.sequences = {key: list(states) for key, states in sequences.items()}
@@ -17,12 +17,12 @@ class CiScriptee:
         return states.pop(0) if len(states) > 1 else states[0]
 
 
-class TestMergeGateSansPreuveVerte(unittest.TestCase):
+class TestMergeGateWithoutGreenProof(unittest.TestCase):
 
-    def test_une_pr_web_restee_rouge_n_ouvre_pas_le_gate_apres_la_correction_d_api(self):
+    def test_a_web_pr_left_red_does_not_open_the_gate_after_the_api_fix(self):
         banc = Bench(repos=[SPECS, API, WEB])
         banc.host.add_issue(PROJECT, 7, "Add a wishlist", body=BLOCK.format('["api", "web"]'))
-        CiScriptee(banc.host, {("acme/api", 8): ["red", "green"], ("acme/web", 9): ["red"]})
+        ScriptedCi(banc.host, {("acme/api", 8): ["red", "green"], ("acme/web", 9): ["red"]})
         banc.orch.script("architect", [done("plan")])
         banc.orch.script("developer", [done("api"), done("web"), done("api fixed")])
         banc.orch.script("reviewer", [{"result": "approved", "summary": "ok"}] * 3)
@@ -32,8 +32,8 @@ class TestMergeGateSansPreuveVerte(unittest.TestCase):
         causes = [m.body["cause"] for m in banc.orch.messages_to("first-mate", "escalation")]
         self.assertNotIn("gate.merge", causes, "merge gate opened while web PR #9 is still red")
 
-    def test_une_pr_sans_aucun_check_ne_passe_pas_wait_ci(self):
-        # PR en conflit : GitHub ne lance aucune CI `pull_request`, ci_status reste « none »
+    def test_a_pr_without_any_check_does_not_pass_wait_ci(self):
+        # conflicting PR: GitHub launches no `pull_request` CI, ci_status stays "none"
         banc = Bench()
         banc.host.add_issue(PROJECT, 9, "Proof returns ok in 2 ms", type="Bug")
         banc.orch.script("diagnoser", [{"result": "reproduced", "summary": "repro"}])

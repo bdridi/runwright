@@ -1,8 +1,8 @@
-"""Reproduction de #82 : un shaping interactif (`runwright workspace`) ouvert ne se parque ni ne s'abandonne, et
-retient le quai et l'upgrade tant qu'il n'est pas publié.
+"""Reproduction of #82: an open interactive shaping (`runwright workspace`) can neither be parked nor abandoned, and
+holds back the dock and the upgrade as long as it is not published.
 
-Tout passe par les fakes (`FakeCodeHost`, `FakeOrchestrator`, `SqliteStore(":memory:")`) et un `RUNWRIGHT_HOME`
-temporaire."""
+Everything goes through the fakes (`FakeCodeHost`, `FakeOrchestrator`, `SqliteStore(":memory:")`) and a temporary
+`RUNWRIGHT_HOME`."""
 
 import os
 import tempfile
@@ -19,7 +19,7 @@ from runwright.engine import Ports
 PROJECT = "acme/app"
 
 
-class TestShapingInteractifOuvert(unittest.TestCase):
+class TestOpenInteractiveShaping(unittest.TestCase):
     def setUp(self):
         self.store = SqliteStore(":memory:")
         self.addCleanup(self.store.close)
@@ -31,7 +31,7 @@ class TestShapingInteractifOuvert(unittest.TestCase):
             self.addCleanup(patcher.stop)
         self.shaping = workspace.open_workspace(self.ports, self.config, "Let users sign in")
 
-    def test_le_run_started_du_shaping_porte_l_empreinte_des_instructions(self):
+    def test_the_run_started_of_the_shaping_carries_the_instruction_fingerprint(self):
         roles = Path(os.environ["RUNWRIGHT_HOME"]) / "roles"
         roles.mkdir()
         (roles / "product.md").write_text("Challenge the request.")
@@ -45,42 +45,42 @@ class TestShapingInteractifOuvert(unittest.TestCase):
         self.addCleanup(home.cleanup)
         return home.name
 
-    def test_abandon_accepte_un_shaping_interactif_ouvert_et_retire_son_worktree(self):
+    def test_abandon_accepts_an_open_interactive_shaping_and_removes_its_worktree(self):
         path = self.shaping.context["repos"]["app"]["worktree"]
         report = launch.abandon(self.ports, self.shaping.id, "director")
         self.assertIn(f"Abandoned run {self.shaping.id}", report[0])
         self.assertNotIn(path, self.ports.orchestrator.worktrees)
 
-    def test_abandon_nomme_la_branche_gardee(self):
+    def test_abandon_names_the_kept_branch(self):
         branch = self.shaping.context["repos"]["app"]["branch"]
         report = launch.abandon(self.ports, self.shaping.id, "director")
         self.assertIn(f"branch {branch} kept in app: delete it if it is not wanted", report)
 
-    def test_un_shaping_ouvert_abandonne_devient_parque(self):
+    def test_an_abandoned_open_shaping_becomes_parked(self):
         launch.abandon(self.ports, self.shaping.id, "director")
         saved = self.store.load_run(self.shaping.id)
         self.assertEqual("parked", saved["status"])
         self.assertEqual("director", saved["context"]["abandoned"]["by"])
         self.assertEqual([], self.store.runs(live_only=True))
 
-    def test_un_shaping_failed_abandonne_reste_failed(self):
+    def test_an_abandoned_failed_shaping_stays_failed(self):
         self.store.save_run({**self.store.load_run(self.shaping.id), "status": "failed"})
         launch.abandon(self.ports, self.shaping.id, "director")
         self.assertEqual("failed", self.store.load_run(self.shaping.id)["status"])
 
-    def test_publish_refuse_un_shaping_abandonne(self):
+    def test_publish_refuses_an_abandoned_shaping(self):
         self.store.save_run({**self.store.load_run(self.shaping.id), "status": "failed"})
         launch.abandon(self.ports, self.shaping.id, "director")
         with self.assertRaisesRegex(publish.PublishError, "was abandoned: open a new shaping"):
             publish.publish(self.ports, self.config, self.shaping.id, [])
 
-    def test_le_quai_n_attend_pas_un_shaping_interactif_ouvert(self):
+    def test_the_dock_does_not_wait_for_an_open_interactive_shaping(self):
         dock.dock(self.ports, by="director")
         dock.settle(self.ports)
         self.assertEqual(configuring.dock_state().get("state"), "docked")
 
-    def test_l_upgrade_ne_compte_pas_un_shaping_interactif_ouvert_comme_un_run_vivant(self):
-        upgrade._refuse_while_runs_live(self.ports)  # ne doit pas lever UpgradeRefused
+    def test_the_upgrade_does_not_count_an_open_interactive_shaping_as_a_live_run(self):
+        upgrade._refuse_while_runs_live(self.ports)  # must not raise UpgradeRefused
 
 
 if __name__ == "__main__":

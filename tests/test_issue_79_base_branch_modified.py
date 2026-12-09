@@ -1,14 +1,14 @@
-"""Reproduction de #79 : « Base branch was modified » au nœud `merge` escalade `action.error`.
+"""Reproduction of #79: "Base branch was modified" at the `merge` node escalates `action.error`.
 
-Quand une autre PR arrive sur `main` entre `wait_ci` et `merge`, GitHub refuse `mergePullRequest` avec
-« Base branch was modified. Review and try the merge again. ». L'action `merge` laisse remonter l'exception :
-le moteur escalade `action.error` alors que la PR est toujours mergeable, qu'il suffit de repasser par `wait_ci`
-(la CI tourne sur la nouvelle base) puis de merger.
+When another PR lands on `main` between `wait_ci` and `merge`, GitHub refuses `mergePullRequest` with
+"Base branch was modified. Review and try the merge again.". The `merge` action lets the exception propagate:
+the engine escalates `action.error` while the PR is still mergeable, and it is enough to go back through `wait_ci`
+(the CI runs on the new base) then merge.
 
-Décision du director (2026-12-05) : `merge` rend un résultat dédié (`base_modified`), chaque workflow livré qui a un
-nœud `merge` le renvoie vers `wait_ci` (ou le rejoue quand il n'a pas de CI), en nombre borné ; un workflow de projet
-qui ne le gère pas escalade (`merge.base_modified`). Repris de #80 : la signature d'un `action.error` porte la cause
-du message, pour que deux erreurs sans rapport ne passent pas pour une récidive.
+Director's decision (2026-12-05): `merge` returns a dedicated result (`base_modified`), every shipped workflow with a
+`merge` node sends it back to `wait_ci` (or replays it when it has no CI), a bounded number of times; a project
+workflow that does not handle it escalates (`merge.base_modified`). Taken from #80: the signature of an
+`action.error` carries the cause of the message, so that two unrelated errors do not pass for a recurrence.
 """
 
 import unittest
@@ -25,33 +25,33 @@ from tests.test_actions import _ctx
 BASE_MODIFIEE = "GraphQL: Base branch was modified. Review and try the merge again. (mergePullRequest)"
 
 
-def _pr_dont_la_base_a_bouge():
-    """Une PR #7 verte et mergeable, mais GitHub refuse son merge : une autre PR vient d'arriver sur la base."""
+def _pr_whose_base_moved():
+    """A green and mergeable PR #7, but GitHub refuses its merge: another PR just landed on the base."""
     ctx = _ctx(context={"repos": {"app": {"pr": 7}}})
     ctx.ports.code_host.merge = mock.Mock(side_effect=GitHubError(BASE_MODIFIEE))
     return ctx
 
 
-class TestMergeQuandLaBaseABouge(unittest.TestCase):
+class TestMergeWhenTheBaseMoved(unittest.TestCase):
 
-    def test_merge_rend_base_modified_au_lieu_de_lever(self):
+    def test_merge_returns_base_modified_instead_of_raising(self):
         with mock.patch.object(actions, "_bring_up_to_date", return_value=None):
             try:
-                resultat = actions.merge(_pr_dont_la_base_a_bouge())
+                resultat = actions.merge(_pr_whose_base_moved())
             except GitHubError as erreur:
                 self.fail(f"merge raises instead of returning a result, so the engine escalates action.error: {erreur}")
         self.assertEqual("base_modified", resultat.result)
 
-    def test_une_autre_erreur_de_merge_remonte_toujours(self):
+    def test_another_merge_error_still_propagates(self):
         ctx = _ctx(context={"repos": {"app": {"pr": 7}}})
         ctx.ports.code_host.merge = mock.Mock(side_effect=GitHubError("Pull request is not mergeable: protected"))
         with mock.patch.object(actions, "_bring_up_to_date", return_value=None), self.assertRaises(GitHubError):
             actions.merge(ctx)
 
 
-class TestLesWorkflowsLivresGerentBaseModified(unittest.TestCase):
+class TestShippedWorkflowsHandleBaseModified(unittest.TestCase):
 
-    def test_chaque_noeud_merge_reprend_base_modified_en_nombre_borne(self):
+    def test_each_merge_node_takes_up_base_modified_a_bounded_number_of_times(self):
         for nom, chemin in workflow.discover(None).items():
             noeuds = workflow.load(chemin).nodes
             if "merge" not in noeuds:
@@ -65,9 +65,9 @@ class TestLesWorkflowsLivresGerentBaseModified(unittest.TestCase):
                                      f"{nom}.merge must go back to wait_ci so CI runs on the new base")
 
 
-class TestSignatureDUnActionError(unittest.TestCase):
+class TestSignatureOfAnActionError(unittest.TestCase):
 
-    def contexte(self, message):
+    def make_context(self, message):
         store = SqliteStore(":memory:")
         ports = Ports(code_host=FakeCodeHost(), orchestrator=FakeOrchestrator(), store=store, config={})
         store.save_run({"id": "improve-72", "workflow": "improve", "family": "building", "project": "acme/app",
@@ -76,9 +76,9 @@ class TestSignatureDUnActionError(unittest.TestCase):
         store.append("improve-72", "escalation", "merge", {"cause": "action.error", "context": message})
         return defects.run_context(ports, "improve-72")
 
-    def test_deux_action_error_sans_rapport_n_ont_pas_la_meme_signature(self):
-        base = self.contexte(f"merge: {BASE_MODIFIEE}")["signature"]
-        autre = self.contexte("merge: fatal: could not read from remote repository")["signature"]
+    def test_two_unrelated_action_errors_do_not_have_the_same_signature(self):
+        base = self.make_context(f"merge: {BASE_MODIFIEE}")["signature"]
+        autre = self.make_context("merge: fatal: could not read from remote repository")["signature"]
         self.assertNotEqual(base, autre, "two unrelated action.error at the same node share one signature")
 
 

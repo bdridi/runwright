@@ -1,4 +1,4 @@
-"""Tests de #109 : la consommation GitHub du monitor (une liste par projet et par tour, milestones, cadence, limite)."""
+"""Tests of #109: the GitHub consumption of the monitor (a list per project and per round, milestones, cadence, limit)."""
 
 import contextlib
 import io
@@ -36,15 +36,15 @@ def reads(host, name):
 
 
 class RoundCacheTest(BuildingCase):
-    """C1 : une liste d'issues ouvertes par projet et par tour, partagée par les sondes."""
+    """C1: one list of open issues per project and per round, shared by the probes."""
 
     def setUp(self):
         super().setUp()
         self.host.add_issue(PROJECT, 1)
-        self.run_of(9, "done", "shape-1")  # un run en base : le projet est connu
+        self.run_of(9, "done", "shape-1")  # a run in the database: the project is known
 
     def other_dir(self) -> str:
-        """Un projet inscrit sur une machine isolée : son dossier porte sa config."""
+        """A project registered on an isolated machine: its folder carries its config."""
         root = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, root)
         (root / "other").mkdir()
@@ -56,7 +56,7 @@ class RoundCacheTest(BuildingCase):
     def tick(self, probes):
         return monitor.tick(self.ports, self.config, NOW, {}, pid_alive=lambda pid: True, probes=probes)
 
-    def test_une_liste_par_projet_pour_les_faits_d_un_tour(self):
+    def test_one_list_per_project_for_the_facts_of_a_round(self):
         self.host.add_issue("acme/other", 5)
         self.ready(1)
         config = {**self.config, "projects": {"other": {"project": "acme/other", "path": self.other_dir()}}}
@@ -65,7 +65,7 @@ class RoundCacheTest(BuildingCase):
                          [("open_issues", PROJECT), ("open_issues", "acme/other")])
         self.assertEqual(reads(self.host, "issues_with_field"), [])
 
-    def test_une_issue_ready_et_son_bloqueur_ouvert_ne_coutent_aucune_lecture_dans_une_mission(self):
+    def test_a_ready_issue_and_its_open_blocker_cost_no_read_in_a_mission(self):
         self.host.add_milestone(PROJECT, "CAP-1", ORDERS)
         self.host.add_issue(PROJECT, 2, milestone="CAP-1")
         self.host.issues[(PROJECT, 1)].milestone = "CAP-1"
@@ -77,7 +77,7 @@ class RoundCacheTest(BuildingCase):
         self.assertEqual(reads(self.host, "get_issue"), [])
         self.assertEqual(len(self.facts_to_captain()), 1)
 
-    def test_un_bloqueur_ferme_est_lu_une_fois_par_tour(self):
+    def test_a_closed_blocker_is_read_once_per_round(self):
         self.host.add_issue(PROJECT, 2, state="closed")
         self.host.issues[(PROJECT, 1)].blocked_by = [2]
         self.ready(1)
@@ -85,7 +85,7 @@ class RoundCacheTest(BuildingCase):
         self.tick([monitor.probe_issues, monitor.probe_unblocked])
         self.assertEqual(reads(self.host, "get_issue"), [("get_issue", PROJECT, 2)])
 
-    def test_les_ecritures_passent_au_code_host(self):
+    def test_the_writes_pass_to_the_code_host(self):
         RoundCache(self.host).set_field(PROJECT, 1, "Runwright Status", "ready")
         self.assertEqual(reads(self.host, "set_field"), [("set_field", PROJECT, 1, "Runwright Status", "ready")])
 
@@ -94,7 +94,7 @@ class RoundCacheTest(BuildingCase):
 
 
 class OpenIssuesAdapterTest(unittest.TestCase):
-    def test_open_issues_lit_toutes_les_pages(self):
+    def test_open_issues_reads_all_pages(self):
         other = {**ISSUE_NODE, "number": 8}
         first = {"repository": {"issues": {"pageInfo": {"hasNextPage": True, "endCursor": "C1"},
                                            "nodes": [ISSUE_NODE]}}}
@@ -107,7 +107,7 @@ class OpenIssuesAdapterTest(unittest.TestCase):
 
 
 class AlreadySentBeforeOwnerTest(BuildingCase):
-    """C3 : un fait déjà envoyé ne coûte aucune lecture GitHub (le propriétaire de l'issue)."""
+    """C3: a fact already sent costs no GitHub read (the owner of the issue)."""
 
     def setUp(self):
         super().setUp()
@@ -115,16 +115,16 @@ class AlreadySentBeforeOwnerTest(BuildingCase):
         self.host.add_issue(PROJECT, 1, milestone="CAP-1")
         self.store.save_mission({"id": "mi1", "project": PROJECT, "milestone": "CAP-1", "status": "active",
                                  "captain": f"captain:{PROJECT}:CAP-1"})
-        self.run_of(9, "done", "shape-1")  # un run en base : le projet est connu
+        self.run_of(9, "done", "shape-1")  # a run in the database: the project is known
 
-    def test_une_issue_ready_deja_signalee_ne_lit_pas_son_proprietaire(self):
+    def test_a_ready_issue_already_reported_does_not_read_its_owner(self):
         self.ready(1)
         self.assertEqual(len(monitor.probe_issues(self.ports, self.config, NOW)), 1)
         self.host.calls.clear()
         monitor.probe_issues(self.ports, self.config, NOW)
         self.assertEqual(reads(self.host, "get_issue"), [])
 
-    def test_une_opportunity_deja_signalee_ne_lit_pas_son_proprietaire(self):
+    def test_an_opportunity_already_reported_does_not_read_its_owner(self):
         self.host.add_issue(PROJECT, 2, type="Opportunity", milestone="CAP-1")
         self.host.set_field(PROJECT, 2, "Runwright Status", "proposed")
         monitor.probe_issues(self.ports, self.config, NOW)
@@ -132,7 +132,7 @@ class AlreadySentBeforeOwnerTest(BuildingCase):
         monitor.probe_issues(self.ports, self.config, NOW)
         self.assertEqual(reads(self.host, "get_issue"), [])
 
-    def test_un_run_mort_deja_signale_ne_lit_pas_son_proprietaire(self):
+    def test_a_dead_run_already_reported_does_not_read_its_owner(self):
         self.store.save_run({"id": "r1", "workflow": "build", "family": "building", "project": PROJECT, "issue": 1,
                              "mode": "autopilot", "node": "ci", "status": "waiting", "context": {}, "pid": 42})
         tick = lambda: monitor.tick(self.ports, self.config, NOW, {}, pid_alive=lambda pid: False, probes=[])
@@ -143,9 +143,9 @@ class AlreadySentBeforeOwnerTest(BuildingCase):
 
 
 class SlimMilestoneTest(unittest.TestCase):
-    """C2 : la requête du milestone ne lit que numéro, titre, état, url et bloqueurs."""
+    """C2: the milestone query only reads number, title, state, url and blockers."""
 
-    def test_l_adapter_lit_un_noeud_sans_labels_ni_champs(self):
+    def test_the_adapter_reads_a_node_without_labels_or_fields(self):
         node = {"number": 7, "title": "FEAT-001", "state": "OPEN", "url": "u", "blockedBy": {"nodes": [{"number": 3}]}}
         data = {"repository": {"milestones": {"nodes": [{"title": "M1", "issues": {"nodes": [node]}}]}}}
         runner = FakeRunner(("milestones(", graphql(data)))
@@ -172,7 +172,7 @@ class MilestoneIntervalTest(BuildingCase):
     def probe(self, seconds):
         return monitor.probe_milestones(self.ports, self.config, NOW + timedelta(seconds=seconds))
 
-    def test_le_milestone_est_relu_toutes_les_300_secondes(self):
+    def test_the_milestone_is_read_again_every_300_seconds(self):
         with mock.patch.object(self.host, "milestone_issues", wraps=self.host.milestone_issues) as read:
             self.probe(0)
             self.probe(60)
@@ -180,7 +180,7 @@ class MilestoneIntervalTest(BuildingCase):
             self.probe(300)
             self.assertEqual(read.call_count, 2)
 
-    def test_l_intervalle_se_regle_dans_monitor(self):
+    def test_the_interval_is_set_in_monitor(self):
         config = {**self.config, "monitor": {"milestone_interval_seconds": 30}}
         with mock.patch.object(self.host, "milestone_issues", wraps=self.host.milestone_issues) as read:
             monitor.probe_milestones(self.ports, config, NOW)
@@ -189,9 +189,9 @@ class MilestoneIntervalTest(BuildingCase):
 
 
 class GithubCadenceTest(MonitorTestCase):
-    """C4 : les boîtes et les morts à chaque tour, GitHub toutes les `github_interval_seconds`."""
+    """C4: the boxes and the deaths each round, GitHub every `github_interval_seconds`."""
 
-    def test_un_tour_sans_github_signale_une_mort_et_ne_lit_ni_pr_ni_ci_ni_file(self):
+    def test_a_round_without_github_reports_a_death_and_reads_neither_pr_nor_ci_nor_queue(self):
         self.add_run("dead", pid=42)
         self.add_run("waiting", pid=43, context={"pr": 5})
         self.alive_pids.add(43)
@@ -206,7 +206,7 @@ class GithubCadenceTest(MonitorTestCase):
         ci.assert_not_called()
         self.assertEqual(reads(self.host, "issues_with_field") + reads(self.host, "open_issues"), [])
 
-    def test_un_tour_github_lit_la_pr_et_la_file(self):
+    def test_a_github_round_reads_the_pr_and_the_queue(self):
         self.add_run("waiting", pid=43, context={"pr": 5})
         self.alive_pids.add(43)
         with mock.patch.object(self.host, "pull_request") as pull, mock.patch.object(self.host, "ci_status") as ci:
@@ -215,8 +215,8 @@ class GithubCadenceTest(MonitorTestCase):
         pull.assert_called()
         self.assertEqual(len(reads(self.host, "open_issues")), 1)
 
-    def test_la_boucle_lit_github_aux_tours_1_et_5_et_reveille_a_chaque_tour(self):
-        self.add_run("old", status="done")  # un run en base : le projet est connu
+    def test_the_loop_reads_github_at_rounds_1_and_5_and_wakes_at_each_round(self):
+        self.add_run("old", status="done")  # a run in the database: the project is known
         self.store.save_agent("first-mate", "term-fm", "running")
         loops, start = [], datetime(2026, 12, 1, tzinfo=timezone.utc)
         clock = lambda: start + timedelta(seconds=30 * len(loops))
@@ -224,14 +224,14 @@ class GithubCadenceTest(MonitorTestCase):
         def sleep(seconds):
             loops.append(seconds)
             if len(loops) == 1:
-                self.orch.send("first-mate", "fact", {"fact": "x"}, "monitor")  # du courrier après le tour 1
+                self.orch.send("first-mate", "fact", {"fact": "x"}, "monitor")  # mail after round 1
 
         woken = []
         wake = mock.patch.object(self.orch, "send_to_terminal", side_effect=lambda t, text: woken.append(len(loops)))
         with wake, contextlib.redirect_stdout(io.StringIO()):
             monitor.main(self.ports, CONFIG, sleep=sleep, keep_going=lambda: len(loops) < 5, clock=clock)
-        self.assertEqual(len(reads(self.host, "open_issues")), 2)  # les tours 1 et 5
-        self.assertEqual(woken, [1])  # réveillé au tour 2, sans attendre GitHub
+        self.assertEqual(len(reads(self.host, "open_issues")), 2)  # rounds 1 and 5
+        self.assertEqual(woken, [1])  # woken at round 2, without waiting for GitHub
 
 
 def exhausted(graphql_reset, core_reset=0, core_remaining=4000):
@@ -241,7 +241,7 @@ def exhausted(graphql_reset, core_reset=0, core_remaining=4000):
 
 
 class RateLimitAdapterTest(unittest.TestCase):
-    """C5 : l'adapter connaît la fin de la limite, et ne lance plus `gh` tant qu'elle dure."""
+    """C5: the adapter knows the end of the limit, and no longer launches `gh` while it lasts."""
     LIMIT = GitHubError("gh: API rate limit already exceeded for user ID 1.")
 
     def setUp(self):
@@ -252,7 +252,7 @@ class RateLimitAdapterTest(unittest.TestCase):
         self.runner = FakeRunner(*responses)
         return GitHub(self.runner, clock=lambda: self.now)
 
-    def test_une_limite_leve_rate_limited_avec_la_fin_du_graphql_epuise(self):
+    def test_a_limit_raises_rate_limited_with_the_end_of_the_exhausted_graphql(self):
         github = self.github(("api rate_limit", exhausted(graphql_reset=1_500)), ("graphql", self.LIMIT))
         with self.assertRaises(RateLimited) as caught:
             github.get_issue("o/r", 7)
@@ -260,7 +260,7 @@ class RateLimitAdapterTest(unittest.TestCase):
         self.assertIn("GitHub rate limit exceeded until 00:25:00 UTC (gh: API rate limit already exceeded",
                       str(caught.exception))
 
-    def test_avant_la_fin_aucun_appel_ne_part_apres_elle_gh_est_rappele(self):
+    def test_before_the_end_no_call_leaves_after_it_gh_is_called_again(self):
         github = self.github(("api rate_limit", exhausted(graphql_reset=1_500)), ("graphql", self.LIMIT))
         with self.assertRaises(RateLimited):
             github.get_issue("o/r", 7)
@@ -274,7 +274,7 @@ class RateLimitAdapterTest(unittest.TestCase):
         self.assertEqual(github.get_issue("o/r", 7).number, 7)
         self.assertEqual(len(self.runner.calls), calls + 1)
 
-    def test_rate_limited_until_est_none_avant_la_fin_pendant_puis_none(self):
+    def test_rate_limited_until_is_none_before_the_end_during_then_none(self):
         github = self.github(("api rate_limit", exhausted(graphql_reset=1_500)), ("graphql", self.LIMIT))
         self.assertIsNone(github.rate_limited_until())
         with self.assertRaises(RateLimited):
@@ -283,14 +283,14 @@ class RateLimitAdapterTest(unittest.TestCase):
         self.now = 1_500
         self.assertIsNone(github.rate_limited_until())
 
-    def test_une_erreur_graphql_de_limite_est_classee_aussi(self):
+    def test_a_graphql_limit_error_is_classified_too(self):
         errors = json.dumps({"errors": [{"type": "RATE_LIMIT", "message": "API rate limit exceeded for user ID 1"}]})
         github = self.github(("api rate_limit", exhausted(graphql_reset=1_700)), ("graphql", errors))
         with self.assertRaises(RateLimited) as caught:
             github.get_issue("o/r", 7)
         self.assertEqual(caught.exception.until, 1_700)
 
-    def test_une_limite_secondaire_sans_ressource_epuisee_attend_60_secondes(self):
+    def test_a_secondary_limit_without_an_exhausted_resource_waits_60_seconds(self):
         healthy = json.dumps({"resources": {"core": {"remaining": 4000, "reset": 9_999}}})
         github = self.github(("api rate_limit", healthy),
                              ("issue comment", GitHubError("You have exceeded a secondary rate limit.")))
@@ -298,13 +298,13 @@ class RateLimitAdapterTest(unittest.TestCase):
             github.comment("o/r", 7, "hi")
         self.assertEqual(caught.exception.until, 1_060)
 
-    def test_un_appel_rate_limit_en_echec_attend_60_secondes_aussi(self):
+    def test_a_failing_rate_limit_call_waits_60_seconds_too(self):
         github = self.github(("api rate_limit", GitHubError("boom")), ("graphql", self.LIMIT))
         with self.assertRaises(RateLimited) as caught:
             github.get_issue("o/r", 7)
         self.assertEqual(caught.exception.until, 1_060)
 
-    def test_une_autre_erreur_reste_une_github_error(self):
+    def test_another_error_stays_a_github_error(self):
         github = self.github(("graphql", GitHubError("HTTP 502")))
         with self.assertRaises(GitHubError) as caught:
             github.get_issue("o/r", 7)
@@ -313,7 +313,7 @@ class RateLimitAdapterTest(unittest.TestCase):
 
 
 class PatientActionTest(unittest.TestCase):
-    """C5 : une action attend la fin d'une limite proche et se rejoue une fois."""
+    """C5: an action waits for the end of a close limit and replays once."""
 
     def setUp(self):
         self.store = SqliteStore(":memory:")
@@ -337,7 +337,7 @@ class PatientActionTest(unittest.TestCase):
         with mock.patch.dict(actions.ACTIONS, {"probe": action}):
             return actions.registry(config or {})["probe"]
 
-    def test_une_limite_proche_fait_attendre_puis_rejouer_et_se_journalise(self):
+    def test_a_close_limit_makes_wait_then_replay_and_is_journaled(self):
         ok = ActionResult("ok")
         action = self.patient(RateLimited(until=1_030.0, detail="x"), ok)
         self.assertIs(action(self.ctx), ok)
@@ -345,37 +345,37 @@ class PatientActionTest(unittest.TestCase):
         (event,) = self.store.events(kind="rate_limited")
         self.assertEqual((event["run_id"], event["node"], event["data"]), ("r1", "merge", {"action": "probe", "until": 1_030.0}))
 
-    def test_une_limite_a_2000_secondes_est_levee_sans_attendre(self):
+    def test_a_limit_in_2000_seconds_is_raised_without_waiting(self):
         action = self.patient(RateLimited(until=3_000.0, detail="x"), ActionResult("ok"))
         with self.assertRaises(RateLimited):
             action(self.ctx)
         self.sleeps.assert_not_called()
         self.assertEqual(self.store.events(kind="rate_limited"), [])
 
-    def test_la_patience_se_regle_dans_github(self):
+    def test_the_patience_is_set_in_github(self):
         action = self.patient(RateLimited(until=3_000.0, detail="x"), ActionResult("ok"),
                               config={"github": {"rate_limit_wait_seconds": 2_500}})
         self.assertEqual(action(self.ctx).result, "ok")
 
-    def test_une_seconde_limite_apres_l_attente_est_levee(self):
+    def test_a_second_limit_after_the_wait_is_raised(self):
         action = self.patient(RateLimited(until=1_030.0, detail="x"), RateLimited(until=1_060.0, detail="y"))
         with self.assertRaises(RateLimited) as caught:
             action(self.ctx)
         self.assertEqual(caught.exception.until, 1_060.0)
         self.assertEqual(self.sleeps.call_count, 1)
 
-    def test_une_autre_erreur_n_est_pas_rejouee(self):
+    def test_another_error_is_not_replayed(self):
         action = self.patient(ValueError("no"), ActionResult("ok"))
         with self.assertRaises(ValueError):
             action(self.ctx)
         self.sleeps.assert_not_called()
 
-    def test_push_garde_plays_all_in_play(self):
+    def test_push_keeps_plays_all_in_play(self):
         self.assertTrue(actions.registry({})["push"].plays_all_in_play)
 
 
 class PublishFailsFastTest(unittest.TestCase):
-    """C5 : `runwright publish`, une commande qu'un agent attend, ne dort jamais sous une limite de débit."""
+    """C5: `runwright publish`, a command an agent waits on, never sleeps under a rate limit."""
 
     def setUp(self):
         self.store = SqliteStore(":memory:")
@@ -383,9 +383,9 @@ class PublishFailsFastTest(unittest.TestCase):
         self.config = {"project": PROJECT, "project_dir": "/repo", "repos": [{"name": "app", "path": "/repo"}]}
         self.ports = Ports(FakeCodeHost(), FakeOrchestrator(), self.store, self.config)
 
-    def test_une_limite_dans_une_etape_echoue_aussitot_avec_l_heure_de_la_fin(self):
+    def test_a_limit_in_a_step_fails_at_once_with_the_end_time(self):
         state = workspace.open_workspace(self.ports, self.config, "Let users sign in")
-        limited = RateLimited(until=time.time() + 30, detail="x")  # bien dans les 900 s d'un run
+        limited = RateLimited(until=time.time() + 30, detail="x")  # well within the 900 s of a run
 
         def push(ctx):
             raise limited
@@ -399,7 +399,7 @@ class PublishFailsFastTest(unittest.TestCase):
 
 
 class RateLimitBackOffTest(MonitorTestCase):
-    """C6 : sous une limite de débit, le tour GitHub n'a pas lieu ; les boîtes et les morts passent."""
+    """C6: under a rate limit, the GitHub round does not happen; the boxes and the deaths pass."""
 
     def setUp(self):
         super().setUp()
@@ -415,7 +415,7 @@ class RateLimitBackOffTest(MonitorTestCase):
                                 probes=[monitor.probe_issues])
         return done, pull
 
-    def test_sous_une_limite_le_tour_ne_lit_rien_et_le_dit_mais_reveille_et_signale_les_morts(self):
+    def test_under_a_limit_the_round_reads_nothing_and_says_so_but_wakes_and_reports_deaths(self):
         self.host.limited_until = datetime(2026, 12, 1, 10, 30, 5, tzinfo=timezone.utc).timestamp()
         done, pull = self.round()
         self.assertEqual(done[0], "GitHub is rate limited until 10:30:05 UTC: GitHub checks paused")
@@ -424,7 +424,7 @@ class RateLimitBackOffTest(MonitorTestCase):
         pull.assert_not_called()
         self.assertEqual(self.host.calls, [])
 
-    def test_sans_limite_le_tour_est_normal(self):
+    def test_without_a_limit_the_round_is_normal(self):
         done, pull = self.round()
         self.assertFalse(any("rate limited" in line for line in done))
         pull.assert_called()
@@ -432,7 +432,7 @@ class RateLimitBackOffTest(MonitorTestCase):
 
 
 class OwnerAtLaunchTest(unittest.TestCase):
-    """C7 : le lancement note le propriétaire du run (il l'a déjà calculé)."""
+    """C7: the launch notes the owner of the run (it already computed it)."""
 
     def setUp(self):
         self.ports, self.config = make_ports()
@@ -444,10 +444,10 @@ class OwnerAtLaunchTest(unittest.TestCase):
         run_id = launch(self.ports, self.config, "quick", PROJECT, issue=issue, caller=caller)
         return self.ports.store.load_run(run_id)
 
-    def test_un_run_lance_a_son_proprietaire_le_first_mate(self):
+    def test_a_launched_run_has_the_first_mate_as_owner(self):
         self.assertEqual(self.launched(42, "first-mate")["owner"], "first-mate")
 
-    def test_un_run_d_une_mission_a_pour_proprietaire_son_captain(self):
+    def test_a_run_of_a_mission_has_its_captain_as_owner(self):
         self.host.add_milestone(PROJECT, "CAP-1", ORDERS)
         start_mission(self.ports, self.config, PROJECT, "CAP-1")
         self.host.add_issue(PROJECT, 50, "In mission", milestone="CAP-1")
@@ -455,16 +455,16 @@ class OwnerAtLaunchTest(unittest.TestCase):
 
 
 class UnreadableIssueTest(EngineCase):
-    """C7 : l'issue illisible au premier nœud `for_each` escalade `issue.unreadable` ; `retry` relit."""
+    """C7: the issue unreadable at the first `for_each` node escalates `issue.unreadable`; `retry` reads again."""
 
-    def test_une_issue_illisible_escalade_au_lieu_d_echouer_puis_retry_rejoue(self):
+    def test_an_unreadable_issue_escalates_instead_of_failing_then_retry_replays(self):
         wf = workflow("go", node("go", "action", "x", {"ok": "done"}, for_each="repos"))
-        issue = self.host.issues.pop((PROJECT, 7))  # GitHub ne répond pas : get_issue lève
+        issue = self.host.issues.pop((PROJECT, 7))  # GitHub does not answer: get_issue raises
         run = self.run_of(wf)
         self.assertEqual(run.play(wait=False), "escalated")
         self.assertEqual([e["cause"] for e in self.escalations()], ["issue.unreadable"])
         self.assertEqual(self.calls, [])
-        self.host.issues[(PROJECT, 7)] = issue  # GitHub répond de nouveau
+        self.host.issues[(PROJECT, 7)] = issue  # GitHub answers again
         self.say("remedy", {"remedy": "retry"})
         self.assertEqual(run.play(wait=False), "done")
         self.assertEqual(len(self.calls), 1)

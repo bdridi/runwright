@@ -1,5 +1,5 @@
-"""Tests de `runwright setup` (la boîte, les trois terminaux, le lanceur ; relançable sans rien recréer) et de
-l'installation du lanceur (jamais dans le vrai `~/.local/bin` : la cible est injectée)."""
+"""Tests of `runwright setup` (the box, the three terminals, the launcher; rerunnable without recreating anything) and
+of the installation of the launcher (never in the real `~/.local/bin`: the target is injected)."""
 
 import os
 import tempfile
@@ -37,14 +37,14 @@ class SetupTest(unittest.TestCase):
         return machine.setup(self.ports, config or self.config, launcher=self.launcher,
                              path_env=str(self.launcher.parent))
 
-    def test_ouvre_la_boite_et_les_trois_terminaux_et_les_inscrit(self):
+    def test_opens_the_box_and_the_three_terminals_and_registers_them(self):
         report = self._setup()
         self.assertIn("first-mate", self.orch.opened)
         commands = dict(self.opened)
         self.assertIn("RUNWRIGHT_CALLER=first-mate claude --model sonnet", commands["first-mate"])
         self.assertIn("/runwright:first-mate", commands["first-mate"])
         self.assertIn("--settings", commands["first-mate"])
-        self.assertIn("runwright statusline", commands["first-mate"])  # sa statusline note le quota
+        self.assertIn("runwright statusline", commands["first-mate"])  # its statusline notes the quota
         self.assertEqual(commands["monitor"], "runwright monitor")
         self.assertEqual(commands["dashboard"], "runwright dashboard")
         agents = {a["name"]: a for a in self.ports.store.agents()}
@@ -53,29 +53,29 @@ class SetupTest(unittest.TestCase):
         self.assertEqual(agents["first-mate"]["model"], "sonnet")
         self.assertTrue(any("first-mate terminal: created" in line for line in report))
 
-    def test_le_first_mate_demarre_sans_remote_control_quand_le_reglage_le_coupe(self):
+    def test_the_first_mate_starts_without_remote_control_when_the_setting_turns_it_off(self):
         self._setup({**self.config, "agents": {**self.config.get("agents", {}), "remote_control": False}})
         self.assertNotIn("--remote-control", dict(self.opened)["first-mate"])
 
-    def test_installe_le_lanceur_avant_les_terminaux(self):
+    def test_installs_the_launcher_before_the_terminals(self):
         report = self._setup()
         self.assertTrue(os.access(self.launcher, os.X_OK))
         self.assertLess(next(i for i, line in enumerate(report) if line.startswith("launcher")),
                         next(i for i, line in enumerate(report) if "terminal" in line))
 
-    def test_le_first_mate_et_les_services_vivent_dans_le_dossier_de_runwright_et_non_dans_un_projet(self):
+    def test_the_first_mate_and_the_services_live_in_the_runwright_folder_not_in_a_project(self):
         self._setup({**self.config, "project_dir": "/work/app"})
         self.assertEqual(self.orch.folders, [self.home])
         self.assertEqual(self.cwds, {self.home})
 
-    def test_relancer_ne_recree_pas_un_terminal_vivant(self):
+    def test_rerunning_does_not_recreate_a_live_terminal(self):
         self._setup()
         report = self._setup()
         self.assertEqual(len(self.opened), 3)
         self.assertTrue(any("monitor terminal: already alive" in line for line in report))
         self.assertTrue(any("dashboard terminal: already alive" in line for line in report))
 
-    def test_retire_les_captains_clos_une_seule_fois_sans_toucher_aux_autres(self):
+    def test_removes_the_closed_captains_only_once_without_touching_the_others(self):
         self._setup()
         for name, status in (("captain:acme/app:OLD", "closed"), ("captain:acme/app:NOW", "running")):
             self.orch.open_box(name, name)
@@ -88,13 +88,13 @@ class SetupTest(unittest.TestCase):
                          ["captain:acme/app:NOW", "dashboard", "first-mate", "monitor"])
         self.assertFalse(any("captain" in line for line in self._setup()))
 
-    def test_recree_un_terminal_mort(self):
+    def test_recreates_a_dead_terminal(self):
         self._setup()
         self.dead.add("term-3")
         self._setup()
         self.assertEqual([title for title, _ in self.opened], ["first-mate", "monitor", "dashboard", "dashboard"])
 
-    def test_le_dashboard_n_est_ni_reveille_ni_juge(self):
+    def test_the_dashboard_is_neither_woken_nor_judged(self):
         index = Path(machine.__file__).parent / "dashboard" / "index.html"
         self._setup()
         self.assertNotIn(machine.DASHBOARD, [a["name"] for a in monitor._judging_agents(self.ports)])
@@ -113,19 +113,19 @@ class InstallLauncherTest(unittest.TestCase):
     def _install(self, path_env=None):
         return machine.install_launcher(self.target, str(self.bin) if path_env is None else path_env)
 
-    def test_copie_le_lanceur_executable(self):
+    def test_copies_the_executable_launcher(self):
         self.assertEqual(self._install(), [f"launcher {self.target}: installed"])
         self.assertEqual(self.target.read_text(), machine.LAUNCHER_SOURCE.read_text())
         self.assertTrue(os.access(self.target, os.X_OK))
         self.assertEqual(self._install(), [f"launcher {self.target}: already up to date"])
 
-    def test_remplace_un_ancien_lanceur_qui_porte_le_marqueur(self):
+    def test_replaces_an_old_launcher_carrying_the_marker(self):
         self.bin.mkdir()
         self.target.write_text(f"#!/usr/bin/env python3\n{machine.LAUNCHER_MARK}\nold\n")
         self.assertEqual(self._install(), [f"launcher {self.target}: updated"])
         self.assertEqual(self.target.read_text(), machine.LAUNCHER_SOURCE.read_text())
 
-    def test_remplace_le_lien_de_l_ancienne_installation_sans_toucher_sa_cible(self):
+    def test_replaces_the_link_of_the_old_installation_without_touching_its_target(self):
         old = self.bin.parent / "release" / "bin" / "runwright"
         old.parent.mkdir(parents=True)
         old.write_text("old entry point")
@@ -135,14 +135,14 @@ class InstallLauncherTest(unittest.TestCase):
         self.assertFalse(self.target.is_symlink())
         self.assertEqual(old.read_text(), "old entry point")
 
-    def test_laisse_intact_un_fichier_etranger_et_le_dit(self):
+    def test_leaves_a_foreign_file_intact_and_says_so(self):
         self.bin.mkdir()
         self.target.write_text("#!/bin/sh\necho mine\n")
         report = self._install()
         self.assertIn("is not runwright's launcher: left alone", report[0])
         self.assertEqual(self.target.read_text(), "#!/bin/sh\necho mine\n")
 
-    def test_avertit_quand_le_dossier_n_est_pas_dans_le_path(self):
+    def test_warns_when_the_folder_is_not_in_the_path(self):
         report = self._install(path_env="/usr/bin:/bin")
         self.assertIn(f"warning: {self.bin} is not in your PATH", report[-1])
 
