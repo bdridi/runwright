@@ -239,3 +239,73 @@ class ShipyardLiveCheckTest(unittest.TestCase):
           shipyardClick(seg); await wait(50); return ED.layer;""")
         self.assertEqual("machine", out)
         self.assertEqual(["machine"], [call["body"]["layer"] for call in calls if call["route"] == "check"])
+
+
+@unittest.skipUnless(shutil.which("node"), "node is not installed")
+class ShipyardSaveTest(unittest.TestCase):
+    """C3 : enregistrer, ce que la page dit d'avance, et ce qu'elle montre du refus."""
+
+    def _copy(self, then, *extra, respond=None):
+        return _open_editor("#/shipyard/new?from=plugin/build", _list(*extra), _plugin_build(), then=then) if respond is None \
+            else _editor("project = 'bdridi/flownest'; location.hash = '#/shipyard/new?from=plugin/build';"
+                         "await loadEditor(shipyardRoute()); " + then, respond)
+
+    def _notes(self, layer, name, *rows, project="bdridi/flownest"):
+        return _editor(f"project = {json.dumps(project)}; ED = {{mode:'new', layer:{json.dumps(layer)}, name:{json.dumps(name)},"
+                       f" list:given.respond.list}}; return overrideNote();",
+                       {"list": _list(*rows)})[0]
+
+    def test_c3_les_trois_avertissements_d_ecrasement(self):
+        self.assertEqual("overrides the plugin's build in flownest", self._notes("project", "build", _row("x", "machine")))
+        self.assertEqual("overrides the machine's review-only in flownest",
+                         self._notes("project", "review-only", _row("review-only", "machine")))
+        self.assertEqual("overrides the plugin's build in every project that has no build of its own",
+                         self._notes("machine", "build"))
+        self.assertEqual("", self._notes("machine", "brand-new"))
+
+    def test_c3_la_couche_la_plus_haute_en_dessous_l_emporte(self):
+        rows = (_row("review-only", "plugin"), _row("review-only", "machine"))
+        self.assertEqual("overrides the machine's review-only in flownest", self._notes("project", "review-only", *rows))
+
+    def test_c3_ecraser_demande_confirmation_avant_toute_requete(self):
+        out, calls, modals = self._copy("""
+          ED.name = 'quick'; ED.layer = 'project'; await saveWorkflow(); const asked = calls.filter(c => c.route === 'save').length;
+          return asked;""")
+        self.assertEqual(0, out)
+        self.assertEqual(1, len(modals))
+        self.assertIn("overrides the plugin's quick in flownest", _words(modals[0]))
+        self.assertIn('data-sy="save-override"', modals[0])
+        self.assertIn("Nothing is committed", _words(modals[0]))
+
+    def test_c3_un_nom_deja_pris_dans_la_couche_est_dit_sans_requete(self):
+        out, calls, modals = self._copy("""
+          ED.name = 'review-only'; ED.layer = 'machine'; await saveWorkflow();
+          return [elements['sy-banner'].innerHTML, calls.filter(c => c.route === 'save').length];""",
+                                        _row("review-only", "machine"))
+        self.assertIn("a machine workflow named review-only already exists", out[0])
+        self.assertEqual(0, out[1])
+        self.assertEqual([], modals)
+
+    def test_c3_un_enregistrement_envoie_le_corps_puis_va_au_workflow_enregistre(self):
+        out, calls, _ = self._copy("""
+          ED.name = 'build-copy'; await saveWorkflow(); return [location.hash, ED];""",
+                                   respond={"workflows": [_list()], "workflow": [_plugin_build()], "save": [{"name": "build-copy"}]})
+        self.assertEqual(["#/shipyard/workflows/project/build-copy", None], out)
+        sent = next(call["body"] for call in calls if call["route"] == "save")
+        self.assertEqual({"project": "bdridi/flownest", "layer": "project", "name": "build-copy", "mode": "new",
+                          "base": None, "confirm": False}, {k: v for k, v in sent.items() if k != "text"})
+        self.assertTrue(sent["text"].startswith("name: build-copy\n"))
+
+    def test_c3_un_workflow_non_commite_porte_la_marque_dans_la_liste_et_la_fiche(self):
+        found = _list()
+        found["workflows"][-1]["uncommitted"] = True
+        html, _, _ = _editor("project = 'bdridi/flownest'; location.hash = '#/shipyard/workflows'; DATA = given.respond.data;"
+                             "return shipyardPage();", {"data": found})
+        rows = re.findall(r'<a class="sy-row.*?</a>', html, re.S)
+        marked = [_words(row).split()[0] for row in rows if "uncommitted: commit it to share it" in row]
+        self.assertEqual(["build"], marked)
+        self.assertIn("fa-code-commit", html)
+        open_ = {**_plugin_build(), "layer": "project", "uncommitted": True}
+        page, _, _ = _editor("project = 'bdridi/flownest'; location.hash = '#/shipyard/workflows/project/build';"
+                             "DATA = given.respond.data; return shipyardPage();", {"data": open_})
+        self.assertIn("uncommitted: commit it to share it", _words(page))
