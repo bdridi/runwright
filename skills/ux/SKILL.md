@@ -7,7 +7,7 @@ description: Common UX rule. Load it to design what a person sees and does (jour
 
 > **Understand what the person lives before drawing anything.** Once a screen exists, the product is its reference: the real UI, never a mockup kept beside it. A new screen is framed in low fidelity; a change is agreed on a throwaway preview made of the real components, then the preview goes and the product stays.
 
-Its checkable practices are the rules of the set `ux` (R-real-content, R-phone-checklist, R-preview-compared, R-done-means-seen), in your instructions when your project lists the set.
+Its checkable practices are the rules of the set `ux` (R-real-content, R-phone-checklist, R-preview-not-compared, R-done-means-seen), in your instructions when your project lists the set.
 
 ## 1. Four altitudes, in order
 
