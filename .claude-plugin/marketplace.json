@@ -6,6 +6,11 @@
       "name": "runwright",
       "source": "./",
       "description": "Runwright (Ballet V2): agent workflows in YAML, run by a dumb engine, on Orca and GitHub."
+    },
+    {
+      "name": "runwright-shape",
+      "source": "./plugins/runwright-shape",
+      "description": "Shape light: Runwright's interactive shaping in a Claude cloud session, with no CLI, no machine and no Orca."
     }
   ]
 }
