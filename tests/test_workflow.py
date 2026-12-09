@@ -190,8 +190,6 @@ class TestWorkflow(unittest.TestCase):
         return caught.exception
 
 
-if __name__ == "__main__":
-    unittest.main()
 
 
 class TestCouches(unittest.TestCase):
@@ -235,7 +233,7 @@ class TestCouches(unittest.TestCase):
         """Un dossier dont `.runwright/workflows` est celui de la machine n'ajoute pas de couche projet."""
         self._put(self.home / "workflows")
         link = Path(self._tmp.name) / "fake"
-        (link).mkdir()
+        link.mkdir()
         (link / ".runwright").symlink_to(self.home)
         self.assertEqual({f.layer for f in workflow.layered(str(link)) if f.name == "build"}, {"plugin", "machine"})
 
@@ -246,3 +244,7 @@ class TestCouches(unittest.TestCase):
         found = workflow.discover(str(self.project))
         self.assertEqual(found, {**workflow._yaml_files(workflow.BUILTIN_DIR), "mine": mine})
         self.assertFalse((self.home / "workflows").exists())
+
+
+if __name__ == "__main__":
+    unittest.main()
