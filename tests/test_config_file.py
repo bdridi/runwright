@@ -91,7 +91,6 @@ class ScenarioTest(_TemporaryFolders):
         config_file.complete(path, "project")
         self.assertEqual(before, effective.layered(str(self.project), None))
 
-    @unittest.expectedFailure
     def test_c4_le_fichier_de_flownest_est_complete_une_seule_fois(self):
         from runwright import config_file
         path = self.write_project_config(FLOWNEST)
@@ -123,6 +122,45 @@ class CompletedTest(_TemporaryFolders):
         self.assertIn('[trust]\ndefault = "full"\n\n[proof]\n', result)
         self.assertIn("\n# [trust.full] ", result)
         self.assertNotIn("# [trust] ", result)
+
+
+class ExistingFileTest(unittest.TestCase):
+    def setUp(self):
+        from runwright import config_file
+        self.completed = config_file.completed
+
+    def test_c4_chaque_ligne_d_origine_reste_dans_l_ordre(self):
+        result, _ = self.completed(FLOWNEST, "project")
+        remaining = iter(result.splitlines())
+        self.assertTrue(all(line in remaining for line in FLOWNEST.splitlines()), result)
+
+    def test_c4_chaque_reglage_de_projet_est_present_commente(self):
+        result, _ = self.completed(FLOWNEST, "project")
+        project, _ = self.completed("", "project")
+        for line in project.splitlines():
+            if line and not line.startswith(("# [", '# model = "sonnet"', '# command = ""')):
+                self.assertIn(f"{line}\n", result)
+        reviewer = result.split("\n[roles.reviewer]\n")[1].split("\n\n")[0]
+        for key in ("skill", "cli", "results", "writes"):
+            self.assertIn(f"\n# {key} = ", f"\n{reviewer}")
+        self.assertNotIn("# [roles.reviewer]", result)
+        self.assertIn("\n# [roles.product]\n", result)
+
+    def test_c4_relancer_n_ajoute_rien(self):
+        for level in ("project", "machine"):
+            for text in ("", FLOWNEST, '# [runs]\nproject = "acme/app"\n', 'note = """\n[ci]\n# fin"""\n'):
+                once, _ = self.completed(text, level)
+                self.assertEqual((once, 0), self.completed(once, level), f"{level}: {text!r}")
+
+    def test_c4_le_commentaire_du_director_avec_une_autre_valeur_ne_compte_pas(self):
+        result, _ = self.completed('[trust]\n# default = "full"\n', "project")
+        self.assertIn('# default = "full"\n', result)
+        self.assertIn('# default = "review"', result)
+
+    def test_c4_un_ancien_capacity_a_plat_compte_comme_donne(self):
+        result, _ = self.completed("[capacity]\nlanes = 3\n", "project")
+        self.assertNotIn("# [capacity.building]", result)
+        self.assertIn("# [capacity.shaping]", result)
 
 
 class DefaultsDriftTest(unittest.TestCase):

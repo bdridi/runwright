@@ -7,6 +7,7 @@ Le gabarit est le texte des défauts, relu à chaque appel : un défaut ajouté 
     complete(path, level) -> la ligne du rapport
 """
 
+import re
 import tomllib
 from dataclasses import dataclass
 from pathlib import Path
@@ -122,9 +123,12 @@ def _belongs(setting: _Setting, level: str) -> bool:
 
 
 def _missing(text: str, settings: list[_Setting]) -> list[_Setting]:
-    """Les réglages que le fichier ne donne pas."""
+    """Les réglages que le fichier ne donne pas et ne porte pas déjà en commentaire."""
     values = configs.migrated_capacity(tomllib.loads(text))
-    return [setting for setting in settings if not _given(values, setting.path)]
+    commented = _commented_lines(text)
+    return [setting for setting in settings
+            if not _given(values, setting.path)
+            and (setting.table, _commented(setting.lines)[0].rstrip()) not in commented]
 
 
 def _given(values, path: tuple) -> bool:
@@ -133,6 +137,23 @@ def _given(values, path: tuple) -> bool:
             return False
         values = values[key]
     return True
+
+
+def _commented_lines(text: str) -> set[tuple[tuple, str]]:
+    """Les lignes du fichier, chacune avec sa table : le dernier en-tête vu, actif ou commenté. Une ligne active rend la
+    main à l'en-tête actif."""
+    lines = text.splitlines(keepends=True)
+    tables = _active_tables(lines)
+    found, active, current = set(), (), ()
+    for at, line in enumerate(lines):
+        if at in tables:
+            active = current = tables[at]
+        elif _is_active(line):
+            current = active
+        elif re.match(r"#\s*\[", line):
+            current = _table_of(line[1:].lstrip()) or current
+        found.add((current, line.rstrip()))
+    return found
 
 
 # ---------- la place des réglages ajoutés ----------
