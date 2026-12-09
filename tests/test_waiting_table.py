@@ -55,3 +55,23 @@ class ProjectTableTest(unittest.TestCase):
 
     def test_seules_les_issues_du_projet(self):
         self.assertEqual([line[1] for line in _lines(_page(WAITING, MURPHY))], ["#12", "#9"])
+
+
+@unittest.skipUnless(shutil.which("node"), "node is not installed")
+class NothingOrUnknownTest(unittest.TestCase):
+    """C3 : rien n'attend, ou on ne sait pas."""
+
+    def read(self, html: str) -> str:
+        return _words(_section(html))
+
+    def test_une_file_vide_se_dit_en_une_ligne_sans_table(self):
+        html = _page([])
+        self.assertEqual(self.read(html), "Nothing is waiting to start")
+        self.assertNotIn("<table", _section(html))
+
+    def test_un_projet_sans_issue_en_attente(self):
+        self.assertEqual(self.read(_page(WAITING, "acme/shop")), "Nothing is waiting to start")
+
+    def test_sans_instantane_la_file_n_est_pas_dite_vide(self):
+        for choose in ("all", MURPHY):
+            self.assertEqual(self.read(_page(None, choose)), "Queue not read yet")
