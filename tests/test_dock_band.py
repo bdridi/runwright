@@ -18,7 +18,7 @@ def _band(state: str, live: tuple[str, ...] = ()) -> str:
 
 def _part(html: str, name: str) -> str:
     """Le texte lu dans la partie `dk-txt` ou `dock-acts` du bandeau, jusqu'à la partie suivante."""
-    return _words(re.search(rf'<span class="{name}">(.*?)(?=<span class="(?:dk-scene|dock-acts)|$)', html, re.S).group(1))
+    return _words(re.search(rf'<span class="{name}">(.*?)(?=<span class="(?:dk-chips|dk-scene|dock-acts)|$)', html, re.S).group(1))
 
 
 @unittest.skipUnless(shutil.which("node"), "node is not installed")
@@ -26,22 +26,13 @@ class SailingBandTest(unittest.TestCase):
     """C1 : en mer."""
 
     def test_le_bandeau_dit_ce_que_fait_la_machine(self):
-        self.assertEqual("Sailing · the machine takes new runs", _part(_band("sailing"), "dk-txt"))
+        self.assertEqual("Sailing · no run at sea", _part(_band("sailing"), "dk-txt"))
 
-    def test_le_voilier_est_sur_la_vague(self):
-        self.assertRegex(_band("sailing"), r'<span class="dk-scene" aria-hidden="true"><span class="dk-wave"></span>'
-                                           r'<span class="dk-boat"><svg')
+    def test_la_mer_porte_la_vague(self):
+        self.assertIn('<span class="dk-scene fleet"><span class="dk-wave" aria-hidden="true"></span>', _band("sailing"))
 
     def test_le_bouton_dock_et_son_indice(self):
         self.assertEqual("park runs waiting on a gate Dock", _part(_band("sailing"), "dock-acts"))
-
-
-class GlidingBoatStyleTest(unittest.TestCase):
-    """C1 : le bateau glisse lentement le long de la vague."""
-
-    def test_le_bateau_traverse_la_scene_en_28_secondes(self):
-        self.assertIn("animation:dkglide 28s linear infinite", _rule(".dk-boat"))
-        self.assertIn("@keyframes dkglide { from { left:-30px; } to { left:100%; } }", PAGE.read_text())
 
 
 LIVE_RUNS = ("build-73-3ae2", "heal-21-9c0d")
@@ -158,8 +149,7 @@ class ReducedMotionStyleTest(unittest.TestCase):
     def test_rien_d_autre_que_des_animations_ne_fait_bouger_le_bandeau(self):
         self.assertNotIn("transition:", _band_style())
 
-    def test_le_bateau_arrete_reste_visible_et_pres_du_phare_a_quai(self):
-        self.assertIn(".dk-boat { left:40%; }", _reduced_motion_style())
+    def test_le_bateau_arrete_reste_pres_du_phare(self):
         self.assertIn(".dk-scene.approach .dk-boat { left:calc(100% - 62px); }", _reduced_motion_style())
 
 

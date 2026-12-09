@@ -16,7 +16,7 @@ FAKE_BROWSER = """
 const elements = {};
 const document = {documentElement:{dataset:{}}, activeElement:null, querySelector:() => null, querySelectorAll:() => [],
   getElementById:id => elements[id] ||= {innerHTML:'', textContent:'', title:'', value:'', dataset:{}, clientWidth:900, focus() {}}};
-const matchMedia = () => ({matches:false});
+let matchMedia = () => ({matches:false});
 const location = {hash:''};
 const history = {replaceState:(_s, _t, url) => { location.hash = url; }};
 const localStorage = {getItem:() => '', setItem() {}};

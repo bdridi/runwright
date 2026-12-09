@@ -6,7 +6,8 @@ Il lit la base (schéma de `docs/architecture.md` §7), par une connexion `mode=
 aucun appel à GitHub ni à Orca. N'écoute que sur 127.0.0.1.
 
 API JSON :
-- `/api/overview?since=<version>` : runs vivants (chacun avec `worker`, qui le tient : `at_work.py`), escalades
+- `/api/overview?since=<version>` : runs vivants (chacun avec `worker`, qui le tient : `at_work.py`, et `progress`,
+  jusqu'où il est allé, de 0 à 1 ou `null` : `progress.py`), escalades
   ouvertes (chacune avec `holder`, qui doit décider), agents, workflows, missions, coûts, capacité
   (les couloirs que donne le fournisseur `lanes` de l'appelant, et leur usage ; `null` sans fournisseur), `doctor`
   (le dernier rapport du doctor, tel que `doctor.json` le porte ; `null` sans lui) et `aliases` (`{owner/repo: alias}`,
@@ -61,6 +62,7 @@ from runwright import doctor_report, quota, waiting_snapshot
 from runwright.dashboard import box_office, issue_cost, programme, run_list
 from runwright.dashboard.at_work import with_workers
 from runwright.dashboard.flow import flow_of
+from runwright.dashboard.progress import with_progress
 
 ROOT = Path(__file__).resolve().parent
 DEFAULT_PORT = 7800
@@ -138,7 +140,7 @@ def overview(connection, since="", capacity=None, dock_path=None, lanes=None, do
         "version": version,
         "projects": _projects(connection),
         "agents": _rows(connection, "SELECT name, terminal, status, model, updated_at FROM agents ORDER BY name"),
-        "live": runs,
+        "live": with_progress(connection, runs),
         "waiting": None if queue is None else _not_started(queue["waiting"], runs),
         "escalations": _escalations(connection, runs),
         "workflows": _workflows(connection),
