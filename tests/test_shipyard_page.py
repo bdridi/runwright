@@ -6,6 +6,7 @@ import re
 import shutil
 import unittest
 
+from runwright import shipyard
 from tests.test_dashboard_english import EMPTY_OVERVIEW, _play, _words
 
 PLUGIN = ["build", "frame", "heal", "qualify", "quick", "shape", "strict-quick"]
@@ -109,6 +110,80 @@ class ShipyardValidityTest(unittest.TestCase):
             _row("odd", "machine", valid=False, error="missing key 'input'", line=0)]}
         self.assertIn('<span class="err">missing key \'input\'</span>',
                       _sections(_list(found))["Machine 1"])
+
+
+def _open(found: dict, project: str = "all") -> str:
+    return _play(f"project = {json.dumps(project)}; return shipyardWorkflow(given.data);",
+                 {**EMPTY_OVERVIEW, "aliases": {}}, found)
+
+
+def _build() -> dict:
+    """Le workflow `build` du plugin, comme le sert le fournisseur (son YAML et son dessin)."""
+    return shipyard.workflow(None, "plugin", "build")
+
+
+def _boxes(html: str) -> dict:
+    pattern = r'<div class="gn bp([^"]*)" style="[^"]*left:([\d.]+)px;top:([\d.]+)px;.*?<b>([^<]*)</b>'
+    return {name: {"kind": kind.strip(), "x": float(x), "y": float(y)} for kind, x, y, name in re.findall(pattern, html, re.S)}
+
+
+@unittest.skipUnless(shutil.which("node"), "node is not installed")
+class ShipyardWorkflowTest(unittest.TestCase):
+    def test_c3_le_nominal_tient_sur_une_ligne_de_home_worktree_a_done_dans_l_ordre(self):
+        boxes = _boxes(_open(_build()))
+        nominal = [n for n in ("home_worktree", "plan", "plan_gate", "worktree", "code", "proof", "publish", "review", "wait_ci",
+                               "merge", "done") if n in boxes]
+        self.assertEqual("home_worktree", nominal[0])
+        self.assertEqual("done", nominal[-1])
+        self.assertEqual({boxes["home_worktree"]["y"]}, {boxes[n]["y"] for n in nominal})
+        self.assertEqual(sorted(boxes[n]["x"] for n in nominal), [boxes[n]["x"] for n in nominal])
+
+    def test_c3_les_retours_sont_en_pointilles_avec_leur_max_et_les_fins_sont_dessous(self):
+        html = _open(_build())
+        boxes = _boxes(html)
+        self.assertIn("escalate", boxes)
+        self.assertEqual(html.count("stroke-dasharray:6 4"), html.count('class="gl bk"'))  # chaque retour : une arche et sa pastille
+        self.assertGreaterEqual(html.count("back ≤2</span>"), 2)
+        for end in [name for name in ("escalate", "park") if name in boxes]:
+            self.assertGreater(boxes[end]["y"], boxes["done"]["y"])
+        self.assertIn("title=\"rejected → code, at most 2 times\"", html)
+        self.assertIn("title=\"red → code, at most 2 times\"", html)
+
+    def test_c3_chaque_noeud_est_au_repos_et_le_dessin_de_la_page_de_run_ne_bouge_pas(self):
+        html = _open(_build())
+        self.assertEqual(html.count('<div class="gn '), html.count('<div class="gn bp'))
+        self.assertNotIn('class="gn now', html)
+
+    def test_c3_le_yaml_est_numerote_et_garde_ses_commentaires(self):
+        found = _build()
+        html = _open(found)
+        lines = re.findall(r'<div class="yl"><i>(\d+)</i>', html)
+        self.assertEqual([str(i) for i in range(1, len(found["text"].rstrip("\n").split("\n")) + 1)], lines)
+        self.assertIn("<em>#", html)
+
+    def test_c3_un_workflow_invalide_marque_sa_ligne_et_n_a_pas_de_graphe(self):
+        found = {**_build(), "valid": False, "flow": None, "line": 3, "error": "line 3: node 'review': unknown target node 'ship'"}
+        html = _open(found)
+        self.assertEqual(1, html.count('<div class="yl bad"><i>3</i>'))
+        self.assertIn("No graph: the workflow does not load", _words(html))
+        self.assertNotIn('class="gn', html)
+        self.assertIn("line 3: node 'review': unknown target node 'ship'", _words(html))
+
+    def test_c3_une_erreur_sans_ligne_ne_marque_aucune_ligne(self):
+        html = _open({**_build(), "valid": False, "flow": None, "line": 0, "error": "missing key 'input'"})
+        self.assertNotIn('yl bad', html)
+        self.assertIn("No graph", html)
+
+    def test_c3_l_adresse_ouvre_le_workflow_et_le_shipyard_le_demande_au_serveur(self):
+        route = _play("location.hash = '#/shipyard/workflows/plugin/build'; return shipyardRoute();")
+        self.assertEqual({"view": "workflows", "layer": "plugin", "name": "build"}, route)
+        asked = _play("location.hash = '#/shipyard/workflows/machine/review-only'; project = 'bdridi/flownest';"
+                      "const one = shipyardUrl(); location.hash = '#/shipyard/workflows'; project = 'all'; return [one, shipyardUrl()];")
+        self.assertEqual(["/api/shipyard/workflow?project=bdridi%2Fflownest&layer=machine&name=review-only",
+                          "/api/shipyard/workflows?project="], asked)
+
+    def test_c3_un_workflow_introuvable_le_dit(self):
+        self.assertIn("not found any more", _open({"error": "not found"}))
 
 
 if __name__ == "__main__":

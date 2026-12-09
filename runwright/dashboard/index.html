@@ -1238,6 +1238,59 @@ function laneNames(placed, model) {
 const graphLegend = () => `<div class="glegend">
   <span><i class="ln" style="background:var(--developer)"></i>step taken, coloured by where it starts</span><span><i class="ln" style="background:var(--back)"></i>back (rejection, loop)</span>
   <span><i class="ln" style="height:0;border-top:2px dashed var(--muted)"></i>not taken</span><span><i style="width:10px;height:10px;border-radius:3px;box-shadow:0 0 0 3px var(--q-dot);display:inline-block"></i>current</span><span>×N: number of passes</span></div>`;
+/* Le dessin d'un workflow sans run : le nominal sur une ligne, les autres nœuds et les fins dessous ; chaque transition
+   tracée, les retours en arches pointillées (« back ≤N »), les sorties vers escalate et park en traits pâles. */
+const ENDINGS = ['escalate', 'park'];
+function blueprint(flow) {
+  NODE_H = 58;   // `curve` lit NODE_H : le dessin sans run a la hauteur d'un nœud simple
+  const nominal = nominalPath(flow), by = Object.fromEntries(flow.nodes.map(n => [n.name, n])), stage = {nominal};
+  const pairs = {};
+  for (const n of flow.nodes) for (const t of n.on) (pairs[`${n.name}>${t.next}`] ||= {a:n.name, b:t.next, results:[], max:null}).results.push(t.result), t.max && (pairs[`${n.name}>${t.next}`].max = t.max);
+  for (const n of flow.nodes.filter(n => n.kind === 'parallel')) for (const b of n.target) pairs[`${n.name}>${b}`] ||= {a:n.name, b, results:['branch'], max:null};
+  const edges = Object.values(pairs);
+  const box = name => {
+    const node = by[name], look = stepLook(node || {}, name), sub = look.sub + (node?.for_each ? ' · per repo' : '');
+    return {name, node, look:{...look, sub}, w:Math.max(118, Math.round(Math.max(name.length, sub.length + 2) * 7.2) + 56)};
+  };
+  const backs = edges.filter(e => nominal.includes(e.a) && isBack(e, stage));
+  // le nominal sur une ligne, assez bas pour que l'arche la plus haute (30 + 0,14 × l'écart) et sa pastille tiennent
+  const GAP = 46, placed = {}, center = n => placed[n].x + placed[n].w / 2;
+  let x = 0;
+  for (const name of nominal) { placed[name] = {...box(name), x}; x += placed[name].w + GAP; }
+  const top = Math.max(24, ...backs.map(e => 30 + Math.abs(center(e.a) - center(e.b)) * .14 + 18));
+  for (const name of nominal) placed[name].y = top;
+  // dessous : les nœuds hors nominal, sous celui d'où l'on y va, puis les fins
+  const under = top + NODE_H + STAGE.below + 20, others = flow.nodes.map(n => n.name).filter(n => !nominal.includes(n));
+  const ends = ENDINGS.filter(n => edges.some(e => e.b === n));
+  let right = 0;
+  for (const name of others) {
+    const from = edges.find(e => e.b === name && placed[e.a]);
+    placed[name] = {...box(name), extra:true, y:under}; placed[name].x = Math.max(from ? placed[from.a].x : 0, right); right = placed[name].x + placed[name].w + 30;
+  }
+  for (const name of ends) { placed[name] = {...box(name), extra:true, end:true, y:under}; placed[name].x = Math.max(right, x / 2 - placed[name].w / 2); right = placed[name].x + placed[name].w + 30; }
+  const NH = NODE_H, drawn = edges.filter(e => placed[e.a] && placed[e.b]).map(e => {
+    const a = placed[e.a], b = placed[e.b], toEnd = ENDINGS.includes(e.b), back = !toEnd && isBack(e, stage);
+    if (toEnd && !a.extra) {   // vers une fin : on descend du nœud et l'on rejoint la fin par en haut
+      const p0 = [a.x + a.w / 2, a.y + NH], p3 = [b.x + b.w / 2, b.y], k = (p3[1] - p0[1]) / 2;
+      return {...e, toEnd, d:`M ${round1(p0[0])} ${round1(p0[1])} C ${round1(p0[0])} ${round1(p0[1] + k)}, ${round1(p3[0])} ${round1(p3[1] - k)}, ${round1(p3[0])} ${round1(p3[1] - 7)}`,
+        head:`M ${round1(p3[0])} ${round1(p3[1])} L ${round1(p3[0] - 4.5)} ${round1(p3[1] - 9)} L ${round1(p3[0] + 4.5)} ${round1(p3[1] - 9)} Z`};
+    }
+    return {...e, toEnd, back, ...curve(a, b, back)};
+  });
+  const color = e => e.toEnd ? 'var(--muted)' : e.back ? 'var(--back)' : `var(--${placed[e.a].look.c}, var(--script))`;
+  const paths = drawn.map(e => e.toEnd
+    ? `<path d="${e.d}" fill="none" style="stroke:var(--muted);stroke-width:1.2;opacity:.35"/><path d="${e.head}" style="fill:var(--muted);opacity:.35"/>`
+    : `<path d="${e.d}" fill="none" style="stroke:${color(e)};stroke-width:${e.back ? 1.8 : 2}${e.back ? ';stroke-dasharray:6 4' : ''}"/><path d="${e.head}" style="fill:${color(e)}"/>`).join('');
+  const labels = drawn.filter(e => e.back).map(e => `<span class="gl bk" title="${esc(e.results.join(', '))} → ${esc(e.b)}${e.max ? `, at most ${e.max} time${e.max > 1 ? 's' : ''}` : ''}" style="--c:var(--back);left:${round1(e.mid[0])}px;top:${round1(e.mid[1])}px">back${e.max ? ` ≤${e.max}` : ''}</span>`).join('');
+  const nodes = Object.values(placed).map(n => `<div class="gn bp${n.end || n.name === 'done' ? ' end' : ''}" style="--c:var(--${n.look.c}, var(--script));left:${n.x}px;top:${n.y}px;width:${n.w}px;height:${NH}px">
+      <span class="gi"><i class="fa-solid ${n.look.icon}"></i></span><span class="gt"><b>${esc(n.name)}</b><small>${esc(n.look.sub)}</small></span></div>`).join('');
+  const width = Math.max(...Object.values(placed).map(n => n.x + n.w)) + 20, height = Math.max(...Object.values(placed).map(n => n.y)) + NH + 30;
+  return `<div class="gwrap"><div class="graph" style="width:${width}px;height:${height}px"><svg width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" aria-hidden="true">${paths}</svg>${labels}${nodes}</div></div>`;
+}
+const blueprintLegend = () => `<div class="glegend">
+  <span><i class="ln" style="background:var(--developer)"></i>transition, coloured by where it starts</span>
+  <span><i class="ln" style="height:0;border-top:2px dashed var(--back);background:none"></i>back: a loop · ≤N: at most N times</span>
+  <span><i class="ln" style="background:var(--muted);opacity:.4"></i>to escalate or park</span></div>`;
 function pathChart(events, run) {
   const {path, edges, end} = transitionsOf(events, run);
   if (!path.length) return '';
@@ -1982,18 +2035,40 @@ function listRow(w) {
     <span class="in">input: ${esc(inputWord(w.input) || '—')}</span><span class="ds">${esc(w.description || '')}</span><span class="mk">${marks}</span>
     ${w.valid ? '' : `<span class="err">${esc(w.error)}</span>`}</a>`;
 }
+const fileOf = (layer, name) => layer === 'plugin' ? `workflows/${name}.yaml` : layer === 'machine' ? `~/.runwright/workflows/${name}.yaml` : `${syAlias(project)}/.runwright/workflows/${name}.yaml`;
+/* Un workflow ouvert : son graphe, puis son YAML tel qu'écrit, la ligne fautive marquée. */
+function shipyardWorkflow(w) {
+  if (w.error === 'not found') return '<p class="empty">This workflow is not found any more.</p>';
+  const meta = [`<span class="sy-tag">${esc(w.layer)}</span>`, `<code>${esc(fileOf(w.layer, w.name))}</code>`, `input: ${esc(inputWord(w.input) || '—')}`,
+    ...w.overrides.map(l => `overrides the ${esc(l)}'s ${esc(w.name)}`), w.overridden_by ? `overridden by the ${esc(w.overridden_by)}'s ${esc(w.name)}` : ''].filter(Boolean).map(x => `<span>${x}</span>`).join('<span class="faint">·</span>');
+  const graph = w.valid ? `${blueprintLegend()}${blueprint(w.flow)}` : '<div class="sy-nograph"><i class="fa-solid fa-diagram-project"></i> No graph: the workflow does not load</div>';
+  return `<div class="crumbs"><a href="#/shipyard/workflows">Shipyard</a> › <a href="#/shipyard/workflows">Workflows</a> › <b>${esc(w.name)}</b></div>
+    ${shipyardHead(`<span class="mono">${esc(w.name)}</span>`, `${famPill(w.family)} ${validity(w)}`)}
+    <div class="sy-meta">${w.description ? `<span>${esc(w.description)}</span><span class="faint">·</span>` : ''}${meta}</div>
+    <section class="card sy-card"><h3>Graph</h3>${graph}</section>
+    <section class="card sy-card"><h3>YAML ${w.valid ? '' : `<span class="sy-v bad"><i class="fa-solid fa-triangle-exclamation"></i>${esc(w.error)}</span>`}</h3>${yamlView(w.text, w.valid ? 0 : w.line)}</section>`;
+}
+function yamlView(text, bad) {
+  const paint = line => esc(line).replace(/^(\s*(?:- )?)([\w-]+):/, '$1<b>$2</b>:').replace(/(^|\s)(#.*)$/, '$1<em>$2</em>');
+  return `<div class="ycode">${text.replace(/\n$/, '').split('\n').map((line, i) => `<div class="yl${i + 1 === bad ? ' bad' : ''}"><i>${i + 1}</i><code>${paint(line) || ' '}</code></div>`).join('')}</div>`;
+}
+/* Un YAML invalide s'ouvre sur sa ligne fautive. */
+function focusBadLine() {
+  const code = document.querySelector('.ycode'), bad = code?.querySelector('.yl.bad');
+  if (bad && !code.dataset.focused) { code.dataset.focused = '1'; code.scrollTop = Math.max(0, bad.offsetTop - code.clientHeight / 3); }
+}
 function shipyardPage() {
   if (!DATA) return '<p class="loading" role="status">Reading the Shipyard…</p>';
   if (DATA.error) return `<p class="empty">${esc(DATA.error)}</p>`;
-  return shipyardList(DATA);
+  return shipyardRoute().layer ? shipyardWorkflow(DATA) : shipyardList(DATA);
 }
 /* Rendu seulement au changement de route ou de projet : le Shipyard n'est pas sur le rythme de la vue d'ensemble. */
 const shipyardKey = () => { const {view, layer, name} = shipyardRoute(); return `shipyard/${view}/${layer}/${name}@${project}`; };
-const loadShipyard = async () => {
+const shipyardUrl = () => {
   const {layer, name} = shipyardRoute(), scope = `project=${project === 'all' ? '' : encodeURIComponent(project)}`;
-  const path = layer ? `workflow?${scope}&layer=${encodeURIComponent(layer)}&name=${encodeURIComponent(name)}` : `workflows?${scope}`;
-  return (await fetch(`/api/shipyard/${path}`, {cache:'no-store'})).json();
+  return `/api/shipyard/${layer ? `workflow?${scope}&layer=${encodeURIComponent(layer)}&name=${encodeURIComponent(name)}` : `workflows?${scope}`}`;
 };
+const loadShipyard = async () => (await fetch(shipyardUrl(), {cache:'no-store'})).json();
 const PAGES = {overview:overviewPage, wf:workflowsPage, run:runPage, missions:rt => missionsPage(rt.id), shipyard:shipyardPage, costs:costsPage, clinic:clinicPage};
 async function render() {
   const rt = route();
@@ -2012,6 +2087,7 @@ async function render() {
   }
   paintTicks();
   fitObjectives();
+  if (rt.page === 'shipyard') focusBadLine();
 }
 let drawnDark = null;
 /* Le HTML peint ne contient pas le temps relatif. On ne réécrit #page qu'au changement de route, ou quand la structure
