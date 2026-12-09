@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
 
-from runwright import actions, capacity, instructions, machine, monitor, philosophy, routing, triggers, upgrade
+from runwright import actions, branches, capacity, instructions, machine, monitor, philosophy, routing, triggers, upgrade
 from runwright import workflow as workflows
 from runwright.config import FIELD_VALUES, director_statuses, field_names, load_config, queue_settings, runwright_home
 
@@ -260,6 +260,7 @@ def _settings_checks(ports, alias: str, path: Path, settings: dict) -> list[Chec
     checks = _guarded(alias, "config", partial(_config, alias, settings))
     checks += _guarded(alias, "capacity", partial(_capacity, alias, path, settings))
     checks += _guarded(alias, "triggers", partial(_triggers, alias, path, settings))
+    checks += _guarded(alias, "branches", partial(_branches, alias, path, settings))
     checks += _guarded(alias, "workflows", partial(_workflows, alias, path, settings))
     checks += _guarded(alias, "roles", partial(_role_files, alias, path / ".runwright" / "roles", settings))
     checks += _guarded(alias, "philosophy", partial(_philosophy, alias, str(path), settings["repos"]))
@@ -297,6 +298,14 @@ def _triggers(alias: str, path: Path, settings: dict) -> list[Check]:
     found = [Check(FAILING, alias, "triggers", error, "fix .runwright/config.toml")
              for error in triggers.errors(settings, capacity.layers_of(settings, None))]
     return found or [Check(OK, alias, "triggers", f"{len(settings.get('triggers') or {})} cells")]
+
+
+def _branches(alias: str, path: Path, settings: dict) -> list[Check]:
+    """La table `[branches]` : chaque préfixe doit pouvoir commencer un nom de branche."""
+    settings = {**settings, "project_dir": str(path)}
+    found = [Check(FAILING, alias, "branches", error, "fix [branches] in that layer's config")
+             for error in branches.errors(settings)]
+    return found or [Check(OK, alias, "branches", f"{len(settings.get('branches') or {})} prefixes")]
 
 
 def _lower_lanes(warning: str) -> str:

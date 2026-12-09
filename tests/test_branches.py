@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from runwright import actions, effective
+from runwright import actions, branches, effective
 from runwright.config import load_config
 from tests.test_actions import _ctx, _Issue
 
@@ -96,3 +96,25 @@ class ExistingBranchTest(_Layers):
     def test_c4_un_repo_entre_en_jeu_apres_prend_la_branche_du_run(self):
         ctx = self.resumed("web")
         self.assertEqual([("/web", self.OLD)], ctx.ports.orchestrator.created)
+
+
+class InvalidPrefixTest(_Layers):
+    def test_c5_un_prefixe_invalide_est_refuse_sans_creer_de_branche(self):
+        for value in ("my fix", "", "a..b", "fix/", "/fix", ".fix", "fix.", "a//b", "a/.b", "-fix", "a.lock"):
+            with self.subTest(value):
+                ctx = _ctx(self.config(project=f'[branches]\nBug = "{value}"\n'))
+                ctx.ports.code_host.issues[42] = _Issue(42, TITLE, type="Bug")
+                with self.assertRaises(branches.InvalidPrefix) as refusal:
+                    actions.worktree(ctx)
+                self.assertEqual(f'invalid branch prefix "{value}" for branches.Bug (project): '
+                                 "use letters, digits, '.', '_', '-' or an inner '/'", str(refusal.exception))
+                self.assertEqual([], ctx.ports.orchestrator.created)
+
+    def test_c5_une_barre_interieure_et_les_signes_permis_passent(self):
+        config = self.config(project='[branches]\nBug = "team/bug_fix-1.x"\n')
+        self.assertEqual(f"team/bug_fix-1.x/148-{SLUG}", self.branch(config, "Bug"))
+
+    def test_c5_le_refus_nomme_la_couche_qui_donne_la_valeur(self):
+        config = self.config(machine='[branches]\n"*" = "my work"\n')
+        self.assertEqual(['invalid branch prefix "my work" for branches.* (machine): '
+                          "use letters, digits, '.', '_', '-' or an inner '/'"], branches.errors(config))

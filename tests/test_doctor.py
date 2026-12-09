@@ -88,7 +88,7 @@ class HealthyTest(DoctorCase):
         self.assertEqual(names, ["tool git", "tool python3", "tool gh", "tool claude", "tool orca", "gh auth", "home",
                                  "launcher", "version", "terminal first-mate", "terminal monitor",
                                  "terminal dashboard", "mailbox first-mate", "roles", "philosophy", "registry", "config",
-                                 "capacity", "triggers", "workflows", "roles", "philosophy",
+                                 "capacity", "triggers", "branches", "workflows", "roles", "philosophy",
                                  "repo flownest-api", "queue field Runwright Status", "queue field Runwright Size",
                                  "queue field Runwright Trust", "ci secrets flownest-api"])
 
@@ -567,6 +567,16 @@ class DirectorStatusesTest(DoctorCase):
 
     def test_c2_sans_statut_ajoute_il_n_y_a_pas_de_ligne(self):
         self.assertEqual([], self.lines(""))
+
+
+class BranchesTest(DoctorCase):
+    def test_c5_un_prefixe_invalide_est_en_echec_avec_la_cle_la_valeur_et_la_couche(self):
+        file = self.project_dir / ".runwright" / "config.toml"
+        file.write_text(file.read_text() + '[branches]\nBug = "my fix"\n')
+        checks, lines = self.run_doctor()
+        self.assertIn('failing flownest: branches: invalid branch prefix "my fix" for branches.Bug (project): '
+                      "use letters, digits, '.', '_', '-' or an inner '/' -> fix [branches] in that layer's config", lines)
+        self.assertTrue(doctor.has_failure(checks))
 
 
 if __name__ == "__main__":
