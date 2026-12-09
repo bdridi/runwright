@@ -84,7 +84,6 @@ class ScenarioTest(_TemporaryFolders):
         self.assertIn("# machine_lanes = 10", text)
         self.assertIn("# [dashboard]\n", text)
 
-    @unittest.expectedFailure
     def test_c3_la_config_effective_ne_change_pas(self):
         from runwright import config_file
         path = self.write_project_config(FLOWNEST)
@@ -103,16 +102,37 @@ class ScenarioTest(_TemporaryFolders):
         self.assertEqual(tomllib.loads(FLOWNEST), tomllib.loads(completed))
 
 
+class CompletedTest(_TemporaryFolders):
+    def test_c3_les_valeurs_lues_ne_changent_pas(self):
+        from runwright import config_file
+        for text in ("", FLOWNEST):
+            result, added = config_file.completed(text, "project")
+            self.assertGreater(added, 0)
+            self.assertEqual(tomllib.loads(text), tomllib.loads(result))
+
+    def test_c3_rien_ne_s_insere_dans_une_valeur_sur_plusieurs_lignes(self):
+        from runwright import config_file
+        text = 'note = """\n[ci]\n# fin"""\n\n[charters.captain]\nnever = [\n"a",\n]'
+        result, _ = config_file.completed(text, "project")
+        self.assertEqual(tomllib.loads(text), tomllib.loads(result))
+
+    def test_c3_une_table_active_recoit_ses_reglages_a_leur_place(self):
+        from runwright import config_file
+        result, _ = config_file.completed('[trust]\ndefault = "full"\n\n[proof]\ncommand = "make test"\n', "project")
+        self.assertTrue(result.startswith("# max_exchange_rounds = 3"), result)
+        self.assertIn('[trust]\ndefault = "full"\n\n[proof]\n', result)
+        self.assertIn("\n# [trust.full] ", result)
+        self.assertNotIn("# [trust] ", result)
+
+
 class DefaultsDriftTest(unittest.TestCase):
     """Le gabarit vient des défauts eux-mêmes : décommenté en entier, il les redonne."""
 
-    @unittest.expectedFailure
     def test_le_rendu_de_la_machine_decommente_redonne_tous_les_defauts(self):
         from runwright import config_file
         text, _ = config_file.completed("", "machine")
         self.assertEqual(tomllib.loads(DEFAULTS), tomllib.loads(_uncommented(text.removeprefix(config_file.MACHINE_PREAMBLE))))
 
-    @unittest.expectedFailure
     def test_chaque_reglage_de_la_machine_seule_existe_dans_les_defauts(self):
         from runwright import config_file
         for dotted in config_file.MACHINE_ONLY:
