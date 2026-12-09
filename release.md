@@ -1,5 +1,11 @@
 # Release notes
 
+## 0.52.0
+
+### Features
+
+- The Shipyard can delete a machine or project workflow, saying what the deletion uncovers, and refuses while a live run uses it. (#166)
+
 ## 0.51.0
 
 ### Features
