@@ -608,6 +608,9 @@ pre.text { white-space:pre-wrap; word-break:break-word; margin:6px 0 0; padding:
   .sy-row.under { opacity:.55; } .sy-row .err { grid-column:1 / -1; font-family:"Geist Mono", ui-monospace, monospace; font-size:12px; color:var(--bad); }
   .sy-v { display:inline-flex; align-items:center; gap:5px; font-size:11.5px; font-weight:600; padding:1px 8px; border-radius:999px; white-space:nowrap; } .sy-v.ok { background:var(--ok-bg); color:var(--ok); } .sy-v.bad { background:var(--bad-bg); color:var(--bad); }
   .sy-tag { display:inline-flex; align-items:center; gap:5px; font-size:11.5px; padding:1px 8px; border-radius:999px; border:1px solid var(--line); color:var(--muted); white-space:nowrap; }
+  .sy-tbl { width:100%; border-collapse:collapse; font-size:13px; } .sy-tbl th { text-align:left; font-size:11px; text-transform:uppercase; letter-spacing:.05em; color:var(--muted); font-weight:600; padding:8px 12px; border-bottom:1px solid var(--line); }
+  .sy-tbl td { padding:9px 12px; border-top:1px solid var(--line); vertical-align:top; } .sy-tbl td.nm { font-family:"Geist Mono", ui-monospace, monospace; font-weight:600; white-space:nowrap; } .sy-tbl tr.grp td { background:var(--soft); font-size:11px; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); font-weight:600; padding:5px 12px; }
+  .sy-res { display:flex; flex-wrap:wrap; gap:4px; } .sy-res code { font-size:11.5px; padding:0 6px; border-radius:5px; background:var(--soft); }
   .sy-empty { padding:14px 16px; color:var(--muted); font-size:13px; }
   .sy-note { margin:4px 0 16px; padding:10px 14px; border:1px dashed var(--line); border-radius:var(--radius); color:var(--muted); font-size:13px; }
   .sy-meta { display:flex; flex-wrap:wrap; gap:8px 14px; align-items:center; color:var(--muted); font-size:13px; margin:-4px 0 14px; } .sy-meta code { font-size:12px; }
@@ -1998,7 +2001,7 @@ async function dockCommand(name) {
   await refresh();
 }
 /* --- le Shipyard : les workflows d'un projet et de la machine, lus dans leurs fichiers (jamais joués) --- */
-const SHIPYARD_TABS = [['workflows', 'Workflows'], ['capacity', 'Capacity']];
+const SHIPYARD_TABS = [['workflows', 'Workflows'], ['blocks', 'Building blocks'], ['capacity', 'Capacity']];
 const LAYERS = ['plugin', 'machine', 'project'];
 const LAYER_WORD = {plugin:'Plugin', machine:'Machine', project:'Project'};
 function shipyardRoute() {
@@ -2006,7 +2009,7 @@ function shipyardRoute() {
   const [, view = 'workflows', layer = '', name = ''] = path.split('/').map(decodeURIComponent);
   return {view, layer, name};
 }
-const shipyardTabOf = sr => sr.view === 'capacity' ? 'capacity' : 'workflows';
+const shipyardTabOf = sr => ['blocks', 'capacity'].includes(sr.view) ? sr.view : 'workflows';
 const syAlias = p => OV.aliases?.[p] || repoOf(p);
 const inputWord = i => i === 'issue_or_request' ? 'issue or request' : i;
 const wfHref = (layer, name) => `#/shipyard/workflows/${encodeURIComponent(layer)}/${encodeURIComponent(name)}`;
@@ -2056,15 +2059,32 @@ function focusBadLine() {
   if (bad && !code.dataset.focused) { code.dataset.focused = '1'; code.scrollTop = Math.max(0, bad.offsetTop - code.clientHeight / 3); }
 }
 function shipyardPage() {
-  if (shipyardTabOf(shipyardRoute()) === 'capacity') return capacityPage();
+  const tab = shipyardTabOf(shipyardRoute());
+  if (tab === 'capacity') return capacityPage();
   if (!DATA) return '<p class="loading" role="status">Reading the Shipyard…</p>';
+  if (tab === 'blocks') return shipyardBlocks(DATA);
   if (DATA.error && !DATA.name) return `<p class="empty">${DATA.error === 'not found' ? 'This workflow is not found any more.' : esc(DATA.error)}</p>`;
   return shipyardRoute().layer ? shipyardWorkflow(DATA) : shipyardList(DATA);
 }
 /* Rendu seulement au changement de route ou de projet : le Shipyard n'est pas sur le rythme de la vue d'ensemble. */
 const shipyardKey = () => { const {view, layer, name} = shipyardRoute(); return `shipyard/${view}/${layer}/${name}@${project}`; };
+/* Les briques : lues dans la config effective et dans leur source, rien d'écrit en dur dans la page. */
+const results = list => `<span class="sy-res">${list.map(r => `<code>${esc(r)}</code>`).join('')}</span>`;
+function shipyardBlocks(b) {
+  const action = a => `<tr><td class="nm">${esc(a.name)}</td><td>${esc(a.what)}${a.command ? `<div><code>${esc(a.command)}</code></div>` : ''}</td><td>${results(a.results)}</td><td class="faint">${esc(a.plays)}</td></tr>`;
+  const role = r => `<tr><td class="nm">${esc(r.name)}</td><td>${esc(r.skill)} · ${esc(r.model)}</td><td>${results(r.results)}</td><td><span class="sy-tag">${esc(r.layer)}</span></td></tr>`;
+  return `${shipyardHead('Building blocks', project === 'all' ? "what a node can be: the plugin's" : `what a node can be in <b>${esc(syAlias(project))}</b>`)}
+    <section class="card sy-card"><h3>Actions <em class="faint">action:</em></h3><div class="scroll-x"><table class="sy-tbl wide"><thead><tr><th>Action</th><th>What it does</th><th>Results</th><th>Plays</th></tr></thead><tbody>
+      <tr class="grp"><td colspan="4">Plugin</td></tr>${b.actions.map(action).join('')}
+      ${b.project_actions.length ? `<tr class="grp"><td colspan="4">Project ${esc(syAlias(project))}</td></tr>${b.project_actions.map(action).join('')}` : ''}</tbody></table></div></section>
+    <section class="card sy-card"><h3>Roles <em class="faint">role:</em></h3><div class="scroll-x"><table class="sy-tbl"><thead><tr><th>Role</th><th>Skill · model</th><th>Results</th><th>Layer</th></tr></thead><tbody>${b.roles.map(role).join('')}</tbody></table></div></section>
+    <section class="card sy-card"><h3>Gates, parallel and ends</h3><div class="scroll-x"><table class="sy-tbl"><tbody>
+      ${b.kinds.map(([k, what, res]) => `<tr><td class="nm">${esc(k)}</td><td>${esc(what)}</td><td>${results(res)}</td></tr>`).join('')}
+      ${b.ends.map(([k, what]) => `<tr><td class="nm">${esc(k)}</td><td colspan="2">${esc(what)}</td></tr>`).join('')}</tbody></table></div></section>`;
+}
 const shipyardUrl = () => {
   const {layer, name} = shipyardRoute(), scope = `project=${project === 'all' ? '' : encodeURIComponent(project)}`;
+  if (shipyardTabOf(shipyardRoute()) === 'blocks') return `/api/shipyard/blocks?${scope}`;
   return `/api/shipyard/${layer ? `workflow?${scope}&layer=${encodeURIComponent(layer)}&name=${encodeURIComponent(name)}` : `workflows?${scope}`}`;
 };
 const loadShipyard = async () => shipyardTabOf(shipyardRoute()) === 'capacity' ? {} : (await fetch(shipyardUrl(), {cache:'no-store'})).json();
