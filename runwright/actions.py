@@ -8,7 +8,7 @@ import time
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
-from runwright import issue_block, scope
+from runwright import drafts, issue_block, scope
 from runwright.config import field_names, queue_settings
 from runwright.isolation import run_environment
 from runwright.ports.code_host import RateLimited
@@ -155,9 +155,9 @@ def publish_issues(ctx: "ActionContext") -> "ActionResult":
     """
     context, host = ctx.state.context, ctx.ports.code_host
     published = context.setdefault("published", {})
-    spec_base = f"https://github.com/{_host_project(ctx)}/blob/main"
+    spec_base = drafts.spec_base(_host_project(ctx))
     queue = {**queue_settings(ctx.config), "publish_as": context.get("publish_as") or queue_settings(ctx.config)["publish_as"]}
-    for draft in _in_dependency_order(context.get("drafts") or []):
+    for draft in drafts.in_dependency_order(context.get("drafts") or []):
         if draft["key"] not in published:
             size_field = field_names(ctx.config)["size"]
             published[draft["key"]] = _publish_one(host, ctx.state.project, draft, published, spec_base, queue,
@@ -478,22 +478,6 @@ def _slug(title: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", ascii_title).strip("-")[:SLUG_MAX].strip("-") or "work"
 
 
-def _in_dependency_order(drafts: list[dict]) -> list[dict]:
-    """Tri topologique : un draft passe après les drafts dont il dépend (les numéros n'imposent rien)."""
-    keys = {d["key"] for d in drafts}
-    ordered, placed = [], set()
-    pending = list(drafts)
-    while pending:
-        ready = [d for d in pending if all(b not in keys or b in placed for b in d.get("blocked_by") or [])]
-        if not ready:
-            raise ValueError("circular dependency between drafts: " + ", ".join(d["key"] for d in pending))
-        for draft in ready:
-            ordered.append(draft)
-            placed.add(draft["key"])
-            pending.remove(draft)
-    return ordered
-
-
 CLOSING_VERBS = {"Opportunity": "Shaped into", "Capability": "Framed into"}  # le type de l'issue source, et ce que dit son commentaire
 
 
@@ -502,10 +486,10 @@ def _publish_one(host, project: str, draft: dict, published: dict, spec_base: st
     issue = host.find_issue_by_title(project, draft["title"])
     if issue is None:
         blockers = [published[b] if b in published else b for b in draft.get("blocked_by") or []]
-        issue = host.create_issue(project, draft["title"], _body_with_block(draft, spec_base), type=draft.get("type"),
+        issue = host.create_issue(project, draft["title"], drafts.body(draft, spec_base), type=draft.get("type"),
                                   milestone=draft.get("milestone"), blocked_by=blockers)
     if not issue.fields.get(queue["field"]):  # neuve, ou le crash a eu lieu avant `proposed` ; jamais sur une issue déjà avancée
-        host.set_field(project, issue.number, queue["field"], _published_state(queue))
+        host.set_field(project, issue.number, queue["field"], drafts.published_state(queue))
     if draft.get("size"):
         host.set_field(project, issue.number, size_field, draft["size"])
     return issue.number
@@ -536,19 +520,6 @@ def _source_of(ctx: "ActionContext") -> int | None:
     if type(source) is not int or source <= 0:
         raise ValueError(f"source must be an issue number of {ctx.state.project}, got {source!r}")
     return source
-
-
-def _published_state(queue: dict) -> str:
-    """La valeur de file des issues publiées : `publish_as` (`proposed` ou `ready`) donne la clé, sinon la valeur telle quelle."""
-    return queue.get(queue["publish_as"], queue["publish_as"])
-
-
-def _body_with_block(draft: dict, spec_base: str) -> str:
-    """Le corps du draft, avec le lien vers sa spec et le bloc `toml # runwright` de ses repos s'il en porte."""
-    body = draft.get("body", "")
-    if draft.get("spec"):
-        body = f"{body}\n\nSpec: {spec_base}/{draft['spec']}".strip()
-    return issue_block.write(body, {"repos": draft["repos"]}) if draft.get("repos") else body
 
 
 def _last_report(reports):

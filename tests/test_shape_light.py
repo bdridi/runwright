@@ -3,13 +3,15 @@
 import ast
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
+import textwrap
 import unittest
 from pathlib import Path
 
-from runwright import commands
+from runwright import commands, drafts
 
 ROOT = Path(__file__).resolve().parent.parent
 PLUGIN = ROOT / "plugins" / "runwright-shape"
@@ -36,6 +38,13 @@ def _write(root: Path, relative: str, content: str) -> Path:
 
 def _shipped_method(role: str) -> Path:
     return ROOT / "skills" / role / "method.md"
+
+
+def _step(name: str) -> str:
+    """Le texte d'une étape du skill, de son titre au suivant."""
+    steps = SKILL.read_text(encoding="utf-8").split("## Steps", 1)[1]
+    [step] = [step for step in re.split(r"(?m)^(?=\d\. \*\*)", steps) if re.match(rf"\d\. \*\*{name}\*\*", step)]
+    return step
 
 
 def _skill_command() -> str:
@@ -87,11 +96,13 @@ class ResolverTestCase(unittest.TestCase):
         return Path(folder.name).resolve()
 
     def instructions(self, role: str) -> str:
-        done = subprocess.run([sys.executable, str(PLUGIN / "cli" / "runwright"), "instructions", "--role", role],
-                              cwd=self.project, env={**os.environ, "RUNWRIGHT_HOME": str(self.home)},
-                              capture_output=True, text=True)
+        done = self.runwright("instructions", "--role", role)
         self.assertEqual((0, ""), (done.returncode, done.stderr))
         return done.stdout
+
+    def runwright(self, *arguments: str) -> subprocess.CompletedProcess:
+        return subprocess.run([sys.executable, str(PLUGIN / "cli" / "runwright"), *arguments], cwd=self.project,
+                              env={**os.environ, "RUNWRIGHT_HOME": str(self.home)}, capture_output=True, text=True)
 
 
 class ProjectLayersTest(ResolverTestCase):
@@ -143,6 +154,80 @@ class MachineLayerTest(ResolverTestCase):
         body = SKILL.read_text(encoding="utf-8")
         self.assertIn('Say this first, once: "Only the project\'s layers apply in the cloud."', body)
         self.assertTrue(_skill_command().startswith('RUNWRIGHT_HOME="$(mktemp -d)" '), _skill_command())
+
+
+class DraftsCommandTest(ResolverTestCase):
+    def drafts(self, content: str) -> subprocess.CompletedProcess:
+        file = _write(self.folder(), "drafts.json", content)
+        return self.runwright("drafts", "--repo", "acme/app", "--drafts", str(file))
+
+    def test_la_commande_rend_les_issues_en_json_sans_base_ni_github(self):
+        _write(self.project, ".runwright/config.toml", "")
+        done = self.drafts(json.dumps([{"key": "a", "title": "Préparer", "size": "small"}]))
+        self.assertEqual((0, ""), (done.returncode, done.stderr))
+        self.assertIn("Préparer", done.stdout)
+        printed = json.loads(done.stdout)
+        self.assertTrue(printed["runwright"])
+        self.assertEqual([{"field": "Runwright Size", "value": "small"}], [issue["size"] for issue in printed["issues"]])
+        self.assertEqual([], list(self.home.iterdir()))
+
+    def test_sans_config_de_projet_la_commande_le_dit(self):
+        done = self.drafts(json.dumps([{"key": "a", "title": "A"}]))
+        self.assertFalse(json.loads(done.stdout)["runwright"])
+
+    def test_un_fichier_sans_drafts_et_un_cycle_sont_refuses(self):
+        none = self.drafts("Specs only.")
+        self.assertEqual(1, none.returncode)
+        self.assertRegex(none.stderr, "error: no runwright-drafts block in .*drafts.json")
+        loop = self.drafts(json.dumps([{"key": "a", "title": "A", "blocked_by": ["a"]}]))
+        self.assertEqual((1, "error: circular dependency between drafts: a\n"), (loop.returncode, loop.stderr))
+
+
+class GoTest(unittest.TestCase):
+    def test_la_pull_request_s_ouvre_en_rest_jamais_par_graphql(self):
+        self.assertIn("gh api repos/<repo>/pulls -X POST", _step("Go"))
+        self.assertNotRegex(SKILL.read_text(encoding="utf-8"), r"\bgh (pr|issue)\b")
+
+    def test_la_description_montree_se_lit_comme_des_drafts(self):
+        [description] = re.findall(r"(?s)````markdown\n(.*?)````", _step("Go"))
+        [draft] = drafts.read(textwrap.dedent(description))
+        self.assertEqual("features/<slug>.md", draft["spec"])
+
+
+class PublishTest(unittest.TestCase):
+    def test_le_merge_se_verifie_avant_de_demander_les_issues(self):
+        step = _step("Publish")
+        self.assertLess(step.index("--jq '{merged, state}'"), step.index('cli/runwright" drafts --repo'))
+        self.assertIn("If `merged` is false, create nothing", step)
+        self.assertIn("closed without merge", step)
+
+    def test_le_format_des_issues_vient_de_la_commande_pas_du_skill(self):
+        step = _step("Publish")
+        self.assertIn("you have no format of your own", step)
+        for written_by_the_command in ("Spec:", "toml # runwright", "blob/main"):
+            self.assertNotIn(written_by_the_command, step)
+
+    def test_le_statut_ne_se_pose_que_vide_et_les_champs_s_ajoutent(self):
+        step = _step("Publish")
+        self.assertIn("Set `status` only when that field has no value there", step)
+        self.assertIn("issue-field-values -X POST", step)
+        self.assertNotIn("-X PUT", step)
+
+    def test_ce_qui_n_a_pas_pu_se_poser_est_liste_pour_le_director(self):
+        step = _step("Publish")
+        self.assertIn("goes on the by-hand list", step)
+        self.assertIn("nothing is dropped silently", step)
+
+    def test_publier_a_nouveau_reprend_les_issues_trouvees_par_leur_titre(self):
+        step = _step("Publish")
+        self.assertLess(step.index("Look for its exact title"), step.index("repos/<repo>/issues -X POST"))
+        self.assertIn("Publishing again (an interrupted session) is this same step", step)
+        self.assertIn("no new *Blocked by* links, and no status when it already has one", step)
+        self.assertIn("Only the missing issues are created", step)
+
+    def test_les_drafts_se_demandent_avec_un_runwright_home_vide(self):
+        [command] = [line.strip() for line in _step("Publish").splitlines() if "cli/runwright" in line]
+        self.assertTrue(command.startswith('RUNWRIGHT_HOME="$(mktemp -d)" '), command)
 
 
 class CloudPythonTest(unittest.TestCase):
