@@ -46,6 +46,12 @@ class TestWorkflow(unittest.TestCase):
         self.assertEqual(flow.nodes["proof"].on["red"], workflow.Transition(next="code", max=2))
         self.assertEqual(flow.nodes["proof"].on["ok"], workflow.Transition(next="done", max=None))
 
+    def test_un_nom_de_workflow_valide_ou_refuse(self):
+        for name in ("review-only", "build-copy-2", "9a", "a" * 64):
+            self.assertTrue(workflow.valid_name(name), name)
+        for name in ("Build", "-x", "a_b", "a/b", "..", "a.b", "a" * 65, "last", ""):
+            self.assertFalse(workflow.valid_name(name), name)
+
     def test_last_est_reserve_et_ne_nomme_pas_un_workflow(self):
         with self.assertRaises(WorkflowError) as raised:
             _validate(MINIMAL.replace("name: mini", "name: last"))

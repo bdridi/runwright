@@ -103,3 +103,14 @@ Five readers resolve a workflow by name, all through `workflow.discover(project_
   it now also sees the machine layer through `discover`, and its JSON shape becomes the Shipyard's.
 - `docs/architecture.md` §1 (tree: `shipyard.py`; server: its writes), §2 (the three layers), §8 (`runwright
   workflows`, `doctor`, `dashboard`) and the server's docstring are updated by the feature that changes each.
+
+## Amendments
+
+- 2026-12-09, plan of #165 (`shipyard-workflow-editor`), decision 5: the check takes the layer the editor saves to,
+  `POST /api/shipyard/check {project, layer, text}`, and validates with that layer's roles and actions, the way
+  `runwright workflows` verdicts the saved file (`shipyard.load_file`: the machine's config for `machine`, the
+  project's for `project`); without it, a machine workflow using a project-only action would check valid and save
+  invalid for every other project. It also returns the YAML's `name:` (`name`, a string or `null`), so the page can say
+  when it differs from the name chosen; the save checks it again. The POST providers take the request's JSON object
+  as their one argument (`check(body)`, `save(body)`, `delete(body)`): the server routes, the provider reads its
+  fields.

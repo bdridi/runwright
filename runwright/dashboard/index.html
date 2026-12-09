@@ -634,6 +634,35 @@ pre.text { white-space:pre-wrap; word-break:break-word; margin:6px 0 0; padding:
     .sy-row { grid-template-columns:minmax(0, 1fr); gap:6px; padding:12px 14px; min-height:44px; } .sy-row > * { justify-self:start; } .sy-row .in { display:none; } .sy-row .mk { justify-content:flex-start; }
     .sy-group > h3 .path { display:none; }
   }
+  /* L'éditeur : le YAML, sa validité et son graphe, côte à côte puis empilés (le graphe d'abord) */
+  .sy-btn.strong { background:var(--strong); border-color:var(--strong); color:var(--on-strong); } .sy-btn.danger { color:var(--bad); } .sy-btn.danger.strong { background:var(--bad); border-color:var(--bad); color:#fff; }
+  .sy-btn:disabled { opacity:.45; cursor:not-allowed; }
+  .sy-tag.warn { border-color:transparent; background:var(--warn-bg); color:var(--warn); }
+  .sy-head .sy-act { margin-left:auto; display:flex; gap:8px; flex-wrap:wrap; }
+  .sy-stale { position:relative; } .sy-stale .gn, .sy-stale svg, .sy-stale .gl { filter:grayscale(1); opacity:.4; } .sy-stale .gn.culprit { filter:none; opacity:1; outline:2px solid var(--bad); outline-offset:3px; } .sy-stale-cap { display:inline-flex; align-items:center; gap:6px; margin-bottom:8px; font-size:12px; color:var(--muted); }
+  .sy-tools { display:flex; flex-wrap:wrap; gap:12px 18px; align-items:flex-end; padding:14px 16px; margin-bottom:12px; }
+  .sy-field { display:flex; flex-direction:column; gap:5px; font-size:12px; color:var(--muted); } .sy-field input { height:36px; min-width:220px; padding:0 10px; border:1px solid var(--line); border-radius:8px; background:var(--card); color:var(--fg); font-family:"Geist Mono", ui-monospace, monospace; font-size:13px; }
+  .sy-field input:disabled { background:var(--soft); color:var(--muted); } .sy-field .hint { color:var(--bad); font-size:12px; min-height:0; }
+  .sy-seg { display:inline-flex; border:1px solid var(--line); border-radius:8px; overflow:hidden; } .sy-seg button { height:34px; padding:0 13px; border:0; background:var(--card); color:var(--muted); font:inherit; font-size:13px; cursor:pointer; }
+  .sy-seg button + button { border-left:1px solid var(--line); } .sy-seg button[aria-pressed="true"] { background:var(--strong); color:var(--on-strong); font-weight:500; } .sy-seg button:disabled { cursor:default; }
+  .sy-tools .sy-act { margin-left:auto; display:flex; gap:8px; }
+  .sy-banner { display:flex; gap:10px; align-items:flex-start; padding:10px 14px; border-radius:var(--radius); margin-bottom:12px; font-size:13px; } .sy-banner.bad { background:var(--bad-bg); color:var(--bad); } .sy-banner:empty { display:none; }
+  .sy-ed { display:grid; grid-template-columns:minmax(0, 1fr); gap:0; } .sy-ed .card { min-width:0; }
+  .sy-validity { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:10px; font-size:13px; } .sy-goto { border:0; background:none; padding:0; cursor:pointer; text-align:left; text-decoration:underline dotted; } .sy-validity .msg { font-family:"Geist Mono", ui-monospace, monospace; font-size:12px; color:var(--bad); }
+  .yed { position:relative; display:grid; grid-template-columns:44px minmax(0, 1fr); height:440px; border:1px solid var(--line); border-radius:8px; overflow:hidden; background:var(--surface); font-family:"Geist Mono", ui-monospace, monospace; font-size:12.5px; line-height:20px; }
+  .yed .yg { overflow:hidden; background:var(--soft); color:var(--faint); text-align:right; padding:8px 0; user-select:none; } .yed .yg div { padding-right:12px; } .yed .yg div.bad { background:var(--bad); color:#fff; font-weight:600; }
+  .yed .yw { position:relative; min-width:0; } .yed .ymark { position:absolute; left:0; right:0; height:20px; background:var(--bad-bg); pointer-events:none; }
+  .yed textarea { position:relative; display:block; width:100%; height:100%; box-sizing:border-box; margin:0; padding:8px 10px; border:0; outline:0; resize:none; background:transparent; color:var(--fg); font:inherit; line-height:20px; white-space:pre; overflow:auto; tab-size:2; }
+  .sy-modal { position:fixed; inset:0; z-index:80; display:grid; place-items:center; padding:16px; background:rgba(0,0,0,.45); }
+  .sy-box { width:min(520px, 100%); background:var(--card); border:1px solid var(--line); border-radius:14px; padding:18px 20px; box-shadow:0 20px 50px rgba(0,0,0,.25); }
+  .sy-box h2 { margin:0 0 10px; font-size:16px; display:flex; gap:9px; align-items:center; } .sy-box p { margin:0 0 9px; font-size:13.5px; line-height:1.5; } .sy-box p.warn { color:var(--warn); } .sy-box ul { margin:0 0 10px; padding-left:18px; font-size:13px; }
+  .sy-box .acts { display:flex; justify-content:flex-end; gap:8px; margin-top:14px; } .sy-box code { font-size:12px; }
+  @media (max-width:900px) {
+    .sy-head .sy-act { margin-left:0; width:100%; } .sy-btn { min-height:44px; }
+    .sy-ed { grid-template-columns:minmax(0, 1fr); } .sy-ed .sy-gcard { order:-1; } .yed { height:420px; }
+    .sy-tools { flex-direction:column; align-items:stretch; } .sy-field input { min-width:0; width:100%; height:44px; } .sy-seg button { height:44px; flex:1; } .sy-seg { display:flex; } .sy-tools .sy-act { margin-left:0; } .sy-tools .sy-act .sy-btn { flex:1; justify-content:center; }
+    .sy-box .acts .sy-btn { flex:1; justify-content:center; }
+  }
   @media (max-width:900px) {
     body { display:block; }
     body.drawer { overflow:hidden; }
@@ -2014,17 +2043,19 @@ const SHIPYARD_TABS = [['workflows', 'Workflows'], ['blocks', 'Building blocks']
 const LAYERS = ['plugin', 'machine', 'project'];
 const LAYER_WORD = {plugin:'Plugin', machine:'Machine', project:'Project'};
 function shipyardRoute() {
-  const [path] = location.hash.slice(2).split('?');
+  const [path, search = ''] = location.hash.slice(2).split(/\?(.*)/s, 2);
   const [, view = 'workflows', layer = '', name = ''] = path.split('/').map(decodeURIComponent);
-  return {view, layer, name};
+  return {view, layer, name, from:new URLSearchParams(search).get('from') || ''};
 }
+const isEditor = sr => ['new', 'edit'].includes(sr.view);
 const shipyardTabOf = sr => ['blocks', 'commands', 'capacity'].includes(sr.view) ? sr.view : 'workflows';
 const syAlias = p => OV.aliases?.[p] || repoOf(p);
 const inputWord = i => i === 'issue_or_request' ? 'issue or request' : i;
 const wfHref = (layer, name) => `#/shipyard/workflows/${encodeURIComponent(layer)}/${encodeURIComponent(name)}`;
 const famPill = f => f ? `<span class="wfb" style="--h:${famHue(f)}"><i></i>${esc(f)}</span>` : '<span></span>';
 const validity = w => w.valid ? '<span class="sy-v ok"><i class="fa-solid fa-check"></i>valid</span>' : '<span class="sy-v bad"><i class="fa-solid fa-triangle-exclamation"></i>invalid</span>';
-const shipyardHead = (title, sub) => `<div class="sy-head"><h1>${title}</h1><span class="sub">${sub}</span></div>`;
+const shipyardHead = (title, sub, actions = '') => `<div class="sy-head"><h1>${title}</h1><span class="sub">${sub}</span>${actions ? `<span class="sy-act">${actions}</span>` : ''}</div>`;
+const uncommittedTag = w => w.uncommitted ? '<span class="sy-tag warn"><i class="fa-solid fa-code-commit"></i>uncommitted: commit it to share it</span>' : '';
 /* La liste : une section par couche, celle du projet seulement quand un projet est choisi (et inscrit). */
 function shipyardList(found) {
   const rows = found.workflows;
@@ -2035,13 +2066,13 @@ function shipyardList(found) {
     return `<section class="card sy-group"><h3>${title} <small>${items.length}</small></h3>${items.map(listRow).join('') || `<div class="sy-empty">${empty}</div>`}</section>`;
   };
   const scoped = found.project_layer;
-  return `${shipyardHead('Workflows', scoped ? `what <b>${esc(syAlias(project))}</b> can launch, by layer` : 'every project, by layer')}
+  return `${shipyardHead('Workflows', scoped ? `what <b>${esc(syAlias(project))}</b> can launch, by layer` : 'every project, by layer', '<a class="sy-btn strong" href="#/shipyard/new"><i class="fa-solid fa-plus"></i>New workflow</a>')}
     ${LAYERS.filter(l => l !== 'project' || scoped).map(group).join('')}
     ${project === 'all' ? '<div class="sy-note"><i class="fa-solid fa-circle-info"></i> Choose a project to see its own workflows.</div>' : ''}`;
 }
 function listRow(w) {
   const marks = [w.overridden_by ? `<span class="sy-tag">overridden by ${esc(w.overridden_by)}</span>` : '',
-    w.overrides.length ? `<span class="sy-tag">overrides ${esc(w.overrides.join(', '))}</span>` : '', validity(w)].join('');
+    w.overrides.length ? `<span class="sy-tag">overrides ${esc(w.overrides.join(', '))}</span>` : '', uncommittedTag(w), validity(w)].join('');
   return `<a class="sy-row${w.overridden_by ? ' under' : ''}" href="${wfHref(w.layer, w.name)}"><span class="nm">${esc(w.name)}</span>${famPill(w.family)}
     <span class="in">input: ${esc(inputWord(w.input) || '—')}</span><span class="ds">${esc(w.description || '')}</span><span class="mk">${marks}</span>
     ${w.valid ? '' : `<span class="err">${esc(w.error)}</span>`}</a>`;
@@ -2050,10 +2081,12 @@ const fileOf = (layer, name) => layer === 'plugin' ? `workflows/${name}.yaml` : 
 /* Un workflow ouvert : son graphe, puis son YAML tel qu'écrit, la ligne fautive marquée. */
 function shipyardWorkflow(w) {
   const meta = [`<span class="sy-tag">${esc(w.layer)}</span>`, `<code>${esc(fileOf(w.layer, w.name))}</code>`, `input: ${esc(inputWord(w.input) || '—')}`,
-    ...w.overrides.map(l => `overrides the ${esc(l)}'s ${esc(w.name)}`), w.overridden_by ? `overridden by the ${esc(w.overridden_by)}'s ${esc(w.name)}` : ''].filter(Boolean).map(x => `<span>${x}</span>`).join('<span class="faint">·</span>');
+    ...w.overrides.map(l => `overrides the ${esc(l)}'s ${esc(w.name)}`), w.overridden_by ? `overridden by the ${esc(w.overridden_by)}'s ${esc(w.name)}` : '', uncommittedTag(w)].filter(Boolean).map(x => `<span>${x}</span>`).join('<span class="faint">·</span>');
   const graph = w.valid ? `${blueprintLegend()}${blueprint(w.flow)}` : '<div class="sy-nograph"><i class="fa-solid fa-diagram-project"></i> No graph: the workflow does not load</div>';
+  const actions = `<a class="sy-btn" href="#/shipyard/new?from=${w.layer}/${encodeURIComponent(w.name)}"><i class="fa-solid fa-copy"></i>Duplicate</a>`
+    + (w.layer === 'plugin' ? '' : `<a class="sy-btn" href="#/shipyard/edit/${w.layer}/${encodeURIComponent(w.name)}"><i class="fa-solid fa-pen"></i>Edit</a>`);
   return `<div class="crumbs"><a href="#/shipyard/workflows">Shipyard</a> › <a href="#/shipyard/workflows">Workflows</a> › <b>${esc(w.name)}</b></div>
-    ${shipyardHead(`<span class="mono">${esc(w.name)}</span>`, `${famPill(w.family)} ${validity(w)}`)}
+    ${shipyardHead(`<span class="mono">${esc(w.name)}</span>`, `${famPill(w.family)} ${validity(w)}`, actions)}
     <div class="sy-meta">${w.description ? `<span>${esc(w.description)}</span><span class="faint">·</span>` : ''}${meta}</div>
     <section class="card sy-card"><h3>Graph</h3>${graph}</section>
     <section class="card sy-card"><h3>YAML ${w.valid ? '' : `<span class="sy-v bad"><i class="fa-solid fa-triangle-exclamation"></i>${esc(w.error)}</span>`}</h3>${yamlView(w.text, w.valid ? 0 : w.line)}</section>`;
@@ -2073,11 +2106,12 @@ function shipyardPage() {
   if (!DATA) return '<p class="loading" role="status">Reading the Shipyard…</p>';
   if (tab === 'blocks') return shipyardBlocks(DATA);
   if (tab === 'commands') return shipyardCommands(DATA);
+  if (isEditor(shipyardRoute())) return shipyardEditor();
   if (DATA.error && !DATA.name) return `<p class="empty">${DATA.error === 'not found' ? 'This workflow is not found any more.' : esc(DATA.error)}</p>`;
   return shipyardRoute().layer ? shipyardWorkflow(DATA) : shipyardList(DATA);
 }
 /* Rendu seulement au changement de route ou de projet : le Shipyard n'est pas sur le rythme de la vue d'ensemble. */
-const shipyardKey = () => { const {view, layer, name} = shipyardRoute(); return `shipyard/${view}/${layer}/${name}@${project}`; };
+const shipyardKey = () => { const {view, layer, name, from} = shipyardRoute(); return `shipyard/${view}/${layer}/${name}${from ? `?${from}` : ''}@${project}`; };
 /* Les briques : lues dans la config effective et dans leur source, rien d'écrit en dur dans la page. */
 const results = list => `<span class="sy-res">${list.map(r => `<code>${esc(r)}</code>`).join('')}</span>`;
 function shipyardBlocks(b) {
@@ -2117,7 +2151,165 @@ const shipyardUrl = () => {
   if (tab === 'blocks' || tab === 'commands') return `/api/shipyard/${tab}?${scope}`;
   return `/api/shipyard/${layer ? `workflow?${scope}&layer=${encodeURIComponent(layer)}&name=${encodeURIComponent(name)}` : `workflows?${scope}`}`;
 };
-const loadShipyard = async () => shipyardTabOf(shipyardRoute()) === 'capacity' ? {} : (await fetch(shipyardUrl(), {cache:'no-store'})).json();
+const loadShipyard = async () => {
+  const sr = shipyardRoute();
+  if (isEditor(sr)) return loadEditor(sr);
+  return shipyardTabOf(sr) === 'capacity' ? {} : (await fetch(shipyardUrl(), {cache:'no-store'})).json();
+};
+/* --- l'éditeur : le YAML, sa validité et son graphe rafraîchis pendant la frappe ; enregistrer écrit le fichier de la
+   couche choisie, rien d'autre (aucun commit, aucun GitHub). Le verdict et les refus sont ceux du serveur. --- */
+let ED = null;
+const NAME_RULE = /^[a-z0-9][a-z0-9-]{0,63}$/;  // pour l'indice de saisie seulement : le serveur décide à l'enregistrement
+const NAME_HINT = 'a workflow name is lowercase letters, digits and hyphens (e.g. review-only)';
+const SKELETON = 'name: new-workflow\nfamily: building\ninput: issue\ndescription: \nstart: work\nnodes:\n  work:\n    role: developer\n    prompt: \n    on:\n      done: done\n      blocked: escalate\n';
+const scopeOf = () => project === 'all' ? null : project;
+const postJson = async (route, body) => { const response = await fetch(`/api/shipyard/${route}`, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)}); return {ok:response.ok, answer:await response.json()}; };
+function editorFor(sr, source, list) {
+  const layer = list.project_layer ? 'project' : 'machine', taken = new Set(list.workflows.map(w => w.name));
+  if (sr.view === 'edit') return {mode:'edit', layer:source.layer, name:source.name, text:source.text, base:source.digest, list, back:wfHref(source.layer, source.name)};
+  if (!source) return {mode:'new', layer, name:'new-workflow', text:SKELETON, list, back:'#/shipyard/workflows'};
+  let name = `${source.name}-copy`;
+  for (let i = 2; taken.has(name); i++) name = `${source.name}-copy-${i}`;
+  return {mode:'new', from:source, layer, name, text:source.text.replace(/^name:.*$/m, `name: ${name}`), list, back:wfHref(source.layer, source.name)};
+}
+async function loadEditor(sr) {
+  const key = shipyardKey();
+  if (ED?.key === key) return {};
+  const scope = `project=${project === 'all' ? '' : encodeURIComponent(project)}`, get = async path => (await fetch(`/api/shipyard/${path}${path.includes('?') ? '&' : '?'}${scope}`, {cache:'no-store'})).json();
+  const [layer, name] = sr.view === 'edit' ? [sr.layer, sr.name] : sr.from.split('/');
+  const list = await get('workflows');
+  const source = layer && !(sr.view === 'edit' && layer === 'plugin') ? await get(`workflow?layer=${encodeURIComponent(layer)}&name=${encodeURIComponent(name)}`) : null;
+  const refused = sr.view === 'edit' && layer === 'plugin' ? "A plugin workflow cannot be edited: duplicate it, then edit the copy." : (layer && (!source || source.error)) ? 'This workflow is not found any more.' : '';
+  ED = {key, sent:0, ...(refused ? {refused} : editorFor(sr, source, list))};
+  ED.opened = ED.text; ED.openedName = ED.name;
+  return {};
+}
+function shipyardEditor() {
+  if (!ED) return '<p class="loading" role="status">Reading the workflow…</p>';
+  if (ED.refused) return `<p class="empty">${esc(ED.refused)}</p>`;
+  if (ED.shell) return ED.shell;
+  const isNew = ED.mode === 'new', alias = project === 'all' ? '' : syAlias(project);
+  const title = isNew ? (ED.from ? `Duplicate of ${esc(ED.from.name)}` : 'New workflow') : `Edit ${esc(ED.name)}`;
+  const layers = (isNew ? [['machine', 'Machine'], ...(ED.list.project_layer ? [['project', `Project ${esc(alias)}`]] : [])] : [[ED.layer, ED.layer === 'machine' ? 'Machine' : `Project ${esc(alias)}`]]);
+  return ED.shell = `<div class="crumbs"><a href="#/shipyard/workflows">Shipyard</a> › <a href="#/shipyard/workflows">Workflows</a> › <b>${title}</b></div>
+    <div class="card sy-tools">
+      <label class="sy-field">Name<input id="sy-name" value="${esc(ED.name)}" ${isNew ? '' : 'disabled'} spellcheck="false" autocomplete="off"><span class="hint" id="sy-name-hint"></span></label>
+      <div class="sy-field">Save in<div class="sy-seg">${layers.map(([k, l]) => `<button data-sy-layer="${k}" aria-pressed="${ED.layer === k}" ${isNew ? '' : 'disabled'}>${l}</button>`).join('')}</div></div>
+      <span class="sy-act"><button class="sy-btn" data-sy="cancel">Cancel</button><button class="sy-btn strong" id="sy-save" data-sy="save" disabled><i class="fa-solid fa-floppy-disk"></i>Save</button></span>
+    </div>
+    <div class="sy-banner bad" id="sy-banner" role="alert"></div>
+    <div class="sy-ed">
+      <section class="card sy-gcard"><h3>Graph</h3><div id="sy-graph"></div></section>
+      <section class="card"><h3>YAML <span class="faint" style="text-transform:none;letter-spacing:0;font-weight:400" id="sy-file"></span></h3>
+        <div class="sy-validity" id="sy-validity"></div>
+        <div class="yed"><div class="yg" id="sy-gutter"></div><div class="yw"><div class="ymark" id="sy-mark" hidden></div><textarea id="sy-text" spellcheck="false" wrap="off" aria-label="The workflow's YAML"></textarea></div></div></section>
+    </div>`;
+}
+const isDirty = () => !!ED && ED.shell && (ED.text !== ED.opened || ED.name !== ED.openedName);
+function mountEditor() {
+  const area = document.getElementById('sy-text');
+  if (!ED?.shell || !area || area.dataset.ready === ED.key) return;
+  area.dataset.ready = ED.key; area.value = ED.text;
+  area.addEventListener('input', () => { ED.text = area.value; ED.dirty = isDirty(); paintGutter(); clearTimeout(ED.timer); ED.timer = setTimeout(checkNow, 250); });
+  area.addEventListener('scroll', paintGutter);
+  document.getElementById('sy-name').addEventListener('input', e => { ED.name = e.target.value.trim(); ED.dirty = isDirty(); paintVerdict(); });
+  checkNow();
+}
+/* Chaque question porte un numéro : une réponse plus vieille que la dernière envoyée est jetée. */
+async function checkNow() {
+  const editor = ED, seq = ++ED.sent;
+  let answer;
+  try { ({answer} = await postJson('check', {project:scopeOf(), layer:ED.layer, text:ED.text})); } catch { return; }
+  if (ED !== editor || seq !== ED.sent) return;
+  ED.check = answer;
+  if (answer.valid) ED.lastValid = answer.flow;
+  paintVerdict(); paintGutter();
+}
+function nameProblem() {
+  if (!NAME_RULE.test(ED.name) || ED.name === 'last') return NAME_HINT;
+  if (ED.check?.name && ED.check.name !== ED.name) return `the YAML's name: is ${ED.check.name}, it must be ${ED.name}`;
+  return '';
+}
+function paintVerdict() {
+  const c = ED.check, box = document.getElementById('sy-validity'); if (!c || !box) return;
+  const roles = ED.layer === 'machine' ? "the plugin's and the machine's" : `${esc(syAlias(project))}'s`;
+  box.innerHTML = c.valid ? `${validity(c)}<span class="faint">checked as you type, with ${roles} roles and actions</span>`
+    : `${validity(c)}<button class="msg sy-goto" data-sy="goto" title="Go to line ${c.line}">${esc(c.error)}</button>`;
+  const problem = nameProblem();
+  document.getElementById('sy-name-hint').textContent = problem;
+  document.getElementById('sy-save').disabled = !c.valid || !!problem;
+  document.getElementById('sy-file').textContent = fileOf(ED.layer, ED.name || '…');
+  const graph = document.getElementById('sy-graph');
+  graph.innerHTML = c.valid ? blueprintLegend() + blueprint(c.flow)
+    : ED.lastValid ? `<div class="sy-stale-cap"><i class="fa-solid fa-clock-rotate-left"></i>Last valid graph</div><div class="sy-stale">${blueprint(ED.lastValid)}</div>`
+    : '<div class="sy-nograph">No graph yet: the workflow does not load</div>';
+  const culprit = !c.valid && (c.error || '').match(/node '([^']+)'/)?.[1], wrap = graph.querySelector?.('.gwrap');
+  const hit = culprit && wrap && [...graph.querySelectorAll('.gn')].find(n => n.querySelector('b')?.textContent === culprit);
+  if (hit) { hit.classList.add('culprit'); wrap.scrollLeft = Math.max(0, hit.offsetLeft - wrap.clientWidth / 2 + hit.offsetWidth / 2); }
+}
+function gotoLine(line) {
+  const area = document.getElementById('sy-text'); if (!area || !line) return;
+  area.scrollTop = Math.max(0, (line - 1) * 20 - area.clientHeight / 2); paintGutter();
+}
+function paintGutter() {
+  const area = document.getElementById('sy-text'); if (!area) return;
+  const n = area.value.split('\n').length, bad = ED.check && !ED.check.valid ? ED.check.line : 0, gutter = document.getElementById('sy-gutter');
+  gutter.innerHTML = Array.from({length:n}, (_, i) => `<div class="${i + 1 === bad ? 'bad' : ''}">${i + 1}</div>`).join('');
+  gutter.scrollTop = area.scrollTop;
+  const mark = document.getElementById('sy-mark');
+  mark.hidden = !bad; if (bad) mark.style.top = `${8 + (bad - 1) * 20 - area.scrollTop}px`;
+}
+const banner = html => { document.getElementById('sy-banner').innerHTML = html ? `<i class="fa-solid fa-ban"></i><span>${html}</span>` : ''; };
+/* Enregistrer : la page ne sait que dire d'avance ce qui sera remplacé ; le reste (nom pris, fichier changé, runs vivants)
+   est le refus du serveur, que la page montre. */
+function overrideNote() {
+  const lower = ED.list.workflows.filter(w => w.name === ED.name && LAYERS.indexOf(w.layer) < LAYERS.indexOf(ED.layer)).map(w => w.layer).sort((a, b) => LAYERS.indexOf(b) - LAYERS.indexOf(a))[0];
+  if (ED.mode !== 'new' || !lower) return '';
+  return ED.layer === 'machine' ? `overrides the plugin's ${ED.name} in every project that has no ${ED.name} of its own`
+    : `overrides the ${lower}'s ${ED.name} in ${syAlias(project)}`;
+}
+const confirmBox = (title, lines, act) => openModal(`<h2><i class="fa-solid fa-triangle-exclamation" style="color:var(--warn)"></i>${title}</h2>${lines.map(l => `<p>${l}</p>`).join('')}
+  <p class="faint">Written to <code>${esc(fileOf(ED.layer, ED.name))}</code>. Nothing is committed.</p>
+  <div class="acts"><button class="sy-btn" data-sy="close">Cancel</button><button class="sy-btn strong" data-sy="${act}">Save</button></div>`);
+async function saveWorkflow(overrideOk = false, liveOk = false) {
+  closeModal(); banner('');
+  if (ED.mode === 'new' && ED.list.workflows.some(w => w.name === ED.name && w.layer === ED.layer)) return banner(`a ${ED.layer} workflow named ${esc(ED.name)} already exists`);
+  const note = overrideNote();
+  if (note && !overrideOk) return confirmBox(`Save ${esc(ED.name)}?`, [esc(note)], 'save-override');
+  let reply;
+  try { reply = await postJson('save', {project:scopeOf(), layer:ED.layer, name:ED.name, text:ED.text, mode:ED.mode, base:ED.base || null, confirm:liveOk}); }
+  catch (error) { return banner(esc(error.message)); }
+  const {ok, answer} = reply;
+  if (ok) { const {layer, name} = ED; ED = null; location.hash = wfHref(layer, name); return; }
+  if (answer.runs?.length) return confirmBox(esc(answer.error), [`<ul>${answer.runs.map(r => `<li><a class="more" href="#/run/${encodeURIComponent(r.id)}">${esc(r.id)} · ${esc(r.project)}#${esc(r.issue)}</a> ${pill(r.status)}</li>`).join('')}</ul>`], 'save-live');
+  banner(esc(answer.error || 'the workflow was not saved'));
+}
+function openModal(html) { closeModal(); const m = document.createElement('div'); m.className = 'sy-modal'; m.id = 'sy-modal'; m.innerHTML = `<div class="sy-box" role="dialog" aria-modal="true">${html}</div>`; document.body.append(m); }
+const closeModal = () => document.getElementById('sy-modal')?.remove();
+/* Quitter l'éditeur avec du texte non enregistré demande d'abord ; un lien ou Cancel y mène après « Discard ». */
+function askDiscard(href) {
+  openModal(`<h2>Discard your changes?</h2><p>The editor's text is not saved.</p><div class="acts"><button class="sy-btn" data-sy="close">Keep editing</button><button class="sy-btn danger strong" data-sy="discard" data-href="${esc(href)}">Discard</button></div>`);
+}
+/* Hors de l'éditeur, son état n'existe plus : le rouvrir relit le fichier et son empreinte. */
+const forgetEditorAway = () => { if (ED && !(route().page === 'shipyard' && isEditor(shipyardRoute()))) ED = null; };
+function leaveGuard(e) {
+  const link = e.target.closest?.('a[href^="#"]');
+  if (!link || !ED?.dirty || link.getAttribute('href') === location.hash) return false;
+  e.preventDefault(); e.stopPropagation(); askDiscard(link.getAttribute('href'));
+  return true;
+}
+function shipyardClick(button) {
+  const layer = button.dataset.syLayer;
+  if (layer) { if (!button.disabled) { ED.layer = layer; document.querySelectorAll('[data-sy-layer]').forEach(b => b.setAttribute('aria-pressed', b === button)); checkNow(); } return; }
+  const act = button.dataset.sy;
+  if (act === 'close') closeModal();
+  if (act === 'goto') gotoLine(ED.check?.line);
+  if (act === 'save') saveWorkflow();
+  if (act === 'save-override') saveWorkflow(true);
+  if (act === 'save-live') saveWorkflow(true, true);
+  if (act === 'cancel') ED.dirty ? askDiscard(ED.back) : (location.hash = ED.back);
+  if (act === 'discard') { ED.dirty = false; closeModal(); location.hash = button.dataset.href; }
+}
 const PAGES = {overview:overviewPage, wf:workflowsPage, run:runPage, missions:rt => missionsPage(rt.id), shipyard:shipyardPage, costs:costsPage, clinic:doctorPage};
 async function render() {
   const rt = route();
@@ -2136,7 +2328,7 @@ async function render() {
   }
   paintTicks();
   fitObjectives();
-  if (rt.page === 'shipyard') focusBadLine();
+  if (rt.page === 'shipyard') { focusBadLine(); mountEditor(); }
 }
 let drawnDark = null;
 /* Le HTML peint ne contient pas le temps relatif. On ne réécrit #page qu'au changement de route, ou quand la structure
@@ -2216,6 +2408,7 @@ function tick() {
 }
 document.addEventListener('click', e => {
   const cp = e.target.closest('[data-copy]'); if (cp) { copyExample(cp); return; }
+  const sy = e.target.closest('[data-sy], [data-sy-layer]'); if (sy) { shipyardClick(sy); return; }
   const dk = e.target.closest('[data-dock]'); if (dk) { dockCommand(dk.dataset.dock); return; }
   const tb = e.target.closest('[data-tab]'); if (tb) { tab = tb.dataset.tab; render(); return; }
   const ob = e.target.closest('[data-objective]'); if (ob) { toggleObjective(ob.dataset.objective); return; }
@@ -2246,7 +2439,10 @@ document.addEventListener('input', e => { if (e.target.closest('#psearch')) sear
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if (theme === 'auto') { applyTheme(); render(); } });
 let resized = null;
 addEventListener('resize', () => { clearTimeout(resized); resized = setTimeout(() => { if (OV && route().page === 'missions') render(); }, 200); });
-addEventListener('hashchange', () => { hideTip(); closeDrawer(); if (route().page === 'run') tab = 'graph'; if (OV) reload(); document.querySelector('main').scrollTop = 0; });
+document.addEventListener('click', leaveGuard, true);
+addEventListener('beforeunload', e => { if (ED?.dirty) { e.preventDefault(); e.returnValue = ''; } });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && ED) closeModal(); });
+addEventListener('hashchange', () => { forgetEditorAway(); hideTip(); closeDrawer(); if (route().page === 'run') tab = 'graph'; if (OV) reload(); document.querySelector('main').scrollTop = 0; });
 /* Les données : /api/overview, relu toutes les 3 secondes ; la page ne se redessine que quand la base a bougé. */
 async function refresh() {
   const off = document.getElementById('offline');

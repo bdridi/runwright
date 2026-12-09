@@ -438,6 +438,7 @@ def _dashboard(args, wiring) -> int:
                  _dock_commands(args.project_dir, wiring, server.Refused), _lanes_view(args.project_dir, wiring),
                  doctor_report.default_path(), _aliases_view(), _charter_view(),
                  shipyard={"workflows": shipyard.workflows, "workflow": shipyard.workflow, "blocks": shipyard.blocks,
+                           "check": shipyard.check, "save": _shipyard_save(args.project_dir, wiring, server.Refused),
                            "commands": lambda _project: director_commands.view(_parser())})
     return 0
 
@@ -482,6 +483,21 @@ def _dock_commands(project_dir: str, wiring, refused: type) -> dict:
     by = "director (dashboard)"
     return {"dock": lambda park_gated: play(lambda ports, _: docking.dock(ports, by, park_gated)),
             "sail": lambda: play(lambda ports, config: docking.sail(ports, config, by))}
+
+
+def _shipyard_save(project_dir: str, wiring, refused: type):
+    """L'enregistrement de l'éditeur du Shipyard. Comme les boutons du quai, chaque appel assemble ses ports (le
+    serveur répond dans un autre fil)."""
+    def save(body: dict) -> dict:
+        ports, _ = wiring(project_dir)
+        try:
+            return shipyard.save(ports.store, body)
+        except shipyard.Refused as error:
+            raise refused(str(error), error.runs) from error
+        finally:
+            ports.store.close()
+
+    return save
 
 
 def _workflows(args, wiring) -> int:
