@@ -16,7 +16,7 @@ This feature brings the section and its first tab, **Workflows**; the other tabs
 
 **Workflows** lists the workflows of the scope chosen in the sidebar, grouped by layer (plugin, machine, project),
 each with its family pill (shaping violet, building teal), its input, its description and its validity. A click opens
-the workflow: its YAML (read-only here) next to its graph, drawn as the run's page draws it, with no run: every node
+the workflow: its graph, full width, above its YAML (read-only here); the graph is drawn as the run's page draws it, with no run: every node
 idle, forward transitions plain, **back transitions (a `rejected` or `red` that returns to `code`, a `revise`) dashed**
 with their `max` (`back ≤2`).
 
@@ -63,3 +63,18 @@ sideways), the YAML below.
   the menu section **Workflows** stays the list of runs.
 - **back transition** (UI « back »): a transition to a node earlier on the nominal path (a loop), drawn dashed in the
   Shipyard.
+
+## Preview
+
+Agreed with the director on 2026-12-09 (`features/shipyard/`): `desktop-1-workflows-flownest.png`, `desktop-2-workflows-all-projects.png`, `desktop-3-workflow-open-build.png`,
+`wide-build-graph.png`, `desktop-4-workflow-invalid.png`, `desktop-15-workflow-open-dark.png`,
+`phone-390x664-1-workflows.png`, `phone-390x664-2-workflow-open.png`. States: `flownest`, `all-projects`,
+`workflow-open`, `workflow-invalid`.
+
+Layout agreed: the graph full width above the YAML (a long workflow does not fit half the width), the links to
+`escalate` and `park` drawn faint and thin, a tall graph on a phone accepted (a workflow is read and written on a
+desktop).
+
+Preview code and fake-data states (shared by the six Shipyard features): `features/shipyard/preview-reference.diff`
+(the preview's change to `runwright/dashboard/index.html`: take its markup and CSS, never apply it as is: its live check
+runs in JavaScript where the real one is the server's, ADR 0005) and `features/shipyard/states.js` (`?state=`).

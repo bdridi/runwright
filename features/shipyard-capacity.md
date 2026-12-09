@@ -36,3 +36,11 @@ The tab has no field, no button that changes a value; it says « Set in `.runwri
 
 - Editing the lanes from the dashboard.
 - Any change to the sidebar's machine gauges.
+
+## Preview
+
+Agreed with the director on 2026-12-09 (`features/shipyard/`): `desktop-13-capacity.png`, `desktop-14-clinic-doctor-only.png`. State: `capacity`.
+
+Preview code and fake-data states (shared by the six Shipyard features): `features/shipyard/preview-reference.diff`
+(the preview's change to `runwright/dashboard/index.html`: take its markup and CSS, never apply it as is: its live check
+runs in JavaScript where the real one is the server's, ADR 0005) and `features/shipyard/states.js` (`?state=`).

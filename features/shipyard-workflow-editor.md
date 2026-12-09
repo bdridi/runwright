@@ -66,3 +66,13 @@ keeps the director's text.
 - Deleting a workflow (`shipyard-workflow-delete`).
 - A visual editor (drawing nodes and arrows): the YAML stays the source; the graph is its preview.
 - Two people editing the same file at once.
+
+## Preview
+
+Agreed with the director on 2026-12-09 (`features/shipyard/`): `desktop-5-editor-invalid.png`, `desktop-6-editor-override.png`, `desktop-7-editor-live-runs.png`,
+`desktop-8-editor-changed-on-disk.png`, `phone-390x664-3-editor-invalid.png`. States: `editor-invalid`,
+`editor-override`, `editor-live-runs`, `editor-changed`. The graph sits full width above the YAML.
+
+Preview code and fake-data states (shared by the six Shipyard features): `features/shipyard/preview-reference.diff`
+(the preview's change to `runwright/dashboard/index.html`: take its markup and CSS, never apply it as is: its live check
+runs in JavaScript where the real one is the server's, ADR 0005) and `features/shipyard/states.js` (`?state=`).
