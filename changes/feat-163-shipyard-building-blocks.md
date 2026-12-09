@@ -1,1 +1,0 @@
-Shipyard: a new Building blocks tab lists the actions (the plugin's and the project's, with their results and whether they play once per repo), the roles of the effective config with their skill, model, results and layer, and the gates and ends a workflow can use (#163).
