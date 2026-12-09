@@ -41,7 +41,7 @@ class SlashCommandsTest(unittest.TestCase):
 
 
 TERMINAL = ["doctor", "workflows", "status", "journal", "config", "dock", "sail", "resume", "remedy", "abandon", "tell",
-            "dashboard", "setup", "upgrade", "migrate-fields"]
+            "dashboard", "setup", "upgrade", "migrate-fields", "rework"]
 RUN_AND_AGENT = ["report", "ask", "progress", "run", "monitor", "statusline", "check", "launch", "next", "file-issue",
                  "mission", "workspace", "publish", "instructions"]
 

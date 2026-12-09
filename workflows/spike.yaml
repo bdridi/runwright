@@ -1,7 +1,7 @@
 name: spike
 family: building
 input: issue
-description: A ready Spike issue, one repo: the architect alone writes the least throwaway code that settles a hypothesis on the run's branch; the run pushes the branch (no pull request, never merged), labels the outcome, posts the report and closes the issue.
+description: A ready Spike issue, one repo: the architect alone writes the least throwaway code that settles a hypothesis on the run's branch; the run pushes the branch (no pull request, never merged), labels the outcome, tells the source issue, posts the report and closes the issue.
 start: worktree
 nodes:
   worktree:
@@ -31,6 +31,11 @@ nodes:
       ok: label
   label:
     action: mark_outcome
+    on:
+      ok: source
+  source:
+    action: comment_source
+    for_each: repos
     on:
       ok: report
   report:

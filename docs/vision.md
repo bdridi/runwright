@@ -323,6 +323,7 @@ Un seul nom par concept, partout : doc, skills, clés de config, commandes.
 | une action déterministe | brique | **action** |
 | la conclusion de `qualify` sur une Opportunity | — | **verdict** : pursue, reshape, not yet, drop, director decides |
 | une hypothèse technique vérifiée par du code jetable (issue de type `Spike`, workflow `spike`) | — | **spike** : l'architect seul, sur sa propre branche du run, poussée sans pull request et jamais mergée |
+| l'issue qu'un Spike sert (clé `source` du bloc de son issue, « Source: #90 ») | — | **source** : elle reçoit la ligne « Spiked in… » à la fin du spike |
 | la conclusion d'un spike | — | **outcome** : confirmed, refuted, inconclusive (label `outcome:*`) |
 | l'ADR qu'un spike écrit sur sa branche | — | **proposed ADR** : `docs/adr/spike-<issue>-<slug>.md`, statut `Proposed`, sans numéro ; un shaping l'adopte plus tard |
 | le tableau de bord | Scène | **dashboard** |

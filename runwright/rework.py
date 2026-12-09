@@ -6,6 +6,7 @@ attend) l'enchaînent.
 
 from datetime import datetime
 
+from runwright import issue_block
 from runwright.triggers import Route
 from runwright.workflow import LAST
 
@@ -22,6 +23,14 @@ def replayed(store, project: str, number: int, route: Route) -> Route:
     if run is None:
         return route
     return Route(run["workflow"], f"rework of {run['id']}; {route.reason}")
+
+
+def running_spikes(ports, project: str, number: int) -> list[int]:
+    """Les Spikes en cours dont la source est l'issue : un rework maintenant se passerait de leur résultat."""
+    live = ports.store.runs(project, live_only=True)
+    spikes = [run["issue"] for run in live if run["workflow"] == "spike" and run.get("issue") is not None]
+    return [spike for spike in spikes
+            if issue_block.read(ports.code_host.get_issue(project, spike).body).get("source") == number]
 
 
 def ended_at(store, run_id: str) -> str | None:

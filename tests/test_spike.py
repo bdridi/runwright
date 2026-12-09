@@ -117,8 +117,8 @@ class SpikeDeBoutEnBout(unittest.TestCase):
 
     def test_c2_le_run_pousse_la_branche_sans_pr_ni_merge_puis_nettoie(self):
         self.assertEqual("done", self.play(done("Outcome: confirmed — it survives", outcome="confirmed")))
-        self.assertEqual([("worktree", "ok"), ("spike", "done"), ("push", "ok"), ("label", "ok"), ("report", "ok"),
-                          ("close", "ok"), ("cleanup", "ok")], self.banc.results("s95"))
+        self.assertEqual([("worktree", "ok"), ("spike", "done"), ("push", "ok"), ("label", "ok"), ("source", "ok"),
+                          ("report", "ok"), ("close", "ok"), ("cleanup", "ok")], self.banc.results("s95"))
         pushes = [args for args, _ in self.banc.processes if args[:2] == ["git", "push"]]
         self.assertEqual(1, len(pushes))
         self.assertRegex(pushes[0][-1], r"^HEAD:refs/heads/runwright/95-")

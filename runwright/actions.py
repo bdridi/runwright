@@ -8,7 +8,7 @@ import time
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
-from runwright import drafts, scope
+from runwright import drafts, issue_block, scope
 from runwright.config import field_names, queue_settings
 from runwright.isolation import run_environment
 from runwright.ports.code_host import RateLimited
@@ -200,6 +200,20 @@ def mark_outcome(ctx: "ActionContext") -> "ActionResult":
     return ActionResult("ok", {"outcome": outcome, "label": label})
 
 
+def comment_source(ctx: "ActionContext") -> "ActionResult":
+    """Dit à la source du Spike (clé `source` de son bloc) sa conclusion et sa branche, une seule fois ; rien d'autre
+    n'y change. Sans source, rien ; une source qui n'est pas un numéro d'issue lève : le run escalade."""
+    source, mine = _source_of(ctx), _slot(ctx)
+    if source is None or mine.get("source_commented"):
+        return ActionResult("ok", {"skipped": True})
+    outcome = _reported(ctx.state.context.get("reports"), "outcome", OUTCOMES)
+    link = f"https://github.com/{_host_project(ctx)}/tree/{mine['branch']}"
+    line = f"Spiked in #{ctx.state.issue}: {outcome} — {link}"
+    ctx.ports.code_host.comment(ctx.state.project, source, line)
+    mine["source_commented"] = True
+    return ActionResult("ok", {"source": source, "comment": line})
+
+
 def close_issue(ctx: "ActionContext") -> "ActionResult":
     """Ferme l'issue du run (sans effet sur une issue déjà fermée) ; sans issue, rien à fermer."""
     if ctx.state.issue is None:
@@ -233,7 +247,8 @@ def cleanup(ctx: "ActionContext") -> "ActionResult":
 ACTIONS = {"worktree": worktree, "proof": proof, "push": push, "open_pull_request": open_pull_request,
            "wait_ci": wait_ci, "merge": merge, "publish_issues": publish_issues,
            "comment_report": comment_report, "mark_verdict": mark_verdict, "mark_qualified": mark_qualified,
-           "mark_outcome": mark_outcome, "close_issue": close_issue, "cleanup": cleanup}
+           "mark_outcome": mark_outcome, "comment_source": comment_source, "close_issue": close_issue,
+           "cleanup": cleanup}
 
 
 # --- actions du projet -------------------------------------------------------------------------
@@ -492,6 +507,19 @@ def _close_shaped_source(ctx: "ActionContext", published: dict) -> None:
     host.comment(ctx.state.project, number, f"{verb} {shaped}")
     host.close_issue(ctx.state.project, number)
     ctx.state.context["source_closed"] = True
+
+
+def _source_of(ctx: "ActionContext") -> int | None:
+    """Le numéro de la source du Spike, lu dans le bloc de son issue ; None sans issue ni source."""
+    if ctx.state.issue is None:
+        return None
+    issue = ctx.ports.code_host.get_issue(ctx.state.project, ctx.state.issue)
+    source = issue_block.read(issue.body).get("source")
+    if source is None:
+        return None
+    if type(source) is not int or source <= 0:
+        raise ValueError(f"source must be an issue number of {ctx.state.project}, got {source!r}")
+    return source
 
 
 def _last_report(reports):

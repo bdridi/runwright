@@ -1,5 +1,17 @@
 # Release notes
 
+## 0.55.0
+
+### Features
+
+- A Spike can name its source issue (`source = 90` in its block) and posts `Spiked in #95: <outcome> — <branch>` on it; the first-mate and captain offer a Spike after a `not yet`, a rework of the source re-qualifies it with the spikes' reports, and the new `runwright rework` command refuses while a spike on the issue still runs. (#178)
+
+## 0.54.0
+
+### Features
+
+- Shape light: a second plugin, `runwright-shape`, whose `/runwright-shape:shape-light` shapes a request in a Claude cloud session with no CLI, no machine and no Orca; it commits the features and ADRs on the session's branch, without publishing them yet. (#180)
+
 ## 0.53.0
 
 ### Features
