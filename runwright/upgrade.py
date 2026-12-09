@@ -1,9 +1,10 @@
 """`runwright upgrade` : mettre la machine sur la version du plugin qui s'exécute, sans casser ce qui tourne.
 
 Claude Code installe la nouvelle version du plugin (`/plugin update`) ; le lanceur `~/.local/bin/runwright` prend toujours
-la plus haute du cache. Ce module fait le reste : il garde, réinstalle le lanceur, prévient le first-mate et les
-captains, relance le monitor et le dashboard (leur code Python reste chargé tant qu'on ne les relance pas) et note la
-version installée dans `~/.runwright/version`.
+la plus haute du cache. Ce module fait le reste : il garde, réinstalle le lanceur, complète en commentaire les fichiers de
+config de la machine et des projets inscrits (`config_file`), prévient le first-mate et les captains, relance le monitor
+et le dashboard (leur code Python reste chargé tant qu'on ne les relance pas) et note la version installée dans
+`~/.runwright/version`.
 
 Pourquoi aucun run vivant, et pas de --force : le lanceur résout la version à chaque appel. Un `runwright report` d'un
 worker lancé avant l'upgrade passerait sur un code plus récent que celui de son run, dont le moteur tourne encore sur

@@ -149,15 +149,20 @@ Claude Code range chaque version dans son propre dossier du cache : sans nouvell
 3. pose `~/.runwright/upgrade.lock` : `runwright launch` refuse tant qu'il existe (retiré à la fin, même en cas
    d'erreur) ;
 4. réinstalle le lanceur ;
-5. **prévient sans redémarrer** le first-mate et les captains actifs (fait `runwright.upgraded`, avec les notes de
+5. **complète les fichiers de config**, celui de la machine et le `.runwright/config.toml` de chaque projet inscrit : un
+   réglage neuf y arrive **en commentaire** seulement, rien ne change à l'exécution ; le rapport liste les ajouts par
+   fichier, et nomme un projet dont le fichier manque ou ne se complète pas. Le fichier d'un projet modifié reste à
+   commiter ;
+6. **prévient sans redémarrer** le first-mate et les captains actifs (fait `runwright.upgraded`, avec les notes de
    release) : le monitor les réveille, ils rechargent leur skill et leur charte et vous le disent en une ligne ;
-6. relance le **dashboard** puis le **monitor** dans leurs terminaux (leur code Python reste chargé tant qu'on ne les
+7. relance le **dashboard** puis le **monitor** dans leurs terminaux (leur code Python reste chargé tant qu'on ne les
    relance pas) ; un terminal mort est recréé ;
-7. note la version dans `~/.runwright/version` et affiche le rapport, une ligne par étape, puis les notes de release
+8. note la version dans `~/.runwright/version` et affiche le rapport, une ligne par étape, puis les notes de release
    entre l'ancienne et la nouvelle version ;
-8. **fait repartir** une machine à quai (`sail`) : les runs parqués par le quai sont relancés.
+9. **fait repartir** une machine à quai (`sail`) : les runs parqués par le quai sont relancés.
 
-Sur la même version, il dit `already on X`, rafraîchit le lanceur et ne prévient personne.
+Sur la même version, il dit `already on X`, rafraîchit le lanceur, complète les fichiers de config et ne prévient
+personne.
 
 **`runwright upgrade --restart-sessions`** : quand une notification ne suffit pas (un skill renommé, un prompt de
 lancement changé, une session qui garde l'ancien skill), au lieu de prévenir, il ferme le terminal du first-mate et de
