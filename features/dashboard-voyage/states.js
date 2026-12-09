@@ -103,15 +103,15 @@ const ck = (status, scope, name, detail, fix = '') => ({status, scope, name, det
 function doctor(alert, projects) {
   const M = 'machine', T = n => 'term_' + n;
   const checks = [ck('ok', M, 'tool git', 'git version 2.47.1'), ck('ok', M, 'tool python3', 'Python 3.15.2'), ck('ok', M, 'tool gh', 'gh version 2.63.0 (2026-11-18)'), ck('ok', M, 'tool claude', '2.1.4 (Claude Code)'), ck('ok', M, 'tool orca', 'orca 1.4.2'),
-    ck('ok', M, 'gh auth', 'logged in'), ck('ok', M, 'home', '/Users/bilel/.runwright'), ck('ok', M, 'launcher', '/Users/bilel/.local/bin/runwright'),
+    ck('ok', M, 'gh auth', 'logged in'), ck('ok', M, 'home', '/home/director/.runwright'), ck('ok', M, 'launcher', '/home/director/.local/bin/runwright'),
     alert ? ck('warning', M, 'version', 'installed 0.34.0, running 0.33.2', 'runwright upgrade') : ck('ok', M, 'version', '0.34.0'),
     ck('ok', M, 'terminal first-mate', 'alive (' + T('b6bac20e-d2dc-42f3') + ')'), ck('ok', M, 'terminal monitor', 'alive (' + T('b72c9bd8-f713-407f') + ')'), ck('ok', M, 'terminal dashboard', 'alive (' + T('e222b1a5-8749-4094') + ')'),
     ck('ok', M, 'mailbox first-mate', 'readable'), ck('ok', M, 'mailbox captain:acme/orchard-specs:CAP-007 · Sourced assumptions', 'readable'),
     ck('ok', M, 'captain CAP-007 · Sourced assumptions', 'alive (' + T('2f7a91c4-5b0e-41d8') + ')')];
   for (const [alias, name] of projects) {
     const repo = name.split('/').pop();
-    checks.push(ck('ok', alias, 'registry', '/Users/bilel/Workspace/' + repo), ck('ok', alias, 'config', 'loaded'), ck('ok', alias, 'capacity', 'building 2/10, shaping 2/10'), ck('ok', alias, 'triggers', '6 cells'), ck('ok', alias, 'workflows', '8 valid'),
-      ck('ok', alias, 'roles', '3 role file(s)'), ck('ok', alias, 'philosophy', '4 rule(s), 2 meditation(s)'), ck('ok', alias, 'repo ' + repo, '/Users/bilel/Workspace/' + repo),
+    checks.push(ck('ok', alias, 'registry', '/home/director/Workspace/' + repo), ck('ok', alias, 'config', 'loaded'), ck('ok', alias, 'capacity', 'building 2/10, shaping 2/10'), ck('ok', alias, 'triggers', '6 cells'), ck('ok', alias, 'workflows', '8 valid'),
+      ck('ok', alias, 'roles', '3 role file(s)'), ck('ok', alias, 'philosophy', '4 rule(s), 2 meditation(s)'), ck('ok', alias, 'repo ' + repo, '/home/director/Workspace/' + repo),
       alert && alias === 'bakery' ? ck('failing', alias, 'queue field Runwright Status', 'lacks to-approve, approved', 'add the option(s) in the owner’s issue field settings on GitHub') : ck('ok', alias, 'queue field Runwright Status', 'present'),
       ck('ok', alias, 'queue field Runwright Size', 'present'), ck('ok', alias, 'queue field Runwright Trust', 'present'),
       ck('ok', alias, 'ci secrets ' + repo, 'no secret used'));

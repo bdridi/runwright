@@ -1,5 +1,5 @@
---- /Users/dridibilel/orca/workspaces/ballet-v2/runwright-shape-eca2-atelier-des-workflows-lister-builtin-use/runwright/dashboard/index.html	2026-12-09 00:45:42
-+++ /private/tmp/claude-501/-Users-dridibilel-Workspace-side-projects-ballet-v2/79f754a4-bf9e-490d-8e46-1fd7bdf1a7ed/scratchpad/preview/index.html	2026-12-09 09:59:41
+--- a/runwright/dashboard/index.html	2026-12-09 00:45:42
++++ b/runwright/dashboard/index.html	2026-12-09 09:59:41
 @@ -3,7 +3,7 @@
  <head>
  <meta charset="utf-8">

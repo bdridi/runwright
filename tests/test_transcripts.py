@@ -34,7 +34,7 @@ class TranscriptsTest(unittest.TestCase):
         self.root = Path(tempfile.mkdtemp())
 
     def test_le_dossier_d_un_chemin_remplace_tout_sauf_lettres_et_chiffres(self):
-        self.assertEqual(transcripts.folder_name("/Users/me/.runwright"), "-Users-me--runwright")
+        self.assertEqual(transcripts.folder_name("/home/me/.runwright"), "-home-me--runwright")
         self.assertEqual(transcripts.folder_name("/w/orchard-specs"), "-w-orchard-specs")
 
     def test_les_journaux_recents_d_un_dossier_seulement(self):

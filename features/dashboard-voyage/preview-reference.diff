@@ -1,5 +1,5 @@
---- /Users/dridibilel/orca/workspaces/ballet-v2/runwright-shape-1bd5-ui-improvements-sidebar-branding-vertica/runwright/dashboard/index.html	2026-12-07 20:28:39
-+++ /private/tmp/claude-501/-Users-dridibilel-Workspace-side-projects-tether/58078991-ea7f-41c2-85d0-047b24dc51b6/scratchpad/preview/index.html	2026-12-07 21:21:03
+--- a/runwright/dashboard/index.html	2026-12-07 20:28:39
++++ b/runwright/dashboard/index.html	2026-12-07 21:21:03
 @@ -1,9 +1,9 @@
  <!doctype html>
 -<html lang="fr">
