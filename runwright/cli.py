@@ -10,7 +10,7 @@ from dataclasses import asdict, replace
 from pathlib import Path
 
 from runwright import (actions, building, capacity, commands as director_commands, defects, dock as docking, finish, launch as launching, machine,
-                       publish as publishing, quota, doctor as doctoring, doctor_report, effective, filing,
+                       publish as publishing, quota, rework, doctor as doctoring, doctor_report, effective, filing,
                        instructions, journal, routing, scope, shipyard, upgrade as upgrading, workflow as workflows,
                        workspace as workspaces)
 from runwright.adapters.fake_code_host import FakeCodeHost
@@ -87,6 +87,24 @@ def _next(args, wiring) -> int:
     lines = building.start_next(ports, config, args.project, args.issue, args.caller)
     print("\n".join(lines) if lines else f"Nothing waiting in {args.project}.")
     return 0
+
+
+def _rework(args, wiring) -> int:
+    ports, config = wiring(args.project_dir)
+    if not args.anyway:
+        _refuse_while_spiked(ports, args.project, args.issue)
+    refused = defects.set_state(ports, project_config(args.project, config), args.project, args.issue, "rework")
+    if refused:
+        raise CommandError(f"#{args.issue} is not set to rework{refused}")
+    print(f"#{args.issue} set to rework: the monitor starts its last workflow again")
+    return 0
+
+
+def _refuse_while_spiked(ports, project: str, number: int) -> None:
+    spikes = rework.running_spikes(ports, project, number)
+    if spikes:
+        questions = [f"#{spike} is still running on #{number}: rework now, without its result?" for spike in spikes]
+        raise CommandError("\n".join([*questions, "(--anyway to rework all the same)"]))
 
 
 def _file_issue(args, wiring) -> int:
@@ -844,6 +862,13 @@ def _add_launch(commands) -> None:
     sub.add_argument("--project", required=True, help="owner/repo")
     sub.add_argument("--issue", type=int, nargs="+")
     sub.add_argument("--caller", default=_caller(), help="who launches (default: $RUNWRIGHT_CALLER or first-mate)")
+    sub = _command(commands, "rework", _rework, "Send an issue back: set its status to rework, unless a spike on it "
+                                                "still runs.",
+                   examples=['runwright rework --project flownest --issue 90'])
+    sub.add_argument("--project", required=True, help="owner/repo")
+    sub.add_argument("--issue", type=int, required=True)
+    sub.add_argument("--anyway", action="store_true", help="rework even while a spike on the issue still runs")
+    sub.add_argument("--caller", default=_caller(), help="who asks (default: $RUNWRIGHT_CALLER or first-mate)")
     run = _command(commands, "run", _run, "Play a run until it ends (the terminal of a run).")
     run.add_argument("run_id")
     sub = _command(commands, "workspace", _workspace, "Open an interactive shaping: a branch and its worktree on the home repo.")

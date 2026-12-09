@@ -230,7 +230,7 @@ class CliTest(unittest.TestCase):
         self.assertEqual({"workflows", "workflow", "blocks", "commands", "check", "save", "delete"}, set(shipyard))
         self.assertTrue(shipyard["workflows"](None)["workflows"])
         self.assertEqual(14, len(shipyard["blocks"](None)["actions"]))
-        self.assertEqual((5, 15), tuple(len(shipyard["commands"](None)[kind]) for kind in ("slash", "terminal")))
+        self.assertEqual((5, 16), tuple(len(shipyard["commands"](None)[kind]) for kind in ("slash", "terminal")))
 
     def test_l_enregistrement_du_shipyard_traduit_le_refus_avec_ses_runs(self):
         save = cli._shipyard_write(cli.shipyard.save, self.home, lambda _dir: (self.ports, self.config), server.Refused)

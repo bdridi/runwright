@@ -1,10 +1,13 @@
 """Tests de la source d'un Spike (#178, ADR 0006) : la ligne « Spiked in », le rework de la source, le garde-fou."""
 
+import contextlib
+import io
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
+from unittest import mock
 
-from runwright import actions, workflow
+from runwright import actions, cli, workflow
 from runwright.adapters.fake_code_host import FakeCodeHost
 from tests.test_e2e import PROJECT, BancSansCi, done
 from tests.test_rework import ReworkCase
@@ -103,6 +106,60 @@ class RequalifieAvecLesSpikes(ReworkCase):
                 prompt = nodes[node].prompt
                 phrases = ("Spiked in", "Outcome:", "Value and Proof", "#<n>")
                 self.assertEqual([], [phrase for phrase in phrases if phrase not in prompt])
+
+
+class PasDeReworkPendantUnSpike(ReworkCase):
+    """C4 : `runwright rework` refuse tant qu'un spike de l'issue tourne, sauf `--anyway` ; il ne lance rien."""
+
+    def setUp(self):
+        super().setUp()
+        self.source = self.host.add_issue(PROJECT, 90, type="Opportunity", fields={"Runwright Status": "qualified"})
+
+    def spike(self, number, source=90, status="running"):
+        body = f"```toml # runwright\nsource = {source}\n```"
+        self.host.add_issue(PROJECT, number, type="Spike", body=body)
+        self.store.save_run({"id": f"spike-{number}", "workflow": "spike", "family": "building", "project": PROJECT,
+                             "issue": number, "node": "spike", "status": status, "context": {}})
+
+    def command(self, *options):
+        """Le code de sortie, la sortie et l'erreur de `runwright rework` sur #90."""
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = cli.main(["rework", "--project", PROJECT, "--issue", "90", *options],
+                            wiring=lambda _: (self.ports, self.config))
+        return code, out.getvalue(), err.getvalue()
+
+    def status(self):
+        return self.source.fields["Runwright Status"]
+
+    def test_c4_un_spike_en_cours_fait_refuser_sans_poser_le_statut(self):
+        self.spike(96)
+        self.spike(97, status="escalated")
+        code, _, err = self.command()
+        self.assertEqual(1, code)
+        for number in (96, 97):
+            self.assertIn(f"#{number} is still running on #90: rework now, without its result?", err)
+        self.assertIn("(--anyway to rework all the same)", err)
+        self.assertEqual("qualified", self.status())
+
+    def test_c4_anyway_pose_rework_malgre_le_spike(self):
+        self.spike(96)
+        code, out, _ = self.command("--anyway")
+        self.assertEqual((0, "#90 set to rework: the monitor starts its last workflow again\n"), (code, out))
+        self.assertEqual("rework", self.status())
+
+    def test_c4_sans_spike_en_cours_sur_elle_le_statut_est_pose_sans_rien_lancer(self):
+        self.spike(95, status="done")
+        self.spike(96, source=80)
+        code, _, _ = self.command()
+        self.assertEqual((0, "rework"), (code, self.status()))
+        self.assertEqual(["spike-95", "spike-96"], sorted(run["id"] for run in self.store.runs(PROJECT)))
+
+    def test_c4_un_statut_que_github_refuse_est_une_erreur(self):
+        with mock.patch.object(self.host, "set_field", side_effect=RuntimeError("no such option")):
+            code, out, err = self.command()
+        self.assertEqual((1, ""), (code, out))
+        self.assertIn("#90 is not set to rework (cannot set 'Runwright Status': no such option)", err)
 
 
 if __name__ == "__main__":
