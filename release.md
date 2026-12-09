@@ -1,5 +1,11 @@
 # Release notes
 
+## 0.56.0
+
+### Features
+
+- Shape light publishes: on the director's go it pushes its branch and opens the specs pull request, and once the director merged it, creates the issues `proposed` in Runwright's format, listing whatever it could not set; a new read-only command, `runwright drafts`, prints them from the drafts. (#181)
+
 ## 0.55.0
 
 ### Features
