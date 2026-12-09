@@ -223,12 +223,13 @@ class CliTest(unittest.TestCase):
         never = serve.call_args.args[-1]
         self.assertEqual(never("me/shop", {"charter": ["push"]}), ["deploy on a Friday", "push"])
 
-    def test_dashboard_donne_au_serveur_les_deux_lectures_du_shipyard(self):
+    def test_dashboard_donne_au_serveur_les_lectures_du_shipyard(self):
         with mock.patch("runwright.dashboard.server.serve") as serve:
             self.call("dashboard")
         shipyard = serve.call_args.kwargs["shipyard"]
-        self.assertEqual({"workflows", "workflow"}, set(shipyard))
+        self.assertEqual({"workflows", "workflow", "blocks"}, set(shipyard))
         self.assertTrue(shipyard["workflows"](None)["workflows"])
+        self.assertEqual(11, len(shipyard["blocks"](None)["actions"]))
 
     def test_ask_envoie_une_question_avec_son_ask_id(self):
         run_id = self.launched()

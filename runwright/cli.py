@@ -437,7 +437,7 @@ def _dashboard(args, wiring) -> int:
     server.serve(default_path(), args.port or config.get("dashboard", {}).get("port", 7800), dock_file(),
                  _dock_commands(args.project_dir, wiring, server.Refused), _lanes_view(args.project_dir, wiring),
                  doctor_report.default_path(), _aliases_view(), _charter_view(),
-                 shipyard={"workflows": shipyard.workflows, "workflow": shipyard.workflow})
+                 shipyard={"workflows": shipyard.workflows, "workflow": shipyard.workflow, "blocks": shipyard.blocks})
     return 0
 
 
