@@ -1,9 +1,9 @@
 """Le Shipyard côté lecture : les workflows d'un projet et de la machine, avec leur verdict, leur YAML et leur dessin.
 Le dashboard ne lit rien d'autre que ces fichiers (ADR 0003, ADR 0005)."""
 
-from runwright import actions, workflow as definitions, yamlish
+from runwright import actions, blocks as building_blocks, workflow as definitions, yamlish
 from runwright.dashboard import flow
-from runwright.config import load_config, registered_dir
+from runwright.config import layers, load_config, registered_dir
 
 
 def load_file(file: definitions.WorkflowFile, project_config: dict, machine_config: dict) -> definitions.Workflow:
@@ -63,3 +63,10 @@ def workflow(project: str | None, layer: str, name: str) -> dict | None:
 
 def _flow(row: dict, file: definitions.WorkflowFile, project_config: dict, machine_config: dict) -> dict | None:
     return flow.shape(load_file(file, project_config, machine_config)) if row["valid"] else None
+
+
+def blocks(project: str | None) -> dict:
+    """Les briques d'un workflow dans le périmètre : les actions du plugin et du projet, les rôles de la config
+    effective (avec la couche qui les pose), les gates et les fins. *All projects* : celles du plugin et de la machine."""
+    folder = _folder(project)
+    return building_blocks.view(load_config(folder), layers(folder))

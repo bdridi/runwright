@@ -6,7 +6,9 @@ import os
 import re
 import shutil
 import subprocess
+import tempfile
 import unittest
+from unittest import mock
 
 from runwright import shipyard
 from tests.test_dashboard_english import EMPTY_OVERVIEW, FAKE_BROWSER, PAGE, _labels, _play, _words
@@ -252,8 +254,8 @@ class ShipyardCapacityTest(unittest.TestCase):
 
     def test_c1_le_shipyard_a_l_onglet_capacity_et_le_dit_ouvert(self):
         sub = self.page[1]
-        self.assertEqual(["Workflows", "Capacity"], _labels(sub, "a"))
-        self.assertEqual(["false", "true"], re.findall(r'aria-selected="(\w+)"', sub))
+        self.assertEqual(["Workflows", "Building blocks", "Capacity"], _labels(sub, "a"))
+        self.assertEqual(["false", "false", "true"], re.findall(r'aria-selected="(\w+)"', sub))
 
     def test_c2_chaque_valeur_dit_sa_couche(self):
         cells = {_words(row).split()[0]: _words(row) for row in re.findall(r"<tr><td>.*?</tr>", self.page[0], re.S)}
@@ -266,6 +268,56 @@ class ShipyardCapacityTest(unittest.TestCase):
         html = self.page[0]
         self.assertNotRegex(html, r"<(input|button|select|textarea)")
         self.assertRegex(_words(html), r"Set in \.runwright/config\.toml or ~/\.runwright/config\.toml \.$")
+
+
+@unittest.skipUnless(shutil.which("node"), "node is not installed")
+class ShipyardBlocksTest(unittest.TestCase):
+    """#163 : l'onglet Building blocks rend ce que le fournisseur lit, sans rien écrire à la main dans la page."""
+
+    @classmethod
+    def setUpClass(cls):
+        home = tempfile.TemporaryDirectory()  # la config de la machine de celui qui lance les tests n'entre pas ici
+        cls.addClassCleanup(home.cleanup)
+        patcher = mock.patch.dict(os.environ, {"RUNWRIGHT_HOME": home.name})
+        patcher.start()
+        cls.addClassCleanup(patcher.stop)
+        cls.blocks = {**shipyard.blocks(None), "project_actions": [
+            {"name": "reindex", "what": "A project action: runs its command in the worktree.", "command": "make reindex",
+             "results": ["ok", "red"], "plays": "per repo or once", "layer": "project"}]}
+        cls.page = _play("project = 'bdridi/flownest'; location.hash = '#/shipyard/blocks'; return [shipyardPage(), menu(route()).sub];",
+                         {**EMPTY_OVERVIEW, "aliases": {"bdridi/flownest": "flownest"}}, cls.blocks)
+        cls.all_projects = _play("project = 'all'; location.hash = '#/shipyard/blocks'; return shipyardPage();", {**EMPTY_OVERVIEW, "aliases": {}},
+                                 shipyard.blocks(None))
+
+    def _rows(self, html):
+        return {_words(row).split()[0]: _words(row) for row in re.findall(r"<tr><td class=\"nm\">.*?</tr>", html, re.S)}
+
+    def test_c1_l_onglet_est_ouvert_et_les_onze_actions_sont_listees(self):
+        self.assertEqual(["Workflows", "Building blocks", "Capacity"], _labels(self.page[1], "a"))
+        self.assertEqual(["false", "true", "false"], re.findall(r'aria-selected="(\w+)"', self.page[1]))
+        rows = self._rows(self.page[0])
+        for name in ("worktree", "proof", "push", "open_pull_request", "wait_ci", "merge", "publish_issues",
+                     "comment_report", "mark_verdict", "mark_qualified", "cleanup"):
+            self.assertIn(name, rows)
+        self.assertIn("ok conflict base_modified", rows["merge"])
+
+    def test_c1_l_action_du_projet_est_sous_project_avec_sa_commande_et_pas_pour_tous_les_projets(self):
+        self.assertRegex(self.page[0], r"<td colspan=\"4\">Project flownest</td>")
+        self.assertIn("reindex A project action: runs its command in the worktree. make reindex", self._rows(self.page[0])["reindex"])
+        self.assertNotIn("Project flownest", self.all_projects)
+        self.assertNotIn("reindex", self.all_projects)
+
+    def test_c2_les_roles_disent_skill_modele_resultats_et_couche(self):
+        self.assertIn("reviewer reviewer · sonnet approved rejected escalate plugin", self._rows(self.page[0])["reviewer"])
+
+    def test_c3_gates_parallel_et_fins(self):
+        rows = self._rows(self.page[0])
+        self.assertIn("approve revise", rows["gate"])
+        for name in ("parallel", "done", "escalate", "park"):
+            self.assertIn(name, rows)
+
+    def test_lecture_seule(self):
+        self.assertNotRegex(self.page[0], r"<(input|button|select|textarea)")
 
 
 if __name__ == "__main__":
