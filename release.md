@@ -1,5 +1,11 @@
 # Release notes
 
+## 0.62.1
+
+### Fixes
+
+- The repository reads as a neutral English product: example project names, no local paths, comments, docstrings, test names and docs in English. (#199)
+
 ## 0.62.0
 
 ### Features
