@@ -12,6 +12,7 @@ import unittest
 from unittest import mock
 
 from runwright import cli, commands, shipyard
+from tests.node_script import run_node
 from tests.test_dashboard_english import EMPTY_OVERVIEW, FAKE_BROWSER, PAGE, _labels, _play, _words
 
 PLUGIN = ["build", "frame", "heal", "qualify", "quick", "shape", "strict-quick"]
@@ -198,7 +199,7 @@ def _play_async(body: str):
     script = page[page.index("<script>") + len("<script>"):page.index("document.addEventListener('click'")]
     fetching = "const urls = []; globalThis.fetch = async url => (urls.push(url), {json: async () => ({workflows: []})});"
     play = f"(async () => {{ {body} process.stdout.write(JSON.stringify(urls)); }})();"
-    done = subprocess.run(["node", "-e", "\n".join([FAKE_BROWSER, script, fetching, "OV = " + json.dumps(EMPTY_OVERVIEW) + ";", play])],
+    done = run_node("\n".join([FAKE_BROWSER, script, fetching, "OV = " + json.dumps(EMPTY_OVERVIEW) + ";", play]),
                           capture_output=True, text=True, timeout=30, env={**os.environ, "TZ": "UTC"})
     if done.returncode:
         raise AssertionError(done.stderr)
@@ -326,7 +327,7 @@ def _play_clicks(body: str):
     page = PAGE.read_text()
     script = page[page.index("<script>") + len("<script>"):page.index("document.addEventListener('click'")]
     play = f"(async () => {{ const out = await (async () => {{ {body} }})(); process.stdout.write(JSON.stringify(out)); }})();"
-    done = subprocess.run(["node", "-e", "\n".join([FAKE_BROWSER, script, play])], capture_output=True, text=True, timeout=30)
+    done = run_node("\n".join([FAKE_BROWSER, script, play]), capture_output=True, text=True, timeout=30)
     if done.returncode:
         raise AssertionError(done.stderr)
     return json.loads(done.stdout)
