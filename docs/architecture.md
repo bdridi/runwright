@@ -573,7 +573,8 @@ machine_lanes = 10             # tous projets confondus ; réservé au plugin et
   sous `capacity` avec `used: {projet: {famille: runs vivants}}`, lu dans la base ; `null` sans fournisseur. La page
   montre les couloirs dans la sidebar et dans Clinic > Capacity.
 - La Clinic a un second onglet, Doctor report : `make_server(..., doctor_path=..., aliases=fn)` ; `/api/overview` rend
-  `doctor` (`doctor.json` tel quel, `null` sans lui) et `aliases` (`{owner/repo: alias}`, du registre ; `null` sans
+  `waiting` (`waiting.json` moins les issues au run vivant ; `null` sans lui, la file est inconnue ; son `captured_at`
+  entre dans la version), `doctor` (`doctor.json` tel quel, `null` sans lui) et `aliases` (`{owner/repo: alias}`, du registre ; `null` sans
   fournisseur). Le serveur ne lance jamais le doctor. Un problème (`warning` ou `failing`) se voit sur l'entrée Clinic
   du menu, sur la ligne d'état au pied de la sidebar et sur le projet qu'il vise.
 
