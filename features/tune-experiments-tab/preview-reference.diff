@@ -1,0 +1,47 @@
+--- index.html	2026-12-09 01:07:43
++++ /private/tmp/claude-501/-Users-dridibilel-Workspace-side-projects-ballet-v2/ca07e84a-7b2c-428b-82cb-c348c4871982/scratchpad/preview/preview.html	2026-12-09 08:04:39
+@@ -5,6 +5,7 @@
+ <meta name="viewport" content="width=device-width, initial-scale=1">
+ <title>Runwright · Dashboard</title>
+ <link rel="stylesheet" href="/vendor/fontawesome/css/all.min.css">
++<script src="/exp.js"></script>
+ <style>
+ /* Thème d'Orca : les jetons de l'app, clair puis sombre (le système par défaut, le bouton pour forcer). */
+ @font-face { font-family:"Geist"; src:url("/vendor/geist/geist-latin-wght-normal.woff2") format("woff2"); font-weight:100 900; font-display:swap; }
+@@ -1279,7 +1280,8 @@
+   const d = DATA;
+   if (!d || d.error) return '<p class="empty">Run not found.</p>';
+   const r = d.run, nodes = d.events.filter(e => e.kind === 'node_started').length;
+-  const body = {graph:graphTab, timeline:x => timeline(x.events, r.started_at), reports:reportsTab, cost:costTab}[tab](d);
++  if (d.experiments && !window.__chose) tab = 'experiments';
++  const body = {experiments:experimentsTab, graph:graphTab, timeline:x => timeline(x.events, r.started_at), reports:reportsTab, cost:costTab}[tab](d);
+   const branch = d.repos?.[0]?.branch;
+   return `<div class="crumbs"><a href="#/wf">Workflows</a> › <a href="#/wf/${encodeURIComponent(r.workflow)}">${esc(r.workflow)}</a> › <b>${r.issue ? '#' + r.issue : esc(r.id)}</b></div>
+     <div class="d-head"><div><div class="d-kick">${wfBadge(r)}${r.issue ? issueLink(r) : ''}<span class="faint mono">${esc(r.id)}</span></div>
+@@ -1291,7 +1293,7 @@
+       ${metric('Nodes visited', nodes)}${metric('Cost of this run', money(r.cost_usd))}</div>
+     ${issueCostBlock(d.issue_cost, r.id)}
+     ${reposPanel(d.repos)}
+-    <div class="panel"><div class="panel-h"><b>Run</b><div class="ptabs" role="tablist">${RUN_TABS.map(([k, l]) => `<button role="tab" data-tab="${k}" aria-selected="${tab === k}">${l}</button>`).join('')}</div></div>
++    <div class="panel"><div class="panel-h"><b>Run</b><div class="ptabs" role="tablist">${(d.experiments ? [['experiments', 'Experiments'], ...RUN_TABS] : RUN_TABS).map(([k, l]) => `<button role="tab" data-tab="${k}" aria-selected="${tab === k}">${l}</button>`).join('')}</div></div>
+       <div class="panel-b">${body}</div></div>
+     ${d.outcome ? `<div class="card"><h3>Outcome</h3><p class="muted" style="margin:0 0 10px">What this shaping produced, and where each issue stands.</p>${programmeRows(d.outcome, true)}</div>` : ''}`;
+ }
+@@ -2013,7 +2015,7 @@
+ }
+ document.addEventListener('click', e => {
+   const dk = e.target.closest('[data-dock]'); if (dk) { dockCommand(dk.dataset.dock); return; }
+-  const tb = e.target.closest('[data-tab]'); if (tb) { tab = tb.dataset.tab; render(); return; }
++  const tb = e.target.closest('[data-tab]'); if (tb) { tab = tb.dataset.tab; window.__chose = 1; render(); return; }
+   const ob = e.target.closest('[data-objective]'); if (ob) { toggleObjective(ob.dataset.objective); return; }
+   if (e.target.closest('#theme')) { theme = {auto:'light', light:'dark', dark:'auto'}[theme]; store('runwright-theme', theme); applyTheme(); render(); return; }
+   const op = e.target.closest('[data-open]'); if (op) { const id = +op.dataset.open; opened.has(id) ? opened.delete(id) : opened.add(id); render(); return; }
+@@ -2042,7 +2044,7 @@
+ matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if (theme === 'auto') { applyTheme(); render(); } });
+ let resized = null;
+ addEventListener('resize', () => { clearTimeout(resized); resized = setTimeout(() => { if (OV && route().page === 'missions') render(); }, 200); });
+-addEventListener('hashchange', () => { hideTip(); closeDrawer(); if (route().page === 'run') tab = 'graph'; if (OV) reload(); document.querySelector('main').scrollTop = 0; });
++addEventListener('hashchange', () => { hideTip(); closeDrawer(); if (route().page === 'run') (tab = 'graph', window.__chose = 0); if (OV) reload(); document.querySelector('main').scrollTop = 0; });
+ /* Les données : /api/overview, relu toutes les 3 secondes ; la page ne se redessine que quand la base a bougé. */
+ async function refresh() {
+   const off = document.getElementById('offline');
