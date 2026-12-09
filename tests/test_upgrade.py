@@ -279,6 +279,17 @@ class UpgradeTest(unittest.TestCase):
         self.assertEqual([f"  {machine_file}: launch.new_option", f"  {project_file}: launch.new_option"],
                          report[start + 1:start + 3])
 
+    def test_c3_sans_reglage_neuf_aucun_fichier_ne_change_et_le_rapport_le_dit_en_une_ligne(self):
+        paths = self._synced_machine()
+        for path in paths:
+            os.utime(path, ns=(0, 0))
+        before = [path.read_bytes() for path in paths]
+        report = self._upgrade()
+        self.assertEqual(before, [path.read_bytes() for path in paths])
+        self.assertEqual([0, 0], [path.stat().st_mtime_ns for path in paths])
+        self.assertEqual(["config: nothing new, no config file changed"],
+                         [line for line in report if line.startswith(("config:", "  "))])
+
 
 class ReleaseNotesTest(unittest.TestCase):
     def test_les_entrees_apres_from_jusqu_a_to_compris_en_ordre_numerique(self):

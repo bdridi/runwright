@@ -136,6 +136,8 @@ def _config_files(config: dict):
 
 def _sync_report(added: dict) -> list[str]:
     lines = [f"  {path}: {', '.join(names)}" for path, names in added.items() if names]
+    if not lines:
+        return ["config: nothing new, no config file changed"]
     return ["config: new in this version, added commented; nothing is active, uncomment what you want:", *lines]
 
 
