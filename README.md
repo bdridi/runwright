@@ -106,14 +106,15 @@ Pour essayer une branche non publiée, un marketplace local reste possible : `cl
 3. Dans une nouvelle session Claude Code : **`/runwright:setup`**. Le skill vérifie les outils, puis lance `runwright
    setup` (la copie du plugin, `${CLAUDE_PLUGIN_ROOT}/bin/runwright setup`, tant que `runwright` n'est pas dans le
    `PATH`). Cette commande :
-   - crée `~/.runwright/` ;
+   - crée `~/.runwright/` et, s'il manque, `~/.runwright/config.toml` avec tous les réglages en commentaire ;
    - installe le **lanceur** `~/.local/bin/runwright` (et avertit si `~/.local/bin` n'est pas dans le `PATH`) ;
    - ouvre la boîte du first-mate et trois terminaux Orca dans `~/.runwright/` : le **first-mate**, le **monitor** et le
      **dashboard** (jamais en double : relancer la commande ne recrée que ce qui est mort).
 
    Le skill inscrit ensuite vos projets dans `~/.runwright/config.toml` et vous donne l'adresse du dashboard.
 
-Puis, dans chaque projet : **`/runwright:init-project`** (sa config `.runwright/config.toml` avec la commande de preuve,
+Puis, dans chaque projet : **`/runwright:init-project`** (sa config `.runwright/config.toml` avec la commande de preuve
+active et tous les autres réglages en commentaire,
 son `AGENTS.md`, les types d'issue et les champs `Runwright Status`, `Runwright Size` et `Runwright Trust` sur GitHub). Le pas à pas d'un premier essai est
 dans `docs/getting-started.md`.
 
@@ -202,6 +203,8 @@ issues et milestones sont encore relus. La migration se fait une fois, à la mai
 | `runwright mission start\|report\|close --project p --milestone m` | une mission (un milestone) |
 | `runwright workspace "<sujet>"` · `runwright publish <id> --drafts f.json` | le shaping interactif (`/runwright:shape`) |
 | `runwright setup` · `runwright upgrade [--restart-sessions]` | installer la machine ; passer à la version installée |
+| `runwright config --effective [--project p] [--issue N]` | chaque valeur effective et sa couche ; ce qu'un lancement résoudrait |
+| `runwright config --complete [--machine]` | ajoute au fichier de config (du projet, ou de la machine) les réglages qu'il n'a pas, en commentaire |
 | `runwright dock [--park-gated]` · `runwright sail` | mettre la machine à quai avant un upgrade ; la faire repartir (jamais un captain) |
 | `runwright monitor` · `runwright dashboard [--port 7800]` | la boucle du monitor ; la page, sur 127.0.0.1 |
 | `runwright workflows` | liste et valide les workflows (intégrés et du projet) |
@@ -220,6 +223,9 @@ Fusion en couches, la plus proche gagne :
 2. `~/.runwright/config.toml` (la machine, et le registre des projets `[projects.<alias>]`) ;
 3. `<projet>/.runwright/config.toml` (le projet : `proof`, `repos`, rôles surchargés, actions, `[fields]`, `[queue]`) ;
 4. les ordres d'une mission (bloc ```` ```toml # runwright ```` de la description du milestone, table `[config]`).
+
+Les fichiers de la machine et d'un projet montrent tout ce qui se règle : actif ce qui est choisi, en commentaire le
+reste, avec son défaut. `runwright config --complete` (`--machine`) y ajoute ce qui manque.
 
 Un rôle a un **core**, son skill (`skills/<skill>/SKILL.md` : ce que les autres nœuds et le moteur lisent), et une
 **méthode**, sa façon de travailler (`skills/<skill>/method.md`). La machine (`~/.runwright/roles/`) puis le projet

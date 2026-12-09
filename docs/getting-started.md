@@ -13,7 +13,8 @@ contre un vrai Orca ni un vrai GitHub : lis la dernière section avant de commen
 
 ## 1. Préparer la machine
 
-Dans Claude Code : `/runwright:setup`. Le skill vérifie les outils, crée `~/.runwright/`, installe le lanceur
+Dans Claude Code : `/runwright:setup`. Le skill vérifie les outils, crée `~/.runwright/` (et, s'il manque, son
+`config.toml` avec tous les réglages en commentaire), installe le lanceur
 `~/.local/bin/runwright`, enregistre le projet, démarre le first-mate, le monitor et le dashboard dans leurs terminaux
 Orca (un seul de chaque). Chaque étape se rejoue
 sans danger. Vérifie ensuite :
@@ -26,7 +27,7 @@ runwright status           # "Live runs (0)", "Open escalations (0)"
 ## 2. Préparer le projet
 
 Dans le dossier du projet : `/runwright:init-project`. Il écrit `.runwright/config.toml` (le projet, ses repos, la commande de
-preuve), complète `AGENTS.md`, crée sur GitHub les types d'issue (`Feature`, `Bug`, `Task`, `Slice`) et les champs
+preuve actifs, tous les autres réglages d'un projet en commentaire : `runwright config --complete`), complète `AGENTS.md`, crée sur GitHub les types d'issue (`Feature`, `Bug`, `Task`, `Slice`) et les champs
 `Runwright Size` et `Runwright Trust`. Contrôle le fichier : `[proof] command` doit être la commande dont le succès veut dire « vert ».
 Sans elle, `proof` refuse.
 
