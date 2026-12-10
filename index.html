@@ -3,20 +3,32 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Runwright</title>
+<title>Runwright · an agent factory that ships your backlog, on your rules</title>
+<meta name="description" content="Runwright puts Claude agents to work on your GitHub issues, from a framed need to a merged pull request. One interlocutor, a whole factory behind it, your rules in three layers, and a factory that repairs itself.">
+<link rel="canonical" href="https://bdridi.github.io/runwright/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Runwright">
+<meta property="og:title" content="Runwright · an agent factory that ships your backlog, on your rules">
+<meta property="og:description" content="Claude agents on your GitHub issues, from a framed need to a merged PR. One interlocutor, your rules in three layers, a factory that repairs itself. Open source, MIT.">
+<meta property="og:url" content="https://bdridi.github.io/runwright/">
+<meta property="og:image" content="https://bdridi.github.io/runwright/img/og.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Runwright · an agent factory that ships your backlog, on your rules">
+<meta name="twitter:description" content="Claude agents on your GitHub issues, from a framed need to a merged PR. Open source, MIT.">
+<meta name="twitter:image" content="https://bdridi.github.io/runwright/img/og.jpg">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'%3E%3Ccircle cx='14' cy='14' r='13' fill='none' stroke='%2313242e' stroke-width='2'/%3E%3Cpath d='M6 18 C10 8, 18 20, 22 10' fill='none' stroke='%23d6127e' stroke-width='3' stroke-linecap='round'/%3E%3Ccircle cx='22' cy='10' r='3' fill='%23d6127e'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&family=Overpass+Mono:wght@400;600&display=swap" rel="stylesheet">
 <style>
-/* VOICE occasion : la page d'un produit, confiante et précise, pour des équipes qui livrent
-   IDEA une carte marine : le run est une route tracée entre des stations, l'équipage a ses postes
-   PICTURE la route d'un vrai run build, jouée en boucle : retour sur preuve rouge, gate, merge, et son journal
+/* VOICE la page d'un produit, confiante et précise, pour des équipes qui livrent
+   IDEA une carte marine : le run est une route tracée entre des stations, l'équipage a ses postes, la machine s'ouvre
+   STORY deux piliers : une usine à vous (couches, workflows, harnais, ports) et une usine fiable (résilience, heal)
    COLOUR mer #bfe3ee, terre #fbfbf2, encre #13242e, route magenta #d6127e, brun de contour #a8551b ; nuit #0d1c24
-   TYPE Overpass 800 + Overpass, Overpass Mono pour le code et le journal
-   LAYOUT titre en travers, la carte pleine largeur dessous avec sa légende en panneau ; téléphone : titre, carte verticale, légende */
+   TYPE Overpass 800 + Overpass, Overpass Mono pour le code et le journal */
 :root{color-scheme:light dark;--land:light-dark(#fbfbf2,#0d1c24);--sea:light-dark(#bfe3ee,#11303b);--sea2:light-dark(#a3d3e2,#1a4350);--ink:light-dark(#13242e,#e4eef0);--mute:light-dark(#46606b,#9fb6bd);--brown:light-dark(#a8551b,#e0965e);--route:light-dark(#d6127e,#ff4fa8);--ok:light-dark(#17774a,#4cc58a);--red:light-dark(#c42323,#ff6b6b);--warn:light-dark(#9a5b00,#f2b155);--panel:light-dark(#ffffff,#122a35);--line:light-dark(#d8dccb,#25434f);--soft:light-dark(#f1f2e6,#102530)}
-:root[data-theme=light]{color-scheme:light}
-:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 html{scroll-behavior:smooth;scroll-padding-top:72px}
 body{margin:0;background:var(--land);color:var(--ink);font:16px/1.55 Overpass,system-ui,sans-serif;overflow-x:clip}
@@ -30,25 +42,188 @@ code,pre,.mono{font-family:"Overpass Mono",ui-monospace,monospace}
 code{font-size:.92em;overflow-wrap:anywhere}
 .wrap{max-width:1240px;margin:0 auto}
 .band{padding-block:clamp(40px,6vw,88px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.band.tight{padding-top:0}
 .sea{background:var(--sea)}
 .soft{background:var(--soft)}
+.inkband{background:var(--ink);color:var(--land)}
+.inkband .lede,.inkband .head p{color:color-mix(in srgb,var(--land) 78%,transparent)}
 .lede{font-size:18px;color:var(--mute);max-width:62ch}
 .head{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:24px 56px;align-items:end;margin-bottom:36px}
 .head p{color:var(--mute);font-size:17px}
+.sub{margin:56px 0 24px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:12px 56px;align-items:end}
+.sub h3{font-size:clamp(22px,2.4vw,30px)}
+.sub p{color:var(--mute)}
 nav.top{position:sticky;top:0;z-index:5;background:color-mix(in srgb,var(--land) 92%,transparent);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
 nav.top .wrap{display:flex;align-items:center;gap:20px;padding:12px max(5vw,16px);flex-wrap:wrap}
 .brand{display:flex;align-items:center;gap:10px;font-weight:800;font-size:19px;text-decoration:none}
 .links{display:flex;gap:18px;overflow-x:auto;flex:1;scrollbar-width:none}
 .links a{flex:none;text-decoration:none;color:var(--mute);font-size:15px;padding:8px 0}
-.links a:hover{color:var(--ink)}
+.links a:hover,.links a[aria-current=true]{color:var(--ink)}
+.links a[aria-current=true]{box-shadow:inset 0 -3px var(--route)}
+.links a.doc{color:var(--ink);font-weight:600}
+.gh{display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;border-radius:50%;color:var(--ink)}
+.gh:hover{color:var(--route)}
 .btn{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 20px;border-radius:999px;border:2px solid var(--ink);background:var(--ink);color:var(--land);font:600 16px Overpass,sans-serif;text-decoration:none;cursor:pointer}
 .btn.ghost{background:transparent;color:var(--ink)}
 .btn:hover{background:var(--route);border-color:var(--route);color:#fff}
-.btn:focus-visible,button:focus-visible,a:focus-visible{outline:3px solid var(--route);outline-offset:2px}
-.hero{padding-bottom:28px}
-.hero .grid{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:28px 56px;align-items:end}
+.btn:focus-visible,button:focus-visible,a:focus-visible,[tabindex]:focus-visible,summary:focus-visible{outline:3px solid var(--route);outline-offset:2px}
+.hero{position:relative;background:var(--sea);overflow:hidden;padding-bottom:clamp(44px,6vw,88px)}
+.hero .wrap{position:relative}
+.contours{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.deck{margin-top:clamp(40px,4.5vw,64px)}
+.stations{list-style:none;margin:0;padding:34px 0 0;position:relative;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:24px 40px}
+.stations::before{content:"";position:absolute;left:10px;right:10px;top:9px;border-top:3px dashed var(--route)}
+.stations li{position:relative}
+.stations li::before{content:"";position:absolute;left:0;top:-34px;width:21px;height:21px;border-radius:50%;background:var(--panel);border:3px solid var(--ink);box-sizing:border-box}
+.stations li:last-child::before{background:var(--route);border-color:var(--route)}
+.stations b{display:block;font-size:clamp(24px,2.3vw,32px);font-weight:800;line-height:1.1}
+.stations span{display:block;font-size:14px;line-height:1.4;margin-top:2px}
+.hero .frame{border:2px solid var(--ink);box-shadow:10px 10px 0 var(--ink)}
+.hero .frame .bar{border-bottom:2px solid var(--ink)}
+.hero .grid{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);gap:28px 56px;align-items:center}
+.pitch h1{font-size:clamp(36px,4.3vw,60px)}
+.pitch .lede{margin-top:22px}
 .hero p.lede{color:var(--ink);opacity:.85}
 .ctas{display:flex;gap:12px;flex-wrap:wrap;margin-top:24px}
+.reel{margin:0}
+.reel figcaption{margin-top:16px;font-size:14px;color:var(--ink);opacity:.8}
+.reel video,.reel img{display:block;width:100%;height:auto;background:var(--soft)}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(13em,1fr));gap:4px 32px;margin-top:36px}
+.figs div{border-top:2px solid var(--ink);padding-top:10px}
+.figs b{display:block;font-size:clamp(30px,3.4vw,42px);font-weight:800;line-height:1.1;white-space:nowrap}
+.figs span{color:var(--mute);font-size:14px}
+.split{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px}
+.three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:22px;transition:border-color .2s,transform .2s}
+.card:hover{border-color:color-mix(in srgb,var(--ink) 40%,var(--line))}
+.card p{color:var(--mute);margin-top:8px}
+.card h3+p{margin-top:8px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+.chip{font:13px "Overpass Mono",monospace;padding:5px 10px;border-radius:8px;background:var(--soft);border:1px solid var(--line);white-space:nowrap}
+.chip.r{border-radius:999px;background:color-mix(in srgb,var(--route) 12%,var(--panel));border-color:color-mix(in srgb,var(--route) 35%,var(--line))}
+.roles{list-style:none;padding:0;margin:14px 0 0;display:grid;gap:10px}
+.roles li{display:grid;grid-template-columns:7.5em minmax(0,1fr);gap:12px;font-size:15px}
+.roles b{font-family:"Overpass Mono",monospace;font-weight:600;font-size:14px}
+
+/* --- l'usine : le schéma à deux niveaux --- */
+.machine{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:20px;align-items:stretch}
+.plan{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px;position:relative}
+.plan svg{display:block;width:100%;height:auto}
+.plan .bar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:4px 4px 10px}
+.plan .bar small{color:var(--mute);font-size:14px}
+.nd{cursor:pointer;transition:opacity .4s}
+.nd rect{fill:var(--panel);stroke:var(--ink);stroke-width:2;transition:fill .3s,stroke .3s}
+.nd.port rect{stroke-dasharray:5 4;stroke:var(--brown)}
+.nd.agent rect{stroke-width:2.5}
+.nd text{fill:var(--ink);font:600 15px Overpass,sans-serif;pointer-events:none}
+.nd text.s{fill:var(--mute);font:400 12px "Overpass Mono",monospace}
+.nd.lit rect{fill:var(--route);stroke:var(--route)}
+.nd.lit text,.nd.lit text.s{fill:#fff}
+.nd.sel rect{stroke:var(--route);stroke-width:4}
+.ed{fill:none;stroke:var(--ink);stroke-opacity:.35;stroke-width:2;stroke-dasharray:4 6;transition:opacity .4s,stroke .3s}
+.ed.main{stroke:var(--route);stroke-opacity:1;stroke-width:4;stroke-dasharray:none}
+.ed.lit{stroke:var(--route);stroke-opacity:1;stroke-width:3.5;stroke-dasharray:none}
+.closed .nd:not(.front),.closed .ed:not(.main),.closed #ftok{opacity:.14}
+.closed .nd:not(.front){pointer-events:none}
+#ftok{transition:transform .7s cubic-bezier(.6,0,.3,1),opacity .4s}
+.step{margin-top:12px;min-height:3.2em;font-size:15px;display:flex;gap:12px;align-items:baseline}
+.step b{flex:none;display:inline-grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--route);color:#fff;font-size:14px}
+.closed .step{visibility:hidden}
+.detail{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:20px;display:flex;flex-direction:column;gap:10px}
+.detail .tag{font:13px "Overpass Mono",monospace;color:var(--route)}
+.detail p{color:var(--mute);font-size:15px}
+.detail .never{border-top:1px dashed var(--line);padding-top:10px;font-size:14px;color:var(--mute)}
+.detail .never b{color:var(--red);font-weight:600}
+.rc{display:flex;gap:12px;align-items:center;margin-top:auto;border-top:1px solid var(--line);padding-top:12px;font-size:14px;color:var(--mute)}
+.rc svg{flex:none;color:var(--route)}
+.parts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:20px}
+.part{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:6px}
+.part h4{margin:0;font-size:16px;font-weight:800}
+.part .tag{font:12px "Overpass Mono",monospace;color:var(--mute)}
+.part.port{border-style:dashed;border-color:var(--brown)}
+.part.agent .tag{color:var(--route)}
+.part p{color:var(--mute);font-size:14px}
+
+/* --- les couches --- */
+.layers{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:20px;align-items:start}
+.plates{display:flex;flex-direction:column-reverse;gap:10px}
+.plate{background:var(--panel);border:1px solid var(--line);border-left:6px solid var(--c);border-radius:12px;padding:14px 16px;transition:opacity .3s}
+.plate.off{opacity:.38}
+.plate header{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.plate header b{font-size:16px}
+.plate header code{color:var(--mute);font-size:13px}
+.plate ul{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:6px;font-size:14px}
+.plate li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:baseline;border-top:1px dashed var(--line);padding-top:6px}
+.plate li code{font-size:13px}
+.plate li span{color:var(--mute);font-size:13px;text-align:right}
+.plate li.none{color:var(--mute);font-style:italic;display:block}
+.sw{display:inline-flex;align-items:center;gap:8px;font-size:14px;color:var(--mute);cursor:pointer;min-height:44px}
+.sw input{appearance:none;width:42px;height:24px;border-radius:999px;background:var(--line);position:relative;cursor:pointer;margin:0;transition:background .2s}
+.sw input::after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:var(--panel);transition:transform .2s}
+.sw input:checked{background:var(--c)}
+.sw input:checked::after{transform:translateX(18px)}
+.sw input:disabled{opacity:.7;cursor:default}
+.sw input:focus-visible{outline:3px solid var(--route);outline-offset:2px}
+.eff{background:var(--ink);color:var(--land);border-radius:14px;padding:18px}
+.eff h4{margin:0 0 10px;font:600 13px "Overpass Mono",monospace;letter-spacing:.05em;text-transform:uppercase;opacity:.7}
+.eff ul{list-style:none;margin:0;padding:0;display:grid;gap:8px;font:13px/1.5 "Overpass Mono",monospace}
+.eff li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:baseline;animation:in .3s ease-out}
+.eff li i{font-style:normal;font-size:11px;padding:2px 8px;border-radius:999px;background:var(--c);color:#fff;white-space:nowrap}
+.eff li.gone{opacity:.5;text-decoration:line-through}
+.eff p{font:400 14px/1.5 Overpass,sans-serif;opacity:.75;margin-top:14px}
+.L1{--c:#6b7f88}.L2{--c:#a8551b}.L3{--c:#d6127e}
+
+/* --- ouvertures de chapitre --- */
+.op{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);gap:32px 56px;align-items:center}
+.op h2{font-size:clamp(34px,4.6vw,60px)}
+.op .lede{margin-top:18px}
+.toc{display:flex;flex-wrap:wrap;gap:8px;margin-top:26px}
+.toc a{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border-radius:999px;border:1.5px solid color-mix(in srgb,var(--land) 35%,transparent);text-decoration:none;font-weight:600;font-size:15px}
+.toc a:hover{border-color:var(--route);color:var(--route)}
+.emblem{width:100%;height:auto;display:block;overflow:visible}
+.emblem text{font:600 15px Overpass,sans-serif;fill:var(--land)}
+.emblem text.m{font:400 13px "Overpass Mono",monospace;fill:var(--land);opacity:.7}
+.plate3{transition:transform 1.1s cubic-bezier(.2,.8,.2,1)}
+.stack3:not(.apart) .p3{transform:translateY(64px)}
+.stack3:not(.apart) .p1{transform:translateY(-64px)}
+.stack3 .lbl{transition:opacity .6s .5s}
+.stack3:not(.apart) .lbl{opacity:0}
+/* --- harnais, ports --- */
+.sample{margin-top:14px;background:var(--soft);border:1px solid var(--line);border-radius:10px;padding:12px 14px;font:13px/1.55 "Overpass Mono",monospace;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--ink)}
+.sample .c{color:var(--mute)}
+.sample .k{color:var(--route)}
+.path{font:12px "Overpass Mono",monospace;color:var(--mute);margin-top:12px}
+.port h3{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.port h3 small{font:400 13px "Overpass Mono",monospace;color:var(--mute)}
+.adapters{display:grid;gap:6px;margin-top:14px;font-size:14px}
+.adapters div{display:flex;justify-content:space-between;gap:12px;border-top:1px dashed var(--line);padding-top:6px}
+.adapters code{font-size:13px}
+.adapters span{color:var(--mute)}
+.plug{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:20px;align-items:stretch}
+.plugfig{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px}
+.plugfig svg{display:block;width:100%;height:auto}
+.plugfig text{font:600 15px Overpass,sans-serif;fill:var(--ink)}
+.plugfig text.m{font:400 13px "Overpass Mono",monospace}
+.plugfig .ad rect,.plugfig .sys rect,.plugfig .wire2{transition:opacity .5s,fill .5s,stroke .5s}
+.plugfig .fake .sys{opacity:.25}
+.plugfig .fake .wire2{opacity:.2}
+.plugfig .fake .ad rect{fill:color-mix(in srgb,var(--route) 12%,var(--panel));stroke:var(--route);stroke-dasharray:5 4}
+.plugside{display:flex;flex-direction:column;gap:16px}
+.fakesw{display:flex;align-items:center;gap:14px;min-height:56px;padding:8px 16px 8px 8px;border-radius:999px;border:2px solid var(--ink);background:var(--panel);color:var(--ink);font:600 15px "Overpass Mono",monospace;cursor:pointer;align-self:flex-start}
+.fakesw i{width:52px;height:30px;border-radius:999px;background:var(--line);position:relative;flex:none;transition:background .25s}
+.fakesw i::after{content:"";position:absolute;top:4px;left:4px;width:22px;height:22px;border-radius:50%;background:var(--panel);box-shadow:0 1px 2px rgba(0,0,0,.25);transition:transform .25s}
+.fakesw[aria-pressed=true] i{background:var(--route)}
+.fakesw[aria-pressed=true] i::after{transform:translateX(22px)}
+.portcards{display:none}
+.final{position:relative;overflow:hidden}
+.fin{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:28px 56px;align-items:center}
+.fin h2{font-size:clamp(34px,4.6vw,60px)}
+.fin .lede{color:var(--ink);opacity:.85;margin-top:16px}
+.fin .cmd{margin-top:0}
+.note{margin-top:20px;display:flex;gap:14px;align-items:flex-start;font-size:15px;color:var(--mute);max-width:90ch}
+.note b{color:var(--ink)}
+
+/* --- la carte du run (confiance) --- */
 .chart{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:20px;align-items:stretch}
 .fig{position:relative;min-height:400px}
 .fig>svg{position:absolute;inset:0;width:100%;height:100%}
@@ -71,40 +246,23 @@ nav.top .wrap{display:flex;align-items:center;gap:20px;padding:12px max(5vw,16px
 .dir b{font-size:28px;font-weight:800}
 .keys{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px;color:var(--mute)}
 .keys span{display:inline-flex;align-items:center;gap:6px}
-.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(13em,1fr));gap:4px 32px;margin-top:28px}
-.figs div{border-top:2px solid var(--ink);padding-top:10px}
-.figs b{display:block;font-size:clamp(30px,3.4vw,42px);font-weight:800;line-height:1.1;white-space:nowrap}
-.figs span{color:var(--mute);font-size:14px}
-.split{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px}
-.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:22px}
-.card p{color:var(--mute);margin-top:8px}
-.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
-.chip{font:13px "Overpass Mono",monospace;padding:5px 10px;border-radius:8px;background:var(--soft);border:1px solid var(--line);white-space:nowrap}
-.chip.r{border-radius:999px;background:color-mix(in srgb,var(--route) 12%,var(--panel));border-color:color-mix(in srgb,var(--route) 35%,var(--line))}
-.roles{list-style:none;padding:0;margin:14px 0 0;display:grid;gap:10px}
-.roles li{display:grid;grid-template-columns:7.5em minmax(0,1fr);gap:12px;font-size:15px}
-.roles b{font-family:"Overpass Mono",monospace;font-weight:600;font-size:14px}
-.crew{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;position:relative}
-.post{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px;display:flex;flex-direction:column;gap:8px;animation:wake 6s infinite;animation-delay:var(--d)}
-.post .who{display:flex;align-items:center;gap:10px}
-.post .dot{width:12px;height:12px;border-radius:50%;background:var(--sea2);flex:none;animation:dot 6s infinite;animation-delay:var(--d)}
-.post p{font-size:15px;color:var(--mute)}
-.post .never{font-size:14px;border-top:1px dashed var(--line);padding-top:8px;margin-top:auto}
-.post .never b{color:var(--red);font-weight:600}
-.post.calm{animation:none}
-.post.calm .dot{animation:none;background:var(--ok)}
-.wire{position:relative;height:34px;margin-top:14px;border-radius:999px;background:var(--panel);border:1px solid var(--line);overflow:hidden;font-size:13px;display:flex;align-items:center;padding:0 16px;color:var(--mute)}
-.wire i{position:absolute;top:50%;width:12px;height:12px;margin-top:-6px;border-radius:50%;background:var(--route);animation:travel 6s linear infinite}
+
+/* --- résilience, heal, défauts --- */
 .res{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
 .res .card{display:flex;flex-direction:column;gap:6px}
 .mini{margin-top:auto;background:var(--soft);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font:13px/1.55 "Overpass Mono",monospace;min-height:150px}
 .mini div{white-space:pre-wrap;overflow-wrap:anywhere;animation:in .3s ease-out}
-.heal{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,420px);gap:40px;align-items:center}
-.ring{width:100%;max-width:420px;aspect-ratio:1;justify-self:center}
+.heal{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,500px);gap:40px;align-items:center}
+.ring{width:100%;max-width:500px;aspect-ratio:580/440;justify-self:center}
 .ring text{font:600 13px Overpass,sans-serif;fill:var(--ink)}
 .ring .orbit{transform-origin:210px 210px;animation:spin 9s linear infinite}
 .heal ol{margin:18px 0 0;padding-left:22px;display:grid;gap:8px;color:var(--mute)}
 .heal ol b{color:var(--ink)}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.ico{width:40px;height:40px;color:var(--route)}
+.three .card h3{margin-top:12px}
+
+/* --- workflows --- */
 .tabs{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:18px}
 .tabs button{min-height:44px;padding:0 16px;border-radius:999px;border:1px solid var(--line);background:var(--panel);color:var(--ink);font:600 15px "Overpass Mono",monospace;cursor:pointer}
 .tabs button[aria-selected=true]{background:var(--route);border-color:var(--route);color:#fff}
@@ -119,19 +277,26 @@ nav.top .wrap{display:flex;align-items:center;gap:20px;padding:12px max(5vw,16px
 .node.on em{color:#fff}
 .arrow{color:var(--mute);font-size:13px}
 .wf .meta{margin-top:16px;display:grid;gap:6px;font-size:15px;color:var(--mute)}
+.motor{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-top:20px}
+.motor div{border-top:2px solid var(--ink);padding-top:10px;font-size:15px;color:var(--mute)}
+.motor b{display:block;color:var(--ink);font-size:17px;margin-bottom:4px}
 pre{margin:0;overflow-x:auto;background:var(--ink);color:var(--land);border-radius:14px;padding:18px;font-size:13px;line-height:1.55}
 pre .k{color:light-dark(#ff8cc6,#d6127e)}
 pre .c{opacity:.6}
+
+/* --- confiance, charte --- */
 table{border-collapse:collapse;width:100%;font-size:15px}
 th,td{text-align:left;vertical-align:top;padding:12px 14px;border-bottom:1px solid var(--line)}
 th{font-weight:800;font-size:14px}
 td:first-child{font-weight:600;white-space:nowrap}
 .scroll{overflow-x:auto}
 .tbl{background:var(--panel);border:1px solid var(--line);border-radius:14px;overflow:hidden}
-.levels{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.levels{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-top:36px}
 .levels .card b{font:600 18px "Overpass Mono",monospace;color:var(--route)}
 .rules{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px;margin-top:20px;font-size:15px;color:var(--mute)}
 .rules b{color:var(--ink)}
+
+/* --- dashboard --- */
 .shots{display:flex;gap:20px;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:6px;scrollbar-width:thin}
 .shots figure{flex:0 0 min(100%,980px);scroll-snap-align:start;margin:0}
 .frame{border-radius:12px;overflow:hidden;border:1px solid var(--line);background:var(--panel);box-shadow:0 18px 40px -26px rgba(19,36,46,.5)}
@@ -143,30 +308,37 @@ td:first-child{font-weight:600;white-space:nowrap}
 .pager{display:flex;gap:10px;align-items:center;margin-top:14px}
 .pager button{width:44px;height:44px;border-radius:50%;border:1px solid var(--line);background:var(--panel);color:var(--ink);font-size:18px;cursor:pointer}
 .pager span{color:var(--mute);font-size:14px}
-.gains{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
-.gains .card h3{margin-top:12px}
-.ico{width:40px;height:40px;color:var(--route)}
+
+/* --- démarrer, FAQ --- */
 .steps{list-style:none;margin:0;padding:0;display:grid;gap:14px}
 .steps li{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:16px 28px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px}
 .steps p{color:var(--mute);margin-top:4px;font-size:15px}
 .cmd{display:flex;gap:8px;align-items:stretch;background:var(--ink);color:var(--land);border-radius:10px;padding:6px 6px 6px 14px}
 .cmd code{flex:1;font-size:14px;align-self:center;padding:6px 0}
 .cmd button{min-height:40px;padding:0 14px;border-radius:8px;border:0;background:color-mix(in srgb,var(--land) 16%,transparent);color:var(--land);font:600 13px Overpass,sans-serif;cursor:pointer}
-.pre{font-size:15px;color:var(--mute);margin-top:18px}
+.limits{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;margin-top:20px}
+.limits .card p{font-size:15px}
+.faq{display:grid;gap:10px;max-width:880px}
+.faq details{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:0 18px}
+.faq summary{cursor:pointer;list-style:none;display:flex;justify-content:space-between;gap:16px;align-items:center;min-height:56px;font-weight:800;font-size:17px}
+.faq summary::-webkit-details-marker{display:none}
+.faq summary::after{content:"+";font:400 24px Overpass,sans-serif;color:var(--route);flex:none}
+.faq details[open] summary::after{content:"−"}
+.faq details p{color:var(--mute);padding-bottom:18px;max-width:72ch}
 footer{border-top:1px solid var(--line)}
 footer .wrap{display:flex;flex-wrap:wrap;gap:12px 28px;justify-content:space-between;color:var(--mute);font-size:14px}
+footer nav{display:flex;gap:18px;flex-wrap:wrap}
 .lang{flex:none;padding:2px}
 .lang button{min-width:44px;min-height:40px;font-size:13px}
 @keyframes in{from{opacity:0;transform:translateY(4px)}}
-@keyframes wake{0%,4%{box-shadow:0 0 0 0 transparent}8%{box-shadow:0 0 0 4px color-mix(in srgb,var(--route) 40%,transparent)}20%,100%{box-shadow:0 0 0 0 transparent}}
-@keyframes dot{0%,4%{background:var(--sea2)}8%,18%{background:var(--route)}22%,100%{background:var(--ok)}}
-@keyframes travel{from{left:-14px}to{left:100%}}
 @keyframes spin{to{transform:rotate(360deg)}}
-@media(max-width:1060px){.chart{grid-template-columns:minmax(0,1fr)}.crew{grid-template-columns:repeat(3,minmax(0,1fr))}.res,.gains{grid-template-columns:repeat(2,minmax(0,1fr))}.wf{grid-template-columns:minmax(0,1fr)}}
-@media(max-width:780px){.hero .grid,.head,.split,.heal,.levels,.rules{grid-template-columns:minmax(0,1fr)}.steps li{grid-template-columns:minmax(0,1fr)}.crew{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:1060px){.chart,.machine,.layers,.plug{grid-template-columns:minmax(0,1fr)}.res,.three{grid-template-columns:repeat(2,minmax(0,1fr))}.wf{grid-template-columns:minmax(0,1fr)}.parts{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:980px){.hero .grid{grid-template-columns:minmax(0,1fr)}.stations{gap:24px}}
+@media(max-width:780px){.stations{grid-template-columns:minmax(0,1fr);padding:0 0 0 34px;gap:26px}.stations::before{left:9px;right:auto;top:12px;bottom:12px;border-top:0;border-left:3px dashed var(--route)}.stations li::before{left:-34px;top:9px}}
+@media(max-width:780px){.hero .grid,.head,.sub,.split,.heal,.levels,.rules,.motor,.limits,.op,.fin{grid-template-columns:minmax(0,1fr)}.plugfig{display:none}.portcards{display:grid}.hero .frame{box-shadow:6px 6px 0 var(--ink)}.steps li{grid-template-columns:minmax(0,1fr)}.parts{grid-template-columns:repeat(2,minmax(0,1fr))}.plan,.detail{display:none}}
 @media(max-width:640px){.fig{min-height:620px}}
-@media(max-width:600px){.res,.gains,.crew{grid-template-columns:minmax(0,1fr)}nav.top .btn{display:none}table{font-size:14px}th,td{padding:10px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:block;border:0;padding:4px 12px;white-space:normal}.stack td::before{content:attr(data-l);display:block;font-weight:800;font-size:13px;color:var(--mute)}}
-@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}html{scroll-behavior:auto}.wire i{display:none}}
+@media(max-width:600px){.res,.three,.parts{grid-template-columns:minmax(0,1fr)}nav.top .btn{display:none}table{font-size:14px}th,td{padding:10px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:block;border:0;padding:4px 12px;white-space:normal}.stack td::before{content:attr(data-l);display:block;font-weight:800;font-size:13px;color:var(--mute)}}
+@media(prefers-reduced-motion:reduce){.stack3 .p1,.stack3 .p3{transform:none!important}.stack3 .lbl{opacity:1!important}*,*::before,*::after{animation:none!important;transition:none!important}html{scroll-behavior:auto}}
 </style>
 </head>
 <body>
@@ -174,140 +346,96 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:12px 28px;justify-content:space-bet
   <div class="wrap">
     <a class="brand" href="#top"><svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="13" fill="none" stroke="currentColor" stroke-width="2"/><path d="M6 18 C10 8, 18 20, 22 10" fill="none" stroke="var(--route)" stroke-width="3" stroke-linecap="round"/><circle cx="22" cy="10" r="3" fill="var(--route)"/></svg>Runwright</a>
     <div class="links">
-      <a href="#principle" data-k="n1">Principle</a><a href="#crew" data-k="n2">Crew</a><a href="#resilience" data-k="n3">Resilience</a><a href="#workflows">Workflows</a><a href="#trust" data-k="n5">Trust</a><a href="#dashboard">Dashboard</a><a href="#gains" data-k="n7">Value</a>
+      <a href="#factory" data-k="n1">Factory</a><a href="#yours" data-k="n2">Yours</a><a href="#reliable" data-k="n3">Reliable</a><a href="#trust" data-k="n4">Trust</a><a href="#shaping">Shaping</a><a href="#dashboard">Dashboard</a><a href="#faq">FAQ</a><a class="doc" href="docs.html">Docs</a>
     </div>
+    <a class="gh" href="https://github.com/bdridi/runwright" data-a="aria-label:aGh" aria-label="Runwright on GitHub"><svg width="24" height="24" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg></a>
     <div class="seg lang" role="group" aria-label="Language"><button type="button" data-l="en" lang="en">EN</button><button type="button" data-l="fr" lang="fr">FR</button></div>
-    <a class="btn" href="#start" data-k="n8">Get started</a>
+    <a class="btn" href="#start" data-k="nGo">Get started</a>
   </div>
 </nav>
 
 <header class="band hero" id="top">
+  <svg class="contours" id="contours" aria-hidden="true"></svg>
   <div class="wrap grid">
-    <h1 data-k="h1">The factory that ships your backlog and gets back on its feet</h1>
-    <div>
-      <p class="lede" data-k="lede">Runwright puts Claude agents to work on your GitHub issues, in Orca, from a framed need to a merged pull request. The mechanical part is played by Python, the judgement is handed to agents. You become the last resort again, not the first question.</p>
-      <div class="ctas"><a class="btn" href="#start" data-k="cta1">Start in three steps</a><a class="btn ghost" href="#dashboard" data-k="cta2">See the dashboard</a></div>
+    <div class="pitch">
+      <h1 data-k="h1">An agent factory that ships your backlog, on your rules</h1>
+      <p class="lede" data-k="lede">Runwright puts Claude agents to work on your GitHub issues, from a framed need to a merged pull request. You talk to one agent, the first-mate. Behind it, a whole factory plays your workflows, applies your rules, and repairs itself when something breaks.</p>
+      <div class="ctas"><a class="btn" href="#start" data-k="cta1">Start in three steps</a><a class="btn ghost" href="docs.html" data-k="cta2">Read the docs</a><a class="btn ghost" href="https://github.com/bdridi/runwright">GitHub</a></div>
     </div>
+    <figure class="reel">
+      <div class="frame"><div class="bar"><i></i><i></i><i></i></div>
+        <video id="reel" autoplay muted loop playsinline preload="metadata" poster="img/hero-poster.jpg" data-a="aria-label:aReel" aria-label="One feature, end to end: shaped live in a terminal, approved on its issue, then built and merged on the dashboard">
+          <source src="img/hero.webm" type="video/webm"><source src="img/hero.mp4" type="video/mp4">
+          <img src="img/hero.gif" alt="One feature, end to end: shaped live in a terminal, approved on its issue, then built and merged on the dashboard" data-a="alt:aReel">
+        </video>
+      </div>
+      <figcaption data-k="reelc">One feature, end to end: shape it live with the product and architect roles, approve the issue, then watch Runwright build it, loop back on a red proof, and merge it. Demo data.</figcaption>
+    </figure>
+  </div>
+  <div class="wrap deck">
+    <ol class="stations" data-a="aria-label:aFigs" aria-label="Runwright in four figures">
+      <li><b data-k="f0">1 interlocutor</b><span data-k="f1">the first-mate, at your desk or from your phone</span></li>
+      <li><b data-k="f5">3 layers</b><span data-k="f2">plugin, machine, project: the closest wins</span></li>
+      <li><b>0 token</b><span data-k="f3">spent by the agents while nothing moves</span></li>
+      <li><b>MIT</b><span data-k="f4">open source, Python standard library only</span></li>
+    </ol>
   </div>
 </header>
 
-<section class="band sea" data-a="aria-label:aMap" aria-label="A build run, from issue to merge">
-  <div class="wrap chart">
-    <div class="fig" id="route"><svg role="img" data-a="aria-label:aRoute" aria-label="The route of a build run: worktree, plan, gate, code, red proof then back to the developer, green proof, PR, review, CI, merge gate, merge"></svg></div>
-    <aside class="legend" data-a="aria-label:aJournal" aria-label="Run journal">
-      <div><h3>Run build-7 · shop#44</h3><small data-k="sample">A sample run, replayed in a loop on the map.</small></div>
-      <div>
-        <small id="trust-l" data-k="trustl">Trust granted to the run</small>
-        <div class="seg" role="group" aria-labelledby="trust-l" id="trustseg">
-          <button type="button" data-t="full" aria-pressed="false">full</button>
-          <button type="button" data-t="review" aria-pressed="true">review</button>
-          <button type="button" data-t="supervised" aria-pressed="false">supervised</button>
-        </div>
-      </div>
-      <ol class="journal" id="journal" aria-live="off"></ol>
-      <div class="dir"><span data-k="dir1">The director was asked</span><span><b id="asks">0</b> <span data-k="dir2">times</span></span></div>
-      <div class="keys"><span><svg width="14" height="14"><circle cx="7" cy="7" r="6" fill="var(--panel)" stroke="currentColor" stroke-width="2"/></svg>agent</span><span><svg width="14" height="14"><rect x="1.5" y="1.5" width="11" height="11" rx="2" fill="var(--panel)" stroke="currentColor" stroke-width="2"/></svg><span data-k="kact">Python action</span></span><span><svg width="14" height="14"><path d="M7 1 L13 7 L7 13 L1 7Z" fill="var(--panel)" stroke="var(--warn)" stroke-width="2"/></svg>gate</span></div>
-    </aside>
-  </div>
-  <div class="wrap figs">
-    <div><b data-k="f0">1,062</b><span data-k="f1">green tests, never touching the real GitHub or the real Orca</span></div>
-    <div><b>≤ 500</b><span data-k="f2">lines of engine, a budget checked by a test</span></div>
-    <div><b>0 token</b><span data-k="f3">spent by the agents while nothing moves</span></div>
-    <div><b>66</b><span data-k="f4">versions released since 30 November 2026</span></div>
-  </div>
-</section>
-
-<section class="band" id="principle">
+<section class="band soft" id="factory">
   <div class="wrap">
     <div class="head">
-      <h2 data-k="p1h">The mechanical part is played by Python, the judgement is handed to agents</h2>
-      <p data-k="p1p">No more Claude session relaying instructions: a run is a Python process that executes a workflow step by step. Agents only write what needs thinking.</p>
+      <h2 data-k="fh">One conversation. A whole factory behind it.</h2>
+      <p data-k="fp">You talk to the first-mate, at your desk, in a Claude Code session. Behind it, every part has one job and only one. Open the machine to see them, then follow an issue from GitHub to its merge.</p>
     </div>
-    <div class="split">
-      <div class="card">
-        <h3 data-k="p2h">Played by the engine, without a token</h3>
-        <p data-k="p2p">Deterministic, idempotent actions: replayed, they never do anything twice.</p>
-        <div class="chips"><span class="chip">worktree</span><span class="chip">proof</span><span class="chip">push</span><span class="chip">open_pull_request</span><span class="chip">wait_ci</span><span class="chip">merge</span><span class="chip">comment_report</span><span class="chip">publish_issues</span><span class="chip">cleanup</span><span class="chip" data-k="p2c">+ the project's commands</span></div>
+    <div class="machine">
+      <div class="plan closed" id="plan">
+        <div class="bar"><small id="plevel" data-k="pl1">Level 1 · what you see: one interlocutor</small><button type="button" class="btn" id="open" aria-expanded="false" aria-controls="plan" data-k="open">Open the machine</button></div>
+        <svg id="msvg" viewBox="0 0 1100 520" role="group" data-a="aria-label:aPlan" aria-label="The parts of the factory and their links"></svg>
+        <p class="step" aria-live="polite"><b id="stepn">1</b><span id="stept"></span></p>
       </div>
-      <div class="card">
-        <h3 data-k="p3h">Handed to an agent, with its contract</h3>
-        <p data-k="p3p">Each role has its skill, its model, its scope and the list of results it may return.</p>
-        <ul class="roles">
-          <li><b>product</b><span data-k="r1">frames the need into ready features, BDD criteria included</span></li>
-          <li><b>architect</b><span data-k="r2">gives the size and the slices, writes the plan and the ADRs</span></li>
-          <li><b>developer</b><span data-k="r3">carries out the plan task by task, one commit per task</span></li>
-          <li><b>diagnoser</b><span data-k="r4">reproduces a bug with a red test and finds the cause</span></li>
-          <li><b>reviewer</b><span data-k="r5">reads the branch and returns one verdict, in one batch</span></li>
-        </ul>
-      </div>
+      <aside class="detail" id="detail" aria-live="polite">
+        <span class="tag" id="dtag"></span>
+        <h3 id="dname"></h3>
+        <p id="dwhat"></p>
+        <p class="never" id="dnever"></p>
+        <div class="rc"><svg width="22" height="32" viewBox="0 0 22 32" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="2" y="2" width="18" height="28" rx="4"/><path d="M8 25h6"/></svg><span data-k="rc"><b>Away from your desk?</b> The first-mate starts with Remote Control: you can also answer it from your phone.</span></div>
+      </aside>
     </div>
+    <div class="parts" id="parts"></div>
   </div>
 </section>
 
-<section class="band soft" id="crew">
-  <div class="wrap">
-    <div class="head">
-      <h2 data-k="c1h">Everyone has a post, and nobody does two things</h2>
-      <p data-k="c1p">The monitor sees, the run executes, the agents judge and launch. That split is the defence against an engine that grows until it does everything.</p>
-    </div>
-    <div class="crew">
-      <article class="post" style="--d:0s"><div class="who"><span class="dot"></span><h3>monitor</h3></div><p data-k="m1">One per machine. Watches GitHub, the runs, the workers; sends its facts and wakes the agent concerned.</p><div class="never" data-k="m1n"><b>Never</b> decides or launches</div></article>
-      <article class="post" style="--d:1s"><div class="who"><span class="dot"></span><h3>first-mate</h3></div><p data-k="m2">The machine's agent, your single point of contact. Launches workflows, answers escalations, writes its morning report.</p><div class="never" data-k="m2n"><b>Never</b> starts a mission without your word</div></article>
-      <article class="post" style="--d:2s"><div class="who"><span class="dot"></span><h3>captain</h3></div><p data-k="m3">The agent of one mission, a GitHub milestone. Distributes the issues, launches their workflows, unblocks under its charter.</p><div class="never" data-k="m3n"><b>Never</b> leaves the goal or the budget</div></article>
-      <article class="post" style="--d:3s"><div class="who"><span class="dot"></span><h3>run</h3></div><p data-k="m4">One engine instance per workflow in progress. Saves its state after every step, starts the workers, reads their reports.</p><div class="never" data-k="m4n"><b>Never</b> chooses what to launch or judges</div></article>
-      <article class="post calm"><div class="who"><span class="dot"></span><h3>director</h3></div><p data-k="m5">You. You approve what is published, start the missions and settle what the charter forbids.</p><div class="never" data-k="m5n">Asked for a forbidden move or an <code>integrity</code> cause</div></article>
-    </div>
-    <div class="wire" aria-hidden="true"><i></i></div>
-    <p class="lede" style="margin-top:12px;font-size:15px" data-k="c2">Messages go through Orca mailboxes, addressed when sent: the subject of a fact leads to its issue, then to the live run of that issue, otherwise to the captain of its mission, otherwise to the first-mate. Nobody sorts the stream.</p>
-  </div>
-</section>
-
-<section class="band" id="resilience">
-  <div class="wrap">
-    <div class="head">
-      <h2 data-k="s1h">A run falls, gets up and resumes where it was</h2>
-      <p data-k="s1p">Reliability is not an option of the engine, it is its shape: state saved at every step, idempotent actions, messages acknowledged after they are journalled, capped loop-backs, typed escalations.</p>
-    </div>
-    <div class="res">
-      <article class="card"><h3 data-k="x1h">Resume without replaying</h3><p data-k="x1p">After an outage, <code>runwright resume</code> starts again from the node where the run stopped. A merge already journalled is never replayed.</p><div class="mini" data-m="resume"></div></article>
-      <article class="card"><h3 data-k="x2h">No message lost, even when GitHub goes down</h3><p data-k="x2p">The run reads without consuming, journals the message id, then acknowledges it. An escalation or a run end that GitHub prevents from being sent is kept, and the monitor delivers it as soon as GitHub answers.</p><div class="mini" data-m="mail"></div></article>
-      <article class="card"><h3 data-k="x3h">No endless loop</h3><p data-k="x3p">Every loop-back carries its cap. The same cause twice without progress: change the approach, never replay.</p><div class="mini" data-m="loop"></div></article>
-      <article class="card"><h3 data-k="x4h">A typed escalation, a typed remedy</h3><p data-k="x4p">Cause, context, what was tried: the owner answers with a remedy the run knows how to apply (<code>retry</code>, <code>send_back</code>, <code>consult</code>, <code>park</code>…).</p><div class="mini" data-m="esc"></div></article>
-      <article class="card"><h3 data-k="x5h">The merge waits for green</h3><p data-k="x5p">The merge gate stays closed while a PR of the run is red, conflicting or has no check. A conflict goes to the developer in a <code>resolve</code> node; if the base branch moves at the last minute, the merge updates the branch and goes through CI again.</p><div class="mini" data-m="merge"></div></article>
-      <article class="card"><h3 data-k="x6h">Upgrades happen in dock</h3><p data-k="x6p">During an upgrade the machine docks: nothing new starts, live runs finish, then everything sails again. There is no <code>--force</code>.</p><div class="mini" data-m="dock"></div></article>
-    </div>
-  </div>
-</section>
-
-<section class="band sea">
-  <div class="wrap heal">
+<section class="band inkband" id="yours">
+  <div class="wrap op">
     <div>
-      <h2 data-k="hh">Runwright repairs itself with Runwright</h2>
-      <p class="lede" style="color:var(--ink);opacity:.85;margin-top:16px" data-k="hp">An agent that spots a defect never fixes it itself: it files it, with its observation and the signature of its cause. The defect goes to <code>heal</code>, like any bug of a project.</p>
-      <ol>
-        <li data-k="h1i"><b>Filed</b> by the first-mate or a captain, deduplicated by its signature.</li>
-        <li data-k="h2i"><b>Diagnosed</b>: the diagnoser reproduces it with a committed red test and proposes the remedy.</li>
-        <li data-k="h3i"><b>Fixed and validated</b>: the developer fixes it, the reviewer replays the reproduction.</li>
-        <li data-k="h4i"><b>Released</b>: on merge, the release ships by itself, version, tag and notes.</li>
-        <li data-k="h5i"><b>Watched</b>: if the same signature comes back on a fixed version, the issue is reopened as a recurrence.</li>
-      </ol>
+      <h2 data-k="yh">Your factory, your rules</h2>
+      <p class="lede" data-k="yp">Everything you tune lives in three layers. The engine stays as it is when you add a workflow, a rule, a role method or an adapter. No fork, no patch.</p>
+      <nav class="toc" data-a="aria-label:aToc1" aria-label="In this chapter"><a href="#layers" data-k="c1a">Three layers</a><a href="#workflows">Workflows</a><a href="#harness" data-k="c1c">Harness</a><a href="#ports">Ports</a></nav>
     </div>
-    <svg class="ring" viewBox="0 0 420 420" role="img" data-a="aria-label:aRing" aria-label="The heal loop: defect filed, diagnosis, remedy, validation, release, upgrade, watch">
-      <circle cx="210" cy="210" r="130" fill="none" stroke="var(--sea2)" stroke-width="14"/>
-      <circle cx="210" cy="210" r="130" fill="none" stroke="var(--route)" stroke-width="3" stroke-dasharray="6 8"/>
-      <g id="ringst"></g>
-      <g class="orbit"><circle cx="210" cy="80" r="9" fill="var(--route)" stroke="var(--land)" stroke-width="3"/></g>
-      <text x="210" y="204" text-anchor="middle" style="font:800 22px Overpass,sans-serif">heal</text>
-      <text x="210" y="226" text-anchor="middle" style="font:400 13px Overpass,sans-serif;fill:var(--mute)" data-k="ringc">the loop closes</text>
-    </svg>
+    <svg class="emblem stack3" id="stack3" viewBox="0 0 680 380" role="img" data-a="aria-label:aStack" aria-label="Three stacked layers: plugin at the bottom, your machine in the middle, the project on top"></svg>
   </div>
 </section>
 
-<section class="band" id="workflows">
+<section class="band" id="layers">
+  <div class="wrap">
+    <div class="sub" style="margin-top:0">
+      <h3 data-k="lh">Three layers, everywhere</h3>
+      <p data-k="lp">The plugin ships the defaults. Your machine, <code>~/.runwright/</code>, sets what holds for all your projects. A project, <code>.runwright/</code>, sets what holds for itself. The closest wins: for the config, the workflows, the roles and the harness. Switch a layer off to see what changes.</p>
+    </div>
+    <div class="tabs" role="tablist" id="ltabs" data-a="aria-label:aLt" aria-label="What the layers apply to"></div>
+    <div class="layers">
+      <div class="plates" id="plates"></div>
+      <div class="eff"><h4 data-k="effh">Effective</h4><ul id="effl"></ul><p id="effn"></p></div>
+    </div>
+  </div>
+</section>
+
+<section class="band soft" id="workflows">
   <div class="wrap">
     <div class="head">
-      <h2 data-k="w1h">A workflow fitted to each job, written in YAML</h2>
-      <p data-k="w1p">Two families: shaping turns a need into ready issues, building turns an issue into a merged PR. A project adds its own in <code>.runwright/workflows/</code>, without touching the engine.</p>
+      <h2 data-k="w1h">Workflows evolve. The engine stays.</h2>
+      <p data-k="w1p">A workflow is a YAML graph: agent turns, Python actions, gates. Eight ship with the plugin, in two families: shaping turns a need into ready issues, building turns an issue into a merged PR. Yours sit next to them.</p>
     </div>
     <div class="tabs" role="tablist" data-a="aria-label:aTabs" aria-label="Built-in workflows" id="tabs"></div>
     <div class="wf">
@@ -317,8 +445,8 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:12px 28px;justify-content:space-bet
         <div class="chain" id="chain"></div>
         <div class="meta" id="wf-m"></div>
       </div>
-      <pre data-a="aria-label:aYaml" aria-label="Excerpt of workflows/quick.yaml"><span class="c" data-k="yc"># workflows/quick.yaml (excerpt)</span>
-<span class="k">name:</span> quick
+      <pre data-a="aria-label:aYaml" aria-label="Excerpt of workflows/strict-quick.yaml"><span class="c" data-k="yc"># workflows/strict-quick.yaml (excerpt)</span>
+<span class="k">name:</span> strict-quick
 <span class="k">family:</span> building
 <span class="k">start:</span> worktree
 <span class="k">nodes:</span>
@@ -331,28 +459,170 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:12px 28px;justify-content:space-bet
   <span class="k">proof:</span>
     <span class="k">action:</span> proof
     <span class="k">on:</span>
-      ok: publish
+      ok: validate
       red:
         next: code
         max: 2
-  <span class="k">merge_gate:</span>
-    <span class="k">gate:</span> merge
+  <span class="k">validate:</span>
+    <span class="k">role:</span> reviewer
     <span class="k">on:</span>
-      approve: merge
-      revise: code</pre>
+      approved: publish
+      rejected:
+        next: code
+        max: 2</pre>
+    </div>
+    <div class="motor">
+      <div><b data-k="e1h">The engine does not move</b><span data-k="e1p">A small engine whose size a test keeps in check. A new workflow is a file; it never needs a line of engine.</span></div>
+      <div><b data-k="e2h">Add yours, at your layer</b><span data-k="e2p">In <code>~/.runwright/workflows/</code> for every project, or <code>.runwright/workflows/</code> for one. Same name as a built-in: yours replaces it.</span></div>
+      <div><b data-k="e3h">Checked before it runs</b><span data-k="e3p"><code>runwright workflows</code> validates every file with its line; the Shipyard draws, checks and saves it from the dashboard.</span></div>
     </div>
   </div>
 </section>
 
-<section class="band soft" id="trust">
+<section class="band" id="harness">
+  <div class="wrap">
+    <div class="sub" style="margin-top:0">
+      <h3 data-k="hah">Your harness: values, rules, meditations</h3>
+      <p data-k="hap">The philosophy every agent applies, written in plain markdown. The plugin ships a minimal base; you write your own, at the machine or the project layer, replace a rule of the same name or switch one off with <code>off: true</code>. The roles' core, the charters, the gates and trust always win.</p>
+    </div>
+    <div class="three">
+      <article class="card"><h3 data-k="ha1">Values</h3><p data-k="ha1p">Always read, in order: when two conflict, the first wins. They stack from one layer to the next.</p><div class="sample"><span class="c">philosophy/values.md</span>
+1. <span class="k">Say what is true.</span>
+2. <span class="k">Validate before building.</span>
+3. <span class="k">Ask rather than improvise.</span>
+4. <span class="k">Make the smallest change.</span>
+5. <span class="k">Check, don't assume.</span></div></article>
+      <article class="card"><h3 data-k="ha2">Rules</h3><p data-k="ha2p">One file per rule, filtered by role, grouped in sets a project picks.</p><div class="sample"><span class="c">rules/R-red-test.md</span>
+---
+<span class="k">set:</span> tdd
+<span class="k">roles:</span> [developer, diagnoser, reviewer]
+---
+Write a failing test, for a single behaviour. Run it and read the failure.</div><div class="chips"><span class="chip r">tdd</span><span class="chip r">bdd</span><span class="chip r">ddd</span><span class="chip r">clean-code</span><span class="chip r">ux</span></div></article>
+      <article class="card"><h3 data-k="ha3">Meditations</h3><p data-k="ha3p">A line for a moment: listed by moment, opened when that moment comes.</p><div class="sample"><span class="c">meditations/obstacle-is-the-way.md</span>
+---
+<span class="k">line:</span> "What stands in the way becomes the way."
+<span class="k">when:</span> [blocked]
+---
+When you are blocked, the blocker is your next task.</div></article>
+    </div>
+  </div>
+</section>
+
+<section class="band soft" id="ports">
+  <div class="wrap">
+    <div class="sub" style="margin-top:0">
+      <h3 data-k="poh">Three ports. Swap what sits behind them.</h3>
+      <p data-k="pop">The engine never imports GitHub or Orca. It talks to three small interfaces, each with a real adapter and an in-memory fake. Another code host, another orchestrator, another store: write an adapter, the rest of the factory stays.</p>
+    </div>
+    <div class="plug">
+      <figure class="plugfig" style="margin:0"><svg id="plugsvg" viewBox="0 0 780 330" role="img" data-a="aria-label:aPlug" aria-label="The engine and its three ports, each plugged into an adapter: GitHub, Orca and SQLite, or their in-memory fakes"></svg></figure>
+      <div class="plugside">
+        <button type="button" class="fakesw" id="fakesw" aria-pressed="false"><i></i>RUNWRIGHT_FAKE=1</button>
+        <p class="lede" style="font-size:16px" data-k="lt2">Python, standard library only, zero dependencies. Flip the switch: the fakes plug in and the whole factory runs without GitHub or Orca. That is how the whole test suite runs without touching anything real.</p>
+        <pre data-a="aria-label:aProto" aria-label="Excerpt of the Orchestrator port"><span class="c"># ports/orchestrator.py (excerpt)</span>
+<span class="k">class</span> Orchestrator(Protocol):
+    <span class="k">def</span> send(self, to, kind, body, sender) -> str
+    <span class="k">def</span> check(self, address) -> list[Message]
+    <span class="k">def</span> ack(self, address, message_id) -> None
+    <span class="k">def</span> create_worktree(self, repo, branch) -> str
+    <span class="k">def</span> start_worker(self, run, role, prompt, ...)
+    <span class="k">def</span> open_terminal(self, title, command, cwd)</pre>
+      </div>
+    </div>
+    <div class="three portcards">
+      <article class="card port"><h3>CodeHost <small>ports/code_host.py</small></h3><p data-k="po1">Issues and their fields (the queue), comments, pull requests, CI, milestones.</p><div class="adapters"><div><code>github.py</code><span data-k="po1a">through <code>gh</code></span></div><div><code>fake_code_host.py</code><span data-k="poF">in memory</span></div></div></article>
+      <article class="card port"><h3>Orchestrator <small>ports/orchestrator.py</small></h3><p data-k="po2">Mailboxes, worktrees, workers and terminals: where agents and runs live.</p><div class="adapters"><div><code>orca.py</code><span data-k="po2a">through <code>orca</code></span></div><div><code>fake_orchestrator.py</code><span data-k="po2f">in memory, scriptable</span></div></div></article>
+      <article class="card port"><h3>EventStore <small>ports/event_store.py</small></h3><p data-k="po3">The journal: runs, events, idempotent actions, missions, agents, costs.</p><div class="adapters"><div><code>sqlite_store.py</code><span>SQLite</span></div><div><code>:memory:</code><span data-k="po3f">the fake</span></div></div></article>
+    </div>
+  </div>
+</section>
+
+<section class="band inkband" id="reliable">
+  <div class="wrap op">
+    <div>
+      <h2 data-k="rh">A factory that gets back on its feet, and fixes itself</h2>
+      <p class="lede" data-k="rp">Reliability is the shape of the engine, not an option: state saved at every step, idempotent actions, acknowledged messages, capped loops, typed escalations. And when Runwright itself has a defect, the factory files it and heals it.</p>
+      <nav class="toc" data-a="aria-label:aToc2" aria-label="In this chapter"><a href="#resilience" data-k="c2a">Resilience</a><a href="#heal" data-k="c2b">Self-healing</a><a href="#costs" data-k="c2c">Costs and lanes</a></nav>
+    </div>
+    <svg class="emblem" id="fall" viewBox="0 0 640 300" role="img" data-a="aria-label:aFall" aria-label="A run route: code, a red proof and a loop back, an outage, a resume from the same node, then the merge"></svg>
+  </div>
+</section>
+
+<section class="band" id="resilience">
+  <div class="wrap">
+    <div class="res">
+      <article class="card"><h3 data-k="x1h">Resume without replaying</h3><p data-k="x1p">After an outage, <code>runwright resume</code> starts again from the node where the run stopped. A merge already journalled is never replayed.</p><div class="mini" data-m="resume"></div></article>
+      <article class="card"><h3 data-k="x2h">No message lost, even when GitHub goes down</h3><p data-k="x2p">The run reads without consuming, journals the message id, then acknowledges it. An escalation GitHub prevents from being sent is kept, and the monitor delivers it as soon as GitHub answers.</p><div class="mini" data-m="mail"></div></article>
+      <article class="card"><h3 data-k="x3h">No endless loop</h3><p data-k="x3p">Every loop-back carries its cap. The same cause twice without progress: change the approach, never replay.</p><div class="mini" data-m="loop"></div></article>
+      <article class="card"><h3 data-k="x4h">A typed escalation, a typed remedy</h3><p data-k="x4p">Cause, context, what was tried: the owner answers with a remedy the run knows how to apply (<code>retry</code>, <code>send_back</code>, <code>answer</code>, <code>park</code>…).</p><div class="mini" data-m="esc"></div></article>
+      <article class="card"><h3 data-k="x5h">The merge waits for green</h3><p data-k="x5p">The merge stays closed while a PR of the run is red, conflicting or has no check. A conflict goes back to the developer; if the base moves at the last minute, the branch is updated and goes through CI again.</p><div class="mini" data-m="merge"></div></article>
+      <article class="card"><h3 data-k="x6h">Upgrades happen in dock</h3><p data-k="x6p">During an upgrade the machine docks: nothing new starts, live runs finish, then everything sets sail again. There is no <code>--force</code>.</p><div class="mini" data-m="dock"></div></article>
+    </div>
+  </div>
+</section>
+
+<section class="band sea" id="heal">
+  <div class="wrap">
+    <div class="heal">
+      <div>
+        <h2 data-k="hh">Runwright repairs itself with Runwright</h2>
+        <p class="lede" style="color:var(--ink);opacity:.85;margin-top:16px" data-k="hp">An agent that spots a defect never patches it on the spot: it files it, with its observation and the signature of its cause, even when it saw it while working on another project. The defect goes to <code>heal</code>, like any bug.</p>
+        <ol>
+          <li data-k="h1i"><b>Filed</b> by the first-mate or a captain, deduplicated by its signature, from any project it runs.</li>
+          <li data-k="h2i"><b>Diagnosed</b>: the diagnoser reproduces it with a committed red test and proposes the remedy.</li>
+          <li data-k="h3i"><b>Fixed and validated</b>: the developer fixes it, the reviewer replays the reproduction.</li>
+          <li data-k="h4i"><b>Released</b>: on merge, the release ships by itself, version, tag and notes; the machine upgrades in dock.</li>
+          <li data-k="h5i"><b>Watched</b>: if the same signature comes back on a fixed version, the issue is reopened as a recurrence.</li>
+        </ol>
+      </div>
+      <svg class="ring" viewBox="-80 -10 580 440" role="img" data-a="aria-label:aRing" aria-label="The heal loop: defect filed, diagnosis, remedy, validation, release, upgrade, watch">
+        <circle cx="210" cy="210" r="130" fill="none" stroke="var(--sea2)" stroke-width="14"/>
+        <circle cx="210" cy="210" r="130" fill="none" stroke="var(--route)" stroke-width="3" stroke-dasharray="6 8"/>
+        <g id="ringst"></g>
+        <g class="orbit"><circle cx="210" cy="80" r="9" fill="var(--route)" stroke="var(--land)" stroke-width="3"/></g>
+        <text x="210" y="204" text-anchor="middle" style="font:800 22px Overpass,sans-serif">heal</text>
+        <text x="210" y="226" text-anchor="middle" style="font:400 13px Overpass,sans-serif;fill:var(--mute)" data-k="ringc">the loop closes</text>
+      </svg>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="costs">
+  <div class="wrap">
+    <div class="three">
+      <article class="card"><svg class="ico" viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><circle cx="20" cy="20" r="14"/><path d="M20 12v8l5 4"/></svg><h3 data-k="v2h">No token at rest</h3><p data-k="v2p">The first-mate and the captains sleep at their prompt; the monitor peeks at their mailboxes without consuming them and wakes them only when needed. No LLM for the mechanical part.</p></article>
+      <article class="card"><svg class="ico" viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M6 32V8M6 32h28"/><path d="M11 26l7-7 5 4 9-11"/></svg><h3 data-k="v3h">Every dollar visible</h3><p data-k="v3p">The cost of each run, each issue over all its runs, each mission, by role and model; Claude's 5-hour and 7-day quota on the dashboard. The model is set per agent and per role.</p></article>
+      <article class="card"><svg class="ico" viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M6 12h28M6 20h28M6 28h28"/><circle cx="14" cy="12" r="3" fill="currentColor"/><circle cx="24" cy="20" r="3" fill="currentColor"/></svg><h3 data-k="v4h">Every lane bounded</h3><p data-k="v4p">Lanes per family, shaping and building, per project and per machine. Each live run gets its own slot and port range, so parallel runs never step on each other.</p></article>
+    </div>
+  </div>
+</section>
+
+<section class="band sea" id="trust">
   <div class="wrap">
     <div class="head">
       <h2 data-k="t1h">You set the trust, issue by issue</h2>
-      <p data-k="t1p">One workflow serves every case: the trust granted to the run decides which gates wait for you. Try it on the map at the top of the page.</p>
+      <p style="color:var(--ink);opacity:.85" data-k="t1p">One workflow serves every case: the trust granted to the run decides which gates wait for you. Switch it below and watch the run: wherever a gate waits, you come and stamp it.</p>
+    </div>
+    <div class="chart">
+      <div class="fig" id="route"><svg role="img" data-a="aria-label:aRoute" aria-label="The route of a build run: worktree, plan, gate, code, red proof then back to the developer, green proof, PR, review, CI, merge gate, merge"></svg></div>
+      <aside class="legend" data-a="aria-label:aJournal" aria-label="Run journal">
+        <div><h3>Run build-7 · shop#44</h3><small data-k="sample">A sample run, replayed in a loop on the map.</small></div>
+        <div>
+          <small id="trust-l" data-k="trustl">Trust granted to the run</small>
+          <div class="seg" role="group" aria-labelledby="trust-l" id="trustseg">
+            <button type="button" data-t="full" aria-pressed="false">full</button>
+            <button type="button" data-t="review" aria-pressed="true">review</button>
+            <button type="button" data-t="supervised" aria-pressed="false">supervised</button>
+          </div>
+        </div>
+        <ol class="journal" id="journal" aria-live="off"></ol>
+        <div class="dir"><span data-k="dir1">The director was asked</span><span><b id="asks">0</b> <span data-k="dir2">times</span></span></div>
+        <div class="keys"><span><svg width="14" height="14"><circle cx="7" cy="7" r="6" fill="var(--panel)" stroke="currentColor" stroke-width="2"/></svg>agent</span><span><svg width="14" height="14"><rect x="1.5" y="1.5" width="11" height="11" rx="2" fill="var(--panel)" stroke="currentColor" stroke-width="2"/></svg><span data-k="kact">Python action</span></span><span><svg width="14" height="14"><path d="M7 1 L13 7 L7 13 L1 7Z" fill="var(--panel)" stroke="var(--warn)" stroke-width="2"/></svg>gate</span></div>
+      </aside>
     </div>
     <div class="levels">
       <div class="card"><b>full</b><p data-k="tf">Nothing waits for you. The run goes all the way to the merge, green proof and CI required.</p></div>
-      <div class="card"><b>review</b><p data-k="tr">The default everywhere. You read the PR before the merge; the rest of the run moves on without you.</p></div>
+      <div class="card"><b>review</b><p data-k="tr">The default. You read the PR before the merge; the rest of the run moves on without you.</p></div>
       <div class="card"><b>supervised</b><p data-k="ts">Every gate waits for you: plan, diagnosis, issue publication, merge.</p></div>
     </div>
     <div class="rules">
@@ -363,21 +633,39 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:12px 28px;justify-content:space-bet
   </div>
 </section>
 
-<section class="band">
+<section class="band" id="charter">
   <div class="wrap">
     <div class="head">
       <h2 data-k="ch">Agents act, then report</h2>
-      <p data-k="cp">A charter is not a list of permissions: everything is allowed except a short list of prohibitions. What bounds it is the budget and the trace. Every decision taken alone is journalled and marked <code>decided-alone</code> on its issue.</p>
+      <p data-k="cp">A charter is not a list of permissions: everything is allowed except a short list of prohibitions. What bounds it is the budget and the trace. Every decision taken alone is journalled and marked <code>decided-alone</code> on its issue; the first-mate sums them up in its morning report.</p>
     </div>
     <div class="tbl scroll">
       <table class="stack">
         <thead><tr><th></th><th data-k="th1">captain (its mission)</th><th data-k="th2">first-mate (the machine and everything outside missions)</th></tr></thead>
         <tbody>
-          <tr><td data-k="tr1">Does alone</td><td data-k="tc1">order of the issues, workflows, gates, remedies; settles a product question in the spirit of the spec; creates the missing issues in the milestone; changes the model of a failing role</td><td data-k="tm1">everything that keeps the machine running: launching workflows, answering escalations, relaunching, parking</td></tr>
-          <tr><td data-k="tr2">Never</td><td data-k="tc2">merges without a green proof; contradicts the approved spec; leaves the goal; exceeds its budget</td><td data-k="tm2">starts a mission without your word; exceeds the machine's budget</td></tr>
+          <tr><td data-k="tr1">Does alone</td><td data-k="tc1" data-l="captain">order of the issues, workflows, gates, remedies; settles a product question in the spirit of the spec; creates the missing issues in the milestone; changes the model of a failing role</td><td data-k="tm1" data-l="first-mate">everything that keeps the machine running: launching workflows, answering escalations, relaunching, parking, filing defects</td></tr>
+          <tr><td data-k="tr2">Never</td><td data-k="tc2" data-l="captain">merges without a green proof; contradicts the approved spec; leaves the goal; exceeds its budget</td><td data-k="tm2" data-l="first-mate">starts a mission without your word; exceeds the machine's budget</td></tr>
           <tr><td data-k="tr3">Always to you</td><td colspan="2" data-k="tc3">an <code>integrity</code> cause: broken <code>main</code>, a secret, rewritten history, a destructive action. You get the cause, what was tried and a recommendation, to settle in one word.</td></tr>
         </tbody>
       </table>
+    </div>
+  </div>
+</section>
+
+<section class="band soft" id="shaping">
+  <div class="wrap">
+    <div class="head">
+      <h2 data-k="sgh">From an idea to a ready issue</h2>
+      <p data-k="sgp">Building starts from a ready issue; shaping makes it. Frame a request live with the product and architect roles, or hand it to a workflow. Nothing enters the queue until you say so.</p>
+    </div>
+    <div class="three">
+      <article class="card"><span class="chip r">/runwright:shape</span><h3 data-k="sg1h">Shape live, in your session</h3><p data-k="sg1p">The product role frames the need with you, the architect gives its advice (size, slices). The specs are merged by a PR and the issues published as <code>proposed</code>. You move them to <code>ready</code>: building starts.</p></article>
+      <article class="card"><span class="chip r">shape · frame · qualify</span><h3 data-k="sg2h">Or let a workflow shape</h3><p data-k="sg2p">A backlog line becomes a ready feature, a capability becomes features and slices by product and architect consensus, an opportunity gets a reasoned verdict.</p></article>
+      <article class="card"><span class="chip r">runwright-shape</span><h3 data-k="sg3h">Try it with nothing installed</h3><p data-k="sg3p">Shape light is a second plugin: the same shaping, from a Claude cloud session, with no machine, no Orca and no CLI. The quickest way to see how Runwright thinks.</p></article>
+    </div>
+    <div class="split" style="margin-top:16px">
+      <article class="card"><h3 data-k="mi1h">Missions: hand over a whole milestone</h3><p data-k="mi1p">Start a mission on a GitHub milestone: a captain orders its issues, launches their workflows, unblocks under its charter, stays within its budget and writes the end report. The milestone's orders tune the config for that mission only.</p></article>
+      <article class="card"><h3 data-k="mr1h">Several repos, one project</h3><p data-k="mr1p">A project can span several repos: <code>for_each: repos</code> plays a node once per repo, each with its branch, proof and PR; the specs live where you choose.</p></article>
     </div>
   </div>
 </section>
@@ -386,36 +674,22 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:12px 28px;justify-content:space-bet
   <div class="wrap">
     <div class="head">
       <h2 data-k="dh">Everything shows on the dashboard, locally</h2>
-      <p style="color:var(--ink);opacity:.85" data-k="dp">The machine's SQLite journal, read by a page on <code>127.0.0.1:7800</code>: every run with filters, the graph of each run, escalations and their recommendation, missions, costs, Claude's quota and capacity per family. Screenshots of version 0.25.3, on the demo database.</p>
+      <p style="color:var(--ink);opacity:.85" data-k="dp">The machine's journal, read by a page on <code>127.0.0.1:7800</code>: every run and its graph, missions, costs and quota, the Shipyard to build your workflows, and the Clinic, where the doctor checks the machine. Screenshots of version 0.63.0, on the demo database.</p>
     </div>
     <div class="shots" id="shots" tabindex="0" data-a="aria-label:aShots" aria-label="Dashboard screenshots">
       <figure><div class="frame"><div class="bar"><i></i><i></i><i></i></div><img src="img/overview.jpg" width="1440" height="900" data-a="alt:i1" alt="Dashboard overview: agent health, an open escalation with its recommendation, live runs, costs"></div><figcaption data-k="g1"><b>Overview.</b> The health of the first-mate, the captains and the monitor, open escalations with what was tried and the recommendation, today's costs.</figcaption></figure>
-      <figure><div class="frame"><div class="bar"><i></i><i></i><i></i></div><img src="img/wf.jpg" width="1440" height="900" data-a="alt:i2" alt="The Workflows page: live band of running, waiting and escalated runs, shaping and building split, filters and the list of runs" loading="lazy"></div><figcaption data-k="g2"><b>Workflows.</b> One list of runs, active first, named after their issue title. A live band, the shaping / building split, filters by status, family and workflow, and search.</figcaption></figure>
-      <figure><div class="frame"><div class="bar"><i></i><i></i><i></i></div><img src="img/run.jpg" width="1440" height="900" data-a="alt:i3" alt="The graph of a build run escalated at the proof node after a loop-back to the developer" loading="lazy"></div><figcaption data-k="g3"><b>A run.</b> Its graph, node by node, with loop-backs and their counters (one lane per repo when the run touches several), its duration, its cost, its timeline and the roles' reports.</figcaption></figure>
-      <figure><div class="frame"><div class="bar"><i></i><i></i><i></i></div><img src="img/missions.jpg" width="1440" height="900" data-a="alt:i4" alt="Mission v1.2: path from preparation to goal, finished issues, budget, captain's report" loading="lazy"></div><figcaption data-k="g4"><b>A mission.</b> The milestone and its full programme, every issue from the start, with or without a run; the budget spent, the captain's report and the decisions taken alone to review.</figcaption></figure>
+      <figure><div class="frame"><div class="bar"><i></i><i></i><i></i></div><img src="img/shipyard.jpg" width="1440" height="900" data-a="alt:i5" alt="The Shipyard: a workflow drawn as a graph, its YAML and the building blocks" loading="lazy"></div><figcaption data-k="g5"><b>Shipyard.</b> The workshop of your workflows. Here a project's own <code>hotfix</code>: its graph drawn with its loop-backs, its YAML checked as you type, saved at the project layer. The building blocks (actions, roles, gates) sit in their own tab.</figcaption></figure>
+      <figure><div class="frame"><div class="bar"><i></i><i></i><i></i></div><img src="img/run.jpg" width="1440" height="900" data-a="alt:i3" alt="The graph of a build run with a loop-back to the developer" loading="lazy"></div><figcaption data-k="g3"><b>A run.</b> The build of “Gift cards”, finished. Its graph, node by node, with loop-backs and their counters (one lane per repo when the run touches several), its duration, its cost, its timeline and the roles' reports.</figcaption></figure>
+      <figure><div class="frame"><div class="bar"><i></i><i></i><i></i></div><img src="img/doctor.jpg" width="1440" height="900" data-a="alt:i6" alt="The Clinic: the doctor's checks of the machine and of each project" loading="lazy"></div><figcaption data-k="g6"><b>Clinic.</b> The report of <code>runwright doctor</code>, read-only, one card per scope: the machine (version, terminals, mailboxes, agents), then each project (config, capacity, triggers, workflows, CI secrets). A warning comes with the command that fixes it.</figcaption></figure>
+      <figure><div class="frame"><div class="bar"><i></i><i></i><i></i></div><img src="img/wf.jpg" width="1440" height="900" data-a="alt:i2" alt="The Workflows page: live band of running, waiting and escalated runs, filters and the list of runs" loading="lazy"></div><figcaption data-k="g2"><b>Workflows.</b> One list of runs, active first, named after their issue title. A live band, the shaping / building split, filters and search.</figcaption></figure>
+      <figure><div class="frame"><div class="bar"><i></i><i></i><i></i></div><img src="img/missions.jpg" width="1440" height="900" data-a="alt:i4" alt="A mission: path from preparation to goal, finished issues, budget, captain's report" loading="lazy"></div><figcaption data-k="g4"><b>A mission.</b> The milestone and its full programme, every issue from the start; the budget spent, the captain's report and the decisions taken alone to review.</figcaption></figure>
+      <figure><div class="frame"><div class="bar"><i></i><i></i><i></i></div><img src="img/costs.jpg" width="1440" height="900" data-a="alt:i7" alt="The Costs page: spending by workflow, role and model, and Claude's quota" loading="lazy"></div><figcaption data-k="g7"><b>Costs.</b> What the runs cost, by workflow, role and model, per day; the most expensive runs; Claude's quota.</figcaption></figure>
     </div>
-    <div class="pager"><button type="button" id="prev" data-a="aria-label:aPrev" aria-label="Previous screenshot">←</button><button type="button" id="next" data-a="aria-label:aNext" aria-label="Next screenshot">→</button><span id="pos">1 / 4</span></div>
+    <div class="pager"><button type="button" id="prev" data-a="aria-label:aPrev" aria-label="Previous screenshot">←</button><button type="button" id="next" data-a="aria-label:aNext" aria-label="Next screenshot">→</button><span id="pos">1 / 7</span></div>
   </div>
 </section>
 
-<section class="band" id="gains">
-  <div class="wrap">
-    <div class="head">
-      <h2 data-k="vh">What the factory earns you</h2>
-      <p data-k="vp">Cost over ceremony: no bloated machinery, no god engine, and a complete trace of everything that was done, by whom, and why.</p>
-    </div>
-    <div class="gains">
-      <article class="card"><svg class="ico" viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><circle cx="20" cy="14" r="6"/><path d="M8 34c2-7 7-10 12-10s10 3 12 10"/><path d="M30 6l4 4M34 6l-4 4"/></svg><h3 data-k="v1h">Your attention, given back</h3><p data-k="v1p">Agents settle things under their charter and report to you every morning. You are only asked for a prohibited move or an integrity cause.</p></article>
-      <article class="card"><svg class="ico" viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><circle cx="20" cy="20" r="14"/><path d="M20 12v8l5 4"/></svg><h3 data-k="v2h">No token at rest</h3><p data-k="v2p">The first-mate and the captains sleep at their prompt; the monitor peeks at their mailboxes without consuming them and wakes them only when needed. No LLM for the mechanical part.</p></article>
-      <article class="card"><svg class="ico" viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M6 32V8M6 32h28"/><path d="M11 26l7-7 5 4 9-11"/></svg><h3 data-k="v3h">Every dollar visible, every lane bounded</h3><p data-k="v3p">The cost of each run and each mission, a mission's budget, Claude's quota. Lanes per family, shaping and building, per project and per machine. The model is set per agent and per role.</p></article>
-      <article class="card"><svg class="ico" viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><circle cx="12" cy="10" r="4"/><circle cx="12" cy="30" r="4"/><circle cx="28" cy="16" r="4"/><path d="M12 14v12M28 20c0 6-8 6-12 8"/></svg><h3 data-k="v4h">GitHub stays the record</h3><p data-k="v4p">A work item is always an issue: specs, plans, reports and verdicts are commented on it, PRs are merged there. A mission is a milestone.</p></article>
-      <article class="card"><svg class="ico" viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/><rect x="22" y="22" width="12" height="12" rx="2"/><path d="M28 6v12M22 12h12"/></svg><h3 data-k="v5h">Extensible without touching the core</h3><p data-k="v5p">Your workflows in YAML, your per-role instructions in <code>.runwright/roles/</code>, your proof commands, several repos per project with <code>for_each: repos</code>.</p></article>
-      <article class="card"><svg class="ico" viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M20 5l13 7v16l-13 7-13-7V12z"/><path d="M14 20l4 4 8-8"/></svg><h3 data-k="v6h">Light and testable</h3><p data-k="v6p">Python, standard library only, zero dependencies. Every port has a <code>fake</code> adapter: <code>RUNWRIGHT_FAKE=1</code> runs the whole system without GitHub or Orca.</p></article>
-    </div>
-  </div>
-</section>
-
-<section class="band soft" id="start">
+<section class="band" id="start">
   <div class="wrap">
     <div class="head">
       <h2 data-k="sh">Three steps to get started</h2>
@@ -426,12 +700,43 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:12px 28px;justify-content:space-bet
       <li><div><h3 data-k="st2h">Install the plugin</h3><p data-k="st2p">Or <code>/plugin install</code> from a session.</p></div><div class="cmd"><code>claude plugin install runwright@runwright</code><button type="button" data-copy>Copy</button></div></li>
       <li><div><h3 data-k="st3h">Set up the machine, then each project</h3><p data-k="st3p">In a new Claude Code session, then <code>/runwright:init-project</code> in each project.</p></div><div class="cmd"><code>/runwright:setup</code><button type="button" data-copy>Copy</button></div></li>
     </ol>
-    <p class="pre" data-k="pre">Requirements: macOS or Linux, a recent <code>python3</code>, <code>git</code>, <code>gh</code> logged in, Claude Code and the Orca app open.</p>
+    <div class="limits">
+      <div class="card"><h3 data-k="lm1h">What you need</h3><p data-k="lm1p">macOS or Linux, a recent <code>python3</code>, <code>git</code>, <code>gh</code> logged in (scope <code>repo</code>), Claude Code, and the Orca app open. A GitHub project with a proof command: the tests that say green or red.</p></div>
+      <div class="card"><h3 data-k="lm2h">Where it stands today</h3><p data-k="lm2p">Runwright runs on your own machine, attended, with Orca open. The first-mate stays reachable from anywhere through Remote Control. Version 0.63.0, released several times a day: read the <a href="https://github.com/bdridi/runwright/blob/main/release.md">release notes</a>.</p></div>
+    </div>
+    <div class="ctas"><a class="btn" href="docs.html#getting-started" data-k="sdoc">Step by step in the docs</a></div>
+  </div>
+</section>
+
+<section class="band soft" id="faq">
+  <div class="wrap">
+    <div class="head"><h2 data-k="qh">Questions</h2><p data-k="qp">The short answers. The long ones are in the docs.</p></div>
+    <div class="faq">
+      <details><summary data-k="q1">Why not just subagents in one Claude session?</summary><p data-k="a1">A long session that relays instructions forgets, drifts and burns tokens. Runwright plays the mechanical part in Python, saves every step, and starts a fresh session for each role turn, with its contract. Nothing depends on one conversation staying alive.</p></details>
+      <details><summary data-k="q2">Do I need Orca?</summary><p data-k="a2">Today, yes: Orca is the adapter of the Orchestrator port (mailboxes, worktrees, terminals). The port is small and documented: another orchestrator is one adapter away.</p></details>
+      <details><summary data-k="q3">What does it cost?</summary><p data-k="a3">Runwright is free and MIT. The agents use your Claude Code plan; nothing is spent at rest, every run's cost and Claude's quota show on the dashboard, and lanes cap how many runs play at once.</p></details>
+      <details><summary data-k="q4">Will the agents merge without me?</summary><p data-k="a4">Only if you say so. With <code>review</code>, the default, the merge waits for your yes; <code>full</code> lets green runs merge; <code>supervised</code> stops at every gate. Trust is set per issue.</p></details>
+      <details><summary data-k="q5">Can I change how the agents work without forking?</summary><p data-k="a5">Yes: workflows, role methods, values, rules, meditations and config, at the machine or the project layer. The plugin stays untouched and keeps upgrading.</p></details>
+      <details><summary data-k="q6">Can I follow and answer it from my phone?</summary><p data-k="a6">Yes. The first-mate and the captains start with Remote Control, so you can read and answer them from the Claude app. Day to day, you talk to the first-mate at your desk.</p></details>
+    </div>
+  </div>
+</section>
+
+<section class="band sea final" id="go">
+  <div class="wrap fin">
+    <div>
+      <h2 data-k="goh">Hand your backlog to the factory</h2>
+      <p class="lede" data-k="gop">Install the plugin, set up the machine, move one issue to <code>ready</code>. It comes back as a merged pull request, with its plan, its proof and its review on the issue.</p>
+    </div>
+    <div style="display:grid;gap:14px">
+      <div class="cmd"><code>claude plugin marketplace add bdridi/runwright</code><button type="button" data-copy>Copy</button></div>
+      <div class="ctas" style="margin-top:4px"><a class="btn" href="docs.html#getting-started" data-k="go1">Read the getting started</a><a class="btn ghost" href="https://github.com/bdridi/runwright" data-k="go2">Star it on GitHub</a></div>
+    </div>
   </div>
 </section>
 
 <footer class="band">
-  <div class="wrap"><span data-k="ft1"><b>Runwright</b> 0.25.3 · Claude agents on your GitHub issues, in Orca</span><span data-k="ft2">Built with Claude Code, Orca and GitHub</span></div>
+  <div class="wrap"><span data-k="ft1"><b>Runwright</b> 0.63.0 · MIT · Claude agents on your GitHub issues, in Orca</span><nav aria-label="Footer"><a href="docs.html">Docs</a><a href="https://github.com/bdridi/runwright">GitHub</a><a href="https://github.com/bdridi/runwright/blob/main/release.md" data-k="ftr">Release notes</a></nav></div>
 </footer>
 
 <script>
@@ -439,90 +744,404 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:12px 28px;justify-content:space-bet
 const $ = (s, r = document) => r.querySelector(s);
 const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;'}[c]));
 
 /* --- les deux langues : l'anglais est dans le HTML, le français ici --- */
 const FR = {
-  n1:'Principe', n2:'Équipage', n3:'Résilience', n5:'Confiance', n7:'Valeur', n8:'Démarrer',
-  h1:"L'usine qui livre votre backlog et se relève seule",
-  lede:'Runwright fait travailler des agents Claude sur vos issues GitHub, dans Orca, du besoin cadré à la pull request mergée. Le mécanique est joué par du Python, le jugement est confié aux agents. Vous redevenez le dernier recours, plus la première question.',
-  cta1:'Démarrer en trois gestes', cta2:'Voir le dashboard',
-  sample:'Exemple de run, rejoué en boucle sur la carte.', trustl:'Confiance accordée au run', dir1:'Le director a été sollicité', dir2:'fois', kact:'action Python',
-  f0:'1 062', f1:'tests verts, sans jamais toucher au vrai GitHub ni au vrai Orca', f2:'lignes de moteur, un budget vérifié par un test', f3:'consommé par les agents tant que rien ne bouge', f4:'versions publiées depuis le 30 novembre 2026',
-  p1h:'Le mécanique est joué par du Python, le jugement est confié aux agents',
-  p1p:"Plus de session Claude qui relaie des consignes : un run est un processus Python qui exécute un workflow pas à pas. Les agents n'écrivent que ce qui demande de réfléchir.",
-  p2h:'Joué par le moteur, sans un token', p2p:'Des actions déterministes et idempotentes : rejouées, elles ne font rien deux fois.', p2c:'+ les commandes du projet',
-  p3h:'Confié à un agent, avec son contrat', p3p:"Chaque rôle a son skill, son modèle, son périmètre et la liste des résultats qu'il peut rendre.",
-  r1:'cadre le besoin en features prêtes, critères BDD compris', r2:'donne la taille, les slices, écrit le plan et les ADR', r3:'exécute le plan tâche par tâche, un commit par tâche', r4:'reproduit un bug par un test rouge et trouve la cause', r5:'relit la branche et rend un verdict, en un seul lot',
-  c1h:'Chacun son poste, et personne ne fait deux choses',
-  c1p:"Le monitor voit, le run exécute, les agents jugent et lancent. Ce partage est la défense contre le moteur qui grossit jusqu'à tout faire.",
-  m1:"Un seul par machine. Observe GitHub, les runs, les workers ; envoie ses faits et réveille l'agent concerné.", m1n:'<b>Jamais</b> décider ni lancer',
-  m2:"L'agent de la machine, votre unique interlocuteur. Lance les workflows, répond aux escalades, fait son rapport du matin.", m2n:'<b>Jamais</b> lancer une mission sans votre parole',
-  m3:"L'agent d'une mission, un milestone GitHub. Répartit les issues, lance leurs workflows, débloque sous son charter.", m3n:"<b>Jamais</b> sortir de l'objectif ni du budget",
-  m4:'Une instance du moteur par workflow en cours. Sauvegarde son état après chaque pas, lance les workers, lit leurs rapports.', m4n:'<b>Jamais</b> choisir quoi lancer ni juger',
-  m5:'Vous. Vous validez ce qui est publié, démarrez les missions et tranchez ce que le charter interdit.', m5n:'Sollicité pour un interdit ou une cause <code>integrity</code>',
-  c2:"Les messages passent par les boîtes d'Orca, adressés à l'envoi : le sujet du fait mène à son issue, puis au run vivant de cette issue, sinon au captain de sa mission, sinon au first-mate. Personne ne trie le flux.",
-  s1h:"Un run tombe, se relève et reprend là où il en était",
-  s1p:"La fiabilité n'est pas une option du moteur, c'est sa forme : état sauvé à chaque pas, actions idempotentes, messages acquittés après journalisation, retours plafonnés, escalades typées.",
+  n1:'Usine', n2:'À vous', n3:'Fiable', n4:'Confiance', nGo:'Démarrer', aGh:'Runwright sur GitHub',
+  h1:"Une usine d'agents qui livre votre backlog, selon vos règles",
+  lede:"Runwright fait travailler des agents Claude sur vos issues GitHub, du besoin cadré à la pull request mergée. Vous parlez à un seul agent, le first-mate. Derrière lui, toute une usine joue vos workflows, applique vos règles, et se répare quand quelque chose casse.",
+  cta1:'Démarrer en trois gestes', cta2:'Lire la doc',
+  reelc:"Une feature de bout en bout : vous la cadrez en direct avec les rôles product et architect, vous approuvez l'issue, puis Runwright la construit, revient sur une preuve rouge et la merge. Données de démonstration.",
+  aReel:"Une feature de bout en bout : cadrée en direct dans un terminal, approuvée sur son issue, puis construite et mergée sur le dashboard",
+  f0:'1 interlocuteur', f1:'le first-mate, à votre poste ou depuis votre téléphone', f5:'3 couches', f2:'plugin, machine, projet : la plus proche gagne', f3:'consommé par les agents tant que rien ne bouge', f4:'open source, bibliothèque standard Python seulement',
+  fh:'Une conversation. Toute une usine derrière.',
+  fp:"Vous parlez au first-mate, à votre poste, dans une session Claude Code. Derrière lui, chaque pièce a un métier, et un seul. Ouvrez la machine pour les voir, puis suivez une issue de GitHub jusqu'à son merge.",
+  pl1:'Niveau 1 · ce que vous voyez : un seul interlocuteur', pl2:'Niveau 2 · la machine ouverte : chaque pièce, cliquable', open:'Ouvrir la machine', close:'Refermer la machine',
+  aPlan:"Les pièces de l'usine et leurs liens",
+  rc:'<b>Loin de votre poste ?</b> Le first-mate démarre en Remote Control : vous pouvez aussi lui répondre depuis votre téléphone.',
+  aFigs:'Runwright en quatre chiffres', c1a:'Trois couches', c1c:'Harnais', aToc1:'Dans ce chapitre', aToc2:'Dans ce chapitre', c2a:'Résilience', c2b:'Auto-réparation', c2c:'Coûts et couloirs',
+  aStack:'Trois couches empilées : le plugin en bas, votre machine au milieu, le projet en haut', aFall:"La route d'un run : code, une preuve rouge et un retour, une coupure, une reprise au même nœud, puis le merge",
+  aPlug:'Le moteur et ses trois ports, chacun branché sur un adapter : GitHub, Orca et SQLite, ou leurs fakes en mémoire',
+  goh:"Confiez votre backlog à l'usine", gop:"Installez le plugin, montez la machine, passez une issue en <code>ready</code>. Elle revient en pull request mergée, avec son plan, sa preuve et sa review sur l'issue.", go1:'Lire le démarrage', go2:'Une étoile sur GitHub',
+  yh:'Votre usine, vos règles',
+  yp:"Tout ce que vous réglez vit sur trois couches. Le moteur ne bouge pas quand vous ajoutez un workflow, une règle, une méthode de rôle ou un adapter. Ni fork, ni patch.",
+  lh:'Trois couches, partout',
+  lp:"Le plugin livre les valeurs par défaut. Votre machine, <code>~/.runwright/</code>, fixe ce qui vaut pour tous vos projets. Un projet, <code>.runwright/</code>, fixe ce qui vaut pour lui. La plus proche gagne : pour la config, les workflows, les rôles et le harnais. Coupez une couche pour voir ce qui change.",
+  aLt:"Ce à quoi s'appliquent les couches", effh:'Effectif',
+  w1h:'Les workflows évoluent. Le moteur reste.',
+  w1p:"Un workflow est un graphe YAML : des tours d'agent, des actions Python, des gates. Huit sont livrés avec le plugin, en deux familles : le shaping transforme un besoin en issues prêtes, le building transforme une issue en PR mergée. Les vôtres se rangent à côté.",
+  yc:'# workflows/strict-quick.yaml (extrait)',
+  e1h:'Le moteur ne bouge pas', e1p:"Un petit moteur dont un test surveille la taille. Un nouveau workflow est un fichier ; il ne demande jamais une ligne de moteur.",
+  e2h:'Ajoutez les vôtres, à votre couche', e2p:'Dans <code>~/.runwright/workflows/</code> pour tous vos projets, ou <code>.runwright/workflows/</code> pour un seul. Même nom qu\'un intégré : le vôtre le remplace.',
+  e3h:'Vérifié avant de tourner', e3p:'<code>runwright workflows</code> valide chaque fichier, avec sa ligne ; le Shipyard le dessine, le vérifie et l\'enregistre depuis le dashboard.',
+  hah:'Votre harnais : valeurs, règles, méditations',
+  hap:"La philosophie que chaque agent applique, écrite en simple markdown. Le plugin livre un socle minimal ; vous écrivez la vôtre, sur la couche machine ou projet, remplacez une règle du même nom ou en coupez une avec <code>off: true</code>. Le cœur des rôles, les charters, les gates et la confiance gagnent toujours.",
+  ha1:'Valeurs', ha1p:"Toujours lues, dans l'ordre : quand deux s'opposent, la première gagne. Elles s'empilent d'une couche à l'autre.",
+  ha2:'Règles', ha2p:'Un fichier par règle, filtré par rôle, rangé dans des sets que le projet choisit.',
+  ha3:'Méditations', ha3p:"Une phrase pour un moment : listées par moment, ouvertes quand ce moment arrive.",
+  poh:'Trois ports. Changez ce qui est derrière.',
+  pop:"Le moteur n'importe jamais GitHub ni Orca. Il parle à trois petites interfaces, chacune avec un adapter réel et un fake en mémoire. Un autre hébergeur de code, un autre orchestrateur, un autre stockage : écrivez un adapter, le reste de l'usine ne bouge pas.",
+  po1:'Les issues et leurs champs (la file d\'attente), les commentaires, les pull requests, la CI, les milestones.', po1a:'via <code>gh</code>', poF:'en mémoire',
+  po2:'Boîtes aux lettres, worktrees, workers et terminaux : là où vivent les agents et les runs.', po2a:'via <code>orca</code>', po2f:'en mémoire, scriptable',
+  po3:'Le journal : runs, événements, actions idempotentes, missions, agents, coûts.', po3f:'le fake',
+  aProto:'Extrait du port Orchestrator',
+  lt2:'Python, bibliothèque standard seulement, zéro dépendance. Basculez l\'interrupteur : les fakes se branchent et toute l\'usine tourne sans GitHub ni Orca. C\'est ainsi que toute la suite de tests tourne sans rien toucher de réel.',
+  rh:'Une usine qui se relève, et se répare',
+  rp:"La fiabilité est la forme du moteur, pas une option : état sauvé à chaque pas, actions idempotentes, messages acquittés, boucles plafonnées, escalades typées. Et quand Runwright lui-même a un défaut, l'usine le dépose et le soigne.",
   x1h:'Reprise sans rien rejouer', x1p:"Après une coupure, <code>runwright resume</code> repart du nœud où le run s'était arrêté. Un merge déjà journalisé n'est jamais rejoué.",
-  x2h:'Aucun message perdu, même si GitHub tombe', x2p:"Le run lit sans consommer, journalise l'id du message, puis l'acquitte. Une escalade ou une fin de run que GitHub empêche d'envoyer est gardée, et le monitor la livre dès que GitHub répond.",
+  x2h:'Aucun message perdu, même si GitHub tombe', x2p:"Le run lit sans consommer, journalise l'id du message, puis l'acquitte. Une escalade que GitHub empêche d'envoyer est gardée, et le monitor la livre dès que GitHub répond.",
   x3h:'Pas de boucle infinie', x3p:"Chaque retour en arrière porte son plafond. La même cause deux fois sans progrès : on change d'approche, on ne rejoue pas.",
-  x4h:'Une escalade typée, un remède typé', x4p:'Cause, contexte, ce qui a été tenté : le propriétaire répond par un remède que le run sait appliquer (<code>retry</code>, <code>send_back</code>, <code>consult</code>, <code>park</code>…).',
-  x5h:'Le merge attend le vert', x5p:"Le gate de merge reste fermé tant qu'une PR du run est rouge, en conflit ou sans check. Un conflit part au developer dans un nœud <code>resolve</code> ; si la branche de base bouge au dernier moment, le merge met la branche à jour et repasse par la CI.",
-  x6h:'Une mise à jour à quai', x6p:"Pendant un upgrade, la machine se met à quai : rien de neuf ne part, les runs vivants finissent, puis tout repart. Il n'y a pas de <code>--force</code>.",
+  x4h:'Une escalade typée, un remède typé', x4p:'Cause, contexte, ce qui a été tenté : le propriétaire répond par un remède que le run sait appliquer (<code>retry</code>, <code>send_back</code>, <code>answer</code>, <code>park</code>…).',
+  x5h:'Le merge attend le vert', x5p:"Le merge reste fermé tant qu'une PR du run est rouge, en conflit ou sans check. Un conflit repart au developer ; si la base bouge au dernier moment, la branche est mise à jour et repasse par la CI.",
+  x6h:'Une mise à jour à quai', x6p:"Pendant un upgrade, la machine se met à quai : rien de neuf ne part, les runs vivants finissent, puis tout reprend la mer. Il n'y a pas de <code>--force</code>.",
   hh:'Runwright se répare avec Runwright',
-  hp:"Un agent qui voit un défaut ne le corrige jamais lui-même : il le dépose, avec son observation et la signature de sa cause. Le défaut part en <code>heal</code>, comme n'importe quel bug d'un projet.",
-  h1i:'<b>Déposé</b> par le first-mate ou un captain, dédoublonné par sa signature.', h2i:'<b>Diagnostiqué</b> : le diagnoser reproduit par un test commité rouge et propose le remède.', h3i:'<b>Réparé et validé</b> : le developer corrige, le reviewer rejoue la reproduction.', h4i:'<b>Publié</b> : au merge, la release sort seule, version, tag et notes.', h5i:"<b>Surveillé</b> : si la même signature revient sur une version corrigée, l'issue est rouverte comme récidive.",
+  hp:"Un agent qui voit un défaut ne le rafistole jamais sur place : il le dépose, avec son observation et la signature de sa cause, même s'il l'a vu en travaillant sur un autre projet. Le défaut part en <code>heal</code>, comme n'importe quel bug.",
+  h1i:"<b>Déposé</b> par le first-mate ou un captain, dédoublonné par sa signature, depuis n'importe quel projet qu'il fait tourner.", h2i:'<b>Diagnostiqué</b> : le diagnoser le reproduit par un test commité rouge et propose le remède.', h3i:'<b>Réparé et validé</b> : le developer corrige, le reviewer rejoue la reproduction.', h4i:'<b>Publié</b> : au merge, la release sort seule, version, tag et notes ; la machine se met à jour à quai.', h5i:"<b>Surveillé</b> : si la même signature revient sur une version corrigée, l'issue est rouverte comme récidive.",
   ringc:'la boucle se ferme',
-  w1h:'Un workflow adapté à chaque travail, écrit en YAML',
-  w1p:'Deux familles : le shaping transforme un besoin en issues prêtes, le building transforme une issue en PR mergée. Un projet ajoute les siens dans <code>.runwright/workflows/</code>, sans toucher au moteur.',
-  yc:'# workflows/quick.yaml (extrait)',
-  t1h:'Vous réglez la confiance, issue par issue', t1p:'Un seul workflow sert tous les cas : la confiance accordée au run décide quels gates vous attendent. Essayez-la sur la carte en haut de page.',
-  tf:'Rien ne vous attend. Le run va jusqu\'au merge, preuve et CI vertes obligatoires.', tr:'Le défaut partout. Vous relisez la PR avant le merge ; le reste du run avance sans vous.', ts:'Chaque gate vous attend : plan, diagnostic, publication des issues, merge.',
+  v2h:'Aucun token au repos', v2p:"Le first-mate et les captains dorment à leur invite ; le monitor regarde leurs boîtes sans les consommer et ne les réveille qu'au besoin. Aucun LLM pour le mécanique.",
+  v3h:'Chaque dollar visible', v3p:"Le coût de chaque run, de chaque issue sur tous ses runs, de chaque mission, par rôle et par modèle ; le quota de Claude sur 5 heures et 7 jours au dashboard. Le modèle se règle par agent et par rôle.",
+  v4h:'Chaque couloir borné', v4p:"Des couloirs par famille, shaping et building, par projet et par machine. Chaque run vivant a son slot et sa plage de ports : les runs en parallèle ne se marchent jamais dessus.",
+  t1h:'Vous réglez la confiance, issue par issue', t1p:'Un seul workflow sert tous les cas : la confiance accordée au run décide quels gates vous attendent. Changez-la ci-dessous et regardez le run : là où un gate attend, vous venez le tamponner.',
+  sample:'Exemple de run, rejoué en boucle sur la carte.', trustl:'Confiance accordée au run', dir1:'Le director a été sollicité', dir2:'fois', kact:'action Python',
+  tf:'Rien ne vous attend. Le run va jusqu\'au merge, preuve et CI vertes obligatoires.', tr:'Le défaut. Vous relisez la PR avant le merge ; le reste du run avance sans vous.', ts:'Chaque gate vous attend : plan, diagnostic, publication des issues, merge.',
   tl1:'<b>Par couches.</b> Plugin, machine, projet, mission, puis l\'issue elle-même avec son champ <code>Runwright Trust</code>. La plus proche gagne, figée au lancement.',
   tl2:'<b>Asymétrique.</b> Les agents et les rôles peuvent seulement serrer : le diagnoser demande la relecture pour un remède risqué. Vous seul desserrez.',
   tl3:'<b>Exceptions seules.</b> Une clé qualifiée comme <code>heal.merge</code> règle un workflow sous un même niveau ; seules les différences s\'écrivent.',
   ch:'Les agents agissent puis rendent compte',
-  cp:'Un charter n\'est pas une liste de permissions : tout est permis sauf une courte liste d\'interdits. Ce qui borne, c\'est le budget et la trace. Chaque décision prise seul est journalisée et marquée <code>decided-alone</code> sur son issue.',
+  cp:'Un charter n\'est pas une liste de permissions : tout est permis sauf une courte liste d\'interdits. Ce qui borne, c\'est le budget et la trace. Chaque décision prise seul est journalisée et marquée <code>decided-alone</code> sur son issue ; le first-mate les résume dans son rapport du matin.',
   th1:'captain (sa mission)', th2:'first-mate (la machine et le hors-mission)', tr1:'Fait seul', tr2:'Jamais', tr3:'Toujours à vous',
   tc1:"ordre des issues, workflows, gates, remèdes ; trancher une question de produit dans l'esprit de la spec ; créer les issues manquantes dans le milestone ; changer le modèle d'un rôle qui échoue",
-  tm1:'tout ce qui fait tourner la machine : lancer les workflows, répondre aux escalades, relancer, parquer',
+  tm1:'tout ce qui fait tourner la machine : lancer les workflows, répondre aux escalades, relancer, parquer, déposer les défauts',
   tc2:"merger sans preuve verte ; contredire la spec validée ; sortir de l'objectif ; dépasser son budget", tm2:'lancer une mission sans votre parole ; dépasser le budget de la machine',
   tc3:'une cause <code>integrity</code> : <code>main</code> cassée, secret, historique réécrit, action destructive. Vous recevez la cause, ce qui a été tenté et une recommandation, à trancher en un mot.',
+  sgh:"D'une idée à une issue prête",
+  sgp:"Le building part d'une issue prête ; le shaping la fabrique. Cadrez une demande en direct avec les rôles product et architect, ou confiez-la à un workflow. Rien n'entre dans la file tant que vous ne l'avez pas dit.",
+  sg1h:'Cadrer en direct, dans votre session', sg1p:"Le rôle product cadre le besoin avec vous, l'architect donne son avis (taille, slices). Les specs sont mergées par une PR et les issues publiées en <code>proposed</code>. Vous les passez en <code>ready</code> : le building démarre.",
+  sg2h:'Ou laisser un workflow cadrer', sg2p:'Une ligne de backlog devient une feature prête, une capability devient des features et leurs slices par consensus product et architect, une opportunité reçoit un verdict argumenté.',
+  sg3h:'Essayer sans rien installer', sg3p:"Shape light est un second plugin : le même shaping, depuis une session Claude dans le cloud, sans machine, sans Orca ni CLI. Le plus court chemin pour voir comment Runwright raisonne.",
+  mi1h:'Missions : confier tout un milestone', mi1p:"Lancez une mission sur un milestone GitHub : un captain ordonne ses issues, lance leurs workflows, débloque sous son charter, tient son budget et écrit le rapport de fin. Les ordres du milestone règlent la config pour cette mission seulement.",
+  mr1h:'Plusieurs repos, un projet', mr1p:'Un projet peut couvrir plusieurs repos : <code>for_each: repos</code> joue un nœud une fois par repo, chacun avec sa branche, sa preuve et sa PR ; les specs vivent où vous le décidez.',
   dh:'Tout se voit au dashboard, en local',
-  dp:'Le journal SQLite de la machine, lu par une page sur <code>127.0.0.1:7800</code> : tous les runs filtrables, le graphe de chaque run, les escalades et leur recommandation, les missions, les coûts, le quota de Claude et la capacité par famille. Captures de la version 0.25.3, sur la base de démonstration.',
+  dp:'Le journal de la machine, lu par une page sur <code>127.0.0.1:7800</code> : chaque run et son graphe, les missions, les coûts et le quota, le Shipyard pour construire vos workflows, et la Clinic, où le doctor vérifie la machine. Captures de la version 0.63.0, sur la base de démonstration.',
   g1:"<b>Vue d'ensemble.</b> La santé du first-mate, des captains et du monitor, les escalades ouvertes avec ce qui a été tenté et la recommandation, les coûts du jour.",
-  g2:'<b>Workflows.</b> Une seule liste des runs, actifs en tête, nommés par le titre de leur issue. Un bandeau live, la répartition shaping / building, des filtres par statut, famille et workflow, une recherche.',
-  g3:'<b>Un run.</b> Son graphe, nœud par nœud, avec les retours et leurs compteurs (un couloir par repo quand le run en touche plusieurs), sa durée, son coût, sa chronologie et les rapports des rôles.',
-  g4:'<b>Une mission.</b> Le milestone et son programme complet, chaque issue dès le départ, avec ou sans run ; le budget consommé, le rapport du captain et les décisions prises seul à revoir.',
-  vh:"Ce que l'usine vous rapporte", vp:"Coût plutôt que cérémonie : pas d'usine à gaz, pas de moteur-dieu, et une trace complète de tout ce qui a été fait, par qui, et pourquoi.",
-  v1h:'Votre attention, rendue', v1p:"Les agents tranchent sous leur charter et vous en rendent compte chaque matin. Vous n'êtes sollicité que pour un interdit ou une cause d'intégrité.",
-  v2h:'Aucun token au repos', v2p:'Le first-mate et les captains dorment à leur invite ; le monitor regarde leurs boîtes sans les consommer et ne les réveille qu\'au besoin. Aucun LLM pour le mécanique.',
-  v3h:'Chaque dollar visible, chaque couloir borné', v3p:"Le coût de chaque run et de chaque mission, le budget d'une mission, le quota de Claude. Des couloirs par famille, shaping et building, par projet et par machine. Le modèle se règle par agent et par rôle.",
-  v4h:'GitHub reste la trace', v4p:'Un élément est toujours une issue : specs, plans, rapports et verdicts y sont commentés, les PR y sont mergées. Une mission est un milestone.',
-  v5h:'Extensible sans toucher au cœur', v5p:'Vos workflows en YAML, vos instructions par rôle dans <code>.runwright/roles/</code>, vos commandes de preuve, plusieurs repos par projet avec <code>for_each: repos</code>.',
-  v6h:'Léger et testable', v6p:'Python, bibliothèque standard seulement, zéro dépendance. Chaque port a un adapter <code>fake</code> : <code>RUNWRIGHT_FAKE=1</code> fait tourner tout le système sans GitHub ni Orca.',
+  g5:"<b>Shipyard.</b> L'atelier de vos workflows. Ici le <code>hotfix</code> propre à un projet : son graphe dessiné avec ses retours, son YAML vérifié à la frappe, enregistré sur la couche projet. Les briques (actions, rôles, gates) ont leur propre onglet.",
+  g3:'<b>Un run.</b> Le build de « Gift cards », terminé. Son graphe, nœud par nœud, avec les retours et leurs compteurs (un couloir par repo quand le run en touche plusieurs), sa durée, son coût, sa chronologie et les rapports des rôles.',
+  g6:'<b>Clinic.</b> Le rapport de <code>runwright doctor</code>, en lecture seule, une carte par périmètre : la machine (version, terminaux, boîtes aux lettres, agents), puis chaque projet (config, capacité, triggers, workflows, secrets de CI). Un avertissement vient avec la commande qui le corrige.',
+  g2:'<b>Workflows.</b> Une seule liste des runs, actifs en tête, nommés par le titre de leur issue. Un bandeau live, la répartition shaping / building, des filtres et une recherche.',
+  g4:'<b>Une mission.</b> Le milestone et son programme complet, chaque issue dès le départ ; le budget consommé, le rapport du captain et les décisions prises seul à revoir.',
+  g7:'<b>Coûts.</b> Ce que coûtent les runs, par workflow, rôle et modèle, jour par jour ; les runs les plus chers ; le quota de Claude.',
+  i1:"Vue d'ensemble du dashboard : santé des agents, une escalade ouverte avec sa recommandation, runs vivants, coûts", i2:'La page Workflows : bandeau live, filtres et liste des runs', i3:"Le graphe d'un run build avec un retour vers le developer", i4:'Une mission : trajectoire, issues terminées, budget, rapport du captain', i5:'Le Shipyard : un workflow dessiné en graphe, son YAML et les briques', i6:'La Clinic : les vérifications du doctor sur la machine et chaque projet', i7:'La page Coûts : dépenses par workflow, rôle et modèle, et quota de Claude',
   sh:'Trois gestes pour démarrer', sp:'Le plugin s\'installe dans Claude Code ; le setup monte la machine : le lanceur, la boîte du first-mate, et trois terminaux Orca pour le first-mate, le monitor et le dashboard.',
   st1h:'Ajouter le marketplace', st1p:'Suivi sur GitHub, branche <code>main</code>.', st2h:'Installer le plugin', st2p:'Ou <code>/plugin install</code> depuis une session.',
   st3h:'Monter la machine, puis chaque projet', st3p:'Dans une nouvelle session Claude Code, puis <code>/runwright:init-project</code> dans chaque projet.',
-  pre:'Prérequis : macOS ou Linux, <code>python3</code> récent, <code>git</code>, <code>gh</code> connecté, Claude Code et l\'application Orca ouverte.',
-  ft1:'<b>Runwright</b> 0.25.3 · des agents Claude sur vos issues GitHub, dans Orca', ft2:'Construit avec Claude Code, Orca et GitHub',
+  lm1h:'Ce qu\'il vous faut', lm1p:'macOS ou Linux, <code>python3</code> récent, <code>git</code>, <code>gh</code> connecté (scope <code>repo</code>), Claude Code, et l\'application Orca ouverte. Un projet GitHub avec une commande de preuve : les tests qui disent vert ou rouge.',
+  lm2h:'Où en est le projet', lm2p:'Runwright tourne sur votre propre machine, en présence, avec Orca ouvert. Le first-mate reste joignable de partout grâce au Remote Control. Version 0.63.0, publiée plusieurs fois par jour : lisez les <a href="https://github.com/bdridi/runwright/blob/main/release.md">notes de version</a>.',
+  sdoc:'Pas à pas dans la doc',
+  qh:'Questions', qp:'Les réponses courtes. Les longues sont dans la doc.',
+  q1:'Pourquoi pas de simples sous-agents dans une session Claude ?', a1:"Une longue session qui relaie des consignes oublie, dérive et brûle des tokens. Runwright joue le mécanique en Python, sauve chaque pas, et démarre une session neuve pour chaque tour de rôle, avec son contrat. Rien ne dépend de la survie d'une conversation.",
+  q2:'Faut-il Orca ?', a2:"Aujourd'hui, oui : Orca est l'adapter du port Orchestrator (boîtes aux lettres, worktrees, terminaux). Le port est petit et documenté : un autre orchestrateur est à un adapter près.",
+  q3:'Combien ça coûte ?', a3:"Runwright est gratuit, sous licence MIT. Les agents utilisent votre abonnement Claude Code ; rien n'est dépensé au repos, le coût de chaque run et le quota de Claude s'affichent au dashboard, et les couloirs plafonnent le nombre de runs en même temps.",
+  q4:'Les agents vont-ils merger sans moi ?', a4:"Seulement si vous le dites. Avec <code>review</code>, le défaut, le merge attend votre oui ; <code>full</code> laisse merger les runs verts ; <code>supervised</code> s'arrête à chaque gate. La confiance se règle par issue.",
+  q5:'Puis-je changer la façon de travailler des agents sans forker ?', a5:'Oui : workflows, méthodes des rôles, valeurs, règles, méditations et config, sur la couche machine ou projet. Le plugin reste intact et continue de se mettre à jour.',
+  q6:'Puis-je le suivre et lui répondre depuis mon téléphone ?', a6:"Oui. Le first-mate et les captains démarrent en Remote Control : vous les lisez et leur répondez depuis l'app Claude. Au quotidien, vous parlez au first-mate depuis votre poste.",
+  ft1:'<b>Runwright</b> 0.63.0 · MIT · des agents Claude sur vos issues GitHub, dans Orca', ftr:'Notes de version',
   aMap:"Un run build, de l'issue au merge", aRoute:"La route d'un run build : worktree, plan, gate, code, preuve rouge puis retour au developer, preuve verte, PR, review, CI, gate de merge, merge", aJournal:'Journal du run',
-  aRing:'La boucle heal : défaut déposé, diagnostic, remède, validation, release, upgrade, surveillance', aTabs:'Workflows intégrés', aYaml:'Extrait de workflows/quick.yaml', aShots:'Captures du dashboard', aPrev:'Capture précédente', aNext:'Capture suivante',
-  i1:"Vue d'ensemble du dashboard : santé des agents, une escalade ouverte avec sa recommandation, runs vivants, coûts",
-  i2:'La page Workflows : bandeau live des runs en cours, en attente et escaladés, répartition shaping et building, filtres et liste des runs',
-  i3:"Le graphe d'un run build escaladé au nœud proof après un retour vers le developer",
-  i4:"Une mission v1.2 : trajectoire de la préparation à l'objectif, issues terminées, budget, rapport du captain",
+  aRing:'La boucle heal : défaut déposé, diagnostic, remède, validation, release, upgrade, surveillance', aTabs:'Workflows intégrés', aYaml:'Extrait de workflows/strict-quick.yaml', aShots:'Captures du dashboard', aPrev:'Capture précédente', aNext:'Capture suivante',
 };
 const S = {
-  en:{ok:'ok', plan:'plan written', planLog:'architect: plan written on the issue', wt:'worktree created, branch rw/shop-44', wait:'waits for the director', waitLog:g => `gate ${g}: waits for the director`, approve:'approve', approveLog:'director: approve', pass:'passes', passLog:(g, t) => `gate ${g}: passes (trust ${t})`, done:'done', doneLog:'developer: 4 commits, tests green', red:'red', redLog:'proof red: 2 tests', back:'back 1/2', backLog:'back to the developer (1/2)', green:'green', greenLog:'proof green', prLog:'push, PR #131 opened', revLog:'reviewer: approved', ciLog:'CI green, no conflict', merged:'merged', mergedLog:'merged, worktree cleaned', loop:'back ×1', family:'Family', when:'Launched for', copy:'Copy', copied:'Copied', select:'Select it'},
-  fr:{ok:'ok', plan:'plan écrit', planLog:"architect : plan écrit sur l'issue", wt:'worktree créé, branche rw/shop-44', wait:'attend le director', waitLog:g => `gate ${g} : attend le director`, approve:'approve', approveLog:'director : approve', pass:'passe', passLog:(g, t) => `gate ${g} : passe (confiance ${t})`, done:'done', doneLog:'developer : 4 commits, tests verts', red:'rouge', redLog:'proof rouge : 2 tests', back:'retour 1/2', backLog:'retour au developer (1/2)', green:'verte', greenLog:'proof verte', prLog:'push, PR #131 ouverte', revLog:'reviewer : approved', ciLog:'CI verte, aucun conflit', merged:'mergée', mergedLog:'mergée, worktree nettoyé', loop:'retour ×1', family:'Famille', when:'Lancé pour', copy:'Copier', copied:'Copié', select:'Sélectionnez'},
+  en:{ok:'ok', plan:'plan written', planLog:'architect: plan written on the issue', wt:'worktree created, branch feat/44-coupons', wait:'waits for the director', waitLog:g => `gate ${g}: waits for the director`, approve:'approve', approveLog:'director: approve', pass:'passes', passLog:(g, t) => `gate ${g}: passes (trust ${t})`, done:'done', doneLog:'developer: 4 commits, tests green', red:'red', redLog:'proof red: 2 tests', back:'back 1/2', backLog:'back to the developer (1/2)', green:'green', greenLog:'proof green', prLog:'push, PR #131 opened', revLog:'reviewer: approved', ciLog:'CI green, no conflict', merged:'merged', mergedLog:'merged, worktree cleaned', loop:'back ×1', family:'Family', when:'Launched for', copy:'Copy', copied:'Copied', select:'Select it', never:'Never', step:'Step'},
+  fr:{ok:'ok', plan:'plan écrit', planLog:"architect : plan écrit sur l'issue", wt:'worktree créé, branche feat/44-coupons', wait:'attend le director', waitLog:g => `gate ${g} : attend le director`, approve:'approve', approveLog:'director : approve', pass:'passe', passLog:(g, t) => `gate ${g} : passe (confiance ${t})`, done:'done', doneLog:'developer : 4 commits, tests verts', red:'rouge', redLog:'proof rouge : 2 tests', back:'retour 1/2', backLog:'retour au developer (1/2)', green:'verte', greenLog:'proof verte', prLog:'push, PR #131 ouverte', revLog:'reviewer : approved', ciLog:'CI verte, aucun conflit', merged:'mergée', mergedLog:'mergée, worktree nettoyé', loop:'retour ×1', family:'Famille', when:'Lancé pour', copy:'Copier', copied:'Copié', select:'Sélectionnez', never:'Jamais', step:'Étape'},
 };
 const keyed = [...document.querySelectorAll('[data-k]')], EN = {};
 keyed.forEach(el => EN[el.dataset.k] = el.innerHTML);
 const attrs = [...document.querySelectorAll('[data-a]')].map(el => { const [a, k] = el.dataset.a.split(':'); return {el, a, k, en:el.getAttribute(a)}; });
 const saved = (() => { try { return localStorage.getItem('rw-lang'); } catch { return null; } })();
-let lang = saved === 'fr' || saved === 'en' ? saved : ((navigator.language || '').toLowerCase().startsWith('fr') ? 'fr' : 'en');
+let lang = saved === 'fr' ? 'fr' : 'en';
 const t = k => S[lang][k];
+const tx = o => o[lang] ?? o.en;
+
+/* --- la vidéo : immobile si l'utilisateur le demande --- */
+const reel = $('#reel');
+if (still && reel) { reel.removeAttribute('autoplay'); reel.pause(); reel.controls = true; }
+
+/* --- le hero : des courbes de niveau autour de la vidéo, jamais sous le texte --- */
+const hero = $('#top'), cont = $('#contours');
+function drawContours() {
+  const W = hero.clientWidth, H = hero.clientHeight, hr = hero.getBoundingClientRect(), pi = $('.pitch').getBoundingClientRect(), rl = $('.reel').getBoundingClientRect();
+  const wide = rl.left > pi.right, x0 = wide ? pi.right - hr.left + 24 : 0, y0 = wide ? 0 : rl.top - hr.top - 40;
+  const y1 = rl.bottom - hr.top + (wide ? 12 : 40), cx = (rl.left + rl.right) / 2 - hr.left + rl.width * .2, cy = rl.bottom - hr.top - rl.height * .2;
+  let d = '';
+  for (let k = 1; k <= 14; k++) {
+    const r = 70 + k * 46;
+    let path = '';
+    for (let a = 0; a <= 64; a++) {
+      const th = a / 64 * Math.PI * 2, n = 1 + .09 * Math.sin(th * 3 + k * .7) + .05 * Math.sin(th * 7 - k);
+      path += `${a ? 'L' : 'M'}${(cx + Math.cos(th) * r * 1.5 * n).toFixed(1)},${(cy + Math.sin(th) * r * .8 * n).toFixed(1)}`;
+    }
+    d += `<path d="${path}Z" fill="none" stroke="var(--sea2)" stroke-width="${k % 4 ? 1.2 : 2.2}"/>`;
+  }
+  cont.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  cont.innerHTML = `<defs><clipPath id="cclip"><rect x="${x0}" y="${y0}" width="${Math.max(0, W - x0)}" height="${Math.max(0, y1 - y0)}"/></clipPath></defs><g clip-path="url(#cclip)">${d}</g>`;
+}
+new ResizeObserver(drawContours).observe(hero);
+
+/* --- ouverture du chapitre 1 : trois plaques qui s'écartent --- */
+const stack = $('#stack3');
+function drawStack() {
+  const cx = 215, a = 185, b = 72, th = 16;
+  const L = [
+    {c:'p1', y:300, col:'#6b7f88', name:{en:'Plugin', fr:'Plugin'}, path:'runwright/', tiles:3},
+    {c:'p2', y:196, col:'#a8551b', name:{en:'User · your machine', fr:'User · votre machine'}, path:'~/.runwright/', tiles:2},
+    {c:'p3', y:92, col:'#d6127e', name:{en:'Project', fr:'Projet'}, path:'.runwright/', tiles:2},
+  ];
+  const rh = (x, y, A, B) => `${x},${y - B} ${x + A},${y} ${x},${y + B} ${x - A},${y}`;
+  stack.innerHTML = L.map(l => {
+    const tiles = Array.from({length:l.tiles}, (_, i) => {
+      const tx = cx - 70 + i * 62, ty = l.y + (i % 2 ? 10 : -8);
+      return `<polygon points="${rh(tx, ty, 26, 10)}" fill="#fff" fill-opacity=".85"/><polygon points="${rh(tx, ty + 3, 26, 10)}" fill="#000" fill-opacity=".12" transform="translate(0,1)"/>`;
+    }).join('');
+    return `<g class="plate3 ${l.c}">`
+      + `<polygon points="${cx - a},${l.y} ${cx},${l.y + b} ${cx},${l.y + b + th} ${cx - a},${l.y + th}" style="fill:color-mix(in srgb,${l.col} 70%,#000)"/>`
+      + `<polygon points="${cx},${l.y + b} ${cx + a},${l.y} ${cx + a},${l.y + th} ${cx},${l.y + b + th}" style="fill:color-mix(in srgb,${l.col} 55%,#000)"/>`
+      + `<polygon points="${rh(cx, l.y, a, b)}" style="fill:color-mix(in srgb,${l.col} 88%,#fff)"/>${tiles}`
+      + `<g class="lbl"><path d="M${cx + a + 8},${l.y + 4} H${cx + a + 30}" stroke="var(--land)" stroke-opacity=".5" stroke-width="1.5"/>`
+      + `<text x="${cx + a + 38}" y="${l.y + 2}">${esc(tx(l.name))}</text><text class="m" x="${cx + a + 38}" y="${l.y + 22}">${esc(l.path)}</text></g></g>`;
+  }).join('')
+    + `<g class="lbl"><path d="M640,${L[0].y + 30} V${L[2].y - 10}" stroke="var(--route)" stroke-width="2.5" marker-end="url(#up)"/><text class="m" transform="translate(662,${(L[0].y + L[2].y) / 2 + 10}) rotate(-90)" text-anchor="middle" style="opacity:1;fill:var(--route)">${lang === 'fr' ? 'la plus proche gagne' : 'the closest wins'}</text></g>`
+    + `<defs><marker id="up" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10Z" fill="var(--route)"/></marker></defs>`;
+}
+if (still) stack.classList.add('apart');
+else { const so = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { setTimeout(() => stack.classList.add('apart'), 300); so.disconnect(); } }), {threshold:.4}); so.observe(stack); }
+
+/* --- ouverture du chapitre 2 : un run tombe, revient et reprend --- */
+const fall = $('#fall');
+function drawFall() {
+  const y = 170, X = [40, 150, 265, 380, 470, 600];
+  const lb = {en:['issue', 'code', 'proof', 'outage', 'review', 'merged'], fr:['issue', 'code', 'preuve', 'coupure', 'review', 'mergée']}[lang];
+  const back = lang === 'fr' ? 'preuve rouge, retour ×1' : 'red proof, back ×1', res = lang === 'fr' ? 'reprise au même nœud' : 'resumed at the same node';
+  const st = (x, fill, stroke) => `<circle cx="${x}" cy="${y}" r="12" fill="${fill}" stroke="${stroke}" stroke-width="3"/>`;
+  fall.innerHTML = `<path d="M${X[0]},${y} H${X[3] - 34}" stroke="var(--route)" stroke-width="5" stroke-linecap="round"/>`
+    + `<path d="M${X[3] + 34},${y} H${X[5]}" stroke="var(--route)" stroke-width="5" stroke-linecap="round"/>`
+    + `<path d="M${X[2]},${y - 14} C${X[2]},${y - 110} ${X[1]},${y - 110} ${X[1]},${y - 16}" fill="none" stroke="var(--red)" stroke-width="3" stroke-dasharray="7 6" marker-end="url(#ar)"/>`
+    + `<text x="${(X[1] + X[2]) / 2}" y="${y - 104}" text-anchor="middle" style="fill:var(--red)">${back}</text>`
+    + `<path d="M${X[3] - 30},${y + 10} C${X[3] - 20},${y + 92} ${X[3] + 20},${y + 92} ${X[3] + 30},${y + 14}" fill="none" stroke="var(--land)" stroke-width="2.5" stroke-dasharray="5 6" marker-end="url(#ar2)"/>`
+    + `<text x="${X[3]}" y="${y + 116}" text-anchor="middle">${res}</text>`
+    + `<g stroke="var(--red)" stroke-width="5" stroke-linecap="round"><path d="M${X[3] - 11},${y - 11} L${X[3] + 11},${y + 11}M${X[3] + 11},${y - 11} L${X[3] - 11},${y + 11}"/></g>`
+    + st(X[0], 'var(--ink)', 'var(--land)') + st(X[1], 'var(--ink)', 'var(--land)') + st(X[2], 'var(--ok)', 'var(--land)') + st(X[4], 'var(--ink)', 'var(--land)')
+    + `<circle cx="${X[5]}" cy="${y}" r="17" fill="var(--ok)"/><path d="M${X[5] - 8},${y} l6,6 l11,-12" fill="none" stroke="#fff" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>`
+    + X.map((x, i) => i === 3 ? '' : `<text x="${x}" y="${y + 44}" text-anchor="middle">${lb[i]}</text>`).join('')
+    + `<text x="${X[3]}" y="${y - 26}" text-anchor="middle" style="fill:var(--red)">${lb[3]}</text>`
+    + `<defs><marker id="ar" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10Z" fill="var(--red)"/></marker><marker id="ar2" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10Z" fill="var(--land)"/></marker></defs>`;
+}
+
+/* --- les ports : un interrupteur branche les fakes --- */
+const plugsvg = $('#plugsvg'), fakesw = $('#fakesw');
+let fake = false, fakeTouched = false;
+const PORTS = [
+  {name:'CodeHost', real:'github.py', fk:'fake_code_host.py', sys:{en:'GitHub', fr:'GitHub'}},
+  {name:'Orchestrator', real:'orca.py', fk:'fake_orchestrator.py', sys:{en:'Orca', fr:'Orca'}},
+  {name:'EventStore', real:'sqlite_store.py', fk:':memory:', sys:{en:'SQLite file', fr:'fichier SQLite'}},
+];
+function drawPlug() {
+  const rows = [80, 165, 250];
+  plugsvg.innerHTML = `<g class="${fake ? 'fake' : ''}"><rect x="20" y="30" width="190" height="270" rx="14" fill="var(--ink)"/>`
+    + `<text x="115" y="158" text-anchor="middle" style="fill:var(--land);font-size:24px;font-weight:800">${lang === 'fr' ? 'moteur' : 'engine'}</text>`
+    + `<text class="m" x="115" y="184" text-anchor="middle" style="fill:var(--land);opacity:.75">run</text>`
+    + PORTS.map((p, i) => { const y = rows[i]; return `<rect x="206" y="${y - 15}" width="26" height="30" rx="4" fill="var(--panel)" stroke="var(--ink)" stroke-width="2.5"/>`
+      + `<path d="M232,${y} H400" stroke="var(--ink)" stroke-width="3"/><text x="246" y="${y - 12}">${p.name}</text>`
+      + `<g class="ad"><rect x="400" y="${y - 23}" width="200" height="46" rx="8" fill="var(--panel)" stroke="var(--ink)" stroke-width="2"/><text class="m" x="500" y="${y + 5}" text-anchor="middle">${fake ? p.fk : p.real}</text></g>`
+      + `<path class="wire2" d="M600,${y} H640" stroke="var(--ink)" stroke-width="3"/>`
+      + `<g class="sys"><rect x="640" y="${y - 23}" width="128" height="46" rx="23" fill="var(--soft)" stroke="var(--brown)" stroke-width="2" stroke-dasharray="5 4"/><text x="704" y="${y + 5}" text-anchor="middle">${esc(tx(p.sys))}</text></g>`; }).join('')
+    + (fake ? `<text class="m" x="704" y="318" text-anchor="middle" style="fill:var(--route)">${lang === 'fr' ? 'rien de réel touché' : 'nothing real touched'}</text>` : '') + `</g>`;
+  fakesw.setAttribute('aria-pressed', fake);
+}
+fakesw.addEventListener('click', () => { fakeTouched = true; fake = !fake; drawPlug(); });
+if (!still) {
+  let pv = false;
+  new IntersectionObserver(es => es.forEach(e => pv = e.isIntersecting), {threshold:.4}).observe(plugsvg);
+  setInterval(() => { if (pv && !fakeTouched) { fake = !fake; drawPlug(); } }, 3200);
+}
+
+/* --- la navigation montre le chapitre en cours --- */
+const CHAP = {factory:'factory', yours:'yours', layers:'yours', workflows:'yours', harness:'yours', ports:'yours', reliable:'reliable', resilience:'reliable', heal:'reliable', costs:'reliable', trust:'trust', charter:'trust', shaping:'shaping', dashboard:'dashboard', start:'dashboard', faq:'faq'};
+const navl = [...document.querySelectorAll('.links a[href^="#"]')];
+const spy = new IntersectionObserver(es => es.forEach(e => {
+  if (!e.isIntersecting) return;
+  const c = CHAP[e.target.id];
+  navl.forEach(a => a.setAttribute('aria-current', a.getAttribute('href') === '#' + c));
+}), {rootMargin:'-45% 0px -50% 0px'});
+Object.keys(CHAP).forEach(id => { const el = document.getElementById(id); if (el) spy.observe(el); });
+
+/* --- l'usine : onze pièces, deux niveaux --- */
+const P = {
+  director:{x:110, y:250, k:'person', tag:{en:'you · one', fr:'vous · un seul'}, name:{en:'Director', fr:'Director'},
+    what:{en:'You. You approve what is published, start the missions and settle what the charter forbids. The last resort, not the first question.', fr:'Vous. Vous validez ce qui est publié, lancez les missions et tranchez ce que le charter interdit. Le dernier recours, plus la première question.'},
+    never:{en:'Relays between agents, or watches a run to keep it going', fr:'Relayer entre les agents, ou surveiller un run pour qu\'il avance'}},
+  'first-mate':{x:330, y:250, k:'agent', tag:{en:'agent · one per machine', fr:'agent · un par machine'}, name:{en:'First-mate', fr:'First-mate'},
+    what:{en:'Your single interlocutor, in a Claude Code session at your desk. Launches workflows, answers escalations with remedies, files defects, writes the morning report. Started with Remote Control.', fr:'Votre unique interlocuteur, dans une session Claude Code à votre poste. Lance les workflows, répond aux escalades par des remèdes, dépose les défauts, écrit le rapport du matin. Démarré en Remote Control.'},
+    never:{en:'Starts a mission without your word', fr:'Lancer une mission sans votre parole'}},
+  monitor:{x:570, y:60, k:'agent', tag:{en:'script · one per machine', fr:'script · un par machine'}, name:{en:'Monitor', fr:'Monitor'},
+    what:{en:'Watches GitHub, the runs and the workers. Turns what it sees into facts (issue.triggered, ci.red, worker.dead…) and wakes the agent whose mailbox has mail.', fr:'Observe GitHub, les runs et les workers. Transforme ce qu\'il voit en faits (issue.triggered, ci.red, worker.dead…) et réveille l\'agent dont la boîte a du courrier.'},
+    never:{en:'Decides or launches', fr:'Décider ou lancer'}},
+  mail:{x:570, y:250, k:'infra', tag:{en:'Orca · one per agent and run', fr:'Orca · une par agent et par run'}, name:{en:'Mailboxes', fr:'Boîtes aux lettres'},
+    what:{en:'Reports, facts, escalations and remedies travel here, addressed when sent: to the live run of an issue, else its mission\'s captain, else the first-mate. Read without consuming, acknowledged after journalling.', fr:'Rapports, faits, escalades et remèdes y circulent, adressés à l\'envoi : au run vivant d\'une issue, sinon au captain de sa mission, sinon au first-mate. Lus sans consommer, acquittés après journalisation.'},
+    never:{en:'Lose a message', fr:'Perdre un message'}},
+  captain:{x:570, y:440, k:'agent', tag:{en:'agent · one per mission', fr:'agent · un par mission'}, name:{en:'Captain', fr:'Captain'},
+    what:{en:'The agent of a mission, a GitHub milestone. Orders its issues, launches their workflows, unblocks under its charter, writes the end report.', fr:'L\'agent d\'une mission, un milestone GitHub. Ordonne ses issues, lance leurs workflows, débloque sous son charter, écrit le rapport de fin.'},
+    never:{en:'Leaves the goal or the budget', fr:'Sortir de l\'objectif ou du budget'}},
+  github:{x:800, y:60, k:'port', tag:{en:'CodeHost port', fr:'port CodeHost'}, name:{en:'GitHub', fr:'GitHub'},
+    what:{en:'The queue is GitHub itself: an issue\'s Runwright Status field decides what starts. Also the specs, the pull requests, the CI and the missions (milestones). The record of everything.', fr:'La file d\'attente, c\'est GitHub : le champ Runwright Status d\'une issue décide de ce qui démarre. Aussi les specs, les pull requests, la CI et les missions (milestones). La trace de tout.'},
+    never:{en:'Is bypassed: every work item is an issue', fr:'Être contourné : tout travail est une issue'}},
+  run:{x:800, y:250, k:'engine', tag:{en:'engine · one per workflow in progress', fr:'moteur · un par workflow en cours'}, name:{en:'Run', fr:'Run'},
+    what:{en:'Plays a YAML workflow node by node, in its own terminal. Saves its state after every step and resumes where it stopped.', fr:'Joue un workflow YAML nœud par nœud, dans son propre terminal. Sauve son état après chaque pas et reprend où il s\'était arrêté.'},
+    never:{en:'Chooses what to launch, or judges', fr:'Choisir quoi lancer, ou juger'}},
+  workers:{x:800, y:440, k:'agent', tag:{en:'Claude · one per role turn', fr:'Claude · un par tour de rôle'}, name:{en:'Workers', fr:'Workers'},
+    what:{en:'Fresh Claude sessions, each playing one role: product, architect, developer, diagnoser, reviewer. Each returns a typed result from its allowed list.', fr:'Des sessions Claude neuves, chacune dans un rôle : product, architect, developer, diagnoser, reviewer. Chacune rend un résultat typé, pris dans sa liste.'},
+    never:{en:'Push, merge, or leave their scope', fr:'Pousser, merger, ou sortir de leur périmètre'}},
+  orca:{x:1000, y:150, k:'port', tag:{en:'Orchestrator port', fr:'port Orchestrator'}, name:{en:'Orca', fr:'Orca'},
+    what:{en:'Terminals, worktrees and mailboxes on your machine: where the agents and the runs live. Replaceable behind its port.', fr:'Terminaux, worktrees et boîtes aux lettres sur votre machine : là où vivent les agents et les runs. Remplaçable derrière son port.'}},
+  journal:{x:1000, y:300, k:'port', tag:{en:'EventStore port', fr:'port EventStore'}, name:{en:'Journal', fr:'Journal'},
+    what:{en:'A SQLite database: runs, events, missions, costs. What makes resume and idempotence possible.', fr:'Une base SQLite : runs, événements, missions, coûts. Ce qui rend la reprise et l\'idempotence possibles.'}},
+  dashboard:{x:1000, y:440, k:'infra', tag:{en:'127.0.0.1:7800', fr:'127.0.0.1:7800'}, name:{en:'Dashboard', fr:'Dashboard'},
+    what:{en:'Reads the journal: runs and their graph, missions, costs and quota, the Shipyard to build workflows, the Clinic where the doctor checks the machine.', fr:'Lit le journal : les runs et leur graphe, les missions, les coûts et le quota, le Shipyard pour construire les workflows, la Clinic où le doctor vérifie la machine.'}},
+};
+const W = 168, H = 62;
+const E = [['director', 'first-mate'], ['first-mate', 'mail'], ['monitor', 'mail'], ['monitor', 'github'], ['captain', 'mail'], ['first-mate', 'captain'],
+  ['mail', 'run'], ['github', 'run'], ['run', 'workers'], ['run', 'orca'], ['run', 'journal'], ['journal', 'dashboard'], ['captain', 'run']];
+const FLOW = [
+  {n:['github'], e:[], en:'You move an issue to <code>ready</code> on GitHub. The queue is GitHub itself.', fr:'Vous passez une issue en <code>ready</code> sur GitHub. La file d\'attente, c\'est GitHub.'},
+  {n:['monitor'], e:['monitor|github'], en:'The monitor sees it and posts a fact: <code>issue.triggered</code>.', fr:'Le monitor la voit et poste un fait : <code>issue.triggered</code>.'},
+  {n:['mail'], e:['monitor|mail'], en:'The fact lands in the first-mate\'s mailbox and wakes it. At rest, it cost nothing.', fr:'Le fait arrive dans la boîte du first-mate et le réveille. Au repos, il ne coûtait rien.'},
+  {n:['first-mate'], e:['first-mate|mail'], en:'The first-mate runs <code>runwright next</code>: the <code>[triggers]</code> table picks the workflow.', fr:'Le first-mate lance <code>runwright next</code> : la table <code>[triggers]</code> choisit le workflow.'},
+  {n:['run', 'orca'], e:['mail|run', 'run|orca'], en:'A run starts in its Orca terminal, with its worktree, and plays the workflow node by node.', fr:'Un run démarre dans son terminal Orca, avec son worktree, et joue le workflow nœud par nœud.'},
+  {n:['workers'], e:['run|workers'], en:'It starts a fresh worker for each role turn: the plan, the code, the review.', fr:'Il démarre un worker neuf pour chaque tour de rôle : le plan, le code, la review.'},
+  {n:['journal', 'dashboard'], e:['run|journal', 'journal|dashboard'], en:'Every step is journalled; the dashboard shows the run live.', fr:'Chaque pas est journalisé ; le dashboard montre le run en direct.'},
+  {n:['github'], e:['github|run'], en:'Green proof, green CI: the pull request is merged on GitHub.', fr:'Preuve verte, CI verte : la pull request est mergée sur GitHub.'},
+];
+const plan = $('#plan'), msvg = $('#msvg');
+let sel = 'first-mate', fstep = 0, fgen = 0, opened = false;
+const ek = (a, b) => [a, b].sort().join('|');
+function edge(a, b) {
+  const p = P[a], q = P[b], dx = q.x - p.x, dy = q.y - p.y;
+  const ax = Math.abs(dx) > Math.abs(dy) * 1.6;
+  const s = ax ? {x:p.x + Math.sign(dx) * W / 2, y:p.y} : {x:p.x, y:p.y + Math.sign(dy) * H / 2};
+  const e = ax ? {x:q.x - Math.sign(dx) * W / 2, y:q.y} : {x:q.x, y:q.y - Math.sign(dy) * H / 2};
+  return ax ? `M${s.x},${s.y} C${(s.x + e.x) / 2},${s.y} ${(s.x + e.x) / 2},${e.y} ${e.x},${e.y}`
+    : `M${s.x},${s.y} C${s.x},${(s.y + e.y) / 2} ${e.x},${(s.y + e.y) / 2} ${e.x},${e.y}`;
+}
+function drawMachine() {
+  msvg.innerHTML = E.map(([a, b]) => `<path class="ed${a === 'director' ? ' main' : ''}" data-e="${ek(a, b)}" d="${edge(a, b)}"/>`).join('')
+    + Object.entries(P).map(([id, p]) => `<g class="nd ${p.k}${id === 'director' || id === 'first-mate' ? ' front' : ''}" data-n="${id}" tabindex="0" role="button" aria-label="${esc(tx(p.name))}">`
+      + `<rect x="${p.x - W / 2}" y="${p.y - H / 2}" width="${W}" height="${H}" rx="${p.k === 'agent' || p.k === 'person' ? 31 : 10}"/>`
+      + `<text x="${p.x}" y="${p.y - 2}" text-anchor="middle">${esc(tx(p.name))}</text>`
+      + `<text class="s" x="${p.x}" y="${p.y + 17}" text-anchor="middle">${esc(tx(p.tag).split(' · ')[0])}</text></g>`).join('')
+    + `<g aria-hidden="true" class="front nd" style="pointer-events:none"><path d="M110 282 v58" stroke="var(--route)" stroke-width="2" stroke-dasharray="3 4" fill="none"/><rect x="96" y="342" width="28" height="42" rx="6" fill="var(--panel)" stroke="var(--route)" stroke-width="2"/><path d="M104 376h12" stroke="var(--route)" stroke-width="2"/><text x="110" y="404" text-anchor="middle" class="s" style="fill:var(--route)">remote control</text></g>`
+    + `<circle id="ftok" r="9" fill="var(--route)" stroke="var(--land)" stroke-width="3" cx="0" cy="0"/>`;
+  msvg.querySelectorAll('.nd[data-n]').forEach(g => {
+    const pick = () => { sel = g.dataset.n; showPart(); };
+    g.addEventListener('click', pick);
+    g.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(); } });
+  });
+  showPart(); paintStep();
+}
+function showPart() {
+  const p = P[sel];
+  $('#dtag').textContent = tx(p.tag); $('#dname').textContent = tx(p.name); $('#dwhat').textContent = tx(p.what);
+  const nv = $('#dnever');
+  if (p.never) { nv.hidden = false; nv.innerHTML = `<b>${t('never')}</b> · ${esc(tx(p.never))}`; } else nv.hidden = true;
+  msvg.querySelectorAll('.nd[data-n]').forEach(g => g.classList.toggle('sel', g.dataset.n === sel));
+}
+function paintStep() {
+  const s = FLOW[fstep];
+  msvg.querySelectorAll('.nd[data-n]').forEach(g => g.classList.toggle('lit', opened && s.n.includes(g.dataset.n)));
+  const lit = s.e.map(x => ek(...x.split('|')));
+  msvg.querySelectorAll('.ed').forEach(p => p.classList.toggle('lit', opened && lit.includes(p.dataset.e)));
+  const at = P[s.n[0]], tok = $('#ftok');
+  if (tok) { tok.style.transform = `translate(${at.x + W / 2 - 6}px,${at.y - H / 2 + 6}px)`; tok.style.opacity = opened ? 1 : 0; }
+  $('#stepn').textContent = fstep + 1; $('#stept').innerHTML = s[lang] ?? s.en;
+}
+async function flow(my) {
+  while (my === fgen && opened) { paintStep(); await sleep(2600); if (my !== fgen) return; fstep = (fstep + 1) % FLOW.length; }
+}
+function setOpen(o) {
+  opened = o; fgen++;
+  plan.classList.toggle('closed', !o);
+  const b = $('#open'); b.setAttribute('aria-expanded', o); b.innerHTML = o ? (lang === 'fr' ? FR.close : 'Close the machine') : (lang === 'fr' ? FR.open : EN.open);
+  $('#plevel').innerHTML = o ? (lang === 'fr' ? FR.pl2 : 'Level 2 · the machine open: every part, clickable') : (lang === 'fr' ? FR.pl1 : EN.pl1);
+  if (!o && !['director', 'first-mate'].includes(sel)) { sel = 'first-mate'; showPart(); }
+  if (o && !still) flow(fgen); else paintStep();
+}
+$('#open').addEventListener('click', () => setOpen(!opened));
+if (still) setOpen(true);
+else {
+  const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting && !opened) { setTimeout(() => { if (!opened) setOpen(true); }, 2200); io.disconnect(); } }), {threshold:.5});
+  io.observe(plan);
+}
+function drawParts() {
+  $('#parts').innerHTML = Object.values(P).map(p => `<article class="part ${p.k}"><span class="tag">${esc(tx(p.tag))}</span><h4>${esc(tx(p.name))}</h4><p>${esc(tx(p.what))}</p></article>`).join('');
+}
+
+/* --- les couches --- */
+const LY = [
+  {id:1, name:{en:'Plugin', fr:'Plugin'}, path:'runwright/', cls:'L1'},
+  {id:2, name:{en:'User · your machine', fr:'User · votre machine'}, path:'~/.runwright/', cls:'L2'},
+  {id:3, name:{en:'Project', fr:'Projet'}, path:'<project>/.runwright/', cls:'L3'},
+];
+const LT = [
+  {k:'config', name:{en:'Config', fr:'Config'}, note:{en:'<code>runwright config --effective</code> prints each value and the layer it comes from. A fourth layer, a mission\'s orders, applies to the config during that mission.', fr:'<code>runwright config --effective</code> affiche chaque valeur et la couche d\'où elle vient. Une quatrième couche, les ordres d\'une mission, s\'applique à la config pendant cette mission.'},
+    items:[
+      {key:'roles.developer.model', l:1, v:'"sonnet"', f:'config/default.toml'}, {key:'capacity.building.lanes', l:1, v:'2', f:'config/default.toml'}, {key:'trust.default', l:1, v:'"review"', f:'config/default.toml'}, {key:'philosophy.sets', l:1, v:'[]', f:'config/default.toml'},
+      {key:'roles.developer.model', l:2, v:'"opus"', f:'config.toml'}, {key:'capacity.building.lanes', l:2, v:'3', f:'config.toml'},
+      {key:'trust.default', l:3, v:'"full"', f:'config.toml'}, {key:'philosophy.sets', l:3, v:'["tdd", "ddd"]', f:'config.toml'}, {key:'capacity.building.lanes', l:3, v:'1', f:'config.toml'},
+    ]},
+  {k:'workflows', name:{en:'Workflows', fr:'Workflows'}, note:{en:'A workflow of the same name replaces the one below; a new name adds a workflow. The engine changes nothing for it.', fr:'Un workflow du même nom remplace celui du dessous ; un nouveau nom ajoute un workflow. Le moteur ne change rien pour autant.'},
+    items:[
+      {key:'build', l:1, v:'build.yaml', f:'workflows/'}, {key:'strict-quick', l:1, v:'strict-quick.yaml', f:'workflows/'}, {key:'heal', l:1, v:'heal.yaml', f:'workflows/'}, {key:'shape', l:1, v:'shape.yaml', f:'workflows/'},
+      {key:'heal', l:2, v:'heal.yaml', f:'workflows/', d:{en:'yours: adds a security review', fr:'le vôtre : ajoute une revue sécurité'}},
+      {key:'release-notes', l:3, v:'release-notes.yaml', f:'workflows/', d:{en:'new: only for this project', fr:'nouveau : pour ce projet seulement'}},
+    ]},
+  {k:'roles', name:{en:'Roles', fr:'Rôles'}, note:{en:'A role\'s core (its contract with the engine) always comes from the plugin. Its method, its way of working, can be replaced (<code>.override.md</code>) or extended (<code>.extend.md</code>).', fr:'Le cœur d\'un rôle (son contrat avec le moteur) vient toujours du plugin. Sa méthode, sa façon de travailler, peut être remplacée (<code>.override.md</code>) ou complétée (<code>.extend.md</code>).'},
+    items:[
+      {key:'core', l:1, v:'developer/SKILL.md', f:'skills/', d:{en:'core', fr:'cœur'}}, {key:'method', l:1, v:'developer/method.md', f:'skills/', d:{en:'method', fr:'méthode'}},
+      {key:'extend', l:2, v:'developer.extend.md', f:'roles/', d:{en:'+ run the linter before each commit', fr:'+ lancer le linter avant chaque commit'}},
+      {key:'method', l:3, v:'developer.override.md', f:'roles/', d:{en:'replaces the method', fr:'remplace la méthode'}},
+    ]},
+  {k:'harness', name:{en:'Harness', fr:'Harnais'}, note:{en:'Values stack across layers; a rule or a meditation of the same name is replaced, or removed with <code>off: true</code>.', fr:'Les valeurs s\'empilent d\'une couche à l\'autre ; une règle ou une méditation du même nom est remplacée, ou retirée avec <code>off: true</code>.'},
+    items:[
+      {key:'values-1', l:1, v:'values.md', f:'philosophy/', d:{en:'5 values', fr:'5 valeurs'}, stack:true}, {key:'R-smallest-change', l:1, v:'R-smallest-change.md', f:'philosophy/rules/'}, {key:'tidy-first', l:1, v:'tidy-first.md', f:'philosophy/meditations/'},
+      {key:'values-2', l:2, v:'values.md', f:'philosophy/', d:{en:'+ "Prefer boring technology"', fr:'+ « Préférer la techno ennuyeuse »'}, stack:true},
+      {key:'R-smallest-change', l:3, v:'R-smallest-change.md', f:'philosophy/rules/', off:true, d:{en:'off: true', fr:'off: true'}},
+      {key:'R-money-in-cents', l:3, v:'R-money-in-cents.md', f:'philosophy/rules/', d:{en:'new: amounts in cents', fr:'nouvelle : montants en centimes'}},
+    ]},
+];
+let lt = 0;
+const on = {1:true, 2:true, 3:true};
+const ltabs = $('#ltabs');
+function drawLayers() {
+  ltabs.innerHTML = LT.map((x, i) => `<button type="button" role="tab" aria-selected="${i === lt}">${esc(tx(x.name))}</button>`).join('');
+  const T = LT[lt];
+  $('#plates').innerHTML = LY.map(L => {
+    const its = T.items.filter(i => i.l === L.id);
+    const sw = `<label class="sw"><input type="checkbox" data-l="${L.id}" ${on[L.id] ? 'checked' : ''} ${L.id === 1 ? 'disabled' : ''}>${L.id === 1 ? (lang === 'fr' ? 'toujours là' : 'always there') : (lang === 'fr' ? 'active' : 'on')}</label>`;
+    return `<div class="plate ${L.cls}${on[L.id] ? '' : ' off'}"><header><b>${esc(tx(L.name))}</b><code>${esc(L.path)}</code>${sw}</header><ul>`
+      + (its.length ? its.map(i => `<li><code>${esc(i.f + (T.k === 'config' ? '' : i.v))}${T.k === 'config' ? ` · ${esc(i.key)} = ${esc(i.v)}` : ''}</code><span>${i.d ? esc(tx(i.d)) : ''}</span></li>`).join('') : `<li class="none">${lang === 'fr' ? 'rien ici : la couche du dessous vaut' : 'nothing here: the layer below holds'}</li>`)
+      + `</ul></div>`;
+  }).join('');
+  const eff = new Map();
+  for (const i of T.items) if (on[i.l]) eff.set(i.key, i);
+  $('#effl').innerHTML = [...eff.values()].map(i => {
+    const L = LY[i.l - 1], what = T.k === 'config' ? `${i.key} = ${i.v}` : i.v;
+    return `<li class="${L.cls}${i.off ? ' gone' : ''}"><span>${esc(what)}${i.d && !i.off ? ` <span style="opacity:.7">· ${esc(tx(i.d))}</span>` : ''}</span><i>${esc(tx(L.name).split(' · ')[0])}</i></li>`;
+  }).join('');
+  $('#effn').innerHTML = tx(T.note);
+  $('#plates').querySelectorAll('input[data-l]').forEach(c => c.addEventListener('change', () => { on[c.dataset.l] = c.checked; drawLayers(); $(`#plates input[data-l="${c.dataset.l}"]`).focus(); }));
+}
+ltabs.addEventListener('click', e => { const b = e.target.closest('button'); if (b) { lt = [...ltabs.children].indexOf(b); drawLayers(); ltabs.children[lt].focus(); } });
+ltabs.addEventListener('keydown', e => {
+  if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+  lt = (lt + (e.key === 'ArrowRight' ? 1 : LT.length - 1)) % LT.length; drawLayers(); ltabs.children[lt].focus();
+});
 
 /* --- la carte : un run build --- */
 const ST = [
@@ -533,23 +1152,21 @@ const ST = [
 const WAITS = {full:[], review:['merge'], supervised:['plan', 'merge']};
 let trust = 'review', gen = 0, geo = null;
 const fig = $('#route'), svg = fig.querySelector('svg'), journal = $('#journal'), asks = $('#asks');
-
 const curve = (a, b, v) => v
   ? `M${a.x},${a.y} C${a.x},${(a.y + b.y) / 2} ${b.x},${(a.y + b.y) / 2} ${b.x},${b.y}`
   : `M${a.x},${a.y} C${(a.x + b.x) / 2},${a.y} ${(a.x + b.x) / 2},${b.y} ${b.x},${b.y}`;
 const shape = (s, p) => s.t === 'r' ? `<circle cx="${p.x}" cy="${p.y}" r="11"/>`
   : s.t === 'a' ? `<rect x="${p.x - 10}" y="${p.y - 10}" width="20" height="20" rx="3"/>`
   : `<path d="M${p.x} ${p.y - 13} L${p.x + 13} ${p.y} L${p.x} ${p.y + 13} L${p.x - 13} ${p.y}Z"/>`;
-
 function draw() {
-  const W = fig.clientWidth, H = fig.clientHeight, v = W < 560;
+  const Wd = fig.clientWidth, Hd = fig.clientHeight, v = Wd < 560;
   const pts = ST.map((s, i) => v
-    ? {x:64, y:40 + i * (H - 80) / (ST.length - 1)}
-    : {x:44 + i * (W - 88) / (ST.length - 1), y:H * .52 + 14 * Math.sin(i * .9)});
+    ? {x:64, y:40 + i * (Hd - 80) / (ST.length - 1)}
+    : {x:44 + i * (Wd - 88) / (ST.length - 1), y:Hd * .52 + 14 * Math.sin(i * .9)});
   let sea = '';
   for (let k = 0; k < 6; k++) {
     let d = '';
-    for (let x = -20; x <= W + 20; x += 24) d += `${d ? 'L' : 'M'}${x},${(H * (k + .5) / 6 + 10 * Math.sin(x / 90 + k * 1.7)).toFixed(1)}`;
+    for (let x = -20; x <= Wd + 20; x += 24) d += `${d ? 'L' : 'M'}${x},${(Hd * (k + .5) / 6 + 10 * Math.sin(x / 90 + k * 1.7)).toFixed(1)}`;
     sea += `<path d="${d}" fill="none" stroke="var(--sea2)" stroke-width="1.2"/>`;
   }
   const legs = pts.slice(1).map((p, i) => curve(pts[i], p, v));
@@ -567,21 +1184,55 @@ function draw() {
     + `<text id="looplbl" x="${v ? a.x - 62 : (a.x + b.x) / 2}" y="${v ? (a.y + b.y) / 2 + 5 : a.y - 74}" text-anchor="middle" font-size="13" font-weight="600" fill="var(--red)" opacity="0">${t('loop')}</text>`
     + ST.map((s, i) => `<g class="st" data-i="${i}" fill="var(--panel)" stroke="${s.t === 'g' ? 'var(--warn)' : 'var(--ink)'}" stroke-width="2.5">${shape(s, pts[i])}</g>`).join('')
     + ST.map((s, i) => label(s, pts[i])).join('')
+    + `<g id="marks"></g>`
+    + `<g id="dirwrap" opacity="0" style="transition:opacity .3s">`
+    + `<g id="dirbody"><path d="M-5,0 L-4,-15 M5,0 L4,-15" stroke="var(--ink)" stroke-width="3" stroke-linecap="round"/>`
+    + `<rect x="-9" y="-34" width="18" height="21" rx="7" fill="var(--route)" stroke="var(--ink)" stroke-width="2"/>`
+    + `<circle cx="0" cy="-43" r="8" fill="var(--panel)" stroke="var(--ink)" stroke-width="2.5"/><path d="M-3,-44 h1 M2,-44 h1" stroke="var(--ink)" stroke-width="2" stroke-linecap="round"/></g>`
+    + `<line id="arm" stroke="var(--ink)" stroke-width="3" stroke-linecap="round"/>`
+    + `<g id="stamp"><rect x="-3.5" y="-17" width="7" height="10" rx="2" fill="var(--brown)" stroke="var(--ink)" stroke-width="1.5"/><rect x="-9" y="-8" width="18" height="7" rx="2" fill="var(--brown)" stroke="var(--ink)" stroke-width="1.5"/></g></g>`
     + `<text id="bubble" font-size="13" font-weight="600" text-anchor="middle" fill="var(--ink)" opacity="0"></text>`
     + `<circle id="tok" r="7" fill="var(--route)" stroke="var(--land)" stroke-width="3" cx="${pts[0].x}" cy="${pts[0].y}"/>`;
   const trails = [...svg.querySelectorAll('.trail')];
   trails.forEach(tr => { const L = tr.getTotalLength(); tr.style.strokeDasharray = L; tr.style.strokeDashoffset = L; tr.dataset.l = L; });
-  geo = {pts, trails, v, loop:$('#loop', svg), tok:$('#tok', svg), bubble:$('#bubble', svg)};
+  geo = {pts, trails, v, loop:$('#loop', svg), tok:$('#tok', svg), bubble:$('#bubble', svg), dir:$('#dirwrap', svg), marks:$('#marks', svg)};
 }
-
+/* le director : il vient au gate qui l'attend, et le tamponne */
+function director(i) {
+  const p = geo.pts[i], v = geo.v;
+  const fx = v ? p.x - 42 : p.x - 24, fy = v ? p.y + 18 : p.y - 22;
+  $('#dirbody', svg).setAttribute('transform', `translate(${fx},${fy})`);
+  geo.at = {p, sx:fx + 8, sy:fy - 28, up:v ? {x:p.x - 16, y:p.y - 24} : {x:p.x + 4, y:p.y - 40}};
+  stampAt(0); geo.dir.setAttribute('opacity', 1);
+}
+function stampAt(k) {
+  const {p, sx, sy, up} = geo.at, x = up.x + (p.x - up.x) * k, y = up.y + (p.y - 6 - up.y) * k;
+  $('#stamp', svg).setAttribute('transform', `translate(${x},${y})`);
+  const arm = $('#arm', svg);
+  arm.setAttribute('x1', sx); arm.setAttribute('y1', sy); arm.setAttribute('x2', x); arm.setAttribute('y2', y - 12);
+}
+const imprint = i => {
+  const p = geo.pts[i];
+  geo.marks.insertAdjacentHTML('beforeend', `<g transform="translate(${p.x},${p.y}) rotate(-14)"><circle r="20" fill="none" stroke="var(--ok)" stroke-width="2.5" stroke-dasharray="4 3"/><path d="M-6,0 l4,4 l8,-9" fill="none" stroke="var(--ok)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" transform="translate(16,-16) scale(.8)"/></g>`);
+};
+const tween = (ms, f, my) => new Promise(done => {
+  const t0 = performance.now();
+  const step = now => { if (my !== gen) return done(); const k = Math.min(1, (now - t0) / ms); f(k); k < 1 ? requestAnimationFrame(step) : done(); };
+  requestAnimationFrame(step);
+});
+async function stampDown(i, my) {
+  await tween(260, k => stampAt(k * k), my);
+  imprint(i);
+  await tween(300, k => stampAt(1 - k), my);
+}
 const station = (i, state) => {
   const g = svg.querySelector(`.st[data-i="${i}"]`); if (!g) return;
   g.setAttribute('fill', {done:'var(--ok)', red:'var(--red)', wait:'var(--warn)', cur:'var(--route)'}[state] || 'var(--panel)');
 };
-const say = (i, text, color) => {
+const say = (i, text, color, high) => {
   const {pts, bubble, v} = geo, p = pts[i];
   bubble.textContent = text; bubble.setAttribute('fill', color || 'var(--ink)');
-  bubble.setAttribute('x', v ? p.x + 26 : p.x); bubble.setAttribute('y', v ? p.y - 14 : p.y - 24);
+  bubble.setAttribute('x', v ? p.x + 26 : p.x); bubble.setAttribute('y', v ? p.y - 14 : p.y - (high ? 80 : 24));
   bubble.setAttribute('text-anchor', v ? 'start' : 'middle'); bubble.setAttribute('opacity', 1);
 };
 let clock = 0;
@@ -604,12 +1255,11 @@ const travel = (path, ms, trail, my) => new Promise(done => {
   };
   requestAnimationFrame(step);
 });
-
 function script() {
   const waits = WAITS[trust];
   const gate = (name, i) => waits.includes(name)
-    ? [{at:i, st:'wait', say:t('wait'), log:t('waitLog')(name), cls:'c-warn', ms:1500, ask:true},
-       {at:i, st:'done', say:t('approve'), log:t('approveLog'), cls:'c-ok', ms:500}]
+    ? [{at:i, st:'wait', say:t('wait'), log:t('waitLog')(name), cls:'c-warn', ms:1300, ask:true, dir:true},
+       {at:i, st:'done', say:t('approve'), log:t('approveLog'), cls:'c-ok', ms:700, stamp:true}]
     : [{at:i, st:'done', say:t('pass'), log:t('passLog')(name, trust), cls:'c-dim', ms:500}];
   return [
     {at:0, st:'done', say:t('ok'), log:t('wt'), cls:'c-ok'},
@@ -626,22 +1276,21 @@ function script() {
     {at:9, st:'done', say:t('merged'), log:t('mergedLog'), cls:'c-ok', ms:1800},
   ];
 }
-
 function rest() {
   journal.innerHTML = ''; clock = 0;
   let n = 0;
-  for (const s of script()) { log(s.log, s.cls); if (s.ask) n++; }
+  for (const s of script()) { log(s.log, s.cls); if (s.ask) n++; if (s.stamp) imprint(s.at); }
   ST.forEach((_, i) => station(i, 'done'));
   geo.trails.forEach(tr => tr.style.strokeDashoffset = 0);
   const p = geo.pts[9]; geo.tok.setAttribute('cx', p.x); geo.tok.setAttribute('cy', p.y);
   asks.textContent = n;
 }
-
 async function play(my) {
   while (my === gen) {
     journal.innerHTML = ''; clock = 0; asks.textContent = 0;
     geo.trails.forEach(tr => tr.style.strokeDashoffset = tr.dataset.l);
     geo.loop.setAttribute('opacity', 0); $('#looplbl', svg).setAttribute('opacity', 0);
+    geo.marks.innerHTML = ''; geo.dir.setAttribute('opacity', 0);
     ST.forEach((_, i) => station(i, ''));
     const p0 = geo.pts[0]; geo.tok.setAttribute('cx', p0.x); geo.tok.setAttribute('cy', p0.y);
     let here = 0, n = 0;
@@ -655,20 +1304,22 @@ async function play(my) {
       }
       here = s.at;
       if (my !== gen) return;
-      station(s.at, s.st); say(s.at, s.say, s.st === 'red' ? 'var(--red)' : s.st === 'wait' ? 'var(--warn)' : 'var(--ink)');
+      if (s.dir) director(s.at);
+      if (s.stamp) await stampDown(s.at, my);
+      if (my !== gen) return;
+      station(s.at, s.st); say(s.at, s.say, s.st === 'red' ? 'var(--red)' : s.st === 'wait' ? 'var(--warn)' : 'var(--ink)', s.dir || s.stamp);
       log(s.log, s.cls);
       if (s.ask) asks.textContent = ++n;
       await sleep(s.ms || 650);
+      if (s.stamp) geo.dir.setAttribute('opacity', 0);
     }
     geo.bubble.setAttribute('opacity', 0);
     await sleep(1200);
   }
 }
-
 function start() { gen++; draw(); still ? rest() : play(gen); }
 let rw = 0;
-const ro = new ResizeObserver(() => { if (fig.clientWidth !== rw) { rw = fig.clientWidth; start(); } });
-ro.observe(fig);
+new ResizeObserver(() => { if (fig.clientWidth !== rw) { rw = fig.clientWidth; start(); } }).observe(fig);
 document.querySelectorAll('#trustseg button').forEach(b => b.addEventListener('click', () => {
   trust = b.dataset.t;
   document.querySelectorAll('#trustseg button').forEach(x => x.setAttribute('aria-pressed', x === b));
@@ -682,22 +1333,22 @@ const MINIS = {
     mail:[['info', 'peek        msg 4812 ci.red'], ['info', 'journal     4812 · ack'], ['warn', 'peek        msg 4812\n  already journalled: ignored'], ['red', 'GitHub: rate limit'], ['warn', 'escalation journalled undelivered\n  the run stays escalated'], ['ok', 'monitor: GitHub answers, escalation delivered']],
     loop:[['red', 'proof red  → code (1/2)'], ['red', 'proof red  → code (2/2)'], ['red', 'proof red  cap reached'], ['warn', 'escalation proof.loop → captain'], ['ok', 'remedy send_back plan\n  "the rounding rule is missing from the plan"']],
     esc:[['dim', 'item    = "shop#44"'], ['dim', 'node    = "proof"'], ['dim', 'cause   = "proof.loop"'], ['dim', 'tried   = { retry = 2 }'], ['warn', 'run → captain: remedy under its charter'], ['info', 'director: prohibited or integrity only']],
-    merge:[['info', 'wait_ci   PR #131'], ['red', 'checks red → gate closed, code'], ['warn', 'PR #132 conflicting → resolve'], ['ok', 'checks green → merge gate open'], ['warn', 'merge: base_modified\n  branch updated, back to wait_ci'], ['ok', 'merged']],
-    dock:[['info', '$ runwright upgrade'], ['warn', '2 live runs: the machine docks'], ['dim', 'nothing new starts'], ['ok', 'first-mate: machine docked'], ['ok', 'upgrade 0.25.2 → 0.25.3'], ['ok', 'sail: parked runs start again']],
+    merge:[['info', 'wait_ci   PR #131'], ['red', 'checks red → back to code'], ['warn', 'PR #132 conflicting → resolve'], ['ok', 'checks green → merge gate open'], ['warn', 'merge: base_modified\n  branch updated, back to wait_ci'], ['ok', 'merged']],
+    dock:[['info', '$ runwright upgrade'], ['warn', '2 live runs: the machine docks'], ['dim', 'nothing new starts'], ['ok', 'first-mate: machine docked'], ['ok', 'upgrade 0.62.4 → 0.63.0'], ['ok', 'sail: parked runs start again']],
   },
   fr:{
     resume:[['ok', 'worktree  ok'], ['ok', 'code      done'], ['ok', 'proof     ok'], ['ok', 'merge     ok · PR #131 mergée'], ['red', '× coupure : machine redémarrée'], ['info', '$ runwright resume build-7'], ['ok', 'reprise au nœud cleanup\n  merge déjà journalisé : non rejoué']],
     mail:[['info', 'peek        msg 4812 ci.red'], ['info', 'journalise  4812 · acquitte'], ['warn', 'peek        msg 4812\n  déjà journalisé : ignoré'], ['red', 'GitHub : rate limit'], ['warn', 'escalade journalisée undelivered\n  le run reste escalated'], ['ok', 'monitor : GitHub répond, escalade livrée']],
     loop:[['red', 'proof red  → code (1/2)'], ['red', 'proof red  → code (2/2)'], ['red', 'proof red  plafond atteint'], ['warn', 'escalade proof.loop → captain'], ['ok', 'remède send_back plan\n  « la règle d\'arrondi manque au plan »']],
     esc:[['dim', 'item    = "shop#44"'], ['dim', 'node    = "proof"'], ['dim', 'cause   = "proof.loop"'], ['dim', 'tried   = { retry = 2 }'], ['warn', 'run → captain : remède sous charter'], ['info', 'director : interdit ou integrity seulement']],
-    merge:[['info', 'wait_ci   PR #131'], ['red', 'checks rouges → gate fermé, code'], ['warn', 'PR #132 en conflit → resolve'], ['ok', 'checks verts → gate merge ouvert'], ['warn', 'merge : base_modified\n  branche mise à jour, retour wait_ci'], ['ok', 'mergée']],
-    dock:[['info', '$ runwright upgrade'], ['warn', '2 runs vivants : machine à quai'], ['dim', 'rien de neuf ne part'], ['ok', 'first-mate : machine docked'], ['ok', 'upgrade 0.25.2 → 0.25.3'], ['ok', 'sail : les runs parqués repartent']],
+    merge:[['info', 'wait_ci   PR #131'], ['red', 'checks rouges → retour au code'], ['warn', 'PR #132 en conflit → resolve'], ['ok', 'checks verts → gate merge ouvert'], ['warn', 'merge : base_modified\n  branche mise à jour, retour wait_ci'], ['ok', 'mergée']],
+    dock:[['info', '$ runwright upgrade'], ['warn', '2 runs vivants : machine à quai'], ['dim', 'rien de neuf ne part'], ['ok', 'first-mate : machine docked'], ['ok', 'upgrade 0.62.4 → 0.63.0'], ['ok', 'sail : les runs parqués repartent']],
   },
 };
 const minis = [...document.querySelectorAll('.mini')];
 const renderMini = (el, n) => {
   const lines = MINIS[lang][el.dataset.m].slice(0, n);
-  el.replaceChildren(...lines.map(([c, tx]) => { const d = document.createElement('div'); d.className = 'c-' + c; d.textContent = tx; return d; }));
+  el.replaceChildren(...lines.map(([c, s]) => { const d = document.createElement('div'); d.className = 'c-' + c; d.textContent = s; return d; }));
 };
 if (!still) {
   const seen = new Set();
@@ -711,27 +1362,28 @@ if (!still) {
 
 /* --- la boucle heal --- */
 const RING = {en:['defect filed', 'diagnose · red test', 'remedy', 'validate', 'release', 'upgrade', 'recurrence watched'], fr:['défaut déposé', 'diagnose · test rouge', 'remedy', 'validate', 'release', 'upgrade', 'récidive surveillée']};
-const drawRing = () => $('#ringst').innerHTML = RING[lang].map((tx, i) => {
+const drawRing = () => $('#ringst').innerHTML = RING[lang].map((s, i) => {
   const a = -Math.PI / 2 + i * 2 * Math.PI / RING[lang].length, x = 210 + 130 * Math.cos(a), y = 210 + 130 * Math.sin(a);
   const lx = 210 + 162 * Math.cos(a), ly = 210 + 162 * Math.sin(a) + 4;
   const anchor = Math.abs(Math.cos(a)) < .2 ? 'middle' : Math.cos(a) > 0 ? 'start' : 'end';
-  return `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="8" fill="var(--panel)" stroke="var(--ink)" stroke-width="2.5"/><text x="${(lx + (anchor === 'start' ? -10 : anchor === 'end' ? 10 : 0)).toFixed(1)}" y="${(ly + (anchor === 'middle' ? (Math.sin(a) < 0 ? -6 : 10) : 0)).toFixed(1)}" text-anchor="${anchor}">${tx}</text>`;
+  return `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="8" fill="var(--panel)" stroke="var(--ink)" stroke-width="2.5"/><text x="${(lx + (anchor === 'start' ? -10 : anchor === 'end' ? 10 : 0)).toFixed(1)}" y="${(ly + (anchor === 'middle' ? (Math.sin(a) < 0 ? -6 : 10) : 0)).toFixed(1)}" text-anchor="${anchor}">${s}</text>`;
 }).join('');
 
 /* --- les workflows --- */
 const N = (n, ty, w) => ({n, t:ty, w});
 const WF = [
-  {k:'build', f:'building', d:{en:'An issue becomes a merged PR: plan, code, proof, review, CI.', fr:'Une issue devient une PR mergée : plan, code, preuve, review, CI.'}, when:{en:'Medium-size issues', fr:'Issues de taille medium'}, nodes:[N('worktree', 'a'), N('plan', 'r', 'architect'), N('plan', 'g'), N('code', 'r', 'developer'), N('proof', 'a'), N('publish', 'a'), N('review', 'r', 'reviewer'), N('wait_ci', 'a'), N('merge', 'g'), N('merge', 'a'), N('cleanup', 'a')]},
-  {k:'strict-quick', f:'building', d:{en:'No plan, but checked by a reviewer before publishing.', fr:'Sans plan, mais validée par un reviewer avant publication.'}, when:{en:'Small issues (default)', fr:'Issues de taille small (défaut)'}, nodes:[N('worktree', 'a'), N('code', 'r', 'developer'), N('proof', 'a'), N('validate', 'r', 'reviewer'), N('publish', 'a'), N('wait_ci', 'a'), N('merge', 'g'), N('merge', 'a'), N('cleanup', 'a')]},
+  {k:'build', f:'building', d:{en:'An issue becomes a merged PR: plan, code, proof, review, CI.', fr:'Une issue devient une PR mergée : plan, code, preuve, review, CI.'}, when:{en:'Medium and large issues', fr:'Issues de taille medium et large'}, nodes:[N('plan', 'r', 'architect'), N('plan', 'g'), N('worktree', 'a'), N('code', 'r', 'developer'), N('proof', 'a'), N('publish', 'a'), N('review', 'r', 'reviewer'), N('wait_ci', 'a'), N('merge', 'a'), N('cleanup', 'a')]},
+  {k:'strict-quick', f:'building', d:{en:'No plan, but validated by a reviewer before publishing.', fr:'Sans plan, mais validée par un reviewer avant publication.'}, when:{en:'Tiny and small issues (default)', fr:'Issues tiny et small (défaut)'}, nodes:[N('worktree', 'a'), N('code', 'r', 'developer'), N('proof', 'a'), N('validate', 'r', 'reviewer'), N('publish', 'a'), N('wait_ci', 'a'), N('merge', 'g'), N('merge', 'a'), N('cleanup', 'a')]},
   {k:'quick', f:'building', d:{en:'Developer, proof, merge: no plan, no review.', fr:'Developer, preuve, merge : ni plan ni review.'}, when:{en:'A project opt-in for its small issues', fr:'Sur choix du projet pour ses petites issues'}, nodes:[N('worktree', 'a'), N('code', 'r', 'developer'), N('proof', 'a'), N('publish', 'a'), N('wait_ci', 'a'), N('merge', 'g'), N('merge', 'a'), N('cleanup', 'a')]},
-  {k:'heal', f:'building', d:{en:'A bug becomes a merged PR: diagnosis and red test, remedy, proof, validation, CI.', fr:'Un bug devient une PR mergée : diagnostic et test rouge, remède, preuve, validation, CI.'}, when:{en:'Bug issues', fr:'Issues de type Bug'}, nodes:[N('worktree', 'a'), N('diagnose', 'r', 'diagnoser'), N('report', 'a'), N('diagnosis', 'g'), N('remedy', 'r', 'developer'), N('proof', 'a'), N('validate', 'r', 'reviewer'), N('publish', 'a'), N('wait_ci', 'a'), N('merge', 'g'), N('merge', 'a')]},
+  {k:'heal', f:'building', d:{en:'A bug becomes a merged PR: diagnosis and red test, remedy, proof, validation, CI.', fr:'Un bug devient une PR mergée : diagnostic et test rouge, remède, preuve, validation, CI.'}, when:{en:'Bug issues, including the defects the agents file', fr:'Issues de type Bug, dont les défauts déposés par les agents'}, nodes:[N('worktree', 'a'), N('diagnose', 'r', 'diagnoser'), N('report', 'a'), N('diagnosis', 'g'), N('remedy', 'r', 'developer'), N('proof', 'a'), N('validate', 'r', 'reviewer'), N('publish', 'a'), N('wait_ci', 'a'), N('merge', 'g'), N('merge', 'a')]},
+  {k:'spike', f:'building', d:{en:'The architect checks a hypothesis with throwaway code on its branch; the conclusion is reported on the issue.', fr:'L\'architect vérifie une hypothèse avec du code jetable sur sa branche ; la conclusion est rapportée sur l\'issue.'}, when:{en:'A ready Spike', fr:'Un Spike prêt'}, nodes:[N('worktree', 'a'), N('spike', 'r', 'architect'), N('push', 'a'), N('outcome', 'a'), N('report', 'a'), N('close', 'a'), N('cleanup', 'a')]},
   {k:'shape', f:'shaping', d:{en:'A request or a backlog line becomes a ready feature, published as an issue.', fr:'Une demande ou une ligne de backlog devient une feature prête, publiée en issue.'}, when:{en:'Launched by hand, or live with /runwright:shape', fr:'Lancé à la main, ou en direct avec /runwright:shape'}, nodes:[N('worktree', 'a'), N('frame', 'r', 'product'), N('advice', 'r', 'architect'), N('propose', 'a'), N('ready', 'g'), N('merge', 'a'), N('publish_issues', 'a')]},
-  {k:'frame', f:'shaping', d:{en:'A capability becomes features and their slices, by product and architect consensus.', fr:'Une capability devient des features et leurs slices, par consensus product et architect.'}, when:{en:'A capability to break down', fr:'Une capability à découper'}, nodes:[N('worktree', 'a'), N('split', 'r', 'product'), N('slice', 'r', 'architect'), N('propose', 'a'), N('ready', 'g'), N('merge', 'a'), N('publish_issues', 'a')]},
+  {k:'frame', f:'shaping', d:{en:'A capability becomes features and their slices, by product and architect consensus.', fr:'Une capability devient des features et leurs slices, par consensus product et architect.'}, when:{en:'A capability, or a large Task, to break down', fr:'Une capability, ou une grosse Task, à découper'}, nodes:[N('worktree', 'a'), N('split', 'r', 'product'), N('slice', 'r', 'architect'), N('propose', 'a'), N('ready', 'g'), N('merge', 'a'), N('publish_issues', 'a')]},
   {k:'qualify', f:'shaping', d:{en:'An opportunity gets a reasoned verdict as a comment and moves to qualified.', fr:'Une opportunité reçoit un verdict argumenté en commentaire et passe qualified.'}, when:{en:'An Opportunity filed as proposed', fr:'Opportunity déposée en proposed'}, nodes:[N('draft', 'r', 'product'), N('advice', 'r', 'architect'), N('verdict', 'r', 'product'), N('report', 'a'), N('mark_qualified', 'a')]},
 ];
 let wf = 0, hop = 0;
 const tabs = $('#tabs');
-tabs.innerHTML = WF.map((w, i) => `<button type="button" role="tab" id="tab-${w.k}" aria-selected="${i === 0}">${w.k}</button>`).join('');
+tabs.innerHTML = WF.map((w, i) => `<button type="button" role="tab" aria-selected="${i === 0}">${w.k}</button>`).join('');
 const showWf = i => {
   wf = i; hop = 0;
   const w = WF[i];
@@ -778,7 +1430,7 @@ function setLang(l) {
   document.querySelectorAll('.lang button').forEach(b => b.setAttribute('aria-pressed', b.dataset.l === l));
   copies.forEach(b => b.textContent = t('copy'));
   minis.forEach(el => renderMini(el, still ? MINIS[l][el.dataset.m].length : Math.min(+el.dataset.n || MINIS[l][el.dataset.m].length, MINIS[l][el.dataset.m].length)));
-  drawRing(); showWf(wf);
+  drawRing(); showWf(wf); drawMachine(); drawParts(); drawLayers(); setOpen(opened); drawStack(); drawFall(); drawPlug(); drawContours();
   if (geo) start();
   try { localStorage.setItem('rw-lang', l); } catch {}
 }
