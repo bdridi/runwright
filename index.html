@@ -214,6 +214,29 @@ nav.top .wrap{display:flex;align-items:center;gap:20px;padding:12px max(5vw,16px
 .sample{margin-top:14px;background:var(--soft);border:1px solid var(--line);border-radius:10px;padding:12px 14px;font:13px/1.55 "Overpass Mono",monospace;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--ink)}
 .sample .c{color:var(--mute)}
 .sample .k{color:var(--route)}
+.eyebrow{display:inline-block;margin-bottom:18px;padding:6px 14px;border-radius:999px;border:2px solid var(--ink);background:var(--land);font-weight:700;font-size:14px;letter-spacing:.02em}
+.eyebrow b{color:var(--route)}
+.thread{display:grid;grid-template-columns:minmax(0,.85fr) minmax(0,1.15fr);gap:28px 48px;align-items:start}
+.thread ol{list-style:none;margin:0;padding:0 0 0 34px;position:relative;display:grid;gap:4px}
+.thread ol::before{content:"";position:absolute;left:9px;top:26px;bottom:26px;border-left:3px dashed var(--route)}
+.thread li{position:relative}
+.thread li::before{content:"";position:absolute;left:-34px;top:19px;width:21px;height:21px;border-radius:50%;background:var(--panel);border:3px solid var(--ink);box-sizing:border-box;transition:background .2s,border-color .2s}
+.thread li.on::before{background:var(--route);border-color:var(--route)}
+.tstep{display:block;width:100%;text-align:left;font:inherit;color:inherit;background:none;border:2px solid transparent;border-radius:12px;padding:12px 16px;cursor:pointer}
+.tstep b{display:block;font-size:18px;font-weight:800}
+.tstep b i{font-style:normal;color:var(--route);margin-right:8px}
+.tstep span{display:block;color:var(--mute);font-size:15px;line-height:1.45;margin-top:4px}
+.thread li.on .tstep{background:var(--panel);border-color:var(--ink);box-shadow:4px 4px 0 var(--ink)}
+.thread li .sample{display:none}
+.tview{position:sticky;top:96px;border:2px solid var(--ink);border-radius:14px;background:var(--panel);box-shadow:8px 8px 0 var(--ink);overflow:hidden}
+.tview header{display:flex;align-items:center;gap:10px;padding:10px 16px;border-bottom:2px solid var(--ink);font:13px "Overpass Mono",monospace;background:var(--soft)}
+.tview header i{width:10px;height:10px;border-radius:50%;background:var(--line);flex:none}
+.tview .sample{margin:0;border:0;border-radius:0;background:none;font-size:14px;padding:18px 20px;min-height:300px}
+.sample mark{background:color-mix(in srgb,var(--route) 16%,transparent);color:inherit;box-shadow:inset 3px 0 var(--route);padding:1px 4px;border-radius:3px}
+.sample .ok{color:var(--ok)}
+.tnote{margin-top:28px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.tnote p{margin:0;padding:16px 18px;border-left:3px solid var(--route);background:var(--panel);border-radius:0 10px 10px 0;font-size:15px;color:var(--ink)}
+@media(max-width:900px){.thread{grid-template-columns:minmax(0,1fr)}.tview{display:none}.thread li .sample{display:block}.tstep{cursor:default;padding:6px 0}.thread li.on .tstep{background:none;border-color:transparent;box-shadow:none}.thread li::before{top:12px}.tnote{grid-template-columns:minmax(0,1fr)}}
 .path{font:12px "Overpass Mono",monospace;color:var(--mute);margin-top:12px}
 .port h3{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
 .port h3 small{font:400 13px "Overpass Mono",monospace;color:var(--mute)}
@@ -368,7 +391,7 @@ footer nav{display:flex;gap:18px;flex-wrap:wrap}
   <div class="wrap">
     <a class="brand" href="#top"><svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="13" fill="none" stroke="currentColor" stroke-width="2"/><path d="M6 18 C10 8, 18 20, 22 10" fill="none" stroke="var(--route)" stroke-width="3" stroke-linecap="round"/><circle cx="22" cy="10" r="3" fill="var(--route)"/></svg>Runwright</a>
     <div class="links">
-      <a href="#factory" data-k="n1">Factory</a><a href="#yours" data-k="n2">Yours</a><a href="#reliable" data-k="n3">Reliable</a><a href="#trust" data-k="n4">Trust</a><a href="#shaping">Shaping</a><a href="#dashboard">Dashboard</a><a href="#faq">FAQ</a><a class="doc" href="docs.html">Docs</a>
+      <a href="#specs" data-k="n0">Specs</a><a href="#factory" data-k="n1">Factory</a><a href="#yours" data-k="n2">Yours</a><a href="#reliable" data-k="n3">Reliable</a><a href="#trust" data-k="n4">Trust</a><a href="#shaping">Shaping</a><a href="#dashboard">Dashboard</a><a href="#faq">FAQ</a><a class="doc" href="docs.html">Docs</a>
     </div>
     <a class="gh" href="https://github.com/bdridi/runwright" data-a="aria-label:aGh" aria-label="Runwright on GitHub"><svg width="24" height="24" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg></a>
     <div class="seg lang" role="group" aria-label="Language"><button type="button" data-l="en" lang="en">EN</button><button type="button" data-l="fr" lang="fr">FR</button></div>
@@ -381,7 +404,7 @@ footer nav{display:flex;gap:18px;flex-wrap:wrap}
   <nav class="panel" data-a="aria-label:aDrw" aria-label="Sections of the page">
     <div class="dhead"><a class="brand" href="#top" data-close><svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="13" fill="none" stroke="currentColor" stroke-width="2"/><path d="M6 18 C10 8, 18 20, 22 10" fill="none" stroke="var(--route)" stroke-width="3" stroke-linecap="round"/><circle cx="22" cy="10" r="3" fill="var(--route)"/></svg>Runwright</a><button class="x" type="button" data-close data-a="aria-label:aClose" aria-label="Close the menu">×</button></div>
     <ol>
-      <li><a href="#factory" data-k="n1">Factory</a></li><li><a href="#yours" data-k="n2">Yours</a></li><li><a href="#reliable" data-k="n3">Reliable</a></li><li><a href="#trust" data-k="n4">Trust</a></li><li><a href="#shaping">Shaping</a></li><li><a href="#dashboard">Dashboard</a></li><li><a href="#start" data-k="n5">Get started</a></li><li><a href="#faq">FAQ</a></li>
+      <li><a href="#specs" data-k="n0">Specs</a></li><li><a href="#factory" data-k="n1">Factory</a></li><li><a href="#yours" data-k="n2">Yours</a></li><li><a href="#reliable" data-k="n3">Reliable</a></li><li><a href="#trust" data-k="n4">Trust</a></li><li><a href="#shaping">Shaping</a></li><li><a href="#dashboard">Dashboard</a></li><li><a href="#start" data-k="n5">Get started</a></li><li><a href="#faq">FAQ</a></li>
     </ol>
     <div class="dfoot"><a class="btn" href="docs.html" data-k="cta2">Read the docs</a><a class="btn ghost" href="https://github.com/bdridi/runwright">GitHub</a></div>
   </nav>
@@ -391,8 +414,9 @@ footer nav{display:flex;gap:18px;flex-wrap:wrap}
   <svg class="contours" id="contours" aria-hidden="true"></svg>
   <div class="wrap grid">
     <div class="pitch">
+      <span class="eyebrow" data-k="eye"><b>Spec-driven</b> development, run by agents</span>
       <h1 data-k="h1">An agent factory that ships your backlog, on your rules</h1>
-      <p class="lede" data-k="lede">Runwright puts Claude agents to work on your GitHub issues, from a framed need to a merged pull request. You talk to one agent, the first-mate. Behind it, a whole factory plays your workflows, applies your rules, and repairs itself when something breaks.</p>
+      <p class="lede" data-k="lede">Every change starts as a spec in your repo. Runwright's Claude agents plan it, build it and review it criterion by criterion, up to a merged pull request. You talk to one agent, the first-mate; behind it, a whole factory plays your workflows, applies your rules and repairs itself.</p>
       <div class="ctas"><a class="btn" href="#start" data-k="cta1">Start in three steps</a><a class="btn ghost" href="docs.html" data-k="cta2">Read the docs</a><a class="btn ghost" href="https://github.com/bdridi/runwright">GitHub</a></div>
     </div>
     <figure class="reel">
@@ -414,6 +438,73 @@ footer nav{display:flex;gap:18px;flex-wrap:wrap}
     </ol>
   </div>
 </header>
+
+<section class="band" id="specs">
+  <div class="wrap">
+    <div class="head">
+      <h2 data-k="sph">The spec drives everything</h2>
+      <p data-k="spp">Runwright is spec-driven development, run by agents. The spec is written first and merged first, and every later step answers to it. Follow one criterion, C2 of the Gift cards feature, from the spec to the merge.</p>
+    </div>
+    <div class="thread" id="thread">
+      <ol>
+      <li class="on"><button type="button" class="tstep" data-i="0" data-file="specs/features/gift-cards.md"><b><i>1</i><span data-k="sd1" style="display:inline;color:inherit;font-size:inherit;margin:0">Written as a spec</span></b><span data-k="sd1p">The product role writes the feature in your repo: the problem, at most four criteria as examples, what is out of scope. Numbered C1 to C4, never renumbered.</span></button><div class="sample"><span class="c"># Gift cards</span>
+<span class="c">## Problem</span>
+Customers cannot pay with the gift cards we sell.
+<span class="c">## Criteria</span>
+C1  A customer enters a gift card code at checkout and sees its balance.
+<mark>C2  A card that covers the total pays the order alone.</mark>
+C3  A card below the total pays part; the rest goes to the card payment.
+C4  The balance left stays on the card for the next order.
+<span class="c">## Out of scope</span>
+Selling gift cards online.</div></li>
+      <li><button type="button" class="tstep" data-i="1" data-file="pull request · specs: Gift cards"><b><i>2</i><span data-k="sd2" style="display:inline;color:inherit;font-size:inherit;margin:0">Merged before anything is built</span></b><span data-k="sd2p">The spec goes to main through a pull request. Only then is the issue published: no build ever starts from a spec that is not on main.</span></button><div class="sample"><span class="k">specs: Gift cards</span>   <span class="ok">● merged into main</span>
+Specs proposed by the shaping run.
+
+  <span class="c">+</span> specs/features/gift-cards.md   <span class="ok">+21</span>
+
+<span class="c">then</span>  runwright publish
+      <span class="ok">✓</span> acme/shop#45 Gift cards · Runwright Status: proposed</div></li>
+      <li><button type="button" class="tstep" data-i="2" data-file="acme/shop #45 · Gift cards"><b><i>3</i><span data-k="sd3" style="display:inline;color:inherit;font-size:inherit;margin:0">The issue points to it</span></b><span data-k="sd3p">The published issue links to its spec on main, and waits as proposed until you move it to ready. The queue carries the issue; the spec carries the truth.</span></button><div class="sample"><span class="k">Gift cards #45</span>                       <span class="ok">● Open</span>
+Customers can pay all or part of an order with a gift card.
+
+Spec: <mark>github.com/acme/shop/blob/main/specs/features/gift-cards.md</mark>
+
+<span class="c">Type</span>             Feature
+<span class="c">Runwright Size</span>   medium
+<span class="c">Runwright Status</span> proposed → <span class="ok">ready</span></div></li>
+      <li><button type="button" class="tstep" data-i="3" data-file="plan · comment on #45 · acme/shop"><b><i>4</i><span data-k="sd4" style="display:inline;color:inherit;font-size:inherit;margin:0">Planned criterion by criterion</span></b><span data-k="sd4p">The architect reads the spec with the code and writes one task per criterion, with the test that will prove it. Before reporting, it checks that no criterion is left without a task.</span></button><div class="sample"><span class="c">## Plan · acme/shop</span>
+- [ ] [C1] look up a code, show its balance at checkout
+       <span class="c">test: the checkout shows the card's balance</span>
+<mark>- [ ] [C2] pay the order from the card when it covers the total</mark>
+<mark>       test: no card payment is asked for</mark>
+- [ ] [C3] split the payment between the card and the bank card
+- [ ] [C4] keep the balance left on the card
+<span class="c">every criterion has a task, every task a criterion</span></div></li>
+      <li><button type="button" class="tstep" data-i="4" data-file="feat/45-gift-cards · git log · tests"><b><i>5</i><span data-k="sd5" style="display:inline;color:inherit;font-size:inherit;margin:0">Built and tested against it</span></b><span data-k="sd5p">The developer follows the plan one task at a time: one commit per task, the criterion in its message, its tests green. Then the run plays the proof.</span></button><div class="sample"><span class="c">$ git log --oneline</span>
+a41c2e0 feat(45): [C1] show a gift card's balance at checkout
+<mark>7be91d4 feat(45): [C2] pay an order by gift card alone</mark>
+c03f5a8 feat(45): [C3] split a payment between two means
+e5d7716 feat(45): [C4] keep the balance left on the card
+
+<span class="c">def</span> test_a_card_covering_the_total_pays_alone():
+    <mark>"""C2: a card that covers the total pays the order alone."""</mark>
+<span class="c">proof</span>  <span class="ok">green</span></div></li>
+      <li><button type="button" class="tstep" data-i="5" data-file="review · pull request #52"><b><i>6</i><span data-k="sd6" style="display:inline;color:inherit;font-size:inherit;margin:0">Reviewed against it</span></b><span data-k="sd6p">The reviewer reads the branch against the plan and the spec: every criterion must have passing tests that prove it. A refusal names the criterion it fails.</span></button><div class="sample"><span class="k">verdict: approved</span>
+  C1  <span class="ok">✓</span> proved by test_checkout_shows_the_balance
+<mark>  C2  ✓ proved by test_a_card_covering_the_total_pays_alone</mark>
+  C3  <span class="ok">✓</span> proved by test_the_rest_goes_to_the_bank_card
+  C4  <span class="ok">✓</span> proved by test_the_balance_left_stays
+
+<span class="c">then</span>  CI <span class="ok">green</span> · merge <span class="ok">✓</span> · issue #45 closed</div></li>
+      </ol>
+      <div class="tview" aria-live="polite"><header><i></i><i></i><i></i><span id="tfile"></span></header><div class="sample" id="tsample"></div></div>
+    </div>
+    <div class="tnote">
+      <p data-k="tn1"><b>When an agent decides alone, the spec is the reference.</b> A captain settles a product question in the spirit of the spec, never against it; anything the spec forbids comes back to you.</p>
+      <p data-k="tn2"><b>Criteria as examples.</b> Switch on the <code>bdd</code> rule set and every role writes and reads criteria as Given / When / Then scenarios, each one checkable by looking at the product.</p>
+    </div>
+  </div>
+</section>
 
 <section class="band soft" id="factory">
   <div class="wrap">
@@ -688,8 +779,8 @@ When you are blocked, the blocker is your next task.</div></article>
 <section class="band soft" id="shaping">
   <div class="wrap">
     <div class="head">
-      <h2 data-k="sgh">From an idea to a ready issue</h2>
-      <p data-k="sgp">Building starts from a ready issue; shaping makes it. Frame a request live with the product and architect roles, or hand it to a workflow. Nothing enters the queue until you say so.</p>
+      <h2 data-k="sgh">Spec first: from an idea to a ready issue</h2>
+      <p data-k="sgp">Nothing is built without a spec. Shaping writes it with you, in your repo, and merges it by a pull request; the issue that links to it enters the queue only when you say so. Shape live with the product and architect roles, or hand it to a workflow.</p>
     </div>
     <div class="three">
       <article class="card"><span class="chip r">/runwright:shape</span><h3 data-k="sg1h">Shape live, in your session</h3><p data-k="sg1p">The product role frames the need with you, the architect gives its advice (size, slices). The specs are merged by a PR and the issues published as <code>proposed</code>. You move them to <code>ready</code>: building starts.</p></article>
@@ -750,6 +841,7 @@ When you are blocked, the blocker is your next task.</div></article>
       <details><summary data-k="q3">What does it cost?</summary><p data-k="a3">Runwright is free and MIT. The agents use your Claude Code plan; nothing is spent at rest, every run's cost and Claude's quota show on the dashboard, and lanes cap how many runs play at once.</p></details>
       <details><summary data-k="q4">Will the agents merge without me?</summary><p data-k="a4">Only if you say so. With <code>review</code>, the default, the merge waits for your yes; <code>full</code> lets green runs merge; <code>supervised</code> stops at every gate. Trust is set per issue.</p></details>
       <details><summary data-k="q5">Can I change how the agents work without forking?</summary><p data-k="a5">Yes: workflows, role methods, values, rules, meditations and config, at the machine or the project layer. The plugin stays untouched and keeps upgrading.</p></details>
+      <details><summary data-k="q7">Where do the specs live?</summary><p data-k="a7">In your repo, under <code>specs/</code> (set with <code>[specs] dir</code>): one file per feature, named by a slug, with the capabilities next to them. They reach main by a pull request before any issue is published, and each issue links to its spec. Runwright keeps them nowhere else.</p></details>
       <details><summary data-k="q6">Can I follow and answer it from my phone?</summary><p data-k="a6">Yes. The first-mate and the captains start with Remote Control, so you can read and answer them from the Claude app. Day to day, you talk to the first-mate at your desk.</p></details>
     </div>
   </div>
@@ -783,7 +875,27 @@ const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;', '<':'&lt;', '>
 const FR = {
   n1:'Usine', n2:'À vous', n3:'Fiable', n4:'Confiance', n5:'Démarrer', aDrw:'Sections de la page', aClose:'Fermer le menu', nGo:'Démarrer', aGh:'Runwright sur GitHub',
   h1:"Une usine d'agents qui livre votre backlog, selon vos règles",
-  lede:"Runwright fait travailler des agents Claude sur vos issues GitHub, du besoin cadré à la pull request mergée. Vous parlez à un seul agent, le first-mate. Derrière lui, toute une usine joue vos workflows, applique vos règles, et se répare quand quelque chose casse.",
+  sph:"La spec mène tout",
+  spp:"Runwright, c'est le développement piloté par la spec, joué par des agents. La spec est écrite d'abord, mergée d'abord, et chaque étape suivante lui répond. Suivez un critère, le C2 de la feature Gift cards, de la spec jusqu'au merge.",
+  sd1:"Écrite comme une spec",
+  sd1p:"Le rôle product écrit la feature dans votre repo : le problème, au plus quatre critères sous forme d'exemples, ce qui est hors périmètre. Numérotés de C1 à C4, jamais renumérotés.",
+  sd2:"Mergée avant tout build",
+  sd2p:"La spec rejoint main par une pull request. Alors seulement l'issue est publiée : aucun build ne part d'une spec qui n'est pas sur main.",
+  sd3:"L'issue pointe vers elle",
+  sd3p:"L'issue publiée renvoie à sa spec sur main, et attend en proposed que vous la passiez en ready. La file porte l'issue ; la spec porte la vérité.",
+  sd4:"Planifiée critère par critère",
+  sd4p:"L'architect lit la spec avec le code et écrit une tâche par critère, avec le test qui la prouvera. Avant de rendre son plan, il vérifie qu'aucun critère n'est resté sans tâche.",
+  sd5:"Construite et testée contre elle",
+  sd5p:"Le developer suit le plan tâche par tâche : un commit par tâche, le critère dans son message, ses tests verts. Puis le run joue la preuve.",
+  sd6:"Relue contre elle",
+  sd6p:"Le reviewer lit la branche face au plan et à la spec : chaque critère doit avoir des tests verts qui le prouvent. Un refus nomme le critère qui manque.",
+  tn1:"<b>Quand un agent décide seul, la spec fait référence.</b> Un captain tranche une question produit dans l'esprit de la spec, jamais contre elle ; ce que la spec interdit vous revient.",
+  tn2:"<b>Des critères en exemples.</b> Activez le set de règles <code>bdd</code> et chaque rôle écrit et lit les critères en scénarios Given / When / Then, chacun vérifiable en regardant le produit.",
+  n0:"Specs",
+  q7:"Où vivent les specs ?",
+  a7:"Dans votre repo, sous <code>specs/</code> (réglable avec <code>[specs] dir</code>) : un fichier par feature, nommé par un slug, et les capabilities à côté. Elles rejoignent main par une pull request avant qu'aucune issue ne soit publiée, et chaque issue renvoie à sa spec. Runwright ne les garde nulle part ailleurs.",
+  eye:'Le développement <b>piloté par la spec</b>, joué par des agents',
+  lede:"Chaque changement commence par une spec dans votre repo. Les agents Claude de Runwright la planifient, la construisent et la relisent critère par critère, jusqu'à la pull request mergée. Vous parlez à un seul agent, le first-mate ; derrière lui, toute une usine joue vos workflows, applique vos règles et se répare.",
   cta1:'Démarrer en trois gestes', cta2:'Lire la doc',
   reelc:"Une feature de bout en bout : vous la cadrez en direct avec les rôles product et architect, vous approuvez l'issue, puis Runwright la construit, revient sur une preuve rouge et la merge. Données de démonstration.",
   aReel:"Une feature de bout en bout : cadrée en direct dans un terminal, approuvée sur son issue, puis construite et mergée sur le dashboard",
@@ -848,8 +960,8 @@ const FR = {
   tm1:'tout ce qui fait tourner la machine : lancer les workflows, répondre aux escalades, relancer, parquer, déposer les défauts',
   tc2:"merger sans preuve verte ; contredire la spec validée ; sortir de l'objectif ; dépasser son budget", tm2:'lancer une mission sans votre parole ; dépasser le budget de la machine',
   tc3:'une cause <code>integrity</code> : <code>main</code> cassée, secret, historique réécrit, action destructive. Vous recevez la cause, ce qui a été tenté et une recommandation, à trancher en un mot.',
-  sgh:"D'une idée à une issue prête",
-  sgp:"Le building part d'une issue prête ; le shaping la fabrique. Cadrez une demande en direct avec les rôles product et architect, ou confiez-la à un workflow. Rien n'entre dans la file tant que vous ne l'avez pas dit.",
+  sgh:"La spec d'abord : d'une idée à une issue prête",
+  sgp:"Rien n'est construit sans spec. Le shaping l'écrit avec vous, dans votre repo, et la merge par une pull request ; l'issue qui y renvoie n'entre dans la file que quand vous le décidez. Cadrez en direct avec les rôles product et architect, ou confiez-le à un workflow.",
   sg1h:'Cadrer en direct, dans votre session', sg1p:"Le rôle product cadre le besoin avec vous, l'architect donne son avis (taille, slices). Les specs sont mergées par une PR et les issues publiées en <code>proposed</code>. Vous les passez en <code>ready</code> : le building démarre.",
   sg2h:'Ou laisser un workflow cadrer', sg2p:'Une ligne de backlog devient une feature prête, une capability devient des features et leurs slices par consensus product et architect, une opportunité reçoit un verdict argumenté.',
   sg3h:'Essayer sans rien installer', sg3p:"Shape light est un second plugin : le même shaping, depuis une session Claude dans le cloud, sans machine, sans Orca ni CLI. Le plus court chemin pour voir comment Runwright raisonne.",
@@ -997,7 +1109,7 @@ if (!still) {
 }
 
 /* --- la navigation montre le chapitre en cours --- */
-const CHAP = {top:'', factory:'factory', yours:'yours', layers:'yours', workflows:'yours', harness:'yours', ports:'yours', reliable:'reliable', resilience:'reliable', heal:'reliable', costs:'reliable', trust:'trust', charter:'trust', shaping:'shaping', dashboard:'dashboard', start:'dashboard', faq:'faq'};
+const CHAP = {top:'', specs:'specs', factory:'factory', yours:'yours', layers:'yours', workflows:'yours', harness:'yours', ports:'yours', reliable:'reliable', resilience:'reliable', heal:'reliable', costs:'reliable', trust:'trust', charter:'trust', shaping:'shaping', dashboard:'dashboard', start:'dashboard', faq:'faq'};
 const navl = [...document.querySelectorAll('.links a[href^="#"], #drawer ol a')];
 let chap = '';
 const paintFab = () => { const a = $(`#drawer ol a[href="#${chap}"]`); $('#fabl').textContent = a ? a.textContent : 'Menu'; };
@@ -1007,6 +1119,21 @@ const spy = new IntersectionObserver(es => es.forEach(e => {
   navl.forEach(a => a.setAttribute('aria-current', a.getAttribute('href') === '#' + chap));
   paintFab();
 }), {rootMargin:'-45% 0px -50% 0px'});
+/* --- la spec mène tout : un critère suivi de la spec au merge --- */
+const tsteps = [...document.querySelectorAll('#thread .tstep')];
+let tcur = 0, tauto = !still, ttimer = 0;
+function tshow(i) {
+  tcur = i;
+  tsteps.forEach((b, k) => { b.parentElement.classList.toggle('on', k === i); b.setAttribute('aria-pressed', k === i); });
+  $('#tfile').textContent = tsteps[i].dataset.file;
+  $('#tsample').innerHTML = tsteps[i].nextElementSibling.innerHTML;
+}
+tsteps.forEach((b, i) => b.addEventListener('click', () => { tauto = false; clearInterval(ttimer); tshow(i); }));
+tshow(0);
+new IntersectionObserver(([e]) => {
+  clearInterval(ttimer);
+  if (e.isIntersecting && tauto) ttimer = setInterval(() => tshow((tcur + 1) % tsteps.length), 4200);
+}, {threshold:.35}).observe($('#thread'));
 /* sur téléphone : un bouton flottant ouvre les sections depuis la gauche */
 const fab = $('#fab'), drw = $('#drawer');
 function menu(open) {

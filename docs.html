@@ -179,6 +179,7 @@ footer a{min-height:44px;display:inline-flex;align-items:center}
           <li><a class="l2" href="#messages">Mailboxes, journal, dashboard</a></li>
           <li><a class="l2" href="#families">Shaping and building</a></li>
           <li><a class="l2" href="#feature-path">The path of a feature</a></li>
+          <li><a class="l2" href="#spec-driven">Spec-driven</a></li>
         </ul></div>
         <div class="grp-box"><p class="grp">Use</p><ul>
           <li><a class="l1" href="#talking">Talking to the factory</a></li>
@@ -256,6 +257,7 @@ footer a{min-height:44px;display:inline-flex;align-items:center}
           <li><a class="l2" href="#fr-messages">Boîtes, journal, dashboard</a></li>
           <li><a class="l2" href="#fr-families">Shaping et building</a></li>
           <li><a class="l2" href="#fr-feature-path">Le chemin d'une feature</a></li>
+          <li><a class="l2" href="#fr-spec-driven">Piloté par la spec</a></li>
         </ul></div>
         <div class="grp-box"><p class="grp">Utiliser</p><ul>
           <li><a class="l1" href="#fr-talking">Parler à l'usine</a></li>
@@ -465,6 +467,20 @@ sets = ["tdd", "clean-code"]    <span class="c"># among tdd, bdd, ddd, clean-cod
   <li><b>Building.</b> The monitor sends <code>issue.triggered</code>; the first-mate (or the captain) runs <code>runwright next</code>, which starts the workflow the <a href="#triggers">triggers table</a> gives for the issue's status, type and size. The run plans, codes, proves, opens the PR, has it reviewed, waits for CI and merges, as the workflow says.</li>
   <li><b>Escalation.</b> When a run is stuck, it writes to its owner, the first-mate or the captain, who answers with a remedy. Only what falls outside the charter comes up to you.</li>
 </ol>
+
+<h3 id="spec-driven">Spec-driven: the spec leads</h3>
+<p>Runwright is spec-driven development run by agents: the spec is written first, merged first, and every later step answers to it.</p>
+<ul>
+  <li><b>Where specs live.</b> In the project's repo, under <code>[specs] dir</code> (default <code>specs</code>): a feature in <code>specs/features/&lt;slug&gt;.md</code>, a capability in <code>specs/capabilities/&lt;slug&gt;.md</code>. Files are named by a slug, never by a number: the issue number is the item's only number.</li>
+  <li><b>What a feature spec holds.</b> The problem, the proposal, the criteria and what is out of scope. Criteria are examples, numbered <code>C1</code>, <code>C2</code>… and never renumbered; a feature has at most four. A UI feature ends with its <code>## Preview</code> section, or the line <code>Preview: skipped</code>.</li>
+  <li><b>Merged before the issue.</b> Shaping writes the spec in a worktree and merges it by a pull request; only then is the issue published, <code>proposed</code>, with a <code>Spec:</code> link to the file on <code>main</code>.</li>
+  <li><b>Planned by criterion.</b> The architect writes one task per criterion, <code>- [ ] [C2] &lt;behaviour, and the test that proves it&gt;</code>, and checks that every criterion has a task and every task a criterion. Slices are cut along criteria.</li>
+  <li><b>Built by criterion.</b> The developer commits one task at a time, <code>&lt;type&gt;(&lt;ID&gt;): [C2] &lt;task&gt;</code>, with that task's tests green.</li>
+  <li><b>Reviewed by criterion.</b> The reviewer checks that each criterion has passing tests, each proving one behaviour, and cites the criterion in every blocking point.</li>
+  <li><b>When an agent decides alone.</b> A captain or the first-mate settles a product question in the spirit of the spec; contradicting the approved spec is in their charter's <i>Never</i>.</li>
+  <li><b>Given / When / Then.</b> The <code>bdd</code> rule set (off by default; switch it on with <code>[philosophy] sets = ["bdd"]</code>) has every role write and read criteria as scenarios, each checkable by looking at the product.</li>
+</ul>
+<p><b>What is not automated.</b> The roles hold the thread from criterion to test; the engine does not check it. Nothing marks a spec as shipped or reports a drift between a spec and the code after the merge: a requirement changes only through a later spec.</p>
 </section>
 
 <section aria-labelledby="talking">
@@ -1514,6 +1530,20 @@ sets = ["tdd", "clean-code"]    <span class="c"># parmi tdd, bdd, ddd, clean-cod
   <li><b>Building.</b> Le monitor envoie <code>issue.triggered</code> ; le first-mate (ou le captain) lance <code>runwright next</code>, qui démarre le workflow que la <a href="#fr-triggers">table des triggers</a> donne pour le statut, le type et la taille de l'issue. Le run planifie, code, prouve, ouvre la PR, la fait relire, attend la CI et merge, selon ce que dit le workflow.</li>
   <li><b>Escalade.</b> Quand un run est bloqué, il écrit à son propriétaire, le first-mate ou le captain, qui répond par un remède. Seul ce qui sort du charter remonte jusqu'à vous.</li>
 </ol>
+
+<h3 id="fr-spec-driven">Piloté par la spec : la spec mène</h3>
+<p>Runwright, c'est le développement piloté par la spec, joué par des agents : la spec est écrite d'abord, mergée d'abord, et chaque étape suivante lui répond.</p>
+<ul>
+  <li><b>Où vivent les specs.</b> Dans le repo du projet, sous <code>[specs] dir</code> (par défaut <code>specs</code>) : une feature dans <code>specs/features/&lt;slug&gt;.md</code>, une capability dans <code>specs/capabilities/&lt;slug&gt;.md</code>. Les fichiers sont nommés par un slug, jamais par un numéro : le numéro de l'issue est le seul numéro de l'item.</li>
+  <li><b>Ce que contient une spec de feature.</b> Le problème, la proposition, les critères et ce qui est hors périmètre. Les critères sont des exemples, numérotés <code>C1</code>, <code>C2</code>… et jamais renumérotés ; une feature en a au plus quatre. Une feature d'interface se termine par sa section <code>## Preview</code>, ou la ligne <code>Preview: skipped</code>.</li>
+  <li><b>Mergée avant l'issue.</b> Le shaping écrit la spec dans un worktree et la merge par une pull request ; alors seulement l'issue est publiée, <code>proposed</code>, avec un lien <code>Spec:</code> vers le fichier sur <code>main</code>.</li>
+  <li><b>Planifiée par critère.</b> L'architect écrit une tâche par critère, <code>- [ ] [C2] &lt;comportement, et le test qui le prouve&gt;</code>, et vérifie que chaque critère a une tâche et chaque tâche un critère. Les tranches se découpent selon les critères.</li>
+  <li><b>Construite par critère.</b> Le developer commite une tâche à la fois, <code>&lt;type&gt;(&lt;ID&gt;): [C2] &lt;tâche&gt;</code>, avec les tests de cette tâche verts.</li>
+  <li><b>Relue par critère.</b> Le reviewer vérifie que chaque critère a des tests verts, chacun prouvant un comportement, et cite le critère dans chaque point bloquant.</li>
+  <li><b>Quand un agent décide seul.</b> Un captain ou le first-mate tranche une question produit dans l'esprit de la spec ; contredire la spec validée figure dans le <i>Jamais</i> de leur charte.</li>
+  <li><b>Given / When / Then.</b> Le set de règles <code>bdd</code> (désactivé par défaut ; activez-le avec <code>[philosophy] sets = ["bdd"]</code>) fait écrire et lire les critères en scénarios par tous les rôles, chacun vérifiable en regardant le produit.</li>
+</ul>
+<p><b>Ce qui n'est pas automatisé.</b> Ce sont les rôles qui tiennent le fil du critère au test ; le moteur ne le vérifie pas. Rien ne marque une spec comme livrée ni ne signale un écart entre une spec et le code après le merge : une exigence ne change que par une spec ultérieure.</p>
 </section>
 
 <section aria-labelledby="fr-talking">
