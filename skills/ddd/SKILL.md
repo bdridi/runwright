@@ -17,7 +17,7 @@ Its checkable practices are the rules of the set `ddd` (R-glossary-words, R-code
 ## 2. Language of the specs, the code and the product
 
 - **Specs are in the specs language**: the specs language the project sets in `.runwright/config.toml`, English by default. In English, a domain term and its code name are the same word: nothing to translate.
-- **Product copy stays in the product's language.** A criterion is checked by looking at the product, which displays its text in its own language: Gherkin quotes that text verbatim (`Then she sees « Voir ma trajectoire »`). The link between a criterion and its test is the tag (`@FEAT-NNN-Cn`), never the text of the scenario.
+- **Product copy stays in the product's language.** A criterion is checked by looking at the product, which displays its text in its own language: Gherkin quotes that text verbatim (`Then she sees « Voir ma trajectoire »`). The link between a criterion and its test is the tag R-given-when-then gives (set `bdd`), never the text of the scenario.
 - **The glossary is the only mapping.** A term enters it with its definition, its code name and its UI wording at the same time. The code uses no domain name that is not in it. A renaming happens in the glossary first, then in the code.
 - A notion with no equivalent in English (a local legal status, a national savings product) keeps its original name, as a loanword, in the glossary and in the code.
 
