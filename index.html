@@ -61,6 +61,28 @@ nav.top .wrap{display:flex;align-items:center;gap:20px;padding:12px max(5vw,16px
 .links a:hover,.links a[aria-current=true]{color:var(--ink)}
 .links a[aria-current=true]{box-shadow:inset 0 -3px var(--route)}
 .links a.doc{color:var(--ink);font-weight:600}
+.fab{display:none}
+.drawer{position:fixed;inset:0;z-index:20;visibility:hidden;transition:visibility 0s .28s}
+.drawer.open{visibility:visible;transition:none}
+.drawer .veil{position:absolute;inset:0;background:rgb(13 28 36/.5);opacity:0;transition:opacity .28s}
+.drawer.open .veil{opacity:1}
+.drawer .panel{position:absolute;left:0;top:0;bottom:0;width:min(310px,84vw);background:var(--land);border-right:2px solid var(--ink);box-shadow:6px 0 0 var(--route);transform:translateX(-105%);transition:transform .28s cubic-bezier(.2,.8,.2,1);display:flex;flex-direction:column;overflow-y:auto;padding:16px 18px 22px}
+.drawer.open .panel{transform:none}
+.drawer .dhead{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}
+.drawer .x{width:44px;height:44px;border-radius:50%;border:2px solid var(--ink);background:none;color:var(--ink);font-size:22px;line-height:1;cursor:pointer}
+.drawer ol{list-style:none;margin:0;padding:0 0 0 30px;position:relative;display:grid;gap:2px}
+.drawer ol::before{content:"";position:absolute;left:9px;top:22px;bottom:22px;border-left:3px dashed var(--route)}
+.drawer ol a{position:relative;display:block;padding:11px 12px;border-radius:10px;text-decoration:none;color:var(--ink);font-size:18px;font-weight:600}
+.drawer ol a::before{content:"";position:absolute;left:-28px;top:50%;width:17px;height:17px;margin-top:-8.5px;border-radius:50%;background:var(--panel);border:3px solid var(--ink);box-sizing:border-box}
+.drawer ol a[aria-current=true]{background:var(--soft)}
+.drawer ol a[aria-current=true]::before{background:var(--route);border-color:var(--route)}
+.drawer .dfoot{margin-top:auto;padding-top:20px;display:grid;gap:10px}
+.drawer .dfoot .btn{justify-content:center}
+@media(max-width:780px){.links{display:none}nav.top .wrap{justify-content:space-between}
+.fab{display:inline-flex;position:fixed;left:14px;bottom:max(16px,env(safe-area-inset-bottom));z-index:15;align-items:center;gap:10px;min-height:50px;max-width:calc(100vw - 28px);padding:0 20px 0 14px;border-radius:999px;border:2px solid var(--ink);background:var(--ink);color:var(--land);font:600 16px Overpass,sans-serif;box-shadow:4px 4px 0 var(--route);cursor:pointer;transition:transform .2s,opacity .2s}
+.fab svg{flex:none}.fab span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fab.hide{transform:translateY(90px);opacity:0}}
+@media(prefers-reduced-motion:reduce){.drawer .panel,.drawer .veil,.fab{transition:none}}
 .gh{display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;border-radius:50%;color:var(--ink)}
 .gh:hover{color:var(--route)}
 .btn{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 20px;border-radius:999px;border:2px solid var(--ink);background:var(--ink);color:var(--land);font:600 16px Overpass,sans-serif;text-decoration:none;cursor:pointer}
@@ -353,6 +375,17 @@ footer nav{display:flex;gap:18px;flex-wrap:wrap}
     <a class="btn" href="#start" data-k="nGo">Get started</a>
   </div>
 </nav>
+<button class="fab" id="fab" type="button" aria-controls="drawer" aria-expanded="false"><svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><path d="M3 6h16M3 11h16M3 16h10" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg><span id="fabl">Menu</span></button>
+<div class="drawer" id="drawer" aria-hidden="true" inert>
+  <div class="veil" data-close></div>
+  <nav class="panel" data-a="aria-label:aDrw" aria-label="Sections of the page">
+    <div class="dhead"><a class="brand" href="#top" data-close><svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="13" fill="none" stroke="currentColor" stroke-width="2"/><path d="M6 18 C10 8, 18 20, 22 10" fill="none" stroke="var(--route)" stroke-width="3" stroke-linecap="round"/><circle cx="22" cy="10" r="3" fill="var(--route)"/></svg>Runwright</a><button class="x" type="button" data-close data-a="aria-label:aClose" aria-label="Close the menu">×</button></div>
+    <ol>
+      <li><a href="#factory" data-k="n1">Factory</a></li><li><a href="#yours" data-k="n2">Yours</a></li><li><a href="#reliable" data-k="n3">Reliable</a></li><li><a href="#trust" data-k="n4">Trust</a></li><li><a href="#shaping">Shaping</a></li><li><a href="#dashboard">Dashboard</a></li><li><a href="#start" data-k="n5">Get started</a></li><li><a href="#faq">FAQ</a></li>
+    </ol>
+    <div class="dfoot"><a class="btn" href="docs.html" data-k="cta2">Read the docs</a><a class="btn ghost" href="https://github.com/bdridi/runwright">GitHub</a></div>
+  </nav>
+</div>
 
 <header class="band hero" id="top">
   <svg class="contours" id="contours" aria-hidden="true"></svg>
@@ -748,7 +781,7 @@ const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;', '<':'&lt;', '>
 
 /* --- les deux langues : l'anglais est dans le HTML, le français ici --- */
 const FR = {
-  n1:'Usine', n2:'À vous', n3:'Fiable', n4:'Confiance', nGo:'Démarrer', aGh:'Runwright sur GitHub',
+  n1:'Usine', n2:'À vous', n3:'Fiable', n4:'Confiance', n5:'Démarrer', aDrw:'Sections de la page', aClose:'Fermer le menu', nGo:'Démarrer', aGh:'Runwright sur GitHub',
   h1:"Une usine d'agents qui livre votre backlog, selon vos règles",
   lede:"Runwright fait travailler des agents Claude sur vos issues GitHub, du besoin cadré à la pull request mergée. Vous parlez à un seul agent, le first-mate. Derrière lui, toute une usine joue vos workflows, applique vos règles, et se répare quand quelque chose casse.",
   cta1:'Démarrer en trois gestes', cta2:'Lire la doc',
@@ -964,13 +997,29 @@ if (!still) {
 }
 
 /* --- la navigation montre le chapitre en cours --- */
-const CHAP = {factory:'factory', yours:'yours', layers:'yours', workflows:'yours', harness:'yours', ports:'yours', reliable:'reliable', resilience:'reliable', heal:'reliable', costs:'reliable', trust:'trust', charter:'trust', shaping:'shaping', dashboard:'dashboard', start:'dashboard', faq:'faq'};
-const navl = [...document.querySelectorAll('.links a[href^="#"]')];
+const CHAP = {top:'', factory:'factory', yours:'yours', layers:'yours', workflows:'yours', harness:'yours', ports:'yours', reliable:'reliable', resilience:'reliable', heal:'reliable', costs:'reliable', trust:'trust', charter:'trust', shaping:'shaping', dashboard:'dashboard', start:'dashboard', faq:'faq'};
+const navl = [...document.querySelectorAll('.links a[href^="#"], #drawer ol a')];
+let chap = '';
+const paintFab = () => { const a = $(`#drawer ol a[href="#${chap}"]`); $('#fabl').textContent = a ? a.textContent : 'Menu'; };
 const spy = new IntersectionObserver(es => es.forEach(e => {
   if (!e.isIntersecting) return;
-  const c = CHAP[e.target.id];
-  navl.forEach(a => a.setAttribute('aria-current', a.getAttribute('href') === '#' + c));
+  chap = e.target.id === 'start' ? 'start' : CHAP[e.target.id];
+  navl.forEach(a => a.setAttribute('aria-current', a.getAttribute('href') === '#' + chap));
+  paintFab();
 }), {rootMargin:'-45% 0px -50% 0px'});
+/* sur téléphone : un bouton flottant ouvre les sections depuis la gauche */
+const fab = $('#fab'), drw = $('#drawer');
+function menu(open) {
+  drw.classList.toggle('open', open); drw.inert = !open;
+  drw.setAttribute('aria-hidden', !open); fab.setAttribute('aria-expanded', open);
+  document.body.style.overflow = open ? 'hidden' : '';
+  if (open) ($('#drawer ol a[aria-current=true]') || $('#drawer ol a')).focus(); else fab.focus({preventScroll:true});
+}
+fab.addEventListener('click', () => menu(true));
+drw.querySelectorAll('[data-close], a').forEach(el => el.addEventListener('click', () => menu(false)));
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && drw.classList.contains('open')) menu(false); });
+/* le bouton s'efface au-dessus du pied de page, pour ne rien cacher */
+new IntersectionObserver(([e]) => fab.classList.toggle('hide', e.isIntersecting)).observe($('footer'));
 Object.keys(CHAP).forEach(id => { const el = document.getElementById(id); if (el) spy.observe(el); });
 
 /* --- l'usine : onze pièces, deux niveaux --- */
@@ -1430,7 +1479,7 @@ function setLang(l) {
   document.querySelectorAll('.lang button').forEach(b => b.setAttribute('aria-pressed', b.dataset.l === l));
   copies.forEach(b => b.textContent = t('copy'));
   minis.forEach(el => renderMini(el, still ? MINIS[l][el.dataset.m].length : Math.min(+el.dataset.n || MINIS[l][el.dataset.m].length, MINIS[l][el.dataset.m].length)));
-  drawRing(); showWf(wf); drawMachine(); drawParts(); drawLayers(); setOpen(opened); drawStack(); drawFall(); drawPlug(); drawContours();
+  paintFab(); drawRing(); showWf(wf); drawMachine(); drawParts(); drawLayers(); setOpen(opened); drawStack(); drawFall(); drawPlug(); drawContours();
   if (geo) start();
   try { localStorage.setItem('rw-lang', l); } catch {}
 }
