@@ -114,9 +114,9 @@ class LaunchViewTest(EffectiveTestCase):
         self.assertEqual("A launcher's --trust/--gate can only tighten these.", lines[-1])
 
     def test_c2_the_cell_and_its_layer_are_said(self):
-        self.project('[triggers]\n"ready.Task.large" = "frame"\n')
+        self.project('[triggers]\n"ready.Task.large" = "quick"\n')
         self.host.add_issue(PROJECT, 171, type="Task", fields={"Runwright Status": "ready", "Runwright Size": "large"})
-        self.assertIn("workflow  frame  (triggers ready.Task.large, project)", self.view(171))
+        self.assertIn("workflow  quick  (triggers ready.Task.large, project)", self.view(171))
 
     def test_c2_a_director_status_of_the_project_routes_to_its_workflow(self):
         self.project('[queue]\ndirector = ["to-spike"]\n[triggers]\n"to-spike.*" = "spike"\n')

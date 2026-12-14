@@ -627,19 +627,6 @@ class TestShaping(unittest.TestCase):
         launched = [line.rsplit("(", 1)[1].partition(":")[0] for line in sorted(lines, key=_size_order)]
         self.assertEqual(["strict-quick", "build"], launched)
 
-    def test_frame_up_to_publish_issues(self):
-        bench = BenchWithoutCi()
-        bench.orch.script("product", [done("cut", drafts=self.DRAFTS)])
-        bench.orch.script("architect", [{"result": "agreed", "summary": "cut holds"}])
-        run = bench.run("frame", bench.state("frame", "f1", request="Wishlist capability"))
-
-        self.assertEqual("done", bench.play(run))
-
-        self.assertEqual([("worktree", "ok"), ("split", "done"), ("slice", "agreed"), ("propose", "ok"),
-                          ("ready", "approve"), ("merge", "ok"), ("publish", "ok"), ("cleanup", "ok")],
-                         bench.results("f1"))
-        self._check_published_issues(bench)
-
     def test_shape_objections_send_back_to_the_product(self):
         bench = BenchWithoutCi()
         bench.orch.script("product", [done("v1", drafts=self.DRAFTS[1:]), done("v2", drafts=self.DRAFTS[1:])])

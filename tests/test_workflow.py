@@ -65,9 +65,9 @@ class TestWorkflow(unittest.TestCase):
         self.assertEqual("", workflow.removed_note("nope"))
 
     def test_the_builtins_load_with_the_default_config(self):
-        """The eight built-in workflows are valid with the roles of config/default.toml and the 13 actions."""
+        """The seven built-in workflows are valid with the roles of config/default.toml and the 13 actions."""
         found = workflow.discover(None)
-        self.assertEqual(set(found), {"shape", "frame", "build", "quick", "strict-quick", "heal", "qualify", "spike"})
+        self.assertEqual(set(found), {"shape", "build", "quick", "strict-quick", "heal", "qualify", "spike"})
         for name, path in found.items():
             with self.subTest(workflow=name):
                 flow = workflow.load(path)
@@ -108,11 +108,9 @@ class TestWorkflow(unittest.TestCase):
                 self.assertEqual(workflow.Transition("escalate"), flow.nodes["home_cleanup"].on["red"])
 
     def test_the_shapings_end_with_publish_issues(self):
-        for name in ("shape", "frame"):
-            with self.subTest(workflow=name):
-                flow = workflow.load(workflow.discover(None)[name])
-                self.assertEqual(flow.family, "shaping")
-                self.assertEqual(flow.nodes["publish"].target, ["publish_issues"])
+        flow = workflow.load(workflow.discover(None)["shape"])
+        self.assertEqual(flow.family, "shaping")
+        self.assertEqual(flow.nodes["publish"].target, ["publish_issues"])
 
     def test_refuses_an_unknown_key_with_its_line(self):
         error = self._refuse(MINIMAL.replace("    role: developer\n", "    role: developer\n    colour: red\n"))

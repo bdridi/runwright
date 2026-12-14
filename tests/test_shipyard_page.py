@@ -14,7 +14,7 @@ from runwright import cli, commands, shipyard
 from tests.node_script import run_node
 from tests.test_dashboard_english import EMPTY_OVERVIEW, FAKE_BROWSER, PAGE, _labels, _play, _words
 
-PLUGIN = ["build", "frame", "heal", "qualify", "quick", "shape", "strict-quick"]
+PLUGIN = ["build", "heal", "qualify", "quick", "shape", "strict-quick"]
 DESCRIPTIONS = {"build": "Plan, code, prove and review an issue.", "shape": "Frame a request into issues."}
 
 
@@ -24,12 +24,12 @@ def _row(name, layer, family="building", input="issue", **more):
 
 
 def _orchard() -> dict:
-    """The project `acme/orchard`: the 7 workflows of the plugin, `review-only` of the machine, `build` of the
+    """The project `acme/orchard`: the 6 workflows of the plugin, `review-only` of the machine, `build` of the
     project."""
-    plugin = [_row(name, "plugin", "shaping" if name in ("shape", "frame") else "building",
+    plugin = [_row(name, "plugin", "shaping" if name == "shape" else "building",
                    "request" if name == "shape" else "issue or request" if name == "quick" else "issue",
                    **({"overridden_by": "project"} if name == "build" else {})) for name in PLUGIN]
-    plugin[4]["input"] = "issue_or_request"
+    plugin[3]["input"] = "issue_or_request"
     return {"project": "acme/orchard", "project_layer": True,
             "workflows": plugin + [_row("review-only", "machine"), _row("build", "project", overrides=["plugin"])]}
 
@@ -47,10 +47,10 @@ def _sections(html: str) -> dict:
 class ShipyardListTest(unittest.TestCase):
     def test_c1_the_sections_by_layer_with_their_count(self):
         sections = _sections(_list(_orchard(), "acme/orchard"))
-        self.assertEqual(["Plugin 7", "Machine 1", "Project orchard 1"], list(sections))
+        self.assertEqual(["Plugin 6", "Machine 1", "Project orchard 1"], list(sections))
 
     def test_c1_a_row_says_the_name_family_input_and_description(self):
-        plugin = _sections(_list(_orchard(), "acme/orchard"))["Plugin 7"]
+        plugin = _sections(_list(_orchard(), "acme/orchard"))["Plugin 6"]
         rows = {_words(row).split()[0]: _words(row) for row in re.findall(r'<a class="sy-row.*?</a>', plugin, re.S)}
         self.assertIn("build building input: issue Plan, code, prove and review an issue.", rows["build"])
         self.assertIn("shape shaping input: request Frame a request into issues.", rows["shape"])
@@ -59,9 +59,9 @@ class ShipyardListTest(unittest.TestCase):
 
     def test_c1_the_plugin_build_is_greyed_and_the_project_one_replaces_the_plugin(self):
         sections = _sections(_list(_orchard(), "acme/orchard"))
-        under = re.search(r'<a class="sy-row under".*?</a>', sections["Plugin 7"], re.S).group()
+        under = re.search(r'<a class="sy-row under".*?</a>', sections["Plugin 6"], re.S).group()
         self.assertIn("overridden by project", _words(under))
-        self.assertEqual(1, sections["Plugin 7"].count("sy-row under"))
+        self.assertEqual(1, sections["Plugin 6"].count("sy-row under"))
         self.assertIn("overrides plugin", _words(sections["Project orchard 1"]))
         self.assertNotIn("sy-row under", sections["Project orchard 1"])
 
@@ -69,7 +69,7 @@ class ShipyardListTest(unittest.TestCase):
         found = {**_orchard(), "project": None, "project_layer": False,
                  "workflows": [w for w in _orchard()["workflows"] if w["layer"] != "project"]}
         html = _list(found)
-        self.assertEqual(["Plugin 7", "Machine 1"], list(_sections(html)))
+        self.assertEqual(["Plugin 6", "Machine 1"], list(_sections(html)))
         self.assertIn("Choose a project to see its own workflows.", _words(html))
 
     def test_c1_a_workflow_with_an_unknown_family_has_no_chip(self):
@@ -106,7 +106,7 @@ class ShipyardValidityTest(unittest.TestCase):
 
     def test_c2_each_valid_row_says_valid_without_an_error(self):
         sections, _ = self._orchard_with_broken_review()
-        for layer in ("Plugin 7", "Machine 1"):
+        for layer in ("Plugin 6", "Machine 1"):
             self.assertEqual(len(re.findall(r'<a class="sy-row', sections[layer])), sections[layer].count(">valid<"))
             self.assertNotIn("invalid", sections[layer])
             self.assertNotIn('class="err"', sections[layer])

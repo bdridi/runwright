@@ -16,7 +16,7 @@ bin/runwright                   the CLI entry point: python3, adds the repo root
 bin/runwright-launcher          the launcher copied to ~/.local/bin/runwright: runs the bin/runwright of the highest
                                 version in the Claude Code cache (standalone, no import of runwright)
 config/default.toml             the default configuration (roles, trust levels, charters, capacity, defaults)
-workflows/*.yaml                the built-in workflows: shape, frame, build, quick, strict-quick, heal, qualify, spike
+workflows/*.yaml                the built-in workflows: shape, build, quick, strict-quick, heal, qualify, spike
 philosophy/values.md            the plugin layer of the director's philosophy: its default values (§5); outside
                                 `skills/`, Claude Code loads nothing from `philosophy/` as a skill
 philosophy/meditations/*.md     the plugin layer of its meditations: the starting ones
@@ -99,7 +99,7 @@ like a story; displayed messages, docstrings, comments and test names in English
 
 ## 2. The workflow grammar
 
-Header: `name`, `family` (`shaping` | `building`), `input` (`issue` | `request` | `issue_or_request`: `frame`, which starts from an issue with its title and body as the request, or from a request), `start`, `nodes`. Optional:
+Header: `name`, `family` (`shaping` | `building`), `input` (`issue` | `request` | `issue_or_request`: starts from an issue, its title and body as the request, or from a request), `start`, `nodes`. Optional:
 `description`, `gates` (nothing else).
 
 A node has **exactly one** of these keys: `role`, `action`, `gate`, `parallel`. And:
@@ -593,7 +593,6 @@ machine_lanes = 10             # all projects together; reserved to the plugin a
 | File | Family | What it does |
 |---|---|---|
 | `shape.yaml` | shaping | a request or a backlog line → a ready feature (product, architect advice: size tiny/small/medium/large and technical points) → gate `ready` → `publish_issues` |
-| `frame.yaml` | shaping | a capability or a big request → several features and their slices, by product + architect consensus (capped back and forth), strategic ADRs → gate `ready` → `publish_issues` |
 | `build.yaml` | building | an issue → `worktree` → plan (architect) → gate `plan` → code (developer) → `proof` → `push` + `open_pull_request` → review (reviewer) → `wait_ci` → gate `merge` → `merge` → `cleanup` |
 | `quick.yaml` | building | an issue → `worktree` → code (developer) → `proof` → `push` + `open_pull_request` → `wait_ci` → gate `merge` → `merge` → `cleanup` |
 | `strict-quick.yaml` | building | an issue → `worktree` → code (developer) → `proof` → validate (reviewer) → `push` + `open_pull_request` → `comment_report` → `wait_ci` → gate `merge` → `merge` → `cleanup` |
@@ -604,8 +603,8 @@ machine_lanes = 10             # all projects together; reserved to the plugin a
 In `build`, `heal`, `quick` and `strict-quick`, a `wait_ci` in `conflict` (PR in conflict with its base)
 leads to `resolve` (developer: merges the default branch, only once) → `proof`, then the rest of the workflow.
 
-A `merge` in `base_modified` ("Base branch was modified") goes back to `wait_ci` in these four workflows; `frame` and
-`shape`, without CI, replay `merge`. Two returns at most, then the run escalates `merge.loop`; a project workflow that
+A `merge` in `base_modified` ("Base branch was modified") goes back to `wait_ci` in these four workflows; `shape`,
+without CI, replays `merge`. Two returns at most, then the run escalates `merge.loop`; a project workflow that
 does not list this result escalates `merge.base_modified`. After `base_modified`, the run goes through `wait_ci` and
 `merge_gate` again: under `ask`, the director approves again.
 
@@ -695,7 +694,7 @@ folder, named like the GitHub repo of `project` (like the folder if `project` is
 
 ## 12. Shaping in a worktree
 
-Shaping works like building: never in place on the default branch of the home repo. `shape` and `frame` play
+Shaping works like building: never in place on the default branch of the home repo. `shape` plays
 `worktree` (home repo) → roles (product, architect) in this worktree → `push` + `open_pull_request` (the specs PR) →
 gate `ready` (the owner's review is the PR) → `merge` → `publish_issues` → `cleanup`. The nodes have no
 `for_each`: an action outside `for_each` plays the home repo, and `scope.resolve_in_play(..., family="shaping")` returns
@@ -714,7 +713,7 @@ gate `ready` (the owner's review is the PR) → `merge` → `publish_issues` →
 - **Conflicts at merge**: `merge` first updates the branch: `git fetch`, and if `origin/<default>` is not an
   ancestor of the branch, `git merge --no-edit origin/<default>` then `git push` (without force: the resolution of a
   conflict, committed in a merge and pushed, is kept); a merge conflict → `git merge --abort` and result `conflict`.
-  In `shape`, `frame`, `build`, `quick` and `strict-quick`, `conflict` → `escalate` (cause `merge.conflict`).
+  In `shape`, `build`, `quick` and `strict-quick`, `conflict` → `escalate` (cause `merge.conflict`).
 - **Shared index files** (e.g. `<specs>/features/README.md`): nothing coded for them. A project regenerates them with an action
   (`[actions.reindex] command = "..."`, which commits the result) that it places in its own workflow
   (`.runwright/workflows/shape.yaml`) before `merge`; otherwise it does not commit them in the specs branches.

@@ -38,7 +38,7 @@ Need = "shape"
 lanes = 2                      # live runs of the family per project
 machine_lanes = 10             # all projects together; reserved to the machine (~/.runwright/config.toml)
 
-[capacity.shaping]             # `family: shaping` (shape, frame, qualify); the live /runwright:shape takes none
+[capacity.shaping]             # `family: shaping` (shape, qualify); the live /runwright:shape takes none
 lanes = 2
 machine_lanes = 10
 
