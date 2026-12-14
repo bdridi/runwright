@@ -68,6 +68,14 @@ class TestPublish(unittest.TestCase):
                          ["open_pull_request", "merge"])
         self.assertEqual(self.ports.orchestrator.worktrees, [])
 
+    def test_c4_an_interactive_publish_closes_the_issues_its_drafts_answer(self):
+        self.host.add_issue(PROJECT, 120, "Search", type="Idea")
+        self.host.add_issue(PROJECT, 123, "Filters", type="Need")
+        pile = [{**DRAFTS[0], "answers": [120]}, {**DRAFTS[1], "answers": [120, 123]}]
+        publish.publish(self.ports, self.config, self._open().id, pile)
+        self.assertEqual(["closed", "closed"], [self.host.get_issue(PROJECT, n).state for n in (120, 123)])
+        self.assertEqual(2, sum(1 for project, n, body in self.host.comments if body.startswith("Shaped into")))
+
     def test_publish_of_a_space_opened_under_the_folder_name_keeps_its_key(self):
         state = self._open()  # space filed under "app"
         self.config["repos"] = [{"name": "renamed", "path": "/clones/app"}]  # "app": the folder name of the clone
