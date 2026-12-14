@@ -185,6 +185,7 @@ scratch: their conversation is lost, their mailbox and charter put them back to 
 | `runwright remedy <run> <remedy> [--node --instruction --role --answer --repo --decided-alone]` | answers an escalation |
 | `runwright mission start\|report\|close --project p --milestone m` | a mission (a milestone) |
 | `runwright workspace "<subject>"` · `runwright publish <id> --drafts f.json` | interactive shaping (`/runwright:shape`) |
+| `runwright file-issue --project p --type Need --title t --status none --caller product` | the product files a need outside any run (`/runwright:need "<idea>"`) |
 | `runwright setup` · `runwright upgrade [--restart-sessions]` | install the machine; move to the installed version |
 | `runwright config --effective [--project p] [--issue N]` | each effective value and its layer; what a launch would resolve |
 | `runwright config --complete [--machine]` | adds to the config file (of the project, or of the machine) the settings it lacks, as comments |
