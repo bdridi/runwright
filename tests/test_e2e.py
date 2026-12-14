@@ -789,10 +789,10 @@ class TestDashboard(unittest.TestCase):
             db = str(Path(folder) / "runwright.db")
             bench = BenchWithoutCi(db)
             bench.host.add_issue(PROJECT, 7, "Add a wishlist", parent=10)
-            bench.store.save_mission({"id": "mi1", "project": PROJECT, "issue": 10,
+            bench.store.save_mission({"id": "mi1", "project": PROJECT, "issue": 10, "title": "v1",
                                      "captain": f"captain:{PROJECT}:10", "status": "active"})
             bench.orch.script("architect", [done("plan written")])
-            run = bench.run("build", bench.state("build", "b1", issue=7, mode="assisted", mission="v1",
+            run = bench.run("build", bench.state("build", "b1", issue=7, mode="assisted", mission="mi1",
                                                 owner=f"captain:{PROJECT}:10"))
             self.assertEqual("escalated", bench.play(run))
 

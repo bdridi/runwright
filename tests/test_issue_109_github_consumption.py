@@ -67,11 +67,11 @@ class RoundCacheTest(BuildingCase):
         self.assertEqual(reads(self.host, "issues_with_field"), [])
 
     def test_a_ready_issue_and_its_open_blocker_cost_no_read_in_a_mission(self):
-        self.host.add_milestone(PROJECT, "CAP-1", ORDERS)
-        self.host.add_issue(PROJECT, 2, milestone="CAP-1")
-        self.host.issues[(PROJECT, 1)].milestone = "CAP-1"
+        self.host.add_mission(PROJECT, 9001, ORDERS)
+        self.host.add_issue(PROJECT, 2, parent=9001)
+        self.host.issues[(PROJECT, 1)].parent = 9001
         self.host.issues[(PROJECT, 1)].blocked_by = [2]
-        start_mission(self.ports, self.config, PROJECT, "CAP-1")
+        start_mission(self.ports, self.config, PROJECT, 9001)
         self.ready(1)
         self.host.calls.clear()
         self.tick([monitor.probe_issues])
@@ -91,7 +91,7 @@ class RoundCacheTest(BuildingCase):
         self.assertEqual(reads(self.host, "set_field"), [("set_field", PROJECT, 1, "Runwright Status", "ready")])
 
     def facts_to_captain(self):
-        return self.ports.orchestrator.messages_to(f"captain:{PROJECT}:CAP-1", "fact")
+        return self.ports.orchestrator.messages_to(f"captain:{PROJECT}:9001", "fact")
 
 
 class OpenIssuesAdapterTest(unittest.TestCase):
@@ -112,10 +112,10 @@ class AlreadySentBeforeOwnerTest(BuildingCase):
 
     def setUp(self):
         super().setUp()
-        self.host.add_milestone(PROJECT, "CAP-1", ORDERS)
-        self.host.add_issue(PROJECT, 1, milestone="CAP-1")
-        self.store.save_mission({"id": "mi1", "project": PROJECT, "milestone": "CAP-1", "status": "active",
-                                 "captain": f"captain:{PROJECT}:CAP-1"})
+        self.host.add_mission(PROJECT, 9001, ORDERS)
+        self.host.add_issue(PROJECT, 1, parent=9001)
+        self.store.save_mission({"id": "mi1", "project": PROJECT, "issue": 9001, "title": "CAP-1", "status": "active",
+                                 "captain": f"captain:{PROJECT}:9001"})
         self.run_of(9, "done", "shape-1")  # a run in the database: the project is known
 
     def test_a_ready_issue_already_reported_does_not_read_its_owner(self):
@@ -126,7 +126,7 @@ class AlreadySentBeforeOwnerTest(BuildingCase):
         self.assertEqual(reads(self.host, "get_issue"), [])
 
     def test_an_opportunity_already_reported_does_not_read_its_owner(self):
-        self.host.add_issue(PROJECT, 2, type="Opportunity", milestone="CAP-1")
+        self.host.add_issue(PROJECT, 2, type="Opportunity", parent=9001)
         self.host.set_field(PROJECT, 2, "Runwright Status", "proposed")
         monitor.probe_issues(self.ports, self.config, NOW)
         self.host.calls.clear()
@@ -137,14 +137,14 @@ class AlreadySentBeforeOwnerTest(BuildingCase):
         self.store.save_run({"id": "r1", "workflow": "build", "family": "building", "project": PROJECT, "issue": 1,
                              "mode": "autopilot", "node": "ci", "status": "waiting", "context": {}, "pid": 42})
         tick = lambda: monitor.tick(self.ports, self.config, NOW, {}, pid_alive=lambda pid: False, probes=[])
-        self.assertIn("sent run.dead to captain:acme/app:CAP-1", tick())
+        self.assertIn("sent run.dead to captain:acme/app:9001", tick())
         self.host.calls.clear()
         tick()
         self.assertEqual(reads(self.host, "get_issue"), [])
 
 
 class SlimMilestoneTest(unittest.TestCase):
-    """C2: the milestone query only reads number, title, state, url and blockers."""
+    """C2: the milestone and sub-issues queries only reads number, title, state, url and blockers."""
 
     def test_the_adapter_reads_a_node_without_labels_or_fields(self):
         node = {"number": 7, "title": "FEAT-001", "state": "OPEN", "url": "u", "blockedBy": {"nodes": [{"number": 3}]}}
@@ -158,23 +158,32 @@ class SlimMilestoneTest(unittest.TestCase):
         self.assertNotIn("issueFieldValues", query)
         self.assertNotIn("body", query)
 
+    def test_the_sub_issues_query_reads_no_labels_or_fields_either(self):
+        node = {"number": 7, "title": "FEAT-001", "state": "OPEN", "url": "u", "blockedBy": {"nodes": [{"number": 3}]}}
+        runner = FakeRunner(("subIssues(", graphql({"repository": {"issue": {"subIssues": {"nodes": [node]}}}})))
+        (issue,) = GitHub(runner).sub_issues("o/r", 2)
+        self.assertEqual((issue.number, issue.blocked_by, issue.labels), (7, [3], []))
+        query = " ".join(runner.calls[0][0])
+        self.assertNotIn("issueFieldValues", query)
+        self.assertNotIn("body", query)
 
-class MilestoneIntervalTest(BuildingCase):
-    MISSION = f"{PROJECT}:CAP-1"
+
+class MissionIntervalTest(BuildingCase):
+    MISSION = f"{PROJECT}#9001"
 
     def setUp(self):
         super().setUp()
-        monitor._MILESTONES.clear()
-        self.addCleanup(monitor._MILESTONES.clear)
-        self.host.add_issue(PROJECT, 49, "A", milestone="CAP-1")
-        self.store.save_mission({"id": self.MISSION, "project": PROJECT, "milestone": "CAP-1", "status": "active",
+        monitor._MISSIONS.clear()
+        self.addCleanup(monitor._MISSIONS.clear)
+        self.host.add_issue(PROJECT, 49, "A", parent=9001)
+        self.store.save_mission({"id": self.MISSION, "project": PROJECT, "issue": 9001, "title": "CAP-1", "status": "active",
                                  "captain": f"captain:{self.MISSION}", "orders": {}, "issues": []})
 
     def probe(self, seconds):
-        return monitor.probe_milestones(self.ports, self.config, NOW + timedelta(seconds=seconds))
+        return monitor.probe_missions(self.ports, self.config, NOW + timedelta(seconds=seconds))
 
-    def test_the_milestone_is_read_again_every_300_seconds(self):
-        with mock.patch.object(self.host, "milestone_issues", wraps=self.host.milestone_issues) as read:
+    def test_the_sub_issues_are_read_again_every_300_seconds(self):
+        with mock.patch.object(self.host, "sub_issues", wraps=self.host.sub_issues) as read:
             self.probe(0)
             self.probe(60)
             self.assertEqual(read.call_count, 1)
@@ -182,10 +191,10 @@ class MilestoneIntervalTest(BuildingCase):
             self.assertEqual(read.call_count, 2)
 
     def test_the_interval_is_set_in_monitor(self):
-        config = {**self.config, "monitor": {"milestone_interval_seconds": 30}}
-        with mock.patch.object(self.host, "milestone_issues", wraps=self.host.milestone_issues) as read:
-            monitor.probe_milestones(self.ports, config, NOW)
-            monitor.probe_milestones(self.ports, config, NOW + timedelta(seconds=30))
+        config = {**self.config, "monitor": {"mission_interval_seconds": 30}}
+        with mock.patch.object(self.host, "sub_issues", wraps=self.host.sub_issues) as read:
+            monitor.probe_missions(self.ports, config, NOW)
+            monitor.probe_missions(self.ports, config, NOW + timedelta(seconds=30))
         self.assertEqual(read.call_count, 2)
 
 
@@ -449,10 +458,10 @@ class OwnerAtLaunchTest(unittest.TestCase):
         self.assertEqual(self.launched(42, "first-mate")["owner"], "first-mate")
 
     def test_a_run_of_a_mission_has_its_captain_as_owner(self):
-        self.host.add_milestone(PROJECT, "CAP-1", ORDERS)
-        start_mission(self.ports, self.config, PROJECT, "CAP-1")
-        self.host.add_issue(PROJECT, 50, "In mission", milestone="CAP-1")
-        self.assertEqual(self.launched(50, "captain:acme/app:CAP-1")["owner"], "captain:acme/app:CAP-1")
+        self.host.add_mission(PROJECT, 9001, ORDERS)
+        start_mission(self.ports, self.config, PROJECT, 9001)
+        self.host.add_issue(PROJECT, 50, "In mission", parent=9001)
+        self.assertEqual(self.launched(50, "captain:acme/app:9001")["owner"], "captain:acme/app:9001")
 
 
 class UnreadableIssueTest(EngineCase):

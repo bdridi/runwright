@@ -315,6 +315,14 @@ class CliTest(unittest.TestCase):
         for text in (run_id, "cause code.blocked", "stuck", "acme/app#9001", "ship CAP-1"):
             self.assertIn(text, out)
 
+    def test_status_lists_the_sub_issues_of_the_mission_in_github_order(self):
+        self.ports.code_host.add_mission(PROJECT, 9001, ORDERS)
+        self.ports.code_host.add_issue(PROJECT, 70, "Second", parent=9001)
+        self.ports.code_host.add_issue(PROJECT, 60, "First", parent=9001, blocked_by=[70])
+        self.call("mission", "start", "--project", PROJECT, "--issue", "9001")
+        _, out, _ = self.call("status", "--project", PROJECT)
+        self.assertLess(out.index("#70 open  Second"), out.index("#60 open  First  blocked by [70]"))
+
     def test_status_lists_the_parked_runs_that_can_resume(self):
         self.assertIn("Parked runs:\n  (none)\n", self.call("status")[1])
         run_id = self.launched()

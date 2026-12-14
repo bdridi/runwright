@@ -1,4 +1,4 @@
-"""Tests of the programme of a mission: a pure function, runs and the issues of the milestone."""
+"""Tests of the programme of a mission: a pure function, runs and the sub-issues of the Mission issue."""
 
 import unittest
 
@@ -27,12 +27,12 @@ class WhoHoldsALineTest(unittest.TestCase):
         self.assertEqual({49: worker, 52: None}, {row["issue"]: row["worker"] for row in rows})
 
 
-class MilestoneProgrammeTest(unittest.TestCase):
-    def test_each_milestone_issue_is_a_line_with_or_without_a_run(self):
+class MissionProgrammeTest(unittest.TestCase):
+    def test_each_sub_issue_is_a_line_with_or_without_a_run(self):
         rows = programme.items([], [run(49)], STABILISATION)
         self.assertEqual([(r["issue"], r["title"], r["state"], r["source"], r["key"]) for r in rows],
-                         [(49, "Issue 49", "running", "milestone", None), (52, "Issue 52", "todo", "milestone", None),
-                          (60, "Issue 60", "todo", "milestone", None), (68, "Issue 68", "todo", "milestone", None)])
+                         [(49, "Issue 49", "running", "mission", None), (52, "Issue 52", "todo", "mission", None),
+                          (60, "Issue 60", "todo", "mission", None), (68, "Issue 68", "todo", "mission", None)])
         self.assertEqual(programme.progress(rows), {"done": 0, "total": 4})
 
     def test_an_issue_waits_for_its_milestone_blocker_then_is_freed(self):

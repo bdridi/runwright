@@ -39,7 +39,7 @@ class _Clock:
 
 
 def _agents(connection, clock):
-    rows = [("first-mate", "term-1", "running", OPUS), ("captain:shop:v1.2", "term-2", "running", OPUS),
+    rows = [("first-mate", "term-1", "running", OPUS), ("captain:shop:40", "term-2", "running", OPUS),
             ("captain:blog:v0.4", "term-3", "stopped", OPUS), ("monitor", "term-4", "running", None)]
     connection.executemany("INSERT OR REPLACE INTO agents VALUES (?,?,?,?,?)", [(*row, clock.at(1)) for row in rows])
 
@@ -81,7 +81,7 @@ def _build_runs(connection, clock):
         ("node_started", "merge", {}, 69), ("node_result", "merge", {"result": "ok"}, 68),
         ("node_started", "cleanup", {}, 68), ("node_result", "cleanup", {"result": "ok"}, 67), ("run_finished", "cleanup", {"status": "done"}, 67)],
         [("architect", OPUS, 40000, 5200, 0.9), ("developer", SONNET, 120000, 18000, 1.3), ("developer", SONNET, 40000, 6000, 0.45),
-         ("reviewer", OPUS, 30000, 2500, 0.5), ("reviewer", OPUS, 28000, 1500, 0.4)], owner="captain:shop:v1.2", mission="v1.2")
+         ("reviewer", OPUS, 30000, 2500, 0.5), ("reviewer", OPUS, 28000, 1500, 0.4)], owner="captain:shop:40", mission="shop#40")
     tried = {"retries": 2, "last_failure": "test_cart_total: expected 12.50, got 12.5"}
     _run(connection, clock, "build-2", "build", "building", "shop", 44, None, "escalated", "proof", 40, [
         ("node_started", "worktree", {}, 40), ("node_result", "worktree", {"result": "ok"}, 39), ("node_started", "code", {}, 39),
@@ -89,10 +89,10 @@ def _build_runs(connection, clock):
         ("node_started", "proof", {}, 19), ("node_result", "proof", {"result": "red"}, 17), ("node_started", "code", {}, 16),
         ("worker_report", "code", {"result": "done", "summary": "Fixed the rounding."}, 10), ("node_result", "code", {"result": "done"}, 10),
         ("node_started", "proof", {}, 9), ("node_result", "proof", {"result": "red"}, 7),
-        ("escalation", "proof", {"item": "shop#44", "run": "build-2", "node": "proof", "cause": "proof.loop", "to": "captain:shop:v1.2",
+        ("escalation", "proof", {"item": "shop#44", "run": "build-2", "node": "proof", "cause": "proof.loop", "to": "captain:shop:40",
                                  "context": "The proof stays red after two developer rounds.", "tried": tried,
                                  "recommendation": "Send back to the architect: the rounding rule is not in the plan."}, 7)],
-        [("developer", SONNET, 150000, 22000, 1.7), ("developer", SONNET, 60000, 9000, 0.7)], owner="captain:shop:v1.2", mission="v1.2")
+        [("developer", SONNET, 150000, 22000, 1.7), ("developer", SONNET, 60000, 9000, 0.7)], owner="captain:shop:40", mission="shop#40")
 
 
 def _quick_run(connection, clock):
@@ -112,9 +112,9 @@ def _mission(connection, clock):
     orders = {"issues": [44, 45, 46], "budget_usd": 25,
               "charter": ["launch two issues at the same time", "touch the payment provider's configuration"]}
     report = "Two of three features in flight; #44 blocked on the rounding rule, waiting for the architect's answer."
-    connection.execute("INSERT OR REPLACE INTO missions(id, project, milestone, captain, status, orders_json, budget_usd, "
-                       "spent_usd, report, started_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
-                       ("v1.2", "shop", "v1.2", "captain:shop:v1.2", "active", json.dumps(orders), 25.0, 4.8, report, clock.at(300), clock.at(3)))
+    connection.execute("INSERT OR REPLACE INTO missions(id, project, issue, title, captain, status, orders_json, budget_usd, "
+                       "spent_usd, report, started_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+                       ("shop#40", "shop", 40, "v1.2", "captain:shop:40", "active", json.dumps(orders), 25.0, 4.8, report, clock.at(300), clock.at(3)))
     _event(connection, "build-2", clock.at(30), "decided_alone", "code",
            {"remedy": "answer", "instruction": "Round to 2 decimals, half up.", "decision": "Round to 2 decimals, half up.",
             "why": "The product owner left it open; cheapest option."})

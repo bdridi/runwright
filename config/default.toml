@@ -175,8 +175,8 @@ recheck_minutes = 60           # the monitor reads the signatures of the known d
 interval_seconds = 30              # one round: the mailboxes to wake, the dead processes
 github_interval_seconds = 120      # one GitHub round: PR, CI, merge, queue, project probes (the rest of the interval
                                    # does not touch them)
-milestone_interval_seconds = 300   # the milestone of an active mission is only read again (dashboard programme) at this
-                                   # interval
+mission_interval_seconds = 300     # the sub-issues of an active mission are only read again (dashboard programme) at
+                                   # this interval
 doctor_interval_seconds = 600      # the doctor report (`~/.runwright/doctor.json`, the dashboard's Clinic) is only
                                    # redone at this age
 

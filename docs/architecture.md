@@ -86,7 +86,7 @@ runwright/
   adapters/sqlite_store.py      SQLite; `:memory:` serves as the fake
   dashboard/server.py           http.server, read-only on the database, 127.0.0.1; only writes: the dock (§8.4) and, through the caller's `shipyard` provider, `POST /api/shipyard/check` (the verdict of a text) and `/save` (the file of a workflow: the only thing the server has written, never a commit); four reads outside the database: `GET /api/shipyard/workflows`, `/workflow`, `/blocks` and `/commands`, returned by the same provider
   dashboard/box_office.py       the Costs page: runs (workflow, role, model, distribution, day, top) and steering
-  dashboard/programme.py        the programme of a mission: the drafts of its preparation, the issues of its milestone and its navigation
+  dashboard/programme.py        the programme of a mission: the drafts of its preparation, the sub-issues of its Mission issue and its navigation
   dashboard/run_list.py         the list of the Workflows page: the runs of a scope filtered, counted and paginated in SQL
   dashboard/at_work.py          who holds a live run (agent, script, the one deciding), deduced without recording anything (ADR 0003, 0004)
   dashboard/issue_cost.py       what an issue cost over all its runs, by role, keyed by project + issue (ADR 0003, decision 5)
@@ -364,12 +364,12 @@ three win): the `rules_broken` of a reviewer's rejection is read there. The dash
 tables and, outside the database, two files next to it or in `~/.runwright/` (the quota, §7.1, and the dock); the
 lane config is given to it by its caller (§8.5).
 
-`missions.issues_json` (the `issues` field of the mission dict, in milestone order, `state`: `open` or `closed`) is
+`missions.issues_json` (the `issues` field of the mission dict, the Mission issue's sub-issues in GitHub's order, `state`: `open` or `closed`) is
 noted by `mission start` (a GitHub failure on this read refuses nothing: the list stays empty), by `mission
-reload` and by the monitor probe `probe_milestones` (each active mission, at most every `[monitor] milestone_interval_seconds`,
+reload` and by the monitor probe `probe_missions` (each active mission that has a Mission issue, at most every `[monitor] mission_interval_seconds`,
 300 by default; the query only reads `number`, `title`, `state`, `url` and the blockers; the mission is only
 saved again if the list changed, no fact is sent; a GitHub error keeps the list). The dashboard draws from it
-the programme of a mission: drafts, then milestone issues, then issues of building runs still absent.
+the programme of a mission: drafts, then sub-issues, then issues of building runs still absent.
 
 `runs.title` (migration 4) is written by `save_run` from `context["title"]`, which `launch` sets with the issue title
 it already reads; the dashboard never reads GitHub. `runwright dashboard` opens the database once with `SqliteStore`
@@ -453,7 +453,7 @@ resolves it again from the saved run.
 agents that have unread mail, redeliver the escalations and the `run.done`, notice the dead runs, and the probes
 `probe_dock`, `probe_costs`, `probe_budgets`. A GitHub round, every `[monitor] github_interval_seconds` (120 s, and at
 the first round): the PR and CI of a waiting run, the merge decision, the queue status of the issue, and the probes of
-`GITHUB_PROBES` (`probe_issues`, `probe_unblocked`, `probe_milestones`, `probe_defects`, `probe_doctor`: the doctor
+`GITHUB_PROBES` (`probe_issues`, `probe_unblocked`, `probe_missions`, `probe_defects`, `probe_doctor`: the doctor
 replayed when `doctor.json` is `[monitor] doctor_interval_seconds` old, 600 s); the
 loop (`main`) decides, `tick(..., github=True)` plays. The `ci.*`, `pr.*`, `approved` facts and the reviews therefore
 arrive at most 120 s late. **Back-off**: while `codeHost.rate_limited_until()` returns an instant, a GitHub round

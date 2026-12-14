@@ -831,15 +831,17 @@ def _missions_section(ports: Ports, project: str | None) -> str:
         orders = mission.get("orders") or {}
         budget = f"{mission['spent_usd'] or 0:.2f}/{mission['budget_usd']} USD" if mission["budget_usd"] else "no budget"
         lines.append(f"  {mission['id']}  captain {mission['captain']}  {budget}  objective: {orders.get('objective', '')}")
-        lines += _milestone_lines(ports, mission) if project else []
+        lines += _item_lines(ports, mission) if project else []
     return "\n".join(lines + (["  none"] if not active else []))
 
 
-def _milestone_lines(ports: Ports, mission: dict) -> list[str]:
+def _item_lines(ports: Ports, mission: dict) -> list[str]:
+    if mission.get("issue") is None:
+        return ["    (a milestone mission: it has no sub-issues; see `runwright doctor`)"]
     try:
-        issues = ports.code_host.milestone_issues(mission["project"], mission["milestone"])
+        issues = ports.code_host.sub_issues(mission["project"], mission["issue"])
     except Exception as error:
-        return [f"    (cannot list the milestone's issues: {error})"]
+        return [f"    (cannot list the sub-issues of the mission: {error})"]
     lines = []
     for issue in issues:
         live = ports.store.live_run_for_issue(mission["project"], issue.number)
@@ -1051,10 +1053,10 @@ def _add_messaging(commands) -> None:
     sub.add_argument("--unit", required=True, help="the unit key given in your prompt")
     sub.add_argument("text")
     sub = _command(commands, "check", _check, "Read and acknowledge the unread messages of an agent's mailbox.")
-    sub.add_argument("--as", dest="caller", default=_caller(), help="first-mate or captain:<project>:<milestone>")
+    sub.add_argument("--as", dest="caller", default=_caller(), help="first-mate or captain:<project>:<mission issue>")
     sub = _command(commands, "tell", _tell, "Drop a free-text note in the mailbox of the first-mate or of a captain.",
                    examples=['runwright tell first-mate "hold the heals until Monday"'])
-    sub.add_argument("address", help="first-mate or captain:<project>:<milestone>")
+    sub.add_argument("address", help="first-mate or captain:<project>:<mission issue>")
     sub.add_argument("text")
     sub.add_argument("--as", dest="sender", default=_caller(),
                      help="who speaks (default: $RUNWRIGHT_CALLER or first-mate)")

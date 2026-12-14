@@ -324,7 +324,7 @@ def reload_mission(ports: Ports, project: str, issue: int, caller: str) -> list[
     return changed
 
 
-def record_milestone_issues(ports: Ports, mission: dict) -> bool:
+def record_mission_issues(ports: Ports, mission: dict) -> bool:
     """Read again the items of the mission; only save it (and return true) if the list changed.
 
     The mission is read again after GitHub: only its list changes, not what a command wrote in the meantime."""
