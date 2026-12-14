@@ -159,5 +159,17 @@ class TestNotes(unittest.TestCase):
         self.assertIsNone(defects.fixed_in(text, 7))
 
 
+class TestSignature(unittest.TestCase):
+    def test_two_questions_of_a_node_have_different_signatures(self):
+        first = defects.signature_of("question", "build", "code", "Is C1 about a fixed clock?")
+        second = defects.signature_of("question", "build", "code", "Which branch holds the contract?")
+        self.assertNotEqual(first, second)
+        self.assertTrue(first.startswith("question:") and first.endswith("@build.code"))
+
+    def test_an_action_error_keeps_its_message_slug(self):
+        self.assertEqual("action.error:boom-happened@build.code",
+                         defects.signature_of("action.error", "build", "code", "boom happened 42"))
+
+
 if __name__ == "__main__":
     unittest.main()
