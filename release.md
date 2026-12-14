@@ -1,5 +1,11 @@
 # Release notes
 
+## 0.68.0
+
+### Features
+
+- Backlog labels declared by the project: `[backlog] label_prefixes` is given to the agents by `runwright instructions`, a shaping creates the `capability:<slug>` label of each capability spec, and a backlog issue's milestone is set only on the director's word. (#212)
+
 ## 0.67.0
 
 ### Features
