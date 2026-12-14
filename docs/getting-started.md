@@ -28,8 +28,8 @@ runwright status           # "Live runs (0)", "Open escalations (0)"
 
 In the project folder: `/runwright:init-project`. It writes `.runwright/config.toml` (the project, its repos, the proof
 command active, every other project setting commented out: `runwright config --complete`), completes `AGENTS.md`,
-creates on GitHub the issue types (`Feature`, `Bug`, `Task`, `Slice`) and the
-`Runwright Size` and `Runwright Trust` fields. Check the file: `[proof] command` must be the command whose success means
+creates on GitHub the issue types (`Feature`, `Bug`, `Task`, `Slice`, `Opportunity`, `Idea`, `Need`, `Spike`,
+`Mission`) and the `Runwright Status`, `Runwright Size` and `Runwright Trust` fields. Check the file: `[proof] command` must be the command whose success means
 "green". Without it, `proof` refuses.
 
 ## 3. Start the monitor and the dashboard

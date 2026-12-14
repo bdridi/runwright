@@ -57,6 +57,23 @@ what takes thinking (a spec, a plan, code, a review, a decision).
 4. **Escalation**: when a run is stuck (proof red in a loop, question to the owner, gate), it writes to the first-mate
    or the captain, who answers with a remedy; only what falls outside the charter comes up to you.
 
+### The backlog
+
+The backlog lives in GitHub issues; an issue's type says what it is and what its status may start.
+
+| Type | What it is | What its status triggers |
+|---|---|---|
+| `Idea` | a thought with no evidence yet | nothing (filed with no Runwright status) |
+| `Need` | backed by evidence, or by a director's decision | nothing (filed with no Runwright status) |
+| `Opportunity` | a bet to prove | `proposed` starts `qualify`; a verdict `not yet` turns it back into an `Idea` |
+| `Bug` | a delivered feature breaking its criteria | `ready` starts `heal` |
+| `Task` | technical debt, an improvement | `ready` starts `strict-quick` or `build`, by Size |
+| `Feature`, `Slice` | what a shaping publishes (a slice is a part of a feature) | `ready` starts `strict-quick` or `build`, by Size |
+| `Spike` | a hypothesis the architect checks with throwaway code | `ready` starts `spike` |
+| `Mission` | a mission's orders; its items are its sub-issues | nothing |
+
+There is no `Capability` type: a capability is the file `<specs>/capabilities/<slug>.md`, shaped by `shape`.
+
 ### The built-in workflows
 
 | Workflow | Family | What it does |
