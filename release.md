@@ -1,5 +1,15 @@
 # Release notes
 
+## 0.69.0
+
+### Features
+
+- A mission is now a `Mission` issue whose body holds its orders and whose items are its sub-issues; an issue belongs to the mission of its parent, and a milestone is a release again. (#216)
+    - CLI: `runwright mission start|reload|report|close` take `--issue N` instead of `--milestone m` (`report` and `close` without `--issue` take the project's active mission); the new `runwright mission add --project p --issue N [M ...] [--from-milestone m]` makes issues sub-issues of the mission. The captain's address is `captain:<project>:<N>`, the mission id `<project>#<N>`.
+    - Config: `[monitor] milestone_interval_seconds` is renamed `mission_interval_seconds` (the old key is no longer read; the default of 300 applies).
+    - `init-project` creates the `Mission` issue type (`doctor` warns when it is missing); a shaping attached to a mission publishes its issues as sub-issues of it.
+    - Migration: a mission started from a milestone is not converted: `doctor` warns about it. Create a Mission issue with the same orders block, `runwright mission add --project p --issue N --from-milestone "<m>"`, `runwright mission close --project p`, then `runwright mission start --project p --issue N`.
+
 ## 0.68.0
 
 ### Features
