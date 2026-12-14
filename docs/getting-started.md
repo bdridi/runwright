@@ -90,7 +90,14 @@ run goes on with code, proof, PR, the reviewer's review, CI, then stops at the `
 in `full`, nothing waits. The level comes from the issue's `Runwright Trust` field, else from `[trust] default`;
 `--trust` and `--gate` can only tighten.
 
-## 8. A `shape`
+## 8. Fill the backlog
+
+The backlog is made of issues (`README.md`, *The backlog*). To group them, declare label prefixes in
+`.runwright/config.toml`: `[backlog] label_prefixes = ["journey:", "capability:"]`. Agents then use only existing labels
+with these prefixes and never create one; with `capability:`, a shaping creates `capability:<slug>` for each capability
+spec.
+
+## 9. A `shape`
 
 ```
 runwright launch shape --project owner/repo --request "allow exporting reports as CSV"

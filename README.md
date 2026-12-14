@@ -74,6 +74,11 @@ The backlog lives in GitHub issues; an issue's type says what it is and what its
 
 There is no `Capability` type: a capability is the file `<specs>/capabilities/<slug>.md`, shaped by `shape`.
 
+A project groups its backlog with labels: `[backlog] label_prefixes` in `.runwright/config.toml` (for example
+`["journey:", "capability:"]`) lists the prefixes. Agents use only the existing labels with these prefixes and never
+create one (`file-issue --label` refuses an unknown label); with `capability:` declared, a shaping creates
+`capability:<slug>` for each capability spec.
+
 ### The built-in workflows
 
 | Workflow | Family | What it does |
