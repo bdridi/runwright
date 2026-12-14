@@ -910,6 +910,17 @@ class InstructionsCommandTest(unittest.TestCase):
         self.assertEqual(0, code, err)
         self.assertTrue(out.splitlines()[-1].startswith("Specs: root `docs/specs` ([specs] dir)"), out)
 
+    def test_a_project_declaring_label_prefixes_gives_them_after_the_specs_line(self):
+        self.write(self.project / ".runwright" / "config.toml", '[backlog]\nlabel_prefixes = ["journey:"]\n')
+        code, out, err = self.call("instructions", "--role", "product", "--project", "p")
+        self.assertEqual(0, code, err)
+        self.assertTrue(out.splitlines()[-1].startswith("Backlog labels: use only the repo's existing labels with "
+                                                        "the prefixes `journey:`"), out)
+
+    def test_a_project_declaring_none_has_no_backlog_labels_line(self):
+        _, out, _ = self.call("instructions", "--role", "product", "--project", "p")
+        self.assertNotIn("Backlog labels", out)
+
     def test_specs_left_at_the_root_are_said_to_stop_shaping_without_failing(self):
         (self.project / "features").mkdir()
         code, out, err = self.call("instructions", "--role", "product", "--project", "p")

@@ -10,7 +10,7 @@ import uuid
 from dataclasses import asdict, replace
 from pathlib import Path
 
-from runwright import (actions, building, capacity, commands as director_commands, config_file, defects, dock as docking, finish, launch as launching, machine,
+from runwright import (actions, backlog, building, capacity, commands as director_commands, config_file, defects, dock as docking, finish, launch as launching, machine,
                        publish as publishing, quota, rework, doctor as doctoring, doctor_report, effective, filing,
                        drafts as issue_drafts, instructions, journal, routing, scope, shipyard, upgrade as upgrading, workflow as workflows,
                        specs, waiting_snapshot, workspace as workspaces)
@@ -367,6 +367,8 @@ def _instructions(args, wiring) -> int:
         raise CommandError(f"unknown role '{args.role}' (one of: {', '.join(skills)})")
     print(instructions.describe(args.role, skills[args.role], project_dir))
     print(_specs_line({**load_config(project_dir), "project_dir": os.path.abspath(args.project_dir)}))
+    if backlog_line := backlog.line(load_config(project_dir)):
+        print(backlog_line)
     return 0
 
 
