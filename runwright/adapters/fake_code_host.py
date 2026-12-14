@@ -3,14 +3,13 @@
 from dataclasses import replace
 from datetime import datetime, timezone
 
-from runwright.ports.code_host import (Issue, IssueComment, Milestone, PullRequest, Review, asks_for_changes,
+from runwright.ports.code_host import (Issue, IssueComment, PullRequest, Review, asks_for_changes,
                                        has_field_value, without_prefix)
 
 
 class FakeCodeHost:
     def __init__(self):
         self.issues: dict[tuple[str, int], Issue] = {}
-        self.milestones: dict[tuple[str, str], Milestone] = {}
         self.pulls: dict[tuple[str, int], PullRequest] = {}
         self.ci: dict[tuple[str, int], str] = {}
         self.failed: dict[tuple[str, int], list[dict]] = {}
@@ -35,9 +34,9 @@ class FakeCodeHost:
         self._next = max(self._next, number + 1)
         return issue
 
-    def add_milestone(self, project: str, title: str, description: str = "") -> Milestone:
-        self.milestones[(project, title)] = Milestone(title, description)
-        return self.milestones[(project, title)]
+    def add_mission(self, project: str, number: int, body: str = "", title: str = "", **fields) -> Issue:
+        """A Mission issue: its orders are the block of its body."""
+        return self.add_issue(project, number, title, body=body, type="Mission", **fields)
 
     def set_ci(self, project: str, pr: int, status: str, failed: list[dict] | None = None) -> None:
         self.ci[(project, pr)] = status
@@ -143,8 +142,8 @@ class FakeCodeHost:
         if label in labels:
             labels.remove(label)
 
-    def get_milestone(self, project, title):
-        return self.milestones.get((project, title))
+    def sub_issues(self, project, number):
+        return [i for (p, _), i in self.issues.items() if p == project and i.parent == number]
 
     def milestone_issues(self, project, title):
         return [i for (p, _), i in self.issues.items() if p == project and i.milestone == title]

@@ -10,7 +10,7 @@ import subprocess
 import time
 
 from runwright.config import FIELD_DEFAULTS, FIELD_VALUES
-from runwright.ports.code_host import (Issue, IssueComment, Milestone, PullRequest, RateLimited, Review,
+from runwright.ports.code_host import (Issue, IssueComment, PullRequest, RateLimited, Review,
                                        ReviewComment, asks_for_changes, has_field_value, without_prefix)
 
 NEXT_GLOBAL_ID = "X-Github-Next-Global-ID: 1"  # the issue and field IDs in the current format
@@ -22,6 +22,7 @@ SECONDARY_LIMIT_SECONDS = 60  # the pause when GitHub does not say when the limi
 ISSUE_FIELDS = """number title body state url
     labels(first: 50) { nodes { name } }
     milestone { title }
+    parent { number }
     issueType { name }
     blockedBy(first: 100) { nodes { number } }
     issueFieldValues(first: 20) { nodes {
@@ -34,6 +35,9 @@ MILESTONE_ISSUES = ("query($owner: String!, $name: String!, $title: String!) {\n
                     "  repository(owner: $owner, name: $name) {\n"
                     "    milestones(first: 5, query: $title) { nodes { title issues(first: 100) { nodes { "
                     + MILESTONE_FIELDS + " } } } }\n  }\n}")
+SUB_ISSUES = ("query($owner: String!, $name: String!, $number: Int!) {\n"
+              "  repository(owner: $owner, name: $name) { issue(number: $number) { subIssues(first: 100) { nodes { "
+              + MILESTONE_FIELDS + " } } } }\n}")
 OPEN_ISSUES = ("query($owner: String!, $name: String!, $after: String) {\n"
                "  repository(owner: $owner, name: $name) {\n"
                "    issues(first: 100, states: OPEN, after: $after) {\n"
@@ -168,13 +172,9 @@ class GitHub:
 
     # --- milestones ----------------------------------------------------------
 
-    def get_milestone(self, project: str, title: str) -> Milestone | None:
-        listed = json.loads(self._run(["api", f"repos/{project}/milestones?state=all&per_page=100"]))
-        for item in listed:
-            if item["title"] == title:
-                return Milestone(title=item["title"], description=item.get("description") or "",
-                                 state=item.get("state", "open"))
-        return None
+    def sub_issues(self, project: str, number: int) -> list[Issue]:
+        issue = self._graphql(project, SUB_ISSUES, {"number": number})["data"]["repository"]["issue"]
+        return [_issue_from(node) for node in issue["subIssues"]["nodes"]] if issue else []
 
     def milestone_issues(self, project: str, title: str) -> list[Issue]:
         answer = self._graphql(project, MILESTONE_ISSUES, {"title": title})
@@ -404,7 +404,7 @@ def _issue_from(node: dict) -> Issue:
         type=(node.get("issueType") or {}).get("name"),
         fields=_field_values(node),
         blocked_by=[blocker["number"] for blocker in (node.get("blockedBy") or {}).get("nodes") or []],
-        url=node.get("url", ""))
+        url=node.get("url", ""), parent=(node.get("parent") or {}).get("number"))
 
 
 def _field_values(node: dict) -> dict[str, str]:

@@ -84,7 +84,7 @@ def _discovered(ports, config: dict, project: str, caller: str) -> list[int]:
     issues = [triggered.issue for triggered in triggered_issues(ports, config, project)]
     mission = ports.store.active_mission(project)
     if mission and caller == mission["captain"]:
-        issues = [issue for issue in issues if issue.milestone == mission["milestone"]]
+        issues = [issue for issue in issues if routing.in_mission(mission, issue)]
     return [issue.number for issue in issues]
 
 

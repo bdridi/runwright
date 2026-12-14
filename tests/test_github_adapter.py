@@ -9,7 +9,7 @@ from runwright.ports.code_host import IssueComment, ReviewComment
 ISSUE_NODE = {
     "number": 7, "title": "FEAT-001", "body": "body", "state": "OPEN", "url": "https://github.com/o/r/issues/7",
     "labels": {"nodes": [{"name": "bug"}]}, "milestone": {"title": "M1"}, "issueType": {"name": "Feature"},
-    "blockedBy": {"nodes": [{"number": 3}]},
+    "blockedBy": {"nodes": [{"number": 3}]}, "parent": {"number": 2},
     "issueFieldValues": {"nodes": [{"name": "medium", "field": {"name": "Runwright Size"}}, {}]},
 }
 
@@ -230,12 +230,19 @@ class GitHubTest(unittest.TestCase):
         GitHub(runner).set_issue_type("o/r", 7, "Idea")
         self.assertEqual(runner.commands(), ["issue edit 7 --repo o/r --type Idea"])
 
-    def test_get_milestone_finds_by_title_or_returns_none(self):
-        listed = json.dumps([{"title": "M1", "description": "d", "state": "closed"}, {"title": "M2"}])
-        runner = FakeRunner(("milestones", listed))
-        milestone = GitHub(runner).get_milestone("o/r", "M1")
-        self.assertEqual((milestone.title, milestone.description, milestone.state), ("M1", "d", "closed"))
-        self.assertIsNone(GitHub(runner).get_milestone("o/r", "M9"))
+    def test_an_issue_carries_its_parent_or_none(self):
+        runner = FakeRunner(("graphql", graphql({"repository": {"issue": ISSUE_NODE}})))
+        self.assertEqual(GitHub(runner).get_issue("o/r", 7).parent, 2)
+        orphan = {**ISSUE_NODE, "parent": None}
+        runner = FakeRunner(("graphql", graphql({"repository": {"issue": orphan}})))
+        self.assertIsNone(GitHub(runner).get_issue("o/r", 7).parent)
+
+    def test_sub_issues_reads_the_direct_sub_issues_in_order(self):
+        data = {"repository": {"issue": {"subIssues": {"nodes": [ISSUE_NODE, {**ISSUE_NODE, "number": 9}]}}}}
+        runner = FakeRunner(("subIssues(", graphql(data)))
+        self.assertEqual([issue.number for issue in GitHub(runner).sub_issues("o/r", 2)], [7, 9])
+        runner = FakeRunner(("subIssues(", graphql({"repository": {"issue": None}})))
+        self.assertEqual(GitHub(runner).sub_issues("o/r", 2), [])
 
     def test_milestone_issues_reads_the_issues_of_the_milestone(self):
         data = {"repository": {"milestones": {"nodes": [

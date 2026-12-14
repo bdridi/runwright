@@ -18,6 +18,7 @@ from runwright.engine import Ports, RunState
 
 # also accepts the adze tag
 ORDERS_BLOCK = re.compile(r"```toml[ \t]+#[ \t]*(?:runwright|adze)[ \t]*\n(.*?)```", re.DOTALL)
+MISSION_TYPE = "Mission"  # the issue type of a mission (ADR 0008)
 RESUMED = ("This run was parked and is resumed: the worktree already holds the previous attempt's work; "
            "read git log and git status, then continue")
 
@@ -292,41 +293,42 @@ def config_of_mission(config: dict, mission: dict | None) -> dict:
 
 # ---------- the missions ----------
 
-def start_mission(ports: Ports, config: dict, project: str, milestone: str) -> str:
-    """Read the orders of the milestone, launch the captain, record the mission; return the mission id."""
+def start_mission(ports: Ports, config: dict, project: str, issue: int) -> str:
+    """Read the orders of the Mission issue, launch the captain, record the mission; return the mission id."""
     _check_no_active_mission(ports, project)
-    orders = _read_orders(ports, project, milestone)
-    mission = _new_mission(ports, project, milestone, orders)
+    found, orders = _read_orders(ports, project, issue)
+    mission = _new_mission(ports, project, found, orders)
     _open_captain_or_refuse(ports, config, mission)
     ports.store.save_mission(mission)
     return mission["id"]
 
 
-def mission_report(ports: Ports, project: str, milestone: str, text: str) -> None:
+def mission_report(ports: Ports, project: str, issue: int, text: str) -> None:
     """File the captain's report in the database (the dashboard displays it)."""
-    mission = _known_mission(ports, project, milestone)
+    mission = _known_mission(ports, project, issue)
     mission["report"] = text
     ports.store.save_mission(mission)
 
 
-def reload_mission(ports: Ports, project: str, milestone: str, caller: str) -> list[str]:
-    """Read the orders of the milestone again into the active mission and tell its captain; return the changed keys."""
-    mission = _known_mission(ports, project, milestone)
+def reload_mission(ports: Ports, project: str, issue: int, caller: str) -> list[str]:
+    """Read the orders of the Mission issue again into the active mission and tell its captain; return the changed keys."""
+    mission = _known_mission(ports, project, issue)
     _check_active(mission)
-    orders = _read_orders(ports, project, milestone)
+    found, orders = _read_orders(ports, project, issue)
     changed = _changed_keys(mission["orders"], orders)
-    issues = _milestone_issues(ports, project, milestone)
-    ports.store.save_mission({**mission, "orders": orders, "budget_usd": orders.get("budget_usd"), "issues": issues})
+    issues = _items(ports, mission)
+    ports.store.save_mission({**mission, "title": found.title, "orders": orders,
+                              "budget_usd": orders.get("budget_usd"), "issues": issues})
     if changed and caller != mission["captain"]:
         _notify_captain(ports, mission, changed, caller)
     return changed
 
 
 def record_milestone_issues(ports: Ports, mission: dict) -> bool:
-    """Read again the issues of the mission's milestone; only save it (and return true) if the list changed.
+    """Read again the items of the mission; only save it (and return true) if the list changed.
 
     The mission is read again after GitHub: only its list changes, not what a command wrote in the meantime."""
-    issues = _milestone_issues(ports, mission["project"], mission["milestone"])
+    issues = _items(ports, mission)
     current = ports.store.mission(mission["id"])
     mission["issues"] = issues
     if issues == current.get("issues"):
@@ -335,10 +337,10 @@ def record_milestone_issues(ports: Ports, mission: dict) -> bool:
     return True
 
 
-def close_mission(ports: Ports, project: str, milestone: str, announce=lambda: None) -> None:
+def close_mission(ports: Ports, project: str, issue: int, announce=lambda: None) -> None:
     """Close the active mission and remove its captain: the project can host another. `announce` says the closing
     before the captain's terminal closes (the captain may call it from that terminal)."""
-    mission = _known_mission(ports, project, milestone)
+    mission = _known_mission(ports, project, issue)
     if mission["status"] != "active":
         raise LaunchRefused(f"mission {mission['id']} is already {mission['status']}")
     mission["status"] = "closed"
@@ -346,12 +348,17 @@ def close_mission(ports: Ports, project: str, milestone: str, announce=lambda: N
     machine.retire_agent(ports, mission["captain"], announce)
 
 
-def mission_id(project: str, milestone: str) -> str:
-    return f"{project}:{milestone}"
+def mission_id(project: str, issue: int) -> str:
+    return f"{project}#{issue}"
 
 
-def captain_address(project: str, milestone: str) -> str:
-    return f"captain:{project}:{milestone}"
+def captain_address(project: str, issue: int) -> str:
+    return f"captain:{project}:{issue}"
+
+
+def mission_name(mission: dict) -> str:
+    """What names a mission: the title of its issue, else the milestone of a legacy mission."""
+    return mission.get("title") or mission.get("milestone") or mission["id"]
 
 
 # ---------- the checks of a launch ----------
@@ -587,21 +594,27 @@ def _check_active(mission: dict) -> None:
         raise LaunchRefused(f"mission {mission['id']} is {mission['status']}, not active")
 
 
-def _read_orders(ports: Ports, project: str, milestone: str) -> dict:
-    found = ports.code_host.get_milestone(project, milestone)
-    if found is None:
-        raise LaunchRefused(f"milestone {milestone!r} not found in {project}")
-    block = ORDERS_BLOCK.search(found.description or "")
+def _read_orders(ports: Ports, project: str, number: int) -> tuple:
+    """The Mission issue and the orders of its block."""
+    try:
+        found = ports.code_host.get_issue(project, number)
+    except Exception as error:
+        raise LaunchRefused(f"issue #{number} not found in {project}") from error
+    if found.state != "open":
+        raise LaunchRefused(f"issue #{number} is {found.state}: a mission needs an open Mission issue")
+    if found.type != MISSION_TYPE:
+        raise LaunchRefused(f"issue #{number} is a {found.type}, not a {MISSION_TYPE}")
+    block = ORDERS_BLOCK.search(found.body or "")
     if block is None:
-        raise LaunchRefused(f"milestone {milestone!r} has no orders: add a ```toml # runwright block to its description")
+        raise LaunchRefused(f"issue #{number} has no orders: add a ```toml # runwright block to its body")
     try:
         orders = tomllib.loads(block.group(1))
     except tomllib.TOMLDecodeError as error:
-        raise LaunchRefused(f"the orders of milestone {milestone!r} are not valid TOML: {error}") from error
+        raise LaunchRefused(f"the orders of issue #{number} are not valid TOML: {error}") from error
     if not orders.get("objective"):
-        raise LaunchRefused(f"the orders of milestone {milestone!r} need an `objective`")
+        raise LaunchRefused(f"the orders of issue #{number} need an `objective`")
     _check_orders_capacity(orders)
-    return orders
+    return found, orders
 
 
 def _check_orders_capacity(orders: dict) -> None:
@@ -611,24 +624,25 @@ def _check_orders_capacity(orders: dict) -> None:
         raise LaunchRefused(wrong[0])
 
 
-def _new_mission(ports: Ports, project: str, milestone: str, orders: dict) -> dict:
-    return {"id": mission_id(project, milestone), "project": project, "milestone": milestone,
-               "captain": captain_address(project, milestone), "status": "active", "orders": orders,
-               "budget_usd": orders.get("budget_usd"), "spent_usd": 0.0, "report": None,
-               "issues": _first_milestone_issues(ports, project, milestone)}
+def _new_mission(ports: Ports, project: str, found, orders: dict) -> dict:
+    mission = {"id": mission_id(project, found.number), "project": project, "issue": found.number,
+               "title": found.title, "captain": captain_address(project, found.number), "status": "active",
+               "orders": orders, "budget_usd": orders.get("budget_usd"), "spent_usd": 0.0, "report": None}
+    return {**mission, "issues": _first_items(ports, mission)}
 
 
-def _first_milestone_issues(ports: Ports, project: str, milestone: str) -> list[dict]:
+def _first_items(ports: Ports, mission: dict) -> list[dict]:
     """At start, a failing read refuses nothing: the monitor's probe will fill the list."""
     try:
-        return _milestone_issues(ports, project, milestone)
+        return _items(ports, mission)
     except Exception:
         return []
 
 
-def _milestone_issues(ports: Ports, project: str, milestone: str) -> list[dict]:
+def _items(ports: Ports, mission: dict) -> list[dict]:
+    """The items of a mission: its sub-issues, in GitHub's order."""
     return [{"number": issue.number, "title": issue.title, "state": issue.state, "blocked_by": list(issue.blocked_by)}
-            for issue in ports.code_host.milestone_issues(project, milestone)]
+            for issue in ports.code_host.sub_issues(mission["project"], mission["issue"])]
 
 
 def _changed_keys(old: dict, new: dict) -> list[str]:
@@ -653,27 +667,27 @@ def _open_captain_or_refuse(ports: Ports, config: dict, mission: dict) -> None:
 
 def _open_captain(ports: Ports, config: dict, mission: dict) -> None:
     address, model = mission["captain"], config.get("agents", {}).get("captain", {}).get("model", "")
-    ports.orchestrator.open_box(address, f"captain {mission['milestone']}")
+    ports.orchestrator.open_box(address, f"captain {mission_name(mission)}")
     command = captain_command(mission, model, machine.remote_control(config))
-    terminal = ports.orchestrator.open_terminal(f"captain {mission['milestone']}", command, _project_dir(config))
+    terminal = ports.orchestrator.open_terminal(f"captain {mission_name(mission)}", command, _project_dir(config))
     ports.store.save_agent(address, terminal, "running", model)
 
 
 def captain_command(mission: dict, model: str, remote: bool = True) -> str:
     prompt = (f"Load the skill /runwright:captain. You are the captain of mission {mission['id']}: "
-              f"project {mission['project']}, milestone {mission['milestone']!r}. "
-              f"Your mailbox address is {mission['captain']}. Read your orders in the milestone's description, "
-              f"then distribute its issues.")
+              f"project {mission['project']}, Mission issue #{mission['issue']} ({mission['title']!r}). "
+              f"Your mailbox address is {mission['captain']}. Read your orders in the block of Mission issue "
+              f"#{mission['issue']}, then distribute its sub-issues.")
     model_option = f"--model {shlex.quote(model)} " if model else ""
     settings = f"--settings {shlex.quote(quota.SETTINGS)} "  # its statusline notes Claude's quota
     remote_option = f"--remote-control {shlex.quote(mission['captain'])} " if remote else ""
     return f"RUNWRIGHT_CALLER={shlex.quote(mission['captain'])} claude {model_option}{remote_option}{settings}{shlex.quote(prompt)}"
 
 
-def _known_mission(ports: Ports, project: str, milestone: str) -> dict:
-    mission = ports.store.mission(mission_id(project, milestone))
+def _known_mission(ports: Ports, project: str, issue: int) -> dict:
+    mission = ports.store.mission(mission_id(project, issue))
     if mission is None:
-        raise LaunchRefused(f"no mission {mission_id(project, milestone)}: start it first")
+        raise LaunchRefused(f"no mission {mission_id(project, issue)}: start it first")
     return mission
 
 

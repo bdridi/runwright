@@ -450,8 +450,8 @@ def _tell(args, wiring) -> int:
 
 def _mission_start(args, wiring) -> int:
     ports, config = wiring(args.project_dir)
-    mission = launching.start_mission(ports, config, args.project, args.milestone)
-    print(f"Started mission {mission}; its captain is {launching.captain_address(args.project, args.milestone)}.")
+    mission = launching.start_mission(ports, config, args.project, args.issue)
+    print(f"Started mission {mission}; its captain is {launching.captain_address(args.project, args.issue)}.")
     return 0
 
 
@@ -460,23 +460,23 @@ def _mission_report(args, wiring) -> int:
     text = args.text if args.text is not None else sys.stdin.read()
     if not text.strip():
         raise CommandError("the report is empty: pass --text or pipe it on the standard input")
-    launching.mission_report(ports, args.project, args.milestone, text)
-    print(f"Report of mission {launching.mission_id(args.project, args.milestone)} saved.")
+    launching.mission_report(ports, args.project, args.issue, text)
+    print(f"Report of mission {launching.mission_id(args.project, args.issue)} saved.")
     return 0
 
 
 def _mission_close(args, wiring) -> int:
     ports, _ = wiring(args.project_dir)
-    closed = f"Mission {launching.mission_id(args.project, args.milestone)} closed."
+    closed = f"Mission {launching.mission_id(args.project, args.issue)} closed."
     # said and flushed before the captain's terminal closes, which the command may come from
-    launching.close_mission(ports, args.project, args.milestone, announce=lambda: print(closed, flush=True))
+    launching.close_mission(ports, args.project, args.issue, announce=lambda: print(closed, flush=True))
     return 0
 
 
 def _mission_reload(args, wiring) -> int:
     ports, _ = wiring(args.project_dir)
-    changed = launching.reload_mission(ports, args.project, args.milestone, _caller())
-    mission = launching.mission_id(args.project, args.milestone)
+    changed = launching.reload_mission(ports, args.project, args.issue, _caller())
+    mission = launching.mission_id(args.project, args.issue)
     print(f"Reloaded the orders of mission {mission}: changed {', '.join(changed)}." if changed
           else f"Orders of mission {mission} unchanged.")
     return 0
@@ -1061,14 +1061,14 @@ def _add_messaging(commands) -> None:
 
 
 def _add_mission(commands) -> None:
-    mission = _command(commands, "mission", lambda *_: 2, "Start, report, close or reload a mission (a milestone).")
+    mission = _command(commands, "mission", lambda *_: 2, "Start, report, close or reload a mission (a Mission issue).")
     steps = mission.add_subparsers(dest="step", required=True, metavar="step")
     for name, handler in (("start", _mission_start), ("report", _mission_report), ("close", _mission_close),
                           ("reload", _mission_reload)):
         sub = steps.add_parser(name, help=f"{name} a mission")
         sub.set_defaults(handler=handler)
         sub.add_argument("--project", required=True)
-        sub.add_argument("--milestone", required=True)
+        sub.add_argument("--issue", required=True, type=int, help="the number of the Mission issue")
         sub.add_argument("--project-dir", default=argparse.SUPPRESS, help=argparse.SUPPRESS)
         if name == "report":
             sub.add_argument("--text", help="the report (default: the standard input)")

@@ -133,7 +133,12 @@ class StoreContractTests:
         self.assertEqual((mission["milestone"], mission["budget_usd"]), ("v1", 50.0))
         self.assertIsNone(self.store.mission("nope"))
 
-    def test_a_mission_keeps_the_issues_of_its_milestone(self):
+    def test_a_mission_keeps_its_issue_and_its_title(self):
+        self.store.save_mission({"id": "p#4", "project": "p", "issue": 4, "title": "Ship it", "status": "active"})
+        mission = self.store.mission("p#4")
+        self.assertEqual((mission["issue"], mission["title"]), (4, "Ship it"))
+
+    def test_a_mission_keeps_its_items(self):
         issues = [{"number": 49, "title": "A", "state": "open", "blocked_by": [12]}]
         self.store.save_mission({"id": "m1", "project": "acme", "status": "active", "issues": issues})
         self.assertEqual(self.store.mission("m1")["issues"], issues)
@@ -192,9 +197,9 @@ class StoreContractTests:
         self.store.keep_instruction_text("abc", "second")
         self.assertEqual("first", self.store.instruction_text("abc"))
 
-    def test_the_schema_is_at_version_5(self):
+    def test_the_schema_is_at_version_6(self):
         rows = self.store._db.execute("SELECT version FROM schema_version").fetchall()
-        self.assertEqual([r[0] for r in rows], [1, 2, 3, 4, 5])
+        self.assertEqual([r[0] for r in rows], [1, 2, 3, 4, 5, 6])
 
 
 class MemoryTests(StoreContractTests, unittest.TestCase):
@@ -228,7 +233,7 @@ class FileTests(StoreContractTests, unittest.TestCase):
         conn = sqlite3.connect(self.path)
         self.addCleanup(conn.close)
         rows = conn.execute("SELECT version FROM schema_version").fetchall()
-        self.assertEqual(rows, [(1,), (2,), (3,), (4,), (5,)])
+        self.assertEqual(rows, [(1,), (2,), (3,), (4,), (5,), (6,)])
 
     def test_a_version_2_database_gains_its_mission_issues(self):
         path = str(Path(self._dir.name) / "v2.db")

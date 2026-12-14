@@ -31,13 +31,7 @@ class Issue:
     fields: dict[str, str] = field(default_factory=dict)  # Size, Status, Mode…
     blocked_by: list[int] = field(default_factory=list)
     url: str = ""
-
-
-@dataclass
-class Milestone:
-    title: str
-    description: str = ""
-    state: str = "open"
+    parent: int | None = None  # the number of its parent issue: the mission it belongs to (ADR 0008)
 
 
 @dataclass
@@ -102,7 +96,7 @@ class CodeHost(Protocol):
     def set_field(self, project: str, number: int, name: str, value: str) -> None: ...
     def add_label(self, project: str, number: int, label: str) -> None: ...
     def remove_label(self, project: str, number: int, label: str) -> None: ...
-    def get_milestone(self, project: str, title: str) -> Milestone | None: ...
+    def sub_issues(self, project: str, number: int) -> list[Issue]: ...  # direct sub-issues, in order: number, title, state, url, blocked_by
     def milestone_issues(self, project: str, title: str) -> list[Issue]: ...  # number, title, state, url, blocked_by
     def find_pull_request(self, project: str, branch: str) -> PullRequest | None: ...
     def open_pull_request(self, project: str, branch: str, title: str, body: str) -> PullRequest: ...
