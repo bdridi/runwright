@@ -18,7 +18,8 @@ LABEL = "runwright:defect"
 SOURCE_LABEL = "filed-by:{}"  # who filed: first-mate or captain
 TYPES = ("Bug", "Task")
 JOURNAL_EVENTS = 12  # the last events of the run, attached to the issue
-SLUG_WORDS = 6  # the action and the start of its message, in the signature of an `action.error`
+SLUG_WORDS = 6  # the start of the message, in the signature of an `action.error` or a `question`
+MESSAGE_CAUSES = ("action.error", "question")
 
 
 class DefectRefused(Exception):
@@ -73,8 +74,8 @@ def run_context(ports, run_id: str | None) -> dict:
 
 
 def signature_of(cause: str, workflow: str, node: str, detail: str = "") -> str:
-    """`action.error` covers all errors: its signature also holds the start of the message (`detail`)."""
-    if cause == "action.error" and (slug := _message_slug(detail)):
+    """`action.error` and `question` cover many cases: their signature also holds the start of the message (`detail`)."""
+    if cause in MESSAGE_CAUSES and (slug := _message_slug(detail)):
         cause = f"{cause}:{slug}"
     return f"{cause}@{workflow}.{node}"
 

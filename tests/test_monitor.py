@@ -478,6 +478,17 @@ class TestRecurrence(MonitorTestCase):
         [fact] = self.orch.messages_to("first-mate", "fact")
         self.assertEqual(901, fact.body["detail"]["issue"])
 
+    def test_an_unrelated_question_does_not_recur_a_closed_question_defect(self):
+        self.host.add_issue(self.HOME, 902, "contract commit never pushed", state="closed",
+                            labels=["runwright:defect"],
+                            body='```toml # runwright\nsignature = "question@build.code"\n```')
+        self.add_run("r1", status="escalated", node="code")
+        self.store.append("r1", "run_started", None, {"version": "9.9.9"})
+        self.store.append("r1", "escalation", "code",
+                          {"cause": "question", "context": "Can criterion C1 be rewritten against a fixed clock?"})
+        self.probe()
+        self.assertEqual(self.facts_to("first-mate"), [])
+
     def test_the_signatures_are_only_read_again_at_the_interval(self):
         self.probe()
         self.probe()
