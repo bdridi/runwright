@@ -1,7 +1,7 @@
 ---
 name: launch
-description: Launches a Runwright workflow (shape, build, quick, strict-quick, heal, qualify, spike, or one of the project's own) on an issue or a request, from the project's home folder. Use as `/runwright:launch <workflow> #<issue> | "<request>" [full|review|supervised]`, e.g. `/runwright:launch shape "let a user export their data"` or `/runwright:launch quick #42`.
-usage: '/runwright:launch <workflow> #<issue> | "<request>" [full|review|supervised]'
+description: Launches a Runwright workflow (shape, build, quick, strict-quick, heal, qualify, spike, or one of the project's own) on an issue or a request, from the project's home folder. Use as `/runwright:launch <workflow> #<issue> [#<issue>…] | "<request>" [full|review|supervised]` (several issues only for `shape`), e.g. `/runwright:launch shape "let a user export their data"` or `/runwright:launch quick #42`.
+usage: '/runwright:launch <workflow> #<issue> [#<issue>…] | "<request>" [full|review|supervised]'
 examples:
   - '/runwright:launch quick #42'
   - '/runwright:launch shape "let a user export their data"'
@@ -11,14 +11,15 @@ examples:
 
 A workflow is not a skill: it is a YAML file played by a run (`runwright run`), in its own Orca terminal. You only start it.
 
-1. **Read the arguments**: the workflow name, then `#<n>` (an issue) or a quoted text (a request), then an optional trust level.
+1. **Read the arguments**: the workflow name, then `#<n>` (an issue; `shape` takes several, `#120 #123`) or a quoted text (a request), then an optional trust level.
    No workflow named: run `runwright workflows`, show the list to the director and ask which one. A shaping workflow
-   (`input: request`) takes a request; a building workflow (`input: issue`) takes an issue.
+   (`input: issue_or_request`) takes a request, or backlog issues (Ideas, Needs): their titles, bodies and comments are the request;
+   a building workflow (`input: issue`) takes one issue.
 2. **Find the project**: `project` in `.runwright/config.toml` of the current folder. Missing: offer `/runwright:init-project`.
 3. **Launch**, from the project's home folder:
 
 ```sh
-runwright launch <workflow> --project <owner/repo> (--issue <n> | --request "<text>") [--trust <level>] [--gate <gate>=ask]
+runwright launch <workflow> --project <owner/repo> (--issue <n> [<m>…] | --request "<text>") [--trust <level>] [--gate <gate>=ask]
 ```
 
 4. **Report** the run id it prints, and where to follow it: `runwright status`, the dashboard (`runwright dashboard`,

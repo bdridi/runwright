@@ -1,7 +1,7 @@
 name: shape
 family: shaping
-input: request
-description: A request or a backlog line to one ready feature, written in a worktree, proposed as a pull request of specs, published as an issue.
+input: issue_or_request
+description: A request, or backlog issues (Ideas, Needs, a qualified Opportunity), to one ready feature, written in a worktree, proposed as a pull request of specs, published as an issue.
 start: worktree
 nodes:
   worktree:
@@ -10,7 +10,7 @@ nodes:
       ok: frame
   frame:
     role: product
-    prompt: Frame the request into one small feature with concrete examples (Given / When / Then) and write its spec in the specs' `features/` folder, as the Specs line below says, with a slug of your own, never a number. Commit it (one commit per feature), never push. Give the draft's `spec` (the file's path).
+    prompt: Frame the request into one small feature with concrete examples (Given / When / Then) and write its spec in the specs' `features/` folder, as the Specs line below says, with a slug of your own, never a number. Commit it (one commit per feature), never push. Give the draft's `spec` (the file's path). When the request comes from issues, give each draft's `answers` and name them in its spec.
     on:
       done: advice
       blocked: escalate

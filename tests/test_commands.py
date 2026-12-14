@@ -23,7 +23,7 @@ class SlashCommandsTest(unittest.TestCase):
 
     def test_c1_launch_gives_the_usage_and_examples_of_the_skill(self):
         launch = self.slash["launch"]
-        self.assertEqual('/runwright:launch <workflow> #<issue> | "<request>" [full|review|supervised]', launch["usage"])
+        self.assertEqual('/runwright:launch <workflow> #<issue> [#<issue>…] | "<request>" [full|review|supervised]', launch["usage"])
         self.assertEqual(['/runwright:launch quick #42', '/runwright:launch shape "let a user export their data"'],
                          launch["examples"])
         self.assertEqual("Launches a Runwright workflow (shape, build, quick, strict-quick, heal, qualify, spike, or one of "

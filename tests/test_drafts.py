@@ -29,6 +29,25 @@ def _description(pile: list[dict]) -> str:
     return f"Specs of the export.\n\n```json # runwright-drafts\n{block}\n```\n\nMerge me.\n".replace("\n", "\r\n")
 
 
+class AnsweredTest(unittest.TestCase):
+    def test_c3_the_given_answers(self):
+        self.assertEqual([120, 123], drafts.answered({"key": "a", "answers": [120, 123]}, 5))
+
+    def test_c3_without_the_key_the_run_issue_answers(self):
+        self.assertEqual([5], drafts.answered({"key": "a"}, 5))
+
+    def test_c3_without_the_key_and_without_an_issue_nothing_is_answered(self):
+        self.assertEqual([], drafts.answered({"key": "a"}, None))
+
+    def test_c3_an_empty_list_answers_nothing(self):
+        self.assertEqual([], drafts.answered({"key": "a", "answers": []}, 5))
+
+    def test_c3_a_non_integer_is_refused_with_the_draft_key(self):
+        for bad in (["120"], "120", [0], [True], [1.5]):
+            with self.assertRaisesRegex(ValueError, "draft a: answers must list issue numbers"):
+                drafts.answered({"key": "a", "answers": bad}, None)
+
+
 class OrderTest(unittest.TestCase):
     def test_a_draft_goes_after_those_it_depends_on(self):
         pile = [{"key": "c", "blocked_by": ["b", 5]}, {"key": "b", "blocked_by": ["a"]}, {"key": "a"}]

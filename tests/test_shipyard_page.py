@@ -350,7 +350,7 @@ class ShipyardCommandsTest(unittest.TestCase):
         self.assertEqual(["Workflows", "Building blocks", "Commands", "Capacity"], _labels(self.page[1], "a"))
         self.assertEqual(["false", "false", "true", "false"], re.findall(r'aria-selected="(\w+)"', self.page[1]))
         slash = html.unescape(_words(self._group("Slash commands")))
-        for line in ('/runwright:launch <workflow> #<issue> | "<request>" [full|review|supervised]', "/runwright:shape",
+        for line in ('/runwright:launch <workflow> #<issue> [#<issue>…] | "<request>" [full|review|supervised]', "/runwright:shape",
                      "/runwright:setup", "/runwright:upgrade", "/runwright:init-project", "/runwright:launch quick #42"):
             self.assertIn(line, slash)
         self.assertNotIn("/runwright:product", slash)

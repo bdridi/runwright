@@ -111,6 +111,13 @@ class CliTest(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertIn("Launched run quick-42-", out)
 
+    def test_launch_shape_takes_several_issues(self):
+        for number in (120, 123):
+            self.ports.code_host.add_issue(PROJECT, number, f"Idea {number}", type="Idea")
+        code, out, _ = self.call("launch", "shape", "--project", PROJECT, "--issue", "120", "123")
+        self.assertEqual(code, 0)
+        self.assertIn("Launched run shape-120-", out)
+
     def test_launch_refuses_in_english_with_code_1(self):
         code, _, err = self.call("launch", "quick", "--project", PROJECT)
         self.assertEqual(code, 1)
