@@ -21,6 +21,7 @@ class FakeCodeHost:
         self.reviews: dict[tuple[str, int], list[tuple[str, bool, Review]]] = {}  # (state, by the author, review)
         self.calls: list[tuple] = []
         self.issue_fields: dict[str, dict[str, list[str]]] = {}
+        self.issue_types_of: dict[str, list[str]] = {}  # per project; `[]` when absent
         self.secrets: dict[str, list[str]] = {}
         self._next = 1
         self.merge_states: dict[tuple[str, int], str] = {}
@@ -188,6 +189,9 @@ class FakeCodeHost:
 
     def issue_field_options(self, project):
         return dict(self.issue_fields.get(project, {}))
+
+    def issue_types(self, project):
+        return list(self.issue_types_of.get(project, []))
 
     def secret_names(self, project):
         return list(self.secrets.get(project, []))

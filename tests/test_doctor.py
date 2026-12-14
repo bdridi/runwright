@@ -7,7 +7,7 @@ from pathlib import Path
 from unittest import mock
 
 from runwright.config import FIELD_VALUES
-from runwright import doctor, machine, upgrade
+from runwright import doctor, filing, machine, upgrade
 from tests.test_launch import make_ports
 
 PROJECT = "acme/orchard"
@@ -47,6 +47,7 @@ class DoctorCase(unittest.TestCase):
                                             f'[[repos]]\nname = "orchard-api"\npath = "{self.api}"\nproject = "{API}"\n')
         self.add_workflow_file(self.api, "run: echo ${{ secrets.SPECS_READ_TOKEN }} ${{ secrets.GITHUB_TOKEN }}\n")
         self.host.secrets[API] = ["SPECS_READ_TOKEN"]
+        self.host.issue_types_of[PROJECT] = list(filing.TYPES)
 
     def healthy_machine(self):
         machine.setup(self.ports, self.config, path_env="")
@@ -90,7 +91,7 @@ class HealthyTest(DoctorCase):
                                  "terminal dashboard", "mailbox first-mate", "roles", "philosophy", "registry", "config",
                                  "capacity", "triggers", "branches", "workflows", "roles", "philosophy",
                                  "repo orchard-api", "queue field Runwright Status", "queue field Runwright Size",
-                                 "queue field Runwright Trust", "ci secrets orchard-api"])
+                                 "queue field Runwright Trust", "issue types", "ci secrets orchard-api"])
 
 
 class MachineTest(DoctorCase):
@@ -192,6 +193,20 @@ class ProjectTest(DoctorCase):
         checks, lines = self.run_doctor()
         self.assertIn("warning orchard: queue field Runwright Size: missing -> /runwright:init-project", lines)
         self.assertFalse(doctor.has_failure(checks))
+
+    def test_a_repo_lacking_issue_types_gets_a_warning_naming_them(self):
+        self.host.issue_types_of[PROJECT] = [kind for kind in filing.TYPES if kind not in ("Idea", "Need")]
+        checks, lines = self.run_doctor()
+        self.assertIn("warning orchard: issue types: lacks Idea, Need -> /runwright:init-project", lines)
+        self.assertFalse(doctor.has_failure(checks))
+
+    def test_a_failing_read_of_the_issue_types_is_a_warning(self):
+        def down(project):
+            raise RuntimeError("no network")
+
+        self.host.issue_types = down
+        _, lines = self.run_doctor()
+        self.assertIn("warning orchard: issue types: could not check: no network", lines)
 
     def test_a_missing_value_is_named(self):
         self.host.issue_fields[PROJECT]["Runwright Status"].remove("blocked")
@@ -517,7 +532,7 @@ class TriggersTest(DoctorCase):
         return [line for line in lines if f"{alias}: triggers: " in line]
 
     def test_c4_a_healthy_table_is_ok(self):
-        self.assertEqual(["ok      orchard: triggers: 10 cells"], self.lines(""))
+        self.assertEqual(["ok      orchard: triggers: 12 cells"], self.lines(""))
 
     def test_c1_a_machine_workflow_is_not_unknown(self):
         (self.home / "workflows").mkdir(parents=True)
@@ -540,7 +555,7 @@ class TriggersTest(DoctorCase):
         _, lines = self.run_doctor()
         self.assertTrue(any(line.startswith("failing orchard: triggers: [launch.by_type] and [launch.by_size] are replaced")
                             for line in lines), lines)
-        self.assertIn("ok      other: triggers: 10 cells", lines)
+        self.assertIn("ok      other: triggers: 12 cells", lines)
 
 
 class DirectorStatusesTest(DoctorCase):

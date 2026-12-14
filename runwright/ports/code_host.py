@@ -113,6 +113,7 @@ class CodeHost(Protocol):
     def merge(self, project: str, pr: int) -> None: ...
     def change_requests(self, project: str, pr: int) -> list[Review]: ...  # those that count, oldest first
     def pull_request(self, project: str, pr: int) -> PullRequest: ...
+    def issue_types(self, project: str) -> list[str]: ...  # the names of the repo's issue types
     def issue_field_options(self, project: str) -> dict[str, list[str]]: ...  # fields of the owner: values
     def secret_names(self, project: str) -> list[str]: ...  # the repo's Actions secrets (names only)
     def rate_limited_until(self) -> float | None: ...  # the end (epoch) of the current limit, None if there is none

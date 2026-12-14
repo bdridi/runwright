@@ -73,6 +73,12 @@ class GitHubTest(unittest.TestCase):
         self.assertIn("name=r", args)
         self.assertIn("number=7", args)
 
+    def test_issue_types_reads_the_names_of_the_repo_types(self):
+        nodes = [{"name": "Bug"}, {"name": "Idea"}]
+        runner = FakeRunner(("graphql", graphql({"repository": {"issueTypes": {"nodes": nodes}}})))
+        self.assertEqual(GitHub(runner).issue_types("o/r"), ["Bug", "Idea"])
+        self.assertIn("issueTypes", " ".join(runner.calls[0][0]))
+
     def test_issue_field_options_reads_the_owner_fields_without_an_issue(self):
         nodes = [{"id": "F1", "name": "Runwright Status"}, {}, {"id": "F2", "name": "Runwright Size"}]
         runner = FakeRunner(("graphql", graphql({"repositoryOwner": {"id": "O", "issueFields": {"nodes": nodes}}})))
