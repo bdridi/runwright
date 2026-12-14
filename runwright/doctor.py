@@ -392,7 +392,7 @@ def _status_values(settings: dict) -> list[str]:
 def _issue_types(ports, alias: str, settings: dict) -> list[Check]:
     """A type the repo lacks breaks nothing until someone files it: a warning."""
     found = ports.code_host.issue_types(settings["project"])
-    lacking = [name for name in filing.TYPES if name not in found]
+    lacking = [name for name in (*filing.TYPES, launch.MISSION_TYPE) if name not in found]
     if lacking:
         return [Check(WARNING, alias, "issue types", f"lacks {', '.join(lacking)}", INIT_PROJECT)]
     return [Check(OK, alias, "issue types", "present")]

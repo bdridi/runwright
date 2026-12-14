@@ -47,7 +47,7 @@ class DoctorCase(unittest.TestCase):
                                             f'[[repos]]\nname = "orchard-api"\npath = "{self.api}"\nproject = "{API}"\n')
         self.add_workflow_file(self.api, "run: echo ${{ secrets.SPECS_READ_TOKEN }} ${{ secrets.GITHUB_TOKEN }}\n")
         self.host.secrets[API] = ["SPECS_READ_TOKEN"]
-        self.host.issue_types_of[PROJECT] = list(filing.TYPES)
+        self.host.issue_types_of[PROJECT] = [*filing.TYPES, "Mission"]
 
     def healthy_machine(self):
         machine.setup(self.ports, self.config, path_env="")
@@ -195,9 +195,15 @@ class ProjectTest(DoctorCase):
         self.assertFalse(doctor.has_failure(checks))
 
     def test_a_repo_lacking_issue_types_gets_a_warning_naming_them(self):
-        self.host.issue_types_of[PROJECT] = [kind for kind in filing.TYPES if kind not in ("Idea", "Need")]
+        self.host.issue_types_of[PROJECT] = [kind for kind in (*filing.TYPES, "Mission") if kind not in ("Idea", "Need")]
         checks, lines = self.run_doctor()
         self.assertIn("warning orchard: issue types: lacks Idea, Need -> /runwright:init-project", lines)
+        self.assertFalse(doctor.has_failure(checks))
+
+    def test_a_repo_without_the_mission_type_gets_a_warning(self):
+        self.host.issue_types_of[PROJECT] = list(filing.TYPES)
+        checks, lines = self.run_doctor()
+        self.assertIn("warning orchard: issue types: lacks Mission -> /runwright:init-project", lines)
         self.assertFalse(doctor.has_failure(checks))
 
     def test_a_failing_read_of_the_issue_types_is_a_warning(self):
