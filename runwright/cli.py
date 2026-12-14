@@ -134,7 +134,7 @@ def _file_plain(ports, config: dict, project: str, args) -> str:
     _refuse_options(args, ("recommendation_file", "run", "signature", "repos"), "a plain issue (no --observation-file)")
     plain = filing.Plain(project=project, type=args.type, title=args.title,
                          body=_read_text(args.body_file) if args.body_file else args.body or "",
-                         state=args.status or "proposed", size=args.size, milestone=args.milestone, trust=args.trust,
+                         state=args.status, size=args.size, milestone=args.milestone, trust=args.trust,
                          caller=args.caller, labels=args.label)
     return filing.file_plain(ports, config, plain)
 
@@ -901,7 +901,7 @@ def _add_launch(commands) -> None:
     words = sub.add_mutually_exclusive_group()
     words.add_argument("--body", help="plain issue: its text, kept verbatim")
     words.add_argument("--body-file", help="plain issue: its text, from a file")
-    sub.add_argument("--status", choices=filing.STATES, help="plain issue: its queue state (default: proposed)")
+    sub.add_argument("--status", choices=filing.STATES, help="plain issue: its queue state (default: proposed; none for an Idea or a Need)")
     sub.add_argument("--size", choices=filing.SIZES, help="plain issue: its Size")
     sub.add_argument("--milestone", help="plain issue: its milestone")
     sub.add_argument("--label", action="append", default=[],

@@ -11,7 +11,8 @@ from runwright import defects
 from runwright.config import FIELD_VALUES, field_names, plugin_version, project_config
 
 TYPES = ("Bug", "Task", "Feature", "Opportunity", "Idea", "Need", "Spike")
-STATES = ("proposed", "ready")
+STATES = ("proposed", "ready", "none")  # `none`: no Runwright Status at all
+UNQUEUED = ("Idea", "Need")  # trigger nothing: filed with no status unless asked
 SIZES = tuple(FIELD_VALUES["size"])
 
 
@@ -21,7 +22,7 @@ class Plain:
     type: str
     title: str
     body: str = ""
-    state: str = "proposed"
+    state: str | None = None  # None: the default of the type
     size: str | None = None
     milestone: str | None = None
     trust: str | None = None
@@ -36,9 +37,21 @@ def file_plain(ports, config: dict, plain: Plain, now: datetime | None = None) -
     level = defects.checked_trust(config, plain.trust)  # before creating: a level too loose files nothing
     issue = _create(ports, plain)
     note = _set_size(ports, config, plain, issue)  # before the queue: the size routes the launch
-    state, refused = defects.enqueue(ports, config, plain.project, issue.number, plain.state, level)
+    state, refused = _queue(ports, config, plain, issue, level)
     _journal(ports, plain, issue.number, state, now)
-    return f"Filed #{issue.number} ({plain.type}, {state}){note}{refused}: {issue.url or plain.title}"
+    shown = "no status" if state == "none" else state
+    return f"Filed #{issue.number} ({plain.type}, {shown}){note}{refused}: {issue.url or plain.title}"
+
+
+def _state(plain: Plain) -> str:
+    return plain.state or ("none" if plain.type in UNQUEUED else "proposed")
+
+
+def _queue(ports, config: dict, plain: Plain, issue, level: str | None) -> tuple[str, str]:
+    state = _state(plain)
+    if state == "none":
+        return state, defects.set_trust(ports, config, plain.project, issue.number, level)
+    return defects.enqueue(ports, config, plain.project, issue.number, state, level)
 
 
 def _check(plain: Plain) -> None:
