@@ -81,6 +81,11 @@ create one (`file-issue --label` refuses an unknown label); with `capability:` d
 
 A milestone is a release (MVP, V2...), set on a backlog issue only on the director's word; it is never a mission.
 
+The product files a need outside any run: `/runwright:need "<idea>"` in your session. It restates and challenges the
+need, comments a duplicate instead of filing it twice, picks the type (the order of the product's skill) and the backlog
+labels, and, on your yes, files it with `file-issue --status none`, labelled `filed-by:product`. The first-mate files what
+you tell it (`filed-by:first-mate`); a defect an agent saw goes through `file-issue --observation-file`.
+
 ### The built-in workflows
 
 | Workflow | Family | What it does |

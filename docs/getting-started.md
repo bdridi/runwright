@@ -97,6 +97,15 @@ The backlog is made of issues (`README.md`, *The backlog*). To group them, decla
 with these prefixes and never create one; with `capability:`, a shaping creates `capability:<slug>` for each capability
 spec.
 
+File a need from your session, then an idea by hand:
+
+```
+/runwright:need "reports cannot be exported"
+runwright file-issue --project owner/repo --type Idea --title "export reports as CSV"
+```
+
+An `Idea` and a `Need` are filed with no Runwright status and start nothing: they wait for a shaping.
+
 ## 9. A `shape`
 
 ```
