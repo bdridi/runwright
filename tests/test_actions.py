@@ -120,11 +120,6 @@ class TestShapedOpportunity(unittest.TestCase):
         self.assertEqual([(42, "Shaped into #101, #102")], host.comments)
         self.assertEqual([42], host.closed)
 
-    def test_c2_the_split_capability_is_commented_framed_into_and_closed_only_once(self):
-        host = self.publish(kind="Capability", times=2)
-        self.assertEqual([(42, "Framed into #101, #102")], host.comments)
-        self.assertEqual([42], host.closed)
-
     def _answering(self, drafts, kinds=None, times=1):
         ctx = _ctx(family="shaping", issue=None, context={"drafts": drafts})
         for number, kind in (kinds or {120: "Idea", 123: "Need"}).items():

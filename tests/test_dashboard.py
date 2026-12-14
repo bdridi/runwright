@@ -363,7 +363,7 @@ class TestDashboard(unittest.TestCase):
             finally:
                 http_server.shutdown()
                 http_server.server_close()
-        self.assertEqual({w["name"] for w in page_data["workflows"]}, {"shape", "frame", "build", "quick"})
+        self.assertEqual({w["name"] for w in page_data["workflows"]}, {"shape", "build", "quick"})
         self.assertEqual(len(page_data["escalations"]), 1)
         self.assertEqual(len(page_data["missions"]), 1)
 

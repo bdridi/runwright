@@ -98,8 +98,8 @@ runwright launch shape --project owner/repo --request "allow exporting reports a
 
 No issue: the product frames the request, the architect gives the size (`small` or `medium`) and the technical points,
 then the `ready` gate. After `approve`, the `publish_issues` action creates the issues (type, size, milestone,
-*Blocked by*). They can then be played by `quick` or `build`. For a whole capability, `frame` splits it into features
-and slices.
+*Blocked by*). They can then be played by `quick` or `build`. A big capability is shaped one feature at a time with
+`shape`.
 
 ## What has not yet been tried against a real Orca / GitHub
 

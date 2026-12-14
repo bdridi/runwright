@@ -47,8 +47,8 @@ def _write(folder: Path, text: str) -> None:
 
 class MostSpecificCellTest(TriggersCase):
     def test_c1_a_project_cell_decides_a_large_task_and_the_size_decides_the_others(self):
-        self.project('[triggers]\n"ready.Task.large" = "frame"\n')
-        self.assertEqual("frame", self.workflow(type="Task", size="large"))
+        self.project('[triggers]\n"ready.Task.large" = "quick"\n')
+        self.assertEqual("quick", self.workflow(type="Task", size="large"))
         self.assertEqual("strict-quick", self.workflow(type="Task", size="small"))
         self.assertEqual("strict-quick", self.workflow(type="Task", size="tiny"))
         self.assertEqual("heal", self.workflow(type="Bug", size="large"))
@@ -133,7 +133,7 @@ class LastTest(TriggersCase):
 
 class ReasonTest(TriggersCase):
     def test_the_reason_names_the_cell_and_the_strongest_layer(self):
-        self.project('[triggers]\n"ready.Task.large" = "frame"\n')
+        self.project('[triggers]\n"ready.Task.large" = "quick"\n')
         self.assertEqual("triggers ready.Task.large, project", self.route(type="Task", size="large").reason)
         self.assertEqual("triggers ready.Bug, plugin", self.route(type="Bug").reason)
         self.machine('[triggers]\n"ready.Bug" = "quick"\n')
@@ -198,7 +198,7 @@ class ErrorsTest(TriggersCase):
                           '"ready.Task" = "build", "ready.*.small" = "quick" in [triggers] and remove them'], self.errors())
 
     def test_c4_an_empty_cell_and_a_home_made_type_are_allowed(self):
-        self.project('[triggers]\n"ready.*.small" = ""\n"ready.Epic" = "frame"\n')
+        self.project('[triggers]\n"ready.*.small" = ""\n"ready.Epic" = "quick"\n')
         self.assertEqual([], self.errors())
 
     def test_c4_a_leftover_launch_by_type_says_the_cells_to_write(self):

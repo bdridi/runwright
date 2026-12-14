@@ -29,7 +29,6 @@ Feature = "feat"               # missing from the table. The layers (plugin < ma
 Bug = "fix"
 Task = "chore"
 Spike = "spike"
-Capability = "shape"
 Opportunity = "shape"
 Idea = "shape"
 Need = "shape"
@@ -39,7 +38,7 @@ Need = "shape"
 lanes = 2                      # live runs of the family per project
 machine_lanes = 10             # all projects together; reserved to the machine (~/.runwright/config.toml)
 
-[capacity.shaping]             # `family: shaping` (shape, frame, qualify); the live /runwright:shape takes none
+[capacity.shaping]             # `family: shaping` (shape, qualify); the live /runwright:shape takes none
 lanes = 2
 machine_lanes = 10
 
@@ -63,7 +62,6 @@ fallback = "launch"            # `next` on an issue only the `status.*` cell of 
                                # a workflow (`"rework.Task" = "build"`) or `""` replaces.
 "proposed.Opportunity" = "qualify"
 "ready.Bug"            = "heal"
-"ready.Capability"     = "frame"
 "ready.Spike"          = "spike"
 "ready.Idea"           = ""            # an Idea or a Need waits for a shaping
 "ready.Need"           = ""

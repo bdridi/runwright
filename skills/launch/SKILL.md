@@ -1,6 +1,6 @@
 ---
 name: launch
-description: Launches a Runwright workflow (shape, frame, build, quick, strict-quick, heal, qualify, spike, or one of the project's own) on an issue or a request, from the project's home folder. Use as `/runwright:launch <workflow> #<issue> [#<issue>…] | "<request>" [full|review|supervised]` (several issues only for `shape` and `frame`), e.g. `/runwright:launch shape "let a user export their data"` or `/runwright:launch quick #42`.
+description: Launches a Runwright workflow (shape, build, quick, strict-quick, heal, qualify, spike, or one of the project's own) on an issue or a request, from the project's home folder. Use as `/runwright:launch <workflow> #<issue> [#<issue>…] | "<request>" [full|review|supervised]` (several issues only for `shape`), e.g. `/runwright:launch shape "let a user export their data"` or `/runwright:launch quick #42`.
 usage: '/runwright:launch <workflow> #<issue> [#<issue>…] | "<request>" [full|review|supervised]'
 examples:
   - '/runwright:launch quick #42'
@@ -11,7 +11,7 @@ examples:
 
 A workflow is not a skill: it is a YAML file played by a run (`runwright run`), in its own Orca terminal. You only start it.
 
-1. **Read the arguments**: the workflow name, then `#<n>` (an issue; `shape` and `frame` take several, `#120 #123`) or a quoted text (a request), then an optional trust level.
+1. **Read the arguments**: the workflow name, then `#<n>` (an issue; `shape` takes several, `#120 #123`) or a quoted text (a request), then an optional trust level.
    No workflow named: run `runwright workflows`, show the list to the director and ask which one. A shaping workflow
    (`input: issue_or_request`) takes a request, or backlog issues (Ideas, Needs): their titles, bodies and comments are the request;
    a building workflow (`input: issue`) takes one issue.
@@ -27,7 +27,7 @@ runwright launch <workflow> --project <owner/repo> (--issue <n> [<m>…] | --req
    workflow): give it to the director as is, never work around it.
 
 The run's trust level sets its gates (the `plan` of a `build`, the `diagnosis` of a `heal`,
-the `merge` of a building, the `ready` of a `shape` or `frame`): `full` passes them all, `review` waits for the director
+the `merge` of a building, the `ready` of a `shape`): `full` passes them all, `review` waits for the director
 at the merge, `supervised` at every gate. It comes from the issue's `Runwright Trust` field (else the config's `[trust] default`); `--trust` and `--gate`
 can only tighten it: to loosen, edit the issue. A gate that waits escalates to the first-mate, who asks the director;
 the answer goes back with `runwright remedy <run> approve|revise [--instruction "..."]`, and merging the pull request on

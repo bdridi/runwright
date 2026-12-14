@@ -122,18 +122,34 @@ class LaunchTest(unittest.TestCase):
     def test_the_issue_title_is_noted_at_launch(self):
         self.assertEqual("Fix it", self._recorded_title(self._launch()))
 
-    def test_c1_frame_leaves_from_an_issue_whose_title_and_body_are_the_request(self):
-        self.host.add_issue(PROJECT, 95, "Offline mode", type="Capability", body="Work without network.")
-        run_id = self._launch("frame", issue=95)
-        run = self.ports.store.load_run(run_id)
-        self.assertEqual((95, "## #95 Offline mode (Capability)\n\nWork without network."), (run["issue"], run["request"]))
+    def _either_workflow(self):
+        """A machine workflow `either` that plays an issue or a request (`input: issue_or_request`)."""
+        home = tempfile.TemporaryDirectory()
+        self.addCleanup(home.cleanup)
+        (Path(home.name) / "workflows").mkdir()
+        text = PARKS.replace("name: parks", "name: either").replace("input: issue", "input: issue_or_request")
+        (Path(home.name) / "workflows" / "either.yaml").write_text(text)
+        patch = mock.patch.dict(os.environ, {"RUNWRIGHT_HOME": home.name})
+        patch.start()
+        self.addCleanup(patch.stop)
 
-    def test_c3_frame_on_a_request_is_unchanged(self):
-        run = self.ports.store.load_run(self._launch("frame", issue=None, request="An idea"))
+    def test_c1_an_issue_or_request_workflow_leaves_from_an_issue_whose_title_and_body_are_the_request(self):
+        self._either_workflow()
+        self.host.add_issue(PROJECT, 95, "Offline mode", body="Work without network.")
+        run = self.ports.store.load_run(self._launch("either", issue=95))
+        self.assertEqual((95, "## #95 Offline mode\n\nWork without network."), (run["issue"], run["request"]))
+
+    def test_c3_an_issue_or_request_workflow_on_a_request_is_unchanged(self):
+        self._either_workflow()
+        run = self.ports.store.load_run(self._launch("either", issue=None, request="An idea"))
         self.assertEqual((None, "An idea"), (run["issue"], run["request"]))
 
-    def test_frame_without_an_issue_or_a_request_is_refused(self):
-        self.assertIn("plays an issue or a request: pass --issue N or --request", self._refused(workflow="frame", issue=None))
+    def test_an_issue_or_request_workflow_without_an_issue_or_a_request_is_refused(self):
+        self._either_workflow()
+        self.assertIn("plays an issue or a request: pass --issue N or --request", self._refused(workflow="either", issue=None))
+
+    def test_frame_was_retired(self):
+        self.assertIn("unknown workflow 'frame'", self._refused(workflow="frame", issue=None, request="An idea"))
 
     def test_shape_without_an_issue_or_a_request_is_refused(self):
         self.assertIn("plays an issue or a request", self._refused(workflow="shape", issue=None))
@@ -351,16 +367,16 @@ class LaunchTest(unittest.TestCase):
             launch(self.ports, self.config, "shape", PROJECT, request=f"idea {number}")
         with self.assertRaisesRegex(LaunchRefused, r"^acme/app has no free shaping lane: 2 shaping runs alive, "
                                                    r"capacity.shaping.lanes is 2 \(plugin\)$"):
-            launch(self.ports, self.config, "frame", PROJECT, request="idea 3")
+            launch(self.ports, self.config, "shape", PROJECT, request="idea 3")
 
     def test_the_space_of_a_direct_shaping_takes_no_lane(self):
         self.ports.store.save_run({"id": "shape-req-live", "workflow": "shape", "family": "shaping", "project": PROJECT,
                                    "status": "running", "trust": "interactive", "context": {}})
         launch(self.ports, self.config, "shape", PROJECT, request="idea 1")
-        launch(self.ports, self.config, "frame", PROJECT, request="idea 2")
+        launch(self.ports, self.config, "shape", PROJECT, request="idea 2")
 
     def test_resuming_a_shaping_without_a_lane_is_refused(self):
-        run_id = launch(self.ports, self.config, "frame", PROJECT, request="idea")
+        run_id = launch(self.ports, self.config, "shape", PROJECT, request="idea")
         self.ports.store.save_run({**self.ports.store.load_run(run_id), "status": "parked"})
         for number in (1, 2):
             launch(self.ports, self.config, "shape", PROJECT, request=f"idea {number}")
@@ -373,7 +389,7 @@ class LaunchTest(unittest.TestCase):
         orders = {**mission["orders"], "workflows": [], "config": {"capacity": {"shaping": {"lanes": 0}}}}
         self.ports.store.save_mission({**mission, "orders": orders})
         with self.assertRaisesRegex(LaunchRefused, r"capacity.shaping.lanes is 0 \(mission\)"):
-            launch(self.ports, self.config, "frame", PROJECT, request="x", caller="captain:acme/app:CAP-1")
+            launch(self.ports, self.config, "shape", PROJECT, request="x", caller="captain:acme/app:CAP-1")
 
     def test_refuses_an_issue_of_a_mission_for_the_first_mate(self):
         self._start_mission()

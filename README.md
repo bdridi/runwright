@@ -45,7 +45,7 @@ what takes thinking (a spec, a plan, code, a review, a decision).
 
 ### The path of a feature
 
-1. **Shaping**: `/runwright:shape "<request>"` in your session (interactive), or the `shape` / `frame` workflow
+1. **Shaping**: `/runwright:shape "<request>"` in your session (interactive), or the `shape` workflow
    (autonomous). The product writes the feature, the architect gives its advice (size `small` or `medium`, slices); the
    specs are merged by a PR and the issues published as `proposed`.
 2. **Approval**: you move the issue to `ready` on GitHub. The status of an issue triggers a workflow through the
@@ -62,7 +62,6 @@ what takes thinking (a spec, a plan, code, a review, a decision).
 | Workflow | Family | What it does |
 |---|---|---|
 | `shape` | shaping | a request or a backlog line becomes a ready feature |
-| `frame` | shaping | a capability becomes features and their slices, by product + architect consensus |
 | `qualify` | shaping | a `proposed` Opportunity gets a verdict (product, with the architect's advice) as a comment and becomes `qualified` |
 | `build` | building | an issue becomes a merged PR: plan, code, proof, review, CI |
 | `quick` | building | an issue becomes a merged PR: developer, proof, merge, with no plan and no review |
@@ -80,7 +79,6 @@ wins (`status.Type.size`, `status.Type`, `status.*.size`, `status.*`); `""` star
 
 ```toml
 [triggers]
-"ready.Task.large"     = "frame"         # a big Task is split first
 "ready.*.small"        = "quick"         # the bare quick for small issues
 "proposed.Opportunity" = ""              # this project does not qualify its Opportunities
 ```
@@ -177,7 +175,7 @@ scratch: their conversation is lost, their mailbox and charter put them back to 
 | `runwright launch <workflow> --project owner/repo [--issue N \| --request "..."] [--trust <level>] [--gate <gate>=ask]` | checks capacity, owner and *Blocked by*, freezes trust and gates, creates the run, opens it in an Orca terminal |
 | `runwright next --project p [--issue N ...]` | launches what the status of each issue triggers, through the `[triggers]` table (the issue's block only replaces the workflow of a cell) |
 | `runwright rework --project owner/repo --issue N [--anyway]` | moves the issue to `rework`; refused while a spike naming it as source is still running, unless `--anyway` |
-| `runwright file-issue (--runwright \| --project p) --type Bug\|Task\|Feature\|Capability\|Opportunity\|Idea\|Need\|Spike ...` | files an issue; with `--observation-file`, a defect seen by an agent, deduplicated by its signature |
+| `runwright file-issue (--runwright \| --project p) --type Bug\|Task\|Feature\|Opportunity\|Idea\|Need\|Spike ...` | files an issue; with `--observation-file`, a defect seen by an agent, deduplicated by its signature |
 | `runwright migrate-fields --project p [--status-from "<field>"]` | docked: copies the old fields (status, `Size`, `Trust`, `Mode`) and the block into the `Runwright …` fields |
 | `runwright run <id>` · `runwright resume <id> [--instruction t]` | plays a run (its terminal); resumes a `parked` or `failed` run on its node in a new terminal |
 | `runwright abandon <id>` | gives up on a `parked` or `failed` run, or an open interactive shaping: removes its worktrees, leaves the branches (named) and the PR |

@@ -88,6 +88,11 @@ class CliTest(unittest.TestCase):
         self.assertEqual((issue.type, issue.milestone, issue.fields["Runwright Size"], issue.fields["Runwright Status"]),
                          ("Opportunity", "v1", "large", "ready"))
 
+    def test_file_issue_refuses_the_removed_capability_type(self):
+        with self.assertRaises(SystemExit) as refused:
+            self.call("file-issue", "--project", PROJECT, "--type", "Capability", "--title", "t")
+        self.assertEqual(refused.exception.code, 2)
+
     def test_file_issue_refuses_a_run_without_observation(self):
         code, _, err = self.call("file-issue", "--project", PROJECT, "--type", "Task", "--title", "t", "--run", "x")
         self.assertEqual((code, err), (1, "error: a plain issue (no --observation-file) does not take --run\n"))

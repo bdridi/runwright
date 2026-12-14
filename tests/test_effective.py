@@ -114,9 +114,9 @@ class LaunchViewTest(EffectiveTestCase):
         self.assertEqual("A launcher's --trust/--gate can only tighten these.", lines[-1])
 
     def test_c2_the_cell_and_its_layer_are_said(self):
-        self.project('[triggers]\n"ready.Task.large" = "frame"\n')
+        self.project('[triggers]\n"ready.Task.large" = "quick"\n')
         self.host.add_issue(PROJECT, 171, type="Task", fields={"Runwright Status": "ready", "Runwright Size": "large"})
-        self.assertIn("workflow  frame  (triggers ready.Task.large, project)", self.view(171))
+        self.assertIn("workflow  quick  (triggers ready.Task.large, project)", self.view(171))
 
     def test_c2_a_director_status_of_the_project_routes_to_its_workflow(self):
         self.project('[queue]\ndirector = ["to-spike"]\n[triggers]\n"to-spike.*" = "spike"\n')
@@ -127,9 +127,9 @@ class LaunchViewTest(EffectiveTestCase):
         self.host.add_issue(PROJECT, 175, type="Task", fields={"Runwright Status": "to-spike", "Runwright Size": "small"})
         self.assertIn("workflow  spike  (triggers to-spike.*, project)", self.view(175))
 
-    def test_c1_a_ready_capability_leaves_for_frame_of_the_plugin_table(self):
+    def test_a_ready_issue_of_the_removed_capability_type_shows_the_catch_all_cell(self):
         self.host.add_issue(PROJECT, 95, "Offline mode", type="Capability", fields={"Runwright Status": "ready"})
-        self.assertIn("workflow  frame  (triggers ready.Capability, plugin)", self.view(95))
+        self.assertIn("triggers ready.*, plugin", "\n".join(self.view(95)))
 
     def test_c2_an_empty_cell_says_none_then_the_trust_and_no_gate(self):
         self.project('[triggers]\n"ready.*.small" = ""\n')

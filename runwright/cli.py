@@ -880,7 +880,7 @@ def _add_launch(commands) -> None:
     sub = _command(commands, "launch", _launch, "Launch a workflow on an issue or a request, in its own terminal.")
     sub.add_argument("workflow")
     sub.add_argument("--project", required=True, help="owner/repo")
-    sub.add_argument("--issue", type=int, nargs="+", help="the issue; several only for a shaping (shape, frame)")
+    sub.add_argument("--issue", type=int, nargs="+", help="the issue; several only for a shaping (shape)")
     sub.add_argument("--request")
     sub.add_argument("--trust", help="a stricter trust level than the issue's (full, review, supervised…); it can only "
                                      "tighten: loosen by editing the issue or the config")

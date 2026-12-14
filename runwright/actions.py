@@ -502,7 +502,7 @@ def _slug(title: str) -> str:
 
 
 # answered issue type -> its comment's words
-CLOSING_VERBS = {"Opportunity": "Shaped into", "Idea": "Shaped into", "Need": "Shaped into", "Capability": "Framed into"}
+CLOSING_VERBS = {"Opportunity": "Shaped into", "Idea": "Shaped into", "Need": "Shaped into"}
 
 
 def _publish_one(host, project: str, draft: dict, published: dict, spec_base: str, queue: dict,
@@ -529,7 +529,7 @@ def _answered_by(ctx: "ActionContext", ordered: list[dict]) -> dict[int, list[st
 
 
 def _close_answered(ctx: "ActionContext", answered: dict[int, list[str]], published: dict) -> None:
-    """An Idea, a Need, an Opportunity put into shape, a Capability split, is commented with the issues that take it
+    """An Idea, a Need, an Opportunity put into shape is commented with the issues that take it
     over and closed, only once. Another type stays open."""
     context, host, project = ctx.state.context, ctx.ports.code_host, ctx.state.project
     closed = context.setdefault("closed_sources", [])

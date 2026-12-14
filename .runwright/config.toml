@@ -48,14 +48,13 @@ default = "review"             # an engine fix gets reviewed: the merge awaits t
 # Bug = "fix"
 # Task = "chore"
 # Spike = "spike"
-# Capability = "shape"
 # Opportunity = "shape"
 # "*" = "chore"
 
 # [capacity.building]            # the lanes of the `family: building` workflows (build, quick, strict-quick, heal, spike)
 # lanes = 2                      # live runs of the family per project
 
-# [capacity.shaping]             # `family: shaping` (shape, frame, qualify); the live /runwright:shape takes none
+# [capacity.shaping]             # `family: shaping` (shape, qualify); the live /runwright:shape takes none
 # lanes = 2
 
 # [runs]                         # each live run of a project has a slot and its port range, for the servers of the proof
@@ -78,7 +77,6 @@ default = "review"             # an engine fix gets reviewed: the merge awaits t
 #                                # a workflow (`"rework.Task" = "build"`) or `""` replaces.
 # "proposed.Opportunity" = "qualify"
 # "ready.Bug"            = "heal"
-# "ready.Capability"     = "frame"
 # "ready.Spike"          = "spike"
 # "ready.*.tiny"         = "strict-quick"
 # "ready.*.small"        = "strict-quick"
