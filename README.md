@@ -34,7 +34,7 @@ what takes thinking (a spec, a plan, code, a review, a decision).
 - **Roles**: `product` (frames the need), `architect` (the technical plan), `developer` (the code), `reviewer` (the
   review). Each has its skill, its model and the list of results it may return.
 - **Agents that judge**: the **first-mate** (one per machine, the director's only interlocutor) and one **captain** per
-  **mission** (a GitHub milestone). They launch the runs, answer escalations with remedies (`retry`, `send_back`,
+  **mission** (a `Mission` issue whose sub-issues are its items). They launch the runs, answer escalations with remedies (`retry`, `send_back`,
   `answer`, `park`…) under their **charter**, and note what they decided alone. At rest, they consume nothing.
 - **Monitor**: only one per machine. It observes (GitHub, the runs, the workers), sends **facts** (`issue.triggered`,
   `run.done`, `ci.red`, `worker.dead`…) and wakes an agent as soon as its Orca mailbox has unread mail.
@@ -45,8 +45,8 @@ what takes thinking (a spec, a plan, code, a review, a decision).
 
 ### The path of a feature
 
-1. **Shaping**: `/runwright:shape "<request>"` in your session (interactive), or the `shape` workflow
-   (autonomous). The product writes the feature, the architect gives its advice (size `small` or `medium`, slices); the
+1. **Shaping**: `/runwright:shape "<request>"` or `/runwright:shape #120 #123` (backlog issues) in your session
+   (interactive), or the `shape` workflow (autonomous: `runwright launch shape --issue 120 123`). The product writes the feature, the architect gives its advice (size `small` or `medium`, slices); the
    specs are merged by a PR and the issues published as `proposed`.
 2. **Approval**: you move the issue to `ready` on GitHub. The status of an issue triggers a workflow through the
    `[triggers]` table (see below): `ready` starts building.
@@ -56,6 +56,39 @@ what takes thinking (a spec, a plan, code, a review, a decision).
    has the plan then the code written, runs the proof, opens the PR, has it reviewed, waits for CI and merges.
 4. **Escalation**: when a run is stuck (proof red in a loop, question to the owner, gate), it writes to the first-mate
    or the captain, who answers with a remedy; only what falls outside the charter comes up to you.
+
+### The backlog
+
+The backlog lives in GitHub issues; an issue's type says what it is and what its status may start.
+
+| Type | What it is | What its status triggers |
+|---|---|---|
+| `Idea` | a thought with no evidence yet | nothing (filed with no Runwright status) |
+| `Need` | backed by evidence, or by a director's decision | nothing (filed with no Runwright status) |
+| `Opportunity` | a bet to prove | `proposed` starts `qualify`; a verdict `not yet` turns it back into an `Idea` |
+| `Bug` | a delivered feature breaking its criteria | `ready` starts `heal` |
+| `Task` | technical debt, an improvement | `ready` starts `strict-quick` or `build`, by Size |
+| `Feature`, `Slice` | what a shaping publishes (a slice is a part of a feature) | `ready` starts `strict-quick` or `build`, by Size |
+| `Spike` | a hypothesis the architect checks with throwaway code | `ready` starts `spike` |
+| `Mission` | a mission's orders; its items are its sub-issues | nothing |
+
+There is no `Capability` type: a capability is the file `<specs>/capabilities/<slug>.md`, shaped by `shape`.
+
+A project groups its backlog with labels: `[backlog] label_prefixes` in `.runwright/config.toml` (for example
+`["journey:", "capability:"]`) lists the prefixes. Agents use only the existing labels with these prefixes and never
+create one (`file-issue --label` refuses an unknown label); with `capability:` declared, a shaping creates
+`capability:<slug>` for each capability spec.
+
+A milestone is a release (MVP, V2...), set on a backlog issue only on the director's word; it is never a mission.
+
+The product files a need outside any run: `/runwright:need "<idea>"` in your session. It restates and challenges the
+need, comments a duplicate instead of filing it twice, picks the type (the order of the product's skill) and the backlog
+labels, and, on your yes, files it with `file-issue --status none`, labelled `filed-by:product`. The first-mate files what
+you tell it (`filed-by:first-mate`); a defect an agent saw goes through `file-issue --observation-file`.
+
+A shaping can start from issues: their titles, bodies and comments are the request, and each draft names the issues it
+`answers`. At publication, a `Shaped into #N` comment goes on each answered Idea, Need or Opportunity, which is closed;
+an issue no draft answers stays open.
 
 ### The built-in workflows
 
@@ -183,7 +216,8 @@ scratch: their conversation is lost, their mailbox and charter put them back to 
 | `runwright journal <run> [--node n] [--kind k] [--last N] [--full]` | the events of a run, one readable line each; `--full` shows their whole data (read-only) |
 | `runwright check [--as <address>]` | reads and acknowledges an agent's mailbox |
 | `runwright remedy <run> <remedy> [--node --instruction --role --answer --repo --decided-alone]` | answers an escalation |
-| `runwright mission start\|report\|close --project p --milestone m` | a mission (a milestone) |
+| `runwright mission start\|reload\|report\|close --project p --issue N` | a mission (a `Mission` issue) |
+| `runwright mission add --project p --issue N [M ...] [--from-milestone m]` | makes issues the sub-issues (the items) of Mission issue `N` |
 | `runwright workspace "<subject>"` · `runwright publish <id> --drafts f.json` | interactive shaping (`/runwright:shape`) |
 | `runwright file-issue --project p --type Need --title t --status none --caller product` | the product files a need outside any run (`/runwright:need "<idea>"`) |
 | `runwright setup` · `runwright upgrade [--restart-sessions]` | install the machine; move to the installed version |
@@ -196,7 +230,7 @@ scratch: their conversation is lost, their mailbox and charter put them back to 
 | `runwright statusline` | the statusline of agent sessions: notes the Claude quota |
 
 Variables: `RUNWRIGHT_CALLER` (or `--caller`) says who is speaking (`first-mate` by default, or
-`captain:<project>:<milestone>`; for `dock` and `sail`, `director` by default); `RUNWRIGHT_FAKE=1` plugs in the
+`captain:<project>:<mission issue>`; for `dock` and `sail`, `director` by default); `RUNWRIGHT_FAKE=1` plugs in the
 in-memory adapters, without GitHub or Orca; `RUNWRIGHT_HOME` (default `~/.runwright`) and `RUNWRIGHT_DB` move the
 machine config and the database.
 
@@ -207,7 +241,7 @@ Layered merge, the closest wins:
 1. `config/default.toml` (the plugin: roles, trust levels, charters, capacity, queue, defaults);
 2. `~/.runwright/config.toml` (the machine, and the project registry `[projects.<alias>]`);
 3. `<project>/.runwright/config.toml` (the project: `proof`, `repos`, overridden roles, actions, `[fields]`, `[queue]`);
-4. the orders of a mission (```` ```toml # runwright ```` block of the milestone description, table `[config]`).
+4. the orders of a mission (```` ```toml # runwright ```` block of the Mission issue's body, table `[config]`).
 
 The machine's and a project's files show everything that can be set: what is chosen is active, the rest is commented
 out, with its default. `runwright config --complete` (`--machine`) adds what is missing.
