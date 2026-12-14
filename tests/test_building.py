@@ -20,7 +20,7 @@ from runwright.engine import Ports
 from tests.test_launch import ORDERS, PROJECT, make_ports
 
 NOW = datetime(2026, 12, 1, tzinfo=timezone.utc)
-CAPTAIN = f"captain:{PROJECT}:CAP-1"
+CAPTAIN = f"captain:{PROJECT}:9001"
 
 
 def ready_fields(**fields) -> dict:
@@ -176,29 +176,30 @@ class NextTest(BuildingCase):
                          [line.partition("(")[2].rstrip(")") for line in lines])
         self.assertEqual([], self.store.events(kind="workflow_defaulted"))
 
-    def test_in_a_mission_the_captain_only_launches_their_milestone(self):
-        self.host.add_milestone(PROJECT, "CAP-1", ORDERS.replace('["quick"]', '["quick", "strict-quick"]'))
-        self.host.add_issue(PROJECT, 1, milestone="CAP-1", fields={"Runwright Size": "small"})
+    def test_in_a_mission_the_captain_only_launches_the_sub_issues_of_its_mission(self):
+        self.host.add_mission(PROJECT, 9001, ORDERS.replace('["quick"]', '["quick", "strict-quick"]'))
+        self.host.add_issue(PROJECT, 1, parent=9001, fields={"Runwright Size": "small"})
         self.host.add_issue(PROJECT, 2, fields={"Runwright Size": "small"})
+        self.host.add_issue(PROJECT, 3, milestone="Issue 9001", fields={"Runwright Size": "small"})  # a release
         from runwright.launch import start_mission
-        start_mission(self.ports, self.config, PROJECT, "CAP-1")
-        self.ready(1, 2)
+        start_mission(self.ports, self.config, PROJECT, 9001)
+        self.ready(1, 2, 3)
         lines = self.next_lines(caller=CAPTAIN)
         self.assertEqual(len(lines), 1)
         self.assertIn("strict-quick-1-", lines[0])
 
-    def test_in_a_mission_the_first_mate_does_not_have_the_milestone_issues(self):
-        self.host.add_milestone(PROJECT, "CAP-1", ORDERS)
-        self.host.add_issue(PROJECT, 1, milestone="CAP-1", fields=ready_fields(**{"Runwright Size": "small"}))
+    def test_in_a_mission_the_first_mate_does_not_have_the_sub_issues(self):
+        self.host.add_mission(PROJECT, 9001, ORDERS)
+        self.host.add_issue(PROJECT, 1, parent=9001, fields=ready_fields(**{"Runwright Size": "small"}))
         from runwright.launch import start_mission
-        start_mission(self.ports, self.config, PROJECT, "CAP-1")
+        start_mission(self.ports, self.config, PROJECT, 9001)
         self.assertIn(f"belongs to {CAPTAIN}", self.next_lines(1)[0])
 
     def test_the_mission_orders_limit_the_workflows(self):
-        self.host.add_milestone(PROJECT, "CAP-1", ORDERS)  # only allows quick
-        self.host.add_issue(PROJECT, 1, milestone="CAP-1", fields=ready_fields())  # Size M -> build
+        self.host.add_mission(PROJECT, 9001, ORDERS)  # only allows quick
+        self.host.add_issue(PROJECT, 1, parent=9001, fields=ready_fields())  # Size M -> build
         from runwright.launch import start_mission
-        start_mission(self.ports, self.config, PROJECT, "CAP-1")
+        start_mission(self.ports, self.config, PROJECT, 9001)
         self.assertIn("not allowed by the mission's orders", self.next_lines(1, caller=CAPTAIN)[0])
 
     def test_the_command_prints_one_line_per_issue(self):
@@ -240,10 +241,10 @@ class ParkedNextTest(BuildingCase):
 
     def test_next_does_not_resume_the_run_of_an_issue_of_another_owner(self):
         run_id = self.parked()
-        self.host.add_milestone(PROJECT, "CAP-1", ORDERS)
-        launching.start_mission(self.ports, self.config, PROJECT, "CAP-1")
+        self.host.add_mission(PROJECT, 9001, ORDERS)
+        launching.start_mission(self.ports, self.config, PROJECT, 9001)
         self.assert_waits(run_id, f"{PROJECT}#12 belongs to first-mate, not to {CAPTAIN}", caller=CAPTAIN)
-        self.host.issues[(PROJECT, 12)].milestone = "CAP-1"
+        self.host.issues[(PROJECT, 12)].parent = 9001
         self.assert_waits(run_id, f"{PROJECT}#12 belongs to {CAPTAIN}, not to first-mate")
 
     def test_an_abandoned_run_lets_a_new_run_leave(self):
@@ -356,10 +357,10 @@ class FallbackTest(BuildingCase):
 
     def test_the_fallback_of_a_mission_applies_to_its_captain(self):
         orders = '```toml # runwright\nobjective = "ship"\nconfig = { launch = { fallback = "refuse" } }\n```'
-        self.host.add_milestone(PROJECT, "CAP-1", orders)
-        self.host.add_issue(PROJECT, 170, milestone="CAP-1")
+        self.host.add_mission(PROJECT, 9001, orders)
+        self.host.add_issue(PROJECT, 170, parent=9001)
         self.ready(170)
-        launching.start_mission(self.ports, self.config, PROJECT, "CAP-1")
+        launching.start_mission(self.ports, self.config, PROJECT, 9001)
         (line,) = self.next_lines(caller=CAPTAIN)
         self.assert_refused(line)
 
@@ -403,11 +404,11 @@ class UnblockedProbeTest(BuildingCase):
         self.probe()
         self.assertEqual(self.facts(), [])
 
-    def test_the_fact_goes_to_the_captain_when_the_issue_is_in_their_milestone(self):
+    def test_the_fact_goes_to_the_captain_when_the_issue_is_in_their_mission(self):
         from runwright.launch import start_mission
-        self.host.add_milestone(PROJECT, "CAP-1", ORDERS)
-        self.host.issues[(PROJECT, 2)].milestone = "CAP-1"
-        start_mission(self.ports, self.config, PROJECT, "CAP-1")
+        self.host.add_mission(PROJECT, 9001, ORDERS)
+        self.host.issues[(PROJECT, 2)].parent = 9001
+        start_mission(self.ports, self.config, PROJECT, 9001)
         self.probe()
         self.host.issues[(PROJECT, 1)].state = "closed"
         self.probe()
@@ -574,11 +575,11 @@ class ReadyProbeTest(BuildingCase):
         self.probe()
         self.assertEqual(len(self.facts()), 2)
 
-    def test_the_fact_goes_to_the_captain_when_the_issue_is_in_their_milestone(self):
+    def test_the_fact_goes_to_the_captain_when_the_issue_is_in_their_mission(self):
         from runwright.launch import start_mission
-        self.host.add_milestone(PROJECT, "CAP-1", ORDERS)
-        self.host.issues[(PROJECT, 1)].milestone = "CAP-1"
-        start_mission(self.ports, self.config, PROJECT, "CAP-1")
+        self.host.add_mission(PROJECT, 9001, ORDERS)
+        self.host.issues[(PROJECT, 1)].parent = 9001
+        start_mission(self.ports, self.config, PROJECT, 9001)
         self.ready(1)
         self.probe()
         self.assertEqual(len(self.facts(CAPTAIN)), 1)

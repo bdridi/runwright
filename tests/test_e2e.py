@@ -229,17 +229,17 @@ class TestQuick(unittest.TestCase):
 
     def test_an_issue_of_an_active_mission_escalates_to_the_captain(self):
         bench = BenchWithoutCi()
-        bench.host.add_issue(PROJECT, 7, "In mission", milestone="v1")
-        bench.store.save_mission({"id": "mi1", "project": PROJECT, "milestone": "v1",
-                                 "captain": f"captain:{PROJECT}:v1", "status": "active"})
+        bench.host.add_issue(PROJECT, 7, "In mission", parent=10)
+        bench.store.save_mission({"id": "mi1", "project": PROJECT, "issue": 10,
+                                 "captain": f"captain:{PROJECT}:10", "status": "active"})
         bench.orch.script("developer", [{"result": "blocked", "summary": "stuck"}])
         run = bench.run("quick", bench.state("quick", "q1", issue=7, mission="v1"))
 
         self.assertEqual("escalated", bench.play(run))
 
-        self.assertEqual(1, len(bench.orch.messages_to(f"captain:{PROJECT}:v1", "escalation")))
+        self.assertEqual(1, len(bench.orch.messages_to(f"captain:{PROJECT}:10", "escalation")))
         self.assertEqual([], bench.orch.messages_to("first-mate", "escalation"))
-        self.assertEqual(f"captain:{PROJECT}:v1", bench.store.events("q1", "escalation")[0]["data"]["to"])
+        self.assertEqual(f"captain:{PROJECT}:10", bench.store.events("q1", "escalation")[0]["data"]["to"])
 
     def test_quick_does_not_merge_a_pr_whose_ci_is_red(self):
         """#5: at full trust, quick merges right after publish, without reading the CI of the PR."""
@@ -788,12 +788,12 @@ class TestDashboard(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             db = str(Path(folder) / "runwright.db")
             bench = BenchWithoutCi(db)
-            bench.host.add_issue(PROJECT, 7, "Add a wishlist", milestone="v1")
-            bench.store.save_mission({"id": "mi1", "project": PROJECT, "milestone": "v1",
-                                     "captain": f"captain:{PROJECT}:v1", "status": "active"})
+            bench.host.add_issue(PROJECT, 7, "Add a wishlist", parent=10)
+            bench.store.save_mission({"id": "mi1", "project": PROJECT, "issue": 10,
+                                     "captain": f"captain:{PROJECT}:10", "status": "active"})
             bench.orch.script("architect", [done("plan written")])
             run = bench.run("build", bench.state("build", "b1", issue=7, mode="assisted", mission="v1",
-                                                owner=f"captain:{PROJECT}:v1"))
+                                                owner=f"captain:{PROJECT}:10"))
             self.assertEqual("escalated", bench.play(run))
 
             server = make_server(db, 0)
@@ -819,7 +819,7 @@ class TestDashboard(unittest.TestCase):
         self.assertEqual("gate.plan", detail["escalation"]["cause"])
         self.assertEqual("plan_gate", detail["escalation"]["node"])
         self.assertEqual("escalated", detail["run"]["status"])
-        self.assertEqual(f"captain:{PROJECT}:v1", detail["run"]["owner"])
+        self.assertEqual(f"captain:{PROJECT}:10", detail["run"]["owner"])
         self.assertEqual("b1", overview["escalations"][0]["run"])
         self.assertEqual(["b1"], [r["id"] for r in missions["missions"][0]["runs"]])
 

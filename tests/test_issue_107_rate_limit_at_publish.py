@@ -2,7 +2,7 @@
 
 `build-73-3ae2` (0.25.0): at node `publish`, `push` passes, then `open_pull_request` raises "API rate limit already
 exceeded". The engine catches the action error and escalates `action.error`; but the escalation looks for its
-owner (`routing.owner_of`), which reads the issue milestone on GitHub, outside any guard: the same limit
+owner (`routing.owner_of`), which reads the issue parent on GitHub, outside any guard: the same limit
 raises again, the exception leaves `Run.play`, and `cli._play` marks the run `failed`. `finish.announce` trips on the
 same read: `run_done_undelivered`, and nothing ever redelivers a `run.done` (the monitor only redelivers the
 escalations of runs still `escalated`). The captain learns nothing.
@@ -20,7 +20,7 @@ from runwright.roles import load_roles
 from tests.test_engine import CONFIG, PROJECT, EngineCase, node, workflow
 
 RATE_LIMIT = "gh: API rate limit already exceeded for user ID 12127617."
-CAPTAIN = f"captain:{PROJECT}:M1"
+CAPTAIN = f"captain:{PROJECT}:10"
 
 
 class LimitedGitHub(FakeCodeHost):
@@ -48,8 +48,8 @@ class TestARateLimitAtPublish(EngineCase):
         super().setUp()
         self.host = LimitedGitHub()
         self.host.add_issue(PROJECT, 7, "Add search")
-        self.host.issues[(PROJECT, 7)].milestone = "M1"
-        self.store.mission = {"id": "mi1", "milestone": "M1"}
+        self.host.issues[(PROJECT, 7)].parent = 10
+        self.store.mission = {"id": "mi1", "issue": 10, "captain": CAPTAIN}
         self.actions["open_pull_request"] = self._limited_pr
 
     def _limited_pr(self, ctx):
@@ -70,14 +70,14 @@ class TestARateLimitAtPublish(EngineCase):
 
 
 class RunOnSqlite(unittest.TestCase):
-    """A run of issue 7 (milestone M1) on a real database, so that the monitor can take it up."""
+    """A run of issue 7 (a sub-issue of mission 10) on a real database, so that the monitor can take it up."""
 
     def setUp(self):
         self.host, self.orch, self.store = LimitedGitHub(), FakeOrchestrator(), SqliteStore(":memory:")
         self.addCleanup(self.store.close)
         self.host.add_issue(PROJECT, 7, "Add search")
-        self.host.issues[(PROJECT, 7)].milestone = "M1"
-        self.store.save_mission({"id": "mi1", "project": PROJECT, "milestone": "M1", "status": "active"})
+        self.host.issues[(PROJECT, 7)].parent = 10
+        self.store.save_mission({"id": "mi1", "project": PROJECT, "issue": 10, "captain": CAPTAIN, "status": "active"})
         self.ports = Ports(self.host, self.orch, self.store, CONFIG)
 
     def read_state(self, **fields) -> RunState:
@@ -200,8 +200,8 @@ class TestTheLostRunDoneIsRedelivered(unittest.TestCase):
         self.host, self.orch, self.store = LimitedGitHub(), FakeOrchestrator(), SqliteStore(":memory:")
         self.addCleanup(self.store.close)
         self.host.add_issue(PROJECT, 7, "Add search")
-        self.host.issues[(PROJECT, 7)].milestone = "M1"
-        self.store.save_mission({"id": "mi1", "project": PROJECT, "milestone": "M1", "status": "active"})
+        self.host.issues[(PROJECT, 7)].parent = 10
+        self.store.save_mission({"id": "mi1", "project": PROJECT, "issue": 10, "captain": CAPTAIN, "status": "active"})
         self.ports = Ports(self.host, self.orch, self.store, CONFIG)
 
     def _run_finishing_during_the_limit(self) -> str:
