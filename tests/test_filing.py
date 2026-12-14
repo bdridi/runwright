@@ -19,6 +19,18 @@ class TestOrdinaryFiling(DefectCase):
             self.assertIn("- Filed by: first-mate", issue.body)
             self.assertEqual(issue.fields["Runwright Status"], "proposed")
 
+    def test_a_body_ending_with_a_context_section_gets_the_lines_in_it(self):
+        self.plain(body="Problem.\n\n## Context\n\n- Journey: onboarding")
+        body = self.only_issue().body
+        self.assertEqual(body.count("## Context"), 1, body)
+        self.assertTrue(body.startswith("Problem.\n\n## Context\n\n- Journey: onboarding\n- Filed by: first-mate\n- Runwright: "), body)
+
+    def test_a_context_section_followed_by_another_gets_the_footer_as_before(self):
+        self.plain(body="## Context\n\n- a\n\n## Other\n\nx")
+        body = self.only_issue().body
+        self.assertEqual(body.count("## Context"), 2, body)
+        self.assertIn("## Other\n\nx\n\n## Context\n\n- Filed by: first-mate", body)
+
     def test_labels_are_given_at_creation_next_to_the_source_label(self):
         self.plain(labels=["journey:x", "capability:y"])
         self.assertEqual(self.only_issue().labels, ["journey:x", "capability:y", "filed-by:first-mate"])

@@ -69,9 +69,17 @@ def _create(ports, plain: Plain):
 
 
 def _body(plain: Plain) -> str:
-    context = f"## Context\n\n- Filed by: {plain.caller}\n- Runwright: {plugin_version()}\n"
+    lines = f"- Filed by: {plain.caller}\n- Runwright: {plugin_version()}\n"
     words = plain.body.strip()
+    if _ends_with_context(words):  # the words already close on `## Context`: the lines join it
+        return f"{words}\n{lines}"
+    context = f"## Context\n\n{lines}"
     return f"{words}\n\n{context}" if words else context
+
+
+def _ends_with_context(words: str) -> bool:
+    headings = [line.strip() for line in words.splitlines() if line.startswith("## ")]
+    return bool(headings) and headings[-1] == "## Context"
 
 
 def _set_size(ports, config: dict, plain: Plain, issue) -> str:
