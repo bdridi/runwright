@@ -473,6 +473,14 @@ def _mission_close(args, wiring) -> int:
     return 0
 
 
+def _mission_add(args, wiring) -> int:
+    ports, _ = wiring(args.project_dir)
+    added = launching.add_to_mission(ports, args.project, args.issue, args.numbers, args.from_milestone)
+    for number, error in added:
+        print(f"added #{number}" if error is None else f"#{number}: {error}")
+    return 1 if any(error for _, error in added) else 0
+
+
 def _mission_reload(args, wiring) -> int:
     ports, _ = wiring(args.project_dir)
     changed = launching.reload_mission(ports, args.project, args.issue, _caller())
@@ -1063,7 +1071,7 @@ def _add_messaging(commands) -> None:
 
 
 def _add_mission(commands) -> None:
-    mission = _command(commands, "mission", lambda *_: 2, "Start, report, close or reload a mission (a Mission issue).")
+    mission = _command(commands, "mission", lambda *_: 2, "Start, report, close, reload a mission (a Mission issue) or add issues to it.")
     steps = mission.add_subparsers(dest="step", required=True, metavar="step")
     for name, handler in (("start", _mission_start), ("report", _mission_report), ("close", _mission_close),
                           ("reload", _mission_reload)):
@@ -1074,6 +1082,17 @@ def _add_mission(commands) -> None:
         sub.add_argument("--project-dir", default=argparse.SUPPRESS, help=argparse.SUPPRESS)
         if name == "report":
             sub.add_argument("--text", help="the report (default: the standard input)")
+    _add_mission_add(steps)
+
+
+def _add_mission_add(steps) -> None:
+    sub = steps.add_parser("add", help="make issues sub-issues of a mission")
+    sub.set_defaults(handler=_mission_add)
+    sub.add_argument("--project", required=True)
+    sub.add_argument("--issue", required=True, type=int, help="the number of the Mission issue")
+    sub.add_argument("numbers", nargs="*", type=int, metavar="N", help="the issues to put in the mission")
+    sub.add_argument("--from-milestone", metavar="M", help="every open issue of this milestone (to migrate a legacy mission)")
+    sub.add_argument("--project-dir", default=argparse.SUPPRESS, help=argparse.SUPPRESS)
 
 
 def _add_machine(commands) -> None:

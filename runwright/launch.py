@@ -324,6 +324,21 @@ def reload_mission(ports: Ports, project: str, issue: int, caller: str) -> list[
     return changed
 
 
+def add_to_mission(ports: Ports, project: str, issue: int, numbers: list[int],
+                   milestone: str | None = None) -> list[tuple[int, str | None]]:
+    """Make each issue (and each open issue of `milestone`, to migrate a legacy mission) a sub-issue of the Mission
+    issue; return `(number, error)` for each, the error being None when it went in. An active mission notes its items."""
+    found = _mission_issue(ports, project, issue)
+    if milestone:
+        numbers = [*numbers, *(item.number for item in ports.code_host.milestone_issues(project, milestone)
+                               if item.state == "open")]
+    added = [(number, _add_sub_issue(ports, project, issue, number)) for number in numbers]
+    mission = ports.store.mission(mission_id(project, found.number))
+    if mission and mission["status"] == "active":
+        record_mission_issues(ports, mission)
+    return added
+
+
 def record_mission_issues(ports: Ports, mission: dict) -> bool:
     """Read again the items of the mission; only save it (and return true) if the list changed.
 
@@ -594,16 +609,29 @@ def _check_active(mission: dict) -> None:
         raise LaunchRefused(f"mission {mission['id']} is {mission['status']}, not active")
 
 
-def _read_orders(ports: Ports, project: str, number: int) -> tuple:
-    """The Mission issue and the orders of its block."""
+def _mission_issue(ports: Ports, project: str, number: int):
     try:
         found = ports.code_host.get_issue(project, number)
     except Exception as error:
         raise LaunchRefused(f"issue #{number} not found in {project}") from error
-    if found.state != "open":
-        raise LaunchRefused(f"issue #{number} is {found.state}: a mission needs an open Mission issue")
     if found.type != MISSION_TYPE:
         raise LaunchRefused(f"issue #{number} is a {found.type}, not a {MISSION_TYPE}")
+    return found
+
+
+def _add_sub_issue(ports: Ports, project: str, parent: int, child: int) -> str | None:
+    try:
+        ports.code_host.add_sub_issue(project, parent, child)
+    except Exception as error:
+        return " ".join(str(error).split())
+    return None
+
+
+def _read_orders(ports: Ports, project: str, number: int) -> tuple:
+    """The Mission issue and the orders of its block."""
+    found = _mission_issue(ports, project, number)
+    if found.state != "open":
+        raise LaunchRefused(f"issue #{number} is {found.state}: a mission needs an open Mission issue")
     block = ORDERS_BLOCK.search(found.body or "")
     if block is None:
         raise LaunchRefused(f"issue #{number} has no orders: add a ```toml # runwright block to its body")

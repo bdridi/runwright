@@ -315,6 +315,35 @@ class CliTest(unittest.TestCase):
         for text in (run_id, "cause code.blocked", "stuck", "acme/app#9001", "ship CAP-1"):
             self.assertIn(text, out)
 
+    def test_mission_add_makes_issues_sub_issues_of_the_mission(self):
+        host = self.ports.code_host
+        host.add_mission(PROJECT, 9001, ORDERS)
+        host.add_issue(PROJECT, 70, "Mine")
+        host.add_issue(PROJECT, 71, "Other", parent=5)
+        self.call("mission", "start", "--project", PROJECT, "--issue", "9001")
+        code, out, _ = self.call("mission", "add", "--project", PROJECT, "--issue", "9001", "70", "71")
+        self.assertEqual(code, 1)
+        self.assertEqual(out.splitlines()[0], "added #70")
+        self.assertTrue(out.splitlines()[1].startswith("#71: "))
+        self.assertEqual([item["number"] for item in self.ports.store.mission("acme/app#9001")["issues"]], [70])
+
+    def test_mission_add_from_a_milestone_takes_its_open_issues(self):
+        host = self.ports.code_host
+        host.add_mission(PROJECT, 9001, ORDERS)
+        host.add_issue(PROJECT, 70, "Open", milestone="v1")
+        host.add_issue(PROJECT, 71, "Done", milestone="v1", state="closed")
+        host.add_issue(PROJECT, 72, "Elsewhere", milestone="v2")
+        code, out, _ = self.call("mission", "add", "--project", PROJECT, "--issue", "9001", "--from-milestone", "v1")
+        self.assertEqual((code, out), (0, "added #70\n"))
+        self.assertEqual([issue.number for issue in host.sub_issues(PROJECT, 9001)], [70])
+
+    def test_mission_add_refuses_a_missing_issue_or_one_that_is_not_a_mission(self):
+        self.ports.code_host.add_issue(PROJECT, 70, "Feature", type="Feature")
+        for number, reason in (("99", "issue #99 not found"), ("70", "issue #70 is a Feature, not a Mission")):
+            code, _, err = self.call("mission", "add", "--project", PROJECT, "--issue", number, "1")
+            self.assertEqual(code, 1)
+            self.assertIn(reason, err)
+
     def test_status_lists_the_sub_issues_of_the_mission_in_github_order(self):
         self.ports.code_host.add_mission(PROJECT, 9001, ORDERS)
         self.ports.code_host.add_issue(PROJECT, 70, "Second", parent=9001)

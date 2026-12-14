@@ -142,6 +142,15 @@ class FakeCodeHost:
         if label in labels:
             labels.remove(label)
 
+    def add_sub_issue(self, project, parent, child):
+        self.calls.append(("add_sub_issue", project, parent, child))
+        issue = self.issues[(project, child)]
+        if (project, parent) not in self.issues:
+            raise KeyError(f"unknown issue {project}#{parent}")
+        if issue.parent not in (None, parent):
+            raise ValueError(f"#{child} already has the parent #{issue.parent}")
+        issue.parent = parent
+
     def sub_issues(self, project, number):
         return [i for (p, _), i in self.issues.items() if p == project and i.parent == number]
 

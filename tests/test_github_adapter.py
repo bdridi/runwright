@@ -120,6 +120,23 @@ class GitHubTest(unittest.TestCase):
         self.assertIn("issue=I7", link)
         self.assertIn("blocker=I3", link)
 
+    def test_add_sub_issue_links_the_child_without_replacing_its_parent(self):
+        runner = FakeRunner(
+            ("child: issue", graphql({"repository": {"parent": {"id": "I2"}, "child": {"id": "I7"}}})),
+            ("addSubIssue", graphql({"addSubIssue": {}})))
+        GitHub(runner).add_sub_issue("o/r", 2, 7)
+        link = [args for args, _ in runner.calls if "addSubIssue" in " ".join(args)][0]
+        self.assertIn("parent=I2", link)
+        self.assertIn("child=I7", link)
+        self.assertNotIn("replaceParent", " ".join(link))
+
+    def test_add_sub_issue_refuses_a_missing_issue_or_itself(self):
+        runner = FakeRunner(("child: issue", graphql({"repository": {"parent": {"id": "I2"}, "child": None}})))
+        with self.assertRaisesRegex(GitHubError, "issue not found"):
+            GitHub(runner).add_sub_issue("o/r", 2, 7)
+        with self.assertRaisesRegex(GitHubError, "its own sub-issue"):
+            GitHub(runner).add_sub_issue("o/r", 2, 2)
+
     def test_create_issue_without_type_or_milestone_omits_them(self):
         runner = FakeRunner(("issue create", "https://github.com/o/r/issues/7"),
                             ("issueType", graphql({"repository": {"issue": ISSUE_NODE}})))

@@ -68,6 +68,14 @@ ISSUE_IDS = """query($owner: String!, $name: String!, $issue: Int!, $blocker: In
     blocker: issue(number: $blocker) { id }
   }
 }"""
+SUB_ISSUE_IDS = """query($owner: String!, $name: String!, $parent: Int!, $child: Int!) {
+  repository(owner: $owner, name: $name) {
+    parent: issue(number: $parent) { id }
+    child: issue(number: $child) { id }
+  }
+}"""
+ADD_SUB_ISSUE = ("mutation($parent: ID!, $child: ID!) { addSubIssue(input: {issueId: $parent, "
+                 "subIssueId: $child}) { issue { number } } }")  # never `replaceParent`: another parent is refused
 ADD_BLOCKED_BY = ("mutation($issue: ID!, $blocker: ID!) { addBlockedBy(input: {issueId: $issue, "
                   "blockingIssueId: $blocker}) { issue { number } } }")
 
@@ -171,6 +179,15 @@ class GitHub:
         self._run(["issue", "edit", str(number), "--repo", project, "--remove-label", label])
 
     # --- milestones ----------------------------------------------------------
+
+    def add_sub_issue(self, project: str, parent: int, child: int) -> None:
+        if parent == child:
+            raise GitHubError(f"#{parent} cannot be its own sub-issue")
+        repository = self._graphql(project, SUB_ISSUE_IDS, {"parent": parent, "child": child})["data"]["repository"]
+        if repository["parent"] is None or repository["child"] is None:
+            raise GitHubError(f"cannot link #{child} to #{parent}: issue not found in {project}")
+        self._graphql(project, ADD_SUB_ISSUE, {"parent": repository["parent"]["id"], "child": repository["child"]["id"]},
+                      with_repo=False)
 
     def sub_issues(self, project: str, number: int) -> list[Issue]:
         issue = self._graphql(project, SUB_ISSUES, {"number": number})["data"]["repository"]["issue"]
