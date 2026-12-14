@@ -388,8 +388,18 @@ def _drafts(args, wiring) -> int:
         issues = issue_drafts.issues(found, config, args.repo)
     except ValueError as error:
         raise CommandError(str(error)) from error
-    print(json.dumps({"runwright": config is not None, "issues": issues}, ensure_ascii=False, indent=2))
+    labels = _capability_labels(config, project_dir)
+    print(json.dumps({"runwright": config is not None, "labels": labels, "issues": issues}, ensure_ascii=False,
+                     indent=2))
     return 0
+
+
+def _capability_labels(config: dict | None, project_dir: str | None) -> list[str]:
+    """The labels a shaping of this project creates before its issues; none without a project config."""
+    if config is None:
+        return []
+    home = specs.home_folder({**config, "project_dir": project_dir})
+    return backlog.capability_labels(config, home)
 
 
 def _read_drafts(path: str) -> list[dict]:

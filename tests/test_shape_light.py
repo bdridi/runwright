@@ -172,6 +172,16 @@ class DraftsCommandTest(ResolverTestCase):
         self.assertEqual([{"field": "Runwright Size", "value": "small"}], [issue["size"] for issue in printed["issues"]])
         self.assertEqual([], list(self.home.iterdir()))
 
+    def test_the_capability_labels_to_create_are_printed_when_the_project_declares_the_prefix(self):
+        _write(self.project, ".runwright/config.toml", '[backlog]\nlabel_prefixes = ["capability:"]\n')
+        _write(self.project, "specs/capabilities/sharing.md", "x")
+        done = self.drafts(json.dumps([{"key": "a", "title": "A"}]))
+        self.assertEqual(["capability:sharing"], json.loads(done.stdout)["labels"])
+
+    def test_no_labels_are_printed_without_a_project_config(self):
+        done = self.drafts(json.dumps([{"key": "a", "title": "A"}]))
+        self.assertEqual([], json.loads(done.stdout)["labels"])
+
     def test_without_a_project_config_the_command_says_so(self):
         done = self.drafts(json.dumps([{"key": "a", "title": "A"}]))
         self.assertFalse(json.loads(done.stdout)["runwright"])
