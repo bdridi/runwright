@@ -537,7 +537,7 @@ class TriggersTest(DoctorCase):
     def test_c1_a_machine_workflow_is_not_unknown(self):
         (self.home / "workflows").mkdir(parents=True)
         (self.home / "workflows" / "review-only.yaml").write_text("name: review-only\n")
-        self.assertEqual(["ok      orchard: triggers: 11 cells"], self.lines('[triggers]\n"ready.Task.small" = "review-only"\n'))
+        self.assertEqual(["ok      orchard: triggers: 13 cells"], self.lines('[triggers]\n"ready.Task.small" = "review-only"\n'))
 
     def test_c4_an_unknown_workflow_fails(self):
         self.assertEqual(['failing orchard: triggers: unknown workflow \'biuld\' in [triggers] "ready.Task.large" (project) '
