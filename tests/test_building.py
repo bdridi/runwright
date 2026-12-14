@@ -201,14 +201,6 @@ class NextTest(BuildingCase):
         start_mission(self.ports, self.config, PROJECT, "CAP-1")
         self.assertIn("not allowed by the mission's orders", self.next_lines(1, caller=CAPTAIN)[0])
 
-    def test_c2_a_mission_without_frame_in_its_orders_lets_the_capability_wait(self):
-        self.host.add_milestone(PROJECT, "CAP-1", ORDERS)  # only allows quick
-        self.host.add_issue(PROJECT, 95, "Offline mode", type="Capability", milestone="CAP-1", fields=ready_fields())
-        from runwright.launch import start_mission
-        start_mission(self.ports, self.config, PROJECT, "CAP-1")
-        (line,) = self.next_lines(95, caller=CAPTAIN)
-        self.assertIn("workflow 'frame' is not allowed by the mission's orders", line)
-
     def test_the_command_prints_one_line_per_issue(self):
         self.host.add_issue(PROJECT, 1, fields=ready_fields(**{"Runwright Size": "small"}))
         out = io.StringIO()
@@ -459,16 +451,6 @@ class TriggeredQualifyTest(BuildingCase):
         (line,) = self.next_lines()
         self.assertRegex(line, r"^launched qualify-1-\w+ \(qualify: triggers proposed\.Opportunity, plugin\)$")
         self.assertEqual("running", self.host.issues[(PROJECT, 1)].fields["Runwright Status"])
-
-    def test_c1_a_ready_capability_is_signalled_and_launched_as_frame_on_its_issue(self):
-        self.opportunity(95, kind="Capability", state="ready")
-        self.host.get_issue(PROJECT, 1).type = "Feature"  # the setUp's Opportunity is not what the test is about
-        self.host.set_field(PROJECT, 1, "Runwright Status", "qualified")
-        self.assertEqual(self.probe(), ["sent issue.triggered to first-mate"])
-        [fact] = self.orch.messages_to("first-mate", "fact")
-        self.assertEqual("frame", fact.body["detail"]["workflow"])
-        (line,) = self.next_lines()
-        self.assertRegex(line, r"^launched frame-95-\w+ \(frame: triggers ready\.Capability, plugin\)$")
 
     def test_c2_a_ready_idea_or_need_is_signalled_and_launches_nothing(self):
         self.host.get_issue(PROJECT, 1).type = "Feature"

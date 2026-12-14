@@ -532,12 +532,12 @@ class TriggersTest(DoctorCase):
         return [line for line in lines if f"{alias}: triggers: " in line]
 
     def test_c4_a_healthy_table_is_ok(self):
-        self.assertEqual(["ok      orchard: triggers: 12 cells"], self.lines(""))
+        self.assertEqual(["ok      orchard: triggers: 11 cells"], self.lines(""))
 
     def test_c1_a_machine_workflow_is_not_unknown(self):
         (self.home / "workflows").mkdir(parents=True)
         (self.home / "workflows" / "review-only.yaml").write_text("name: review-only\n")
-        self.assertEqual(["ok      orchard: triggers: 13 cells"], self.lines('[triggers]\n"ready.Task.small" = "review-only"\n'))
+        self.assertEqual(["ok      orchard: triggers: 12 cells"], self.lines('[triggers]\n"ready.Task.small" = "review-only"\n'))
 
     def test_c4_an_unknown_workflow_fails(self):
         self.assertEqual(['failing orchard: triggers: unknown workflow \'biuld\' in [triggers] "ready.Task.large" (project) '
@@ -555,7 +555,7 @@ class TriggersTest(DoctorCase):
         _, lines = self.run_doctor()
         self.assertTrue(any(line.startswith("failing orchard: triggers: [launch.by_type] and [launch.by_size] are replaced")
                             for line in lines), lines)
-        self.assertIn("ok      other: triggers: 12 cells", lines)
+        self.assertIn("ok      other: triggers: 11 cells", lines)
 
 
 class DirectorStatusesTest(DoctorCase):

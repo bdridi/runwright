@@ -177,7 +177,7 @@ scratch: their conversation is lost, their mailbox and charter put them back to 
 | `runwright launch <workflow> --project owner/repo [--issue N \| --request "..."] [--trust <level>] [--gate <gate>=ask]` | checks capacity, owner and *Blocked by*, freezes trust and gates, creates the run, opens it in an Orca terminal |
 | `runwright next --project p [--issue N ...]` | launches what the status of each issue triggers, through the `[triggers]` table (the issue's block only replaces the workflow of a cell) |
 | `runwright rework --project owner/repo --issue N [--anyway]` | moves the issue to `rework`; refused while a spike naming it as source is still running, unless `--anyway` |
-| `runwright file-issue (--runwright \| --project p) --type Bug\|Task\|Feature\|Capability\|Opportunity\|Idea\|Need\|Spike ...` | files an issue; with `--observation-file`, a defect seen by an agent, deduplicated by its signature |
+| `runwright file-issue (--runwright \| --project p) --type Bug\|Task\|Feature\|Opportunity\|Idea\|Need\|Spike ...` | files an issue; with `--observation-file`, a defect seen by an agent, deduplicated by its signature |
 | `runwright migrate-fields --project p [--status-from "<field>"]` | docked: copies the old fields (status, `Size`, `Trust`, `Mode`) and the block into the `Runwright …` fields |
 | `runwright run <id>` · `runwright resume <id> [--instruction t]` | plays a run (its terminal); resumes a `parked` or `failed` run on its node in a new terminal |
 | `runwright abandon <id>` | gives up on a `parked` or `failed` run, or an open interactive shaping: removes its worktrees, leaves the branches (named) and the PR |

@@ -118,13 +118,8 @@ class TestShapedOpportunity(unittest.TestCase):
         self.assertEqual([(42, "Shaped into #101, #102")], host.comments)
         self.assertEqual([42], host.closed)
 
-    def test_c2_the_split_capability_is_commented_framed_into_and_closed_only_once(self):
-        host = self.publish(kind="Capability", times=2)
-        self.assertEqual([(42, "Framed into #101, #102")], host.comments)
-        self.assertEqual([42], host.closed)
-
     def test_another_issue_or_no_issue_stays_intact(self):
-        for host in (self.publish(kind="Feature"), self.publish(issue=None)):
+        for host in (self.publish(kind="Feature"), self.publish(kind="Capability"), self.publish(issue=None)):
             self.assertEqual(([], []), (host.comments, host.closed))
 
 

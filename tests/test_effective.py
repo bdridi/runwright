@@ -127,9 +127,9 @@ class LaunchViewTest(EffectiveTestCase):
         self.host.add_issue(PROJECT, 175, type="Task", fields={"Runwright Status": "to-spike", "Runwright Size": "small"})
         self.assertIn("workflow  spike  (triggers to-spike.*, project)", self.view(175))
 
-    def test_c1_a_ready_capability_leaves_for_frame_of_the_plugin_table(self):
+    def test_a_ready_issue_of_the_removed_capability_type_shows_the_catch_all_cell(self):
         self.host.add_issue(PROJECT, 95, "Offline mode", type="Capability", fields={"Runwright Status": "ready"})
-        self.assertIn("workflow  frame  (triggers ready.Capability, plugin)", self.view(95))
+        self.assertIn("triggers ready.*, plugin", "\n".join(self.view(95)))
 
     def test_c2_an_empty_cell_says_none_then_the_trust_and_no_gate(self):
         self.project('[triggers]\n"ready.*.small" = ""\n')

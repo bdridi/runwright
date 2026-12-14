@@ -500,7 +500,7 @@ def _slug(title: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", ascii_title).strip("-")[:SLUG_MAX].strip("-") or "work"
 
 
-CLOSING_VERBS = {"Opportunity": "Shaped into", "Capability": "Framed into"}  # source issue type -> its comment's words
+CLOSING_VERBS = {"Opportunity": "Shaped into"}  # source issue type -> its comment's words
 
 
 def _publish_one(host, project: str, draft: dict, published: dict, spec_base: str, queue: dict,
@@ -518,7 +518,7 @@ def _publish_one(host, project: str, draft: dict, published: dict, spec_base: st
 
 
 def _close_shaped_source(ctx: "ActionContext", published: dict) -> None:
-    """An Opportunity put into shape, a Capability split, closes naming the issues that take it over, only once."""
+    """An Opportunity put into shape closes naming the issues that take it over, only once."""
     number, host = ctx.state.issue, ctx.ports.code_host
     if number is None or not published or ctx.state.context.get("source_closed"):
         return
