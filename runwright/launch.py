@@ -40,8 +40,8 @@ def launch(ports: Ports, config: dict, workflow: str, project: str, issue: int |
     flow = known_workflow(config, workflow)
     _check_input(flow, issue, request, more_issues)
     item = _read_issue(ports, project, issue)
-    _check_more_issues(ports, project, more_issues)
-    request = request or _request_of(flow, item)
+    others = _read_more_issues(ports, project, more_issues)
+    request = _request_of(ports, project, flow, [item, *others], request)
     _check_not_already_played(ports, project, issue)
     _check_not_parked(ports, config, project, issue)
     _check_not_blocked(ports, project, item)
@@ -401,17 +401,31 @@ def _check_input(flow, issue: int | None, request: str | None, more_issues: tupl
         raise LaunchRefused(f"workflow {flow.name!r} plays a request: pass --request \"...\"")
 
 
-def _check_more_issues(ports: Ports, project: str, numbers: tuple[int, ...]) -> None:
+def _read_more_issues(ports: Ports, project: str, numbers: tuple[int, ...]) -> list:
+    issues = []
     for number in numbers:
-        _read_issue(ports, project, number)
+        issues.append(_read_issue(ports, project, number))
         _check_not_already_played(ports, project, number)
+    return issues
 
 
-def _request_of(flow, item) -> str | None:
-    """A workflow that plays an issue or a request starts, on an issue, from its title and body."""
-    if flow.input != "issue_or_request" or item is None:
-        return None
-    return f"{item.title}\n\n{item.body}".strip()
+def _request_of(ports: Ports, project: str, flow, items: list, request: str | None) -> str | None:
+    """A workflow that plays an issue or a request starts, on issues, from their titles, bodies and comments; the
+    director's words complete them."""
+    if flow.input != "issue_or_request" or items == [None]:
+        return request
+    parts = [_issue_text(ports, project, item) for item in items]
+    if request:
+        parts.append(f"## Director's words\n\n{request}")
+    return "\n\n".join(parts)
+
+
+def _issue_text(ports: Ports, project: str, item) -> str:
+    kind = f" ({item.type})" if item.type else ""
+    parts = [f"## #{item.number} {item.title}{kind}\n\n{item.body}".strip()]
+    for comment in ports.code_host.issue_comments(project, item.number):
+        parts.append(f"### Comment by {comment.author} ({comment.created_at})\n\n{comment.body}".strip())
+    return "\n\n".join(parts)
 
 
 def _read_issue(ports: Ports, project: str, number: int | None):

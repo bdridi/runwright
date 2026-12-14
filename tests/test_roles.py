@@ -126,6 +126,15 @@ class TestPrompt(unittest.TestCase):
         state = RunState(id="r8", workflow="shape", family="shaping", project="acme/app", request="add search")
         self.assertIn("request for acme/app: add search", prompt(self.role, state, FakeNode("n"), ""))
 
+    def test_c2_a_shaping_on_an_issue_shows_the_issue_then_its_request(self):
+        state = RunState(id="r9", workflow="shape", family="shaping", project="acme/app", issue=120,
+                         request="## #120 Search")
+        text = prompt(self.role, state, FakeNode("n"), "")
+        self.assertIn("issue acme/app#120\n\nRequest:\n## #120 Search", text)
+
+    def test_c2_a_building_prompt_is_unchanged(self):
+        self.assertIn("Item: issue acme/app#12\n\nWorkflow:", prompt(self.role, self.state, FakeNode("code"), ""))
+
 
 if __name__ == "__main__":
     unittest.main()

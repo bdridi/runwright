@@ -126,7 +126,7 @@ class LaunchTest(unittest.TestCase):
         self.host.add_issue(PROJECT, 95, "Offline mode", type="Capability", body="Work without network.")
         run_id = self._launch("frame", issue=95)
         run = self.ports.store.load_run(run_id)
-        self.assertEqual((95, "Offline mode\n\nWork without network."), (run["issue"], run["request"]))
+        self.assertEqual((95, "## #95 Offline mode (Capability)\n\nWork without network."), (run["issue"], run["request"]))
 
     def test_c3_frame_on_a_request_is_unchanged(self):
         run = self.ports.store.load_run(self._launch("frame", issue=None, request="An idea"))
@@ -143,6 +143,18 @@ class LaunchTest(unittest.TestCase):
         self.host.add_issue(PROJECT, 123, "Need", type="Need")
         run = self.ports.store.load_run(self._launch("shape", issue=120, more_issues=(123,)))
         self.assertEqual(120, run["issue"])
+
+    def test_c2_the_request_is_the_issues_with_their_comments_then_the_directors_words(self):
+        self.host.add_issue(PROJECT, 120, "Search", type="Idea", body="Find things.")
+        self.host.add_issue(PROJECT, 123, "Filters", type="Need", body="Narrow results.")
+        self.host.add_comment(PROJECT, 120, "By title too.", "2026-01-02T00:00:00Z", author="ana")
+        run_id = self._launch("shape", issue=120, more_issues=(123,), request="Keep it small")
+        request = self.ports.store.load_run(run_id)["request"]
+        expected = ("## #120 Search (Idea)\n\nFind things.\n\n"
+                    "### Comment by ana (2026-01-02T00:00:00Z)\n\nBy title too.\n\n"
+                    "## #123 Filters (Need)\n\nNarrow results.\n\n"
+                    "## Director's words\n\nKeep it small")
+        self.assertEqual(expected, request)
 
     def test_c1_a_workflow_that_plays_one_issue_refuses_several(self):
         self.host.add_issue(PROJECT, 43, "Other", type="Task")
