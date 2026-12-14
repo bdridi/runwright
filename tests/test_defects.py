@@ -164,7 +164,7 @@ class TestSignature(unittest.TestCase):
         first = defects.signature_of("question", "build", "code", "Is C1 about a fixed clock?")
         second = defects.signature_of("question", "build", "code", "Which branch holds the contract?")
         self.assertNotEqual(first, second)
-        self.assertTrue(first.startswith("question:") and first.endswith("@build.code"))
+        self.assertEqual("question:is-c-about-a-fixed-clock@build.code", first)
 
     def test_an_action_error_keeps_its_message_slug(self):
         self.assertEqual("action.error:boom-happened@build.code",

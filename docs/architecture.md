@@ -507,8 +507,10 @@ last consumption error.
 The first-mate and the captains never fix a defect themselves: they file it. `runwright file-issue`:
 
 1. **Signature** `<cause>@<workflow>.<node>`: `--signature`, else the last escalation of the run `--run`. For
-   `action.error`, the cause also carries the first six words of the message (the action included), without digits or
-   paths: `action.error:merge-graphql-base-branch-was-modified@build.merge`.
+   `action.error` and `question`, the cause also carries the first six words of the message (the action included, or
+   the text of the question), without digits or paths:
+   `action.error:merge-graphql-base-branch-was-modified@build.merge`,
+   `question:can-criterion-c-be-rewritten-against@build.code`.
 2. **Deduplication** among the issues of the label `runwright:defect` (open and closed, port
    `issues_with_label`) that carry the signature in their block: open → a "seen again" comment; closed →
    reopened (`reopen_issue`) with "Recurred", unless the plugin's release notes cite `#<n>` in a version
