@@ -1,5 +1,11 @@
 # Release notes
 
+## 0.63.2
+
+### Fixes
+
+- Slug the question in the defect signature, so an unrelated question no longer recurs a closed defect. (#209)
+
 ## 0.63.1
 
 ### Fixes
