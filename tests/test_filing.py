@@ -19,6 +19,16 @@ class TestOrdinaryFiling(DefectCase):
             self.assertIn("- Filed by: first-mate", issue.body)
             self.assertEqual(issue.fields["Runwright Status"], "proposed")
 
+    def test_labels_are_given_at_creation_next_to_the_source_label(self):
+        self.plain(labels=["journey:x", "capability:y"])
+        self.assertEqual(self.only_issue().labels, ["journey:x", "capability:y", "filed-by:first-mate"])
+
+    def test_an_unknown_label_files_nothing(self):
+        self.host.repo_labels[RUNWRIGHT] = {"journey:x"}
+        with self.assertRaises(KeyError):
+            self.plain(labels=["journey:x", "nope"])
+        self.assertEqual(self.host.issues, {})
+
     def test_state_size_milestone_and_trust_are_set(self):
         self.plain(state="ready", size="large", milestone="v1", trust="supervised", caller="captain:acme/app:v1")
         issue = self.only_issue()

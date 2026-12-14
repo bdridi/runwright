@@ -4,7 +4,7 @@ No signature, no deduplication, no defect label: a defect goes through `runwrigh
 §8.2).
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 
 from runwright import defects
@@ -26,6 +26,7 @@ class Plain:
     milestone: str | None = None
     trust: str | None = None
     caller: str = "first-mate"
+    labels: list[str] = field(default_factory=list)
 
 
 def file_plain(ports, config: dict, plain: Plain, now: datetime | None = None) -> str:
@@ -49,7 +50,7 @@ def _check(plain: Plain) -> None:
 
 def _create(ports, plain: Plain):
     issue = ports.code_host.create_issue(plain.project, plain.title, _body(plain), type=plain.type,
-                                         milestone=plain.milestone)
+                                         milestone=plain.milestone, labels=plain.labels)
     ports.code_host.add_label(plain.project, issue.number, defects.SOURCE_LABEL.format(plain.caller.split(":")[0]))
     return issue
 

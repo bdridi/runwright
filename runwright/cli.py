@@ -120,7 +120,7 @@ def _file_issue(args, wiring) -> int:
 
 
 def _file_defect(ports, config: dict, project: str, args) -> str:
-    _refuse_options(args, ("body", "body_file", "status", "size", "milestone"), "a defect (--observation-file)")
+    _refuse_options(args, ("body", "body_file", "status", "size", "milestone", "label"), "a defect (--observation-file)")
     if not args.recommendation_file:
         raise CommandError("a defect needs --recommendation-file")
     defect = defects.Defect(project=project, type=args.type, title=args.title,
@@ -135,7 +135,7 @@ def _file_plain(ports, config: dict, project: str, args) -> str:
     plain = filing.Plain(project=project, type=args.type, title=args.title,
                          body=_read_text(args.body_file) if args.body_file else args.body or "",
                          state=args.status or "proposed", size=args.size, milestone=args.milestone, trust=args.trust,
-                         caller=args.caller)
+                         caller=args.caller, labels=args.label)
     return filing.file_plain(ports, config, plain)
 
 
@@ -904,6 +904,8 @@ def _add_launch(commands) -> None:
     sub.add_argument("--status", choices=filing.STATES, help="plain issue: its queue state (default: proposed)")
     sub.add_argument("--size", choices=filing.SIZES, help="plain issue: its Size")
     sub.add_argument("--milestone", help="plain issue: its milestone")
+    sub.add_argument("--label", action="append", default=[],
+                     help="plain issue: a label of the repo, repeatable; an unknown one files nothing")
     sub.add_argument("--run", help="the run where you saw it: its context and escalation are attached")
     sub.add_argument("--signature", help="<cause>@<workflow>.<node>; default: the run's last escalation")
     sub.add_argument("--trust", help="a trust level for the work, never looser than the project's default")

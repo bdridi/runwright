@@ -87,7 +87,8 @@ def has_field_value(issue: Issue, field: str, value: str) -> bool:
 class CodeHost(Protocol):
     def get_issue(self, project: str, number: int) -> Issue: ...
     def create_issue(self, project: str, title: str, body: str, type: str | None = None,
-                     milestone: str | None = None, blocked_by: list[int] | None = None) -> Issue: ...
+                     milestone: str | None = None, blocked_by: list[int] | None = None,
+                     labels: list[str] | None = None) -> Issue: ...  # existing labels; an unknown one files nothing
     def open_issues(self, project: str) -> list[Issue]: ...  # all open issues, all pages
     def issues_with_field(self, project: str, field: str, value: str) -> list[Issue]: ...  # open issues
     def all_issues(self, project: str) -> list[Issue]: ...  # open and closed

@@ -127,6 +127,12 @@ class GitHubTest(unittest.TestCase):
         self.assertNotIn("--type", runner.calls[0][0])
         self.assertNotIn("--milestone", runner.calls[0][0])
 
+    def test_create_issue_passes_one_label_flag_per_label(self):
+        runner = FakeRunner(("issue create", "https://github.com/o/r/issues/7"),
+                            ("issueType", graphql({"repository": {"issue": ISSUE_NODE}})))
+        GitHub(runner).create_issue("o/r", "t", "b", labels=["a", "b"])
+        self.assertEqual(runner.calls[0][0][-4:], ["--label", "a", "--label", "b"])
+
     def test_create_issue_refuses_to_block_itself(self):
         runner = FakeRunner(("issue create", "https://github.com/o/r/issues/7"))
         with self.assertRaisesRegex(GitHubError, "itself"):
