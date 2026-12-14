@@ -470,6 +470,15 @@ class TriggeredQualifyTest(BuildingCase):
         (line,) = self.next_lines()
         self.assertRegex(line, r"^launched frame-95-\w+ \(frame: triggers ready\.Capability, plugin\)$")
 
+    def test_c2_a_ready_idea_or_need_is_signalled_and_launches_nothing(self):
+        self.host.get_issue(PROJECT, 1).type = "Feature"
+        self.host.set_field(PROJECT, 1, "Runwright Status", "qualified")
+        self.opportunity(2, kind="Idea", state="ready")
+        self.opportunity(3, kind="Need", state="ready")
+        self.assertEqual(self.probe(), [])
+        self.assertEqual(self.next_lines(), [])
+        self.assertEqual([], self.store.runs(PROJECT, live_only=True))
+
     def test_c3_an_empty_project_cell_signals_and_launches_nothing(self):
         self.config["triggers"]["proposed.Opportunity"] = ""
         self.assertEqual(self.probe(), [])
