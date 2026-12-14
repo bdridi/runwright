@@ -77,8 +77,9 @@ def _project_dir(args) -> str:
 
 def _launch(args, wiring) -> int:
     ports, config = wiring(args.project_dir)
-    run_id = launching.launch(ports, config, args.workflow, args.project, args.issue, args.request, args.trust,
-                              args.caller, _gate_options(args.gate))
+    first, *others = args.issue or [None]
+    run_id = launching.launch(ports, config, args.workflow, args.project, first, args.request, args.trust,
+                              args.caller, _gate_options(args.gate), more_issues=tuple(others))
     print(f"Launched run {run_id}. Follow it with `runwright status --project {args.project}`.")
     return 0
 
@@ -879,7 +880,7 @@ def _add_launch(commands) -> None:
     sub = _command(commands, "launch", _launch, "Launch a workflow on an issue or a request, in its own terminal.")
     sub.add_argument("workflow")
     sub.add_argument("--project", required=True, help="owner/repo")
-    sub.add_argument("--issue", type=int)
+    sub.add_argument("--issue", type=int, nargs="+", help="the issue; several only for a shaping (shape, frame)")
     sub.add_argument("--request")
     sub.add_argument("--trust", help="a stricter trust level than the issue's (full, review, supervised…); it can only "
                                      "tighten: loosen by editing the issue or the config")

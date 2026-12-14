@@ -46,6 +46,8 @@ def prompt(role: Role, state, node, instruction: str, unit_key: str = "") -> str
 
 
 def _item(state) -> str:
+    if state.issue is not None and state.request:
+        return f"issue {state.project}#{state.issue}\n\nRequest:\n{state.request}"
     if state.issue is not None:
         return f"issue {state.project}#{state.issue}"
     return f"request for {state.project}: {state.request}"

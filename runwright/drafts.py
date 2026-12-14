@@ -61,6 +61,17 @@ def body(draft: dict, spec_base: str) -> str:
     return issue_block.write(text, {"repos": draft["repos"]}) if draft.get("repos") else text
 
 
+def answered(draft: dict, fallback: int | None) -> list[int]:
+    """The issues a draft answers: its `answers`, else the issue the run is on (none for a run without one)."""
+    if "answers" not in draft:
+        return [] if fallback is None else [fallback]
+    found = draft["answers"]
+    valid = isinstance(found, list) and all(isinstance(n, int) and not isinstance(n, bool) and n > 0 for n in found)
+    if not valid:
+        raise ValueError(f"draft {draft.get('key')}: answers must list issue numbers, got {found!r}")
+    return found
+
+
 def published_state(queue: dict) -> str:
     """The queue value of the published issues: `publish_as` (`proposed` or `ready`) gives the key, else the value as
     it is."""

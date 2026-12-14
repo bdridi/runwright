@@ -14,6 +14,7 @@ class _Issue:
     blocked_by: list = field(default_factory=list)
     fields: dict = field(default_factory=dict)
     type: str | None = None
+    state: str = "open"
 
 
 class _Host:
@@ -38,6 +39,7 @@ class _Host:
 
     def close_issue(self, project, number):
         self.closed.append(number)
+        self.issues[number].state = "closed"
 
     def set_field(self, project, number, name, value):
         self.fields.append((number, name, value))
@@ -122,6 +124,49 @@ class TestShapedOpportunity(unittest.TestCase):
         host = self.publish(kind="Capability", times=2)
         self.assertEqual([(42, "Framed into #101, #102")], host.comments)
         self.assertEqual([42], host.closed)
+
+    def _answering(self, drafts, kinds=None, times=1):
+        ctx = _ctx(family="shaping", issue=None, context={"drafts": drafts})
+        for number, kind in (kinds or {120: "Idea", 123: "Need"}).items():
+            ctx.ports.code_host.get_issue("acme/app", number).type = kind
+        for _ in range(times):
+            actions.publish_issues(ctx)
+        return ctx.ports.code_host
+
+    def test_c4_each_answered_idea_and_need_is_commented_with_its_own_drafts_and_closed_once(self):
+        host = self._answering([{"key": "a", "title": "One", "answers": [120]},
+                                {"key": "b", "title": "Two", "answers": [123]}], times=2)
+        self.assertEqual([(120, "Shaped into #101"), (123, "Shaped into #102")], host.comments)
+        self.assertEqual([120, 123], host.closed)
+
+    def test_c4_one_draft_answering_two_issues_closes_both(self):
+        host = self._answering([{"key": "a", "title": "One", "answers": [120, 123]}])
+        self.assertEqual([(120, "Shaped into #101"), (123, "Shaped into #101")], host.comments)
+
+    def test_c4_an_answered_feature_stays_open_without_a_comment(self):
+        host = self._answering([{"key": "a", "title": "One", "answers": [120]}], kinds={120: "Feature"})
+        self.assertEqual(([], []), (host.comments, host.closed))
+
+    def test_c4_an_already_closed_answered_issue_is_left_alone(self):
+        ctx = _ctx(family="shaping", issue=None, context={"drafts": [{"key": "a", "title": "One", "answers": [120]}]})
+        issue = ctx.ports.code_host.get_issue("acme/app", 120)
+        issue.type, issue.state = "Idea", "closed"
+        actions.publish_issues(ctx)
+        self.assertEqual(([], []), (ctx.ports.code_host.comments, ctx.ports.code_host.closed))
+
+    def test_c4_a_draft_without_answers_closes_the_run_issue(self):
+        ctx = _ctx(family="shaping", issue=42, context={"drafts": [{"key": "a", "title": "One"},
+                                                                    {"key": "b", "title": "Two", "answers": [120]}]})
+        ctx.ports.code_host.get_issue("acme/app", 42).type = "Opportunity"
+        ctx.ports.code_host.get_issue("acme/app", 120).type = "Idea"
+        actions.publish_issues(ctx)
+        self.assertEqual([(42, "Shaped into #101"), (120, "Shaped into #102")], ctx.ports.code_host.comments)
+
+    def test_c4_invalid_answers_fail_before_any_comment(self):
+        ctx = _ctx(family="shaping", issue=None, context={"drafts": [{"key": "a", "title": "One", "answers": ["x"]}]})
+        with self.assertRaisesRegex(ValueError, "draft a: answers must list issue numbers"):
+            actions.publish_issues(ctx)
+        self.assertEqual(([], {}), (ctx.ports.code_host.comments, ctx.ports.code_host.issues))
 
     def test_another_issue_or_no_issue_stays_intact(self):
         for host in (self.publish(kind="Feature"), self.publish(issue=None)):

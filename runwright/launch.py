@@ -30,17 +30,18 @@ class LaunchRefused(Exception):
 
 def launch(ports: Ports, config: dict, workflow: str, project: str, issue: int | None = None,
            request: str | None = None, trust: str | None = None, caller: str = "first-mate",
-           gates: dict | None = None, instruction: str | None = None) -> str:
+           gates: dict | None = None, instruction: str | None = None, more_issues: tuple[int, ...] = ()) -> str:
     """Check everything, create the run, open it in a terminal; return the run id.
 
     `trust` and `gates` (the launcher) may only tighten what the config, the mission and the issue say;
-    `instruction` goes to the workflow's first worker."""
+    `instruction` goes to the workflow's first worker; `more_issues` are the other issues of a shaping on several."""
     _check_not_upgrading()
     _check_not_docked()
     flow = known_workflow(config, workflow)
-    _check_input(flow, issue, request)
+    _check_input(flow, issue, request, more_issues)
     item = _read_issue(ports, project, issue)
-    request = request or _request_of(flow, item)
+    others = _read_more_issues(ports, project, more_issues)
+    request = _request_of(ports, project, flow, [item, *others], request)
     _check_not_already_played(ports, project, issue)
     _check_not_parked(ports, config, project, issue)
     _check_not_blocked(ports, project, item)
@@ -389,7 +390,9 @@ def _check_not_docked() -> None:
                             f"launch again once it sails (runwright sail, or after runwright upgrade)")
 
 
-def _check_input(flow, issue: int | None, request: str | None) -> None:
+def _check_input(flow, issue: int | None, request: str | None, more_issues: tuple[int, ...] = ()) -> None:
+    if more_issues and flow.input != "issue_or_request":
+        raise LaunchRefused(f"workflow {flow.name!r} plays one issue: pass a single --issue")
     if flow.input == "issue_or_request" and issue is None and not request:
         raise LaunchRefused(f"workflow {flow.name!r} plays an issue or a request: pass --issue N or --request \"...\"")
     if flow.input == "issue" and issue is None:
@@ -398,11 +401,31 @@ def _check_input(flow, issue: int | None, request: str | None) -> None:
         raise LaunchRefused(f"workflow {flow.name!r} plays a request: pass --request \"...\"")
 
 
-def _request_of(flow, item) -> str | None:
-    """A workflow that plays an issue or a request starts, on an issue, from its title and body."""
-    if flow.input != "issue_or_request" or item is None:
-        return None
-    return f"{item.title}\n\n{item.body}".strip()
+def _read_more_issues(ports: Ports, project: str, numbers: tuple[int, ...]) -> list:
+    issues = []
+    for number in numbers:
+        issues.append(_read_issue(ports, project, number))
+        _check_not_already_played(ports, project, number)
+    return issues
+
+
+def _request_of(ports: Ports, project: str, flow, items: list, request: str | None) -> str | None:
+    """A workflow that plays an issue or a request starts, on issues, from their titles, bodies and comments; the
+    director's words complete them."""
+    if flow.input != "issue_or_request" or items == [None]:
+        return request
+    parts = [_issue_text(ports, project, item) for item in items]
+    if request:
+        parts.append(f"## Director's words\n\n{request}")
+    return "\n\n".join(parts)
+
+
+def _issue_text(ports: Ports, project: str, item) -> str:
+    kind = f" ({item.type})" if item.type else ""
+    parts = [f"## #{item.number} {item.title}{kind}\n\n{item.body}".strip()]
+    for comment in ports.code_host.issue_comments(project, item.number):
+        parts.append(f"### Comment by {comment.author} ({comment.created_at})\n\n{comment.body}".strip())
+    return "\n\n".join(parts)
 
 
 def _read_issue(ports: Ports, project: str, number: int | None):

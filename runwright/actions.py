@@ -158,6 +158,7 @@ def publish_issues(ctx: "ActionContext") -> "ActionResult":
     """
     context, host = ctx.state.context, ctx.ports.code_host
     published = context.setdefault("published", {})
+    answered = _answered_by(ctx, drafts.in_dependency_order(context.get("drafts") or []))
     spec_base = drafts.spec_base(_host_project(ctx))
     queue = {**queue_settings(ctx.config), "publish_as": context.get("publish_as") or queue_settings(ctx.config)["publish_as"]}
     for draft in drafts.in_dependency_order(context.get("drafts") or []):
@@ -165,7 +166,7 @@ def publish_issues(ctx: "ActionContext") -> "ActionResult":
             size_field = field_names(ctx.config)["size"]
             published[draft["key"]] = _publish_one(host, ctx.state.project, draft, published, spec_base, queue,
                                                    size_field)
-    _close_shaped_source(ctx, published)
+    _close_answered(ctx, answered, published)
     return ActionResult("ok", {"published": dict(published)})
 
 
@@ -500,7 +501,8 @@ def _slug(title: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", ascii_title).strip("-")[:SLUG_MAX].strip("-") or "work"
 
 
-CLOSING_VERBS = {"Opportunity": "Shaped into", "Capability": "Framed into"}  # source issue type -> its comment's words
+# answered issue type -> its comment's words
+CLOSING_VERBS = {"Opportunity": "Shaped into", "Idea": "Shaped into", "Need": "Shaped into", "Capability": "Framed into"}
 
 
 def _publish_one(host, project: str, draft: dict, published: dict, spec_base: str, queue: dict,
@@ -517,18 +519,30 @@ def _publish_one(host, project: str, draft: dict, published: dict, spec_base: st
     return issue.number
 
 
-def _close_shaped_source(ctx: "ActionContext", published: dict) -> None:
-    """An Opportunity put into shape, a Capability split, closes naming the issues that take it over, only once."""
-    number, host = ctx.state.issue, ctx.ports.code_host
-    if number is None or not published or ctx.state.context.get("source_closed"):
-        return
-    verb = CLOSING_VERBS.get(host.get_issue(ctx.state.project, number).type)
-    if verb is None:
-        return
-    shaped = ", ".join(f"#{one}" for one in published.values())
-    host.comment(ctx.state.project, number, f"{verb} {shaped}")
-    host.close_issue(ctx.state.project, number)
-    ctx.state.context["source_closed"] = True
+def _answered_by(ctx: "ActionContext", ordered: list[dict]) -> dict[int, list[str]]:
+    """The keys of the drafts that answer each issue, in order of first appearance; refuses a bad `answers`."""
+    answered: dict[int, list[str]] = {}
+    for draft in ordered:
+        for number in drafts.answered(draft, ctx.state.issue):
+            answered.setdefault(number, []).append(draft["key"])
+    return answered
+
+
+def _close_answered(ctx: "ActionContext", answered: dict[int, list[str]], published: dict) -> None:
+    """An Idea, a Need, an Opportunity put into shape, a Capability split, is commented with the issues that take it
+    over and closed, only once. Another type stays open."""
+    context, host, project = ctx.state.context, ctx.ports.code_host, ctx.state.project
+    closed = context.setdefault("closed_sources", [])
+    for number, keys in answered.items():
+        if number in closed:
+            continue
+        issue = host.get_issue(project, number)
+        verb = CLOSING_VERBS.get(issue.type)
+        if issue.state != "open" or verb is None:
+            continue
+        host.comment(project, number, f"{verb} " + ", ".join(f"#{published[key]}" for key in keys))
+        host.close_issue(project, number)
+        closed.append(number)
 
 
 def _source_of(ctx: "ActionContext") -> int | None:
