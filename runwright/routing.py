@@ -12,17 +12,22 @@ def owner_of(store, code_host, project: str, issue: int | None, mission_id: str 
     if mission is None:
         return FIRST_MATE
     if issue is None:
-        in_mission = mission_id is not None and mission_id == mission["id"]
+        held = mission_id is not None and mission_id == mission["id"]
     else:
-        in_mission = code_host.get_issue(project, issue).milestone == mission["milestone"]
-    return f"captain:{project}:{mission['milestone']}" if in_mission else FIRST_MATE
+        held = in_mission(mission, code_host.get_issue(project, issue))
+    return mission["captain"] if held else FIRST_MATE
+
+
+def in_mission(mission: dict, issue) -> bool:
+    """An issue belongs to the mission of its parent (ADR 0008); a legacy mission (no `issue`) holds nothing."""
+    return mission.get("issue") is not None and issue.parent == mission["issue"]
 
 
 def mission_of(store, project: str, issue) -> dict | None:
-    """The project's active mission when the issue's milestone is its own, else None; no GitHub read: the caller already
-    holds the issue."""
+    """The project's active mission when the issue's parent is its Mission issue, else None; no GitHub read: the caller
+    already holds the issue."""
     mission = store.active_mission(project)
-    return mission if mission and issue.milestone == mission["milestone"] else None
+    return mission if mission and in_mission(mission, issue) else None
 
 
 def deliver(orchestrator, address, kind: str, body: dict, sender: str) -> dict:

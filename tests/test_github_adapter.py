@@ -9,7 +9,7 @@ from runwright.ports.code_host import IssueComment, ReviewComment
 ISSUE_NODE = {
     "number": 7, "title": "FEAT-001", "body": "body", "state": "OPEN", "url": "https://github.com/o/r/issues/7",
     "labels": {"nodes": [{"name": "bug"}]}, "milestone": {"title": "M1"}, "issueType": {"name": "Feature"},
-    "blockedBy": {"nodes": [{"number": 3}]},
+    "blockedBy": {"nodes": [{"number": 3}]}, "parent": {"number": 2},
     "issueFieldValues": {"nodes": [{"name": "medium", "field": {"name": "Runwright Size"}}, {}]},
 }
 
@@ -130,6 +130,23 @@ class GitHubTest(unittest.TestCase):
         self.assertIn("issue=I7", link)
         self.assertIn("blocker=I3", link)
 
+    def test_add_sub_issue_links_the_child_without_replacing_its_parent(self):
+        runner = FakeRunner(
+            ("child: issue", graphql({"repository": {"parent": {"id": "I2"}, "child": {"id": "I7"}}})),
+            ("addSubIssue", graphql({"addSubIssue": {}})))
+        GitHub(runner).add_sub_issue("o/r", 2, 7)
+        link = [args for args, _ in runner.calls if "addSubIssue" in " ".join(args)][0]
+        self.assertIn("parent=I2", link)
+        self.assertIn("child=I7", link)
+        self.assertNotIn("replaceParent", " ".join(link))
+
+    def test_add_sub_issue_refuses_a_missing_issue_or_itself(self):
+        runner = FakeRunner(("child: issue", graphql({"repository": {"parent": {"id": "I2"}, "child": None}})))
+        with self.assertRaisesRegex(GitHubError, "issue not found"):
+            GitHub(runner).add_sub_issue("o/r", 2, 7)
+        with self.assertRaisesRegex(GitHubError, "its own sub-issue"):
+            GitHub(runner).add_sub_issue("o/r", 2, 2)
+
     def test_create_issue_without_type_or_milestone_omits_them(self):
         runner = FakeRunner(("issue create", "https://github.com/o/r/issues/7"),
                             ("issueType", graphql({"repository": {"issue": ISSUE_NODE}})))
@@ -246,12 +263,19 @@ class GitHubTest(unittest.TestCase):
         GitHub(runner).set_issue_type("o/r", 7, "Idea")
         self.assertEqual(runner.commands(), ["issue edit 7 --repo o/r --type Idea"])
 
-    def test_get_milestone_finds_by_title_or_returns_none(self):
-        listed = json.dumps([{"title": "M1", "description": "d", "state": "closed"}, {"title": "M2"}])
-        runner = FakeRunner(("milestones", listed))
-        milestone = GitHub(runner).get_milestone("o/r", "M1")
-        self.assertEqual((milestone.title, milestone.description, milestone.state), ("M1", "d", "closed"))
-        self.assertIsNone(GitHub(runner).get_milestone("o/r", "M9"))
+    def test_an_issue_carries_its_parent_or_none(self):
+        runner = FakeRunner(("graphql", graphql({"repository": {"issue": ISSUE_NODE}})))
+        self.assertEqual(GitHub(runner).get_issue("o/r", 7).parent, 2)
+        orphan = {**ISSUE_NODE, "parent": None}
+        runner = FakeRunner(("graphql", graphql({"repository": {"issue": orphan}})))
+        self.assertIsNone(GitHub(runner).get_issue("o/r", 7).parent)
+
+    def test_sub_issues_reads_the_direct_sub_issues_in_order(self):
+        data = {"repository": {"issue": {"subIssues": {"nodes": [ISSUE_NODE, {**ISSUE_NODE, "number": 9}]}}}}
+        runner = FakeRunner(("subIssues(", graphql(data)))
+        self.assertEqual([issue.number for issue in GitHub(runner).sub_issues("o/r", 2)], [7, 9])
+        runner = FakeRunner(("subIssues(", graphql({"repository": {"issue": None}})))
+        self.assertEqual(GitHub(runner).sub_issues("o/r", 2), [])
 
     def test_milestone_issues_reads_the_issues_of_the_milestone(self):
         data = {"repository": {"milestones": {"nodes": [

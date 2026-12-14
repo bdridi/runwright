@@ -246,12 +246,12 @@ class LaunchTest(unittest.TestCase):
         self.assertEqual({"merge": "park"}, self.ports.store.load_run(self._launch())["gates"])
 
     def test_the_mission_gives_the_level_of_its_issues(self):
-        self.host.issues[(PROJECT, 42)].milestone = "v1"
-        self.ports.store.save_mission({"id": f"{PROJECT}:v1", "project": PROJECT, "milestone": "v1",
-                                       "captain": f"captain:{PROJECT}:v1", "status": "active",
+        self.host.issues[(PROJECT, 42)].parent = 9
+        self.ports.store.save_mission({"id": f"{PROJECT}#9", "project": PROJECT, "issue": 9, "title": "v1",
+                                       "captain": f"captain:{PROJECT}:9", "status": "active",
                                        "orders": {"objective": "ship", "trust": "review"}, "budget_usd": None,
                                        "spent_usd": 0.0, "report": None})
-        state = self.ports.store.load_run(self._launch(caller=f"captain:{PROJECT}:v1"))
+        state = self.ports.store.load_run(self._launch(caller=f"captain:{PROJECT}:9"))
         self.assertEqual("review", state["trust"])
 
     def test_refuses_an_unknown_level_or_policy(self):
@@ -389,30 +389,30 @@ class LaunchTest(unittest.TestCase):
         orders = {**mission["orders"], "workflows": [], "config": {"capacity": {"shaping": {"lanes": 0}}}}
         self.ports.store.save_mission({**mission, "orders": orders})
         with self.assertRaisesRegex(LaunchRefused, r"capacity.shaping.lanes is 0 \(mission\)"):
-            launch(self.ports, self.config, "shape", PROJECT, request="x", caller="captain:acme/app:CAP-1")
+            launch(self.ports, self.config, "shape", PROJECT, request="x", caller="captain:acme/app:1")
 
     def test_refuses_an_issue_of_a_mission_for_the_first_mate(self):
         self._start_mission()
-        self.host.add_issue(PROJECT, 50, "In mission", milestone="CAP-1")
-        self.assertIn("belongs to captain:acme/app:CAP-1", self._refused(issue=50))
+        self.host.add_issue(PROJECT, 50, "In mission", parent=1)
+        self.assertIn("belongs to captain:acme/app:1", self._refused(issue=50))
 
     def test_the_captain_launches_an_issue_of_its_mission(self):
         self._start_mission()
-        self.host.add_issue(PROJECT, 50, "In mission", milestone="CAP-1")
-        run_id = self._launch(issue=50, caller="captain:acme/app:CAP-1")
-        self.assertEqual(self.ports.store.load_run(run_id)["mission"], "acme/app:CAP-1")
+        self.host.add_issue(PROJECT, 50, "In mission", parent=1)
+        run_id = self._launch(issue=50, caller="captain:acme/app:1")
+        self.assertEqual(self.ports.store.load_run(run_id)["mission"], "acme/app#1")
 
     def test_a_shaping_launched_by_the_captain_enters_its_mission(self):
         mission_id = self._start_mission()
         mission = self.ports.store.mission(mission_id)
         self.ports.store.save_mission({**mission, "orders": {**mission["orders"], "workflows": ["quick", "shape"]}})
-        run_id = launch(self.ports, self.config, "shape", PROJECT, request="frame CAP-1", caller="captain:acme/app:CAP-1")
-        self.assertEqual(self.ports.store.load_run(run_id)["mission"], "acme/app:CAP-1")
+        run_id = launch(self.ports, self.config, "shape", PROJECT, request="frame CAP-1", caller="captain:acme/app:1")
+        self.assertEqual(self.ports.store.load_run(run_id)["mission"], "acme/app#1")
 
     def test_a_shaping_of_the_captain_respects_the_allowed_workflows(self):
         self._start_mission()
         with self.assertRaisesRegex(LaunchRefused, "not allowed"):
-            launch(self.ports, self.config, "shape", PROJECT, request="frame CAP-1", caller="captain:acme/app:CAP-1")
+            launch(self.ports, self.config, "shape", PROJECT, request="frame CAP-1", caller="captain:acme/app:1")
 
     def test_a_shaping_launched_by_the_first_mate_stays_outside_a_mission(self):
         self._start_mission()
@@ -421,24 +421,24 @@ class LaunchTest(unittest.TestCase):
 
     def test_the_captain_does_not_launch_an_issue_outside_its_mission(self):
         self._start_mission()
-        self.assertIn("belongs to first-mate", self._refused(caller="captain:acme/app:CAP-1"))
+        self.assertIn("belongs to first-mate", self._refused(caller="captain:acme/app:1"))
 
     def test_the_captain_respects_the_allowed_workflows(self):
         self._start_mission()
-        self.host.add_issue(PROJECT, 50, "In mission", milestone="CAP-1")
-        self.assertIn("not allowed", self._refused(workflow="build", issue=50, caller="captain:acme/app:CAP-1"))
+        self.host.add_issue(PROJECT, 50, "In mission", parent=1)
+        self.assertIn("not allowed", self._refused(workflow="build", issue=50, caller="captain:acme/app:1"))
 
     def test_the_first_mate_launches_nothing_while_a_lane_is_taken_during_a_mission(self):
         self._start_mission()
-        self.host.add_issue(PROJECT, 50, "In mission", milestone="CAP-1")
-        self._launch(issue=50, caller="captain:acme/app:CAP-1")
+        self.host.add_issue(PROJECT, 50, "In mission", parent=1)
+        self._launch(issue=50, caller="captain:acme/app:1")
         self.assertIn("holds the lanes", self._refused())
 
     def test_the_captain_launches_nothing_more_once_the_mission_budget_is_spent(self):
         mission_id = self._start_mission()
-        self.host.add_issue(PROJECT, 50, "In mission", milestone="CAP-1")
+        self.host.add_issue(PROJECT, 50, "In mission", parent=1)
         self.ports.store.save_mission({**self.ports.store.mission(mission_id), "spent_usd": 20.4})
-        self.assertIn("spent its budget (20.40 of 20.00 USD)", self._refused(issue=50, caller="captain:acme/app:CAP-1"))
+        self.assertIn("spent its budget (20.40 of 20.00 USD)", self._refused(issue=50, caller="captain:acme/app:1"))
 
     def test_a_failing_terminal_leaves_a_failed_run_and_a_refusal(self):
         def broken(*_):
@@ -448,8 +448,8 @@ class LaunchTest(unittest.TestCase):
         self.assertEqual(self.ports.store.runs()[0]["status"], "failed")
 
     def _start_mission(self):
-        self.host.add_milestone(PROJECT, "CAP-1", ORDERS)
-        return start_mission(self.ports, self.config, PROJECT, "CAP-1")
+        self.host.add_mission(PROJECT, 1, ORDERS)
+        return start_mission(self.ports, self.config, PROJECT, 1)
 
 
 class MisplacedCeilingTest(unittest.TestCase):
@@ -480,14 +480,14 @@ class MisplacedCeilingTest(unittest.TestCase):
     def test_orders_giving_it_are_refused_at_start_and_reload(self):
         bad = ORDERS.replace('workflow = "quick"\n', 'workflow = "quick"\nconfig = { capacity = { building = '
                                                      '{ machine_lanes = 20 } } }\n')
-        self.ports.code_host.add_milestone(PROJECT, "Bad", bad)
+        self.ports.code_host.add_mission(PROJECT, 3, bad)
         with self.assertRaisesRegex(LaunchRefused, "set in the mission config: it is machine-only"):
-            start_mission(self.ports, self.config, PROJECT, "Bad")
-        self.ports.code_host.add_milestone(PROJECT, "CAP-1", ORDERS)
-        start_mission(self.ports, self.config, PROJECT, "CAP-1")
-        self.ports.code_host.add_milestone(PROJECT, "CAP-1", bad)
+            start_mission(self.ports, self.config, PROJECT, 3)
+        self.ports.code_host.add_mission(PROJECT, 1, ORDERS)
+        start_mission(self.ports, self.config, PROJECT, 1)
+        self.ports.code_host.add_mission(PROJECT, 1, bad)
         with self.assertRaisesRegex(LaunchRefused, "machine-only"):
-            reload_mission(self.ports, PROJECT, "CAP-1", "director")
+            reload_mission(self.ports, PROJECT, 1, "director")
 
 
 class MissionLanesTest(unittest.TestCase):
@@ -496,22 +496,22 @@ class MissionLanesTest(unittest.TestCase):
     def setUp(self):
         self.ports, self.config = make_ports()
         self.addCleanup(self.ports.store.close)
-        for number in range(1, 7):
-            self.ports.code_host.add_issue(PROJECT, number, f"Issue {number}", type="Task", milestone="CAP-1")
+        for number in range(11, 17):
+            self.ports.code_host.add_issue(PROJECT, number, f"Issue {number}", type="Task", parent=1)
 
     def start(self, config_line: str):
         orders = ORDERS.replace('workflow = "quick"\n', f'workflow = "quick"\n{config_line}\n')
-        self.ports.code_host.add_milestone(PROJECT, "CAP-1", orders)
-        start_mission(self.ports, self.config, PROJECT, "CAP-1")
+        self.ports.code_host.add_mission(PROJECT, 1, orders)
+        start_mission(self.ports, self.config, PROJECT, 1)
 
     def play(self, number: int):
-        return launch(self.ports, self.config, "quick", PROJECT, issue=number, caller="captain:acme/app:CAP-1")
+        return launch(self.ports, self.config, "quick", PROJECT, issue=number, caller="captain:acme/app:1")
 
     def assert_four_lanes(self):
-        for number in range(1, 5):
+        for number in range(11, 15):
             self.play(number)
         with self.assertRaisesRegex(LaunchRefused, r"4 building runs alive, capacity.building.lanes is 4 \(mission\)"):
-            self.play(5)
+            self.play(15)
 
     def test_the_orders_raise_the_project_lanes(self):
         self.start("config = { capacity = { building = { lanes = 4 } } }")
@@ -525,125 +525,144 @@ class MissionLanesTest(unittest.TestCase):
         self.start("config = { capacity = { building = { lanes = 12 } } }")
         with self.assertRaisesRegex(LaunchRefused, r"^capacity.building.lanes is 12 \(mission\), "
                                                    r"above capacity.building.machine_lanes 10$"):
-            self.play(1)
+            self.play(11)
 
 
 class MissionTest(unittest.TestCase):
     def setUp(self):
         self.ports, self.config = make_ports()
         self.addCleanup(self.ports.store.close)
-        self.ports.code_host.add_milestone(PROJECT, "CAP-1", ORDERS)
+        self.ports.code_host.add_mission(PROJECT, 1, ORDERS)
 
     def test_the_captain_is_launched_with_the_statusline_noting_the_quota(self):
         opened = []
         self.ports.orchestrator.open_terminal = lambda title, command, cwd: opened.append(command) or "t1"
-        start_mission(self.ports, self.config, PROJECT, "CAP-1")
+        start_mission(self.ports, self.config, PROJECT, 1)
         self.assertIn("--settings", opened[0])
         self.assertIn("runwright statusline", opened[0])
+
+    def test_the_captain_is_named_by_the_title_of_its_mission_issue(self):
+        self.ports.code_host.add_mission(PROJECT, 3, ORDERS, title="Ship the wishlist")
+        opened = []
+        self.ports.orchestrator.open_terminal = lambda title, command, cwd: opened.append((title, command)) or "t1"
+        start_mission(self.ports, self.config, PROJECT, 3)
+        self.assertEqual(opened[0][0], "captain Ship the wishlist")
+        self.assertIn("Mission issue #3", opened[0][1])
+        self.assertIn("captain:acme/app:3", self.ports.orchestrator.boxes)
 
     def test_the_captain_starts_without_remote_control_when_the_setting_turns_it_off(self):
         opened = []
         self.ports.orchestrator.open_terminal = lambda title, command, cwd: opened.append(command) or "t1"
         self.config["agents"]["remote_control"] = False
-        start_mission(self.ports, self.config, PROJECT, "CAP-1")
+        start_mission(self.ports, self.config, PROJECT, 1)
         self.assertNotIn("--remote-control", opened[0])
 
-    def test_the_mission_notes_the_issues_of_its_milestone(self):
+    def test_the_mission_notes_its_sub_issues_in_order(self):
         host = self.ports.code_host
-        host.add_issue(PROJECT, 49, "A", milestone="CAP-1")
-        host.add_issue(PROJECT, 52, "B", milestone="CAP-1", state="closed", blocked_by=[49])
-        mission_id = start_mission(self.ports, self.config, PROJECT, "CAP-1")
+        host.add_issue(PROJECT, 49, "A", parent=1)
+        host.add_issue(PROJECT, 52, "B", parent=1, state="closed", blocked_by=[49])
+        host.add_issue(PROJECT, 53, "Elsewhere", parent=2)
+        mission_id = start_mission(self.ports, self.config, PROJECT, 1)
         self.assertEqual(self.ports.store.mission(mission_id)["issues"],
                          [{"number": 49, "title": "A", "state": "open", "blocked_by": []},
                           {"number": 52, "title": "B", "state": "closed", "blocked_by": [49]}])
 
     def test_a_failing_read_of_the_issues_does_not_refuse_the_mission(self):
-        with mock.patch.object(self.ports.code_host, "milestone_issues", side_effect=RuntimeError("down")):
-            mission_id = start_mission(self.ports, self.config, PROJECT, "CAP-1")
+        with mock.patch.object(self.ports.code_host, "sub_issues", side_effect=RuntimeError("down")):
+            mission_id = start_mission(self.ports, self.config, PROJECT, 1)
         self.assertEqual(self.ports.store.mission(mission_id)["issues"], [])
 
     def test_starts_a_mission_and_its_captain(self):
-        mission_id = start_mission(self.ports, self.config, PROJECT, "CAP-1")
+        mission_id = start_mission(self.ports, self.config, PROJECT, 1)
         mission = self.ports.store.mission(mission_id)
         self.assertEqual((mission["status"], mission["budget_usd"]), ("active", 20.0))
         self.assertEqual(mission["orders"]["objective"], "ship CAP-1")
+        self.assertEqual((mission["issue"], mission["title"]), (1, "Issue 1"))
         agent = self.ports.store.agents()[0]
-        self.assertEqual((agent["name"], agent["model"]), ("captain:acme/app:CAP-1", "opus"))
-        self.assertIn("captain:acme/app:CAP-1", self.ports.orchestrator.boxes)
+        self.assertEqual((agent["name"], agent["model"]), ("captain:acme/app:1", "opus"))
+        self.assertIn("captain:acme/app:1", self.ports.orchestrator.boxes)
 
     def test_a_captain_that_cannot_open_leaves_no_active_mission(self):
         """#85: Orca refuses the captain's box (consumer_fenced); the mission does not stay `active` without one."""
         self.ports.orchestrator.open_box = mock.Mock(side_effect=RuntimeError("consumer_fenced: attested as term_fm"))
         with self.assertRaises(Exception):
-            start_mission(self.ports, self.config, PROJECT, "CAP-1")
+            start_mission(self.ports, self.config, PROJECT, 1)
         self.assertIsNone(self.ports.store.active_mission(PROJECT))
         self.assertEqual(self.ports.store.agents(), [])
 
     def test_refuses_a_second_active_mission(self):
-        start_mission(self.ports, self.config, PROJECT, "CAP-1")
-        self.ports.code_host.add_milestone(PROJECT, "CAP-2", ORDERS)
+        start_mission(self.ports, self.config, PROJECT, 1)
+        self.ports.code_host.add_mission(PROJECT, 2, ORDERS)
         with self.assertRaises(LaunchRefused) as raised:
-            start_mission(self.ports, self.config, PROJECT, "CAP-2")
+            start_mission(self.ports, self.config, PROJECT, 2)
         self.assertIn("already has the active mission", str(raised.exception))
 
-    def test_refuses_a_milestone_without_orders_or_unknown(self):
-        self.ports.code_host.add_milestone(PROJECT, "Bare", "nothing here")
-        for title in ("Bare", "Ghost"):
-            with self.assertRaises(LaunchRefused):
-                start_mission(self.ports, self.config, PROJECT, title)
+    def test_refuses_an_issue_that_is_not_an_open_mission_with_orders(self):
+        host = self.ports.code_host
+        host.add_mission(PROJECT, 3, "nothing here")
+        host.add_mission(PROJECT, 4, ORDERS, state="closed")
+        host.add_issue(PROJECT, 5, "A feature", body=ORDERS, type="Feature")
+        host.add_mission(PROJECT, 6, "```toml # runwright\nbudget_usd = 5\n```")
+        host.add_mission(PROJECT, 7, "```toml # runwright\nobjective =\n```")
+        for number, reason in ((9, "issue #9 not found in acme/app"), (4, "issue #4 is closed"),
+                               (5, "issue #5 is a Feature, not a Mission"), (3, "issue #3 has no orders"),
+                               (6, "the orders of issue #6 need an `objective`"),
+                               (7, "the orders of issue #7 are not valid TOML")):
+            with self.assertRaisesRegex(LaunchRefused, reason):
+                start_mission(self.ports, self.config, PROJECT, number)
 
     def test_files_the_report_then_closes(self):
-        start_mission(self.ports, self.config, PROJECT, "CAP-1")
-        mission_report(self.ports, PROJECT, "CAP-1", "all delivered")
-        close_mission(self.ports, PROJECT, "CAP-1")
-        mission = self.ports.store.mission("acme/app:CAP-1")
+        start_mission(self.ports, self.config, PROJECT, 1)
+        mission_report(self.ports, PROJECT, 1, "all delivered")
+        close_mission(self.ports, PROJECT, 1)
+        mission = self.ports.store.mission("acme/app#1")
         self.assertEqual((mission["report"], mission["status"]), ("all delivered", "closed"))
         self.assertIsNone(self.ports.store.active_mission(PROJECT))
         with self.assertRaises(LaunchRefused):
-            close_mission(self.ports, PROJECT, "CAP-1")
+            close_mission(self.ports, PROJECT, 1)
 
     def test_the_captain_terminal_closes_after_the_recorded_mission_and_the_message(self):
-        start_mission(self.ports, self.config, PROJECT, "CAP-1")
+        start_mission(self.ports, self.config, PROJECT, 1)
         order = []
         self.ports.orchestrator.close_terminal = lambda terminal: order.append(
-            ("terminal", self.ports.store.mission("acme/app:CAP-1")["status"], self.ports.store.agents()))
-        close_mission(self.ports, PROJECT, "CAP-1", announce=lambda: order.append("message"))
+            ("terminal", self.ports.store.mission("acme/app#1")["status"], self.ports.store.agents()))
+        close_mission(self.ports, PROJECT, 1, announce=lambda mission_id: order.append("message"))
         self.assertEqual(order, ["message", ("terminal", "closed", [])])
 
     def test_an_orca_failure_does_not_prevent_closing(self):
-        start_mission(self.ports, self.config, PROJECT, "CAP-1")
+        start_mission(self.ports, self.config, PROJECT, 1)
         failure = mock.Mock(side_effect=RuntimeError("orca is down"))
         self.ports.orchestrator.close_box = self.ports.orchestrator.close_terminal = failure
         with contextlib.redirect_stderr(io.StringIO()) as err:
-            close_mission(self.ports, PROJECT, "CAP-1")
-        self.assertEqual((self.ports.store.mission("acme/app:CAP-1")["status"], self.ports.store.agents()),
+            close_mission(self.ports, PROJECT, 1)
+        self.assertEqual((self.ports.store.mission("acme/app#1")["status"], self.ports.store.agents()),
                          ("closed", []))
         self.assertEqual(err.getvalue().count("orca is down"), 2)
 
 
 class ReloadMissionTest(unittest.TestCase):
-    CAPTAIN = "captain:acme/app:CAP-1"
-    MISSION = "acme/app:CAP-1"
+    CAPTAIN = "captain:acme/app:1"
+    MISSION = "acme/app#1"
 
     def setUp(self):
         self.ports, self.config = make_ports()
         self.addCleanup(self.ports.store.close)
         self._write_orders(workflows='["quick", "build"]')
-        start_mission(self.ports, self.config, PROJECT, "CAP-1")
+        start_mission(self.ports, self.config, PROJECT, 1)
 
     def _write_orders(self, workflows='["quick", "build"]', budget="20.0"):
         description = ORDERS.replace('workflows = ["quick"]', f"workflows = {workflows}")
         description = description.replace("budget_usd = 20.0", f"budget_usd = {budget}")
-        self.ports.code_host.add_milestone(PROJECT, "CAP-1", description)
+        self.ports.code_host.add_mission(PROJECT, 1, description)
 
     def _reload(self, caller="first-mate"):
-        return reload_mission(self.ports, PROJECT, "CAP-1", caller)
+        return reload_mission(self.ports, PROJECT, 1, caller)
 
     def _facts(self):
         return self.ports.orchestrator.messages_to(self.CAPTAIN, "fact")
 
     def test_reload_reads_the_issues_again_without_counting_them_as_a_changed_order(self):
-        self.ports.code_host.add_issue(PROJECT, 61, "Late", milestone="CAP-1")
+        self.ports.code_host.add_issue(PROJECT, 61, "Late", parent=1)
         self.assertEqual(self._reload(), [])
         self.assertEqual([i["number"] for i in self.ports.store.mission(self.MISSION)["issues"]], [61])
 
@@ -658,7 +677,7 @@ class ReloadMissionTest(unittest.TestCase):
                                                 "by": "first-mate"}})
 
     def test_a_workflow_removed_from_the_orders_is_refused_without_restarting(self):
-        self.ports.code_host.add_issue(PROJECT, 50, "In mission", milestone="CAP-1")
+        self.ports.code_host.add_issue(PROJECT, 50, "In mission", parent=1)
         self._write_orders(workflows='["quick"]')
         self._reload()
         with self.assertRaises(LaunchRefused) as raised:
@@ -666,7 +685,7 @@ class ReloadMissionTest(unittest.TestCase):
         self.assertIn("workflow 'build' is not allowed by the mission's orders", str(raised.exception))
 
     def test_a_raised_budget_keeps_the_spend_and_reopens_the_launches(self):
-        self.ports.code_host.add_issue(PROJECT, 50, "In mission", milestone="CAP-1")
+        self.ports.code_host.add_issue(PROJECT, 50, "In mission", parent=1)
         self.ports.store.save_mission({**self.ports.store.mission(self.MISSION), "spent_usd": 21.0})
         self._write_orders(budget="50.0")
         self.assertEqual(self._reload(), ["budget_usd"])
@@ -687,7 +706,7 @@ class ReloadMissionTest(unittest.TestCase):
     def test_unreadable_orders_are_refused_and_the_old_ones_stay(self):
         stored = self.ports.store.mission(self.MISSION)
         for block, reason in (("objective =", "are not valid TOML"), ("budget_usd = 5", "need an `objective`")):
-            self.ports.code_host.add_milestone(PROJECT, "CAP-1", f"```toml # runwright\n{block}\n```")
+            self.ports.code_host.add_mission(PROJECT, 1, f"```toml # runwright\n{block}\n```")
             with self.assertRaises(LaunchRefused) as raised:
                 self._reload()
             self.assertIn(reason, str(raised.exception))
@@ -695,11 +714,11 @@ class ReloadMissionTest(unittest.TestCase):
         self.assertEqual(self._facts(), [])
 
     def test_refuses_a_closed_or_never_started_mission(self):
-        close_mission(self.ports, PROJECT, "CAP-1")
-        for milestone, reason in (("CAP-1", "mission acme/app:CAP-1 is closed, not active"),
-                                  ("CAP-2", "no mission acme/app:CAP-2: start it first")):
+        close_mission(self.ports, PROJECT, 1)
+        for number, reason in ((1, "mission acme/app#1 is closed, not active"),
+                               (2, "no mission acme/app#2: start it first")):
             with self.assertRaises(LaunchRefused) as raised:
-                reload_mission(self.ports, PROJECT, milestone, "first-mate")
+                reload_mission(self.ports, PROJECT, number, "first-mate")
             self.assertEqual(str(raised.exception), reason)
 
 

@@ -67,7 +67,7 @@ class RunsReportTest(unittest.TestCase):
 class PilotingReportTest(unittest.TestCase):
     def test_the_steering_per_agent_and_its_share_of_the_total(self):
         rows = [cost(agent="first-mate", usd=0.3, responses=3, role="first-mate"),
-                cost(agent="captain:acme/app:CAP-1", usd=0.7, responses=7, role="captain")]
+                cost(agent="captain:acme/app:9001", usd=0.7, responses=7, role="captain")]
         report = box_office.piloting_report(rows, runs_usd=9.0, today="2026-12-01")
         self.assertAlmostEqual(report["usd"], 1.0)
         self.assertAlmostEqual(report["share"], 0.1)

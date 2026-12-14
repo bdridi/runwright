@@ -179,9 +179,13 @@ def _restart_sessions(ports, config: dict) -> list[str]:
     report = [_restart_session(ports, routing.FIRST_MATE, routing.FIRST_MATE, machine.first_mate_command(model, machine.remote_control(config)),
                                str(runwright_home()), model)]
     for mission in routing.missions_with_a_running_captain(ports.store):
+        if mission.get("issue") is None:  # a milestone mission has no Mission issue to give its captain (ADR 0008)
+            report.append(f"captain {launch.mission_name(mission)}: milestone mission, not restarted: close it and "
+                          f"start it again from a Mission issue")
+            continue
         model = _agent(ports, mission["captain"]).get("model", "")
         cwd = registered_dir(mission["project"], config) or config.get("project_dir") or os.getcwd()
-        report.append(_restart_session(ports, mission["captain"], f"captain {mission['milestone']}",
+        report.append(_restart_session(ports, mission["captain"], f"captain {launch.mission_name(mission)}",
                                        launch.captain_command(mission, model, machine.remote_control(config)), cwd, model))
     return report
 

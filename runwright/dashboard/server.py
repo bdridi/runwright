@@ -258,7 +258,7 @@ def _pr_url(repo):
 
 
 def missions(connection, charters=None):
-    """The missions: milestone, progress, budget, captain's report, decisions taken alone to review, and `never`, what
+    """The missions: name, progress, budget, captain's report, decisions taken alone to review, and `never`, what
     `charters` says their captain never does."""
     rows = _rows(connection, "SELECT * FROM missions ORDER BY started_at DESC")
     return [{**_mission(connection, row), "never": (charters or {}).get(row["id"])} for row in rows]
@@ -337,15 +337,16 @@ def _projects(connection):
 def _mission(connection, row):
     """A mission: its preparation (the shaping runs), its sailing (the building runs) and the programme that comes
     out."""
-    keys = [row["id"], row["milestone"]]
+    keys = [row["id"]] + ([row["milestone"]] if row.get("milestone") else [])  # a legacy mission was named by its milestone
     orders = _json(row["orders_json"])
     shaping = _preparation(connection, row, keys)
-    building = with_workers(connection, _building_runs(connection, "mission IN (?, ?)", keys))
+    building = with_workers(connection, _building_runs(connection, f"mission IN ({', '.join('?' for _ in keys)})", keys))
     planned = programme.items(shaping, building, _json(row.get("issues_json")) or [])
     shaping = [{key: value for key, value in run.items() if key != "state"} for run in shaping]
     return {
         **{key: value for key, value in row.items() if key not in ("orders_json", "issues_json")},
         "orders": orders,
+        "name": row.get("title") or row.get("milestone") or row["id"],  # as launch.mission_name
         "objective": orders.get("objective") if isinstance(orders, dict) else None,
         "runs": sorted(shaping + building, key=lambda run: run["started_at"] or ""),
         "phases": {"shaping": shaping, "building": building},
@@ -356,16 +357,15 @@ def _mission(connection, row):
 
 
 def _preparation(connection, mission, keys):
-    """The mission's shaping runs: attached to it, or (launched outside it) whose drafts target its milestone."""
+    """The mission's shaping runs: the ones attached to it (a draft's milestone is a release, never a mission)."""
     rows = connection.execute(f"""SELECT {RUN_COLUMNS}, mission, state_json FROM runs
                                   WHERE family = 'shaping' AND project = ? ORDER BY started_at""", [mission["project"]])
     runs = []
     for row in rows:
         state = _json(row["state_json"])
-        drafts = programme.drafts_of(state)
-        if row["mission"] in keys or any(draft.get("milestone") == mission["milestone"] for draft in drafts):
+        if row["mission"] in keys:
             runs.append({**{key: row[key] for key in row.keys() if key not in ("state_json", "mission")},
-                         "drafts": len(drafts), "state": state})
+                         "drafts": len(programme.drafts_of(state)), "state": state})
     return runs
 
 
@@ -379,8 +379,9 @@ RUN_COLUMNS = "id, workflow, family, issue, node, status, started_at, updated_at
 
 
 def _decided_alone(connection, mission_keys):
-    rows = connection.execute("""SELECT e.id, e.run_id, e.at, e.node, e.data_json FROM events e JOIN runs r ON r.id = e.run_id
-                                 WHERE e.kind = 'decided_alone' AND r.mission IN (?, ?) ORDER BY e.id""", mission_keys)
+    marks = ", ".join("?" for _ in mission_keys)
+    rows = connection.execute(f"""SELECT e.id, e.run_id, e.at, e.node, e.data_json FROM events e JOIN runs r ON r.id = e.run_id
+                                  WHERE e.kind = 'decided_alone' AND r.mission IN ({marks}) ORDER BY e.id""", mission_keys)
     return [{"id": r["id"], "run": r["run_id"], "at": r["at"], "node": r["node"], "data": _json(r["data_json"])} for r in rows]
 
 

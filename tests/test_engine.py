@@ -169,11 +169,11 @@ class TestPaths(EngineCase):
         self.assertIn("/runwright:developer", started["prompt"])
 
     def test_escalation_goes_to_the_mission_captain(self):
-        self.host.issues[(PROJECT, 7)].milestone = "M1"
-        self.store.mission = {"milestone": "M1"}
+        self.host.issues[(PROJECT, 7)].parent = 10
+        self.store.mission = {"issue": 10, "captain": f"captain:{PROJECT}:10"}
         self.orch.script("developer", [{"result": "blocked"}])
         self.run_of(quick()).play(wait=False)
-        self.assertEqual(len(self.orch.messages_to(f"captain:{PROJECT}:M1", "escalation")), 1)
+        self.assertEqual(len(self.orch.messages_to(f"captain:{PROJECT}:10", "escalation")), 1)
 
 
 class ClosedBox(FakeOrchestrator):

@@ -47,7 +47,7 @@ class DoctorCase(unittest.TestCase):
                                             f'[[repos]]\nname = "orchard-api"\npath = "{self.api}"\nproject = "{API}"\n')
         self.add_workflow_file(self.api, "run: echo ${{ secrets.SPECS_READ_TOKEN }} ${{ secrets.GITHUB_TOKEN }}\n")
         self.host.secrets[API] = ["SPECS_READ_TOKEN"]
-        self.host.issue_types_of[PROJECT] = list(filing.TYPES)
+        self.host.issue_types_of[PROJECT] = [*filing.TYPES, "Mission"]
 
     def healthy_machine(self):
         machine.setup(self.ports, self.config, path_env="")
@@ -125,9 +125,9 @@ class MachineTest(DoctorCase):
         self.assertFalse(doctor.has_failure(checks))
 
     def test_a_registered_captain_has_its_box_and_terminal_checked(self):
-        address = f"captain:{PROJECT}:M1"
+        address = f"captain:{PROJECT}:12"
         self.ports.store.save_agent(address, "terminal:captain", "running", "opus")
-        self.ports.store.save_mission({"id": f"{PROJECT}:M1", "project": PROJECT, "milestone": "M1",
+        self.ports.store.save_mission({"id": f"{PROJECT}#12", "project": PROJECT, "issue": 12, "title": "M1",
                                        "captain": address, "status": "active", "orders": {}, "budget_usd": None,
                                        "spent_usd": 0, "report": ""})
         self.dead.add("terminal:captain")
@@ -135,6 +135,20 @@ class MachineTest(DoctorCase):
         self.assertIn(f"ok      machine: mailbox {address}: readable", lines)
         self.assertIn("failing machine: captain M1: terminal not alive -> ask the first-mate to restart the captain, "
                       "or `runwright upgrade --restart-sessions`", lines)
+
+    def test_an_active_milestone_mission_is_a_warning_with_the_way_out(self):
+        self.ports.store.save_mission({"id": f"{PROJECT}:M1", "project": PROJECT, "milestone": "M1",
+                                       "captain": f"captain:{PROJECT}:M1", "status": "active", "orders": {},
+                                       "budget_usd": None, "spent_usd": 0, "report": ""})
+        self.ports.store.save_mission({"id": f"{PROJECT}#12", "project": PROJECT, "issue": 12, "title": "Ok",
+                                       "captain": f"captain:{PROJECT}:12", "status": "closed", "orders": {},
+                                       "budget_usd": None, "spent_usd": 0, "report": ""})
+        checks, lines = self.run_doctor()
+        [line] = [line for line in lines if f"mission {PROJECT}:M1" in line]
+        self.assertTrue(line.startswith(f"warning machine: mission {PROJECT}:M1: is a milestone mission -> "), line)
+        self.assertIn("mission add --project <p> --issue <N> --from-milestone", line)
+        self.assertFalse(any(f"{PROJECT}#12" in line for line in lines))
+        self.assertFalse(doctor.has_failure(checks))
 
     def test_e4_an_outdated_installed_version_is_a_warning(self):
         (self.home / "version").write_text("0.13.1\n")
@@ -195,9 +209,15 @@ class ProjectTest(DoctorCase):
         self.assertFalse(doctor.has_failure(checks))
 
     def test_a_repo_lacking_issue_types_gets_a_warning_naming_them(self):
-        self.host.issue_types_of[PROJECT] = [kind for kind in filing.TYPES if kind not in ("Idea", "Need")]
+        self.host.issue_types_of[PROJECT] = [kind for kind in (*filing.TYPES, "Mission") if kind not in ("Idea", "Need")]
         checks, lines = self.run_doctor()
         self.assertIn("warning orchard: issue types: lacks Idea, Need -> /runwright:init-project", lines)
+        self.assertFalse(doctor.has_failure(checks))
+
+    def test_a_repo_without_the_mission_type_gets_a_warning(self):
+        self.host.issue_types_of[PROJECT] = list(filing.TYPES)
+        checks, lines = self.run_doctor()
+        self.assertIn("warning orchard: issue types: lacks Mission -> /runwright:init-project", lines)
         self.assertFalse(doctor.has_failure(checks))
 
     def test_a_failing_read_of_the_issue_types_is_a_warning(self):

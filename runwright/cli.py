@@ -462,8 +462,8 @@ def _tell(args, wiring) -> int:
 
 def _mission_start(args, wiring) -> int:
     ports, config = wiring(args.project_dir)
-    mission = launching.start_mission(ports, config, args.project, args.milestone)
-    print(f"Started mission {mission}; its captain is {launching.captain_address(args.project, args.milestone)}.")
+    mission = launching.start_mission(ports, config, args.project, args.issue)
+    print(f"Started mission {mission}; its captain is {launching.captain_address(args.project, args.issue)}.")
     return 0
 
 
@@ -472,23 +472,31 @@ def _mission_report(args, wiring) -> int:
     text = args.text if args.text is not None else sys.stdin.read()
     if not text.strip():
         raise CommandError("the report is empty: pass --text or pipe it on the standard input")
-    launching.mission_report(ports, args.project, args.milestone, text)
-    print(f"Report of mission {launching.mission_id(args.project, args.milestone)} saved.")
+    mission = launching.mission_report(ports, args.project, args.issue, text)
+    print(f"Report of mission {mission} saved.")
     return 0
 
 
 def _mission_close(args, wiring) -> int:
     ports, _ = wiring(args.project_dir)
-    closed = f"Mission {launching.mission_id(args.project, args.milestone)} closed."
     # said and flushed before the captain's terminal closes, which the command may come from
-    launching.close_mission(ports, args.project, args.milestone, announce=lambda: print(closed, flush=True))
+    launching.close_mission(ports, args.project, args.issue,
+                            announce=lambda mission: print(f"Mission {mission} closed.", flush=True))
     return 0
+
+
+def _mission_add(args, wiring) -> int:
+    ports, _ = wiring(args.project_dir)
+    added = launching.add_to_mission(ports, args.project, args.issue, args.numbers, args.from_milestone)
+    for number, error in added:
+        print(f"added #{number}" if error is None else f"#{number}: {error}")
+    return 1 if any(error for _, error in added) else 0
 
 
 def _mission_reload(args, wiring) -> int:
     ports, _ = wiring(args.project_dir)
-    changed = launching.reload_mission(ports, args.project, args.milestone, _caller())
-    mission = launching.mission_id(args.project, args.milestone)
+    changed = launching.reload_mission(ports, args.project, args.issue, _caller())
+    mission = launching.mission_id(args.project, args.issue)
     print(f"Reloaded the orders of mission {mission}: changed {', '.join(changed)}." if changed
           else f"Orders of mission {mission} unchanged.")
     return 0
@@ -843,15 +851,17 @@ def _missions_section(ports: Ports, project: str | None) -> str:
         orders = mission.get("orders") or {}
         budget = f"{mission['spent_usd'] or 0:.2f}/{mission['budget_usd']} USD" if mission["budget_usd"] else "no budget"
         lines.append(f"  {mission['id']}  captain {mission['captain']}  {budget}  objective: {orders.get('objective', '')}")
-        lines += _milestone_lines(ports, mission) if project else []
+        lines += _item_lines(ports, mission) if project else []
     return "\n".join(lines + (["  none"] if not active else []))
 
 
-def _milestone_lines(ports: Ports, mission: dict) -> list[str]:
+def _item_lines(ports: Ports, mission: dict) -> list[str]:
+    if mission.get("issue") is None:
+        return ["    (a milestone mission: it has no sub-issues; see `runwright doctor`)"]
     try:
-        issues = ports.code_host.milestone_issues(mission["project"], mission["milestone"])
+        issues = ports.code_host.sub_issues(mission["project"], mission["issue"])
     except Exception as error:
-        return [f"    (cannot list the milestone's issues: {error})"]
+        return [f"    (cannot list the sub-issues of the mission: {error})"]
     lines = []
     for issue in issues:
         live = ports.store.live_run_for_issue(mission["project"], issue.number)
@@ -1065,27 +1075,40 @@ def _add_messaging(commands) -> None:
     sub.add_argument("--unit", required=True, help="the unit key given in your prompt")
     sub.add_argument("text")
     sub = _command(commands, "check", _check, "Read and acknowledge the unread messages of an agent's mailbox.")
-    sub.add_argument("--as", dest="caller", default=_caller(), help="first-mate or captain:<project>:<milestone>")
+    sub.add_argument("--as", dest="caller", default=_caller(), help="first-mate or captain:<project>:<mission issue>")
     sub = _command(commands, "tell", _tell, "Drop a free-text note in the mailbox of the first-mate or of a captain.",
                    examples=['runwright tell first-mate "hold the heals until Monday"'])
-    sub.add_argument("address", help="first-mate or captain:<project>:<milestone>")
+    sub.add_argument("address", help="first-mate or captain:<project>:<mission issue>")
     sub.add_argument("text")
     sub.add_argument("--as", dest="sender", default=_caller(),
                      help="who speaks (default: $RUNWRIGHT_CALLER or first-mate)")
 
 
 def _add_mission(commands) -> None:
-    mission = _command(commands, "mission", lambda *_: 2, "Start, report, close or reload a mission (a milestone).")
+    mission = _command(commands, "mission", lambda *_: 2, "Start, report, close, reload a mission (a Mission issue) or add issues to it.")
     steps = mission.add_subparsers(dest="step", required=True, metavar="step")
     for name, handler in (("start", _mission_start), ("report", _mission_report), ("close", _mission_close),
                           ("reload", _mission_reload)):
         sub = steps.add_parser(name, help=f"{name} a mission")
         sub.set_defaults(handler=handler)
         sub.add_argument("--project", required=True)
-        sub.add_argument("--milestone", required=True)
+        sub.add_argument("--issue", required=name in ("start", "reload"), type=int,
+                         help="the number of the Mission issue" + ("" if name in ("start", "reload")
+                                                                   else " (default: the project's active mission)"))
         sub.add_argument("--project-dir", default=argparse.SUPPRESS, help=argparse.SUPPRESS)
         if name == "report":
             sub.add_argument("--text", help="the report (default: the standard input)")
+    _add_mission_add(steps)
+
+
+def _add_mission_add(steps) -> None:
+    sub = steps.add_parser("add", help="make issues sub-issues of a mission")
+    sub.set_defaults(handler=_mission_add)
+    sub.add_argument("--project", required=True)
+    sub.add_argument("--issue", required=True, type=int, help="the number of the Mission issue")
+    sub.add_argument("numbers", nargs="*", type=int, metavar="N", help="the issues to put in the mission")
+    sub.add_argument("--from-milestone", metavar="M", help="every open issue of this milestone (to migrate a legacy mission)")
+    sub.add_argument("--project-dir", default=argparse.SUPPRESS, help=argparse.SUPPRESS)
 
 
 def _add_machine(commands) -> None:

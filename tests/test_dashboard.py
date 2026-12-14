@@ -22,7 +22,7 @@ CREATE TABLE runs(id TEXT PRIMARY KEY, workflow TEXT, family TEXT, project TEXT,
 CREATE TABLE events(id INTEGER PRIMARY KEY AUTOINCREMENT, run_id TEXT, at TEXT, kind TEXT, node TEXT, data_json TEXT);
 CREATE TABLE messages(id TEXT PRIMARY KEY, run_id TEXT, at TEXT);
 CREATE TABLE missions(id TEXT PRIMARY KEY, project TEXT, milestone TEXT, captain TEXT, status TEXT, orders_json TEXT,
-    budget_usd REAL, spent_usd REAL, report TEXT, started_at TEXT, updated_at TEXT);
+    budget_usd REAL, spent_usd REAL, report TEXT, started_at TEXT, updated_at TEXT, issue INTEGER, title TEXT);
 CREATE TABLE costs(id INTEGER PRIMARY KEY AUTOINCREMENT, source TEXT, run_id TEXT, agent TEXT, unit TEXT, node TEXT,
     role TEXT, model TEXT, day TEXT, tokens_in INTEGER, tokens_out INTEGER, cache_read INTEGER, cache_write INTEGER,
     usd REAL, responses INTEGER, at TEXT);
@@ -31,8 +31,7 @@ CREATE TABLE schema_version(version INTEGER);
 """
 
 
-# A frame launched outside the mission (as before 0.7.0), whose drafts target its milestone: a and b published, c not
-# yet.
+# A frame attached to the mission: a and b published, c not yet. Drafts name a milestone, which is a release.
 FRAME_STATE = {"context": {
     "drafts": [{"key": "a", "title": "Basket", "milestone": "v1"},
                {"key": "b", "title": "Payment", "milestone": "v1", "blocked_by": ["a"]},
@@ -44,14 +43,18 @@ def _fill(file_path):
     base = sqlite3.connect(file_path)
     base.executescript(SCHEMA)
     runs = [
-        ("r1", "build", "building", "shop", 41, None, "v1", "captain:shop:v1", "assisted", "merge", "done", "2026-01-01T10:00:00", "2026-01-01T11:00:00"),
-        ("r2", "build", "building", "shop", 42, None, "v1", "captain:shop:v1", "assisted", "proof", "escalated", "2026-01-01T12:00:00", "2026-01-01T12:30:00"),
+        ("r1", "build", "building", "shop", 41, None, "shop#40", "captain:shop:40", "assisted", "merge", "done", "2026-01-01T10:00:00", "2026-01-01T11:00:00"),
+        ("r2", "build", "building", "shop", 42, None, "shop#40", "captain:shop:40", "assisted", "proof", "escalated", "2026-01-01T12:00:00", "2026-01-01T12:30:00"),
         ("r3", "shape", "shaping", "blog", None, "An idea", None, "first-mate", "autopilot", "product", "running", "2026-01-01T13:00:00", "2026-01-01T13:01:00"),
         ("r4", "deploy", "building", "blog", 7, None, None, "first-mate", "assisted", "ship", "done", "2026-01-01T09:00:00", "2026-01-01T09:30:00"),
     ]
     base.executemany("INSERT INTO runs VALUES (?,?,?,?,?,?,?,?,?,?,?,'{\"id\":\"x\"}',NULL,NULL,?,?,NULL)", runs)
-    base.execute("INSERT INTO runs VALUES ('f1','frame','shaping','shop',NULL,'Frame v1',NULL,NULL,'autopilot','cleanup','done',?,"
+    base.execute("INSERT INTO runs VALUES ('f1','frame','shaping','shop',NULL,'Frame v1','shop#40',NULL,'autopilot','cleanup','done',?,"
                  "NULL,NULL,'2026-01-01T07:00:00','2026-01-01T07:30:00',NULL)", [json.dumps(FRAME_STATE)])
+    # a shaping outside the mission whose draft names the milestone v1: a release, so not part of the mission
+    outside = {"context": {"drafts": [{"key": "z", "title": "Outside", "milestone": "v1"}], "published": {}}}
+    base.execute("INSERT INTO runs VALUES ('f0','frame','shaping','shop',NULL,'Frame outside',NULL,NULL,'autopilot','cleanup','done',?,"
+                 "NULL,NULL,'2026-01-01T06:00:00','2026-01-01T06:30:00',NULL)", [json.dumps(outside)])
     events = [
         ("r1", "node_started", "code", {}), ("r1", "worker_report", "code", {"result": "done", "summary": "Done."}),
         ("r1", "node_result", "code", {"result": "done"}),
@@ -66,7 +69,7 @@ def _fill(file_path):
              ("s2", None, "first-mate", "", "first-mate", today, 0.25, 4)]
     base.executemany("""INSERT INTO costs(source, run_id, agent, unit, node, role, model, day, tokens_in, tokens_out,
                         cache_read, cache_write, usd, responses, at) VALUES (?,?,?,'',?,?,'m',?,100,50,1000,200,?,?,'2026-01-01T10:10:00')""", costs)
-    base.execute("INSERT INTO missions VALUES ('v1','shop','v1','captain:shop:v1','active','{\"objective\":\"Ship v1\",\"issues\":[41,42]}',20.0,1.5,'Report','2026-01-01T08:00:00','2026-01-01T12:00:00')")
+    base.execute("INSERT INTO missions VALUES ('shop#40','shop',NULL,'captain:shop:40','active','{\"objective\":\"Ship v1\",\"issues\":[41,42]}',20.0,1.5,'Report','2026-01-01T08:00:00','2026-01-01T12:00:00',40,'Release one')")
     base.execute("INSERT INTO agents VALUES ('first-mate','t1','running','opus','2026-01-01T12:00:00')")
     base.commit()
     base.close()
@@ -90,7 +93,7 @@ class TestLanes(unittest.TestCase):
                                 (run_id, family, project, status, mode, mission))
 
     def test_the_usage_counts_the_live_runs_per_project_and_per_family(self):
-        self.run_of("m1", "building", "shop", "waiting", mission="v1")  # a mission run: in its project
+        self.run_of("m1", "building", "shop", "waiting", mission="shop#40")  # a mission run: in its project
         self.run_of("live", "shaping", "shop", mode="interactive")  # live shaping: never counted
         view = overview(self.connection, lanes=lambda: self.given)["capacity"]
         self.assertEqual({"blog": {"shaping": 1}, "shop": {"building": 2}}, view["used"])
@@ -165,7 +168,7 @@ class TestDashboard(unittest.TestCase):
 
     def test_the_costs_say_how_many_runs_are_priced(self):
         costs = self._get("/api/overview")["costs"]
-        self.assertEqual((costs["priced"], costs["runs"]), (1, 5))
+        self.assertEqual((costs["priced"], costs["runs"]), (1, 6))
         self.assertAlmostEqual(costs["usd"], 1.75)
         self.assertEqual((costs["cache_read"], costs["cache_write"]), (3000, 600))
 
@@ -307,7 +310,7 @@ class TestDashboard(unittest.TestCase):
 
     def test_a_mission_returns_its_objective_and_its_two_phases(self):
         mission = self._get("/api/missions")["missions"][0]
-        self.assertEqual(mission["objective"], "Ship v1")
+        self.assertEqual((mission["objective"], mission["name"]), ("Ship v1", "Release one"))
         self.assertEqual([run["id"] for run in mission["phases"]["shaping"]], ["f1"])
         self.assertEqual(mission["phases"]["shaping"][0]["drafts"], 3)
         self.assertEqual([run["id"] for run in mission["phases"]["building"]], ["r1", "r2"])

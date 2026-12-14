@@ -161,13 +161,14 @@ def publish_issues(ctx: "ActionContext") -> "ActionResult":
     published = context.setdefault("published", {})
     answered = _answered_by(ctx, drafts.in_dependency_order(context.get("drafts") or []))
     spec_base = drafts.spec_base(_host_project(ctx))
+    mission = ctx.ports.store.mission(ctx.state.mission) if ctx.state.mission else None
     queue = {**queue_settings(ctx.config), "publish_as": context.get("publish_as") or queue_settings(ctx.config)["publish_as"]}
     _create_capability_labels(ctx)
     for draft in drafts.in_dependency_order(context.get("drafts") or []):
         if draft["key"] not in published:
             size_field = field_names(ctx.config)["size"]
             published[draft["key"]] = _publish_one(host, ctx.state.project, draft, published, spec_base, queue,
-                                                   size_field)
+                                                   size_field, (mission or {}).get("issue"))
     _close_answered(ctx, answered, published)
     return ActionResult("ok", {"published": dict(published)})
 
@@ -521,7 +522,7 @@ def _create_capability_labels(ctx: "ActionContext") -> None:
 
 
 def _publish_one(host, project: str, draft: dict, published: dict, spec_base: str, queue: dict,
-                 size_field: str) -> int:
+                 size_field: str, mission_issue: int | None) -> int:
     issue = host.find_issue_by_title(project, draft["title"])
     if issue is None:
         blockers = [published[b] if b in published else b for b in draft.get("blocked_by") or []]
@@ -531,6 +532,8 @@ def _publish_one(host, project: str, draft: dict, published: dict, spec_base: st
         host.set_field(project, issue.number, queue["field"], drafts.published_state(queue))
     if draft.get("size"):
         host.set_field(project, issue.number, size_field, draft["size"])
+    if mission_issue is not None and issue.parent != mission_issue:  # a mission's shaping fills the mission
+        host.add_sub_issue(project, mission_issue, issue.number)
     return issue.number
 
 

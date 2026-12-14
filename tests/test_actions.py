@@ -17,6 +17,7 @@ class _Issue:
     fields: dict = field(default_factory=dict)
     type: str | None = None
     state: str = "open"
+    parent: int | None = None
 
 
 class _Host:
@@ -26,6 +27,7 @@ class _Host:
         self.issues, self.fields, self.comments, self.prs = {}, [], [], {}
         self.ci, self.merged, self.next = "green", [], 1
         self.closed, self.merge_state = [], "mergeable"
+        self.created_with, self.sub_issued = [], []
 
     def get_issue(self, project, number):
         return self.issues.setdefault(number, _Issue(number, "Add the User's home page é"))
@@ -35,9 +37,14 @@ class _Host:
 
     def create_issue(self, project, title, body, type=None, milestone=None, blocked_by=None):
         issue = _Issue(self.next + 100, title, body, list(blocked_by or []))
+        self.created_with.append({"title": title, "milestone": milestone})
         self.next += 1
         self.issues[issue.number] = issue
         return issue
+
+    def add_sub_issue(self, project, parent, child):
+        self.sub_issued.append((parent, child))
+        self.issues[child].parent = parent
 
     def close_issue(self, project, number):
         self.closed.append(number)
@@ -100,10 +107,18 @@ class _Orch:
         self.removed.append(path)
 
 
-def _ctx(config=None, issue=42, context=None, family="building", request=None):
+class _Store:
+    def __init__(self, missions):
+        self.missions = missions
+
+    def mission(self, mission_id):
+        return self.missions.get(mission_id)
+
+
+def _ctx(config=None, issue=42, context=None, family="building", request=None, mission=None, missions=None):
     state = SimpleNamespace(id="r1", project="acme/app", issue=issue, request=request, family=family,
-                            context=context or {})
-    ports = SimpleNamespace(code_host=_Host(), orchestrator=_Orch(), store=None, config=config or {})
+                            context=context or {}, mission=mission)
+    ports = SimpleNamespace(code_host=_Host(), orchestrator=_Orch(), store=_Store(missions or {}), config=config or {})
     return SimpleNamespace(state=state, ports=ports, config=config or {}, repo={"name": "app", "path": "/repo"})
 
 
@@ -475,6 +490,30 @@ class TestActions(unittest.TestCase):
         self.assertLess(published["a"], published["b"])
         self.assertEqual(ctx.ports.code_host.issues[published["b"]].blocked_by, [published["a"], 5])
         self.assertIn((published["a"], "Runwright Size", "small"), ctx.ports.code_host.fields)
+
+    def test_a_missions_shaping_publishes_sub_issues_of_the_mission_issue_and_a_replay_adds_nothing(self):
+        drafts = [{"key": "a", "title": "A", "milestone": "v1"}, {"key": "b", "title": "B"}]
+        ctx = _ctx(issue=None, context={"drafts": drafts}, mission="acme/app#9", missions={"acme/app#9": {"issue": 9}})
+        host = ctx.ports.code_host
+        actions.publish_issues(ctx)
+        self.assertEqual([(9, 101), (9, 102)], host.sub_issued)
+        self.assertEqual([("A", "v1"), ("B", None)], [(c["title"], c["milestone"]) for c in host.created_with])
+        ctx.state.context["published"].clear()  # a replay: the issues are found by title, already sub-issues
+        actions.publish_issues(ctx)
+        self.assertEqual([(9, 101), (9, 102)], host.sub_issued)
+
+    def test_a_replay_after_a_crash_before_the_link_still_links_the_issue(self):
+        ctx = _ctx(issue=None, context={"drafts": [{"key": "a", "title": "A"}]}, mission="acme/app#9",
+                   missions={"acme/app#9": {"issue": 9}})
+        ctx.ports.code_host.issues[101] = _Issue(101, "A")  # created, never linked
+        actions.publish_issues(ctx)
+        self.assertEqual([(9, 101)], ctx.ports.code_host.sub_issued)
+
+    def test_a_shaping_outside_a_mission_or_of_a_legacy_mission_links_nothing(self):
+        for mission, missions in ((None, {}), ("acme/app:v1", {"acme/app:v1": {"milestone": "v1"}})):
+            ctx = _ctx(issue=None, context={"drafts": [{"key": "a", "title": "A"}]}, mission=mission, missions=missions)
+            actions.publish_issues(ctx)
+            self.assertEqual([], ctx.ports.code_host.sub_issued)
 
     def _published_state(self, config=None, context=None):
         ctx = _ctx(config=config, context={"drafts": [{"key": "a", "title": "A"}], **(context or {})})

@@ -1,9 +1,9 @@
-"""A mission's programme: the issues of its Preparation and of its milestone, and where each one stands.
+"""A mission's programme: the issues of its Preparation and of its Mission issue, and where each one stands.
 
-One row per draft of the shaping runs (with its number once published), then each issue of the milestone that is not
+One row per draft of the shaping runs (with its number once published), then each sub-issue of the mission that is not
 already a row, then each issue of a building run still missing (an issue the captain added on the way). An issue is
 finished when a building run has ended on it (`done`) or it is closed on GitHub. Everything is read in the database
-(the milestone issues are noted on the mission): the dashboard never calls GitHub.
+(the sub-issues are noted on the mission): the dashboard never calls GitHub.
 
 States of a row: done, running, waiting, escalated (the current building run), stopped (its last run failed or is
 parked), draft (not yet published), blocked (published, a blocker of the programme is not finished), todo (published,
@@ -13,15 +13,15 @@ ready).
 LIVE = ("running", "waiting", "escalated")
 
 
-def items(shaping_runs: list[dict], building_runs: list[dict], milestone_issues=()) -> list[dict]:
+def items(shaping_runs: list[dict], building_runs: list[dict], sub_issues=()) -> list[dict]:
     """The rows of the programme; `shaping_runs` hold their read `state`, `building_runs` go from the oldest to the most
-    recent, `milestone_issues` are those noted on the mission."""
+    recent, `sub_issues` are those noted on the mission."""
     rows = _from_drafts(shaping_runs)
-    rows += [_from_milestone(issue) for issue in milestone_issues if issue["number"] not in _numbers(rows)]
+    rows += [_from_mission(issue) for issue in sub_issues if issue["number"] not in _numbers(rows)]
     rows += [_added_on_the_way(issue) for issue in _issues_of(building_runs) if issue not in _numbers(rows)]
     runs_by_issue = _runs_by_issue(building_runs)
     done = {issue for issue, runs in runs_by_issue.items() if any(run["status"] == "done" for run in runs)}
-    done |= _closed(milestone_issues)
+    done |= _closed(sub_issues)
     pending = {_identity(row) for row in rows} - done
     return [_with_state(row, runs_by_issue.get(row["issue"], []), done, pending) for row in rows]
 
@@ -52,8 +52,8 @@ def _from_drafts(shaping_runs: list[dict]) -> list[dict]:
     return rows
 
 
-def _from_milestone(issue: dict) -> dict:
-    return _row(issue["number"], issue["title"], None, "milestone", issue["blocked_by"])
+def _from_mission(issue: dict) -> dict:
+    return _row(issue["number"], issue["title"], None, "mission", issue["blocked_by"])
 
 
 def _added_on_the_way(issue: int) -> dict:
@@ -92,8 +92,8 @@ def _numbers(rows: list[dict]) -> set[int]:
     return {row["issue"] for row in rows if row["issue"] is not None}
 
 
-def _closed(milestone_issues) -> set[int]:
-    return {issue["number"] for issue in milestone_issues if issue["state"] == "closed"}
+def _closed(sub_issues) -> set[int]:
+    return {issue["number"] for issue in sub_issues if issue["state"] == "closed"}
 
 
 def _issues_of(building_runs: list[dict]) -> list[int]:

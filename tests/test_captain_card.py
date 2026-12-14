@@ -72,11 +72,11 @@ class BubbleTest(unittest.TestCase):
 class MeetYourCaptainTest(unittest.TestCase):
     """The card: the avatar and the short name of the mission."""
 
-    def test_it_names_the_captain_after_the_milestone_code(self):
+    def test_it_names_the_captain_after_the_code_of_its_mission(self):
         self.assertIn("Meet your captain Captain of CAP-007", _words(_captain(_sourced())))
 
-    def test_a_milestone_without_a_code_keeps_its_whole_name(self):
-        card = _captain(_sourced(milestone="Dashboard voyage"))
+    def test_a_mission_name_without_a_code_is_kept_whole(self):
+        card = _captain(_sourced(name="Dashboard voyage"))
         self.assertIn("Captain of Dashboard voyage", _words(card))
 
     def test_the_avatar_describes_itself(self):
@@ -124,8 +124,8 @@ def _base(orders: dict) -> sqlite3.Connection:
     connection = sqlite3.connect(":memory:")
     connection.row_factory = sqlite3.Row
     connection.executescript(SCHEMA)
-    connection.execute("INSERT INTO missions(id, project, milestone, captain, status, orders_json) VALUES "
-                       "('cap7', 'shop', 'CAP-007', 'captain:shop:CAP-007', 'active', ?)", (json.dumps(orders),))
+    connection.execute("INSERT INTO missions(id, project, issue, title, captain, status, orders_json) VALUES "
+                       "('cap7', 'shop', 7, 'CAP-007', 'captain:shop:7', 'active', ?)", (json.dumps(orders),))
     return connection
 
 
@@ -265,7 +265,7 @@ class BudgetAndModelTest(unittest.TestCase):
         self.assertEqual("$0 / —", _words(_fact("Budget", _sourced(spent_usd=None, budget_usd=None))))
 
     def test_the_model_is_that_of_the_captain_agent(self):
-        agents = [_agent("first-mate", "sonnet"), _agent("captain:shop:v1", "opus")]
+        agents = [_agent("first-mate", "sonnet"), _agent("captain:shop:1", "opus")]
         self.assertEqual("opus", _words(_fact("Model", _sourced(), agents)))
 
     def test_a_removed_captain_has_no_model_any_more(self):

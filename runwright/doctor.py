@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
 
-from runwright import actions, branches, capacity, filing, instructions, machine, monitor, philosophy, routing, triggers, upgrade
+from runwright import actions, branches, capacity, filing, instructions, launch, machine, monitor, philosophy, routing, triggers, upgrade
 from runwright import workflow as workflows
 from runwright.config import FIELD_VALUES, director_statuses, field_names, load_config, queue_settings, runwright_home
 
@@ -122,8 +122,17 @@ def _agent_checks(ports) -> list[Check]:
     for address in routing.judging_agents(ports.store):
         checks += _guarded(MACHINE, f"mailbox {address}", partial(_mailbox, ports, address))
     for mission in routing.missions_with_a_running_captain(ports.store):
-        checks += _guarded(MACHINE, f"captain {mission['milestone']}", partial(_captain, ports, mission))
-    return checks
+        checks += _guarded(MACHINE, f"captain {launch.mission_name(mission)}", partial(_captain, ports, mission))
+    return checks + _legacy_mission_checks(ports)
+
+
+def _legacy_mission_checks(ports) -> list[Check]:
+    """An active mission started from a milestone routes nothing and is not read any more (ADR 0008): a warning."""
+    return [Check(WARNING, MACHINE, f"mission {mission['id']}", "is a milestone mission",
+                  "create a Mission issue with the milestone's block, `runwright mission add --project <p> --issue <N> "
+                  "--from-milestone \"<m>\"`, `runwright mission close --project <p>`, "
+                  "`runwright mission start --project <p> --issue <N>`")
+            for mission in ports.store.missions() if mission["status"] == "active" and mission.get("issue") is None]
 
 
 def _tool(tool: str, probe) -> Check:
@@ -195,7 +204,7 @@ def _mailbox(ports, address: str) -> Check:
 
 
 def _captain(ports, mission: dict) -> Check:
-    name = f"captain {mission['milestone']}"
+    name = f"captain {launch.mission_name(mission)}"
     terminal = machine.living_terminal(ports, mission["captain"])
     if terminal is None:
         return Check(FAILING, MACHINE, name, "terminal not alive",
@@ -392,7 +401,7 @@ def _status_values(settings: dict) -> list[str]:
 def _issue_types(ports, alias: str, settings: dict) -> list[Check]:
     """A type the repo lacks breaks nothing until someone files it: a warning."""
     found = ports.code_host.issue_types(settings["project"])
-    lacking = [name for name in filing.TYPES if name not in found]
+    lacking = [name for name in (*filing.TYPES, launch.MISSION_TYPE) if name not in found]
     if lacking:
         return [Check(WARNING, alias, "issue types", f"lacks {', '.join(lacking)}", INIT_PROJECT)]
     return [Check(OK, alias, "issue types", "present")]

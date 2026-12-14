@@ -24,7 +24,7 @@ SENDER = "monitor"
 ENDED_STATUSES = ("done", "parked", "failed")
 WAKE_TEXT = "You have unread messages in your runwright mailbox. Check it now with `runwright check` and handle them."
 GITHUB_INTERVAL = 120  # seconds between two GitHub rounds (`[monitor] github_interval_seconds`)
-MILESTONE_INTERVAL = 300  # seconds between two reads of a mission's milestone (`[monitor] milestone_interval_seconds`)
+MISSION_INTERVAL = 300  # seconds between two reads of a mission's sub-issues (`[monitor] mission_interval_seconds`)
 DOCTOR_INTERVAL = 600  # seconds between two doctor reports (`[monitor] doctor_interval_seconds`)
 BUDGET_WARNING = 0.8  # the share of a mission's budget at which its captain is warned
 
@@ -574,31 +574,31 @@ def _budget_fact(ports, mission: dict, spent: float) -> list[str]:
                       {"mission": mission["id"], "spent_usd": round(spent, 2), "budget_usd": budget})
 
 
-def probe_milestones(ports, config, now) -> list[str]:
-    """The issues of the milestone of each active mission, noted on the mission for the dashboard's programme; a mission
-    is only read again once per `[monitor] milestone_interval_seconds`."""
-    every = config.get("monitor", {}).get("milestone_interval_seconds", MILESTONE_INTERVAL)
+def probe_missions(ports, config, now) -> list[str]:
+    """The sub-issues of each active mission, noted on the mission for the dashboard's programme; a mission is only read
+    again once per `[monitor] mission_interval_seconds`. A legacy mission (no Mission issue) is skipped."""
+    every = config.get("monitor", {}).get("mission_interval_seconds", MISSION_INTERVAL)
     done = []
     for mission in ports.store.missions():
-        if mission["status"] == "active" and _milestone_due(mission, now, every):
-            done += _record_milestone(ports, mission)
+        if mission["status"] == "active" and mission.get("issue") is not None and _mission_due(mission, now, every):
+            done += _record_mission(ports, mission)
     return done
 
 
-def _milestone_due(mission: dict, now, every: int) -> bool:
-    read_at = _MILESTONES.get(mission["id"])
+def _mission_due(mission: dict, now, every: int) -> bool:
+    read_at = _MISSIONS.get(mission["id"])
     due = read_at is None or (now - read_at).total_seconds() >= every
     if due:
-        _MILESTONES[mission["id"]] = now  # even a failing read: we do not hammer GitHub
+        _MISSIONS[mission["id"]] = now  # even a failing read: we do not hammer GitHub
     return due
 
 
-def _record_milestone(ports, mission: dict) -> list[str]:
+def _record_mission(ports, mission: dict) -> list[str]:
     try:
-        changed = launching.record_milestone_issues(ports, mission)
-    except Exception as error:  # an unreadable milestone keeps its list and does not stop the others
+        changed = launching.record_mission_issues(ports, mission)
+    except Exception as error:  # an unreadable mission keeps its list and does not stop the others
         return [f"error on {mission['id']}: {error}"]
-    return [f"milestone {mission['id']}: {len(mission['issues'])} issues"] if changed else []
+    return [f"mission {mission['id']}: {len(mission['issues'])} issues"] if changed else []
 
 
 def probe_defects(ports, config, now) -> list[str]:
@@ -661,11 +661,11 @@ def _record_doctor(ports, config, now, path: Path) -> list[str]:
 
 
 _DEFECTS: dict = {"read_at": None, "known": {}, "last_event": 0}  # the probe's cache, for the life of the process
-_MILESTONES: dict[str, datetime] = {}  # {mission: instant of its last read}, for the life of the process
+_MISSIONS: dict[str, datetime] = {}  # {mission: instant of its last read}, for the life of the process
 
 
-GITHUB_PROBES = {probe_issues, probe_unblocked, probe_milestones, probe_defects, probe_doctor}
-PROBES: list = [probe_dock, probe_issues, probe_costs, probe_budgets, probe_milestones, probe_defects, probe_doctor]
+GITHUB_PROBES = {probe_issues, probe_unblocked, probe_missions, probe_defects, probe_doctor}
+PROBES: list = [probe_dock, probe_issues, probe_costs, probe_budgets, probe_missions, probe_defects, probe_doctor]
 
 
 # ---------- deduplicated send ----------

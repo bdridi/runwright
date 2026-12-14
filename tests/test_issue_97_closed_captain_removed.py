@@ -19,24 +19,24 @@ from runwright.engine import Ports
 from runwright.launch import close_mission, start_mission
 from tests.test_launch import ORDERS, PROJECT, make_ports
 
-CAPTAIN = "captain:acme/app:CAP-1"
+CAPTAIN = "captain:acme/app:9001"
 
 
 class TestCaptainOfAClosedMission(unittest.TestCase):
     def setUp(self):
         self.ports, self.config = make_ports()
         self.addCleanup(self.ports.store.close)
-        self.ports.code_host.add_milestone(PROJECT, "CAP-1", ORDERS)
-        start_mission(self.ports, self.config, PROJECT, "CAP-1")
+        self.ports.code_host.add_mission(PROJECT, 9001, ORDERS)
+        start_mission(self.ports, self.config, PROJECT, 9001)
         self.terminal = next(a["terminal"] for a in self.ports.store.agents() if a["name"] == CAPTAIN)
 
     def test_closing_the_mission_closes_the_captain_terminal(self):
-        close_mission(self.ports, PROJECT, "CAP-1")
+        close_mission(self.ports, PROJECT, 9001)
         self.assertIn(self.terminal, self.ports.orchestrator.closed,
                       "close_mission leaves the captain's terminal (and its Claude session) open")
 
     def test_closing_the_mission_gives_back_the_captain_box(self):
-        close_mission(self.ports, PROJECT, "CAP-1")
+        close_mission(self.ports, PROJECT, 9001)
         self.assertNotIn(CAPTAIN, self.ports.orchestrator.boxes,
                          "close_mission never releases the captain's mailbox")
 
@@ -50,11 +50,11 @@ class TestDashboardAfterClosing(unittest.TestCase):
         ports.store.close()
         self.ports = Ports(ports.code_host, FakeOrchestrator(), SqliteStore(self.base), self.config)
         self.addCleanup(self.ports.store.close)
-        self.ports.code_host.add_milestone(PROJECT, "CAP-1", ORDERS)
+        self.ports.code_host.add_mission(PROJECT, 9001, ORDERS)
 
     def test_the_dashboard_no_longer_lists_the_captain_of_a_closed_mission(self):
-        start_mission(self.ports, self.config, PROJECT, "CAP-1")
-        close_mission(self.ports, PROJECT, "CAP-1")
+        start_mission(self.ports, self.config, PROJECT, 9001)
+        close_mission(self.ports, PROJECT, 9001)
         db_link = sqlite3.connect(f"file:{self.base}?mode=ro", uri=True)
         db_link.row_factory = sqlite3.Row
         self.addCleanup(db_link.close)

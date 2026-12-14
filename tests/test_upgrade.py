@@ -73,9 +73,9 @@ class UpgradeTest(unittest.TestCase):
     def _installed(self, version: str) -> None:
         (self.home / "version").write_text(version + "\n")
 
-    def _captain(self, milestone: str, status: str) -> str:
-        address = captain_address(PROJECT, milestone)
-        self.ports.store.save_mission({"id": f"{PROJECT}:{milestone}", "project": PROJECT, "milestone": milestone,
+    def _captain(self, issue: int, status: str) -> str:
+        milestone, address = f"CAP-{issue}", captain_address(PROJECT, issue)
+        self.ports.store.save_mission({"id": f"{PROJECT}#{issue}", "project": PROJECT, "issue": issue, "title": milestone,
                                        "captain": address, "status": "active" if status == "running" else "closed",
                                        "orders": {}, "budget_usd": None, "spent_usd": 0.0, "report": None})
         self.ports.store.save_agent(address, f"term-{milestone}", status, "opus")
@@ -91,7 +91,7 @@ class UpgradeTest(unittest.TestCase):
     # ---------- the guards ----------
 
     def test_refuses_from_an_agent_session_without_touching_anything(self):
-        reason = self._refused(environ={"RUNWRIGHT_CALLER": "captain:acme/app:CAP-1"})
+        reason = self._refused(environ={"RUNWRIGHT_CALLER": "captain:acme/app:9001"})
         self.assertIn("director's own session", reason)
         self._nothing_changed()
 
@@ -174,8 +174,8 @@ class UpgradeTest(unittest.TestCase):
 
     def test_notifies_the_first_mate_and_the_active_captains_only(self):
         self._installed("0.5.5")
-        active = self._captain("CAP-1", "running")
-        self._captain("CAP-0", "closed")
+        active = self._captain(1, "running")
+        self._captain(0, "closed")
         report = self._upgrade()
         facts = [(message.to, message.body["fact"]) for message in self.orch.sent if message.kind == "fact"]
         self.assertEqual(facts, [("first-mate", "runwright.upgraded"), (active, "runwright.upgraded")])
@@ -194,10 +194,30 @@ class UpgradeTest(unittest.TestCase):
         self.assertTrue(any(line.startswith("first-mate: not notified") for line in report))
         self.assertEqual((self.home / "version").read_text().strip(), "0.6.0")
 
+    def _legacy_captain(self) -> str:
+        address = captain_address(PROJECT, "M1")
+        self.ports.store.save_mission({"id": f"{PROJECT}:M1", "project": PROJECT, "milestone": "M1", "captain": address,
+                                       "status": "active", "orders": {}, "budget_usd": None, "spent_usd": 0.0,
+                                       "report": None})
+        self.ports.store.save_agent(address, "term-M1", "running", "opus")
+        self.alive.add("term-M1")
+        return address
+
+    def test_restart_sessions_leaves_a_milestone_captain_and_says_so(self):
+        self._installed("0.5.5")
+        self._legacy_captain()
+        opened = []
+        self.orch.open_terminal = lambda title, command, cwd: opened.append(title) or f"new {title}"
+        report = self._upgrade(restart_sessions=True)
+        self.assertEqual(opened, ["first-mate"])
+        self.assertNotIn("term-M1", self.orch.closed)
+        self.assertIn("captain M1: milestone mission, not restarted: close it and start it again from a Mission issue",
+                      report)
+
     def test_restart_sessions_closes_and_reopens_the_sessions_instead_of_notifying(self):
         self._installed("0.5.5")
-        active = self._captain("CAP-1", "running")
-        self._captain("CAP-0", "closed")
+        active = self._captain(1, "running")
+        self._captain(0, "closed")
         opened = []
         self.orch.open_terminal = lambda title, command, cwd: opened.append((title, command, cwd)) or f"new {title}"
         report = self._upgrade(restart_sessions=True)

@@ -49,6 +49,8 @@ _MIGRATIONS = [
     "ALTER TABLE runs ADD COLUMN title TEXT",
     # 5: the text of each version of an instruction file, filed once under its hash (ADR 0002).
     "CREATE TABLE instruction_texts(hash TEXT PRIMARY KEY, content TEXT)",
+    # 6: a mission is a Mission issue (ADR 0008): its number and its title, which names it.
+    "ALTER TABLE missions ADD COLUMN issue INTEGER; ALTER TABLE missions ADD COLUMN title TEXT",
 ]
 
 
@@ -188,12 +190,12 @@ class SqliteStore:
         now = _now()
         self._db.execute(
             """
-            INSERT INTO missions(id, project, milestone, captain, status, orders_json,
+            INSERT INTO missions(id, project, milestone, issue, title, captain, status, orders_json,
                                  budget_usd, spent_usd, report, issues_json, started_at, updated_at)
-            VALUES (:id, :project, :milestone, :captain, :status, :orders_json,
+            VALUES (:id, :project, :milestone, :issue, :title, :captain, :status, :orders_json,
                     :budget_usd, :spent_usd, :report, :issues_json, :now, :now)
             ON CONFLICT(id) DO UPDATE SET
-                project=:project, milestone=:milestone, captain=:captain, status=:status,
+                project=:project, milestone=:milestone, issue=:issue, title=:title, captain=:captain, status=:status,
                 orders_json=:orders_json, budget_usd=:budget_usd, spent_usd=:spent_usd,
                 report=:report, issues_json=:issues_json, updated_at=:now
             """,
@@ -201,6 +203,8 @@ class SqliteStore:
                 "id": mission["id"],
                 "project": mission.get("project"),
                 "milestone": mission.get("milestone"),
+                "issue": mission.get("issue"),
+                "title": mission.get("title"),
                 "captain": mission.get("captain"),
                 "status": mission.get("status"),
                 "orders_json": json.dumps(mission.get("orders", [])),

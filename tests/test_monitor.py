@@ -50,8 +50,8 @@ class MonitorTestCase(unittest.TestCase):
         self.ports = Ports(self.host, self.orch, self.store, CONFIG)
         self.memory: dict = {}
         self.alive_pids: set[int] = set()
-        monitor._MILESTONES.clear()  # the cache of the milestone reads lasts as long as the process
-        self.addCleanup(monitor._MILESTONES.clear)
+        monitor._MISSIONS.clear()  # the cache of the milestone reads lasts as long as the process
+        self.addCleanup(monitor._MISSIONS.clear)
 
     def tick(self) -> list[str]:
         return monitor.tick(self.ports, CONFIG, NOW, self.memory, pid_alive=lambda pid: pid in self.alive_pids)
@@ -109,7 +109,7 @@ class TestWakeUp(MonitorTestCase):
     def setUp(self):
         super().setUp()
         self.store.save_agent("first-mate", "term-fm", "running")
-        self.store.save_agent("captain:acme/app:M1", "term-c1", "running")
+        self.store.save_agent("captain:acme/app:10", "term-c1", "running")
         self.store.save_agent("monitor", "term-mon", "running")
 
     def test_an_empty_box_wakes_nobody(self):
@@ -127,7 +127,7 @@ class TestWakeUp(MonitorTestCase):
         self.assertEqual(self.orch.wakes, [])
 
     def test_the_same_batch_wakes_only_once(self):
-        self.orch.send("captain:acme/app:M1", "escalation", {}, "run:r1")
+        self.orch.send("captain:acme/app:10", "escalation", {}, "run:r1")
         self.tick()
         self.tick()
         self.assertEqual(len(self.orch.wakes), 1)
@@ -176,11 +176,12 @@ class TestDeadRuns(MonitorTestCase):
         self.assertEqual(self.tick(), [])
 
     def test_a_dead_run_of_a_mission_goes_to_the_captain(self):
-        self.host.add_issue(PROJECT, 1, milestone="M1")
-        self.store.save_mission({"id": "mi1", "project": PROJECT, "milestone": "M1", "status": "active"})
+        self.host.add_issue(PROJECT, 1, parent=10)
+        self.store.save_mission({"id": "mi1", "project": PROJECT, "issue": 10, "captain": f"captain:{PROJECT}:10",
+                                 "status": "active"})
         self.add_run(pid=42)
         self.tick()
-        self.assertEqual(self.facts_to(f"captain:{PROJECT}:M1"), ["run.dead"])
+        self.assertEqual(self.facts_to(f"captain:{PROJECT}:10"), ["run.dead"])
 
     def test_a_finished_run_is_not_watched(self):
         self.add_run(status="done", pid=42)
@@ -495,25 +496,25 @@ class TestRecurrence(MonitorTestCase):
         self.assertEqual(1, len([c for c in self.host.calls if c[0] == "issues_with_label"]))
 
 
-class TestMilestoneIssues(MonitorTestCase):
-    MISSION = f"{PROJECT}:M1"
+class TestMissionIssues(MonitorTestCase):
+    MISSION = f"{PROJECT}#10"
 
     def setUp(self):
         super().setUp()
-        self.host.add_issue(PROJECT, 49, "A", milestone="M1")
+        self.host.add_issue(PROJECT, 49, "A", parent=10)
         recorded = [{"number": 49, "title": "A", "state": "open", "blocked_by": []}]
-        self.store.save_mission({"id": self.MISSION, "project": PROJECT, "milestone": "M1", "status": "active",
-                                 "captain": f"captain:{self.MISSION}", "orders": {}, "issues": recorded})
+        self.store.save_mission({"id": self.MISSION, "project": PROJECT, "issue": 10, "title": "M1", "status": "active",
+                                 "captain": f"captain:{PROJECT}:10", "orders": {}, "issues": recorded})
 
     def probe(self):
-        return monitor.probe_milestones(self.ports, CONFIG, NOW)
+        return monitor.probe_missions(self.ports, CONFIG, NOW)
 
     def numbers(self):
         return [issue["number"] for issue in self.store.mission(self.MISSION)["issues"]]
 
-    def test_an_issue_added_to_the_milestone_is_noted_once(self):
-        self.host.add_issue(PROJECT, 61, "Late", milestone="M1")
-        self.assertIn(f"milestone {self.MISSION}: 2 issues", self.tick())
+    def test_a_sub_issue_added_to_the_mission_is_noted_once(self):
+        self.host.add_issue(PROJECT, 61, "Late", parent=10)
+        self.assertIn(f"mission {self.MISSION}: 2 issues", self.tick())
         self.assertEqual(self.numbers(), [49, 61])
         with mock.patch.object(self.store, "save_mission") as save:
             self.assertEqual(self.probe(), [])
@@ -521,30 +522,38 @@ class TestMilestoneIssues(MonitorTestCase):
 
     def test_a_github_error_keeps_the_list_and_lets_the_other_probes_pass(self):
         after = lambda ports, config, now: ["next probe ran"]
-        with mock.patch.object(self.host, "milestone_issues", side_effect=RuntimeError("down")):
-            done = monitor.run_probes(self.ports, CONFIG, NOW, [monitor.probe_milestones, after])
+        with mock.patch.object(self.host, "sub_issues", side_effect=RuntimeError("down")):
+            done = monitor.run_probes(self.ports, CONFIG, NOW, [monitor.probe_missions, after])
         self.assertEqual(done, [f"error on {self.MISSION}: down", "next probe ran"])
         self.assertEqual(self.numbers(), [49])
 
     def test_a_mission_modified_while_reading_github_only_loses_its_old_list(self):
-        self.host.add_issue(PROJECT, 61, "Late", milestone="M1")
-        read = self.host.milestone_issues
+        self.host.add_issue(PROJECT, 61, "Late", parent=10)
+        read = self.host.sub_issues
 
-        def close_while_reading(project, title):
+        def close_while_reading(project, number):
             self.store.save_mission({**self.store.mission(self.MISSION), "status": "closed", "report": "done",
                                      "orders": {"budget_usd": 5}})
-            return read(project, title)
+            return read(project, number)
 
-        with mock.patch.object(self.host, "milestone_issues", side_effect=close_while_reading):
-            self.assertEqual(self.probe(), [f"milestone {self.MISSION}: 2 issues"])
+        with mock.patch.object(self.host, "sub_issues", side_effect=close_while_reading):
+            self.assertEqual(self.probe(), [f"mission {self.MISSION}: 2 issues"])
         mission = self.store.mission(self.MISSION)
         self.assertEqual((mission["status"], mission["report"], mission["orders"]),
                          ("closed", "done", {"budget_usd": 5}))
         self.assertEqual(self.numbers(), [49, 61])
 
+    def test_a_legacy_mission_is_not_read(self):
+        self.store.save_mission({"id": f"{PROJECT}:M1", "project": PROJECT, "milestone": "M1", "status": "active",
+                                 "captain": f"captain:{PROJECT}:M1", "orders": {}, "issues": []})
+        self.host.add_issue(PROJECT, 70, "No parent")
+        with mock.patch.object(self.host, "sub_issues", wraps=self.host.sub_issues) as read:
+            self.probe()
+        self.assertEqual([call.args for call in read.call_args_list], [(PROJECT, 10)])
+
     def test_a_closed_mission_is_not_read_again(self):
         self.store.save_mission({**self.store.mission(self.MISSION), "status": "closed"})
-        self.host.add_issue(PROJECT, 61, "Late", milestone="M1")
+        self.host.add_issue(PROJECT, 61, "Late", parent=10)
         self.assertEqual(self.probe(), [])
         self.assertEqual(self.numbers(), [49])
 

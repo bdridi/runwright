@@ -15,7 +15,7 @@ OBJECTIVE = "Deliver the issues of this milestone, nothing beyond them, in the p
 
 
 def _sourced(**values) -> dict:
-    return _mission(**{"id": "cap7", "milestone": MILESTONE, "objective": OBJECTIVE, **values})
+    return _mission(**{"id": "cap7", "name": MILESTONE, "objective": OBJECTIVE, **values})
 
 
 def _card(mission: dict) -> str:

@@ -17,7 +17,7 @@ CONFIG = {"fields": {"status": "Legacy status", "size": "Legacy size"},
 def _published_bodies(pile: list[dict], config: dict) -> dict:
     """The bodies `publish_issues` writes, by title, through the fake code host."""
     host = FakeCodeHost()
-    ctx = SimpleNamespace(state=SimpleNamespace(project="acme/app", issue=None, context={"drafts": pile}),
+    ctx = SimpleNamespace(state=SimpleNamespace(project="acme/app", issue=None, mission=None, context={"drafts": pile}),
                           ports=SimpleNamespace(code_host=host), config=config, repo={"name": "app"})
     actions.publish_issues(ctx)
     return {issue.title: issue.body for issue in host.issues.values()}
