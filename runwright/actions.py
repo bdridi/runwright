@@ -179,13 +179,25 @@ def comment_report(ctx: "ActionContext") -> "ActionResult":
 
 
 def mark_verdict(ctx: "ActionContext") -> "ActionResult":
-    """Set the label `verdict:<verdict>` of the last report on the issue, in place of any other `verdict:*` label; a
-    missing or unknown verdict raises an error: the run escalates without setting anything."""
+    """Set the label `verdict:<verdict>` of the last report on the issue, in place of any other `verdict:*` label (and
+    turn an Opportunity with `not yet` into an Idea); a missing or unknown verdict raises an error: the run escalates without setting anything."""
     verdict = _reported(ctx.state.context.get("reports"), "verdict", VERDICTS)
     label = verdict_label(verdict)
     _remove_other_labels(ctx, VERDICT_PREFIX, label)
     ctx.ports.code_host.add_label(ctx.state.project, ctx.state.issue, label)
-    return ActionResult("ok", {"verdict": verdict, "label": label})
+    data = {"verdict": verdict, "label": label}
+    if verdict == "not yet" and _back_to_idea(ctx):
+        data["type"] = "Idea"
+    return ActionResult("ok", data)
+
+
+def _back_to_idea(ctx: "ActionContext") -> bool:
+    """`not yet` sends an Opportunity back to the Ideas; any other type stays as it is."""
+    code_host, project, number = ctx.ports.code_host, ctx.state.project, ctx.state.issue
+    if code_host.get_issue(project, number).type != "Opportunity":
+        return False
+    code_host.set_issue_type(project, number, "Idea")
+    return True
 
 
 def verdict_label(verdict: str) -> str:

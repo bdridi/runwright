@@ -31,6 +31,8 @@ Task = "chore"
 Spike = "spike"
 Capability = "shape"
 Opportunity = "shape"
+Idea = "shape"
+Need = "shape"
 "*" = "chore"
 
 [capacity.building]            # the lanes of the `family: building` workflows (build, quick, strict-quick, heal, spike)
@@ -63,6 +65,8 @@ fallback = "launch"            # `next` on an issue only the `status.*` cell of 
 "ready.Bug"            = "heal"
 "ready.Capability"     = "frame"
 "ready.Spike"          = "spike"
+"ready.Idea"           = ""            # an Idea or a Need waits for a shaping
+"ready.Need"           = ""
 "ready.*.tiny"         = "strict-quick"
 "ready.*.small"        = "strict-quick"
 "ready.*.medium"       = "build"

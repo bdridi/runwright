@@ -46,6 +46,8 @@ OWNER_FIELDS = """  repositoryOwner(login: $owner) {
   }"""
 ISSUE_AND_FIELDS = ("query($owner: String!, $name: String!, $number: Int!) {\n"
                     "  repository(owner: $owner, name: $name) { issue(number: $number) { id } }\n" + OWNER_FIELDS + "\n}")
+ISSUE_TYPES = ("query($owner: String!, $name: String!) {\n"
+               "  repository(owner: $owner, name: $name) { issueTypes(first: 50) { nodes { name } } }\n}")
 FIELDS_OF_OWNER = "query($owner: String!) {\n" + OWNER_FIELDS + "\n}"
 # Runwright's fields and their options: created on the repo owner at first use if they are missing.
 KNOWN_FIELDS = {FIELD_DEFAULTS[key]: values for key, values in FIELD_VALUES.items()}
@@ -131,6 +133,9 @@ class GitHub:
 
     def close_issue(self, project: str, number: int) -> None:
         self._run(["issue", "close", str(number), "--repo", project])
+
+    def set_issue_type(self, project: str, number: int, type: str) -> None:
+        self._run(["issue", "edit", str(number), "--repo", project, "--type", type])
 
     def comment(self, project: str, number: int, body: str) -> None:
         self._run(["issue", "comment", str(number), "--repo", project, "--body-file", "-"], body)
@@ -237,6 +242,10 @@ class GitHub:
         return _pull_request_from(json.loads(output))
 
     # --- project state (runwright doctor) ------------------------------------
+
+    def issue_types(self, project: str) -> list[str]:
+        nodes = self._graphql(project, ISSUE_TYPES, {})["data"]["repository"]["issueTypes"]["nodes"]
+        return [node["name"] for node in nodes or [] if node]
 
     def issue_field_options(self, project: str) -> dict[str, list[str]]:
         owner = project.split("/", 1)[0]

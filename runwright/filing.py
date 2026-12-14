@@ -10,7 +10,7 @@ from datetime import datetime
 from runwright import defects
 from runwright.config import FIELD_VALUES, field_names, plugin_version, project_config
 
-TYPES = ("Bug", "Task", "Feature", "Capability", "Opportunity", "Spike")
+TYPES = ("Bug", "Task", "Feature", "Capability", "Opportunity", "Idea", "Need", "Spike")
 STATES = ("proposed", "ready")
 SIZES = tuple(FIELD_VALUES["size"])
 

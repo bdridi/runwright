@@ -107,6 +107,12 @@ class MostSpecificCellTest(TriggersCase):
         self.project('[triggers]\n"proposed.Opportunity" = ""\n')
         self.assertEqual("", self.workflow(type="Opportunity", status="proposed"))
 
+    def test_c2_an_idea_and_a_need_trigger_nothing_but_a_rework_replays_the_last_run(self):
+        for kind in ("Idea", "Need"):
+            for status in ("ready", "proposed"):
+                self.assertEqual("", self.workflow(type=kind, status=status, size="large"), (kind, status))
+        self.assertEqual("last", self.workflow(type="Idea", status="rework"))
+
     def test_c1_the_size_of_the_block_is_not_read(self):
         self.assertEqual("build", self.workflow(body='```toml # runwright\nsize = "small"\n```'))
 

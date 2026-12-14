@@ -64,6 +64,22 @@ class MarkTheVerdict(unittest.TestCase):
         self.mark("pursue")
         self.assertEqual(["filed-by:x", "verdict:pursue"], sorted(self.issue.labels))
 
+    def test_c4_not_yet_turns_an_opportunity_into_an_idea(self):
+        outcome = self.mark("not yet")
+        self.assertEqual(("Idea", ["verdict:not-yet"]), (self.issue.type, self.issue.labels))
+        self.assertEqual({"verdict": "not yet", "label": "verdict:not-yet", "type": "Idea"}, outcome.data)
+
+    def test_c4_another_verdict_keeps_the_opportunity(self):
+        for verdict in ("pursue", "reshape", "drop", "director decides"):
+            with self.subTest(verdict=verdict):
+                self.assertNotIn("type", self.mark(verdict).data)
+                self.assertEqual("Opportunity", self.issue.type)
+
+    def test_c4_not_yet_leaves_the_type_of_another_issue(self):
+        self.issue.type = "Feature"  # a qualify launched by hand
+        self.mark("not yet")
+        self.assertEqual(("Feature", ["verdict:not-yet"]), (self.issue.type, self.issue.labels))
+
     def test_c3_replaying_the_action_changes_nothing(self):
         self.mark("not yet")
         self.mark("not yet")

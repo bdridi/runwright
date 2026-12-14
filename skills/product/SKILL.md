@@ -60,7 +60,7 @@ The five verdicts, about the opportunity, never its size:
 
 - `pursue`: the value is there, shape the Opportunity as it is.
 - `reshape`: the value is there in another form (the improvement or alternative of your report); that form is what gets shaped.
-- `not yet`: the value is not shown; the report names the missing proof.
+- `not yet`: the value is not shown; the report names the missing proof; the run turns the Opportunity back into an Idea.
 - `drop`: not worth its cost, a duplicate or against the vision; the reason is given.
 - `director decides`: you and the architect still disagree after a `revise`.
 

@@ -73,6 +73,12 @@ class GitHubTest(unittest.TestCase):
         self.assertIn("name=r", args)
         self.assertIn("number=7", args)
 
+    def test_issue_types_reads_the_names_of_the_repo_types(self):
+        nodes = [{"name": "Bug"}, {"name": "Idea"}]
+        runner = FakeRunner(("graphql", graphql({"repository": {"issueTypes": {"nodes": nodes}}})))
+        self.assertEqual(GitHub(runner).issue_types("o/r"), ["Bug", "Idea"])
+        self.assertIn("issueTypes", " ".join(runner.calls[0][0]))
+
     def test_issue_field_options_reads_the_owner_fields_without_an_issue(self):
         nodes = [{"id": "F1", "name": "Runwright Status"}, {}, {"id": "F2", "name": "Runwright Size"}]
         runner = FakeRunner(("graphql", graphql({"repositoryOwner": {"id": "O", "issueFields": {"nodes": nodes}}})))
@@ -218,6 +224,11 @@ class GitHubTest(unittest.TestCase):
         runner = FakeRunner()
         GitHub(runner).remove_label("o/r", 7, "verdict:reshape")
         self.assertEqual(runner.commands(), ["issue edit 7 --repo o/r --remove-label verdict:reshape"])
+
+    def test_set_issue_type_edits_the_type_of_the_issue(self):
+        runner = FakeRunner()
+        GitHub(runner).set_issue_type("o/r", 7, "Idea")
+        self.assertEqual(runner.commands(), ["issue edit 7 --repo o/r --type Idea"])
 
     def test_get_milestone_finds_by_title_or_returns_none(self):
         listed = json.dumps([{"title": "M1", "description": "d", "state": "closed"}, {"title": "M2"}])

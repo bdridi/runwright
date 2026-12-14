@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
 
-from runwright import actions, branches, capacity, instructions, machine, monitor, philosophy, routing, triggers, upgrade
+from runwright import actions, branches, capacity, filing, instructions, machine, monitor, philosophy, routing, triggers, upgrade
 from runwright import workflow as workflows
 from runwright.config import FIELD_VALUES, director_statuses, field_names, load_config, queue_settings, runwright_home
 
@@ -268,6 +268,7 @@ def _settings_checks(ports, alias: str, path: Path, settings: dict) -> list[Chec
         checks += _guarded(alias, f"repo {repo.get('name')}", partial(_repo, alias, path, repo))
     checks += _read_from_code_host(alias, f"queue field {queue_settings(settings)['field']}",
                                    partial(_queue_fields, ports, alias, path, settings))
+    checks += _read_from_code_host(alias, "issue types", partial(_issue_types, ports, alias, settings))
     for repo in settings["repos"]:
         checks += _read_from_code_host(alias, f"ci secrets {repo.get('name')}",
                                        partial(_ci_secrets, ports, alias, path, repo, settings))
@@ -386,6 +387,15 @@ def _status_values(settings: dict) -> list[str]:
     queue = queue_settings(settings)
     keys = ("proposed", "qualified", "ready", "in_progress", "to_approve", "approved", "blocked")
     return [queue[key] for key in keys if queue[key]]
+
+
+def _issue_types(ports, alias: str, settings: dict) -> list[Check]:
+    """A type the repo lacks breaks nothing until someone files it: a warning."""
+    found = ports.code_host.issue_types(settings["project"])
+    lacking = [name for name in filing.TYPES if name not in found]
+    if lacking:
+        return [Check(WARNING, alias, "issue types", f"lacks {', '.join(lacking)}", INIT_PROJECT)]
+    return [Check(OK, alias, "issue types", "present")]
 
 
 def _queue_field(alias: str, name: str, options: list | None, values: list, if_wrong: str) -> Check:
