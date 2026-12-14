@@ -1,5 +1,11 @@
 # Release notes
 
+## 0.67.0
+
+### Features
+
+- `file-issue` files backlog issues: a repeatable `--label` (an existing label of the repo, given at creation), `--status none`, the default for an `Idea` or a `Need`, and the product or the director may file, labelled `filed-by:<caller>`. (#214)
+
 ## 0.66.0
 
 ### Features

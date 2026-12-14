@@ -1,1 +1,0 @@
-`file-issue` files backlog issues: a repeatable `--label` (an existing label of the repo, given at creation), `--status none`, the default for an `Idea` or a `Need`, and the product or the director may file, labelled `filed-by:<caller>`.
