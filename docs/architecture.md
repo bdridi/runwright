@@ -33,7 +33,7 @@ runwright/
   specs.py                      where a project's specs live (`[specs] dir`): the root, the line its readers are given, the stop on specs left at the home root (§12)
   scope.py                      pure multi-repo logic: repos in play, focus, home repo, locations (§11)
   units.py                      the units of a node (per repo or per branch) and their combination
-  issue_block.py                reads and writes the ```` ```toml # runwright ```` block of an issue or a milestone
+  issue_block.py                reads and writes the ```` ```toml # runwright ```` block of an issue (a Mission issue's orders included)
   backlog.py                    the backlog labels a project declares (`[backlog] label_prefixes`): the line its agents read in `runwright instructions`, the `capability:<slug>` labels a shaping creates (not in the engine)
   drafts.py                     the format of the published issues (ADR 0005): drafts of a JSON or of the ```` ```json # runwright-drafts ```` block, dependency order, bodies, queue value, the issues a draft answers; pure logic, shared by `publish_issues` and `runwright drafts`
   triggers.py                   the `[triggers]` table: which workflow the status of an issue starts (`resolve`, `route_for`, `errors`); the engine does not import it (§13)

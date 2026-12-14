@@ -67,7 +67,7 @@ A run that cannot move forward becomes `escalated` and writes an escalation (cau
 mailbox of its owner: the first-mate, or the captain of a mission. The monitor wakes it. By hand:
 
 ```
-runwright check                                   # reads and acknowledges the mailbox (--as captain:<project>:<milestone>)
+runwright check                                   # reads and acknowledges the mailbox (--as captain:<project>:<mission issue>)
 runwright remedy <run> retry --instruction "reread the failing test"
 runwright remedy <run> answer --answer "yes, keep the old format"      # cause `question`
 runwright remedy <run> send_back --node code --instruction "..."
@@ -104,7 +104,7 @@ runwright launch shape --project owner/repo --request "allow exporting reports a
 ```
 
 No issue: the product frames the request, the architect gives the size (`small` or `medium`) and the technical points,
-then the `ready` gate. After `approve`, the `publish_issues` action creates the issues (type, size, milestone,
+then the `ready` gate. After `approve`, the `publish_issues` action creates the issues (type, size, milestone (a release),
 *Blocked by*). They can then be played by `quick` or `build`. A big capability is shaped one feature at a time with
 `shape`.
 
@@ -140,7 +140,7 @@ from an execution. On the first try, the director watches:
   `Mode`) and `blockedBy` / `addBlockedBy` are recent APIs; the `X-Github-Next-Global-ID: 1` header is sent.
   A personal account may ask for `gh auth refresh -h github.com -s user`.
 - A missing field or type is refused with a message: create them first (`/runwright:init-project`).
-- **The milestone**: found by title (`milestones(query:)`, 100 issues at most); a mission depends on it.
+- **The mission**: a `Mission` issue; its items are its sub-issues (`runwright mission add`). A milestone is only a release.
 - **CI**: the aggregated state (`none`, `pending`, `red`, `green`) is deduced from the `statusCheckRollup`; a
   repository without CI returns `none`, which `wait_ci` only accepts if it declares itself without CI
   (`ci_required = false` in its `[[repos]]` entry, or `[ci] required = false`); otherwise the run escalates
