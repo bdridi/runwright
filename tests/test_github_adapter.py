@@ -94,6 +94,16 @@ class GitHubTest(unittest.TestCase):
         self.assertEqual(GitHub(runner).secret_names("o/r"), ["A", "B"])
         self.assertEqual(runner.commands(), ["secret list -R o/r --json name"])
 
+    def test_labels_lists_every_label_of_the_repo(self):
+        runner = FakeRunner(("label list", json.dumps([{"name": "journey:a"}, {"name": "bug"}])))
+        self.assertEqual(GitHub(runner).labels("o/r"), ["journey:a", "bug"])
+        self.assertEqual(runner.commands(), ["label list --repo o/r --limit 1000 --json name"])
+
+    def test_create_label_forces_so_that_a_concurrent_creation_is_harmless(self):
+        runner = FakeRunner(("label create", ""))
+        GitHub(runner).create_label("o/r", "capability:sharing")
+        self.assertEqual(runner.commands(), ["label create capability:sharing --repo o/r --force"])
+
     def test_get_issue_missing_raises_an_error_in_english(self):
         runner = FakeRunner(("graphql", graphql({"repository": {"issue": None}})))
         with self.assertRaisesRegex(GitHubError, "not found"):

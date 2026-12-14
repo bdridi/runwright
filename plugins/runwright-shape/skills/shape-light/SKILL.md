@@ -69,7 +69,7 @@ Two `runwright` commands run here, this resolver and `drafts` (step Publish), bo
      RUNWRIGHT_HOME="$(mktemp -d)" python3 "<root>/cli/runwright" drafts --repo <repo> --drafts <description file>
      ```
 
-   - It prints `{"runwright": ..., "issues": [...]}`, the issues in the order to create them. Take `title`, `body`, `type`, `milestone`, `blocked_by`, `status` and `size` as printed: you have no format of your own. For each issue, in that order, keeping `key -> number`:
+   - It prints `{"runwright": ..., "labels": [...], "issues": [...]}`. First create each label of `labels` the repo lacks, so that a capability has its `capability:<slug>` label: list the repo's labels with `gh api --paginate "repos/<repo>/labels?per_page=100" --jq '.[].name'`, then create each missing one with `gh api repos/<repo>/labels -X POST -f name=<label>`. A refused label goes on the by-hand list. Then the issues, in the order to create them. Take `title`, `body`, `type`, `milestone`, `blocked_by`, `status` and `size` as printed: you have no format of your own. For each issue, in that order, keeping `key -> number`:
      1. Look for its exact title among the repo's issues (the search API lags behind an issue just created):
 
         ```sh

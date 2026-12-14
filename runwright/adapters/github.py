@@ -164,6 +164,13 @@ class GitHub:
         self._run(["label", "create", label, "--repo", project, "--force"])
         self._run(["issue", "edit", str(number), "--repo", project, "--add-label", label])
 
+    def labels(self, project: str) -> list[str]:
+        output = self._run(["label", "list", "--repo", project, "--limit", "1000", "--json", "name"])
+        return [item["name"] for item in json.loads(output)]
+
+    def create_label(self, project: str, label: str) -> None:
+        self._run(["label", "create", label, "--repo", project, "--force"])
+
     def remove_label(self, project: str, number: int, label: str) -> None:
         self._run(["issue", "edit", str(number), "--repo", project, "--remove-label", label])
 

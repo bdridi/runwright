@@ -10,6 +10,11 @@ dir = "specs"                  # the root of the specs, relative to the home rep
                                # a feature in `<dir>/features/<slug>.md`, a capability in
                                # `<dir>/capabilities/<slug>.md`
 
+[backlog]
+label_prefixes = []            # the label prefixes the project's backlog issues are filed under, e.g.
+                               # ["journey:", "capability:"]; agents use only existing labels with them; with
+                               # `capability:` a shaping creates `capability:<slug>` for each capability spec
+
 [proof]
 command = ""                   # the project's proof command (e.g. "make test"); empty = proof refuses
 
