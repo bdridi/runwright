@@ -24,7 +24,7 @@ def line(root: str) -> str:
 
 def refusal(config: dict) -> str | None:
     """Why no spec may be written yet: they sit at the home root and nothing says whether they stay; else None."""
-    home = _home_folder(config)
+    home = home_folder(config)
     if _root_is_chosen(config["project_dir"]) or (home / "specs").is_dir():
         return None
     if not any((home / folder).is_dir() for folder in FOLDERS):
@@ -34,7 +34,7 @@ def refusal(config: dict) -> str | None:
             f"`features/` and `capabilities/` into `specs/`. Nothing was written.")
 
 
-def _home_folder(config: dict) -> Path:
+def home_folder(config: dict) -> Path:
     """The home repo's folder; a project that names no repo is its own."""
     repos = config.get("repos")
     return Path(config["project_dir"]) / (scope.home_repo(repos)["path"] if repos else ".")
