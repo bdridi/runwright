@@ -77,8 +77,8 @@ def _busy(running: int = 5, needing: int = 2, missions: int = 1) -> dict:
     """The busy machine: running runs (one of them waiting), runs to decide, active missions."""
     runs = [{"id": f"r{i}", "project": "shop", "status": "waiting" if i == 0 else "running"} for i in range(running)]
     escalated = [{"id": f"e{i}", "project": "shop", "status": "escalated"} for i in range(needing)]
-    active = [{"id": f"m{i}", "project": "shop", "milestone": f"v{i}", "status": "active"} for i in range(missions)]
-    done = {"id": "old", "project": "shop", "milestone": "v0", "status": "done"}
+    active = [{"id": f"m{i}", "project": "shop", "name": f"v{i}", "status": "active"} for i in range(missions)]
+    done = {"id": "old", "project": "shop", "name": "v0", "status": "done"}
     return {**EMPTY_OVERVIEW, "projects": ["shop"], "live": runs + escalated,
             "escalations": [{"run": run["id"], "project": "shop"} for run in escalated], "missions": active + [done]}
 

@@ -102,7 +102,7 @@ class MenuHeadingsAndFiltersTest(unittest.TestCase):
 
 def _mission(**values) -> dict:
     """A mission as `/api/overview` returns it, without a programme."""
-    return {"id": "v1", "milestone": "v1", "project": "shop", "captain": "captain:shop:v1", "status": "active",
+    return {"id": "shop#1", "name": "v1", "project": "shop", "captain": "captain:shop:1", "status": "active",
             "objective": None, "orders": {}, "started_at": "2026-12-05T16:00:00+00:00", "runs": [], "programme": [],
             "phases": {"shaping": [], "building": []}, "progress": {"done": 0, "total": 0}, "budget_usd": None,
             "spent_usd": None, "report": None, "decided_alone": [], **values}
