@@ -37,6 +37,12 @@ class TestOrdinaryFiling(DefectCase):
         self.assertEqual((event["data"]["type"], event["data"]["state"], event["data"]["by"]),
                          ("Opportunity", "proposed", "first-mate"))
 
+    def test_an_idea_and_a_need_are_filed_and_an_unknown_type_names_them(self):
+        for kind in ("Idea", "Need"):
+            self.assertIn(f"({kind}, proposed)", self.plain(type=kind, title=f"A {kind}"))
+        with self.assertRaisesRegex(defects.DefectRefused, "Opportunity, Idea, Need, Spike"):
+            self.plain(type="Wish")
+
     def test_without_a_title_it_is_refused(self):
         with self.assertRaises(defects.DefectRefused):
             self.plain(title=" ")
