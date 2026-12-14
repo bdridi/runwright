@@ -96,8 +96,9 @@ class GitHub:
         return _issue_from(node)
 
     def create_issue(self, project: str, title: str, body: str, type: str | None = None,
-                     milestone: str | None = None, blocked_by: list[int] | None = None) -> Issue:
-        number = self._create_issue(project, title, body, type, milestone)
+                     milestone: str | None = None, blocked_by: list[int] | None = None,
+                     labels: list[str] | None = None) -> Issue:
+        number = self._create_issue(project, title, body, type, milestone, labels or [])
         for blocker in blocked_by or []:
             self._add_blocked_by(project, number, blocker)
         return self.get_issue(project, number)
@@ -321,12 +322,14 @@ class GitHub:
             position += len(output[position:]) - len(output[position:].lstrip())
         return items
 
-    def _create_issue(self, project, title, body, type, milestone) -> int:
+    def _create_issue(self, project, title, body, type, milestone, labels) -> int:
         command = ["issue", "create", "--repo", project, "--title", title, "--body-file", "-"]
         if type:
             command += ["--type", type]
         if milestone:
             command += ["--milestone", milestone]
+        for label in labels:  # gh refuses an unknown label before it creates: nothing is filed
+            command += ["--label", label]
         url = self._run(command, body).strip()
         return int(url.rsplit("/", 1)[-1])
 

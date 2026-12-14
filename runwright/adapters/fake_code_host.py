@@ -22,6 +22,7 @@ class FakeCodeHost:
         self.calls: list[tuple] = []
         self.issue_fields: dict[str, dict[str, list[str]]] = {}
         self.issue_types_of: dict[str, list[str]] = {}  # per project; `[]` when absent
+        self.repo_labels: dict[str, set[str]] = {}  # per project; when present, a label outside it is refused
         self.secrets: dict[str, list[str]] = {}
         self._next = 1
         self.merge_states: dict[tuple[str, int], str] = {}
@@ -69,10 +70,13 @@ class FakeCodeHost:
             raise KeyError(f"unknown issue {project}#{number}")
         return self.issues[(project, number)]
 
-    def create_issue(self, project, title, body, type=None, milestone=None, blocked_by=None):
+    def create_issue(self, project, title, body, type=None, milestone=None, blocked_by=None, labels=None):
         self.calls.append(("create_issue", project, title))
+        unknown = [l for l in labels or [] if project in self.repo_labels and l not in self.repo_labels[project]]
+        if unknown:
+            raise KeyError(f"label {unknown[0]!r} not found in {project}")
         issue = self.add_issue(project, self._next, title, body=body, type=type, milestone=milestone,
-                               blocked_by=list(blocked_by or []))
+                               blocked_by=list(blocked_by or []), labels=list(labels or []))
         return issue
 
     def find_issue_by_title(self, project, title):

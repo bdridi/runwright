@@ -88,6 +88,19 @@ class CliTest(unittest.TestCase):
         self.assertEqual((issue.type, issue.milestone, issue.fields["Runwright Size"], issue.fields["Runwright Status"]),
                          ("Opportunity", "v1", "large", "ready"))
 
+    def test_file_issue_takes_repeatable_labels_and_refuses_them_on_a_defect(self):
+        code, out, _ = self.call("file-issue", "--project", PROJECT, "--type", "Need", "--title", "N",
+                                 "--label", "journey:x", "--label", "capability:y")
+        self.assertEqual(code, 0, out)
+        issue = self.ports.code_host.find_issue_by_title(PROJECT, "N")
+        self.assertEqual(issue.labels, ["journey:x", "capability:y", "filed-by:first-mate"])
+        path = os.path.join(self.home, "o.md")
+        with open(path, "w") as file:
+            file.write("seen")
+        code, _, err = self.call("file-issue", "--project", PROJECT, "--type", "Bug", "--title", "t", "--label", "a",
+                                 "--observation-file", path, "--recommendation-file", path)
+        self.assertEqual((code, err), (1, "error: a defect (--observation-file) does not take --label\n"))
+
     def test_file_issue_refuses_the_removed_capability_type(self):
         with self.assertRaises(SystemExit) as refused:
             self.call("file-issue", "--project", PROJECT, "--type", "Capability", "--title", "t")
