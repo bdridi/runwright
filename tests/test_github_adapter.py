@@ -94,6 +94,16 @@ class GitHubTest(unittest.TestCase):
         self.assertEqual(GitHub(runner).secret_names("o/r"), ["A", "B"])
         self.assertEqual(runner.commands(), ["secret list -R o/r --json name"])
 
+    def test_labels_lists_every_label_of_the_repo(self):
+        runner = FakeRunner(("label list", json.dumps([{"name": "journey:a"}, {"name": "bug"}])))
+        self.assertEqual(GitHub(runner).labels("o/r"), ["journey:a", "bug"])
+        self.assertEqual(runner.commands(), ["label list --repo o/r --limit 1000 --json name"])
+
+    def test_create_label_forces_so_that_a_concurrent_creation_is_harmless(self):
+        runner = FakeRunner(("label create", ""))
+        GitHub(runner).create_label("o/r", "capability:sharing")
+        self.assertEqual(runner.commands(), ["label create capability:sharing --repo o/r --force"])
+
     def test_get_issue_missing_raises_an_error_in_english(self):
         runner = FakeRunner(("graphql", graphql({"repository": {"issue": None}})))
         with self.assertRaisesRegex(GitHubError, "not found"):
@@ -143,6 +153,12 @@ class GitHubTest(unittest.TestCase):
         GitHub(runner).create_issue("o/r", "t", "b")
         self.assertNotIn("--type", runner.calls[0][0])
         self.assertNotIn("--milestone", runner.calls[0][0])
+
+    def test_create_issue_passes_one_label_flag_per_label(self):
+        runner = FakeRunner(("issue create", "https://github.com/o/r/issues/7"),
+                            ("issueType", graphql({"repository": {"issue": ISSUE_NODE}})))
+        GitHub(runner).create_issue("o/r", "t", "b", labels=["a", "b"])
+        self.assertEqual(runner.calls[0][0][-4:], ["--label", "a", "--label", "b"])
 
     def test_create_issue_refuses_to_block_itself(self):
         runner = FakeRunner(("issue create", "https://github.com/o/r/issues/7"))

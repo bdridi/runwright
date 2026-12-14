@@ -81,7 +81,8 @@ def has_field_value(issue: Issue, field: str, value: str) -> bool:
 class CodeHost(Protocol):
     def get_issue(self, project: str, number: int) -> Issue: ...
     def create_issue(self, project: str, title: str, body: str, type: str | None = None,
-                     milestone: str | None = None, blocked_by: list[int] | None = None) -> Issue: ...
+                     milestone: str | None = None, blocked_by: list[int] | None = None,
+                     labels: list[str] | None = None) -> Issue: ...  # existing labels; an unknown one files nothing
     def open_issues(self, project: str) -> list[Issue]: ...  # all open issues, all pages
     def issues_with_field(self, project: str, field: str, value: str) -> list[Issue]: ...  # open issues
     def all_issues(self, project: str) -> list[Issue]: ...  # open and closed
@@ -98,6 +99,9 @@ class CodeHost(Protocol):
     def remove_label(self, project: str, number: int, label: str) -> None: ...
     def add_sub_issue(self, project: str, parent: int, child: int) -> None: ...  # never replaces another parent
     def sub_issues(self, project: str, number: int) -> list[Issue]: ...  # direct sub-issues, in order: number, title, state, url, blocked_by
+    def labels(self, project: str) -> list[str]: ...  # every label of the repo
+    def create_label(self, project: str, label: str) -> None: ...  # idempotent
+    def get_milestone(self, project: str, title: str) -> Milestone | None: ...
     def milestone_issues(self, project: str, title: str) -> list[Issue]: ...  # number, title, state, url, blocked_by
     def find_pull_request(self, project: str, branch: str) -> PullRequest | None: ...
     def open_pull_request(self, project: str, branch: str, title: str, body: str) -> PullRequest: ...

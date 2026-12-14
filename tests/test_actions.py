@@ -1,5 +1,7 @@
+import tempfile
 import unittest
 from dataclasses import dataclass, field
+from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
@@ -76,6 +78,21 @@ class _Host:
 
     def merge(self, project, pr):
         self.merged.append(pr)
+
+
+class _LabelHost(_Host):
+    """The double, with the repo's labels."""
+
+    def __init__(self):
+        super().__init__()
+        self.repo_labels, self.created_labels = [], []
+
+    def labels(self, project):
+        return list(self.repo_labels)
+
+    def create_label(self, project, label):
+        self.created_labels.append(label)
+        self.repo_labels.append(label)
 
 
 class _Orch:
@@ -583,6 +600,37 @@ def _git(cwd, *args):
     """Run git in `cwd` (a real local git, never a real remote) and return its output."""
     import subprocess
     return subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True, text=True).stdout.strip()
+
+
+class TestCapabilityLabelsAtPublish(unittest.TestCase):
+    def setUp(self):
+        self.worktree = tempfile.mkdtemp()
+        folder = Path(self.worktree) / "specs" / "capabilities"
+        folder.mkdir(parents=True)
+        (folder / "sharing.md").write_text("x", encoding="utf-8")
+
+    def publish(self, prefixes=("capability:",), worktree=True, existing=(), times=1):
+        config = {"specs": {"dir": "specs"}, "backlog": {"label_prefixes": list(prefixes)}}
+        ctx = _ctx(config=config, context={"drafts": [{"key": "a", "title": "A"}]})
+        ctx.ports.code_host = _LabelHost()
+        ctx.ports.code_host.repo_labels.extend(existing)
+        if worktree:
+            ctx.state.context["repos"] = {"app": {"worktree": self.worktree}}
+        for _ in range(times):
+            actions.publish_issues(ctx)
+        return ctx.ports.code_host.created_labels
+
+    def test_the_label_is_created_once_and_a_replay_creates_nothing(self):
+        self.assertEqual(["capability:sharing"], self.publish(times=2))
+
+    def test_an_existing_label_is_not_created_again(self):
+        self.assertEqual([], self.publish(existing=["capability:sharing"]))
+
+    def test_without_the_prefix_nothing_is_created(self):
+        self.assertEqual([], self.publish(prefixes=("journey:",)))
+
+    def test_without_a_worktree_nothing_is_created(self):
+        self.assertEqual([], self.publish(worktree=False))
 
 
 class TestMergeOfAConflictingPublishedBranch(unittest.TestCase):

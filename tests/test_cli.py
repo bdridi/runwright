@@ -88,6 +88,19 @@ class CliTest(unittest.TestCase):
         self.assertEqual((issue.type, issue.milestone, issue.fields["Runwright Size"], issue.fields["Runwright Status"]),
                          ("Opportunity", "v1", "large", "ready"))
 
+    def test_file_issue_takes_repeatable_labels_and_refuses_them_on_a_defect(self):
+        code, out, _ = self.call("file-issue", "--project", PROJECT, "--type", "Need", "--title", "N",
+                                 "--label", "journey:x", "--label", "capability:y")
+        self.assertEqual(code, 0, out)
+        issue = self.ports.code_host.find_issue_by_title(PROJECT, "N")
+        self.assertEqual(issue.labels, ["journey:x", "capability:y", "filed-by:first-mate"])
+        path = os.path.join(self.home, "o.md")
+        with open(path, "w") as file:
+            file.write("seen")
+        code, _, err = self.call("file-issue", "--project", PROJECT, "--type", "Bug", "--title", "t", "--label", "a",
+                                 "--observation-file", path, "--recommendation-file", path)
+        self.assertEqual((code, err), (1, "error: a defect (--observation-file) does not take --label\n"))
+
     def test_file_issue_refuses_the_removed_capability_type(self):
         with self.assertRaises(SystemExit) as refused:
             self.call("file-issue", "--project", PROJECT, "--type", "Capability", "--title", "t")
@@ -947,6 +960,17 @@ class InstructionsCommandTest(unittest.TestCase):
         code, out, err = self.call("instructions", "--role", "product", "--project", "p")
         self.assertEqual(0, code, err)
         self.assertTrue(out.splitlines()[-1].startswith("Specs: root `docs/specs` ([specs] dir)"), out)
+
+    def test_a_project_declaring_label_prefixes_gives_them_after_the_specs_line(self):
+        self.write(self.project / ".runwright" / "config.toml", '[backlog]\nlabel_prefixes = ["journey:"]\n')
+        code, out, err = self.call("instructions", "--role", "product", "--project", "p")
+        self.assertEqual(0, code, err)
+        self.assertTrue(out.splitlines()[-1].startswith("Backlog labels: use only the repo's existing labels with "
+                                                        "the prefixes `journey:`"), out)
+
+    def test_a_project_declaring_none_has_no_backlog_labels_line(self):
+        _, out, _ = self.call("instructions", "--role", "product", "--project", "p")
+        self.assertNotIn("Backlog labels", out)
 
     def test_specs_left_at_the_root_are_said_to_stop_shaping_without_failing(self):
         (self.project / "features").mkdir()

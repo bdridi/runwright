@@ -10,7 +10,7 @@ import uuid
 from dataclasses import asdict, replace
 from pathlib import Path
 
-from runwright import (actions, building, capacity, commands as director_commands, config_file, defects, dock as docking, finish, launch as launching, machine,
+from runwright import (actions, backlog, building, capacity, commands as director_commands, config_file, defects, dock as docking, finish, launch as launching, machine,
                        publish as publishing, quota, rework, doctor as doctoring, doctor_report, effective, filing,
                        drafts as issue_drafts, instructions, journal, routing, scope, shipyard, upgrade as upgrading, workflow as workflows,
                        specs, waiting_snapshot, workspace as workspaces)
@@ -120,7 +120,7 @@ def _file_issue(args, wiring) -> int:
 
 
 def _file_defect(ports, config: dict, project: str, args) -> str:
-    _refuse_options(args, ("body", "body_file", "status", "size", "milestone"), "a defect (--observation-file)")
+    _refuse_options(args, ("body", "body_file", "status", "size", "milestone", "label"), "a defect (--observation-file)")
     if not args.recommendation_file:
         raise CommandError("a defect needs --recommendation-file")
     defect = defects.Defect(project=project, type=args.type, title=args.title,
@@ -134,8 +134,8 @@ def _file_plain(ports, config: dict, project: str, args) -> str:
     _refuse_options(args, ("recommendation_file", "run", "signature", "repos"), "a plain issue (no --observation-file)")
     plain = filing.Plain(project=project, type=args.type, title=args.title,
                          body=_read_text(args.body_file) if args.body_file else args.body or "",
-                         state=args.status or "proposed", size=args.size, milestone=args.milestone, trust=args.trust,
-                         caller=args.caller)
+                         state=args.status, size=args.size, milestone=args.milestone, trust=args.trust,
+                         caller=args.caller, labels=args.label)
     return filing.file_plain(ports, config, plain)
 
 
@@ -367,6 +367,8 @@ def _instructions(args, wiring) -> int:
         raise CommandError(f"unknown role '{args.role}' (one of: {', '.join(skills)})")
     print(instructions.describe(args.role, skills[args.role], project_dir))
     print(_specs_line({**load_config(project_dir), "project_dir": os.path.abspath(args.project_dir)}))
+    if backlog_line := backlog.line(load_config(project_dir)):
+        print(backlog_line)
     return 0
 
 
@@ -386,8 +388,18 @@ def _drafts(args, wiring) -> int:
         issues = issue_drafts.issues(found, config, args.repo)
     except ValueError as error:
         raise CommandError(str(error)) from error
-    print(json.dumps({"runwright": config is not None, "issues": issues}, ensure_ascii=False, indent=2))
+    labels = _capability_labels(config, project_dir)
+    print(json.dumps({"runwright": config is not None, "labels": labels, "issues": issues}, ensure_ascii=False,
+                     indent=2))
     return 0
+
+
+def _capability_labels(config: dict | None, project_dir: str | None) -> list[str]:
+    """The labels a shaping of this project creates before its issues; none without a project config."""
+    if config is None:
+        return []
+    home = specs.home_folder({**config, "project_dir": project_dir})
+    return backlog.capability_labels(config, home)
 
 
 def _read_drafts(path: str) -> list[dict]:
@@ -911,9 +923,11 @@ def _add_launch(commands) -> None:
     words = sub.add_mutually_exclusive_group()
     words.add_argument("--body", help="plain issue: its text, kept verbatim")
     words.add_argument("--body-file", help="plain issue: its text, from a file")
-    sub.add_argument("--status", choices=filing.STATES, help="plain issue: its queue state (default: proposed)")
+    sub.add_argument("--status", choices=filing.STATES, help="plain issue: its queue state (default: proposed; none for an Idea or a Need)")
     sub.add_argument("--size", choices=filing.SIZES, help="plain issue: its Size")
     sub.add_argument("--milestone", help="plain issue: its milestone")
+    sub.add_argument("--label", action="append", default=[],
+                     help="plain issue: a label of the repo, repeatable; an unknown one files nothing")
     sub.add_argument("--run", help="the run where you saw it: its context and escalation are attached")
     sub.add_argument("--signature", help="<cause>@<workflow>.<node>; default: the run's last escalation")
     sub.add_argument("--trust", help="a trust level for the work, never looser than the project's default")

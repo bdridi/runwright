@@ -20,6 +20,8 @@ While shaping, never edit production code, tests or config and never create a br
 4. **Write each feature**: problem, proposal, criteria, out of scope. Criteria are checkable by looking at the product, written as concrete examples (the `bdd` rules, when your instructions hold them) and numbered `C1`, `C2`... never renumbered. A new word enters the glossary with its code name and its UI wording (rule `ddd`); if either is not obvious, ask. A UI feature follows rule `ux`.
 5. **Ready** means every criterion is checkable and no open question blocks one. Otherwise say what is missing.
 
+A backlog label is one of the repo's existing labels with a prefix from the Backlog labels line of `runwright instructions`, and you never create one. The target release of a backlog issue is its milestone, set only on the director's word: suggest one, never set it alone.
+
 ## Deciding without the owner
 
 Decide what the specs, the glossary and the code answer. For the rest, take the recommendation you would have given and write it down. Never invent a word's UI wording or code name, a business rule that would change other features, or settle a contradiction between specs: ask the owner (`runwright ask --run <id> --unit <unit> --to owner "..."`) and wait.
