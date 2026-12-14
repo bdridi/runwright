@@ -303,11 +303,13 @@ def start_mission(ports: Ports, config: dict, project: str, issue: int) -> str:
     return mission["id"]
 
 
-def mission_report(ports: Ports, project: str, issue: int, text: str) -> None:
-    """File the captain's report in the database (the dashboard displays it)."""
+def mission_report(ports: Ports, project: str, issue: int | None, text: str) -> str:
+    """File the captain's report in the database (the dashboard displays it); return the mission id.
+    Without `issue`: the project's active mission."""
     mission = _known_mission(ports, project, issue)
     mission["report"] = text
     ports.store.save_mission(mission)
+    return mission["id"]
 
 
 def reload_mission(ports: Ports, project: str, issue: int, caller: str) -> list[str]:
@@ -352,15 +354,16 @@ def record_mission_issues(ports: Ports, mission: dict) -> bool:
     return True
 
 
-def close_mission(ports: Ports, project: str, issue: int, announce=lambda: None) -> None:
-    """Close the active mission and remove its captain: the project can host another. `announce` says the closing
-    before the captain's terminal closes (the captain may call it from that terminal)."""
+def close_mission(ports: Ports, project: str, issue: int | None, announce=lambda mission_id: None) -> None:
+    """Close the active mission and remove its captain: the project can host another. `announce(mission id)` says the
+    closing before the captain's terminal closes (the captain may call it from that terminal). Without `issue`: the
+    project's active mission, which is how a legacy (milestone) mission is closed."""
     mission = _known_mission(ports, project, issue)
     if mission["status"] != "active":
         raise LaunchRefused(f"mission {mission['id']} is already {mission['status']}")
     mission["status"] = "closed"
     ports.store.save_mission(mission)
-    machine.retire_agent(ports, mission["captain"], announce)
+    machine.retire_agent(ports, mission["captain"], lambda: announce(mission["id"]))
 
 
 def mission_id(project: str, issue: int) -> str:
@@ -712,7 +715,12 @@ def captain_command(mission: dict, model: str, remote: bool = True) -> str:
     return f"RUNWRIGHT_CALLER={shlex.quote(mission['captain'])} claude {model_option}{remote_option}{settings}{shlex.quote(prompt)}"
 
 
-def _known_mission(ports: Ports, project: str, issue: int) -> dict:
+def _known_mission(ports: Ports, project: str, issue: int | None) -> dict:
+    if issue is None:
+        mission = ports.store.active_mission(project)
+        if mission is None:
+            raise LaunchRefused(f"{project} has no active mission")
+        return mission
     mission = ports.store.mission(mission_id(project, issue))
     if mission is None:
         raise LaunchRefused(f"no mission {mission_id(project, issue)}: start it first")

@@ -123,7 +123,16 @@ def _agent_checks(ports) -> list[Check]:
         checks += _guarded(MACHINE, f"mailbox {address}", partial(_mailbox, ports, address))
     for mission in routing.missions_with_a_running_captain(ports.store):
         checks += _guarded(MACHINE, f"captain {launch.mission_name(mission)}", partial(_captain, ports, mission))
-    return checks
+    return checks + _legacy_mission_checks(ports)
+
+
+def _legacy_mission_checks(ports) -> list[Check]:
+    """An active mission started from a milestone routes nothing and is not read any more (ADR 0008): a warning."""
+    return [Check(WARNING, MACHINE, f"mission {mission['id']}", "is a milestone mission",
+                  "create a Mission issue with the milestone's block, `runwright mission add --project <p> --issue <N> "
+                  "--from-milestone \"<m>\"`, `runwright mission close --project <p>`, "
+                  "`runwright mission start --project <p> --issue <N>`")
+            for mission in ports.store.missions() if mission["status"] == "active" and mission.get("issue") is None]
 
 
 def _tool(tool: str, probe) -> Check:

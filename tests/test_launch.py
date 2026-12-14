@@ -626,7 +626,7 @@ class MissionTest(unittest.TestCase):
         order = []
         self.ports.orchestrator.close_terminal = lambda terminal: order.append(
             ("terminal", self.ports.store.mission("acme/app#1")["status"], self.ports.store.agents()))
-        close_mission(self.ports, PROJECT, 1, announce=lambda: order.append("message"))
+        close_mission(self.ports, PROJECT, 1, announce=lambda mission_id: order.append("message"))
         self.assertEqual(order, ["message", ("terminal", "closed", [])])
 
     def test_an_orca_failure_does_not_prevent_closing(self):

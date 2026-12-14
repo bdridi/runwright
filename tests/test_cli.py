@@ -555,6 +555,19 @@ class CliTest(unittest.TestCase):
         self.assertEqual(self.call("mission", "close", "--project", PROJECT, "--issue", "9001")[0], 0)
         self.assertEqual(self.ports.store.mission("acme/app#9001")["status"], "closed")
 
+    def test_a_legacy_mission_is_reported_and_closed_without_its_issue(self):
+        self.ports.store.save_mission({"id": f"{PROJECT}:v1", "project": PROJECT, "milestone": "v1",
+                                       "captain": f"captain:{PROJECT}:v1", "status": "active", "orders": {},
+                                       "budget_usd": None, "spent_usd": 0.0, "report": None})
+        code, out, _ = self.call("mission", "report", "--project", PROJECT, "--text", "done")
+        self.assertEqual((code, out), (0, "Report of mission acme/app:v1 saved.\n"))
+        code, out, _ = self.call("mission", "close", "--project", PROJECT)
+        self.assertEqual((code, out), (0, "Mission acme/app:v1 closed.\n"))
+        self.assertEqual(self.ports.store.mission("acme/app:v1")["status"], "closed")
+        code, _, err = self.call("mission", "close", "--project", PROJECT)
+        self.assertEqual(code, 1)
+        self.assertIn("acme/app has no active mission", err)
+
     def test_mission_start_says_orca_refusal_without_traceback(self):
         """#85: an Orca error when opening the captain is said in one line, not as a traceback."""
         from runwright.adapters.orca import OrcaError

@@ -460,16 +460,16 @@ def _mission_report(args, wiring) -> int:
     text = args.text if args.text is not None else sys.stdin.read()
     if not text.strip():
         raise CommandError("the report is empty: pass --text or pipe it on the standard input")
-    launching.mission_report(ports, args.project, args.issue, text)
-    print(f"Report of mission {launching.mission_id(args.project, args.issue)} saved.")
+    mission = launching.mission_report(ports, args.project, args.issue, text)
+    print(f"Report of mission {mission} saved.")
     return 0
 
 
 def _mission_close(args, wiring) -> int:
     ports, _ = wiring(args.project_dir)
-    closed = f"Mission {launching.mission_id(args.project, args.issue)} closed."
     # said and flushed before the captain's terminal closes, which the command may come from
-    launching.close_mission(ports, args.project, args.issue, announce=lambda: print(closed, flush=True))
+    launching.close_mission(ports, args.project, args.issue,
+                            announce=lambda mission: print(f"Mission {mission} closed.", flush=True))
     return 0
 
 
@@ -1078,7 +1078,9 @@ def _add_mission(commands) -> None:
         sub = steps.add_parser(name, help=f"{name} a mission")
         sub.set_defaults(handler=handler)
         sub.add_argument("--project", required=True)
-        sub.add_argument("--issue", required=True, type=int, help="the number of the Mission issue")
+        sub.add_argument("--issue", required=name in ("start", "reload"), type=int,
+                         help="the number of the Mission issue" + ("" if name in ("start", "reload")
+                                                                   else " (default: the project's active mission)"))
         sub.add_argument("--project-dir", default=argparse.SUPPRESS, help=argparse.SUPPRESS)
         if name == "report":
             sub.add_argument("--text", help="the report (default: the standard input)")

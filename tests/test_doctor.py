@@ -136,6 +136,20 @@ class MachineTest(DoctorCase):
         self.assertIn("failing machine: captain M1: terminal not alive -> ask the first-mate to restart the captain, "
                       "or `runwright upgrade --restart-sessions`", lines)
 
+    def test_an_active_milestone_mission_is_a_warning_with_the_way_out(self):
+        self.ports.store.save_mission({"id": f"{PROJECT}:M1", "project": PROJECT, "milestone": "M1",
+                                       "captain": f"captain:{PROJECT}:M1", "status": "active", "orders": {},
+                                       "budget_usd": None, "spent_usd": 0, "report": ""})
+        self.ports.store.save_mission({"id": f"{PROJECT}#12", "project": PROJECT, "issue": 12, "title": "Ok",
+                                       "captain": f"captain:{PROJECT}:12", "status": "closed", "orders": {},
+                                       "budget_usd": None, "spent_usd": 0, "report": ""})
+        checks, lines = self.run_doctor()
+        [line] = [line for line in lines if f"mission {PROJECT}:M1" in line]
+        self.assertTrue(line.startswith(f"warning machine: mission {PROJECT}:M1: is a milestone mission -> "), line)
+        self.assertIn("mission add --project <p> --issue <N> --from-milestone", line)
+        self.assertFalse(any(f"{PROJECT}#12" in line for line in lines))
+        self.assertFalse(doctor.has_failure(checks))
+
     def test_e4_an_outdated_installed_version_is_a_warning(self):
         (self.home / "version").write_text("0.13.1\n")
         with mock.patch("runwright.upgrade.running_version", return_value="0.14.0"):
