@@ -55,9 +55,9 @@ def _shape_runs(connection, clock):
         ("node_result", "publish", {"result": "ok"}, 169), ("run_finished", "publish", {"status": "done"}, 169)],
         [("product", OPUS, 21000, 4200, 0.62), ("architect", OPUS, 15000, 2900, 0.41)])
     _run(connection, clock, "shape-2", "shape", "shaping", "shop", None, "Accept payments in the shop", "waiting", "ready", 25, [
-        ("node_started", "frame", {}, 25), ("worker_report", "frame", {"result": "done", "summary": "Three features drafted: cart, checkout, receipt."}, 18),
+        ("node_started", "frame", {}, 25), ("worker_report", "frame", {"result": "done", "summary": "One feature drafted: checkout with a card."}, 18),
         ("node_result", "frame", {"result": "done"}, 18), ("node_started", "advice", {}, 17),
-        ("worker_report", "advice", {"result": "agreed", "summary": "Consensus on the cut; ADR on the provider."}, 9),
+        ("worker_report", "advice", {"result": "agreed", "summary": "Size M; ADR on the provider."}, 9),
         ("node_result", "advice", {"result": "agreed"}, 9), ("node_started", "ready", {}, 8),
         ("gate", "ready", {"gate": "ready", "policy": "ask"}, 8)],
         [("product", OPUS, 33000, 7100, 1.05), ("architect", OPUS, 28000, 6000, 0.88)])
