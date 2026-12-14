@@ -1,5 +1,11 @@
 # Release notes
 
+## 0.65.0
+
+### Features
+
+- Shaping starts from backlog issues: `runwright launch shape --issue 120 123` (or `/runwright:shape #120 #123`) takes several Ideas, Needs or an Opportunity, their titles, bodies and comments being the request, and publication comments and closes each issue a draft `answers`. (#215)
+
 ## 0.64.0
 
 ### Features
