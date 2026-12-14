@@ -1,5 +1,11 @@
 # Release notes
 
+## 0.70.0
+
+### Features
+
+- `/runwright:need "<idea>"`: the product files a need outside any run — restated and challenged, a duplicate commented instead of filed twice, its type and backlog labels picked from the specs, filed on the director's yes with no Runwright status. (#213)
+
 ## 0.69.0
 
 ### Features
