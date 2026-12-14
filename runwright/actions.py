@@ -6,9 +6,10 @@ import re
 import subprocess
 import time
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import TYPE_CHECKING
 
-from runwright import branches, drafts, issue_block, scope
+from runwright import backlog, branches, drafts, issue_block, scope
 from runwright.config import field_names, queue_settings
 from runwright.isolation import run_environment
 from runwright.ports.code_host import RateLimited
@@ -161,6 +162,7 @@ def publish_issues(ctx: "ActionContext") -> "ActionResult":
     answered = _answered_by(ctx, drafts.in_dependency_order(context.get("drafts") or []))
     spec_base = drafts.spec_base(_host_project(ctx))
     queue = {**queue_settings(ctx.config), "publish_as": context.get("publish_as") or queue_settings(ctx.config)["publish_as"]}
+    _create_capability_labels(ctx)
     for draft in drafts.in_dependency_order(context.get("drafts") or []):
         if draft["key"] not in published:
             size_field = field_names(ctx.config)["size"]
@@ -503,6 +505,19 @@ def _slug(title: str) -> str:
 
 # answered issue type -> its comment's words
 CLOSING_VERBS = {"Opportunity": "Shaped into", "Idea": "Shaped into", "Need": "Shaped into"}
+
+
+def _create_capability_labels(ctx: "ActionContext") -> None:
+    """Create `capability:<slug>` for each capability spec of the home worktree, if the repo lacks it."""
+    worktree = _slot(ctx).get("worktree")
+    if not worktree:
+        return
+    wanted = backlog.capability_labels(ctx.config, Path(worktree))
+    if not wanted:
+        return
+    host = ctx.ports.code_host
+    for label in sorted(set(wanted) - set(host.labels(ctx.state.project))):
+        host.create_label(ctx.state.project, label)
 
 
 def _publish_one(host, project: str, draft: dict, published: dict, spec_base: str, queue: dict,

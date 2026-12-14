@@ -141,6 +141,14 @@ class FakeCodeHost:
         if label not in labels:
             labels.append(label)
 
+    def labels(self, project):
+        self.calls.append(("labels", project))
+        return sorted(self.repo_labels.get(project, set()))
+
+    def create_label(self, project, label):
+        self.calls.append(("create_label", project, label))
+        self.repo_labels.setdefault(project, set()).add(label)
+
     def remove_label(self, project, number, label):
         self.calls.append(("remove_label", project, number, label))
         labels = self.get_issue(project, number).labels
