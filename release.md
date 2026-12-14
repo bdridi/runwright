@@ -1,5 +1,11 @@
 # Release notes
 
+## 0.66.0
+
+### Features
+
+- The `Capability` issue type and the `frame` workflow are gone: a capability lives only in `<specs>/capabilities/<slug>.md`, and a vague capability is shaped by `shape`. (#211)
+
 ## 0.65.0
 
 ### Features
