@@ -1,5 +1,11 @@
 # Release notes
 
+## 0.64.0
+
+### Features
+
+- Two issue types, `Idea` and `Need`, which trigger nothing: `file-issue` files them, `init-project` creates them, `doctor` warns when the repo lacks one, their branches start `shape/`, and `qualify` with `not yet` turns an Opportunity back into an Idea. (#218)
+
 ## 0.63.2
 
 ### Fixes
