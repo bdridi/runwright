@@ -219,6 +219,11 @@ class GitHubTest(unittest.TestCase):
         GitHub(runner).remove_label("o/r", 7, "verdict:reshape")
         self.assertEqual(runner.commands(), ["issue edit 7 --repo o/r --remove-label verdict:reshape"])
 
+    def test_set_issue_type_edits_the_type_of_the_issue(self):
+        runner = FakeRunner()
+        GitHub(runner).set_issue_type("o/r", 7, "Idea")
+        self.assertEqual(runner.commands(), ["issue edit 7 --repo o/r --type Idea"])
+
     def test_get_milestone_finds_by_title_or_returns_none(self):
         listed = json.dumps([{"title": "M1", "description": "d", "state": "closed"}, {"title": "M2"}])
         runner = FakeRunner(("milestones", listed))

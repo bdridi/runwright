@@ -132,6 +132,9 @@ class GitHub:
     def close_issue(self, project: str, number: int) -> None:
         self._run(["issue", "close", str(number), "--repo", project])
 
+    def set_issue_type(self, project: str, number: int, type: str) -> None:
+        self._run(["issue", "edit", str(number), "--repo", project, "--type", type])
+
     def comment(self, project: str, number: int, body: str) -> None:
         self._run(["issue", "comment", str(number), "--repo", project, "--body-file", "-"], body)
 

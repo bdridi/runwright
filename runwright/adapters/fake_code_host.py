@@ -93,6 +93,10 @@ class FakeCodeHost:
         self.calls.append(("close_issue", project, number))
         self.get_issue(project, number).state = "closed"
 
+    def set_issue_type(self, project, number, type):
+        self.calls.append(("set_issue_type", project, number, type))
+        self.get_issue(project, number).type = type
+
     def open_issues(self, project):
         self.calls.append(("open_issues", project))
         return self._open(project)
