@@ -110,9 +110,12 @@ An `Idea` and a `Need` are filed with no Runwright status and start nothing: the
 
 ```
 runwright launch shape --project owner/repo --request "allow exporting reports as CSV"
+runwright launch shape --project owner/repo --issue 120 123     # or from backlog issues
 ```
 
-No issue: the product frames the request, the architect gives the size (`small` or `medium`) and the technical points,
+From a request there is no issue. From issues (`/runwright:shape #120 #123`), their titles, bodies and comments are
+the request, and at publication each answered Idea, Need or Opportunity gets `Shaped into #N` and is closed. The
+product frames the request, the architect gives the size (`small` or `medium`) and the technical points,
 then the `ready` gate. After `approve`, the `publish_issues` action creates the issues (type, size, milestone (a release),
 *Blocked by*). They can then be played by `quick` or `build`. A big capability is shaped one feature at a time with
 `shape`.

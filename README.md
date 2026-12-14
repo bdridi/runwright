@@ -45,8 +45,8 @@ what takes thinking (a spec, a plan, code, a review, a decision).
 
 ### The path of a feature
 
-1. **Shaping**: `/runwright:shape "<request>"` in your session (interactive), or the `shape` workflow
-   (autonomous). The product writes the feature, the architect gives its advice (size `small` or `medium`, slices); the
+1. **Shaping**: `/runwright:shape "<request>"` or `/runwright:shape #120 #123` (backlog issues) in your session
+   (interactive), or the `shape` workflow (autonomous: `runwright launch shape --issue 120 123`). The product writes the feature, the architect gives its advice (size `small` or `medium`, slices); the
    specs are merged by a PR and the issues published as `proposed`.
 2. **Approval**: you move the issue to `ready` on GitHub. The status of an issue triggers a workflow through the
    `[triggers]` table (see below): `ready` starts building.
@@ -85,6 +85,10 @@ The product files a need outside any run: `/runwright:need "<idea>"` in your ses
 need, comments a duplicate instead of filing it twice, picks the type (the order of the product's skill) and the backlog
 labels, and, on your yes, files it with `file-issue --status none`, labelled `filed-by:product`. The first-mate files what
 you tell it (`filed-by:first-mate`); a defect an agent saw goes through `file-issue --observation-file`.
+
+A shaping can start from issues: their titles, bodies and comments are the request, and each draft names the issues it
+`answers`. At publication, a `Shaped into #N` comment goes on each answered Idea, Need or Opportunity, which is closed;
+an issue no draft answers stays open.
 
 ### The built-in workflows
 
