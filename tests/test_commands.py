@@ -4,14 +4,14 @@ from pathlib import Path
 from runwright import cli, commands
 
 SKILLS = Path(__file__).resolve().parent.parent / "skills"
-DIRECTOR_SLASH = ["init-project", "launch", "setup", "shape", "upgrade"]
+DIRECTOR_SLASH = ["init-project", "launch", "need", "setup", "shape", "upgrade"]
 
 
 class SlashCommandsTest(unittest.TestCase):
     def setUp(self):
         self.slash = {c["name"]: c for c in commands.slash_commands(SKILLS)}
 
-    def test_c1_the_five_director_slash_commands_and_no_role_nor_rule(self):
+    def test_c1_the_director_slash_commands_and_no_role_nor_rule(self):
         self.assertEqual(DIRECTOR_SLASH, sorted(self.slash))
 
     def test_c1_each_says_its_usage_its_line_and_at_least_one_example(self):
