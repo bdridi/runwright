@@ -31,6 +31,8 @@ Task = "chore"
 Spike = "spike"
 Capability = "shape"
 Opportunity = "shape"
+Idea = "shape"
+Need = "shape"
 "*" = "chore"
 
 [capacity.building]            # the lanes of the `family: building` workflows (build, quick, strict-quick, heal, spike)

@@ -42,7 +42,8 @@ class _Layers(unittest.TestCase):
 class DefaultTableTest(_Layers):
     def test_c1_the_branch_of_a_building_takes_the_prefix_of_its_type(self):
         config = self.config()
-        for issue_type, prefix in (("Feature", "feat"), ("Bug", "fix"), ("Task", "chore"), ("Spike", "spike")):
+        for issue_type, prefix in (("Feature", "feat"), ("Bug", "fix"), ("Task", "chore"), ("Spike", "spike"),
+                                   ("Opportunity", "shape"), ("Idea", "shape"), ("Need", "shape")):
             with self.subTest(issue_type):
                 self.assertEqual(f"{prefix}/148-{SLUG}", self.branch(config, issue_type))
 
