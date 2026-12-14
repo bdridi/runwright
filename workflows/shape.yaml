@@ -1,7 +1,7 @@
 name: shape
 family: shaping
-input: request
-description: A request or a backlog line to one ready feature, written in a worktree, proposed as a pull request of specs, published as an issue.
+input: issue_or_request
+description: A request, or backlog issues (Ideas, Needs, a qualified Opportunity), to one ready feature, written in a worktree, proposed as a pull request of specs, published as an issue.
 start: worktree
 nodes:
   worktree:

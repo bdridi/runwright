@@ -135,8 +135,27 @@ class LaunchTest(unittest.TestCase):
     def test_frame_without_an_issue_or_a_request_is_refused(self):
         self.assertIn("plays an issue or a request: pass --issue N or --request", self._refused(workflow="frame", issue=None))
 
-    def test_shape_stays_on_a_request_alone(self):
-        self.assertIn("plays a request", self._refused(workflow="shape"))
+    def test_shape_without_an_issue_or_a_request_is_refused(self):
+        self.assertIn("plays an issue or a request", self._refused(workflow="shape", issue=None))
+
+    def test_c1_a_shaping_on_several_issues_records_the_first(self):
+        self.host.add_issue(PROJECT, 120, "Idea", type="Idea")
+        self.host.add_issue(PROJECT, 123, "Need", type="Need")
+        run = self.ports.store.load_run(self._launch("shape", issue=120, more_issues=(123,)))
+        self.assertEqual(120, run["issue"])
+
+    def test_c1_a_workflow_that_plays_one_issue_refuses_several(self):
+        self.host.add_issue(PROJECT, 43, "Other", type="Task")
+        self.assertIn("plays one issue: pass a single --issue", self._refused(workflow="build", more_issues=(43,)))
+
+    def test_c1_a_closed_extra_issue_is_refused(self):
+        self.host.add_issue(PROJECT, 123, "Need", type="Need", state="closed")
+        self.assertIn("is closed: nothing to play", self._refused(workflow="shape", issue=42, more_issues=(123,)))
+
+    def test_c1_an_extra_issue_played_by_a_live_run_is_refused(self):
+        self.host.add_issue(PROJECT, 123, "Need", type="Need")
+        self._launch("shape", issue=123)
+        self.assertIn("is already played by run", self._refused(workflow="shape", issue=42, more_issues=(123,)))
 
     def test_a_run_on_a_request_has_no_title(self):
         self.assertIsNone(self._recorded_title(self._launch("shape", issue=None, request="An idea")))

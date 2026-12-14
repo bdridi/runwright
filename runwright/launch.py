@@ -30,16 +30,17 @@ class LaunchRefused(Exception):
 
 def launch(ports: Ports, config: dict, workflow: str, project: str, issue: int | None = None,
            request: str | None = None, trust: str | None = None, caller: str = "first-mate",
-           gates: dict | None = None, instruction: str | None = None) -> str:
+           gates: dict | None = None, instruction: str | None = None, more_issues: tuple[int, ...] = ()) -> str:
     """Check everything, create the run, open it in a terminal; return the run id.
 
     `trust` and `gates` (the launcher) may only tighten what the config, the mission and the issue say;
-    `instruction` goes to the workflow's first worker."""
+    `instruction` goes to the workflow's first worker; `more_issues` are the other issues of a shaping on several."""
     _check_not_upgrading()
     _check_not_docked()
     flow = known_workflow(config, workflow)
-    _check_input(flow, issue, request)
+    _check_input(flow, issue, request, more_issues)
     item = _read_issue(ports, project, issue)
+    _check_more_issues(ports, project, more_issues)
     request = request or _request_of(flow, item)
     _check_not_already_played(ports, project, issue)
     _check_not_parked(ports, config, project, issue)
@@ -389,13 +390,21 @@ def _check_not_docked() -> None:
                             f"launch again once it sails (runwright sail, or after runwright upgrade)")
 
 
-def _check_input(flow, issue: int | None, request: str | None) -> None:
+def _check_input(flow, issue: int | None, request: str | None, more_issues: tuple[int, ...] = ()) -> None:
+    if more_issues and flow.input != "issue_or_request":
+        raise LaunchRefused(f"workflow {flow.name!r} plays one issue: pass a single --issue")
     if flow.input == "issue_or_request" and issue is None and not request:
         raise LaunchRefused(f"workflow {flow.name!r} plays an issue or a request: pass --issue N or --request \"...\"")
     if flow.input == "issue" and issue is None:
         raise LaunchRefused(f"workflow {flow.name!r} plays an issue: pass --issue N")
     if flow.input == "request" and not request:
         raise LaunchRefused(f"workflow {flow.name!r} plays a request: pass --request \"...\"")
+
+
+def _check_more_issues(ports: Ports, project: str, numbers: tuple[int, ...]) -> None:
+    for number in numbers:
+        _read_issue(ports, project, number)
+        _check_not_already_played(ports, project, number)
 
 
 def _request_of(flow, item) -> str | None:
