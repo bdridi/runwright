@@ -70,6 +70,12 @@ class TestOrdinaryFiling(DefectCase):
         self.plain(type="Need", state="proposed")
         self.assertEqual(self.only_issue().fields["Runwright Status"], "proposed")
 
+    def test_the_product_files_as_itself(self):
+        self.plain(type="Need", caller="product")
+        issue = self.only_issue()
+        self.assertEqual(issue.labels, ["filed-by:product"])
+        self.assertIn("- Filed by: product", issue.body)
+
     def test_without_a_title_it_is_refused(self):
         with self.assertRaises(defects.DefectRefused):
             self.plain(title=" ")
