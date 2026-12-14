@@ -19,7 +19,7 @@ from runwright.roles import load_roles
 from tests.test_launch import PROJECT, ROOT, make_ports
 
 
-CAPTAIN = captain_address(PROJECT, "CAP-1")
+CAPTAIN = captain_address(PROJECT, 9001)
 NOW = None
 
 
@@ -51,7 +51,7 @@ class DockTestCase(unittest.TestCase):
         return run_id
 
     def captain(self):
-        self.ports.store.save_mission({"id": f"{PROJECT}:CAP-1", "project": PROJECT, "milestone": "CAP-1",
+        self.ports.store.save_mission({"id": f"{PROJECT}#9001", "project": PROJECT, "issue": 9001, "title": "CAP-1",
                                        "captain": CAPTAIN, "status": "active", "orders": {}, "budget_usd": None,
                                        "spent_usd": 0.0, "report": None})
         self.ports.store.save_agent(CAPTAIN, "term-captain", "running")
@@ -84,11 +84,11 @@ class DockingTest(DockTestCase):
 
     def test_launching_a_captain_is_refused(self):
         self.captain()
-        self.ports.code_host.add_issue(PROJECT, 50, "In mission", milestone="CAP-1")
+        self.ports.code_host.add_issue(PROJECT, 50, "In mission", parent=9001)
         dock.dock(self.ports, by="director")
         with self.assertRaisesRegex(LaunchRefused, "docking: upgrade pending"):
             launch(self.ports, self.config, "quick", PROJECT, issue=50, caller=CAPTAIN)
-        self.assertEqual("active", self.ports.store.mission(f"{PROJECT}:CAP-1")["status"])
+        self.assertEqual("active", self.ports.store.mission(f"{PROJECT}#9001")["status"])
 
     def test_a_live_run_is_not_touched_and_the_agents_are_warned(self):
         run_id = self.launched()

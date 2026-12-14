@@ -125,9 +125,9 @@ class MachineTest(DoctorCase):
         self.assertFalse(doctor.has_failure(checks))
 
     def test_a_registered_captain_has_its_box_and_terminal_checked(self):
-        address = f"captain:{PROJECT}:M1"
+        address = f"captain:{PROJECT}:12"
         self.ports.store.save_agent(address, "terminal:captain", "running", "opus")
-        self.ports.store.save_mission({"id": f"{PROJECT}:M1", "project": PROJECT, "milestone": "M1",
+        self.ports.store.save_mission({"id": f"{PROJECT}#12", "project": PROJECT, "issue": 12, "title": "M1",
                                        "captain": address, "status": "active", "orders": {}, "budget_usd": None,
                                        "spent_usd": 0, "report": ""})
         self.dead.add("terminal:captain")

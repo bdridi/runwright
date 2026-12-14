@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
 
-from runwright import actions, branches, capacity, filing, instructions, machine, monitor, philosophy, routing, triggers, upgrade
+from runwright import actions, branches, capacity, filing, instructions, launch, machine, monitor, philosophy, routing, triggers, upgrade
 from runwright import workflow as workflows
 from runwright.config import FIELD_VALUES, director_statuses, field_names, load_config, queue_settings, runwright_home
 
@@ -122,7 +122,7 @@ def _agent_checks(ports) -> list[Check]:
     for address in routing.judging_agents(ports.store):
         checks += _guarded(MACHINE, f"mailbox {address}", partial(_mailbox, ports, address))
     for mission in routing.missions_with_a_running_captain(ports.store):
-        checks += _guarded(MACHINE, f"captain {mission['milestone']}", partial(_captain, ports, mission))
+        checks += _guarded(MACHINE, f"captain {launch.mission_name(mission)}", partial(_captain, ports, mission))
     return checks
 
 
@@ -195,7 +195,7 @@ def _mailbox(ports, address: str) -> Check:
 
 
 def _captain(ports, mission: dict) -> Check:
-    name = f"captain {mission['milestone']}"
+    name = f"captain {launch.mission_name(mission)}"
     terminal = machine.living_terminal(ports, mission["captain"])
     if terminal is None:
         return Check(FAILING, MACHINE, name, "terminal not alive",

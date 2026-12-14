@@ -10,8 +10,8 @@ class SessionsWithRemoteControlTest(unittest.TestCase):
         self.assertIn("--remote-control first-mate", first_mate_command(""))
 
     def test_a_captain_starts_with_remote_control_under_the_name_of_its_box(self):
-        mission = {"id": "m1", "project": "p", "milestone": "v1", "captain": "captain:p:v1"}
-        self.assertIn("--remote-control captain:p:v1", captain_command(mission, ""))
+        mission = {"id": "m1", "project": "p", "issue": 5, "title": "v1", "captain": "captain:p:5"}
+        self.assertIn("--remote-control captain:p:5", captain_command(mission, ""))
 
 
 if __name__ == "__main__":

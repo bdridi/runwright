@@ -13,9 +13,9 @@ WORKER_PROMPT = ("You are working inside Orca, a multi-agent IDE.\nLoad the skil
                  "developer.\n\n  runwright report --run build-7 --unit build-7:code:2:api --result <result>")
 FIRST_MATE_PROMPT = ("Load the skill /runwright:first-mate. You are the first-mate of this machine. "
                      "Your mailbox address is first-mate. Check it now with `runwright check`, then go back to sleep.")
-CAPTAIN_PROMPT = ("Load the skill /runwright:captain. You are the captain of mission m1: project acme/app, milestone "
-                  "'CAP-1'. Your mailbox address is captain:acme/app:CAP-1. Read your orders in the milestone's "
-                  "description, then distribute its issues.")
+CAPTAIN_PROMPT = ("Load the skill /runwright:captain. You are the captain of mission m1: project acme/app, Mission issue "
+                  "#9001 ('CAP-1'). Your mailbox address is captain:acme/app:9001. Read your orders in the block of "
+                  "Mission issue #9001, then distribute its sub-issues.")
 SHAPE_PROMPT = "<command-message>runwright:shape</command-message>\n<command-name>/runwright:shape</command-name>"
 
 
@@ -78,9 +78,9 @@ class CostsTest(unittest.TestCase):
         self.journal("cap", [user(CAPTAIN_PROMPT), answer("m2", "2026-12-01T10:00:00Z")])
         self.collect()
         rows = {r["agent"]: r for r in self.store.costs()}
-        self.assertEqual(set(rows), {"first-mate", "captain:acme/app:CAP-1"})
+        self.assertEqual(set(rows), {"first-mate", "captain:acme/app:9001"})
         self.assertIsNone(rows["first-mate"]["run_id"])
-        self.assertEqual((rows["first-mate"]["role"], rows["captain:acme/app:CAP-1"]["role"]), ("first-mate", "captain"))
+        self.assertEqual((rows["first-mate"]["role"], rows["captain:acme/app:9001"]["role"]), ("first-mate", "captain"))
 
     def test_a_foreign_log_is_filed_once_and_never_priced(self):
         path = self.journal("other", [user("fix the login page"), answer("m1", "2026-12-01T10:00:00Z")])
@@ -154,9 +154,9 @@ class BudgetTest(unittest.TestCase):
         from tests.test_launch import ORDERS, PROJECT, make_ports
         self.ports, self.config = make_ports()
         self.addCleanup(self.ports.store.close)
-        self.ports.code_host.add_milestone(PROJECT, "CAP-1", ORDERS)  # budget of 20 USD
-        self.mission = start_mission(self.ports, self.config, PROJECT, "CAP-1")
-        self.captain = f"captain:{PROJECT}:CAP-1"
+        self.ports.code_host.add_mission(PROJECT, 9001, ORDERS)  # budget of 20 USD
+        self.mission = start_mission(self.ports, self.config, PROJECT, 9001)
+        self.captain = f"captain:{PROJECT}:9001"
         self.ports.store.save_run({**run_state("build-1"), "mission": self.mission})
 
     def spend(self, usd, source="w1"):
@@ -188,7 +188,7 @@ class BudgetTest(unittest.TestCase):
     def test_a_closed_mission_is_no_longer_followed(self):
         from runwright.launch import close_mission
         from tests.test_launch import PROJECT
-        close_mission(self.ports, PROJECT, "CAP-1")
+        close_mission(self.ports, PROJECT, 9001)
         self.spend(30)
         self.assertEqual(self.probe(), [])
 

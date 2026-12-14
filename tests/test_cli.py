@@ -309,10 +309,10 @@ class CliTest(unittest.TestCase):
         self.ports.store.save_run(state)
         self.ports.store.append(run_id, "escalation", "code", {"cause": "code.blocked", "context": "stuck",
                                                               "tried": {"passes": 1}, "to": "first-mate"})
-        self.ports.code_host.add_milestone(PROJECT, "CAP-1", ORDERS)
-        self.call("mission", "start", "--project", PROJECT, "--milestone", "CAP-1")
+        self.ports.code_host.add_mission(PROJECT, 9001, ORDERS)
+        self.call("mission", "start", "--project", PROJECT, "--issue", "9001")
         _, out, _ = self.call("status", "--project", PROJECT)
-        for text in (run_id, "cause code.blocked", "stuck", "acme/app:CAP-1", "ship CAP-1"):
+        for text in (run_id, "cause code.blocked", "stuck", "acme/app#9001", "ship CAP-1"):
             self.assertIn(text, out)
 
     def test_status_lists_the_parked_runs_that_can_resume(self):
@@ -367,7 +367,7 @@ class CliTest(unittest.TestCase):
                 commands["dock"](False)
 
     def test_dock_is_refused_to_a_captain(self):
-        code, _, err = self.call("dock", "--park-gated", env={"RUNWRIGHT_CALLER": "captain:acme/app:CAP-1"})
+        code, _, err = self.call("dock", "--park-gated", env={"RUNWRIGHT_CALLER": "captain:acme/app:9001"})
         self.assertEqual(1, code)
         self.assertTrue(err.startswith("refused: a captain cannot dock or sail"), err)
 
@@ -503,45 +503,46 @@ class CliTest(unittest.TestCase):
         self.assertIn("No unread", self.call("check")[1])
 
     def test_check_reads_a_captain_mailbox(self):
-        address = "captain:acme/app:CAP-1"
+        address = "captain:acme/app:9001"
         self.ports.orchestrator.send(address, "escalation", {"run": "r1", "node": "code", "cause": "x",
                                                              "context": "c", "tried": {}}, "run:r1")
         _, out, _ = self.call("check", "--as", address)
         self.assertIn("cause x", out)
 
     def test_mission_start_report_close(self):
-        self.ports.code_host.add_milestone(PROJECT, "CAP-1", ORDERS)
-        self.assertEqual(self.call("mission", "start", "--project", PROJECT, "--milestone", "CAP-1")[0], 0)
-        self.assertEqual(self.call("mission", "report", "--project", PROJECT, "--milestone", "CAP-1",
+        self.ports.code_host.add_mission(PROJECT, 9001, ORDERS)
+        code, out, _ = self.call("mission", "start", "--project", PROJECT, "--issue", "9001")
+        self.assertEqual((code, out), (0, "Started mission acme/app#9001; its captain is captain:acme/app:9001.\n"))
+        self.assertEqual(self.call("mission", "report", "--project", PROJECT, "--issue", "9001",
                                    "--text", "done")[0], 0)
-        self.assertEqual(self.call("mission", "close", "--project", PROJECT, "--milestone", "CAP-1")[0], 0)
-        self.assertEqual(self.ports.store.mission("acme/app:CAP-1")["status"], "closed")
+        self.assertEqual(self.call("mission", "close", "--project", PROJECT, "--issue", "9001")[0], 0)
+        self.assertEqual(self.ports.store.mission("acme/app#9001")["status"], "closed")
 
     def test_mission_start_says_orca_refusal_without_traceback(self):
         """#85: an Orca error when opening the captain is said in one line, not as a traceback."""
         from runwright.adapters.orca import OrcaError
-        self.ports.code_host.add_milestone(PROJECT, "CAP-1", ORDERS)
+        self.ports.code_host.add_mission(PROJECT, 9001, ORDERS)
         self.ports.orchestrator.open_box = mock.Mock(side_effect=OrcaError("orca orchestration run-create failed: "
                                                                            "error: consumer_fenced"))
-        code, _, err = self.call("mission", "start", "--project", PROJECT, "--milestone", "CAP-1")
+        code, _, err = self.call("mission", "start", "--project", PROJECT, "--issue", "9001")
         self.assertEqual(code, 1)
         self.assertIn("consumer_fenced", err)
 
     def test_mission_reload_says_the_changed_keys(self):
-        self.ports.code_host.add_milestone(PROJECT, "CAP-1", ORDERS)
-        self.call("mission", "start", "--project", PROJECT, "--milestone", "CAP-1")
-        self.ports.code_host.add_milestone(PROJECT, "CAP-1", ORDERS.replace('["quick"]', '["quick", "build"]'))
-        code, out, _ = self.call("mission", "reload", "--project", PROJECT, "--milestone", "CAP-1")
-        self.assertEqual((code, out), (0, "Reloaded the orders of mission acme/app:CAP-1: changed workflows.\n"))
+        self.ports.code_host.add_mission(PROJECT, 9001, ORDERS)
+        self.call("mission", "start", "--project", PROJECT, "--issue", "9001")
+        self.ports.code_host.add_mission(PROJECT, 9001, ORDERS.replace('["quick"]', '["quick", "build"]'))
+        code, out, _ = self.call("mission", "reload", "--project", PROJECT, "--issue", "9001")
+        self.assertEqual((code, out), (0, "Reloaded the orders of mission acme/app#9001: changed workflows.\n"))
 
     def test_mission_reload_without_change_says_so(self):
-        self.ports.code_host.add_milestone(PROJECT, "CAP-1", ORDERS)
-        self.call("mission", "start", "--project", PROJECT, "--milestone", "CAP-1")
-        code, out, _ = self.call("mission", "reload", "--project", PROJECT, "--milestone", "CAP-1")
-        self.assertEqual((code, out), (0, "Orders of mission acme/app:CAP-1 unchanged.\n"))
+        self.ports.code_host.add_mission(PROJECT, 9001, ORDERS)
+        self.call("mission", "start", "--project", PROJECT, "--issue", "9001")
+        code, out, _ = self.call("mission", "reload", "--project", PROJECT, "--issue", "9001")
+        self.assertEqual((code, out), (0, "Orders of mission acme/app#9001 unchanged.\n"))
 
     def test_tell_drops_a_note_the_monitor_signals(self):
-        address = "captain:acme/app:CAP-1"
+        address = "captain:acme/app:9001"
         self.ports.store.save_agent(address, "term_c", "running")
         text = "Pause the build of #50, I review it first"
         code, out, _ = self.call("tell", address, text, "--as", "director")
@@ -553,11 +554,11 @@ class CliTest(unittest.TestCase):
 
     def test_tell_speaks_for_the_caller_by_default(self):
         self.ports.store.save_agent("first-mate", "term_f", "running")
-        self.call("tell", "first-mate", "hi", env={"RUNWRIGHT_CALLER": "captain:acme/app:CAP-1"})
-        self.assertEqual(self.ports.orchestrator.messages_to("first-mate")[0].sender, "captain:acme/app:CAP-1")
+        self.call("tell", "first-mate", "hi", env={"RUNWRIGHT_CALLER": "captain:acme/app:9001"})
+        self.assertEqual(self.ports.orchestrator.messages_to("first-mate")[0].sender, "captain:acme/app:9001")
 
     def test_check_prints_a_readable_note(self):
-        address = "captain:acme/app:CAP-1"
+        address = "captain:acme/app:9001"
         self.ports.store.save_agent(address, "term_c", "running")
         self.call("tell", address, "Pause the build of #50, I review it first", "--as", "director")
         _, out, _ = self.call("check", "--as", address)

@@ -541,6 +541,15 @@ class MissionTest(unittest.TestCase):
         self.assertIn("--settings", opened[0])
         self.assertIn("runwright statusline", opened[0])
 
+    def test_the_captain_is_named_by_the_title_of_its_mission_issue(self):
+        self.ports.code_host.add_mission(PROJECT, 3, ORDERS, title="Ship the wishlist")
+        opened = []
+        self.ports.orchestrator.open_terminal = lambda title, command, cwd: opened.append((title, command)) or "t1"
+        start_mission(self.ports, self.config, PROJECT, 3)
+        self.assertEqual(opened[0][0], "captain Ship the wishlist")
+        self.assertIn("Mission issue #3", opened[0][1])
+        self.assertIn("captain:acme/app:3", self.ports.orchestrator.boxes)
+
     def test_the_captain_starts_without_remote_control_when_the_setting_turns_it_off(self):
         opened = []
         self.ports.orchestrator.open_terminal = lambda title, command, cwd: opened.append(command) or "t1"
