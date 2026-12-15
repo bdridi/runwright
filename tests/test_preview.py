@@ -60,6 +60,23 @@ class IssuePointsToPreviewTest(unittest.TestCase):
         self.assertIn("`Preview: skipped`", product)
 
 
+class PreviewRuleIsCoreTest(unittest.TestCase):
+    def test_ux_marks_the_place_and_format_as_core_and_reports_a_contrary_project_line(self):
+        ux = _skill("ux")
+        self.assertIn("are the core of this rule, not overridable", ux)
+        self.assertIn("say so to the director before writing anything", ux)
+
+    def test_ux_says_nothing_when_the_project_has_no_line_on_the_preview(self):
+        self.assertIn("A project that says nothing on the preview's place: say nothing about it.", _skill("ux"))
+
+    def test_both_shaping_skills_read_the_project_rules_for_a_preview_line_and_report_it(self):
+        for path in (ROOT / "skills" / "shape", ROOT / "plugins" / "runwright-shape" / "skills" / "shape-light"):
+            with self.subTest(skill=path.name):
+                text = _text(path / "SKILL.md")
+                self.assertIn("read the project's `AGENTS.md`", text)
+                self.assertIn("for a rule on the preview", text)
+                self.assertIn("reported to the director before any file is written", text)
+
 class ArtifactDeploymentTest(unittest.TestCase):
     def test_on_the_directors_ask_the_session_publishes_and_gives_the_link(self):
         ux = _skill("ux")
