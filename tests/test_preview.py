@@ -74,6 +74,15 @@ class ArtifactDeploymentTest(unittest.TestCase):
         self.assertIn("it makes no request to any endpoint, relative ones included", ux)
         self.assertIn("Check that in the browser before giving the link", ux)
 
+    def test_a_change_is_committed_first_then_the_same_artifact_is_republished(self):
+        ux = _skill("ux")
+        commit = ux.index("A change is committed on `preview/<slug>` first")
+        republish = ux.index("the same artifact is republished")
+        self.assertLess(commit, republish)
+        self.assertIn("(`get_artifact`, `list_files`)", ux)
+        self.assertIn("`mode: \"replace\"`", ux)
+        self.assertIn("say it is updated, with no new link", ux)
+
 
 if __name__ == "__main__":
     unittest.main()
