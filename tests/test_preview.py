@@ -83,6 +83,12 @@ class ArtifactDeploymentTest(unittest.TestCase):
         self.assertIn("`mode: \"replace\"`", ux)
         self.assertIn("say it is updated, with no new link", ux)
 
+    def test_the_branch_stays_the_reference_and_the_issue_has_no_artifact_link(self):
+        ux = _skill("ux")
+        self.assertIn("The deployment changes nothing of the yes", ux)
+        self.assertIn("which stays the reference", ux)
+        self.assertIn("never a claude.ai link", ux)
+
 
 if __name__ == "__main__":
     unittest.main()
