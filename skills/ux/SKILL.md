@@ -54,6 +54,8 @@ git worktree add -b preview/<slug> "$(mktemp -d)/preview" origin/<default branch
 
 On yes, commit there, `git push -u origin preview/<slug>`, then `git worktree remove` that folder.
 
+**A temporary deployment.** Only when the director asks, in a live shaping (never in the run's `shape` workflow), the preview can also be put on a Claude artifact, a working copy to open on any device. Build it as static files with relative paths, with the project's own build tool, into a `mktemp -d` folder outside every worktree, never committed; every named state is reachable by `#<state>`. Publish that folder with `publish_files` of the `claude-artifacts` server, title `Preview: <slug>`, and give the director its link. The artifact stays private to the director: never share nor delete it.
+
 **In the issue.** The feature's draft body ends with this section, one link per screenshot, `<repo>` being the `owner/name` the branch was pushed to; a skipped preview is the line `Preview: skipped` instead:
 
 ```markdown

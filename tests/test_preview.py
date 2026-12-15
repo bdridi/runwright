@@ -60,5 +60,14 @@ class IssuePointsToPreviewTest(unittest.TestCase):
         self.assertIn("`Preview: skipped`", product)
 
 
+class ArtifactDeploymentTest(unittest.TestCase):
+    def test_on_the_directors_ask_the_session_publishes_and_gives_the_link(self):
+        ux = _skill("ux")
+        self.assertIn("Only when the director asks", ux)
+        self.assertIn("`publish_files`", ux)
+        self.assertIn("give the director its link", ux)
+        self.assertIn("never share nor delete it", ux)
+
+
 if __name__ == "__main__":
     unittest.main()
