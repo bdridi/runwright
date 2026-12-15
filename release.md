@@ -1,5 +1,11 @@
 # Release notes
 
+## 0.72.0
+
+### Features
+
+- On the director's ask, a live shaping can deploy the preview temporarily on a Claude artifact (static files, bundled fake data, no request), republished on each change; the branch `preview/<slug>` stays the reference. (#232)
+
 ## 0.71.0
 
 ### Features
