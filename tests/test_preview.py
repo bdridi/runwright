@@ -89,6 +89,12 @@ class ArtifactDeploymentTest(unittest.TestCase):
         self.assertIn("which stays the reference", ux)
         self.assertIn("never a claude.ai link", ux)
 
+    def test_without_the_artifact_tools_the_session_says_so_and_keeps_the_screenshots(self):
+        ux = _skill("ux")
+        self.assertIn("Without the `claude-artifacts` tools (a cloud session, for instance)", ux)
+        self.assertIn("cannot be built as static files, say so in one line, work around nothing", ux)
+        self.assertIn("go on with the screenshots", ux)
+
 
 if __name__ == "__main__":
     unittest.main()

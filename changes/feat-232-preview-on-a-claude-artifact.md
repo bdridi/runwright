@@ -1,0 +1,1 @@
+On the director's ask, a live shaping can deploy the preview temporarily on a Claude artifact (static files, bundled fake data, no request), republished on each change; the branch `preview/<slug>` stays the reference.
