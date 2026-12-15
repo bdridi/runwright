@@ -73,6 +73,7 @@ class PreviewRuleIsCoreTest(unittest.TestCase):
         for path in (ROOT / "skills" / "shape", ROOT / "plugins" / "runwright-shape" / "skills" / "shape-light"):
             with self.subTest(skill=path.name):
                 text = _text(path / "SKILL.md")
+                self.assertIn("read the project's `AGENTS.md`", text)
                 self.assertIn("for a rule on the preview", text)
                 self.assertIn("reported to the director before any file is written", text)
 
