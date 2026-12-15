@@ -60,5 +60,41 @@ class IssuePointsToPreviewTest(unittest.TestCase):
         self.assertIn("`Preview: skipped`", product)
 
 
+class ArtifactDeploymentTest(unittest.TestCase):
+    def test_on_the_directors_ask_the_session_publishes_and_gives_the_link(self):
+        ux = _skill("ux")
+        self.assertIn("Only when the director asks", ux)
+        self.assertIn("`publish_files`", ux)
+        self.assertIn("give the director its link", ux)
+        self.assertIn("never share nor delete it", ux)
+
+    def test_the_deployed_preview_has_only_fake_data_and_makes_no_request(self):
+        ux = _skill("ux")
+        self.assertIn("Its data are only the named fake-data states bundled in the page", ux)
+        self.assertIn("it makes no request to any endpoint, relative ones included", ux)
+        self.assertIn("Check that in the browser before giving the link", ux)
+
+    def test_a_change_is_committed_first_then_the_same_artifact_is_republished(self):
+        ux = _skill("ux")
+        commit = ux.index("A change is committed on `preview/<slug>` first")
+        republish = ux.index("the same artifact is republished")
+        self.assertLess(commit, republish)
+        self.assertIn("(`get_artifact`, `list_files`)", ux)
+        self.assertIn("`mode: \"replace\"`", ux)
+        self.assertIn("say it is updated, with no new link", ux)
+
+    def test_the_branch_stays_the_reference_and_the_issue_has_no_artifact_link(self):
+        ux = _skill("ux")
+        self.assertIn("The deployment changes nothing of the yes", ux)
+        self.assertIn("which stays the reference", ux)
+        self.assertIn("never a claude.ai link", ux)
+
+    def test_without_the_artifact_tools_the_session_says_so_and_keeps_the_screenshots(self):
+        ux = _skill("ux")
+        self.assertIn("Without the `claude-artifacts` tools (a cloud session, for instance)", ux)
+        self.assertIn("cannot be built as static files, say so in one line, work around nothing", ux)
+        self.assertIn("go on with the screenshots", ux)
+
+
 if __name__ == "__main__":
     unittest.main()
