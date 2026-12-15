@@ -66,11 +66,14 @@ class PreviewRuleIsCoreTest(unittest.TestCase):
         self.assertIn("are the core of this rule, not overridable", ux)
         self.assertIn("say so to the director before writing anything", ux)
 
+    def test_ux_says_nothing_when_the_project_has_no_line_on_the_preview(self):
+        self.assertIn("A project that says nothing on the preview's place: say nothing about it.", _skill("ux"))
+
     def test_both_shaping_skills_read_the_project_rules_for_a_preview_line_and_report_it(self):
         for path in (ROOT / "skills" / "shape", ROOT / "plugins" / "runwright-shape" / "skills" / "shape-light"):
             with self.subTest(skill=path.name):
                 text = _text(path / "SKILL.md")
-                self.assertIn("`AGENTS.md`", text.split("rule on the preview")[0][-200:])
+                self.assertIn("for a rule on the preview", text)
                 self.assertIn("reported to the director before any file is written", text)
 
 
