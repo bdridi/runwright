@@ -1,5 +1,11 @@
 # Release notes
 
+## 0.73.0
+
+### Features
+
+- Shaping reports a project rule that moves the preview's screenshots or branch to the director and follows rule `ux`, whose preview place and `## Preview` format are core. (#231)
+
 ## 0.72.0
 
 ### Features
