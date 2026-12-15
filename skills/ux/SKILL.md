@@ -45,6 +45,8 @@ Offered for a UI change that is not trivial, never required: it never blocks a f
 - Show it on desktop (real size, one view per state) and give the command that serves it on the local network for the phone; never serve the network yourself.
 - Iterate until an explicit yes or a skip. On yes: push the preview (code, mockup, screenshots of every state, phone 390 x 664 and desktop) on `preview/<slug>`, never merged; keep the fake-data states where the project keeps its test data, on that branch. Nothing of it enters the specs branch, its pull request or the specs root. The issue points to it, under `## Preview`, or says `Preview: skipped`; the director deletes it, never you.
 
+**The core of the preview.** Where it lives (`preview/<slug>`, never the specs) and the format of `## Preview` are the core of this rule, not overridable: no project rule, layer or older convention replaces them, they fall under « the core wins » of the precedence like the charters and the gates. When a project line (its `AGENTS.md` or a file of `runwright instructions`) puts the screenshots elsewhere or names the branch otherwise, say so to the director before writing anything, and follow this rule, never the project's line silently. A project that says nothing on the preview's place: say nothing about it.
+
 **The preview's branch.** `<slug>` is the spec's (`<specs>/features/<slug>.md`, `<specs>` being the root the Specs line gives, `[specs] dir`, default `specs`). It is the one branch and the one push shaping makes besides the specs'. Start it from the default branch in a folder of its own, so the specs branch stays untouched, and build the preview there:
 
 ```sh

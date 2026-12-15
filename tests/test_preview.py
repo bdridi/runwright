@@ -60,5 +60,19 @@ class IssuePointsToPreviewTest(unittest.TestCase):
         self.assertIn("`Preview: skipped`", product)
 
 
+class PreviewRuleIsCoreTest(unittest.TestCase):
+    def test_ux_marks_the_place_and_format_as_core_and_reports_a_contrary_project_line(self):
+        ux = _skill("ux")
+        self.assertIn("are the core of this rule, not overridable", ux)
+        self.assertIn("say so to the director before writing anything", ux)
+
+    def test_both_shaping_skills_read_the_project_rules_for_a_preview_line_and_report_it(self):
+        for path in (ROOT / "skills" / "shape", ROOT / "plugins" / "runwright-shape" / "skills" / "shape-light"):
+            with self.subTest(skill=path.name):
+                text = _text(path / "SKILL.md")
+                self.assertIn("`AGENTS.md`", text.split("rule on the preview")[0][-200:])
+                self.assertIn("reported to the director before any file is written", text)
+
+
 if __name__ == "__main__":
     unittest.main()
