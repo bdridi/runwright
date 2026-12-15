@@ -68,6 +68,12 @@ class ArtifactDeploymentTest(unittest.TestCase):
         self.assertIn("give the director its link", ux)
         self.assertIn("never share nor delete it", ux)
 
+    def test_the_deployed_preview_has_only_fake_data_and_makes_no_request(self):
+        ux = _skill("ux")
+        self.assertIn("Its data are only the named fake-data states bundled in the page", ux)
+        self.assertIn("it makes no request to any endpoint, relative ones included", ux)
+        self.assertIn("Check that in the browser before giving the link", ux)
+
 
 if __name__ == "__main__":
     unittest.main()
