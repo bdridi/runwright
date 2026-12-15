@@ -22,22 +22,29 @@ Given a UI feature whose preview is built, when the director asks for a temporar
 it as a Claude artifact and gives the director its link.
 
 **C2: no real backend, no real data.**
-Given a deployed preview, then it shows only the named fake-data states and calls no real backend.
+Given a deployed preview, then its data comes only from the named fake-data states and the page makes no request to a
+real endpoint.
 
 **C3: a change is seen live.**
 Given a deployed preview, when the director asks for a change, then the session updates the same artifact and says so,
-without a new link.
+without a new link; it reads the live version first, and commits each accepted change on `preview/<slug>` before
+republishing, so the branch and the artifact do not drift.
 
 **C4: the branch stays the reference.**
-Given an agreed preview that was deployed, then its code and screenshots are on `preview/<slug>` as without the
-deployment, and the issue's `## Preview` links the branch, never the artifact.
+Given an agreed preview that was deployed, then the screenshots are still taken and pushed with its code on
+`preview/<slug>`, and the issue's `## Preview` links the branch and contains no claude.ai URL.
+
+**C5: without the artifact tools, the session says so.**
+Given a session where the `claude-artifacts` tools are absent (a cloud session, for instance), when the director asks
+for a deployment, then it says so, works around nothing, and goes on with the screenshots.
 
 ## Out of scope
 
-Deployment outside Claude artifacts. Keeping the artifact after the feature is accepted. A deployment the director did
+Deployment outside Claude artifacts. Keeping the artifact after the feature is accepted: it stays after the session, and the director deletes it, never the
+session (as for the preview branch). A deployment the director did
 not ask for.
 
 ## Open questions
 
-How the preview is bundled into one artifact (the preview is a page of the product's real components); whether it works
-in a cloud session as in a local one. For the architect.
+How the preview is bundled into one self-contained artifact (a spike may be needed); what the artifact's sandbox allows
+(scripts, framework, network). For the architect, at building.
