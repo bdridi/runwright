@@ -1,1 +1,1 @@
-A contract committed in the home by a consulted architect during `quick`, `strict-quick` or `heal` is now published (their workflows open the home's worktree up front), and an escalation after a role's report carries that report's summary.
+A contract committed in the home by a consulted architect during `quick`, `strict-quick` or `heal` is now published (their workflows open the home's worktree up front), a relayed architect works in the home's worktree, and an escalation after a role's report carries that report's summary.

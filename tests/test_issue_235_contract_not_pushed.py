@@ -1,23 +1,62 @@
-"""Reproduction de #235 : le contrat commité par un architecte consulté pendant un `strict-quick` n'est jamais poussé.
+"""Reproduction of #235: a contract committed by an architect consulted during a quick, strict-quick or heal is lost.
 
-Dans strict-quick-165-8b6d (FlowNestFR/flownest-specs#165), le développeur d'`api` demande à l'architecte de corriger le
-contrat de la maison. `strict-quick` n'a ni plan ni `home_worktree` : la maison n'a pas de worktree dans le run.
-L'architecte consulté s'en crée un lui-même, commite (b23578f) et répond ; mais `scope.widened_in_play` n'ajoute aux
-repos en jeu que ceux qui ont déjà un worktree dans le run : `specs` est ignoré en silence, `publish` ne le pousse pas,
-la CI `contract-sync` d'`api` lit `main` de specs et passe au rouge. Le développeur se bloque, et l'escalade
-`code.blocked` ne porte que « workflow sends code.blocked to the owner », sans le rapport qui dit pourquoi.
+In strict-quick-165-8b6d (FlowNestFR/flownest-specs#165), the developer of `api` asks the architect to fix the home
+contract. The workflow had no `home_worktree`: the home had no worktree in the run. The consulted architect made one
+of its own, committed (b23578f) and answered; but `scope.widened_in_play` only adds to the repos in play those that
+already have a worktree in the run: `specs` was silently ignored, `publish` did not push it, and the `contract-sync` CI
+of `api` read `main` of specs and went red. The developer blocked, and the `code.blocked` escalation only said
+"workflow sends code.blocked to the owner", without the report that says why.
 """
 
 import unittest
 
 from runwright import actions
+from tests.test_e2e import PROJECT, SPECS, API, BenchWithoutCi, done
 from tests.test_engine import EngineCase, node, workflow
 
 BLOCKER = ("contract-sync red on PR #152: the specs branch feat/165 does not exist on origin, CI reads main. "
            "Fix is outside my perimeter.")
+APPROVED = {"result": "approved", "summary": "ok"}
 
 
-class TestContratDUnArchitecteConsulteEnStrictQuick(EngineCase):
+class TestContractOfAConsultedArchitect(unittest.TestCase):
+    """The shipped workflows, played with a home repo and a code repo."""
+
+    def _play(self, name):
+        bench = BenchWithoutCi(repos=[SPECS, API])
+        bench.host.add_issue(PROJECT, 7, "Fix the contract", type="Bug",
+                             body='```toml # runwright\nrepos = ["api"]\n```')
+        bench.orch.script("diagnoser", [{"result": "reproduced", "summary": "Qualification: defect."}])
+        bench.orch.script("architect", [done("Home contract done: commit b23578f on the home worktree.",
+                                             repos=["specs", "api"])])
+        bench.orch.script("developer", [
+            {"question": "The home contract still says scope=default is refused (400): please fix it.",
+             "to": "architect", "ask_id": "q1"},
+            done("contract synced, api aligned"), done("nothing to do in the home"), done("again")])
+        bench.orch.script("reviewer", [APPROVED] * 3)
+        return bench, bench.play(bench.run(name, bench.state(name, "r1", issue=7)))
+
+    def _assert_the_home_commit_is_published(self, name):
+        bench, status = self._play(name)
+        pulls = [project for project, _ in bench.host.pulls]
+        self.assertTrue("acme/specs" in pulls or status == "escalated",
+                        f"the consulted architect committed the contract in the home and reported it in data.repos, "
+                        f"but the run ended {status!r} having opened pull requests only on {pulls}: the home commit "
+                        f"is silently left on a local branch")
+        [architect] = [w for w in bench.orch.started if w["role"] == "architect"]
+        self.assertTrue(architect["cwd"].startswith("/specs/.worktrees/"), architect["cwd"])
+
+    def test_strict_quick_publishes_the_home_commit_of_the_consulted_architect(self):
+        self._assert_the_home_commit_is_published("strict-quick")
+
+    def test_quick_publishes_the_home_commit_of_the_consulted_architect(self):
+        self._assert_the_home_commit_is_published("quick")
+
+    def test_heal_publishes_the_home_commit_of_the_consulted_architect(self):
+        self._assert_the_home_commit_is_published("heal")
+
+
+class TestEscalationOfABlockedDeveloper(EngineCase):
 
     def setUp(self):
         super().setUp()
@@ -26,40 +65,14 @@ class TestContratDUnArchitecteConsulteEnStrictQuick(EngineCase):
                                 {"name": "api", "path": "/r/api"}]
         self.host.issues[("acme/app", 7)].body = '```toml # runwright\nrepos = ["api"]\n```'
 
-    def _strict_quick(self):
-        """Le cœur de `strict-quick` : pas de plan, mais le `home_worktree`, puis worktree, code et publication par repo."""
-        return workflow(
-            "home_worktree",
-            node("home_worktree", "action", ["worktree"], {"ok": "worktree"}),
-            node("worktree", "action", ["worktree"], {"ok": "code"}, for_each="repos"),
-            node("code", "role", "developer", {"done": "publish", "blocked": "escalate"}, for_each="repos"),
-            node("publish", "action", ["push", "open_pull_request"], {"ok": "done"}, for_each="repos"),
-        )
-
-    def _l_architecte_consulte_commite_le_contrat_dans_la_maison(self):
-        self.orch.script("architect", [
-            {"result": "done", "summary": "Home contract done: commit b23578f on flownest-specs branch feat/165 "
-                                          "(new home worktree). Repos order: specs, api.",
-             "data": {"repos": ["specs", "api"]}},
-        ])
-        self.orch.script("developer", [
-            {"question": "The home contract still says scope=default is refused (400): please fix it.",
-             "to": "architect", "ask_id": "q1"},
-            {"result": "done", "summary": "contract synced from specs feat/165, api aligned"},
-        ])
-
-    def test_le_commit_de_la_maison_est_publie_ou_le_run_dit_qu_il_ne_l_est_pas(self):
-        self._l_architecte_consulte_commite_le_contrat_dans_la_maison()
-        status = self.run_of(self._strict_quick()).play(wait=False)
-        published = [repo for action, repo in self.calls if action == "open_pull_request"]
-        self.assertTrue("specs" in published or status == "escalated",
-                        f"the consulted architect committed the contract in the home and reported it in data.repos, "
-                        f"but the run ended {status!r} having published only {published}: the home commit is "
-                        f"silently left on a local branch")
-
-    def test_l_escalade_code_blocked_porte_le_rapport_du_bloqueur(self):
+    def test_the_code_blocked_escalation_carries_the_report_of_the_blocker(self):
         self.orch.script("developer", [{"result": "blocked", "summary": BLOCKER}])
-        self.assertEqual("escalated", self.run_of(self._strict_quick()).play(wait=False))
+        flow = workflow(
+            "worktree",
+            node("worktree", "action", ["worktree"], {"ok": "code"}, for_each="repos"),
+            node("code", "role", "developer", {"done": "done", "blocked": "escalate"}, for_each="repos"),
+        )
+        self.assertEqual("escalated", self.run_of(flow).play(wait=False))
         [escalation] = self.escalations()
         self.assertEqual("code.blocked", escalation["cause"])
         self.assertIn("contract-sync red", escalation["context"],

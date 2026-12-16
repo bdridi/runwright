@@ -146,7 +146,8 @@ class TestHeal(unittest.TestCase):
         self.assertEqual("done", bench.play(bench.run("heal", bench.state("heal", "h1", issue=9))))
 
         self.assertEqual([n for n, _ in bench.results("h1")],
-                         ["home_worktree", "worktree", "diagnose", "report_diagnosis", "diagnosis_gate", "remedy", "proof",
+                         ["home_worktree", "worktree", "diagnose", "report_diagnosis", "diagnosis_gate", "remedy",
+                          "proof",
                           "validate", "publish", "report_validation", "wait_ci", "merge_gate", "merge", "cleanup",
                           "home_cleanup"])
         comments = [body for _, number, body in bench.host.comments if number == 9]
@@ -193,7 +194,8 @@ class TestQuick(unittest.TestCase):
 
         self.assertEqual("done", bench.play(run))
 
-        self.assertEqual([("home_worktree", "ok"), ("worktree", "ok"), ("code", "done"), ("proof", "ok"), ("publish", "ok"),
+        self.assertEqual([("home_worktree", "ok"), ("worktree", "ok"), ("code", "done"), ("proof", "ok"),
+            ("publish", "ok"),
                           ("wait_ci", "ok"), ("merge_gate", "approve"), ("merge", "ok"), ("cleanup", "ok"),
                           ("home_cleanup", "ok")],
                          bench.results("q1"))
