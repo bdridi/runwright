@@ -149,7 +149,7 @@ class ForkedGraphTest(unittest.TestCase):
 
     def test_a_workflow_starting_on_the_repos_opens_its_lanes_from_the_start(self):
         journal = Journal().enter("worktree")
-        boxes = _boxes(_draw(_detail(journal, REPOS, units=[_unit("worktree", r) for r in REPOS], workflow="quick")))
+        boxes = _boxes(_draw(_detail(journal, REPOS, units=[_unit("worktree", r) for r in REPOS], workflow="spike")))
         self.assertEqual({boxes[f"worktree@{repo}"]["x"] for repo in REPOS}, {0.0})
 
 def _web_goes_red():

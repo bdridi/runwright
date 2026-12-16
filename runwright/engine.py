@@ -227,7 +227,7 @@ class Run:
         if unit["rounds"] > self.ports.config.get("max_exchange_rounds", 3):
             return self._escalate(f"{node.name}.loop", f"too many questions: {body.get('question', '')}")
         instruction = f"Answer this question from the {self.roles[node.target].name}: {body.get('question', '')}"
-        worker = self._start_worker(self.roles[body["to"]], node, instruction, self._cwd(unit),
+        worker = self._start_worker(self.roles[body["to"]], node, instruction, self._cwd(None),
                                     unit["key"] + RELAY, unit["repo"])
         unit["relay"] = {"worker": worker.id, "ask_id": body.get("ask_id"), "role": body["to"],
                          "question": body.get("question"), "active_at": self.clock(), "nudges": 0}
@@ -452,7 +452,9 @@ class Run:
         elif transition.next == "park":
             self._end("parked")
         elif transition.next == "escalate":
-            self._escalate(f"{node.name}.{result}", f"workflow sends {node.name}.{result} to the owner")
+            said = self.state.context.get("reports", {}).get(node.name, {}).get("summary")
+            cause = f"{node.name}.{result}"
+            self._escalate(cause, f"workflow sends {cause} to the owner" + (f": {said}" if said else ""))
         else:
             self._enter(transition.next)
 

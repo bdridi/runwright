@@ -166,7 +166,8 @@ class TestWideningReposInPlay(unittest.TestCase):
         self.assertIsNone(scope.widened_in_play({"repos": self.CONTEXT["repos"]}, ["specs"]))
 
     def test_a_repo_without_a_worktree_in_the_run_is_ignored(self):
-        """heal or quick with several repos: home has neither worktree nor branch, the proof and the push would fail."""
+        """A repo with no worktree in the run (a slot without one) stays out of play: the proof and the push would
+        fail. The building workflows open the home's worktree up front (`home_worktree`), so the home has one."""
         context = {"in_play": ["api", "web"], "repos": {"api": {"worktree": "/api-wt"}, "specs": {}}}
         self.assertIsNone(scope.widened_in_play(context, ["specs", "unknown"]))
         self.assertEqual({"api", "specs"}, set(context["repos"]), "no slot is created by looking")

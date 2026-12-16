@@ -2,8 +2,14 @@ name: heal
 family: building
 input: issue
 description: A bug to a fix in a pull request - qualify and reproduce it with a red test, remedy it, then retest and validate it, each report on the issue.
-start: worktree
+start: home_worktree
 nodes:
+  home_worktree:
+    # Without for_each: the home repo's worktree, opened up front so a consulted architect commits there (a contract
+    # the other repos copy) and `publish` pushes it; the `worktree` node reuses it if the home is in play.
+    action: worktree
+    on:
+      ok: worktree
   worktree:
     action: worktree
     for_each: repos
@@ -102,7 +108,14 @@ nodes:
     action: cleanup
     for_each: repos
     on:
+      ok: home_cleanup
+  home_cleanup:
+    # The home's worktree, when nothing put it in play (already removed otherwise).
+    # `red`: it holds commits that are on no remote, the owner pushes them or abandons them.
+    action: cleanup
+    on:
       ok: done
+      red: escalate
   report_outcome:
     # No bug to fix: the report on the issue, which stays open; the owner decides (close, clarify).
     action: comment_report
@@ -112,4 +125,4 @@ nodes:
     action: cleanup
     for_each: repos
     on:
-      ok: done
+      ok: home_cleanup
