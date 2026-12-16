@@ -48,6 +48,40 @@ class TestReaskDuringConsult(EngineCase):
         run.play(wait=False)
         self.assertEqual(self.escalations()[-1]["cause"], "question")
 
+    def test_the_answer_to_a_consulted_role_leaves_the_node_waiting_for_it(self):
+        self.orch.script("reviewer", [{"result": "escalate", "summary": "the feature and the plan disagree"}])
+        self.orch.script("product", [{"question": "may a raise be removed?", "to": "owner", "ask_id": "q1"}])
+        run = self.run_of(self._review())
+        run.play(wait=False)
+        self.say("remedy", {"remedy": "consult", "role": "product", "instruction": "settle the disagreement"})
+        run.play(wait=False)
+        self.say("remedy", {"remedy": "answer", "answer": "no"})
+        run.play(wait=False)
+        self.assertEqual([a[1:] for a in self.orch.answers], [("q1", "no")])
+        self.assertEqual(self.state_.status, "waiting")
+        self.assertNotIn("ok", [e["data"]["result"] for e in self.store.kinds("node_result")])
+
+    def test_a_reask_with_nobody_to_reask_is_refused_and_the_escalation_stays_open(self):
+        self.orch.script("reviewer", [{"result": "escalate", "summary": "the feature and the plan disagree"}])
+        run = self.run_of(self._review())
+        run.play(wait=False)
+        self.say("remedy", {"remedy": "reask", "role": "reviewer"})
+        run.play(wait=False)
+        self.assertEqual([e["data"]["ignored"] for e in self.store.kinds("remedy") if "ignored" in e["data"]], ["nobody to reask at node review"])
+        self.assertEqual([e["cause"] for e in self.escalations()], ["review.escalate", "review.escalate"])
+        self.assertNotIn("ok", [e["data"]["result"] for e in self.store.kinds("node_result")])
+
+    def test_an_ignored_question_journals_its_unit_key_and_its_text(self):
+        self.orch.script("reviewer", [{"silent": True}])
+        run = self.run_of(self._review())
+        run.play(wait=False)
+        self.say("question", {"unit": "r1:review:9:stray", "question": "who are you?", "to": "owner"}, "w9")
+        run.play(wait=False)
+        ignored = [e["data"] for e in self.store.kinds("fact") if e["data"].get("ignored") == "question"]
+        self.assertEqual(len(ignored), 1)
+        self.assertIn("r1:review:9:stray", ignored[0]["body"])
+        self.assertIn("who are you?", ignored[0]["body"])
+
 
 if __name__ == "__main__":
     unittest.main()
