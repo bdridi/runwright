@@ -443,22 +443,31 @@ def _subject(ctx: "ActionContext") -> str:
 
 def _bring_up_to_date(mine: dict) -> "ActionResult | None":
     """Merge the default branch into the branch if it is behind, then publish it; `None` if it is up to date."""
-    worktree = mine.get("worktree")
-    if not worktree:
-        return None
-    _run(["git", "fetch", "origin"], worktree)
-    base = _default_ref(worktree)
-    behind, _ = _run(["git", "merge-base", "--is-ancestor", base, "HEAD"], worktree)
-    if behind == 0:
-        return None
-    code, output = _run(["git", "merge", "--no-edit", base], worktree)
-    if code != 0:
-        _run(["git", "merge", "--abort"], worktree)
-        return ActionResult("conflict", {"branch": mine["branch"], "base": base, "output": output[-OUTPUT_TAIL:]})
+    merged, conflict = _merge_base(mine)
+    if conflict or not merged:
+        return conflict
     code, output = _push_head(mine)
     if code != 0:
         return ActionResult("red", {"branch": mine["branch"], "output": output[-OUTPUT_TAIL:]})
     return None
+
+
+def _merge_base(mine: dict) -> "tuple[bool, ActionResult | None]":
+    """Merge the default branch into the worktree's branch if it is behind, without pushing.
+    Returns whether a merge was made, and a `conflict` result (the merge aborted) when it failed."""
+    worktree = mine.get("worktree")
+    if not worktree:
+        return False, None
+    _run(["git", "fetch", "origin"], worktree)
+    base = _default_ref(worktree)
+    behind, _ = _run(["git", "merge-base", "--is-ancestor", base, "HEAD"], worktree)
+    if behind == 0:
+        return False, None
+    code, output = _run(["git", "merge", "--no-edit", base], worktree)
+    if code != 0:
+        _run(["git", "merge", "--abort"], worktree)
+        return False, ActionResult("conflict", {"branch": mine["branch"], "base": base, "output": output[-OUTPUT_TAIL:]})
+    return True, None
 
 
 def _push_head(mine: dict) -> tuple[int, str]:
