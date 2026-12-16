@@ -154,7 +154,7 @@ class Run:
         unit = next((u for u in units if key == u["key"]
                      or key == u["key"] + RELAY and _is_from(u["relay"], message.sender)), None)
         if unit is None:
-            self._log("fact", self.state.node, ignored=message.kind, sender=message.sender)
+            self._log("fact", self.state.node, ignored=message.kind, sender=message.sender, body=str(message.body)[:90])
         else:  # each its own silence: the relay and the asker
             (unit["relay"] if key != unit["key"] else unit)["active_at"] = self.clock()
         return unit
@@ -207,7 +207,11 @@ class Run:
             self._escalate("repos.unknown", str(error))
 
     def _on_question(self, message) -> None:
-        unit, body = self._live_unit(message), message.body
+        body, consult = message.body, (self.state.waiting or {}).get("consult")
+        if consult and body.get("unit") == consult["unit"]:  # the consulted role asks the owner
+            return self._escalate("question", body.get("question", ""),
+                                  {"worker": consult["worker"], "ask_id": body.get("ask_id")})
+        unit = self._live_unit(message)
         if unit is None:
             return
         self._log("question", unit["node"], body)
@@ -314,7 +318,8 @@ class Run:
         except Exception as error:  # an undelivered answer does not kill the run
             return self._refuse_remedy(f"answer not delivered: {error}")
         self._log("answer", node.name, ask_id=escalation["ask_id"], answer=remedy.answer, by="owner")
-        self.state.waiting["escalation"], self.state.status = None, "running"
+        self.state.waiting["escalation"] = None
+        self.state.status = "waiting" if self.state.waiting.get("consult") else "running"
 
     def _consult(self, remedy: Remedy, node) -> None:
         role = self.roles[remedy.role]
@@ -325,11 +330,12 @@ class Run:
         self.state.status = "waiting"
 
     def _nudge(self, remedy: Remedy, node) -> None:
-        for unit in self._pending_workers():
+        consult = (self.state.waiting or {}).get("consult")
+        if not (targets := [consult] if consult else self._pending_workers()):
+            return self._refuse_remedy(f"nobody to {remedy.remedy} at node {node.name}")
+        for unit in targets:
             self._nudge_worker(unit, remedy.remedy)
-        if self.state.waiting:
-            self.state.waiting["escalation"] = None
-        self.state.status = "running"
+        self.state.waiting["escalation"], self.state.status = None, "waiting" if consult else "running"
 
     def _nudge_worker(self, unit: dict, nudge: str) -> None:
         self.orch.nudge_worker(unit["worker"], NUDGES[nudge])
@@ -488,11 +494,8 @@ class Run:
         self._save()
 
     def _next_deadline(self) -> int:
-        pending = self._pending_workers()
-        if not pending:
-            return 0
-        left = min(unit.get("active_at", 0) + self._silence_seconds() - self.clock() for unit in pending)
-        return max(1, math.ceil(left) + 1)
+        left = [u.get("active_at", 0) + self._silence_seconds() - self.clock() for u in self._pending_workers()]
+        return max(1, math.ceil(min(left)) + 1) if left else 0
 
     def _silence_seconds(self) -> float:
         return self.ports.config.get("worker_silence_minutes", 20) * 60
