@@ -452,7 +452,8 @@ class Run:
         elif transition.next == "park":
             self._end("parked")
         elif transition.next == "escalate":
-            self._escalate(f"{node.name}.{result}", f"workflow sends {node.name}.{result} to the owner")
+            said = self.state.context.get("reports", {}).get(node.name, {}).get("summary", "")
+            self._escalate(f"{node.name}.{result}", f"workflow sends {node.name}.{result} to the owner: {said}".strip())
         else:
             self._enter(transition.next)
 
