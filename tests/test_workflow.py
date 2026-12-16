@@ -82,7 +82,7 @@ class TestWorkflow(unittest.TestCase):
             path.append(node)
             results = flow.nodes[node].on
             node = next(results[r].next for r in ("ok", "done", "approved", "approve") if r in results)
-        self.assertEqual(["home_worktree", "worktree", "code", "proof", "validate", "publish", "report_validation",
+        self.assertEqual(["home_worktree", "worktree", "code", "sync_base", "proof", "validate", "publish", "report_validation",
                           "wait_ci", "merge_gate", "merge", "cleanup", "home_cleanup"], path)
 
     def test_quick_stays_bare(self):

@@ -194,8 +194,8 @@ class TestQuick(unittest.TestCase):
 
         self.assertEqual("done", bench.play(run))
 
-        self.assertEqual([("home_worktree", "ok"), ("worktree", "ok"), ("code", "done"), ("proof", "ok"),
-            ("publish", "ok"),
+        self.assertEqual([("home_worktree", "ok"), ("worktree", "ok"), ("code", "done"), ("sync_base", "ok"),
+                          ("proof", "ok"), ("publish", "ok"),
                           ("wait_ci", "ok"), ("merge_gate", "approve"), ("merge", "ok"), ("cleanup", "ok"),
                           ("home_cleanup", "ok")],
                          bench.results("q1"))
@@ -305,8 +305,8 @@ class TestBuild(unittest.TestCase):
         self.assertEqual("done", bench.play(run))
 
         nodes = [n for n, _ in bench.results("b1")]
-        self.assertEqual(["home_worktree", "plan", "plan_gate", "worktree", "code", "proof", "publish", "review",
-                          "code", "proof", "publish", "review", "wait_ci", "merge_gate", "merge", "cleanup", "home_cleanup"], nodes)
+        self.assertEqual(["home_worktree", "plan", "plan_gate", "worktree", "code", "sync_base", "proof",
+                          "publish", "review", "code", "sync_base", "proof", "publish", "review", "wait_ci", "merge_gate", "merge", "cleanup", "home_cleanup"], nodes)
         self.assertIn(("plan_gate", "approve"), bench.results("b1"))
         self.assertEqual(["gate", "gate"], [k for k in bench.kinds("b1") if k == "gate"])  # plan and merge, passed
         self.assertEqual("merged", bench.host.pulls[(PROJECT, 8)].state)
@@ -703,7 +703,7 @@ class TestShaping(unittest.TestCase):
     def test_a_merge_conflict_of_a_quick_escalates_too(self):
         bench = BenchWithoutCi()
         bench.host.add_issue(PROJECT, 7, "Add a wishlist")
-        bench.orch.script("developer", [done("coded")])
+        bench.orch.script("developer", [done("coded"), done("resolved")])  # the resolve of the sync_base, which conflicts too
         worktree = f"{REPO}/.worktrees/chore/7-add-a-wishlist"
         bench.behind.add(worktree)
         bench.conflicts.add(worktree)
@@ -713,6 +713,40 @@ class TestShaping(unittest.TestCase):
 
         [escalation] = bench.orch.messages_to("first-mate", "escalation")
         self.assertEqual("merge.conflict", escalation.body["cause"])
+
+    def test_a_branch_behind_is_merged_before_the_proof_with_no_agent(self):
+        bench = BenchWithoutCi()
+        bench.host.add_issue(PROJECT, 7, "Add a wishlist")
+        bench.orch.script("developer", [done("coded")])
+        worktree = f"{REPO}/.worktrees/chore/7-add-a-wishlist"
+        bench.behind.add(worktree)
+        run = bench.run("quick", bench.state("quick", "q1", issue=7))
+
+        self.assertEqual("done", bench.play(run))
+
+        nodes = [node for node, _ in bench.results("q1")]
+        self.assertEqual(["code", "sync_base", "proof"], nodes[2:5])
+        self.assertNotIn("resolve", nodes)
+        self.assertEqual([], bench.orch.messages_to("first-mate", "escalation"))
+        commands = [args for args, _ in bench.processes]
+        merge = next(i for i, args in enumerate(commands) if args[:2] == ["git", "merge"])
+        self.assertLess(merge, commands.index("make test"))
+        self.assertNotIn(["git", "push", "-u", "origin", "HEAD:refs/heads/chore/7-add-a-wishlist"], commands[:merge])
+
+    def test_a_conflict_of_the_base_merge_goes_to_resolve_then_to_the_proof(self):
+        bench = BenchWithoutCi()
+        bench.host.add_issue(PROJECT, 7, "Add a wishlist")
+        bench.orch.script("developer", [done("coded"), done("resolved")])
+        worktree = f"{REPO}/.worktrees/chore/7-add-a-wishlist"
+        bench.behind.add(worktree)
+        bench.conflicts.add(worktree)
+        run = bench.run("quick", bench.state("quick", "q1", issue=7))
+
+        bench.play(run)
+
+        nodes = [node for node, _ in bench.results("q1")]
+        self.assertEqual(["code", "sync_base", "resolve", "proof"], nodes[2:6])
+        self.assertIn(("sync_base", "conflict"), bench.results("q1"))
 
     @staticmethod
     def _draft(key, title, spec):

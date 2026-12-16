@@ -31,7 +31,7 @@ class TestStrictQuick(StrictQuickCase):
         """E3."""
         self.assertEqual("done", self.play(APPROVED))
 
-        self.assertEqual(["home_worktree", "worktree", "code", "proof", "validate", "publish", "report_validation",
+        self.assertEqual(["home_worktree", "worktree", "code", "sync_base", "proof", "validate", "publish", "report_validation",
                           "wait_ci", "merge_gate", "merge", "cleanup", "home_cleanup"],
                          [node for node, _ in self.bench.results("q1")])
         self.assertEqual(["developer", "reviewer"], [w["role"] for w in self.bench.orch.started])

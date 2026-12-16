@@ -108,7 +108,7 @@ class SingleRepoGraphTest(unittest.TestCase):
         self.assertEqual(_draw(_single_repo_run()), SINGLE_REPO_GOLDEN.read_text())
 
 REPOS = ["api", "web", "mobile"]
-BEFORE_MERGE = ["worktree", "code", "proof", "publish", "review", "wait_ci"]
+BEFORE_MERGE = ["worktree", "code", "sync_base", "proof", "publish", "review", "wait_ci"]
 
 
 def _forked_run():
@@ -167,7 +167,10 @@ def _forked_run_until_code_done():
     journal.result("ok").enter("code")
     for repo in REPOS:
         journal.role(repo, "developer", "done")
-    return journal.result("done")
+    journal.result("done").enter("sync_base")
+    for repo in REPOS:
+        journal.action(repo)
+    return journal.result("ok")
 
 
 def _scene(journal, node=None, repo=None, status="running"):
@@ -186,7 +189,7 @@ class LaneStateGraphTest(unittest.TestCase):
         self.assertEqual((boxes["code@api"]["state"], boxes["code@api"]["sub"]), ("done", "developer"))
         self.assertEqual((boxes["proof@api"]["state"], boxes["publish@api"]["state"]), ("done", "idle"))
         self.assertEqual((boxes["code@mobile"]["state"], boxes["proof@mobile"]["state"]), ("done", "idle"))
-        self.assertEqual((arrows["code@api>proof@api"], arrows["code@mobile>proof@mobile"]), (1, 0))
+        self.assertEqual((arrows["sync_base@api>proof@api"], arrows["sync_base@mobile>proof@mobile"]), (1, 0))
         self.assertNotIn("proof@api>code@api", arrows)
 
     def test_the_pass_count_ignores_the_polls_and_the_two_actions_of_a_unit(self):
