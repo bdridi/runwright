@@ -9,6 +9,8 @@ from runwright import actions
 BUILTIN = {
     "worktree": ("Opens the run's branch and worktree: per repo, or the home repo's alone.", ["ok"], "per repo or once"),
     "proof": ("Runs the repo's proof command in its worktree.", ["ok", "red"], "per repo"),
+    "sync_base": ("Merges origin's default branch into the branch when it is behind, without pushing.",
+                  ["ok", "conflict"], "per repo"),
     "push": ("Pushes the run's branch to origin.", ["ok", "red"], "per repo"),
     "open_pull_request": ("Opens the branch's pull request, or finds the open one.", ["ok"], "per repo"),
     "wait_ci": ("Waits for the pull request's CI.", ["ok", "red", "conflict", "unknown_mergeable", "no_checks"], "per repo"),

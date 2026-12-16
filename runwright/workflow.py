@@ -19,7 +19,7 @@ DEFAULT_CONFIG = Path(__file__).resolve().parent.parent / "config" / "default.to
 LAST = "last"  # reserved value of a `[triggers]` cell: the workflow of the issue's last run
 NAME = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")  # a workflow's name is that of its file
 REMOVED = {"improve": "build"}  # the removed workflows, with the one that replaces them
-BUILTIN_ACTIONS = ("worktree", "proof", "push", "open_pull_request", "wait_ci", "merge", "publish_issues",
+BUILTIN_ACTIONS = ("worktree", "proof", "sync_base", "push", "open_pull_request", "wait_ci", "merge", "publish_issues",
                    "comment_report", "mark_verdict", "mark_qualified", "mark_outcome", "comment_source",
                    "close_issue", "cleanup")
 
