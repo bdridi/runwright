@@ -14,6 +14,7 @@ from runwright.roles import prompt as role_prompt
 from runwright.trust import POLICIES
 
 FINAL = ("done", "parked", "failed")
+ENDINGS = {"done": "done", "park": "parked"}  # a transition's `next` that ends the run, and the run's final status
 RELAY = ":relay"  # suffix of the unit key of the worker that answers another's question
 NUDGES = {"reask": "Are you still working? Reply with a short status, then continue.",
           "resume": "Resume your task where you stopped, then report with `runwright report`."}
@@ -318,8 +319,7 @@ class Run:
         except Exception as error:  # an undelivered answer does not kill the run
             return self._refuse_remedy(f"answer not delivered: {error}")
         self._log("answer", node.name, ask_id=escalation["ask_id"], answer=remedy.answer, by="owner")
-        self.state.waiting["escalation"] = None
-        self.state.status = "waiting" if self.state.waiting.get("consult") else "running"
+        self.state.waiting["escalation"], self.state.status = None, "waiting"  # _apply resumes it if no consult
 
     def _consult(self, remedy: Remedy, node) -> None:
         role = self.roles[remedy.role]
@@ -335,7 +335,7 @@ class Run:
             return self._refuse_remedy(f"nobody to {remedy.remedy} at node {node.name}")
         for unit in targets:
             self._nudge_worker(unit, remedy.remedy)
-        self.state.waiting["escalation"], self.state.status = None, "waiting" if consult else "running"
+        self.state.waiting["escalation"], self.state.status = None, "waiting"  # _apply resumes it if no consult
 
     def _nudge_worker(self, unit: dict, nudge: str) -> None:
         self.orch.nudge_worker(unit["worker"], NUDGES[nudge])
@@ -453,10 +453,8 @@ class Run:
             self.state.passes[key] = self.state.passes.get(key, 0) + 1
             if self.state.passes[key] > transition.max:
                 return self._escalate(f"{node.name}.loop", f"{key} came back more than {transition.max} times")
-        if transition.next == "done":
-            self._end("done")
-        elif transition.next == "park":
-            self._end("parked")
+        if transition.next in ENDINGS:
+            self._end(ENDINGS[transition.next])
         elif transition.next == "escalate":
             said = self.state.context.get("reports", {}).get(node.name, {}).get("summary")
             cause = f"{node.name}.{result}"
