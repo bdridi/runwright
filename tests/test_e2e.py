@@ -321,13 +321,45 @@ class TestBuild(unittest.TestCase):
 
         nodes = [n for n, _ in bench.results("b1")]
         self.assertEqual(["home_worktree", "plan", "plan_gate", "worktree", "code", "sync_base", "proof",
-                          "publish", "review", "code", "sync_base", "proof", "publish", "review", "wait_ci", "merge_gate", "merge", "cleanup", "home_cleanup"], nodes)
+                          "publish", "review", "code", "sync_base", "proof", "publish", "review", "wait_ci",
+                          "merge_gate", "merge", "cleanup", "home_cleanup"], nodes)
         self.assertIn(("plan_gate", "approve"), bench.results("b1"))
         self.assertEqual(["gate", "gate"], [k for k in bench.kinds("b1") if k == "gate"])  # plan and merge, passed
         self.assertEqual("merged", bench.host.pulls[(PROJECT, 8)].state)
         self.assertEqual(1, len([c for c in bench.host.calls if c[0] == "open_pull_request"]))
         codes = [e for e in bench.store.events("b1", "worker_report") if e["node"] == "code"]
         self.assertEqual(2, len(codes))
+
+    def test_build_a_branch_behind_is_merged_before_the_proof_with_no_agent(self):
+        bench = BenchWithoutCi()
+        bench.orch.script("architect", [done("plan")])
+        bench.orch.script("developer", [done("coded")])
+        bench.orch.script("reviewer", [{"result": "approved", "summary": "good"}])
+        bench.behind.add(f"{REPO}/.worktrees/chore/7-add-a-wishlist")
+        run = self.build(bench)
+
+        self.assertEqual("done", bench.play(run))
+
+        nodes = [node for node, _ in bench.results("b1")]
+        self.assertEqual(["code", "sync_base", "proof"], nodes[4:7])
+        self.assertNotIn("resolve", nodes)
+        self.assertEqual([], bench.orch.messages_to("first-mate", "escalation"))
+
+    def test_build_a_conflict_of_the_base_merge_goes_to_resolve_then_to_the_proof(self):
+        bench = BenchWithoutCi()
+        bench.orch.script("architect", [done("plan")])
+        bench.orch.script("developer", [done("coded"), done("resolved")])
+        bench.orch.script("reviewer", [{"result": "approved", "summary": "good"}])
+        worktree = f"{REPO}/.worktrees/chore/7-add-a-wishlist"
+        bench.behind.add(worktree)
+        bench.conflicts.add(worktree)
+        run = self.build(bench)
+
+        bench.play(run)
+
+        nodes = [node for node, _ in bench.results("b1")]
+        self.assertEqual(["code", "sync_base", "resolve", "proof"], nodes[4:8])
+        self.assertIn(("sync_base", "conflict"), bench.results("b1"))
 
     def test_build_assisted_plan_gate_escalates_then_approve(self):
         bench = BenchWithoutCi()
@@ -718,7 +750,7 @@ class TestShaping(unittest.TestCase):
     def test_a_merge_conflict_of_a_quick_escalates_too(self):
         bench = BenchWithoutCi()
         bench.host.add_issue(PROJECT, 7, "Add a wishlist")
-        bench.orch.script("developer", [done("coded"), done("resolved")])  # the resolve of the sync_base, which conflicts too
+        bench.orch.script("developer", [done("coded"), done("resolved")])  # resolve of the sync_base conflict
         worktree = f"{REPO}/.worktrees/chore/7-add-a-wishlist"
         bench.behind.add(worktree)
         bench.conflicts.add(worktree)
