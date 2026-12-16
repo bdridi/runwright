@@ -40,8 +40,15 @@ nodes:
     prompt: Apply the remedy of the diagnosis report (on the issue and in the reports below), one commit per task. The reproduction test must turn green; never weaken or delete it. Never push, and ask instead of improvising.
     for_each: repos
     on:
-      done: proof
+      done: sync_base
       blocked: escalate
+  sync_base:
+    # Merges origin's default branch before the proof, so the proof runs on the merged result; no push.
+    action: sync_base
+    for_each: repos
+    on:
+      ok: proof
+      conflict: resolve
   proof:
     action: proof
     for_each: repos
@@ -83,9 +90,9 @@ nodes:
         next: resolve
         max: 1
   resolve:
-    # The PR conflicts with its base: GitHub runs no CI on it.
+    # The branch conflicts with its base: from sync_base before the proof, or from the CI once the PR is open.
     role: developer
-    prompt: "The pull request conflicts with its base branch. Run git fetch, merge origin's default branch into your branch, resolve the conflicts and commit. Never rebase, never push."
+    prompt: "Your branch conflicts with origin's default branch. Run git fetch, merge origin's default branch into your branch, resolve the conflicts and commit. Never rebase, never push."
     for_each: repos
     on:
       done: proof

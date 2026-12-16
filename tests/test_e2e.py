@@ -147,13 +147,28 @@ class TestHeal(unittest.TestCase):
 
         self.assertEqual([n for n, _ in bench.results("h1")],
                          ["home_worktree", "worktree", "diagnose", "report_diagnosis", "diagnosis_gate", "remedy",
-                          "proof",
-                          "validate", "publish", "report_validation", "wait_ci", "merge_gate", "merge", "cleanup",
+                          "sync_base", "proof", "validate", "publish", "report_validation", "wait_ci", "merge_gate", "merge", "cleanup",
                           "home_cleanup"])
         comments = [body for _, number, body in bench.host.comments if number == 9]
         self.assertEqual(["**reproduced** — Qualification: defect. reproduced", "**approved** — red before, green now"],
                          comments)
         self.assertEqual("merged", next(iter(bench.host.pulls.values())).state)
+
+    def test_a_branch_behind_is_merged_before_the_proof_without_resolve(self):
+        bench = self.bench
+        bench.orch.script("diagnoser", [self.diagnosis()])
+        bench.orch.script("developer", [done("fixed")])
+        bench.orch.script("reviewer", [{"result": "approved", "summary": "red before, green now"}])
+        bench.behind.add(f"{REPO}/.worktrees/fix/9-proof-returns-ok-in-2-ms")
+
+        self.assertEqual("done", bench.play(bench.run("heal", bench.state("heal", "h1", issue=9))))
+
+        nodes = [n for n, _ in bench.results("h1")]
+        self.assertEqual(["remedy", "sync_base", "proof"], nodes[5:8])
+        self.assertNotIn("resolve", nodes)
+        commands = [args for args, _ in bench.processes]
+        merge = next(i for i, args in enumerate(commands) if args[:2] == ["git", "merge"])
+        self.assertLess(merge, commands.index("make test"))
 
     def test_in_review_the_pr_waits_for_the_director(self):
         bench = self.bench
