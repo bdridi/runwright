@@ -263,7 +263,15 @@ def cleanup(ctx: "ActionContext") -> "ActionResult":
     return ActionResult("ok", {"removed": path})
 
 
-ACTIONS = {"worktree": worktree, "proof": proof, "push": push, "open_pull_request": open_pull_request,
+def sync_base(ctx: "ActionContext") -> "ActionResult":
+    """Merge origin's default branch into the branch if it is behind, in the worktree, without pushing.
+
+    A merge that fails is aborted (`git merge --abort`) and returns `conflict`: the workflow sends it to `resolve`.
+    """
+    return _merge_base(_slot(ctx))[1] or ActionResult("ok", {})
+
+
+ACTIONS = {"worktree": worktree, "proof": proof, "sync_base": sync_base, "push": push, "open_pull_request": open_pull_request,
            "wait_ci": wait_ci, "merge": merge, "publish_issues": publish_issues,
            "comment_report": comment_report, "mark_verdict": mark_verdict, "mark_qualified": mark_qualified,
            "mark_outcome": mark_outcome, "comment_source": comment_source, "close_issue": close_issue,

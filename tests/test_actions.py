@@ -429,6 +429,38 @@ class TestActions(unittest.TestCase):
         with mock.patch.object(actions, "_run", fake_run):
             return actions.merge(ctx), calls, ctx
 
+    def _sync_base(self, behind, git_merge_code=0):
+        ctx = _ctx(context={"repos": {"app": {"branch": "b", "worktree": "/wt"}}})
+        calls = []
+
+        def fake_run(args, cwd, shell=False, timeout=0):
+            calls.append(args)
+            if args[1] == "merge-base":
+                return (1 if behind else 0), ""
+            if args[1] == "symbolic-ref":
+                return 0, "origin/main\n"
+            return (git_merge_code if args[1:3] == ["merge", "--no-edit"] else 0), ""
+
+        with mock.patch.object(actions, "_run", fake_run):
+            return actions.sync_base(ctx), calls
+
+    def test_sync_base_up_to_date_does_not_merge(self):
+        r, calls = self._sync_base(behind=False)
+        self.assertEqual("ok", r.result)
+        self.assertNotIn(["git", "merge", "--no-edit", "origin/main"], calls)
+
+    def test_sync_base_merges_a_behind_branch_without_pushing(self):
+        r, calls = self._sync_base(behind=True)
+        self.assertEqual("ok", r.result)
+        self.assertIn(["git", "merge", "--no-edit", "origin/main"], calls)
+        self.assertFalse([c for c in calls if c[1] == "push"])
+
+    def test_sync_base_aborts_a_conflicting_merge_and_returns_conflict(self):
+        r, calls = self._sync_base(behind=True, git_merge_code=1)
+        self.assertEqual("conflict", r.result)
+        self.assertIn(["git", "merge", "--abort"], calls)
+        self.assertFalse([c for c in calls if c[1] == "push"])
+
     def test_merge_waits_for_github_to_compute_the_mergeability_before_merging(self):
         """#52: right after the CI's green light (or the push of a branch update), GitHub recomputes the mergeability
         and

@@ -25,7 +25,7 @@ class BlocksTest(unittest.TestCase):
     def test_c1_each_built_in_action_is_described_and_none_is_missing(self):
         self.assertEqual(set(actions.ACTIONS), set(blocks.BUILTIN))
         built_in = shipyard.blocks(None)["actions"]
-        self.assertEqual(14, len(built_in))
+        self.assertEqual(15, len(built_in))
         self.assertTrue(all(a["what"] and a["results"] and a["plays"] for a in built_in))
         results = {a["name"]: a["results"] for a in built_in}
         self.assertEqual(["ok", "conflict", "base_modified", "red"], results["merge"])
