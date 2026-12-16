@@ -268,11 +268,12 @@ def sync_base(ctx: "ActionContext") -> "ActionResult":
 
     A merge that fails is aborted (`git merge --abort`) and returns `conflict`: the workflow sends it to `resolve`.
     """
-    return _merge_base(_slot(ctx))[1] or ActionResult("ok", {})
+    _, conflict = _merge_base(_slot(ctx))
+    return conflict or ActionResult("ok", {})
 
 
-ACTIONS = {"worktree": worktree, "proof": proof, "sync_base": sync_base, "push": push, "open_pull_request": open_pull_request,
-           "wait_ci": wait_ci, "merge": merge, "publish_issues": publish_issues,
+ACTIONS = {"worktree": worktree, "proof": proof, "sync_base": sync_base, "push": push,
+           "open_pull_request": open_pull_request, "wait_ci": wait_ci, "merge": merge, "publish_issues": publish_issues,
            "comment_report": comment_report, "mark_verdict": mark_verdict, "mark_qualified": mark_qualified,
            "mark_outcome": mark_outcome, "comment_source": comment_source, "close_issue": close_issue,
            "cleanup": cleanup}
@@ -474,7 +475,8 @@ def _merge_base(mine: dict) -> "tuple[bool, ActionResult | None]":
     code, output = _run(["git", "merge", "--no-edit", base], worktree)
     if code != 0:
         _run(["git", "merge", "--abort"], worktree)
-        return False, ActionResult("conflict", {"branch": mine["branch"], "base": base, "output": output[-OUTPUT_TAIL:]})
+        details = {"branch": mine["branch"], "base": base, "output": output[-OUTPUT_TAIL:]}
+        return False, ActionResult("conflict", details)
     return True, None
 
 
