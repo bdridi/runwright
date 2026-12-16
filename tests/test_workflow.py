@@ -82,8 +82,8 @@ class TestWorkflow(unittest.TestCase):
             path.append(node)
             results = flow.nodes[node].on
             node = next(results[r].next for r in ("ok", "done", "approved", "approve") if r in results)
-        self.assertEqual(["worktree", "code", "proof", "validate", "publish", "report_validation", "wait_ci",
-                          "merge_gate", "merge", "cleanup"], path)
+        self.assertEqual(["home_worktree", "worktree", "code", "proof", "validate", "publish", "report_validation",
+                          "wait_ci", "merge_gate", "merge", "cleanup", "home_cleanup"], path)
 
     def test_quick_stays_bare(self):
         """E2 (#20): neither validation nor report, the green proof publishes."""
@@ -102,7 +102,7 @@ class TestWorkflow(unittest.TestCase):
         """#110: every workflow opening the home worktree escalates when its cleanup refuses it."""
         flows = {name: workflow.load(path) for name, path in workflow.discover(None).items()}
         with_home = {name: flow for name, flow in flows.items() if "home_worktree" in flow.nodes}
-        self.assertEqual({"build"}, set(with_home))
+        self.assertEqual({"build", "quick", "strict-quick", "heal"}, set(with_home))
         for name, flow in with_home.items():
             with self.subTest(workflow=name):
                 self.assertEqual(workflow.Transition("escalate"), flow.nodes["home_cleanup"].on["red"])

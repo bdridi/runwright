@@ -2,8 +2,14 @@ name: quick
 family: building
 input: issue
 description: A small issue straight to a merged pull request, without a plan or a review.
-start: worktree
+start: home_worktree
 nodes:
+  home_worktree:
+    # Without for_each: the home repo's worktree, opened up front so a consulted architect commits there (a contract
+    # the other repos copy) and `publish` pushes it; the `worktree` node reuses it if the home is in play.
+    action: worktree
+    on:
+      ok: worktree
   worktree:
     action: worktree
     for_each: repos
@@ -68,4 +74,11 @@ nodes:
     action: cleanup
     for_each: repos
     on:
+      ok: home_cleanup
+  home_cleanup:
+    # The home's worktree, when nothing put it in play (already removed otherwise).
+    # `red`: it holds commits that are on no remote, the owner pushes them or abandons them.
+    action: cleanup
+    on:
       ok: done
+      red: escalate

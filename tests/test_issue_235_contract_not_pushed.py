@@ -27,9 +27,10 @@ class TestContratDUnArchitecteConsulteEnStrictQuick(EngineCase):
         self.host.issues[("acme/app", 7)].body = '```toml # runwright\nrepos = ["api"]\n```'
 
     def _strict_quick(self):
-        """Le cœur de `strict-quick` : pas de plan ni de `home_worktree`, worktree, code puis publication par repo."""
+        """Le cœur de `strict-quick` : pas de plan, mais le `home_worktree`, puis worktree, code et publication par repo."""
         return workflow(
-            "worktree",
+            "home_worktree",
+            node("home_worktree", "action", ["worktree"], {"ok": "worktree"}),
             node("worktree", "action", ["worktree"], {"ok": "code"}, for_each="repos"),
             node("code", "role", "developer", {"done": "publish", "blocked": "escalate"}, for_each="repos"),
             node("publish", "action", ["push", "open_pull_request"], {"ok": "done"}, for_each="repos"),
