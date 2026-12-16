@@ -250,9 +250,9 @@ repo, §11), `in_play`, `focus`, `repo_path`, `reports` (the last report per nod
 An action: `def name(ctx: ActionContext) -> ActionResult`; `ActionResult(result: str, data: dict)`. The registry
 `ACTIONS: dict[str, callable]`. `ActionContext` gives `state`, `ports`, `config`, `repo` (for `for_each`). Built-in:
 `worktree` (branch `<prefix>/<issue>-<slug>`, see below, + worktree through the orchestrator), `proof` (the project's `proof` command in the
-worktree, `ok`/`red`), `push` (git push of the branch; it plays every repo in play, focus or not), `open_pull_request` (reuses an existing PR), `wait_ci`
+worktree, `ok`/`red`), `sync_base` (merges origin's default branch into the branch when it is behind, in the worktree, without pushing; `ok`, or `conflict` after `git merge --abort`, which the workflows send to `resolve`), `push` (git push of the branch; it plays every repo in play, focus or not), `open_pull_request` (reuses an existing PR), `wait_ci`
 (`ok`/`red`/waits for a `ci.*` fact; `conflict` on a conflicting PR, which the workflows send to the `resolve` node:
-the developer merges the default branch into it; without any check after `[ci] grace_seconds`, `no_checks`, which
+the developer merges the default branch into it, the safety net of a base that moved during the review and the CI; without any check after `[ci] grace_seconds`, `no_checks`, which
 escalates,
 unless the repo declares itself without CI with `ci_required = false`, or the project with `[ci] required = false`;
 `unknown_mergeable` if GitHub does not say the mergeability; it plays every repo in play, focus or not), `merge` (nothing if already merged; `conflict` on a PR conflicting with its base; `base_modified` if the base moves during
@@ -596,15 +596,17 @@ machine_lanes = 10             # all projects together; reserved to the plugin a
 | File | Family | What it does |
 |---|---|---|
 | `shape.yaml` | shaping | a request, or backlog issues (Ideas, Needs, a qualified Opportunity) → a ready feature (product, architect advice: size tiny/small/medium/large and technical points) → gate `ready` → `publish_issues` |
-| `build.yaml` | building | an issue → `worktree` → plan (architect) → gate `plan` → code (developer) → `proof` → `push` + `open_pull_request` → review (reviewer) → `wait_ci` → gate `merge` → `merge` → `cleanup` |
-| `quick.yaml` | building | an issue → `worktree` → code (developer) → `proof` → `push` + `open_pull_request` → `wait_ci` → gate `merge` → `merge` → `cleanup` |
-| `strict-quick.yaml` | building | an issue → `worktree` → code (developer) → `proof` → validate (reviewer) → `push` + `open_pull_request` → `comment_report` → `wait_ci` → gate `merge` → `merge` → `cleanup` |
-| `heal.yaml` | building | a Bug → `worktree` → diagnose (diagnoser: qualifies, reproduces by a test committed red, cause, remedy) → `comment_report` → gate `diagnosis` → remedy (developer) → `proof` → validate (reviewer: replays the repro) → `push` + `open_pull_request` → `comment_report` → `wait_ci` → gate `merge` → `merge` → `cleanup`; `not_reproduced`/`not_a_bug`: the report on the issue, which stays open |
+| `build.yaml` | building | an issue → `worktree` → plan (architect) → gate `plan` → code (developer) → `sync_base` → `proof` → `push` + `open_pull_request` → review (reviewer) → `wait_ci` → gate `merge` → `merge` → `cleanup` |
+| `quick.yaml` | building | an issue → `worktree` → code (developer) → `sync_base` → `proof` → `push` + `open_pull_request` → `wait_ci` → gate `merge` → `merge` → `cleanup` |
+| `strict-quick.yaml` | building | an issue → `worktree` → code (developer) → `sync_base` → `proof` → validate (reviewer) → `push` + `open_pull_request` → `comment_report` → `wait_ci` → gate `merge` → `merge` → `cleanup` |
+| `heal.yaml` | building | a Bug → `worktree` → diagnose (diagnoser: qualifies, reproduces by a test committed red, cause, remedy) → `comment_report` → gate `diagnosis` → remedy (developer) → `sync_base` → `proof` → validate (reviewer: replays the repro) → `push` + `open_pull_request` → `comment_report` → `wait_ci` → gate `merge` → `merge` → `cleanup`; `not_reproduced`/`not_a_bug`: the report on the issue, which stays open |
 | `qualify.yaml` | shaping | a `proposed` Opportunity → draft (product) → advice (architect) → verdict (product, a single rework of the advice) → `mark_verdict` (label `verdict:<verdict>`, only one; with `not yet`, an Opportunity becomes an `Idea` through `set_issue_type`; verdict absent or unknown: escalation, nothing set) → `comment_report` → `mark_qualified` (status `qualified`, never `ready` nor closing); no worktree, no gate |
 | `spike.yaml` | building | a `ready` Spike → `worktree` → spike (architect alone: the least throwaway code that settles the hypothesis, committed on the run's branch, never pushed by it; `done` or `blocked`) → `push` (the branch, without PR nor merge) → `mark_outcome` (label `outcome:<outcome>`, only one; absent or unknown: escalation, nothing set) → `comment_source` (node `source`, per repo: `Spiked in #<spike>: <outcome> — <link to the branch>` on the source, skipped without a source) → `comment_report` (`Outcome:` on the first line) → `close_issue` → `cleanup`; no proof, no review, no gate; one repo per spike (the report is that of the last architect if there are two) |
 
 In `build`, `heal`, `quick` and `strict-quick`, a `wait_ci` in `conflict` (PR in conflict with its base)
 leads to `resolve` (developer: merges the default branch, only once) → `proof`, then the rest of the workflow.
+The same `resolve` takes the `conflict` of `sync_base`, the mechanical merge of the default branch played before the `proof`
+(no push: `push` publishes after a green proof).
 
 A `merge` in `base_modified` ("Base branch was modified") goes back to `wait_ci` in these four workflows; `shape`,
 without CI, replays `merge`. Two returns at most, then the run escalates `merge.loop`; a project workflow that
