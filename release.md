@@ -1,5 +1,16 @@
 # Release notes
 
+## 0.74.0
+
+### Features
+
+- A branch behind the default branch is merged mechanically before the proof, with no agent; a conflict still goes to `resolve`. (#240)
+
+### Fixes
+
+- A contract committed in the home by a consulted architect during `quick`, `strict-quick` or `heal` is now published (their workflows open the home's worktree up front), a relayed architect works in the home's worktree, and an escalation after a role's report carries that report's summary. (#235)
+- A reask or an answer during a consult keeps the node waiting for the consulted role, and its question reaches the owner. (#237)
+
 ## 0.73.0
 
 ### Features
