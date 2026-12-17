@@ -164,6 +164,8 @@ class Run:
         consult = (self.state.waiting or {}).get("consult")
         if consult and message.body.get("unit") == consult["unit"]:
             self.state.waiting["consult"] = None
+            reported = (message.body.get("data") or {}).get("repos")
+            self._correct_repos(scope.widened_in_play(self.state.context, reported))
             return self._restart(self.state.node, f"Answer of the {consult['role']}: {message.body.get('summary', '')}")
         relayed = str(message.body.get("unit")).endswith(RELAY)
         unit = self._live_unit(message)
@@ -190,8 +192,7 @@ class Run:
         data = body.get("data") or {}
         if data.get("drafts"):
             self.state.context["drafts"] = data["drafts"]
-        if data.get("repos"):
-            self._correct_repos(data["repos"])
+        self._correct_repos(data.get("repos"))
         if isinstance(data.get("gates"), dict):
             self._tighten_gates(data["gates"])
 
@@ -201,7 +202,10 @@ class Run:
         self.state.gates = trust.tighten(self.state.gates, known)
         self._log("gates", self.state.node, gates=self.state.gates)
 
-    def _correct_repos(self, reported: list) -> None:
+    def _correct_repos(self, reported: list | None) -> None:
+        """The repos a role reports replace those in play; nothing reported, nothing changes."""
+        if not reported:
+            return
         try:
             self.state.context["in_play"] = scope.resolve_in_play(self._configured(), None, list(reported))
         except ValueError as error:
@@ -251,8 +255,7 @@ class Run:
         self.orch.answer_worker(unit["worker"], relay["ask_id"], answer)
         self._log("answer", unit["node"], ask_id=relay["ask_id"], answer=answer, by=relay["role"])
         unit.update(relay=None, active_at=self.clock())
-        if widened := scope.widened_in_play(self.state.context, (message.body.get("data") or {}).get("repos")):
-            self._correct_repos(widened)
+        self._correct_repos(scope.widened_in_play(self.state.context, (message.body.get("data") or {}).get("repos")))
 
     def _keep_late_answer(self, message) -> None:
         """The answer of a relay nobody awaits any more: kept in the journal and on the open escalation."""
@@ -275,7 +278,7 @@ class Run:
                 self.ports.code_host.add_label(self.state.project, self.state.issue, "decided-alone")
         effects = {"approve": self._decide, "revise": self._decide, "retry": self._retry, "send_back": self._send_back,
                    "answer": self._answer, "consult": self._consult, "reask": self._nudge, "resume": self._nudge,
-                   "rerun_ci": self._rerun_ci, "override": self._override, "park": self._park}
+                   "rerun_ci": self._rerun_ci, "override": self._override, "park": lambda *_: self._end("parked")}
         effects[remedy.remedy](remedy, self.workflow.nodes[self.state.node])
 
     def _refuse_remedy(self, reason: str) -> None:
@@ -298,9 +301,6 @@ class Run:
     def _send_back(self, remedy: Remedy, node) -> None:
         if remedy.node in self.workflow.nodes:
             self._restart(remedy.node, remedy.instruction, remedy.repo)
-
-    def _park(self, remedy: Remedy, node) -> None:
-        self._end("parked")
 
     def _restart(self, name: str, instruction: str | None, repo: str | None = None) -> None:
         self._stop_workers()
