@@ -1,11 +1,11 @@
-"""Reproduction de #243 : le contrat qu'un architecte consulté par le first-mate (remède `consult`) commite dans la
-home n'est jamais poussé.
+"""Reproduction of #243: the contract that an architect consulted by the first-mate (`consult` remedy) commits in the
+home is never pushed.
 
-Dans heal-196-0b4c (0.74.0, FlowNestFR/flownest-specs#196), le reviewer de `api` escalade (`validate.escalate`). Le
-first-mate répond par le remède `consult` de l'architecte, qui commite le contrat (183e1d4) dans le worktree de la home
-ouvert par `home_worktree`. #235 n'a couvert que l'architecte relayé (une question `ask` d'un développeur) : la réponse
-d'une consultation (`Run._on_report`, branche `consult`) relance le nœud avec son résumé et jette son `data.repos`. La
-home n'entre jamais en jeu, `publish` ne la pousse pas, et le `contract-sync` de la PR d'`api` lit `main` de specs.
+In heal-196-0b4c (0.74.0, FlowNestFR/flownest-specs#196), the reviewer of `api` escalates (`validate.escalate`). The
+first-mate answers with the `consult` remedy of the architect, who commits the contract (183e1d4) in the home worktree
+opened by `home_worktree`. #235 only covered the relayed architect (a developer's `ask` question): the answer of a
+consultation (`Run._on_report`, `consult` branch) restarts the node with its summary and drops its `data.repos`. The
+home never enters play, `publish` does not push it, and the `contract-sync` of the api PR reads `main` of specs.
 """
 
 import unittest
@@ -15,9 +15,9 @@ from tests.test_e2e import PROJECT, SPECS, API, BenchWithoutCi, done
 APPROVED = {"result": "approved", "summary": "ok"}
 
 
-class TestContratDUnArchitecteConsulteParLeFirstMate(unittest.TestCase):
+class TestContractOfAnArchitectConsultedByTheFirstMate(unittest.TestCase):
 
-    def test_heal_publie_le_commit_home_de_l_architecte_consulte(self):
+    def test_heal_publishes_the_home_commit_of_the_consulted_architect(self):
         bench = BenchWithoutCi(repos=[SPECS, API])
         bench.host.add_issue(PROJECT, 7, "Fix the totals", type="Bug",
                              body='```toml # runwright\nrepos = ["api"]\n```')
