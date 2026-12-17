@@ -1,5 +1,11 @@
 # Release notes
 
+## 0.74.1
+
+### Fixes
+
+- The home contract committed by an architect consulted by the first-mate now joins the repos in play, so `publish` pushes it. (#243)
+
 ## 0.74.0
 
 ### Features
