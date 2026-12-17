@@ -672,7 +672,7 @@ folder, named like the GitHub repo of `project` (like the folder if `project` is
   repo's folder. When the architect commits there (an ADR, a contract read by the other repos), they add the home to
   `data.repos`; the home then plays the whole `for_each` cycle in config order (its `worktree` is reused), so it merges
   before the code repos. The home also enters play when an architect consulted during building commits there: the
-  `data.repos` of their relayed report adds, to the repos in play, those that already have a worktree in the run
+  `data.repos` of their report (relayed through a developer's `ask`, or the answer to a first-mate's `consult`) adds, to the repos in play, those that already have a worktree in the run
   (`scope.widened_in_play`; `quick`, `strict-quick` and `heal`, which have no plan, also open the home's worktree up front
   with `home_worktree`, and `home_cleanup` escalates if it holds a commit nobody reported), never removing any; the units of the current node do not change, the following `for_each`
   nodes play it. A home entering play after `publish` has no PR: `wait_ci` escalates `action.error` and the remedy is
