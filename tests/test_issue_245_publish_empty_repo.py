@@ -50,6 +50,37 @@ class TestPublishOfARepoWithoutCommit(unittest.TestCase):
                          "the branch holds no commit over origin/main (the developer had no task in this repo), "
                          "yet open_pull_request asks the code host for a pull request: GitHub refuses it with "
                          "'No commits between main and <branch>' and publish escalates action.error")
+        slot = ctx.state.context["repos"]["app"]
+        self.assertTrue(slot.get("no_changes"))
+        self.assertNotIn("pr", slot)
+
+    def _marked_ctx(self):
+        ctx = _ctx(context={"repos": {"app": {"branch": BRANCH, "worktree": str(self.worktree)}}})
+        actions.open_pull_request(ctx)
+        return ctx
+
+    def test_wait_ci_skips_a_repo_marked_without_changes(self):
+        result = actions.wait_ci(self._marked_ctx())
+
+        self.assertEqual("ok", result.result)
+        self.assertIn("skipped", result.data)
+
+    def test_merge_skips_a_repo_marked_without_changes(self):
+        result = actions.merge(self._marked_ctx())
+
+        self.assertEqual("ok", result.result)
+        self.assertIn("skipped", result.data)
+
+    def test_a_commit_made_later_gets_its_pull_request_and_drops_the_marker(self):
+        ctx = self._marked_ctx()
+        _git("commit", "--allow-empty", "-m", "work", cwd=self.worktree)
+
+        result = actions.open_pull_request(ctx)
+
+        self.assertEqual("ok", result.result)
+        slot = ctx.state.context["repos"]["app"]
+        self.assertNotIn("no_changes", slot)
+        self.assertIsNotNone(slot.get("pr"))
 
 
 if __name__ == "__main__":
