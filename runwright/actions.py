@@ -88,6 +88,10 @@ def open_pull_request(ctx: "ActionContext") -> "ActionResult":
     """Reuse the branch's PR if there is one, else open it in the repo's GitHub repo."""
     mine, host, project = _slot(ctx), ctx.ports.code_host, _host_project(ctx)
     existing = host.find_pull_request(project, mine["branch"])
+    mine.pop("no_changes", None)
+    if existing is None and _holds_no_commit(mine):
+        mine["no_changes"] = True
+        return _skipped(mine)
     pr, reused = existing or _open(ctx, project, mine["branch"]), existing is not None
     mine.update(pr=pr.number, pr_url=getattr(pr, "url", "") or "")
     return ActionResult("ok", {"pr": pr.number, **({"reused": True} if reused else {})})
@@ -99,6 +103,8 @@ def wait_ci(ctx: "ActionContext") -> "ActionResult":
 
     "Absent" and "unknown mergeability" are only believed after the grace delay `[ci] grace_seconds`.
     """
+    if _slot(ctx).get("no_changes"):
+        return _skipped(_slot(ctx))
     merged = _already_merged(ctx)
     if merged:
         return merged
@@ -131,6 +137,8 @@ def merge(ctx: "ActionContext") -> "ActionResult":
     A mergeability still unknown after the grace delay does not prevent trying the merge, once.
     A base that moves during the merge returns `base_modified`, the branch updated again: the workflow replays it.
     """
+    if _slot(ctx).get("no_changes"):
+        return _skipped(_slot(ctx))
     host, number, project = ctx.ports.code_host, _pr_number(ctx), _host_project(ctx)
     merged = _already_merged(ctx)
     if merged:
@@ -335,6 +343,19 @@ def _slot(ctx: "ActionContext") -> dict:
 def _host_project(ctx: "ActionContext") -> str:
     """The GitHub repo (`owner/repo`) of the repo: its `project` key, else the run's project."""
     return ctx.repo.get("project") or ctx.state.project
+
+
+def _holds_no_commit(mine: dict) -> bool:
+    """True when the branch holds no commit over the default branch: GitHub refuses a pull request for it."""
+    worktree = mine.get("worktree")
+    if not worktree:
+        return False
+    code, output = _run(["git", "rev-list", "--count", f"{_default_ref(worktree)}..HEAD"], worktree)
+    return code == 0 and output.strip() == "0"
+
+
+def _skipped(mine: dict) -> "ActionResult":
+    return ActionResult("ok", {"skipped": f"no commit on {mine['branch']} over its base: nothing to publish"})
 
 
 def _pr_number(ctx: "ActionContext") -> int:
