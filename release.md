@@ -1,5 +1,11 @@
 # Release notes
 
+## 0.74.2
+
+### Fixes
+
+- Publish no longer fails on a repo in play whose branch holds no commit over its base: no pull request is opened for it, and `wait_ci` and `merge` skip it. (#245)
+
 ## 0.74.1
 
 ### Fixes
