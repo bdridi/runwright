@@ -12,8 +12,8 @@ does not fit the hosted runner of the vision.
 
 ## Proposal
 
-A machine-only setting says where the sessions open: `orca` (the default until `orca-removed`) or `tmux`. With
-`tmux`, Runwright opens each agent in a tmux window and needs Orca for nothing:
+Runwright opens each agent in a tmux window and needs Orca for nothing. The factory has its own tmux server:
+the director's own tmux sessions never meet it, and a plain `tmux attach` does not show it.
 
 - one tmux session per project, named after the project, with one window per agent of that project (a run, each of
   its workers, a captain), titled as today's terminals;
@@ -25,8 +25,8 @@ Closing the terminal application stops nothing.
 
 ## Criteria
 
-**C1: a machine set to tmux runs without Orca.**
-Given `tmux` chosen in `~/.runwright/config.toml` and the Orca application closed, when the director runs
+**C1: the machine runs without Orca.**
+Given the Orca application closed, when the director runs
 `runwright setup`, then the first-mate, the monitor and the dashboard run in the tmux session `runwright`, and
 `runwright doctor` checks `tmux` and no longer `orca`. Without tmux installed, setup and doctor say so and name
 the fix.
@@ -45,13 +45,11 @@ shows it again.
 Given a first-mate idle in tmux, when an escalation reaches its mailbox, then the monitor wakes it; a silent worker
 is nudged; `runwright upgrade` restarts the monitor and the dashboard in their windows.
 
-**C5: the switch is refused while a run is live.**
-Given a live run opened in Orca, when the setting is changed to `tmux`, then every command that would open a
-session refuses, naming the live runs and the way out (let them end or park them, then `runwright setup`). A
-parked run resumes in tmux.
-
 ## Out of scope
 
+- Carrying anything over from Orca. The exit is made in one go, machine docked, no run live nor parked: mail,
+  worktrees and sessions left in Orca are not migrated (director's decision, 2026-12-21).
+- A setting to choose between Orca and tmux.
 - The cockpit's sidebar (`cockpit-sidebar`).
 - Reopening the sessions after the machine reboots: as today, the director runs `runwright setup` and resumes.
 - A project and its tmux session on another machine.

@@ -14,8 +14,7 @@ unreadable (`consumer_fenced`, `stable_pane_required`): nobody is woken, a gate 
 
 Runwright keeps the mail itself, in the machine's folder. A mailbox belongs to its address (`run:<id>`,
 `first-mate`, `captain:<project>:<mission>`), never to a terminal: whoever reads for that address reads it, from
-any terminal. Each message is acknowledged on its own. This holds whatever opens the terminals (Orca or tmux), so
-it is useful before the rest of the exit is delivered.
+any terminal. Each message is acknowledged on its own.
 
 ## Criteria
 
@@ -35,12 +34,9 @@ shows the new note only, and `runwright doctor` reports no acknowledged mail lef
 Given a developer that asks the architect with `runwright ask`, when the answer comes 40 minutes later, then the
 developer receives it and goes on; when the run is stopped meanwhile and resumed, the question is still pending.
 
-**C5: mail in flight is not lost at the change.**
-Given a machine upgraded to the version that brings this feature while the first-mate's mailbox holds unread
-notes in Orca, then `runwright upgrade` either carries them over or refuses and names them; it never drops one
-silently.
-
 ## Out of scope
 
+- Carrying anything over from Orca. The exit is made in one go, machine docked, no run live nor parked: mail,
+  worktrees and sessions left in Orca are not migrated (director's decision, 2026-12-21).
 - Where the terminals open (`sessions-in-tmux`) and the worktrees (`worktrees-by-git`).
 - Mail between two machines (a laptop and a VPS).

@@ -28,11 +28,9 @@ gets that same worktree back, never a suffixed branch.
 Given a parked run whose worktree folder was deleted by hand, when the director runs `runwright abandon <id>`, then
 it succeeds and the run is abandoned.
 
-**C4: the worktrees Orca made still end well.**
-Given a run started before this feature, its worktree under `~/orca/workspaces/`, when it finishes or is abandoned
-after the upgrade, then its worktree is removed all the same.
-
 ## Out of scope
 
+- Carrying anything over from Orca. The exit is made in one go, machine docked, no run live nor parked: mail,
+  worktrees and sessions left in Orca are not migrated (director's decision, 2026-12-21).
 - Moving the existing worktrees to the new folder.
 - A setting for the worktrees' folder.
