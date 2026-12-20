@@ -14,17 +14,17 @@ every terminal at a glance, by project; leaving it must not cost that view.
 the right that lists every open session, grouped by project, the machine's group (`runwright`) first:
 
 ```
-+--------------------------------------------+----------------------+
-|                                            | runwright            |
-|  (the selected session, full size:         |   first-mate         |
-|   the director types in it)                |   monitor            |
-|                                            |   dashboard          |
-|                                            | orchard              |
-|                                            | > build-12  run      |
-|                                            |   build-12  developer|
-|                                            | flownest             |
-|                                            |   captain #40        |
-+--------------------------------------------+----------------------+
++----------------------+--------------------------------------------+
+| runwright            |                                            |
+| > first-mate         |  (the selected session, full size:         |
+|   monitor            |   the director types in it)                |
+|   dashboard          |                                            |
+| orchard              |                                            |
+|   build-12  run      |                                            |
+|   build-12  developer|                                            |
+| flownest             |                                            |
+|   captain #40        |                                            |
++----------------------+--------------------------------------------+
 ```
 
 ## Criteria
@@ -36,7 +36,8 @@ selected and shown in the main area.
 
 **C2: a click shows the session.**
 Given the cockpit open, when the director clicks `build-12 developer` (or moves to it with the arrows and presses
-Enter), then that session fills the main area, its line is marked, and what the director types goes to it.
+Enter), then that session fills the main area, its line is marked, and what the director types goes to it at once, with no
+other click or key: clicking `first-mate` is how the director chats with the first-mate.
 
 **C3: the list follows the factory.**
 Given the cockpit open, when a run starts or a session closes, then its line appears or disappears within a few
