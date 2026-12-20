@@ -1,0 +1,59 @@
+# Cockpit: a sidebar lists the sessions by project, one click shows one
+
+Source: the director, interactive shaping of 2026-12-21 (`shape-req-f066`): leave Orca, whose updates broke the
+factory (#250).
+
+## Problem
+
+With tmux alone, the director sees one session at a time and must call tmux's tree to reach another. Orca showed
+every terminal at a glance, by project; leaving it must not cost that view.
+
+## Proposal
+
+`runwright cockpit` opens one tmux view in two parts: a main area that shows one session, and a narrow sidebar on
+the right that lists every open session, grouped by project, the machine's group (`runwright`) first:
+
+```
++--------------------------------------------+----------------------+
+|                                            | runwright            |
+|  (the selected session, full size:         |   first-mate         |
+|   the director types in it)                |   monitor            |
+|                                            |   dashboard          |
+|                                            | orchard              |
+|                                            | > build-12  run      |
+|                                            |   build-12  developer|
+|                                            | flownest             |
+|                                            |   captain #40        |
++--------------------------------------------+----------------------+
+```
+
+## Criteria
+
+**C1: every open session is listed under its project.**
+Given the first-mate, the monitor, the dashboard, a run of `orchard` with one developer and a captain of
+`flownest`, when the director runs `runwright cockpit`, then the sidebar shows them as above, the first-mate
+selected and shown in the main area.
+
+**C2: a click shows the session.**
+Given the cockpit open, when the director clicks `build-12 developer` (or moves to it with the arrows and presses
+Enter), then that session fills the main area, its line is marked, and what the director types goes to it.
+
+**C3: the list follows the factory.**
+Given the cockpit open, when a run starts or a session closes, then its line appears or disappears within a few
+seconds without any action; when the session shown closes, the first-mate is shown instead.
+
+**C4: the cockpit is only a view.**
+Given the cockpit open, when the director closes it or their terminal application, then no session stops; a second
+`runwright cockpit` shows the same sessions.
+
+## Out of scope
+
+- Marks on a line (waiting for the director, silent, escalated): the dashboard shows them.
+- Closing, restarting or launching from the sidebar.
+- Several sessions shown side by side.
+
+## Glossary
+
+- **cockpit** (code `cockpit`; UI "cockpit"): the director's tmux view of every session, with its sidebar.
+
+Preview: skipped
