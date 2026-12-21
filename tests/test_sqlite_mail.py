@@ -65,5 +65,49 @@ class SendAndCheckTest(MailCase):
         self.assertFalse(self.mail.has_unread("first-mate"))
 
 
+class AckTest(MailCase):
+    def test_acknowledged_messages_never_come_back_and_hide_nothing(self):
+        for number in range(150):
+            self.mail.ack("first-mate", self.mail.send("first-mate", "fact", {"n": number}, "director"))
+        self.assertFalse(self.mail.has_unread("first-mate"))
+
+        self.mail.send("first-mate", "fact", {"n": "new"}, "director")
+
+        self.assertEqual(self.bodies(), [{"n": "new"}])
+        self.assertTrue(self.mail.has_unread("first-mate"))
+
+    def test_acknowledging_twice_is_harmless(self):
+        message_id = self.mail.send("first-mate", "fact", {}, "director")
+
+        self.mail.ack("first-mate", message_id)
+        self.mail.ack("first-mate", message_id)
+
+        self.assertEqual(self.bodies(), [])
+
+    def test_an_address_does_not_acknowledge_the_mail_of_another(self):
+        message_id = self.mail.send("first-mate", "fact", {}, "director")
+
+        self.mail.ack("run:r1", message_id)
+
+        self.assertTrue(self.mail.has_unread("first-mate"))
+
+
+class CloseBoxTest(MailCase):
+    def test_a_closed_box_loses_its_mail_and_another_keeps_its_own(self):
+        self.mail.send("captain:acme:7", "fact", {"n": 1}, "director")
+        self.mail.send("first-mate", "fact", {"n": 2}, "director")
+
+        self.mail.close_box("captain:acme:7")
+
+        self.assertEqual(self.bodies("captain:acme:7"), [])
+        self.assertEqual(self.bodies(), [{"n": 2}])
+
+    def test_without_a_mail_file_there_is_nothing_to_close_nor_acknowledge(self):
+        self.mail.close_box("captain:acme:7")
+        self.mail.ack("captain:acme:7", "unknown")
+
+        self.assertFalse(self.path.parent.exists())
+
+
 if __name__ == "__main__":
     unittest.main()

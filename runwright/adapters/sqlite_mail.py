@@ -55,7 +55,20 @@ class SqliteMail:
     def has_unread(self, address):
         return bool(self._unread(address))
 
+    def ack(self, address, message_id):
+        self._change("UPDATE messages SET acked_at = ? WHERE id = ? AND recipient = ? AND acked_at IS NULL",
+                     _now(), message_id, address)
+
+    def close_box(self, address):
+        self._change("DELETE FROM messages WHERE recipient = ?", address)
+
     # ---------- the details ----------
+
+    def _change(self, statement: str, *values) -> None:
+        """Change what is already written; without a mail file there is nothing to change."""
+        if self._path.is_file():
+            with self._writing() as db:
+                db.execute(statement, values)
 
     def _unread(self, address: str) -> list[Message]:
         with self._reading() as db:
