@@ -65,11 +65,18 @@ CALLER_EVIDENCE = ("ORCA_TERMINAL_HANDLE", "ORCA_PANE_KEY", "ORCA_AGENT_LAUNCH_T
 CALLER_OPTIONS = ("--from", "--terminal")  # an orchestration command that passes these names its caller itself
 
 
+def _mails_a_run(args: list[str]) -> bool:
+    """#259: an `orchestration send` to a `run:` mailbox. Sent with a worker's identity, Orca 1.4.315 records it as a
+    passive progress note of the worker's dispatch, never as mail: the run never gets the report."""
+    return args[:2] == ["orchestration", "send"] and "--to" in args and \
+        args[args.index("--to") + 1:][:1] != [] and args[args.index("--to") + 1].startswith("run:")
+
+
 def caller_env(args: list[str], env) -> dict:
     """The environment of an orca command: an orchestration command that names its caller (`--from`, `--terminal`)
     carries neither the identity of the agent session that runs runwright nor that of its terminal, else Orca refuses
     it (`consumer_fenced`)."""
-    if args[:1] != ["orchestration"] or not set(CALLER_OPTIONS) & set(args):
+    if args[:1] != ["orchestration"] or not (set(CALLER_OPTIONS) & set(args) or _mails_a_run(args)):
         return dict(env)
     return {name: value for name, value in env.items() if name not in AGENT_SESSION_IDENTITY + CALLER_EVIDENCE}
 
@@ -142,7 +149,10 @@ class Orca:
         else:
             command = ["orchestration", "send", "--to", f"run:{run}", "--type", "status",
                        "--subject", f"{kind} from {sender}", "--body", text, "--json"]
-        return _first_text(self._json(command), ("messageId", "id")) or ""
+        response = self._json(command)
+        if _find_key(response, "recorded") is not None:  # #259: Orca kept it as a note, nobody gets it
+            raise OrcaError(f"orca kept the {kind} for {to} as a progress note, not as mail: it was not delivered")
+        return _first_text(response, ("messageId", "id")) or ""
 
     def ask(self, run: str, body: dict, sender: str) -> str | None:
         """Ask a worker's question with Orca's native `ask`, which blocks (`--wait`) and returns the answer."""
@@ -538,3 +548,17 @@ def _find_list(value, key: str) -> list:
             return value[key]
         return next((found for item in value.values() if (found := _find_list(item, key))), [])
     return []
+
+
+def _find_key(value, key: str):
+    """The value of the first `key` anywhere in a JSON response, else None."""
+    if isinstance(value, dict):
+        if key in value:
+            return value[key]
+        value = list(value.values())
+    if isinstance(value, list):
+        for item in value:
+            found = _find_key(item, key)
+            if found is not None:
+                return found
+    return None
