@@ -168,8 +168,8 @@ def _notify_agents(ports, detail: dict) -> list[str]:
 def _notify(ports, address: str, detail: dict) -> str:
     body = {"fact": FACT, "subject": f"runwright {detail['to']}", "detail": detail}
     try:
-        ports.orchestrator.send(address, "fact", body, SENDER)
-    except Exception as error:  # a missing mailbox must not stop the upgrade: we say so
+        ports.mail.send(address, "fact", body, SENDER)
+    except Exception as error:  # a failed send must not stop the upgrade: we say so
         return f"{address}: not notified ({error})"
     return f"{address}: notified ({FACT}), session kept"
 

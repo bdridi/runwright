@@ -10,6 +10,7 @@ from unittest import mock
 
 from runwright import effective
 from runwright.adapters.fake_code_host import FakeCodeHost
+from runwright.adapters.fake_mail import FakeMail
 from runwright.adapters.fake_orchestrator import FakeOrchestrator
 from runwright.adapters.sqlite_store import SqliteStore
 from runwright.config import load_config
@@ -99,7 +100,7 @@ class LaunchViewTest(EffectiveTestCase):
 
     def view(self, number: int) -> list[str]:
         config = {**load_config(str(self.project_dir)), "project_dir": str(self.project_dir)}
-        ports = Ports(self.host, FakeOrchestrator(), self.store, config)
+        ports = Ports(self.host, mail := FakeMail(), FakeOrchestrator(mail), self.store, config)
         return effective.launch_view(ports, config, PROJECT, number)
 
     def test_e6_without_type_or_size_the_launch_says_build_and_the_machine_trust(self):

@@ -39,7 +39,7 @@ class UpgradeTest(unittest.TestCase):
     def setUp(self):
         self.ports, self.config = make_ports()
         self.addCleanup(self.ports.store.close)
-        self.orch = self.ports.orchestrator
+        self.mail, self.orch = self.ports.mail, self.ports.orchestrator
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.home = Path(folder.name, "home")
@@ -86,7 +86,7 @@ class UpgradeTest(unittest.TestCase):
         self.assertFalse(self.launcher.exists())
         self.assertFalse((self.home / "version").exists())
         self.assertFalse((self.home / "upgrade.lock").exists())
-        self.assertEqual((self.orch.sent, self.orch.restarted), ([], []))
+        self.assertEqual((self.mail.sent, self.orch.restarted), ([], []))
 
     # ---------- the guards ----------
 
@@ -107,7 +107,7 @@ class UpgradeTest(unittest.TestCase):
         self.assertFalse(self.launcher.exists())
         self.assertFalse((self.home / "version").exists())
         self.assertFalse((self.home / "upgrade.lock").exists())
-        self.assertEqual(([], ["machine.docking"]), (self.orch.restarted, [m.body.get("fact") for m in self.orch.sent]))
+        self.assertEqual(([], ["machine.docking"]), (self.orch.restarted, [m.body.get("fact") for m in self.mail.sent]))
 
     def test_refuses_if_an_upgrade_already_holds_the_lock_and_leaves_it_in_place(self):
         (self.home / "upgrade.lock").write_text("123")
@@ -144,7 +144,7 @@ class UpgradeTest(unittest.TestCase):
                                                          "park_gated": False, "parked": []}))
         self._upgrade()
         self.assertEqual({}, configuring.dock_state())
-        facts = [message.body["fact"] for message in self.orch.messages_to("first-mate", "fact")]
+        facts = [message.body["fact"] for message in self.mail.messages_to("first-mate", "fact")]
         self.assertEqual(["runwright.upgraded", "machine.sailing"], facts)
 
     # ---------- the version ----------
@@ -163,7 +163,7 @@ class UpgradeTest(unittest.TestCase):
         report = self._upgrade()
         self.assertEqual(report[0], "version: already on 0.6.0")
         self.assertTrue(self.launcher.exists())
-        self.assertEqual((self.orch.sent, self.orch.restarted), ([], []))
+        self.assertEqual((self.mail.sent, self.orch.restarted), ([], []))
 
     def test_installs_the_launcher(self):
         report = self._upgrade()
@@ -177,19 +177,19 @@ class UpgradeTest(unittest.TestCase):
         active = self._captain(1, "running")
         self._captain(0, "closed")
         report = self._upgrade()
-        facts = [(message.to, message.body["fact"]) for message in self.orch.sent if message.kind == "fact"]
+        facts = [(message.to, message.body["fact"]) for message in self.mail.sent if message.kind == "fact"]
         self.assertEqual(facts, [("first-mate", "runwright.upgraded"), (active, "runwright.upgraded")])
-        detail = self.orch.sent[0].body["detail"]
+        detail = self.mail.sent[0].body["detail"]
         self.assertEqual((detail["from"], detail["to"], detail["reload"]), ("0.5.5", "0.6.0", ["skill", "charter"]))
         self.assertIn("Launcher.", detail["notes"])
-        self.assertEqual(self.orch.sent[0].sender, "upgrade")
+        self.assertEqual(self.mail.sent[0].sender, "upgrade")
         self.assertIn(f"{active}: notified (runwright.upgraded), session kept", report)
         self.assertEqual(self.orch.closed, [])  # notify, never restart by default
 
-    def test_a_missing_box_does_not_block_the_upgrade(self):
-        def no_box(to, kind, body, sender):
-            raise KeyError(f"no box {to}")
-        self.orch.send = no_box
+    def test_a_failed_send_does_not_block_the_upgrade(self):
+        def refuse(to, kind, body, sender):
+            raise RuntimeError("disk full")
+        self.mail.send = refuse
         report = self._upgrade()
         self.assertTrue(any(line.startswith("first-mate: not notified") for line in report))
         self.assertEqual((self.home / "version").read_text().strip(), "0.6.0")
@@ -230,7 +230,7 @@ class UpgradeTest(unittest.TestCase):
         self.assertEqual(opened[1][2], "/work/app")
         agents = {agent["name"]: agent["terminal"] for agent in self.ports.store.agents()}
         self.assertEqual((agents["first-mate"], agents[active]), ("new first-mate", "new captain CAP-1"))
-        self.assertEqual([m for m in self.orch.sent if m.kind == "fact"], [])
+        self.assertEqual([m for m in self.mail.sent if m.kind == "fact"], [])
         self.assertIn("first-mate: session restarted in a new terminal (new first-mate)", report)
 
     def test_restart_sessions_reopens_a_first_mate_whose_terminal_is_dead(self):

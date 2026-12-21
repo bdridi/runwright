@@ -30,14 +30,14 @@ def mission_of(store, project: str, issue) -> dict | None:
     return mission if mission and in_mission(mission, issue) else None
 
 
-def deliver(orchestrator, address, kind: str, body: dict, sender: str) -> dict:
+def deliver(mail, address, kind: str, body: dict, sender: str) -> dict:
     """Resolve the address (`address()`) then send, under the same guard: reading the owner (GitHub) can fail as much
     as the send. Return the delivery fields to journal: `to` (None if it stays unknown), and `undelivered` and `error`
     when nothing left."""
     to = None
     try:
         to = address()
-        orchestrator.send(to, kind, body, sender)
+        mail.send(to, kind, body, sender)
     except Exception as error:
         return {"to": to, "undelivered": True, "error": str(error)}
     return {"to": to}

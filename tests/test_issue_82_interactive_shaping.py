@@ -12,6 +12,7 @@ from unittest import mock
 
 from runwright import actions, config as configuring, dock, launch, publish, upgrade, workspace
 from runwright.adapters.fake_code_host import FakeCodeHost
+from runwright.adapters.fake_mail import FakeMail
 from runwright.adapters.fake_orchestrator import FakeOrchestrator
 from runwright.adapters.sqlite_store import SqliteStore
 from runwright.engine import Ports
@@ -24,7 +25,7 @@ class TestOpenInteractiveShaping(unittest.TestCase):
         self.store = SqliteStore(":memory:")
         self.addCleanup(self.store.close)
         self.config = {"project": PROJECT, "project_dir": "/repo", "repos": [{"name": "app", "path": "/repo"}]}
-        self.ports = Ports(FakeCodeHost(), FakeOrchestrator(), self.store, self.config)
+        self.ports = Ports(FakeCodeHost(), mail := FakeMail(), FakeOrchestrator(mail), self.store, self.config)
         for patcher in (mock.patch.object(actions, "_run", lambda *a, **k: (0, "")),
                         mock.patch.dict(os.environ, {"RUNWRIGHT_HOME": self._home()})):
             patcher.start()

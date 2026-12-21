@@ -49,6 +49,7 @@ class RunState:
 @dataclass
 class Ports:
     code_host: object
+    mail: object
     orchestrator: object
     store: object
     config: dict
@@ -72,7 +73,7 @@ class Run:
     def __init__(self, workflow, state: RunState, ports: Ports, actions: dict, roles: dict, clock=time.time):
         self.workflow, self.state, self.ports = workflow, state, ports
         self.actions, self.roles, self.clock = actions, roles, clock
-        self.orch, self.store = ports.orchestrator, ports.store
+        self.mail, self.orch, self.store = ports.mail, ports.orchestrator, ports.store
         self.address = f"run:{state.id}"
 
     def play(self, wait: bool = True) -> str:
@@ -84,18 +85,14 @@ class Run:
             self._watch_silence()
             if self.state.status in FINAL:
                 return self.state.status
-            if not self.orch.has_unread(self.address):
+            if not self.mail.has_unread(self.address):
                 if not wait:
                     return self.state.status
-                self.orch.check(self.address, wait=True, timeout=self._next_deadline())
+                self.mail.check(self.address, wait=True, timeout=self._next_deadline())
 
     # ---------- the story of a run ----------
 
     def _begin(self) -> None:
-        # Orca binds a Run to whoever creates it and refuses (consumer_fenced) that another reads it: the run's mailbox
-        # opens here, in the process that reads it, even for a launched (`runwright launch`) or resumed run. open_box
-        # is idempotent.
-        self.orch.open_box(self.address, f"{self.state.workflow} {self.state.id}")
         if self.state.node:
             return
         self._enter(self.workflow.start)
@@ -103,12 +100,12 @@ class Run:
         self._save()
 
     def _read_mailbox(self) -> None:
-        for message in self.orch.check(self.address):
+        for message in self.mail.check(self.address):
             if not self.store.seen(message.id):
                 self._apply(message)
                 self._save()
                 self.store.record_message(message.id, self.state.id)
-            self.orch.ack(self.address, message.id)
+            self.mail.ack(self.address, message.id)
             if self.state.status in FINAL:
                 return
 
@@ -245,14 +242,14 @@ class Run:
         answer = (f"Not relayed: your question to {pending_role} is still pending. "
                   "Wait for its answer, then ask this one again if you still need it.")
         try:
-            self.orch.answer_worker(unit["worker"], ask_id, answer)
+            self.mail.answer(ask_id, answer)
             self._log("answer", unit["node"], ask_id=ask_id, answer=answer, by="run")
         except Exception as error:  # an undelivered answer does not kill the run
             self._log("fact", unit["node"], undelivered=str(error))
 
     def _end_relay(self, unit: dict, message) -> None:
         relay, answer = unit["relay"], message.body.get("summary", "")
-        self.orch.answer_worker(unit["worker"], relay["ask_id"], answer)
+        self.mail.answer(relay["ask_id"], answer)
         self._log("answer", unit["node"], ask_id=relay["ask_id"], answer=answer, by=relay["role"])
         unit.update(relay=None, active_at=self.clock())
         self._correct_repos(scope.widened_in_play(self.state.context, (message.body.get("data") or {}).get("repos")))
@@ -315,7 +312,7 @@ class Run:
         if not escalation or escalation["cause"] != "question":
             return
         try:
-            self.orch.answer_worker(escalation["worker"], escalation["ask_id"], remedy.answer)
+            self.mail.answer(escalation["ask_id"], remedy.answer)
         except Exception as error:  # an undelivered answer does not kill the run
             return self._refuse_remedy(f"answer not delivered: {error}")
         self._log("answer", node.name, ask_id=escalation["ask_id"], answer=remedy.answer, by="owner")

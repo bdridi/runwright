@@ -6,6 +6,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
 from runwright.adapters.fake_code_host import FakeCodeHost
+from runwright.adapters.fake_mail import FakeMail
 from runwright.adapters.fake_orchestrator import FakeOrchestrator
 from runwright.engine import ActionResult, Ports, Run, RunState
 from runwright.roles import load_roles
@@ -85,7 +86,8 @@ class Clock:
 
 class EngineCase(unittest.TestCase):
     def setUp(self):
-        self.host, self.orch, self.store, self.clock = FakeCodeHost(), FakeOrchestrator(), MemoryStore(), Clock()
+        self.host, self.mail, self.store, self.clock = FakeCodeHost(), FakeMail(), MemoryStore(), Clock()
+        self.orch = FakeOrchestrator(self.mail)
         self.host.add_issue(PROJECT, 7, "Add search")
         self.calls, self.outcomes = [], {}
         self.config = dict(CONFIG)
@@ -107,17 +109,17 @@ class EngineCase(unittest.TestCase):
 
     def run_of(self, wf, state=None, mode=None, gates=None):
         """`mode` says the policy of every gate of the workflow (assisted: ask, else skip); `gates` overrides it."""
-        ports = Ports(self.host, self.orch, self.store, self.config)
+        ports = Ports(self.host, self.mail, self.orch, self.store, self.config)
         self.state_ = state or self.state()
         policy = "ask" if mode == "assisted" else "skip"
         self.state_.gates = {n.target: policy for n in wf.nodes.values() if n.kind == "gate"} | (gates or {})
         return Run(wf, self.state_, ports, self.actions, load_roles(self.config), clock=self.clock)
 
     def say(self, kind, body, sender="first-mate"):
-        self.orch.send("run:r1", kind, body, sender)
+        self.mail.send("run:r1", kind, body, sender)
 
     def escalations(self):
-        return [m.body for m in self.orch.sent if m.kind == "escalation"]
+        return [m.body for m in self.mail.sent if m.kind == "escalation"]
 
 
 class TestPaths(EngineCase):
@@ -143,7 +145,7 @@ class TestPaths(EngineCase):
         self.assertEqual(self.run_of(quick()).play(wait=False), "escalated")
         self.assertEqual(self.escalations()[0]["cause"], "proof.loop")
         self.assertEqual(len(self.orch.started), 3)  # the first pass + 2 allowed returns
-        self.assertEqual(self.orch.messages_to("first-mate", "escalation")[0].sender, "run:r1")
+        self.assertEqual(self.mail.messages_to("first-mate", "escalation")[0].sender, "run:r1")
 
     def test_unknown_result_escalates(self):
         self.outcomes["merge"] = ["weird"]
@@ -173,27 +175,28 @@ class TestPaths(EngineCase):
         self.store.mission = {"issue": 10, "captain": f"captain:{PROJECT}:10"}
         self.orch.script("developer", [{"result": "blocked"}])
         self.run_of(quick()).play(wait=False)
-        self.assertEqual(len(self.orch.messages_to(f"captain:{PROJECT}:10", "escalation")), 1)
+        self.assertEqual(len(self.mail.messages_to(f"captain:{PROJECT}:10", "escalation")), 1)
 
 
-class ClosedBox(FakeOrchestrator):
-    """An orchestrator whose owner address is not open yet: every send there fails."""
+class ClosedBox(FakeMail):
+    """A mail that cannot be written to for the owner: every send there fails."""
 
     def send(self, to, kind, body, sender):
         if to == "first-mate":
-            raise RuntimeError("unknown address 'first-mate': open its box first")
+            raise RuntimeError("disk full")
         return super().send(to, kind, body, sender)
 
 
 class TestUndeliveredEscalation(EngineCase):
     def test_a_failing_send_leaves_the_run_escalated_and_journals_the_failure(self):
-        self.orch = ClosedBox()
+        self.mail = ClosedBox()
+        self.orch = FakeOrchestrator(self.mail)
         wf = workflow("plan", node("plan", "gate", "plan", {"approve": "done"}))
         status = self.run_of(wf, mode="assisted").play(wait=False)
         self.assertEqual(status, "escalated")
         event = self.store.kinds("escalation")[0]["data"]
         self.assertTrue(event["undelivered"])
-        self.assertIn("open its box first", event["error"])
+        self.assertIn("disk full", event["error"])
         self.assertEqual(event["cause"], "gate.plan")
 
 
@@ -273,7 +276,7 @@ class TestQuestions(EngineCase):
                                        {"result": "done"}])
         self.orch.script("architect", [{"result": "done", "summary": "use sqlite"}])
         self.assertEqual(self.run_of(quick()).play(), "done")
-        self.assertEqual(self.orch.answers, [("w1", "a1", "use sqlite")])
+        self.assertEqual(self.mail.answers, [("a1", "use sqlite")])
         self.assertIn("which lib?", self.orch.started[1]["prompt"])
 
     def test_cap_of_question_rounds(self):
@@ -293,7 +296,7 @@ class TestQuestions(EngineCase):
         self.assertIn("monolith", self.escalations()[0]["context"])
         self.say("remedy", {"remedy": "answer", "answer": "monolith"})
         self.assertEqual(run.play(), "done")
-        self.assertEqual(self.orch.answers[0][1:], ("q9", "monolith"))
+        self.assertEqual(self.mail.answers[0], ("q9", "monolith"))
 
 
 class TestPendingQuestion(EngineCase):
@@ -305,9 +308,9 @@ class TestPendingQuestion(EngineCase):
         self.orch.script("product", [{"silent": True}, {"silent": True}])
         run = self.run_of(quick())
         run.play(wait=False)
-        unit = self.orch.messages_to("run:r1", "question")[0].body["unit"]
-        self.orch.send("run:r1", "question", {**ask, "question": "asking again", "unit": unit}, "w1")
-        self.orch.send("run:r1", "report", {"result": "blocked", "summary": "two asks unanswered", "unit": unit}, "w1")
+        unit = self.mail.messages_to("run:r1", "question")[0].body["unit"]
+        self.mail.send("run:r1", "question", {**ask, "question": "asking again", "unit": unit}, "w1")
+        self.mail.send("run:r1", "report", {"result": "blocked", "summary": "two asks unanswered", "unit": unit}, "w1")
         status = run.play(wait=False)
         return run, unit, status
 
@@ -323,9 +326,9 @@ class TestPendingQuestion(EngineCase):
     def test_the_late_answer_of_the_product_reaches_the_developer(self):
         run, unit, _ = self._developer_asks_again_then_blocks()
         product = next(s["worker"] for s in self.orch.started if s["role"] == "product")
-        self.orch.send("run:r1", "report", {"result": "done", "summary": "restate C3", "unit": unit + ":relay"}, product)
+        self.mail.send("run:r1", "report", {"result": "done", "summary": "restate C3", "unit": unit + ":relay"}, product)
         run.play(wait=False)
-        self.assertIn("restate C3", [a[2] for a in self.orch.answers])
+        self.assertIn("restate C3", [answer for _, answer in self.mail.answers])
 
 
 class TestSecondQuestion(EngineCase):
@@ -334,19 +337,19 @@ class TestSecondQuestion(EngineCase):
         self.orch.script("product", [{"silent": True}])
         run = self.run_of(quick())
         run.play(wait=False)
-        unit = self.orch.messages_to("run:r1", "question")[0].body["unit"]
-        self.orch.send("run:r1", "question", {"question": question, "to": to, "ask_id": "q2", "unit": unit}, "w1")
+        unit = self.mail.messages_to("run:r1", "question")[0].body["unit"]
+        self.mail.send("run:r1", "question", {"question": question, "to": to, "ask_id": "q2", "unit": unit}, "w1")
         run.play(wait=False)
         self.assertEqual(len(self.orch.started), 2)
 
     def test_the_same_question_asked_again_stays_unanswered(self):
         self._during_a_relay("C3?", "product")
-        self.assertEqual(self.orch.answers, [])
+        self.assertEqual(self.mail.answers, [])
 
     def test_another_question_is_refused_to_the_asker(self):
         self._during_a_relay("other tech?", "architect")
-        self.assertEqual([a[:2] for a in self.orch.answers], [("w1", "q2")])
-        self.assertIn("Not relayed", self.orch.answers[0][2])
+        self.assertEqual([ask_id for ask_id, _ in self.mail.answers], ["q2"])
+        self.assertIn("Not relayed", self.mail.answers[0][1])
 
 
 class TestSilentRelay(EngineCase):
@@ -357,8 +360,8 @@ class TestSilentRelay(EngineCase):
         run = self.run_of(quick())
         run.clock = lambda: now[0]
         run.play(wait=False)
-        unit = self.orch.messages_to("run:r1", "question")[0].body["unit"]
-        self.orch.send("run:r1", "report", {"result": "blocked", "summary": "no answer", "unit": unit}, "w1")
+        unit = self.mail.messages_to("run:r1", "question")[0].body["unit"]
+        self.mail.send("run:r1", "report", {"result": "blocked", "summary": "no answer", "unit": unit}, "w1")
         run.play(wait=False)
         self.assertGreater(run._next_deadline(), 0)
         for _ in range(3):
@@ -379,8 +382,8 @@ class TestAnswerWithoutRelay(EngineCase):
         self.orch.script("product", [{"silent": True}])
         run = self.run_of(quick())
         run.play(wait=False)
-        unit = self.orch.messages_to("run:r1", "question")[0].body["unit"]
-        self.orch.send("run:r1", "report", {"result": "done", "summary": "stale", "unit": unit + ":relay"}, sender)
+        unit = self.mail.messages_to("run:r1", "question")[0].body["unit"]
+        self.mail.send("run:r1", "report", {"result": "done", "summary": "stale", "unit": unit + ":relay"}, sender)
         return run.play(wait=False)
 
     def _late_answers(self):
@@ -392,9 +395,9 @@ class TestAnswerWithoutRelay(EngineCase):
         self.orch.script("product", [{"silent": True}])
         run = self.run_of(quick())
         run.play(wait=False)
-        unit = self.orch.messages_to("run:r1", "question")[0].body["unit"]
+        unit = self.mail.messages_to("run:r1", "question")[0].body["unit"]
         body = {"to": "owner", "question": "stale?", "ask_id": "q2", "unit": unit + ":relay"}
-        self.orch.send("run:r1", "question", body, sender)
+        self.mail.send("run:r1", "question", body, sender)
         return run.play(wait=False)
 
     def _ignored(self):
@@ -415,16 +418,16 @@ class TestAnswerWithoutRelay(EngineCase):
         status = self._answers("owner", "w9")
         self.assertNotIn(status, ("failed", "done"))
         self.assertEqual(self._late_answers(), ["stale"])
-        self.assertEqual(self.orch.answers, [])
+        self.assertEqual(self.mail.answers, [])
 
     def test_the_answer_of_another_worker_is_not_the_one_of_the_expected_relay(self):
         self._answers("product", "old")
         self.assertEqual(self._late_answers(), ["stale"])
-        self.assertEqual(self.orch.answers, [])
+        self.assertEqual(self.mail.answers, [])
 
     def test_an_unknown_sender_is_taken_for_the_expected_relay(self):
         self._answers("product", "worker:unknown")
-        self.assertEqual([a[2] for a in self.orch.answers], ["stale"])
+        self.assertEqual([answer for _, answer in self.mail.answers], ["stale"])
 
 
 class TestLateAnswer(EngineCase):
@@ -434,56 +437,54 @@ class TestLateAnswer(EngineCase):
         wf = workflow("code", node("code", "role", "developer", {"done": "escalate"}))
         run = self.run_of(wf)
         run.play(wait=False)
-        unit = self.orch.messages_to("run:r1", "question")[0].body["unit"]
-        self.orch.send("run:r1", "report", {"result": "done", "unit": unit}, "w1")  # the node finishes and escalates
+        unit = self.mail.messages_to("run:r1", "question")[0].body["unit"]
+        self.mail.send("run:r1", "report", {"result": "done", "unit": unit}, "w1")  # the node finishes and escalates
         self.assertEqual(run.play(wait=False), "escalated")
-        self.orch.send("run:r1", "report", {"result": "done", "summary": "restate C3", "unit": unit + ":relay"}, "w2")
+        self.mail.send("run:r1", "report", {"result": "done", "summary": "restate C3", "unit": unit + ":relay"}, "w2")
         run.play(wait=False)
         late = run.state.waiting["escalation"]["late_answers"]
         self.assertEqual([a["answer"] for a in late], ["restate C3"])
 
 
-class RefusedAnswer(FakeOrchestrator):
+class RefusedAnswer(FakeMail):
     """Like Orca: an empty answer is refused (`orchestration reply` without `--body`)."""
 
-    def answer_worker(self, worker_id, ask_id, answer):
+    def answer(self, ask_id, answer):
         if not answer:
             raise RuntimeError("orca orchestration reply --id failed: error: invalid_argument: Missing --body")
-        return super().answer_worker(worker_id, ask_id, answer)
+        return super().answer(ask_id, answer)
 
 
-class FailingSend(FakeOrchestrator):
-    def answer_worker(self, worker_id, ask_id, answer):
+class FailingSend(FakeMail):
+    def answer(self, ask_id, answer):
         raise RuntimeError("orca orchestration reply failed")
 
 
 class TestUndeliverableAnswerRemedy(EngineCase):
-    def test_the_fake_refuses_an_empty_answer_like_orca(self):
-        with self.assertRaises(ValueError):
-            self.orch.answer_worker("w1", "q9", "")
-
     def test_an_answer_without_a_reply_does_not_kill_the_run_and_is_not_replayed(self):
         """#14: the undeliverable remedy must come back to the owner, acknowledged, instead of killing the run."""
-        self.orch = RefusedAnswer()
+        self.mail = RefusedAnswer()
+        self.orch = FakeOrchestrator(self.mail)
         self.orch.script("developer", [{"question": "monolith or split?", "to": "owner", "ask_id": "q9"},
                                        {"result": "done"}])
         run = self.run_of(quick())
         self.assertEqual(run.play(wait=False), "escalated")
         self.say("remedy", {"remedy": "answer", "instruction": "monolith"})
         self.assertEqual(run.play(wait=False), "escalated")
-        self.assertFalse(self.orch.has_unread("run:r1"))  # acknowledged: a resume does not replay it
+        self.assertFalse(self.mail.has_unread("run:r1"))  # acknowledged: a resume does not replay it
         self.assertEqual(len(self.escalations()), 2)  # sent back to the owner
 
 
     def test_a_failing_answer_send_leaves_the_run_escalated(self):
         """#14: even with a valid answer, a failing `reply` does not kill the run."""
-        self.orch = FailingSend()
+        self.mail = FailingSend()
+        self.orch = FakeOrchestrator(self.mail)
         self.orch.script("developer", [{"question": "monolith or split?", "to": "owner", "ask_id": "q9"}])
         run = self.run_of(quick())
         self.assertEqual(run.play(wait=False), "escalated")
         self.say("remedy", {"remedy": "answer", "answer": "monolith"})
         self.assertEqual(run.play(wait=False), "escalated")
-        self.assertFalse(self.orch.has_unread("run:r1"))
+        self.assertFalse(self.mail.has_unread("run:r1"))
         self.assertEqual(len(self.escalations()), 2)
 
 
@@ -507,14 +508,14 @@ class TestResume(EngineCase):
         run = self.run_of(quick())
         run.play(wait=False)
         self.say("report", {"result": "done", "unit": "r1:code:1"}, sender="w1")
-        self.store.record_message(self.orch.sent[-1].id, "r1")
+        self.store.record_message(self.mail.sent[-1].id, "r1")
         self.assertEqual(run.play(wait=False), "waiting")
-        self.assertFalse(self.orch.has_unread("run:r1"))  # acknowledged all the same
+        self.assertFalse(self.mail.has_unread("run:r1"))  # acknowledged all the same
 
     def test_a_message_is_acknowledged_after_being_applied(self):
         self.orch.script("developer", [{"result": "done"}])
         self.run_of(quick()).play()
-        self.assertFalse(self.orch.has_unread("run:r1"))
+        self.assertFalse(self.mail.has_unread("run:r1"))
         self.assertEqual(len(self.store.messages), 1)
 
 
@@ -745,7 +746,7 @@ class TestSilence(EngineCase):
 
     def test_a_wait_bounded_by_the_silence_delay(self):
         self.orch.script("developer", [{"silent": True}, {"result": "done"}])
-        self.orch.on_timeout = lambda: setattr(self.clock, "now", self.clock.now + 20 * 60 + 5)
+        self.mail.on_timeout = lambda: setattr(self.clock, "now", self.clock.now + 20 * 60 + 5)
         run = self.run_of(quick())
         run.play(wait=False)
         self.orch.script("developer", [])
@@ -769,16 +770,9 @@ if __name__ == "__main__":
     unittest.main()
 
 
-class BoxTest(EngineCase):
-    def test_a_launched_run_opens_its_box_itself_because_orca_binds_it_to_its_creator(self):
-        run = self.run_of(quick(), self.state(node="code", passes={"code": 1}))
-        run.play(wait=False)
-        self.assertIn("run:r1", self.orch.opened)
-
-
 class TestRunDone(EngineCase):
     def _done(self):
-        return [m for m in self.orch.sent if m.kind == "fact" and m.body["fact"] == "run.done"]
+        return [m for m in self.mail.sent if m.kind == "fact" and m.body["fact"] == "run.done"]
 
     def test_a_finishing_run_sends_run_done_with_what_it_published(self):
         self.orch.script("developer", [{"result": "done"}])
@@ -797,12 +791,13 @@ class TestRunDone(EngineCase):
         self.assertEqual(self._done()[0].body["detail"]["status"], "parked")
 
     def test_a_failing_send_does_not_change_the_outcome_of_the_run(self):
-        self.orch = ClosedBox()
+        self.mail = ClosedBox()
+        self.orch = FakeOrchestrator(self.mail)
         self.orch.script("developer", [{"result": "done"}])
         self.assertEqual(self.run_of(quick()).play(), "done")
         event = self.store.kinds("run_done_undelivered")[0]["data"]
         self.assertTrue(event["undelivered"])
-        self.assertIn("open its box first", event["error"])
+        self.assertIn("disk full", event["error"])
 
 
 class TestReportData(EngineCase):

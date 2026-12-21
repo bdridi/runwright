@@ -22,7 +22,7 @@ class StrictQuickCase(unittest.TestCase):
         return [args for args, _ in self.bench.processes if list(args[:2]) == ["git", "push"]]
 
     def cause(self):
-        [escalation] = self.bench.orch.messages_to("first-mate", "escalation")
+        [escalation] = self.bench.mail.messages_to("first-mate", "escalation")
         return escalation.body["cause"]
 
 

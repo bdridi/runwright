@@ -16,6 +16,7 @@ from unittest import mock
 
 from runwright import actions, defects, workflow
 from runwright.adapters.fake_code_host import FakeCodeHost
+from runwright.adapters.fake_mail import FakeMail
 from runwright.adapters.fake_orchestrator import FakeOrchestrator
 from runwright.adapters.github import GitHubError
 from runwright.adapters.sqlite_store import SqliteStore
@@ -70,7 +71,8 @@ class TestSignatureOfAnActionError(unittest.TestCase):
 
     def make_context(self, message):
         store = SqliteStore(":memory:")
-        ports = Ports(code_host=FakeCodeHost(), orchestrator=FakeOrchestrator(), store=store, config={})
+        ports = Ports(code_host=FakeCodeHost(), mail=(mail := FakeMail()), orchestrator=FakeOrchestrator(mail),
+                      store=store, config={})
         store.save_run({"id": "improve-72", "workflow": "improve", "family": "building", "project": "acme/app",
                         "issue": 72, "trust": "full", "node": "merge", "status": "escalated"})
         store.append("improve-72", "run_started", None, {"workflow": "improve", "version": "0.24.1"})

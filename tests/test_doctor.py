@@ -29,7 +29,7 @@ class DoctorCase(unittest.TestCase):
     def setUp(self):
         self.ports, self.config = make_ports()
         self.addCleanup(self.ports.store.close)
-        self.orch, self.host = self.ports.orchestrator, self.ports.code_host
+        self.mail, self.orch, self.host = self.ports.mail, self.ports.orchestrator, self.ports.code_host
         self.dead: set[str] = set()
         self.orch.terminal_alive = lambda terminal: terminal not in self.dead
         folder = tempfile.TemporaryDirectory()
@@ -101,28 +101,28 @@ class MachineTest(DoctorCase):
         self.assertIn("failing machine: terminal monitor: not alive -> runwright setup", lines)
         self.assertTrue(doctor.has_failure(checks))
 
-    def test_e3_a_closed_box_fails_without_stopping_the_checks_or_consuming_anything(self):
-        self.orch.send("first-mate", "fact", {"fact": "x"}, "monitor")
-        before = list(self.orch.boxes["first-mate"])
+    def test_e3_an_unreadable_mailbox_fails_without_stopping_the_checks_or_consuming_anything(self):
+        self.mail.send("first-mate", "fact", {"fact": "x"}, "monitor")
+        before = list(self.mail.boxes["first-mate"])
 
         def check(address, wait=False, timeout=0):
             self.assertFalse(wait)
-            raise RuntimeError("consumer_fenced: bound to\nanother caller")
+            raise RuntimeError("database disk image\nis malformed")
 
-        self.orch.check = check
-        self.orch.ack = lambda *_: self.fail("doctor must not ack")
+        self.mail.check = check
+        self.mail.ack = lambda *_: self.fail("doctor must not ack")
         _, lines = self.run_doctor()
-        self.assertIn("failing machine: mailbox first-mate: consumer_fenced: bound to another caller", lines)
+        self.assertIn("failing machine: mailbox first-mate: database disk image is malformed", lines)
         self.assertTrue(any(line.startswith("ok      orchard: ci secrets") for line in lines))
-        self.assertEqual(self.orch.boxes["first-mate"], before)
+        self.assertEqual(self.mail.boxes["first-mate"], before)
 
     def test_a_mailbox_with_acknowledged_mail_and_an_unread_note_is_readable_and_keeps_its_note(self):
-        self.orch.ack("first-mate", self.orch.send("first-mate", "fact", {"fact": "old"}, "monitor"))
-        note = self.orch.send("first-mate", "fact", {"fact": "note"}, "director")
+        self.mail.ack("first-mate", self.mail.send("first-mate", "fact", {"fact": "old"}, "monitor"))
+        note = self.mail.send("first-mate", "fact", {"fact": "note"}, "director")
         checks, lines = self.run_doctor()
         self.assertIn("ok      machine: mailbox first-mate: readable", lines)
         self.assertFalse(doctor.has_failure(checks))
-        self.assertEqual([message.id for message in self.orch.check("first-mate")], [note])
+        self.assertEqual([message.id for message in self.mail.check("first-mate")], [note])
 
     def test_a_registered_captain_has_its_box_and_terminal_checked(self):
         address = f"captain:{PROJECT}:12"
@@ -447,7 +447,7 @@ class NoOrcaTest(DoctorCase):
         def missing(*_, **__):
             raise RuntimeError("the orca CLI was not found on PATH")
 
-        self.orch.terminal_alive = self.orch.check = missing
+        self.orch.terminal_alive = self.mail.check = missing
         real = doctor._probe
 
         def run(args, **_):

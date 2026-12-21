@@ -15,9 +15,11 @@ from runwright import (actions, backlog, building, capacity, commands as directo
                        drafts as issue_drafts, instructions, journal, routing, scope, shipyard, upgrade as upgrading, workflow as workflows,
                        specs, waiting_snapshot, workspace as workspaces)
 from runwright.adapters.fake_code_host import FakeCodeHost
+from runwright.adapters.fake_mail import FakeMail
 from runwright.adapters.fake_orchestrator import FakeOrchestrator
 from runwright.adapters.github import GitHub
 from runwright.adapters.orca import Orca
+from runwright.adapters.sqlite_mail import SqliteMail
 from runwright.adapters.sqlite_store import SqliteStore, default_path, existing_path
 from runwright.config import (captain_never, dock_file, load_config, project_config, registered_dir, registry_aliases,
                               release_notes, runwright_home)
@@ -42,9 +44,11 @@ def wire(project_dir: str, store_path=default_path) -> tuple[Ports, dict]:
     config["project_dir"] = os.path.abspath(project_dir)
     if os.environ.get("RUNWRIGHT_FAKE"):
         store = SqliteStore(os.environ.get("RUNWRIGHT_DB") or ":memory:")
-        return Ports(FakeCodeHost(), FakeOrchestrator(), store, config), config
+        mail = FakeMail()
+        return Ports(FakeCodeHost(), mail, FakeOrchestrator(mail), store, config), config
     orca = Orca(boxes_path=str(runwright_home() / "orca-boxes.json"))
-    return Ports(GitHub(), orca, SqliteStore(store_path()), config), config
+    mail = SqliteMail(str(runwright_home() / "mail.db"))
+    return Ports(GitHub(), mail, orca, SqliteStore(store_path()), config), config
 
 
 def wire_read_only(project_dir: str) -> tuple[Ports, dict]:
@@ -267,7 +271,7 @@ def _report(args, wiring) -> int:
     body = {"result": args.result, "summary": args.summary, **_unit_of(args)}
     if args.data_file:
         body["data"] = _read_json(args.data_file)
-    ports.orchestrator.send(f"run:{args.run}", "report", body, _worker_identity())
+    ports.mail.send(f"run:{args.run}", "report", body, _worker_identity())
     print(f"Report {args.result!r} sent to run {args.run}.")
     return 0
 
@@ -278,7 +282,7 @@ def _ask(args, wiring) -> int:
     if args.to != "owner" and args.to not in config.get("roles", {}):
         raise CommandError(f"unknown addressee {args.to!r}: use `owner` or one of {', '.join(config.get('roles', {}))}")
     body = {"to": args.to, "question": args.question, "ask_id": uuid.uuid4().hex[:8], **_unit_of(args)}
-    answer = ports.orchestrator.ask(f"run:{args.run}", body, _worker_identity())
+    answer = ports.mail.ask(f"run:{args.run}", body, _worker_identity())
     if answer is None:
         print(f"No answer yet: question {body['ask_id']} (sent to {args.to}) is pending. "
               "Wait for the answer: do not guess, do not ask again, do not report blocked.")
@@ -291,7 +295,7 @@ def _progress(args, wiring) -> int:
     ports, _ = wiring(args.project_dir)
     _require_run(ports, args.run)
     body = {"fact": "worker.progress", "text": args.text, **_unit_of(args)}
-    ports.orchestrator.send(f"run:{args.run}", "fact", body, _worker_identity())
+    ports.mail.send(f"run:{args.run}", "fact", body, _worker_identity())
     print(f"Progress noted on run {args.run}.")
     return 0
 
@@ -304,7 +308,7 @@ def _remedy(args, wiring) -> int:
         Remedy.from_body(body)
     except ValueError as error:
         raise CommandError(str(error)) from error
-    ports.orchestrator.send(f"run:{args.run}", "remedy", body, args.caller)
+    ports.mail.send(f"run:{args.run}", "remedy", body, args.caller)
     print(f"Remedy {args.remedy!r} sent to run {args.run}.")
     return 0
 
@@ -440,14 +444,14 @@ def _journal(args, wiring) -> int:
 
 def _check(args, wiring) -> int:
     ports, _ = wiring(args.project_dir)
-    messages = ports.orchestrator.check(args.caller)
+    messages = ports.mail.check(args.caller)
     if not messages:
         print(f"No unread messages for {args.caller}.")
         return 0
     print(f"{len(messages)} unread message(s) for {args.caller}:")
     for message in messages:
         print(_describe_message(message))
-        ports.orchestrator.ack(args.caller, message.id)
+        ports.mail.ack(args.caller, message.id)
     return 0
 
 
@@ -455,7 +459,7 @@ def _tell(args, wiring) -> int:
     ports, _ = wiring(args.project_dir)
     _check_note(ports, args.address, args.text)
     body = {"fact": "note", "subject": args.sender, "detail": {"text": args.text}}
-    ports.orchestrator.send(args.address, "fact", body, args.sender)
+    ports.mail.send(args.address, "fact", body, args.sender)
     print(f"Told {args.address}.")
     return 0
 

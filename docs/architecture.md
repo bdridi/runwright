@@ -65,8 +65,8 @@ runwright/
   pricing.py                    the price of a response at the API rate, its tokens by type
   quota.py                      the Claude quota (5 h / 7 d windows) noted by `runwright statusline`; its reading
   escalations.py                delivery of an escalation; redelivery of the undelivered ones
-  machine.py                    `runwright setup`: ~/.runwright, the launcher, mailbox and terminal of the first-mate,
-                                terminals of the monitor and the dashboard
+  machine.py                    `runwright setup`: ~/.runwright, the launcher, the terminals of the first-mate,
+                                the monitor and the dashboard
   upgrade.py                    `runwright upgrade`: guards, lock, version, completed config files, notification
                                 (or restart) of the agents, relaunch of the dashboard and the monitor, release notes
   capacity.py                   the lanes by family: how many, from which layer, who occupies them, what is refused (§8.5)
@@ -83,7 +83,8 @@ runwright/
   ports/event_store.py          Protocol EventStore + dataclasses
   adapters/fake_code_host.py    in memory
   adapters/github.py            through `gh` (subprocess)
-  adapters/fake_orchestrator.py in memory, scriptable (programmed worker answers)
+  adapters/fake_mail.py         in memory: the mailboxes, and what went through them
+  adapters/fake_orchestrator.py in memory: workers, terminals, worktrees; scriptable (programmed worker answers)
   adapters/orca.py              through `orca` (subprocess)
   adapters/sqlite_mail.py       the mail in SQLite, `~/.runwright/mail.db` (§7.2)
   adapters/sqlite_store.py      SQLite; `:memory:` serves as the fake
@@ -168,7 +169,7 @@ class Run:
     def play(self, wait: bool = True) -> str:   # plays up to an end; returns the status
 ```
 
-`Ports` is a dataclass `(code_host, orchestrator, store, config)`. `RunState` (dataclass, serialised as JSON in
+`Ports` is a dataclass `(code_host, mail, orchestrator, store, config)`. `RunState` (dataclass, serialised as JSON in
 the database): `id, workflow, family, project, issue (int|None), request (str|None), mission (str|None), owner
 (str|None: who its escalations go to, set by `launch`, which already computed it for its guards), trust (the trust level), gates (dict[str, str]:
 the policy of each gate, frozen at launch), node, status, passes: dict[str,int], context: dict,
@@ -191,11 +192,11 @@ used to match it.
 Statuses: `running`, `waiting` (a worker, a gate, a remedy), `escalated`, `done`, `parked`, `failed`.
 
 The story of `play()`:
-1. read the unread mail of its mailbox (`orchestrator.check(address)`, which does not consume); for each message never
-   journaled (`store.seen`): apply it, journal it (`store.record_message`), acknowledge it (`orchestrator.ack`);
+1. read the unread mail of its mailbox (`mail.check(address)`, which does not consume); for each message never
+   journaled (`store.seen`): apply it, journal it (`store.record_message`), acknowledge it (`mail.ack`);
 2. while the status is `running`: play the current node, save (`store.save_run`) after each step;
 3. watch the silence of the workers; if the run is waiting and its mailbox is empty: with `wait=True`,
-   `orchestrator.check(address, wait=True, timeout=<next silence deadline>)` then back to 1; with
+   `mail.check(address, wait=True, timeout=<next silence deadline>)` then back to 1; with
    `wait=False`, `play` returns the status (the tests play step by step this way). `runwright run <id>` calls `play()`
    and so loops until `done`/`parked`/`failed`. A relaunched run resumes on its saved state; a run that crashes is
    noted `failed` and resumes the same way.
@@ -334,8 +335,7 @@ Addresses: `run:<id>`, `first-mate`, `captain:<project>:<mission issue>`, `direc
 `first-mate`. A run without an issue (a shaping) goes to the captain if it is attached to the active mission (`mission_id`): that is the case
 when the captain launched it (`runwright launch`), and its orders (allowed workflows, budget) then apply.
 `address_for_fact(store, code_host, fact) -> str`: subject → issue → live run of the issue (`store.live_run_for_issue`) → else
-`owner_of`; a machine or project fact → `first-mate`. A run without an issue is reached through its workers (the
-worker → run registry of the orchestrator).
+`owner_of`; a machine or project fact → `first-mate`. A mailbox is its address: nothing opens it (§7.2).
 
 ## 7. The database (`adapters/sqlite_store.py`, file `~/.runwright/runwright.db`, env `RUNWRIGHT_DB` to change it; `SqliteStore(path).close()` closes the connection)
 
@@ -450,7 +450,7 @@ questions(ask_id TEXT PRIMARY KEY, run TEXT, unit TEXT, addressee TEXT, question
 | `runwright run <id>` | the run's terminal | plays the run to its end; on a `failed` run, first puts it back on its last state (the node where it was, without replaying the past nodes) and sends its escalation again if it was at a gate |
 | `runwright resume <id> [--instruction t]` | first-mate, captain | resumes a `parked` or `failed` run on its node in a new Orca terminal (`runwright run <id>`): same id, worktrees, branches and PR; refused when docked, during an upgrade, on an abandoned run, one whose node is no longer in its workflow or parked by a `park` transition of it, when the issue already has a live run or without a free lane. A slot taken in the meantime is replaced; a `park` gate is tightened to `ask`; `--instruction` (preceded, for a parked run, by the resume instruction) goes to the worker of the resumed node |
 | `runwright abandon <id> [--caller c]` | director, first-mate, captain | gives up on a `parked` or `failed` run, or an open interactive shaping: removes the worktrees of its repos, sets `context.abandoned` (`by`, `at`; a `running` shaping becomes `parked`, otherwise the status does not change; `publish` refuses an abandoned run); the kept branches are named; the remote branch and the PR stay, the open PRs are named |
-| `runwright setup` | director (via `/runwright:setup`) | creates `~/.runwright/` and registers it in Orca as a folder, writes `~/.runwright/config.toml` if missing, every setting commented out (never rewritten), installs the launcher (`~/.local/bin/runwright`), opens the `first-mate` mailbox, opens the terminals of the first-mate, the monitor and the dashboard in `~/.runwright/` (unless they are alive; they belong to the machine, not to a project) and registers them in the database; safe to run again |
+| `runwright setup` | director (via `/runwright:setup`) | creates `~/.runwright/` and registers it in Orca as a folder, writes `~/.runwright/config.toml` if missing, every setting commented out (never rewritten), installs the launcher (`~/.local/bin/runwright`), opens the terminals of the first-mate, the monitor and the dashboard in `~/.runwright/` (unless they are alive; they belong to the machine, not to a project) and registers them in the database; safe to run again |
 | `runwright upgrade [--restart-sessions]` | director (via `/runwright:upgrade`), never an agent | moves the machine to the version of the plugin being run (§8.1) |
 | `runwright dock [--park-gated] [--caller c]` | director, first-mate (never a captain) | docks the machine (§8.4) |
 | `runwright sail [--caller c]` | director, first-mate (never a captain) | puts it back to sea and relaunches the runs parked by the dock (§8.4) |
@@ -472,8 +472,8 @@ questions(ask_id TEXT PRIMARY KEY, run TEXT, unit TEXT, addressee TEXT, question
 | `runwright drafts --repo <owner/name> --drafts <file>` | the shape light skill (§14) | read-only, without database, port or GitHub: the file is a JSON of drafts or the description of a specs pull request (its ```` ```json # runwright-drafts ```` block); prints a JSON object, `{"runwright", "issues": [{key, title, body, type, milestone, blocked_by, status, size}]}`, the issues in dependency order, `status` and `size` as `{field, value}` (`[fields]`, and `[queue] proposed`, never `publish_as`); without `.runwright/config.toml` in the current folder, `runwright` is false and `type`, `milestone`, `status`, `size` are null (`runwright/drafts.py`) |
 | `runwright workflows` | all | lists and validates the workflows of each layer (§2), one per file, with its layer (`[machine, overrides plugin]`, `[plugin, overridden by machine]`); an invalid file says `INVALID`, its path and its line, code 1; the machine's are validated with the machine config |
 
-An escalation whose send fails (owner's mailbox not open yet, Orca unreachable) does not kill the run: it stays
-`escalated` and the `escalation` event carries `undelivered: true` and `error`. At each round, the monitor redelivers
+An escalation whose send fails (the owner could not be read on GitHub, the mail could not be written) does not kill the
+run: it stays `escalated` and the `escalation` event carries `undelivered: true` and `error`. At each round, the monitor redelivers
 the escalation of `escalated` runs as soon as the send passes, only once, and journals `escalation_delivered`
 (`runwright/escalations.py`). If the owner could not be read (GitHub), the event carries `to: null`: the redelivery
 resolves it again from the saved run.
@@ -649,8 +649,8 @@ run a single `revise` with its body and its inline comments, each review once (`
 | Variable | Role |
 |---|---|
 | `RUNWRIGHT_CALLER` | who speaks for `launch`, `remedy`, `check` (default `first-mate`); `--caller` / `--as` replaces it. `launch` refuses a caller who is not the owner of the issue |
-| `RUNWRIGHT_FAKE` | if set, `bin/runwright` plugs `FakeCodeHost`, `FakeOrchestrator` and a SQLite store (`RUNWRIGHT_DB`, else `:memory:`): no call to GitHub nor Orca |
-| `RUNWRIGHT_HOME` | the machine's folder (default `~/.runwright`: `config.toml`, `runwright.db`, `orca-boxes.json`) |
+| `RUNWRIGHT_FAKE` | if set, `bin/runwright` plugs `FakeCodeHost`, `FakeMail`, `FakeOrchestrator` and a SQLite store (`RUNWRIGHT_DB`, else `:memory:`): no call to GitHub nor Orca |
+| `RUNWRIGHT_HOME` | the machine's folder (default `~/.runwright`: `config.toml`, `runwright.db`, `mail.db`) |
 | `RUNWRIGHT_DB` | the path of the database |
 | `RUNWRIGHT_WORKER` | the identity of a worker for `report` and `ask` (else `ORCA_DISPATCH_ID`) |
 | `--project-dir` | the project's folder (default: the one the machine registry records for `--project`, else the current folder): project config and `.runwright/workflows/` |

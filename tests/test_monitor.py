@@ -8,6 +8,7 @@ from datetime import datetime, timezone
 
 from runwright import monitor
 from runwright.adapters.fake_code_host import FakeCodeHost
+from runwright.adapters.fake_mail import FakeMail
 from runwright.adapters.fake_orchestrator import FakeOrchestrator
 from runwright.adapters.sqlite_store import SqliteStore
 from runwright.engine import Ports
@@ -22,8 +23,8 @@ CONFIG = {"monitor": {"interval_seconds": 1}}
 class FakeTerminals(FakeOrchestrator):
     """The orchestrator fake, which notes the wake-ups and knows which terminals are dead."""
 
-    def __init__(self):
-        super().__init__()
+    def __init__(self, mail):
+        super().__init__(mail)
         self.wakes: list[tuple[str, str]] = []
         self.dead_terminals: set[str] = set()
 
@@ -45,9 +46,10 @@ class MonitorTestCase(unittest.TestCase):
         doctor_off = mock.patch("runwright.doctor_report.is_due", return_value=False)
         doctor_off.start()
         self.addCleanup(doctor_off.stop)
-        self.host, self.orch, self.store = FakeCodeHost(), FakeTerminals(), SqliteStore(":memory:")
+        self.host, self.mail, self.store = FakeCodeHost(), FakeMail(), SqliteStore(":memory:")
+        self.orch = FakeTerminals(self.mail)
         self.addCleanup(self.store.close)
-        self.ports = Ports(self.host, self.orch, self.store, CONFIG)
+        self.ports = Ports(self.host, self.mail, self.orch, self.store, CONFIG)
         self.memory: dict = {}
         self.alive_pids: set[int] = set()
         monitor._MISSIONS.clear()  # the cache of the milestone reads lasts as long as the process
@@ -63,10 +65,10 @@ class MonitorTestCase(unittest.TestCase):
         return state
 
     def facts_to(self, address: str) -> list[str]:
-        return [m.body["fact"] for m in self.orch.messages_to(address, "fact")]
+        return [m.body["fact"] for m in self.mail.messages_to(address, "fact")]
 
 
-class OpenableBox(FakeTerminals):
+class OpenableBox(FakeMail):
     """The fake whose first-mate box refuses the sends at first, then accepts them."""
 
     def __init__(self):
@@ -82,8 +84,9 @@ class OpenableBox(FakeTerminals):
 class TestUndeliveredEscalations(MonitorTestCase):
     def setUp(self):
         super().setUp()
-        self.orch = OpenableBox()
-        self.ports = Ports(self.host, self.orch, self.store, CONFIG)
+        self.mail = OpenableBox()
+        self.orch = FakeTerminals(self.mail)
+        self.ports = Ports(self.host, self.mail, self.orch, self.store, CONFIG)
         self.add_run(status="escalated", node="ready")
         self.store.append("r1", "escalation", "ready", {"item": "acme/app#1", "run": "r1", "node": "ready",
                                                         "cause": "gate.ready", "to": "first-mate",
@@ -91,17 +94,17 @@ class TestUndeliveredEscalations(MonitorTestCase):
 
     def test_redelivers_once_as_soon_as_the_send_passes(self):
         self.assertEqual(self.tick(), [])  # closed box: nothing leaves, nothing is lost
-        self.orch.closed = False
+        self.mail.closed = False
         self.assertIn("delivered the escalation of run:r1 to first-mate", self.tick()[0])
-        self.assertEqual(self.orch.messages_to("first-mate", "escalation")[0].body["cause"], "gate.ready")
-        self.assertNotIn("undelivered", self.orch.messages_to("first-mate", "escalation")[0].body)
+        self.assertEqual(self.mail.messages_to("first-mate", "escalation")[0].body["cause"], "gate.ready")
+        self.assertNotIn("undelivered", self.mail.messages_to("first-mate", "escalation")[0].body)
         self.assertEqual(len(self.store.events("r1", "escalation_delivered")), 1)
         self.tick()
-        self.assertEqual(len(self.orch.messages_to("first-mate", "escalation")), 1)
+        self.assertEqual(len(self.mail.messages_to("first-mate", "escalation")), 1)
 
     def test_a_run_no_longer_escalated_is_not_redelivered(self):
         self.add_run(status="running", node="ready")
-        self.orch.closed = False
+        self.mail.closed = False
         self.assertEqual(self.tick(), [])
 
 
@@ -117,41 +120,41 @@ class TestWakeUp(MonitorTestCase):
         self.assertEqual(self.orch.wakes, [])
 
     def test_unread_wakes_the_agent_in_its_terminal(self):
-        self.orch.send("first-mate", "escalation", {"cause": "x"}, "run:r1")
+        self.mail.send("first-mate", "escalation", {"cause": "x"}, "run:r1")
         self.tick()
         self.assertEqual(self.orch.wakes, [("term-fm", monitor.WAKE_TEXT)])
 
     def test_the_monitor_does_not_wake_itself(self):
-        self.orch.send("monitor", "fact", {}, "x")
+        self.mail.send("monitor", "fact", {}, "x")
         self.tick()
         self.assertEqual(self.orch.wakes, [])
 
     def test_the_same_batch_wakes_only_once(self):
-        self.orch.send("captain:acme/app:10", "escalation", {}, "run:r1")
+        self.mail.send("captain:acme/app:10", "escalation", {}, "run:r1")
         self.tick()
         self.tick()
         self.assertEqual(len(self.orch.wakes), 1)
 
     def test_a_new_message_makes_a_new_batch(self):
-        self.orch.send("first-mate", "escalation", {}, "run:r1")
+        self.mail.send("first-mate", "escalation", {}, "run:r1")
         self.tick()
-        self.orch.send("first-mate", "escalation", {}, "run:r2")
+        self.mail.send("first-mate", "escalation", {}, "run:r2")
         self.tick()
         self.assertEqual(len(self.orch.wakes), 2)
 
     def test_a_box_read_then_a_new_message_wakes_again(self):
-        message_id = self.orch.send("first-mate", "escalation", {}, "run:r1")
+        message_id = self.mail.send("first-mate", "escalation", {}, "run:r1")
         self.tick()
-        self.orch.ack("first-mate", message_id)
+        self.mail.ack("first-mate", message_id)
         self.tick()
-        self.orch.send("first-mate", "escalation", {}, "run:r2")
+        self.mail.send("first-mate", "escalation", {}, "run:r2")
         self.tick()
         self.assertEqual(len(self.orch.wakes), 2)
 
     def test_the_monitor_does_not_consume_the_box(self):
-        self.orch.send("first-mate", "escalation", {}, "run:r1")
+        self.mail.send("first-mate", "escalation", {}, "run:r1")
         self.tick()
-        self.assertTrue(self.orch.has_unread("first-mate"))
+        self.assertTrue(self.mail.has_unread("first-mate"))
 
 
 class TestDeadRuns(MonitorTestCase):
@@ -269,7 +272,7 @@ class TestPullRequest(MonitorTestCase):
     def test_the_fact_carries_the_subject_and_the_detail(self):
         self.host.set_ci(PROJECT, self.pr.number, "green")
         self.tick()
-        body = self.orch.messages_to("run:r1")[0].body
+        body = self.mail.messages_to("run:r1")[0].body
         self.assertEqual(body["subject"], f"pr:{self.pr.number}")
         self.assertEqual(body["detail"]["project"], PROJECT)
 
@@ -291,7 +294,7 @@ class TestMergeGate(MonitorTestCase):
                      context={"repos": {"app": {"pr": self.pr.number}}})
 
     def remedies(self):
-        return [m.body for m in self.orch.messages_to("run:r1", "remedy")]
+        return [m.body for m in self.mail.messages_to("run:r1", "remedy")]
 
     def test_while_the_pr_is_open_nothing_is_approved(self):
         self.tick()
@@ -356,7 +359,7 @@ class TestMergeGate(MonitorTestCase):
         self.assertEqual(self.remedies(), [{"remedy": "revise", "instruction": (
             f"The director requested changes on pull request {PROJECT}#{self.pr.number} (review 31):\n"
             "Rename x\nInline comments:\n- runwright/a.py:12: too long")}])
-        self.assertEqual(self.orch.messages_to("run:r1", "remedy")[0].sender, "monitor")
+        self.assertEqual(self.mail.messages_to("run:r1", "remedy")[0].sender, "monitor")
         self.assertIn("revised the merge gate of run:r1: the director requested changes (review 31)", done)
         key = f"review.handled:r1:{PROJECT}:{self.pr.number}:31"
         self.assertEqual([e["data"]["fact"] for e in self.store.events("r1", "fact") if e["data"]["key"] == key],
@@ -453,7 +456,7 @@ class TestRecurrence(MonitorTestCase):
         self.escalate()
         self.probe()
         self.probe()
-        [fact] = self.orch.messages_to("first-mate", "fact")
+        [fact] = self.mail.messages_to("first-mate", "fact")
         self.assertEqual((fact.body["fact"], fact.body["detail"]["issue"]), ("defect.recurred", 900))
 
     def test_another_cause_says_nothing(self):
@@ -476,7 +479,7 @@ class TestRecurrence(MonitorTestCase):
         for message in ("merge: fatal: could not read from /tmp/a", "merge: GraphQL: Base branch was modified. Review."):
             self.store.append("r1", "escalation", "code", {"cause": "action.error", "context": message})
             self.probe()
-        [fact] = self.orch.messages_to("first-mate", "fact")
+        [fact] = self.mail.messages_to("first-mate", "fact")
         self.assertEqual(901, fact.body["detail"]["issue"])
 
     def test_an_unrelated_question_does_not_recur_a_closed_question_defect(self):
@@ -615,15 +618,14 @@ if __name__ == "__main__":
     unittest.main()
 
 
-class FencedClosedBox(FakeTerminals):
-    """The fake whose closed captain box refuses every read, like Orca once its Run has no coordinator."""
+class UnreadableBox(FakeMail):
+    """The fake whose captain box refuses every read."""
 
-    FENCED = "captain:acme/app:M0"
+    ADDRESS = "captain:acme/app:M0"
 
     def has_unread(self, address):
-        if address == self.FENCED:
-            raise RuntimeError("orca orchestration check --terminal failed: error: consumer_fenced: This caller "
-                               "does not coordinate Run run_729235f374ae, which has no coordinator now.")
+        if address == self.ADDRESS:
+            raise RuntimeError("database disk image is malformed")
         return super().has_unread(address)
 
 
@@ -632,11 +634,12 @@ class TestOrphanBoxOfAClosedCaptain(MonitorTestCase):
 
     def setUp(self):
         super().setUp()
-        self.orch = FencedClosedBox()
-        self.ports = Ports(self.host, self.orch, self.store, CONFIG)
+        self.mail = UnreadableBox()
+        self.orch = FakeTerminals(self.mail)
+        self.ports = Ports(self.host, self.mail, self.orch, self.store, CONFIG)
         self.store.save_agent("first-mate", "term-fm", "running")
-        self.store.save_agent(FencedClosedBox.FENCED, "term-c0", "closed")  # row left by a `mission close` from before #97
-        self.orch.send("first-mate", "escalation", {"cause": "x"}, "run:r1")
+        self.store.save_agent(UnreadableBox.ADDRESS, "term-c0", "closed")  # row left by a `mission close` from before #97
+        self.mail.send("first-mate", "escalation", {"cause": "x"}, "run:r1")
 
     def test_a_closed_captain_is_not_judged_and_the_round_goes_to_the_end(self):
         seen = []
@@ -647,13 +650,13 @@ class TestOrphanBoxOfAClosedCaptain(MonitorTestCase):
         self.assertIn("probe ran", done)
 
     def test_a_failing_box_stops_neither_the_other_boxes_nor_the_probes(self):
-        self.store.save_agent(FencedClosedBox.FENCED, "term-c0", "running")  # even a captain registered as alive
+        self.store.save_agent(UnreadableBox.ADDRESS, "term-c0", "running")  # even a captain registered as alive
         seen = []
         probe = lambda ports, config, now: seen.append(now) or ["probe ran"]
         done = monitor.tick(self.ports, CONFIG, NOW, self.memory, probes=[probe])
         self.assertEqual(self.orch.wakes, [("term-fm", monitor.WAKE_TEXT)])
         self.assertEqual(seen, [NOW])
-        self.assertTrue(any(line.startswith(f"error on {FencedClosedBox.FENCED}") for line in done))
+        self.assertTrue(any(line.startswith(f"error on {UnreadableBox.ADDRESS}") for line in done))
 
     def test_a_failing_step_does_not_stop_the_following_ones(self):
         def unreadable_runs(*args, **kwargs):

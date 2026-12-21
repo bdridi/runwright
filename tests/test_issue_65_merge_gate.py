@@ -29,7 +29,7 @@ class TestMergeGateWithoutGreenProof(unittest.TestCase):
 
         bench.play(bench.run("build", bench.state("build", "b1", issue=7, mode="review")))
 
-        causes = [m.body["cause"] for m in bench.orch.messages_to("first-mate", "escalation")]
+        causes = [m.body["cause"] for m in bench.mail.messages_to("first-mate", "escalation")]
         self.assertNotIn("gate.merge", causes, "merge gate opened while web PR #9 is still red")
 
     def test_a_pr_without_any_check_does_not_pass_wait_ci(self):
@@ -43,7 +43,7 @@ class TestMergeGateWithoutGreenProof(unittest.TestCase):
         bench.play(bench.run("heal", bench.state("heal", "h1", issue=9, mode="review")))
 
         self.assertNotIn(("wait_ci", "ok"), bench.results("h1"), "wait_ci returned ok on a PR with no checks")
-        causes = [m.body["cause"] for m in bench.orch.messages_to("first-mate", "escalation")]
+        causes = [m.body["cause"] for m in bench.mail.messages_to("first-mate", "escalation")]
         self.assertNotIn("gate.merge", causes)
 
 

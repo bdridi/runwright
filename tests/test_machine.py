@@ -1,4 +1,4 @@
-"""Tests of `runwright setup` (the box, the three terminals, the launcher; rerunnable without recreating anything) and
+"""Tests of `runwright setup` (the three terminals, the launcher; rerunnable without recreating anything) and
 of the installation of the launcher (never in the real `~/.local/bin`: the target is injected)."""
 
 import os
@@ -15,7 +15,7 @@ class SetupTest(unittest.TestCase):
     def setUp(self):
         self.ports, self.config = make_ports()
         self.addCleanup(self.ports.store.close)
-        self.orch = self.ports.orchestrator
+        self.mail, self.orch = self.ports.mail, self.ports.orchestrator
         self.opened: list[tuple[str, str]] = []
         self.dead: set[str] = set()
         self.cwds: set[str] = set()
@@ -37,9 +37,8 @@ class SetupTest(unittest.TestCase):
         return machine.setup(self.ports, config or self.config, launcher=self.launcher,
                              path_env=str(self.launcher.parent))
 
-    def test_opens_the_box_and_the_three_terminals_and_registers_them(self):
+    def test_opens_the_three_terminals_and_registers_them(self):
         report = self._setup()
-        self.assertIn("first-mate", self.orch.opened)
         commands = dict(self.opened)
         self.assertIn("RUNWRIGHT_CALLER=first-mate claude --model sonnet", commands["first-mate"])
         self.assertIn("/runwright:first-mate", commands["first-mate"])
@@ -78,12 +77,13 @@ class SetupTest(unittest.TestCase):
     def test_removes_the_closed_captains_only_once_without_touching_the_others(self):
         self._setup()
         for name, status in (("captain:acme/app:OLD", "closed"), ("captain:acme/app:NOW", "running")):
-            self.orch.open_box(name, name)
+            self.mail.send(name, "fact", {"fact": "note"}, "director")
             self.ports.store.save_agent(name, f"term-{name}", status)
         report = self._setup()
         self.assertEqual([line for line in report if "captain" in line], ["captain:acme/app:OLD: closed captain removed"])
         self.assertEqual(self.orch.closed, ["term-captain:acme/app:OLD"])
-        self.assertEqual(self.orch.closed_boxes, ["captain:acme/app:OLD"])
+        self.assertEqual(self.mail.closed_boxes, ["captain:acme/app:OLD"])
+        self.assertTrue(self.mail.has_unread("captain:acme/app:NOW"))
         self.assertEqual(sorted(a["name"] for a in self.ports.store.agents()),
                          ["captain:acme/app:NOW", "dashboard", "first-mate", "monitor"])
         self.assertFalse(any("captain" in line for line in self._setup()))
@@ -93,6 +93,14 @@ class SetupTest(unittest.TestCase):
         self.dead.add("term-3")
         self._setup()
         self.assertEqual([title for title, _ in self.opened], ["first-mate", "monitor", "dashboard", "dashboard"])
+
+    def test_a_note_to_the_first_mate_is_still_unread_in_its_new_terminal(self):
+        self._setup()
+        note = self.mail.send("first-mate", "fact", {"fact": "note", "detail": {"text": "hello"}}, "director")
+        self.dead.add("term-1")
+        self._setup()
+        self.assertEqual([title for title, _ in self.opened], ["first-mate", "monitor", "dashboard", "first-mate"])
+        self.assertEqual([message.id for message in self.mail.check("first-mate")], [note])
 
     def test_the_dashboard_is_neither_woken_nor_judged(self):
         index = Path(machine.__file__).parent / "dashboard" / "index.html"

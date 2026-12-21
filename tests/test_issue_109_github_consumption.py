@@ -16,6 +16,7 @@ from unittest import mock
 
 from runwright import actions, monitor, publish, workspace
 from runwright.adapters.fake_code_host import FakeCodeHost
+from runwright.adapters.fake_mail import FakeMail
 from runwright.adapters.fake_orchestrator import FakeOrchestrator
 from runwright.adapters.sqlite_store import SqliteStore
 from runwright.adapters.github import GitHub, GitHubError
@@ -91,7 +92,7 @@ class RoundCacheTest(BuildingCase):
         self.assertEqual(reads(self.host, "set_field"), [("set_field", PROJECT, 1, "Runwright Status", "ready")])
 
     def facts_to_captain(self):
-        return self.ports.orchestrator.messages_to(f"captain:{PROJECT}:9001", "fact")
+        return self.ports.mail.messages_to(f"captain:{PROJECT}:9001", "fact")
 
 
 class OpenIssuesAdapterTest(unittest.TestCase):
@@ -234,7 +235,7 @@ class GithubCadenceTest(MonitorTestCase):
         def sleep(seconds):
             loops.append(seconds)
             if len(loops) == 1:
-                self.orch.send("first-mate", "fact", {"fact": "x"}, "monitor")  # mail after round 1
+                self.mail.send("first-mate", "fact", {"fact": "x"}, "monitor")  # mail after round 1
 
         woken = []
         wake = mock.patch.object(self.orch, "send_to_terminal", side_effect=lambda t, text: woken.append(len(loops)))
@@ -391,7 +392,7 @@ class PublishFailsFastTest(unittest.TestCase):
         self.store = SqliteStore(":memory:")
         self.addCleanup(self.store.close)
         self.config = {"project": PROJECT, "project_dir": "/repo", "repos": [{"name": "app", "path": "/repo"}]}
-        self.ports = Ports(FakeCodeHost(), FakeOrchestrator(), self.store, self.config)
+        self.ports = Ports(FakeCodeHost(), mail := FakeMail(), FakeOrchestrator(mail), self.store, self.config)
 
     def test_a_limit_in_a_step_fails_at_once_with_the_end_time(self):
         state = workspace.open_workspace(self.ports, self.config, "Let users sign in")
@@ -417,7 +418,7 @@ class RateLimitBackOffTest(MonitorTestCase):
         self.add_run("dead", pid=42)
         self.add_run("waiting", pid=43, context={"pr": 5})
         self.store.save_agent("first-mate", "term-fm", "running")
-        self.orch.send("first-mate", "fact", {"fact": "x"}, "monitor")
+        self.mail.send("first-mate", "fact", {"fact": "x"}, "monitor")
 
     def round(self):
         with mock.patch.object(self.host, "pull_request") as pull:

@@ -136,7 +136,7 @@ class SpikeEndToEnd(unittest.TestCase):
 
     def test_c3_an_unknown_outcome_escalates_without_comment_or_label_and_the_issue_stays_open(self):
         self.assertEqual("escalated", self.play(done("Outcome: x", outcome="x")))
-        escalation = self.bench.orch.messages_to("first-mate", "escalation")[-1].body
+        escalation = self.bench.mail.messages_to("first-mate", "escalation")[-1].body
         self.assertEqual("action.error", escalation["cause"])
         self.assertIn(f"mark_outcome: outcome 'x' is not one of {THREE}", escalation["context"])
         self.assertEqual([], self.bench.host.comments)

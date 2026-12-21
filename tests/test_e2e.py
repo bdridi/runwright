@@ -12,6 +12,7 @@ from unittest import mock
 
 from runwright import trust, actions, building, monitor, workflow
 from runwright.adapters.fake_code_host import FakeCodeHost
+from runwright.adapters.fake_mail import FakeMail
 from runwright.adapters.fake_orchestrator import FakeOrchestrator
 from runwright.adapters.sqlite_store import SqliteStore
 from runwright.config import load_config
@@ -44,9 +45,10 @@ class Bench:
         self.config["proof"] = {"command": "make test"}
         self.roles = load_roles(self.config)
         self.registry = actions.registry(self.config)
-        self.host, self.orch, self.store = FakeCodeHost(), FakeOrchestrator(), SqliteStore(db_path)
+        self.host, self.mail, self.store = FakeCodeHost(), FakeMail(), SqliteStore(db_path)
+        self.orch = FakeOrchestrator(self.mail)
         unittest.addModuleCleanup(self.store.close)  # a bench lives at most as long as the module
-        self.ports = Ports(self.host, self.orch, self.store, self.config)
+        self.ports = Ports(self.host, self.mail, self.orch, self.store, self.config)
         self.proofs = list(proofs)  # successive exit codes of the proof
         self.processes: list = []
         self.behind: set = set()  # folders whose branch is behind the default branch
@@ -101,7 +103,7 @@ class Bench:
         return [(e["node"], e["data"]["result"]) for e in self.store.events(run_id, "node_result")]
 
     def remedy(self, run_id, **body):
-        self.orch.send(f"run:{run_id}", "remedy", body, "first-mate")
+        self.mail.send(f"run:{run_id}", "remedy", body, "first-mate")
 
 
 class BenchWithoutCi(Bench):
@@ -177,7 +179,7 @@ class TestHeal(unittest.TestCase):
         bench.orch.script("reviewer", [{"result": "approved", "summary": "ok"}])
 
         self.assertEqual("escalated", bench.play(bench.run("heal", bench.state("heal", "h1", issue=9, mode="review"))))
-        self.assertEqual("gate.merge", bench.orch.messages_to("first-mate", "escalation")[-1].body["cause"])
+        self.assertEqual("gate.merge", bench.mail.messages_to("first-mate", "escalation")[-1].body["cause"])
         self.assertEqual("open", next(iter(bench.host.pulls.values())).state)
 
     def test_the_diagnoser_tightens_the_merge_of_a_full_trust_run(self):
@@ -242,7 +244,7 @@ class TestQuick(unittest.TestCase):
 
         self.assertEqual("escalated", bench.play(run))
 
-        [escalation] = bench.orch.messages_to("first-mate", "escalation")
+        [escalation] = bench.mail.messages_to("first-mate", "escalation")
         self.assertEqual("code.blocked", escalation.body["cause"])
         self.assertEqual(f"{PROJECT}#7", escalation.body["item"])
 
@@ -256,8 +258,8 @@ class TestQuick(unittest.TestCase):
 
         self.assertEqual("escalated", bench.play(run))
 
-        self.assertEqual(1, len(bench.orch.messages_to(f"captain:{PROJECT}:10", "escalation")))
-        self.assertEqual([], bench.orch.messages_to("first-mate", "escalation"))
+        self.assertEqual(1, len(bench.mail.messages_to(f"captain:{PROJECT}:10", "escalation")))
+        self.assertEqual([], bench.mail.messages_to("first-mate", "escalation"))
         self.assertEqual(f"captain:{PROJECT}:10", bench.store.events("q1", "escalation")[0]["data"]["to"])
 
     def test_quick_does_not_merge_a_pr_whose_ci_is_red(self):
@@ -297,7 +299,7 @@ class TestQuick(unittest.TestCase):
         self.assertNotIn("merge", [c[0] for c in bench.host.calls])
 
         bench.host.set_ci(PROJECT, 8, "green")
-        bench.orch.send("run:q1", "fact", {"fact": "ci.green", "subject": "pr 8"}, "monitor")
+        bench.mail.send("run:q1", "fact", {"fact": "ci.green", "subject": "pr 8"}, "monitor")
 
         self.assertEqual("done", bench.play(bench.reload("quick", "q1")))
         self.assertEqual("merged", bench.host.pulls[(PROJECT, 8)].state)
@@ -343,7 +345,7 @@ class TestBuild(unittest.TestCase):
         nodes = [node for node, _ in bench.results("b1")]
         self.assertEqual(["code", "sync_base", "proof"], nodes[4:7])
         self.assertNotIn("resolve", nodes)
-        self.assertEqual([], bench.orch.messages_to("first-mate", "escalation"))
+        self.assertEqual([], bench.mail.messages_to("first-mate", "escalation"))
 
     def test_build_a_conflict_of_the_base_merge_goes_to_resolve_then_to_the_proof(self):
         bench = BenchWithoutCi()
@@ -369,14 +371,14 @@ class TestBuild(unittest.TestCase):
         run = self.build(bench, mode="assisted")
 
         self.assertEqual("escalated", bench.play(run))
-        [escalation] = bench.orch.messages_to("first-mate", "escalation")
+        [escalation] = bench.mail.messages_to("first-mate", "escalation")
         self.assertEqual("gate.plan", escalation.body["cause"])
         self.assertEqual("plan_gate", escalation.body["node"])
         self.assertEqual(["architect"], [w["role"] for w in bench.orch.started])  # the developer waits for the gate
 
         bench.remedy("b1", remedy="approve")
         self.assertEqual("escalated", bench.play(bench.reload("build", "b1")))  # supervised: the merge waits too
-        self.assertEqual("gate.merge", bench.orch.messages_to("first-mate", "escalation")[-1].body["cause"])
+        self.assertEqual("gate.merge", bench.mail.messages_to("first-mate", "escalation")[-1].body["cause"])
         self.assertEqual("open", next(iter(bench.host.pulls.values())).state)
 
         bench.remedy("b1", remedy="approve")
@@ -395,12 +397,12 @@ class TestBuild(unittest.TestCase):
 
         self.assertEqual("done", bench.play(run))
 
-        self.assertEqual(1, len(bench.orch.answers))
-        self.assertEqual(("a1", "use the existing table"), bench.orch.answers[0][1:])
+        self.assertEqual(1, len(bench.mail.answers))
+        self.assertEqual(("a1", "use the existing table"), bench.mail.answers[0])
         kinds = bench.kinds("b1")
         self.assertIn("question", kinds)
         self.assertIn("answer", kinds)
-        self.assertEqual([], bench.orch.messages_to("first-mate", "escalation"))
+        self.assertEqual([], bench.mail.messages_to("first-mate", "escalation"))
 
     def test_build_red_ci_sends_back_to_the_developer(self):
         bench = BenchWithoutCi()
@@ -413,7 +415,7 @@ class TestBuild(unittest.TestCase):
         self.assertEqual("escalated", bench.play(run))
         # the CI stays red: after one return to code, the cap (max 1) escalates
         self.assertEqual("escalated", bench.store.load_run("b1")["status"])
-        [escalation] = bench.orch.messages_to("first-mate", "escalation")
+        [escalation] = bench.mail.messages_to("first-mate", "escalation")
         self.assertEqual("wait_ci.loop", escalation.body["cause"])
 
     def test_red_ci_the_developer_sent_back_to_code_learns_the_ci_is_red(self):
@@ -442,7 +444,7 @@ class TestBuild(unittest.TestCase):
         self.assertEqual("wait_ci", bench.store.load_run("b1")["node"])
 
         bench.host.set_ci(PROJECT, 8, "green")
-        bench.orch.send("run:b1", "fact", {"fact": "ci.green", "subject": "pr 8"}, "monitor")
+        bench.mail.send("run:b1", "fact", {"fact": "ci.green", "subject": "pr 8"}, "monitor")
 
         self.assertEqual("done", bench.play(bench.reload("build", "b1")))
         self.assertEqual("merged", bench.host.pulls[(PROJECT, 8)].state)
@@ -453,13 +455,13 @@ class TestBuild(unittest.TestCase):
         bench.orch.script("developer", [{"question": "which colour?", "to": "owner", "ask_id": "a1"}, done("coded")])
         run = bench.run("quick", bench.state("quick", "q1", issue=7))
         self.assertEqual("escalated", bench.play(run))
-        [escalation] = bench.orch.messages_to("first-mate", "escalation")
+        [escalation] = bench.mail.messages_to("first-mate", "escalation")
         self.assertEqual("question", escalation.body["cause"])
 
         bench.remedy("q1", remedy="answer", answer="blue", decided_alone=True)
 
         self.assertEqual("done", bench.play(bench.reload("quick", "q1")))
-        self.assertEqual(("a1", "blue"), bench.orch.answers[0][1:])
+        self.assertEqual(("a1", "blue"), bench.mail.answers[0])
         self.assertIn("decided-alone", bench.host.issues[(PROJECT, 7)].labels)
         self.assertIn("decided_alone", bench.kinds("q1"))
 
@@ -503,7 +505,7 @@ class TestMonorepo(unittest.TestCase):
         bench.orch.script("reviewer", [{"result": "approved", "summary": "ok"}])
 
         self.assertEqual("done", bench.play(bench.run("build", bench.state("build", "b1", issue=7))))
-        self.assertEqual([], bench.orch.messages_to("first-mate", "escalation"))
+        self.assertEqual([], bench.mail.messages_to("first-mate", "escalation"))
 
 
 class TestMultiRepo(unittest.TestCase):
@@ -577,7 +579,7 @@ class TestMultiRepo(unittest.TestCase):
 
         self.assertEqual("escalated", bench.play(run))
 
-        [escalation] = bench.orch.messages_to("first-mate", "escalation")
+        [escalation] = bench.mail.messages_to("first-mate", "escalation")
         self.assertEqual("repos.unknown", escalation.body["cause"])
         self.assertEqual([], bench.orch.started)
 
@@ -741,7 +743,7 @@ class TestShaping(unittest.TestCase):
 
         self.assertEqual("escalated", bench.play(run))
 
-        [escalation] = bench.orch.messages_to("first-mate", "escalation")
+        [escalation] = bench.mail.messages_to("first-mate", "escalation")
         self.assertEqual("merge.conflict", escalation.body["cause"])
         self.assertEqual("open", next(iter(bench.host.pulls.values())).state)
         self.assertIn(["git", "merge", "--abort"], [args for args, _ in bench.processes])
@@ -758,7 +760,7 @@ class TestShaping(unittest.TestCase):
 
         self.assertEqual("escalated", bench.play(run))
 
-        [escalation] = bench.orch.messages_to("first-mate", "escalation")
+        [escalation] = bench.mail.messages_to("first-mate", "escalation")
         self.assertEqual("merge.conflict", escalation.body["cause"])
 
     def test_a_branch_behind_is_merged_before_the_proof_with_no_agent(self):
@@ -774,7 +776,7 @@ class TestShaping(unittest.TestCase):
         nodes = [node for node, _ in bench.results("q1")]
         self.assertEqual(["code", "sync_base", "proof"], nodes[2:5])
         self.assertNotIn("resolve", nodes)
-        self.assertEqual([], bench.orch.messages_to("first-mate", "escalation"))
+        self.assertEqual([], bench.mail.messages_to("first-mate", "escalation"))
         commands = [args for args, _ in bench.processes]
         merge = next(i for i, args in enumerate(commands) if args[:2] == ["git", "merge"])
         self.assertLess(merge, commands.index("make test"))
@@ -861,7 +863,7 @@ class TestResume(unittest.TestCase):
 
         worker = bench.orch.started[0]["worker"]
         unit = bench.orch.started[0]["prompt"].split("--unit ")[1].split()[0]
-        bench.orch.send("run:q1", "report", {**done("late report"), "unit": unit}, worker)
+        bench.mail.send("run:q1", "report", {**done("late report"), "unit": unit}, worker)
         self.assertEqual("done", bench.play(bench.reload("quick", "q1")))
 
         self.assertEqual(1, len(bench.orch.started))
