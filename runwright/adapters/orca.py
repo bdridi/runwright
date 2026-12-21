@@ -102,6 +102,7 @@ class Orca:
         """Create the address's mailbox (idempotent): an Orca Run, with a titled terminal for a named mailbox."""
         state = self._load()
         if address in state["boxes"]:
+            self._rebind_lost_terminal(address, title, state["boxes"][address])
             return self._claim_run(address, state["boxes"][address])
         box = {}
         if not address.startswith("run:"):
@@ -113,6 +114,17 @@ class Orca:
             raise
         with self._updating() as state:  # read again: others may have written during the Orca commands
             state["boxes"][address] = box
+
+    def _rebind_lost_terminal(self, address: str, title: str, box: dict) -> None:
+        """A named box whose terminal Orca lost (an update: missing or `orphaned`) gets a fresh terminal, and its
+        Run (with its mail) is re-claimed from it. A live terminal is left alone."""
+        if address.startswith("run:") or not box.get("terminal") or self.terminal_alive(box["terminal"]):
+            return
+        terminal = self._create_box_terminal(title)
+        self._runner(["orchestration", "run-use", "--id", box["run"], "--from", terminal, "--json"], None)
+        box["terminal"] = terminal
+        with self._updating() as state:
+            state["boxes"].setdefault(address, box)["terminal"] = terminal
 
     def _claim_run(self, address: str, box: dict) -> None:
         """A Run taken over in a new terminal is attached to that terminal (`run-use`), else Orca refuses it
@@ -339,7 +351,9 @@ class Orca:
         self._runner(["terminal", "close", "--terminal", terminal], None)
 
     def terminal_alive(self, terminal: str) -> bool:
-        return terminal in _texts(self._json(["terminal", "list", "--json"]))
+        """Listed and not `orphaned` (Orca keeps listing a terminal it lost after an update)."""
+        listed = _find_terminals(self._json(["terminal", "list", "--json"]))
+        return any(t.get("handle") == terminal and not t.get("orphaned") for t in listed)
 
     # --- private details ------------------------------------------------------------------------------------
 
@@ -537,4 +551,13 @@ def _find_list(value, key: str) -> list:
         if isinstance(value.get(key), list):
             return value[key]
         return next((found for item in value.values() if (found := _find_list(item, key))), [])
+    return []
+
+
+def _find_terminals(node) -> list[dict]:
+    """Every terminal entry (a dict with a `handle`) of an Orca listing, wherever it is nested."""
+    if isinstance(node, dict):
+        return ([node] if "handle" in node else []) + [t for v in node.values() for t in _find_terminals(v)]
+    if isinstance(node, list):
+        return [t for v in node for t in _find_terminals(v)]
     return []

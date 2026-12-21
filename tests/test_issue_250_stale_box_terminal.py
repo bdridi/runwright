@@ -49,6 +49,16 @@ class TestABoxOnAStaleTerminalIsRebound(unittest.TestCase):
                 claimed_from = [args[args.index("--from") + 1] for args in claims if "--from" in args]
                 self.assertEqual(claimed_from, [box["terminal"]], "the Run is not bound to the box's new terminal")
 
+    def test_reopening_a_box_whose_terminal_is_live_leaves_it_untouched(self):
+        self.boxes.write_text(json.dumps({"boxes": {"first-mate": {"terminal": STALE, "run": RUN}}}))
+        runner = FakeRunner({"terminal list": {"result": {"terminals": [_terminal(STALE, "first-mate")]}}})
+        Orca(runner, boxes_path=str(self.boxes)).open_box("first-mate", "first-mate")
+
+        box = json.loads(self.boxes.read_text())["boxes"]["first-mate"]
+        self.assertEqual(box, {"terminal": STALE, "run": RUN})
+        self.assertEqual([a for a, _ in runner.calls if a[0] in ("terminal",) and a[1] == "create"], [])
+        self.assertEqual([a for a, _ in runner.calls if a[:2] == ["orchestration", "run-use"]], [])
+
 
 if __name__ == "__main__":
     unittest.main()
