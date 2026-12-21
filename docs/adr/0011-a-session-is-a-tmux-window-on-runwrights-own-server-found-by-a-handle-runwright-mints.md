@@ -1,7 +1,7 @@
 # ADR 0011: a session is a tmux window on Runwright's own tmux server, found by a handle Runwright mints
 
 Status: proposed (shaping `shape-req-f066`, leave Orca, 2026-12-21); revised the same day for the exit in one go;
-accepted when its specs merge. Decision 7 rewritten after the worker spike; two points of it are the director's,
+accepted when its specs merge. Decision 7 rewritten after the worker spike; its permission mode is the director's,
 still open; decision 8 waits for the cockpit spike.
 Features: `sessions-in-tmux`, `cockpit-sidebar`.
 Extends: ADR 0009 (the `Sessions` port).
@@ -67,13 +67,14 @@ adapter of `Sessions`, there is no setting to choose, and no Orca terminal is ta
      (`acceptEdits` stops on the first shell command). Recommended: a setting, `[workers] permission_mode`, default
      `bypassPermissions`, read by `cli.wire`; nothing technical then restrains a worker, only its core, its
      worktree, the gates and the review.
-   - **Open, the director's: a repository Claude does not trust yet** stops the session on a dialog whatever the
-     mode. Recommended: Runwright grants the trust itself before it starts a session in a folder, as Orca did
+   - **A repository Claude does not trust yet** stops the session on a dialog whatever the mode. Decided by the
+     director (2026-12-21): Runwright grants the trust itself before it starts a session in a folder, as Orca did
      (`projects[<path>].hasTrustDialogAccepted` in Claude's own `~/.claude.json`, for the folder, its real path and
-     its main repository; a small module of its own, an atomic write, never blocking the start), and, as a safety
-     net, reads the pane a few seconds after the start and fails the start with the fix when the dialog is there.
-     The risk is stated: that file is Claude Code's, written by every running session, and its format is no
-     public contract.
+     its main repository; a small module of its own, `runwright/claude_trust.py`; it re-reads the file under its
+     lock, writes aside and renames, and a failure never blocks the start), and, as a safety net, reads the pane a
+     few seconds after a worker starts and fails the start with the fix when the dialog is there. The risk is
+     accepted and stated: that file is Claude Code's, written by every running session, and its format is no
+     public contract; Runwright writes it only when a key is missing, once per repository.
    - A late answer is not typed into the worker's session: ADR 0010, decision 4.
 8. **Pending its spike: the cockpit is a view on a second server.** If the spike confirms it, `runwright cockpit`
    runs an outer tmux
