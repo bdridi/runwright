@@ -65,27 +65,24 @@ CALLER_EVIDENCE = ("ORCA_TERMINAL_HANDLE", "ORCA_PANE_KEY", "ORCA_AGENT_LAUNCH_T
 CALLER_OPTIONS = ("--from", "--terminal")  # an orchestration command that passes these names its caller itself
 
 
-def _mails_a_run(args: list[str]) -> bool:
-    """#259: an `orchestration send` to a `run:` mailbox. Sent with a worker's identity, Orca 1.4.315 records it as a
-    passive progress note of the worker's dispatch, never as mail: the run never gets the report."""
-    return args[:2] == ["orchestration", "send"] and "--to" in args and \
-        args[args.index("--to") + 1:][:1] != [] and args[args.index("--to") + 1].startswith("run:")
+ANONYMOUS = "@anonymous"  # leads a command to run without the caller's identity; never reaches the orca CLI
 
 
 def caller_env(args: list[str], env) -> dict:
     """The environment of an orca command: an orchestration command that names its caller (`--from`, `--terminal`)
     carries neither the identity of the agent session that runs runwright nor that of its terminal, else Orca refuses
     it (`consumer_fenced`)."""
-    if args[:1] != ["orchestration"] or not (set(CALLER_OPTIONS) & set(args) or _mails_a_run(args)):
+    if args[:1] != [ANONYMOUS] and (args[:1] != ["orchestration"] or not set(CALLER_OPTIONS) & set(args)):
         return dict(env)
     return {name: value for name, value in env.items() if name not in AGENT_SESSION_IDENTITY + CALLER_EVIDENCE}
 
 
 def subprocess_runner(args: list[str], input: str | None = None) -> str:
     """Run `orca <args>` and return its output; a failing command raises OrcaError."""
+    env = caller_env(args, os.environ)
+    args = args[1:] if args[:1] == [ANONYMOUS] else args
     try:
-        done = subprocess.run(["orca", *args], input=input, capture_output=True, text=True,
-                              env=caller_env(args, os.environ))
+        done = subprocess.run(["orca", *args], input=input, capture_output=True, text=True, env=env)
     except FileNotFoundError:
         raise OrcaError("the orca CLI was not found on PATH") from None
     if done.returncode != 0:
@@ -150,7 +147,9 @@ class Orca:
             command = ["orchestration", "send", "--to", f"run:{run}", "--type", "status",
                        "--subject", f"{kind} from {sender}", "--body", text, "--json"]
         response = self._json(command)
-        if _find_key(response, "recorded") is not None:  # #259: Orca kept it as a note, nobody gets it
+        if _kept_as_note(response):  # #259: a worker's send; without its identity, Orca delivers it as mail (#262)
+            response = self._json([ANONYMOUS, *command])
+        if _kept_as_note(response):
             raise OrcaError(f"orca kept the {kind} for {to} as a progress note, not as mail: it was not delivered")
         return _first_text(response, ("messageId", "id")) or ""
 
@@ -562,3 +561,8 @@ def _find_key(value, key: str):
             if found is not None:
                 return found
     return None
+
+
+def _kept_as_note(response) -> bool:
+    """Orca 1.4.315 answers `recorded` when it keeps a dispatched worker's send as a progress note, sending no mail."""
+    return _find_key(response, "recorded") is not None

@@ -8,7 +8,7 @@ import threading
 import unittest
 from pathlib import Path
 
-from runwright.adapters.orca import Orca, OrcaError, caller_env, decode_message, encode_message
+from runwright.adapters.orca import ANONYMOUS, Orca, OrcaError, caller_env, decode_message, encode_message
 
 
 class FakeRunner:
@@ -121,18 +121,31 @@ class OrcaAdapterTest(unittest.TestCase):
         self.assertEqual(json.loads(first), {"runwright": "message", "kind": "report", "from": "worker:d1", "to": "run:r1"})
         self.assertEqual(json.loads(second), {"result": "done"})
 
-    def test_mail_to_a_run_does_not_carry_the_identity_of_the_worker(self):
-        """#259: with it, Orca 1.4.315 records the report as a progress note of the worker's dispatch."""
+    def test_mail_to_a_run_keeps_the_identity_of_its_caller(self):
+        """#262: without it, Orca refuses a run's own mail (no_active_sender_terminal)."""
+        session = {"PATH": "/bin", "ORCA_TERMINAL_HANDLE": "term_r", "ORCA_PANE_KEY": "pane_r"}
+        self.assertEqual(caller_env(["orchestration", "send", "--to", "run:run_1"], session), session)
+
+    def test_an_anonymous_command_carries_no_identity(self):
         session = {"PATH": "/bin", "ORCA_AGENT_SESSION_ID": "s1", "ORCA_TERMINAL_HANDLE": "term_w",
                    "ORCA_PANE_KEY": "pane_w"}
-        self.assertEqual(caller_env(["orchestration", "send", "--to", "run:run_1", "--type", "status"], session),
+        self.assertEqual(caller_env([ANONYMOUS, "orchestration", "send", "--to", "run:run_1"], session),
                          {"PATH": "/bin"})
-        self.assertEqual(caller_env(["orchestration", "send", "--to", "dispatch:d1"], session), session)
+
+    def test_a_send_orca_keeps_as_a_note_is_sent_again_without_identity(self):
+        """#259: a dispatched worker's send is kept as a note; sent again anonymously, it is delivered as mail."""
+        orca = self.orca({"orchestration run-create": {"id": "run_abc"},
+                          "orchestration send": {"result": {"recorded": {"dispatchId": "d1"}, "recipients": 0}},
+                          f"{ANONYMOUS} orchestration send": {"result": {"messageId": "msg_2"}}})
+        orca.open_box("run:r1", "Run r1")
+        self.assertEqual(orca.send("run:r1", "report", {"unit": "u"}, "worker:w"), "msg_2")
+        self.assertEqual(self.runner.last()[:3], [ANONYMOUS, "orchestration", "send"])
 
     def test_a_send_orca_keeps_as_a_note_is_an_error(self):
         orca = self.orca({"orchestration run-create": {"id": "run_abc"},
                           "orchestration send": {"result": {"recorded": {"dispatchId": "d1", "progressNote": "x"},
-                                                            "messages": [], "recipients": 0}}})
+                                                            "messages": [], "recipients": 0}},
+                          f"{ANONYMOUS} orchestration send": {"result": {"recorded": {"dispatchId": "d1"}}}})
         orca.open_box("run:r1", "Run r1")
         with self.assertRaises(OrcaError):
             orca.send("run:r1", "report", {"unit": "u"}, "worker:w")
