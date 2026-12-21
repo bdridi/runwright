@@ -23,7 +23,7 @@ Given a Mac whose `~/.runwright/config.toml` names no terminal, when the directo
 then a new Terminal window opens with the bridge showing the first-mate, ready to be typed to.
 
 **C2: the director's terminal when they chose one.**
-Given `[bridge] terminal = "Ghostty"`, when `runwright setup` ends, then the bridge opens in a new Ghostty window, on
+Given `[bridge] terminal = "iTerm2"`, when `runwright setup` ends, then the bridge opens in a new iTerm2 window, on
 the first-mate. Given a terminal Runwright cannot open (`"Hyper"`), then setup and `runwright bridge --open` open
 nothing, say which ones they can open, and give the command to type by hand; `runwright doctor` reports the setting.
 
@@ -31,10 +31,11 @@ nothing, say which ones they can open, and give the command to type by hand; `ru
 Given a machine reached over SSH or without a display, when `runwright bridge --open` or `runwright setup` runs,
 then no window is attempted, and the output says to type `runwright bridge` in the current terminal.
 
-**C4: setup asks once.**
-Given a first `runwright setup` on a Mac, then it proposes Terminal and the other terminal applications it finds
-installed among those it can open, writes the director's choice in `~/.runwright/config.toml`, and does not ask
-again on the next setup.
+**C4: setup asks once, and never opens a second bridge.**
+Given a first setup on a Mac, then the director is asked once which terminal application to use, among Terminal and
+the others installed that Runwright can open (in `/runwright:setup`, the skill asks it), and the answer is written in
+`~/.runwright/config.toml`; the next setup does not ask again. Given a bridge already open, `runwright bridge --open`
+says so and opens no second window; `runwright upgrade` closes the old bridge and opens the new one.
 
 ## Out of scope
 

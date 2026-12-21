@@ -16,24 +16,28 @@ indented line, the model it runs. The entry of the session shown in the main are
 main area repeats the shown session's identity: mark, name, project, model.
 
 ```
-+----------------------------+---------------------------------------------------+
-| machine                    | ✻ first-mate · machine · claude-sonnet-4-5        |
-| ╭────────────────────────╮ |---------------------------------------------------|
-| │ ✻ first-mate           │ |                                                   |
-| │   claude-sonnet-4-5    │ |  (the shown session: the director types in it)    |
-| ╰────────────────────────╯ |                                                   |
-|   ▪ monitor                |                                                   |
-|   ▪ dashboard              |                                                   |
-| orchard                    |                                                   |
-|   ✻ build-12 run           |                                                   |
-|     claude-haiku           |                                                   |
-|   ✻ build-12 developer     |                                                   |
-|     claude-opus-4-1        |                                                   |
-+----------------------------+---------------------------------------------------+
++------------------------------------+-------------------------------------------+
+| machine                            | ✻ first-mate · machine · sonnet           |
+| ╭────────────────────────────────╮ |-------------------------------------------|
+| │ ✻ first-mate                   │ |                                           |
+| │   sonnet                       │ |  (the shown session: the director types   |
+| ╰────────────────────────────────╯ |   in it)                                  |
+|   ▪ monitor                        |                                           |
+|                                    |                                           |
+|   ▪ dashboard                      |                                           |
+|                                    |                                           |
+| orchard                            |                                           |
+|   ▪ build-12 run                   |                                           |
+|                                    |                                           |
+|   ✻ build-12 developer             |                                           |
+|     opus                           |                                           |
++------------------------------------+-------------------------------------------+
 ```
 
 The marks are characters of the terminal, one cell wide (a terminal shows no image): `✻` Claude Code, `◆` Codex, `▪` a
-process that runs no agent (the monitor, the dashboard). The model is the one Runwright started the session with.
+process that runs no agent (the monitor, the dashboard, a run itself). The model is the one Runwright started the
+session with, as the configuration names it (`sonnet`, `opus`, or a full name such as `claude-opus-4-1`). A blank row
+is kept around every entry, so that the frame moves without making the list jump.
 
 The sidebar is wider than the first bridge's (about 36 columns, the width the preview settles), and the list
 scrolls when the factory runs more sessions than the screen holds.
@@ -41,10 +45,11 @@ scrolls when the factory runs more sessions than the screen holds.
 ## Criteria
 
 **C1: each line says its agent tool and its model.**
-Given the first-mate on Claude Code with `claude-sonnet-4-5`, a developer of `orchard` on Claude Code with
-`claude-opus-4-1` and the monitor, when the director opens `runwright bridge`, then the first-mate's line starts with
-`✻` and is followed by the dimmed line `claude-sonnet-4-5`, the developer's by `claude-opus-4-1`, and the monitor's
-line starts with `▪` with no model line. A model longer than the sidebar is cut with `…`.
+Given the first-mate on Claude Code with `sonnet`, a developer of `orchard` on Claude Code with `opus`, the run of
+that developer and the monitor, when the director opens `runwright bridge`, then the first-mate's line starts with `✻`
+and is followed by the dimmed line `sonnet`, the developer's by `opus`, and the run's and the monitor's lines start
+with `▪` with no model line. An agent started with no model named has no model line either. A model longer than the
+sidebar is cut with `…`.
 
 **C2: the shown session is outlined.**
 Given the bridge showing the first-mate, then its entry (both lines) is drawn inside a frame; when the director
@@ -53,8 +58,8 @@ and never looks like the frame.
 
 **C3: a header names what the main area shows.**
 Given the bridge showing the developer of `orchard`, then the line above the main area reads
-`✻ build-12 developer · orchard · claude-opus-4-1`; when the director switches to the first-mate, it reads
-`✻ first-mate · machine · claude-sonnet-4-5` within the same refresh.
+`✻ build-12 developer · orchard · opus`; when the director switches to the first-mate, it reads
+`✻ first-mate · machine · sonnet` within the same refresh. With no model named, the header has no model part.
 
 **C4: nothing is said by colour alone.**
 Given a terminal showing no colour, then the tool is still told by the shape of its mark, the model by its own line,
