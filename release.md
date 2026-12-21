@@ -1,5 +1,11 @@
 # Release notes
 
+## 0.75.1
+
+### Fixes
+
+- A run's mail to the first-mate is delivered again on Orca 1.4.315 (regression of #259): a send keeps its caller's identity, and only a send Orca kept as a worker's progress note is sent again without it. (#262)
+
 ## 0.75.0
 
 ### Features
