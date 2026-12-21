@@ -67,14 +67,25 @@ adapter of `Sessions`, there is no setting to choose, and no Orca terminal is ta
      (`acceptEdits` stops on the first shell command). Recommended: a setting, `[workers] permission_mode`, default
      `bypassPermissions`, read by `cli.wire`; nothing technical then restrains a worker, only its core, its
      worktree, the gates and the review.
-   - **A repository Claude does not trust yet** stops the session on a dialog whatever the mode. Decided by the
-     director (2026-12-21): Runwright grants the trust itself before it starts a session in a folder, as Orca did
-     (`projects[<path>].hasTrustDialogAccepted` in Claude's own `~/.claude.json`, for the folder, its real path and
-     its main repository; a small module of its own, `runwright/claude_trust.py`; it re-reads the file under its
-     lock, writes aside and renames, and a failure never blocks the start), and, as a safety net, reads the pane a
-     few seconds after a worker starts and fails the start with the fix when the dialog is there. The risk is
-     accepted and stated: that file is Claude Code's, written by every running session, and its format is no
-     public contract; Runwright writes it only when a key is missing, once per repository.
+   - **A repository an agent tool does not trust yet** stops the session on a dialog whatever the mode. Decided
+     by the director (2026-12-21, replacing the decision of the same day to write the trust as Orca did):
+     **Runwright never writes the trust into an agent tool's own files.**
+     1. The trust is given once per repository and per tool, by the tool itself, at an attended moment:
+        `runwright trust --project <p>`, which the `init-project` skill runs, opens each agent CLI the project's
+        roles use (`Role.cli`) once, in a session at the root of each of the project's repositories; the director
+        answers the tool's question there, then the session is closed. Claude records the trust on the main
+        repository and its worktrees inherit it (seen by the spike on a scratch repository).
+     2. Runwright only **reads**, for the tools it knows: a module of its own, `runwright/tool_trust.py`, answers
+        `trusted`, `untrusted` or `unknown`, and the `Sessions` port carries the question (`trusts(cli, folder)`).
+        Claude Code: `projects[<path>].hasTrustDialogAccepted` in `~/.claude.json`, for the folder, its real path
+        and its main repository's root. A file that is missing, unreadable or of another shape, a set
+        `CLAUDE_CONFIG_DIR` (where it moves the file is not established) and any other tool answer `unknown`,
+        never a failure. `runwright doctor` reports an untrusted repository with its fix; `launch` and `resume`
+        refuse before any worktree, naming the fix. Codex is not read yet; for later, its record is
+        `[projects."<path>"] trust_level = "trusted"` in `~/.codex/config.toml` (read in Orca's bundle).
+     3. Safety net, whatever the tool: a few seconds after a worker starts, the adapter reads its pane; a session
+        that waits on a known question is closed and the run escalates `worker.blocked`, naming the question and
+        the fix (three more lines in the engine: 498).
    - A late answer is not typed into the worker's session: ADR 0010, decision 4.
 8. **The cockpit is a view on a second server** (cockpit spike, two rounds, through a fake terminal that injects
    real key and mouse bytes). `runwright cockpit` runs an outer tmux server (socket `runwright-cockpit`, its own
