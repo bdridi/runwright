@@ -47,7 +47,7 @@ is nudged; `runwright upgrade` restarts the monitor and the dashboard in their w
 
 **C5: a repository is trusted once, by the agent's own tool, and never in silence.**
 Given a project registered today, whose repository Claude Code was never opened in, when the director runs
-`runwright init-project`, then it opens Claude Code once in a session at the repository's root, the director answers
+`runwright trust --project <p>` (which `/runwright:init-project` runs for a new project), then it opens Claude Code once in a session at the repository's root, the director answers
 its "Trust this repository?" question there, and the session closes; the runs' worktrees of that repository then
 start with no question. Runwright never writes the trust into an agent tool's own files (director's decision,
 2026-12-21). Given a repository still untrusted by a tool Runwright knows how to read (Claude Code), then
