@@ -78,12 +78,14 @@ runwright/
   effective.py                  `runwright config --effective`: the config layer by layer, what a launch would resolve
   cli.py                        the subcommands of bin/runwright
   ports/code_host.py            Protocol CodeHost + dataclasses
+  ports/mail.py                 Protocol Mail: the mailboxes, by address (ADR 0010)
   ports/orchestrator.py         Protocol Orchestrator + dataclasses
   ports/event_store.py          Protocol EventStore + dataclasses
   adapters/fake_code_host.py    in memory
   adapters/github.py            through `gh` (subprocess)
   adapters/fake_orchestrator.py in memory, scriptable (programmed worker answers)
   adapters/orca.py              through `orca` (subprocess)
+  adapters/sqlite_mail.py       the mail in SQLite, `~/.runwright/mail.db` (§7.2)
   adapters/sqlite_store.py      SQLite; `:memory:` serves as the fake
   dashboard/server.py           http.server, read-only on the database, 127.0.0.1; only writes: the dock (§8.4) and, through the caller's `shipyard` provider, `POST /api/shipyard/check` (the verdict of a text) and `/save` (the file of a workflow: the only thing the server has written, never a commit); four reads outside the database: `GET /api/shipyard/workflows`, `/workflow`, `/blocks` and `/commands`, returned by the same provider
   dashboard/box_office.py       the Costs page: runs (workflow, role, model, distribution, day, top) and steering
@@ -410,6 +412,31 @@ each; a spent budget makes `runwright launch` refuse any new run of the mission.
 
 The Claude quota is not a cost: global to the account, it is attributed to no run. `runwright statusline` notes it, the
 dashboard makes a gauge of it (stale beyond 45 minutes without a runwright session).
+
+### 7.2 The mail (`adapters/sqlite_mail.py`, file `~/.runwright/mail.db`)
+
+The mail between the runs, their workers, the first-mate and the captains has its own file and its own schema
+(ADR 0010): `PRAGMA user_version` holds the schema version, WAL mode lets several processes read and write.
+
+```sql
+messages(seq INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT UNIQUE, recipient TEXT, sender TEXT, kind TEXT, body_json TEXT,
+         at TEXT, acked_at TEXT)            -- seq: the order of arrival; acked_at NULL: unread
+questions(ask_id TEXT PRIMARY KEY, run TEXT, unit TEXT, addressee TEXT, question TEXT, asked_at TEXT,
+          answer TEXT, answered_at TEXT,    -- NULL: no answer yet
+          delivered_at TEXT)                -- NULL: open, no `ask` returned its answer yet
+-- partial indexes: the unread messages of an address; one open question per (run, unit, addressee, question)
+```
+
+- **Address**: a mailbox is its address (§6). It needs no opening, exists as soon as someone writes to it, and whoever
+  reads for that address reads it, from any terminal. `close_box` deletes its mail.
+- **Order**: `check` returns the messages not yet acknowledged, in the order they were written, without consuming them;
+  `ack` stamps one message, which never comes back. Acknowledged rows are kept, nothing prunes them.
+- **Polling**: a reader that waits reads again every second, until a message or its deadline (`timeout=0`: none).
+- **Question**: `ask` files the question and its message to the run together, then waits for the answer `answer`
+  writes on it (the first one stays), returns it and closes the question. While it is open, the same question asked
+  again by the same unit joins it instead of filing a second one; once delivered, the same words are a new question.
+- One connection per call (the dashboard writes from several threads). A read never creates the file: without it, the
+  mail is empty.
 
 ## 8. The CLI (`bin/runwright` → `runwright/cli.py`)
 

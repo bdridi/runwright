@@ -1,0 +1,110 @@
+"""SQLite adapter of the mail port: `~/.runwright/mail.db` (schema: docs/architecture.md §7.2, ADR 0010).
+
+One short connection per call: the dashboard writes from several threads, and each process of the machine (runs,
+monitor, agents, workers) reads and writes the same file. A read never creates the file: without it, the mail is empty.
+"""
+
+import json
+import sqlite3
+import time
+import uuid
+from contextlib import closing, contextmanager
+from datetime import UTC, datetime
+from pathlib import Path
+
+from runwright.messages import Message
+
+_SCHEMA = """
+BEGIN IMMEDIATE;
+CREATE TABLE IF NOT EXISTS messages(
+    seq INTEGER PRIMARY KEY AUTOINCREMENT,
+    id TEXT NOT NULL UNIQUE,
+    recipient TEXT NOT NULL,
+    sender TEXT NOT NULL, kind TEXT NOT NULL, body_json TEXT NOT NULL,
+    at TEXT NOT NULL,
+    acked_at TEXT);
+CREATE INDEX IF NOT EXISTS messages_unread ON messages(recipient, seq) WHERE acked_at IS NULL;
+CREATE TABLE IF NOT EXISTS questions(
+    ask_id TEXT PRIMARY KEY,
+    run TEXT NOT NULL,
+    unit TEXT NOT NULL,
+    addressee TEXT NOT NULL,
+    question TEXT NOT NULL, asked_at TEXT NOT NULL,
+    answer TEXT, answered_at TEXT,
+    delivered_at TEXT);
+CREATE UNIQUE INDEX IF NOT EXISTS questions_open ON questions(run, unit, addressee, question)
+    WHERE delivered_at IS NULL;
+PRAGMA user_version = 1;
+COMMIT;
+"""
+
+
+class SqliteMail:
+    def __init__(self, path, clock=time.monotonic, sleep=time.sleep, ask_timeout: float = 0):
+        self._path = Path(path)
+        self._clock, self._sleep = clock, sleep
+        self._ask_timeout = ask_timeout  # seconds one `ask` waits before it returns None; 0: no limit
+
+    def send(self, to, kind, body, sender):
+        with self._writing() as db:
+            return _insert_message(db, to, kind, body, sender)
+
+    def check(self, address, wait=False, timeout=0):
+        return self._unread(address)
+
+    def has_unread(self, address):
+        return bool(self._unread(address))
+
+    # ---------- the details ----------
+
+    def _unread(self, address: str) -> list[Message]:
+        with self._reading() as db:
+            if db is None:
+                return []
+            rows = db.execute("SELECT * FROM messages WHERE recipient = ? AND acked_at IS NULL ORDER BY seq",
+                              (address,)).fetchall()
+        return [_message(row) for row in rows]
+
+    @contextmanager
+    def _reading(self):
+        """A connection to read, or None when no mail was ever written."""
+        if not self._path.is_file():
+            yield None
+            return
+        with closing(self._connect()) as db:
+            yield db if _has_schema(db) else None
+
+    @contextmanager
+    def _writing(self):
+        """A connection in a transaction, committed at the end; the first one creates the folder, file and schema."""
+        self._path.parent.mkdir(parents=True, exist_ok=True)
+        with closing(self._connect()) as db:
+            if not _has_schema(db):
+                db.execute("PRAGMA journal_mode=WAL")  # kept in the file
+                db.executescript(_SCHEMA)
+            with db:
+                yield db
+
+    def _connect(self) -> sqlite3.Connection:
+        db = sqlite3.connect(self._path, timeout=30)
+        db.row_factory = sqlite3.Row
+        return db
+
+
+def _has_schema(db: sqlite3.Connection) -> bool:
+    return db.execute("PRAGMA user_version").fetchone()[0] > 0
+
+
+def _insert_message(db: sqlite3.Connection, to: str, kind: str, body: dict, sender: str) -> str:
+    message_id = uuid.uuid4().hex
+    db.execute("INSERT INTO messages(id, recipient, sender, kind, body_json, at) VALUES (?, ?, ?, ?, ?, ?)",
+               (message_id, to, sender, kind, json.dumps(body), _now()))
+    return message_id
+
+
+def _message(row: sqlite3.Row) -> Message:
+    return Message(row["id"], row["sender"], row["recipient"], row["kind"], json.loads(row["body_json"]), row["at"])
+
+
+def _now() -> str:
+    return datetime.now(UTC).isoformat()
