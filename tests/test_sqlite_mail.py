@@ -1,10 +1,36 @@
 """The mail held by Runwright: one SQLite file, a mailbox per address (ADR 0010)."""
 
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
+from runwright.adapters import sqlite_mail
 from runwright.adapters.sqlite_mail import SqliteMail
+
+
+REPO = Path(__file__).resolve().parent.parent
+
+
+class FakeTime:
+    """A clock that only moves when someone sleeps; `at(n, do)` plays `do` during the n-th sleep."""
+
+    def __init__(self):
+        self.now, self.slept, self._events = 1000.0, [], {}
+
+    def at(self, nth, do):
+        self._events[nth] = do
+
+    def clock(self):
+        return self.now
+
+    def sleep(self, seconds):
+        self.now += seconds
+        self.slept.append(seconds)
+        if len(self.slept) in self._events:
+            self._events[len(self.slept)]()
 
 
 class MailCase(unittest.TestCase):
@@ -107,6 +133,53 @@ class CloseBoxTest(MailCase):
         self.mail.ack("captain:acme:7", "unknown")
 
         self.assertFalse(self.path.parent.exists())
+
+
+class WaitTest(MailCase):
+    def setUp(self):
+        super().setUp()
+        self.time = FakeTime()
+        self.reader = SqliteMail(self.path, clock=self.time.clock, sleep=self.time.sleep)
+
+    def test_a_wait_on_an_empty_box_ends_at_its_deadline(self):
+        self.assertEqual(self.reader.check("run:r1", wait=True, timeout=3), [])
+
+        self.assertEqual(self.time.slept, [1, 1, 1])
+
+    def test_the_last_sleep_does_not_pass_the_deadline(self):
+        self.reader.check("run:r1", wait=True, timeout=1.5)
+
+        self.assertEqual(self.time.slept, [1, 0.5])
+
+    def test_a_message_written_during_the_wait_wakes_the_reader(self):
+        self.time.at(2, lambda: self.mail.send("run:r1", "report", {"result": "done"}, "w1"))
+
+        [message] = self.reader.check("run:r1", wait=True, timeout=60)
+
+        self.assertEqual(message.body, {"result": "done"})
+        self.assertEqual(len(self.time.slept), 2)
+
+    def test_without_a_timeout_the_wait_has_no_deadline(self):
+        self.time.at(5000, lambda: self.mail.send("run:r1", "report", {}, "w1"))
+
+        self.assertEqual(len(self.reader.check("run:r1", wait=True)), 1)
+
+    def test_unread_mail_is_returned_without_waiting(self):
+        self.mail.send("run:r1", "report", {}, "w1")
+
+        self.assertEqual(len(self.reader.check("run:r1", wait=True, timeout=60)), 1)
+        self.assertEqual(self.time.slept, [])
+
+    def test_a_message_sent_by_another_process_wakes_the_reader(self):
+        script = ("import sys, time; from runwright.adapters.sqlite_mail import SqliteMail; time.sleep(0.3); "
+                  "SqliteMail(sys.argv[1]).send('run:r1', 'report', {'result': 'done'}, 'w1')")
+        sender = subprocess.Popen([sys.executable, "-c", script, str(self.path)], cwd=REPO)
+        self.addCleanup(sender.wait)
+
+        with mock.patch.object(sqlite_mail, "POLL_SECONDS", 0.05):
+            [message] = self.mail.check("run:r1", wait=True, timeout=5)
+
+        self.assertEqual(message.body, {"result": "done"})
 
 
 if __name__ == "__main__":

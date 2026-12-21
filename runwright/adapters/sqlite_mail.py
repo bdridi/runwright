@@ -5,6 +5,7 @@ monitor, agents, workers) reads and writes the same file. A read never creates t
 """
 
 import json
+import math
 import sqlite3
 import time
 import uuid
@@ -13,6 +14,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from runwright.messages import Message
+
+POLL_SECONDS = 1  # SQLite tells no other process that a row was written: whoever waits reads again
 
 _SCHEMA = """
 BEGIN IMMEDIATE;
@@ -50,7 +53,9 @@ class SqliteMail:
             return _insert_message(db, to, kind, body, sender)
 
     def check(self, address, wait=False, timeout=0):
-        return self._unread(address)
+        if not wait:
+            return self._unread(address)
+        return self._poll(lambda: self._unread(address) or None, timeout) or []
 
     def has_unread(self, address):
         return bool(self._unread(address))
@@ -63,6 +68,13 @@ class SqliteMail:
         self._change("DELETE FROM messages WHERE recipient = ?", address)
 
     # ---------- the details ----------
+
+    def _poll(self, read, timeout: float):
+        """Read again until something comes; None once `timeout` seconds have passed (0: no deadline)."""
+        deadline = self._clock() + timeout if timeout > 0 else math.inf
+        while (found := read()) is None and (left := deadline - self._clock()) > 0:
+            self._sleep(min(POLL_SECONDS, left))
+        return found
 
     def _change(self, statement: str, *values) -> None:
         """Change what is already written; without a mail file there is nothing to change."""
