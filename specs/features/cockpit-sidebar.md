@@ -11,7 +11,7 @@ every terminal at a glance, by project; leaving it must not cost that view.
 ## Proposal
 
 `runwright cockpit` opens one tmux view in two parts: a main area that shows one session, and a narrow sidebar on
-the right that lists every open session, grouped by project, the machine's group (`runwright`) first:
+the left that lists every open session, grouped by project, the machine's group (`runwright`) first:
 
 ```
 +----------------------+--------------------------------------------+
@@ -36,8 +36,8 @@ selected and shown in the main area.
 
 **C2: a click shows the session.**
 Given the cockpit open, when the director clicks `build-12 developer` (or moves to it with the arrows and presses
-Enter), then that session fills the main area, its line is marked, and what the director types goes to it at once, with no
-other click or key: clicking `first-mate` is how the director chats with the first-mate.
+Enter), then that session fills the main area, its line is marked, and what the director types goes to it at once,
+with no other click or key: clicking `first-mate` is how the director chats with the first-mate.
 
 **C3: the list follows the factory.**
 Given the cockpit open, when a run starts or a session closes, then its line appears or disappears within a few
