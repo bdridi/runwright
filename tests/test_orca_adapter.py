@@ -121,6 +121,22 @@ class OrcaAdapterTest(unittest.TestCase):
         self.assertEqual(json.loads(first), {"runwright": "message", "kind": "report", "from": "worker:d1", "to": "run:r1"})
         self.assertEqual(json.loads(second), {"result": "done"})
 
+    def test_mail_to_a_run_does_not_carry_the_identity_of_the_worker(self):
+        """#259: with it, Orca 1.4.315 records the report as a progress note of the worker's dispatch."""
+        session = {"PATH": "/bin", "ORCA_AGENT_SESSION_ID": "s1", "ORCA_TERMINAL_HANDLE": "term_w",
+                   "ORCA_PANE_KEY": "pane_w"}
+        self.assertEqual(caller_env(["orchestration", "send", "--to", "run:run_1", "--type", "status"], session),
+                         {"PATH": "/bin"})
+        self.assertEqual(caller_env(["orchestration", "send", "--to", "dispatch:d1"], session), session)
+
+    def test_a_send_orca_keeps_as_a_note_is_an_error(self):
+        orca = self.orca({"orchestration run-create": {"id": "run_abc"},
+                          "orchestration send": {"result": {"recorded": {"dispatchId": "d1", "progressNote": "x"},
+                                                            "messages": [], "recipients": 0}}})
+        orca.open_box("run:r1", "Run r1")
+        with self.assertRaises(OrcaError):
+            orca.send("run:r1", "report", {"unit": "u"}, "worker:w")
+
     def test_send_writes_in_the_orca_run_of_the_address(self):
         orca = self.orca({"orchestration run-create": {"id": "run_abc"},
                           "orchestration send": {"result": {"message": {"id": "msg_1"}}}})
