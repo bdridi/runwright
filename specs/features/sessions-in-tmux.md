@@ -17,17 +17,18 @@ the director's own tmux sessions never meet it, and a plain `tmux attach` does n
 
 - one tmux session per project, named after the project, with one window per agent of that project (a run, each of
   its workers, a captain), titled as today's terminals;
-- one tmux session `runwright` for the machine's agents: first-mate, monitor, dashboard.
+- one tmux session `machine` for the machine's agents: first-mate, monitor, dashboard (never `runwright`: a project
+  of that name exists).
 
 The director sees and talks to an agent by attaching from any terminal application: `runwright attach [<project>]`
-(the machine's session without argument). tmux's own tree (`prefix s`) already lists the sessions by project.
+(the `machine` session without argument). tmux's own tree (`prefix s`) already lists the sessions by project.
 Closing the terminal application stops nothing.
 
 ## Criteria
 
 **C1: the machine runs without Orca.**
 Given the Orca application closed, when the director runs
-`runwright setup`, then the first-mate, the monitor and the dashboard run in the tmux session `runwright`, and
+`runwright setup`, then the first-mate, the monitor and the dashboard run in the tmux session `machine`, and
 `runwright doctor` checks `tmux` and no longer `orca`. Without tmux installed, setup and doctor say so and name
 the fix.
 
