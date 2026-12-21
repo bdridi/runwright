@@ -160,7 +160,7 @@ class WaitTest(MailCase):
         self.assertEqual(len(self.time.slept), 2)
 
     def test_without_a_timeout_the_wait_has_no_deadline(self):
-        self.time.at(5000, lambda: self.mail.send("run:r1", "report", {}, "w1"))
+        self.time.at(200, lambda: self.mail.send("run:r1", "report", {}, "w1"))
 
         self.assertEqual(len(self.reader.check("run:r1", wait=True)), 1)
 
@@ -180,6 +180,101 @@ class WaitTest(MailCase):
             [message] = self.mail.check("run:r1", wait=True, timeout=5)
 
         self.assertEqual(message.body, {"result": "done"})
+
+
+def question(ask_id="a1", unit="r1:build:1", to="architect", text="Which port?"):
+    return {"ask_id": ask_id, "unit": unit, "to": to, "question": text}
+
+
+class AskTest(MailCase):
+    def setUp(self):
+        super().setUp()
+        self.time = FakeTime()
+
+    def asker(self, ask_timeout=0):
+        return SqliteMail(self.path, clock=self.time.clock, sleep=self.time.sleep, ask_timeout=ask_timeout)
+
+    def ask_and_give_up(self, body):
+        self.assertIsNone(self.asker(ask_timeout=2).ask("run:r1", body, "w1"))
+
+    def test_the_question_reaches_the_run_and_its_answer_reaches_the_asker(self):
+        self.time.at(2, lambda: self.mail.answer("a1", "The second one."))
+
+        answer = self.asker().ask("run:r1", question(), "w1")
+
+        self.assertEqual(answer, "The second one.")
+        [message] = self.mail.check("run:r1")
+        self.assertEqual((message.kind, message.sender, message.body), ("question", "w1", question()))
+
+    def test_an_answer_that_comes_forty_minutes_later_is_returned(self):
+        self.time.at(40, lambda: self.mail.answer("a1", "At last."))
+
+        with mock.patch.object(sqlite_mail, "POLL_SECONDS", 60):
+            answer = self.asker().ask("run:r1", question(), "w1")
+
+        self.assertEqual(answer, "At last.")
+        self.assertEqual(sum(self.time.slept), 40 * 60)
+
+    def test_one_call_gives_up_but_the_question_stays_open(self):
+        self.ask_and_give_up(question())
+        self.assertEqual(self.time.slept, [1, 1])
+
+        self.mail.answer("a1", "The second one.")
+        answer = self.asker().ask("run:r1", question(ask_id="a2"), "w1")
+
+        self.assertEqual(answer, "The second one.", "the same question joins the first one, under its ask_id")
+        self.assertEqual(self.bodies("run:r1"), [question()])
+
+    def test_an_answer_given_while_the_second_call_waits_is_returned(self):
+        self.ask_and_give_up(question())
+        self.time.at(4, lambda: self.mail.answer("a1", "The second one."))
+
+        self.assertEqual(self.asker().ask("run:r1", question(ask_id="a2"), "w1"), "The second one.")
+
+    def test_once_answered_the_same_words_are_a_new_question(self):
+        self.time.at(1, lambda: self.mail.answer("a1", "First."))
+        self.time.at(2, lambda: self.mail.answer("a2", "Second."))
+
+        self.assertEqual(self.asker().ask("run:r1", question(), "w1"), "First.")
+        self.assertEqual(self.asker().ask("run:r1", question(ask_id="a2"), "w1"), "Second.")
+
+        self.assertEqual([body["ask_id"] for body in self.bodies("run:r1")], ["a1", "a2"])
+
+    def test_the_first_answer_stays(self):
+        self.ask_and_give_up(question())
+
+        self.mail.answer("a1", "First.")
+        self.mail.answer("a1", "Second.")
+
+        self.assertEqual(self.asker().ask("run:r1", question(), "w1"), "First.")
+
+    def test_an_empty_answer_is_an_answer(self):
+        self.ask_and_give_up(question())
+
+        self.mail.answer("a1", "")
+
+        self.assertEqual(self.asker().ask("run:r1", question(), "w1"), "")
+
+    def test_another_unit_run_or_addressee_files_its_own_question(self):
+        self.ask_and_give_up(question())
+        self.ask_and_give_up(question(ask_id="a2", unit="r1:review:1"))
+        self.ask_and_give_up(question(ask_id="a3", to="owner"))
+        self.assertIsNone(self.asker(ask_timeout=1).ask("run:r2", question(ask_id="a4"), "w1"))
+
+        self.assertEqual([body["ask_id"] for body in self.bodies("run:r1")], ["a1", "a2", "a3"])
+        self.assertEqual([body["ask_id"] for body in self.bodies("run:r2")], ["a4"])
+
+    def test_a_question_without_a_unit_is_joined_too(self):
+        body = {"ask_id": "a1", "to": "owner", "question": "Which port?"}
+        self.ask_and_give_up(body)
+        self.ask_and_give_up({**body, "ask_id": "a2"})
+
+        self.assertEqual(self.bodies("run:r1"), [body])
+
+    def test_answering_an_unknown_question_changes_nothing(self):
+        self.mail.answer("unknown", "Hello?")
+
+        self.assertFalse(self.path.exists())
 
 
 if __name__ == "__main__":

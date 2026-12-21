@@ -64,10 +64,37 @@ class SqliteMail:
         self._change("UPDATE messages SET acked_at = ? WHERE id = ? AND recipient = ? AND acked_at IS NULL",
                      _now(), message_id, address)
 
+    def ask(self, run, body, sender):
+        ask_id = self._file_question(run, body, sender)
+        answer = self._poll(lambda: self._answer_of(ask_id), self._ask_timeout)
+        if answer is not None:
+            self._change("UPDATE questions SET delivered_at = ? WHERE ask_id = ?", _now(), ask_id)
+        return answer
+
+    def answer(self, ask_id, answer):
+        self._change("UPDATE questions SET answer = ?, answered_at = ? WHERE ask_id = ? AND answer IS NULL",
+                     answer, _now(), ask_id)
+
     def close_box(self, address):
         self._change("DELETE FROM messages WHERE recipient = ?", address)
 
     # ---------- the details ----------
+
+    def _file_question(self, run: str, body: dict, sender: str) -> str:
+        """File the question and its message to the run together, or join the same question still open; its ask_id."""
+        key = (run, body.get("unit") or "", body["to"], body["question"])
+        with self._writing() as db:
+            filed = db.execute("INSERT OR IGNORE INTO questions(ask_id, run, unit, addressee, question, asked_at) "
+                               "VALUES (?, ?, ?, ?, ?, ?)", (body["ask_id"], *key, _now())).rowcount
+            if filed:
+                _insert_message(db, run, "question", body, sender)
+                return body["ask_id"]
+            return db.execute("SELECT ask_id FROM questions WHERE run = ? AND unit = ? AND addressee = ? "
+                              "AND question = ? AND delivered_at IS NULL", key).fetchone()["ask_id"]
+
+    def _answer_of(self, ask_id: str) -> str | None:
+        with self._reading() as db:
+            return db.execute("SELECT answer FROM questions WHERE ask_id = ?", (ask_id,)).fetchone()["answer"]
 
     def _poll(self, read, timeout: float):
         """Read again until something comes; None once `timeout` seconds have passed (0: no deadline)."""
