@@ -2,7 +2,7 @@
 
 Status: proposed (shaping `shape-req-f066`, leave Orca, 2026-12-21); revised the same day for the exit in one go;
 accepted when its specs merge. Decision 7 rewritten after the worker spike; its permission mode is the director's,
-still open; decision 8 waits for the cockpit spike.
+still open; decision 8 rewritten after the cockpit spike.
 Features: `sessions-in-tmux`, `cockpit-sidebar`.
 Extends: ADR 0009 (the `Sessions` port).
 
@@ -76,13 +76,17 @@ adapter of `Sessions`, there is no setting to choose, and no Orca terminal is ta
      accepted and stated: that file is Claude Code's, written by every running session, and its format is no
      public contract; Runwright writes it only when a key is missing, once per repository.
    - A late answer is not typed into the worker's session: ADR 0010, decision 4.
-8. **Pending its spike: the cockpit is a view on a second server.** If the spike confirms it, `runwright cockpit`
-   runs an outer tmux
-   server (socket `runwright-cockpit`, no prefix, no status line, mouse on) with two panes: a nested client attached
-   to Runwright's server, and the sidebar, which selects with `switch-client -c <the nested client's tty>`. Killing
-   the outer server ends only that client (tried: the sessions stay). No pane of an agent is ever moved
-   (`swap-pane`, `join-pane`): a closed cockpit could take it along.
-
+8. **The cockpit is a view on a second server** (cockpit spike, two rounds, through a fake terminal that injects
+   real key and mouse bytes). `runwright cockpit` runs an outer tmux server (socket `runwright-cockpit`, its own
+   empty configuration, no prefix, no status line, mouse on) with two panes: on the left the sidebar, 28 columns
+   kept by a `window-resized` hook; on the right a nested client attached to Runwright's server, in a loop that
+   attaches again when the director detaches by reflex. The sidebar is a curses program of Runwright; it lists the
+   windows that carry a handle, shows one with `switch-client -c <the nested client's tty>`, then gives the focus
+   back to the right pane, and reads what is shown with `list-clients -f` (`display-message -c` does not say it).
+   It asks the terminal for mouse moves itself (mode 1003) to light the line under the mouse. Killing the outer
+   server ends only that client. No pane of an agent is ever moved (`swap-pane`, `join-pane`): a closed cockpit
+   could take it along. No pointer shape (tmux drops it, Apple's Terminal does not know it). Not yet seen in a real
+   Terminal.app window: the plan ends on the director's check list.
 9. **`sessions-in-tmux` deletes the Orca adapter whole** (`runwright/adapters/orca.py`,
    `tests/test_orca_adapter.py`, ADR 0009 decision 7), replaces `orca` by `tmux` in doctor's tools and drops
    `open_folder` from `setup`. A terminal handle left in the database by Orca (`agents.terminal`, `runs.terminal`)
