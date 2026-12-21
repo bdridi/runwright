@@ -61,7 +61,7 @@ instead of waiting in silence.
 - Carrying anything over from Orca. The exit is made in one go, machine docked, no run live nor parked: mail,
   worktrees and sessions left in Orca are not migrated (director's decision, 2026-12-21).
 - A setting to choose between Orca and tmux.
-- The cockpit's sidebar (`cockpit-sidebar`).
+- The bridge's sidebar (`bridge-sidebar`).
 - Reopening the sessions after the machine reboots: as today, the director runs `runwright setup` and resumes.
 - A project and its tmux session on another machine.
 
