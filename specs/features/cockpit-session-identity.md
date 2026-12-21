@@ -63,7 +63,7 @@ and the shown session by its frame and by the header.
 ## Out of scope
 
 - A model changed inside the session after its start (Claude Code's `/model`): the line keeps the model Runwright
-  started the session with.
+  started the session with (director's decision, 2026-12-21).
 - Images or a smaller font: a terminal has neither.
 - A mark for a tool Runwright does not run yet beyond Codex's.
 
