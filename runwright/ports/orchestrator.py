@@ -27,7 +27,6 @@ class Orchestrator(Protocol):
     def check(self, address: str, wait: bool = False, timeout: int = 0) -> list[Message]: ...  # reads without consuming
     def ack(self, address: str, message_id: str) -> None: ...
     def has_unread(self, address: str) -> bool: ...
-    def unread_acked(self, address: str) -> tuple[int, str]: ...  # (acknowledged left unread, last error)
     def ask(self, run: str, body: dict, sender: str) -> str | None: ...  # worker's question: blocks, returns answer
     # worktrees
     def create_worktree(self, repo_path: str, branch: str) -> str: ...  # returns the path

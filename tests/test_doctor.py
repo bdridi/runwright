@@ -116,13 +116,13 @@ class MachineTest(DoctorCase):
         self.assertTrue(any(line.startswith("ok      orchard: ci secrets") for line in lines))
         self.assertEqual(self.orch.boxes["first-mate"], before)
 
-    def test_acknowledged_mail_still_unread_in_orca_is_a_warning(self):
-        self.orch.unread_acked = lambda address: (3, "consumer_fenced")
+    def test_a_mailbox_with_acknowledged_mail_and_an_unread_note_is_readable_and_keeps_its_note(self):
+        self.orch.ack("first-mate", self.orch.send("first-mate", "fact", {"fact": "old"}, "monitor"))
+        note = self.orch.send("first-mate", "fact", {"fact": "note"}, "director")
         checks, lines = self.run_doctor()
-        self.assertIn("warning machine: mailbox first-mate: 3 acked message(s) still unread in Orca (last error: "
-                      "consumer_fenced) -> new mail is still delivered; check the box terminal's binding to its Run "
-                      "(`orca orchestration run-use`)", lines)
+        self.assertIn("ok      machine: mailbox first-mate: readable", lines)
         self.assertFalse(doctor.has_failure(checks))
+        self.assertEqual([message.id for message in self.orch.check("first-mate")], [note])
 
     def test_a_registered_captain_has_its_box_and_terminal_checked(self):
         address = f"captain:{PROJECT}:12"
