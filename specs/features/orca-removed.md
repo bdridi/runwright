@@ -10,7 +10,7 @@ are dead weight that still names a tool the director no longer runs.
 
 ## Proposal
 
-Orca disappears from the product: the adapter, the tool checks, the
+What is left of Orca disappears from the product (its adapter and its tool check left with `sessions-in-tmux`): the
 `orca-upgrade-check` skill and the documentation.
 
 ## Criteria

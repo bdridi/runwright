@@ -11,7 +11,9 @@ or changed, no run can start nor be cleaned up, and Orca may rename the branch b
 ## Proposal
 
 Runwright creates and removes worktrees with `git` itself, in its own folder:
-`~/.runwright/worktrees/<project>/<branch, slashes as dashes>`. The branch is exactly the one the run asked for.
+`~/.runwright/worktrees/<project>/<branch, slashes as dashes>`, and
+`~/.runwright/worktrees/<project>/<repo>/<branch>` when the project declares several repos (they share the branch
+name). The branch is exactly the one the run asked for.
 
 ## Criteria
 
