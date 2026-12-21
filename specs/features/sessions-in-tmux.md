@@ -45,6 +45,12 @@ shows it again.
 Given a first-mate idle in tmux, when an escalation reaches its mailbox, then the monitor wakes it; a silent worker
 is nudged; `runwright upgrade` restarts the monitor and the dashboard in their windows.
 
+**C5: a folder Claude never saw does not stop a session.**
+Given a project registered today, whose repository Claude Code was never opened in, when its first run starts a
+worker, then the worker starts working without the "Trust this repository?" question: Runwright records the trust
+itself before it opens the session (director's decision, 2026-12-21). When a session still waits on a question at
+its start, the run escalates and names it instead of waiting in silence.
+
 ## Out of scope
 
 - Carrying anything over from Orca. The exit is made in one go, machine docked, no run live nor parked: mail,

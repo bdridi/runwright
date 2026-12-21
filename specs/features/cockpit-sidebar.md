@@ -47,11 +47,18 @@ seconds without any action; when the session shown closes, the first-mate is sho
 Given the cockpit open, when the director closes it or their terminal application, then no session stops; a second
 `runwright cockpit` shows the same sessions.
 
+**C5: the line under the mouse lights up.**
+Given the cockpit open in a terminal application that reports the mouse's moves, when the director moves the mouse
+over `build-12 developer` without clicking, then that line is highlighted like a menu item, distinct from the mark of
+the session shown; a project's name and an empty row never light up. In a terminal application that reports only
+clicks, nothing lights up and the click still works.
+
 ## Out of scope
 
 - Marks on a line (waiting for the director, silent, escalated): the dashboard shows them.
 - Closing, restarting or launching from the sidebar.
 - Several sessions shown side by side.
+- A hand pointer over the lines: tmux and Apple's Terminal do not carry it (spike of 2026-12-21).
 
 ## Glossary
 
