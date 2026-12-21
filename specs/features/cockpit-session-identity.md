@@ -35,6 +35,9 @@ main area repeats the shown session's identity: mark, name, project, model.
 The marks are characters of the terminal, one cell wide (a terminal shows no image): `✻` Claude Code, `◆` Codex, `▪` a
 process that runs no agent (the monitor, the dashboard). The model is the one Runwright started the session with.
 
+The sidebar is wider than the first cockpit's (about 36 columns, the width the preview settles), and the list
+scrolls when the factory runs more sessions than the screen holds.
+
 ## Criteria
 
 **C1: each line says its agent tool and its model.**
