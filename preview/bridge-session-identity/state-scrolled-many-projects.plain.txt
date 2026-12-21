@@ -1,0 +1,40 @@
+━━ sessions ━━━━━━━━━━━━━━━━━━━━━━━━┳━━ ✻ captain-8 · project-08 · claude-opus-4-1 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+PROJECT-05                ▲ 27 more ┃runwright-spike-cockpit.T1YXjs$
+  ✻ heal-51 diagnoser               ┃
+    haiku                           ┃
+                                    ┃
+  ▪ preview                         ┃
+                                    ┃
+PROJECT-06                          ┃
+                                    ┃
+  ✻ captain-6                       ┃
+    claude-opus-4-1                 ┃
+                                    ┃
+  ✻ build-60 developer              ┃
+    claude-sonnet-4-5               ┃
+                                    ┃
+  ◆ build-60 reviewer               ┃
+    gpt-5-codex                     ┃
+                                    ┃
+PROJECT-07                          ┃
+                                    ┃
+  ✻ captain-7                       ┃
+    claude-opus-4-1                 ┃
+                                    ┃
+  ✻ build-70 developer              ┃
+    claude-sonnet-4-5               ┃
+                                    ┃
+  ◆ build-70 reviewer               ┃
+    gpt-5-codex                     ┃
+                                    ┃
+  ✻ heal-71 diagnoser               ┃
+    haiku                           ┃
+                                    ┃
+  ▪ preview                         ┃
+                                    ┃
+PROJECT-08                          ┃
+╭─────────────────────────────────╮ ┃
+│ ✻ captain-8                     │ ┃
+│   claude-opus-4-1               │ ┃
+╰─────────────────────────────────╯ ┃
+                           ▼ 3 more ┃
