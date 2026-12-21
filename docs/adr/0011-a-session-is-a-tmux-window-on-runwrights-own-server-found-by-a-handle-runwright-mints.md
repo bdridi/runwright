@@ -2,8 +2,8 @@
 
 Status: proposed (shaping `shape-req-f066`, leave Orca, 2026-12-21); revised the same day for the exit in one go;
 accepted when its specs merge. Decision 7 rewritten after the worker spike; its permission mode is the director's,
-still open; decision 8 rewritten after the cockpit spike.
-Features: `sessions-in-tmux`, `cockpit-sidebar`.
+still open; decision 8 rewritten after the cockpit spike, then renamed: the tmux view is the bridge (director, 2026-12-21; « cockpit » is kept for the web dashboard, later).
+Features: `sessions-in-tmux`, `bridge-sidebar`, `bridge-session-identity`, `bridge-opens-in-the-directors-terminal`.
 Extends: ADR 0009 (the `Sessions` port).
 
 ## Context
@@ -87,17 +87,20 @@ adapter of `Sessions`, there is no setting to choose, and no Orca terminal is ta
         that waits on a known question is closed and the run escalates `worker.blocked`, naming the question and
         the fix (three more lines in the engine: 498).
    - A late answer is not typed into the worker's session: ADR 0010, decision 4.
-8. **The cockpit is a view on a second server** (cockpit spike, two rounds, through a fake terminal that injects
-   real key and mouse bytes). `runwright cockpit` runs an outer tmux server (socket `runwright-cockpit`, its own
-   empty configuration, no prefix, no status line, mouse on) with two panes: on the left the sidebar, 28 columns
-   kept by a `window-resized` hook; on the right a nested client attached to Runwright's server, in a loop that
-   attaches again when the director detaches by reflex. The sidebar is a curses program of Runwright; it lists the
-   windows that carry a handle, shows one with `switch-client -c <the nested client's tty>`, then gives the focus
-   back to the right pane, and reads what is shown with `list-clients -f` (`display-message -c` does not say it).
-   It asks the terminal for mouse moves itself (mode 1003) to light the line under the mouse. Killing the outer
-   server ends only that client. No pane of an agent is ever moved (`swap-pane`, `join-pane`): a closed cockpit
-   could take it along. No pointer shape (tmux drops it, Apple's Terminal does not know it). Not yet seen in a real
-   Terminal.app window: the plan ends on the director's check list.
+8. **The bridge is a view on a second server** (the spike of the view then called the cockpit, four rounds, through a
+   fake terminal that injects real key and mouse bytes, the last round also seen in the director's Terminal.app 2.14).
+   `runwright bridge` runs an outer tmux server (socket `runwright-bridge`, session `bridge`, its own empty
+   configuration, no prefix, no status line, mouse on) with two panes: on the left the sidebar, of a fixed width kept
+   by a `window-resized` hook; on the right a nested client attached to Runwright's server, in a loop that attaches
+   again when the director detaches by reflex. The sidebar is a curses program of Runwright; it lists the windows that
+   carry a handle, shows one with `switch-client -c <the nested client's tty>`, then gives the focus back to the right
+   pane, and reads what is shown with `list-clients -f` (`display-message -c` does not say it). It asks the terminal
+   for the mouse itself (modes 1000, 1003, 1006) and reads the SGR reports by hand, curses' mouse being unable to tell
+   a wheel-down from a move. What it shows of a session that tmux does not know (its agent tool, its model) is written
+   on the window as user options by the adapter that opens it (`@runwright_cli`, `@runwright_model`, beside
+   `@runwright`). Killing the outer server ends only that client. No pane of an agent is ever moved (`swap-pane`,
+   `join-pane`): a closed bridge could take it along. No pointer shape (tmux drops it, Apple's Terminal does not
+   honour it).
 9. **`sessions-in-tmux` deletes the Orca adapter whole** (`runwright/adapters/orca.py`,
    `tests/test_orca_adapter.py`, ADR 0009 decision 7), replaces `orca` by `tmux` in doctor's tools and drops
    `open_folder` from `setup`. A terminal handle left in the database by Orca (`agents.terminal`, `runs.terminal`)
