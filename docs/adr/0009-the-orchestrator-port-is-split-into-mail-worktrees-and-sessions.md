@@ -29,7 +29,7 @@ only; the run measures exactly 500 code lines for a ceiling of 500 (`tests/test_
    |---|---|---|
    | `mail.py`, `Mail` | `send`, `check`, `ack`, `has_unread`, `ask`, `answer(ask_id, text)` (today `answer_worker(worker, ask_id, text)`), `close_box` | `sqlite_mail`, `fake_mail` |
    | `worktrees.py`, `Worktrees` | `create(repo_path, branch, group)` (today `create_worktree(repo_path, branch)`), `remove(path)` (`remove_worktree`) | `git_worktrees`, `fake_worktrees` |
-   | `sessions.py`, `Sessions` | `open_terminal(title, command, cwd, group)` (`group`: the tmux session, ADR 0011), `attach(group)` (new), `send_to_terminal`, `terminal_alive`, `restart_in_terminal`, `close_terminal`, `start_worker`, `stop_worker`, `nudge_worker` | `tmux`, `fake_sessions` |
+   | `sessions.py`, `Sessions` | `open_terminal(title, command, cwd, group)` (`group`: the tmux session, ADR 0011), `attach(group)` (new), `trusts(cli, folder)` (new, read-only, ADR 0011 decision 7), `send_to_terminal`, `terminal_alive`, `restart_in_terminal`, `close_terminal`, `start_worker`, `stop_worker`, `nudge_worker` | `tmux`, `fake_sessions` |
 
    Dropped: `open_box` (a mailbox belongs to its address and exists as soon as one writes to it, ADR 0010),
    `unread_acked` (an acknowledgement of Runwright's own store consumes), `worker()` (no caller), `open_folder`
@@ -48,7 +48,7 @@ only; the run measures exactly 500 code lines for a ceiling of 500 (`tests/test_
    |---|---|---|
    | `mailboxes-held-by-runwright` | `Ports` gains `mail` (+1); the `open_box` of `_begin` goes (−1: the mailbox no longer binds to the process that reads it); the two `try/except` around an answer go (−3 in `_refuse_question`, −3 in `_answer`: an answer is a local write, it cannot stay undelivered) | 494 |
    | `worktrees-by-git` | `Ports` gains `worktrees` (+1) | 495 |
-   | `sessions-in-tmux` | `orchestrator` renamed `sessions` (0) | 495 |
+   | `sessions-in-tmux` | `orchestrator` renamed `sessions` (0); a worker that cannot start escalates `worker.blocked` instead of crashing the run (+3, ADR 0011 decision 7) | 498 |
 
    If the building of a feature cannot keep the run at or under its budget without packing, it stops and says so
    (AGENTS.md).
