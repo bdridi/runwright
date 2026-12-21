@@ -53,6 +53,12 @@ over `build-12 developer` without clicking, then that line is highlighted like a
 the session shown; a project's name and an empty row never light up. In a terminal application that reports only
 clicks, nothing lights up and the click still works.
 
+**C6: a long list scrolls, and the shown session stays in view.**
+Given eight projects running about forty sessions, more than the screen holds, when the director turns the mouse
+wheel over the sidebar or presses PageUp / PageDown in it, then the list scrolls; a dimmed `▲ 27 more` / `▼ 3 more`
+says what is hidden above and below, the name of the project being scrolled stays at the top, and a hovered or
+clicked line is the one under the mouse. When the shown session changes to one out of view, the list scrolls to it.
+
 ## Out of scope
 
 - Marks on a line (waiting for the director, silent, escalated): the dashboard shows them.

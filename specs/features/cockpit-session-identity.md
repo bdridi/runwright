@@ -65,6 +65,8 @@ and the shown session by its frame and by the header.
 - A model changed inside the session after its start (Claude Code's `/model`): the line keeps the model Runwright
   started the session with (director's decision, 2026-12-21).
 - Images or a smaller font: a terminal has neither.
+- A hand pointer over the lines: Apple's Terminal 2.14 keeps its text cursor (checked by hand by the director,
+  2026-12-21).
 - A mark for a tool Runwright does not run yet beyond Codex's.
 
 ## Glossary
