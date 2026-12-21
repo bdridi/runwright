@@ -11,11 +11,11 @@ every terminal at a glance, by project; leaving it must not cost that view.
 ## Proposal
 
 `runwright cockpit` opens one tmux view in two parts: a main area that shows one session, and a narrow sidebar on
-the left that lists every open session, grouped by project, the machine's group (`runwright`) first:
+the left that lists every open session, grouped by project, the machine's group (`machine`) first:
 
 ```
 +----------------------+--------------------------------------------+
-| runwright            |                                            |
+| machine              |                                            |
 | > first-mate         |  (the selected session, full size:         |
 |   monitor            |   the director types in it)                |
 |   dashboard          |                                            |
