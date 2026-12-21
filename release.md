@@ -1,5 +1,15 @@
 # Release notes
 
+## 0.75.0
+
+### Features
+
+- New skill `/runwright:orca-upgrade-check`: before an Orca upgrade, compares the target version with every Orca call of the adapter and gives a verdict (safe, adapt first, hold) and the post-upgrade runbook. (#251)
+
+### Fixes
+
+- A worker's report reaches its run again on Orca 1.4.315: mail to a run no longer carries the worker's identity, which made Orca keep it as a progress note, and a send kept as a note is now an error. (#259)
+
 ## 0.74.2
 
 ### Fixes

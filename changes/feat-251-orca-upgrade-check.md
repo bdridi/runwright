@@ -1,1 +1,0 @@
-New skill `/runwright:orca-upgrade-check`: before an Orca upgrade, compares the target version with every Orca call of the adapter and gives a verdict (safe, adapt first, hold) and the post-upgrade runbook.
