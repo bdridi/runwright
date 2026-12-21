@@ -1,7 +1,8 @@
 # ADR 0011: a session is a tmux window on Runwright's own tmux server, found by a handle Runwright mints
 
 Status: proposed (shaping `shape-req-f066`, leave Orca, 2026-12-21); revised the same day for the exit in one go;
-accepted when its specs merge. Decisions 7 and 8 wait for their spikes.
+accepted when its specs merge. Decision 7 rewritten after the worker spike; two points of it are the director's,
+still open; decision 8 waits for the cockpit spike.
 Features: `sessions-in-tmux`, `cockpit-sidebar`.
 Extends: ADR 0009 (the `Sessions` port).
 
@@ -20,8 +21,13 @@ adapter of `Sessions`, there is no setting to choose, and no Orca terminal is ta
 
 1. **Runwright's sessions live on a tmux server of their own**, socket `runwright` (`tmux -L runwright`): the
    director's own tmux sessions, their names and their `kill-server` never meet the factory's. `runwright attach`
-   is how the director gets in. The director's `~/.tmux.conf` still applies (their keys); the options Runwright
-   depends on are set per window (`automatic-rename off`, `allow-rename off`).
+   is how the director gets in. The director's `~/.tmux.conf` still applies (their keys). The server is Runwright's
+   own, so the options it depends on are global and set once, when the adapter starts the server: it creates the
+   machine's session `runwright` with a `keeper` window (`exec sleep 2147483647`: a server whose last window closes
+   exits) and, in the same tmux invocation, sets `remain-on-exit on` (a session that ended keeps its last screen and
+   its exit status until its window is closed), `detach-on-destroy off` (a client whose session ends moves to
+   another one), `automatic-rename off` and `allow-rename off`. Every call to tmux strips `TMUX` and `TMUX_PANE`
+   from its environment: Runwright is often called from inside another tmux.
 2. **Layout as the feature says**: a tmux session `runwright` for the machine's agents, one tmux session per
    project, one window per agent, the window name being the terminal title of today.
 3. **A handle is a token Runwright mints, `tmux:<8 hex>`, written on the window as the option `@runwright`** right
@@ -33,12 +39,13 @@ adapter of `Sessions`, there is no setting to choose, and no Orca terminal is ta
 
    | Port | tmux |
    |---|---|
-   | `open_terminal(title, command, cwd)` | `new-session -d` if the session is missing, else `new-window -d`, with `-n title -c cwd -e RUNWRIGHT_SESSION=<handle> -P -F '#{window_id}'`, then `set-option -w @runwright <handle>` |
-   | `send_to_terminal` / `nudge_worker` | `send-keys -l <text>`, then `send-keys Enter` |
-   | `terminal_alive` | the handle is in `list-windows -a -F '#{@runwright}'`; never by targeting a window id |
+   | `open_terminal(title, command, cwd, group)` | in the tmux session `group` (`runwright`, or the project's name): `new-session -d` if the session is missing, else `new-window -d`, with `-n title -c cwd -e RUNWRIGHT_SESSION=<handle> -P -F '#{window_id}'`, then `set-option -w @runwright <handle>` |
+   | `send_to_terminal` / `nudge_worker` | `send-keys -l <text>`, then, about half a second later and in a second tmux invocation, `send-keys Enter` (in one invocation the Enter is sometimes swallowed); a session at work receives it at its next turn |
+   | `terminal_alive` | `list-windows -a -F '#{@runwright} #{pane_dead}'` holds the handle with `pane_dead` 0; a dead pane, no window or no server is not alive; never by targeting a window id |
    | `restart_in_terminal` | `respawn-pane -k <command>` (no Ctrl-C then typing: the window would close) |
    | `close_terminal` / `stop_worker` | `kill-window`; a window already gone is not an error |
-   | `start_worker` | a window running the agent's CLI, with `RUNWRIGHT_WORKER` in its environment |
+   | `start_worker` | a window running the agent's CLI (decision 7), with `RUNWRIGHT_WORKER` in its environment, in the tmux session of the run that starts it |
+   | `attach(group)` | `attach-session -t =<group>` on the caller's terminal |
 
    A worker's state is not asked from tmux: the run knows a worker by its report and its silence, as today.
 5. **The session's own identity is `RUNWRIGHT_SESSION`**, set by the adapter that opens it; `runwright run` reads
@@ -48,11 +55,26 @@ adapter of `Sessions`, there is no setting to choose, and no Orca terminal is ta
 6. **When the tmux server dies, every session dies with it** and nothing restarts by itself: the monitor is one of
    them. The state and the mail are on disk; the director runs `runwright setup`, which reopens the machine's
    sessions (no window carries the old handles, so they read as not alive), then resumes the runs.
-7. **Pending its spike: how a worker's CLI is started unattended is not decided here.** Orca starts its workers
-   through its own launcher, which answers the permission prompts; a plain `claude "<prompt>"` in a new worktree
-   follows the director's Claude Code settings (permission mode, folder trust). The spike settles the command, the prompt's
-   transport, the nudge typed into the CLI and how a worker is stopped; with ADR 0010, it also says whether a late
-   answer is typed into the worker's session.
+7. **A worker is `claude` started in its window with its prompt on standard input** (worker spike, Claude Code
+   2.1.353, tmux next-3.8). The adapter writes the prompt in a file of mode 600 under `~/.runwright/sessions/` and
+   runs `exec claude --model <model> --permission-mode <mode> < '<file>'`: the prompt arrives byte for byte
+   whatever its size (an argument is refused by tmux from 16 000 bytes and shows in `ps`), the session stays
+   interactive, so a nudge can be typed later, and the pane's process is `claude` itself. The worker's id is its
+   handle: `RUNWRIGHT_WORKER` and `RUNWRIGHT_SESSION` carry it. A worker is stopped by `kill-window`, which takes
+   its children with it; never by a signal to `claude`, which orphans them. A worker is known done by its
+   `runwright report` only: an idle session is alive. Another CLI than `claude` is refused until it is tried.
+   - **Open, the director's: the permission mode.** `bypassPermissions` is the only mode seen to run unattended
+     (`acceptEdits` stops on the first shell command). Recommended: a setting, `[workers] permission_mode`, default
+     `bypassPermissions`, read by `cli.wire`; nothing technical then restrains a worker, only its core, its
+     worktree, the gates and the review.
+   - **Open, the director's: a repository Claude does not trust yet** stops the session on a dialog whatever the
+     mode. Recommended: Runwright grants the trust itself before it starts a session in a folder, as Orca did
+     (`projects[<path>].hasTrustDialogAccepted` in Claude's own `~/.claude.json`, for the folder, its real path and
+     its main repository; a small module of its own, an atomic write, never blocking the start), and, as a safety
+     net, reads the pane a few seconds after the start and fails the start with the fix when the dialog is there.
+     The risk is stated: that file is Claude Code's, written by every running session, and its format is no
+     public contract.
+   - A late answer is not typed into the worker's session: ADR 0010, decision 4.
 8. **Pending its spike: the cockpit is a view on a second server.** If the spike confirms it, `runwright cockpit`
    runs an outer tmux
    server (socket `runwright-cockpit`, no prefix, no status line, mouse on) with two panes: a nested client attached
@@ -69,5 +91,6 @@ adapter of `Sessions`, there is no setting to choose, and no Orca terminal is ta
 
 - The `tmux` adapter is a few subprocess calls, tested with a fake runner like the Orca adapter's; it runs under
   Python 3.11.
-- `doctor` checks `tmux` (and a minimum version, to be fixed by the plan), and no longer `orca`.
+- `doctor` checks `tmux` with `tmux -V` (tmux has no `--version`), 3.2 at least (`new-session -e`,
+  `list-clients -f`; only next-3.8 was tried), and no longer `orca`.
 - A plain `tmux attach` does not show the factory: `runwright attach` does.

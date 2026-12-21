@@ -33,8 +33,11 @@ over from Orca.
 4. **A question is a row of its own that waits for its answer**, table `questions(ask_id, run, unit, addressee,
    question, asked_at, answer, answered_at, delivered_at)`. `ask` writes the question and its message to the run in
    one transaction, then polls for the answer, returns it and stamps `delivered_at`. `answer(ask_id, text)` writes
-   the answer on the row; the first answer stays. Without Orca there is no 30-minute cap: `runwright ask` waits as
-   long as its caller lets it. A question whose asker is gone (command cut, run stopped) stays open with its answer
+   the answer on the row; the first answer stays. Without Orca there is no 30-minute cap on the question, only on
+   one call: `runwright ask` waits 9 minutes (under the 10 minutes a worker's shell tool allows a command), then
+   says the question is pending and the worker runs the same command again, as often as needed. Nothing types a
+   late answer into the worker's session: the worker is awake and asks again (a typed answer would also reach, as
+   a second message, the worker whose command was still waiting). A question whose asker is gone (command cut, run stopped) stays open with its answer
    when it comes: the same question asked again by the same unit of the same run, while the first is not delivered,
    joins it instead of filing a second one, and returns the stored answer at once. A delivered question is closed:
    the same words asked later are a new question.
@@ -42,12 +45,6 @@ over from Orca.
    acknowledge. The message ids are Runwright's own (`uuid4`).
 6. **Nothing is carried over from Orca.** No code reads an Orca mailbox, `orca-boxes.json` is neither read nor
    deleted, and messages a worker would send through Orca's own `worker_done` or `ask` do not exist for Runwright.
-
-## Pending the sessions spike
-
-- An answer that arrives after the asker's command was cut reaches the worker when it runs the same `runwright ask`
-  again (the role cores say so). Whether the run also types that answer into the worker's session, as Orca's `reply`
-  did, depends on how a worker is nudged in tmux: decided with `sessions-in-tmux`, not needed by this feature.
 
 ## Consequences
 

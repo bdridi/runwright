@@ -29,7 +29,7 @@ only; the run measures exactly 500 code lines for a ceiling of 500 (`tests/test_
    |---|---|---|
    | `mail.py`, `Mail` | `send`, `check`, `ack`, `has_unread`, `ask`, `answer(ask_id, text)` (today `answer_worker(worker, ask_id, text)`), `close_box` | `sqlite_mail`, `fake_mail` |
    | `worktrees.py`, `Worktrees` | `create(repo_path, branch, group)` (today `create_worktree(repo_path, branch)`), `remove(path)` (`remove_worktree`) | `git_worktrees`, `fake_worktrees` |
-   | `sessions.py`, `Sessions` | `open_terminal`, `send_to_terminal`, `terminal_alive`, `restart_in_terminal`, `close_terminal`, `start_worker`, `stop_worker`, `nudge_worker` | `tmux`, `fake_sessions` |
+   | `sessions.py`, `Sessions` | `open_terminal(title, command, cwd, group)` (`group`: the tmux session, ADR 0011), `attach(group)` (new), `send_to_terminal`, `terminal_alive`, `restart_in_terminal`, `close_terminal`, `start_worker`, `stop_worker`, `nudge_worker` | `tmux`, `fake_sessions` |
 
    Dropped: `open_box` (a mailbox belongs to its address and exists as soon as one writes to it, ADR 0010),
    `unread_acked` (an acknowledgement of Runwright's own store consumes), `worker()` (no caller), `open_folder`
