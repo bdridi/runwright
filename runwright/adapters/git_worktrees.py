@@ -94,6 +94,9 @@ class GitWorktrees:
         try:
             self._must(["fetch", "origin"], repo)
         except WorktreeError as error:
+            if "; cannot create" in str(error):  # `feat` against `feat/12-x`: no other try will pass
+                raise WorktreeError(f"a branch origin no longer has blocks the fetch: drop it with "
+                                    f"`git -C {shlex.quote(repo)} remote prune origin`, then retry ({error})") from None
             if attempts == 1 or "cannot lock ref" not in str(error):
                 raise
             self._fetch(repo, attempts - 1)
@@ -109,15 +112,21 @@ class GitWorktrees:
         return path
 
     def _add_as_it_stands(self, repo: str, branch: str, path: str) -> None:
-        if self._exists(repo, f"refs/heads/{branch}"):
+        if self._is_local(repo, branch):
             self._add_existing(repo, branch, path)
-        elif self._exists(repo, f"refs/remotes/origin/{branch}"):
+        elif self._is_on_origin(repo, branch):
             self._add_tracking(repo, branch, path)
         else:
             self._add_new(repo, branch, path)
 
-    def _exists(self, repo: str, ref: str) -> bool:
-        return self._run(["show-ref", "--verify", "--quiet", ref], repo)[0] == 0
+    def _is_local(self, repo: str, branch: str) -> bool:
+        return self._run(["show-ref", "--verify", "--quiet", f"refs/heads/{branch}"], repo)[0] == 0
+
+    def _is_on_origin(self, repo: str, branch: str) -> bool:
+        """Asked to origin itself: the clone keeps `origin/<branch>` after the branch was deleted there."""
+        ref = f"refs/heads/{branch}"
+        listing = self._must(["ls-remote", "--heads", "origin", ref], repo)
+        return any(line.endswith(f"\t{ref}") for line in listing.splitlines())
 
     def _add_existing(self, repo: str, branch: str, path: str) -> None:
         self._must(["worktree", "add", path, branch], repo)

@@ -185,6 +185,36 @@ class TestABranchThatExistsKeepsItsName(WorktreesOfAClone):
         self.assertEqual((BRANCH, work), (git(path, "branch", "--show-current"), self.head(path)))
         self.assertEqual(f"origin/{BRANCH}", git(path, "rev-parse", "--abbrev-ref", "@{upstream}"))
 
+    def test_a_branch_deleted_on_origin_is_a_new_one_not_the_one_of_the_last_fetch(self):
+        """The fetch does not prune: `origin/<branch>` stays in the clone, on commits that were rejected."""
+        rejected = self._pushed_from_elsewhere(BRANCH)
+        git(self.clone, "fetch", "-q", "origin")
+        git(self.origin, "branch", "-D", BRANCH)
+        latest = self._pushed_from_elsewhere("main")
+
+        path = self.create()
+
+        self.assertEqual((BRANCH, latest), (git(path, "branch", "--show-current"), self.head(path)))
+        self.assertEqual("", git(path, "for-each-ref", "--format=%(upstream)", f"refs/heads/{BRANCH}"))
+        self.assertEqual(rejected, git(self.clone, "rev-parse", f"origin/{BRANCH}"), "the clone is not pruned")
+
+    def test_a_branch_of_origin_whose_name_ends_like_the_asked_one_is_another_branch(self):
+        self._pushed_from_elsewhere(f"old/refs/heads/{BRANCH}")
+
+        path = self.create()
+
+        self.assertEqual(git(self.clone, "rev-parse", "origin/main"), self.head(path))
+
+    def test_an_origin_that_does_not_say_whether_it_has_the_branch_refuses_the_creation(self):
+        def unreachable(args, cwd):
+            return (128, "fatal: Could not read from remote") if args[0] == "ls-remote" else _git(args, cwd)
+        self.worktrees = GitWorktrees(self.root, run=unreachable)
+
+        with self.assertRaisesRegex(WorktreeError, "git ls-remote.*Could not read from remote"):
+            self.create()
+
+        self.assertEqual([], self.branches())
+
     def test_a_branch_checked_out_in_the_clone_itself_is_refused(self):
         git(self.clone, "checkout", "-q", "-b", BRANCH)
 
@@ -392,6 +422,23 @@ class TestAFetchAnotherRunOvertakes(WorktreesOfAClone):
         self.overtaken(times=2)
 
         self.assertEqual(latest, self.head(self.create()))
+
+    def test_a_branch_origin_no_longer_has_that_blocks_the_fetch_is_refused_with_the_command_that_drops_it(self):
+        """origin had `feat`, it now has `feat/12-x`: git cannot hold both, whatever the number of fetches."""
+        self._pushed_from_elsewhere("feat")
+        git(self.clone, "fetch", "-q", "origin")
+        git(self.origin, "branch", "-D", "feat")
+        git(self.clone, "push", "-q", self.origin, "HEAD:refs/heads/feat/12-x")
+        self.overtaken(times=0)
+
+        with self.assertRaisesRegex(WorktreeError, "origin no longer has") as refusal:
+            self.create()
+
+        self.assertEqual(1, self.fetches)
+        command = str(refusal.exception).split("`")[1]
+        self.assertEqual(f"git -C {self.clone} remote prune origin", command)
+        subprocess.run(command, shell=True, check=True, capture_output=True)
+        self.assertTrue(os.path.isdir(self.create()))
 
     def test_it_does_not_try_for_ever(self):
         self.overtaken(times=99)
