@@ -4,12 +4,15 @@ The branch is exactly the one asked for, never a suffixed one: a branch that has
 that exists is taken as it is, a new one starts from the remote head of the default branch.
 """
 
+import fcntl
 import os
 import shlex
 import subprocess
+from contextlib import contextmanager
 from pathlib import Path
 
 GIT_TIMEOUT_SECONDS = 300
+FETCH_ATTEMPTS = 3
 
 
 class WorktreeError(Exception):
@@ -35,12 +38,13 @@ class GitWorktrees:
 
     def create(self, repo_path, branch, group):
         path = self._target(group, branch)
-        self._forget_deleted_folders(repo_path)
-        if living := self._worktree_of(repo_path, branch):
-            return living
-        _check_free(path)
-        self._fetch(repo_path)
-        return self._add(repo_path, branch, path)
+        with self._locked():
+            self._forget_deleted_folders(repo_path)
+            if living := self._worktree_of(repo_path, branch):
+                return living
+            _check_free(path)
+            self._fetch(repo_path)
+            return self._add(repo_path, branch, path)
 
     def remove(self, path):
         """Remove the worktree, uncommitted files included; its branch stays."""
@@ -51,6 +55,14 @@ class GitWorktrees:
             raise WorktreeError(f"git worktree remove failed on {path}: {output.strip()}")
 
     # ---------- the details ----------
+
+    @contextmanager
+    def _locked(self):
+        """One creation at a time on the machine: two fetches of one clone fail on the ref they both move."""
+        self._root.mkdir(parents=True, exist_ok=True)
+        with open(self._root / ".lock", "w") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)  # given back when the file closes, even by a process that dies
+            yield
 
     def _target(self, group: str, branch: str) -> str:
         return str(self._root / group / branch.replace("/", "-"))
@@ -74,8 +86,14 @@ class GitWorktrees:
                                 f"{shlex.quote(_path(found))}`, then retry")
         return _path(found)
 
-    def _fetch(self, repo: str) -> None:
-        self._must(["fetch", "origin"], repo)
+    def _fetch(self, repo: str, attempts: int = FETCH_ATTEMPTS) -> None:
+        """Fetch, again when another run's fetch of the same clone, outside the lock, moved the ref first."""
+        try:
+            self._must(["fetch", "origin"], repo)
+        except WorktreeError as error:
+            if attempts == 1 or "cannot lock ref" not in str(error):
+                raise
+            self._fetch(repo, attempts - 1)
 
     def _add(self, repo: str, branch: str, path: str) -> str:
         """Add the worktree of the branch; if git refuses because the branch got one meanwhile, that one."""

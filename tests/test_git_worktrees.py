@@ -1,11 +1,15 @@
 """The git adapter of the worktrees port: real git, in temporary folders (a bare `origin`, a clone); never GitHub."""
 
+import functools
+import multiprocessing
 import os
 import shutil
 import subprocess
 import tempfile
+import threading
 import unittest
 import unittest.mock
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from runwright.adapters.git_worktrees import GitWorktrees, WorktreeError, _git
@@ -20,38 +24,58 @@ def git(cwd, *args) -> str:
     return done.stdout.strip()
 
 
+def new_clone(origin, folder) -> Path:
+    git(origin, "clone", "-q", origin, folder)
+    for key, value in (("user.email", "t@t"), ("user.name", "t"), ("commit.gpgsign", "false")):
+        git(folder, "config", key, value)
+    return folder
+
+
+def commit(folder, content) -> str:
+    (Path(folder) / "f.txt").write_text(content)
+    git(folder, "add", "f.txt")
+    git(folder, "commit", "-q", "-m", content)
+    return git(folder, "rev-parse", "HEAD")
+
+
+@functools.cache
+def _model() -> Path:
+    """The folder `origin_and_clone` copies: made once, each git command costs."""
+    model = tempfile.TemporaryDirectory()
+    unittest.addModuleCleanup(model.cleanup)
+    folder = Path(model.name)
+    origin = folder / "origin.git"
+    git(folder, "init", "-q", "--bare", "-b", "main", origin)
+    clone = new_clone(origin, folder / "clone")
+    commit(clone, "base")
+    git(clone, "push", "-q", "origin", "HEAD:main")
+    git(clone, "remote", "set-head", "origin", "-a")
+    return folder
+
+
+def origin_and_clone(folder: Path) -> tuple[Path, Path]:
+    """In `folder`, a bare `origin` with one commit on `main`, and its clone."""
+    shutil.copytree(_model(), folder, dirs_exist_ok=True)
+    origin, clone = folder / "origin.git", folder / "clone"
+    git(clone, "remote", "set-url", "origin", origin)
+    return origin, clone
+
+
 class WorktreesOfAClone(unittest.TestCase):
-    """A bare `origin` with one commit on `main`, its clone, and the folder of the worktrees, all temporary."""
+    """A bare `origin`, its clone, and the folder of the worktrees, all temporary."""
 
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.tmp = Path(folder.name)
-        self.origin, self.root = self.tmp / "origin.git", self.tmp / "home" / "worktrees"
-        git(self.tmp, "init", "-q", "--bare", "-b", "main", self.origin)
-        self.clone = self._clone("clone")
-        self._commit(self.clone, "base")
-        git(self.clone, "push", "-q", "origin", "HEAD:main")
-        git(self.clone, "remote", "set-head", "origin", "-a")
+        self.origin, self.clone = origin_and_clone(self.tmp)
+        self.root = self.tmp / "home" / "worktrees"
         self.worktrees = GitWorktrees(self.root)
-
-    def _clone(self, name) -> Path:
-        git(self.tmp, "clone", "-q", self.origin, name)
-        clone = self.tmp / name
-        for key, value in (("user.email", "t@t"), ("user.name", "t"), ("commit.gpgsign", "false")):
-            git(clone, "config", key, value)
-        return clone
-
-    def _commit(self, folder, content) -> str:
-        (Path(folder) / "f.txt").write_text(content)
-        git(folder, "add", "f.txt")
-        git(folder, "commit", "-q", "-m", content)
-        return git(folder, "rev-parse", "HEAD")
 
     def _pushed_from_elsewhere(self, branch) -> str:
         """A commit that reached `branch` on origin from another clone: this clone has not fetched it."""
-        other = self._clone(f"other-{branch.replace('/', '-')}")
-        sha = self._commit(other, f"on {branch}")
+        other = new_clone(self.origin, self.tmp / f"other-{branch.replace('/', '-')}")
+        sha = commit(other, f"on {branch}")
         git(other, "push", "-q", "origin", f"HEAD:{branch}")
         return sha
 
@@ -123,7 +147,7 @@ class TestABranchThatExistsKeepsItsName(WorktreesOfAClone):
 
     def test_a_branch_that_has_a_worktree_gets_it_back(self):
         path = self.create()
-        work = self._commit(path, "work in progress")
+        work = commit(path, "work in progress")
 
         again = self.create()
 
@@ -141,7 +165,7 @@ class TestABranchThatExistsKeepsItsName(WorktreesOfAClone):
 
     def test_a_local_branch_without_a_worktree_keeps_its_commits(self):
         git(self.clone, "checkout", "-q", "-b", BRANCH)
-        work = self._commit(self.clone, "older work")
+        work = commit(self.clone, "older work")
         git(self.clone, "checkout", "-q", "main")
 
         path = self.create()
@@ -246,7 +270,7 @@ class TestRemoveIsSafeToRepeat(WorktreesOfAClone):
 
     def test_a_folder_deleted_by_hand_is_silent_and_the_branch_gets_a_new_worktree(self):
         path = self.create()
-        work = self._commit(path, "committed work")
+        work = commit(path, "committed work")
         shutil.rmtree(path)
 
         self.worktrees.remove(path)
@@ -273,11 +297,12 @@ class TestRemoveIsSafeToRepeat(WorktreesOfAClone):
 
         GitWorktrees(self.root, run=overtaken).remove(path)
 
-    def test_a_folder_git_does_not_know_as_a_worktree_is_nothing_to_remove(self):
+    def test_a_folder_git_does_not_know_as_a_worktree_is_nothing_to_remove_whatever_the_language(self):
         folder = self.clone / "sub"
         folder.mkdir()
 
-        self.worktrees.remove(str(folder))
+        with unittest.mock.patch.dict(os.environ, {"LC_ALL": "fr_FR.UTF-8"}):
+            self.worktrees.remove(str(folder))
 
         self.assertTrue(folder.is_dir())
 
@@ -297,11 +322,113 @@ class TestRemoveIsSafeToRepeat(WorktreesOfAClone):
         self.assertTrue((self.clone / "f.txt").is_file())
 
 
+class TestAFetchAnotherRunOvertakes(WorktreesOfAClone):
+    """A run already at work fetches in its worktree (`sync_base`), outside the lock: git refuses the later of two
+    fetches that move the same ref."""
+
+    def overtaken(self, times):
+        """git, where another fetch wins `times` times."""
+        self.fetches = 0
+
+        def run(args, cwd):
+            if args[0] != "fetch":
+                return _git(args, cwd)
+            self.fetches += 1
+            lost = "error: cannot lock ref 'refs/remotes/origin/main': is at 1 but expected 2"
+            return (1, lost) if self.fetches <= times else _git(args, cwd)
+        self.worktrees = GitWorktrees(self.root, run=run)
+
+    def test_it_fetches_again(self):
+        latest = self._pushed_from_elsewhere("main")
+        self.overtaken(times=2)
+
+        self.assertEqual(latest, self.head(self.create()))
+
+    def test_it_does_not_try_for_ever(self):
+        self.overtaken(times=99)
+
+        with self.assertRaisesRegex(WorktreeError, "cannot lock ref"):
+            self.create()
+
+        self.assertEqual(3, self.fetches)
+
+
+def _create_at_the_same_instant(root, clone, branch, barrier, results) -> None:
+    """One process of `TestTwoCreationsAtTheSameInstant`: a run that starts."""
+    barrier.wait()
+    try:
+        results.put((branch, os.path.realpath(GitWorktrees(root).create(clone, branch, "orchard"))))
+    except WorktreeError as error:
+        results.put((branch, f"refused: {error}"))
+
+
+class TestTwoCreationsAtTheSameInstant(WorktreesOfAClone):
+    """C1: two runs launched in a row; git refuses two fetches of one clone that move the same ref."""
+
+    def created_together(self, branches) -> list[tuple[str, str]]:
+        """What each process got, all starting at once, while origin has a commit the clone has not fetched."""
+        self._pushed_from_elsewhere("main")
+        context = multiprocessing.get_context("spawn")
+        barrier, results = context.Barrier(len(branches)), context.Queue()
+        runs = [context.Process(target=_create_at_the_same_instant,
+                                args=(str(self.root), str(self.clone), branch, barrier, results)) for branch in branches]
+        for run in runs:
+            run.start()
+        found = [results.get(timeout=60) for _ in runs]
+        for run in runs:
+            run.join()
+        return sorted(found)
+
+    def test_processes_that_create_different_branches_each_get_theirs(self):
+        branches = [f"feat/{number}" for number in range(4)]
+
+        folder = os.path.realpath(self.tmp / "home" / "worktrees" / "orchard")
+        self.assertEqual([(branch, f"{folder}/{branch.replace('/', '-')}") for branch in branches],
+                         self.created_together(branches))
+
+    def test_processes_that_create_the_same_branch_get_the_same_worktree(self):
+        found = self.created_together([BRANCH] * 4)
+
+        self.assertEqual(1, len(set(found)), found)
+        self.assertEqual([BRANCH], self.branches())
+
+    def test_threads_that_create_the_same_branch_get_the_same_worktree(self):
+        with ThreadPoolExecutor(2) as runs:
+            paths = list(runs.map(lambda _: os.path.realpath(self.create()), range(2)))
+
+        self.assertEqual(1, len(set(paths)), paths)
+
+    def test_the_second_waits_for_the_first_before_calling_git(self):
+        fetching, go_on, second_calls = threading.Event(), threading.Event(), []
+
+        def held(args, cwd):
+            if args[0] == "fetch":
+                fetching.set()
+                go_on.wait(30)
+            return _git(args, cwd)
+
+        def recorded(args, cwd):
+            second_calls.append(args)
+            return _git(args, cwd)
+
+        with ThreadPoolExecutor(2) as runs:
+            first = runs.submit(GitWorktrees(self.root, run=held).create, str(self.clone), "feat/1", "orchard")
+            self.assertTrue(fetching.wait(30))
+            second = runs.submit(GitWorktrees(self.root, run=recorded).create, str(self.clone), "feat/2", "orchard")
+            try:
+                with self.assertRaises(TimeoutError):
+                    second.result(timeout=0.5)
+                self.assertEqual([], second_calls)
+            finally:
+                go_on.set()
+            self.assertTrue(os.path.isdir(first.result(30)) and os.path.isdir(second.result(30)))
+
+
 class TestGitItself(unittest.TestCase):
     def test_a_machine_without_git_says_so(self):
-        with unittest.mock.patch.dict(os.environ, {"PATH": "/nowhere"}):
+        with tempfile.TemporaryDirectory() as folder, unittest.mock.patch.dict(os.environ, {"PATH": folder}):
             with self.assertRaisesRegex(WorktreeError, "the git CLI was not found on PATH"):
-                GitWorktrees("/nowhere/worktrees").create("/nowhere/clone", BRANCH, "orchard")
+                GitWorktrees(f"{folder}/worktrees").create(folder, BRANCH, "orchard")
 
 
 if __name__ == "__main__":
