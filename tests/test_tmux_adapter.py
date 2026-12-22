@@ -372,6 +372,11 @@ class WorkerTest(TmuxCase):
         self.assertRegex(self.tmux.named("new-window")[-1][-1],
                          r"^exec claude --permission-mode plan < '/.*/my home/[0-9a-f]{8}\.prompt'$")
 
+    def test_without_a_permission_mode_nor_a_model_the_cli_decides(self):
+        self.sessions = self.adapter(prompts=self.prompts)
+        self.start(model="")
+        self.assertRegex(self.tmux.named("new-window")[-1][-1], r"^exec claude < \S+\.prompt$")
+
     def test_c2_a_worker_opens_beside_the_run_that_starts_it(self):
         self.environ["RUNWRIGHT_SESSION"] = self.open(group="my.app")
         self.assertEqual(self.tmux.window_of(self.start().id)["session"], "my_app")
