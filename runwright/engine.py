@@ -365,8 +365,12 @@ class Run:
         if node.kind == "action":
             self._run_actions(unit, node)
         elif unit["worker"] is None:
-            worker = self._start_worker(self.roles[node.target], node, self._instruction(node, unit),
-                                        self._cwd(unit), unit["key"], unit["repo"])
+            try:
+                worker = self._start_worker(self.roles[node.target], node, self._instruction(node, unit),
+                                            self._cwd(unit), unit["key"], unit["repo"])
+            except Exception as error:  # its session cannot open, or waits on a question: `retry` starts it again
+                return self._escalate("worker.blocked", str(error))
+            self.state.context.get("instructions", {}).pop(node.name, None)  # it has reached the worker
             unit.update(worker=worker.id, active_at=self.clock(), nudges=0)
 
     def _start_worker(self, role, node, instruction: str, cwd: str, unit_key: str, repo: dict | None = None):
@@ -376,7 +380,7 @@ class Run:
         return worker
 
     def _instruction(self, node, unit: dict) -> str:
-        parts = [node.prompt or "", self.state.context.get("instructions", {}).pop(node.name, "")]
+        parts = [node.prompt or "", self.state.context.get("instructions", {}).get(node.name, "")]
         if unit["repo"]:
             parts.append(f"Work on the repository {unit['repo']['name']} only.")
         return "\n".join(part for part in parts if part)

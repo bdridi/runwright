@@ -162,6 +162,8 @@ captains. The caller of a `dock` or a `sail` is not warned.
 Remedies (`remedy`): `answer`, `retry`, `send_back`, `consult`, `reask`, `resume`, `rerun_ci`, `park`, `override`,
 `approve`, `revise` (the last two answer a gate). Reserved causes besides `<node>.<result>` and
 `<node>.loop`: `question` (a worker asks the owner), `gate.<name>`, `worker.dead`, `action.error`,
+`worker.blocked` (the worker of a unit could not start: its session waits on a question, ended at once, or its folder does
+not exist; the context names it and its fix, `retry` starts it again with the same instruction),
 `issue.unreadable` (the issue of the run could not be read at the first `for_each` node: GitHub down or limited; `retry` reads it again),
 `integrity` (always to the director).
 
@@ -214,7 +216,9 @@ twice); the asker's `blocked` report is held, and it is the relay worker whose s
 `worker.dead` with the held report);
 to `owner` → escalation `question`); cap of rounds (config `max_exchange_rounds`: the questions relayed); during a
 consult, only the consulted role's questions are taken up: another worker's is journaled, without counting as activity,
-since the consult's report restarts the node; nudge of a silent worker (`reask`, `resume`); idempotence: an action of a
+since the consult's report restarts the node; nudge of a silent worker (`reask`, `resume`); a
+unit's worker that cannot start escalates `worker.blocked` (a relay's or a consultation's still ends the run `failed`);
+idempotence: an action of a
 step (key `<run>:<node>:<pass>`, followed by `:<repo>` for a `for_each` and by `:<action>` when the node chains
 several) already noted `action_done` in the journal is not replayed, its result is read back; a `wait` result
 is not noted (the action is replayed at the next wake-up);

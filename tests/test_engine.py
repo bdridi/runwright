@@ -10,6 +10,7 @@ from runwright.adapters.fake_mail import FakeMail
 from runwright.adapters.fake_sessions import FakeSessions
 from runwright.adapters.fake_worktrees import FakeWorktrees
 from runwright.engine import ActionResult, Ports, Run, RunState
+from runwright.ports.sessions import SessionsUnavailable
 from runwright.roles import load_roles
 
 CONFIG = tomllib.loads((Path(__file__).resolve().parent.parent / "config" / "default.toml").read_text())
@@ -767,6 +768,53 @@ class TestSilence(EngineCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SessionsThatAsk(FakeSessions):
+    """A worker stops on a question at its start, as long as the folder is not trusted."""
+
+    QUESTION = "claude asks « Trust this repository? » in /r/app: let it trust the repository once"
+    asking = True
+
+    def start_worker(self, *worker):
+        if self.asking:
+            raise SessionsUnavailable(self.QUESTION)
+        return super().start_worker(*worker)
+
+
+class TestBlockedWorker(EngineCase):
+    def setUp(self):
+        super().setUp()
+        self.sessions = SessionsThatAsk(self.mail)
+
+    def test_c5_a_worker_that_waits_on_a_question_at_its_start_escalates_and_names_it(self):
+        run = self.run_of(quick())
+        self.assertEqual(run.play(wait=False), "escalated")
+        [escalation] = self.escalations()
+        self.assertEqual((escalation["cause"], escalation["node"]), ("worker.blocked", "code"))
+        self.assertIn(SessionsThatAsk.QUESTION, escalation["context"])
+        self.assertEqual(self.store.kinds("run_finished"), [])
+
+    def test_c5_retry_starts_the_worker_again_with_the_instruction_it_never_received(self):
+        run = self.run_of(quick(), self.state(context={"instructions": {"code": "Keep the old API."}}))
+        run.play(wait=False)
+        self.sessions.asking = False
+        self.sessions.script("developer", [{"result": "done", "summary": "coded"}])
+        self.say("remedy", {"remedy": "retry"})
+        self.assertEqual(run.play(), "done")
+        [started] = self.sessions.started
+        self.assertIn("Keep the old API.", started["prompt"])
+        self.assertEqual(self.state_.context["instructions"], {})
+
+    def test_the_other_branch_of_a_parallel_goes_on_while_the_run_is_escalated(self):
+        start = self.sessions.start_worker
+        self.sessions.start_worker = lambda run, role, *rest: (
+            FakeSessions.start_worker(self.sessions, run, role, *rest) if role == "architect" else start(run, role, *rest))
+        wf = workflow("both", node("both", "parallel", ["plan", "code"], {"ok": "done"}),
+                      node("plan", "role", "architect"), node("code", "role", "developer"))
+        self.assertEqual(self.run_of(wf).play(wait=False), "escalated")
+        self.assertEqual([worker["role"] for worker in self.sessions.started], ["architect"])
+        self.assertEqual(self.escalations()[0]["cause"], "worker.blocked")
 
 
 class TestRunDone(EngineCase):
