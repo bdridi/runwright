@@ -35,16 +35,29 @@ class GitWorktrees:
 
     def create(self, repo_path, branch, group):
         path = self._target(group, branch)
+        self._forget_deleted_folders(repo_path)
         if living := self._worktree_of(repo_path, branch):
             return living
         _check_free(path)
         self._fetch(repo_path)
         return self._add(repo_path, branch, path)
 
+    def remove(self, path):
+        """Remove the worktree, uncommitted files included; its branch stays."""
+        if not os.path.isdir(path):
+            return
+        code, output = self._run(["worktree", "remove", "--force", path], path)
+        if code != 0 and os.path.isdir(path) and "is not a working tree" not in output:
+            raise WorktreeError(f"git worktree remove failed on {path}: {output.strip()}")
+
     # ---------- the details ----------
 
     def _target(self, group: str, branch: str) -> str:
         return str(self._root / group / branch.replace("/", "-"))
+
+    def _forget_deleted_folders(self, repo: str) -> None:
+        """A folder deleted by hand leaves an entry git would still take for the worktree of its branch."""
+        self._must(["worktree", "prune"], repo)
 
     def _worktree_of(self, repo: str, branch: str) -> str | None:
         """The path of the worktree the branch is checked out in, wherever it is; None if it has none."""

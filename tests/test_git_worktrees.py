@@ -1,6 +1,7 @@
 """The git adapter of the worktrees port: real git, in temporary folders (a bare `origin`, a clone); never GitHub."""
 
 import os
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -220,6 +221,80 @@ class TestAnAddThatFails(WorktreesOfAClone):
 
         with self.assertRaisesRegex(WorktreeError, "No space left on device"):
             self.create()
+
+
+class TestRemoveIsSafeToRepeat(WorktreesOfAClone):
+    """C3: git removes the worktree; one already gone is not an error; the local branch stays."""
+
+    def listed(self) -> str:
+        return git(self.clone, "worktree", "list", "--porcelain")
+
+    def test_the_folder_and_its_entry_go_the_branch_stays(self):
+        path = self.create()
+
+        self.worktrees.remove(path)
+
+        self.assertFalse(os.path.exists(path))
+        self.assertNotIn("feat-12-sign-in", self.listed())
+        self.assertEqual([BRANCH], self.branches())
+
+    def test_removing_twice_is_silent(self):
+        path = self.create()
+
+        self.worktrees.remove(path)
+        self.worktrees.remove(path)
+
+    def test_a_folder_deleted_by_hand_is_silent_and_the_branch_gets_a_new_worktree(self):
+        path = self.create()
+        work = self._commit(path, "committed work")
+        shutil.rmtree(path)
+
+        self.worktrees.remove(path)
+        again = self.create()
+
+        self.assertEqual((path, work), (again, self.head(again)))
+        self.assertEqual("committed work", (Path(again) / "f.txt").read_text())
+
+    def test_a_worktree_with_uncommitted_files_is_removed(self):
+        path = self.create()
+        (Path(path) / "f.txt").write_text("changed")
+        (Path(path) / "untracked.txt").write_text("new")
+
+        self.worktrees.remove(path)
+
+        self.assertFalse(os.path.exists(path))
+
+    def test_a_folder_that_goes_while_git_removes_it_is_silent(self):
+        path = self.create()
+
+        def overtaken(args, cwd):
+            shutil.rmtree(path)
+            return _git(args, cwd)
+
+        GitWorktrees(self.root, run=overtaken).remove(path)
+
+    def test_a_folder_git_does_not_know_as_a_worktree_is_nothing_to_remove(self):
+        folder = self.clone / "sub"
+        folder.mkdir()
+
+        self.worktrees.remove(str(folder))
+
+        self.assertTrue(folder.is_dir())
+
+    def test_a_folder_outside_any_repository_is_refused_and_left_in_place(self):
+        folder = self.tmp / "plain"
+        folder.mkdir()
+
+        with self.assertRaisesRegex(WorktreeError, "not a git repository"):
+            self.worktrees.remove(str(folder))
+
+        self.assertTrue(folder.is_dir())
+
+    def test_the_clone_itself_is_never_removed(self):
+        with self.assertRaisesRegex(WorktreeError, "is a main working tree"):
+            self.worktrees.remove(str(self.clone))
+
+        self.assertTrue((self.clone / "f.txt").is_file())
 
 
 class TestGitItself(unittest.TestCase):
