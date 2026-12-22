@@ -1049,6 +1049,31 @@ class AbandonTest(ParkedCase):
         abandon(self.ports, run_id, "director")
         self.assertEqual(self.ports.sessions.closed, ["tmux:0a1b2c3d"])
 
+    def _with_workers(self) -> tuple[str, list[str]]:
+        """A crashed run with a worktree, and two workers it never stopped."""
+        path = self.ports.worktrees.create("/r/api", "runwright/12-x", "app/api")
+        run_id = self.parked_run(status="failed", context={"repos": {"api": {"worktree": path}}})
+        workers = [self.ports.sessions.start_worker(f"run:{run_id}", "developer", "Go.", path, "claude", "").id for _ in "ab"]
+        for worker in workers:
+            self.store.append(run_id, "worker_started", "code", {"worker": worker})
+        return run_id, workers
+
+    def test_abandon_stops_the_workers_of_a_crashed_run_before_removing_the_folder_they_work_in(self):
+        run_id, workers = self._with_workers()
+        present, stop = [], self.ports.sessions.stop_worker
+        self.ports.sessions.stop_worker = lambda worker: present.append(len(self.ports.worktrees.worktrees)) or stop(worker)
+        abandon(self.ports, run_id, "director")
+        self.assertEqual((self.ports.sessions.stopped, present), (workers, [1, 1]))
+        self.assertEqual([], self.ports.worktrees.worktrees)
+
+    def test_abandon_says_a_worker_that_does_not_stop_and_goes_to_the_end(self):
+        run_id, workers = self._with_workers()
+        self.ports.sessions.stop_worker = mock.Mock(side_effect=[RuntimeError("tmux is down"), None])
+        report = abandon(self.ports, run_id, "director")
+        self.assertIn(f"worker {workers[0]} not stopped: tmux is down", report)
+        self.assertEqual(2, self.ports.sessions.stop_worker.call_count)
+        self.assertEqual([], self.ports.worktrees.worktrees)
+
     def test_abandon_succeeds_when_the_window_does_not_close(self):
         run_id = self.parked_run(context={"terminal": "tmux:0a1b2c3d"})
         self.ports.sessions.close_terminal = mock.Mock(side_effect=RuntimeError("tmux is down"))

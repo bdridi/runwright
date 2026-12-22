@@ -6,7 +6,9 @@ workers that have not returned their report yet (`unit["result"] is None`), and 
 """
 
 import unittest
+from unittest import mock
 
+from runwright.engine import Run
 from runwright.launch import launch
 from tests import test_cli
 from tests.test_cli import PROJECT
@@ -86,6 +88,33 @@ class TestCleanupSafeguards(unittest.TestCase):
         run_id, terminal = self._plays_a_shape(None)
         self.assertEqual(sessions.closed, [terminal])
         self.assertEqual(self._cleanup(run_id)[0]["failed"], {"w1": "stop_unknown"})
+
+    def _crashed(self, worker: str | None) -> str:
+        """A run whose process died; `worker` is the one its saved state awaits, `w1` the one its journal names."""
+        run_id = launch(self.ports, self.config, "shape", PROJECT, request="idea")
+        self.ports.sessions.script("product", [{"silent": True}, {"silent": True}])
+        self._runs(run_id)
+        state = self.ports.store.load_run(run_id)
+        state["waiting"]["units"][0]["worker"] = worker
+        self.ports.store.save_run({**state, "status": "failed"})
+        return run_id
+
+    def _runs(self, run_id: str) -> None:
+        play = Run.play
+        with mock.patch.object(Run, "play", lambda run: play(run, wait=False)):
+            self.call("run", run_id)
+
+    def test_a_crashed_run_waits_again_for_its_worker_and_starts_no_other_beside_it(self):
+        self._runs(self._crashed("w1"))
+        self.assertEqual((len(self.ports.sessions.started), self.ports.sessions.stopped), (1, []))
+
+    def test_a_worker_the_crashed_run_had_not_noted_is_stopped_before_the_next_one_starts(self):
+        run_id = self._crashed(None)
+        started_when_stopped, stop = [], self.ports.sessions.stop_worker
+        self.ports.sessions.stop_worker = lambda worker: started_when_stopped.append(len(self.ports.sessions.started)) or stop(worker)
+        self._runs(run_id)
+        self.assertEqual((self.ports.sessions.stopped, started_when_stopped), (["w1"], [1]))
+        self.assertEqual(len(self.ports.sessions.started), 2)
 
     def test_a_parked_run_closes_nothing(self):
         run_id, _ = self._plays_a_shape(None, gates={"ready": "park"})

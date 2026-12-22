@@ -8,6 +8,7 @@ import os
 import re
 import secrets
 import shlex
+import sys
 import tomllib
 from dataclasses import asdict
 from datetime import UTC, datetime
@@ -89,12 +90,13 @@ def relaunch_parked(ports: Ports, config: dict, run_id: str) -> str:
 
 
 def abandon(ports: Ports, run_id: str, by: str) -> list[str]:
-    """Give up a parked or `failed` run, or an open interactive shaping: remove its worktrees, close its window,
-    mark it; return the report, in English.
+    """Give up a parked or `failed` run, or an open interactive shaping: stop its workers, remove its worktrees, close
+    its window, mark it; return the report, in English.
 
     The remote branch and the PR stay: they are named, not touched."""
     state = _known_run(ports, run_id)
     _check_abandonable(state)
+    _, still_there = stop_workers(ports, state.id)  # first: a crashed run left them at work in the worktrees
     removed, left_over = _remove_worktrees(ports, state)
     _close_terminal(ports, state)
     state.context["abandoned"] = {"by": by, "at": datetime.now(UTC).isoformat(timespec="seconds")}
@@ -102,8 +104,35 @@ def abandon(ports: Ports, run_id: str, by: str) -> list[str]:
         state.status = "parked"
     ports.store.save_run(asdict(state))
     ports.store.append(state.id, "run_abandoned", state.node, {"by": by, "removed": removed})
-    return [f"Abandoned run {state.id}: removed {len(removed)} worktree(s)", *left_over, *_branches_kept(state),
+    return [f"Abandoned run {state.id}: removed {len(removed)} worktree(s)",
+            *(f"worker {worker} not stopped: {error}" for worker, error in still_there.items()), *left_over, *_branches_kept(state),
             *_prs_left_open(ports, state)]
+
+
+def stop_workers(ports: Ports, run_id: str, awaited: set[str] = frozenset()) -> tuple[list[str], dict[str, str]]:
+    """Stop all the workers the run ever started, report given or not, but the `awaited` ones; return those stopped, and
+    why each other one could not be: it does not keep the rest from being stopped."""
+    stopped, failed = [], {}
+    for worker in dict.fromkeys(event["data"]["worker"] for event in ports.store.events(run_id, "worker_started")):
+        if worker in awaited:
+            continue
+        try:
+            ports.sessions.stop_worker(worker)
+            stopped.append(worker)
+        except Exception as error:
+            failed[worker] = str(error)
+    return stopped, failed
+
+
+def stop_lost_workers(ports: Ports, state: RunState) -> None:
+    """Before a run plays again: a worker it started and no longer awaits (its process died before noting it) would go on
+    in the same worktree beside the next one."""
+    waiting = state.waiting or {}
+    awaited = [*waiting.get("units", []), waiting.get("consult")]
+    awaited += [unit.get("relay") for unit in waiting.get("units", [])]
+    _, still_there = stop_workers(ports, state.id, {each["worker"] for each in awaited if each})
+    for worker, error in still_there.items():
+        print(f"warning: worker {worker} not stopped: {error}", file=sys.stderr)
 
 
 def resume_refusal(state: RunState, config: dict) -> str | None:

@@ -201,6 +201,7 @@ def _run(args, wiring) -> int:
     elif state.status in FINAL:
         print(f"Run {state.id} is already {state.status}.")
         return 0
+    launching.stop_lost_workers(ports, state)
     _note_process(ports, state)
     status = _play(ports, config, state)
     print(f"Run {state.id} finished: {status}.", flush=True)
@@ -706,25 +707,12 @@ def _workflow_of(config: dict, name: str):
 def _tear_down(ports: Ports, state: RunState) -> None:
     """Stop the workers of a `done` run, note it, then close its terminal. Closing it kills this process: nothing
     after."""
-    stopped, failed = _stop_all_workers(ports, state.id)
+    stopped, failed = launching.stop_workers(ports, state.id)
     terminal = _terminal_verdict(state)
     ports.store.append(state.id, "teardown", state.node,
                        {"stopped": stopped, "failed": failed, "terminal": terminal})
     if terminal["closed"]:
         _close_terminal(ports, terminal["terminal"])
-
-
-def _stop_all_workers(ports: Ports, run_id: str) -> tuple[list[str], dict[str, str]]:
-    """All the workers launched by the run, report given or not; a refusal (dispatch already over) does not stop the
-    others."""
-    stopped, failed = [], {}
-    for worker in dict.fromkeys(event["data"]["worker"] for event in ports.store.events(run_id, "worker_started")):
-        try:
-            ports.sessions.stop_worker(worker)
-            stopped.append(worker)
-        except Exception as error:
-            failed[worker] = str(error)
-    return stopped, failed
 
 
 def _terminal_verdict(state: RunState) -> dict:
