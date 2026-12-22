@@ -4,7 +4,7 @@ from pathlib import Path
 from runwright import cli, commands
 
 SKILLS = Path(__file__).resolve().parent.parent / "skills"
-DIRECTOR_SLASH = ["init-project", "launch", "need", "orca-upgrade-check", "setup", "shape", "upgrade"]
+DIRECTOR_SLASH = ["init-project", "launch", "need", "setup", "shape", "upgrade"]
 
 
 class SlashCommandsTest(unittest.TestCase):
