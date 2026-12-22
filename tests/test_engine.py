@@ -346,10 +346,10 @@ class TestSecondQuestion(EngineCase):
         self._during_a_relay("C3?", "product")
         self.assertEqual(self.mail.answers, [])
 
-    def test_another_question_is_refused_to_the_asker(self):
+    def test_another_question_stays_unanswered_too(self):
         self._during_a_relay("other tech?", "architect")
-        self.assertEqual([ask_id for ask_id, _ in self.mail.answers], ["q2"])
-        self.assertIn("Not relayed", self.mail.answers[0][1])
+        self.assertEqual(self.mail.answers, [])
+        self.assertEqual([e["data"]["ask_id"] for e in self.store.kinds("question")], ["q1", "q2"])
 
 
 class TestSilentRelay(EngineCase):

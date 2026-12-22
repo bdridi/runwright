@@ -205,13 +205,14 @@ The protocol, in the run and never in the YAML: relay of questions (a `question`
 role with the question, then `answer` to the asker: the run writes the answer in the mail and the asker's command,
 `runwright ask`, returns it, whether it was waiting or is run again (§7.2); the relayed report passes its `summary`,
 and its `data.repos` only widens `in_play`, to the repos that already have a worktree in the run, §11; during this
-relay, the same question asked again is only journaled (so is a question whose escalation is open: the owner is not
-told twice), another is refused to the asker (answer "Not relayed"), its `blocked` report is held, and it is the
-relay worker whose silence is watched (nudge, then `worker.dead` with the held report);
-to `owner` → escalation `question`); cap of rounds (config
-`max_exchange_rounds`); during a consult, only the consulted role's questions are taken up: another worker's is
-journaled, without counting as activity, since the consult's report restarts the node; nudge of a silent worker (`reask`, `resume`); idempotence: an action of a step
-(key `<run>:<node>:<pass>`, followed by `:<repo>` for a `for_each` and by `:<action>` when the node chains
+relay, a question to a role is only journaled: the same one gets the relay's answer, another stays open and is relayed
+when its asker runs its command again after the relay; so is a question whose escalation is open (the owner is not told
+twice); the asker's `blocked` report is held, and it is the relay worker whose silence is watched (nudge, then
+`worker.dead` with the held report);
+to `owner` → escalation `question`); cap of rounds (config `max_exchange_rounds`: the questions relayed); during a
+consult, only the consulted role's questions are taken up: another worker's is journaled, without counting as activity,
+since the consult's report restarts the node; nudge of a silent worker (`reask`, `resume`); idempotence: an action of a
+step (key `<run>:<node>:<pass>`, followed by `:<repo>` for a `for_each` and by `:<action>` when the node chains
 several) already noted `action_done` in the journal is not replayed, its result is read back; a `wait` result
 is not noted (the action is replayed at the next wake-up);
 `decided_alone` of a remedy is journaled and set on the issue (field or comment).

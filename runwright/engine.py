@@ -225,9 +225,7 @@ class Run:
 
     def _relay_question(self, unit: dict, body: dict) -> None:
         node = self.workflow.nodes[unit["node"]]
-        if relay := unit["relay"]:  # only one question relayed at a time (already journaled)
-            if (body["to"], body.get("question")) != (relay["role"], relay.get("question")):
-                self._refuse_question(unit, body.get("ask_id"), relay["role"])
+        if unit["relay"]:  # only one question relayed at a time: another waits, its asker runs its command again
             return
         unit["rounds"] += 1
         if unit["rounds"] > self.ports.config.get("max_exchange_rounds", 3):
@@ -237,13 +235,7 @@ class Run:
         worker = self._start_worker(self.roles[body["to"]], node, instruction, self._cwd(None),
                                     unit["key"] + RELAY, unit["repo"])
         unit["relay"] = {"worker": worker.id, "ask_id": body.get("ask_id"), "role": body["to"],
-                         "question": body.get("question"), "active_at": self.clock(), "nudges": 0}
-
-    def _refuse_question(self, unit: dict, ask_id: str, pending_role: str) -> None:
-        answer = (f"Not relayed: your question to {pending_role} is still pending. "
-                  "Wait for its answer, then ask this one again if you still need it.")
-        self.mail.answer(ask_id, answer)
-        self._log("answer", unit["node"], ask_id=ask_id, answer=answer, by="run")
+                         "active_at": self.clock(), "nudges": 0}
 
     def _end_relay(self, unit: dict, message) -> None:
         relay, answer = unit["relay"], message.body.get("summary", "")
