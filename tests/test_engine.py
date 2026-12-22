@@ -446,25 +446,9 @@ class TestLateAnswer(EngineCase):
         self.assertEqual([a["answer"] for a in late], ["restate C3"])
 
 
-class RefusedAnswer(FakeMail):
-    """Like Orca: an empty answer is refused (`orchestration reply` without `--body`)."""
-
-    def answer(self, ask_id, answer):
-        if not answer:
-            raise RuntimeError("orca orchestration reply --id failed: error: invalid_argument: Missing --body")
-        return super().answer(ask_id, answer)
-
-
-class FailingSend(FakeMail):
-    def answer(self, ask_id, answer):
-        raise RuntimeError("orca orchestration reply failed")
-
-
 class TestUndeliverableAnswerRemedy(EngineCase):
     def test_an_answer_without_a_reply_does_not_kill_the_run_and_is_not_replayed(self):
-        """#14: the undeliverable remedy must come back to the owner, acknowledged, instead of killing the run."""
-        self.mail = RefusedAnswer()
-        self.orch = FakeOrchestrator(self.mail)
+        """#14: a remedy without an answer must come back to the owner, acknowledged, instead of killing the run."""
         self.orch.script("developer", [{"question": "monolith or split?", "to": "owner", "ask_id": "q9"},
                                        {"result": "done"}])
         run = self.run_of(quick())
@@ -473,19 +457,6 @@ class TestUndeliverableAnswerRemedy(EngineCase):
         self.assertEqual(run.play(wait=False), "escalated")
         self.assertFalse(self.mail.has_unread("run:r1"))  # acknowledged: a resume does not replay it
         self.assertEqual(len(self.escalations()), 2)  # sent back to the owner
-
-
-    def test_a_failing_answer_send_leaves_the_run_escalated(self):
-        """#14: even with a valid answer, a failing `reply` does not kill the run."""
-        self.mail = FailingSend()
-        self.orch = FakeOrchestrator(self.mail)
-        self.orch.script("developer", [{"question": "monolith or split?", "to": "owner", "ask_id": "q9"}])
-        run = self.run_of(quick())
-        self.assertEqual(run.play(wait=False), "escalated")
-        self.say("remedy", {"remedy": "answer", "answer": "monolith"})
-        self.assertEqual(run.play(wait=False), "escalated")
-        self.assertFalse(self.mail.has_unread("run:r1"))
-        self.assertEqual(len(self.escalations()), 2)
 
 
 class TestResume(EngineCase):
@@ -502,6 +473,32 @@ class TestResume(EngineCase):
         self.say("report", {"result": "done", "unit": "r1:code:1"}, sender="w1")
         self.assertEqual(self.run_of(quick(), reloaded).play(), "done")
         self.assertEqual(len(self.orch.started), 1)
+
+    def _resumed(self):
+        """Another process takes the run up: a new `Run` on its saved state, the same mail."""
+        return self.run_of(quick(), RunState(**self.store.load_run("r1")))
+
+    def test_a_run_resumed_during_a_relay_answers_the_asker(self):
+        self.orch.script("developer", [{"question": "which lib?", "to": "architect", "ask_id": "a1"},
+                                       {"result": "done"}])
+        self.orch.script("architect", [{"silent": True}])
+        self.assertEqual(self.run_of(quick()).play(wait=False), "waiting")
+        resumed = self._resumed()
+        self.assertEqual(resumed.play(wait=False), "waiting")
+        self.assertEqual((self.mail.answers, len(self.orch.started)), ([], 2))  # still pending, not asked twice
+        relay = resumed.state.waiting["units"][0]["relay"]
+        self.say("report", {"result": "done", "summary": "use sqlite", "unit": "r1:code:1:relay"}, relay["worker"])
+        self.assertEqual(resumed.play(), "done")
+        self.assertEqual(self.mail.answers, [("a1", "use sqlite")])
+
+    def test_a_question_unread_when_the_run_stops_is_relayed_by_the_resumed_run(self):
+        self.orch.script("developer", [{"silent": True}])
+        self.orch.script("architect", [{"result": "done", "summary": "use sqlite"}])
+        self.run_of(quick()).play(wait=False)
+        self.say("question", {"question": "which lib?", "to": "architect", "ask_id": "a1", "unit": "r1:code:1"}, "w1")
+        self._resumed().play(wait=False)
+        self.assertEqual([s["role"] for s in self.orch.started], ["developer", "architect"])
+        self.assertEqual(self.mail.answers, [("a1", "use sqlite")])
 
     def test_an_already_seen_message_is_ignored(self):
         self.orch.script("developer", [{"silent": True}])

@@ -202,8 +202,9 @@ The story of `play()`:
    noted `failed` and resumes the same way.
 
 The protocol, in the run and never in the YAML: relay of questions (a `question` to a role → a turn of this
-role with the question, then `answer` to the asker: the relayed report passes its `summary`, and its `data.repos` only
-widens `in_play`, to the repos that already have a worktree in the run, §11; during this relay, the same question
+role with the question, then `answer` to the asker: the run writes the answer in the mail and the asker's command,
+`runwright ask`, returns it, whether it was waiting or is run again (§7.2); the relayed report passes its `summary`,
+and its `data.repos` only widens `in_play`, to the repos that already have a worktree in the run, §11; during this relay, the same question
 asked again is only journaled, another is refused to the asker (answer "Not relayed"), its `blocked`
 report is held, and it is the relay worker whose silence is watched (nudge, then `worker.dead` with the
 held report);

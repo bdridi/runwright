@@ -241,11 +241,8 @@ class Run:
     def _refuse_question(self, unit: dict, ask_id: str, pending_role: str) -> None:
         answer = (f"Not relayed: your question to {pending_role} is still pending. "
                   "Wait for its answer, then ask this one again if you still need it.")
-        try:
-            self.mail.answer(ask_id, answer)
-            self._log("answer", unit["node"], ask_id=ask_id, answer=answer, by="run")
-        except Exception as error:  # an undelivered answer does not kill the run
-            self._log("fact", unit["node"], undelivered=str(error))
+        self.mail.answer(ask_id, answer)
+        self._log("answer", unit["node"], ask_id=ask_id, answer=answer, by="run")
 
     def _end_relay(self, unit: dict, message) -> None:
         relay, answer = unit["relay"], message.body.get("summary", "")
@@ -311,10 +308,7 @@ class Run:
         escalation = (self.state.waiting or {}).get("escalation")
         if not escalation or escalation["cause"] != "question":
             return
-        try:
-            self.mail.answer(escalation["ask_id"], remedy.answer)
-        except Exception as error:  # an undelivered answer does not kill the run
-            return self._refuse_remedy(f"answer not delivered: {error}")
+        self.mail.answer(escalation["ask_id"], remedy.answer)
         self._log("answer", node.name, ask_id=escalation["ask_id"], answer=remedy.answer, by="owner")
         self.state.waiting["escalation"], self.state.status = None, "waiting"  # _apply resumes it if no consult
 
