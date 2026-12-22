@@ -897,7 +897,7 @@ def _item_lines(ports: Ports, mission: dict) -> list[str]:
 # ---------- the command line ----------
 
 def _parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="runwright", description="Runwright: runs workflows with agents, on Orca and GitHub.")
+    parser = argparse.ArgumentParser(prog="runwright", description="Runwright: runs workflows with agents, in tmux and on GitHub.")
     parser.add_argument("--project-dir", help="the project's folder (default: the one the machine registers for "
                                                 "--project, else the current one)")
     commands = parser.add_subparsers(dest="command", required=True, metavar="command")

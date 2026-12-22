@@ -45,6 +45,16 @@ class _ReleasesAnOpenDatabase:
         return True
 
 
+class HelpTest(unittest.TestCase):
+    def test_c3_the_help_describes_runwright_in_tmux_and_never_names_orca(self):
+        shown = io.StringIO()
+        with contextlib.redirect_stdout(shown), self.assertRaises(SystemExit) as ended:
+            cli.main(["--help"])
+        self.assertEqual(0, ended.exception.code)
+        self.assertIn("tmux", shown.getvalue())
+        self.assertNotIn("orca", shown.getvalue().lower())
+
+
 class WorkerModeTest(unittest.TestCase):
     """The permission mode a real worker starts with, through the real assembly and a `tmux` in memory."""
 
