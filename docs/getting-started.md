@@ -6,7 +6,9 @@ to tmux: read the last section before starting, and keep an eye on the outputs.
 ## Before you start
 
 - `git`, `python3` 3.15 or later, `gh` logged in (scope `repo`, plus `user` for a personal account:
-  `gh auth refresh -h github.com -s user`), `claude` logged in, `tmux` 3.2 or later (macOS: `brew install tmux`).
+  `gh auth refresh -h github.com -s user`), `claude` logged in, `tmux` 3.8 or later (macOS:
+  `brew install tmux`; Linux: a distribution may be behind, then build it from its
+  [release](https://github.com/tmux/tmux/releases)).
 - The plugin installed in Claude Code (see `README.md`, *Installation*); `/runwright:setup` installs the launcher
   `~/.local/bin/runwright`. Put `~/.local/bin` in your `PATH` first (`export PATH="$HOME/.local/bin:$PATH"` in your shell
   profile, then a new terminal): without it the monitor and the dashboard cannot start, and the first-mate cannot run
@@ -169,7 +171,7 @@ Claude runs there. On the first try, the director watches:
 - **A whole run by a logged-in Claude has not yet been played in tmux.** Follow the first one with
   `runwright attach <project>`: each worker's window must show it at work, then the run must move on after
   its report. The windows of a run and its workers close when it is `done`.
-- **tmux 3.3 and 3.5 have not been tried**; 3.2a, 3.4 and a preview of 3.8 have.
+- **tmux 3.8a and a preview of 3.8 have been tried**; `doctor` refuses anything older than 3.8 (ADR 0011).
 - **A worker that waits on a question at its start** escalates `worker.blocked`, and the message names the question
   and its fix. Two are known: the repository is not trusted (`runwright trust --project <p>`), or the
   workers' permission mode was never accepted (*Before you start*).

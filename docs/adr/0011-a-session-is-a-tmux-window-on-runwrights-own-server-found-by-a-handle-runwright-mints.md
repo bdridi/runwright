@@ -153,4 +153,9 @@ adapter of `Sessions`, there is no setting to choose, and no Orca terminal is ta
   Python 3.11.
 - `doctor` checks `tmux` with `tmux -V` (tmux has no `--version`), 3.2 at least (`new-session -e`,
   `list-clients -f`; 3.2a, 3.4 and next-3.8 were tried, 2026-12-22), and no longer `orca`.
+  Amended 2026-12-22 (director): 3.8 at least, the latest stable being 3.8a. On tmux 3.2a, built with ncurses 6.5, a drag
+  or a double click that copies kills the server, and every agent with it, bridge or not: ncurses refuses to expand the
+  clipboard sequence and tmux reads the empty answer. tmux corrected it in 3.4. The bridge and the adapter are tested on
+  3.8a and on next-3.8, the director's build; 3.2a and 3.4 were tried before, no other version. What the code does for an
+  older tmux (the hook and the filter of decision 8) stays: it works on 3.8 too.
 - A plain `tmux attach` does not show the factory: `runwright attach` does.

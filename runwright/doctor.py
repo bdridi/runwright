@@ -20,7 +20,7 @@ OK, WARNING, FAILING = "ok", "warning", "failing"
 TOOLS = ("git", "python3", "gh", "claude", "tmux")
 VERSION_ARGUMENTS = {"tmux": ["-V"]}  # what asks a tool its version, when it is not `--version`
 MINIMUM_PYTHON = (3, 15)
-MINIMUM_TMUX = (3, 2)
+MINIMUM_TMUX = (3, 8)
 SECRET_REFERENCE = re.compile(r"secrets\.([A-Za-z_][A-Za-z0-9_]*)")
 INIT_PROJECT = "/runwright:init-project"
 
@@ -152,7 +152,7 @@ def _tool(tool: str, probe) -> Check:
 def _tmux(status: str, line: str) -> Check:
     """A version without a number is a development build: recent enough."""
     if status == OK and (_version_in(line) or MINIMUM_TMUX) < MINIMUM_TMUX:
-        return Check(FAILING, MACHINE, "tool tmux", f"{line}: tmux 3.2 or later is required", INSTALL_TMUX)
+        return Check(FAILING, MACHINE, "tool tmux", f"{line}: tmux 3.8 or later is required", INSTALL_TMUX)
     return Check(status, MACHINE, "tool tmux", line, INSTALL_TMUX)
 
 
