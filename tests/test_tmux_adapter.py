@@ -76,6 +76,13 @@ class FakeTmux:
         gone = self.windows.pop(option(args, "-t"), None) is None
         return (1, "no such window") if gone else (0, "")
 
+    def send_keys(self, args):
+        return 0, ""
+
+    def respawn_pane(self, args):
+        self.windows[option(args, "-t")]["dead"] = 0
+        return 0, ""
+
     def list_windows(self, args):
         if not self.sessions:
             return 1, "whatever this version of tmux says without a server"
@@ -91,6 +98,7 @@ class TmuxCase(unittest.TestCase):
     def setUp(self):
         self.tmux = FakeTmux()
         self.slept: list[float] = []
+        self.sleep = self.slept.append
         self.environ: dict[str, str] = {"PATH": "/bin"}
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
@@ -98,7 +106,7 @@ class TmuxCase(unittest.TestCase):
         self.sessions = self.adapter()
 
     def adapter(self, **settings) -> Tmux:
-        return Tmux(run=self.tmux, sleep=self.slept.append, environ=self.environ, **settings)
+        return Tmux(run=self.tmux, sleep=lambda seconds: self.sleep(seconds), environ=self.environ, **settings)
 
     def open(self, title="run build-12", command="runwright run build-12", group="orchard") -> str:
         return self.sessions.open_terminal(title, command, self.cwd, group)
@@ -251,6 +259,61 @@ class CloseTest(TmuxCase):
         self.tmux.failing = {"kill-window"}
         with self.assertRaisesRegex(SessionsUnavailable, "kill-window failed"):
             self.sessions.close_terminal(handle)
+
+
+class TypeTest(TmuxCase):
+    def setUp(self):
+        super().setUp()
+        self.handle = self.open()
+        self.window_id = list(self.tmux.windows)[-1]
+
+    def test_c4_the_line_is_typed_then_entered_in_a_second_call_after_a_pause(self):
+        self.sleep = lambda seconds: self.tmux.calls.append(["sleep", seconds])
+        self.sessions.send_to_terminal(self.handle, "check your mailbox")
+        self.assertEqual(self.tmux.calls[-3:], [
+            ["send-keys", "-t", self.window_id, "-l", "--", "check your mailbox"], ["sleep", 0.5],
+            ["send-keys", "-t", self.window_id, "Enter"]])
+
+    def test_a_text_is_typed_as_it_is_whatever_it_looks_like(self):
+        for text, typed in (("-l Enter", "-l Enter"), ("two\nlines", "two lines"), ("stop;", "stop\\;")):
+            with self.subTest(text=text):
+                self.sessions.send_to_terminal(self.handle, text)
+                self.assertEqual(self.tmux.named("send-keys")[-2][-3:], ["-l", "--", typed])
+
+    def test_nothing_is_typed_into_a_session_that_is_gone_or_ended(self):
+        self.tmux.window_of(self.handle)["dead"] = 1
+        for handle in (self.handle, "tmux:00000000"):
+            with self.subTest(handle=handle), self.assertRaisesRegex(SessionsUnavailable, f"session {handle} is gone"):
+                self.sessions.send_to_terminal(handle, "hello")
+        self.assertEqual(self.tmux.named("send-keys"), [])
+
+    def test_a_line_tmux_does_not_type_is_said(self):
+        self.tmux.failing = {"send-keys"}
+        with self.assertRaisesRegex(SessionsUnavailable, "send-keys failed"):
+            self.sessions.send_to_terminal(self.handle, "hello")
+
+
+class RestartTest(TmuxCase):
+    def test_c4_a_restart_replaces_what_runs_and_keeps_the_window_and_the_handle(self):
+        handle = self.open("monitor", "runwright monitor", MACHINE_GROUP)
+        self.sessions.restart_in_terminal(handle, "runwright monitor")
+        self.assertEqual(self.tmux.named("respawn-pane"), [
+            ["respawn-pane", "-k", "-t", "@1", "-e", f"RUNWRIGHT_SESSION={handle}", "runwright monitor"]])
+        self.assertTrue(self.sessions.terminal_alive(handle))
+
+    def test_an_ended_session_is_restarted_in_its_window(self):
+        handle = self.open()
+        self.tmux.window_of(handle)["dead"] = 1
+        self.sessions.restart_in_terminal(handle, "runwright monitor")
+        self.assertTrue(self.sessions.terminal_alive(handle))
+
+    def test_a_restart_that_does_not_happen_is_said(self):
+        with self.assertRaisesRegex(SessionsUnavailable, "session tmux:00000000 is gone"):
+            self.sessions.restart_in_terminal("tmux:00000000", "runwright monitor")
+        handle = self.open()
+        self.tmux.failing = {"respawn-pane"}
+        with self.assertRaisesRegex(SessionsUnavailable, "respawn-pane failed"):
+            self.sessions.restart_in_terminal(handle, "runwright monitor")
 
 
 if __name__ == "__main__":

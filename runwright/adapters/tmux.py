@@ -21,6 +21,7 @@ WINDOW_FORMAT = f"#{{{HANDLE_OPTION}}} #{{pane_dead}} #{{window_id}} #{{session_
 KEEPER = "exec sleep 2147483647"  # a server whose last window closes exits
 SERVER_OPTIONS = (("remain-on-exit", "on"),  # a session that ended keeps its last screen, until its window is closed
                   ("detach-on-destroy", "off"), ("automatic-rename", "off"), ("allow-rename", "off"))
+ENTER_PAUSE = 0.5  # seconds between a text and its Enter: together, the Enter is sometimes swallowed
 INSTALL_TMUX = "install tmux 3.2 or later (macOS: `brew install tmux`)"
 
 
@@ -55,6 +56,22 @@ class Tmux:
         self._open_window(title, command, cwd, _session_name(group), {"RUNWRIGHT_SESSION": handle})
         return handle
 
+    def send_to_terminal(self, terminal: str, text: str) -> None:
+        """Type one line and enter it; a session at work reads it at its next turn."""
+        window = self._windows().get(terminal)
+        if window is None or not window.alive:
+            raise SessionsUnavailable(f"session {terminal} is gone")
+        self._act_on(terminal, ["send-keys", "-t", window.id, "-l", "--", " ".join(text.splitlines())])
+        self._sleep(ENTER_PAUSE)
+        self._act_on(terminal, ["send-keys", "-t", window.id, "Enter"])
+
+    def restart_in_terminal(self, terminal: str, command: str) -> None:
+        """Replace what runs in the window, ended or not; the window and its handle stay."""
+        window = self._windows().get(terminal)
+        if window is None:
+            raise SessionsUnavailable(f"session {terminal} is gone")
+        self._act_on(terminal, ["respawn-pane", "-k", "-t", window.id, "-e", f"RUNWRIGHT_SESSION={terminal}", command])
+
     def terminal_alive(self, terminal: str) -> bool:
         window = self._windows().get(terminal)
         return window is not None and window.alive
@@ -74,6 +91,11 @@ class Tmux:
         code, output = self._call(["list-windows", "-a", "-F", WINDOW_FORMAT])
         found = [line.split(" ", 3) for line in output.splitlines()] if code == 0 else []
         return {handle: _Window(window_id, dead == "0", session) for handle, dead, window_id, session in found if handle}
+
+    def _act_on(self, terminal: str, command: list[str]) -> None:
+        code, output = self._call(command)
+        if code != 0:
+            raise SessionsUnavailable(f"tmux could not reach the session {terminal}: {output.strip()}")
 
     def _open_window(self, title: str, command: str, cwd: str, session: str, identity: dict) -> None:
         _check_folder(cwd)
