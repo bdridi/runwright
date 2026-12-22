@@ -28,11 +28,12 @@ runwright status           # "Live runs (0)", "Open escalations (0)"
 ### The bridge
 
 `runwright bridge`, typed in your own terminal, shows every open session in one view: the list on the left, by project,
-and the session shown on the right, the first-mate at first.
+and the session shown on the right, the first-mate at first. The terminal needs 69 columns or more; narrower, use
+`runwright attach`.
 
 - **Show a session**: click its line; what you type goes to it at once. By the keyboard: F12 (Fn+F12 on a Mac) goes to
   the list and back, the arrows choose, Enter shows. A session left scrolled up, or in one of tmux's menus, comes back at
-  its prompt.
+  its prompt; a question tmux was asking (`kill-window? (y/n)`) is dropped when you show another session.
 - **A long list**: the wheel, PageUp / PageDown, Home / End, or a click on `▲ 27 more` / `▼ 3 more`.
 - **A line stays** as long as its window is open, even when its agent has ended. A window you open yourself with tmux is
   not listed.
