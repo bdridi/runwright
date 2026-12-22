@@ -185,9 +185,8 @@ waiting: dict|None, history: list[dict]`.
 A `report` or a `question` is attached to its unit by the single key `unit` of its body (the one of the worker's prompt,
 `<key>:relay` for the worker of a relay, `<run>:<node>:<pass>:consult` for a consultation): without a key, or with the
 key of an earlier pass, the message is journaled as a `fact` (`ignored`) and has no effect.
-Exception: the answer of a relay (`<key>:relay`) arriving after its node is journaled as `answer` (`late`) and attached
-to the open escalation (`late_answers`). The sender's name is no longer
-used to match it.
+Exception: the answer of a relay (`<key>:relay`) arriving after its node is journaled as `answer` (`late`). The
+sender's name is no longer used to match it.
 
 Statuses: `running`, `waiting` (a worker, a gate, a remedy), `escalated`, `done`, `parked`, `failed`.
 

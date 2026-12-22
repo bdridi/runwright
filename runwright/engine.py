@@ -245,11 +245,8 @@ class Run:
         self._correct_repos(scope.widened_in_play(self.state.context, (message.body.get("data") or {}).get("repos")))
 
     def _keep_late_answer(self, message) -> None:
-        """The answer of a relay nobody awaits any more: kept in the journal and on the open escalation."""
-        answer = {"answer": message.body.get("summary", ""), "by": message.sender}
-        self._log("answer", self.state.node, late=True, **answer)
-        if escalation := (self.state.waiting or {}).get("escalation"):
-            escalation.setdefault("late_answers", []).append(answer)
+        """The answer of a relay nobody awaits any more: kept in the journal."""
+        self._log("answer", self.state.node, late=True, answer=message.body.get("summary", ""), by=message.sender)
 
     # ---------- the remedies ----------
 
