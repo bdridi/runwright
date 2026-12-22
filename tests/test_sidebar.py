@@ -213,10 +213,10 @@ class ColoursTest(unittest.TestCase):
         for colours in (0, 8):
             self.assertEqual(sidebar.attributes(self.lit, self.palette(colours)), curses.A_REVERSE)
 
-    def test_a_projects_name_is_bold_and_a_session_plain(self):
+    def test_a_projects_name_is_bold_a_session_plain_and_a_mark_dimmed(self):
         palette = self.palette(256)
-        self.assertEqual([sidebar.attributes(sidebar.Segment("", style), palette) for style in ("heading", "plain", "shown")],
-                         [curses.A_BOLD, curses.A_NORMAL, curses.A_NORMAL])
+        styles = {"heading": curses.A_BOLD, "plain": curses.A_NORMAL, "shown": curses.A_NORMAL, "more": curses.A_DIM}
+        self.assertEqual({style: sidebar.attributes(sidebar.Segment("", style), palette) for style in styles}, styles)
 
     def test_c5_the_terminals_answer_says_its_background(self):
         for reply, theme in (("]11;rgb:ffff/ffff/ffff", "light"), ("]11;rgb:0000/0000/0000", "dark"),
@@ -392,6 +392,8 @@ class StubScreen:
         self.rows: list[str] = []
         self.drawn: list[list[str]] = []
         self.repainted = 0
+        self.waits: list[int] = []  # the milliseconds given to `getch`, one after the other
+        self.lit: list[str] = []  # the text drawn with an attribute, at the last turn
 
     def getch(self):
         return self.keys.pop(0)
@@ -400,19 +402,21 @@ class StubScreen:
         return self.height, 28
 
     def erase(self):
-        self.rows = [""] * self.height
+        self.rows, self.lit = [""] * self.height, []
 
     def move(self, y, x):
         self.y = y
 
     def addstr(self, text, attribute):
         self.rows[self.y] += text
+        if attribute == curses.A_REVERSE:
+            self.lit.append(text.strip())
 
     def refresh(self):
         self.drawn.append([row.rstrip() for row in self.rows])
 
     def timeout(self, milliseconds):
-        pass
+        self.waits.append(milliseconds)
 
     def redrawwin(self):
         self.repainted += 1
@@ -521,6 +525,27 @@ class RunTest(unittest.TestCase):
             self.play(*report("35;5;3M"), *answer, height=20)
             self.assertEqual([call.args[0].theme for call in band.call_args_list], ["light"] * 2)
         self.assertEqual(self.written.count(sidebar.ASK_BACKGROUND), 1)
+
+    def test_c2_the_choice_goes_out_once_it_is_shown(self):
+        self.assertEqual(self.play(curses.KEY_DOWN, height=20).lit, ["monitor"])
+        self.assertEqual(self.play(curses.KEY_DOWN, 13, height=20).lit, [])
+
+    def test_no_key_can_stop_the_sidebar_as_a_program(self):
+        self.play()
+        self.curses["raw"].assert_called_once_with()
+
+    def test_what_follows_an_escape_is_not_waited_for_like_a_key(self):
+        screen = self.play(27, NOTHING)
+        self.assertEqual(screen.waits, [sidebar.KEY_WAIT, sidebar.REPLY_WAIT, sidebar.KEY_WAIT])
+        self.assertLessEqual(sidebar.REPLY_WAIT, 100)  # the list is frozen meanwhile
+
+    def test_c3_the_sessions_are_read_again_within_a_second(self):
+        def listed(seconds) -> int:
+            self.servers.calls.clear()
+            screen = StubScreen([NOTHING, ord("q")])
+            sidebar.run(screen, factory_on(self.servers), self.written.append, lambda: self.now + seconds * len(screen.drawn))
+            return sum(args[0] == "list-windows" for _, args in self.servers.calls)
+        self.assertEqual((listed(0.5), listed(1)), (1, 2))
 
     def test_an_escape_alone_does_nothing(self):
         self.play(27, NOTHING, height=20)

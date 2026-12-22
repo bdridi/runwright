@@ -26,7 +26,7 @@ ENTRY_KINDS = {"name"}  # the kinds of lines that stand for their session
 UP, DOWN = "up", "down"  # the marks of what is hidden above and below
 EDGE = 2  # rows kept free above and below a session scrolled to: the marks cover the first and the last one
 
-REFRESH_SECONDS = 2
+REFRESH_SECONDS = 1  # when the session shown closes, tmux shows a neighbour until then
 CLIENT_TRIES, CLIENT_PAUSE = 10, 0.05  # a client takes a few hundredths of a second to attach
 KEY_WAIT, REPLY_WAIT = 500, 50  # milliseconds given to a key, and to what follows an Escape
 LONGEST_REPLY = 64
