@@ -83,6 +83,9 @@ class FakeTmux:
         self.windows[option(args, "-t")]["dead"] = 0
         return 0, ""
 
+    def capture_pane(self, args):
+        return 0, self.windows[option(args, "-t")]["pane"]
+
     def list_windows(self, args):
         if not self.sessions:
             return 1, "whatever this version of tmux says without a server"
@@ -314,6 +317,129 @@ class RestartTest(TmuxCase):
         self.tmux.failing = {"respawn-pane"}
         with self.assertRaisesRegex(SessionsUnavailable, "respawn-pane failed"):
             self.sessions.restart_in_terminal(handle, "runwright monitor")
+
+
+TRUST_DIALOG = """
+────────────────────────────────────────
+ Trust this folder?
+
+ /r/app
+ ❯ No, exit
+   Yes, I trust this folder
+"""
+BYPASS_DIALOG = """
+  WARNING: Claude Code running in Bypass Permissions mode
+
+  ❯ No, exit
+    Yes, I accept
+"""
+
+
+class WorkerTest(TmuxCase):
+    def setUp(self):
+        super().setUp()
+        self.prompts = Path(self.cwd, "sessions")
+        self.sessions = self.adapter(prompts=self.prompts, permission_mode="bypassPermissions")
+
+    def start(self, prompt="Load the skill.", model="sonnet", cli="claude", cwd=None):
+        return self.sessions.start_worker("run:build-12-913a", "developer", prompt, cwd or self.cwd, cli, model)
+
+    def test_c2_a_worker_is_its_session(self):
+        worker = self.start()
+        self.assertRegex(worker.id, HANDLE)
+        self.assertEqual((worker.terminal, worker.run, worker.role), (worker.id, "run:build-12-913a", "developer"))
+        call = self.tmux.named("new-window")[-1]
+        self.assertEqual([call[i + 1] for i, word in enumerate(call) if word == "-e"],
+                         [f"RUNWRIGHT_SESSION={worker.id}", f"RUNWRIGHT_WORKER={worker.id}"])
+        self.assertEqual((option(call, "-n"), option(call, "-c")), ("developer build-12-913a", self.cwd))
+
+    def test_the_prompt_reaches_the_worker_byte_for_byte_in_a_file_only_its_user_reads(self):
+        prompt = "it's \"quoted\" $HOME `date` é\r\n; " * 700
+        self.start(prompt)
+        file, = self.prompts.iterdir()
+        self.assertEqual(file.read_bytes(), prompt.encode())
+        self.assertEqual(file.stat().st_mode & 0o777, 0o600)
+
+    def test_the_command_is_the_agents_cli_reading_the_prompt(self):
+        worker = self.start()
+        file = self.prompts / f"{worker.id.removeprefix('tmux:')}.prompt"
+        self.assertEqual(self.tmux.named("new-window")[-1][-1],
+                         f"exec claude --model sonnet --permission-mode bypassPermissions < {file}")
+
+    def test_a_prompt_folder_with_a_space_is_quoted(self):
+        self.sessions = self.adapter(prompts=Path(self.cwd, "my home"), permission_mode="plan")
+        self.start(model="")
+        self.assertRegex(self.tmux.named("new-window")[-1][-1],
+                         r"^exec claude --permission-mode plan < '/.*/my home/[0-9a-f]{8}\.prompt'$")
+
+    def test_c2_a_worker_opens_beside_the_run_that_starts_it(self):
+        self.environ["RUNWRIGHT_SESSION"] = self.open(group="my.app")
+        self.assertEqual(self.tmux.window_of(self.start().id)["session"], "my_app")
+
+    def test_a_run_played_outside_the_factory_opens_its_workers_beside_the_machines_agents(self):
+        for handle in (None, "tmux:00000000"):
+            with self.subTest(handle=handle):
+                self.environ.update({"RUNWRIGHT_SESSION": handle} if handle else {})
+                self.assertEqual(self.tmux.window_of(self.start().id)["session"], "machine")
+
+    def test_c5_a_worker_that_waits_on_a_question_is_closed_and_the_question_is_named_with_its_fix(self):
+        for pane, words in ((TRUST_DIALOG, ("« Trust this folder? »", self.cwd, "runwright trust")),
+                            (TRUST_DIALOG.replace("folder?", "repository?"), ("« Trust this repository? »", "runwright trust")),
+                            (BYPASS_DIALOG, ("Bypass Permissions mode", "skipDangerousModePermissionPrompt"))):
+            with self.subTest(pane=pane):
+                self.tmux.pane = pane
+                with self.assertRaises(SessionsUnavailable) as refused:
+                    self.start()
+                for word in words:
+                    self.assertIn(word, str(refused.exception))
+                self.assertEqual({window["session"] for window in self.tmux.windows.values()}, {"machine"})
+                self.assertEqual(len(self.tmux.windows), 1)
+                self.assertEqual(list(self.prompts.iterdir()), [])
+        self.assertNotIn("runwright trust", str(refused.exception))  # the mode's question has its own fix
+        self.assertEqual(self.slept, [4, 4, 4])
+
+    def test_a_worker_whose_prompt_quotes_a_question_works(self):
+        self.tmux.pane = "❯ Fix « Trust this folder? »: Trust this folder?\n  Is « Trust this repository? » asked?"
+        self.assertTrue(self.sessions.terminal_alive(self.start().id))
+
+    def test_c5_a_worker_whose_session_ends_at_once_is_refused_with_its_last_words(self):
+        self.sleep = lambda _: self.tmux.windows["@1"].update(dead=1, pane="zsh: command not found: claude\n\n")
+        with self.assertRaisesRegex(SessionsUnavailable, "ended at once.*command not found: claude"):
+            self.start()
+        self.assertEqual((len(self.tmux.windows), list(self.prompts.iterdir())), (1, []))
+
+    def test_c5_a_worker_is_refused_in_a_folder_that_does_not_exist(self):
+        with self.assertRaisesRegex(SessionsUnavailable, "/gone does not exist"):
+            self.start(cwd=f"{self.cwd}/gone")
+        self.assertEqual((self.tmux.named("new-window"), list(self.prompts.glob("*"))), ([], []))
+
+    def test_a_cli_nobody_tried_is_refused(self):
+        with self.assertRaisesRegex(SessionsUnavailable, "cli 'codex' is not supported yet: only claude was tried"):
+            self.start(cli="codex")
+        self.assertEqual(self.tmux.calls, [])
+
+    def test_a_stopped_worker_leaves_neither_window_nor_prompt(self):
+        worker = self.start()
+        self.sessions.stop_worker(worker.id)
+        self.assertEqual((len(self.tmux.windows), list(self.prompts.iterdir())), (1, []))
+
+    def test_a_worker_already_gone_is_stopped_in_silence(self):
+        worker = self.start()
+        self.tmux.stop()
+        self.sessions.stop_worker(worker.id)
+        self.sessions.stop_worker(worker.id)
+        self.assertEqual(list(self.prompts.iterdir()), [])
+
+    def test_c4_a_nudge_is_typed_into_the_workers_session(self):
+        self.sessions.nudge_worker(self.start().id, "are you there?")
+        self.assertEqual(self.tmux.named("send-keys")[0][-1], "are you there?")
+
+    def test_a_worker_that_is_gone_is_nudged_for_nothing(self):
+        """Its silence goes on, and the run escalates `worker.dead`: a refusal here would end the run instead."""
+        worker = self.start()
+        self.sessions.stop_worker(worker.id)
+        self.sessions.nudge_worker(worker.id, "are you there?")
+        self.assertEqual(self.tmux.named("send-keys"), [])
 
 
 class TrustsTest(TmuxCase):
