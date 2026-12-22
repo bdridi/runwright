@@ -9,6 +9,7 @@ import os
 import secrets
 import subprocess
 import time
+from dataclasses import dataclass
 from pathlib import Path
 
 from runwright.ports.sessions import MACHINE_GROUP, SessionsUnavailable
@@ -16,10 +17,18 @@ from runwright.ports.sessions import MACHINE_GROUP, SessionsUnavailable
 SOCKET = "runwright"
 HANDLE_OPTION = "@runwright"
 CALLERS_TMUX = ("TMUX", "TMUX_PANE")  # the tmux Runwright is called from is never the factory's
+WINDOW_FORMAT = f"#{{{HANDLE_OPTION}}} #{{pane_dead}} #{{window_id}} #{{session_name}}"
 KEEPER = "exec sleep 2147483647"  # a server whose last window closes exits
 SERVER_OPTIONS = (("remain-on-exit", "on"),  # a session that ended keeps its last screen, until its window is closed
                   ("detach-on-destroy", "off"), ("automatic-rename", "off"), ("allow-rename", "off"))
 INSTALL_TMUX = "install tmux 3.2 or later (macOS: `brew install tmux`)"
+
+
+@dataclass
+class _Window:
+    id: str
+    alive: bool
+    session: str
 
 
 def _tmux(args: list[str], socket: str, env: dict) -> tuple[int, str]:
@@ -46,7 +55,25 @@ class Tmux:
         self._open_window(title, command, cwd, _session_name(group), {"RUNWRIGHT_SESSION": handle})
         return handle
 
+    def terminal_alive(self, terminal: str) -> bool:
+        window = self._windows().get(terminal)
+        return window is not None and window.alive
+
+    def close_terminal(self, terminal: str) -> None:
+        window = self._windows().get(terminal)
+        if window is None:
+            return
+        code, output = self._call(["kill-window", "-t", window.id])
+        if code != 0 and terminal in self._windows():
+            raise SessionsUnavailable(f"tmux could not close the session {terminal}: {output.strip()}")
+
     # ---------- the details ----------
+
+    def _windows(self) -> dict[str, _Window]:
+        """The windows that carry a handle, by handle; none when tmux lists nothing: no server runs."""
+        code, output = self._call(["list-windows", "-a", "-F", WINDOW_FORMAT])
+        found = [line.split(" ", 3) for line in output.splitlines()] if code == 0 else []
+        return {handle: _Window(window_id, dead == "0", session) for handle, dead, window_id, session in found if handle}
 
     def _open_window(self, title: str, command: str, cwd: str, session: str, identity: dict) -> None:
         _check_folder(cwd)

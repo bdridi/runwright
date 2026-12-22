@@ -72,6 +72,10 @@ class FakeTmux:
     def set_environment(self, args):
         return 0, ""
 
+    def kill_window(self, args):
+        gone = self.windows.pop(option(args, "-t"), None) is None
+        return (1, "no such window") if gone else (0, "")
+
     def list_windows(self, args):
         if not self.sessions:
             return 1, "whatever this version of tmux says without a server"
@@ -147,7 +151,6 @@ class OpenTest(TmuxCase):
 
     def test_a_window_that_cannot_be_marked_is_closed_and_refused(self):
         self.tmux.failing = {"set-option"}
-        self.tmux.kill_window = lambda args: self.tmux.windows.pop(option(args, "-t")) and (0, "")
         with self.assertRaisesRegex(SessionsUnavailable, "set-option failed"):
             self.open()
         self.assertEqual([window["session"] for window in self.tmux.windows.values()], ["machine"])
@@ -196,6 +199,58 @@ class OpenTest(TmuxCase):
         with mock.patch("runwright.adapters.tmux.subprocess.run", side_effect=FileNotFoundError("tmux")), \
                 self.assertRaisesRegex(SessionsUnavailable, "tmux was not found on PATH: install tmux 3.2 or later"):
             Tmux().open_terminal("run r1", "runwright run r1", self.cwd, "orchard")
+
+
+class AliveTest(TmuxCase):
+    def test_c4_a_session_is_alive_while_its_process_runs(self):
+        handle = self.open()
+        self.assertTrue(self.sessions.terminal_alive(handle))
+        self.tmux.window_of(handle)["dead"] = 1  # `remain-on-exit`: the window stays, with its last screen
+        self.assertFalse(self.sessions.terminal_alive(handle))
+
+    def test_a_missing_window_and_a_missing_server_are_not_alive(self):
+        handle = self.open()
+        self.assertFalse(self.sessions.terminal_alive("tmux:00000000"))
+        self.assertFalse(self.sessions.terminal_alive(""))  # the keeper carries no handle
+        self.tmux.stop()
+        self.assertFalse(self.sessions.terminal_alive(handle))
+
+    def test_a_handle_of_a_former_server_is_not_alive_although_its_window_id_is_given_again(self):
+        former = self.open()
+        self.tmux.stop()
+        self.open()
+        self.assertFalse(self.sessions.terminal_alive(former))
+
+    def test_the_space_of_a_tmux_session_name_does_not_hide_its_windows(self):
+        self.assertTrue(self.sessions.terminal_alive(self.open(group="my app")))
+
+
+class CloseTest(TmuxCase):
+    def test_c4_closing_a_session_removes_its_window_and_can_be_repeated(self):
+        kept, closed = self.open(), self.open()
+        self.sessions.close_terminal(closed)
+        self.sessions.close_terminal(closed)
+        self.assertEqual({window["handle"] for window in self.tmux.windows.values()}, {"", kept})
+        self.assertEqual(len(self.tmux.named("kill-window")), 1)
+
+    def test_a_dead_session_is_closed_too(self):
+        handle = self.open()
+        self.tmux.window_of(handle)["dead"] = 1
+        self.sessions.close_terminal(handle)
+        self.assertEqual({window["handle"] for window in self.tmux.windows.values()}, {""})
+
+    def test_a_window_that_goes_in_between_and_a_missing_server_are_not_errors(self):
+        handle = self.open()
+        self.tmux.before["kill-window"] = self.tmux.windows.clear
+        self.sessions.close_terminal(handle)
+        self.tmux.stop()
+        self.sessions.close_terminal(handle)
+
+    def test_a_window_tmux_does_not_close_is_said(self):
+        handle = self.open()
+        self.tmux.failing = {"kill-window"}
+        with self.assertRaisesRegex(SessionsUnavailable, "kill-window failed"):
+            self.sessions.close_terminal(handle)
 
 
 if __name__ == "__main__":
