@@ -25,9 +25,13 @@ LAUNCHER_SOURCE = Path(__file__).resolve().parent.parent / "bin" / "runwright-la
 LAUNCHER_MARK = "# runwright-launcher"
 
 
-def setup(ports, config: dict, launcher: Path | None = None, path_env: str | None = None) -> list[str]:
-    """Prepare the machine; return a report, one line per element (created or already there), in English."""
-    report = [_ensure_home(), _ensure_machine_config()]
+def setup(ports, config: dict, launcher: Path | None = None, path_env: str | None = None,
+          report: list[str] | None = None) -> list[str]:
+    """Prepare the machine; return a report, one line per element (created or already there), in English.
+
+    `report`, when given, is filled step by step: it says what was done even when a step is refused."""
+    report = [] if report is None else report
+    report += [_ensure_home(), _ensure_machine_config()]
     report += install_launcher(launcher, path_env)
     report += remove_closed_captains(ports)
     report.append(f"mailbox {routing.FIRST_MATE}: ready")

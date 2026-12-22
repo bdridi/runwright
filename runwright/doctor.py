@@ -13,11 +13,14 @@ from pathlib import Path
 from runwright import actions, branches, capacity, filing, instructions, launch, machine, monitor, philosophy, routing, triggers, upgrade
 from runwright import workflow as workflows
 from runwright.config import FIELD_VALUES, director_statuses, field_names, load_config, queue_settings, runwright_home
+from runwright.ports.sessions import INSTALL_TMUX
 
 MACHINE = "machine"
 OK, WARNING, FAILING = "ok", "warning", "failing"
 TOOLS = ("git", "python3", "gh", "claude", "tmux")
+VERSION_ARGUMENTS = {"tmux": ["-V"]}  # what asks a tool its version, when it is not `--version`
 MINIMUM_PYTHON = (3, 15)
+MINIMUM_TMUX = (3, 2)
 SECRET_REFERENCE = re.compile(r"secrets\.([A-Za-z_][A-Za-z0-9_]*)")
 INIT_PROJECT = "/runwright:init-project"
 
@@ -136,17 +139,26 @@ def _legacy_mission_checks(ports) -> list[Check]:
 
 
 def _tool(tool: str, probe) -> Check:
-    code, output = probe([tool, "--version"])
+    code, output = probe([tool, *VERSION_ARGUMENTS.get(tool, ["--version"])])
     first = _first_line(output)
     status = OK if code == 0 else FAILING
-    if status == OK and tool == "python3" and _python_version(first) < MINIMUM_PYTHON:
+    if status == OK and tool == "python3" and (_version_in(first) or (0, 0)) < MINIMUM_PYTHON:
         return Check(FAILING, MACHINE, f"tool {tool}", f"{first}: Python 3.15 or later is required")
+    if tool == "tmux":
+        return _tmux(status, first)
     return Check(status, MACHINE, f"tool {tool}", first)
 
 
-def _python_version(line: str) -> tuple[int, ...]:
+def _tmux(status: str, line: str) -> Check:
+    """A version without a number is a development build: recent enough."""
+    if status == OK and (_version_in(line) or MINIMUM_TMUX) < MINIMUM_TMUX:
+        return Check(FAILING, MACHINE, "tool tmux", f"{line}: tmux 3.2 or later is required", INSTALL_TMUX)
+    return Check(status, MACHINE, "tool tmux", line, INSTALL_TMUX)
+
+
+def _version_in(line: str) -> tuple[int, int] | None:
     found = re.search(r"(\d+)\.(\d+)", line)
-    return (int(found[1]), int(found[2])) if found else (0, 0)
+    return (int(found[1]), int(found[2])) if found else None
 
 
 def _first_line(text: str) -> str:

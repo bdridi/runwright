@@ -233,8 +233,11 @@ def _sail(args, wiring) -> int:
 
 def _setup(args, wiring) -> int:
     ports, config = wiring(args.project_dir)
-    for line in machine.setup(ports, config):
-        print(line)
+    done: list[str] = []
+    try:
+        machine.setup(ports, config, report=done)
+    finally:  # without tmux, no session opens: what was done before is said all the same
+        print("\n".join(done))
     _append_doctor(ports, config)
     return 0
 

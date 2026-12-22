@@ -17,6 +17,7 @@ from runwright.adapters.sqlite_store import SqliteStore
 from runwright.config import plugin_root
 from runwright.dashboard import server
 from runwright.launch import launch
+from runwright.ports.sessions import SessionsUnavailable
 from tests.test_launch import ORDERS, PROJECT, make_ports
 
 
@@ -890,6 +891,14 @@ class CliTest(unittest.TestCase):
             warnings.simplefilter("default", ResourceWarning)  # like unittest's launcher, without -W
             result = self.call("doctor", "--project", "nope", env=env)
         self.assertEqual(result, (1, "", "error: nope is not a registered project\n"))
+
+    def test_c1_setup_without_tmux_says_what_was_done_then_the_fix(self):
+        self.ports.sessions.open_terminal = mock.Mock(side_effect=SessionsUnavailable("tmux was not found: install it"))
+        code, out, err = self.call("setup")
+        self.assertEqual((code, err), (1, "refused: tmux was not found: install it\n"))
+        self.assertIn(f"{self.home}: already there\n", out)
+        self.assertIn("launcher ", out)
+        self.assertNotIn("doctor:", out)
 
     def test_e9_setup_and_upgrade_end_with_the_doctor_without_changing_their_code(self):
         for command, own in (("setup", "dashboard terminal: "), ("upgrade", "version: unknown -> ")):

@@ -7,6 +7,7 @@ A session is named by the handle `open_terminal` returns. A run is named here by
 from dataclasses import dataclass
 from typing import Protocol
 
+INSTALL_TMUX = "install tmux 3.2 or later (macOS: `brew install tmux`)"  # said wherever tmux is missing
 MACHINE_GROUP = "machine"  # the group of the machine's own agents: first-mate, monitor, dashboard
 
 

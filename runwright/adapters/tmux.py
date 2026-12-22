@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from runwright import tool_trust
-from runwright.ports.sessions import MACHINE_GROUP, SessionsUnavailable, Worker
+from runwright.ports.sessions import INSTALL_TMUX, MACHINE_GROUP, SessionsUnavailable, Worker
 
 SOCKET = "runwright"
 HANDLE_OPTION = "@runwright"
@@ -32,7 +32,6 @@ START_QUESTIONS = {  # what stops an agent's CLI at its start -> its fix; the ta
     "WARNING: Claude Code running in Bypass Permissions mode":
         'accept the mode once: set "skipDangerousModePermissionPrompt": true in ~/.claude/settings.json, then retry'}
 LAST_WORDS = 3  # lines told of a worker whose session ended at once
-INSTALL_TMUX = "install tmux 3.2 or later (macOS: `brew install tmux`)"
 
 
 @dataclass

@@ -95,6 +95,38 @@ class HealthyTest(DoctorCase):
                                  "queue field Runwright Trust", "issue types", "ci secrets orchard-api"])
 
 
+class TmuxTest(DoctorCase):
+    FIX = " -> install tmux 3.2 or later (macOS: `brew install tmux`)"
+
+    def line(self) -> str:
+        return next(line for line in self.run_doctor()[1] if ": tool tmux: " in line)
+
+    def test_c1_tmux_is_asked_its_version_the_way_it_understands(self):
+        asked, probe = [], self.probe
+        self.probe = lambda args: asked.append(args) or probe(args)
+        self.run_doctor()
+        self.assertIn(["tmux", "-V"], asked)
+        self.assertIn(["git", "--version"], asked)
+        self.assertNotIn("orca", [args[0] for args in asked])
+
+    def test_c1_a_recent_tmux_is_enough_a_development_build_too(self):
+        for version in ("tmux next-3.8", "tmux 3.5a", "tmux 3.2", "tmux 3.10", "tmux master"):
+            with self.subTest(version=version):
+                self.versions["tmux"] = version
+                self.assertEqual(self.line(), f"ok      machine: tool tmux: {version}")
+
+    def test_c1_an_old_tmux_fails_with_the_fix(self):
+        for version in ("tmux 3.1c", "tmux 2.9a"):
+            with self.subTest(version=version):
+                self.versions["tmux"] = version
+                self.assertEqual(self.line(),
+                                 f"failing machine: tool tmux: {version}: tmux 3.2 or later is required{self.FIX}")
+
+    def test_c1_a_missing_tmux_fails_with_the_fix(self):
+        del self.versions["tmux"]
+        self.assertEqual(self.line(), f"failing machine: tool tmux: not on PATH{self.FIX}")
+
+
 class MachineTest(DoctorCase):
     def test_e2_a_dead_terminal_fails_with_setup(self):
         self.dead.add("terminal:monitor")
@@ -459,7 +491,7 @@ class NoTmuxTest(DoctorCase):
         with mock.patch("runwright.doctor.subprocess.run", side_effect=run):
             self.probe = real
             _, lines = self.run_doctor()
-        self.assertIn("failing machine: tool tmux: not on PATH", lines)
+        self.assertIn("failing machine: tool tmux: not on PATH -> install tmux 3.2 or later (macOS: `brew install tmux`)", lines)
         for name in ("terminal first-mate", "terminal monitor", "terminal dashboard"):
             self.assertIn(f"failing machine: {name}: tmux was not found on PATH: install tmux", lines)
         self.assertIn("ok      machine: mailbox first-mate: readable", lines)
