@@ -40,11 +40,11 @@ class _ReleasesAnOpenDatabase:
         return True
 
 
-class ClosedOrchestrator:
-    """Orca is closed: every call to the orchestrator raises."""
+class ClosedSessions:
+    """The tmux server is down: every call to the sessions raises."""
 
     def __getattr__(self, name):
-        raise RuntimeError("Orca is closed")
+        raise RuntimeError("tmux is down")
 
 
 class CliTest(unittest.TestCase):
@@ -191,7 +191,6 @@ class CliTest(unittest.TestCase):
         run_id = self.launched()
         with mock.patch.dict(os.environ, {}, clear=False):
             os.environ.pop("RUNWRIGHT_WORKER", None)
-            os.environ.pop("ORCA_DISPATCH_ID", None)
             self.call("report", "--run", run_id, "--unit", "u:1", "--result", "done", "--summary", "ok")
         self.assertEqual(self.ports.mail.messages_to(f"run:{run_id}")[0].sender, "worker:unknown")
 
@@ -570,21 +569,21 @@ class CliTest(unittest.TestCase):
         self.assertFalse(self.ports.mail.has_unread("first-mate"))
         self.assertIn("No unread", self.call("check")[1])
 
-    def test_a_note_is_told_and_read_while_the_orchestrator_is_closed(self):
+    def test_a_note_is_told_and_read_while_the_sessions_are_down(self):
         self.ports.store.save_agent("first-mate", "term-fm", "running")
-        self.ports.orchestrator = ClosedOrchestrator()
+        self.ports.sessions = ClosedSessions()
         self.assertEqual(self.call("tell", "first-mate", "hello")[0], 0)
         code, out, _ = self.call("check")
         self.assertEqual(code, 0)
         self.assertIn("hello", out)
 
     def test_a_note_told_by_one_process_is_read_by_another_from_the_machine_folder(self):
-        # the real assembly (`cli.wire`), on an empty home, with an orca CLI that fails
+        # the real assembly (`cli.wire`), on an empty home, without tmux
         self.close_wired_stores()
         with tempfile.TemporaryDirectory() as home, \
                 mock.patch.dict(os.environ, {"HOME": home, "RUNWRIGHT_HOME": f"{home}/machine",
                                              "RUNWRIGHT_DB": f"{home}/runwright.db"}), \
-                mock.patch("runwright.adapters.orca.subprocess.run", side_effect=FileNotFoundError("orca")), \
+                mock.patch("runwright.adapters.tmux.subprocess.run", side_effect=FileNotFoundError("tmux")), \
                 contextlib.redirect_stdout(io.StringIO()) as out:
             for variable in ("RUNWRIGHT_FAKE", "RUNWRIGHT_CALLER"):
                 os.environ.pop(variable, None)  # `patch.dict` puts them back on exit
@@ -627,7 +626,7 @@ class CliTest(unittest.TestCase):
     def test_mission_start_says_a_terminal_refusal_without_traceback(self):
         """#85: an error when opening the captain is said in one line, not as a traceback."""
         self.ports.code_host.add_mission(PROJECT, 9001, ORDERS)
-        self.ports.orchestrator.open_terminal = mock.Mock(side_effect=RuntimeError("no terminal\nfor you"))
+        self.ports.sessions.open_terminal = mock.Mock(side_effect=RuntimeError("no terminal\nfor you"))
         code, _, err = self.call("mission", "start", "--project", PROJECT, "--issue", "9001")
         self.assertEqual(code, 1)
         self.assertIn("no terminal for you", err)
@@ -731,25 +730,25 @@ class CliTest(unittest.TestCase):
 
     def test_run_plays_a_run_to_its_end_and_notes_its_process(self):
         run_id = launch(self.ports, self.config, "shape", PROJECT, request="idea")
-        self.ports.orchestrator.script("product", [{"result": "done", "summary": "ready"}])
-        self.ports.orchestrator.script("architect", [{"result": "agreed", "summary": "S"}])
-        code, out, _ = self.call("run", run_id, env={"ORCA_TERMINAL_HANDLE": "term_9"})
+        self.ports.sessions.script("product", [{"result": "done", "summary": "ready"}])
+        self.ports.sessions.script("architect", [{"result": "agreed", "summary": "S"}])
+        code, out, _ = self.call("run", run_id, env={"RUNWRIGHT_SESSION": "term_9"})
         self.assertEqual(self.ports.store.load_run(run_id)["status"], "done", out)
         self.assertEqual(code, 0)
         self.assertEqual(self.ports.store.events(run_id, "run_finished")[0]["data"]["status"], "done")
 
     def test_run_on_a_failed_run_replays_it_from_its_node_without_replaying_the_passed_ones(self):
         run_id = launch(self.ports, self.config, "shape", PROJECT, request="idea")
-        self.ports.orchestrator.script("product", [{"result": "done", "summary": "ready"}])
+        self.ports.sessions.script("product", [{"result": "done", "summary": "ready"}])
         state = self.ports.store.load_run(run_id)
         state.update(status="failed", node="advice", passes={"frame": 1, "advice": 1},
                      context={"repos": {PROJECT: {"branch": "runwright/shape-x", "worktree": "/work/app-wt"}}})
         self.ports.store.save_run(state)
-        self.ports.orchestrator.script("architect", [{"result": "agreed", "summary": "S"}])
+        self.ports.sessions.script("architect", [{"result": "agreed", "summary": "S"}])
         code, out, err = self.call("run", run_id)
         self.assertIn("resumed at node advice", out, err)
         self.assertEqual((code, self.ports.store.load_run(run_id)["status"]), (0, "done"), err)
-        self.assertEqual([w["role"] for w in self.ports.orchestrator.started], ["architect"])
+        self.assertEqual([w["role"] for w in self.ports.sessions.started], ["architect"])
 
     def test_run_and_resume_take_the_config_of_the_run_project_even_launched_from_the_machine(self):
         with tempfile.TemporaryDirectory() as project_dir:
@@ -760,7 +759,7 @@ class CliTest(unittest.TestCase):
             run_id = launch(self.ports, self.config, "shape", PROJECT, request="idea")
             self.ports.store.save_run({**self.ports.store.load_run(run_id), "status": "failed"})
             cwds, configs = [], []
-            self.ports.orchestrator.open_terminal = lambda title, command, cwd: cwds.append(cwd) or "term_1"
+            self.ports.sessions.open_terminal = lambda title, command, cwd, group: cwds.append(cwd) or "term_1"
             self.assertEqual(self.call("resume", run_id)[0], 0)
             self.assertEqual(cwds, [project_dir])
             with mock.patch("runwright.cli._play", lambda ports, config, state: configs.append(ports.config) or "done"):
@@ -849,11 +848,10 @@ class CliTest(unittest.TestCase):
         # the real assembly (`cli.wire`), on an empty HOME; only the tools are simulated
         self.close_wired_stores()
         with tempfile.TemporaryDirectory() as home, mock.patch.dict(os.environ, {"HOME": home}), \
-                mock.patch("runwright.adapters.orca.subprocess") as orca, \
+                mock.patch("runwright.adapters.tmux.subprocess.run", side_effect=FileNotFoundError("tmux")), \
                 contextlib.redirect_stdout(io.StringIO()) as out:
             for variable in ("RUNWRIGHT_HOME", "RUNWRIGHT_DB", "RUNWRIGHT_FAKE"):
                 os.environ.pop(variable, None)  # `patch.dict` puts them back on exit
-            orca.run.return_value = mock.Mock(returncode=1, stdout="", stderr="no orca")
             code = cli.main(["doctor"])
             created = os.listdir(home)
         self.assertEqual(code, 1)
@@ -897,7 +895,7 @@ class CliTest(unittest.TestCase):
         for command, own in (("setup", "dashboard terminal: "), ("upgrade", "version: unknown -> ")):
             with self.subTest(command), tempfile.TemporaryDirectory() as home:
                 self.ports.store.save_agent("monitor", "dead", "running", "")
-                self.ports.orchestrator.terminal_alive = lambda terminal: terminal != "dead"
+                self.ports.sessions.terminal_alive = lambda terminal: terminal != "dead"
                 self.two_projects()  # two folders gone: failures, but an exit code of 0
                 code, out, _ = self.call(command, env={"RUNWRIGHT_HOME": home})
                 report, doctor_lines = out.split("\n\n", 1)

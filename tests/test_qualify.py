@@ -108,8 +108,8 @@ class QualifyEndToEnd(unittest.TestCase):
         self.bench.host.add_issue(PROJECT, 90, "Let the captain retry a failed run", type="Opportunity")
 
     def play(self, *verdicts):
-        self.bench.orch.script("product", [done("draft"), *verdicts])
-        self.bench.orch.script("architect", [{"result": "objections", "summary": "risky"}] * 2)
+        self.bench.sessions.script("product", [done("draft"), *verdicts])
+        self.bench.sessions.script("architect", [{"result": "objections", "summary": "risky"}] * 2)
         return self.bench.play(self.bench.run("qualify", self.bench.state("qualify", "q90", issue=90)))
 
     def issue(self):
@@ -216,14 +216,14 @@ class ReplayQualify(ReworkCase):
         (line,) = self.next_lines()
         run_id = line.split()[1]
         self.assertIn(self.COMMENT, self.instructions_of(line)["draft"])
-        self.orch.script("product", [done(f"Director: {self.COMMENT}. New draft."),
+        self.sessions.script("product", [done(f"Director: {self.COMMENT}. New draft."),
                                      done("Verdict: pursue — it serves the director", verdict="pursue")])
-        self.orch.script("architect", [{"result": "agreed", "summary": "fits"}])
+        self.sessions.script("architect", [{"result": "agreed", "summary": "fits"}])
 
         self.assertEqual("done", self.play(run_id))
 
         issue = self.host.get_issue(PROJECT, 90)
-        self.assertIn(self.COMMENT, self.orch.started[1]["prompt"])  # the architect reads it in the reports
+        self.assertIn(self.COMMENT, self.sessions.started[1]["prompt"])  # the architect reads it in the reports
         self.assertEqual("qualified", issue.fields["Runwright Status"])
         self.assertEqual(["verdict:pursue"], issue.labels)
         reports = [c.body for c in self.host.issue_comments(PROJECT, 90) if c.body.startswith("**done** — Verdict:")]

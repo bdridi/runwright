@@ -26,14 +26,14 @@ class TestContractOfAConsultedArchitect(unittest.TestCase):
         bench = BenchWithoutCi(repos=[SPECS, API])
         bench.host.add_issue(PROJECT, 7, "Fix the contract", type="Bug",
                              body='```toml # runwright\nrepos = ["api"]\n```')
-        bench.orch.script("diagnoser", [{"result": "reproduced", "summary": "Qualification: defect."}])
-        bench.orch.script("architect", [done("Home contract done: commit b23578f on the home worktree.",
+        bench.sessions.script("diagnoser", [{"result": "reproduced", "summary": "Qualification: defect."}])
+        bench.sessions.script("architect", [done("Home contract done: commit b23578f on the home worktree.",
                                              repos=["specs", "api"])])
-        bench.orch.script("developer", [
+        bench.sessions.script("developer", [
             {"question": "The home contract still says scope=default is refused (400): please fix it.",
              "to": "architect", "ask_id": "q1"},
             done("contract synced, api aligned"), done("nothing to do in the home"), done("again")])
-        bench.orch.script("reviewer", [APPROVED] * 3)
+        bench.sessions.script("reviewer", [APPROVED] * 3)
         return bench, bench.play(bench.run(name, bench.state(name, "r1", issue=7)))
 
     def _assert_the_home_commit_is_published(self, name):
@@ -43,7 +43,7 @@ class TestContractOfAConsultedArchitect(unittest.TestCase):
                         f"the consulted architect committed the contract in the home and reported it in data.repos, "
                         f"but the run ended {status!r} having opened pull requests only on {pulls}: the home commit "
                         f"is silently left on a local branch")
-        [architect] = [w for w in bench.orch.started if w["role"] == "architect"]
+        [architect] = [w for w in bench.sessions.started if w["role"] == "architect"]
         self.assertTrue(architect["cwd"].startswith("/specs/.worktrees/"), architect["cwd"])
 
     def test_strict_quick_publishes_the_home_commit_of_the_consulted_architect(self):
@@ -66,7 +66,7 @@ class TestEscalationOfABlockedDeveloper(EngineCase):
         self.host.issues[("acme/app", 7)].body = '```toml # runwright\nrepos = ["api"]\n```'
 
     def test_the_code_blocked_escalation_carries_the_report_of_the_blocker(self):
-        self.orch.script("developer", [{"result": "blocked", "summary": BLOCKER}])
+        self.sessions.script("developer", [{"result": "blocked", "summary": BLOCKER}])
         flow = workflow(
             "worktree",
             node("worktree", "action", ["worktree"], {"ok": "code"}, for_each="repos"),

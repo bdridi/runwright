@@ -13,7 +13,7 @@ from pathlib import Path
 
 from runwright import machine
 from runwright.adapters.fake_mail import FakeMail
-from runwright.adapters.fake_orchestrator import FakeOrchestrator
+from runwright.adapters.fake_sessions import FakeSessions
 from runwright.adapters.fake_worktrees import FakeWorktrees
 from runwright.adapters.sqlite_store import SqliteStore
 from runwright.dashboard.server import overview
@@ -34,7 +34,7 @@ class TestCaptainOfAClosedMission(unittest.TestCase):
 
     def test_closing_the_mission_closes_the_captain_terminal(self):
         close_mission(self.ports, PROJECT, 9001)
-        self.assertIn(self.terminal, self.ports.orchestrator.closed,
+        self.assertIn(self.terminal, self.ports.sessions.closed,
                       "close_mission leaves the captain's terminal (and its Claude session) open")
 
     def test_closing_the_mission_gives_back_the_captain_box(self):
@@ -51,7 +51,7 @@ class TestDashboardAfterClosing(unittest.TestCase):
         self.base = str(Path(tmp_folder.name) / "runwright.db")
         ports, self.config = make_ports()
         ports.store.close()
-        self.ports = Ports(ports.code_host, mail := FakeMail(), FakeWorktrees(), FakeOrchestrator(mail), SqliteStore(self.base), self.config)
+        self.ports = Ports(ports.code_host, mail := FakeMail(), FakeWorktrees(), FakeSessions(mail), SqliteStore(self.base), self.config)
         self.addCleanup(self.ports.store.close)
         self.ports.code_host.add_mission(PROJECT, 9001, ORDERS)
 
@@ -65,8 +65,8 @@ class TestDashboardAfterClosing(unittest.TestCase):
         self.assertNotIn(CAPTAIN, agents, "the dashboard still lists the captain of a closed mission as an agent")
 
 
-class OrchestratorWhereTheOldTerminalSeemsDead(FakeOrchestrator):
-    """Orca no longer sees the registered terminal (`terminal_alive` false) while it stays open on screen."""
+class SessionsWhereTheOldTerminalSeemsDead(FakeSessions):
+    """The registered terminal is no longer seen alive (`terminal_alive` false) while it stays open on screen."""
 
     def terminal_alive(self, terminal):
         return terminal != "term-ancien"
@@ -75,14 +75,14 @@ class OrchestratorWhereTheOldTerminalSeemsDead(FakeOrchestrator):
 class TestReplacedMachineTerminal(unittest.TestCase):
     def setUp(self):
         ports, _ = make_ports()
-        self.ports = Ports(ports.code_host, ports.mail, FakeWorktrees(), OrchestratorWhereTheOldTerminalSeemsDead(ports.mail), ports.store,
+        self.ports = Ports(ports.code_host, ports.mail, FakeWorktrees(), SessionsWhereTheOldTerminalSeemsDead(ports.mail), ports.store,
                            ports.config)
         self.addCleanup(self.ports.store.close)
 
     def test_a_replaced_terminal_is_closed(self):
         self.ports.store.save_agent("monitor", "term-ancien", "running")
         machine.ensure_terminal(self.ports, "monitor", machine.MONITOR_COMMAND, "")
-        self.assertIn("term-ancien", self.ports.orchestrator.closed,
+        self.assertIn("term-ancien", self.ports.sessions.closed,
                       "the replaced monitor terminal is left open beside the new one")
 
 

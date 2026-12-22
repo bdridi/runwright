@@ -110,7 +110,7 @@ class SpikeEndToEnd(unittest.TestCase):
         self.bench.host.add_issue(PROJECT, 95, "Does the queue survive a restart", type="Spike")
 
     def play(self, report):
-        self.bench.orch.script("architect", [report])
+        self.bench.sessions.script("architect", [report])
         return self.bench.play(self.bench.run("spike", self.bench.state("spike", "s95", issue=95)))
 
     def issue(self):

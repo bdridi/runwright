@@ -21,13 +21,13 @@ class TestContractOfAnArchitectConsultedByTheFirstMate(unittest.TestCase):
         bench = BenchWithoutCi(repos=[SPECS, API])
         bench.host.add_issue(PROJECT, 7, "Fix the totals", type="Bug",
                              body='```toml # runwright\nrepos = ["api"]\n```')
-        bench.orch.script("diagnoser", [{"result": "reproduced", "summary": "Qualification: defect."}])
-        bench.orch.script("developer", [done("totals fixed"), done("contract synced from specs"), done("again")])
-        bench.orch.script("reviewer", [
+        bench.sessions.script("diagnoser", [{"result": "reproduced", "summary": "Qualification: defect."}])
+        bench.sessions.script("developer", [done("totals fixed"), done("contract synced from specs"), done("again")])
+        bench.sessions.script("reviewer", [
             {"result": "escalate", "summary": "The contract still describes the old totals: the architect must say."},
             {"result": "rejected", "summary": "The api has not synced the new contract yet."},
             APPROVED, APPROVED, APPROVED])
-        bench.orch.script("architect", [done("Contract reworded: commit 183e1d4 on the home worktree.",
+        bench.sessions.script("architect", [done("Contract reworded: commit 183e1d4 on the home worktree.",
                                              repos=["specs", "api"])])
         run = bench.run("heal", bench.state("heal", "r1", issue=7))
         self.assertEqual("escalated", bench.play(run))
@@ -35,7 +35,7 @@ class TestContractOfAnArchitectConsultedByTheFirstMate(unittest.TestCase):
         bench.remedy("r1", remedy="consult", role="architect", instruction="Reword the totals in the contract.")
         status = bench.play(bench.reload("heal", "r1"))
 
-        [architect] = [w for w in bench.orch.started if w["role"] == "architect"]
+        [architect] = [w for w in bench.sessions.started if w["role"] == "architect"]
         self.assertTrue(architect["cwd"].startswith("/specs/.worktrees/"), architect["cwd"])
         pulls = [project for project, _ in bench.host.pulls]
         self.assertIn("acme/specs", pulls,

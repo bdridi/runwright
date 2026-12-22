@@ -16,18 +16,19 @@ from runwright import (actions, backlog, building, capacity, commands as directo
                        specs, waiting_snapshot, workspace as workspaces)
 from runwright.adapters.fake_code_host import FakeCodeHost
 from runwright.adapters.fake_mail import FakeMail
-from runwright.adapters.fake_orchestrator import FakeOrchestrator
+from runwright.adapters.fake_sessions import FakeSessions
 from runwright.adapters.fake_worktrees import FakeWorktrees
 from runwright.adapters.git_worktrees import GitWorktrees
 from runwright.adapters.github import GitHub
-from runwright.adapters.orca import Orca
 from runwright.adapters.sqlite_mail import SqliteMail
 from runwright.adapters.sqlite_store import SqliteStore, default_path, existing_path
+from runwright.adapters.tmux import Tmux
 from runwright.config import (captain_never, dock_file, load_config, project_config, registered_dir, registry_aliases,
                               release_notes, runwright_home)
 from runwright.engine import FINAL, Ports, Run, RunState
 from runwright.launch import LaunchRefused
 from runwright.messages import Remedy
+from runwright.ports.sessions import SessionsUnavailable
 from runwright.roles import load_roles
 
 
@@ -36,7 +37,8 @@ class CommandError(Exception):
 
 
 ASK_WAIT_SECONDS = 540  # one `runwright ask`: under the 10 minutes a worker's shell tool allows a command
-REFUSALS = (LaunchRefused, upgrading.UpgradeRefused, defects.DefectRefused, docking.DockRefused)
+REFUSALS = (LaunchRefused, upgrading.UpgradeRefused, defects.DefectRefused, docking.DockRefused,
+            SessionsUnavailable)
 
 
 # ---------- the assembly ----------
@@ -48,11 +50,12 @@ def wire(project_dir: str, store_path=default_path) -> tuple[Ports, dict]:
     if os.environ.get("RUNWRIGHT_FAKE"):
         store = SqliteStore(os.environ.get("RUNWRIGHT_DB") or ":memory:")
         mail = FakeMail()
-        return Ports(FakeCodeHost(), mail, FakeWorktrees(), FakeOrchestrator(mail), store, config), config
-    orca = Orca(boxes_path=str(runwright_home() / "orca-boxes.json"))
+        return Ports(FakeCodeHost(), mail, FakeWorktrees(), FakeSessions(mail), store, config), config
     mail = SqliteMail(str(runwright_home() / "mail.db"), ask_timeout=ASK_WAIT_SECONDS)
     worktrees = GitWorktrees(runwright_home() / "worktrees")
-    return Ports(GitHub(), mail, worktrees, orca, SqliteStore(store_path()), config), config
+    sessions = Tmux(prompts=runwright_home() / "sessions",
+                    permission_mode=config.get("workers", {}).get("permission_mode", ""))
+    return Ports(GitHub(), mail, worktrees, sessions, SqliteStore(store_path()), config), config
 
 
 def wire_read_only(project_dir: str) -> tuple[Ports, dict]:
@@ -649,7 +652,7 @@ def _load_state(ports: Ports, run_id: str) -> RunState:
 
 
 def _note_process(ports: Ports, state: RunState) -> None:
-    terminal = os.environ.get("ORCA_TERMINAL_HANDLE") or state.context.get("terminal")
+    terminal = os.environ.get("RUNWRIGHT_SESSION") or state.context.get("terminal")
     ports.store.set_run_process(state.id, os.getpid(), terminal)
 
 
@@ -693,7 +696,7 @@ def _stop_all_workers(ports: Ports, run_id: str) -> tuple[list[str], dict[str, s
     stopped, failed = [], {}
     for worker in dict.fromkeys(event["data"]["worker"] for event in ports.store.events(run_id, "worker_started")):
         try:
-            ports.orchestrator.stop_worker(worker)
+            ports.sessions.stop_worker(worker)
             stopped.append(worker)
         except Exception as error:
             failed[worker] = str(error)
@@ -704,7 +707,7 @@ def _terminal_verdict(state: RunState) -> dict:
     """The run's terminal is only closed if `runwright run` runs in it: relaunched by hand from elsewhere, neither the
     calling session nor the old terminal is surely to be closed."""
     terminal = state.context.get("terminal")
-    current = os.environ.get("ORCA_TERMINAL_HANDLE")
+    current = os.environ.get("RUNWRIGHT_SESSION")
     if current and current == terminal:
         return {"terminal": terminal, "closed": True}
     return {"terminal": terminal, "closed": False, "reason": "not the run's terminal"}
@@ -712,7 +715,7 @@ def _terminal_verdict(state: RunState) -> dict:
 
 def _close_terminal(ports: Ports, terminal: str) -> None:
     try:
-        ports.orchestrator.close_terminal(terminal)
+        ports.sessions.close_terminal(terminal)
     except Exception as error:  # the run is `done`: a terminal left open does not change its issue
         print(f"Could not close terminal {terminal}: {error}", file=sys.stderr)
 
@@ -729,7 +732,7 @@ def _unit_of(args) -> dict:
 
 
 def _worker_identity() -> str:
-    return os.environ.get("RUNWRIGHT_WORKER") or os.environ.get("ORCA_DISPATCH_ID") or "worker:unknown"
+    return os.environ.get("RUNWRIGHT_WORKER") or "worker:unknown"
 
 
 def _read_text(path: str) -> str:

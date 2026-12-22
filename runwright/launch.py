@@ -13,7 +13,7 @@ from dataclasses import asdict
 from datetime import UTC, datetime
 
 from runwright import actions, capacity, escalations, instructions, machine, quota, routing, scope, specs, triggers, trust as trusting, workflow as workflows, workspace
-from runwright.config import dock_state, merge, migrated_capacity, plugin_version, project_config, registered_dir, upgrade_lock
+from runwright.config import dock_state, merge, migrated_capacity, plugin_version, project_config, project_name, registered_dir, upgrade_lock
 from runwright.engine import Ports, RunState
 
 # also accepts the adze tag
@@ -597,7 +597,8 @@ def _start(ports: Ports, config: dict, state: RunState, flow) -> None:
 
 def _open_terminal(ports: Ports, config: dict, state: RunState) -> None:
     try:
-        terminal = ports.orchestrator.open_terminal(f"run {state.id}", f"runwright run {state.id}", _project_dir(config))
+        terminal = ports.sessions.open_terminal(f"run {state.id}", f"runwright run {state.id}", _project_dir(config),
+                                                project_name(state.project, config))
     except Exception as error:
         state.status = "failed"
         ports.store.save_run(asdict(state))
@@ -708,7 +709,8 @@ def _open_captain_or_refuse(ports: Ports, config: dict, mission: dict) -> None:
 def _open_captain(ports: Ports, config: dict, mission: dict) -> None:
     address, model = mission["captain"], config.get("agents", {}).get("captain", {}).get("model", "")
     command = captain_command(mission, model, machine.remote_control(config))
-    terminal = ports.orchestrator.open_terminal(f"captain {mission_name(mission)}", command, _project_dir(config))
+    terminal = ports.sessions.open_terminal(f"captain {mission_name(mission)}", command, _project_dir(config),
+                                            project_name(mission["project"], config))
     ports.store.save_agent(address, terminal, "running", model)
 
 

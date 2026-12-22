@@ -34,13 +34,13 @@ class TestConsultedArchitectCommitsInHome(EngineCase):
         )
 
     def _consulted_architect_commits_the_contract(self):
-        self.orch.script("architect", [
+        self.sessions.script("architect", [
             {"result": "done", "summary": "Plan posted; nothing committed in the specs."},
             {"result": "done", "summary": "Option A: contract tags reordered, committed 0ba1b79 on specs. "
                                           "Repos in order: specs, api, web.",
              "data": {"repos": ["specs", "api", "web"]}},
         ])
-        self.orch.script("developer", [
+        self.sessions.script("developer", [
             {"question": "OpenApiContractTest fails on the tags order: reorder the home contract?",
              "to": "architect", "ask_id": "q1"},
             {"result": "done", "summary": "api done, contract resynced"},

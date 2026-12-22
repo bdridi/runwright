@@ -1,4 +1,4 @@
-"""Reproduction of #96: the terminals of a finished run and of its agents stay open in Orca.
+"""Reproduction of #96: the terminals of a finished run and of its agents stay open.
 
 `qualify-94-4b81` (0.24.1): three workers (product, architect, product) return their report, the run ends `done`,
 and neither their terminals nor the run's one (created `--keep-open`) are closed. `Run._stop_workers` only stops the
@@ -22,25 +22,25 @@ class TestTerminalsOfAFinishedRun(unittest.TestCase):
 
     def _plays_a_shape_to_the_end(self) -> str:
         run_id = launch(self.ports, self.config, "shape", PROJECT, request="idea")
-        self.ports.orchestrator.script("product", [{"result": "done", "summary": "ready"}])
-        self.ports.orchestrator.script("architect", [{"result": "agreed", "summary": "S"}])
+        self.ports.sessions.script("product", [{"result": "done", "summary": "ready"}])
+        self.ports.sessions.script("architect", [{"result": "agreed", "summary": "S"}])
         terminal = self.ports.store.load_run(run_id)["context"]["terminal"]
-        code, out, err = self.call("run", run_id, env={"ORCA_TERMINAL_HANDLE": terminal})
+        code, out, err = self.call("run", run_id, env={"RUNWRIGHT_SESSION": terminal})
         self.assertEqual((code, self.ports.store.load_run(run_id)["status"]), (0, "done"), out + err)
         return run_id
 
     def test_a_done_run_stops_all_its_workers_even_those_that_reported(self):
         self._plays_a_shape_to_the_end()
-        orch = self.ports.orchestrator
-        started = [w["worker"] for w in orch.started]
+        sessions = self.ports.sessions
+        started = [w["worker"] for w in sessions.started]
         self.assertEqual(len(started), 2)
-        self.assertEqual(sorted(orch.stopped), sorted(started),
-                         "the workers of a done run are never stopped: their agent terminals stay open in Orca")
+        self.assertEqual(sorted(sessions.stopped), sorted(started),
+                         "the workers of a done run are never stopped: their agent terminals stay open")
 
     def test_a_done_run_closes_its_own_terminal(self):
         run_id = self._plays_a_shape_to_the_end()
         terminal = self.ports.store.load_run(run_id)["context"]["terminal"]
-        self.assertIn(terminal, self.ports.orchestrator.closed,
+        self.assertIn(terminal, self.ports.sessions.closed,
                       "the --keep-open terminal of a done run is never closed")
 
 
@@ -55,10 +55,10 @@ class TestCleanupSafeguards(unittest.TestCase):
 
     def _plays_a_shape(self, env_terminal, gates: dict | None = None) -> tuple[str, str]:
         run_id = launch(self.ports, self.config, "shape", PROJECT, request="idea", gates=gates)
-        self.ports.orchestrator.script("product", [{"result": "done", "summary": "ready"}])
-        self.ports.orchestrator.script("architect", [{"result": "agreed", "summary": "S"}])
+        self.ports.sessions.script("product", [{"result": "done", "summary": "ready"}])
+        self.ports.sessions.script("architect", [{"result": "agreed", "summary": "S"}])
         terminal = self.ports.store.load_run(run_id)["context"]["terminal"]
-        env = {"ORCA_TERMINAL_HANDLE": terminal if env_terminal is None else env_terminal}
+        env = {"RUNWRIGHT_SESSION": terminal if env_terminal is None else env_terminal}
         self.call("run", run_id, env=env)
         return run_id, terminal
 
@@ -69,25 +69,25 @@ class TestCleanupSafeguards(unittest.TestCase):
         for foreign in ("term_first_mate", ""):
             with self.subTest(env=foreign):
                 run_id, terminal = self._plays_a_shape(foreign)
-                self.assertEqual(self.ports.orchestrator.closed, [])
+                self.assertEqual(self.ports.sessions.closed, [])
                 self.assertEqual(self._cleanup(run_id)[0]["terminal"],
                                  {"terminal": terminal, "closed": False, "reason": "not the run's terminal"})
 
     def test_a_worker_impossible_to_stop_prevents_neither_the_others_nor_the_close(self):
-        orch = self.ports.orchestrator
-        real_stop = orch.stop_worker
+        sessions = self.ports.sessions
+        real_stop = sessions.stop_worker
 
         def stops_except_w1(worker):
             if worker == "w1":
                 raise RuntimeError("stop_unknown")
             real_stop(worker)
 
-        orch.stop_worker = stops_except_w1
+        sessions.stop_worker = stops_except_w1
         run_id, terminal = self._plays_a_shape(None)
-        self.assertEqual(orch.closed, [terminal])
+        self.assertEqual(sessions.closed, [terminal])
         self.assertEqual(self._cleanup(run_id)[0]["failed"], {"w1": "stop_unknown"})
 
     def test_a_parked_run_closes_nothing(self):
         run_id, _ = self._plays_a_shape(None, gates={"ready": "park"})
         self.assertEqual(self.ports.store.load_run(run_id)["status"], "parked")
-        self.assertEqual((self.ports.orchestrator.closed, self._cleanup(run_id)), ([], []))
+        self.assertEqual((self.ports.sessions.closed, self._cleanup(run_id)), ([], []))

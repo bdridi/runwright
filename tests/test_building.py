@@ -14,7 +14,7 @@ from datetime import datetime, timezone
 from runwright import building, issue_block, cli, dock, launch as launching, monitor
 from runwright.adapters.fake_code_host import FakeCodeHost
 from runwright.adapters.fake_mail import FakeMail
-from runwright.adapters.fake_orchestrator import FakeOrchestrator
+from runwright.adapters.fake_sessions import FakeSessions
 from runwright.adapters.fake_worktrees import FakeWorktrees
 from runwright.adapters.sqlite_store import SqliteStore
 from runwright.config import load_config
@@ -40,7 +40,7 @@ class BuildingCase(unittest.TestCase):
         self.ports, self.config = make_ports()
         self.addCleanup(self.ports.store.close)
         self.host, self.mail, self.store = self.ports.code_host, self.ports.mail, self.ports.store
-        self.orch = self.ports.orchestrator
+        self.sessions = self.ports.sessions
 
     def ready(self, *numbers):
         """The director's yes: these issues turn `ready` on GitHub (the queue field)."""
@@ -780,7 +780,7 @@ class MigrateFieldsTest(unittest.TestCase):
         self.host = FakeCodeHost()
         self.store = SqliteStore(":memory:")
         self.addCleanup(self.store.close)
-        self.ports = Ports(self.host, mail := FakeMail(), FakeWorktrees(), FakeOrchestrator(mail), self.store, {})
+        self.ports = Ports(self.host, mail := FakeMail(), FakeWorktrees(), FakeSessions(mail), self.store, {})
         dock.dock(self.ports, by="director")
 
     def test_copies_the_old_fields_of_open_and_closed_issues(self):

@@ -1,4 +1,4 @@
-"""The fake of the orchestrator port: scriptable workers and terminals, in memory.
+"""The fake of the sessions port: scriptable workers and sessions, in memory.
 
 `script(role, entries)`: at each `start_worker` of this role, the fake drops the next entry in the run's mailbox, in
 the fake mail it was given.
@@ -8,10 +8,10 @@ worker receives its answer); `{"silent": True}` drops nothing.
 
 import re
 
-from runwright.ports.orchestrator import Worker
+from runwright.ports.sessions import Worker
 
 
-class FakeOrchestrator:
+class FakeSessions:
     def __init__(self, mail):
         self.mail = mail
         self.mail.on_answer = self._answered
@@ -22,7 +22,9 @@ class FakeOrchestrator:
         self._workers: dict[str, Worker] = {}
         self._prompts: dict[str, str] = {}
         self._askers: dict[str, Worker] = {}  # ask_id -> the worker whose scripted question waits for its answer
-        self.folders: list[str] = []  # the folders opened by open_folder
+        self.groups: dict[str, str] = {}  # the group each title was opened in by open_terminal
+        self.attached: list[str] = []  # the groups shown by attach
+        self.untrusted: set[str] = set()  # the folders no agent tool trusts
         self.restarted: list[tuple[str, str]] = []  # (terminal, command) of each restart_in_terminal
         self.closed: list[str] = []  # the terminals closed by close_terminal
 
@@ -39,9 +41,6 @@ class FakeOrchestrator:
         self._prompts[worker.id] = prompt
         self._play_next(worker)
         return worker
-
-    def worker(self, worker_id):
-        return self._workers[worker_id]
 
     def stop_worker(self, worker_id):
         self.stopped.append(worker_id)
@@ -74,13 +73,10 @@ class FakeOrchestrator:
         found = re.search(r"--unit (\S+)", self._prompts.get(worker.id, ""))
         return {"unit": found.group(1)} if found else {}
 
-    # ---------- terminals ----------
+    # ---------- sessions ----------
 
-    def open_folder(self, path):
-        if path not in self.folders:
-            self.folders.append(path)
-
-    def open_terminal(self, title, command, cwd):
+    def open_terminal(self, title, command, cwd, group):
+        self.groups[title] = group
         return f"terminal:{title}"
 
     def send_to_terminal(self, terminal, text):
@@ -94,3 +90,12 @@ class FakeOrchestrator:
 
     def close_terminal(self, terminal):
         self.closed.append(terminal)
+
+    def attach(self, group):
+        self.attached.append(group)
+        return 0
+
+    # ---------- the agent tools ----------
+
+    def trusts(self, cli, folder):
+        return "untrusted" if folder in self.untrusted else "trusted"

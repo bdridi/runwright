@@ -8,12 +8,13 @@ from unittest import mock
 
 from runwright.config import FIELD_VALUES
 from runwright import doctor, filing, machine, upgrade
+from runwright.ports.sessions import SessionsUnavailable
 from tests.test_launch import make_ports
 
 PROJECT = "acme/orchard"
 API = "acme/orchard-api"
 VERSIONS = {"git": "git version 2.50.0", "python3": "Python 3.15.2", "gh": "gh version 2.80.0",
-            "claude": "2.1.0 (Claude Code)", "orca": "orca 1.4.0"}
+            "claude": "2.1.0 (Claude Code)", "tmux": "tmux 3.5a"}
 
 
 def fields_of(*names):
@@ -29,9 +30,9 @@ class DoctorCase(unittest.TestCase):
     def setUp(self):
         self.ports, self.config = make_ports()
         self.addCleanup(self.ports.store.close)
-        self.mail, self.orch, self.host = self.ports.mail, self.ports.orchestrator, self.ports.code_host
+        self.mail, self.sessions, self.host = self.ports.mail, self.ports.sessions, self.ports.code_host
         self.dead: set[str] = set()
-        self.orch.terminal_alive = lambda terminal: terminal not in self.dead
+        self.sessions.terminal_alive = lambda terminal: terminal not in self.dead
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.root = Path(folder.name)
@@ -86,7 +87,7 @@ class HealthyTest(DoctorCase):
         self.assertEqual(lines[-1], f"doctor: {len(lines) - 1} ok, 0 warning(s), 0 failing")
         self.assertFalse(doctor.has_failure(checks))
         names = [line.split(": ")[1] for line in lines[:-1]]
-        self.assertEqual(names, ["tool git", "tool python3", "tool gh", "tool claude", "tool orca", "gh auth", "home",
+        self.assertEqual(names, ["tool git", "tool python3", "tool gh", "tool claude", "tool tmux", "gh auth", "home",
                                  "launcher", "version", "terminal first-mate", "terminal monitor",
                                  "terminal dashboard", "mailbox first-mate", "roles", "philosophy", "registry", "config",
                                  "capacity", "triggers", "branches", "workflows", "roles", "philosophy",
@@ -442,25 +443,26 @@ class UnlistedSetTest(DoctorCase):
         self.assertEqual([self.warning("clean-code")], self.philosophy_lines())
 
 
-class NoOrcaTest(DoctorCase):
-    def test_e10_without_orca_each_raising_check_is_a_failure_and_never_a_traceback(self):
+class NoTmuxTest(DoctorCase):
+    def test_e10_without_tmux_each_check_that_needs_it_is_a_failure_and_never_a_traceback(self):
         def missing(*_, **__):
-            raise RuntimeError("the orca CLI was not found on PATH")
+            raise SessionsUnavailable("tmux was not found on PATH: install tmux")
 
-        self.orch.terminal_alive = self.mail.check = missing
+        self.sessions.terminal_alive = missing
         real = doctor._probe
 
         def run(args, **_):
-            if args[0] == "orca":
+            if args[0] == "tmux":
                 raise FileNotFoundError(args[0])
             return mock.Mock(returncode=0, stdout=self.versions[args[0]], stderr="")
 
         with mock.patch("runwright.doctor.subprocess.run", side_effect=run):
             self.probe = real
             _, lines = self.run_doctor()
-        self.assertIn("failing machine: tool orca: not on PATH", lines)
-        for name in ("terminal first-mate", "terminal monitor", "terminal dashboard", "mailbox first-mate"):
-            self.assertIn(f"failing machine: {name}: the orca CLI was not found on PATH", lines)
+        self.assertIn("failing machine: tool tmux: not on PATH", lines)
+        for name in ("terminal first-mate", "terminal monitor", "terminal dashboard"):
+            self.assertIn(f"failing machine: {name}: tmux was not found on PATH: install tmux", lines)
+        self.assertIn("ok      machine: mailbox first-mate: readable", lines)
 
 
 class GitHubDownTest(DoctorCase):

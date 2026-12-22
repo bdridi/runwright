@@ -1,6 +1,6 @@
 """The run: executes a validated workflow, dumbly (docs/architecture.md §4).
 
-The engine knows neither GitHub nor Orca: everything goes through the ports. The protocol (mailbox, deduplication,
+The engine knows neither GitHub nor tmux: everything goes through the ports. The protocol (mailbox, deduplication,
 question relay, nudge, idempotence, escalation, remedies) lives here, never in the YAML.
 """
 
@@ -51,7 +51,7 @@ class Ports:
     code_host: object
     mail: object
     worktrees: object
-    orchestrator: object
+    sessions: object
     store: object
     config: dict
 
@@ -74,7 +74,7 @@ class Run:
     def __init__(self, workflow, state: RunState, ports: Ports, actions: dict, roles: dict, clock=time.time):
         self.workflow, self.state, self.ports = workflow, state, ports
         self.actions, self.roles, self.clock = actions, roles, clock
-        self.mail, self.orch, self.store = ports.mail, ports.orchestrator, ports.store
+        self.mail, self.sessions, self.store = ports.mail, ports.sessions, ports.store
         self.address = f"run:{state.id}"
 
     def play(self, wait: bool = True) -> str:
@@ -320,7 +320,7 @@ class Run:
         self.state.waiting["escalation"], self.state.status = None, "waiting"  # _apply resumes it if no consult
 
     def _nudge_worker(self, unit: dict, nudge: str) -> None:
-        self.orch.nudge_worker(unit["worker"], NUDGES[nudge])
+        self.sessions.nudge_worker(unit["worker"], NUDGES[nudge])
         unit["active_at"] = self.clock()
 
     def _rerun_ci(self, remedy: Remedy, node) -> None:
@@ -371,7 +371,7 @@ class Run:
 
     def _start_worker(self, role, node, instruction: str, cwd: str, unit_key: str, repo: dict | None = None):
         text = role_prompt(role, self.state, node, instruction, unit_key)
-        worker = self.orch.start_worker(self.address, role.name, text, cwd, role.cli, role.model)
+        worker = self.sessions.start_worker(self.address, role.name, text, cwd, role.cli, role.model)
         self._log("worker_started", node.name, worker=worker.id, role=role.name, repo=(repo or {}).get("name"))
         return worker
 
@@ -497,7 +497,7 @@ class Run:
         for unit in (self.state.waiting or {}).get("units", []):
             for worker in (unit["worker"], (unit["relay"] or {}).get("worker")):
                 if worker and unit["result"] is None:
-                    self.orch.stop_worker(worker)
+                    self.sessions.stop_worker(worker)
 
     # ---------- small tools ----------
 

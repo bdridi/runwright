@@ -8,7 +8,7 @@ from pathlib import Path
 from runwright import defects, issue_block
 from runwright.adapters.fake_code_host import FakeCodeHost
 from runwright.adapters.fake_mail import FakeMail
-from runwright.adapters.fake_orchestrator import FakeOrchestrator
+from runwright.adapters.fake_sessions import FakeSessions
 from runwright.adapters.fake_worktrees import FakeWorktrees
 from runwright.adapters.sqlite_store import SqliteStore
 from runwright.engine import Ports
@@ -36,7 +36,7 @@ class DefectCase(unittest.TestCase):
         self.config = tomllib.loads((ROOT / "config" / "default.toml").read_text())
         self.host, self.store = FakeCodeHost(), SqliteStore(":memory:")
         self.addCleanup(self.store.close)
-        self.ports = Ports(self.host, mail := FakeMail(), FakeWorktrees(), FakeOrchestrator(mail), self.store, self.config)
+        self.ports = Ports(self.host, mail := FakeMail(), FakeWorktrees(), FakeSessions(mail), self.store, self.config)
 
     def defect(self, **changes):
         fields = {"project": RUNWRIGHT, "type": "Bug", "title": "proof returns ok in 2 ms",

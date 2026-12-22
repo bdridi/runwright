@@ -16,7 +16,7 @@ from runwright.config import FIELD_VALUES, director_statuses, field_names, load_
 
 MACHINE = "machine"
 OK, WARNING, FAILING = "ok", "warning", "failing"
-TOOLS = ("git", "python3", "gh", "claude", "orca")
+TOOLS = ("git", "python3", "gh", "claude", "tmux")
 MINIMUM_PYTHON = (3, 15)
 SECRET_REFERENCE = re.compile(r"secrets\.([A-Za-z_][A-Za-z0-9_]*)")
 INIT_PROJECT = "/runwright:init-project"

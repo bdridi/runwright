@@ -6,7 +6,7 @@ from unittest import mock
 from runwright import actions, publish, workspace
 from runwright.adapters.fake_code_host import FakeCodeHost
 from runwright.adapters.fake_mail import FakeMail
-from runwright.adapters.fake_orchestrator import FakeOrchestrator
+from runwright.adapters.fake_sessions import FakeSessions
 from runwright.adapters.fake_worktrees import FakeWorktrees
 from runwright.adapters.sqlite_store import SqliteStore
 from runwright.engine import Ports
@@ -38,7 +38,7 @@ class TestPublish(unittest.TestCase):
     def setUp(self):
         self.host, self.store = FakeCodeHost(), SqliteStore(":memory:")
         self.config = {"project": PROJECT, "project_dir": "/repo", "repos": [{"name": "app", "path": "/repo"}]}
-        self.ports = Ports(self.host, mail := FakeMail(), FakeWorktrees(), FakeOrchestrator(mail), self.store, self.config)
+        self.ports = Ports(self.host, mail := FakeMail(), FakeWorktrees(), FakeSessions(mail), self.store, self.config)
         self.addCleanup(self.store.close)
         self.git = _Git()
         patcher = mock.patch.object(actions, "_run", self.git)

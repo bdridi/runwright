@@ -15,12 +15,13 @@ class SetupTest(unittest.TestCase):
     def setUp(self):
         self.ports, self.config = make_ports()
         self.addCleanup(self.ports.store.close)
-        self.mail, self.orch = self.ports.mail, self.ports.orchestrator
+        self.mail, self.sessions = self.ports.mail, self.ports.sessions
         self.opened: list[tuple[str, str]] = []
         self.dead: set[str] = set()
         self.cwds: set[str] = set()
-        self.orch.open_terminal = lambda title, command, cwd: self.cwds.add(cwd) or self._open(title, command)
-        self.orch.terminal_alive = lambda terminal: terminal not in self.dead
+        self.groups: set[str] = set()
+        self.sessions.open_terminal = self._open
+        self.sessions.terminal_alive = lambda terminal: terminal not in self.dead
         home = tempfile.TemporaryDirectory()
         self.addCleanup(home.cleanup)
         self.home = home.name
@@ -29,7 +30,9 @@ class SetupTest(unittest.TestCase):
         patcher.start()
         self.addCleanup(patcher.stop)
 
-    def _open(self, title, command):
+    def _open(self, title, command, cwd, group):
+        self.cwds.add(cwd)
+        self.groups.add(group)
         self.opened.append((title, command))
         return f"term-{len(self.opened)}"
 
@@ -64,8 +67,11 @@ class SetupTest(unittest.TestCase):
 
     def test_the_first_mate_and_the_services_live_in_the_runwright_folder_not_in_a_project(self):
         self._setup({**self.config, "project_dir": "/work/app"})
-        self.assertEqual(self.orch.folders, [self.home])
         self.assertEqual(self.cwds, {self.home})
+
+    def test_c1_the_first_mate_the_monitor_and_the_dashboard_open_in_the_group_machine(self):
+        self._setup()
+        self.assertEqual((len(self.opened), self.groups), (3, {"machine"}))
 
     def test_rerunning_does_not_recreate_a_live_terminal(self):
         self._setup()
@@ -81,7 +87,7 @@ class SetupTest(unittest.TestCase):
             self.ports.store.save_agent(name, f"term-{name}", status)
         report = self._setup()
         self.assertEqual([line for line in report if "captain" in line], ["captain:acme/app:OLD: closed captain removed"])
-        self.assertEqual(self.orch.closed, ["term-captain:acme/app:OLD"])
+        self.assertEqual(self.sessions.closed, ["term-captain:acme/app:OLD"])
         self.assertEqual(self.mail.closed_boxes, ["captain:acme/app:OLD"])
         self.assertTrue(self.mail.has_unread("captain:acme/app:NOW"))
         self.assertEqual(sorted(a["name"] for a in self.ports.store.agents()),

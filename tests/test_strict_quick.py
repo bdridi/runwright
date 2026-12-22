@@ -14,8 +14,8 @@ class StrictQuickCase(unittest.TestCase):
         self.bench.host.add_issue(PROJECT, 7, "Add a wishlist")
 
     def play(self, *verdicts, passes=1):
-        self.bench.orch.script("developer", [done("coded")] * passes)
-        self.bench.orch.script("reviewer", list(verdicts))
+        self.bench.sessions.script("developer", [done("coded")] * passes)
+        self.bench.sessions.script("reviewer", list(verdicts))
         return self.bench.play(self.bench.run("strict-quick", self.bench.state("strict-quick", "q1", issue=7)))
 
     def pushes(self):
@@ -35,19 +35,19 @@ class TestStrictQuick(StrictQuickCase):
                           "report_validation",
                           "wait_ci", "merge_gate", "merge", "cleanup", "home_cleanup"],
                          [node for node, _ in self.bench.results("q1")])
-        self.assertEqual(["developer", "reviewer"], [w["role"] for w in self.bench.orch.started])
+        self.assertEqual(["developer", "reviewer"], [w["role"] for w in self.bench.sessions.started])
         self.assertEqual(["**approved** — matches the issue"], [body for _, _, body in self.bench.host.comments])
         self.assertEqual("merged", next(iter(self.bench.host.pulls.values())).state)
 
     def test_rejected_nothing_is_pushed_and_the_code_takes_over_then_revalidates(self):
         """E4."""
-        turns, start = [], self.bench.orch.start_worker
+        turns, start = [], self.bench.sessions.start_worker
 
         def start_worker(run, role, *args):
             turns.append((role, len(self.pushes())))
             return start(run, role, *args)
 
-        self.bench.orch.start_worker = start_worker
+        self.bench.sessions.start_worker = start_worker
         self.assertEqual("done", self.play(REJECTED, APPROVED, passes=2))
 
         self.assertEqual([("developer", 0), ("reviewer", 0), ("developer", 0), ("reviewer", 0)], turns)

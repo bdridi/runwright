@@ -7,7 +7,7 @@ resumed, `reask` or `resume` instead of an answer) must get it again; a run that
 import tempfile
 from pathlib import Path
 
-from runwright.adapters.fake_orchestrator import FakeOrchestrator
+from runwright.adapters.fake_sessions import FakeSessions
 from runwright.adapters.sqlite_mail import SqliteMail
 from runwright.engine import RunState
 from tests.test_engine import EngineCase, node, quick, workflow
@@ -21,7 +21,7 @@ class AskAgainCase(EngineCase):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.mail = SqliteMail(Path(folder.name) / "mail.db", ask_timeout=0.01)
-        self.orch = FakeOrchestrator(self.mail)
+        self.sessions = FakeSessions(self.mail)
         self.asked = 0
 
     def ask(self, to="owner", unit=CODE, question="which lib?"):
@@ -43,7 +43,7 @@ class AskAgainCase(EngineCase):
         return run
 
     def roles_started(self):
-        return [worker["role"] for worker in self.orch.started]
+        return [worker["role"] for worker in self.sessions.started]
 
     def answered(self):
         return [event["data"]["ask_id"] for event in self.store.kinds("answer")]
@@ -72,7 +72,7 @@ class DroppedQuestionTest(AskAgainCase):
         self.assertEqual(self.answered(), ["a1"])
 
     def test_a_question_to_a_role_asked_again_after_a_park_and_a_resume_is_answered(self):
-        self.orch.script("architect", [{"silent": True}, {"result": "done", "summary": "sqlite"}])
+        self.sessions.script("architect", [{"silent": True}, {"result": "done", "summary": "sqlite"}])
         run = self.started_run()
         self.ask(to="architect")
         run.play(wait=False)
@@ -113,7 +113,7 @@ class HeldQuestionTest(AskAgainCase):
         self.assertEqual(run.state.waiting["units"][0]["active_at"], self.clock.now)  # the asker is not silent
 
     def test_a_question_to_a_role_asked_again_starts_no_second_worker(self):
-        self.orch.script("architect", [{"silent": True}])
+        self.sessions.script("architect", [{"silent": True}])
         run = self.started_run()
         for _ in range(3):
             self.ask(to="architect")
@@ -122,7 +122,7 @@ class HeldQuestionTest(AskAgainCase):
         self.assertEqual(self.roles_started(), ["developer", "architect"])
 
     def test_the_question_of_a_relay_worker_to_the_owner_does_not_escalate_twice(self):
-        self.orch.script("architect", [{"silent": True}])
+        self.sessions.script("architect", [{"silent": True}])
         run = self.started_run()
         self.ask(to="architect")
         run.play(wait=False)
@@ -154,7 +154,7 @@ class HeldQuestionTest(AskAgainCase):
 
     def test_a_question_asked_again_while_the_run_was_down_is_not_taken_up_once_answered(self):
         """The run comes back to a mailbox that holds the answer, then the question sent again."""
-        self.orch.script("architect", [{"silent": True}])
+        self.sessions.script("architect", [{"silent": True}])
         run = self.started_run()
         self.ask(to="architect")
         run.play(wait=False)
@@ -174,8 +174,8 @@ class SecondQuestionTest(AskAgainCase):
     FIRST, SECOND = {"to": "architect", "question": "which lib?"}, {"to": "product", "question": "which name?"}
 
     def asking_both(self):
-        self.orch.script("architect", [{"silent": True}])
-        self.orch.script("product", [{"silent": True}])
+        self.sessions.script("architect", [{"silent": True}])
+        self.sessions.script("product", [{"silent": True}])
         run = self.started_run()
         self.ask(**self.FIRST)
         run.play(wait=False)
@@ -197,7 +197,7 @@ class SecondQuestionTest(AskAgainCase):
         self.assertIsNone(self.ask(**self.SECOND))
         run.play(wait=False)
         self.assertEqual(self.roles_started(), ["developer", "architect", "product"])
-        self.assertIn("which name?", self.orch.started[-1]["prompt"])
+        self.assertIn("which name?", self.sessions.started[-1]["prompt"])
         self.end_relay(run, "Orchard")
 
         self.assertEqual(self.ask(**self.FIRST), "sqlite")
