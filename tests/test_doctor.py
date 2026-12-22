@@ -91,7 +91,7 @@ class HealthyTest(DoctorCase):
                                  "launcher", "version", "terminal first-mate", "terminal monitor",
                                  "terminal dashboard", "mailbox first-mate", "roles", "philosophy", "registry", "config",
                                  "capacity", "triggers", "branches", "workflows", "roles", "philosophy",
-                                 "repo orchard-api", "queue field Runwright Status", "queue field Runwright Size",
+                                 "repo orchard-api", "trust claude orchard-api", "queue field Runwright Status", "queue field Runwright Size",
                                  "queue field Runwright Trust", "issue types", "ci secrets orchard-api"])
 
 
@@ -308,6 +308,29 @@ class ProjectTest(DoctorCase):
         _, lines = self.run_doctor()
         self.assertEqual([line for line in lines if " app: " in line and " web: " in line],
                          ["failing app: repo web: no path -> fix its [[repos]] entry in .runwright/config.toml"])
+
+
+class TrustTest(DoctorCase):
+    def lines(self) -> list[str]:
+        return [line for line in self.run_doctor()[1] if ": trust " in line]
+
+    def test_c5_a_trusted_repository_is_ok(self):
+        self.assertEqual(self.lines(), [f"ok      orchard: trust claude orchard-api: trusted ({self.api})"])
+
+    def test_c5_an_untrusted_repository_fails_with_the_fix(self):
+        self.sessions.untrusted = {str(self.api)}
+        self.assertEqual(self.lines(), [f"failing orchard: trust claude orchard-api: claude does not trust {self.api} yet "
+                                        "-> runwright trust --project orchard"])
+
+    def test_c5_a_trust_runwright_cannot_read_is_not_a_problem(self):
+        self.sessions.trusts = lambda cli, folder: "unknown"
+        self.assertEqual(self.lines(),
+                         ["ok      orchard: trust claude orchard-api: unknown (Runwright cannot read claude's trust)"])
+
+    def test_a_repository_that_does_not_exist_is_only_said_once(self):
+        self.api.joinpath(".github").rename(self.root / "moved")
+        self.api.rmdir()
+        self.assertEqual(self.lines(), [])
 
 
 class RoleFilesTest(DoctorCase):

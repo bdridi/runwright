@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
 
-from runwright import actions, branches, capacity, filing, instructions, launch, machine, monitor, philosophy, routing, triggers, upgrade
+from runwright import actions, branches, capacity, filing, instructions, launch, machine, monitor, philosophy, routing, tool_trust, triggers, upgrade
 from runwright import workflow as workflows
 from runwright.config import FIELD_VALUES, director_statuses, field_names, load_config, queue_settings, runwright_home
 from runwright.ports.sessions import INSTALL_TMUX
@@ -281,6 +281,7 @@ def _settings_checks(ports, alias: str, path: Path, settings: dict) -> list[Chec
     checks += _guarded(alias, "philosophy", partial(_philosophy, alias, str(path), settings["repos"]))
     for repo in settings["repos"]:
         checks += _guarded(alias, f"repo {repo.get('name')}", partial(_repo, alias, path, repo))
+    checks += _guarded(alias, "trust", partial(_trusts, ports, alias, path, settings))
     checks += _read_from_code_host(alias, f"queue field {queue_settings(settings)['field']}",
                                    partial(_queue_fields, ports, alias, path, settings))
     checks += _read_from_code_host(alias, "issue types", partial(_issue_types, ports, alias, settings))
@@ -374,6 +375,22 @@ def _repo(alias: str, project_dir: Path, repo: dict) -> Check:
         return Check(FAILING, alias, f"repo {name}", f"{path} does not exist",
                      "fix its path in .runwright/config.toml")
     return Check(OK, alias, f"repo {name}", str(path))
+
+
+def _trusts(ports, alias: str, path: Path, settings: dict) -> list[Check]:
+    """One check per agent tool of the roles and per repository; a missing folder is already said by the repo check."""
+    needed = tool_trust.required({**settings, "project_dir": str(path)})
+    return [_trust(alias, cli, repo, folder, ports.sessions.trusts(cli, folder))
+            for cli, repo, folder in needed if Path(folder).is_dir()]
+
+
+def _trust(alias: str, cli: str, repo: str, folder: str, status: str) -> Check:
+    name = f"trust {cli} {repo}"
+    if status == tool_trust.UNTRUSTED:
+        return Check(FAILING, alias, name, f"{cli} does not trust {folder} yet", f"runwright trust --project {alias}")
+    if status == tool_trust.TRUSTED:
+        return Check(OK, alias, name, f"trusted ({folder})")
+    return Check(OK, alias, name, f"unknown (Runwright cannot read {cli}'s trust)")
 
 
 def _queue_fields(ports, alias: str, path: Path, settings: dict) -> list[Check]:
