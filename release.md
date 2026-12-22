@@ -1,5 +1,11 @@
 # Release notes
 
+## 0.75.2
+
+### Fixes
+
+- The CLI starts again under Python 3.11 to 3.13, the Python of a cloud session: a leftover of the milestones, removed from the code host port, broke every command at import. The CI now imports every module under Python 3.11. (#227)
+
 ## 0.75.1
 
 ### Fixes
