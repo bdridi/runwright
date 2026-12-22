@@ -12,7 +12,8 @@ from contextlib import contextmanager
 from pathlib import Path
 
 GIT_TIMEOUT_SECONDS = 300
-FETCH_ATTEMPTS = 3
+TIMED_OUT = 124  # the exit code of a git command cut after GIT_TIMEOUT_SECONDS
+FETCH_ATTEMPTS = 5
 
 
 class WorktreeError(Exception):
@@ -27,7 +28,7 @@ def _git(args: list[str], cwd: str) -> tuple[int, str]:
     except FileNotFoundError:
         raise WorktreeError("the git CLI was not found on PATH") from None
     except subprocess.TimeoutExpired:
-        return 124, f"timeout after {GIT_TIMEOUT_SECONDS}s"
+        return TIMED_OUT, f"timeout after {GIT_TIMEOUT_SECONDS}s"
     return done.returncode, done.stdout + done.stderr
 
 
@@ -103,17 +104,41 @@ class GitWorktrees:
         listing = self._must(["worktree", "list", "--porcelain"], repo)
         return [entry.splitlines() for entry in listing.strip().split("\n\n")]
 
-    def _fetch(self, repo: str, attempts: int = FETCH_ATTEMPTS) -> None:
-        """Fetch, again when another run's fetch of the same clone, outside the lock, moved the ref first."""
+    def _fetch(self, repo: str) -> None:
+        """Fetch; again, when origin answers, because another run's fetch of the same clone, outside the lock, may have
+        moved a ref first. The cause is looked for in the refs: git's words change with its version."""
+        for attempt in range(1, FETCH_ATTEMPTS + 1):
+            code, output = self._run(["fetch", "origin"], repo)
+            if code == 0:
+                return
+            failure = f"git fetch origin failed in {repo}: {output.strip()}"
+            if code == TIMED_OUT or attempt == FETCH_ATTEMPTS or not self._may_pass_later(repo, failure):
+                raise WorktreeError(failure)
+
+    def _may_pass_later(self, repo: str, failure: str) -> bool:
+        """Whether a failed fetch is worth another try: not when origin does not answer. Refused when a branch origin
+        no longer has blocks every try."""
         try:
-            self._must(["fetch", "origin"], repo)
-        except WorktreeError as error:
-            if "; cannot create" in str(error):  # `feat` against `feat/12-x`: no other try will pass
-                raise WorktreeError(f"a branch origin no longer has blocks the fetch: drop it with "
-                                    f"`git -C {shlex.quote(repo)} remote prune origin`, then retry ({error})") from None
-            if attempts == 1 or "cannot lock ref" not in str(error):
-                raise
-            self._fetch(repo, attempts - 1)
+            on_origin = self._branches_of_origin(repo)
+        except WorktreeError:
+            return False
+        if self._holds_a_blocking_branch(repo, on_origin):
+            raise WorktreeError(f"a branch origin no longer has blocks the fetch: drop it with "
+                                f"`git -C {shlex.quote(repo)} remote prune origin`, then retry ({failure})")
+        return True
+
+    def _holds_a_blocking_branch(self, repo: str, on_origin: set[str]) -> bool:
+        """git cannot hold `feat` and `feat/12-x` at once: the clone still has one, origin now has the other."""
+        prefix = "refs/remotes/origin/"
+        refs = self._must(["for-each-ref", "--format=%(refname)", prefix], repo).splitlines()
+        gone = {ref.removeprefix(prefix) for ref in refs} - on_origin
+        return any(f"{one}/".startswith(f"{other}/") or f"{other}/".startswith(f"{one}/")
+                   for one in gone for other in on_origin)
+
+    def _branches_of_origin(self, repo: str) -> set[str]:
+        """Asked to origin itself: the clone keeps `origin/<branch>` after the branch was deleted there."""
+        listing = self._must(["ls-remote", "--heads", "origin"], repo)
+        return {line.partition("\trefs/heads/")[2] for line in listing.splitlines() if "\trefs/heads/" in line}
 
     def _add(self, repo: str, branch: str, path: str) -> str:
         """Add the worktree of the branch; if git refuses because the branch got one meanwhile, that one."""
@@ -128,19 +153,13 @@ class GitWorktrees:
     def _add_as_it_stands(self, repo: str, branch: str, path: str) -> None:
         if self._is_local(repo, branch):
             self._add_existing(repo, branch, path)
-        elif self._is_on_origin(repo, branch):
+        elif branch in self._branches_of_origin(repo):
             self._add_tracking(repo, branch, path)
         else:
             self._add_new(repo, branch, path)
 
     def _is_local(self, repo: str, branch: str) -> bool:
         return self._run(["show-ref", "--verify", "--quiet", f"refs/heads/{branch}"], repo)[0] == 0
-
-    def _is_on_origin(self, repo: str, branch: str) -> bool:
-        """Asked to origin itself: the clone keeps `origin/<branch>` after the branch was deleted there."""
-        ref = f"refs/heads/{branch}"
-        listing = self._must(["ls-remote", "--heads", "origin", ref], repo)
-        return any(line.endswith(f"\t{ref}") for line in listing.splitlines())
 
     def _add_existing(self, repo: str, branch: str, path: str) -> None:
         self._must(["worktree", "add", path, branch], repo)

@@ -15,7 +15,7 @@ from pathlib import Path
 from runwright import cli, workspace
 from runwright.adapters.fake_code_host import FakeCodeHost
 from runwright.adapters.fake_mail import FakeMail
-from runwright.adapters.git_worktrees import GitWorktrees, WorktreeError, _git
+from runwright.adapters.git_worktrees import FETCH_ATTEMPTS, TIMED_OUT, GitWorktrees, WorktreeError, _git
 from runwright.adapters.sqlite_store import SqliteStore
 from runwright.engine import Ports
 
@@ -426,47 +426,90 @@ class TestAFetchAnotherRunOvertakes(WorktreesOfAClone):
     fetches that move the same ref."""
 
     def overtaken(self, times):
-        """git, where another fetch wins `times` times."""
+        """git, where the first `times` fetches are really overtaken: while origin sends a new commit, the ref the
+        fetch is about to move goes to another one. The words of a failed fetch are hidden: they change with git's
+        version."""
         self.fetches = 0
+        while_sending = self.tmp / "upload-pack"
+        while_sending.write_text(f"""#!/bin/sh
+git upload-pack "$@"
+cd '{self.clone}' && git update-ref refs/remotes/origin/main "$(git commit-tree -m "by another run $$" 'HEAD^{{tree}}')"
+""")
+        while_sending.chmod(0o755)
 
         def run(args, cwd):
             if args[0] != "fetch":
                 return _git(args, cwd)
             self.fetches += 1
-            lost = "error: cannot lock ref 'refs/remotes/origin/main': is at 1 but expected 2"
-            return (1, lost) if self.fetches <= times else _git(args, cwd)
+            if self.fetches <= times:
+                self._new_commit_on_origin(f"sent to fetch {self.fetches}")
+                args = ["-c", f"remote.origin.uploadpack={while_sending}", *args]
+            code, output = _git(args, cwd)
+            return code, "words of some version of git" if code else output
         self.worktrees = GitWorktrees(self.root, run=run)
 
+    def _new_commit_on_origin(self, message) -> None:
+        author = ("-c", "user.name=t", "-c", "user.email=t@t")
+        git(self.origin, "update-ref", "refs/heads/main", git(self.origin, *author, "commit-tree", "-m", message,
+                                                              "main^{tree}"))
+
     def test_it_fetches_again(self):
-        latest = self._pushed_from_elsewhere("main")
         self.overtaken(times=2)
 
-        self.assertEqual(latest, self.head(self.create()))
+        path = self.create()
+
+        self.assertEqual(3, self.fetches)
+        self.assertEqual(git(self.origin, "rev-parse", "main"), self.head(path))
 
     def test_a_branch_origin_no_longer_has_that_blocks_the_fetch_is_refused_with_the_command_that_drops_it(self):
-        """origin had `feat`, it now has `feat/12-x`: git cannot hold both, whatever the number of fetches."""
-        self._pushed_from_elsewhere("feat")
-        git(self.clone, "fetch", "-q", "origin")
-        git(self.origin, "branch", "-D", "feat")
-        git(self.clone, "push", "-q", self.origin, "HEAD:refs/heads/feat/12-x")
-        self.overtaken(times=0)
+        """git cannot hold both `origin/feat` and `origin/feat/12-x`, whatever the number of fetches."""
+        for had, has in (("feat", "feat/12-x"), ("fix/9-y", "fix")):
+            with self.subTest(f"origin had {had}, it has {has}"):
+                git(self.clone, "push", "-q", "origin", f"HEAD:refs/heads/{had}")
+                git(self.clone, "fetch", "-q", "origin")
+                git(self.origin, "branch", "-D", had)
+                git(self.clone, "push", "-q", self.origin, f"HEAD:refs/heads/{has}")
+                self.overtaken(times=0)
 
-        with self.assertRaisesRegex(WorktreeError, "origin no longer has") as refusal:
-            self.create()
+                with self.assertRaisesRegex(WorktreeError, "origin no longer has") as refusal:
+                    self.create(f"chore/{had}")
 
-        self.assertEqual(1, self.fetches)
-        command = str(refusal.exception).split("`")[1]
-        self.assertEqual(f"git -C {self.clone} remote prune origin", command)
-        subprocess.run(command, shell=True, check=True, capture_output=True)
-        self.assertTrue(os.path.isdir(self.create()))
+                self.assertEqual(1, self.fetches)
+                command = str(refusal.exception).split("`")[1]
+                self.assertEqual(f"git -C {self.clone} remote prune origin", command)
+                subprocess.run(command, shell=True, check=True, capture_output=True)
+                self.assertTrue(os.path.isdir(self.create(f"chore/{had}")))
 
     def test_it_does_not_try_for_ever(self):
         self.overtaken(times=99)
 
-        with self.assertRaisesRegex(WorktreeError, "cannot lock ref"):
+        with self.assertRaisesRegex(WorktreeError, "git fetch origin failed.*words of some version"):
             self.create()
 
-        self.assertEqual(3, self.fetches)
+        self.assertEqual(FETCH_ATTEMPTS, self.fetches)
+
+    def test_an_origin_that_does_not_answer_is_not_fetched_again(self):
+        self.overtaken(times=0)
+        git(self.clone, "remote", "set-url", "origin", self.tmp / "gone.git")
+
+        with self.assertRaisesRegex(WorktreeError, "git fetch origin failed.*words of some version"):
+            self.create()
+
+        self.assertEqual(1, self.fetches)
+
+    def test_a_fetch_that_never_ends_asks_origin_nothing_more(self):
+        """Each wait is of minutes, and holds the creations of the whole machine."""
+        calls = []
+
+        def hangs(args, cwd):
+            calls.append(args[0])
+            return (TIMED_OUT, "timeout after 300s") if args[0] == "fetch" else _git(args, cwd)
+        self.worktrees = GitWorktrees(self.root, run=hangs)
+
+        with self.assertRaisesRegex(WorktreeError, "git fetch origin failed.*timeout after 300s"):
+            self.create()
+
+        self.assertEqual("fetch", calls[-1])
 
 
 def _create_at_the_same_instant(root, clone, branch, barrier, results) -> None:
