@@ -16,10 +16,13 @@ from runwright.ports.sessions import MACHINE_GROUP, SessionsUnavailable
 
 SOCKET, SESSION = "runwright-bridge", "bridge"
 WIDTH = 28  # columns of the sidebar
+NARROWEST = WIDTH + 1 + 40  # an agent's window takes the width of the main area: less would break its screen
+MARK = "@bridge_sidebar"  # the pane option that tells the sidebar from the session
 OPTIONS = (("-g", "default-shell", "/bin/sh"), ("-g", "prefix", "None"), ("-g", "prefix2", "None"),
            ("-g", "status", "off"), ("-g", "mouse", "on"), ("-g", "default-terminal", "tmux-256color"),
            ("-s", "escape-time", "0"), ("-s", "extended-keys", "on"), ("-s", "set-clipboard", "on"),
-           ("-g", "focus-events", "on"), ("-g", "pane-border-style", "fg=colour238"), ("-g", "pane-active-border-style", "fg=colour238"))
+           ("-g", "focus-events", "on"), ("-g", "pane-border-style", "fg=colour238"),
+           ("-g", "pane-active-border-style", "fg=colour238"))
 KEYS = (("F12", "select-pane -t :.+"),  # the way to the sidebar by the keyboard
         ("M-Enter", "send-keys S-Enter"),  # for a terminal that cannot send Shift+Enter
         ("MouseDrag1Pane",  # copies, when the factory's own tmux does not take the mouse
@@ -62,6 +65,10 @@ class _Bridge:
             raise SessionsUnavailable("open the bridge from your own terminal: this one is a session it shows")
         if self._call(["has-session"], self._factory, self._env)[0] != 0:
             raise SessionsUnavailable("nothing is open: run `runwright setup`")
+        columns, _ = self._size()
+        if columns < NARROWEST:
+            raise SessionsUnavailable(f"this terminal has {columns} columns, the bridge needs {NARROWEST}: widen it, or "
+                                      "use `runwright attach`")
 
     def _is_inside_the_factory(self) -> bool:
         """A session of an agent, or a window the director opened beside them."""
@@ -69,11 +76,25 @@ class _Bridge:
         return bool(self._environ.get("RUNWRIGHT_SESSION")) or server == self._factory
 
     def _build_what_is_missing(self) -> None:
-        """The two panes; only the sidebar when it is the one that ended."""
-        code, panes = self._call(["list-panes", "-t", f"={SESSION}:", "-F", "#{pane_id}"], self._view, self._env)
-        open_panes = panes.split() if code == 0 else []
-        if len(open_panes) < 2:
-            self._add_sidebar(open_panes[0] if open_panes else self._start())
+        """The two panes, or the one that ended. A sidebar without its session is replaced: it knows no other pane."""
+        sessions, sidebars = self._panes()
+        if sessions and sidebars:
+            return
+        if not sessions:
+            sessions = [self._open_beside(sidebars[0]) if sidebars else self._start()]
+        for sidebar in sidebars:
+            self._ask(["kill-pane", "-t", sidebar])
+        self._add_sidebar(sessions[0])
+
+    def _panes(self) -> tuple[list[str], list[str]]:
+        """The panes of the bridge: those that show a session, those that hold the list."""
+        listing = ["list-panes", "-t", f"={SESSION}:", "-F", f"#{{pane_id}} #{{{MARK}}}"]
+        code, output = self._call(listing, self._view, self._env)
+        panes = [line.split() for line in output.splitlines()] if code == 0 else []
+        return [pane[0] for pane in panes if len(pane) == 1], [pane[0] for pane in panes if len(pane) > 1]
+
+    def _open_beside(self, sidebar: str) -> str:
+        return self._ask(["split-window", "-h", "-t", sidebar, "-P", "-F", "#{pane_id}", self._client_command()])
 
     def _start(self) -> str:
         """Start the server with its right pane; return its id. The director's tmux configuration is not read.
@@ -97,13 +118,14 @@ class _Bridge:
         width = str(WIDTH)
         sidebar = self._ask(["split-window", "-h", "-b", "-d", "-l", width, "-t", right_pane, "-P", "-F", "#{pane_id}",
                              self._sidebar(right_pane)])
+        self._ask(["set-option", "-p", "-t", sidebar, MARK, "yes"])
         # this hook, since tmux 3.2 has no `window-resized`
         self._ask(["set-hook", "-g", "window-layout-changed", f"resize-pane -t {sidebar} -x {width}"])
         self._bind_keys(right_pane)
 
     def _bind_keys(self, right_pane: str) -> None:
         """Only the bridge's own keys: tmux's would leave the keyboard in the sidebar after a double click, and offer to
-        close or swap the panes. A click on either pane gives the keyboard to the session, before its pane hears of it."""
+        close or swap the panes. A click on either pane gives the keyboard to the session, then reaches its pane."""
         click = f"copy-mode -q -t {right_pane} ; select-pane -t {right_pane} ; send-keys -M"
         self._ask(["unbind-key", "-a", "-T", "root"])
         for key, command in (*KEYS, *((button, click) for button in CLICKS)):

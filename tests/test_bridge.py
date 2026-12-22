@@ -25,7 +25,9 @@ class FakeServers:
     """The factory's server and the bridge's, in memory; records `(socket, args)`."""
 
     def __init__(self):
-        self.factory_runs, self.panes = True, []  # the panes of the bridge
+        self.factory_runs = True
+        self.panes: dict[str, bool] = {}  # the panes of the bridge -> is it the sidebar
+        self._born = 0
         self.calls: list[tuple[str, list[str]]] = []
         self.envs: list[dict] = []
         self.failing = ""  # the first word of the command that fails
@@ -42,10 +44,16 @@ class FakeServers:
         if "has-session" in words:
             return (0, "") if self.factory_runs else (1, "no server running")
         if "list-panes" in words:
-            return (0, "".join(f"{pane}\n" for pane in self.panes)) if self.panes else (1, "no server running")
+            listed = "".join(f"{pane} {'yes' if sidebar else ''}\n" for pane, sidebar in self.panes.items())
+            return (0, listed) if self.panes else (1, "no server running")
         if "new-session" in words or "split-window" in words:
-            self.panes.append(f"%{len(self.panes)}")
-            return 0, f"{self.panes[-1]}\n"
+            pane, self._born = f"%{self._born}", self._born + 1
+            self.panes[pane] = False
+            return 0, f"{pane}\n"
+        if "@bridge_sidebar" in args:
+            self.panes[args[args.index("-t") + 1]] = True
+        if "kill-pane" in words:
+            del self.panes[args[args.index("-t") + 1]]
         return 0, ""
 
     def on(self, socket: str) -> list[list[str]]:
@@ -56,11 +64,12 @@ class OpenBridgeTest(unittest.TestCase):
     def setUp(self):
         self.servers = FakeServers()
         self.environ = {"PATH": "/bin", "TERM_PROGRAM": "iTerm.app"}
+        self.size = (120, 40)
 
     def open(self, terminal=True, clipboard="/usr/bin/pbcopy") -> int:
         with mock.patch("runwright.bridge.subprocess.call", return_value=0) as self.attached, \
                 mock.patch("runwright.bridge.shutil.which", return_value=clipboard):
-            return bridge.open_bridge(self.servers, self.environ, lambda: terminal, lambda: (120, 40))
+            return bridge.open_bridge(self.servers, self.environ, lambda: terminal, lambda: self.size)
 
     def test_c1_the_first_start_is_one_invocation_every_option_before_the_session(self):
         self.open()
@@ -114,10 +123,23 @@ class OpenBridgeTest(unittest.TestCase):
                          ["tmux", "-L", "runwright-bridge", "attach-session", "-t", "=bridge"])
 
     def test_a_bridge_that_lost_its_sidebar_gets_a_new_one(self):
-        self.servers.panes = ["%0"]
         self.open()
-        words = [command[0] for command in self.servers.on("runwright-bridge")]
-        self.assertEqual((words.count("new-session"), words.count("split-window")), (0, 1))
+        del self.servers.panes["%1"]
+        self.servers.calls.clear()
+        self.open()
+        self.assertEqual(self.servers.panes, {"%0": False, "%2": True})
+        self.assertNotIn("new-session", [command[0] for command in self.servers.on("runwright-bridge")])
+
+    def test_a_bridge_that_lost_its_session_gets_a_new_one_and_a_sidebar_that_knows_it(self):
+        self.open()
+        del self.servers.panes["%0"]
+        self.servers.calls.clear()
+        self.open()
+        self.assertEqual(self.servers.panes, {"%2": False, "%3": True})
+        commands = self.servers.on("runwright-bridge")
+        [client, sidebar] = [command for command in commands if command[0] == "split-window"]
+        self.assertIn("attach-session -t =machine", client[-1])
+        self.assertRegex(sidebar[-1], " sidebar %2$")
 
     def test_the_terminal_is_told_what_it_can_take_at_each_opening(self):
         for program, features in (("Apple_Terminal", "xterm*:title"), ("iTerm.app", "xterm*:extkeys"), (None, "xterm*:extkeys")):
@@ -158,6 +180,12 @@ class OpenBridgeTest(unittest.TestCase):
     def test_it_is_refused_when_nothing_is_open(self):
         self.servers.factory_runs = False
         self.refused("nothing is open: run `runwright setup`")
+
+    def test_it_is_refused_in_a_terminal_too_narrow_for_a_session_beside_the_list(self):
+        self.size = (68, 40)
+        self.refused("this terminal has 68 columns, the bridge needs 69: widen it, or use `runwright attach`")
+        self.size = (69, 40)
+        self.assertEqual(self.open(), 0)
 
     def test_a_view_tmux_cannot_build_is_said(self):
         for failing in ("new-session", "split-window", "set-hook"):
@@ -324,6 +352,16 @@ class RealBridgeTest(unittest.TestCase):
         self.until(lambda: self.tmux(self.view, "display-message", "-p", "-t", "=bridge:", "#{window_width}") == "90\n")
         self.until(lambda: self.tmux(self.view, "display-message", "-p", "-t", "=bridge:.0", "#{pane_width}") == "28\n")
         self.until(lambda: self.rows() == listed)
+
+    def test_c4_a_bridge_that_lost_a_pane_is_whole_again_when_it_is_opened_again(self):
+        self.bridge()
+        for lost in ("0", "1"):
+            self.until(lambda: self.rows()[1:2] == ["> first-mate"] and "I am first-mate" in self.main())
+            self.tmux(self.view, "kill-pane", "-t", f"=bridge:.{lost}")
+            self.until(lambda: len(self.tmux(self.view, "list-panes", "-t", "=bridge:").splitlines()) == 1)
+            self.bridge()
+        self.until(lambda: self.rows()[1:2] == ["> first-mate"] and "I am first-mate" in self.main())
+        self.assertEqual(self.tmux(self.view, "list-panes", "-t", "=bridge:", "-F", "#{pane_width}"), "28\n71\n")
 
     def test_c5_the_line_under_the_mouse_is_lit_then_goes_out(self):
         terminal = self.bridge()
