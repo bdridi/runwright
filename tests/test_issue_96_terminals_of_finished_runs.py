@@ -8,7 +8,8 @@ workers that have not returned their report yet (`unit["result"] is None`), and 
 import unittest
 from unittest import mock
 
-from runwright.engine import Run
+from runwright import launch as launching
+from runwright.engine import Run, RunState
 from runwright.launch import launch
 from tests import test_cli
 from tests.test_cli import PROJECT
@@ -115,6 +116,17 @@ class TestCleanupSafeguards(unittest.TestCase):
         self._runs(run_id)
         self.assertEqual((self.ports.sessions.stopped, started_when_stopped), (["w1"], [1]))
         self.assertEqual(len(self.ports.sessions.started), 2)
+
+    def test_the_workers_the_saved_state_awaits_are_spared_the_relay_and_the_consulted_one_too(self):
+        run_id = self._crashed("asker")
+        for worker in ("asker", "relay", "consulted"):
+            self.ports.store.append(run_id, "worker_started", "frame", {"worker": worker})
+        state = self.ports.store.load_run(run_id)
+        state["waiting"]["units"][0]["relay"] = {"worker": "relay", "ask_id": "q1", "role": "architect", "active_at": 0,
+                                                 "nudges": 0}
+        state["waiting"]["consult"] = {"worker": "consulted", "role": "architect", "unit": "u"}
+        launching.stop_lost_workers(self.ports, RunState(**state))
+        self.assertEqual(self.ports.sessions.stopped, ["w1"])
 
     def test_a_parked_run_closes_nothing(self):
         run_id, _ = self._plays_a_shape(None, gates={"ready": "park"})
