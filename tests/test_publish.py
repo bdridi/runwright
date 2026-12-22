@@ -7,6 +7,7 @@ from runwright import actions, publish, workspace
 from runwright.adapters.fake_code_host import FakeCodeHost
 from runwright.adapters.fake_mail import FakeMail
 from runwright.adapters.fake_orchestrator import FakeOrchestrator
+from runwright.adapters.fake_worktrees import FakeWorktrees
 from runwright.adapters.sqlite_store import SqliteStore
 from runwright.engine import Ports
 
@@ -37,7 +38,7 @@ class TestPublish(unittest.TestCase):
     def setUp(self):
         self.host, self.store = FakeCodeHost(), SqliteStore(":memory:")
         self.config = {"project": PROJECT, "project_dir": "/repo", "repos": [{"name": "app", "path": "/repo"}]}
-        self.ports = Ports(self.host, mail := FakeMail(), FakeOrchestrator(mail), self.store, self.config)
+        self.ports = Ports(self.host, mail := FakeMail(), FakeWorktrees(), FakeOrchestrator(mail), self.store, self.config)
         self.addCleanup(self.store.close)
         self.git = _Git()
         patcher = mock.patch.object(actions, "_run", self.git)
@@ -53,7 +54,7 @@ class TestPublish(unittest.TestCase):
         self.assertEqual((saved["id"], saved["trust"], saved["status"]), (state.id, "interactive", "running"))
         self.assertIsNone(saved.get("pid"))
         self.assertRegex(state.context["repos"]["app"]["branch"], r"^shape/[0-9a-f]{4}-let-users-sign-in$")
-        self.assertIn(state.context["repos"]["app"]["worktree"], self.ports.orchestrator.worktrees)
+        self.assertIn(state.context["repos"]["app"]["worktree"], self.ports.worktrees.worktrees)
 
     def test_workspace_refuses_without_a_project(self):
         with self.assertRaisesRegex(workspace.WorkspaceError, "no `project`"):
@@ -67,7 +68,7 @@ class TestPublish(unittest.TestCase):
         self.assertEqual(self.git.count("git", "push"), 1)
         self.assertEqual([c[0] for c in self.host.calls if c[0] in ("open_pull_request", "merge")],
                          ["open_pull_request", "merge"])
-        self.assertEqual(self.ports.orchestrator.worktrees, [])
+        self.assertEqual(self.ports.worktrees.worktrees, [])
 
     def test_c4_an_interactive_publish_closes_the_issues_its_drafts_answer(self):
         self.host.add_issue(PROJECT, 120, "Search", type="Idea")
@@ -131,7 +132,7 @@ class TestPublish(unittest.TestCase):
         self.assertEqual(len(self.store.runs(PROJECT, live_only=True)), 2)
         publish.publish(self.ports, self.config, first.id, DRAFTS[1:])
         self.assertEqual(self.store.load_run(second.id)["status"], "running")
-        self.assertEqual(len(self.ports.orchestrator.worktrees), 1)
+        self.assertEqual(len(self.ports.worktrees.worktrees), 1)
 
 
 if __name__ == "__main__":

@@ -96,7 +96,7 @@ class ExistingBranchTest(_Layers):
 
     def test_c4_a_repo_that_came_into_play_later_takes_the_run_branch(self):
         ctx = self.resumed("web")
-        self.assertEqual([("/web", self.OLD)], ctx.ports.orchestrator.created)
+        self.assertEqual([("/web", self.OLD)], ctx.ports.worktrees.created)
 
 
 class InvalidPrefixTest(_Layers):
@@ -109,7 +109,7 @@ class InvalidPrefixTest(_Layers):
                     actions.worktree(ctx)
                 self.assertEqual(f'invalid branch prefix "{value}" for branches.Bug (project): '
                                  "use letters, digits, '.', '_', '-' or an inner '/'", str(refusal.exception))
-                self.assertEqual([], ctx.ports.orchestrator.created)
+                self.assertEqual([], ctx.ports.worktrees.created)
 
     def test_c5_an_inner_slash_and_the_allowed_signs_pass(self):
         config = self.config(project='[branches]\nBug = "team/bug_fix-1.x"\n')

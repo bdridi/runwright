@@ -15,6 +15,7 @@ from runwright import building, issue_block, cli, dock, launch as launching, mon
 from runwright.adapters.fake_code_host import FakeCodeHost
 from runwright.adapters.fake_mail import FakeMail
 from runwright.adapters.fake_orchestrator import FakeOrchestrator
+from runwright.adapters.fake_worktrees import FakeWorktrees
 from runwright.adapters.sqlite_store import SqliteStore
 from runwright.config import load_config
 from runwright.engine import Ports
@@ -230,7 +231,7 @@ class ParkedNextTest(BuildingCase):
         self.assertEqual([f"resumed {run_id} at merge_gate"], self.next_lines())
         self.assertEqual([run_id], [run["id"] for run in self.store.runs(PROJECT)])
         self.assertEqual("running", self.store.load_run(run_id)["status"])
-        self.assertEqual([], self.orch.worktrees)
+        self.assertEqual([], self.ports.worktrees.worktrees)
 
     def assert_waits(self, run_id, reason, caller="first-mate"):
         self.assertEqual([f"waiting: {reason}"], self.next_lines(12, caller=caller))
@@ -779,7 +780,7 @@ class MigrateFieldsTest(unittest.TestCase):
         self.host = FakeCodeHost()
         self.store = SqliteStore(":memory:")
         self.addCleanup(self.store.close)
-        self.ports = Ports(self.host, mail := FakeMail(), FakeOrchestrator(mail), self.store, {})
+        self.ports = Ports(self.host, mail := FakeMail(), FakeWorktrees(), FakeOrchestrator(mail), self.store, {})
         dock.dock(self.ports, by="director")
 
     def test_copies_the_old_fields_of_open_and_closed_issues(self):

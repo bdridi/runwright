@@ -101,6 +101,11 @@ def registry_aliases(config: dict) -> dict:
     return {entry["project"]: alias for alias, entry in projects.items() if entry.get("project")}
 
 
+def project_name(project: str, config: dict) -> str:
+    """The short name of a project (`owner/repo`): its alias in the machine registry, else its GitHub repo."""
+    return registry_aliases(config).get(project) or project.rsplit("/", 1)[-1]
+
+
 def captain_never(config: dict, orders: dict) -> list[str]:
     """What the captain of a mission never does (ADR 0003, decision 2): `[charters.captain] never` of `config` (the
     mission's, the `[config]` of its orders included), then the `charter` lines of its orders, without repetition."""

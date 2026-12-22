@@ -154,20 +154,31 @@ def _check_abandonable(state: RunState) -> None:
 def _remove_worktrees(ports: Ports, state: RunState) -> tuple[list[str], list[str]]:
     """Remove the worktree of each repo of the run; return the removed paths and one report line per path that stayed.
 
-    The state is written after each removal; a failure does not stop the following ones and leaves its path in the
-    state."""
+    The state is written after each one; a failure does not stop the following ones and leaves its path in the state."""
     removed, left_over = [], []
     for slot in (state.context.get("repos") or {}).values():
-        if path := slot.get("worktree"):
-            try:
-                ports.orchestrator.remove_worktree(path)
-            except Exception as error:
-                left_over.append(f"worktree {path} not removed: {error}")
-                continue
-            del slot["worktree"]
-            ports.store.save_run(asdict(state))
+        path = slot.get("worktree")
+        if not path:
+            continue
+        if kept := actions.why_kept(ports, state, path):
+            left_over.append(f"worktree {path} kept: {kept}")
+        elif error := _try_to_remove(ports, path):
+            left_over.append(f"worktree {path} not removed: {error}")
+            continue
+        else:
             removed.append(path)
+        del slot["worktree"]
+        ports.store.save_run(asdict(state))
     return removed, left_over
+
+
+def _try_to_remove(ports: Ports, path: str) -> str | None:
+    """Remove the worktree; the reason when it cannot be."""
+    try:
+        ports.worktrees.remove(path)
+    except Exception as error:
+        return str(error) or type(error).__name__
+    return None
 
 
 def _branches_kept(state: RunState) -> list[str]:

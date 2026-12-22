@@ -86,6 +86,12 @@ class TestConfig(unittest.TestCase):
         self.assertIsNone(cfg.registered_dir("acme/other", machine))
         self.assertIsNone(cfg.registered_dir(None, machine))
 
+    def test_the_name_of_a_project_is_its_alias_in_the_registry_else_its_github_repo(self):
+        registry = {"projects": {"orchard": {"project": "acme/app"}}}
+        self.assertEqual("orchard", cfg.project_name("acme/app", registry))
+        self.assertEqual("other", cfg.project_name("acme/other", registry))
+        self.assertEqual("app", cfg.project_name("acme/app", {}))
+
     def test_the_config_of_a_registered_project_is_read_in_its_folder(self):
         _write(self.home, f'[projects.app]\nproject = "acme/app"\npath = "{self.project}"\n')
         _write(self.project / ".runwright", '[fields]\nstatus = "Legacy status"\n')

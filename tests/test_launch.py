@@ -3,6 +3,7 @@
 import contextlib
 import io
 import os
+import shutil
 import tempfile
 import tomllib
 import unittest
@@ -12,6 +13,8 @@ from unittest import mock
 from runwright.adapters.fake_code_host import FakeCodeHost
 from runwright.adapters.fake_mail import FakeMail
 from runwright.adapters.fake_orchestrator import FakeOrchestrator
+from runwright.adapters.fake_worktrees import FakeWorktrees
+from runwright.adapters.git_worktrees import GitWorktrees
 from runwright.adapters.sqlite_store import SqliteStore
 from runwright import actions
 from runwright.engine import Ports, Run, RunState
@@ -20,6 +23,7 @@ from runwright.units import new_unit
 from runwright.launch import (LaunchRefused, abandon, close_mission, known_workflow, launch, mission_report, reload_mission, resume,
                               resumable_run, revive, start_mission)
 from runwright.cli import _parked_runs_section
+from tests.test_git_worktrees import origin_and_clone
 
 ROOT = Path(__file__).resolve().parent.parent
 PROJECT = "acme/app"
@@ -51,7 +55,7 @@ def make_ports():
     config = tomllib.loads((ROOT / "config" / "default.toml").read_text())
     config["project_dir"] = "/work/app"
     host = FakeCodeHost()
-    ports = Ports(host, mail := FakeMail(), FakeOrchestrator(mail), SqliteStore(":memory:"), config)
+    ports = Ports(host, mail := FakeMail(), FakeWorktrees(), FakeOrchestrator(mail), SqliteStore(":memory:"), config)
     return ports, config
 
 
@@ -306,7 +310,7 @@ class LaunchTest(unittest.TestCase):
         self.assertIn('[specs] dir = "."', str(raised.exception))
         self.assertIn("into `specs/`", str(raised.exception))
         self.assertEqual([], self.ports.store.runs(PROJECT))
-        self.assertEqual({}, dict(self.ports.orchestrator.worktrees))
+        self.assertEqual([], self.ports.worktrees.worktrees)
 
     def test_a_shaping_starts_when_the_specs_folder_exists(self):
         self._home_holding("features", "specs/features")
@@ -853,7 +857,7 @@ class ResumeParkedTest(ParkedCase):
         self.assertEqual(("escalated", "merge_gate", "gate.merge"),
                          (state.status, state.node, state.waiting["escalation"]["cause"]))
         self.assertEqual(7, state.context["repos"]["app"]["pr"])
-        self.assertEqual([], self.orch.worktrees)
+        self.assertEqual([], self.ports.worktrees.worktrees)
         self.assertEqual("parked", self.events(run_id, "run_resumed")[0]["from"])
 
     def test_a_run_neither_parked_nor_failed_is_not_resumed(self):
@@ -908,10 +912,10 @@ class ResumeParkedTest(ParkedCase):
     def test_c6_a_parked_improve_run_is_not_resumed_and_its_worktree_stays(self):
         run_id = self.parked_run(workflow="improve", node="proposal_gate",
                                  context={"repos": {"app": {"worktree": "/work/w", "branch": "runwright/12-x"}}})
-        self.orch.worktrees.append("/work/w")
+        self.ports.worktrees.worktrees.append("/work/w")
         self.assertEqual(f"run {run_id} plays improve, which was removed: launch build on #12", self.refused(run_id))
         self.assertIsNone(resumable_run(self.store, self.config, PROJECT, 12))
-        self.assertEqual(["/work/w"], self.orch.worktrees)
+        self.assertEqual(["/work/w"], self.ports.worktrees.worktrees)
         self.assertEqual("/work/w", self.store.load_run(run_id)["context"]["repos"]["app"]["worktree"])
         self.assertEqual("parked", self.store.load_run(run_id)["status"])
 
@@ -953,13 +957,13 @@ class AbandonTest(ParkedCase):
         self.pr = self.ports.code_host.find_pull_request(PROJECT, "runwright/12-x").number
 
     def test_abandon_removes_the_worktrees_and_names_the_pr_left_open(self):
-        paths = [self.orch.create_worktree(f"/r/{name}", "runwright/12-x") for name in ("api", "web")]
+        paths = [self.ports.worktrees.create(f"/r/{name}", "runwright/12-x", f"app/{name}") for name in ("api", "web")]
         run_id = self.parked_run(context={"repos": {"api": {"worktree": paths[0], "pr": self.pr},
                                                     "web": {"worktree": paths[1]}}})
         self.assertEqual([f"Abandoned run {run_id}: removed 2 worktree(s)",
                           f"PR {PROJECT}#{self.pr} left open: close it on GitHub if it is not wanted"],
                          abandon(self.ports, run_id, "director"))
-        self.assertEqual([], self.orch.worktrees)
+        self.assertEqual([], self.ports.worktrees.worktrees)
         self.assertEqual("director", self.store.load_run(run_id)["context"]["abandoned"]["by"])
         self.assertEqual([{"by": "director", "removed": paths}], self.events(run_id, "run_abandoned"))
         self.assertEqual(f"run {run_id} was abandoned: launch the issue again", self.refused(run_id))
@@ -968,30 +972,122 @@ class AbandonTest(ParkedCase):
 
     def test_abandon_goes_to_the_end_when_a_worktree_cannot_be_removed(self):
         """#49: a worktree already gone (or a failing repo) does not leave the run parked; the others are removed."""
-        gone, present = "/r/api/.worktrees/gone", self.orch.create_worktree("/r/web", "runwright/12-x")
+        gone, present = "/r/api/.worktrees/gone", self.ports.worktrees.create("/r/web", "runwright/12-x", "app/web")
         run_id = self.parked_run(context={"repos": {"api": {"worktree": gone}, "web": {"worktree": present}}})
-        remove = self.orch.remove_worktree
+        remove = self.ports.worktrees.remove
 
-        def like_orca(path):
-            if path not in self.orch.worktrees:
-                raise RuntimeError('orca worktree rm --worktree failed: {"code": "selector_not_found"}')
+        def unless_gone(path):
+            if path not in self.ports.worktrees.worktrees:
+                raise RuntimeError("no such worktree")
             remove(path)
 
-        with mock.patch.object(self.orch, "remove_worktree", side_effect=like_orca):
+        with mock.patch.object(self.ports.worktrees, "remove", side_effect=unless_gone):
             report = abandon(self.ports, run_id, "director")
-        self.assertEqual([], self.orch.worktrees)
+        self.assertEqual([], self.ports.worktrees.worktrees)
         self.assertTrue(report[0].startswith(f"Abandoned run {run_id}"))
         self.assertEqual("director", self.store.load_run(run_id)["context"]["abandoned"]["by"])
 
     def test_abandon_names_each_worktree_it_did_not_remove(self):
         """#49: the report says which worktree remains and why; the state keeps it."""
         run_id = self.parked_run(context={"repos": {"api": {"worktree": "/r/api/.worktrees/locked"}}})
-        with mock.patch.object(self.orch, "remove_worktree", side_effect=RuntimeError("worktree is locked")):
+        with mock.patch.object(self.ports.worktrees, "remove", side_effect=RuntimeError("worktree is locked")):
             report = abandon(self.ports, run_id, "director")
         self.assertEqual([f"Abandoned run {run_id}: removed 0 worktree(s)",
                           "worktree /r/api/.worktrees/locked not removed: worktree is locked"], report)
         self.assertEqual("/r/api/.worktrees/locked",
                          self.store.load_run(run_id)["context"]["repos"]["api"]["worktree"])
+
+    def test_abandon_of_a_run_whose_worktree_folder_was_deleted_by_hand_succeeds(self):
+        """#255 C3, with git."""
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        _, clone = origin_and_clone(Path(folder.name))
+        self.ports.worktrees = GitWorktrees(Path(folder.name) / "worktrees")
+        path = self.ports.worktrees.create(str(clone), "runwright/12-x", "app")
+        run_id = self.parked_run(context={"repos": {"app": {"worktree": path}}})
+        shutil.rmtree(path)
+
+        report = abandon(self.ports, run_id, "director")
+
+        self.assertEqual([f"Abandoned run {run_id}: removed 1 worktree(s)"], report)
+        self.assertEqual("director", self.store.load_run(run_id)["context"]["abandoned"]["by"])
+
+    def two_runs_on_one_worktree(self, **second) -> tuple[str, str, str]:
+        """#255 C2: a failed run, then a second one of the same issue, which got its branch's worktree back."""
+        path = self.ports.worktrees.create("/r/api", "runwright/12-x", "app/api")
+        first = self.parked_run(status="failed", context={"repos": {"api": {"worktree": path}}})
+        return path, first, self.parked_run(**{"context": {"repos": {"api": {"worktree": path}}}, **second})
+
+    def test_abandon_keeps_the_worktree_another_run_goes_on_using(self):
+        for status in ("running", "waiting", "escalated", "parked", "failed"):
+            with self.subTest(status):
+                path, first, second = self.two_runs_on_one_worktree(status=status)
+
+                report = abandon(self.ports, first, "director")
+
+                self.assertEqual([f"Abandoned run {first}: removed 0 worktree(s)",
+                                  f"worktree {path} kept: run {second} uses it"], report)
+                self.assertEqual([path], self.ports.worktrees.worktrees)
+                self.assertIn("abandoned", self.store.load_run(first)["context"])
+                self.assertEqual(path, self.store.load_run(second)["context"]["repos"]["api"]["worktree"])
+                self.store.save_run({**self.store.load_run(second), "status": "done"})
+
+    def test_the_last_run_that_uses_a_worktree_removes_it(self):
+        path, first, second = self.two_runs_on_one_worktree()
+
+        abandon(self.ports, first, "director")
+        report = abandon(self.ports, second, "director")
+
+        self.assertIn(f"Abandoned run {second}: removed 1 worktree(s)", report)
+        self.assertEqual([], self.ports.worktrees.worktrees)
+
+    def test_an_abandoned_run_whose_removal_failed_holds_no_worktree(self):
+        """It still names the path, but it is never resumed."""
+        path, first, second = self.two_runs_on_one_worktree(status="done")
+        with mock.patch.object(self.ports.worktrees, "remove", side_effect=RuntimeError("worktree is locked")):
+            abandon(self.ports, first, "director")
+        self.assertEqual(path, self.store.load_run(first)["context"]["repos"]["api"]["worktree"])
+        self.store.save_run({**self.store.load_run(second), "status": "failed"})
+
+        report = abandon(self.ports, second, "director")
+
+        self.assertIn(f"Abandoned run {second}: removed 1 worktree(s)", report)
+        self.assertEqual([], self.ports.worktrees.worktrees)
+
+    def test_a_done_run_holds_no_worktree(self):
+        path, first, _ = self.two_runs_on_one_worktree(status="done")
+
+        self.assertIn(f"Abandoned run {first}: removed 1 worktree(s)", abandon(self.ports, first, "director"))
+
+    def test_abandon_with_git_leaves_the_files_of_the_run_at_work_in_the_same_worktree(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        _, clone = origin_and_clone(Path(folder.name))
+        self.ports.worktrees = GitWorktrees(Path(folder.name) / "worktrees")
+        paths = [self.ports.worktrees.create(str(clone), "runwright/12-x", "app") for _ in range(2)]
+        first, second = (self.parked_run(status=status, context={"repos": {"app": {"worktree": path}}})
+                         for status, path in zip(("failed", "running"), paths))
+        (Path(paths[1]) / "work.txt").write_text("in progress")
+
+        report = abandon(self.ports, first, "director")
+
+        self.assertIn(f"worktree {paths[0]} kept: run {second} uses it", report)
+        self.assertEqual("in progress", (Path(paths[1]) / "work.txt").read_text())
+
+    def test_abandon_keeps_a_worktree_that_is_not_runwrights_and_says_so(self):
+        """#255, director's decision of 2026-12-22."""
+        worktrees = self.ports.worktrees
+        path = worktrees.create("/r/api", "runwright/12-x", "app/api")
+        worktrees.foreign.append(path)
+        run_id = self.parked_run(context={"repos": {"api": {"worktree": path}}})
+
+        report = abandon(self.ports, run_id, "director")
+
+        self.assertEqual([f"Abandoned run {run_id}: removed 0 worktree(s)",
+                          f"worktree {path} kept: not one of Runwright's worktrees"], report)
+        self.assertEqual([path], worktrees.worktrees)
+        self.assertEqual([{"by": "director", "removed": []}], self.events(run_id, "run_abandoned"))
+        self.assertIn("abandoned", self.store.load_run(run_id)["context"])
 
     def test_an_abandoned_run_is_not_revived_by_run(self):
         run_id = self.parked_run(status="failed")

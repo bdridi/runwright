@@ -14,6 +14,7 @@ from runwright import actions, config as configuring, dock, launch, publish, upg
 from runwright.adapters.fake_code_host import FakeCodeHost
 from runwright.adapters.fake_mail import FakeMail
 from runwright.adapters.fake_orchestrator import FakeOrchestrator
+from runwright.adapters.fake_worktrees import FakeWorktrees
 from runwright.adapters.sqlite_store import SqliteStore
 from runwright.engine import Ports
 
@@ -25,7 +26,7 @@ class TestOpenInteractiveShaping(unittest.TestCase):
         self.store = SqliteStore(":memory:")
         self.addCleanup(self.store.close)
         self.config = {"project": PROJECT, "project_dir": "/repo", "repos": [{"name": "app", "path": "/repo"}]}
-        self.ports = Ports(FakeCodeHost(), mail := FakeMail(), FakeOrchestrator(mail), self.store, self.config)
+        self.ports = Ports(FakeCodeHost(), mail := FakeMail(), FakeWorktrees(), FakeOrchestrator(mail), self.store, self.config)
         for patcher in (mock.patch.object(actions, "_run", lambda *a, **k: (0, "")),
                         mock.patch.dict(os.environ, {"RUNWRIGHT_HOME": self._home()})):
             patcher.start()
@@ -50,7 +51,7 @@ class TestOpenInteractiveShaping(unittest.TestCase):
         path = self.shaping.context["repos"]["app"]["worktree"]
         report = launch.abandon(self.ports, self.shaping.id, "director")
         self.assertIn(f"Abandoned run {self.shaping.id}", report[0])
-        self.assertNotIn(path, self.ports.orchestrator.worktrees)
+        self.assertNotIn(path, self.ports.worktrees.worktrees)
 
     def test_abandon_names_the_kept_branch(self):
         branch = self.shaping.context["repos"]["app"]["branch"]

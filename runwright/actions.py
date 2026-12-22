@@ -10,9 +10,10 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from runwright import backlog, branches, drafts, issue_block, scope
-from runwright.config import field_names, queue_settings
+from runwright.config import field_names, project_name, queue_settings
 from runwright.isolation import run_environment
 from runwright.ports.code_host import RateLimited
+from runwright.ports.worktrees import NOT_OURS
 
 if TYPE_CHECKING:
     from runwright.engine import ActionContext, ActionResult
@@ -57,7 +58,7 @@ def worktree(ctx: "ActionContext") -> "ActionResult":
     if mine.get("worktree"):
         return ActionResult("ok", {"worktree": mine["worktree"], "reused": True})
     branch = mine.get("branch") or _run_branch(ctx) or _branch_name(ctx)
-    path = ctx.ports.orchestrator.create_worktree(ctx.repo["path"], branch)
+    path = ctx.ports.worktrees.create(ctx.repo["path"], branch, _worktree_group(ctx))
     mine.update(branch=branch, worktree=path, project=_host_project(ctx), **_known(ctx.repo, "url"))
     return ActionResult("ok", {"branch": branch, "worktree": path})
 
@@ -260,15 +261,28 @@ def mark_qualified(ctx: "ActionContext") -> "ActionResult":
 
 
 def cleanup(ctx: "ActionContext") -> "ActionResult":
-    """Remove the repo's worktree if there is one; `red`, removing nothing, if it holds commits that would be lost."""
+    """Remove the repo's worktree if there is one; `red`, removing nothing, if it holds commits that would be lost.
+    One that is not to be removed is kept, and the result says why. Another run counts when it is live: one that failed
+    or is parked on the same branch would else hold the worktree of every issue launched again."""
     mine = _slot(ctx)
+    kept = mine.get("worktree") and why_kept(ctx.ports, ctx.state, mine["worktree"], live_only=True)
+    if kept:
+        return ActionResult("ok", {"removed": None, "kept": mine.pop("worktree"), "reason": kept})
     refused = _would_lose_commits(mine)
     if refused:
         return refused
     path = mine.pop("worktree", None)
     if path:
-        ctx.ports.orchestrator.remove_worktree(path)
+        ctx.ports.worktrees.remove(path)
     return ActionResult("ok", {"removed": path})
+
+
+def why_kept(ports, state, worktree: str, live_only: bool = False) -> str | None:
+    """Why this run, which is done with the worktree, leaves it in place; None if it is to be removed."""
+    if ports.worktrees.keeps(worktree):
+        return NOT_OURS
+    user = scope.other_user(ports.store.runs(live_only=live_only), state.id, worktree)
+    return f"run {user} uses it" if user else None
 
 
 def sync_base(ctx: "ActionContext") -> "ActionResult":
@@ -460,6 +474,13 @@ def _branch_name(ctx: "ActionContext") -> str:
     return f"{branches.prefix(ctx.config, issue.type)}/{ctx.state.issue}-{_slug(issue.title)}"
 
 
+def _worktree_group(ctx: "ActionContext") -> str:
+    """The folder of the worktree among Runwright's: the project's, then the repo's when the project has several (they
+    share the branch name)."""
+    name = project_name(ctx.state.project, ctx.config)
+    return f"{name}/{ctx.repo['name']}" if len(ctx.config.get("repos") or []) > 1 else name
+
+
 def _is_shaping(ctx: "ActionContext") -> bool:
     return getattr(ctx.state, "family", None) == "shaping"
 
@@ -502,7 +523,7 @@ def _merge_base(mine: dict) -> "tuple[bool, ActionResult | None]":
 
 
 def _push_head(mine: dict) -> tuple[int, str]:
-    """Push the worktree's HEAD, not the local branch of the same name: Orca may have suffixed the worktree's.
+    """Push the worktree's HEAD on the slot's branch: what is published is what was proved, whatever branch it is on.
     Without force: a non fast-forward push stays refused. On success, it notes the pushed commit in `pushed`."""
     code, output = _run(["git", "push", "-u", "origin", f"HEAD:refs/heads/{mine['branch']}"], mine.get("worktree"))
     if code == 0:

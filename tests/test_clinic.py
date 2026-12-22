@@ -23,6 +23,7 @@ from runwright import cli, doctor_report, monitor
 from runwright.adapters.fake_code_host import FakeCodeHost
 from runwright.adapters.fake_mail import FakeMail
 from runwright.adapters.fake_orchestrator import FakeOrchestrator
+from runwright.adapters.fake_worktrees import FakeWorktrees
 from runwright.adapters.sqlite_store import SqliteStore
 from runwright.config import load_config, registry_aliases
 from runwright.dashboard.server import make_server, overview
@@ -57,7 +58,7 @@ class ClinicCase(unittest.TestCase):
         self.snapshot = self.home / "doctor.json"
         self.store = SqliteStore(":memory:")
         self.addCleanup(self.store.close)
-        self.ports = Ports(FakeCodeHost(), mail := FakeMail(), FakeOrchestrator(mail), self.store, {})
+        self.ports = Ports(FakeCodeHost(), mail := FakeMail(), FakeWorktrees(), FakeOrchestrator(mail), self.store, {})
 
     def patch_doctor(self, checks=CHECKS):
         patcher = mock.patch("runwright.doctor.doctor", return_value=list(checks))

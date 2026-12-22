@@ -79,12 +79,15 @@ runwright/
   cli.py                        the subcommands of bin/runwright
   ports/code_host.py            Protocol CodeHost + dataclasses
   ports/mail.py                 Protocol Mail: the mailboxes, by address (ADR 0010)
+  ports/worktrees.py            Protocol Worktrees: the folder of a run's branch (ADR 0009)
   ports/orchestrator.py         Protocol Orchestrator + dataclasses
   ports/event_store.py          Protocol EventStore + dataclasses
   adapters/fake_code_host.py    in memory
   adapters/github.py            through `gh` (subprocess)
   adapters/fake_mail.py         in memory: the mailboxes, and what went through them
-  adapters/fake_orchestrator.py in memory: workers, terminals, worktrees; scriptable (programmed worker answers)
+  adapters/fake_worktrees.py    in memory: the paths, no folder
+  adapters/git_worktrees.py     through `git` (subprocess), under `~/.runwright/worktrees/`
+  adapters/fake_orchestrator.py in memory: workers, terminals; scriptable (programmed worker answers)
   adapters/orca.py              through `orca` (subprocess)
   adapters/sqlite_mail.py       the mail in SQLite, `~/.runwright/mail.db` (§7.2)
   adapters/sqlite_store.py      SQLite; `:memory:` serves as the fake
@@ -169,7 +172,7 @@ class Run:
     def play(self, wait: bool = True) -> str:   # plays up to an end; returns the status
 ```
 
-`Ports` is a dataclass `(code_host, mail, orchestrator, store, config)`. `RunState` (dataclass, serialised as JSON in
+`Ports` is a dataclass `(code_host, mail, worktrees, orchestrator, store, config)`. `RunState` (dataclass, serialised as JSON in
 the database): `id, workflow, family, project, issue (int|None), request (str|None), mission (str|None), owner
 (str|None: who its escalations go to, set by `launch`, which already computed it for its guards), trust (the trust level), gates (dict[str, str]:
 the policy of each gate, frozen at launch), node, status, passes: dict[str,int], context: dict,
@@ -254,7 +257,10 @@ repo, §11), `in_play`, `focus`, `repo_path`, `reports` (the last report per nod
 
 An action: `def name(ctx: ActionContext) -> ActionResult`; `ActionResult(result: str, data: dict)`. The registry
 `ACTIONS: dict[str, callable]`. `ActionContext` gives `state`, `ports`, `config`, `repo` (for `for_each`). Built-in:
-`worktree` (branch `<prefix>/<issue>-<slug>`, see below, + worktree through the orchestrator), `proof` (the project's `proof` command in the
+`worktree` (branch `<prefix>/<issue>-<slug>`, see below, + worktree through the worktrees port, in
+`~/.runwright/worktrees/<project>[/<repo>]/<branch, slashes as dashes>`: `<project>` is its alias in the machine registry,
+else its GitHub repo's name, `<repo>` is there when the project has several; a new branch starts from the fetched head of
+the default branch, a branch that exists keeps its name, its commits and its worktree), `proof` (the project's `proof` command in the
 worktree, `ok`/`red`), `sync_base` (merges origin's default branch into the branch when it is behind, in the worktree, without pushing; `ok`, or `conflict` after `git merge --abort`, which the workflows send to `resolve`), `push` (git push of the branch; it plays every repo in play, focus or not), `open_pull_request` (reuses an existing PR), `wait_ci`
 (`ok`/`red`/waits for a `ci.*` fact; `conflict` on a conflicting PR, which the workflows send to the `resolve` node:
 the developer merges the default branch into it, the safety net of a base that moved during the review and the CI; without any check after `[ci] grace_seconds`, `no_checks`, which
@@ -265,7 +271,7 @@ the merge: the branch is first updated and pushed), `publish_issues` (creates th
 context, with type, size, milestone (a release) and *Blocked by*, then, for a run attached to a mission, as a sub-issue of its Mission issue (`add_sub_issue`, ADR 0008); idempotent by title and by parent), `comment_report` (the last report
 on the issue), `mark_verdict` (sets on the issue the label `verdict:<verdict>` of the last report, instead of any other
 `verdict:*`; a verdict absent or outside `pursue`, `reshape`, `not yet`, `drop`, `director decides` raises an error:
-the run escalates `action.error`), `mark_outcome` (the same for the label `outcome:<outcome>`; the `outcome` of the report is `confirmed`, `refuted` or `inconclusive`), `comment_source` (posts on the source of the Spike, `source` key of its block, `Spiked in #<spike>: <outcome> — <link to the branch>`, only once, without touching its labels or status; without a source, `skipped`; a source that is not an issue number raises an error: `action.error`), `close_issue` (closes the run's issue; replayed, no effect; without an issue, `skipped`), `cleanup` (removes the worktree; `red`, without removing it, if it holds commits on no remote and its
+the run escalates `action.error`), `mark_outcome` (the same for the label `outcome:<outcome>`; the `outcome` of the report is `confirmed`, `refuted` or `inconclusive`), `comment_source` (posts on the source of the Spike, `source` key of its block, `Spiked in #<spike>: <outcome> — <link to the branch>`, only once, without touching its labels or status; without a source, `skipped`; a source that is not an issue number raises an error: `action.error`), `close_issue` (closes the run's issue; replayed, no effect; without an issue, `skipped`), `cleanup` (removes the worktree, uncommitted files included; one already gone is not an error, and the local branch stays; one outside `~/.runwright/worktrees/` is never removed, whatever it holds: `ok`, with `kept` and the `reason` in the data; the same for one another live run uses; `red`, without removing it, if it holds commits on no remote and its
 HEAD is not the last pushed one, noted in the repo's location, `pushed`: only the owner pushes them or
 abandons them). A project adds an action as a command: config
 `[actions.<name>] command = "..."` (exit code 0 → `ok`, else `red`).
@@ -455,7 +461,7 @@ questions(ask_id TEXT PRIMARY KEY, run TEXT, unit TEXT, addressee TEXT, question
 | `runwright migrate-fields --project <p> [--status-from "Runwright status"] [--mode-from Mode]` | director | copies the old fields and `size`/`trust`/`mode` of the block into the `[fields]` fields (`review` → `to-approve`, S/M/L → small/medium/large), open and closed issues, without overwriting, then lightens the block; only when docked and without a live run, and refused if a field renamed in `[fields]` does not exist |
 | `runwright run <id>` | the run's terminal | plays the run to its end; on a `failed` run, first puts it back on its last state (the node where it was, without replaying the past nodes) and sends its escalation again if it was at a gate |
 | `runwright resume <id> [--instruction t]` | first-mate, captain | resumes a `parked` or `failed` run on its node in a new Orca terminal (`runwright run <id>`): same id, worktrees, branches and PR; refused when docked, during an upgrade, on an abandoned run, one whose node is no longer in its workflow or parked by a `park` transition of it, when the issue already has a live run or without a free lane. A slot taken in the meantime is replaced; a `park` gate is tightened to `ask`; `--instruction` (preceded, for a parked run, by the resume instruction) goes to the worker of the resumed node |
-| `runwright abandon <id> [--caller c]` | director, first-mate, captain | gives up on a `parked` or `failed` run, or an open interactive shaping: removes the worktrees of its repos, sets `context.abandoned` (`by`, `at`; a `running` shaping becomes `parked`, otherwise the status does not change; `publish` refuses an abandoned run); the kept branches are named; the remote branch and the PR stay, the open PRs are named |
+| `runwright abandon <id> [--caller c]` | director, first-mate, captain | gives up on a `parked` or `failed` run, or an open interactive shaping: removes the worktrees of its repos (one already gone is not an error; one outside `~/.runwright/worktrees/`, or that another run neither done nor abandoned uses, is kept, and the report says why), sets `context.abandoned` (`by`, `at`; a `running` shaping becomes `parked`, otherwise the status does not change; `publish` refuses an abandoned run); the kept branches are named; the remote branch and the PR stay, the open PRs are named |
 | `runwright setup` | director (via `/runwright:setup`) | creates `~/.runwright/` and registers it in Orca as a folder, writes `~/.runwright/config.toml` if missing, every setting commented out (never rewritten), installs the launcher (`~/.local/bin/runwright`), opens the terminals of the first-mate, the monitor and the dashboard in `~/.runwright/` (unless they are alive; they belong to the machine, not to a project) and registers them in the database; safe to run again |
 | `runwright upgrade [--restart-sessions]` | director (via `/runwright:upgrade`), never an agent | moves the machine to the version of the plugin being run (§8.1) |
 | `runwright dock [--park-gated] [--caller c]` | director, first-mate (never a captain) | docks the machine (§8.4) |
@@ -655,8 +661,8 @@ run a single `revise` with its body and its inline comments, each review once (`
 | Variable | Role |
 |---|---|
 | `RUNWRIGHT_CALLER` | who speaks for `launch`, `remedy`, `check` (default `first-mate`); `--caller` / `--as` replaces it. `launch` refuses a caller who is not the owner of the issue |
-| `RUNWRIGHT_FAKE` | if set, `bin/runwright` plugs `FakeCodeHost`, `FakeMail`, `FakeOrchestrator` and a SQLite store (`RUNWRIGHT_DB`, else `:memory:`): no call to GitHub nor Orca |
-| `RUNWRIGHT_HOME` | the machine's folder (default `~/.runwright`: `config.toml`, `runwright.db`, `mail.db`) |
+| `RUNWRIGHT_FAKE` | if set, `bin/runwright` plugs `FakeCodeHost`, `FakeMail`, `FakeWorktrees`, `FakeOrchestrator` and a SQLite store (`RUNWRIGHT_DB`, else `:memory:`): no call to GitHub nor Orca |
+| `RUNWRIGHT_HOME` | the machine's folder (default `~/.runwright`: `config.toml`, `runwright.db`, `mail.db`, `worktrees/`) |
 | `RUNWRIGHT_DB` | the path of the database |
 | `RUNWRIGHT_WORKER` | the identity of a worker for `report` and `ask` (else `ORCA_DISPATCH_ID`) |
 | `--project-dir` | the project's folder (default: the one the machine registry records for `--project`, else the current folder): project config and `.runwright/workflows/` |
@@ -773,7 +779,7 @@ The monitor observes and sends facts; the first-mate (or the captain) launches; 
 
 `/runwright:shape` (skill `shape`) frames live in the director's session, without a played run or an engine. Two commands, two small modules:
 
-- **`runwright workspace "<subject>"`** (`runwright/workspace.py`): `actions.worktree` on the home repo (branch `shape/<short id>-<slug>`), then records in the database a `shape` run of level `interactive`, `running`, without pid or terminal (so the monitor does not judge it dead), with its events `run_started` (which carries `instructions`, §7), `node_started`, `action_done`, `node_result`; prints the id and the path of the worktree. One workspace per subject, as many as wanted in parallel.
+- **`runwright workspace "<subject>"`** (`runwright/workspace.py`): `actions.worktree` on the home repo (branch `shape/<short id>-<slug>`), then records in the database a `shape` run of level `interactive`, `running`, without pid or terminal (so the monitor does not judge it dead), with its events `run_started` (which carries `instructions`, §7), `node_started`, `action_done`, `node_result`; prints the id and the path of the worktree, under `~/.runwright/worktrees/`. One workspace per subject, as many as wanted in parallel.
 - **`runwright publish <id> --drafts <file>`** (`runwright/publish.py`): on the run's state, plays `push`, `open_pull_request`, `merge`, `publish_issues`, `cleanup` (the actions of §5), each journaled as by a run and noted by `action_done` (key `<run>:<action>:1`): run again after an error, it resumes where it stopped, without pushing again nor reopening the PR. An action that fails (conflict, PR, merge) stops the publication with the reason in English and sets the run `failed`; success sets it `done`. The issues are published as `publish_issues` does; the architect's advice comes from a subagent of the session, never from the run.
 
 `/runwright:need "<idea>"` (skill `need`) files one need in the director's session, with no run, no workspace and no engine. The skill loads the product role; its judgment (the type table, the backlog labels, the body and its context section) is the section `Filing a need (outside any run)` of the product core. It files with `runwright file-issue --status none --caller product`, nothing in the specs, no commit; a duplicate or a close neighbour among the open issues gets a comment (`gh issue comment`) instead of a second issue.

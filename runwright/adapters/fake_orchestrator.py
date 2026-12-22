@@ -1,4 +1,4 @@
-"""The fake of the orchestrator port: scriptable workers, terminals and worktrees, in memory.
+"""The fake of the orchestrator port: scriptable workers and terminals, in memory.
 
 `script(role, entries)`: at each `start_worker` of this role, the fake drops the next entry in the run's mailbox, in
 the fake mail it was given.
@@ -18,7 +18,6 @@ class FakeOrchestrator:
         self.started: list[dict] = []
         self.nudges: list[tuple[str, str]] = []
         self.stopped: list[str] = []
-        self.worktrees: list[str] = []
         self._scripts: dict[str, list[dict]] = {}
         self._workers: dict[str, Worker] = {}
         self._prompts: dict[str, str] = {}
@@ -29,16 +28,6 @@ class FakeOrchestrator:
 
     def script(self, role: str, entries: list[dict]) -> None:
         self._scripts.setdefault(role, []).extend(entries)
-
-    # ---------- worktrees ----------
-
-    def create_worktree(self, repo_path, branch):
-        path = f"{repo_path}/.worktrees/{branch}"
-        self.worktrees.append(path)
-        return path
-
-    def remove_worktree(self, path):
-        self.worktrees = [p for p in self.worktrees if p != path]
 
     # ---------- workers ----------
 

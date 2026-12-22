@@ -15,6 +15,7 @@ from runwright import cli, escalations, finish, journal, monitor
 from runwright.adapters.fake_code_host import FakeCodeHost
 from runwright.adapters.fake_mail import FakeMail
 from runwright.adapters.fake_orchestrator import FakeOrchestrator
+from runwright.adapters.fake_worktrees import FakeWorktrees
 from runwright.adapters.sqlite_store import SqliteStore
 from runwright.engine import ActionResult, Ports, Run, RunState
 from runwright.roles import load_roles
@@ -80,7 +81,7 @@ class RunOnSqlite(unittest.TestCase):
         self.host.add_issue(PROJECT, 7, "Add search")
         self.host.issues[(PROJECT, 7)].parent = 10
         self.store.save_mission({"id": "mi1", "project": PROJECT, "issue": 10, "captain": CAPTAIN, "status": "active"})
-        self.ports = Ports(self.host, self.mail, self.orch, self.store, CONFIG)
+        self.ports = Ports(self.host, self.mail, FakeWorktrees(), self.orch, self.store, CONFIG)
 
     def read_state(self, **fields) -> RunState:
         state = RunState(id="r1", workflow="test", family="building", project=PROJECT, issue=7, **fields)
@@ -205,7 +206,7 @@ class TestTheLostRunDoneIsRedelivered(unittest.TestCase):
         self.host.add_issue(PROJECT, 7, "Add search")
         self.host.issues[(PROJECT, 7)].parent = 10
         self.store.save_mission({"id": "mi1", "project": PROJECT, "issue": 10, "captain": CAPTAIN, "status": "active"})
-        self.ports = Ports(self.host, self.mail, self.orch, self.store, CONFIG)
+        self.ports = Ports(self.host, self.mail, FakeWorktrees(), self.orch, self.store, CONFIG)
 
     def _run_finishing_during_the_limit(self) -> str:
         """A run that finishes `done` when the limit has just fallen: its `run.done` cannot leave."""

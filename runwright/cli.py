@@ -17,6 +17,8 @@ from runwright import (actions, backlog, building, capacity, commands as directo
 from runwright.adapters.fake_code_host import FakeCodeHost
 from runwright.adapters.fake_mail import FakeMail
 from runwright.adapters.fake_orchestrator import FakeOrchestrator
+from runwright.adapters.fake_worktrees import FakeWorktrees
+from runwright.adapters.git_worktrees import GitWorktrees
 from runwright.adapters.github import GitHub
 from runwright.adapters.orca import Orca
 from runwright.adapters.sqlite_mail import SqliteMail
@@ -46,10 +48,11 @@ def wire(project_dir: str, store_path=default_path) -> tuple[Ports, dict]:
     if os.environ.get("RUNWRIGHT_FAKE"):
         store = SqliteStore(os.environ.get("RUNWRIGHT_DB") or ":memory:")
         mail = FakeMail()
-        return Ports(FakeCodeHost(), mail, FakeOrchestrator(mail), store, config), config
+        return Ports(FakeCodeHost(), mail, FakeWorktrees(), FakeOrchestrator(mail), store, config), config
     orca = Orca(boxes_path=str(runwright_home() / "orca-boxes.json"))
     mail = SqliteMail(str(runwright_home() / "mail.db"), ask_timeout=ASK_WAIT_SECONDS)
-    return Ports(GitHub(), mail, orca, SqliteStore(store_path()), config), config
+    worktrees = GitWorktrees(runwright_home() / "worktrees")
+    return Ports(GitHub(), mail, worktrees, orca, SqliteStore(store_path()), config), config
 
 
 def wire_read_only(project_dir: str) -> tuple[Ports, dict]:

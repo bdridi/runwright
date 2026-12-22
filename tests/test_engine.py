@@ -8,6 +8,7 @@ from pathlib import Path
 from runwright.adapters.fake_code_host import FakeCodeHost
 from runwright.adapters.fake_mail import FakeMail
 from runwright.adapters.fake_orchestrator import FakeOrchestrator
+from runwright.adapters.fake_worktrees import FakeWorktrees
 from runwright.engine import ActionResult, Ports, Run, RunState
 from runwright.roles import load_roles
 
@@ -109,7 +110,7 @@ class EngineCase(unittest.TestCase):
 
     def run_of(self, wf, state=None, mode=None, gates=None):
         """`mode` says the policy of every gate of the workflow (assisted: ask, else skip); `gates` overrides it."""
-        ports = Ports(self.host, self.mail, self.orch, self.store, self.config)
+        ports = Ports(self.host, self.mail, FakeWorktrees(), self.orch, self.store, self.config)
         self.state_ = state or self.state()
         policy = "ask" if mode == "assisted" else "skip"
         self.state_.gates = {n.target: policy for n in wf.nodes.values() if n.kind == "gate"} | (gates or {})

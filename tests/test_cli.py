@@ -926,7 +926,7 @@ class CliTest(unittest.TestCase):
         self.assertEqual(1, code)
         self.assertIn('[specs] dir = "."', err)
         self.assertEqual([], self.ports.store.runs(PROJECT))
-        self.assertEqual([], self.ports.orchestrator.worktrees)
+        self.assertEqual([], self.ports.worktrees.worktrees)
 
     def test_unknown_run_is_an_error(self):
         self.assertEqual(self.call("run", "ghost")[0], 1)

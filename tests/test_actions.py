@@ -1,11 +1,16 @@
+import os
 import tempfile
 import unittest
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
 from runwright import actions, issue_block
+from runwright.adapters.git_worktrees import GitWorktrees
+from runwright.adapters.sqlite_store import SqliteStore
+from runwright.engine import RunState
+from tests.test_git_worktrees import origin_and_clone
 
 
 @dataclass
@@ -95,21 +100,28 @@ class _LabelHost(_Host):
         self.repo_labels.append(label)
 
 
-class _Orch:
+class _Worktrees:
     def __init__(self):
-        self.created, self.removed = [], []
+        self.created, self.removed, self.groups, self.foreign = [], [], [], []
 
-    def create_worktree(self, repo_path, branch):
+    def create(self, repo_path, branch, group):
         self.created.append((repo_path, branch))
+        self.groups.append(group)
         return f"{repo_path}-wt"
 
-    def remove_worktree(self, path):
+    def keeps(self, path):
+        return path in self.foreign
+
+    def remove(self, path):
         self.removed.append(path)
 
 
 class _Store:
     def __init__(self, missions):
-        self.missions = missions
+        self.missions, self.live = missions, []
+
+    def runs(self, project=None, live_only=False):
+        return self.live
 
     def mission(self, mission_id):
         return self.missions.get(mission_id)
@@ -118,7 +130,7 @@ class _Store:
 def _ctx(config=None, issue=42, context=None, family="building", request=None, mission=None, missions=None):
     state = SimpleNamespace(id="r1", project="acme/app", issue=issue, request=request, family=family,
                             context=context or {}, mission=mission)
-    ports = SimpleNamespace(code_host=_Host(), orchestrator=_Orch(), store=_Store(missions or {}), config=config or {})
+    ports = SimpleNamespace(code_host=_Host(), worktrees=_Worktrees(), store=_Store(missions or {}), config=config or {})
     return SimpleNamespace(state=state, ports=ports, config=config or {}, repo={"name": "app", "path": "/repo"})
 
 
@@ -213,7 +225,23 @@ class TestActions(unittest.TestCase):
         ctx = _ctx()
         actions.worktree(ctx)
         actions.worktree(ctx)
-        self.assertEqual(len(ctx.ports.orchestrator.created), 1)
+        self.assertEqual(len(ctx.ports.worktrees.created), 1)
+
+    def worktree_group(self, config) -> str:
+        ctx = _ctx(config)
+        actions.worktree(ctx)
+        return ctx.ports.worktrees.groups[0]
+
+    def test_the_worktree_of_a_single_repo_project_is_asked_under_the_project_name(self):
+        self.assertEqual("app", self.worktree_group({"repos": [{"name": "server", "path": "/repo"}]}))
+
+    def test_the_worktree_of_a_project_with_several_repos_is_asked_under_the_project_then_the_repo(self):
+        """The repos of one project share the branch name: without the repo, they would share the folder."""
+        repos = [{"name": "app", "path": "/repo"}, {"name": "web", "path": "/web"}]
+        self.assertEqual("app/app", self.worktree_group({"repos": repos}))
+
+    def test_the_worktree_of_a_registered_project_is_asked_under_its_alias(self):
+        self.assertEqual("orchard", self.worktree_group({"projects": {"orchard": {"project": "acme/app"}}}))
 
     def test_proof_without_a_command_is_red_with_the_reason(self):
         r = actions.proof(_ctx({"proof": {"command": ""}}))
@@ -606,7 +634,7 @@ class TestActions(unittest.TestCase):
         ctx = _ctx(context={"repos": {"app": {"worktree": "/wt"}}})
         actions.cleanup(ctx)
         actions.cleanup(ctx)
-        self.assertEqual(ctx.ports.orchestrator.removed, ["/wt"])
+        self.assertEqual(ctx.ports.worktrees.removed, ["/wt"])
 
     def test_the_project_actions_are_added_to_the_registry(self):
         config = {"actions": {"lint": {"command": "make lint"}, "empty": {}}}
@@ -754,12 +782,12 @@ class TestCleanupKeepsUnpushedCommits(unittest.TestCase):
         self.assertEqual((self.wt, sha), (r.data["worktree"], r.data["unpushed"].strip()))
         self.assertEqual(f"worktree {self.wt} holds commits on no remote ({sha}): push or drop them, then retry",
                          r.data["reason"])
-        self.assertEqual([], self.ctx.ports.orchestrator.removed)
+        self.assertEqual([], self.ctx.ports.worktrees.removed)
         self.assertEqual(self.wt, self.ctx.state.context["repos"]["app"]["worktree"], "a retry must check again")
 
     def _removed(self):
         self.assertEqual("ok", actions.cleanup(self.ctx).result)
-        self.assertEqual([self.wt], self.ctx.ports.orchestrator.removed)
+        self.assertEqual([self.wt], self.ctx.ports.worktrees.removed)
 
     def test_a_commit_ahead_of_its_remote_is_refused(self):
         self._refused(self._commit("contract"))
@@ -774,6 +802,30 @@ class TestCleanupKeepsUnpushedCommits(unittest.TestCase):
         _git(self.origin, "branch", "-q", "-D", "runwright/12-x")
         _git(self.wt, "fetch", "-q", "--prune", "origin")
         self._removed()
+
+    def test_a_worktree_that_is_not_runwrights_is_kept_and_said_so_whatever_it_holds(self):
+        """#255, director's decision of 2026-12-22: nothing is removed, so nothing can be lost."""
+        self._commit("the director's own work")
+        self.ctx.ports.worktrees.foreign.append(self.wt)
+
+        done = actions.cleanup(self.ctx)
+
+        self.assertEqual(("ok", {"removed": None, "kept": self.wt, "reason": "not one of Runwright's worktrees"}),
+                         (done.result, done.data))
+        self.assertEqual([], self.ctx.ports.worktrees.removed)
+        self.assertNotIn("worktree", self.ctx.state.context["repos"]["app"])
+
+    def test_a_worktree_another_live_run_uses_is_kept_with_its_unpushed_commits(self):
+        """#255 C2: two launches of one issue at the same instant get the same worktree."""
+        self._commit("the other run's work")
+        context = {"repos": {"app": {"worktree": self.wt}}}
+        self.ctx.ports.store.live = [{"id": id, "status": "running", "context": context} for id in ("r1", "r2")]
+
+        done = actions.cleanup(self.ctx)
+
+        self.assertEqual(("ok", {"removed": None, "kept": self.wt, "reason": "run r2 uses it"}),
+                         (done.result, done.data))
+        self.assertEqual([], self.ctx.ports.worktrees.removed)
 
     def test_a_commit_made_after_the_push_is_refused(self):
         self._commit("feat")
@@ -792,12 +844,60 @@ class TestCleanupKeepsUnpushedCommits(unittest.TestCase):
         r = actions.cleanup(self.ctx)
         self.assertEqual("red", r.result)
         self.assertIn("cannot check", r.data["reason"])
-        self.assertEqual([], self.ctx.ports.orchestrator.removed)
+        self.assertEqual([], self.ctx.ports.worktrees.removed)
 
     def test_an_already_gone_folder_is_removed(self):
         import shutil
         shutil.rmtree(self.wt)
         self._removed()
+
+
+class TestCleanupOfAWorktreeOtherRunsName(unittest.TestCase):
+    """#255 C2: the runs of one issue share its branch's worktree; only a live one keeps it from `cleanup`."""
+
+    def cleanup_beside(self, status):
+        """`cleanup` of r1, while the database holds r1 and a run r2 of this status, both on the same worktree."""
+        store = SqliteStore(":memory:")
+        self.addCleanup(store.close)
+        ctx = _ctx(context={"repos": {"app": {"worktree": "/gone/wt"}}})
+        ctx.ports.store = store
+        for run_id, its_status in (("r1", "running"), ("r2", status)):
+            store.save_run(asdict(RunState(id=run_id, workflow="build", family="building", project="acme/app", issue=42,
+                                           node="cleanup", status=its_status, context=ctx.state.context)))
+        return actions.cleanup(ctx).data, ctx.ports.worktrees.removed
+
+    def test_a_failed_or_parked_run_does_not_keep_it(self):
+        for status in ("failed", "parked"):
+            with self.subTest(status):
+                self.assertEqual(({"removed": "/gone/wt"}, ["/gone/wt"]), self.cleanup_beside(status))
+
+    def test_a_live_run_keeps_it(self):
+        for status in ("running", "waiting", "escalated"):
+            with self.subTest(status):
+                self.assertEqual(({"removed": None, "kept": "/gone/wt", "reason": "run r2 uses it"}, []),
+                                 self.cleanup_beside(status))
+
+
+class TestTheWorktreeOfABranchThatHasOne(unittest.TestCase):
+    """#255 C2, with git: the branch is never renamed."""
+
+    def test_a_second_run_asking_for_the_branch_of_a_living_worktree_gets_that_worktree(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        _, clone = origin_and_clone(Path(folder.name))
+        worktrees = GitWorktrees(Path(folder.name) / "worktrees")
+        slots = []
+        for _ in range(2):
+            ctx = _ctx()
+            ctx.repo, ctx.ports.worktrees = {"name": "app", "path": str(clone)}, worktrees
+            self.assertEqual("ok", actions.worktree(ctx).result)
+            slots.append(ctx.state.context["repos"]["app"])
+
+        first, second = slots
+        self.assertTrue(os.path.samefile(first["worktree"], second["worktree"]))
+        self.assertEqual(first["branch"], second["branch"])
+        self.assertEqual(first["branch"], _git(second["worktree"], "branch", "--show-current"))
+        self.assertEqual(first["branch"], _git(clone, "branch", "--list", "chore/42-*", "--format=%(refname:short)"))
 
 
 class TestPushOfASuffixedBranch(unittest.TestCase):

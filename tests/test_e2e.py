@@ -14,6 +14,7 @@ from runwright import trust, actions, building, monitor, workflow
 from runwright.adapters.fake_code_host import FakeCodeHost
 from runwright.adapters.fake_mail import FakeMail
 from runwright.adapters.fake_orchestrator import FakeOrchestrator
+from runwright.adapters.fake_worktrees import FakeWorktrees
 from runwright.adapters.sqlite_store import SqliteStore
 from runwright.config import load_config
 from runwright.dashboard import demo
@@ -46,9 +47,10 @@ class Bench:
         self.roles = load_roles(self.config)
         self.registry = actions.registry(self.config)
         self.host, self.mail, self.store = FakeCodeHost(), FakeMail(), SqliteStore(db_path)
+        self.worktrees = FakeWorktrees()
         self.orch = FakeOrchestrator(self.mail)
         unittest.addModuleCleanup(self.store.close)  # a bench lives at most as long as the module
-        self.ports = Ports(self.host, self.mail, self.orch, self.store, self.config)
+        self.ports = Ports(self.host, self.mail, self.worktrees, self.orch, self.store, self.config)
         self.proofs = list(proofs)  # successive exit codes of the proof
         self.processes: list = []
         self.behind: set = set()  # folders whose branch is behind the default branch
@@ -199,7 +201,7 @@ class TestHeal(unittest.TestCase):
         self.assertEqual(["diagnoser"], [w["role"] for w in bench.orch.started])
         self.assertEqual([], list(bench.host.pulls.values()))
         self.assertIn("not_reproduced", bench.host.comments[-1][2])
-        self.assertEqual([], bench.orch.worktrees)
+        self.assertEqual([], bench.worktrees.worktrees)
 
 
 class TestQuick(unittest.TestCase):
@@ -219,7 +221,7 @@ class TestQuick(unittest.TestCase):
         pr = next(iter(bench.host.pulls.values()))
         self.assertEqual("merged", pr.state)
         self.assertEqual("chore/7-add-a-wishlist", pr.branch)
-        self.assertEqual([], bench.orch.worktrees)
+        self.assertEqual([], bench.worktrees.worktrees)
         self.assertIn(["git", "push", "-u", "origin", "HEAD:refs/heads/chore/7-add-a-wishlist"], [p[0] for p in bench.processes])
         self.assertEqual("run_finished", bench.kinds("q1")[-1])
         self.assertEqual("done", bench.store.load_run("q1")["status"])
@@ -495,7 +497,7 @@ class TestMonorepo(unittest.TestCase):
                 self.assertEqual([True], reused)
                 self.assertEqual([(PROJECT, 8)], list(bench.host.pulls))
                 self.assertEqual(1, len([c for c in bench.host.calls if c[0] == "merge"]))
-                self.assertEqual([], bench.orch.worktrees)
+                self.assertEqual([], bench.worktrees.worktrees)
 
     def test_a_lone_home_repo_without_repos_in_the_issue_no_longer_escalates(self):
         bench = BenchWithoutCi(repos=[{"name": "app", "path": REPO, "role": "home"}])
@@ -533,7 +535,7 @@ class TestMultiRepo(unittest.TestCase):
         self.assertEqual(["/specs/.worktrees/chore/7-add-a-wishlist"], self.started(bench, "architect"))
         self.assertEqual(["/api/.worktrees/chore/7-add-a-wishlist", "/web/.worktrees/chore/7-add-a-wishlist"],
                          self.started(bench, "developer"))
-        self.assertEqual([], bench.orch.worktrees)  # the home one too, removed by `home_cleanup`
+        self.assertEqual([], bench.worktrees.worktrees)  # the home one too, removed by `home_cleanup`
         repos = bench.store.load_run("b1")["context"]["repos"]
         self.assertNotIn("pr", repos["specs"])  # out of play, the home repo is never a code repo
         self.assertEqual([8, 9], [repos["api"]["pr"], repos["web"]["pr"]])
@@ -625,7 +627,7 @@ class TestMultiRepo(unittest.TestCase):
         self.assertEqual(3, len([e for e in bench.store.events("b1", "action_done") if e["node"] == "wait_ci"]))
         merges = [c[1] for c in bench.host.calls if c[0] == "merge"]
         self.assertEqual(["acme/specs", "acme/api", "acme/web"], merges)  # the contract first
-        self.assertEqual([], bench.orch.worktrees)
+        self.assertEqual([], bench.worktrees.worktrees)
 
     def test_an_issue_naming_the_home_repo_plays_it_as_a_code_repo(self):
         bench = self.bench(repos_of_issue='["specs", "api"]')
@@ -702,7 +704,7 @@ class TestShaping(unittest.TestCase):
         self.assertEqual([f"{REPO}/.worktrees/{branch}"] * 2, [w["cwd"] for w in bench.orch.started])
         [pr] = bench.host.pulls.values()
         self.assertEqual((branch, "merged"), (pr.branch, pr.state))
-        self.assertEqual([], bench.orch.worktrees)
+        self.assertEqual([], bench.worktrees.worktrees)
         self.assertNotIn("Closes", [c for c in bench.host.calls if c[0] == "open_pull_request"][0][-1])
 
     def test_two_shapes_in_parallel_two_worktrees_two_prs_the_second_after_merging_the_base(self):
@@ -716,7 +718,7 @@ class TestShaping(unittest.TestCase):
         self.assertEqual("escalated", bench.play(first))
         self.assertEqual("escalated", bench.play(second))
 
-        self.assertEqual(2, len(bench.orch.worktrees))
+        self.assertEqual(2, len(bench.worktrees.worktrees))
         self.assertEqual({"shape/aaaa-one", "shape/bbbb-two"}, {pr.branch for pr in bench.host.pulls.values()})
         bench.behind.add(f"{REPO}/.worktrees/shape/bbbb-two")  # the first merge makes the second fall behind
         for run_id, name in (("shape-req-aaaa", "first"), ("shape-req-bbbb", "second")):
@@ -825,7 +827,7 @@ class TestQualify(unittest.TestCase):
         self.assertEqual(["**done** — Verdict: pursue"], [body for _, _, body in bench.host.comments])
         self.assertEqual("qualified", bench.host.get_issue(PROJECT, 5).fields["Runwright Status"])
         self.assertEqual("open", bench.host.get_issue(PROJECT, 5).state)
-        self.assertEqual([], bench.orch.worktrees)
+        self.assertEqual([], bench.worktrees.worktrees)
         self.assertEqual([REPO] * 3, [w["cwd"] for w in bench.orch.started])
 
 
