@@ -42,6 +42,8 @@ PRAGMA user_version = 1;
 COMMIT;
 """
 
+_UNREAD_QUESTION = "kind = 'question' AND acked_at IS NULL AND json_extract(body_json, '$.ask_id') = ?"
+
 
 class SqliteMail:
     def __init__(self, path, clock=time.monotonic, sleep=time.sleep, ask_timeout: float = 0):
@@ -75,6 +77,8 @@ class SqliteMail:
     def answer(self, ask_id, answer):
         self._change("UPDATE questions SET answer = ?, answered_at = ? WHERE ask_id = ? AND answer IS NULL",
                      answer, _now(), ask_id)
+        # sent again meanwhile, it would be taken for a new question
+        self._change(f"UPDATE messages SET acked_at = ? WHERE {_UNREAD_QUESTION}", _now(), ask_id)
 
     def close_box(self, address):
         self._change("DELETE FROM messages WHERE recipient = ?", address)
@@ -82,16 +86,18 @@ class SqliteMail:
     # ---------- the details ----------
 
     def _file_question(self, run: str, body: dict, sender: str) -> str:
-        """File the question and its message to the run together, or join the same question still open; its ask_id."""
+        """File the question, or join the same one still open; return its ask_id. The run gets it in a message, and gets
+        it again when it read the last one without answering: it may have dropped the question since."""
         key = (run, body.get("unit") or "", body["to"], body["question"])
         with self._writing() as db:
-            filed = db.execute("INSERT OR IGNORE INTO questions(ask_id, run, unit, addressee, question, asked_at) "
-                               "VALUES (?, ?, ?, ?, ?, ?)", (body["ask_id"], *key, _now())).rowcount
-            if filed:
-                _insert_message(db, run, "question", body, sender)
-                return body["ask_id"]
-            return db.execute("SELECT ask_id FROM questions WHERE run = ? AND unit = ? AND addressee = ? "
-                              "AND question = ? AND delivered_at IS NULL", key).fetchone()["ask_id"]
+            db.execute("INSERT OR IGNORE INTO questions(ask_id, run, unit, addressee, question, asked_at) "
+                       "VALUES (?, ?, ?, ?, ?, ?)", (body["ask_id"], *key, _now()))
+            ask_id, answer = db.execute("SELECT ask_id, answer FROM questions WHERE run = ? AND unit = ? "
+                                        "AND addressee = ? AND question = ? AND delivered_at IS NULL", key).fetchone()
+            unread = db.execute(f"SELECT 1 FROM messages WHERE {_UNREAD_QUESTION}", (ask_id,)).fetchone()
+            if answer is None and not unread:
+                _insert_message(db, run, "question", {**body, "ask_id": ask_id}, sender)
+        return ask_id
 
     def _answer_of(self, ask_id: str) -> str | None:
         with self._reading() as db:

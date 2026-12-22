@@ -192,7 +192,7 @@ used to match it.
 Statuses: `running`, `waiting` (a worker, a gate, a remedy), `escalated`, `done`, `parked`, `failed`.
 
 The story of `play()`:
-1. read the unread mail of its mailbox (`mail.check(address)`, which does not consume); for each message never
+1. read the unread mail of its mailbox, one message at a time (`mail.check(address)`, which does not consume); if never
    journaled (`store.seen`): apply it, journal it (`store.record_message`), acknowledge it (`mail.ack`);
 2. while the status is `running`: play the current node, save (`store.save_run`) after each step;
 3. watch the silence of the workers; if the run is waiting and its mailbox is empty: with `wait=True`,
@@ -204,9 +204,9 @@ The story of `play()`:
 The protocol, in the run and never in the YAML: relay of questions (a `question` to a role → a turn of this
 role with the question, then `answer` to the asker: the run writes the answer in the mail and the asker's command,
 `runwright ask`, returns it, whether it was waiting or is run again (§7.2); the relayed report passes its `summary`,
-and its `data.repos` only widens `in_play`, to the repos that already have a worktree in the run, §11; during this relay, the same question
-asked again is only journaled, another is refused to the asker (answer "Not relayed"), its `blocked`
-report is held, and it is the relay worker whose silence is watched (nudge, then `worker.dead` with the
+and its `data.repos` only widens `in_play`, to the repos that already have a worktree in the run, §11; during this
+relay, the same question asked again is only journaled (so is a question whose escalation is open: the owner is not
+told twice), another is refused to the asker (answer "Not relayed"), its `blocked` report is held, and it is the relay worker whose silence is watched (nudge, then `worker.dead` with the
 held report);
 to `owner` → escalation `question`); cap of rounds (config
 `max_exchange_rounds`); nudge of a silent worker (`reask`, `resume`); idempotence: an action of a step
@@ -437,7 +437,9 @@ questions(ask_id TEXT PRIMARY KEY, run TEXT, unit TEXT, addressee TEXT, question
 - **Polling**: a reader that waits reads again every second, until a message or its deadline (`timeout=0`: none).
 - **Question**: `ask` files the question and its message to the run together, then waits for the answer `answer`
   writes on it (the first one stays), returns it and closes the question. While it is open, the same question asked
-  again by the same unit joins it instead of filing a second one; once delivered, the same words are a new question.
+  again by the same unit joins it instead of filing a second one; the run gets its message again, under the first
+  `ask_id`, only if it read the last one and the question has no answer yet: it may have dropped it (a park and a
+  resume, a `reask`). An answer withdraws the question still unread. Once delivered, the same words are a new question.
 - One connection per call (the dashboard writes from several threads). A read never creates the file: without it, the
   mail is empty.
 

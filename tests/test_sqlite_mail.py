@@ -1,6 +1,7 @@
 """The mail held by Runwright: one SQLite file, a mailbox per address (ADR 0010)."""
 
 import contextlib
+import json
 import sqlite3
 import subprocess
 import sys
@@ -249,12 +250,14 @@ class AskTest(MailCase):
         self.assertIsNone(self.asker(ask_timeout=2).ask("run:r1", body, "w1"))
 
     def test_the_question_reaches_the_run_and_its_answer_reaches_the_asker(self):
+        received = []
+        self.time.at(1, lambda: received.extend(self.mail.check("run:r1")))
         self.time.at(2, lambda: self.mail.answer("a1", "The second one."))
 
         answer = self.asker().ask("run:r1", question(), "w1")
 
         self.assertEqual(answer, "The second one.")
-        [message] = self.mail.check("run:r1")
+        [message] = received
         self.assertEqual((message.kind, message.sender, message.body), ("question", "w1", question()))
 
     def test_an_answer_that_comes_forty_minutes_later_is_returned(self):
@@ -270,10 +273,53 @@ class AskTest(MailCase):
         self.ask_and_give_up(question())
         self.assertEqual(self.time.slept, [1, 1])
 
-        self.mail.answer("a1", "The second one.")
-        answer = self.asker().ask("run:r1", question(ask_id="a2"), "w1")
+        self.ask_and_give_up(question(ask_id="a2"))
+        self.assertEqual(self.bodies("run:r1"), [question()], "the same question joins the first one, still unread")
 
-        self.assertEqual(answer, "The second one.", "the same question joins the first one, under its ask_id")
+        self.mail.answer("a1", "The second one.")
+        self.assertEqual(self.asker().ask("run:r1", question(ask_id="a3"), "w1"), "The second one.")
+
+    def ack_all(self):
+        for message in self.mail.check("run:r1"):
+            self.mail.ack("run:r1", message.id)
+
+    def test_asked_again_after_the_run_read_it_without_answering_the_question_is_sent_again(self):
+        self.ask_and_give_up(question())
+        self.ack_all()
+
+        self.ask_and_give_up(question(ask_id="a2"))
+        self.assertEqual(self.bodies("run:r1"), [question()], "sent again under its first ask_id")
+
+        self.ask_and_give_up(question(ask_id="a3"))
+        self.assertEqual(self.bodies("run:r1"), [question()], "still unread: not sent a third time")
+
+    def test_asked_again_once_answered_the_question_is_not_sent_again(self):
+        self.ask_and_give_up(question())
+        self.ack_all()
+        self.mail.answer("a1", "The second one.")
+
+        self.assertEqual(self.asker().ask("run:r1", question(ask_id="a2"), "w1"), "The second one.")
+        self.assertEqual(self.bodies("run:r1"), [])
+
+    def test_an_answered_question_leaves_the_run_mailbox_and_only_it(self):
+        self.ask_and_give_up(question())
+        self.ask_and_give_up(question(ask_id="a2", text="Which name?"))
+
+        self.mail.answer("a1", "The second one.")
+
+        self.assertEqual([body["ask_id"] for body in self.bodies("run:r1")], ["a2"])
+
+    def test_processes_that_ask_again_together_send_the_question_once(self):
+        script = ("import json, sys, time; from runwright.adapters.sqlite_mail import SqliteMail\n"
+                  "time.sleep(max(0, float(sys.argv[2]) - time.time()))\n"
+                  "SqliteMail(sys.argv[1], ask_timeout=0.01).ask('run:r1', json.loads(sys.argv[3]), 'w1')\n")
+        self.ask_and_give_up(question())
+        self.ack_all()
+        start = str(time.time() + 0.7)
+        askers = [subprocess.Popen([sys.executable, "-c", script, str(self.path), start,
+                                    json.dumps(question(ask_id=f"b{number}"))], cwd=REPO) for number in range(4)]
+
+        self.assertEqual([asker.wait() for asker in askers], [0] * 4)
         self.assertEqual(self.bodies("run:r1"), [question()])
 
     def test_an_answer_given_while_the_second_call_waits_is_returned(self):
@@ -284,12 +330,13 @@ class AskTest(MailCase):
 
     def test_once_answered_the_same_words_are_a_new_question(self):
         self.time.at(1, lambda: self.mail.answer("a1", "First."))
-        self.time.at(2, lambda: self.mail.answer("a2", "Second."))
-
         self.assertEqual(self.asker().ask("run:r1", question(), "w1"), "First.")
-        self.assertEqual(self.asker().ask("run:r1", question(ask_id="a2"), "w1"), "Second.")
 
-        self.assertEqual([body["ask_id"] for body in self.bodies("run:r1")], ["a1", "a2"])
+        self.ask_and_give_up(question(ask_id="a2"))
+        self.assertEqual([body["ask_id"] for body in self.bodies("run:r1")], ["a2"])
+
+        self.mail.answer("a2", "Second.")
+        self.assertEqual(self.asker().ask("run:r1", question(ask_id="a3"), "w1"), "Second.")
 
     def test_the_first_answer_stays(self):
         self.ask_and_give_up(question())

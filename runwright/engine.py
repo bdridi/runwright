@@ -100,7 +100,8 @@ class Run:
         self._save()
 
     def _read_mailbox(self) -> None:
-        for message in self.mail.check(self.address):
+        while unread := self.mail.check(self.address):  # read again each time: an answer withdraws its question
+            message = unread[0]
             if not self.store.seen(message.id):
                 self._apply(message)
                 self._save()
@@ -211,17 +212,14 @@ class Run:
     def _on_question(self, message) -> None:
         body, consult = message.body, (self.state.waiting or {}).get("consult")
         if consult and body.get("unit") == consult["unit"]:  # the consulted role asks the owner
-            return self._escalate("question", body.get("question", ""),
-                                  {"worker": consult["worker"], "ask_id": body.get("ask_id")})
+            return self._escalate("question", body.get("question", ""), body.get("ask_id"))
         unit = self._live_unit(message)
         if unit is None:
             return
         self._log("question", unit["node"], body)
-        relayed = body["unit"].endswith(RELAY)
-        if body.get("to") in self.roles and not relayed:
+        if body.get("to") in self.roles and not body["unit"].endswith(RELAY):
             return self._relay_question(unit, body)
-        asker = unit["relay"]["worker"] if relayed else unit["worker"]
-        self._escalate("question", body.get("question", ""), {"worker": asker, "ask_id": body.get("ask_id")})
+        self._escalate("question", body.get("question", ""), body.get("ask_id"))
 
     def _relay_question(self, unit: dict, body: dict) -> None:
         node = self.workflow.nodes[unit["node"]]
@@ -231,7 +229,8 @@ class Run:
             return
         unit["rounds"] += 1
         if unit["rounds"] > self.ports.config.get("max_exchange_rounds", 3):
-            return self._escalate(f"{node.name}.loop", f"too many questions: {body.get('question', '')}")
+            return self._escalate(f"{node.name}.loop", f"too many questions: {body.get('question', '')}",
+                                  body.get("ask_id"))
         instruction = f"Answer this question from the {self.roles[node.target].name}: {body.get('question', '')}"
         worker = self._start_worker(self.roles[body["to"]], node, instruction, self._cwd(None),
                                     unit["key"] + RELAY, unit["repo"])
@@ -459,9 +458,12 @@ class Run:
 
     # ---------- escalation, silence, end ----------
 
-    def _escalate(self, cause: str, context: str = "", extra: dict | None = None) -> None:
+    def _escalate(self, cause: str, context: str = "", ask_id: str | None = None) -> None:
+        """Hand the decision to the owner; nothing new when they already have this question (a worker asks it again)."""
         self.state.waiting = self.state.waiting or {"units": []}
-        self.state.waiting["escalation"] = {"cause": cause, **(extra or {})}
+        if ask_id and ask_id == (self.state.waiting.get("escalation") or {}).get("ask_id"):
+            return
+        self.state.waiting["escalation"] = {"cause": cause, "ask_id": ask_id}
         self.state.status = "escalated"
         escalations.escalate(self.ports, self.state, cause, context, self.address)
 
@@ -478,7 +480,7 @@ class Run:
                 unit["nudges"] = unit.get("nudges", 0) + 1
             else:
                 held = f"; held blocked report: {unit['held']}" if "held" in unit else ""
-                self._escalate("worker.dead", f"worker {unit['worker']} is silent{held}", {"worker": unit["worker"]})
+                self._escalate("worker.dead", f"worker {unit['worker']} is silent{held}")
                 break
         self._save()
 
