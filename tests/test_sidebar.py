@@ -1,0 +1,79 @@
+"""The bridge's sidebar (specs/features/bridge-sidebar.md): its list, its view and its choices, without a screen."""
+
+import unittest
+
+from runwright import sidebar
+
+EXAMPLE = """\
+ @0  machine:keeper
+tmux:0000aaaa @1 %1 machine:first-mate
+tmux:0000bbbb @2 %2 machine:monitor
+tmux:0000cccc @3 %3 machine:dashboard
+tmux:0000dddd @4 %4 orchard:run build-12-913a
+tmux:0000eeee @5 %6 orchard:developer build-12-913a
+tmux:0000ffff @6 %7 flownest:captain #40
+"""
+
+
+def drawn(lines, top=0, height=20, width=27, shown="@1", lit=None) -> list[str]:
+    return ["".join(segment.text for segment in row).rstrip()
+            for row in sidebar.render(lines, top, height, width, shown, lit)]
+
+
+class ListTest(unittest.TestCase):
+    def setUp(self):
+        self.entries = sidebar.entries(EXAMPLE)
+        self.lines = sidebar.layout(self.entries)
+
+    def test_c1_the_sessions_stand_under_their_project_the_machines_first(self):
+        self.assertEqual(drawn(self.lines), ["machine", "> first-mate", "  monitor", "  dashboard",
+                                             "flownest", "  captain #40",
+                                             "orchard", "  build-12-913a  run", "  build-12-913a  developer"])
+
+    def test_c1_a_window_without_a_handle_is_not_a_session(self):
+        self.assertNotIn("@0", [entry.window for entry in self.entries])
+
+    def test_an_entry_knows_the_handle_and_the_pane_of_its_agent(self):
+        self.assertEqual(self.entries[0], sidebar.Entry("machine", "@1", "first-mate", "tmux:0000aaaa", "%1"))
+
+    def test_a_window_whose_agents_pane_was_closed_by_hand_stays_listed(self):
+        [entry] = sidebar.entries("tmux:0000eeee @5  orchard:developer build-12-913a\n")
+        self.assertEqual((entry.window, entry.pane), ("@5", ""))
+
+    def test_only_a_run_and_its_workers_are_named_by_the_run_first(self):
+        for name, label in (("run shape-req-eca2", "shape-req-eca2  run"),
+                            ("reviewer strict-quick-7-00ff", "strict-quick-7-00ff  reviewer"),
+                            ("captain #40", "captain #40"), ("trust claude api", "trust claude api"),
+                            ("a b: c", "a b: c")):
+            with self.subTest(name=name):
+                self.assertEqual(sidebar.label(name), label)
+
+    def test_a_long_name_is_cut_at_the_width(self):
+        [_, row, *_] = drawn(sidebar.layout(sidebar.entries("tmux:1 @1 %1 machine:reviewer strict-quick-712-00ff\n")))
+        self.assertEqual(row, "> strict-quick-712-00ff  r…")
+        self.assertEqual(len(row), 27)
+
+    def test_every_row_fills_the_width(self):
+        rows = sidebar.render(self.lines, 0, 20, 27, "@1", None)
+        self.assertEqual({sum(len(segment.text) for segment in row) for row in rows}, {27})
+
+
+class ViewTest(unittest.TestCase):
+    def setUp(self):
+        self.lines = sidebar.layout(sidebar.entries(EXAMPLE))
+
+    def test_c2_a_row_is_its_session_and_a_project_or_an_empty_row_is_nothing(self):
+        self.assertEqual([sidebar.at(self.lines, 0, 20, y) for y in range(10)],
+                         [None, "@1", "@2", "@3", None, "@6", None, "@4", "@5", None])
+
+    def test_a_list_that_fits_never_scrolls(self):
+        self.assertEqual([sidebar.clamp(top, self.lines, 20) for top in (-3, 0, 4)], [0, 0, 0])
+
+    def test_a_list_longer_than_the_height_scrolls_to_the_session_asked(self):
+        top = sidebar.reveal(self.lines, 0, 5, "@5")
+        self.assertIn("@5", [sidebar.at(self.lines, top, 5, y) for y in range(5)])
+        self.assertEqual(sidebar.reveal(self.lines, top, 5, "@1"), 0)
+
+
+if __name__ == "__main__":
+    unittest.main()

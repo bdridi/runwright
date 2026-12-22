@@ -1,0 +1,114 @@
+"""The bridge's sidebar: the list of the open sessions, by project, on the left of the bridge (ADR 0011, decision 8).
+
+It reads the windows of Runwright's tmux server that carry a handle, and shows the chosen one in the bridge's right pane.
+"""
+
+import re
+from collections.abc import Iterable
+from typing import NamedTuple
+
+from runwright.ports.sessions import MACHINE_GROUP
+
+# Spaces, not tabs: tmux writes a tab as `_` when the locale is not UTF-8. The name comes last: it may hold spaces.
+LISTING = "#{@runwright} #{window_id} #{P:#{?#{@runwright_agent},#{pane_id},}} #{session_name}:#{window_name}"
+OF_A_RUN = re.compile(r"(\S+) (\S+-(?:\d+|req)-[0-9a-f]{4})")  # the window of a run or of its worker: `<kind> <run id>`
+ENTRY_KINDS = {"name"}  # the kinds of lines that stand for their session
+UP, DOWN = "up", "down"  # the marks of what is hidden above and below
+EDGE = 2  # rows kept free above and below a session scrolled to: the marks cover the first and the last one
+
+
+class Entry(NamedTuple):
+    """An open session. Without a pane, the director closed the agent's and kept the window."""
+    group: str
+    window: str
+    label: str
+    handle: str = ""
+    pane: str = ""
+
+
+class Line(NamedTuple):
+    kind: str  # heading | name
+    entry: Entry  # of a heading: the first one under it
+
+
+class Segment(NamedTuple):
+    text: str
+    style: str  # heading | plain | shown | more
+    lit: bool = False
+
+
+# ---------- the list ----------
+
+def entries(listing: str) -> list[Entry]:
+    """The sessions of a `LISTING`, the machine's group first; a window without a handle is not one."""
+    found = [_entry(line) for line in listing.splitlines() if not line.startswith(" ")]
+    return sorted(found, key=lambda entry: (entry.group != MACHINE_GROUP, entry.group))
+
+
+def _entry(line: str) -> Entry:
+    handle, window, pane, name = line.split(" ", 3)
+    group, _, window_name = name.partition(":")
+    return Entry(group, window, label(window_name), handle, pane)
+
+
+def label(window_name: str) -> str:
+    """The run first, for a run and its workers: they read as a group."""
+    of_a_run = OF_A_RUN.fullmatch(window_name)
+    return f"{of_a_run[2]}  {of_a_run[1]}" if of_a_run else window_name
+
+
+def layout(entries: Iterable[Entry]) -> list[Line]:
+    lines: list[Line] = []
+    for entry in entries:
+        if not lines or lines[-1].entry.group != entry.group:
+            lines.append(Line("heading", entry))
+        lines.append(Line("name", entry))
+    return lines
+
+
+# ---------- the view: `height` rows of the list, from `top` ----------
+
+def clamp(top: int, lines: list[Line], height: int) -> int:
+    return max(0, min(top, len(lines) - height))
+
+
+def reveal(lines: list[Line], top: int, height: int, window: str | None) -> int:
+    """Scroll just enough to see that session, clear of the marks."""
+    rows = [row for row, line in enumerate(lines) if _window(line) == window]
+    if rows:
+        top = min(top, rows[0] - EDGE)
+        top = max(top, rows[-1] + EDGE + 1 - height)
+    return clamp(top, lines, height)
+
+
+def at(lines: list[Line], top: int, height: int, y: int) -> str | None:
+    """What stands on that row of the pane: the window of a session, a mark (`UP`, `DOWN`), or nothing."""
+    if y == 0 and top > 0:
+        return UP
+    if y == height - 1 and _goes_on(lines, top, height):
+        return DOWN
+    return _window(lines[top + y]) if top + y < len(lines) else None
+
+
+def render(lines: list[Line], top: int, height: int, width: int, shown: str | None, lit: str | None) -> list[list[Segment]]:
+    """The rows of the pane, from the first to the last one written."""
+    return [_row(line, width, shown, lit) for line in lines[top:top + height]]
+
+
+def _row(line: Line, width: int, shown: str | None, lit: str | None) -> list[Segment]:
+    if line.kind == "heading":
+        return [Segment(_fit(line.entry.group, width), "heading")]
+    mark, style = ("> ", "shown") if line.entry.window == shown else ("  ", "plain")
+    return [Segment(_fit(mark + line.entry.label, width), style, line.entry.window == lit)]
+
+
+def _window(line: Line) -> str | None:
+    return line.entry.window if line.kind in ENTRY_KINDS else None
+
+
+def _goes_on(lines: list[Line], top: int, height: int) -> bool:
+    return top + height < len(lines)
+
+
+def _fit(text: str, width: int) -> str:
+    return (text if len(text) <= width else f"{text[:max(0, width - 1)]}…").ljust(width)
