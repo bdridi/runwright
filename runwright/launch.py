@@ -15,6 +15,7 @@ from datetime import UTC, datetime
 from runwright import actions, capacity, escalations, instructions, machine, quota, routing, scope, specs, triggers, trust as trusting, workflow as workflows, workspace
 from runwright.config import dock_state, merge, migrated_capacity, plugin_version, project_config, registered_dir, upgrade_lock
 from runwright.engine import Ports, RunState
+from runwright.ports.worktrees import NOT_OURS
 
 # also accepts the adze tag
 ORDERS_BLOCK = re.compile(r"```toml[ \t]+#[ \t]*(?:runwright|adze)[ \t]*\n(.*?)```", re.DOTALL)
@@ -154,20 +155,31 @@ def _check_abandonable(state: RunState) -> None:
 def _remove_worktrees(ports: Ports, state: RunState) -> tuple[list[str], list[str]]:
     """Remove the worktree of each repo of the run; return the removed paths and one report line per path that stayed.
 
-    The state is written after each removal; a failure does not stop the following ones and leaves its path in the
-    state."""
+    The state is written after each one; a failure does not stop the following ones and leaves its path in the state."""
     removed, left_over = [], []
     for slot in (state.context.get("repos") or {}).values():
-        if path := slot.get("worktree"):
-            try:
-                ports.worktrees.remove(path)
-            except Exception as error:
-                left_over.append(f"worktree {path} not removed: {error}")
-                continue
-            del slot["worktree"]
-            ports.store.save_run(asdict(state))
+        path = slot.get("worktree")
+        if not path:
+            continue
+        if ports.worktrees.keeps(path):
+            left_over.append(f"worktree {path} kept: {NOT_OURS}")
+        elif error := _removal_error(ports, path):
+            left_over.append(f"worktree {path} not removed: {error}")
+            continue
+        else:
             removed.append(path)
+        del slot["worktree"]
+        ports.store.save_run(asdict(state))
     return removed, left_over
+
+
+def _removal_error(ports: Ports, path: str) -> str | None:
+    """Remove the worktree; the reason when it cannot be."""
+    try:
+        ports.worktrees.remove(path)
+    except Exception as error:
+        return str(error) or type(error).__name__
+    return None
 
 
 def _branches_kept(state: RunState) -> list[str]:

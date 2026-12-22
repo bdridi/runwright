@@ -302,17 +302,17 @@ class TestRemoveIsSafeToRepeat(WorktreesOfAClone):
         GitWorktrees(self.root, run=overtaken).remove(path)
 
     def test_a_folder_git_does_not_know_as_a_worktree_is_nothing_to_remove_whatever_the_language(self):
-        folder = self.clone / "sub"
-        folder.mkdir()
+        folder = self.clone / "worktrees" / "sub"
+        folder.mkdir(parents=True)
 
         with unittest.mock.patch.dict(os.environ, {"LC_ALL": "fr_FR.UTF-8"}):
-            self.worktrees.remove(str(folder))
+            GitWorktrees(self.clone / "worktrees").remove(str(folder))
 
         self.assertTrue(folder.is_dir())
 
     def test_a_folder_outside_any_repository_is_refused_and_left_in_place(self):
-        folder = self.tmp / "plain"
-        folder.mkdir()
+        folder = self.root / "plain"
+        folder.mkdir(parents=True)
 
         with self.assertRaisesRegex(WorktreeError, "not a git repository"):
             self.worktrees.remove(str(folder))
@@ -321,9 +321,54 @@ class TestRemoveIsSafeToRepeat(WorktreesOfAClone):
 
     def test_the_clone_itself_is_never_removed(self):
         with self.assertRaisesRegex(WorktreeError, "is a main working tree"):
-            self.worktrees.remove(str(self.clone))
+            GitWorktrees(self.tmp).remove(str(self.clone))
 
         self.assertTrue((self.clone / "f.txt").is_file())
+
+
+class TestAWorktreeOutsideRunwrightsFolder(WorktreesOfAClone):
+    """Director's decision, 2026-12-22: the worktree the director made by hand is used, never removed."""
+
+    def made_by_hand(self, folder) -> Path:
+        git(self.clone, "worktree", "add", "-q", "-b", BRANCH, folder)
+        (folder / "notes.txt").write_text("not committed")
+        return folder
+
+    def assert_kept(self, folder):
+        self.assertTrue(self.worktrees.keeps(str(folder)))
+        self.worktrees.remove(str(folder))
+        self.assertEqual("not committed", (folder / "notes.txt").read_text())
+        self.assertIn(str(folder.resolve()), git(self.clone, "worktree", "list", "--porcelain"))
+
+    def test_it_is_given_back_and_left_in_place_with_its_files(self):
+        folder = self.made_by_hand(self.tmp / "mine")
+
+        self.assertTrue(os.path.samefile(folder, self.create()))
+        self.assert_kept(folder)
+
+    def test_a_folder_whose_path_only_starts_like_the_root_is_outside(self):
+        self.assert_kept(self.made_by_hand(self.tmp / "home" / "worktrees-of-mine"))
+
+    def test_a_link_inside_the_root_to_a_worktree_outside_is_outside(self):
+        folder = self.made_by_hand(self.tmp / "mine")
+        self.root.mkdir(parents=True)
+        (self.root / "link").symlink_to(folder)
+
+        self.assertTrue(self.worktrees.keeps(str(self.root / "link")))
+
+    def test_a_worktree_of_ours_is_removed_by_any_path_that_leads_to_it(self):
+        """macOS: git lists /private/var/... for a root given as /var/..."""
+        (self.tmp / "alias").symlink_to(self.tmp / "home")
+        path = self.create()
+        by_the_link = GitWorktrees(self.tmp / "alias" / "worktrees")
+
+        self.assertFalse(by_the_link.keeps(os.path.realpath(path)))
+        by_the_link.remove(os.path.realpath(path))
+
+        self.assertFalse(os.path.exists(path))
+
+    def test_one_already_gone_is_not_kept(self):
+        self.assertFalse(self.worktrees.keeps(str(self.tmp / "gone")))
 
 
 class TestAFetchAnotherRunOvertakes(WorktreesOfAClone):

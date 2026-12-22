@@ -34,6 +34,10 @@ only; the run measures exactly 500 code lines for a ceiling of 500 (`tests/test_
    Dropped: `open_box` (a mailbox belongs to its address and exists as soon as one writes to it, ADR 0010),
    `unread_acked` (an acknowledgement of Runwright's own store consumes), `worker()` (no caller), `open_folder`
    (tmux opens a window in any folder).
+   **Amended (director's decision, 2026-12-22):** a branch's existing worktree is given back wherever it is, but
+   Runwright never removes one outside its own folder (`~/.runwright/worktrees/`): the director may have made it, and
+   its uncommitted files are theirs. `Worktrees` gains `keeps(path)`, true for such a worktree; `remove` leaves it in
+   place, which is not an error, and `cleanup` and `abandon` succeed and say it was kept.
 2. **`Ports` becomes `(code_host, mail, worktrees, sessions, store, config)`.** No composite adapter and no
    `orchestrator` name left at the end. `cli.wire` assembles the three adapters; there is no setting to pick one.
 3. **The order is mail, then worktrees, then sessions, and each port is extracted by its feature**, never as one

@@ -100,12 +100,15 @@ class _LabelHost(_Host):
 
 class _Worktrees:
     def __init__(self):
-        self.created, self.removed, self.groups = [], [], []
+        self.created, self.removed, self.groups, self.foreign = [], [], [], []
 
     def create(self, repo_path, branch, group):
         self.created.append((repo_path, branch))
         self.groups.append(group)
         return f"{repo_path}-wt"
+
+    def keeps(self, path):
+        return path in self.foreign
 
     def remove(self, path):
         self.removed.append(path)
@@ -794,6 +797,18 @@ class TestCleanupKeepsUnpushedCommits(unittest.TestCase):
         _git(self.origin, "branch", "-q", "-D", "runwright/12-x")
         _git(self.wt, "fetch", "-q", "--prune", "origin")
         self._removed()
+
+    def test_a_worktree_that_is_not_runwrights_is_kept_and_said_so_whatever_it_holds(self):
+        """#255, director's decision of 2026-12-22: nothing is removed, so nothing can be lost."""
+        self._commit("the director's own work")
+        self.ctx.ports.worktrees.foreign.append(self.wt)
+
+        done = actions.cleanup(self.ctx)
+
+        self.assertEqual(("ok", {"removed": None, "kept": self.wt, "reason": "not one of Runwright's worktrees"}),
+                         (done.result, done.data))
+        self.assertEqual([], self.ctx.ports.worktrees.removed)
+        self.assertNotIn("worktree", self.ctx.state.context["repos"]["app"])
 
     def test_a_commit_made_after_the_push_is_refused(self):
         self._commit("feat")

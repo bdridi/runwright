@@ -46,9 +46,12 @@ class GitWorktrees:
             self._fetch(repo_path)
             return self._add(repo_path, branch, path)
 
+    def keeps(self, path):
+        return os.path.isdir(path) and not Path(os.path.realpath(path)).is_relative_to(os.path.realpath(self._root))
+
     def remove(self, path):
-        """Remove the worktree, uncommitted files included; its branch stays."""
-        if not os.path.isdir(path):
+        """Remove the worktree, uncommitted files included; its branch stays. Never one outside Runwright's folder."""
+        if not os.path.isdir(path) or self.keeps(path):
             return
         code, output = self._run(["worktree", "remove", "--force", path], path)
         if code != 0 and os.path.isdir(path) and "is not a working tree" not in output:

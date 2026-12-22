@@ -13,6 +13,7 @@ from runwright import backlog, branches, drafts, issue_block, scope
 from runwright.config import field_names, project_name, queue_settings
 from runwright.isolation import run_environment
 from runwright.ports.code_host import RateLimited
+from runwright.ports.worktrees import NOT_OURS
 
 if TYPE_CHECKING:
     from runwright.engine import ActionContext, ActionResult
@@ -260,14 +261,17 @@ def mark_qualified(ctx: "ActionContext") -> "ActionResult":
 
 
 def cleanup(ctx: "ActionContext") -> "ActionResult":
-    """Remove the repo's worktree if there is one; `red`, removing nothing, if it holds commits that would be lost."""
-    mine = _slot(ctx)
+    """Remove the repo's worktree if there is one; `red`, removing nothing, if it holds commits that would be lost.
+    One the director made elsewhere is kept, and the result says so."""
+    mine, worktrees = _slot(ctx), ctx.ports.worktrees
+    if mine.get("worktree") and worktrees.keeps(mine["worktree"]):
+        return ActionResult("ok", {"removed": None, "kept": mine.pop("worktree"), "reason": NOT_OURS})
     refused = _would_lose_commits(mine)
     if refused:
         return refused
     path = mine.pop("worktree", None)
     if path:
-        ctx.ports.worktrees.remove(path)
+        worktrees.remove(path)
     return ActionResult("ok", {"removed": path})
 
 

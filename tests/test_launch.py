@@ -1012,6 +1012,21 @@ class AbandonTest(ParkedCase):
         self.assertEqual([f"Abandoned run {run_id}: removed 1 worktree(s)"], report)
         self.assertEqual("director", self.store.load_run(run_id)["context"]["abandoned"]["by"])
 
+    def test_abandon_keeps_a_worktree_that_is_not_runwrights_and_says_so(self):
+        """#255, director's decision of 2026-12-22."""
+        worktrees = self.ports.worktrees
+        path = worktrees.create("/r/api", "runwright/12-x", "app/api")
+        worktrees.foreign.append(path)
+        run_id = self.parked_run(context={"repos": {"api": {"worktree": path}}})
+
+        report = abandon(self.ports, run_id, "director")
+
+        self.assertEqual([f"Abandoned run {run_id}: removed 0 worktree(s)",
+                          f"worktree {path} kept: not one of Runwright's worktrees"], report)
+        self.assertEqual([path], worktrees.worktrees)
+        self.assertEqual([{"by": "director", "removed": []}], self.events(run_id, "run_abandoned"))
+        self.assertIn("abandoned", self.store.load_run(run_id)["context"])
+
     def test_an_abandoned_run_is_not_revived_by_run(self):
         run_id = self.parked_run(status="failed")
         abandon(self.ports, run_id, "director")
