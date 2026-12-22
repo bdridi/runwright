@@ -9,6 +9,8 @@ import os
 import unicodedata
 from pathlib import Path
 
+from runwright.roles import load_roles
+
 TRUSTED, UNTRUSTED, UNKNOWN = "trusted", "untrusted", "unknown"
 
 
@@ -20,6 +22,15 @@ def status(cli: str, folder: str, home: Path | None = None, environ=os.environ) 
     if projects is None:
         return UNKNOWN
     return TRUSTED if any(_accepted(projects.get(key)) for key in _keys(Path(folder))) else UNTRUSTED
+
+
+def required(config: dict) -> list[tuple[str, str, str]]:
+    """What a project's workers need: each agent tool of its roles, on each of its repositories, `(cli, repo, path)`."""
+    home = config["project_dir"]
+    repos = config.get("repos") or [{"name": Path(home).name, "path": home}]
+    tools = dict.fromkeys(role.cli for role in load_roles(config).values())
+    return [(cli, repo["name"], os.path.normpath(Path(home, repo["path"])))
+            for repo in repos if repo.get("path") for cli in tools]
 
 
 def _claude_projects(path: Path) -> dict | None:

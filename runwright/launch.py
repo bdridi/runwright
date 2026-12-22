@@ -12,8 +12,8 @@ import tomllib
 from dataclasses import asdict
 from datetime import UTC, datetime
 
-from runwright import actions, capacity, escalations, instructions, machine, quota, routing, scope, specs, triggers, trust as trusting, workflow as workflows, workspace
-from runwright.config import dock_state, merge, migrated_capacity, plugin_version, project_config, project_name, registered_dir, upgrade_lock
+from runwright import actions, capacity, escalations, instructions, machine, quota, routing, scope, specs, tool_trust, triggers, trust as trusting, workflow as workflows, workspace
+from runwright.config import dock_state, merge, migrated_capacity, plugin_version, project_config, project_name, registered_dir, registry_aliases, upgrade_lock
 from runwright.engine import Ports, RunState
 
 # also accepts the adze tag
@@ -52,6 +52,7 @@ def launch(ports: Ports, config: dict, workflow: str, project: str, issue: int |
     _check_budget(mission)
     config = _config_of(config, mission)
     check_triggers(config, mission)
+    _check_trusted(ports, config, project)
     _check_capacity(ports, config, flow, project, mission)
     state = _new_state(ports, config, flow, project, item, request, mission, trust, gates, owner)
     _brief_first_workers(state, flow, instruction)
@@ -213,6 +214,7 @@ def _resume(ports: Ports, config: dict, state: RunState, instruction: str | None
     _check_not_already_played(ports, state.project, state.issue)
     flow = known_workflow(config, state.workflow)
     mission = ports.store.mission(state.mission) if state.mission else None
+    _check_trusted(ports, config, state.project)
     _check_capacity(ports, _config_of(config, mission), flow, state.project, mission)
     _prepare(ports, config, state, flow, instruction)
     revive(ports, state)
@@ -399,6 +401,14 @@ def check_triggers(config: dict, mission: dict | None = None) -> None:
         triggers.check(config, capacity.layers_of(config, mission))
     except triggers.TriggerError as error:
         raise LaunchRefused(str(error)) from error
+
+
+def _check_trusted(ports: Ports, config: dict, project: str) -> None:
+    """A worker would stop on its tool's question: each tool must trust each repository; `unknown` refuses nothing."""
+    for cli, _, path in tool_trust.required({**config, "project_dir": _project_dir(config)}):
+        if ports.sessions.trusts(cli, path) == tool_trust.UNTRUSTED:
+            raise LaunchRefused(f"{cli} does not trust {path} yet: run `runwright trust --project "
+                                f"{registry_aliases(config).get(project, project)}` and answer its question")
 
 
 def known_workflow(config: dict, name: str):

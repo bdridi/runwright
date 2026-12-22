@@ -119,5 +119,19 @@ class UnknownTest(TrustCase):
         self.assertEqual(self.status(cli="codex"), "unknown")
 
 
+class RequiredTest(unittest.TestCase):
+    def test_each_tool_of_the_roles_is_required_on_each_repository_once(self):
+        config = {"project_dir": "/work/orchard", "repos": [{"name": "specs", "path": "/work/orchard"},
+                                                            {"name": "api", "path": "../api"}, {"name": "lost"}],
+                  "roles": {"product": {}, "developer": {"cli": "codex"}, "reviewer": {"cli": "claude"}}}
+        self.assertEqual(tool_trust.required(config), [
+            ("claude", "specs", "/work/orchard"), ("codex", "specs", "/work/orchard"),
+            ("claude", "api", "/work/api"), ("codex", "api", "/work/api")])
+
+    def test_a_project_without_repositories_is_its_own_folder(self):
+        self.assertEqual(tool_trust.required({"project_dir": "/work/orchard", "roles": {"product": {}}}),
+                         [("claude", "orchard", "/work/orchard")])
+
+
 if __name__ == "__main__":
     unittest.main()
