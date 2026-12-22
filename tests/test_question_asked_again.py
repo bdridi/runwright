@@ -168,6 +168,66 @@ class HeldQuestionTest(AskAgainCase):
         self.assertEqual(self.ask(to="architect"), "sqlite")
 
 
+class DuringAConsultTest(AskAgainCase):
+    """The owner answers a question with a `consult`: the run deals with it, its asker asks it again meanwhile."""
+
+    CONSULT = CODE + ":consult"
+
+    def consulting(self, asker=CODE, question="which lib?"):
+        run = self.started_run()
+        if asker != CODE:  # the asker is the relay of the developer's question
+            self.ask(to="architect", question="which design?")
+            run.play(wait=False)
+        self.ask(unit=asker, question=question)
+        self.assertEqual(run.play(wait=False), "escalated")
+        self.assertEqual(self.remedy(run, remedy="consult", role="product", instruction="settle it"), "waiting")
+        return run
+
+    def test_the_question_asked_again_escalates_nothing_while_the_consulted_role_works(self):
+        for asker in (CODE, CODE + ":relay"):
+            with self.subTest(asker=asker):
+                self.setUp()
+                run = self.consulting(asker)
+
+                self.ask(unit=asker)
+
+                self.assertEqual(run.play(wait=False), "waiting")
+                self.assertEqual(len(self.escalations()), 1)
+                self.assertEqual(self.roles_started()[-1], "product")
+
+    def test_the_question_asked_again_does_not_take_the_place_of_the_consulted_role_s_question(self):
+        for asker in (CODE, CODE + ":relay"):
+            with self.subTest(asker=asker):
+                self.setUp()
+                run = self.consulting(asker)
+                self.ask(unit=self.CONSULT, question="which budget?")
+                self.assertEqual(run.play(wait=False), "escalated")
+
+                self.ask(unit=asker)
+                run.play(wait=False)
+                self.remedy(run, remedy="answer", answer="100 euros")
+
+                self.assertEqual(self.ask(unit=self.CONSULT, question="which budget?"), "100 euros")
+                self.assertIsNone(self.ask(unit=asker))
+
+    def test_a_question_to_a_role_starts_no_worker_during_a_consult(self):
+        run = self.consulting()
+
+        self.ask(to="architect", question="which design?")
+
+        self.assertEqual(run.play(wait=False), "waiting")
+        self.assertEqual(self.roles_started(), ["developer", "product"])
+
+    def test_a_dead_consulted_worker_is_noticed_while_the_asker_keeps_asking(self):
+        run = self.consulting()
+        for _ in range(10):  # two nudges then the alert, 20 minutes apart; the asker asks every 9 minutes
+            self.clock.now += 540
+            self.ask()
+            run.play(wait=False)
+
+        self.assertEqual([body["cause"] for body in self.escalations()], ["question", "worker.dead"])
+
+
 class TwoAskersTest(AskAgainCase):
     def test_the_first_of_two_questions_to_the_owner_is_recovered_when_it_is_asked_again(self):
         """Two branches ask the owner: the second escalation replaces the first, and `answer` goes to the second."""

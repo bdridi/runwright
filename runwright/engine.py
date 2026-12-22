@@ -213,6 +213,8 @@ class Run:
         body, consult = message.body, (self.state.waiting or {}).get("consult")
         if consult and body.get("unit") == consult["unit"]:  # the consulted role asks the owner
             return self._escalate("question", body.get("question", ""), body.get("ask_id"))
+        if consult:  # its report restarts the node and its askers; until then, they do not count as active
+            return self._log("question", self.state.node, body)
         unit = self._live_unit(message)
         if unit is None:
             return
