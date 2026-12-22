@@ -291,6 +291,8 @@ A role (config `[roles.<name>]`): `skill`, `cli` (`claude` by default), `model`,
 load, the item (issue/request), the node, what to read, the instruction, the
 useful reports, and **how to report**:
 `runwright report --result <r> --summary "..." [--data-file f.json]`, `runwright ask --to <role|owner> "question"`.
+One `ask` waits at most 9 minutes (`cli.ASK_WAIT_SECONDS`, under the 10 minutes a worker's shell tool allows a command),
+then says the question is pending; the same command run again waits for the same question (§7.2).
 
 **The core and the method of a role** (`runwright/instructions.py`, ADR 0002). The **core** is the skill,
 `skills/<skill>/SKILL.md`: what another node or the engine reads; no layer replaces it. The **method**,

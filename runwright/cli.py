@@ -33,6 +33,7 @@ class CommandError(Exception):
     """A command that cannot succeed; the message is displayed as it is, in English."""
 
 
+ASK_WAIT_SECONDS = 540  # one `runwright ask`: under the 10 minutes a worker's shell tool allows a command
 REFUSALS = (LaunchRefused, upgrading.UpgradeRefused, defects.DefectRefused, docking.DockRefused)
 
 
@@ -47,7 +48,7 @@ def wire(project_dir: str, store_path=default_path) -> tuple[Ports, dict]:
         mail = FakeMail()
         return Ports(FakeCodeHost(), mail, FakeOrchestrator(mail), store, config), config
     orca = Orca(boxes_path=str(runwright_home() / "orca-boxes.json"))
-    mail = SqliteMail(str(runwright_home() / "mail.db"))
+    mail = SqliteMail(str(runwright_home() / "mail.db"), ask_timeout=ASK_WAIT_SECONDS)
     return Ports(GitHub(), mail, orca, SqliteStore(store_path()), config), config
 
 
@@ -285,7 +286,7 @@ def _ask(args, wiring) -> int:
     answer = ports.mail.ask(f"run:{args.run}", body, _worker_identity())
     if answer is None:
         print(f"No answer yet: question {body['ask_id']} (sent to {args.to}) is pending. "
-              "Wait for the answer: do not guess, do not ask again, do not report blocked.")
+              "Run the same command again to keep waiting: do not guess, do not reword it, do not report blocked.")
         return 1
     print(answer)
     return 0

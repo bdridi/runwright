@@ -218,7 +218,18 @@ class CliTest(unittest.TestCase):
         run_id = self.launched()
         code, out, _ = self.call("ask", "--run", run_id, "--unit", "u:1", "--to", "architect", "which db?")
         self.assertEqual(code, 1)
-        self.assertIn("No answer yet", out)
+        ask_id = self.ports.mail.messages_to(f"run:{run_id}", "question")[0].body["ask_id"]
+        self.assertEqual(out, f"No answer yet: question {ask_id} (sent to architect) is pending. Run the same command "
+                              "again to keep waiting: do not guess, do not reword it, do not report blocked.\n")
+
+    def test_one_ask_waits_less_than_the_ten_minutes_of_a_worker_command(self):
+        self.close_wired_stores()
+        with tempfile.TemporaryDirectory() as home, \
+                mock.patch.dict(os.environ, {"RUNWRIGHT_HOME": home, "RUNWRIGHT_DB": f"{home}/runwright.db"}), \
+                mock.patch.object(cli, "SqliteMail") as mail:
+            os.environ.pop("RUNWRIGHT_FAKE", None)  # `patch.dict` puts it back on exit
+            cli.wire(home)
+        mail.assert_called_once_with(f"{home}/mail.db", ask_timeout=540)
 
     def test_monitor_plays_one_loop(self):
         self.config["monitor"] = {"interval_seconds": 0}

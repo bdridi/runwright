@@ -79,7 +79,8 @@ def _how_to_answer(role: Role, state, unit_key: str) -> str:
         "When you are done, report once:\n"
         f'  runwright report --run {state.id}{unit} --result <result> --summary "<what you did>" [--data-file data.json]\n'
         f"Allowed results: {results}.\n"
-        "If you are blocked by a question, ask: the command waits and prints the answer:\n"
+        "If you are blocked by a question, ask: the command waits and prints the answer; give it a 10-minute timeout.\n"
+        "If it ends or is cut before the answer, run it again as it is: it waits for the same question.\n"
         f'  runwright ask --run {state.id}{unit} --to <role|owner> "<question>"\n'
         "Before a long step (starting Docker or a database, a long build), say what you are doing, so the run knows\n"
         "you are not stuck:\n"
