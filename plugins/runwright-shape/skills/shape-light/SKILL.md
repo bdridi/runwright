@@ -1,6 +1,6 @@
 ---
 name: shape-light
-description: Interactive shaping in a Claude cloud session, with no `runwright` CLI, no machine and no Orca. Frames a request live with the product role, takes the architect's advice through a subagent, writes the features on the session's own branch and, on the director's go, opens their pull request, then publishes its issues once the director merged it. Use as `/runwright-shape:shape-light "<request>"` from the project's folder.
+description: Interactive shaping in a Claude cloud session, with no `runwright` CLI and no machine. Frames a request live with the product role, takes the architect's advice through a subagent, writes the features on the session's own branch and, on the director's go, opens their pull request, then publishes its issues once the director merged it. Use as `/runwright-shape:shape-light "<request>"` from the project's folder.
 usage: '/runwright-shape:shape-light "<request>"'
 examples:
   - '/runwright-shape:shape-light "let a user export their notes"'

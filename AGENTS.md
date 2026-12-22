@@ -20,7 +20,7 @@ While shaping, never edit production code, tests or config and never create a br
   shape light runs the resolver (ADR 0005): no newer syntax nor standard library module.
 - A module has a single purpose. A public function reads like a story: named steps, a single level of abstraction;
   the details go down into well-named private functions. Readability beats cleverness.
-- The engine (`runwright/engine.py`) imports neither `runwright.adapters` nor GitHub nor Orca.
+- The engine (`runwright/engine.py`) imports neither `runwright.adapters` nor GitHub nor tmux.
 - **The engine's budget is a signal, not a constraint to work around.** The run is `runwright/engine.py` plus every
   module written for it (`units.py`, `escalations.py`, `finish.py`…): its size is counted over the whole
   (`tests/test_engine_budget.py`). Target ~400 lines, ceiling 500. When we get close to it, **we stop and simplify**:
@@ -33,7 +33,8 @@ While shaping, never edit production code, tests or config and never create a br
 - A setting of `config/default.toml` is written as one key line (or a value on several indented lines), its comment
   at the end of the line then on the indented lines that follow: the commented config file copies it as is. A setting
   that only makes sense for the whole machine is declared machine-only; it does not go into a project's file.
-- Every port has a `fake` adapter; tests never touch the real GitHub nor the real Orca.
+- Every port has a `fake` adapter; tests never touch the real GitHub; real tmux only on a throwaway
+  socket, real git only in temporary folders.
 - The skill of a role or an agent (`skills/<skill>/SKILL.md`) is its **core**: everything another node or the engine
   reads (scope, git rights, `ask` / `report`, end, gates, charter, trust, formats another role reads back). Its way of
   working, the **method**, is in `skills/<skill>/method.md`, which a layer can replace or complete: a mechanism never

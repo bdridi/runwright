@@ -1,7 +1,7 @@
 # Diagnosing Runwright itself
 
-- Reproduce with the fakes only: `FakeCodeHost`, `FakeOrchestrator`, `SqliteStore(":memory:")`, or the `Banc` of
-  `tests/test_e2e.py` to play a whole workflow. Never the real GitHub, never the real Orca.
+- Reproduce with the fakes only: `FakeCodeHost`, `FakeMail`, `FakeWorktrees`, `FakeSessions`, `SqliteStore(":memory:")`,
+  or the `Bench` of `tests/test_e2e.py` to play a whole workflow. Never the real GitHub, never the real tmux.
 - The run that saw the defect is in the machine's base: read it, never write it:
   `sqlite3 -readonly ~/.runwright/runwright.db "SELECT kind, node, data_json FROM events WHERE run_id = '<run>'"`.
 - The defect may live in a skill (`skills/<role>/SKILL.md`) or a workflow (`workflows/*.yaml`), not in the code: say
