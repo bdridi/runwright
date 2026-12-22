@@ -1,6 +1,8 @@
 """The bridge's sidebar (specs/features/bridge-sidebar.md): its list, its view and its choices, without a screen."""
 
+import curses
 import unittest
+from unittest import mock
 
 from runwright import sidebar
 
@@ -95,6 +97,82 @@ class ChoiceTest(unittest.TestCase):
         self.assertEqual(self.selection.current(now=10_000), "@2")
         self.selection.clear()
         self.assertIsNone(self.selection.current(now=10_000))
+
+
+class HoverTest(unittest.TestCase):
+    def setUp(self):
+        self.lines = sidebar.layout(sidebar.entries(EXAMPLE))
+        self.selection = sidebar.Selection()
+
+    def lit(self, now) -> list[str]:
+        rows = sidebar.render(self.lines, 0, 20, 27, "@1", self.selection.current(now))
+        return [segment.text.strip() for row in rows for segment in row if segment.lit]
+
+    def test_c5_the_line_under_the_mouse_is_lit_and_goes_out_after_the_last_move(self):
+        self.selection.hovered("@5", now=100)
+        self.assertEqual(self.lit(now=101.4), ["build-12-913a  developer"])
+        self.selection.hovered("@5", now=101.4)
+        self.assertEqual(self.lit(now=102.8), ["build-12-913a  developer"])
+        self.assertEqual(self.lit(now=102.9), [])
+
+    def test_c5_nothing_is_lit_over_a_project_nor_an_empty_row(self):
+        for y in (0, 15):
+            self.selection.hovered("@5", now=100)
+            self.selection.hovered(sidebar.at(self.lines, 0, 20, y), now=100)
+            self.assertEqual(self.lit(now=100), [])
+
+    def test_c5_the_lit_line_is_not_the_mark_of_the_session_shown(self):
+        self.selection.hovered("@2", now=100)
+        self.assertEqual(self.lit(now=100), ["monitor"])
+        self.assertEqual(drawn(self.lines, lit="@2")[1:3], ["> first-mate", "  monitor"])
+
+    def test_a_key_after_a_move_lights_its_line_for_good(self):
+        self.selection.hovered("@2", now=100)
+        self.selection.moved_by_keys("@3")
+        self.assertEqual(self.selection.current(now=200), "@3")
+
+
+class ColoursTest(unittest.TestCase):
+    def palette(self, colours: int) -> sidebar.Palette:
+        for name, double in (("has_colors", lambda: colours > 0), ("init_pair", self.pairs_made),
+                             ("color_pair", lambda number: number << 8)):
+            patch = mock.patch.object(curses, name, double)
+            patch.start()
+            self.addCleanup(patch.stop)
+        patch = mock.patch.object(curses, "COLORS", colours, create=True)
+        patch.start()
+        self.addCleanup(patch.stop)
+        return sidebar.Palette()
+
+    def setUp(self):
+        self.pairs: dict[int, tuple[int, int]] = {}
+        self.lit = sidebar.Segment("monitor", "plain", lit=True)
+
+    def pairs_made(self, number, text, background):
+        self.pairs[number] = (text, background)
+
+    def test_c5_the_band_follows_the_background_of_the_terminal(self):
+        palette = self.palette(256)
+        for theme, band in (("unknown", (16, 250)), ("light", (16, 253)), ("dark", (231, 238)), ("light", (16, 253))):
+            palette.theme = theme
+            self.assertEqual(self.pairs[sidebar.attributes(self.lit, palette) >> 8], band)
+        self.assertEqual(len(self.pairs), 3)  # each pair is made once
+
+    def test_c5_without_256_colours_the_band_is_in_reverse_video(self):
+        for colours in (0, 8):
+            self.assertEqual(sidebar.attributes(self.lit, self.palette(colours)), curses.A_REVERSE)
+
+    def test_a_projects_name_is_bold_and_a_session_plain(self):
+        palette = self.palette(256)
+        self.assertEqual([sidebar.attributes(sidebar.Segment("", style), palette) for style in ("heading", "plain", "shown")],
+                         [curses.A_BOLD, curses.A_NORMAL, curses.A_NORMAL])
+
+    def test_c5_the_terminals_answer_says_its_background(self):
+        for reply, theme in (("]11;rgb:ffff/ffff/ffff", "light"), ("]11;rgb:0000/0000/0000", "dark"),
+                             ("]11;rgb:1e1e/2a2a/ffff", "dark"), ("]11;rgb:ff/ff/f0", "light"),
+                             ("]11;rgb:ffff/ff", None), ("]11;rgb:zz/zz/zz", None), ("[<0;1;1M", None), ("", None)):
+            with self.subTest(reply=reply):
+                self.assertEqual(sidebar.theme_of(reply), theme)
 
 
 if __name__ == "__main__":

@@ -3,6 +3,8 @@
 It reads the windows of Runwright's tmux server that carry a handle, and shows the chosen one in the bridge's right pane.
 """
 
+import curses
+import math
 import re
 from collections.abc import Iterable
 from typing import NamedTuple
@@ -15,6 +17,12 @@ OF_A_RUN = re.compile(r"(\S+) (\S+-(?:\d+|req)-[0-9a-f]{4})")  # the window of a
 ENTRY_KINDS = {"name"}  # the kinds of lines that stand for their session
 UP, DOWN = "up", "down"  # the marks of what is hidden above and below
 EDGE = 2  # rows kept free above and below a session scrolled to: the marks cover the first and the last one
+
+HOVER_SECONDS = 1.5  # tmux never says the mouse left the pane: a line it no longer moves on goes out by itself
+# The band under the mouse, as (text, background) in 256 colours. The text is set too: the terminal's own would be
+# unreadable the day the terminal changes its theme after it told it.
+BANDS = {"light": (16, 253), "dark": (231, 238), "unknown": (16, 250)}
+BACKGROUND = re.compile(r"\]11;rgb:([0-9a-f]{2})[0-9a-f]{0,2}/([0-9a-f]{2})[0-9a-f]{0,2}/([0-9a-f]{2})[0-9a-f]{0,2}", re.I)
 
 
 class Entry(NamedTuple):
@@ -125,16 +133,55 @@ def step(entries: list[Entry], window: str | None, delta: int) -> str | None:
 
 
 class Selection:
-    """The line that is lit."""
+    """The line that is lit: by the keys, until another choice; by the mouse, as long as it moves there."""
 
     def __init__(self):
-        self._window: str | None = None
+        self.clear()
 
     def moved_by_keys(self, window: str | None) -> None:
-        self._window = window
+        self._window, self._ends = window, math.inf
+
+    def hovered(self, window: str | None, now: float) -> None:
+        self._window, self._ends = window, now + HOVER_SECONDS
 
     def clear(self) -> None:
-        self._window = None
+        self._window, self._ends = None, math.inf
 
     def current(self, now: float) -> str | None:
-        return self._window
+        return self._window if now < self._ends else None
+
+
+# ---------- the colours ----------
+
+class Palette:
+    """The colours of the terminal, as curses attributes; `theme` is what it said of its background."""
+
+    def __init__(self):
+        self.theme = "unknown"
+        self._pairs: dict[tuple[int, int], int] = {}
+
+    def band(self) -> int:
+        if not curses.has_colors() or curses.COLORS < 256:
+            return curses.A_REVERSE
+        return self._pair(*BANDS[self.theme])
+
+    def _pair(self, text: int, background: int) -> int:
+        if (text, background) not in self._pairs:
+            self._pairs[text, background] = len(self._pairs) + 1
+            curses.init_pair(self._pairs[text, background], text, background)
+        return curses.color_pair(self._pairs[text, background])
+
+
+def attributes(segment: Segment, palette: Palette) -> int:
+    if segment.lit:
+        return palette.band()
+    return {"heading": curses.A_BOLD, "more": curses.A_DIM}.get(segment.style, curses.A_NORMAL)
+
+
+def theme_of(reply: str) -> str | None:
+    """`light` or `dark`, from what a terminal answers when asked for its background."""
+    background = BACKGROUND.fullmatch(reply)
+    if background is None:
+        return None
+    red, green, blue = (int(part, 16) for part in background.groups())
+    return "light" if 0.2126 * red + 0.7152 * green + 0.0722 * blue > 127 else "dark"
