@@ -60,7 +60,7 @@ class OpenBridgeTest(unittest.TestCase):
     def open(self, terminal=True, clipboard="/usr/bin/pbcopy") -> int:
         with mock.patch("runwright.bridge.subprocess.call", return_value=0) as self.attached, \
                 mock.patch("runwright.bridge.shutil.which", return_value=clipboard):
-            return bridge.open_bridge(self.servers, self.environ, lambda: terminal)
+            return bridge.open_bridge(self.servers, self.environ, lambda: terminal, lambda: (120, 40))
 
     def test_c1_the_first_start_is_one_invocation_every_option_before_the_session(self):
         self.open()
@@ -72,7 +72,7 @@ class OpenBridgeTest(unittest.TestCase):
             ["-g", "mouse", "on"], ["-g", "default-terminal", "tmux-256color"], ["-s", "escape-time", "0"],
             ["-s", "extended-keys", "on"], ["-s", "set-clipboard", "on"], ["-g", "focus-events", "on"],
             ["-g", "pane-border-style", "fg=colour238"], ["-g", "pane-active-border-style", "fg=colour238"]])
-        self.assertEqual(commands[-1][:4], ["new-session", "-d", "-s", "bridge"])
+        self.assertEqual(commands[-1][:8], ["new-session", "-d", "-s", "bridge", "-x", "120", "-y", "40"])
 
     def test_c1_the_right_pane_attaches_to_the_factory_again_and_again_and_ends_with_it(self):
         self.open()

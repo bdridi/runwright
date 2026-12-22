@@ -17,9 +17,9 @@ from runwright.ports.sessions import MACHINE_GROUP, SessionsUnavailable
 SOCKET, SESSION = "runwright-bridge", "bridge"
 WIDTH = 28  # columns of the sidebar
 OPTIONS = (("-g", "default-shell", "/bin/sh"), ("-g", "prefix", "None"), ("-g", "prefix2", "None"),
-           ("-g", "status", "off"), ("-g", "mouse", "on"), ("-g", "default-terminal", "tmux-256color"), ("-s", "escape-time", "0"),
-           ("-s", "extended-keys", "on"), ("-s", "set-clipboard", "on"), ("-g", "focus-events", "on"),
-           ("-g", "pane-border-style", "fg=colour238"), ("-g", "pane-active-border-style", "fg=colour238"))
+           ("-g", "status", "off"), ("-g", "mouse", "on"), ("-g", "default-terminal", "tmux-256color"),
+           ("-s", "escape-time", "0"), ("-s", "extended-keys", "on"), ("-s", "set-clipboard", "on"),
+           ("-g", "focus-events", "on"), ("-g", "pane-border-style", "fg=colour238"), ("-g", "pane-active-border-style", "fg=colour238"))
 KEYS = (["bind-key", "-n", "F12", "select-pane", "-t", ":.+"],  # the way to the sidebar by the keyboard
         ["bind-key", "-n", "M-Enter", "send-keys", "S-Enter"],  # for a terminal that cannot send Shift+Enter
         ["unbind-key", "-n", "MouseDrag1Border"])
@@ -30,16 +30,21 @@ def sidebar_command(right_pane: str) -> str:
     return shlex.join(["exec", sys.executable, str(plugin_root() / "bin" / "runwright"), "sidebar", right_pane])
 
 
-def open_bridge(call=tmux.call, environ=os.environ, isatty=lambda: sys.stdin.isatty(), factory: str = tmux.SOCKET,
-                view: str = SOCKET, sidebar=sidebar_command) -> int:
+def terminal_size() -> tuple[int, int]:
+    """The columns and lines of the caller's terminal."""
+    return os.get_terminal_size(sys.stdin.fileno())
+
+
+def open_bridge(call=tmux.call, environ=os.environ, isatty=lambda: sys.stdin.isatty(), size=terminal_size,
+                factory: str = tmux.SOCKET, view: str = SOCKET, sidebar=sidebar_command) -> int:
     """Show the bridge on the caller's terminal until they leave: the one already open, else a new one."""
-    return _Bridge(call, environ, factory, view, sidebar).open(isatty())
+    return _Bridge(call, environ, size, factory, view, sidebar).open(isatty())
 
 
 class _Bridge:
-    def __init__(self, call, environ, factory: str, view: str, sidebar):
+    def __init__(self, call, environ, size, factory: str, view: str, sidebar):
         self._call, self._environ, self._env = call, environ, tmux.outside_tmux(environ)
-        self._factory, self._view, self._sidebar = factory, view, sidebar
+        self._size, self._factory, self._view, self._sidebar = size, factory, view, sidebar
 
     def open(self, in_a_terminal: bool) -> int:
         self._refuse_where_it_cannot_open(in_a_terminal)
@@ -69,10 +74,15 @@ class _Bridge:
             self._add_sidebar(open_panes[0] if open_panes else self._start())
 
     def _start(self) -> str:
-        """Start the server with its right pane; return its id. The director's tmux configuration is not read."""
+        """Start the server with its right pane; return its id. The director's tmux configuration is not read.
+
+        At the size of the terminal: tmux 3.8 forgets to tell a program the resize it is starting in, and the sidebar
+        would draw for the former size."""
+        columns, lines = self._size()
         options = [word for option in OPTIONS for word in ("set-option", *option, ";")]
         return self._ask(["-f", "/dev/null", "start-server", ";", *options,
-                          "new-session", "-d", "-s", SESSION, "-P", "-F", "#{pane_id}", self._client_command()])
+                          "new-session", "-d", "-s", SESSION, "-x", str(columns), "-y", str(lines),
+                          "-P", "-F", "#{pane_id}", self._client_command()])
 
     def _client_command(self) -> str:
         """A director who detaches by reflex is attached again; when Runwright's server ends, so does the bridge."""
