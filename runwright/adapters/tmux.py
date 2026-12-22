@@ -1,0 +1,126 @@
+"""The tmux adapter of the sessions port: a session is a window of Runwright's own tmux server (ADR 0011).
+
+The server has its own socket: the director's tmux sessions never meet it. A group is a tmux session, `machine` or the
+name of a project. A window is found again by the handle Runwright mints and writes on it (the option `@runwright`),
+never by its id, which a new server gives again, nor by its name, which is the director's.
+"""
+
+import os
+import secrets
+import subprocess
+import time
+from pathlib import Path
+
+from runwright.ports.sessions import MACHINE_GROUP, SessionsUnavailable
+
+SOCKET = "runwright"
+HANDLE_OPTION = "@runwright"
+CALLERS_TMUX = ("TMUX", "TMUX_PANE")  # the tmux Runwright is called from is never the factory's
+KEEPER = "exec sleep 2147483647"  # a server whose last window closes exits
+SERVER_OPTIONS = (("remain-on-exit", "on"),  # a session that ended keeps its last screen, until its window is closed
+                  ("detach-on-destroy", "off"), ("automatic-rename", "off"), ("allow-rename", "off"))
+INSTALL_TMUX = "install tmux 3.2 or later (macOS: `brew install tmux`)"
+
+
+def _tmux(args: list[str], socket: str, env: dict) -> tuple[int, str]:
+    """Run `tmux <args>` on the socket; return its exit code and what it wrote."""
+    try:
+        done = subprocess.run(["tmux", "-L", socket, *args], capture_output=True, encoding="utf-8", errors="replace",
+                              env=env)
+    except FileNotFoundError:
+        raise SessionsUnavailable(f"tmux was not found on PATH: {INSTALL_TMUX}") from None
+    return done.returncode, done.stdout or done.stderr
+
+
+class Tmux:
+    def __init__(self, socket: str = SOCKET, run=_tmux, sleep=time.sleep, prompts: Path | None = None,
+                 permission_mode: str = "", environ=os.environ):
+        self._socket, self._run, self._sleep = socket, run, sleep
+        self._prompts, self._permission_mode, self._environ = prompts, permission_mode, environ
+
+    # ---------- the sessions ----------
+
+    def open_terminal(self, title: str, command: str, cwd: str, group: str) -> str:
+        """Open a window that runs `command` in the tmux session of the group; return its handle."""
+        handle = _new_handle()
+        self._open_window(title, command, cwd, _session_name(group), {"RUNWRIGHT_SESSION": handle})
+        return handle
+
+    # ---------- the details ----------
+
+    def _open_window(self, title: str, command: str, cwd: str, session: str, identity: dict) -> None:
+        _check_folder(cwd)
+        self._ensure_server()
+        variables = [word for name, value in identity.items() for word in ("-e", f"{name}={value}")]
+        window_id = self._create_window(session, ["-n", _literal(title), "-c", _literal(cwd), *variables,
+                                                  "-P", "-F", "#{window_id}", command])
+        self._mark(window_id, identity["RUNWRIGHT_SESSION"])
+
+    def _ensure_server(self) -> None:
+        """Start the server if it does not run: the machine's tmux session, its keeper and the options, in one go."""
+        if self._has_session(MACHINE_GROUP):
+            return
+        options = [["set-option", "-g", name, value] for name, value in SERVER_OPTIONS]
+        code, output = self._call(["new-session", "-d", "-s", MACHINE_GROUP, "-n", "keeper", KEEPER], *options)
+        if code != 0 and not self._has_session(MACHINE_GROUP):  # else another process has just started it
+            raise SessionsUnavailable(f"could not start Runwright's tmux server: {output.strip()}")
+
+    def _has_session(self, name: str) -> bool:
+        return self._call(["has-session", "-t", f"={name}"])[0] == 0
+
+    def _create_window(self, session: str, options: list[str]) -> str:
+        """Create the window, and its tmux session if it is the first one; return the window's id.
+
+        Another process may open or close the same tmux session in between: the second attempt sees it."""
+        for _ in range(2):
+            known = self._has_session(session)
+            where = ["new-window", "-d", "-t", f"={session}:"] if known else ["new-session", "-d", "-s", _literal(session)]
+            code, output = self._call([*where, *options])
+            if code == 0:
+                if not known:
+                    self._forget_identity(session)
+                return output.strip()
+        raise SessionsUnavailable(f"tmux could not open a window in the session {session}: {output.strip()}")
+
+    def _forget_identity(self, session: str) -> None:
+        """tmux keeps the variables of `new-session` for the next windows too: one the director opens there by hand would
+        pass for the first agent."""
+        self._call(["set-environment", "-t", f"={session}", "-u", "RUNWRIGHT_SESSION"])
+
+    def _mark(self, window_id: str, handle: str) -> None:
+        """Write the handle on the window; one that cannot carry it would never be found again: it is closed."""
+        code, output = self._call(["set-option", "-w", "-t", window_id, HANDLE_OPTION, handle])
+        if code != 0:
+            self._call(["kill-window", "-t", window_id])
+            raise SessionsUnavailable(f"tmux could not mark the window {window_id}: {output.strip()}")
+
+    def _call(self, *commands: list[str]) -> tuple[int, str]:
+        """Run the tmux commands in one invocation."""
+        args = [word for command in commands for word in (";", *map(_uncut, command))][1:]
+        env = {name: value for name, value in self._environ.items() if name not in CALLERS_TMUX}
+        return self._run(args, self._socket, env)
+
+
+def _new_handle() -> str:
+    return f"tmux:{secrets.token_hex(4)}"
+
+
+def _session_name(group: str) -> str:
+    """The tmux session of a group: tmux itself replaces `.` and `:`, and would not find the name it was given."""
+    return group.replace(".", "_").replace(":", "_")
+
+
+def _check_folder(cwd: str) -> None:
+    """tmux opens a window whose folder is missing in the home folder, without a word."""
+    if not os.path.isdir(cwd):
+        raise SessionsUnavailable(f"the folder {cwd} does not exist: no session can be opened there")
+
+
+def _literal(text: str) -> str:
+    """The text of an option tmux expands as a format (`#S`, `#{...}`, `#(...)`)."""
+    return text.replace("#", "##")
+
+
+def _uncut(word: str) -> str:
+    """tmux reads a `;` at the end of an argument as the end of the command."""
+    return f"{word[:-1]}\\;" if word.endswith(";") else word
