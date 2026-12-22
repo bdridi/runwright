@@ -9,6 +9,7 @@ import curses
 import math
 import os
 import re
+import shlex
 import sys
 import time
 from collections.abc import Iterable
@@ -26,6 +27,7 @@ UP, DOWN = "up", "down"  # the marks of what is hidden above and below
 EDGE = 2  # rows kept free above and below a session scrolled to: the marks cover the first and the last one
 
 REFRESH_SECONDS = 2
+CLIENT_TRIES, CLIENT_PAUSE = 10, 0.05  # a client takes a few hundredths of a second to attach
 KEY_WAIT, REPLY_WAIT = 500, 50  # milliseconds given to a key, and to what follows an Escape
 LONGEST_REPLY = 64
 ESCAPE, BELL = 27, 7
@@ -248,9 +250,9 @@ class Factory:
     """Runwright's sessions, as the bridge shows them: a client of their server, nested in the bridge's right pane."""
 
     def __init__(self, right_pane: str, call, ports, environ=os.environ, factory: str = tmux.SOCKET,
-                 view: str = bridge.SOCKET):
+                 view: str = bridge.SOCKET, sleep=time.sleep):
         self._right_pane, self._call, self._ports, self._environ = right_pane, call, ports, environ
-        self._factory, self._view = factory, view
+        self._factory, self._view, self._sleep = factory, view, sleep
         self._client = self._tmux(view, ["display-message", "-p", "-t", right_pane, "#{pane_tty}"]).strip()
 
     def listing(self) -> str:
@@ -261,11 +263,19 @@ class Factory:
         clients = self._tmux(self._factory, ["list-clients", "-F", "#{client_tty} #{window_id}"]).splitlines()
         return next((window for client, window in map(str.split, clients) if client == self._client), "")
 
-    def show(self, entry: Entry) -> None:
-        """Show the agent's own pane, out of the mode (scrolled up, a menu) it was left in."""
+    def show(self, entry: Entry) -> bool:
+        """Show the agent's own pane, out of the mode (scrolled up, a tree) it was left in; False when it cannot be.
+
+        A new client takes the terminal of the nested one. A client that only switched would keep the question or the
+        menu tmux had open in it (`kill-window? (y/n)`), and the next word typed would answer it."""
         target = entry.pane or entry.window
-        self._tmux(self._factory, ["switch-client", "-c", self._client, "-t", target, ";",
-                                   "copy-mode", "-q", "-t", target])
+        attach = f"exec tmux -L {shlex.quote(self._factory)} attach-session -t {target}"
+        replace = ["copy-mode", "-q", "-t", target, ";", "detach-client", "-t", self._client, "-E", attach]
+        for _ in range(CLIENT_TRIES):  # the client of the former choice may still be on its way
+            if self._ask(self._factory, replace)[0] == 0:
+                return True
+            self._sleep(CLIENT_PAUSE)
+        return False
 
     def focus(self) -> None:
         """Give the keyboard to the session shown, as the bridge itself does at a click."""
@@ -282,23 +292,26 @@ class Factory:
 
     def _tmux(self, server: str, args: list[str]) -> str:
         """What tmux answers; nothing when it refuses: the window may have closed in between."""
-        code, output = self._call(args, server, tmux.outside_tmux(self._environ))
+        code, output = self._ask(server, args)
         return output if code == 0 else ""
+
+    def _ask(self, server: str, args: list[str]) -> tuple[int, str]:
+        return self._call(args, server, tmux.outside_tmux(self._environ))
 
 
 def refreshed(factory: Factory, last_shown: str | None) -> tuple[list[Entry], str | None]:
     """The sessions open now and the window of the one shown, `""` when it is not one of them (a window the director
-    opened by hand). `last_shown` is the former answer, None at the start: when it has closed, home is shown, now or as
-    soon as it can be."""
+    opened by hand). `last_shown` is the former answer, None at the start: it holds while the client is on its way; when
+    it has closed, home is shown, now or as soon as it can be."""
     listed = entries(factory.listing())
     windows = [entry.window for entry in listed]
-    home = factory.home(listed) if last_shown != "" and last_shown not in windows else None
-    if home:
-        factory.show(home)
+    if last_shown != "" and last_shown not in windows:
+        home = factory.home(listed)
+        return listed, home.window if home and factory.show(home) else last_shown
     shown = factory.shown()
-    if shown in windows:
-        return listed, shown
-    return listed, "" if last_shown in windows else last_shown
+    if not shown:
+        return listed, last_shown
+    return listed, shown if shown in windows else ""
 
 
 # ---------- the screen ----------
@@ -436,11 +449,10 @@ class _View:
         entry = next((entry for entry in self._entries if entry.window == window), None)
         if entry is None:
             return
-        self._factory.show(entry)
-        self._shown = window
         self._selection.clear()
-        self._reveal(window)
-        self._refresh_at = -math.inf
+        if self._factory.show(entry):
+            self._shown = window
+            self._reveal(window)
 
     def _scroll_pages(self, pages: int) -> None:
         height, _ = self._size()

@@ -36,6 +36,8 @@ class FakeServers:
     def __call__(self, args, socket, env):
         self.calls.append((socket, args))
         self.envs.append(env)
+        if "detach-client" in args:
+            return self.replaced_client(args)
         return 0, getattr(self, args[0].replace("-", "_"), lambda args: "")(args)
 
     def display_message(self, args):
@@ -47,12 +49,13 @@ class FakeServers:
     def list_clients(self, args):
         return "/dev/ttys001 @4\n" + (f"/dev/ttys042 {self.shown}\n" if self.shown else "")
 
-    def switch_client(self, args):
-        """To a window, or to the one of a pane."""
-        target = args[args.index("-t") + 1]
-        if self.shown:
-            self.shown = next(line.split(" ")[1] for line in self.windows if target in line.split(" "))
-        return ""
+    def replaced_client(self, args):
+        """The nested client gives its terminal to another one, attached to a window or to the one of a pane."""
+        if not self.shown:
+            return 1, "can't find client: /dev/ttys042"
+        target = args[-1].split(" ")[-1]
+        self.shown = next(line.split(" ")[1] for line in self.windows if target in line.split(" "))
+        return 0, ""
 
     def close(self, window: str, picked: str) -> None:
         """The session closes; tmux shows another one of its own choice."""
@@ -60,13 +63,14 @@ class FakeServers:
         self.shown = picked
 
     def switches(self) -> list[str]:
-        return [args[args.index("-t") + 1] for _, args in self.calls if args[0] == "switch-client"]
+        """What the new clients were attached to."""
+        return [args[-1].split(" ")[-1] for _, args in self.calls if "detach-client" in args]
 
 
 def factory_on(servers, first_mate="tmux:0000aaaa", environ=None) -> sidebar.Factory:
     agents = [{"name": "monitor", "terminal": "tmux:0000bbbb"}, {"name": "first-mate", "terminal": first_mate}]
     ports = SimpleNamespace(store=SimpleNamespace(agents=lambda: agents))
-    return sidebar.Factory("%0", servers, ports, environ or {"PATH": "/bin"})
+    return sidebar.Factory("%0", servers, ports, environ or {"PATH": "/bin"}, sleep=lambda seconds: None)
 
 
 class ListTest(unittest.TestCase):
@@ -287,12 +291,30 @@ class FactoryTest(unittest.TestCase):
         self.entries = listed
         return shown
 
-    def test_c2_showing_a_session_gives_it_the_keyboard(self):
+    def test_c2_a_session_is_shown_by_a_new_client_so_that_no_question_of_the_former_one_is_left(self):
         [developer] = [entry for entry in sidebar.entries(EXAMPLE) if entry.window == "@5"]
         self.servers.calls.clear()
-        self.factory.show(developer)
+        self.assertTrue(self.factory.show(developer))
         self.assertEqual(self.servers.calls, [
-            ("runwright", ["switch-client", "-c", "/dev/ttys042", "-t", "%6", ";", "copy-mode", "-q", "-t", "%6"])])
+            ("runwright", ["copy-mode", "-q", "-t", "%6", ";", "detach-client", "-t", "/dev/ttys042",
+                           "-E", "exec tmux -L runwright attach-session -t %6"])])
+
+    def test_c2_a_client_on_its_way_is_waited_for(self):
+        self.servers.shown, waited = "", []
+
+        def sleep(seconds):
+            waited.append(seconds)
+            self.servers.shown = "@0" if len(waited) == 3 else ""
+        self.factory = factory_on(self.servers)
+        self.factory._sleep = sleep
+        self.assertTrue(self.factory.show(sidebar.entries(EXAMPLE)[1]))
+        self.assertEqual((len(waited), self.servers.shown), (3, "@2"))
+
+    def test_a_client_that_does_not_come_is_not_waited_for_long(self):
+        self.servers.shown, waited = "", []
+        self.factory._sleep = waited.append
+        self.assertFalse(self.factory.show(sidebar.entries(EXAMPLE)[1]))
+        self.assertLess(sum(waited), 1)
 
     def test_a_window_whose_agents_pane_was_closed_is_shown_as_it_is(self):
         self.factory.show(sidebar.Entry("orchard", "@5", "developer", "tmux:0000eeee"))
@@ -324,6 +346,10 @@ class FactoryTest(unittest.TestCase):
         self.servers.shown = "@0"
         self.assertEqual(self.refreshed(None), "@1")
 
+    def test_c2_the_session_chosen_stays_marked_while_its_client_is_on_its_way(self):
+        self.servers.shown = ""
+        self.assertEqual(self.refreshed("@5"), "@5")
+
     def test_c3_the_list_follows_the_sessions(self):
         self.servers.windows.append("tmux:00001111 @7 %8 orchard:reviewer build-12-913a\n")
         self.servers.close("@6", picked="@1")
@@ -346,6 +372,9 @@ class FactoryTest(unittest.TestCase):
         self.servers.windows.append(" @8  orchard:zsh\n")
         self.servers.shown = "@8"
         self.assertEqual(self.refreshed("@4"), "")
+        self.servers.shown = ""
+        self.assertEqual(self.refreshed(""), "")
+        self.servers.shown = "@8"
         self.assertEqual(self.refreshed(""), "")
         self.assertEqual(self.servers.switches(), [])
 

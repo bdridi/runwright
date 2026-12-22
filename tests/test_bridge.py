@@ -242,6 +242,10 @@ class RealBridgeTest(unittest.TestCase):
     def active(self) -> str:
         return self.tmux(self.view, "display-message", "-p", "-t", "=bridge:", "#{pane_index}").strip()
 
+    def main(self) -> str:
+        """The main area, as the director sees it."""
+        return self.tmux(self.view, "capture-pane", "-p", "-t", "=bridge:.1")
+
     def screen(self, title: str) -> str:
         return self.tmux(self.factory, "capture-pane", "-p", "-t", title)
 
@@ -276,6 +280,30 @@ class RealBridgeTest(unittest.TestCase):
         self.until(lambda: self.active() == "0")
         self.click(terminal, 2)
         self.until(lambda: self.active() == "1")
+
+    def test_c2_a_question_or_a_menu_left_open_is_not_answered_by_what_is_typed_in_the_next_session(self):
+        terminal = self.bridge()
+        self.until(lambda: len(self.rows()) == 4)
+
+        def ask():
+            os.write(terminal, b"\002&")
+
+        def menu():
+            client = self.tmux(self.factory, "list-clients", "-F", "#{client_tty}").strip()
+            threading.Thread(target=self.tmux, daemon=True, args=(
+                self.factory, "display-menu", "-c", client, "-t", client, "-x", "2", "-y", "9", "kill it", "y", "kill-window")).start()
+        for opened, seen in ((ask, "kill-window developer"), (menu, "kill it")):
+            with self.subTest(seen=seen):
+                self.click(terminal, 4)
+                self.until(lambda: "I am developer" in self.main() and self.rows()[-1].startswith(">"))
+                opened()
+                self.until(lambda: seen in self.main())
+                self.click(terminal, 2)
+                self.until(lambda: "I am first-mate" in self.main())
+                os.write(terminal, f"yes, {seen}\r".encode())
+                self.until(lambda: self.screen("=machine:first-mate").count(f"yes, {seen}") == 2)
+                self.assertTrue(self.sessions.terminal_alive(self.developer))
+        self.assertNotIn("^[", self.screen("=machine:first-mate"))  # no Escape was sent to close them
 
     def test_c4_a_key_typed_right_after_a_click_is_never_a_command_of_the_list(self):
         terminal = self.bridge()
