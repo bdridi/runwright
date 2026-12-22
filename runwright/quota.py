@@ -3,8 +3,8 @@
 Claude Code sends its statusline, on standard input, a JSON whose `rate_limits` holds these windows
 (`used_percentage`, or `utilization`; `resets_at` in seconds or milliseconds); it is the only way that gives this
 figure. `runwright statusline`, passed to the sessions runwright launches (first-mate, captains), notes it in
-`~/.runwright/capacity/claude.json`, then runs the statusline of the user's settings with the same input (Orca's thus
-keeps posting its figures to it) and returns its display, failing that a short line. It never raises.
+`~/.runwright/capacity/claude.json`, then runs the statusline of the user's settings with the same input (another
+tool's thus keeps getting its figures) and returns its display, failing that a short line. It never raises.
 The quota is global to the account: it is a gauge, not a cost that can be attributed to a run.
 """
 
