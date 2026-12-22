@@ -134,8 +134,11 @@ adapter of `Sessions`, there is no setting to choose, and no Orca terminal is ta
      word typed would answer it; it ends with its client. No key is sent to close it: an Escape could reach an agent.
    - The outer server keeps none of tmux's root bindings (`unbind-key -a -T root`), which would leave the keyboard in the
      sidebar after a double, middle or right click, and offer menus that close or swap the panes. It binds F12,
-     Option+Enter, the drag that copies, and the three buttons: a press on either pane first gives the keyboard to the
-     right pane, then reaches the pane under the mouse. The sidebar takes the keyboard by F12 only.
+     the drag that copies, and the three buttons: a press on either pane first gives the keyboard to the right pane, then
+     reaches the pane under the mouse. The sidebar takes the keyboard by F12 only.
+   - Option+Enter is not translated into Shift+Enter (director, 2026-12-22): the agent receives it as it is (`\x1b\r`), as
+     through `runwright attach`. Translated, it arrived as an Enter on tmux next-3.8, which sends the message half
+     written, and as the text `S-Enter` on 3.4 and 3.2a.
    - The sidebar's pane carries the option `@bridge_sidebar`: `runwright bridge` opens again the pane that ended.
    - The outer server starts at the size of the director's terminal: tmux next-3.8 forgets a resize still pending when a
      program enters the alternate screen, and the sidebar would draw for the former size.

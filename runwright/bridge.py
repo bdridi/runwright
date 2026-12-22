@@ -24,7 +24,6 @@ OPTIONS = (("-g", "default-shell", "/bin/sh"), ("-g", "prefix", "None"), ("-g", 
            ("-g", "focus-events", "on"), ("-g", "pane-border-style", "fg=colour238"),
            ("-g", "pane-active-border-style", "fg=colour238"))
 KEYS = (("F12", "select-pane -t :.+"),  # the way to the sidebar by the keyboard
-        ("M-Enter", "send-keys S-Enter"),  # for a terminal that cannot send Shift+Enter
         ("MouseDrag1Pane",  # copies, when the factory's own tmux does not take the mouse
          'if-shell -F "#{||:#{pane_in_mode},#{mouse_any_flag}}" "send-keys -M" "copy-mode -M"'))
 CLICKS = ("MouseDown1Pane", "MouseDown2Pane", "MouseDown3Pane")

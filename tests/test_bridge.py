@@ -104,15 +104,13 @@ class OpenBridgeTest(unittest.TestCase):
         keys = [command[2] for command in commands if command[0] == "bind-key"]
         self.assertLess(commands.index(["unbind-key", "-a", "-T", "root"]),
                         next(index for index, command in enumerate(commands) if command[0] == "bind-key"))
-        self.assertEqual(keys, ["F12", "M-Enter", "MouseDrag1Pane", "MouseDown1Pane", "MouseDown2Pane", "MouseDown3Pane"])
+        self.assertEqual(keys, ["F12", "MouseDrag1Pane", "MouseDown1Pane", "MouseDown2Pane", "MouseDown3Pane"])
         self.assertEqual(commands[-2], ["bind-key", "-n", "MouseDown3Pane",
                                         "copy-mode -q -t %0 ; select-pane -t %0 ; send-keys -M"])
 
-    def test_c2_the_keyboard_reaches_the_sidebar_and_a_new_line_reaches_the_agent(self):
+    def test_c2_the_keyboard_reaches_the_sidebar(self):
         self.open()
-        commands = self.servers.on("runwright-bridge")
-        self.assertIn(["bind-key", "-n", "F12", "select-pane -t :.+"], commands)
-        self.assertIn(["bind-key", "-n", "M-Enter", "send-keys S-Enter"], commands)
+        self.assertIn(["bind-key", "-n", "F12", "select-pane -t :.+"], self.servers.on("runwright-bridge"))
 
     def test_c4_a_second_bridge_shows_the_same_view(self):
         self.open()
@@ -332,6 +330,23 @@ class RealBridgeTest(unittest.TestCase):
                 self.until(lambda: self.screen("=machine:first-mate").count(f"yes, {seen}") == 2)
                 self.assertTrue(self.sessions.terminal_alive(self.developer))
         self.assertNotIn("^[", self.screen("=machine:first-mate"))  # no Escape was sent to close them
+
+    def test_c2_option_enter_reaches_the_agent_as_it_is(self):
+        """Claude reads it as a new line; an Enter alone would send the message half written."""
+        heard = self.root / "heard"
+        (self.root / "listen.py").write_text(
+            "import os, tty\ntty.setraw(0)\nprint('listening', flush=True)\n"
+            f"while True:\n    with open({str(heard)!r}, 'ab') as file:\n        file.write(os.read(0, 100))\n")
+        self.sessions.open_terminal("listener", f"exec {sys.executable} {self.root}/listen.py", str(self.root), MACHINE_GROUP)
+        terminal = self.bridge()
+        self.until(lambda: self.rows()[2:3] == ["  listener"])
+        self.click(terminal, 3)
+        self.until(lambda: "listening" in self.main())
+        os.write(terminal, b"\033\r")
+        time.sleep(0.2)
+        os.write(terminal, b".")
+        self.until(lambda: heard.exists() and heard.read_bytes().endswith(b"."))
+        self.assertEqual(heard.read_bytes(), b"\033\r.")
 
     def test_c4_a_key_typed_right_after_a_click_is_never_a_command_of_the_list(self):
         terminal = self.bridge()
