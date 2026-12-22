@@ -9,7 +9,7 @@ examples:
 
 # launch
 
-A workflow is not a skill: it is a YAML file played by a run (`runwright run`), in its own Orca terminal. You only start it.
+A workflow is not a skill: it is a YAML file played by a run (`runwright run`), in its own tmux window. You only start it.
 
 1. **Read the arguments**: the workflow name, then `#<n>` (an issue; `shape` takes several, `#120 #123`) or a quoted text (a request), then an optional trust level.
    No workflow named: run `runwright workflows`, show the list to the director and ask which one. A shaping workflow

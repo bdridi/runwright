@@ -92,7 +92,7 @@ flowchart TB
 
 - **Runner** ✅: any environment where the plugin is installed (a laptop, a VPS). The plugin carries the
   engine; a hosted runner is a runner like a local one. The engine talks only through its ports.
-  Orca runs headless on a hosted runner (checked by a spike before Runwright).
+  tmux runs headless on a hosted runner.
 - **Which runner plays what** ✅: the runner is set on the work itself (a feature, an issue): shaping on the
   laptop, building on the VPS. A runner's monitor ignores what is meant for another runner. A default runner
   takes everything with no runner set, so nothing is left waiting. It resolves in layers like trust and

@@ -152,5 +152,5 @@ adapter of `Sessions`, there is no setting to choose, and no Orca terminal is ta
 - The `tmux` adapter is a few subprocess calls, tested with a fake runner like the Orca adapter's; it runs under
   Python 3.11.
 - `doctor` checks `tmux` with `tmux -V` (tmux has no `--version`), 3.2 at least (`new-session -e`,
-  `list-clients -f`; only next-3.8 was tried), and no longer `orca`.
+  `list-clients -f`; 3.2a, 3.4 and next-3.8 were tried, 2026-12-22), and no longer `orca`.
 - A plain `tmux attach` does not show the factory: `runwright attach` does.

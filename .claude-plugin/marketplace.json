@@ -5,12 +5,12 @@
     {
       "name": "runwright",
       "source": "./",
-      "description": "Runwright: agent workflows in YAML, run by a dumb engine, on Orca and GitHub."
+      "description": "Runwright: agent workflows in YAML, run by a dumb engine, in tmux and on GitHub."
     },
     {
       "name": "runwright-shape",
       "source": "./plugins/runwright-shape",
-      "description": "Shape light: Runwright's interactive shaping in a Claude cloud session, with no CLI, no machine and no Orca."
+      "description": "Shape light: Runwright's interactive shaping in a Claude cloud session, with no CLI and no machine."
     }
   ]
 }
