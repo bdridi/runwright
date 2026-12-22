@@ -29,7 +29,7 @@ runwright/
   blocks.py                     the building blocks of a workflow for the Shipyard: actions (plugin, project), roles of the effective config, gates, ends
   commands.py                   the director's commands for the Shipyard: the slash commands (`usage` / `examples` header of the skills), the terminal commands (`examples=` of their declaration in the CLI)
   shipyard.py                   the Shipyard: the workflows of a scope (layer, validity, YAML, drawing, *uncommitted* mark) and its building blocks (`blocks`) read-only; `check` (verdict of a text) and `save` (writes a workflow file of the machine or the project, never git nor GitHub); `load_file` gives the verdict of `runwright workflows` (ADR 0005)
-  engine.py                     the run: dumbly executes a workflow (budget of 500 lines with its satellites, `tests/test_engine_budget.py`; imports neither GitHub nor Orca)
+  engine.py                     the run: dumbly executes a workflow (budget of 500 lines with its satellites, `tests/test_engine_budget.py`; imports neither GitHub nor tmux)
   specs.py                      where a project's specs live (`[specs] dir`): the root, the line its readers are given, the stop on specs left at the home root (§12)
   scope.py                      pure multi-repo logic: repos in play, focus, home repo, locations (§11)
   units.py                      the units of a node (per repo or per branch) and their combination
@@ -69,6 +69,8 @@ runwright/
                                 the monitor and the dashboard
   upgrade.py                    `runwright upgrade`: guards, lock, version, completed config files, notification
                                 (or restart) of the agents, relaunch of the dashboard and the monitor, release notes
+  folder_trust.py               `runwright trust`: each agent tool asks its question once, in a session the director attends
+  tool_trust.py                 whether an agent tool (Claude Code) trusts a folder: read in its file, never written
   capacity.py                   the lanes by family: how many, from which layer, who occupies them, what is refused (§8.5)
   doctor.py                     `runwright doctor`: the read-only health check of the machine and the projects
   doctor_report.py              its last report, `~/.runwright/doctor.json`: written by the CLI and the monitor, read by
@@ -80,15 +82,16 @@ runwright/
   ports/code_host.py            Protocol CodeHost + dataclasses
   ports/mail.py                 Protocol Mail: the mailboxes, by address (ADR 0010)
   ports/worktrees.py            Protocol Worktrees: the folder of a run's branch (ADR 0009)
-  ports/orchestrator.py         Protocol Orchestrator + dataclasses
+  ports/sessions.py             Protocol Sessions: where the agents run, can be seen and typed to (ADR 0011) + Worker
   ports/event_store.py          Protocol EventStore + dataclasses
   adapters/fake_code_host.py    in memory
   adapters/github.py            through `gh` (subprocess)
   adapters/fake_mail.py         in memory: the mailboxes, and what went through them
   adapters/fake_worktrees.py    in memory: the paths, no folder
   adapters/git_worktrees.py     through `git` (subprocess), under `~/.runwright/worktrees/`
-  adapters/fake_orchestrator.py in memory: workers, terminals; scriptable (programmed worker answers)
-  adapters/orca.py              through `orca` (subprocess)
+  adapters/fake_sessions.py     in memory: workers, sessions; scriptable (programmed worker answers)
+  adapters/tmux.py              through `tmux` (subprocess): a session is a window of Runwright's own server
+                                (`@runwright`), its agent the pane that carries the handle, whatever stands beside it
   adapters/sqlite_mail.py       the mail in SQLite, `~/.runwright/mail.db` (§7.2)
   adapters/sqlite_store.py      SQLite; `:memory:` serves as the fake
   dashboard/server.py           http.server, read-only on the database, 127.0.0.1; only writes: the dock (§8.4) and, through the caller's `shipyard` provider, `POST /api/shipyard/check` (the verdict of a text) and `/save` (the file of a workflow: the only thing the server has written, never a commit); four reads outside the database: `GET /api/shipyard/workflows`, `/workflow`, `/blocks` and `/commands`, returned by the same provider
@@ -161,6 +164,10 @@ captains. The caller of a `dock` or a `sail` is not warned.
 Remedies (`remedy`): `answer`, `retry`, `send_back`, `consult`, `reask`, `resume`, `rerun_ci`, `park`, `override`,
 `approve`, `revise` (the last two answer a gate). Reserved causes besides `<node>.<result>` and
 `<node>.loop`: `question` (a worker asks the owner), `gate.<name>`, `worker.dead`, `action.error`,
+`worker.blocked` (the worker of a unit could not start: its session waits on a question, ended at once, or its folder does
+not exist; the context names it and its fix, `retry` starts it again with the instruction it did not receive; in a
+`for_each`, the instruction goes to the first repo's worker only: when a later one is blocked, give it again with
+`retry --instruction`),
 `issue.unreadable` (the issue of the run could not be read at the first `for_each` node: GitHub down or limited; `retry` reads it again),
 `integrity` (always to the director).
 
@@ -172,7 +179,7 @@ class Run:
     def play(self, wait: bool = True) -> str:   # plays up to an end; returns the status
 ```
 
-`Ports` is a dataclass `(code_host, mail, worktrees, orchestrator, store, config)`. `RunState` (dataclass, serialised as JSON in
+`Ports` is a dataclass `(code_host, mail, worktrees, sessions, store, config)`. `RunState` (dataclass, serialised as JSON in
 the database): `id, workflow, family, project, issue (int|None), request (str|None), mission (str|None), owner
 (str|None: who its escalations go to, set by `launch`, which already computed it for its guards), trust (the trust level), gates (dict[str, str]:
 the policy of each gate, frozen at launch), node, status, passes: dict[str,int], context: dict,
@@ -213,7 +220,9 @@ twice); the asker's `blocked` report is held, and it is the relay worker whose s
 `worker.dead` with the held report);
 to `owner` → escalation `question`); cap of rounds (config `max_exchange_rounds`: the questions relayed); during a
 consult, only the consulted role's questions are taken up: another worker's is journaled, without counting as activity,
-since the consult's report restarts the node; nudge of a silent worker (`reask`, `resume`); idempotence: an action of a
+since the consult's report restarts the node; nudge of a silent worker (`reask`, `resume`; one that cannot be typed is
+said in the run's window and never ends the run); a unit's worker that cannot start escalates `worker.blocked` (a
+relay's or a consultation's still ends the run `failed`); idempotence: an action of a
 step (key `<run>:<node>:<pass>`, followed by `:<repo>` for a `for_each` and by `:<action>` when the node chains
 several) already noted `action_done` in the journal is not replayed, its result is read back; a `wait` result
 is not noted (the action is replayed at the next wake-up);
@@ -352,7 +361,7 @@ when the captain launched it (`runwright launch`), and its orders (allowed workf
 ```sql
 runs(id TEXT PRIMARY KEY, workflow TEXT, family TEXT, project TEXT, issue INTEGER, request TEXT,
      mission TEXT, owner TEXT, mode TEXT, node TEXT, status TEXT, state_json TEXT,   -- mode: the trust level
-     pid INTEGER, terminal TEXT, started_at TEXT, updated_at TEXT,
+     pid INTEGER, terminal TEXT, started_at TEXT, updated_at TEXT,   -- terminal: the handle of its session, `tmux:<8 hex>`
      title TEXT)   -- the issue title read at launch (`context["title"]`); NULL for a request or an older run
 events(id INTEGER PRIMARY KEY AUTOINCREMENT, run_id TEXT, at TEXT, kind TEXT, node TEXT, data_json TEXT)
 messages(id TEXT PRIMARY KEY, run_id TEXT, at TEXT)          -- the messages already applied (deduplication)
@@ -365,7 +374,7 @@ costs(id INTEGER PRIMARY KEY AUTOINCREMENT, source TEXT, run_id TEXT, agent TEXT
       usd REAL, responses INTEGER, at TEXT)   -- one row per log (source), attribution, model and day
 cost_sessions(path TEXT PRIMARY KEY, owner TEXT, mtime REAL)  -- each log seen: its owner, its instant
 instruction_texts(hash TEXT PRIMARY KEY, content TEXT)  -- migration 5: each version of an instruction file, once
-agents(name TEXT PRIMARY KEY, terminal TEXT, status TEXT, model TEXT, updated_at TEXT)  -- first-mate, captains, monitor
+agents(name TEXT PRIMARY KEY, terminal TEXT, status TEXT, model TEXT, updated_at TEXT)  -- first-mate, captains, monitor, dashboard; terminal: the handle of its session
 schema_version(version INTEGER)
 ```
 
@@ -454,19 +463,21 @@ questions(ask_id TEXT PRIMARY KEY, run TEXT, unit TEXT, addressee TEXT, question
 
 | Command | Who | Does |
 |---|---|---|
-| `runwright launch <workflow> --project <p> [--issue N [M ...] \| --request "..."] [--trust t] [--gate g=p ...] [--caller c]` | first-mate, captain | several issues only for an `issue_or_request` workflow (the run's issue is the first); checks the capacity of the workflow's family (§8.5) and the owner, freezes trust and gates (§4.1), creates the run, opens it in an Orca terminal (`runwright run <id>`); refuses in English with the reason, among others without a free lane (`<project> has no free <family> lane: … is N (<layer>)`, `the machine has no free <family> lane: …`), when the lane config is in error (`machine_lanes` outside the machine, `lanes` above it), and when the last run of the issue is parked and can be resumed |
+| `runwright launch <workflow> --project <p> [--issue N [M ...] \| --request "..."] [--trust t] [--gate g=p ...] [--caller c]` | first-mate, captain | several issues only for an `issue_or_request` workflow (the run's issue is the first); checks the capacity of the workflow's family (§8.5) and the owner, freezes trust and gates (§4.1), creates the run, opens it (`runwright run <id>`) in a tmux window of its project's session, on Runwright's own tmux server; refuses in English with the reason, among others without a free lane (`<project> has no free <family> lane: … is N (<layer>)`, `the machine has no free <family> lane: …`), when the lane config is in error (`machine_lanes` outside the machine, `lanes` above it), when an agent tool of the roles does not trust a repository of the project yet (`runwright trust`, naming it; what cannot be read refuses nothing), and when the last run of the issue is parked and can be resumed |
 | `runwright file-issue (--runwright \| --project <p>) --type Bug\|Task\|Feature\|Opportunity\|Idea\|Need\|Spike --title t [--body t \| --body-file f] [--status proposed\|ready\|none] [--size tiny\|small\|medium\|large] [--milestone m] [--label l ...] [--trust t]` | first-mate, captain, product, director | files an ordinary issue (`--milestone` is a release, never a mission: the captain then runs `mission add`): the text as is then `## Context` (a text already ending with a `## Context` section gets its lines there, no second heading), label `filed-by:<caller>`, `proposed` by default, no status for an Idea or a Need, the `--label`s given at creation (an unknown one files nothing), no signature nor deduplication (`runwright/filing.py`) |
 | `runwright file-issue (--runwright \| --project <p>) --type Bug\|Task --title t --observation-file f --recommendation-file f [--run r] [--signature s] [--trust t] [--repos ...]` | first-mate, captain | files a defect (§8.2) |
 | `runwright rework --project <p> --issue N [--anyway] [--caller c]` | director, first-mate, captain | sets the status `rework` on the issue (the monitor relaunches its last workflow, the command launches nothing); refuses while a live `spike` names it as `source` (`rework.running_spikes`), one line per spike, unless `--anyway` |
 | `runwright migrate-fields --project <p> [--status-from "Runwright status"] [--mode-from Mode]` | director | copies the old fields and `size`/`trust`/`mode` of the block into the `[fields]` fields (`review` → `to-approve`, S/M/L → small/medium/large), open and closed issues, without overwriting, then lightens the block; only when docked and without a live run, and refused if a field renamed in `[fields]` does not exist |
-| `runwright run <id>` | the run's terminal | plays the run to its end; on a `failed` run, first puts it back on its last state (the node where it was, without replaying the past nodes) and sends its escalation again if it was at a gate |
-| `runwright resume <id> [--instruction t]` | first-mate, captain | resumes a `parked` or `failed` run on its node in a new Orca terminal (`runwright run <id>`): same id, worktrees, branches and PR; refused when docked, during an upgrade, on an abandoned run, one whose node is no longer in its workflow or parked by a `park` transition of it, when the issue already has a live run or without a free lane. A slot taken in the meantime is replaced; a `park` gate is tightened to `ask`; `--instruction` (preceded, for a parked run, by the resume instruction) goes to the worker of the resumed node |
-| `runwright abandon <id> [--caller c]` | director, first-mate, captain | gives up on a `parked` or `failed` run, or an open interactive shaping: removes the worktrees of its repos (one already gone is not an error; one outside `~/.runwright/worktrees/`, or that another run neither done nor abandoned uses, is kept, and the report says why), sets `context.abandoned` (`by`, `at`; a `running` shaping becomes `parked`, otherwise the status does not change; `publish` refuses an abandoned run); the kept branches are named; the remote branch and the PR stay, the open PRs are named |
-| `runwright setup` | director (via `/runwright:setup`) | creates `~/.runwright/` and registers it in Orca as a folder, writes `~/.runwright/config.toml` if missing, every setting commented out (never rewritten), installs the launcher (`~/.local/bin/runwright`), opens the terminals of the first-mate, the monitor and the dashboard in `~/.runwright/` (unless they are alive; they belong to the machine, not to a project) and registers them in the database; safe to run again |
+| `runwright run <id>` | the run's terminal | plays the run to its end; on a `failed` run, first puts it back on its last state (the node where it was, without replaying the past nodes) and sends its escalation again if it was at a gate; before it plays, stops each worker the journal says it started and its state no longer awaits (its process died before noting it): the one it awaits is kept, no second one starts beside it |
+| `runwright resume <id> [--instruction t]` | first-mate, captain | resumes a `parked` or `failed` run on its node (`runwright run <id>`) in a new tmux window of its project's session, once that of its former attempt is closed: same id, worktrees, branches and PR; refused when docked, during an upgrade, on an abandoned run, one whose node is no longer in its workflow or parked by a `park` transition of it, on a repository an agent tool does not trust (as `launch`), when the issue already has a live run or without a free lane. A slot taken in the meantime is replaced; a `park` gate is tightened to `ask`; `--instruction` (preceded, for a parked run, by the resume instruction) goes to the worker of the resumed node |
+| `runwright abandon <id> [--caller c]` | director, first-mate, captain | gives up on a `parked` or `failed` run, or an open interactive shaping: stops every worker the run started (one that does not stop is named), then removes the worktrees of its repos (one already gone is not an error; one outside `~/.runwright/worktrees/`, or that another run neither done nor abandoned uses, is kept, and the report says why), closes its window, sets `context.abandoned` (`by`, `at`; a `running` shaping becomes `parked`, otherwise the status does not change; `publish` refuses an abandoned run); the kept branches are named; the remote branch and the PR stay, the open PRs are named |
+| `runwright setup` | director (via `/runwright:setup`) | creates `~/.runwright/`, writes `~/.runwright/config.toml` if missing, every setting commented out (never rewritten), installs the launcher (`~/.local/bin/runwright`), opens the first-mate, the monitor and the dashboard in `~/.runwright/`, three windows of the tmux session `machine` (unless they are alive; they belong to the machine, not to a project) and registers them in the database; safe to run again |
+| `runwright attach [<project>]` | director | shows on their terminal the windows of the project's agents (its runs, their workers, its captain), without argument those of the machine (`machine`: first-mate, monitor, dashboard); leaving, or closing the terminal, stops nothing; refused outside a terminal, and when no such session is open, naming those that are |
+| `runwright trust [--project <p>]` | director, `/runwright:init-project`, `/runwright:setup` | on each repo of the project (default: the current folder's), opens each agent tool of its roles alone in a session of the project where it does not trust the repo yet, says to answer its question through `runwright attach`, waits at most 10 minutes each, closes the session and says the outcome; Runwright never writes the trust. A tool whose trust cannot be read is waited for until the director leaves it |
 | `runwright upgrade [--restart-sessions]` | director (via `/runwright:upgrade`), never an agent | moves the machine to the version of the plugin being run (§8.1) |
 | `runwright dock [--park-gated] [--caller c]` | director, first-mate (never a captain) | docks the machine (§8.4) |
 | `runwright sail [--caller c]` | director, first-mate (never a captain) | puts it back to sea and relaunches the runs parked by the dock (§8.4) |
-| `runwright doctor [--project <alias\|owner/repo>]` | all | read-only: the machine (tools, `gh auth`, launcher, version, its workflows when `~/.runwright/workflows/` exists, terminals, mailboxes read without acknowledging, captains) and each registered project (registry, config, its own workflows, repos, queue fields, issue types (a warning naming each type of `filing.TYPES` the repo lacks), lanes (§8.5), `[branches]` table (§5), CI secrets), and, for the machine as for each project, the role files (suffixes, duplicates, redefined core sections: the structure, never the prose) and the philosophy of the layer (§5: a rule without an id in its name, a malformed front matter, a meditation with an unknown moment or without `line`, more than 12 meditations in force; for a project, a rule set an `AGENTS.md` names and `[philosophy] sets` lacks), one `ok`/`warning`/`failing` line per check; code 1 if there is a `failing`; `setup` and `upgrade` print it at their end without changing their code (`runwright/doctor.py`). Without `--project` (and at the end of `setup` and `upgrade`), the checks are noted in `~/.runwright/doctor.json` (`{captured_at, checks:[{status, scope, name, detail, fix}]}`, `runwright/doctor_report.py`): the runwright folder is never created for it |
+| `runwright doctor [--project <alias\|owner/repo>]` | all | read-only: the machine (tools: git, python3, gh, claude and tmux, 3.2 at least, `gh auth`, launcher, version, its workflows when `~/.runwright/workflows/` exists, terminals, mailboxes read without acknowledging, captains) and each registered project (registry, config, its own workflows, repos, the trust of each agent tool on each repo (`failing` when untrusted, `ok` when it cannot be read), queue fields, issue types (a warning naming each type of `filing.TYPES` the repo lacks), lanes (§8.5), `[branches]` table (§5), CI secrets), and, for the machine as for each project, the role files (suffixes, duplicates, redefined core sections: the structure, never the prose) and the philosophy of the layer (§5: a rule without an id in its name, a malformed front matter, a meditation with an unknown moment or without `line`, more than 12 meditations in force; for a project, a rule set an `AGENTS.md` names and `[philosophy] sets` lacks), one `ok`/`warning`/`failing` line per check; code 1 if there is a `failing`; `setup` and `upgrade` print it at their end without changing their code (`runwright/doctor.py`). Without `--project` (and at the end of `setup` and `upgrade`), the checks are noted in `~/.runwright/doctor.json` (`{captured_at, checks:[{status, scope, name, detail, fix}]}`, `runwright/doctor_report.py`): the runwright folder is never created for it |
 | `runwright report ...`, `runwright ask ...` | a worker | sends its report / its question to its run |
 | `runwright remedy <run> <remedy> [--node n] [--instruction t] [--role r] [--answer a] [--decided-alone] [--caller c]` | first-mate, captain | sends a remedy |
 | `runwright check [--as <address>]` | first-mate, captain | reads and acknowledges its mailbox (`first-mate` or `captain:<project>:<mission issue>`) |
@@ -499,7 +510,9 @@ replayed when `doctor.json` is `[monitor] doctor_interval_seconds` old, 600 s); 
 loop (`main`) decides, `tick(..., github=True)` plays. The `ci.*`, `pr.*`, `approved` facts and the reviews therefore
 arrive at most 120 s late. **Back-off**: while `codeHost.rate_limited_until()` returns an instant, a GitHub round
 does not happen (one line `GitHub is rate limited until HH:MM:SS UTC: GitHub checks paused`), the rest of the round
-runs; each round gets a new `RoundCache`, which makes the code host reads only once (§13).
+runs; each round gets a new `RoundCache`, which makes the code host reads only once (§13). An agent that cannot be typed to
+(its session is starting, waits on its CLI's trust question, or tmux does not answer) is said and tried again at the next
+round: its question is the director's to answer (`runwright attach`).
 
 **The snapshot of the waiting issues** (ADR 0007): `probe_issues` notes in `~/.runwright/waiting.json`
 `{"captured_at", "waiting": [{project, issue, title, url, workflow}]}` the `ready` issues, without an open blocker or a
@@ -535,12 +548,12 @@ nothing and says so; it warns if `~/.local/bin` is not in the `PATH`.
    `{from, to, notes, reload: ["skill", "charter"], skills}` (`skills`: the skills folder of the new version);
    the monitor wakes them. With `--restart-sessions`, instead of notifying: closes their terminal (`close_terminal`) and
    opens a new one with the command of the first launch (new session, conversation lost);
-7. restarts the dashboard then the monitor in their terminals (`restart_in_terminal`: Ctrl-C, pause, command); a
+7. restarts the dashboard then the monitor in their windows (`restart_in_terminal`: tmux `respawn-pane`); a
    dead or absent terminal is recreated as by `setup`;
 8. report, one line per step, then the release notes (the `## X.Y.Z` sections of `release.md` between the two versions);
 9. once the lock is lifted, the docked machine sails again (`sail`, §8.4), even if the version did not change.
 
-The Orchestrator port carries for this `restart_in_terminal(terminal, command)` and `close_terminal(terminal)`.
+The Sessions port carries for this `restart_in_terminal(terminal, command)` and `close_terminal(terminal)`.
 
 ### 8.2 Defects (`runwright/defects.py`)
 
@@ -661,10 +674,11 @@ run a single `revise` with its body and its inline comments, each review once (`
 | Variable | Role |
 |---|---|
 | `RUNWRIGHT_CALLER` | who speaks for `launch`, `remedy`, `check` (default `first-mate`); `--caller` / `--as` replaces it. `launch` refuses a caller who is not the owner of the issue |
-| `RUNWRIGHT_FAKE` | if set, `bin/runwright` plugs `FakeCodeHost`, `FakeMail`, `FakeWorktrees`, `FakeOrchestrator` and a SQLite store (`RUNWRIGHT_DB`, else `:memory:`): no call to GitHub nor Orca |
-| `RUNWRIGHT_HOME` | the machine's folder (default `~/.runwright`: `config.toml`, `runwright.db`, `mail.db`, `worktrees/`) |
+| `RUNWRIGHT_FAKE` | if set, `bin/runwright` plugs `FakeCodeHost`, `FakeMail`, `FakeWorktrees`, `FakeSessions` and a SQLite store (`RUNWRIGHT_DB`, else `:memory:`): no call to GitHub nor tmux |
+| `RUNWRIGHT_HOME` | the machine's folder (default `~/.runwright`: `config.toml`, `runwright.db`, `mail.db`, `worktrees/`, `sessions/`: the prompts of the workers at work) |
 | `RUNWRIGHT_DB` | the path of the database |
-| `RUNWRIGHT_WORKER` | the identity of a worker for `report` and `ask` (else `ORCA_DISPATCH_ID`) |
+| `RUNWRIGHT_WORKER` | the identity of a worker for `report` and `ask` (the handle of its session), set by the adapter that starts it |
+| `RUNWRIGHT_SESSION` | the handle of the session an agent runs in, `tmux:<8 hex>`, set by the adapter that opens it: `runwright run` notes it and closes it only from inside; a worker opens beside the run that carries it |
 | `--project-dir` | the project's folder (default: the one the machine registry records for `--project`, else the current folder): project config and `.runwright/workflows/` |
 
 ### 10.1 The parallel runs of a project: slot and ports
@@ -680,7 +694,7 @@ resume included; a finished run (`done`, `parked`, `failed`) frees its slot.
 | `RUNWRIGHT_PORTS_PER_RUN` | the size of the range |
 
 The proof (`proof`) gets them in its environment; a worker reads them in its prompt and exports them before any
-server or e2e (Orca does not set a worker's environment). Project actions (`[actions.<name>]`) do not
+server or e2e (the session's environment carries only the worker's identity). Project actions (`[actions.<name>]`) do not
 receive them. The project maps its own ports onto them (e.g. `E2E_PORT=$RUNWRIGHT_PORT_BASE`). Limits: the slot is
 specific to a project (two projects of the same machine have the same ranges, unless each is given its `port_base`);
 two launches at the same instant can take the same slot; a resumed `failed` run keeps its slot, even if another

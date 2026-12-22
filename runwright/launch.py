@@ -8,12 +8,13 @@ import os
 import re
 import secrets
 import shlex
+import sys
 import tomllib
 from dataclasses import asdict
 from datetime import UTC, datetime
 
-from runwright import actions, capacity, escalations, instructions, machine, quota, routing, scope, specs, triggers, trust as trusting, workflow as workflows, workspace
-from runwright.config import dock_state, merge, migrated_capacity, plugin_version, project_config, registered_dir, upgrade_lock
+from runwright import actions, capacity, escalations, instructions, machine, quota, routing, scope, specs, tool_trust, triggers, trust as trusting, workflow as workflows, workspace
+from runwright.config import dock_state, merge, migrated_capacity, plugin_version, project_config, project_name, registered_dir, registry_aliases, upgrade_lock
 from runwright.engine import Ports, RunState
 
 # also accepts the adze tag
@@ -52,6 +53,7 @@ def launch(ports: Ports, config: dict, workflow: str, project: str, issue: int |
     _check_budget(mission)
     config = _config_of(config, mission)
     check_triggers(config, mission)
+    _check_trusted(ports, config, project)
     _check_capacity(ports, config, flow, project, mission)
     state = _new_state(ports, config, flow, project, item, request, mission, trust, gates, owner)
     _brief_first_workers(state, flow, instruction)
@@ -88,20 +90,49 @@ def relaunch_parked(ports: Ports, config: dict, run_id: str) -> str:
 
 
 def abandon(ports: Ports, run_id: str, by: str) -> list[str]:
-    """Give up a parked or `failed` run, or an open interactive shaping: remove its worktrees, mark it; return the
-    report, in English.
+    """Give up a parked or `failed` run, or an open interactive shaping: stop its workers, remove its worktrees, close
+    its window, mark it; return the report, in English.
 
     The remote branch and the PR stay: they are named, not touched."""
     state = _known_run(ports, run_id)
     _check_abandonable(state)
+    _, still_there = stop_workers(ports, state.id)  # first: a crashed run left them at work in the worktrees
     removed, left_over = _remove_worktrees(ports, state)
+    _close_terminal(ports, state)
     state.context["abandoned"] = {"by": by, "at": datetime.now(UTC).isoformat(timespec="seconds")}
     if state.status == "running":  # an interactive shaping: no engine will finish it
         state.status = "parked"
     ports.store.save_run(asdict(state))
     ports.store.append(state.id, "run_abandoned", state.node, {"by": by, "removed": removed})
-    return [f"Abandoned run {state.id}: removed {len(removed)} worktree(s)", *left_over, *_branches_kept(state),
+    return [f"Abandoned run {state.id}: removed {len(removed)} worktree(s)",
+            *(f"worker {worker} not stopped: {error}" for worker, error in still_there.items()), *left_over, *_branches_kept(state),
             *_prs_left_open(ports, state)]
+
+
+def stop_workers(ports: Ports, run_id: str, awaited: set[str] = frozenset()) -> tuple[list[str], dict[str, str]]:
+    """Stop all the workers the run ever started, report given or not, but the `awaited` ones; return those stopped, and
+    why each other one could not be: it does not keep the rest from being stopped."""
+    stopped, failed = [], {}
+    for worker in dict.fromkeys(event["data"]["worker"] for event in ports.store.events(run_id, "worker_started")):
+        if worker in awaited:
+            continue
+        try:
+            ports.sessions.stop_worker(worker)
+            stopped.append(worker)
+        except Exception as error:
+            failed[worker] = str(error)
+    return stopped, failed
+
+
+def stop_lost_workers(ports: Ports, state: RunState) -> None:
+    """Before a run plays again: a worker it started and no longer awaits (its process died before noting it) would go on
+    in the same worktree beside the next one."""
+    waiting = state.waiting or {}
+    awaited = [*waiting.get("units", []), waiting.get("consult")]
+    awaited += [unit.get("relay") for unit in waiting.get("units", [])]
+    _, still_there = stop_workers(ports, state.id, {each["worker"] for each in awaited if each})
+    for worker, error in still_there.items():
+        print(f"warning: worker {worker} not stopped: {error}", file=sys.stderr)
 
 
 def resume_refusal(state: RunState, config: dict) -> str | None:
@@ -212,6 +243,7 @@ def _resume(ports: Ports, config: dict, state: RunState, instruction: str | None
     _check_not_already_played(ports, state.project, state.issue)
     flow = known_workflow(config, state.workflow)
     mission = ports.store.mission(state.mission) if state.mission else None
+    _check_trusted(ports, config, state.project)
     _check_capacity(ports, _config_of(config, mission), flow, state.project, mission)
     _prepare(ports, config, state, flow, instruction)
     revive(ports, state)
@@ -398,6 +430,17 @@ def check_triggers(config: dict, mission: dict | None = None) -> None:
         triggers.check(config, capacity.layers_of(config, mission))
     except triggers.TriggerError as error:
         raise LaunchRefused(str(error)) from error
+
+
+def _check_trusted(ports: Ports, config: dict, project: str) -> None:
+    """A worker would stop on its tool's question: each tool must trust each repository; `unknown` refuses nothing."""
+    for cli, repo, path in tool_trust.required({**config, "project_dir": _project_dir(config)}):
+        if ports.sessions.trusts(cli, path) == tool_trust.UNTRUSTED:
+            if not os.path.isdir(path):
+                raise LaunchRefused(f"the repository {repo} is not at {path}: clone it there, or correct its `path` in "
+                                    ".runwright/config.toml")
+            raise LaunchRefused(f"{cli} does not trust {path} yet: run `runwright trust --project "
+                                f"{registry_aliases(config).get(project, project)}` and answer its question")
 
 
 def known_workflow(config: dict, name: str):
@@ -596,8 +639,10 @@ def _start(ports: Ports, config: dict, state: RunState, flow) -> None:
 
 
 def _open_terminal(ports: Ports, config: dict, state: RunState) -> None:
+    _close_terminal(ports, state)  # a resumed run: the window of its former attempt kept its last screen
     try:
-        terminal = ports.orchestrator.open_terminal(f"run {state.id}", f"runwright run {state.id}", _project_dir(config))
+        terminal = ports.sessions.open_terminal(f"run {state.id}", f"runwright run {state.id}", _project_dir(config),
+                                                project_name(state.project, config))
     except Exception as error:
         state.status = "failed"
         ports.store.save_run(asdict(state))
@@ -606,6 +651,10 @@ def _open_terminal(ports: Ports, config: dict, state: RunState) -> None:
     state.context["terminal"] = terminal
     ports.store.save_run(asdict(state))
     ports.store.set_run_process(state.id, None, terminal)
+
+
+def _close_terminal(ports: Ports, state: RunState) -> None:
+    machine.close_terminal_if_any(ports, f"run {state.id}", state.context.get("terminal") or "")
 
 
 # ---------- the details of a mission ----------
@@ -708,7 +757,8 @@ def _open_captain_or_refuse(ports: Ports, config: dict, mission: dict) -> None:
 def _open_captain(ports: Ports, config: dict, mission: dict) -> None:
     address, model = mission["captain"], config.get("agents", {}).get("captain", {}).get("model", "")
     command = captain_command(mission, model, machine.remote_control(config))
-    terminal = ports.orchestrator.open_terminal(f"captain {mission_name(mission)}", command, _project_dir(config))
+    terminal = ports.sessions.open_terminal(f"captain {mission_name(mission)}", command, _project_dir(config),
+                                            project_name(mission["project"], config))
     ports.store.save_agent(address, terminal, "running", model)
 
 

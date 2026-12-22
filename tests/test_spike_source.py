@@ -77,7 +77,7 @@ class ReportEndToEnd(unittest.TestCase):
         bench = BenchWithoutCi()
         bench.host.add_issue(PROJECT, 90, type="Opportunity")
         bench.host.add_issue(PROJECT, 95, "Does it hold", type="Spike", body=BLOCK)
-        bench.orch.script("architect", [done("Outcome: refuted — it does not", outcome="refuted")])
+        bench.sessions.script("architect", [done("Outcome: refuted — it does not", outcome="refuted")])
         self.assertEqual("done", bench.play(bench.run("spike", bench.state("spike", "s95", issue=95))))
         self.assertEqual([("worktree", "ok"), ("spike", "done"), ("push", "ok"), ("label", "ok"), ("source", "ok"),
                           ("report", "ok"), ("close", "ok"), ("cleanup", "ok")], bench.results("s95"))

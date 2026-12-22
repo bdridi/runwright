@@ -27,7 +27,7 @@ class DockTestCase(unittest.TestCase):
     def setUp(self):
         self.ports, self.config = make_ports()
         self.addCleanup(self.ports.store.close)
-        self.mail, self.orch = self.ports.mail, self.ports.orchestrator
+        self.mail, self.sessions = self.ports.mail, self.ports.sessions
         self.config["capacity"]["building"] = {"lanes": 5, "machine_lanes": 5}
         for number in (42, 43, 44):
             self.ports.code_host.add_issue(PROJECT, number, f"Issue {number}", type="Task", fields={"Runwright Status": "ready"})
@@ -192,7 +192,7 @@ class SailTest(DockTestCase):
         run_id = self.parked()
         self.captain()
         opened = []
-        self.orch.open_terminal = lambda title, command, cwd: opened.append((command, cwd)) or "term-new"
+        self.sessions.open_terminal = lambda title, command, cwd, group: opened.append((command, cwd)) or "term-new"
         self.config["projects"] = {"app": {"project": PROJECT, "path": "/registered/app"}}
         lines = dock.sail(self.ports, self.config, by="director")
         self.assertEqual({}, self.state())

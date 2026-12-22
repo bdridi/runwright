@@ -1,6 +1,6 @@
 ---
 name: init-project
-description: Bootstraps a project for Runwright, once: its `.runwright/config.toml` (project, repos, proof command, overridden roles), its AGENTS.md, and the GitHub issue types and fields (Runwright Status, Runwright Size, Runwright Trust) of its queue. Use in a project's home folder before the first launch, or when `runwright launch` refuses for lack of a config.
+description: Bootstraps a project for Runwright, once: its `.runwright/config.toml` (project, repos, proof command, overridden roles), its AGENTS.md, and the GitHub issue types and fields (Runwright Status, Runwright Size, Runwright Trust) of its queue, then has each agent tool ask once whether it trusts the project's repositories. Use in a project's home folder before the first launch, or when `runwright launch` refuses for lack of a config.
 usage: '/runwright:init-project'
 examples:
   - '/runwright:init-project'
@@ -44,6 +44,7 @@ sets = ["<the sets the director chose>"]
    The proof is the project's: it reads only its own worktree, never another repo's folder. Merging rules: `config/default.toml`, then the machine, then this file.
 2. **`AGENTS.md`**: create it, or add to the existing one (never overwrite) the project's technical rules and its domain notes, and, for a UI, how to run a preview. Rules say what, never with what.
 3. **GitHub**: the issue types `Feature`, `Bug`, `Task`, `Slice`, `Opportunity`, `Idea`, `Need`, `Spike`, `Mission` (the issue of a mission: its orders are its block, its items its sub-issues; no status cell triggers it), and, on the repo owner's issues, three single-select fields created with their full option lists (names from `[fields]`): `Runwright Status` (proposed, qualified, ready, rework, running, to-approve, approved, blocked), `Runwright Size` (tiny, small, medium, large) and `Runwright Trust` (full, review, supervised). Create all options at once: GitHub's API cannot add an option to an existing field without erasing the values set on issues. A field that exists but lacks an option is never changed by Runwright: tell the director to add it in the owner's issue field settings. A project with older fields (`Runwright status`, `Size`, `Trust`, `Mode`): once the new fields exist and no run is live, `runwright dock`, `runwright migrate-fields --project <p>`, then `runwright sail`; deleting the old fields is the director's action, never yours. If GitHub refuses (a personal account needs `gh auth refresh -h github.com -s user`), give the director the message as is.
-4. **Check**: `runwright workflows --project <alias>`, and tell the director what was created, what already existed (never modified), and what is left for them.
+4. **Trust.** Run `runwright trust` in the background (it waits for the director, up to 10 minutes per question); as soon as it says a tool opens, tell the director to open `runwright attach <project>` in their own terminal and answer the tool's question; report its lines. Never answer the question yourself, never write a tool's trust.
+5. **Check**: `runwright workflows --project <alias>`, and tell the director what was created, what already existed (never modified), and what is left for them.
 
 Change only these files, plus `.gitignore`; on GitHub only the types and fields.

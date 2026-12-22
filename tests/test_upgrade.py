@@ -39,7 +39,7 @@ class UpgradeTest(unittest.TestCase):
     def setUp(self):
         self.ports, self.config = make_ports()
         self.addCleanup(self.ports.store.close)
-        self.mail, self.orch = self.ports.mail, self.ports.orchestrator
+        self.mail, self.sessions = self.ports.mail, self.ports.sessions
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.home = Path(folder.name, "home")
@@ -50,7 +50,7 @@ class UpgradeTest(unittest.TestCase):
         patcher.start()
         self.addCleanup(patcher.stop)
         self.alive = {"term-fm", "term-mon", "term-dash"}
-        self.orch.terminal_alive = lambda terminal: terminal in self.alive
+        self.sessions.terminal_alive = lambda terminal: terminal in self.alive
         self.ports.store.save_agent("first-mate", "term-fm", "running", "sonnet")
         self.ports.store.save_agent("monitor", "term-mon", "running")
         self.ports.store.save_agent("dashboard", "term-dash", "running")
@@ -86,7 +86,7 @@ class UpgradeTest(unittest.TestCase):
         self.assertFalse(self.launcher.exists())
         self.assertFalse((self.home / "version").exists())
         self.assertFalse((self.home / "upgrade.lock").exists())
-        self.assertEqual((self.mail.sent, self.orch.restarted), ([], []))
+        self.assertEqual((self.mail.sent, self.sessions.restarted), ([], []))
 
     # ---------- the guards ----------
 
@@ -107,7 +107,7 @@ class UpgradeTest(unittest.TestCase):
         self.assertFalse(self.launcher.exists())
         self.assertFalse((self.home / "version").exists())
         self.assertFalse((self.home / "upgrade.lock").exists())
-        self.assertEqual(([], ["machine.docking"]), (self.orch.restarted, [m.body.get("fact") for m in self.mail.sent]))
+        self.assertEqual(([], ["machine.docking"]), (self.sessions.restarted, [m.body.get("fact") for m in self.mail.sent]))
 
     def test_refuses_if_an_upgrade_already_holds_the_lock_and_leaves_it_in_place(self):
         (self.home / "upgrade.lock").write_text("123")
@@ -116,16 +116,16 @@ class UpgradeTest(unittest.TestCase):
 
     def test_the_lock_exists_during_the_upgrade_and_disappears_after(self):
         seen = []
-        self.orch.restart_in_terminal = lambda terminal, command: seen.append((self.home / "upgrade.lock").exists())
+        self.sessions.restart_in_terminal = lambda terminal, command: seen.append((self.home / "upgrade.lock").exists())
         self._upgrade()
         self.assertEqual(seen, [True, True])
         self.assertFalse((self.home / "upgrade.lock").exists())
 
     def test_the_lock_is_removed_even_when_a_step_fails(self):
         def broken(terminal, command):
-            raise RuntimeError("orca is down")
-        self.orch.restart_in_terminal = broken
-        with self.assertRaisesRegex(RuntimeError, "orca is down"):
+            raise RuntimeError("tmux is down")
+        self.sessions.restart_in_terminal = broken
+        with self.assertRaisesRegex(RuntimeError, "tmux is down"):
             self._upgrade()
         self.assertFalse((self.home / "upgrade.lock").exists())
         self.assertFalse((self.home / "version").exists())  # not noted: rerunning the upgrade does everything again
@@ -163,7 +163,7 @@ class UpgradeTest(unittest.TestCase):
         report = self._upgrade()
         self.assertEqual(report[0], "version: already on 0.6.0")
         self.assertTrue(self.launcher.exists())
-        self.assertEqual((self.mail.sent, self.orch.restarted), ([], []))
+        self.assertEqual((self.mail.sent, self.sessions.restarted), ([], []))
 
     def test_installs_the_launcher(self):
         report = self._upgrade()
@@ -184,7 +184,7 @@ class UpgradeTest(unittest.TestCase):
         self.assertIn("Launcher.", detail["notes"])
         self.assertEqual(self.mail.sent[0].sender, "upgrade")
         self.assertIn(f"{active}: notified (runwright.upgraded), session kept", report)
-        self.assertEqual(self.orch.closed, [])  # notify, never restart by default
+        self.assertEqual(self.sessions.closed, [])  # notify, never restart by default
 
     def test_a_failed_send_does_not_block_the_upgrade(self):
         def refuse(to, kind, body, sender):
@@ -207,10 +207,10 @@ class UpgradeTest(unittest.TestCase):
         self._installed("0.5.5")
         self._legacy_captain()
         opened = []
-        self.orch.open_terminal = lambda title, command, cwd: opened.append(title) or f"new {title}"
+        self.sessions.open_terminal = lambda title, command, cwd, group: opened.append(title) or f"new {title}"
         report = self._upgrade(restart_sessions=True)
         self.assertEqual(opened, ["first-mate"])
-        self.assertNotIn("term-M1", self.orch.closed)
+        self.assertNotIn("term-M1", self.sessions.closed)
         self.assertIn("captain M1: milestone mission, not restarted: close it and start it again from a Mission issue",
                       report)
 
@@ -219,10 +219,11 @@ class UpgradeTest(unittest.TestCase):
         active = self._captain(1, "running")
         self._captain(0, "closed")
         opened = []
-        self.orch.open_terminal = lambda title, command, cwd: opened.append((title, command, cwd)) or f"new {title}"
+        self.sessions.open_terminal = lambda *window: opened.append(window) or f"new {window[0]}"
         report = self._upgrade(restart_sessions=True)
-        self.assertEqual(self.orch.closed, ["term-fm", "term-CAP-1"])
-        self.assertEqual([title for title, _, _ in opened], ["first-mate", "captain CAP-1"])
+        self.assertEqual(self.sessions.closed, ["term-fm", "term-CAP-1"])
+        self.assertEqual([(title, group) for title, _, _, group in opened],
+                         [("first-mate", "machine"), ("captain CAP-1", "app")])
         self.assertIn("/runwright:first-mate", opened[0][1])
         self.assertEqual(opened[0][2], str(self.home))
         self.assertIn(f"RUNWRIGHT_CALLER={active}", opened[1][1].replace("'", ""))
@@ -236,7 +237,7 @@ class UpgradeTest(unittest.TestCase):
     def test_restart_sessions_reopens_a_first_mate_whose_terminal_is_dead(self):
         self.alive.discard("term-fm")
         self._upgrade(restart_sessions=True)
-        self.assertEqual(self.orch.closed, [])
+        self.assertEqual(self.sessions.closed, [])
         self.assertEqual(next(a["terminal"] for a in self.ports.store.agents() if a["name"] == "first-mate"),
                          "terminal:first-mate")
 
@@ -244,13 +245,13 @@ class UpgradeTest(unittest.TestCase):
 
     def test_relaunches_the_dashboard_then_the_monitor_in_their_terminals(self):
         report = self._upgrade()
-        self.assertEqual(self.orch.restarted, [("term-dash", "runwright dashboard"), ("term-mon", "runwright monitor")])
+        self.assertEqual(self.sessions.restarted, [("term-dash", "runwright dashboard"), ("term-mon", "runwright monitor")])
         self.assertIn("monitor: restarted in its terminal (term-mon)", report)
 
     def test_recreates_the_terminal_of_a_dead_or_missing_service(self):
         self.alive.discard("term-dash")
         report = self._upgrade()
-        self.assertEqual(self.orch.restarted, [("term-mon", "runwright monitor")])
+        self.assertEqual(self.sessions.restarted, [("term-mon", "runwright monitor")])
         self.assertIn("dashboard terminal: created (terminal:dashboard)", report)
 
     def test_the_report_ends_with_the_release_notes(self):

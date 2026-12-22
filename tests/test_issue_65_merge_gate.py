@@ -23,9 +23,9 @@ class TestMergeGateWithoutGreenProof(unittest.TestCase):
         bench = Bench(repos=[SPECS, API, WEB])
         bench.host.add_issue(PROJECT, 7, "Add a wishlist", body=BLOCK.format('["api", "web"]'))
         ScriptedCi(bench.host, {("acme/api", 8): ["red", "green"], ("acme/web", 9): ["red"]})
-        bench.orch.script("architect", [done("plan")])
-        bench.orch.script("developer", [done("api"), done("web"), done("api fixed")])
-        bench.orch.script("reviewer", [{"result": "approved", "summary": "ok"}] * 3)
+        bench.sessions.script("architect", [done("plan")])
+        bench.sessions.script("developer", [done("api"), done("web"), done("api fixed")])
+        bench.sessions.script("reviewer", [{"result": "approved", "summary": "ok"}] * 3)
 
         bench.play(bench.run("build", bench.state("build", "b1", issue=7, mode="review")))
 
@@ -36,9 +36,9 @@ class TestMergeGateWithoutGreenProof(unittest.TestCase):
         # conflicting PR: GitHub launches no `pull_request` CI, ci_status stays "none"
         bench = Bench()
         bench.host.add_issue(PROJECT, 9, "Proof returns ok in 2 ms", type="Bug")
-        bench.orch.script("diagnoser", [{"result": "reproduced", "summary": "repro"}])
-        bench.orch.script("developer", [done("fixed")])
-        bench.orch.script("reviewer", [{"result": "approved", "summary": "ok"}])
+        bench.sessions.script("diagnoser", [{"result": "reproduced", "summary": "repro"}])
+        bench.sessions.script("developer", [done("fixed")])
+        bench.sessions.script("reviewer", [{"result": "approved", "summary": "ok"}])
 
         bench.play(bench.run("heal", bench.state("heal", "h1", issue=9, mode="review")))
 

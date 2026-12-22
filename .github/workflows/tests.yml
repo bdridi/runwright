@@ -16,4 +16,5 @@ jobs:
             3.11
             3.15
           allow-prereleases: true
+      - run: sudo apt-get update && sudo apt-get install -y tmux  # without it, the tests on a real tmux are skipped
       - run: python3 -m unittest discover -s tests

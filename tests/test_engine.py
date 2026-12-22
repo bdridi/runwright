@@ -7,9 +7,10 @@ from pathlib import Path
 
 from runwright.adapters.fake_code_host import FakeCodeHost
 from runwright.adapters.fake_mail import FakeMail
-from runwright.adapters.fake_orchestrator import FakeOrchestrator
+from runwright.adapters.fake_sessions import FakeSessions
 from runwright.adapters.fake_worktrees import FakeWorktrees
 from runwright.engine import ActionResult, Ports, Run, RunState
+from runwright.ports.sessions import SessionsUnavailable
 from runwright.roles import load_roles
 
 CONFIG = tomllib.loads((Path(__file__).resolve().parent.parent / "config" / "default.toml").read_text())
@@ -88,7 +89,7 @@ class Clock:
 class EngineCase(unittest.TestCase):
     def setUp(self):
         self.host, self.mail, self.store, self.clock = FakeCodeHost(), FakeMail(), MemoryStore(), Clock()
-        self.orch = FakeOrchestrator(self.mail)
+        self.sessions = FakeSessions(self.mail)
         self.host.add_issue(PROJECT, 7, "Add search")
         self.calls, self.outcomes = [], {}
         self.config = dict(CONFIG)
@@ -110,7 +111,7 @@ class EngineCase(unittest.TestCase):
 
     def run_of(self, wf, state=None, mode=None, gates=None):
         """`mode` says the policy of every gate of the workflow (assisted: ask, else skip); `gates` overrides it."""
-        ports = Ports(self.host, self.mail, FakeWorktrees(), self.orch, self.store, self.config)
+        ports = Ports(self.host, self.mail, FakeWorktrees(), self.sessions, self.store, self.config)
         self.state_ = state or self.state()
         policy = "ask" if mode == "assisted" else "skip"
         self.state_.gates = {n.target: policy for n in wf.nodes.values() if n.kind == "gate"} | (gates or {})
@@ -125,7 +126,7 @@ class EngineCase(unittest.TestCase):
 
 class TestPaths(EngineCase):
     def test_happy_path_quick(self):
-        self.orch.script("developer", [{"result": "done", "summary": "coded"}])
+        self.sessions.script("developer", [{"result": "done", "summary": "coded"}])
         status = self.run_of(quick()).play()
         self.assertEqual(status, "done")
         self.assertEqual([c[0] for c in self.calls], ["proof", "push", "open_pull_request", "merge"])
@@ -135,46 +136,46 @@ class TestPaths(EngineCase):
 
     def test_proof_red_then_green(self):
         self.outcomes["proof"] = ["red", "ok"]
-        self.orch.script("developer", [{"result": "done"}, {"result": "done"}])
+        self.sessions.script("developer", [{"result": "done"}, {"result": "done"}])
         self.assertEqual(self.run_of(quick()).play(), "done")
-        self.assertEqual(len(self.orch.started), 2)
+        self.assertEqual(len(self.sessions.started), 2)
         self.assertEqual([c[0] for c in self.calls].count("proof"), 2)
 
     def test_max_cap_escalates_loop(self):
         self.outcomes["proof"] = ["red"] * 5
-        self.orch.script("developer", [{"result": "done"}] * 5)
+        self.sessions.script("developer", [{"result": "done"}] * 5)
         self.assertEqual(self.run_of(quick()).play(wait=False), "escalated")
         self.assertEqual(self.escalations()[0]["cause"], "proof.loop")
-        self.assertEqual(len(self.orch.started), 3)  # the first pass + 2 allowed returns
+        self.assertEqual(len(self.sessions.started), 3)  # the first pass + 2 allowed returns
         self.assertEqual(self.mail.messages_to("first-mate", "escalation")[0].sender, "run:r1")
 
     def test_unknown_result_escalates(self):
         self.outcomes["merge"] = ["weird"]
-        self.orch.script("developer", [{"result": "done"}])
+        self.sessions.script("developer", [{"result": "done"}])
         self.assertEqual(self.run_of(quick()).play(wait=False), "escalated")
         self.assertEqual(self.escalations()[0]["cause"], "merge.weird")
 
     def test_a_result_outside_the_role_contract_is_a_bad_report(self):
-        self.orch.script("developer", [{"result": "approved"}])
+        self.sessions.script("developer", [{"result": "approved"}])
         self.assertEqual(self.run_of(quick()).play(wait=False), "escalated")
         self.assertEqual(self.escalations()[0]["cause"], "code.bad_report")
 
     def test_escalate_end_of_the_workflow(self):
-        self.orch.script("developer", [{"result": "blocked"}])
+        self.sessions.script("developer", [{"result": "blocked"}])
         self.assertEqual(self.run_of(quick()).play(wait=False), "escalated")
         self.assertEqual(self.escalations()[0]["cause"], "code.blocked")
 
     def test_prompt_and_launch_of_the_worker(self):
-        self.orch.script("developer", [{"result": "done"}])
+        self.sessions.script("developer", [{"result": "done"}])
         self.run_of(quick()).play()
-        started = self.orch.started[0]
+        started = self.sessions.started[0]
         self.assertEqual((started["role"], started["run"], started["cli"]), ("developer", "run:r1", "claude"))
         self.assertIn("/runwright:developer", started["prompt"])
 
     def test_escalation_goes_to_the_mission_captain(self):
         self.host.issues[(PROJECT, 7)].parent = 10
         self.store.mission = {"issue": 10, "captain": f"captain:{PROJECT}:10"}
-        self.orch.script("developer", [{"result": "blocked"}])
+        self.sessions.script("developer", [{"result": "blocked"}])
         self.run_of(quick()).play(wait=False)
         self.assertEqual(len(self.mail.messages_to(f"captain:{PROJECT}:10", "escalation")), 1)
 
@@ -191,7 +192,7 @@ class ClosedBox(FakeMail):
 class TestUndeliveredEscalation(EngineCase):
     def test_a_failing_send_leaves_the_run_escalated_and_journals_the_failure(self):
         self.mail = ClosedBox()
-        self.orch = FakeOrchestrator(self.mail)
+        self.sessions = FakeSessions(self.mail)
         wf = workflow("plan", node("plan", "gate", "plan", {"approve": "done"}))
         status = self.run_of(wf, mode="assisted").play(wait=False)
         self.assertEqual(status, "escalated")
@@ -232,34 +233,34 @@ class TestGates(EngineCase):
     def test_the_instruction_of_a_revise_goes_to_the_node_taking_over(self):
         wf = workflow("plan", node("plan", "role", "architect", {"done": "gate"}),
                       node("gate", "gate", "plan", {"approve": "done", "revise": "plan"}))
-        self.orch.script("architect", [{"result": "done"}, {"result": "done"}])
+        self.sessions.script("architect", [{"result": "done"}, {"result": "done"}])
         run = self.run_of(wf, mode="assisted")
         run.play(wait=False)
         self.say("remedy", {"remedy": "revise", "instruction": "split the migration"})
         run.play(wait=False)
-        self.assertIn("split the migration", self.orch.started[-1]["prompt"])
+        self.assertIn("split the migration", self.sessions.started[-1]["prompt"])
 
     def test_a_revise_at_the_merge_gate_replays_code_with_the_instruction_up_to_the_pr(self):
         wf = workflow("code", node("code", "role", "developer", {"done": "proof"}),
                       node("proof", "action", "proof", {"ok": "push"}),
                       node("push", "action", ["push", "open_pull_request"], {"ok": "gate"}),
                       node("gate", "gate", "merge", {"approve": "done", "revise": "code"}))
-        self.orch.script("developer", [{"result": "done"}, {"result": "done"}])
+        self.sessions.script("developer", [{"result": "done"}, {"result": "done"}])
         run = self.run_of(wf, mode="assisted")
         run.play(wait=False)
         instruction = "The director requested changes on pull request acme/app#5 (review 31):\nRename x"
         self.say("remedy", {"remedy": "revise", "instruction": instruction}, sender="monitor")
         self.assertEqual(run.play(wait=False), "escalated")
-        self.assertIn(instruction, self.orch.started[-1]["prompt"])
+        self.assertIn(instruction, self.sessions.started[-1]["prompt"])
         self.assertEqual([c[0] for c in self.calls], ["proof", "push", "open_pull_request"] * 2)
 
     def test_a_role_can_tighten_a_gate_never_loosen_it(self):
         wf = workflow("diagnose", node("diagnose", "role", "architect", {"done": "gate"}),
                       node("gate", "gate", "merge", {"approve": "done"}))
-        self.orch.script("architect", [{"result": "done", "data": {"gates": {"merge": "ask", "plan": "skip"}}}])
+        self.sessions.script("architect", [{"result": "done", "data": {"gates": {"merge": "ask", "plan": "skip"}}}])
         self.assertEqual(self.run_of(wf).play(wait=False), "escalated")
         self.assertEqual(self.state_.gates, {"merge": "ask"})
-        self.orch.script("architect", [{"result": "done", "data": {"gates": {"merge": "skip"}}}])
+        self.sessions.script("architect", [{"result": "done", "data": {"gates": {"merge": "skip"}}}])
         run = self.run_of(wf, gates={"merge": "ask"})
         self.assertEqual(run.play(wait=False), "escalated")
 
@@ -273,23 +274,23 @@ class TestGates(EngineCase):
 
 class TestQuestions(EngineCase):
     def test_question_between_roles_relayed(self):
-        self.orch.script("developer", [{"question": "which lib?", "to": "architect", "ask_id": "a1"},
+        self.sessions.script("developer", [{"question": "which lib?", "to": "architect", "ask_id": "a1"},
                                        {"result": "done"}])
-        self.orch.script("architect", [{"result": "done", "summary": "use sqlite"}])
+        self.sessions.script("architect", [{"result": "done", "summary": "use sqlite"}])
         self.assertEqual(self.run_of(quick()).play(), "done")
         self.assertEqual(self.mail.answers, [("a1", "use sqlite")])
-        self.assertIn("which lib?", self.orch.started[1]["prompt"])
+        self.assertIn("which lib?", self.sessions.started[1]["prompt"])
 
     def test_cap_of_question_rounds(self):
         self.config["max_exchange_rounds"] = 1
         ask = {"question": "again?", "to": "architect"}
-        self.orch.script("developer", [ask, ask])
-        self.orch.script("architect", [{"result": "done", "summary": "yes"}] * 2)
+        self.sessions.script("developer", [ask, ask])
+        self.sessions.script("architect", [{"result": "done", "summary": "yes"}] * 2)
         self.assertEqual(self.run_of(quick()).play(wait=False), "escalated")
         self.assertEqual(self.escalations()[0]["cause"], "code.loop")
 
     def test_question_to_the_owner_escalates_then_remedy_answer(self):
-        self.orch.script("developer", [{"question": "monolith or split?", "to": "owner", "ask_id": "q9"},
+        self.sessions.script("developer", [{"question": "monolith or split?", "to": "owner", "ask_id": "q9"},
                                        {"result": "done"}])
         run = self.run_of(quick())
         self.assertEqual(run.play(wait=False), "escalated")
@@ -305,8 +306,8 @@ class TestPendingQuestion(EngineCase):
 
     def _developer_asks_again_then_blocks(self):
         ask = {"question": "C3 cannot pass?", "to": "product", "ask_id": "q1"}
-        self.orch.script("developer", [ask])
-        self.orch.script("product", [{"silent": True}, {"silent": True}])
+        self.sessions.script("developer", [ask])
+        self.sessions.script("product", [{"silent": True}, {"silent": True}])
         run = self.run_of(quick())
         run.play(wait=False)
         unit = self.mail.messages_to("run:r1", "question")[0].body["unit"]
@@ -317,7 +318,7 @@ class TestPendingQuestion(EngineCase):
 
     def test_asking_again_does_not_launch_a_second_product_worker(self):
         self._developer_asks_again_then_blocks()
-        self.assertEqual([s["role"] for s in self.orch.started].count("product"), 1)
+        self.assertEqual([s["role"] for s in self.sessions.started].count("product"), 1)
 
     def test_a_blocked_during_a_pending_question_does_not_escalate(self):
         _, _, status = self._developer_asks_again_then_blocks()
@@ -326,7 +327,7 @@ class TestPendingQuestion(EngineCase):
 
     def test_the_late_answer_of_the_product_reaches_the_developer(self):
         run, unit, _ = self._developer_asks_again_then_blocks()
-        product = next(s["worker"] for s in self.orch.started if s["role"] == "product")
+        product = next(s["worker"] for s in self.sessions.started if s["role"] == "product")
         self.mail.send("run:r1", "report", {"result": "done", "summary": "restate C3", "unit": unit + ":relay"}, product)
         run.play(wait=False)
         self.assertIn("restate C3", [answer for _, answer in self.mail.answers])
@@ -334,14 +335,14 @@ class TestPendingQuestion(EngineCase):
 
 class TestSecondQuestion(EngineCase):
     def _during_a_relay(self, question: str, to: str):
-        self.orch.script("developer", [{"question": "C3?", "to": "product", "ask_id": "q1"}])
-        self.orch.script("product", [{"silent": True}])
+        self.sessions.script("developer", [{"question": "C3?", "to": "product", "ask_id": "q1"}])
+        self.sessions.script("product", [{"silent": True}])
         run = self.run_of(quick())
         run.play(wait=False)
         unit = self.mail.messages_to("run:r1", "question")[0].body["unit"]
         self.mail.send("run:r1", "question", {"question": question, "to": to, "ask_id": "q2", "unit": unit}, "w1")
         run.play(wait=False)
-        self.assertEqual(len(self.orch.started), 2)
+        self.assertEqual(len(self.sessions.started), 2)
 
     def test_the_same_question_asked_again_stays_unanswered(self):
         self._during_a_relay("C3?", "product")
@@ -356,8 +357,8 @@ class TestSecondQuestion(EngineCase):
 class TestSilentRelay(EngineCase):
     def test_a_mute_relay_is_reasked_then_escalates_with_the_held_blocked(self):
         now = [0.0]
-        self.orch.script("developer", [{"question": "C3?", "to": "product", "ask_id": "q1"}])
-        self.orch.script("product", [{"silent": True}])
+        self.sessions.script("developer", [{"question": "C3?", "to": "product", "ask_id": "q1"}])
+        self.sessions.script("product", [{"silent": True}])
         run = self.run_of(quick())
         run.clock = lambda: now[0]
         run.play(wait=False)
@@ -371,7 +372,7 @@ class TestSilentRelay(EngineCase):
         self.assertEqual(status, "escalated")
         escalation = self.escalations()[0]
         self.assertEqual(escalation["cause"], "worker.dead")
-        self.assertIn(self.orch.started[1]["worker"], escalation["context"])
+        self.assertIn(self.sessions.started[1]["worker"], escalation["context"])
         self.assertIn("no answer", escalation["context"])
 
 
@@ -379,8 +380,8 @@ class TestAnswerWithoutRelay(EngineCase):
     """#58: the answer of a relay arrives while the unit expects none (or expects another)."""
 
     def _answers(self, to: str, sender: str):
-        self.orch.script("developer", [{"question": "C3?", "to": to, "ask_id": "q1"}])
-        self.orch.script("product", [{"silent": True}])
+        self.sessions.script("developer", [{"question": "C3?", "to": to, "ask_id": "q1"}])
+        self.sessions.script("product", [{"silent": True}])
         run = self.run_of(quick())
         run.play(wait=False)
         unit = self.mail.messages_to("run:r1", "question")[0].body["unit"]
@@ -392,8 +393,8 @@ class TestAnswerWithoutRelay(EngineCase):
 
     def _asks_again(self, to: str, sender: str):
         """A relay worker nobody waits for asks a question in turn."""
-        self.orch.script("developer", [{"question": "C3?", "to": to, "ask_id": "q1"}])
-        self.orch.script("product", [{"silent": True}])
+        self.sessions.script("developer", [{"question": "C3?", "to": to, "ask_id": "q1"}])
+        self.sessions.script("product", [{"silent": True}])
         run = self.run_of(quick())
         run.play(wait=False)
         unit = self.mail.messages_to("run:r1", "question")[0].body["unit"]
@@ -433,8 +434,8 @@ class TestAnswerWithoutRelay(EngineCase):
 
 class TestLateAnswer(EngineCase):
     def test_an_answer_arriving_after_its_node_is_kept_in_the_journal_and_leaves_the_escalation_as_it_is(self):
-        self.orch.script("developer", [{"question": "C3?", "to": "product", "ask_id": "q1"}])
-        self.orch.script("product", [{"silent": True}])
+        self.sessions.script("developer", [{"question": "C3?", "to": "product", "ask_id": "q1"}])
+        self.sessions.script("product", [{"silent": True}])
         wf = workflow("code", node("code", "role", "developer", {"done": "escalate"}))
         run = self.run_of(wf)
         run.play(wait=False)
@@ -451,7 +452,7 @@ class TestLateAnswer(EngineCase):
 class TestUndeliverableAnswerRemedy(EngineCase):
     def test_an_answer_without_a_reply_does_not_kill_the_run_and_is_not_replayed(self):
         """#14: a remedy without an answer must come back to the owner, acknowledged, instead of killing the run."""
-        self.orch.script("developer", [{"question": "monolith or split?", "to": "owner", "ask_id": "q9"},
+        self.sessions.script("developer", [{"question": "monolith or split?", "to": "owner", "ask_id": "q9"},
                                        {"result": "done"}])
         run = self.run_of(quick())
         self.assertEqual(run.play(wait=False), "escalated")
@@ -469,41 +470,41 @@ class TestResume(EngineCase):
         self.assertEqual(self.calls, [])
 
     def test_resume_after_a_restart_during_a_worker(self):
-        self.orch.script("developer", [{"silent": True}])
+        self.sessions.script("developer", [{"silent": True}])
         self.assertEqual(self.run_of(quick()).play(wait=False), "waiting")
         reloaded = RunState(**self.store.load_run("r1"))
         self.say("report", {"result": "done", "unit": "r1:code:1"}, sender="w1")
         self.assertEqual(self.run_of(quick(), reloaded).play(), "done")
-        self.assertEqual(len(self.orch.started), 1)
+        self.assertEqual(len(self.sessions.started), 1)
 
     def _resumed(self):
         """Another process takes the run up: a new `Run` on its saved state, the same mail."""
         return self.run_of(quick(), RunState(**self.store.load_run("r1")))
 
     def test_a_run_resumed_during_a_relay_answers_the_asker(self):
-        self.orch.script("developer", [{"question": "which lib?", "to": "architect", "ask_id": "a1"},
+        self.sessions.script("developer", [{"question": "which lib?", "to": "architect", "ask_id": "a1"},
                                        {"result": "done"}])
-        self.orch.script("architect", [{"silent": True}])
+        self.sessions.script("architect", [{"silent": True}])
         self.assertEqual(self.run_of(quick()).play(wait=False), "waiting")
         resumed = self._resumed()
         self.assertEqual(resumed.play(wait=False), "waiting")
-        self.assertEqual((self.mail.answers, len(self.orch.started)), ([], 2))  # still pending, not asked twice
+        self.assertEqual((self.mail.answers, len(self.sessions.started)), ([], 2))  # still pending, not asked twice
         relay = resumed.state.waiting["units"][0]["relay"]
         self.say("report", {"result": "done", "summary": "use sqlite", "unit": "r1:code:1:relay"}, relay["worker"])
         self.assertEqual(resumed.play(), "done")
         self.assertEqual(self.mail.answers, [("a1", "use sqlite")])
 
     def test_a_question_unread_when_the_run_stops_is_relayed_by_the_resumed_run(self):
-        self.orch.script("developer", [{"silent": True}])
-        self.orch.script("architect", [{"result": "done", "summary": "use sqlite"}])
+        self.sessions.script("developer", [{"silent": True}])
+        self.sessions.script("architect", [{"result": "done", "summary": "use sqlite"}])
         self.run_of(quick()).play(wait=False)
         self.say("question", {"question": "which lib?", "to": "architect", "ask_id": "a1", "unit": "r1:code:1"}, "w1")
         self._resumed().play(wait=False)
-        self.assertEqual([s["role"] for s in self.orch.started], ["developer", "architect"])
+        self.assertEqual([s["role"] for s in self.sessions.started], ["developer", "architect"])
         self.assertEqual(self.mail.answers, [("a1", "use sqlite")])
 
     def test_an_already_seen_message_is_ignored(self):
-        self.orch.script("developer", [{"silent": True}])
+        self.sessions.script("developer", [{"silent": True}])
         run = self.run_of(quick())
         run.play(wait=False)
         self.say("report", {"result": "done", "unit": "r1:code:1"}, sender="w1")
@@ -512,7 +513,7 @@ class TestResume(EngineCase):
         self.assertFalse(self.mail.has_unread("run:r1"))  # acknowledged all the same
 
     def test_a_message_is_acknowledged_after_being_applied(self):
-        self.orch.script("developer", [{"result": "done"}])
+        self.sessions.script("developer", [{"result": "done"}])
         self.run_of(quick()).play()
         self.assertFalse(self.mail.has_unread("run:r1"))
         self.assertEqual(len(self.store.messages), 1)
@@ -522,16 +523,16 @@ class TestComposition(EngineCase):
     def test_parallel_combines_the_results(self):
         wf = workflow("both", node("both", "parallel", ["plan", "check"], {"ok": "done", "rejected": "escalate"}),
                       node("plan", "role", "architect"), node("check", "role", "reviewer"))
-        self.orch.script("architect", [{"result": "agreed"}])
-        self.orch.script("reviewer", [{"result": "approved"}])
+        self.sessions.script("architect", [{"result": "agreed"}])
+        self.sessions.script("reviewer", [{"result": "approved"}])
         self.assertEqual(self.run_of(wf).play(), "done")
-        self.assertEqual(len(self.orch.started), 2)
+        self.assertEqual(len(self.sessions.started), 2)
 
     def test_parallel_returns_the_first_failure_in_order(self):
         wf = workflow("both", node("both", "parallel", ["plan", "check"], {"ok": "done", "rejected": "park"}),
                       node("plan", "role", "architect"), node("check", "role", "reviewer"))
-        self.orch.script("architect", [{"result": "agreed"}])
-        self.orch.script("reviewer", [{"result": "rejected"}])
+        self.sessions.script("architect", [{"result": "agreed"}])
+        self.sessions.script("reviewer", [{"result": "rejected"}])
         self.assertEqual(self.run_of(wf).play(), "parked")
 
     def test_for_each_repos_one_turn_per_repo(self):
@@ -543,9 +544,9 @@ class TestComposition(EngineCase):
     def test_for_each_repos_with_a_role(self):
         self.two_repos()
         wf = workflow("go", node("go", "role", "developer", {"done": "done"}, for_each="repos"))
-        self.orch.script("developer", [{"result": "done"}, {"result": "done"}])
+        self.sessions.script("developer", [{"result": "done"}, {"result": "done"}])
         self.assertEqual(self.run_of(wf).play(), "done")
-        self.assertEqual([s["cwd"] for s in self.orch.started], ["/r/api", "/r/web"])
+        self.assertEqual([s["cwd"] for s in self.sessions.started], ["/r/api", "/r/web"])
 
     def test_remedy_retry_with_repo_only_replays_that_repo(self):
         self.two_repos()
@@ -584,15 +585,15 @@ class TestUnitKey(EngineCase):
     """A worker's report is found by the unit key of its prompt, not by its identity."""
 
     def test_the_prompt_carries_the_unit_key(self):
-        self.orch.script("developer", [{"result": "done"}])
+        self.sessions.script("developer", [{"result": "done"}])
         self.run_of(quick()).play()
-        self.assertIn("--unit r1:code:1 ", self.orch.started[0]["prompt"])
+        self.assertIn("--unit r1:code:1 ", self.sessions.started[0]["prompt"])
 
     def test_two_parallel_branches_matched_by_unit_despite_unknown_senders(self):
         wf = workflow("both", node("both", "parallel", ["plan", "check"], {"ok": "done", "rejected": "park"}),
                       node("plan", "role", "architect"), node("check", "role", "reviewer"))
-        self.orch.script("architect", [{"silent": True}])
-        self.orch.script("reviewer", [{"silent": True}])
+        self.sessions.script("architect", [{"silent": True}])
+        self.sessions.script("reviewer", [{"silent": True}])
         run = self.run_of(wf)
         self.assertEqual(run.play(wait=False), "waiting")
         self.say("report", {"result": "rejected", "unit": "r1:check:1"}, sender="worker:unknown")
@@ -603,21 +604,21 @@ class TestUnitKey(EngineCase):
     def test_for_each_each_repo_has_its_key(self):
         self.two_repos()
         wf = workflow("go", node("go", "role", "developer", {"done": "done"}, for_each="repos"))
-        self.orch.script("developer", [{"result": "done"}, {"result": "done"}])
+        self.sessions.script("developer", [{"result": "done"}, {"result": "done"}])
         self.run_of(wf).play()
-        self.assertIn("--unit r1:go:1:api ", self.orch.started[0]["prompt"])
-        self.assertIn("--unit r1:go:1:web ", self.orch.started[1]["prompt"])
+        self.assertIn("--unit r1:go:1:api ", self.sessions.started[0]["prompt"])
+        self.assertIn("--unit r1:go:1:web ", self.sessions.started[1]["prompt"])
 
     def test_the_journal_says_on_which_repo_each_worker_works(self):
         self.two_repos()
         wf = workflow("go", node("go", "role", "developer", {"done": "done"}, for_each="repos"))
-        self.orch.script("developer", [{"result": "done"}, {"result": "done"}])
+        self.sessions.script("developer", [{"result": "done"}, {"result": "done"}])
         self.run_of(wf).play()
         self.assertEqual([e["data"]["repo"] for e in self.store.kinds("worker_started")], ["api", "web"])
         self.assertEqual([e["data"]["repo"] for e in self.store.kinds("worker_report")], ["api", "web"])
 
     def test_a_report_of_a_previous_pass_is_ignored(self):
-        self.orch.script("developer", [{"silent": True}])
+        self.sessions.script("developer", [{"silent": True}])
         run = self.run_of(quick())
         run.play(wait=False)
         self.say("report", {"result": "done", "unit": "r1:code:0"}, sender="w1")
@@ -625,7 +626,7 @@ class TestUnitKey(EngineCase):
         self.assertEqual(self.store.kinds("fact")[-1]["data"]["ignored"], "report")
 
     def test_without_a_key_the_sender_is_not_a_fallback(self):
-        self.orch.script("developer", [{"silent": True}])
+        self.sessions.script("developer", [{"silent": True}])
         run = self.run_of(quick())
         run.play(wait=False)
         self.say("report", {"result": "done"}, sender="w1")
@@ -638,7 +639,7 @@ class TestUnitKey(EngineCase):
 class TestRemedies(EngineCase):
     def escalated_run(self):
         self.outcomes["proof"] = ["red", "red", "red"]
-        self.orch.script("developer", [{"result": "done"}] * 4)
+        self.sessions.script("developer", [{"result": "done"}] * 4)
         run = self.run_of(quick())
         run.play(wait=False)
         return run
@@ -648,7 +649,7 @@ class TestRemedies(EngineCase):
         self.say("remedy", {"remedy": "send_back", "node": "code", "instruction": "fix the flaky test"})
         self.outcomes["proof"] = ["ok"]
         self.assertEqual(run.play(), "done")
-        self.assertIn("fix the flaky test", self.orch.started[-1]["prompt"])
+        self.assertIn("fix the flaky test", self.sessions.started[-1]["prompt"])
 
     def test_remedy_park(self):
         run = self.escalated_run()
@@ -689,13 +690,13 @@ class TestRemedies(EngineCase):
         self.assertIn(("rerun_ci", PROJECT, 3), self.host.calls)
 
     def test_remedy_consult_makes_another_role_answer(self):
-        self.orch.script("developer", [{"result": "blocked"}, {"result": "done"}])
-        self.orch.script("architect", [{"result": "done", "summary": "use a queue"}])
+        self.sessions.script("developer", [{"result": "blocked"}, {"result": "done"}])
+        self.sessions.script("architect", [{"result": "done", "summary": "use a queue"}])
         run = self.run_of(quick())
         run.play(wait=False)
         self.say("remedy", {"remedy": "consult", "role": "architect", "instruction": "how to cut it?"})
         self.assertEqual(run.play(), "done")
-        self.assertIn("use a queue", self.orch.started[-1]["prompt"])
+        self.assertIn("use a queue", self.sessions.started[-1]["prompt"])
 
     def test_decided_alone_is_journaled_and_put_on_the_issue(self):
         run = self.run_of(self.gate_only(), mode="assisted")
@@ -717,22 +718,22 @@ class TestRemedies(EngineCase):
 
 class TestSilence(EngineCase):
     def test_silent_worker_reask_resume_then_worker_dead(self):
-        self.orch.script("developer", [{"silent": True}])
+        self.sessions.script("developer", [{"silent": True}])
         run = self.run_of(quick())
         self.assertEqual(run.play(wait=False), "waiting")
         self.clock.now += 20 * 60 - 1
         run.play(wait=False)
-        self.assertEqual(self.orch.nudges, [])  # not past the delay yet
+        self.assertEqual(self.sessions.nudges, [])  # not past the delay yet
         for expected in (1, 2):
             self.clock.now += 20 * 60 + 1
             self.assertEqual(run.play(wait=False), "waiting")
-            self.assertEqual(len(self.orch.nudges), expected)
+            self.assertEqual(len(self.sessions.nudges), expected)
         self.clock.now += 20 * 60 + 1
         self.assertEqual(run.play(wait=False), "escalated")
         self.assertEqual(self.escalations()[0]["cause"], "worker.dead")
 
     def test_a_progress_note_postpones_the_reask(self):
-        self.orch.script("developer", [{"silent": True}])
+        self.sessions.script("developer", [{"silent": True}])
         run = self.run_of(quick())
         run.play(wait=False)
         self.clock.now += 20 * 60 - 1
@@ -740,21 +741,21 @@ class TestSilence(EngineCase):
         run.play(wait=False)
         self.clock.now += 20 * 60 - 1
         self.assertEqual(run.play(wait=False), "waiting")
-        self.assertEqual(self.orch.nudges, [])
+        self.assertEqual(self.sessions.nudges, [])
         self.assertEqual(self.store.kinds("fact")[-1]["data"]["text"], "starting Docker")
 
     def test_a_wait_bounded_by_the_silence_delay(self):
-        self.orch.script("developer", [{"silent": True}, {"result": "done"}])
+        self.sessions.script("developer", [{"silent": True}, {"result": "done"}])
         self.mail.on_timeout = lambda: setattr(self.clock, "now", self.clock.now + 20 * 60 + 5)
         run = self.run_of(quick())
         run.play(wait=False)
-        self.orch.script("developer", [])
+        self.sessions.script("developer", [])
         self.clock.now += 20 * 60 + 1
         run.play(wait=False)
-        self.assertEqual(len(self.orch.nudges), 1)
+        self.assertEqual(len(self.sessions.nudges), 1)
 
     def test_remedy_reask_after_worker_dead(self):
-        self.orch.script("developer", [{"silent": True}])
+        self.sessions.script("developer", [{"silent": True}])
         run = self.run_of(quick())
         run.play(wait=False)
         for _ in range(3):
@@ -762,11 +763,58 @@ class TestSilence(EngineCase):
             run.play(wait=False)
         self.say("remedy", {"remedy": "reask"})
         self.assertEqual(run.play(wait=False), "waiting")
-        self.assertEqual(len(self.orch.nudges), 3)
+        self.assertEqual(len(self.sessions.nudges), 3)
 
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SessionsThatAsk(FakeSessions):
+    """A worker stops on a question at its start, as long as the folder is not trusted."""
+
+    QUESTION = "claude asks « Trust this repository? » in /r/app: let it trust the repository once"
+    asking = True
+
+    def start_worker(self, *worker):
+        if self.asking:
+            raise SessionsUnavailable(self.QUESTION)
+        return super().start_worker(*worker)
+
+
+class TestBlockedWorker(EngineCase):
+    def setUp(self):
+        super().setUp()
+        self.sessions = SessionsThatAsk(self.mail)
+
+    def test_c5_a_worker_that_waits_on_a_question_at_its_start_escalates_and_names_it(self):
+        run = self.run_of(quick())
+        self.assertEqual(run.play(wait=False), "escalated")
+        [escalation] = self.escalations()
+        self.assertEqual((escalation["cause"], escalation["node"]), ("worker.blocked", "code"))
+        self.assertIn(SessionsThatAsk.QUESTION, escalation["context"])
+        self.assertEqual(self.store.kinds("run_finished"), [])
+
+    def test_c5_retry_starts_the_worker_again_with_the_instruction_it_never_received(self):
+        run = self.run_of(quick(), self.state(context={"instructions": {"code": "Keep the old API."}}))
+        run.play(wait=False)
+        self.sessions.asking = False
+        self.sessions.script("developer", [{"result": "done", "summary": "coded"}])
+        self.say("remedy", {"remedy": "retry"})
+        self.assertEqual(run.play(), "done")
+        [started] = self.sessions.started
+        self.assertIn("Keep the old API.", started["prompt"])
+        self.assertEqual(self.state_.context["instructions"], {})
+
+    def test_the_other_branch_of_a_parallel_goes_on_while_the_run_is_escalated(self):
+        start = self.sessions.start_worker
+        self.sessions.start_worker = lambda run, role, *rest: (
+            FakeSessions.start_worker(self.sessions, run, role, *rest) if role == "architect" else start(run, role, *rest))
+        wf = workflow("both", node("both", "parallel", ["plan", "code"], {"ok": "done"}),
+                      node("plan", "role", "architect"), node("code", "role", "developer"))
+        self.assertEqual(self.run_of(wf).play(wait=False), "escalated")
+        self.assertEqual([worker["role"] for worker in self.sessions.started], ["architect"])
+        self.assertEqual(self.escalations()[0]["cause"], "worker.blocked")
 
 
 class TestRunDone(EngineCase):
@@ -774,7 +822,7 @@ class TestRunDone(EngineCase):
         return [m for m in self.mail.sent if m.kind == "fact" and m.body["fact"] == "run.done"]
 
     def test_a_finishing_run_sends_run_done_with_what_it_published(self):
-        self.orch.script("developer", [{"result": "done"}])
+        self.sessions.script("developer", [{"result": "done"}])
         state = self.state()
         state.context["published"] = {"a": 11, "b": 12}
         self.run_of(quick(), state).play()
@@ -791,8 +839,8 @@ class TestRunDone(EngineCase):
 
     def test_a_failing_send_does_not_change_the_outcome_of_the_run(self):
         self.mail = ClosedBox()
-        self.orch = FakeOrchestrator(self.mail)
-        self.orch.script("developer", [{"result": "done"}])
+        self.sessions = FakeSessions(self.mail)
+        self.sessions.script("developer", [{"result": "done"}])
         self.assertEqual(self.run_of(quick()).play(), "done")
         event = self.store.kinds("run_done_undelivered")[0]["data"]
         self.assertTrue(event["undelivered"])
@@ -803,7 +851,7 @@ class TestReportData(EngineCase):
     """The journal keeps the `data` of a report: the rules the reviewer says are broken (ADR 0002, decision 6)."""
 
     def review_events(self, *reports):
-        self.orch.script("reviewer", list(reports))
+        self.sessions.script("reviewer", list(reports))
         wf = workflow("check", node("check", "role", "reviewer", {"approved": "done", "rejected": ("check", 1)}))
         self.assertEqual(self.run_of(wf).play(), "done")
         return [event["data"] for event in self.store.kinds("worker_report")]
@@ -832,9 +880,9 @@ class TestCommentedReport(EngineCase):
             node("report_proposal", "action", "comment_report", {"ok": "validate"}),
             node("validate", "role", "reviewer", {"approved": "done", "rejected": ("propose", 1)}),
         )
-        self.orch.script("architect", [{"result": "done", "summary": "proposal 1"},
+        self.sessions.script("architect", [{"result": "done", "summary": "proposal 1"},
                                        {"result": "done", "summary": "proposal 2"}])
-        self.orch.script("reviewer", [{"result": "rejected", "summary": "old verdict"},
+        self.sessions.script("reviewer", [{"result": "rejected", "summary": "old verdict"},
                                       {"result": "approved", "summary": "ok"}])
         self.assertEqual(self.run_of(wf).play(), "done")
         posted = [body for _, number, body in self.host.comments if number == 7]

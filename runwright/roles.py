@@ -62,7 +62,7 @@ def _reports(reports: dict) -> str:
 
 
 def _isolation(context: dict) -> str:
-    """The run's variables to export: the orchestrator does not set a worker's environment, the prompt says them."""
+    """The run's variables to export: a session's environment only carries the worker's identity."""
     variables = run_environment(context)
     if not variables:
         return ""

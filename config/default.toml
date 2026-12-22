@@ -164,6 +164,10 @@ model = "sonnet"
 [agents.captain]
 model = "opus"
 
+[workers]
+permission_mode = "bypassPermissions"   # the `--permission-mode` a worker's `claude` starts with; a mode that asks
+                                        # stops an unattended worker on its first prompt
+
 [charters.captain]
 never = ["merge without a green proof", "contradict the validated spec", "leave the mission's objective",
          "exceed the mission's budget"]

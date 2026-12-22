@@ -14,6 +14,7 @@ from pathlib import Path
 
 from runwright import config_file, monitor, quota, routing
 from runwright.config import runwright_home
+from runwright.ports.sessions import MACHINE_GROUP
 
 FIRST_MATE_PROMPT = ("Load the skill /runwright:first-mate. You are the first-mate of this machine. "
                      "Your mailbox address is first-mate. Check it now with `runwright check`, then go back to sleep.")
@@ -24,11 +25,14 @@ LAUNCHER_SOURCE = Path(__file__).resolve().parent.parent / "bin" / "runwright-la
 LAUNCHER_MARK = "# runwright-launcher"
 
 
-def setup(ports, config: dict, launcher: Path | None = None, path_env: str | None = None) -> list[str]:
-    """Prepare the machine; return a report, one line per element (created or already there), in English."""
-    report = [_ensure_home(), _ensure_machine_config()]
+def setup(ports, config: dict, launcher: Path | None = None, path_env: str | None = None,
+          report: list[str] | None = None) -> list[str]:
+    """Prepare the machine; return a report, one line per element (created or already there), in English.
+
+    `report`, when given, is filled step by step: it says what was done even when a step is refused."""
+    report = [] if report is None else report
+    report += [_ensure_home(), _ensure_machine_config()]
     report += install_launcher(launcher, path_env)
-    ports.orchestrator.open_folder(str(runwright_home()))  # idempotent
     report += remove_closed_captains(ports)
     report.append(f"mailbox {routing.FIRST_MATE}: ready")
     model = first_mate_model(config)
@@ -67,7 +71,7 @@ def ensure_terminal(ports, name: str, command: str, model: str) -> str:
     if alive:
         return f"{name} terminal: already alive ({alive})"
     close_terminal_if_any(ports, name, registered_terminal(ports, name))  # judged dead, it may stay on screen
-    terminal = ports.orchestrator.open_terminal(name, command, str(runwright_home()))
+    terminal = ports.sessions.open_terminal(name, command, str(runwright_home()), MACHINE_GROUP)
     ports.store.save_agent(name, terminal, "running", model)
     return f"{name} terminal: created ({terminal})"
 
@@ -100,13 +104,13 @@ def registered_terminal(ports, name: str) -> str:
 
 def close_terminal_if_any(ports, name: str, terminal: str) -> None:
     if terminal:
-        _best_effort(f"close the terminal of {name}", ports.orchestrator.close_terminal, terminal)
+        _best_effort(f"close the terminal of {name}", ports.sessions.close_terminal, terminal)
 
 
 def living_terminal(ports, name: str) -> str | None:
     """The recorded terminal of agent `name` if it still lives; else None."""
     for agent in ports.store.agents():
-        if agent["name"] == name and agent.get("terminal") and ports.orchestrator.terminal_alive(agent["terminal"]):
+        if agent["name"] == name and agent.get("terminal") and ports.sessions.terminal_alive(agent["terminal"]):
             return agent["terminal"]
     return None
 
@@ -133,7 +137,7 @@ def first_mate_command(model: str, remote: bool = True) -> str:
 def _best_effort(what: str, close, target: str) -> None:
     try:
         close(target)
-    except Exception as error:  # already gone, or Orca down: the removal goes on
+    except Exception as error:  # already gone, or tmux down: the removal goes on
         print(f"warning: could not {what}: {error}", file=sys.stderr)
 
 

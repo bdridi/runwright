@@ -21,8 +21,8 @@ class TestReaskDuringConsult(EngineCase):
         )
 
     def _consulting_the_product(self):
-        self.orch.script("reviewer", [{"result": "escalate", "summary": "the feature and the plan disagree"}])
-        self.orch.script("product", [{"silent": True}])
+        self.sessions.script("reviewer", [{"result": "escalate", "summary": "the feature and the plan disagree"}])
+        self.sessions.script("product", [{"silent": True}])
         run = self.run_of(self._review())
         run.play(wait=False)
         self.say("remedy", {"remedy": "consult", "role": "product", "instruction": "settle the disagreement"})
@@ -40,8 +40,8 @@ class TestReaskDuringConsult(EngineCase):
     def test_the_question_of_a_consulted_role_reaches_the_owner(self):
         """Why the first-mate reasked: the product's question was dropped (`ignored question from worker:unknown`),
         since a consult has no unit for its key to designate."""
-        self.orch.script("reviewer", [{"result": "escalate", "summary": "the feature and the plan disagree"}])
-        self.orch.script("product", [{"question": "may a raise be removed?", "to": "owner"}])
+        self.sessions.script("reviewer", [{"result": "escalate", "summary": "the feature and the plan disagree"}])
+        self.sessions.script("product", [{"question": "may a raise be removed?", "to": "owner"}])
         run = self.run_of(self._review())
         run.play(wait=False)
         self.say("remedy", {"remedy": "consult", "role": "product", "instruction": "settle the disagreement"})
@@ -49,8 +49,8 @@ class TestReaskDuringConsult(EngineCase):
         self.assertEqual(self.escalations()[-1]["cause"], "question")
 
     def test_the_answer_to_a_consulted_role_leaves_the_node_waiting_for_it(self):
-        self.orch.script("reviewer", [{"result": "escalate", "summary": "the feature and the plan disagree"}])
-        self.orch.script("product", [{"question": "may a raise be removed?", "to": "owner", "ask_id": "q1"}])
+        self.sessions.script("reviewer", [{"result": "escalate", "summary": "the feature and the plan disagree"}])
+        self.sessions.script("product", [{"question": "may a raise be removed?", "to": "owner", "ask_id": "q1"}])
         run = self.run_of(self._review())
         run.play(wait=False)
         self.say("remedy", {"remedy": "consult", "role": "product", "instruction": "settle the disagreement"})
@@ -62,7 +62,7 @@ class TestReaskDuringConsult(EngineCase):
         self.assertNotIn("ok", [e["data"]["result"] for e in self.store.kinds("node_result")])
 
     def test_a_reask_with_nobody_to_reask_is_refused_and_the_escalation_stays_open(self):
-        self.orch.script("reviewer", [{"result": "escalate", "summary": "the feature and the plan disagree"}])
+        self.sessions.script("reviewer", [{"result": "escalate", "summary": "the feature and the plan disagree"}])
         run = self.run_of(self._review())
         run.play(wait=False)
         self.say("remedy", {"remedy": "reask", "role": "reviewer"})
@@ -72,7 +72,7 @@ class TestReaskDuringConsult(EngineCase):
         self.assertNotIn("ok", [e["data"]["result"] for e in self.store.kinds("node_result")])
 
     def test_an_ignored_question_journals_its_unit_key_and_its_text(self):
-        self.orch.script("reviewer", [{"silent": True}])
+        self.sessions.script("reviewer", [{"silent": True}])
         run = self.run_of(self._review())
         run.play(wait=False)
         self.say("question", {"unit": "r1:review:9:stray", "question": "who are you?", "to": "owner"}, "w9")

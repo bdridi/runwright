@@ -10,24 +10,25 @@ import uuid
 from dataclasses import asdict, replace
 from pathlib import Path
 
-from runwright import (actions, backlog, building, capacity, commands as director_commands, config_file, defects, dock as docking, finish, launch as launching, machine,
+from runwright import (actions, backlog, building, capacity, commands as director_commands, config_file, defects, dock as docking, finish, folder_trust, launch as launching, machine,
                        publish as publishing, quota, rework, doctor as doctoring, doctor_report, effective, filing,
                        drafts as issue_drafts, instructions, journal, routing, scope, shipyard, upgrade as upgrading, workflow as workflows,
                        specs, waiting_snapshot, workspace as workspaces)
 from runwright.adapters.fake_code_host import FakeCodeHost
 from runwright.adapters.fake_mail import FakeMail
-from runwright.adapters.fake_orchestrator import FakeOrchestrator
+from runwright.adapters.fake_sessions import FakeSessions
 from runwright.adapters.fake_worktrees import FakeWorktrees
 from runwright.adapters.git_worktrees import GitWorktrees
 from runwright.adapters.github import GitHub
-from runwright.adapters.orca import Orca
 from runwright.adapters.sqlite_mail import SqliteMail
 from runwright.adapters.sqlite_store import SqliteStore, default_path, existing_path
-from runwright.config import (captain_never, dock_file, load_config, project_config, registered_dir, registry_aliases,
+from runwright.adapters.tmux import Tmux
+from runwright.config import (captain_never, dock_file, load_config, project_config, project_name, registered_dir, registry_aliases,
                               release_notes, runwright_home)
 from runwright.engine import FINAL, Ports, Run, RunState
 from runwright.launch import LaunchRefused
 from runwright.messages import Remedy
+from runwright.ports.sessions import MACHINE_GROUP, SessionsUnavailable
 from runwright.roles import load_roles
 
 
@@ -36,7 +37,8 @@ class CommandError(Exception):
 
 
 ASK_WAIT_SECONDS = 540  # one `runwright ask`: under the 10 minutes a worker's shell tool allows a command
-REFUSALS = (LaunchRefused, upgrading.UpgradeRefused, defects.DefectRefused, docking.DockRefused)
+REFUSALS = (LaunchRefused, upgrading.UpgradeRefused, defects.DefectRefused, docking.DockRefused,
+            SessionsUnavailable)
 
 
 # ---------- the assembly ----------
@@ -48,11 +50,15 @@ def wire(project_dir: str, store_path=default_path) -> tuple[Ports, dict]:
     if os.environ.get("RUNWRIGHT_FAKE"):
         store = SqliteStore(os.environ.get("RUNWRIGHT_DB") or ":memory:")
         mail = FakeMail()
-        return Ports(FakeCodeHost(), mail, FakeWorktrees(), FakeOrchestrator(mail), store, config), config
-    orca = Orca(boxes_path=str(runwright_home() / "orca-boxes.json"))
+        return Ports(FakeCodeHost(), mail, FakeWorktrees(), FakeSessions(mail), store, config), config
     mail = SqliteMail(str(runwright_home() / "mail.db"), ask_timeout=ASK_WAIT_SECONDS)
     worktrees = GitWorktrees(runwright_home() / "worktrees")
-    return Ports(GitHub(), mail, worktrees, orca, SqliteStore(store_path()), config), config
+    sessions = Tmux(prompts=runwright_home() / "sessions", permission_mode=_worker_mode(config))
+    return Ports(GitHub(), mail, worktrees, sessions, SqliteStore(store_path()), config), config
+
+
+def _worker_mode(config: dict) -> str:
+    return config.get("workers", {}).get("permission_mode", "")
 
 
 def wire_read_only(project_dir: str) -> tuple[Ports, dict]:
@@ -195,6 +201,7 @@ def _run(args, wiring) -> int:
     elif state.status in FINAL:
         print(f"Run {state.id} is already {state.status}.")
         return 0
+    launching.stop_lost_workers(ports, state)
     _note_process(ports, state)
     status = _play(ports, config, state)
     print(f"Run {state.id} finished: {status}.", flush=True)
@@ -230,8 +237,11 @@ def _sail(args, wiring) -> int:
 
 def _setup(args, wiring) -> int:
     ports, config = wiring(args.project_dir)
-    for line in machine.setup(ports, config):
-        print(line)
+    done: list[str] = []
+    try:
+        machine.setup(ports, config, report=done)
+    finally:  # without tmux, no session opens: what was done before is said all the same
+        print("\n".join(done))
     _append_doctor(ports, config)
     return 0
 
@@ -241,6 +251,22 @@ def _upgrade(args, wiring) -> int:
     for line in upgrading.upgrade(ports, config, restart_sessions=args.restart_sessions):
         print(line)
     _append_doctor(ports, config)
+    return 0
+
+
+def _attach(args, wiring) -> int:
+    ports, config = wiring(args.project_dir)
+    return ports.sessions.attach(project_name(args.project, config) if args.project else MACHINE_GROUP)
+
+
+def _trust(args, wiring) -> int:
+    ports, config = wiring(args.project_dir)
+    if args.project and args.project != config.get("project") and not registered_dir(args.project, config):
+        raise CommandError(f"unknown project {args.project}: register it in ~/.runwright/config.toml first")
+    if not config.get("project"):
+        raise CommandError(f"no .runwright/config.toml in {args.project_dir}: run /runwright:init-project first")
+    for line in folder_trust.give(ports, config):
+        print(line, flush=True)  # the director reads where to answer while the command waits
     return 0
 
 
@@ -634,11 +660,13 @@ def _layer_tag(file: workflows.WorkflowFile) -> str:
 def _wire_for_run(args, wiring) -> tuple[Ports, dict, RunState]:
     """A run plays with its project's config (the machine registry gives its folder), wherever it is launched from:
     the first-mate, who lives in `~/.runwright/`, resumes the runs of every project. Without it, the run would not know
-    the project's repos and its `for_each` nodes would have nothing to play."""
+    the project's repos and its `for_each` nodes would have nothing to play, and its workers would not start in the
+    permission mode the project asks for."""
     ports, config = wiring(args.project_dir)
     state = _load_state(ports, args.run_id)
     config = project_config(state.project, config)
-    return replace(ports, config=config), config, state
+    sessions = ports.sessions.with_permission_mode(_worker_mode(config))
+    return replace(ports, config=config, sessions=sessions), config, state
 
 
 def _load_state(ports: Ports, run_id: str) -> RunState:
@@ -649,7 +677,7 @@ def _load_state(ports: Ports, run_id: str) -> RunState:
 
 
 def _note_process(ports: Ports, state: RunState) -> None:
-    terminal = os.environ.get("ORCA_TERMINAL_HANDLE") or state.context.get("terminal")
+    terminal = os.environ.get("RUNWRIGHT_SESSION") or state.context.get("terminal")
     ports.store.set_run_process(state.id, os.getpid(), terminal)
 
 
@@ -679,7 +707,7 @@ def _workflow_of(config: dict, name: str):
 def _tear_down(ports: Ports, state: RunState) -> None:
     """Stop the workers of a `done` run, note it, then close its terminal. Closing it kills this process: nothing
     after."""
-    stopped, failed = _stop_all_workers(ports, state.id)
+    stopped, failed = launching.stop_workers(ports, state.id)
     terminal = _terminal_verdict(state)
     ports.store.append(state.id, "teardown", state.node,
                        {"stopped": stopped, "failed": failed, "terminal": terminal})
@@ -687,24 +715,11 @@ def _tear_down(ports: Ports, state: RunState) -> None:
         _close_terminal(ports, terminal["terminal"])
 
 
-def _stop_all_workers(ports: Ports, run_id: str) -> tuple[list[str], dict[str, str]]:
-    """All the workers launched by the run, report given or not; a refusal (dispatch already over) does not stop the
-    others."""
-    stopped, failed = [], {}
-    for worker in dict.fromkeys(event["data"]["worker"] for event in ports.store.events(run_id, "worker_started")):
-        try:
-            ports.orchestrator.stop_worker(worker)
-            stopped.append(worker)
-        except Exception as error:
-            failed[worker] = str(error)
-    return stopped, failed
-
-
 def _terminal_verdict(state: RunState) -> dict:
     """The run's terminal is only closed if `runwright run` runs in it: relaunched by hand from elsewhere, neither the
     calling session nor the old terminal is surely to be closed."""
     terminal = state.context.get("terminal")
-    current = os.environ.get("ORCA_TERMINAL_HANDLE")
+    current = os.environ.get("RUNWRIGHT_SESSION")
     if current and current == terminal:
         return {"terminal": terminal, "closed": True}
     return {"terminal": terminal, "closed": False, "reason": "not the run's terminal"}
@@ -712,7 +727,7 @@ def _terminal_verdict(state: RunState) -> dict:
 
 def _close_terminal(ports: Ports, terminal: str) -> None:
     try:
-        ports.orchestrator.close_terminal(terminal)
+        ports.sessions.close_terminal(terminal)
     except Exception as error:  # the run is `done`: a terminal left open does not change its issue
         print(f"Could not close terminal {terminal}: {error}", file=sys.stderr)
 
@@ -729,7 +744,7 @@ def _unit_of(args) -> dict:
 
 
 def _worker_identity() -> str:
-    return os.environ.get("RUNWRIGHT_WORKER") or os.environ.get("ORCA_DISPATCH_ID") or "worker:unknown"
+    return os.environ.get("RUNWRIGHT_WORKER") or "worker:unknown"
 
 
 def _read_text(path: str) -> str:
@@ -1129,6 +1144,15 @@ def _add_machine(commands) -> None:
     sub.add_argument("--restart-sessions", action="store_true",
                      help="also close and reopen the first-mate's and the captains' sessions (fresh sessions, "
                           "their conversation is lost) instead of only notifying them")
+    sub = _command(commands, "attach", _attach, "Show the agents of a project (or the machine's own) in this terminal; "
+                                                "leaving stops nothing.",
+                   examples=['runwright attach', 'runwright attach orchard'])
+    sub.add_argument("project", nargs="?", help="alias or owner/repo (default: the first-mate, the monitor and the dashboard)")
+    sub.set_defaults(wiring=wire_read_only)
+    sub = _command(commands, "trust", _trust, "Have each agent tool ask, once, whether it trusts each repository of the "
+                                              "project; answer it with `runwright attach`.",
+                   examples=['runwright trust --project orchard'])
+    sub.add_argument("--project", help="alias or owner/repo (default: the current folder's project)")
     sub = _command(commands, "doctor", _doctor,
                    "Check the health of the machine and of each registered project (read-only).",
                    examples=['runwright doctor', 'runwright doctor --project orchard'])

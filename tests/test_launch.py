@@ -12,7 +12,7 @@ from unittest import mock
 
 from runwright.adapters.fake_code_host import FakeCodeHost
 from runwright.adapters.fake_mail import FakeMail
-from runwright.adapters.fake_orchestrator import FakeOrchestrator
+from runwright.adapters.fake_sessions import FakeSessions
 from runwright.adapters.fake_worktrees import FakeWorktrees
 from runwright.adapters.git_worktrees import GitWorktrees
 from runwright.adapters.sqlite_store import SqliteStore
@@ -55,7 +55,7 @@ def make_ports():
     config = tomllib.loads((ROOT / "config" / "default.toml").read_text())
     config["project_dir"] = "/work/app"
     host = FakeCodeHost()
-    ports = Ports(host, mail := FakeMail(), FakeWorktrees(), FakeOrchestrator(mail), SqliteStore(":memory:"), config)
+    ports = Ports(host, mail := FakeMail(), FakeWorktrees(), FakeSessions(mail), SqliteStore(":memory:"), config)
     return ports, config
 
 
@@ -444,16 +444,80 @@ class LaunchTest(unittest.TestCase):
         self.ports.store.save_mission({**self.ports.store.mission(mission_id), "spent_usd": 20.4})
         self.assertIn("spent its budget (20.40 of 20.00 USD)", self._refused(issue=50, caller="captain:acme/app:1"))
 
+    def test_c2_a_run_opens_in_the_group_of_its_project(self):
+        run_id = self._launch()
+        self.assertEqual(self.ports.sessions.groups, {f"run {run_id}": "app"})
+
+    def test_c2_the_group_of_a_registered_project_is_its_alias(self):
+        self.config["projects"] = {"orchard": {"project": PROJECT, "path": "/work/app"}}
+        run_id = self._launch()
+        self.assertEqual(self.ports.sessions.groups, {f"run {run_id}": "orchard"})
+
     def test_a_failing_terminal_leaves_a_failed_run_and_a_refusal(self):
         def broken(*_):
-            raise RuntimeError("orca is down")
-        self.ports.orchestrator.open_terminal = broken
-        self.assertIn("orca is down", self._refused())
+            raise RuntimeError("tmux is down")
+        self.ports.sessions.open_terminal = broken
+        self.assertIn("tmux is down", self._refused())
         self.assertEqual(self.ports.store.runs()[0]["status"], "failed")
 
     def _start_mission(self):
         self.host.add_mission(PROJECT, 1, ORDERS)
         return start_mission(self.ports, self.config, PROJECT, 1)
+
+
+class UntrustedRepositoryTest(unittest.TestCase):
+    def setUp(self):
+        self.ports, self.config = make_ports()
+        self.addCleanup(self.ports.store.close)
+        self.ports.code_host.add_issue(PROJECT, 42, "Fix it", type="Task")
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.app, self.web = os.path.join(folder.name, "app"), os.path.join(folder.name, "web")
+        os.mkdir(self.app)
+        os.mkdir(self.web)
+        self.config.update(project_dir=self.app)
+
+    def _refusal(self, play) -> str:
+        with self.assertRaises(LaunchRefused) as raised:
+            play()
+        return str(raised.exception)
+
+    def _launch(self):
+        return launch(self.ports, self.config, "quick", PROJECT, issue=42)
+
+    def test_c5_a_launch_is_refused_before_any_run_worktree_or_window(self):
+        self.ports.sessions.untrusted = {self.app}
+        self.assertEqual(self._refusal(self._launch),
+                         f"claude does not trust {self.app} yet: run `runwright trust --project {PROJECT}` and answer "
+                         "its question")
+        self.assertEqual((self.ports.store.runs(), self.ports.sessions.groups, self.ports.worktrees.worktrees), ([], {}, []))
+
+    def test_c5_the_untrusted_repository_of_a_project_is_named_and_the_project_by_its_alias(self):
+        self.config["projects"] = {"orchard": {"project": PROJECT, "path": self.app}}
+        self.config["repos"] = [{"name": "api", "path": self.app}, {"name": "web", "path": self.web}]
+        self.ports.sessions.untrusted = {self.web}
+        refusal = self._refusal(self._launch)
+        self.assertIn(f"claude does not trust {self.web} yet", refusal)
+        self.assertIn("`runwright trust --project orchard`", refusal)
+
+    def test_a_repository_that_is_not_cloned_is_said_to_be_missing_not_untrusted(self):
+        self.config["repos"] = [{"name": "api", "path": self.app}, {"name": "web", "path": f"{self.web}/gone"}]
+        self.ports.sessions.untrusted = {f"{self.web}/gone"}
+        self.assertEqual(self._refusal(self._launch), f"the repository web is not at {self.web}/gone: clone it there, or "
+                                                      "correct its `path` in .runwright/config.toml")
+
+    def test_c5_a_trust_that_cannot_be_read_refuses_nothing(self):
+        self.ports.sessions.trusts = lambda cli, folder: "unknown"
+        self.assertTrue(self._launch())
+
+    def test_c5_a_resume_is_refused_the_same_way_and_the_run_stays_as_it_was(self):
+        run_id = self._launch()
+        self.ports.store.save_run({**self.ports.store.load_run(run_id), "status": "failed"})
+        self.ports.sessions.untrusted = {self.app}
+        self.assertIn(f"claude does not trust {self.app} yet",
+                      self._refusal(lambda: resume(self.ports, self.config, run_id)))
+        self.assertEqual(self.ports.store.load_run(run_id)["status"], "failed")
+        self.assertEqual(self.ports.sessions.closed, [])
 
 
 class MisplacedCeilingTest(unittest.TestCase):
@@ -540,7 +604,7 @@ class MissionTest(unittest.TestCase):
 
     def test_the_captain_is_launched_with_the_statusline_noting_the_quota(self):
         opened = []
-        self.ports.orchestrator.open_terminal = lambda title, command, cwd: opened.append(command) or "t1"
+        self.ports.sessions.open_terminal = lambda title, command, cwd, group: opened.append(command) or "t1"
         start_mission(self.ports, self.config, PROJECT, 1)
         self.assertIn("--settings", opened[0])
         self.assertIn("runwright statusline", opened[0])
@@ -548,15 +612,20 @@ class MissionTest(unittest.TestCase):
     def test_the_captain_is_named_by_the_title_of_its_mission_issue(self):
         self.ports.code_host.add_mission(PROJECT, 3, ORDERS, title="Ship the wishlist")
         opened = []
-        self.ports.orchestrator.open_terminal = lambda title, command, cwd: opened.append((title, command)) or "t1"
+        self.ports.sessions.open_terminal = lambda title, command, cwd, group: opened.append((title, command)) or "t1"
         start_mission(self.ports, self.config, PROJECT, 3)
         self.assertEqual(opened[0][0], "captain Ship the wishlist")
         self.assertIn("Mission issue #3", opened[0][1])
         self.assertEqual(self.ports.store.agents()[0]["name"], "captain:acme/app:3")
 
+    def test_c2_the_captain_opens_in_the_group_of_its_project(self):
+        self.config["projects"] = {"orchard": {"project": PROJECT, "path": "/work/app"}}
+        start_mission(self.ports, self.config, PROJECT, 1)
+        self.assertEqual(self.ports.sessions.groups, {"captain Issue 1": "orchard"})
+
     def test_the_captain_starts_without_remote_control_when_the_setting_turns_it_off(self):
         opened = []
-        self.ports.orchestrator.open_terminal = lambda title, command, cwd: opened.append(command) or "t1"
+        self.ports.sessions.open_terminal = lambda title, command, cwd, group: opened.append(command) or "t1"
         self.config["agents"]["remote_control"] = False
         start_mission(self.ports, self.config, PROJECT, 1)
         self.assertNotIn("--remote-control", opened[0])
@@ -587,7 +656,7 @@ class MissionTest(unittest.TestCase):
 
     def test_a_captain_that_cannot_open_leaves_no_active_mission(self):
         """#85: the captain's terminal does not open; the mission does not stay `active` without a captain."""
-        self.ports.orchestrator.open_terminal = mock.Mock(side_effect=RuntimeError("no terminal for you"))
+        self.ports.sessions.open_terminal = mock.Mock(side_effect=RuntimeError("no terminal for you"))
         with self.assertRaises(Exception):
             start_mission(self.ports, self.config, PROJECT, 1)
         self.assertIsNone(self.ports.store.active_mission(PROJECT))
@@ -627,20 +696,20 @@ class MissionTest(unittest.TestCase):
     def test_the_captain_terminal_closes_after_the_recorded_mission_and_the_message(self):
         start_mission(self.ports, self.config, PROJECT, 1)
         order = []
-        self.ports.orchestrator.close_terminal = lambda terminal: order.append(
+        self.ports.sessions.close_terminal = lambda terminal: order.append(
             ("terminal", self.ports.store.mission("acme/app#1")["status"], self.ports.store.agents()))
         close_mission(self.ports, PROJECT, 1, announce=lambda mission_id: order.append("message"))
         self.assertEqual(order, ["message", ("terminal", "closed", [])])
 
-    def test_an_orca_failure_does_not_prevent_closing(self):
+    def test_a_tmux_failure_does_not_prevent_closing(self):
         start_mission(self.ports, self.config, PROJECT, 1)
-        failure = mock.Mock(side_effect=RuntimeError("orca is down"))
-        self.ports.mail.close_box = self.ports.orchestrator.close_terminal = failure
+        failure = mock.Mock(side_effect=RuntimeError("tmux is down"))
+        self.ports.mail.close_box = self.ports.sessions.close_terminal = failure
         with contextlib.redirect_stderr(io.StringIO()) as err:
             close_mission(self.ports, PROJECT, 1)
         self.assertEqual((self.ports.store.mission("acme/app#1")["status"], self.ports.store.agents()),
                          ("closed", []))
-        self.assertEqual(err.getvalue().count("orca is down"), 2)
+        self.assertEqual(err.getvalue().count("tmux is down"), 2)
 
 
 class ReloadMissionTest(unittest.TestCase):
@@ -746,6 +815,23 @@ class ResumeTest(unittest.TestCase):
         self.assertEqual(self.ports.store.events(run_id, "run_resumed")[0]["node"], "proof")
         self.assertEqual(state["context"]["terminal"], f"terminal:run {run_id}")
 
+    def test_c2_the_window_of_the_former_attempt_is_closed_before_the_new_one_opens(self):
+        run_id = self.failed_run()
+        order = []
+        self.ports.sessions.close_terminal = lambda terminal: order.append(("closed", terminal))
+        self.ports.sessions.open_terminal = lambda title, *_: order.append(("opened", title)) or "tmux:new"
+        resume(self.ports, self.config, run_id)
+        self.assertEqual(order, [("closed", f"terminal:run {run_id}"), ("opened", f"run {run_id}")])
+        self.assertEqual(self.ports.store.load_run(run_id)["context"]["terminal"], "tmux:new")
+
+    def test_a_former_window_that_does_not_close_does_not_stop_the_resume(self):
+        run_id = self.failed_run()
+        self.ports.sessions.close_terminal = mock.Mock(side_effect=RuntimeError("tmux is down"))
+        with contextlib.redirect_stderr(io.StringIO()) as err:
+            resume(self.ports, self.config, run_id)
+        self.assertEqual(self.ports.store.load_run(run_id)["status"], "running")
+        self.assertIn(f"could not close the terminal of run {run_id}: tmux is down", err.getvalue())
+
     def test_refuses_a_run_that_is_not_failed(self):
         run_id = launch(self.ports, self.config, "quick", PROJECT, issue=42)
         with self.assertRaises(LaunchRefused) as raised:
@@ -786,7 +872,7 @@ class ResumeTest(unittest.TestCase):
         flow = known_workflow(self.config, state.workflow)
         Run(flow, state, self.ports, actions.registry(self.config), load_roles(self.config)).play(wait=False)
         self.assertEqual([], [m.body["cause"] for m in self.ports.mail.messages_to("first-mate", "escalation")])
-        self.assertIn("C2?", self.ports.orchestrator.started[-1]["prompt"])
+        self.assertIn("C2?", self.ports.sessions.started[-1]["prompt"])
 
     def test_a_never_journaled_escalation_is_rebuilt(self):
         run_id = self.failed_run(waiting={"units": [], "escalation": {"cause": "gate.ready"}})
@@ -807,7 +893,7 @@ class ParkedCase(unittest.TestCase):
         self.addCleanup(patcher.stop)
         self.ports, self.config = make_ports()
         self.addCleanup(self.ports.store.close)
-        self.mail, self.orch, self.store = self.ports.mail, self.ports.orchestrator, self.ports.store
+        self.mail, self.sessions, self.store = self.ports.mail, self.ports.sessions, self.ports.store
         for number in (12, 13, 14):
             self.ports.code_host.add_issue(PROJECT, number, f"Issue {number}", type="Task")
 
@@ -844,7 +930,7 @@ class ParkedCase(unittest.TestCase):
         (workflows / "parks.yaml").write_text(PARKS)
         self.config["project_dir"] = folder.name
         run_id = launch(self.ports, self.config, "parks", PROJECT, issue=issue)
-        self.orch.script("architect", [{"result": "done", "summary": "enough"}])
+        self.sessions.script("architect", [{"result": "done", "summary": "enough"}])
         self.assertEqual("parked", self.play(run_id).status)
         return run_id
 
@@ -868,9 +954,9 @@ class ResumeParkedTest(ParkedCase):
         run_id = self.parked_run(node="code", context={"repos": {PROJECT: {"worktree": "/work/w"}}})
         resume(self.ports, self.config, run_id)
         state = self.play(run_id)
-        self.assertEqual(["/work/w"], [worker["cwd"] for worker in self.orch.started])
+        self.assertEqual(["/work/w"], [worker["cwd"] for worker in self.sessions.started])
         self.assertIn("This run was parked and is resumed: the worktree already holds the previous attempt's work; "
-                      "read git log and git status, then continue", self.orch.started[0]["prompt"])
+                      "read git log and git status, then continue", self.sessions.started[0]["prompt"])
         self.assertEqual(1, state.passes["code"])
         self.assertEqual(["code"], [event["node"] for event in self.store.events(run_id, "node_started")])
 
@@ -886,7 +972,7 @@ class ResumeParkedTest(ParkedCase):
         run_id = self.parked_run(node="code")
         resume(self.ports, self.config, run_id, instruction="apply the review on X")
         self.play(run_id)
-        self.assertIn("apply the review on X", self.orch.started[0]["prompt"])
+        self.assertIn("apply the review on X", self.sessions.started[0]["prompt"])
 
     def test_without_a_free_lane_the_resume_is_refused_and_the_run_stays_parked(self):
         run_id = self.parked_run()
@@ -969,6 +1055,43 @@ class AbandonTest(ParkedCase):
         self.assertEqual(f"run {run_id} was abandoned: launch the issue again", self.refused(run_id))
         with self.assertRaisesRegex(LaunchRefused, f"run {run_id} is already abandoned"):
             abandon(self.ports, run_id, "director")
+
+    def test_c2_abandon_closes_the_window_of_the_run(self):
+        run_id = self.parked_run(context={"terminal": "tmux:0a1b2c3d"})
+        abandon(self.ports, run_id, "director")
+        self.assertEqual(self.ports.sessions.closed, ["tmux:0a1b2c3d"])
+
+    def _with_workers(self) -> tuple[str, list[str]]:
+        """A crashed run with a worktree, and two workers it never stopped."""
+        path = self.ports.worktrees.create("/r/api", "runwright/12-x", "app/api")
+        run_id = self.parked_run(status="failed", context={"repos": {"api": {"worktree": path}}})
+        workers = [self.ports.sessions.start_worker(f"run:{run_id}", "developer", "Go.", path, "claude", "").id for _ in "ab"]
+        for worker in workers:
+            self.store.append(run_id, "worker_started", "code", {"worker": worker})
+        return run_id, workers
+
+    def test_abandon_stops_the_workers_of_a_crashed_run_before_removing_the_folder_they_work_in(self):
+        run_id, workers = self._with_workers()
+        present, stop = [], self.ports.sessions.stop_worker
+        self.ports.sessions.stop_worker = lambda worker: present.append(len(self.ports.worktrees.worktrees)) or stop(worker)
+        abandon(self.ports, run_id, "director")
+        self.assertEqual((self.ports.sessions.stopped, present), (workers, [1, 1]))
+        self.assertEqual([], self.ports.worktrees.worktrees)
+
+    def test_abandon_says_a_worker_that_does_not_stop_and_goes_to_the_end(self):
+        run_id, workers = self._with_workers()
+        self.ports.sessions.stop_worker = mock.Mock(side_effect=[RuntimeError("tmux is down"), None])
+        report = abandon(self.ports, run_id, "director")
+        self.assertIn(f"worker {workers[0]} not stopped: tmux is down", report)
+        self.assertEqual(2, self.ports.sessions.stop_worker.call_count)
+        self.assertEqual([], self.ports.worktrees.worktrees)
+
+    def test_abandon_succeeds_when_the_window_does_not_close(self):
+        run_id = self.parked_run(context={"terminal": "tmux:0a1b2c3d"})
+        self.ports.sessions.close_terminal = mock.Mock(side_effect=RuntimeError("tmux is down"))
+        with contextlib.redirect_stderr(io.StringIO()):
+            abandon(self.ports, run_id, "director")
+        self.assertEqual("director", self.store.load_run(run_id)["context"]["abandoned"]["by"])
 
     def test_abandon_goes_to_the_end_when_a_worktree_cannot_be_removed(self):
         """#49: a worktree already gone (or a failing repo) does not leave the run parked; the others are removed."""

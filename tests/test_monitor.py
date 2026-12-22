@@ -9,11 +9,12 @@ from datetime import datetime, timezone
 from runwright import monitor
 from runwright.adapters.fake_code_host import FakeCodeHost
 from runwright.adapters.fake_mail import FakeMail
-from runwright.adapters.fake_orchestrator import FakeOrchestrator
+from runwright.adapters.fake_sessions import FakeSessions
 from runwright.adapters.fake_worktrees import FakeWorktrees
 from runwright.adapters.sqlite_store import SqliteStore
 from runwright.engine import Ports
 from runwright.ports.code_host import ReviewComment
+from runwright.ports.sessions import SessionsUnavailable
 from tests.test_building import BuildingCase
 
 PROJECT = "acme/app"
@@ -21,8 +22,8 @@ NOW = datetime(2026, 11, 30, tzinfo=timezone.utc)
 CONFIG = {"monitor": {"interval_seconds": 1}}
 
 
-class FakeTerminals(FakeOrchestrator):
-    """The orchestrator fake, which notes the wake-ups and knows which terminals are dead."""
+class FakeTerminals(FakeSessions):
+    """The sessions fake, which notes the wake-ups and knows which terminals are dead."""
 
     def __init__(self, mail):
         super().__init__(mail)
@@ -48,9 +49,9 @@ class MonitorTestCase(unittest.TestCase):
         doctor_off.start()
         self.addCleanup(doctor_off.stop)
         self.host, self.mail, self.store = FakeCodeHost(), FakeMail(), SqliteStore(":memory:")
-        self.orch = FakeTerminals(self.mail)
+        self.sessions = FakeTerminals(self.mail)
         self.addCleanup(self.store.close)
-        self.ports = Ports(self.host, self.mail, FakeWorktrees(), self.orch, self.store, CONFIG)
+        self.ports = Ports(self.host, self.mail, FakeWorktrees(), self.sessions, self.store, CONFIG)
         self.memory: dict = {}
         self.alive_pids: set[int] = set()
         monitor._MISSIONS.clear()  # the cache of the milestone reads lasts as long as the process
@@ -86,8 +87,8 @@ class TestUndeliveredEscalations(MonitorTestCase):
     def setUp(self):
         super().setUp()
         self.mail = OpenableBox()
-        self.orch = FakeTerminals(self.mail)
-        self.ports = Ports(self.host, self.mail, FakeWorktrees(), self.orch, self.store, CONFIG)
+        self.sessions = FakeTerminals(self.mail)
+        self.ports = Ports(self.host, self.mail, FakeWorktrees(), self.sessions, self.store, CONFIG)
         self.add_run(status="escalated", node="ready")
         self.store.append("r1", "escalation", "ready", {"item": "acme/app#1", "run": "r1", "node": "ready",
                                                         "cause": "gate.ready", "to": "first-mate",
@@ -118,30 +119,30 @@ class TestWakeUp(MonitorTestCase):
 
     def test_an_empty_box_wakes_nobody(self):
         self.assertEqual(self.tick(), [])
-        self.assertEqual(self.orch.wakes, [])
+        self.assertEqual(self.sessions.wakes, [])
 
     def test_unread_wakes_the_agent_in_its_terminal(self):
         self.mail.send("first-mate", "escalation", {"cause": "x"}, "run:r1")
         self.tick()
-        self.assertEqual(self.orch.wakes, [("term-fm", monitor.WAKE_TEXT)])
+        self.assertEqual(self.sessions.wakes, [("term-fm", monitor.WAKE_TEXT)])
 
     def test_the_monitor_does_not_wake_itself(self):
         self.mail.send("monitor", "fact", {}, "x")
         self.tick()
-        self.assertEqual(self.orch.wakes, [])
+        self.assertEqual(self.sessions.wakes, [])
 
     def test_the_same_batch_wakes_only_once(self):
         self.mail.send("captain:acme/app:10", "escalation", {}, "run:r1")
         self.tick()
         self.tick()
-        self.assertEqual(len(self.orch.wakes), 1)
+        self.assertEqual(len(self.sessions.wakes), 1)
 
     def test_a_new_message_makes_a_new_batch(self):
         self.mail.send("first-mate", "escalation", {}, "run:r1")
         self.tick()
         self.mail.send("first-mate", "escalation", {}, "run:r2")
         self.tick()
-        self.assertEqual(len(self.orch.wakes), 2)
+        self.assertEqual(len(self.sessions.wakes), 2)
 
     def test_a_box_read_then_a_new_message_wakes_again(self):
         message_id = self.mail.send("first-mate", "escalation", {}, "run:r1")
@@ -150,7 +151,17 @@ class TestWakeUp(MonitorTestCase):
         self.tick()
         self.mail.send("first-mate", "escalation", {}, "run:r2")
         self.tick()
-        self.assertEqual(len(self.orch.wakes), 2)
+        self.assertEqual(len(self.sessions.wakes), 2)
+
+    def test_an_agent_that_cannot_be_typed_to_is_said_and_woken_at_the_next_round(self):
+        for agent in ("first-mate", "captain:acme/app:10"):
+            self.mail.send(agent, "escalation", {}, "run:r1")
+        refused = SessionsUnavailable("tmux did not answer within 10 seconds")
+        with mock.patch.object(self.sessions, "send_to_terminal", side_effect=[refused, None]) as send:
+            self.assertIn(f"error on captain:acme/app:10: {refused}", self.tick())
+        self.assertEqual([call.args[0] for call in send.call_args_list], ["term-c1", "term-fm"])
+        self.tick()
+        self.assertEqual([terminal for terminal, _ in self.sessions.wakes], ["term-c1"])
 
     def test_the_monitor_does_not_consume_the_box(self):
         self.mail.send("first-mate", "escalation", {}, "run:r1")
@@ -171,7 +182,7 @@ class TestDeadRuns(MonitorTestCase):
 
     def test_a_dead_terminal_sends_run_dead(self):
         self.add_run(terminal="term-r1")
-        self.orch.dead_terminals.add("term-r1")
+        self.sessions.dead_terminals.add("term-r1")
         self.tick()
         self.assertEqual(self.facts_to("first-mate"), ["run.dead"])
 
@@ -636,8 +647,8 @@ class TestOrphanBoxOfAClosedCaptain(MonitorTestCase):
     def setUp(self):
         super().setUp()
         self.mail = UnreadableBox()
-        self.orch = FakeTerminals(self.mail)
-        self.ports = Ports(self.host, self.mail, FakeWorktrees(), self.orch, self.store, CONFIG)
+        self.sessions = FakeTerminals(self.mail)
+        self.ports = Ports(self.host, self.mail, FakeWorktrees(), self.sessions, self.store, CONFIG)
         self.store.save_agent("first-mate", "term-fm", "running")
         self.store.save_agent(UnreadableBox.ADDRESS, "term-c0", "closed")  # row left by a `mission close` from before #97
         self.mail.send("first-mate", "escalation", {"cause": "x"}, "run:r1")
@@ -646,7 +657,7 @@ class TestOrphanBoxOfAClosedCaptain(MonitorTestCase):
         seen = []
         probe = lambda ports, config, now: seen.append(now) or ["probe ran"]
         done = monitor.tick(self.ports, CONFIG, NOW, self.memory, probes=[probe])
-        self.assertEqual(self.orch.wakes, [("term-fm", monitor.WAKE_TEXT)])
+        self.assertEqual(self.sessions.wakes, [("term-fm", monitor.WAKE_TEXT)])
         self.assertEqual(seen, [NOW])
         self.assertIn("probe ran", done)
 
@@ -655,7 +666,7 @@ class TestOrphanBoxOfAClosedCaptain(MonitorTestCase):
         seen = []
         probe = lambda ports, config, now: seen.append(now) or ["probe ran"]
         done = monitor.tick(self.ports, CONFIG, NOW, self.memory, probes=[probe])
-        self.assertEqual(self.orch.wakes, [("term-fm", monitor.WAKE_TEXT)])
+        self.assertEqual(self.sessions.wakes, [("term-fm", monitor.WAKE_TEXT)])
         self.assertEqual(seen, [NOW])
         self.assertTrue(any(line.startswith(f"error on {UnreadableBox.ADDRESS}") for line in done))
 

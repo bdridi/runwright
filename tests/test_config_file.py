@@ -70,6 +70,7 @@ class ScenarioTest(_TemporaryFolders):
         self.assertEqual(tomllib.loads(active), tomllib.loads(text))
         self.assertIn("# lanes = 2                      # live runs of the family per project\n", text)
         self.assertIn("# [roles.developer]\n", text)
+        self.assertIn('# [workers]\n# permission_mode = "bypassPermissions"   # ', text)
         self.assertNotIn("machine_lanes = 10", text)
         self.assertNotIn("[dashboard]", text)
 

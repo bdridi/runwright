@@ -28,6 +28,13 @@ class TestConfig(unittest.TestCase):
         self.assertEqual(c["max_exchange_rounds"], 3)
         self.assertEqual(c["roles"]["developer"]["model"], "sonnet")
 
+    def test_c2_workers_run_unattended_unless_a_layer_says_otherwise(self):
+        self.assertEqual("bypassPermissions", cfg.load_config(None)["workers"]["permission_mode"])
+        _write(self.home, '[workers]\npermission_mode = "acceptEdits"\n')
+        self.assertEqual("acceptEdits", cfg.load_config(str(self.project))["workers"]["permission_mode"])
+        _write(self.project / ".runwright", '[workers]\npermission_mode = "plan"\n')
+        self.assertEqual("plan", cfg.load_config(str(self.project))["workers"]["permission_mode"])
+
     def test_in_review_the_merge_waits_for_the_director_and_the_rest_passes(self):
         c = cfg.load_config(None)
         self.assertEqual("ask", trust.policy(c, "review", "build", "merge"))

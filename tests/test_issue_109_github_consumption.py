@@ -17,7 +17,7 @@ from unittest import mock
 from runwright import actions, monitor, publish, workspace
 from runwright.adapters.fake_code_host import FakeCodeHost
 from runwright.adapters.fake_mail import FakeMail
-from runwright.adapters.fake_orchestrator import FakeOrchestrator
+from runwright.adapters.fake_sessions import FakeSessions
 from runwright.adapters.fake_worktrees import FakeWorktrees
 from runwright.adapters.sqlite_store import SqliteStore
 from runwright.adapters.github import GitHub, GitHubError
@@ -239,7 +239,7 @@ class GithubCadenceTest(MonitorTestCase):
                 self.mail.send("first-mate", "fact", {"fact": "x"}, "monitor")  # mail after round 1
 
         woken = []
-        wake = mock.patch.object(self.orch, "send_to_terminal", side_effect=lambda t, text: woken.append(len(loops)))
+        wake = mock.patch.object(self.sessions, "send_to_terminal", side_effect=lambda t, text: woken.append(len(loops)))
         with wake, contextlib.redirect_stdout(io.StringIO()):
             monitor.main(self.ports, CONFIG, sleep=sleep, keep_going=lambda: len(loops) < 5, clock=clock)
         self.assertEqual(len(reads(self.host, "open_issues")), 2)  # rounds 1 and 5
@@ -393,7 +393,7 @@ class PublishFailsFastTest(unittest.TestCase):
         self.store = SqliteStore(":memory:")
         self.addCleanup(self.store.close)
         self.config = {"project": PROJECT, "project_dir": "/repo", "repos": [{"name": "app", "path": "/repo"}]}
-        self.ports = Ports(FakeCodeHost(), mail := FakeMail(), FakeWorktrees(), FakeOrchestrator(mail), self.store, self.config)
+        self.ports = Ports(FakeCodeHost(), mail := FakeMail(), FakeWorktrees(), FakeSessions(mail), self.store, self.config)
 
     def test_a_limit_in_a_step_fails_at_once_with_the_end_time(self):
         state = workspace.open_workspace(self.ports, self.config, "Let users sign in")

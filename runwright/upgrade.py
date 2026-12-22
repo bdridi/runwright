@@ -26,7 +26,8 @@ from contextlib import contextmanager
 from pathlib import Path
 
 from runwright import config_file, dock, launch, machine, monitor, routing, workspace
-from runwright.config import dock_state, registered_dir, runwright_home, upgrade_lock
+from runwright.config import dock_state, project_name, registered_dir, runwright_home, upgrade_lock
+from runwright.ports.sessions import MACHINE_GROUP
 
 PLUGIN_ROOT = Path(__file__).resolve().parent.parent
 SENDER = "upgrade"
@@ -177,7 +178,7 @@ def _notify(ports, address: str, detail: dict) -> str:
 def _restart_sessions(ports, config: dict) -> list[str]:
     model = machine.first_mate_model(config)
     report = [_restart_session(ports, routing.FIRST_MATE, routing.FIRST_MATE, machine.first_mate_command(model, machine.remote_control(config)),
-                               str(runwright_home()), model)]
+                               str(runwright_home()), MACHINE_GROUP, model)]
     for mission in routing.missions_with_a_running_captain(ports.store):
         if mission.get("issue") is None:  # a milestone mission has no Mission issue to give its captain (ADR 0008)
             report.append(f"captain {launch.mission_name(mission)}: milestone mission, not restarted: close it and "
@@ -186,16 +187,17 @@ def _restart_sessions(ports, config: dict) -> list[str]:
         model = _agent(ports, mission["captain"]).get("model", "")
         cwd = registered_dir(mission["project"], config) or config.get("project_dir") or os.getcwd()
         report.append(_restart_session(ports, mission["captain"], f"captain {launch.mission_name(mission)}",
-                                       launch.captain_command(mission, model, machine.remote_control(config)), cwd, model))
+                                       launch.captain_command(mission, model, machine.remote_control(config)), cwd,
+                                       project_name(mission["project"], config), model))
     return report
 
 
-def _restart_session(ports, name: str, title: str, command: str, cwd: str, model: str) -> str:
+def _restart_session(ports, name: str, title: str, command: str, cwd: str, group: str, model: str) -> str:
     """Close the session's terminal (if it lives) and open a new one with the same command as at the first launch."""
     old = machine.living_terminal(ports, name)
     if old:
-        ports.orchestrator.close_terminal(old)
-    terminal = ports.orchestrator.open_terminal(title, command, cwd)
+        ports.sessions.close_terminal(old)
+    terminal = ports.sessions.open_terminal(title, command, cwd, group)
     ports.store.save_agent(name, terminal, "running", model)
     return f"{name}: session restarted in a new terminal ({terminal})"
 
@@ -216,7 +218,7 @@ def _restart_service(ports, name: str, command: str) -> str:
     terminal = machine.living_terminal(ports, name)
     if terminal is None:
         return machine.ensure_terminal(ports, name, command, "")  # dead or missing: recreated as setup does
-    ports.orchestrator.restart_in_terminal(terminal, command)
+    ports.sessions.restart_in_terminal(terminal, command)
     return f"{name}: restarted in its terminal ({terminal})"
 
 

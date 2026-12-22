@@ -108,7 +108,7 @@ def _wake(ports, memory: dict, agent: dict) -> list[str]:
         return []
     if memory.get(agent["name"]) == lot:
         return []
-    ports.orchestrator.send_to_terminal(agent["terminal"], WAKE_TEXT)
+    ports.sessions.send_to_terminal(agent["terminal"], WAKE_TEXT)
     memory[agent["name"]] = lot
     return [f"woke {agent['name']} ({len(lot)} unread)"]
 
@@ -207,7 +207,7 @@ def _death_of(ports, run: dict, pid_alive) -> str | None:
     pid, terminal = _process_of(run)
     if pid is not None and not pid_alive(pid):
         return f"process {pid} is gone"
-    if terminal and not ports.orchestrator.terminal_alive(terminal):
+    if terminal and not ports.sessions.terminal_alive(terminal):
         return f"terminal {terminal} is gone"
     return None
 
