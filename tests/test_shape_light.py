@@ -4,6 +4,7 @@ import ast
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -22,6 +23,7 @@ SKILL = PLUGIN / "skills" / "shape-light" / "SKILL.md"
 LINKS = {"cli": "bin", **{name: name for name in ("runwright", "config", "philosophy", "skills/product",
                                                   "skills/architect", "skills/ux", "skills/ddd")}}
 CLOUD_PYTHON = (3, 11)
+CLOUD_INTERPRETER = "python3.11"
 
 
 def _real_files(folder: Path) -> set[Path]:
@@ -276,6 +278,15 @@ class CloudPythonTest(unittest.TestCase):
         for path in [ROOT / "bin" / "runwright", *sorted((ROOT / "runwright").rglob("*.py"))]:
             with self.subTest(path=str(path.relative_to(ROOT))):
                 ast.parse(path.read_text(encoding="utf-8"), feature_version=CLOUD_PYTHON)
+
+    @unittest.skipUnless(shutil.which(CLOUD_INTERPRETER), f"{CLOUD_INTERPRETER} is not installed")
+    def test_every_module_imports_with_the_python_of_a_cloud_session(self):
+        """Newer Pythons evaluate annotations lazily: a name missing from one only shows there (#227)."""
+        modules = [".".join(path.relative_to(ROOT).with_suffix("").parts)
+                   for path in sorted((ROOT / "runwright").rglob("*.py")) if path.stem not in ("__init__", "__main__")]
+        script = "import importlib, sys\nfor name in sys.argv[1:]: importlib.import_module(name)"
+        done = subprocess.run([CLOUD_INTERPRETER, "-c", script, *modules], cwd=ROOT, capture_output=True, text=True)
+        self.assertEqual(0, done.returncode, done.stderr)
 
 
 if __name__ == "__main__":
