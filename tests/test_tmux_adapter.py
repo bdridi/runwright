@@ -32,7 +32,7 @@ class FakeTmux:
         self.panes: dict[str, dict] = {}  # pane id -> {"handle", "dead", "session", "screen"}
         self.before: dict[str, object] = {}  # the first word of a command -> what happens just before it runs, once
         self.failing: set[str] = set()  # the first words of the commands that fail
-        self.screen = ""  # what a new pane shows
+        self.screen = "❯"  # what a new pane shows
         self._born = 0
 
     def __call__(self, args, socket, env):
@@ -246,7 +246,6 @@ class OpenTest(TmuxCase):
                 self.assertRaisesRegex(SessionsUnavailable, "tmux was not found on PATH: install tmux 3.2 or later"):
             Tmux().open_terminal("run r1", "runwright run r1", self.cwd, "orchard")
 
-
     def test_a_tmux_that_does_not_answer_is_given_up(self):
         never = mock.patch("runwright.adapters.tmux.subprocess.run", side_effect=subprocess.TimeoutExpired("tmux", 10))
         with never as run, self.assertRaisesRegex(SessionsUnavailable, "tmux did not answer within 10 seconds"):
@@ -306,6 +305,52 @@ class CloseTest(TmuxCase):
             self.sessions.close_terminal(handle)
 
 
+TRUST_DIALOG = """
+────────────────────────────────────────
+ Trust this folder?
+
+ /r/app
+
+ ❯ No, exit
+   Yes, I trust this folder
+
+ enter to confirm · esc to cancel
+
+"""
+NARROW_DIALOG = """
+ Trust this folder?
+ │ /r/app
+ ❯ No, exit
+   Yes, I trust this
+   folder
+ enter to confirm · esc
+ to cancel
+"""
+NUMBERED_DIALOG = """
+ Do you trust the files in this folder?
+
+ ❯ 1. Yes, proceed
+   2. No, exit
+
+ Enter to confirm · Esc to exit
+"""
+BYPASS_DIALOG = """
+  WARNING: Claude Code running in Bypass Permissions mode
+
+  ❯ No, exit
+    Yes, I accept
+
+  enter to confirm · esc to cancel
+"""
+CUT_DIALOG = BYPASS_DIALOG.replace("WARNING: Claude Code running in ", "")  # its first line has left a small terminal
+INPUT_BOX = """
+────────────────────────────────────────
+❯
+────────────────────────────────────────
+  ⏵⏵ bypass permissions on
+"""
+
+
 class TypeTest(TmuxCase):
     def setUp(self):
         super().setUp()
@@ -315,7 +360,7 @@ class TypeTest(TmuxCase):
     def test_c4_the_line_is_typed_then_entered_in_a_second_call_after_a_pause(self):
         self.sleep = lambda seconds: self.tmux.calls.append(["sleep", seconds])
         self.sessions.send_to_terminal(self.handle, "check your mailbox")
-        self.assertEqual(self.tmux.calls[-3:], [
+        self.assertEqual([call for call in self.tmux.calls if {"send-keys", "sleep"} & set(call)], [
             ["copy-mode", "-q", "-t", self.pane_id, ";", "send-keys", "-t", self.pane_id, "-l", "--", "check your mailbox"],
             ["sleep", 0.5], ["copy-mode", "-q", "-t", self.pane_id, ";", "send-keys", "-t", self.pane_id, "Enter"]])
 
@@ -331,6 +376,45 @@ class TypeTest(TmuxCase):
             with self.subTest(handle=handle), self.assertRaisesRegex(SessionsUnavailable, f"session {handle} is gone"):
                 self.sessions.send_to_terminal(handle, "hello")
         self.assertEqual(self.tmux.named("send-keys"), [])
+
+    def refused(self, screen: str) -> str:
+        self.tmux.pane_of(self.handle)["screen"] = screen
+        with self.assertRaises(SessionsUnavailable) as raised:
+            self.sessions.send_to_terminal(self.handle, "check your mailbox")
+        return str(raised.exception)
+
+    def test_nothing_is_typed_into_a_session_that_waits_on_a_question_of_its_start(self):
+        """The Enter of the line would choose « No, exit »: the agent would be gone."""
+        for screen, question in ((TRUST_DIALOG, "« Trust this folder? »"), (NARROW_DIALOG, "« Trust this folder? »"),
+                                 (NUMBERED_DIALOG, "« Do you trust the files in this folder? »"),
+                                 (BYPASS_DIALOG, "Bypass Permissions mode »"), (CUT_DIALOG, "« No, exit »")):
+            with self.subTest(screen=screen):
+                refusal = self.refused(screen)
+                self.assertIn(question, refusal)
+                self.assertRegex(refusal, f"^session {self.handle} waits on « .* »: answer it in `runwright attach orchard`$")
+        self.assertEqual(self.tmux.named("send-keys"), [])
+
+    def test_the_question_of_an_agent_of_the_machine_is_answered_without_naming_a_project(self):
+        self.handle = self.open("first-mate", group=MACHINE_GROUP)
+        self.assertIn("`runwright attach`", self.refused(TRUST_DIALOG))
+
+    def test_nothing_is_typed_into_a_session_that_has_shown_nothing_yet(self):
+        """Its CLI is starting: it would read the line, then its Enter, as the answer of the question it is about to ask."""
+        self.assertIn("has shown nothing yet", self.refused("\n\n"))
+        self.assertEqual(self.tmux.named("send-keys"), [])
+
+    def test_a_question_that_comes_up_after_the_text_does_not_get_its_enter(self):
+        self.sleep = lambda _: self.tmux.pane_of(self.handle).update(screen=TRUST_DIALOG)
+        self.assertIn("waits on", self.refused("❯"))
+        self.assertEqual([keys[-1] for keys in self.tmux.named("send-keys")], ["check your mailbox"])
+
+    def test_an_agent_whose_conversation_quotes_a_question_is_woken(self):
+        for said in (TRUST_DIALOG, NUMBERED_DIALOG, "The dialog reads « Trust this folder? », then:\n ❯ No, exit",
+                     "Trust this folder?"):
+            with self.subTest(said=said):
+                self.tmux.pane_of(self.handle)["screen"] = said + INPUT_BOX
+                self.sessions.send_to_terminal(self.handle, "check your mailbox")
+        self.assertEqual(len(self.tmux.named("send-keys")), 8)
 
     def test_a_line_tmux_does_not_type_is_said(self):
         self.tmux.failing = {"send-keys"}
@@ -359,22 +443,6 @@ class RestartTest(TmuxCase):
         self.tmux.failing = {"respawn-pane"}
         with self.assertRaisesRegex(SessionsUnavailable, "respawn-pane failed"):
             self.sessions.restart_in_terminal(handle, "runwright monitor")
-
-
-TRUST_DIALOG = """
-────────────────────────────────────────
- Trust this folder?
-
- /r/app
- ❯ No, exit
-   Yes, I trust this folder
-"""
-BYPASS_DIALOG = """
-  WARNING: Claude Code running in Bypass Permissions mode
-
-  ❯ No, exit
-    Yes, I accept
-"""
 
 
 class WorkerTest(TmuxCase):
@@ -459,6 +527,16 @@ class WorkerTest(TmuxCase):
         with self.assertRaisesRegex(SessionsUnavailable, "/gone does not exist"):
             self.start(cwd=f"{self.cwd}/gone")
         self.assertEqual((self.tmux.named("new-window"), list(self.prompts.glob("*"))), ([], []))
+
+    def test_a_start_that_tmux_stops_answering_says_the_session_may_still_run(self):
+        """It is in no journal: only this message leads to it."""
+        silent = SessionsUnavailable("tmux did not answer within 10 seconds")
+        self.sleep = lambda _: setattr(self.sessions, "_run", mock.Mock(side_effect=silent))
+        with self.assertRaises(SessionsUnavailable) as refused:
+            self.start()
+        handle = next(pane["handle"] for pane in self.tmux.panes.values() if pane["handle"])
+        self.assertEqual(str(refused.exception), f"{silent}; its session « developer build-12-913a » ({handle}) could not be "
+                                                 "closed and may still run: close its window")
 
     def test_a_cli_nobody_tried_is_refused(self):
         with self.assertRaisesRegex(SessionsUnavailable, "cli 'codex' is not supported yet: only claude was tried"):
@@ -583,8 +661,26 @@ class RealTmuxTest(unittest.TestCase):
         self.until(lambda: not self.sessions.terminal_alive(handle))
         self.assertEqual(self.window(handle, "#{pane_dead}"), "1")
 
+    def reader(self) -> str:
+        """A session that shows it is ready, then reads its lines."""
+        handle = self.open("echo ready; exec cat")
+        self.until(lambda: "ready" in self.screen(handle))
+        return handle
+
+    def test_a_question_of_the_start_is_left_to_the_director_who_answers_then_the_line_arrives(self):
+        self.agent(f"cat <<'END'\n{TRUST_DIALOG}END\nread answer; clear; echo \"answered [$answer]\"; exec cat")
+        handle = self.open("sleep 0.3; exec claude")
+        for shown in ("nothing yet", "waits on « Trust this folder. »"):
+            with self.assertRaisesRegex(SessionsUnavailable, shown):
+                self.sessions.send_to_terminal(handle, "check your mailbox")
+            self.until(lambda: "esc to cancel" in self.screen(handle))
+        self.tmux("send-keys", "-t", self.pane(handle), "yes", "Enter")
+        self.until(lambda: "answered [yes]" in self.screen(handle))
+        self.sessions.send_to_terminal(handle, "check your mailbox")
+        self.until(lambda: self.screen(handle).count("check your mailbox") == 2)
+
     def test_c4_a_line_typed_into_a_session_reaches_what_runs_there(self):
-        handle = self.open("exec cat")
+        handle = self.reader()
         self.sessions.send_to_terminal(handle, "-l it's $HOME #S;")
         self.until(lambda: self.screen(handle).count("-l it's $HOME #S;") == 2)  # the echo, then what `cat` read
 
@@ -595,6 +691,7 @@ class RealTmuxTest(unittest.TestCase):
         for keys in ("emacs", "vi"):
             for client in (False, True):
                 handle = self.open("seq 1 100; exec cat")
+                self.until(lambda: "100" in self.screen(handle))
                 self.tmux("set-option", "-g", "mode-keys", keys)
                 if client:
                     pid, terminal = self.attached("orchard")
@@ -613,7 +710,7 @@ class RealTmuxTest(unittest.TestCase):
                 self.sessions.close_terminal(handle)
 
     def test_c4_a_shell_the_director_opens_beside_an_agent_is_not_the_agent(self):
-        handle = self.open("exec cat")
+        handle = self.reader()
         beside = self.split(handle)
         self.sessions.send_to_terminal(handle, "echo `echo run`")
         self.until(lambda: self.screen(handle).count("echo `echo run`") == 2)
@@ -640,7 +737,7 @@ class RealTmuxTest(unittest.TestCase):
         self.assertFalse(self.sessions.terminal_alive(handle))
 
     def test_a_window_whose_panes_are_synchronised_does_not_give_the_agents_line_to_the_others(self):
-        handle = self.open("exec cat")
+        handle = self.reader()
         beside = self.split(handle)
         self.tmux("set-option", "-w", "-t", beside, "synchronize-panes", "on")
         self.sessions.send_to_terminal(handle, "check your mailbox")
@@ -692,7 +789,7 @@ class RealTmuxTest(unittest.TestCase):
         self.assertFalse(self.sessions.terminal_alive(worker.id))
 
     def test_c5_a_worker_that_waits_or_ends_at_its_start_is_refused(self):
-        for script, said in (("echo; echo ' Trust this folder?'; exec sleep 60", "asks « Trust this folder\\? »"),
+        for script, said in ((f"cat <<'END'\n{TRUST_DIALOG}END\nexec sleep 60", "asks « Trust this folder\\? »"),
                              ("echo no such model; exit 1", "ended at once: no such model")):
             with self.subTest(script=script):
                 self.agent(script)

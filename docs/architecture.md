@@ -510,7 +510,9 @@ replayed when `doctor.json` is `[monitor] doctor_interval_seconds` old, 600 s); 
 loop (`main`) decides, `tick(..., github=True)` plays. The `ci.*`, `pr.*`, `approved` facts and the reviews therefore
 arrive at most 120 s late. **Back-off**: while `codeHost.rate_limited_until()` returns an instant, a GitHub round
 does not happen (one line `GitHub is rate limited until HH:MM:SS UTC: GitHub checks paused`), the rest of the round
-runs; each round gets a new `RoundCache`, which makes the code host reads only once (§13).
+runs; each round gets a new `RoundCache`, which makes the code host reads only once (§13). An agent that cannot be typed to
+(its session is starting, waits on its CLI's trust question, or tmux does not answer) is said and tried again at the next
+round: its question is the director's to answer (`runwright attach`).
 
 **The snapshot of the waiting issues** (ADR 0007): `probe_issues` notes in `~/.runwright/waiting.json`
 `{"captured_at", "waiting": [{project, issue, title, url, workflow}]}` the `ready` issues, without an open blocker or a

@@ -51,9 +51,9 @@ adapter of `Sessions`, there is no setting to choose, and no Orca terminal is ta
 
    | Port | tmux |
    |---|---|
-   | `open_terminal(title, command, cwd, group)` | in the tmux session `group` (`runwright`, or the project's name): `new-session -d` if the session is missing, else `new-window -d`, with `-n title -c cwd -e RUNWRIGHT_SESSION=<handle> -P -F '#{window_id}'`, then `set-option -w @runwright <handle>` |
+   | `open_terminal(title, command, cwd, group)` | in the tmux session `group` (`machine`, or the project's name): `new-session -d` if the session is missing, else `new-window -d`, with `-n title -c cwd -e RUNWRIGHT_SESSION=<handle> -P -F '#{pane_id}'`, then, in one invocation, `set-option -w @runwright <handle>`, `set-option -p @runwright_agent <handle>` and `set-option -p synchronize-panes off` (amended 2026-12-22, decision 3) |
    | `send_to_terminal` / `nudge_worker` | (amended 2026-12-22: each time after `copy-mode -q`, in the same invocation, which leaves any mode the pane is in: tmux keeps the keys of a pane left scrolled up for its own bindings) `send-keys -l <text>`, then, about half a second later and in a second tmux invocation, `send-keys Enter` (in one invocation the Enter is sometimes swallowed); a session at work receives it at its next turn |
-   | `terminal_alive` | `list-windows -a -F '#{@runwright} #{pane_dead}'` holds the handle with `pane_dead` 0; a dead pane, no window or no server is not alive; never by targeting a window id |
+   | `terminal_alive` | `list-panes -a -F '#{@runwright_agent} #{pane_dead}'` holds the handle with `pane_dead` 0 (amended 2026-12-22, decision 3); a dead pane, no pane or no server is not alive; never by targeting an id |
    | `restart_in_terminal` | `respawn-pane -k <command>` (no Ctrl-C then typing: the window would close) |
    | `close_terminal` / `stop_worker` | `kill-pane` of the agent's pane (amended 2026-12-22, decision 3; `kill-window` before); a pane already gone is not an error |
    | `start_worker` | a window running the agent's CLI (decision 7), with `RUNWRIGHT_WORKER` in its environment, in the tmux session of the run that starts it |
@@ -62,6 +62,13 @@ adapter of `Sessions`, there is no setting to choose, and no Orca terminal is ta
    Amended 2026-12-22: every call but `attach` is given up after 10 seconds and refused (`SessionsUnavailable`), so a
    tmux that waits never blocks the monitor, which says it and tries again at its next round. A nudge that cannot be
    typed is said in the run's window and raises nothing: the worker's silence goes on, up to `worker.dead`.
+
+   Amended 2026-12-22: a line is never typed into a session that waits on a question of its CLI's start (« Trust this
+   folder? », the bypass mode's warning) nor into one that has shown nothing yet: « No, exit » is selected, and the Enter,
+   even typed before the dialog shows, chooses it (seen with Claude Code 2.1.355). The screen of the agent's pane is
+   read before the text and again before the Enter. The dialog is told from a conversation that quotes it by its choices
+   being the last thing shown, with no input box under them. The refusal names the question and `runwright attach`; the
+   monitor tries again at its next round.
 
    A worker's state is not asked from tmux: the run knows a worker by its report and its silence, as today.
 5. **The session's own identity is `RUNWRIGHT_SESSION`**, set by the adapter that opens it; `runwright run` reads

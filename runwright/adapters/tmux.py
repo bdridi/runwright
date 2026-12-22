@@ -7,6 +7,7 @@ whatever the director opened beside it; the handle is on the window too, for who
 """
 
 import os
+import re
 import secrets
 import shlex
 import subprocess
@@ -33,7 +34,9 @@ START_QUESTIONS = {  # what stops an agent's CLI at its start -> its fix; the ta
     "Trust this repository?": LET_IT_TRUST, "Trust this folder?": LET_IT_TRUST,
     "Do you trust the files in this folder?": LET_IT_TRUST,
     "WARNING: Claude Code running in Bypass Permissions mode":
-        'accept the mode once: set "skipDangerousModePermissionPrompt": true in ~/.claude/settings.json, then retry'}
+        'accept the mode once: set "skipDangerousModePermissionPrompt": true in ~/.claude/settings.json, then retry',
+    "No, exit": "answer it once in that folder, in your own terminal, then retry"}  # last: the line of the question is cut
+REFUSAL_CHOICE = re.compile(r"(❯\s*)?(\d\.\s*)?No, exit")  # selected by default: an Enter typed there ends the agent
 LAST_WORDS = 3  # lines told of a worker whose session ended at once
 
 
@@ -114,14 +117,14 @@ class Tmux:
         """Open an agent's CLI on its prompt, beside the run that starts it; refuse one that cannot start."""
         _check_cli(cli)
         _check_folder(cwd)
-        handle = _new_handle()
+        handle, title = _new_handle(), f"{role} {run.removeprefix('run:')}"
         try:
             command = self._worker_command(cli, model, self._write_prompt(handle, prompt))
-            self._open_window(f"{role} {run.removeprefix('run:')}", command, cwd, self._session_of_caller(),
+            self._open_window(title, command, cwd, self._session_of_caller(),
                               {"RUNWRIGHT_SESSION": handle, "RUNWRIGHT_WORKER": handle})
             self._check_start(handle, cli, cwd)
-        except Exception:
-            self.stop_worker(handle)
+        except Exception as error:
+            self._close_failed_start(handle, title, error)
             raise
         return Worker(id=handle, run=run, role=role, terminal=handle)
 
@@ -178,6 +181,13 @@ class Tmux:
         if question := _question_in(self._call(["capture-pane", "-p", "-J", "-t", pane.id])[1]):
             raise SessionsUnavailable(f"{cli} asks « {question} » in {cwd}: {START_QUESTIONS[question]}")
 
+    def _close_failed_start(self, handle: str, title: str, error: Exception) -> None:
+        try:
+            self.stop_worker(handle)
+        except SessionsUnavailable:  # nothing else knows this worker: the refusal is what leads to it
+            raise SessionsUnavailable(f"{error}; its session « {title} » ({handle}) could not be closed and may still run: "
+                                      "close its window") from error
+
     def _last_words(self, pane: _Pane) -> str:
         """The end of what the session wrote, its history included: tmux's own last line scrolls the screen."""
         written = self._call(["capture-pane", "-p", "-J", "-S", "-", "-t", pane.id])[1]
@@ -193,7 +203,17 @@ class Tmux:
 
     def _type(self, terminal: str, pane: _Pane, keys: list[str]) -> None:
         """tmux keeps the keys of a pane left in a mode (scrolled up, in a menu) for itself: it leaves the mode first."""
+        self._check_listens(terminal, pane)
         self._act_on(terminal, ["copy-mode", "-q", "-t", pane.id], ["send-keys", "-t", pane.id, *keys])
+
+    def _check_listens(self, terminal: str, pane: _Pane) -> None:
+        """An Enter on a question of the start answers it « No, exit »; so does one typed before the CLI asks it."""
+        screen = self._call(["capture-pane", "-p", "-J", "-t", pane.id])[1]
+        if not screen.strip():
+            raise SessionsUnavailable(f"session {terminal} has shown nothing yet: it is starting")
+        if question := _question_in(screen):
+            attach = "runwright attach" if pane.session == MACHINE_GROUP else f"runwright attach {pane.session}"
+            raise SessionsUnavailable(f"session {terminal} waits on « {question} »: answer it in `{attach}`")
 
     def _act_on(self, terminal: str, *commands: list[str]) -> None:
         code, output = self._call(*commands)
@@ -285,9 +305,14 @@ def _check_cli(cli: str) -> None:
 
 
 def _question_in(screen: str) -> str | None:
-    """The known question an agent's CLI waits on: it starts its line, which a prompt that quotes it rarely does."""
+    """The question an agent's CLI waits on at its start: its choices are the last thing shown. A conversation that quotes
+    them is followed by the input box, whose border is a rule."""
     lines = [line.strip(" │") for line in screen.splitlines()]
-    return next((question for question in START_QUESTIONS if any(line.startswith(question) for line in lines)), None)
+    choices = [index for index, line in enumerate(lines) if REFUSAL_CHOICE.match(line)]
+    if not choices or any("──" in line for line in lines[choices[-1]:]):
+        return None
+    shown = " ".join(lines)
+    return next((question for question in START_QUESTIONS if question in shown))
 
 
 def _literal(text: str) -> str:
