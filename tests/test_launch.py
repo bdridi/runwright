@@ -470,6 +470,12 @@ class UntrustedRepositoryTest(unittest.TestCase):
         self.ports, self.config = make_ports()
         self.addCleanup(self.ports.store.close)
         self.ports.code_host.add_issue(PROJECT, 42, "Fix it", type="Task")
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.app, self.web = os.path.join(folder.name, "app"), os.path.join(folder.name, "web")
+        os.mkdir(self.app)
+        os.mkdir(self.web)
+        self.config.update(project_dir=self.app)
 
     def _refusal(self, play) -> str:
         with self.assertRaises(LaunchRefused) as raised:
@@ -480,19 +486,25 @@ class UntrustedRepositoryTest(unittest.TestCase):
         return launch(self.ports, self.config, "quick", PROJECT, issue=42)
 
     def test_c5_a_launch_is_refused_before_any_run_worktree_or_window(self):
-        self.ports.sessions.untrusted = {"/work/app"}
+        self.ports.sessions.untrusted = {self.app}
         self.assertEqual(self._refusal(self._launch),
-                         f"claude does not trust /work/app yet: run `runwright trust --project {PROJECT}` and answer its "
-                         "question")
+                         f"claude does not trust {self.app} yet: run `runwright trust --project {PROJECT}` and answer "
+                         "its question")
         self.assertEqual((self.ports.store.runs(), self.ports.sessions.groups, self.ports.worktrees.worktrees), ([], {}, []))
 
     def test_c5_the_untrusted_repository_of_a_project_is_named_and_the_project_by_its_alias(self):
-        self.config["projects"] = {"orchard": {"project": PROJECT, "path": "/work/app"}}
-        self.config["repos"] = [{"name": "api", "path": "/r/api"}, {"name": "web", "path": "/r/web"}]
-        self.ports.sessions.untrusted = {"/r/web"}
+        self.config["projects"] = {"orchard": {"project": PROJECT, "path": self.app}}
+        self.config["repos"] = [{"name": "api", "path": self.app}, {"name": "web", "path": self.web}]
+        self.ports.sessions.untrusted = {self.web}
         refusal = self._refusal(self._launch)
-        self.assertIn("claude does not trust /r/web yet", refusal)
+        self.assertIn(f"claude does not trust {self.web} yet", refusal)
         self.assertIn("`runwright trust --project orchard`", refusal)
+
+    def test_a_repository_that_is_not_cloned_is_said_to_be_missing_not_untrusted(self):
+        self.config["repos"] = [{"name": "api", "path": self.app}, {"name": "web", "path": f"{self.web}/gone"}]
+        self.ports.sessions.untrusted = {f"{self.web}/gone"}
+        self.assertEqual(self._refusal(self._launch), f"the repository web is not at {self.web}/gone: clone it there, or "
+                                                      "correct its `path` in .runwright/config.toml")
 
     def test_c5_a_trust_that_cannot_be_read_refuses_nothing(self):
         self.ports.sessions.trusts = lambda cli, folder: "unknown"
@@ -501,8 +513,8 @@ class UntrustedRepositoryTest(unittest.TestCase):
     def test_c5_a_resume_is_refused_the_same_way_and_the_run_stays_as_it_was(self):
         run_id = self._launch()
         self.ports.store.save_run({**self.ports.store.load_run(run_id), "status": "failed"})
-        self.ports.sessions.untrusted = {"/work/app"}
-        self.assertIn("claude does not trust /work/app yet",
+        self.ports.sessions.untrusted = {self.app}
+        self.assertIn(f"claude does not trust {self.app} yet",
                       self._refusal(lambda: resume(self.ports, self.config, run_id)))
         self.assertEqual(self.ports.store.load_run(run_id)["status"], "failed")
         self.assertEqual(self.ports.sessions.closed, [])

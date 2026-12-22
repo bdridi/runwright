@@ -434,8 +434,11 @@ def check_triggers(config: dict, mission: dict | None = None) -> None:
 
 def _check_trusted(ports: Ports, config: dict, project: str) -> None:
     """A worker would stop on its tool's question: each tool must trust each repository; `unknown` refuses nothing."""
-    for cli, _, path in tool_trust.required({**config, "project_dir": _project_dir(config)}):
+    for cli, repo, path in tool_trust.required({**config, "project_dir": _project_dir(config)}):
         if ports.sessions.trusts(cli, path) == tool_trust.UNTRUSTED:
+            if not os.path.isdir(path):
+                raise LaunchRefused(f"the repository {repo} is not at {path}: clone it there, or correct its `path` in "
+                                    ".runwright/config.toml")
             raise LaunchRefused(f"{cli} does not trust {path} yet: run `runwright trust --project "
                                 f"{registry_aliases(config).get(project, project)}` and answer its question")
 
