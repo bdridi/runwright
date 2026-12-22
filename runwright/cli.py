@@ -23,12 +23,12 @@ from runwright.adapters.github import GitHub
 from runwright.adapters.sqlite_mail import SqliteMail
 from runwright.adapters.sqlite_store import SqliteStore, default_path, existing_path
 from runwright.adapters.tmux import Tmux
-from runwright.config import (captain_never, dock_file, load_config, project_config, registered_dir, registry_aliases,
+from runwright.config import (captain_never, dock_file, load_config, project_config, project_name, registered_dir, registry_aliases,
                               release_notes, runwright_home)
 from runwright.engine import FINAL, Ports, Run, RunState
 from runwright.launch import LaunchRefused
 from runwright.messages import Remedy
-from runwright.ports.sessions import SessionsUnavailable
+from runwright.ports.sessions import MACHINE_GROUP, SessionsUnavailable
 from runwright.roles import load_roles
 
 
@@ -248,6 +248,11 @@ def _upgrade(args, wiring) -> int:
         print(line)
     _append_doctor(ports, config)
     return 0
+
+
+def _attach(args, wiring) -> int:
+    ports, config = wiring(args.project_dir)
+    return ports.sessions.attach(project_name(args.project, config) if args.project else MACHINE_GROUP)
 
 
 def _append_doctor(ports: Ports, config: dict) -> None:
@@ -1135,6 +1140,11 @@ def _add_machine(commands) -> None:
     sub.add_argument("--restart-sessions", action="store_true",
                      help="also close and reopen the first-mate's and the captains' sessions (fresh sessions, "
                           "their conversation is lost) instead of only notifying them")
+    sub = _command(commands, "attach", _attach, "Show the agents of a project (or the machine's own) in this terminal; "
+                                                "leaving stops nothing.",
+                   examples=['runwright attach', 'runwright attach orchard'])
+    sub.add_argument("project", nargs="?", help="alias or owner/repo (default: the first-mate, the monitor and the dashboard)")
+    sub.set_defaults(wiring=wire_read_only)
     sub = _command(commands, "doctor", _doctor,
                    "Check the health of the machine and of each registered project (read-only).",
                    examples=['runwright doctor', 'runwright doctor --project orchard'])

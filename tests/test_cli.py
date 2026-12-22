@@ -279,7 +279,7 @@ class CliTest(unittest.TestCase):
         self.assertEqual({"workflows", "workflow", "blocks", "commands", "check", "save", "delete"}, set(shipyard))
         self.assertTrue(shipyard["workflows"](None)["workflows"])
         self.assertEqual(15, len(shipyard["blocks"](None)["actions"]))
-        self.assertEqual((7, 16), tuple(len(shipyard["commands"](None)[kind]) for kind in ("slash", "terminal")))
+        self.assertEqual((7, 17), tuple(len(shipyard["commands"](None)[kind]) for kind in ("slash", "terminal")))
 
     def test_the_shipyard_save_translates_the_refusal_with_its_runs(self):
         save = cli._shipyard_write(cli.shipyard.save, self.home, lambda _dir: (self.ports, self.config), server.Refused)
@@ -891,6 +891,16 @@ class CliTest(unittest.TestCase):
             warnings.simplefilter("default", ResourceWarning)  # like unittest's launcher, without -W
             result = self.call("doctor", "--project", "nope", env=env)
         self.assertEqual(result, (1, "", "error: nope is not a registered project\n"))
+
+    def test_c3_attach_shows_the_machine_or_a_project_named_any_way(self):
+        self.config["projects"] = {"orchard": {"project": "acme/orchard-specs", "path": "/work/orchard"}}
+        for given in ([], ["orchard"], ["acme/orchard-specs"], ["acme/lemon"]):
+            self.assertEqual(self.call("attach", *given)[0], 0)
+        self.assertEqual(self.ports.sessions.attached, ["machine", "orchard", "orchard", "lemon"])
+
+    def test_attach_exits_as_tmux_does(self):
+        self.ports.sessions.attach = lambda group: 1
+        self.assertEqual(self.call("attach")[0], 1)
 
     def test_c1_setup_without_tmux_says_what_was_done_then_the_fix(self):
         self.ports.sessions.open_terminal = mock.Mock(side_effect=SessionsUnavailable("tmux was not found: install it"))

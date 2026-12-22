@@ -9,6 +9,7 @@ import os
 import secrets
 import shlex
 import subprocess
+import sys
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -92,6 +93,15 @@ class Tmux:
         code, output = self._call(["kill-window", "-t", window.id])
         if code != 0 and terminal in self._windows():
             raise SessionsUnavailable(f"tmux could not close the session {terminal}: {output.strip()}")
+
+    def attach(self, group: str) -> int:
+        """Show the group's windows on the caller's terminal until they leave, which stops nothing."""
+        if not sys.stdin.isatty():
+            raise SessionsUnavailable("attach needs a terminal: run it in your own terminal application")
+        session = _session_name(group)
+        if not self._has_session(session):
+            raise SessionsUnavailable(self._why_not_open(session))
+        return subprocess.call(["tmux", "-L", self._socket, "attach-session", "-t", f"={session}"], env=self._env())
 
     # ---------- the workers ----------
 
@@ -183,6 +193,12 @@ class Tmux:
                                                   "-P", "-F", "#{window_id}", command])
         self._mark(window_id, identity["RUNWRIGHT_SESSION"])
 
+    def _why_not_open(self, session: str) -> str:
+        code, output = self._call(["list-sessions", "-F", "#{session_name}"])
+        if code != 0:
+            return "no session is open: run `runwright setup`"
+        return f"no session {session!r} is open; open: {', '.join(output.splitlines())}"
+
     def _ensure_server(self) -> None:
         """Start the server if it does not run: the machine's tmux session, its keeper and the options, in one go."""
         if self._has_session(MACHINE_GROUP):
@@ -224,8 +240,10 @@ class Tmux:
     def _call(self, *commands: list[str]) -> tuple[int, str]:
         """Run the tmux commands in one invocation."""
         args = [word for command in commands for word in (";", *map(_uncut, command))][1:]
-        env = {name: value for name, value in self._environ.items() if name not in CALLERS_TMUX}
-        return self._run(args, self._socket, env)
+        return self._run(args, self._socket, self._env())
+
+    def _env(self) -> dict[str, str]:
+        return {name: value for name, value in self._environ.items() if name not in CALLERS_TMUX}
 
 
 def _new_handle() -> str:

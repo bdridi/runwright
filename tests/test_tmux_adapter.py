@@ -1,12 +1,19 @@
-"""The tmux adapter of the sessions port, on a fake `tmux` that keeps its windows in memory (ADR 0011)."""
+"""The tmux adapter of the sessions port (ADR 0011): on a fake `tmux` that keeps its windows in memory, then, where tmux
+is installed, on a real server of its own, never Runwright's nor the director's."""
 
+import os
+import pty
 import re
+import shutil
+import sys
 import tempfile
+import threading
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
 
-from runwright.adapters.tmux import Tmux
+from runwright.adapters.tmux import Tmux, _tmux
 from runwright.ports.sessions import MACHINE_GROUP, SessionsUnavailable
 
 HANDLE = re.compile(r"tmux:[0-9a-f]{8}")
@@ -47,6 +54,9 @@ class FakeTmux:
 
     def has_session(self, args):
         return (0, "") if option(args, "-t").removeprefix("=") in self.sessions else (1, "no such session")
+
+    def list_sessions(self, args):
+        return (0, "".join(f"{name}\n" for name in sorted(self.sessions))) if self.sessions else (1, "no server")
 
     def new_session(self, args):
         name = option(args, "-s")
@@ -447,11 +457,168 @@ class WorkerTest(TmuxCase):
         self.assertEqual(self.tmux.named("send-keys"), [])
 
 
+class AttachTest(TmuxCase):
+    def attach(self, group, terminal=True):
+        with mock.patch("runwright.adapters.tmux.sys.stdin", isatty=lambda: terminal), \
+                mock.patch("runwright.adapters.tmux.subprocess.call", return_value=0) as call:
+            self.attached = call
+            return self.sessions.attach(group)
+
+    def test_c3_the_group_is_shown_on_the_callers_terminal(self):
+        self.environ.update(TMUX="/tmp/x,1,0", TERM="xterm")
+        self.open(group="my.app")
+        self.assertEqual(self.attach("my.app"), 0)
+        self.attached.assert_called_once_with(["tmux", "-L", "runwright", "attach-session", "-t", "=my_app"],
+                                              env={"PATH": "/bin", "TERM": "xterm"})
+
+    def test_without_a_terminal_it_is_refused(self):
+        self.open()
+        with self.assertRaisesRegex(SessionsUnavailable, "attach needs a terminal"):
+            self.attach("orchard", terminal=False)
+        self.attached.assert_not_called()
+
+    def test_a_group_without_a_session_names_those_that_are_open(self):
+        self.open()
+        with self.assertRaisesRegex(SessionsUnavailable, "no session 'lemon' is open; open: machine, orchard"):
+            self.attach("lemon")
+        self.attached.assert_not_called()
+
+    def test_without_a_server_the_fix_is_named(self):
+        with self.assertRaisesRegex(SessionsUnavailable, "no session is open: run `runwright setup`"):
+            self.attach(MACHINE_GROUP)
+
+
 class TrustsTest(TmuxCase):
     def test_c5_the_trust_is_read_with_the_environment_of_the_sessions(self):
         with mock.patch("runwright.tool_trust.status", return_value="untrusted") as status:
             self.assertEqual(self.sessions.trusts("claude", "/r/app"), "untrusted")
         status.assert_called_once_with("claude", "/r/app", environ=self.environ)
+
+
+@unittest.skipUnless(shutil.which("tmux"), "tmux is not installed")
+class RealTmuxTest(unittest.TestCase):
+    """A server of its own, in a temporary folder that also is its home: no `~/.tmux.conf`, no `claude`."""
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory(prefix="rw")
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name).resolve()
+        self.socket = f"runwright-test-{os.getpid()}"
+        self.environ = {"PATH": f"{self.root}:{os.environ['PATH']}", "HOME": str(self.root), "SHELL": "/bin/sh",
+                        "TMUX_TMPDIR": str(self.root), "TERM": "xterm", "LANG": os.environ.get("LANG", "C")}
+        self.addCleanup(self.tmux, "kill-server")
+        self.sessions = Tmux(socket=self.socket, sleep=lambda seconds: time.sleep(min(seconds, 1)), environ=self.environ,
+                             prompts=self.root / "sessions")
+
+    def tmux(self, *args) -> str:
+        return _tmux(list(args), self.socket, self.environ)[1]
+
+    def open(self, command="exec sleep 60", title="run r1", group="orchard") -> str:
+        return self.sessions.open_terminal(title, command, str(self.root), group)
+
+    def screen(self, handle: str) -> str:
+        return self.tmux("capture-pane", "-p", "-t", self.window(handle, "#{window_id}"))
+
+    def window(self, handle: str, shown: str) -> str | None:
+        lines = self.tmux("list-windows", "-a", "-F", f"#{{@runwright}} {shown}").splitlines()
+        return next((line.split(" ", 1)[1] for line in lines if line.startswith(f"{handle} ")), None)
+
+    def until(self, happens) -> None:
+        deadline = time.monotonic() + 15
+        while not happens():
+            self.assertLess(time.monotonic(), deadline, self.tmux("list-windows", "-a"))
+            time.sleep(0.05)
+
+    def test_c2_a_session_is_a_window_of_its_group_in_its_folder(self):
+        first, second = self.open("pwd; exec sleep 60"), self.open(title="captain #S; 100%", group="my.app")
+        self.assertTrue(self.sessions.terminal_alive(first))
+        self.assertEqual(self.window(first, "#{session_name} #{window_name}"), "orchard run r1")
+        self.assertEqual(self.window(second, "#{session_name} #{window_name}"), "my_app captain #S; 100%")
+        self.until(lambda: str(self.root) in self.screen(first).replace("\n", ""))
+
+    def test_an_ended_session_keeps_its_window_and_is_not_alive(self):
+        handle = self.open("true")
+        self.until(lambda: not self.sessions.terminal_alive(handle))
+        self.assertEqual(self.window(handle, "#{pane_dead}"), "1")
+
+    def test_c4_a_line_typed_into_a_session_reaches_what_runs_there(self):
+        handle = self.open("exec cat")
+        self.sessions.send_to_terminal(handle, "-l it's $HOME #S;")
+        self.until(lambda: self.screen(handle).count("-l it's $HOME #S;") == 2)  # the echo, then what `cat` read
+
+    def test_c4_a_restart_replaces_the_process_in_the_same_window(self):
+        handle = self.open("true")
+        before = self.window(handle, "#{window_id}")
+        self.until(lambda: not self.sessions.terminal_alive(handle))
+        self.sessions.restart_in_terminal(handle, "echo I am $RUNWRIGHT_SESSION; exec sleep 60")
+        self.until(lambda: f"I am {handle}" in self.screen(handle))
+        self.assertTrue(self.sessions.terminal_alive(handle))
+        self.assertEqual(self.window(handle, "#{window_id}"), before)
+
+    def test_c4_the_server_outlives_the_last_session(self):
+        handles = [self.open(), self.open(group=MACHINE_GROUP)]
+        for handle in handles:
+            self.sessions.close_terminal(handle)
+            self.sessions.close_terminal(handle)
+            self.assertFalse(self.sessions.terminal_alive(handle))
+        self.assertEqual(self.tmux("list-windows", "-a", "-F", "#{session_name} #{window_name}"), "machine keeper\n")
+
+    def test_the_sessions_opened_at_the_same_instant_all_open(self):
+        handles: list[str] = []
+        threads = [threading.Thread(target=lambda: handles.append(self.open())) for _ in range(8)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+        self.assertEqual([self.sessions.terminal_alive(handle) for handle in handles], [True] * 8)
+
+    def test_a_window_the_director_opens_by_hand_has_no_identity(self):
+        self.open()
+        self.tmux("new-window", "-d", "-t", "=orchard:", "-n", "hand", "echo \"[$RUNWRIGHT_SESSION]\"; exec sleep 60")
+        self.until(lambda: "[]" in self.tmux("capture-pane", "-p", "-t", "=orchard:hand"))
+
+    def test_c2_a_worker_reads_its_prompt_beside_its_run(self):
+        self.agent('echo "$RUNWRIGHT_WORKER $# $1 $2"; cat; exec sleep 60')
+        self.environ["RUNWRIGHT_SESSION"] = self.open()
+        worker = self.sessions.start_worker("run:r1", "developer", "Load the skill.\n", str(self.root), "claude", "opus")
+        self.assertEqual(self.window(worker.id, "#{session_name} #{window_name}"), "orchard developer r1")
+        self.until(lambda: f"{worker.id} 2 --model opus\nLoad the skill." in self.screen(worker.id))
+        self.sessions.stop_worker(worker.id)
+        self.assertFalse(self.sessions.terminal_alive(worker.id))
+
+    def test_c5_a_worker_that_waits_or_ends_at_its_start_is_refused(self):
+        for script, said in (("echo; echo ' Trust this folder?'; exec sleep 60", "asks « Trust this folder\\? »"),
+                             ("echo no such model; exit 1", "ended at once: no such model")):
+            with self.subTest(script=script):
+                self.agent(script)
+                with self.assertRaisesRegex(SessionsUnavailable, said):
+                    self.sessions.start_worker("run:r1", "developer", "Go.", str(self.root), "claude", "")
+                self.assertEqual(self.tmux("list-windows", "-a", "-F", "#{window_name}"), "keeper\n")
+
+    def agent(self, script: str) -> None:
+        """A stand-in for `claude`, first on the PATH of the server."""
+        path = self.root / "claude"
+        path.write_text(f"#!/bin/sh\n{script}\n")
+        path.chmod(0o755)
+
+    def test_c3_the_director_attaches_and_nothing_dies_when_their_terminal_closes(self):
+        handle = self.open()
+        for _ in range(2):  # a second attach shows it again
+            pid, terminal = self.attached("orchard")
+            self.until(lambda: self.tmux("list-clients", "-F", "#{session_name}") == "orchard\n")
+            os.close(terminal)
+            self.until(lambda: self.tmux("list-clients") == "")
+            os.waitpid(pid, 0)
+            self.assertTrue(self.sessions.terminal_alive(handle))
+
+    def attached(self, group: str) -> tuple[int, int]:
+        """A process that attaches in a terminal of its own; its pid and the other end of its terminal."""
+        code = f"from runwright.adapters.tmux import Tmux; Tmux(socket={self.socket!r}).attach({group!r})"
+        pid, terminal = pty.fork()
+        if pid == 0:
+            os.execve(sys.executable, [sys.executable, "-c", code],
+                      {**self.environ, "PYTHONPATH": str(Path(__file__).resolve().parent.parent)})
+        return pid, terminal
 
 
 if __name__ == "__main__":
