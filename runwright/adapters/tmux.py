@@ -125,6 +125,9 @@ class Tmux:
             raise
         return Worker(id=handle, run=run, role=role, terminal=handle)
 
+    def with_permission_mode(self, mode: str) -> "Tmux":
+        return Tmux(self._socket, self._run, self._sleep, self._prompts, mode, self._environ)
+
     def stop_worker(self, worker_id: str) -> None:
         self._prompt_file(worker_id).unlink(missing_ok=True)
         self.close_terminal(worker_id)

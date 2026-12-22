@@ -34,6 +34,7 @@ class Sessions(Protocol):
     def attach(self, group: str) -> int: ...  # shows the group's sessions on the caller's terminal, until they leave
     # workers
     def start_worker(self, run: str, role: str, prompt: str, cwd: str, cli: str, model: str) -> Worker: ...
+    def with_permission_mode(self, mode: str) -> "Sessions": ...  # the same sessions, whose next workers start in it
     def stop_worker(self, worker_id: str) -> None: ...
     def nudge_worker(self, worker_id: str, text: str) -> None: ...  # reask / resume
     # the agent tools

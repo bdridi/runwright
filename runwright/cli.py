@@ -53,9 +53,12 @@ def wire(project_dir: str, store_path=default_path) -> tuple[Ports, dict]:
         return Ports(FakeCodeHost(), mail, FakeWorktrees(), FakeSessions(mail), store, config), config
     mail = SqliteMail(str(runwright_home() / "mail.db"), ask_timeout=ASK_WAIT_SECONDS)
     worktrees = GitWorktrees(runwright_home() / "worktrees")
-    sessions = Tmux(prompts=runwright_home() / "sessions",
-                    permission_mode=config.get("workers", {}).get("permission_mode", ""))
+    sessions = Tmux(prompts=runwright_home() / "sessions", permission_mode=_worker_mode(config))
     return Ports(GitHub(), mail, worktrees, sessions, SqliteStore(store_path()), config), config
+
+
+def _worker_mode(config: dict) -> str:
+    return config.get("workers", {}).get("permission_mode", "")
 
 
 def wire_read_only(project_dir: str) -> tuple[Ports, dict]:
@@ -656,11 +659,13 @@ def _layer_tag(file: workflows.WorkflowFile) -> str:
 def _wire_for_run(args, wiring) -> tuple[Ports, dict, RunState]:
     """A run plays with its project's config (the machine registry gives its folder), wherever it is launched from:
     the first-mate, who lives in `~/.runwright/`, resumes the runs of every project. Without it, the run would not know
-    the project's repos and its `for_each` nodes would have nothing to play."""
+    the project's repos and its `for_each` nodes would have nothing to play, and its workers would not start in the
+    permission mode the project asks for."""
     ports, config = wiring(args.project_dir)
     state = _load_state(ports, args.run_id)
     config = project_config(state.project, config)
-    return replace(ports, config=config), config, state
+    sessions = ports.sessions.with_permission_mode(_worker_mode(config))
+    return replace(ports, config=config, sessions=sessions), config, state
 
 
 def _load_state(ports: Ports, run_id: str) -> RunState:

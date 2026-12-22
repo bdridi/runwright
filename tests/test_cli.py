@@ -1,5 +1,6 @@
 """Tests of the CLI: `main([...])` with injected ports, or with `RUNWRIGHT_FAKE=1`."""
 
+import argparse
 import contextlib
 import gc
 import io
@@ -9,6 +10,7 @@ import sqlite3
 import tempfile
 import unittest
 import warnings
+from dataclasses import asdict
 from pathlib import Path
 from unittest import mock
 
@@ -16,9 +18,11 @@ from runwright import cli, launch as launching, monitor
 from runwright.adapters.sqlite_store import SqliteStore
 from runwright.config import plugin_root
 from runwright.dashboard import server
+from runwright.engine import RunState
 from runwright.launch import launch
 from runwright.ports.sessions import SessionsUnavailable
 from tests.test_launch import ORDERS, PROJECT, make_ports
+from tests.test_tmux_adapter import FakeTmux
 
 
 class _ReleasesAnOpenDatabase:
@@ -39,6 +43,39 @@ class _ReleasesAnOpenDatabase:
 
     def __bool__(self):
         return True
+
+
+class WorkerModeTest(unittest.TestCase):
+    """The permission mode a real worker starts with, through the real assembly and a `tmux` in memory."""
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.home, self.project = Path(folder.name, "home"), Path(folder.name, "orchard")
+        self.write(self.home / "config.toml", f'[projects.orchard]\nproject = "{PROJECT}"\npath = "{self.project}"\n')
+        self.write(self.project / ".runwright/config.toml", f'project = "{PROJECT}"\n[workers]\npermission_mode = "plan"\n')
+        environ = mock.patch.dict(os.environ, {"RUNWRIGHT_HOME": str(self.home), "RUNWRIGHT_DB": str(self.home / "r.db")})
+        environ.start()
+        self.addCleanup(environ.stop)
+        os.environ.pop("RUNWRIGHT_FAKE", None)
+
+    def write(self, path: Path, text: str) -> None:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+
+    def command_of_a_worker(self, ports) -> str:
+        self.addCleanup(ports.store.close)
+        tmux = FakeTmux()
+        with mock.patch.multiple(ports.sessions, _run=tmux, _sleep=lambda seconds: None):
+            ports.sessions.start_worker("run:r1", "developer", "Go.", str(self.project), "claude", "")
+        return tmux.named("new-window")[-1][-1]
+
+    def test_a_run_played_from_another_folder_takes_the_mode_of_its_own_project(self):
+        store = SqliteStore(str(self.home / "r.db"))
+        store.save_run(asdict(RunState(id="r1", workflow="quick", family="building", project=PROJECT, issue=7)))
+        store.close()
+        args = argparse.Namespace(project_dir=str(self.home), run_id="r1")
+        self.assertIn("--permission-mode plan ", self.command_of_a_worker(cli._wire_for_run(args, cli.wire)[0]))
 
 
 class ClosedSessions:
