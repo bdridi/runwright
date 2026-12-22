@@ -952,6 +952,17 @@ class CliTest(unittest.TestCase):
         code, _, err = self.call("trust")
         self.assertEqual((code, "run /runwright:init-project first" in err), (1, True))
 
+    def test_the_sidebar_is_given_the_right_pane_of_the_bridge(self):
+        with mock.patch("runwright.sidebar.main", return_value=0) as main:
+            self.assertEqual(self.call("sidebar", "%0")[0], 0)
+        main.assert_called_once_with("%0", self.ports)
+
+    def test_the_sidebar_needs_the_real_tmux(self):
+        with mock.patch("runwright.sidebar.main") as main:
+            result = self.call("sidebar", "%0", env={"RUNWRIGHT_FAKE": "1"})
+        self.assertEqual(result, (1, "", "error: the bridge needs the real tmux\n"))
+        main.assert_not_called()
+
     def test_attach_exits_as_tmux_does(self):
         self.ports.sessions.attach = lambda group: 1
         self.assertEqual(self.call("attach")[0], 1)

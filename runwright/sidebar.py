@@ -3,16 +3,19 @@
 It reads the windows of Runwright's tmux server that carry a handle, and shows the chosen one in the bridge's right pane.
 """
 
+import contextlib
 import curses
 import math
 import os
 import re
+import sys
+import time
 from collections.abc import Iterable
 from typing import NamedTuple
 
 from runwright import bridge, machine, routing
 from runwright.adapters import tmux
-from runwright.ports.sessions import MACHINE_GROUP
+from runwright.ports.sessions import MACHINE_GROUP, SessionsUnavailable
 
 # Spaces, not tabs: tmux writes a tab as `_` when the locale is not UTF-8. The name comes last: it may hold spaces.
 LISTING = "#{@runwright} #{window_id} #{P:#{?#{@runwright_agent},#{pane_id},}} #{session_name}:#{window_name}"
@@ -21,6 +24,17 @@ ENTRY_KINDS = {"name"}  # the kinds of lines that stand for their session
 UP, DOWN = "up", "down"  # the marks of what is hidden above and below
 EDGE = 2  # rows kept free above and below a session scrolled to: the marks cover the first and the last one
 
+REFRESH_SECONDS = 2
+KEY_WAIT, REPLY_WAIT = 500, 50  # milliseconds given to a key, and to what follows an Escape
+LONGEST_REPLY = 64
+ESCAPE, BELL = 27, 7
+MOUSE_ON = "\033[?1000h\033[?1003h\033[?1006h"  # clicks, moves without a button, in the SGR form: read by hand, since
+MOUSE_OFF = MOUSE_ON.replace("h", "l")         # curses takes a wheel turned down for a move
+ASK_BACKGROUND = "\033]11;?\033\\"
+ARROWS = {curses.KEY_UP: -1, ord("k"): -1, curses.KEY_DOWN: 1, ord("j"): 1}
+PAGES = {curses.KEY_PPAGE: -1, curses.KEY_NPAGE: 1, UP: -1, DOWN: 1}  # the page keys, and a click on a mark
+WHEEL_ROWS = 3
+ENTER = (curses.KEY_ENTER, 10, 13)
 MOUSE = re.compile(r"\[<(\d+);\d+;(\d+)([Mm])")  # a report of the mouse (SGR form), after its Escape
 LEFT, MOVED, WHEEL_UP, WHEEL_DOWN = 0, 32, 64, 65  # its buttons; MOVED is a bit, beside the button held
 HOVER_SECONDS = 1.5  # tmux never says the mouse left the pane: a line it no longer moves on goes out by itself
@@ -282,3 +296,166 @@ def refreshed(factory: Factory, last_shown: str | None) -> tuple[list[Entry], st
     if shown in windows:
         return listed, shown
     return listed, "" if last_shown in windows else last_shown
+
+
+# ---------- the screen ----------
+
+def main(right_pane: str, ports) -> int:
+    """Run in the bridge's left pane until `q`, which closes the bridge and no session."""
+    factory = Factory(right_pane, tmux.call, ports)
+    curses.wrapper(run, factory)
+    factory.close_bridge()
+    return 0
+
+
+def _to_terminal(sequence: str) -> None:
+    sys.stdout.write(sequence)
+    sys.stdout.flush()
+
+
+def run(screen, factory: Factory, write=_to_terminal, clock=time.monotonic) -> None:
+    curses.curs_set(0)
+    curses.use_default_colors()
+    curses.raw()  # Ctrl-C and Ctrl-Z would leave the bridge without its sidebar
+    screen.timeout(KEY_WAIT)
+    view = _View(screen, factory, write, clock)
+    write(MOUSE_ON)
+    try:
+        while view.turn():
+            pass
+    finally:
+        write(MOUSE_OFF)
+
+
+def read_reply(screen) -> str:
+    """What follows an Escape: a report of the mouse, an answer of the terminal, or nothing (the key alone)."""
+    screen.timeout(REPLY_WAIT)
+    reply = ""
+    while len(reply) < LONGEST_REPLY and not mouse_of(reply):
+        key = screen.getch()
+        if key in (-1, BELL) or (key == ord("\\") and reply.endswith("\033")):
+            break
+        reply += chr(key) if key < 256 else ""
+    screen.timeout(KEY_WAIT)
+    return reply.removesuffix("\033")
+
+
+class _View:
+    """What the sidebar shows, and what each key and each report of the mouse does to it."""
+
+    def __init__(self, screen, factory: Factory, write, clock):
+        self._screen, self._factory, self._write, self._clock = screen, factory, write, clock
+        self._entries: list[Entry] = []
+        self._lines: list[Line] = []
+        self._shown: str | None = None
+        self._top = 0
+        self._refresh_at = -math.inf
+        self._selection, self._palette = Selection(), Palette()
+
+    def turn(self) -> bool:
+        """Follow the factory, draw, obey one key; False once it is `q`. A tmux that does not answer is asked again."""
+        with contextlib.suppress(SessionsUnavailable):
+            self._refresh_if_due()
+        self._draw()
+        key = self._screen.getch()
+        with contextlib.suppress(SessionsUnavailable):
+            self._obey(key)
+        return key != ord("q")
+
+    def _refresh_if_due(self) -> None:
+        if self._clock() < self._refresh_at:
+            return
+        self._refresh_at = self._clock() + REFRESH_SECONDS
+        self._write(ASK_BACKGROUND)  # each time: another terminal may be attached
+        before = self._shown
+        self._entries, self._shown = refreshed(self._factory, before)
+        self._lines = layout(self._entries)
+        if self._shown != before:
+            self._reveal(self._shown)
+
+    def _draw(self) -> None:
+        height, width = self._size()
+        self._top = clamp(self._top, self._lines, height)
+        self._screen.erase()
+        for y, row in enumerate(render(self._lines, self._top, height, width, self._shown, self._lit())):
+            with contextlib.suppress(curses.error):  # the pane is being resized
+                self._screen.move(y, 0)
+                for segment in row:
+                    self._screen.addstr(segment.text, attributes(segment, self._palette))
+        self._screen.refresh()
+
+    def _obey(self, key: int) -> None:
+        if key == ESCAPE:
+            self._hear(read_reply(self._screen))
+        elif key in ARROWS:
+            self._light_next(ARROWS[key])
+        elif key in PAGES:
+            self._scroll_pages(PAGES[key])
+        elif key in (curses.KEY_HOME, curses.KEY_END):
+            self._scroll(-len(self._lines) if key == curses.KEY_HOME else len(self._lines))
+        elif key in ENTER:
+            self._show(self._lit() or self._shown)
+
+    def _hear(self, reply: str) -> None:
+        mouse = mouse_of(reply)
+        if mouse is None:
+            self._palette.theme = theme_of(reply) or self._palette.theme
+        elif mouse.button in (WHEEL_UP, WHEEL_DOWN):
+            self._scroll(WHEEL_ROWS if mouse.button == WHEEL_DOWN else -WHEEL_ROWS)
+            self._hover(mouse.y)  # the list moved under a still mouse
+        elif mouse.button & MOVED:
+            self._hover(mouse.y)
+        elif mouse.button == LEFT and mouse.pressed:
+            self._click(mouse.y)
+
+    def _light_next(self, delta: int) -> None:
+        window = step(self._entries, self._lit() or self._shown, delta)
+        self._selection.moved_by_keys(window)
+        self._reveal(window)
+
+    def _hover(self, y: int) -> None:
+        under = self._at(y)
+        self._selection.hovered(None if under in (UP, DOWN) else under, self._clock())
+
+    def _click(self, y: int) -> None:
+        under = self._at(y)
+        if under in (UP, DOWN):
+            self._scroll_pages(PAGES[under])
+            self._factory.focus()
+        elif under:
+            self._show(under)
+        else:
+            self._factory.focus()
+
+    def _show(self, window: str | None) -> None:
+        entry = next((entry for entry in self._entries if entry.window == window), None)
+        if entry is None:
+            return
+        self._factory.show(entry)
+        self._shown = window
+        self._selection.clear()
+        self._reveal(window)
+        self._refresh_at = -math.inf
+
+    def _scroll_pages(self, pages: int) -> None:
+        height, _ = self._size()
+        self._scroll(pages * max(1, height - 2))
+
+    def _scroll(self, rows: int) -> None:
+        height, _ = self._size()
+        self._top = clamp(self._top + rows, self._lines, height)
+
+    def _reveal(self, window: str | None) -> None:
+        height, _ = self._size()
+        self._top = reveal(self._lines, self._top, height, window)
+
+    def _at(self, y: int) -> str | None:
+        height, _ = self._size()
+        return at(self._lines, self._top, height, y)
+
+    def _lit(self) -> str | None:
+        return self._selection.current(self._clock())
+
+    def _size(self) -> tuple[int, int]:
+        height, width = self._screen.getmaxyx()
+        return height, max(0, width - 1)  # curses refuses to write the last cell of the last row

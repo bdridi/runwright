@@ -259,6 +259,18 @@ def _attach(args, wiring) -> int:
     return ports.sessions.attach(project_name(args.project, config) if args.project else MACHINE_GROUP)
 
 
+def _sidebar(args, wiring) -> int:
+    _refuse_a_bridge_without_tmux()
+    from runwright import sidebar  # here only: it needs curses, which the other commands do without
+    ports, _ = wiring(str(runwright_home()))  # the machine's: the bridge opens from any folder
+    return sidebar.main(args.right_pane, ports)
+
+
+def _refuse_a_bridge_without_tmux() -> None:
+    if os.environ.get("RUNWRIGHT_FAKE"):
+        raise CommandError("the bridge needs the real tmux")
+
+
 def _trust(args, wiring) -> int:
     ports, config = wiring(args.project_dir)
     if args.project and args.project != config.get("project") and not registered_dir(args.project, config):
@@ -1148,6 +1160,9 @@ def _add_machine(commands) -> None:
                                                 "leaving stops nothing.",
                    examples=['runwright attach', 'runwright attach orchard'])
     sub.add_argument("project", nargs="?", help="alias or owner/repo (default: the first-mate, the monitor and the dashboard)")
+    sub.set_defaults(wiring=wire_read_only)
+    sub = _command(commands, "sidebar", _sidebar, "The list of the sessions, in the left pane of the bridge.")
+    sub.add_argument("right_pane", help="the pane of the bridge that shows the sessions")
     sub.set_defaults(wiring=wire_read_only)
     sub = _command(commands, "trust", _trust, "Have each agent tool ask, once, whether it trusts each repository of the "
                                               "project; answer it with `runwright attach`.",

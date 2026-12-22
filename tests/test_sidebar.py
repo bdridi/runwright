@@ -6,6 +6,7 @@ from types import SimpleNamespace
 from unittest import mock
 
 from runwright import sidebar
+from runwright.ports.sessions import SessionsUnavailable
 
 EXAMPLE = """\
  @0  machine:keeper
@@ -353,6 +354,165 @@ class FactoryTest(unittest.TestCase):
         self.servers.windows = [" @0  machine:keeper\n"]
         self.assertIsNone(self.refreshed(None))
         self.assertEqual((self.entries, self.servers.switches()), ([], []))
+
+
+class StubScreen:
+    """A pane, by default shorter than the example's 9 lines: feeds the keys, keeps the rows drawn at each turn."""
+
+    def __init__(self, keys, height=6):
+        self.keys, self.height = list(keys), height
+        self.rows: list[str] = []
+        self.drawn: list[list[str]] = []
+
+    def getch(self):
+        return self.keys.pop(0)
+
+    def getmaxyx(self):
+        return self.height, 28
+
+    def erase(self):
+        self.rows = [""] * self.height
+
+    def move(self, y, x):
+        self.y = y
+
+    def addstr(self, text, attribute):
+        self.rows[self.y] += text
+
+    def refresh(self):
+        self.drawn.append([row.rstrip() for row in self.rows])
+
+    def timeout(self, milliseconds):
+        pass
+
+
+NOTHING = -1  # what `getch` answers when nothing came in time
+
+
+def report(text: str) -> list[int]:
+    return [ord(character) for character in f"\033[<{text}"]
+
+
+class RunTest(unittest.TestCase):
+    def setUp(self):
+        self.servers, self.written, self.now = FakeServers(), [], 100.0
+        self.curses = {name: mock.patch.object(curses, name).start()
+                       for name in ("curs_set", "use_default_colors", "raw", "mousemask", "has_colors")}
+        self.curses["has_colors"].return_value = False
+        self.addCleanup(mock.patch.stopall)
+
+    def play(self, *keys, height=6) -> StubScreen:
+        """Feed the keys, then `q`; one more turn is drawn before it."""
+        screen = StubScreen([*keys, ord("q")], height)
+        sidebar.run(screen, factory_on(self.servers), self.written.append, lambda: self.now)
+        self.assertEqual(screen.keys, [])
+        return screen
+
+    def test_c2_the_arrows_and_enter_show_a_session(self):
+        screen = self.play(curses.KEY_DOWN, ord("j"), curses.KEY_UP, 13, height=20)
+        self.assertEqual(self.servers.switches(), ["%1", "%2"])
+        self.assertEqual(screen.drawn[-1][:3], ["machine", "  first-mate", "> monitor"])
+
+    def test_c2_a_click_shows_the_session_on_its_row(self):
+        screen = self.play(*report("0;5;9M"), *report("0;5;9m"), height=20)
+        self.assertEqual(self.servers.switches(), ["%1", "%6"])
+        self.assertEqual(screen.drawn[-1][8], "> build-12-913a  developer")
+
+    def test_c2_a_click_beside_the_sessions_only_gives_the_keyboard_back(self):
+        for y in (1, 15):
+            self.servers.calls.clear()
+            self.play(*report(f"0;5;{y}M"), height=20)
+            self.assertEqual(self.servers.switches(), ["%1"])
+            self.assertEqual(sum(args[0] == "copy-mode" for _, args in self.servers.calls), 2)  # home, then the click
+
+    def first_row(self, *keys) -> str:
+        """The first row of a pane of 4 rows, after the keys: what is hidden above tells how far the list moved."""
+        return self.play(*keys, height=4).drawn[-1][0]
+
+    def test_c6_the_page_keys_and_the_wheel_scroll(self):
+        down, up = report("65;5;3M"), report("64;5;3M")
+        for keys, first_row in (([], "machine"), ([curses.KEY_NPAGE], "machine            ▲ 2 more"),
+                                ([curses.KEY_NPAGE, curses.KEY_PPAGE], "machine"),
+                                (down, "machine            ▲ 3 more"), ([*down, *up], "machine"),
+                                ([curses.KEY_END], "flownest           ▲ 4 more"),
+                                ([curses.KEY_END, curses.KEY_HOME], "machine")):
+            with self.subTest(keys=keys):
+                self.assertEqual(self.first_row(*keys), first_row)
+
+    def test_c6_a_click_on_a_mark_scrolls_one_page_and_shows_nothing(self):
+        below, above = report("0;5;4M"), report("0;5;1M")
+        self.assertEqual(self.first_row(*below), "machine            ▲ 2 more")
+        self.assertEqual(self.first_row(*below, *above), "machine")
+        self.assertEqual(set(self.servers.switches()), {"%1"})
+
+    def test_c6_the_line_under_a_still_mouse_is_lit_when_the_list_moves_under_it(self):
+        lit = []
+        with mock.patch.object(sidebar.Palette, "band", lambda palette: 1), \
+                mock.patch.object(sidebar, "attributes", lambda segment, palette: segment.lit and lit.append(segment.text.strip())):
+            self.play(*report("65;5;3M"), height=5)
+        self.assertEqual(lit, ["captain #40"])
+
+    def test_c6_a_line_clicked_after_a_scroll_is_the_one_under_the_mouse(self):
+        screen = self.play(curses.KEY_END, *report("0;5;6M"))
+        self.assertEqual(self.servers.switches()[-1], "%6")
+        self.assertIn("> build-12-913a  developer", screen.drawn[-1])
+
+    def test_c6_the_list_scrolls_to_a_session_chosen_inside_the_factory(self):
+        keys = iter([NOTHING, NOTHING, ord("q")])
+        screen = StubScreen([])
+
+        def getch():
+            self.servers.shown, self.now = "@5", self.now + 2
+            return next(keys)
+        screen.getch = getch
+        sidebar.run(screen, factory_on(self.servers), self.written.append, lambda: self.now)
+        self.assertIn("> build-12-913a  developer", screen.drawn[-1])
+
+    def test_c5_the_mouse_is_asked_for_once_and_given_back_and_curses_never_reads_it(self):
+        self.play(curses.KEY_NPAGE, *report("65;5;3M"))
+        self.assertEqual([self.written.count(sidebar.MOUSE_ON), self.written.count(sidebar.MOUSE_OFF)], [1, 1])
+        self.assertEqual((self.written[0], self.written[-1]), (sidebar.MOUSE_ON, sidebar.MOUSE_OFF))
+        self.curses["mousemask"].assert_not_called()
+
+    def test_the_mouse_is_given_back_when_the_sidebar_fails(self):
+        with self.assertRaises(IndexError):
+            sidebar.run(StubScreen([]), factory_on(self.servers), self.written.append, lambda: self.now)
+        self.assertEqual(self.written[-1], sidebar.MOUSE_OFF)
+
+    def test_c5_the_background_is_asked_at_each_refresh_and_its_answer_read(self):
+        with mock.patch.object(sidebar.Palette, "band", autospec=True, side_effect=lambda palette: palette.theme) as band:
+            answer = [ord(character) for character in "\033]11;rgb:ffff/ffff/ffff\033\\"]
+            self.play(*report("35;5;3M"), *answer, height=20)
+            self.assertEqual([call.args[0].theme for call in band.call_args_list], ["light"] * 2)
+        self.assertEqual(self.written.count(sidebar.ASK_BACKGROUND), 1)
+
+    def test_an_escape_alone_does_nothing(self):
+        self.play(27, NOTHING, height=20)
+        self.assertEqual(self.servers.switches(), ["%1"])
+
+    def test_a_tmux_that_does_not_answer_is_asked_again(self):
+        listing, failures = self.servers.list_windows, [SessionsUnavailable("tmux did not answer")]
+
+        def fail_once(args):
+            if failures:
+                raise failures.pop()
+            return listing(args)
+        self.servers.list_windows = fail_once
+        screen = StubScreen([NOTHING, NOTHING, ord("q")], 20)
+        sidebar.run(screen, factory_on(self.servers), self.written.append, lambda: self.now + 3 * len(screen.drawn))
+        self.assertEqual((screen.drawn[0][0], screen.drawn[-1][0]), ("", "machine"))
+
+    def test_a_row_that_cannot_be_written_during_a_resize_is_skipped(self):
+        screen = StubScreen([ord("q")])
+        screen.addstr = mock.Mock(side_effect=curses.error)
+        sidebar.run(screen, factory_on(self.servers), self.written.append, lambda: self.now)
+
+    def test_q_closes_the_bridge_and_never_the_factory(self):
+        with mock.patch.object(sidebar.curses, "wrapper") as wrapper, \
+                mock.patch.object(sidebar.tmux, "call", self.servers):
+            sidebar.main("%0", SimpleNamespace(store=None))
+        wrapper.assert_called_once()
+        self.assertEqual(self.servers.calls[-1], ("runwright-bridge", ["kill-server"]))
 
 
 if __name__ == "__main__":
