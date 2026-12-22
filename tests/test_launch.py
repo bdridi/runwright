@@ -1012,6 +1012,55 @@ class AbandonTest(ParkedCase):
         self.assertEqual([f"Abandoned run {run_id}: removed 1 worktree(s)"], report)
         self.assertEqual("director", self.store.load_run(run_id)["context"]["abandoned"]["by"])
 
+    def two_runs_on_one_worktree(self, **second) -> tuple[str, str, str]:
+        """#255 C2: a failed run, then a second one of the same issue, which got its branch's worktree back."""
+        path = self.ports.worktrees.create("/r/api", "runwright/12-x", "app/api")
+        first = self.parked_run(status="failed", context={"repos": {"api": {"worktree": path}}})
+        return path, first, self.parked_run(**{"context": {"repos": {"api": {"worktree": path}}}, **second})
+
+    def test_abandon_keeps_the_worktree_another_run_goes_on_using(self):
+        for status in ("running", "waiting", "escalated", "parked", "failed"):
+            with self.subTest(status):
+                path, first, second = self.two_runs_on_one_worktree(status=status)
+
+                report = abandon(self.ports, first, "director")
+
+                self.assertEqual([f"Abandoned run {first}: removed 0 worktree(s)",
+                                  f"worktree {path} kept: run {second} uses it"], report)
+                self.assertEqual([path], self.ports.worktrees.worktrees)
+                self.assertIn("abandoned", self.store.load_run(first)["context"])
+                self.assertEqual(path, self.store.load_run(second)["context"]["repos"]["api"]["worktree"])
+                self.store.save_run({**self.store.load_run(second), "status": "done"})
+
+    def test_the_last_run_that_uses_a_worktree_removes_it(self):
+        path, first, second = self.two_runs_on_one_worktree()
+
+        abandon(self.ports, first, "director")
+        report = abandon(self.ports, second, "director")
+
+        self.assertIn(f"Abandoned run {second}: removed 1 worktree(s)", report)
+        self.assertEqual([], self.ports.worktrees.worktrees)
+
+    def test_a_done_run_holds_no_worktree(self):
+        path, first, _ = self.two_runs_on_one_worktree(status="done")
+
+        self.assertIn(f"Abandoned run {first}: removed 1 worktree(s)", abandon(self.ports, first, "director"))
+
+    def test_abandon_with_git_leaves_the_files_of_the_run_at_work_in_the_same_worktree(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        _, clone = origin_and_clone(Path(folder.name))
+        self.ports.worktrees = GitWorktrees(Path(folder.name) / "worktrees")
+        paths = [self.ports.worktrees.create(str(clone), "runwright/12-x", "app") for _ in range(2)]
+        first, second = (self.parked_run(status=status, context={"repos": {"app": {"worktree": path}}})
+                         for status, path in zip(("failed", "running"), paths))
+        (Path(paths[1]) / "work.txt").write_text("in progress")
+
+        report = abandon(self.ports, first, "director")
+
+        self.assertIn(f"worktree {paths[0]} kept: run {second} uses it", report)
+        self.assertEqual("in progress", (Path(paths[1]) / "work.txt").read_text())
+
     def test_abandon_keeps_a_worktree_that_is_not_runwrights_and_says_so(self):
         """#255, director's decision of 2026-12-22."""
         worktrees = self.ports.worktrees

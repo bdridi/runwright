@@ -15,7 +15,6 @@ from datetime import UTC, datetime
 from runwright import actions, capacity, escalations, instructions, machine, quota, routing, scope, specs, triggers, trust as trusting, workflow as workflows, workspace
 from runwright.config import dock_state, merge, migrated_capacity, plugin_version, project_config, registered_dir, upgrade_lock
 from runwright.engine import Ports, RunState
-from runwright.ports.worktrees import NOT_OURS
 
 # also accepts the adze tag
 ORDERS_BLOCK = re.compile(r"```toml[ \t]+#[ \t]*(?:runwright|adze)[ \t]*\n(.*?)```", re.DOTALL)
@@ -161,8 +160,8 @@ def _remove_worktrees(ports: Ports, state: RunState) -> tuple[list[str], list[st
         path = slot.get("worktree")
         if not path:
             continue
-        if ports.worktrees.keeps(path):
-            left_over.append(f"worktree {path} kept: {NOT_OURS}")
+        if kept := actions.why_kept(ports, state, path):
+            left_over.append(f"worktree {path} kept: {kept}")
         elif error := _removal_error(ports, path):
             left_over.append(f"worktree {path} not removed: {error}")
             continue

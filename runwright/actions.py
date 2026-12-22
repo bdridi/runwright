@@ -262,17 +262,27 @@ def mark_qualified(ctx: "ActionContext") -> "ActionResult":
 
 def cleanup(ctx: "ActionContext") -> "ActionResult":
     """Remove the repo's worktree if there is one; `red`, removing nothing, if it holds commits that would be lost.
-    One the director made elsewhere is kept, and the result says so."""
-    mine, worktrees = _slot(ctx), ctx.ports.worktrees
-    if mine.get("worktree") and worktrees.keeps(mine["worktree"]):
-        return ActionResult("ok", {"removed": None, "kept": mine.pop("worktree"), "reason": NOT_OURS})
+    One that is not to be removed is kept, and the result says why. Another run counts when it is live: one that failed
+    or is parked on the same branch would else hold the worktree of every issue launched again."""
+    mine = _slot(ctx)
+    kept = mine.get("worktree") and why_kept(ctx.ports, ctx.state, mine["worktree"], live_only=True)
+    if kept:
+        return ActionResult("ok", {"removed": None, "kept": mine.pop("worktree"), "reason": kept})
     refused = _would_lose_commits(mine)
     if refused:
         return refused
     path = mine.pop("worktree", None)
     if path:
-        worktrees.remove(path)
+        ctx.ports.worktrees.remove(path)
     return ActionResult("ok", {"removed": path})
+
+
+def why_kept(ports, state, worktree: str, live_only: bool = False) -> str | None:
+    """Why this run, which is done with the worktree, leaves it in place; None if it is to be removed."""
+    if ports.worktrees.keeps(worktree):
+        return NOT_OURS
+    user = scope.other_user(ports.store.runs(live_only=live_only), state.id, worktree)
+    return f"run {user} uses it" if user else None
 
 
 def sync_base(ctx: "ActionContext") -> "ActionResult":

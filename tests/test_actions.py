@@ -116,7 +116,10 @@ class _Worktrees:
 
 class _Store:
     def __init__(self, missions):
-        self.missions = missions
+        self.missions, self.live = missions, []
+
+    def runs(self, project=None, live_only=False):
+        return self.live
 
     def mission(self, mission_id):
         return self.missions.get(mission_id)
@@ -809,6 +812,18 @@ class TestCleanupKeepsUnpushedCommits(unittest.TestCase):
                          (done.result, done.data))
         self.assertEqual([], self.ctx.ports.worktrees.removed)
         self.assertNotIn("worktree", self.ctx.state.context["repos"]["app"])
+
+    def test_a_worktree_another_live_run_uses_is_kept_with_its_unpushed_commits(self):
+        """#255 C2: two launches of one issue at the same instant get the same worktree."""
+        self._commit("the other run's work")
+        context = {"repos": {"app": {"worktree": self.wt}}}
+        self.ctx.ports.store.live = [{"id": id, "status": "running", "context": context} for id in ("r1", "r2")]
+
+        done = actions.cleanup(self.ctx)
+
+        self.assertEqual(("ok", {"removed": None, "kept": self.wt, "reason": "run r2 uses it"}),
+                         (done.result, done.data))
+        self.assertEqual([], self.ctx.ports.worktrees.removed)
 
     def test_a_commit_made_after_the_push_is_refused(self):
         self._commit("feat")

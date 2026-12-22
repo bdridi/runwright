@@ -5,6 +5,7 @@ Pure logic (no port): the engine and the actions share it. A repo is an entry of
 `context["repos"][<name>]`: `branch`, `worktree`, `pr`, `pr_url`.
 """
 
+import os
 from pathlib import Path
 
 from runwright.messages import SUCCESS
@@ -91,6 +92,16 @@ def focus_of(context: dict, node, actions: dict) -> list[str]:
 def slot(context: dict, name: str) -> dict:
     """The state slot of a repo (created on demand)."""
     return context.setdefault("repos", {}).setdefault(name, {})
+
+
+def other_user(runs: list[dict], run_id: str, worktree: str) -> str | None:
+    """The run, other than `run_id`, that can still work in this worktree (two runs of one issue share its branch)."""
+    for run in runs:
+        if run["id"] != run_id and run["status"] != "done" and not run["context"].get("abandoned"):
+            used = [mine["worktree"] for mine in (run["context"].get("repos") or {}).values() if mine.get("worktree")]
+            if os.path.realpath(worktree) in map(os.path.realpath, used):
+                return run["id"]
+    return None
 
 
 def working_dir(context: dict, repo: dict) -> str:
