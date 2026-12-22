@@ -1,1 +1,0 @@
-A worker that asks a second question while its first one is being answered is no longer turned away: the second question waits, and is relayed when the worker runs its command again after the first answer.
