@@ -75,5 +75,27 @@ class ViewTest(unittest.TestCase):
         self.assertEqual(sidebar.reveal(self.lines, top, 5, "@1"), 0)
 
 
+class ChoiceTest(unittest.TestCase):
+    def setUp(self):
+        self.entries = sidebar.entries(EXAMPLE)
+        self.selection = sidebar.Selection()
+
+    def test_c2_the_arrows_go_from_session_to_session_and_stop_at_both_ends(self):
+        self.assertEqual(sidebar.step(self.entries, "@3", 1), "@6")  # over the name of the project
+        self.assertEqual(sidebar.step(self.entries, "@6", -1), "@3")
+        self.assertEqual(sidebar.step(self.entries, "@1", -1), "@1")
+        self.assertEqual(sidebar.step(self.entries, "@5", 1), "@5")
+
+    def test_c2_the_arrows_start_at_the_first_session_when_theirs_has_closed(self):
+        self.assertEqual(sidebar.step(self.entries, "@99", 1), "@1")
+        self.assertIsNone(sidebar.step([], "@1", 1))
+
+    def test_c2_a_line_lit_by_the_keys_stays_lit_until_another_choice(self):
+        self.selection.moved_by_keys("@2")
+        self.assertEqual(self.selection.current(now=10_000), "@2")
+        self.selection.clear()
+        self.assertIsNone(self.selection.current(now=10_000))
+
+
 if __name__ == "__main__":
     unittest.main()

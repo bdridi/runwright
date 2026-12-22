@@ -112,3 +112,29 @@ def _goes_on(lines: list[Line], top: int, height: int) -> bool:
 
 def _fit(text: str, width: int) -> str:
     return (text if len(text) <= width else f"{text[:max(0, width - 1)]}…").ljust(width)
+
+
+# ---------- the choice ----------
+
+def step(entries: list[Entry], window: str | None, delta: int) -> str | None:
+    """The session `delta` lines further, the names of the projects not counted."""
+    windows = [entry.window for entry in entries]
+    if window not in windows:
+        return windows[0] if windows else None
+    return windows[max(0, min(windows.index(window) + delta, len(windows) - 1))]
+
+
+class Selection:
+    """The line that is lit."""
+
+    def __init__(self):
+        self._window: str | None = None
+
+    def moved_by_keys(self, window: str | None) -> None:
+        self._window = window
+
+    def clear(self) -> None:
+        self._window = None
+
+    def current(self, now: float) -> str | None:
+        return self._window
