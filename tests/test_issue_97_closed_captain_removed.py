@@ -12,6 +12,7 @@ import unittest
 from pathlib import Path
 
 from runwright import machine
+from runwright.adapters.fake_mail import FakeMail
 from runwright.adapters.fake_orchestrator import FakeOrchestrator
 from runwright.adapters.sqlite_store import SqliteStore
 from runwright.dashboard.server import overview
@@ -36,9 +37,10 @@ class TestCaptainOfAClosedMission(unittest.TestCase):
                       "close_mission leaves the captain's terminal (and its Claude session) open")
 
     def test_closing_the_mission_gives_back_the_captain_box(self):
+        self.ports.mail.send(CAPTAIN, "fact", {"fact": "note"}, "director")
         close_mission(self.ports, PROJECT, 9001)
-        self.assertNotIn(CAPTAIN, self.ports.orchestrator.boxes,
-                         "close_mission never releases the captain's mailbox")
+        self.assertEqual(self.ports.mail.closed_boxes, [CAPTAIN], "close_mission never releases the captain's mailbox")
+        self.assertFalse(self.ports.mail.has_unread(CAPTAIN))
 
 
 class TestDashboardAfterClosing(unittest.TestCase):
@@ -48,7 +50,7 @@ class TestDashboardAfterClosing(unittest.TestCase):
         self.base = str(Path(tmp_folder.name) / "runwright.db")
         ports, self.config = make_ports()
         ports.store.close()
-        self.ports = Ports(ports.code_host, FakeOrchestrator(), SqliteStore(self.base), self.config)
+        self.ports = Ports(ports.code_host, mail := FakeMail(), FakeOrchestrator(mail), SqliteStore(self.base), self.config)
         self.addCleanup(self.ports.store.close)
         self.ports.code_host.add_mission(PROJECT, 9001, ORDERS)
 
@@ -72,7 +74,8 @@ class OrchestratorWhereTheOldTerminalSeemsDead(FakeOrchestrator):
 class TestReplacedMachineTerminal(unittest.TestCase):
     def setUp(self):
         ports, _ = make_ports()
-        self.ports = Ports(ports.code_host, OrchestratorWhereTheOldTerminalSeemsDead(), ports.store, ports.config)
+        self.ports = Ports(ports.code_host, ports.mail, OrchestratorWhereTheOldTerminalSeemsDead(ports.mail), ports.store,
+                           ports.config)
         self.addCleanup(self.ports.store.close)
 
     def test_a_replaced_terminal_is_closed(self):

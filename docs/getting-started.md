@@ -125,17 +125,15 @@ then the `ready` gate. After `approve`, the `publish_issues` action creates the 
 All the code passes its 300 tests on fakes; the real adapters are written from the CLI documentation, not
 from an execution. On the first try, the director watches:
 
+**The mail** (`runwright/adapters/sqlite_mail.py`)
+- Every message between the runs, their workers, the first-mate and the captains is in `~/.runwright/mail.db`, by
+  address, read or not. Do not delete this file while a run is live: it holds the unread mail and the open questions.
+
 **Orca** (`runwright/adapters/orca.py`)
 - **The JSON shapes of the receipts are assumed.** The adapter looks for keys by name, wherever they are: `messageId`
   / `id` (a message), `path` / `worktreePath` (a worktree), `dispatchId` (a worker), `terminalHandle` / `terminal` /
   `handle`, `status` / `state`, and strings starting with `run_` or `term_`. A different key gives a
   "returned no ... id" error or an empty path.
-- **Orca has no per-message acknowledgement.** `ack` is kept by Runwright in `~/.runwright/orca-boxes.json` (`acked`
-  list) and `check` always reads with `--peek`. This file is therefore the state of the mailboxes: do not delete it
-  along the way.
-- **The named mailbox creates a terminal.** `first-mate` and `captain:...` are each a titled terminal plus a bound
-  Orca Run (`terminal create`, then `orchestration run-create --from`): check that no extra terminal appears
-  and that the first-mate's mailbox is not created twice.
 - **The message format**: one JSON header line `{"runwright": "message", ...}` then the JSON body, in `--body`.
   A native Orca message (`worker_done`, `ask`) is translated; if Orca changes its fields, it becomes a plain `fact`.
 - **The workers' questions** go through `orchestration ask`, the answer through `orchestration reply`: the worker
@@ -165,5 +163,5 @@ from an execution. On the first try, the director watches:
 - No worker (`claude`) has yet followed the skills' prompts: read the `runwright report` reports closely.
 - The cost (`costs` table) is filled by nothing automatic for now: mission budgets do not bite.
 
-On the first try, look in this order: `runwright status`, the dashboard, `~/.runwright/orca-boxes.json`, then the
+On the first try, look in this order: `runwright status`, the dashboard, `~/.runwright/mail.db`, then the
 run's events. A run that crashes becomes `failed` (message on standard error) and `runwright run <id>` resumes it.

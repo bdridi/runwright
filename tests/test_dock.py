@@ -27,7 +27,7 @@ class DockTestCase(unittest.TestCase):
     def setUp(self):
         self.ports, self.config = make_ports()
         self.addCleanup(self.ports.store.close)
-        self.orch = self.ports.orchestrator
+        self.mail, self.orch = self.ports.mail, self.ports.orchestrator
         self.config["capacity"]["building"] = {"lanes": 5, "machine_lanes": 5}
         for number in (42, 43, 44):
             self.ports.code_host.add_issue(PROJECT, number, f"Issue {number}", type="Task", fields={"Runwright Status": "ready"})
@@ -60,10 +60,10 @@ class DockTestCase(unittest.TestCase):
         return configuring.dock_state()
 
     def facts(self, name):
-        return [m for m in self.orch.sent if m.kind == "fact" and m.body["fact"] == name]
+        return [m for m in self.mail.sent if m.kind == "fact" and m.body["fact"] == name]
 
     def remedies(self, run_id):
-        return [m.body for m in self.orch.messages_to(f"run:{run_id}", "remedy")]
+        return [m.body for m in self.mail.messages_to(f"run:{run_id}", "remedy")]
 
 
 class DockingTest(DockTestCase):
@@ -168,7 +168,7 @@ class DockedTest(DockTestCase):
 
     def test_settle_does_nothing_when_the_machine_sails(self):
         self.assertEqual([], dock.settle(self.ports))
-        self.assertEqual([], self.orch.sent)
+        self.assertEqual([], self.mail.sent)
 
     def test_the_monitor_notes_the_docked_state(self):
         run_id = self.launched()
@@ -184,6 +184,8 @@ class SailTest(DockTestCase):
         run_id = self.gated(issue)
         dock.dock(self.ports, by="director", park_gated=True)
         self.set_run(run_id, status="parked", waiting=None)  # what the `park` remedy does in the run
+        for remedy in self.mail.check(f"run:{run_id}"):
+            self.mail.ack(f"run:{run_id}", remedy.id)  # the run read it
         return run_id
 
     def test_sail_relaunches_the_parked_runs_in_their_project_folder(self):
@@ -207,8 +209,6 @@ class SailTest(DockTestCase):
         state = RunState(**{k: v for k, v in self.ports.store.load_run(run_id).items() if k not in ("pid", "terminal")})
         flow = workflows.load(ROOT / "workflows" / "quick.yaml", roles=set(self.config["roles"]),
                               actions=set(actions.registry(self.config)))
-        self.orch.open_box(f"run:{run_id}", "run")
-        self.orch.boxes[f"run:{run_id}"] = []
         Run(flow, state, self.ports, actions.registry(self.config), load_roles(self.config)).play(wait=False)
         self.assertEqual(("escalated", "gate.merge"), (state.status, state.waiting["escalation"]["cause"]))
 
@@ -227,7 +227,7 @@ class SailTest(DockTestCase):
 
     def test_sail_when_already_sailing_sends_nothing(self):
         self.assertEqual(["already sailing"], dock.sail(self.ports, self.config, by="director"))
-        self.assertEqual([], self.orch.sent)
+        self.assertEqual([], self.mail.sent)
 
     def test_a_captain_does_not_restart_the_machine(self):
         dock.dock(self.ports, by="director")
@@ -257,7 +257,7 @@ class ConcurrencyTest(DockTestCase):
         run_id = self.launched()
         dock.dock(self.ports, by="director", park_gated=True)
         self.set_run(run_id, status="escalated", waiting={"units": [], "escalation": {"cause": "gate.merge"}})
-        lines, send = [], self.orch.send
+        lines, send = [], self.mail.send
 
         def sail_meanwhile():
             store = SqliteStore(base)  # a SQLite connection does not change thread
@@ -272,7 +272,7 @@ class ConcurrencyTest(DockTestCase):
                 sailing.join(timeout=0.5)  # without exclusion, the sail ends here, in the middle of the turn
             return send(to, kind, body, sender)
 
-        self.orch.send = send_while_sailing
+        self.mail.send = send_while_sailing
         dock.settle(self.ports)
         sailing.join(timeout=10)
         self.assertEqual({}, self.state())

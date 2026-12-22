@@ -135,7 +135,7 @@ def _park_gated_runs(ports, state: dict, by: str) -> list[str]:
 def _park(ports, state: dict, run: dict, by: str) -> str:
     try:  # the owner first: a run parked without a mark would never be relaunched
         owner = routing.owner_of(ports.store, ports.code_host, run["project"], run.get("issue"), run.get("mission"))
-        ports.orchestrator.send(f"run:{run['id']}", "remedy", {"remedy": "park"}, by)
+        ports.mail.send(f"run:{run['id']}", "remedy", {"remedy": "park"}, by)
     except Exception as error:  # the next monitor round tries again
         return f"not parked {run['id']}: {error}"
     state["parked"].append({"run": run["id"], "owner": owner})
@@ -191,7 +191,7 @@ def _tell(ports, addresses: list[str], fact: str, detail: dict, but: str = "") -
 def _send(ports, address: str, fact: str, detail: dict) -> str:
     body = {"fact": fact, "subject": "machine", "detail": detail}
     try:
-        ports.orchestrator.send(address, "fact", body, SENDER)
-    except Exception as error:  # a missing mailbox does not stop the transition: we say so
+        ports.mail.send(address, "fact", body, SENDER)
+    except Exception as error:  # a failed send does not stop the transition: we say so
         return f"{address}: not told ({error})"
     return f"{address}: told ({fact})"

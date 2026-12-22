@@ -127,7 +127,7 @@ class QualifyEndToEnd(unittest.TestCase):
 
     def test_c3_an_unknown_verdict_escalates_without_comment_status_or_label(self):
         self.assertEqual("escalated", self.play(done("Verdict: x", verdict="x")))
-        escalation = self.bench.orch.messages_to("first-mate", "escalation")[-1].body
+        escalation = self.bench.mail.messages_to("first-mate", "escalation")[-1].body
         self.assertEqual("action.error", escalation["cause"])
         self.assertIn(f"mark_verdict: verdict 'x' is not one of {FIVE}", escalation["context"])
         self.assertEqual([], self.bench.host.comments)

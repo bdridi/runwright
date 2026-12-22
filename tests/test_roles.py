@@ -118,6 +118,11 @@ class TestPrompt(unittest.TestCase):
         self.assertIn("runwright report --run r7 --unit r7:code:2:api --result", text)
         self.assertIn("runwright ask --run r7 --unit r7:code:2:api --to", text)
 
+    def test_says_to_run_a_cut_question_again_as_it_is(self):
+        text = " ".join(prompt(self.role, self.state, FakeNode("code"), "").split())
+        self.assertIn("the command waits and prints the answer; give it a 10-minute timeout", text)
+        self.assertIn("run it again as it is: it waits for the same question", text)
+
     def test_includes_the_useful_reports(self):
         self.state.context["reports"] = {"plan": {"result": "done", "summary": "three tasks"}}
         self.assertIn("plan: done - three tasks", prompt(self.role, self.state, FakeNode("code"), ""))

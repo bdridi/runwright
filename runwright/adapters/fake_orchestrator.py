@@ -1,85 +1,34 @@
-"""The fake of the orchestrator port: in-memory mailboxes and scriptable workers.
+"""The fake of the orchestrator port: scriptable workers, terminals and worktrees, in memory.
 
-`script(role, entries)`: at each `start_worker` of this role, the fake drops the next entry in the run's mailbox.
+`script(role, entries)`: at each `start_worker` of this role, the fake drops the next entry in the run's mailbox, in
+the fake mail it was given.
 An entry `{"result", "summary", "data"?}` is a report; `{"question", "to"}` a question (the next entry leaves when the
 worker receives its answer); `{"silent": True}` drops nothing.
 """
 
 import re
-from datetime import datetime, timezone
 
-from runwright.messages import Message
 from runwright.ports.orchestrator import Worker
 
 
 class FakeOrchestrator:
-    def __init__(self):
-        self.boxes: dict[str, list[Message]] = {}
-        self.sent: list[Message] = []
+    def __init__(self, mail):
+        self.mail = mail
+        self.mail.on_answer = self._answered
         self.started: list[dict] = []
-        self.answers: list[tuple[str, str, str]] = []
-        self.asked: list[dict] = []
-        self.answers_to_ask: list[str] = []  # the answers `ask` returns, in order (nothing -> None)
         self.nudges: list[tuple[str, str]] = []
         self.stopped: list[str] = []
         self.worktrees: list[str] = []
-        self.on_timeout = None  # called when a wait with a delay expires (tests advance the clock there)
         self._scripts: dict[str, list[dict]] = {}
         self._workers: dict[str, Worker] = {}
         self._prompts: dict[str, str] = {}
-        self._counter = 0
-        self.opened: list[str] = []  # the mailboxes opened by open_box
-        self.closed_boxes: list[str] = []  # the mailboxes given back by close_box
+        self._askers: dict[str, Worker] = {}  # ask_id -> the worker whose scripted question waits for its answer
         self.folders: list[str] = []  # the folders opened by open_folder
         self.restarted: list[tuple[str, str]] = []  # (terminal, command) of each restart_in_terminal
         self.closed: list[str] = []  # the terminals closed by close_terminal
 
     def script(self, role: str, entries: list[dict]) -> None:
         self._scripts.setdefault(role, []).extend(entries)
-
-    def messages_to(self, address: str, kind: str | None = None) -> list[Message]:
-        return [m for m in self.sent if m.to == address and (kind is None or m.kind == kind)]
-
-    # ---------- mailboxes ----------
-
-    def open_box(self, address, title):
-        self.opened.append(address)
-        self.boxes.setdefault(address, [])
-
-    def close_box(self, address):
-        if self.boxes.pop(address, None) is not None:
-            self.closed_boxes.append(address)
-
-    def send(self, to, kind, body, sender):
-        self._counter += 1
-        message = Message(f"m{self._counter}", sender, to, kind, body, datetime.now(timezone.utc).isoformat())
-        self.boxes.setdefault(to, []).append(message)
-        self.sent.append(message)
-        return message.id
-
-    def check(self, address, wait=False, timeout=0):
-        unread = list(self.boxes.get(address, []))
-        if unread or not wait:
-            return unread
-        if timeout <= 0:
-            raise RuntimeError(f"check(wait=True) on {address!r}: the box is empty and nothing will ever arrive")
-        if self.on_timeout:
-            self.on_timeout()
-        return []
-
-    def ask(self, run, body, sender):
-        self.asked.append(body)
-        self.send(run, "question", body, sender)
-        return self.answers_to_ask.pop(0) if self.answers_to_ask else None
-
-    def ack(self, address, message_id):
-        self.boxes[address] = [m for m in self.boxes.get(address, []) if m.id != message_id]
-
-    def has_unread(self, address):
-        return bool(self.boxes.get(address))
-
-    def unread_acked(self, address):
-        return 0, ""  # an acknowledgement of the fake always consumes
 
     # ---------- worktrees ----------
 
@@ -94,8 +43,7 @@ class FakeOrchestrator:
     # ---------- workers ----------
 
     def start_worker(self, run, role, prompt, cwd, cli, model):
-        self._counter += 1
-        worker = Worker(id=f"w{self._counter}", run=run, role=role)
+        worker = Worker(id=f"w{len(self.started) + 1}", run=run, role=role)
         self._workers[worker.id] = worker
         self.started.append({"worker": worker.id, "run": run, "role": role, "prompt": prompt, "cwd": cwd,
                              "cli": cli, "model": model})
@@ -110,14 +58,12 @@ class FakeOrchestrator:
         self.stopped.append(worker_id)
         self._workers[worker_id].status = "done"
 
-    def answer_worker(self, worker_id, ask_id, answer):
-        if not answer:  # like Orca: `orchestration reply` without `--body`
-            raise ValueError("Missing --body")
-        self.answers.append((worker_id, ask_id, answer))
-        self._play_next(self._workers[worker_id])
-
     def nudge_worker(self, worker_id, text):
         self.nudges.append((worker_id, text))
+
+    def _answered(self, ask_id: str) -> None:
+        if worker := self._askers.pop(ask_id, None):
+            self._play_next(worker)
 
     def _play_next(self, worker: Worker) -> None:
         queue = self._scripts.get(worker.role)
@@ -129,9 +75,10 @@ class FakeOrchestrator:
         if "question" in entry:
             body = {"to": entry.get("to", "owner"), "question": entry["question"],
                     "ask_id": entry.get("ask_id", f"ask-{worker.id}")}
-            self.send(worker.run, "question", {**body, **self._unit_of(worker)}, worker.id)
+            self._askers[body["ask_id"]] = worker
+            self.mail.send(worker.run, "question", {**body, **self._unit_of(worker)}, worker.id)
         else:
-            self.send(worker.run, "report", {**entry, **self._unit_of(worker)}, worker.id)
+            self.mail.send(worker.run, "report", {**entry, **self._unit_of(worker)}, worker.id)
 
     def _unit_of(self, worker: Worker) -> dict:
         """Like a real worker: the unit key read in `--unit` of the prompt is returned in the message body."""

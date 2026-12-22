@@ -40,6 +40,13 @@ class _ReleasesAnOpenDatabase:
         return True
 
 
+class ClosedOrchestrator:
+    """Orca is closed: every call to the orchestrator raises."""
+
+    def __getattr__(self, name):
+        raise RuntimeError("Orca is closed")
+
+
 class CliTest(unittest.TestCase):
     def setUp(self):
         self.ports, self.config = make_ports()
@@ -177,7 +184,7 @@ class CliTest(unittest.TestCase):
         self.addCleanup(os.unlink, data.name)
         code, _, _ = self.call("report", "--run", run_id, "--unit", "u:1", "--result", "done", "--summary", "ok",
                                "--data-file", data.name, env={"RUNWRIGHT_WORKER": "w9"})
-        sent = self.ports.orchestrator.messages_to(f"run:{run_id}", "report")[0]
+        sent = self.ports.mail.messages_to(f"run:{run_id}", "report")[0]
         self.assertEqual((code, sent.sender, sent.body["data"]), (0, "w9", {"drafts": []}))
 
     def test_report_without_identity_signs_worker_unknown(self):
@@ -186,7 +193,7 @@ class CliTest(unittest.TestCase):
             os.environ.pop("RUNWRIGHT_WORKER", None)
             os.environ.pop("ORCA_DISPATCH_ID", None)
             self.call("report", "--run", run_id, "--unit", "u:1", "--result", "done", "--summary", "ok")
-        self.assertEqual(self.ports.orchestrator.messages_to(f"run:{run_id}")[0].sender, "worker:unknown")
+        self.assertEqual(self.ports.mail.messages_to(f"run:{run_id}")[0].sender, "worker:unknown")
 
     def test_report_of_an_unknown_run_is_an_error(self):
         code, _, err = self.call("report", "--run", "ghost", "--unit", "u:1", "--result", "done", "--summary", "x")
@@ -197,13 +204,13 @@ class CliTest(unittest.TestCase):
         run_id = self.launched()
         self.call("report", "--run", run_id, "--unit", "u:1", "--result", "done", "--summary", "ok")
         self.call("ask", "--run", run_id, "--unit", "u:1", "--to", "owner", "?")
-        orch = self.ports.orchestrator
-        self.assertEqual(orch.messages_to(f"run:{run_id}", "report")[0].body["unit"], "u:1")
-        self.assertEqual(orch.messages_to(f"run:{run_id}", "question")[0].body["unit"], "u:1")
+        mail = self.ports.mail
+        self.assertEqual(mail.messages_to(f"run:{run_id}", "report")[0].body["unit"], "u:1")
+        self.assertEqual(mail.messages_to(f"run:{run_id}", "question")[0].body["unit"], "u:1")
 
     def test_ask_prints_the_answer(self):
         run_id = self.launched()
-        self.ports.orchestrator.answers_to_ask.append("use sqlite")
+        self.ports.mail.answers_to_ask.append("use sqlite")
         code, out, _ = self.call("ask", "--run", run_id, "--unit", "u:1", "--to", "architect", "which db?")
         self.assertEqual((code, out.strip()), (0, "use sqlite"))
 
@@ -211,7 +218,18 @@ class CliTest(unittest.TestCase):
         run_id = self.launched()
         code, out, _ = self.call("ask", "--run", run_id, "--unit", "u:1", "--to", "architect", "which db?")
         self.assertEqual(code, 1)
-        self.assertIn("No answer yet", out)
+        ask_id = self.ports.mail.messages_to(f"run:{run_id}", "question")[0].body["ask_id"]
+        self.assertEqual(out, f"No answer yet: question {ask_id} (sent to architect) is pending. Run the same command "
+                              "again to keep waiting: do not guess, do not reword it, do not report blocked.\n")
+
+    def test_one_ask_waits_less_than_the_ten_minutes_of_a_worker_command(self):
+        self.close_wired_stores()
+        with tempfile.TemporaryDirectory() as home, \
+                mock.patch.dict(os.environ, {"RUNWRIGHT_HOME": home, "RUNWRIGHT_DB": f"{home}/runwright.db"}), \
+                mock.patch.object(cli, "SqliteMail") as mail:
+            os.environ.pop("RUNWRIGHT_FAKE", None)  # `patch.dict` puts it back on exit
+            cli.wire(home)
+        mail.assert_called_once_with(f"{home}/mail.db", ask_timeout=540)
 
     def test_monitor_plays_one_loop(self):
         self.config["monitor"] = {"interval_seconds": 0}
@@ -279,7 +297,7 @@ class CliTest(unittest.TestCase):
         run_id = self.launched()
         code, _, _ = self.call("ask", "--run", run_id, "--unit", "u:1", "--to", "architect", "how?")
         self.assertEqual(code, 1)
-        body = self.ports.orchestrator.messages_to(f"run:{run_id}", "question")[0].body
+        body = self.ports.mail.messages_to(f"run:{run_id}", "question")[0].body
         self.assertEqual((code, body["to"], body["question"]), (1, "architect", "how?"))
         self.assertTrue(body["ask_id"])
 
@@ -290,7 +308,7 @@ class CliTest(unittest.TestCase):
     def test_remedy_sends_a_valid_remedy(self):
         run_id = self.launched()
         code, _, _ = self.call("remedy", run_id, "retry", "--instruction", "again", "--decided-alone")
-        body = self.ports.orchestrator.messages_to(f"run:{run_id}", "remedy")[0].body
+        body = self.ports.mail.messages_to(f"run:{run_id}", "remedy")[0].body
         self.assertEqual((code, body), (0, {"remedy": "retry", "instruction": "again", "decided_alone": True}))
 
     def test_remedy_refuses_an_unknown_remedy(self):
@@ -305,7 +323,7 @@ class CliTest(unittest.TestCase):
         code, _, err = self.call("remedy", run_id, "answer", "--instruction", "use sqlite")
         self.assertEqual(code, 1)
         self.assertIn("--answer", err)
-        self.assertEqual(self.ports.orchestrator.messages_to(f"run:{run_id}", "remedy"), [])
+        self.assertEqual(self.ports.mail.messages_to(f"run:{run_id}", "remedy"), [])
 
     def test_remedy_retry_with_node_is_refused_and_points_to_send_back(self):
         """#23: `retry --node code` answered "sent" then replayed the current node, `--node` ignored."""
@@ -313,7 +331,7 @@ class CliTest(unittest.TestCase):
         code, _, err = self.call("remedy", run_id, "retry", "--node", "code", "--instruction", "rebase")
         self.assertEqual(code, 1)
         self.assertIn("send_back", err)
-        self.assertEqual(self.ports.orchestrator.messages_to(f"run:{run_id}", "remedy"), [])
+        self.assertEqual(self.ports.mail.messages_to(f"run:{run_id}", "remedy"), [])
 
     def test_status_shows_runs_escalations_and_missions(self):
         run_id = self.launched()
@@ -401,7 +419,7 @@ class CliTest(unittest.TestCase):
             os.environ.pop("RUNWRIGHT_CALLER", None)
             self.call("dock")
             self.call("sail")
-        facts = [(m.to, m.body["fact"]) for m in self.ports.orchestrator.sent if m.kind == "fact"]
+        facts = [(m.to, m.body["fact"]) for m in self.ports.mail.sent if m.kind == "fact"]
         self.assertEqual([("first-mate", "machine.docking"), ("first-mate", "machine.sailing")], facts)
         self.assertEqual(["director", "director"], [e["data"]["by"] for e in self.ports.store.events("machine", "dock")])
 
@@ -530,7 +548,7 @@ class CliTest(unittest.TestCase):
     def test_progress_sends_a_note_to_the_run(self):
         run_id = self.launched()
         code, _, _ = self.call("progress", "--run", run_id, "--unit", "u:1", "starting Docker")
-        sent = self.ports.orchestrator.messages_to(f"run:{run_id}", "fact")[0]
+        sent = self.ports.mail.messages_to(f"run:{run_id}", "fact")[0]
         self.assertEqual((code, sent.body), (0, {"fact": "worker.progress", "text": "starting Docker", "unit": "u:1"}))
 
     def test_status_says_which_worker_the_run_waits_for_and_its_last_note(self):
@@ -546,15 +564,40 @@ class CliTest(unittest.TestCase):
         self.assertIn("last progress: starting Docker", out)
 
     def test_check_prints_then_acknowledges_the_unread(self):
-        self.ports.orchestrator.send("first-mate", "fact", {"fact": "ci.red", "subject": "pr 3"}, "monitor")
+        self.ports.mail.send("first-mate", "fact", {"fact": "ci.red", "subject": "pr 3"}, "monitor")
         _, out, _ = self.call("check")
         self.assertIn("ci.red", out)
-        self.assertFalse(self.ports.orchestrator.has_unread("first-mate"))
+        self.assertFalse(self.ports.mail.has_unread("first-mate"))
         self.assertIn("No unread", self.call("check")[1])
+
+    def test_a_note_is_told_and_read_while_the_orchestrator_is_closed(self):
+        self.ports.store.save_agent("first-mate", "term-fm", "running")
+        self.ports.orchestrator = ClosedOrchestrator()
+        self.assertEqual(self.call("tell", "first-mate", "hello")[0], 0)
+        code, out, _ = self.call("check")
+        self.assertEqual(code, 0)
+        self.assertIn("hello", out)
+
+    def test_a_note_told_by_one_process_is_read_by_another_from_the_machine_folder(self):
+        # the real assembly (`cli.wire`), on an empty home, with an orca CLI that fails
+        self.close_wired_stores()
+        with tempfile.TemporaryDirectory() as home, \
+                mock.patch.dict(os.environ, {"HOME": home, "RUNWRIGHT_HOME": f"{home}/machine",
+                                             "RUNWRIGHT_DB": f"{home}/runwright.db"}), \
+                mock.patch("runwright.adapters.orca.subprocess.run", side_effect=FileNotFoundError("orca")), \
+                contextlib.redirect_stdout(io.StringIO()) as out:
+            for variable in ("RUNWRIGHT_FAKE", "RUNWRIGHT_CALLER"):
+                os.environ.pop(variable, None)  # `patch.dict` puts them back on exit
+            cli.SqliteStore(f"{home}/runwright.db").save_agent("first-mate", "term-fm", "running")
+            codes = [cli.main(["tell", "first-mate", "hello"]), cli.main(["check"]), cli.main(["check"])]
+            self.assertTrue(os.path.isfile(f"{home}/machine/mail.db"))
+        self.assertEqual(codes, [0, 0, 0])
+        self.assertEqual(out.getvalue().count("hello"), 1)
+        self.assertIn("No unread messages for first-mate.", out.getvalue())
 
     def test_check_reads_a_captain_mailbox(self):
         address = "captain:acme/app:9001"
-        self.ports.orchestrator.send(address, "escalation", {"run": "r1", "node": "code", "cause": "x",
+        self.ports.mail.send(address, "escalation", {"run": "r1", "node": "code", "cause": "x",
                                                              "context": "c", "tried": {}}, "run:r1")
         _, out, _ = self.call("check", "--as", address)
         self.assertIn("cause x", out)
@@ -581,15 +624,13 @@ class CliTest(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("acme/app has no active mission", err)
 
-    def test_mission_start_says_orca_refusal_without_traceback(self):
-        """#85: an Orca error when opening the captain is said in one line, not as a traceback."""
-        from runwright.adapters.orca import OrcaError
+    def test_mission_start_says_a_terminal_refusal_without_traceback(self):
+        """#85: an error when opening the captain is said in one line, not as a traceback."""
         self.ports.code_host.add_mission(PROJECT, 9001, ORDERS)
-        self.ports.orchestrator.open_box = mock.Mock(side_effect=OrcaError("orca orchestration run-create failed: "
-                                                                           "error: consumer_fenced"))
+        self.ports.orchestrator.open_terminal = mock.Mock(side_effect=RuntimeError("no terminal\nfor you"))
         code, _, err = self.call("mission", "start", "--project", PROJECT, "--issue", "9001")
         self.assertEqual(code, 1)
-        self.assertIn("consumer_fenced", err)
+        self.assertIn("no terminal for you", err)
 
     def test_mission_reload_says_the_changed_keys(self):
         self.ports.code_host.add_mission(PROJECT, 9001, ORDERS)
@@ -610,7 +651,7 @@ class CliTest(unittest.TestCase):
         text = "Pause the build of #50, I review it first"
         code, out, _ = self.call("tell", address, text, "--as", "director")
         self.assertEqual((code, out), (0, f"Told {address}.\n"))
-        [note] = self.ports.orchestrator.messages_to(address)
+        [note] = self.ports.mail.messages_to(address)
         self.assertEqual((note.kind, note.sender), ("fact", "director"))
         self.assertEqual(note.body, {"fact": "note", "subject": "director", "detail": {"text": text}})
         self.assertEqual(monitor.wake_agents(self.ports, {}), [f"woke {address} (1 unread)"])
@@ -618,7 +659,7 @@ class CliTest(unittest.TestCase):
     def test_tell_speaks_for_the_caller_by_default(self):
         self.ports.store.save_agent("first-mate", "term_f", "running")
         self.call("tell", "first-mate", "hi", env={"RUNWRIGHT_CALLER": "captain:acme/app:9001"})
-        self.assertEqual(self.ports.orchestrator.messages_to("first-mate")[0].sender, "captain:acme/app:9001")
+        self.assertEqual(self.ports.mail.messages_to("first-mate")[0].sender, "captain:acme/app:9001")
 
     def test_check_prints_a_readable_note(self):
         address = "captain:acme/app:9001"
@@ -637,7 +678,7 @@ class CliTest(unittest.TestCase):
                                               f"the captain of an active mission\n"))
         code, _, err = self.call("tell", "first-mate", "  ")
         self.assertEqual((code, err), (1, "refused: the message is empty\n"))
-        self.assertEqual(self.ports.orchestrator.sent, [])
+        self.assertEqual(self.ports.mail.sent, [])
 
     def test_workflows_validates_the_built_in_workflows(self):
         code, out, _ = self.call("workflows")
@@ -818,7 +859,7 @@ class CliTest(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn(f"failing machine: home: {home}/.runwright does not exist -> runwright setup\n", out.getvalue())
         self.assertIn("failing machine: terminal monitor: not alive -> runwright setup\n", out.getvalue())
-        self.assertIn("failing machine: mailbox first-mate: ", out.getvalue())
+        self.assertIn("ok      machine: mailbox first-mate: readable\n", out.getvalue())
         self.assertEqual(created, [])
 
     def two_projects(self):
@@ -902,7 +943,7 @@ class CliTest(unittest.TestCase):
         run_id = self.launched()
         with mock.patch("runwright.cli.Run.play", side_effect=RuntimeError("boom")):
             code, _, _ = self.call("run", run_id)
-        (done,) = [m for m in self.ports.orchestrator.messages_to("first-mate", "fact") if m.body["fact"] == "run.done"]
+        (done,) = [m for m in self.ports.mail.messages_to("first-mate", "fact") if m.body["fact"] == "run.done"]
         self.assertEqual((code, done.body["detail"]["status"]), (1, "failed"))
 
 

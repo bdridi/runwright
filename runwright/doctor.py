@@ -1,6 +1,6 @@
 """`runwright doctor`: the read-only health check of the machine and of each registered project.
 
-An infrastructure failure (closed mailbox, missing CI secret, stale registry, dead terminal) shows here before a run
+An infrastructure failure (unreadable mailbox, missing CI secret, stale registry, dead terminal) shows here before a run
 falls on it. Nothing is repaired, acknowledged nor consumed: one line per check, with what to do.
 """
 
@@ -193,13 +193,7 @@ def _terminal(ports, name: str) -> Check:
 
 
 def _mailbox(ports, address: str) -> Check:
-    ports.orchestrator.check(address)  # read-only: neither wait nor acknowledgement
-    stuck, error = ports.orchestrator.unread_acked(address)
-    if stuck:
-        cause = f" (last error: {error})" if error else ""
-        return Check(WARNING, MACHINE, f"mailbox {address}", f"{stuck} acked message(s) still unread in Orca{cause}",
-                     "new mail is still delivered; check the box terminal's binding to its Run "
-                     "(`orca orchestration run-use`)")
+    ports.mail.check(address)  # read-only: neither wait nor acknowledgement
     return Check(OK, MACHINE, f"mailbox {address}", "readable")
 
 

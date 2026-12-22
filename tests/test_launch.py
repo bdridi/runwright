@@ -10,6 +10,7 @@ from pathlib import Path
 from unittest import mock
 
 from runwright.adapters.fake_code_host import FakeCodeHost
+from runwright.adapters.fake_mail import FakeMail
 from runwright.adapters.fake_orchestrator import FakeOrchestrator
 from runwright.adapters.sqlite_store import SqliteStore
 from runwright import actions
@@ -50,7 +51,7 @@ def make_ports():
     config = tomllib.loads((ROOT / "config" / "default.toml").read_text())
     config["project_dir"] = "/work/app"
     host = FakeCodeHost()
-    ports = Ports(host, FakeOrchestrator(), SqliteStore(":memory:"), config)
+    ports = Ports(host, mail := FakeMail(), FakeOrchestrator(mail), SqliteStore(":memory:"), config)
     return ports, config
 
 
@@ -215,7 +216,6 @@ class LaunchTest(unittest.TestCase):
         self.assertTrue(state["node"])
         self.assertEqual((state["trust"], state["gates"]), ("review", {"merge": "ask"}))
         self.assertEqual(self.ports.store.events(run_id, "run_started")[0]["data"]["gates"], {"merge": "ask"})
-        self.assertNotIn(f"run:{run_id}", self.ports.orchestrator.opened)  # Orca binds a Run to its creator: `runwright run`
         self.assertEqual(self.ports.store.events(run_id, "run_started")[0]["data"]["workflow"], "quick")
         self.assertEqual(state["context"]["terminal"], f"terminal:run {run_id}")
 
@@ -548,7 +548,7 @@ class MissionTest(unittest.TestCase):
         start_mission(self.ports, self.config, PROJECT, 3)
         self.assertEqual(opened[0][0], "captain Ship the wishlist")
         self.assertIn("Mission issue #3", opened[0][1])
-        self.assertIn("captain:acme/app:3", self.ports.orchestrator.boxes)
+        self.assertEqual(self.ports.store.agents()[0]["name"], "captain:acme/app:3")
 
     def test_the_captain_starts_without_remote_control_when_the_setting_turns_it_off(self):
         opened = []
@@ -580,11 +580,10 @@ class MissionTest(unittest.TestCase):
         self.assertEqual((mission["issue"], mission["title"]), (1, "Issue 1"))
         agent = self.ports.store.agents()[0]
         self.assertEqual((agent["name"], agent["model"]), ("captain:acme/app:1", "opus"))
-        self.assertIn("captain:acme/app:1", self.ports.orchestrator.boxes)
 
     def test_a_captain_that_cannot_open_leaves_no_active_mission(self):
-        """#85: Orca refuses the captain's box (consumer_fenced); the mission does not stay `active` without one."""
-        self.ports.orchestrator.open_box = mock.Mock(side_effect=RuntimeError("consumer_fenced: attested as term_fm"))
+        """#85: the captain's terminal does not open; the mission does not stay `active` without a captain."""
+        self.ports.orchestrator.open_terminal = mock.Mock(side_effect=RuntimeError("no terminal for you"))
         with self.assertRaises(Exception):
             start_mission(self.ports, self.config, PROJECT, 1)
         self.assertIsNone(self.ports.store.active_mission(PROJECT))
@@ -632,7 +631,7 @@ class MissionTest(unittest.TestCase):
     def test_an_orca_failure_does_not_prevent_closing(self):
         start_mission(self.ports, self.config, PROJECT, 1)
         failure = mock.Mock(side_effect=RuntimeError("orca is down"))
-        self.ports.orchestrator.close_box = self.ports.orchestrator.close_terminal = failure
+        self.ports.mail.close_box = self.ports.orchestrator.close_terminal = failure
         with contextlib.redirect_stderr(io.StringIO()) as err:
             close_mission(self.ports, PROJECT, 1)
         self.assertEqual((self.ports.store.mission("acme/app#1")["status"], self.ports.store.agents()),
@@ -659,7 +658,7 @@ class ReloadMissionTest(unittest.TestCase):
         return reload_mission(self.ports, PROJECT, 1, caller)
 
     def _facts(self):
-        return self.ports.orchestrator.messages_to(self.CAPTAIN, "fact")
+        return self.ports.mail.messages_to(self.CAPTAIN, "fact")
 
     def test_reload_reads_the_issues_again_without_counting_them_as_a_changed_order(self):
         self.ports.code_host.add_issue(PROJECT, 61, "Late", parent=1)
@@ -762,7 +761,7 @@ class ResumeTest(unittest.TestCase):
                                                                 "cause": "gate.ready", "to": "first-mate"})
         resume(self.ports, self.config, run_id)
         self.assertEqual(self.ports.store.load_run(run_id)["status"], "escalated")
-        sent = self.ports.orchestrator.messages_to("first-mate", "escalation")
+        sent = self.ports.mail.messages_to("first-mate", "escalation")
         self.assertEqual([m.body["cause"] for m in sent], ["gate.ready"])
         self.assertEqual(sent[0].sender, f"run:{run_id}")
 
@@ -777,18 +776,18 @@ class ResumeTest(unittest.TestCase):
         state["waiting"] = {"units": [exhausted], "escalation": None}  # as the fallen pass left it
         self.ports.store.save_run(state)
         resume(self.ports, self.config, run_id)
-        self.ports.orchestrator.send(f"run:{run_id}", "question", {"unit": f"{run_id}:code:1", "to": "architect",
+        self.ports.mail.send(f"run:{run_id}", "question", {"unit": f"{run_id}:code:1", "to": "architect",
                                                                    "question": "C2?", "ask_id": "a1"}, "w-old")
         state = RunState(**self.ports.store.load_run(run_id))
         flow = known_workflow(self.config, state.workflow)
         Run(flow, state, self.ports, actions.registry(self.config), load_roles(self.config)).play(wait=False)
-        self.assertEqual([], [m.body["cause"] for m in self.ports.orchestrator.messages_to("first-mate", "escalation")])
+        self.assertEqual([], [m.body["cause"] for m in self.ports.mail.messages_to("first-mate", "escalation")])
         self.assertIn("C2?", self.ports.orchestrator.started[-1]["prompt"])
 
     def test_a_never_journaled_escalation_is_rebuilt(self):
         run_id = self.failed_run(waiting={"units": [], "escalation": {"cause": "gate.ready"}})
         resume(self.ports, self.config, run_id)
-        self.assertEqual(self.ports.orchestrator.messages_to("first-mate", "escalation")[0].body["node"], "proof")
+        self.assertEqual(self.ports.mail.messages_to("first-mate", "escalation")[0].body["node"], "proof")
 
 
 if __name__ == "__main__":
@@ -804,7 +803,7 @@ class ParkedCase(unittest.TestCase):
         self.addCleanup(patcher.stop)
         self.ports, self.config = make_ports()
         self.addCleanup(self.ports.store.close)
-        self.orch, self.store = self.ports.orchestrator, self.ports.store
+        self.mail, self.orch, self.store = self.ports.mail, self.ports.orchestrator, self.ports.store
         for number in (12, 13, 14):
             self.ports.code_host.add_issue(PROJECT, number, f"Issue {number}", type="Task")
 

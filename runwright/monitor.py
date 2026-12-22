@@ -122,9 +122,9 @@ def _judging_agents(ports) -> list[dict]:
 
 def _unread_lot(ports, address: str) -> tuple:
     """The fingerprint of the unread (the message ids), empty if the mailbox is read."""
-    if not ports.orchestrator.has_unread(address):
+    if not ports.mail.has_unread(address):
         return ()
-    return tuple(message.id for message in ports.orchestrator.check(address))
+    return tuple(message.id for message in ports.mail.check(address))
 
 
 # ---------- 1 bis. the undelivered escalations ----------
@@ -165,7 +165,7 @@ def _lost_run_done(store) -> dict[str, dict]:
 def _redeliver_one_run_done(ports, run_id: str, lost: dict) -> list[str]:
     data = lost["data"]
     address = partial(routing.address_of_saved_run, ports.store, ports.code_host, run_id, data["to"])
-    delivery = routing.deliver(ports.orchestrator, address, "fact", data["body"], f"run:{run_id}")
+    delivery = routing.deliver(ports.mail, address, "fact", data["body"], f"run:{run_id}")
     if "undelivered" in delivery:
         return []  # still unreachable: the next round tries again
     ports.store.append(run_id, "run_done_delivered", lost["node"], delivery)
@@ -280,7 +280,7 @@ def _approve_merged(ports, run: dict) -> list[str]:
     key = f"merge.approved:{run['id']}:{run.get('passes', {}).get(run['node'], 1)}"
     if _last_fact(ports.store, run["id"], key) == "merge.approved":
         return []
-    ports.orchestrator.send(f"run:{run['id']}", "remedy", {"remedy": "approve"}, SENDER)
+    ports.mail.send(f"run:{run['id']}", "remedy", {"remedy": "approve"}, SENDER)
     _remember_fact(ports.store, run["id"], key, "merge.approved")
     return [f"approved the merge gate of run:{run['id']}: the director merged its pull requests"]
 
@@ -291,7 +291,7 @@ def _revise_on_review(ports, run: dict) -> list[str]:
     if not found:
         return []
     instruction = "\n\n".join(_review_block(project, pr, review) for project, pr, review in found)
-    ports.orchestrator.send(f"run:{run['id']}", "remedy", {"remedy": "revise", "instruction": instruction}, SENDER)
+    ports.mail.send(f"run:{run['id']}", "remedy", {"remedy": "revise", "instruction": instruction}, SENDER)
     for project, pr, review in found:
         _remember_fact(ports.store, run["id"], _review_key(run, project, pr, review), "review.handled")
     ids = ", ".join(str(review.id) for _, _, review in found)
@@ -355,7 +355,7 @@ def _at_gate(ports, queue: dict, run: dict) -> list[str]:
     value = ports.code_host.get_issue(run["project"], run["issue"]).fields.get(queue["field"])
     if not queue["approved"] or value != queue["approved"]:
         return []
-    ports.orchestrator.send(f"run:{run['id']}", "remedy", {"remedy": "approve"}, SENDER)
+    ports.mail.send(f"run:{run['id']}", "remedy", {"remedy": "approve"}, SENDER)
     done = [f"approved the gate of run:{run['id']}: the director set {value!r} on the issue"]
     return done + _mark_status(ports, queue, run, "in_progress", f"approved@{visit}")
 
@@ -374,7 +374,7 @@ def _rework_waiting_run(ports, queue: dict, run: dict, escalation: dict) -> list
         return None
     comments = rework.comments_since(ports.code_host, run["project"], run["issue"], began["at"])
     remedy = rework.remedy_for(escalation, rework.instruction(run["issue"], comments, "this run began waiting"))
-    ports.orchestrator.send(f"run:{run['id']}", "remedy", remedy, SENDER)
+    ports.mail.send(f"run:{run['id']}", "remedy", remedy, SENDER)
     done = [f"sent the director's rework to run:{run['id']} ({remedy['remedy']})"]
     return done + _mark_status(ports, queue, run, "in_progress", fact)
 
@@ -683,7 +683,7 @@ def _send_once(ports, key: str, run_id: str, address: str, fact: str, subject: s
 
 
 def _send_fact(ports, run_id: str, key: str, address: str, fact: str, subject: str, detail: dict) -> None:
-    ports.orchestrator.send(address, "fact", {"fact": fact, "subject": subject, "detail": detail}, SENDER)
+    ports.mail.send(address, "fact", {"fact": fact, "subject": subject, "detail": detail}, SENDER)
     _remember_fact(ports.store, run_id, key, fact)
 
 

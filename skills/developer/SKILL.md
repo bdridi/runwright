@@ -33,7 +33,7 @@ A choice the plan does not settle, a task that contradicts the code or another t
 - technical: `runwright ask --run <id> --unit <unit> --to architect "..."`
 - product (what the feature means): `runwright ask --run <id> --unit <unit> --to product "..."`
 
-A question with no answer yet is still pending, even when the command returns without one: end your turn or wait, the answer comes to you. Never ask the same question twice, never report `blocked` while a question is pending.
+The command waits for the answer and prints it; give it a 10-minute timeout. A question with no answer yet is still pending, even when the command returns without one or is cut: run the same command again as it is, it waits for the same question. Never a reworded one, never report `blocked` while a question is pending.
 
 Re-read the issue if the answer changed the plan.
 

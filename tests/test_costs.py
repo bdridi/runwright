@@ -167,7 +167,7 @@ class BudgetTest(unittest.TestCase):
         return monitor.probe_budgets(self.ports, self.config, None)
 
     def facts(self):
-        return [m.body["fact"] for m in self.ports.orchestrator.messages_to(self.captain, "fact")]
+        return [m.body["fact"] for m in self.ports.mail.messages_to(self.captain, "fact")]
 
     def test_the_spent_follows_the_mission_costs(self):
         self.spend(3.5)

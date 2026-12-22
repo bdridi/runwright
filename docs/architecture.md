@@ -65,8 +65,8 @@ runwright/
   pricing.py                    the price of a response at the API rate, its tokens by type
   quota.py                      the Claude quota (5 h / 7 d windows) noted by `runwright statusline`; its reading
   escalations.py                delivery of an escalation; redelivery of the undelivered ones
-  machine.py                    `runwright setup`: ~/.runwright, the launcher, mailbox and terminal of the first-mate,
-                                terminals of the monitor and the dashboard
+  machine.py                    `runwright setup`: ~/.runwright, the launcher, the terminals of the first-mate,
+                                the monitor and the dashboard
   upgrade.py                    `runwright upgrade`: guards, lock, version, completed config files, notification
                                 (or restart) of the agents, relaunch of the dashboard and the monitor, release notes
   capacity.py                   the lanes by family: how many, from which layer, who occupies them, what is refused (§8.5)
@@ -78,12 +78,15 @@ runwright/
   effective.py                  `runwright config --effective`: the config layer by layer, what a launch would resolve
   cli.py                        the subcommands of bin/runwright
   ports/code_host.py            Protocol CodeHost + dataclasses
+  ports/mail.py                 Protocol Mail: the mailboxes, by address (ADR 0010)
   ports/orchestrator.py         Protocol Orchestrator + dataclasses
   ports/event_store.py          Protocol EventStore + dataclasses
   adapters/fake_code_host.py    in memory
   adapters/github.py            through `gh` (subprocess)
-  adapters/fake_orchestrator.py in memory, scriptable (programmed worker answers)
+  adapters/fake_mail.py         in memory: the mailboxes, and what went through them
+  adapters/fake_orchestrator.py in memory: workers, terminals, worktrees; scriptable (programmed worker answers)
   adapters/orca.py              through `orca` (subprocess)
+  adapters/sqlite_mail.py       the mail in SQLite, `~/.runwright/mail.db` (§7.2)
   adapters/sqlite_store.py      SQLite; `:memory:` serves as the fake
   dashboard/server.py           http.server, read-only on the database, 127.0.0.1; only writes: the dock (§8.4) and, through the caller's `shipyard` provider, `POST /api/shipyard/check` (the verdict of a text) and `/save` (the file of a workflow: the only thing the server has written, never a commit); four reads outside the database: `GET /api/shipyard/workflows`, `/workflow`, `/blocks` and `/commands`, returned by the same provider
   dashboard/box_office.py       the Costs page: runs (workflow, role, model, distribution, day, top) and steering
@@ -166,7 +169,7 @@ class Run:
     def play(self, wait: bool = True) -> str:   # plays up to an end; returns the status
 ```
 
-`Ports` is a dataclass `(code_host, orchestrator, store, config)`. `RunState` (dataclass, serialised as JSON in
+`Ports` is a dataclass `(code_host, mail, orchestrator, store, config)`. `RunState` (dataclass, serialised as JSON in
 the database): `id, workflow, family, project, issue (int|None), request (str|None), mission (str|None), owner
 (str|None: who its escalations go to, set by `launch`, which already computed it for its guards), trust (the trust level), gates (dict[str, str]:
 the policy of each gate, frozen at launch), node, status, passes: dict[str,int], context: dict,
@@ -189,23 +192,25 @@ used to match it.
 Statuses: `running`, `waiting` (a worker, a gate, a remedy), `escalated`, `done`, `parked`, `failed`.
 
 The story of `play()`:
-1. read the unread mail of its mailbox (`orchestrator.check(address)`, which does not consume); for each message never
-   journaled (`store.seen`): apply it, journal it (`store.record_message`), acknowledge it (`orchestrator.ack`);
+1. read the unread mail of its mailbox, one message at a time (`mail.check(address)`, which does not consume); if never
+   journaled (`store.seen`): apply it, journal it (`store.record_message`), acknowledge it (`mail.ack`);
 2. while the status is `running`: play the current node, save (`store.save_run`) after each step;
 3. watch the silence of the workers; if the run is waiting and its mailbox is empty: with `wait=True`,
-   `orchestrator.check(address, wait=True, timeout=<next silence deadline>)` then back to 1; with
+   `mail.check(address, wait=True, timeout=<next silence deadline>)` then back to 1; with
    `wait=False`, `play` returns the status (the tests play step by step this way). `runwright run <id>` calls `play()`
    and so loops until `done`/`parked`/`failed`. A relaunched run resumes on its saved state; a run that crashes is
    noted `failed` and resumes the same way.
 
 The protocol, in the run and never in the YAML: relay of questions (a `question` to a role → a turn of this
-role with the question, then `answer` to the asker: the relayed report passes its `summary`, and its `data.repos` only
-widens `in_play`, to the repos that already have a worktree in the run, §11; during this relay, the same question
-asked again is only journaled, another is refused to the asker (answer "Not relayed"), its `blocked`
-report is held, and it is the relay worker whose silence is watched (nudge, then `worker.dead` with the
-held report);
+role with the question, then `answer` to the asker: the run writes the answer in the mail and the asker's command,
+`runwright ask`, returns it, whether it was waiting or is run again (§7.2); the relayed report passes its `summary`,
+and its `data.repos` only widens `in_play`, to the repos that already have a worktree in the run, §11; during this
+relay, the same question asked again is only journaled (so is a question whose escalation is open: the owner is not
+told twice), another is refused to the asker (answer "Not relayed"), its `blocked` report is held, and it is the
+relay worker whose silence is watched (nudge, then `worker.dead` with the held report);
 to `owner` → escalation `question`); cap of rounds (config
-`max_exchange_rounds`); nudge of a silent worker (`reask`, `resume`); idempotence: an action of a step
+`max_exchange_rounds`); during a consult, only the consulted role's questions are taken up: another worker's is
+journaled, without counting as activity, since the consult's report restarts the node; nudge of a silent worker (`reask`, `resume`); idempotence: an action of a step
 (key `<run>:<node>:<pass>`, followed by `:<repo>` for a `for_each` and by `:<action>` when the node chains
 several) already noted `action_done` in the journal is not replayed, its result is read back; a `wait` result
 is not noted (the action is replayed at the next wake-up);
@@ -287,6 +292,8 @@ A role (config `[roles.<name>]`): `skill`, `cli` (`claude` by default), `model`,
 load, the item (issue/request), the node, what to read, the instruction, the
 useful reports, and **how to report**:
 `runwright report --result <r> --summary "..." [--data-file f.json]`, `runwright ask --to <role|owner> "question"`.
+One `ask` waits at most 9 minutes (`cli.ASK_WAIT_SECONDS`, under the 10 minutes a worker's shell tool allows a command),
+then says the question is pending; the same command run again waits for the same question (§7.2).
 
 **The core and the method of a role** (`runwright/instructions.py`, ADR 0002). The **core** is the skill,
 `skills/<skill>/SKILL.md`: what another node or the engine reads; no layer replaces it. The **method**,
@@ -332,8 +339,7 @@ Addresses: `run:<id>`, `first-mate`, `captain:<project>:<mission issue>`, `direc
 `first-mate`. A run without an issue (a shaping) goes to the captain if it is attached to the active mission (`mission_id`): that is the case
 when the captain launched it (`runwright launch`), and its orders (allowed workflows, budget) then apply.
 `address_for_fact(store, code_host, fact) -> str`: subject → issue → live run of the issue (`store.live_run_for_issue`) → else
-`owner_of`; a machine or project fact → `first-mate`. A run without an issue is reached through its workers (the
-worker → run registry of the orchestrator).
+`owner_of`; a machine or project fact → `first-mate`. A mailbox is its address: nothing opens it (§7.2).
 
 ## 7. The database (`adapters/sqlite_store.py`, file `~/.runwright/runwright.db`, env `RUNWRIGHT_DB` to change it; `SqliteStore(path).close()` closes the connection)
 
@@ -411,6 +417,33 @@ each; a spent budget makes `runwright launch` refuse any new run of the mission.
 The Claude quota is not a cost: global to the account, it is attributed to no run. `runwright statusline` notes it, the
 dashboard makes a gauge of it (stale beyond 45 minutes without a runwright session).
 
+### 7.2 The mail (`adapters/sqlite_mail.py`, file `~/.runwright/mail.db`)
+
+The mail between the runs, their workers, the first-mate and the captains has its own file and its own schema
+(ADR 0010): `PRAGMA user_version` holds the schema version, WAL mode lets several processes read and write.
+
+```sql
+messages(seq INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT UNIQUE, recipient TEXT, sender TEXT, kind TEXT, body_json TEXT,
+         at TEXT, acked_at TEXT)            -- seq: the order of arrival; acked_at NULL: unread
+questions(ask_id TEXT PRIMARY KEY, run TEXT, unit TEXT, addressee TEXT, question TEXT, asked_at TEXT,
+          answer TEXT, answered_at TEXT,    -- NULL: no answer yet
+          delivered_at TEXT)                -- NULL: open, no `ask` returned its answer yet
+-- partial indexes: the unread messages of an address; one open question per (run, unit, addressee, question)
+```
+
+- **Address**: a mailbox is its address (§6). It needs no opening, exists as soon as someone writes to it, and whoever
+  reads for that address reads it, from any terminal. `close_box` deletes its mail.
+- **Order**: `check` returns the messages not yet acknowledged, in the order they were written, without consuming them;
+  `ack` stamps one message, which never comes back. Acknowledged rows are kept, nothing prunes them.
+- **Polling**: a reader that waits reads again every second, until a message or its deadline (`timeout=0`: none).
+- **Question**: `ask` files the question and its message to the run together, then waits for the answer `answer`
+  writes on it (the first one stays), returns it and closes the question. While it is open, the same question asked
+  again by the same unit joins it instead of filing a second one; the run gets its message again, under the first
+  `ask_id`, only if it read the last one and the question has no answer yet: it may have dropped it (a park and a
+  resume, a `reask`). An answer withdraws the question still unread. Once delivered, the same words are a new question.
+- One connection per call (the dashboard writes from several threads). A read never creates the file: without it, the
+  mail is empty.
+
 ## 8. The CLI (`bin/runwright` → `runwright/cli.py`)
 
 | Command | Who | Does |
@@ -423,11 +456,11 @@ dashboard makes a gauge of it (stale beyond 45 minutes without a runwright sessi
 | `runwright run <id>` | the run's terminal | plays the run to its end; on a `failed` run, first puts it back on its last state (the node where it was, without replaying the past nodes) and sends its escalation again if it was at a gate |
 | `runwright resume <id> [--instruction t]` | first-mate, captain | resumes a `parked` or `failed` run on its node in a new Orca terminal (`runwright run <id>`): same id, worktrees, branches and PR; refused when docked, during an upgrade, on an abandoned run, one whose node is no longer in its workflow or parked by a `park` transition of it, when the issue already has a live run or without a free lane. A slot taken in the meantime is replaced; a `park` gate is tightened to `ask`; `--instruction` (preceded, for a parked run, by the resume instruction) goes to the worker of the resumed node |
 | `runwright abandon <id> [--caller c]` | director, first-mate, captain | gives up on a `parked` or `failed` run, or an open interactive shaping: removes the worktrees of its repos, sets `context.abandoned` (`by`, `at`; a `running` shaping becomes `parked`, otherwise the status does not change; `publish` refuses an abandoned run); the kept branches are named; the remote branch and the PR stay, the open PRs are named |
-| `runwright setup` | director (via `/runwright:setup`) | creates `~/.runwright/` and registers it in Orca as a folder, writes `~/.runwright/config.toml` if missing, every setting commented out (never rewritten), installs the launcher (`~/.local/bin/runwright`), opens the `first-mate` mailbox, opens the terminals of the first-mate, the monitor and the dashboard in `~/.runwright/` (unless they are alive; they belong to the machine, not to a project) and registers them in the database; safe to run again |
+| `runwright setup` | director (via `/runwright:setup`) | creates `~/.runwright/` and registers it in Orca as a folder, writes `~/.runwright/config.toml` if missing, every setting commented out (never rewritten), installs the launcher (`~/.local/bin/runwright`), opens the terminals of the first-mate, the monitor and the dashboard in `~/.runwright/` (unless they are alive; they belong to the machine, not to a project) and registers them in the database; safe to run again |
 | `runwright upgrade [--restart-sessions]` | director (via `/runwright:upgrade`), never an agent | moves the machine to the version of the plugin being run (§8.1) |
 | `runwright dock [--park-gated] [--caller c]` | director, first-mate (never a captain) | docks the machine (§8.4) |
 | `runwright sail [--caller c]` | director, first-mate (never a captain) | puts it back to sea and relaunches the runs parked by the dock (§8.4) |
-| `runwright doctor [--project <alias\|owner/repo>]` | all | read-only: the machine (tools, `gh auth`, launcher, version, its workflows when `~/.runwright/workflows/` exists, terminals, mailboxes read without acknowledging, acknowledged mail still unread in Orca, captains) and each registered project (registry, config, its own workflows, repos, queue fields, issue types (a warning naming each type of `filing.TYPES` the repo lacks), lanes (§8.5), `[branches]` table (§5), CI secrets), and, for the machine as for each project, the role files (suffixes, duplicates, redefined core sections: the structure, never the prose) and the philosophy of the layer (§5: a rule without an id in its name, a malformed front matter, a meditation with an unknown moment or without `line`, more than 12 meditations in force; for a project, a rule set an `AGENTS.md` names and `[philosophy] sets` lacks), one `ok`/`warning`/`failing` line per check; code 1 if there is a `failing`; `setup` and `upgrade` print it at their end without changing their code (`runwright/doctor.py`). Without `--project` (and at the end of `setup` and `upgrade`), the checks are noted in `~/.runwright/doctor.json` (`{captured_at, checks:[{status, scope, name, detail, fix}]}`, `runwright/doctor_report.py`): the runwright folder is never created for it |
+| `runwright doctor [--project <alias\|owner/repo>]` | all | read-only: the machine (tools, `gh auth`, launcher, version, its workflows when `~/.runwright/workflows/` exists, terminals, mailboxes read without acknowledging, captains) and each registered project (registry, config, its own workflows, repos, queue fields, issue types (a warning naming each type of `filing.TYPES` the repo lacks), lanes (§8.5), `[branches]` table (§5), CI secrets), and, for the machine as for each project, the role files (suffixes, duplicates, redefined core sections: the structure, never the prose) and the philosophy of the layer (§5: a rule without an id in its name, a malformed front matter, a meditation with an unknown moment or without `line`, more than 12 meditations in force; for a project, a rule set an `AGENTS.md` names and `[philosophy] sets` lacks), one `ok`/`warning`/`failing` line per check; code 1 if there is a `failing`; `setup` and `upgrade` print it at their end without changing their code (`runwright/doctor.py`). Without `--project` (and at the end of `setup` and `upgrade`), the checks are noted in `~/.runwright/doctor.json` (`{captured_at, checks:[{status, scope, name, detail, fix}]}`, `runwright/doctor_report.py`): the runwright folder is never created for it |
 | `runwright report ...`, `runwright ask ...` | a worker | sends its report / its question to its run |
 | `runwright remedy <run> <remedy> [--node n] [--instruction t] [--role r] [--answer a] [--decided-alone] [--caller c]` | first-mate, captain | sends a remedy |
 | `runwright check [--as <address>]` | first-mate, captain | reads and acknowledges its mailbox (`first-mate` or `captain:<project>:<mission issue>`) |
@@ -445,8 +478,8 @@ dashboard makes a gauge of it (stale beyond 45 minutes without a runwright sessi
 | `runwright drafts --repo <owner/name> --drafts <file>` | the shape light skill (§14) | read-only, without database, port or GitHub: the file is a JSON of drafts or the description of a specs pull request (its ```` ```json # runwright-drafts ```` block); prints a JSON object, `{"runwright", "issues": [{key, title, body, type, milestone, blocked_by, status, size}]}`, the issues in dependency order, `status` and `size` as `{field, value}` (`[fields]`, and `[queue] proposed`, never `publish_as`); without `.runwright/config.toml` in the current folder, `runwright` is false and `type`, `milestone`, `status`, `size` are null (`runwright/drafts.py`) |
 | `runwright workflows` | all | lists and validates the workflows of each layer (§2), one per file, with its layer (`[machine, overrides plugin]`, `[plugin, overridden by machine]`); an invalid file says `INVALID`, its path and its line, code 1; the machine's are validated with the machine config |
 
-An escalation whose send fails (owner's mailbox not open yet, Orca unreachable) does not kill the run: it stays
-`escalated` and the `escalation` event carries `undelivered: true` and `error`. At each round, the monitor redelivers
+An escalation whose send fails (the owner could not be read on GitHub, the mail could not be written) does not kill the
+run: it stays `escalated` and the `escalation` event carries `undelivered: true` and `error`. At each round, the monitor redelivers
 the escalation of `escalated` runs as soon as the send passes, only once, and journals `escalation_delivered`
 (`runwright/escalations.py`). If the owner could not be read (GitHub), the event carries `to: null`: the redelivery
 resolves it again from the saved run.
@@ -502,8 +535,6 @@ nothing and says so; it warns if `~/.local/bin` is not in the `PATH`.
 9. once the lock is lifted, the docked machine sails again (`sail`, §8.4), even if the version did not change.
 
 The Orchestrator port carries for this `restart_in_terminal(terminal, command)` and `close_terminal(terminal)`.
-For `doctor`, it carries `unread_acked(address)`: the number of acknowledged messages left unread in Orca, and the
-last consumption error.
 
 ### 8.2 Defects (`runwright/defects.py`)
 
@@ -624,8 +655,8 @@ run a single `revise` with its body and its inline comments, each review once (`
 | Variable | Role |
 |---|---|
 | `RUNWRIGHT_CALLER` | who speaks for `launch`, `remedy`, `check` (default `first-mate`); `--caller` / `--as` replaces it. `launch` refuses a caller who is not the owner of the issue |
-| `RUNWRIGHT_FAKE` | if set, `bin/runwright` plugs `FakeCodeHost`, `FakeOrchestrator` and a SQLite store (`RUNWRIGHT_DB`, else `:memory:`): no call to GitHub nor Orca |
-| `RUNWRIGHT_HOME` | the machine's folder (default `~/.runwright`: `config.toml`, `runwright.db`, `orca-boxes.json`) |
+| `RUNWRIGHT_FAKE` | if set, `bin/runwright` plugs `FakeCodeHost`, `FakeMail`, `FakeOrchestrator` and a SQLite store (`RUNWRIGHT_DB`, else `:memory:`): no call to GitHub nor Orca |
+| `RUNWRIGHT_HOME` | the machine's folder (default `~/.runwright`: `config.toml`, `runwright.db`, `mail.db`) |
 | `RUNWRIGHT_DB` | the path of the database |
 | `RUNWRIGHT_WORKER` | the identity of a worker for `report` and `ask` (else `ORCA_DISPATCH_ID`) |
 | `--project-dir` | the project's folder (default: the one the machine registry records for `--project`, else the current folder): project config and `.runwright/workflows/` |

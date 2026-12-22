@@ -13,6 +13,7 @@ from dataclasses import asdict
 
 from runwright import cli, escalations, finish, journal, monitor
 from runwright.adapters.fake_code_host import FakeCodeHost
+from runwright.adapters.fake_mail import FakeMail
 from runwright.adapters.fake_orchestrator import FakeOrchestrator
 from runwright.adapters.sqlite_store import SqliteStore
 from runwright.engine import ActionResult, Ports, Run, RunState
@@ -73,12 +74,13 @@ class RunOnSqlite(unittest.TestCase):
     """A run of issue 7 (a sub-issue of mission 10) on a real database, so that the monitor can take it up."""
 
     def setUp(self):
-        self.host, self.orch, self.store = LimitedGitHub(), FakeOrchestrator(), SqliteStore(":memory:")
+        self.host, self.mail, self.store = LimitedGitHub(), FakeMail(), SqliteStore(":memory:")
+        self.orch = FakeOrchestrator(self.mail)
         self.addCleanup(self.store.close)
         self.host.add_issue(PROJECT, 7, "Add search")
         self.host.issues[(PROJECT, 7)].parent = 10
         self.store.save_mission({"id": "mi1", "project": PROJECT, "issue": 10, "captain": CAPTAIN, "status": "active"})
-        self.ports = Ports(self.host, self.orch, self.store, CONFIG)
+        self.ports = Ports(self.host, self.mail, self.orch, self.store, CONFIG)
 
     def read_state(self, **fields) -> RunState:
         state = RunState(id="r1", workflow="test", family="building", project=PROJECT, issue=7, **fields)
@@ -89,7 +91,7 @@ class RunOnSqlite(unittest.TestCase):
         monitor.tick(self.ports, CONFIG, 0, {}, pid_alive=lambda pid: False, probes=[])
 
     def escalations_to_captain(self) -> list[dict]:
-        return [m.body for m in self.orch.messages_to(CAPTAIN, "escalation")]
+        return [m.body for m in self.mail.messages_to(CAPTAIN, "escalation")]
 
 
 class TestTheOwnerlessEscalationIsRedelivered(RunOnSqlite):
@@ -147,7 +149,7 @@ class TestWhatIsRedeliveredOrNot(RunOnSqlite):
         return state
 
     def run_done_to_captain(self) -> list[str]:
-        return [m.body["detail"]["status"] for m in self.orch.messages_to(CAPTAIN, "fact")
+        return [m.body["detail"]["status"] for m in self.mail.messages_to(CAPTAIN, "fact")
                 if m.body.get("fact") == "run.done"]
 
     def test_the_announcement_says_if_it_left_and_keeps_what_is_needed_to_resend_it(self):
@@ -159,10 +161,10 @@ class TestWhatIsRedeliveredOrNot(RunOnSqlite):
         self.assertEqual(lost["data"]["body"]["detail"]["status"], "done")
 
     def test_a_known_owner_is_kept_when_only_the_send_fails(self):
-        send, self.orch.send = self.orch.send, self._closed_box
+        send, self.mail.send = self.mail.send, self._closed_box
         self.end_run("parked")
         self.assertEqual(self.store.events("r1", "run_done_undelivered")[0]["data"]["to"], CAPTAIN)
-        self.orch.send = send
+        self.mail.send = send
         self.host.limited = True  # the address is known: GitHub is no longer needed
         self.round()
         self.assertEqual(self.run_done_to_captain(), ["parked"])
@@ -197,12 +199,13 @@ class TestTheLostRunDoneIsRedelivered(unittest.TestCase):
     """A `run.done` that could not leave must end up reaching the captain, once GitHub is back."""
 
     def setUp(self):
-        self.host, self.orch, self.store = LimitedGitHub(), FakeOrchestrator(), SqliteStore(":memory:")
+        self.host, self.mail, self.store = LimitedGitHub(), FakeMail(), SqliteStore(":memory:")
+        self.orch = FakeOrchestrator(self.mail)
         self.addCleanup(self.store.close)
         self.host.add_issue(PROJECT, 7, "Add search")
         self.host.issues[(PROJECT, 7)].parent = 10
         self.store.save_mission({"id": "mi1", "project": PROJECT, "issue": 10, "captain": CAPTAIN, "status": "active"})
-        self.ports = Ports(self.host, self.orch, self.store, CONFIG)
+        self.ports = Ports(self.host, self.mail, self.orch, self.store, CONFIG)
 
     def _run_finishing_during_the_limit(self) -> str:
         """A run that finishes `done` when the limit has just fallen: its `run.done` cannot leave."""
@@ -222,7 +225,7 @@ class TestTheLostRunDoneIsRedelivered(unittest.TestCase):
         self.host.limited = False  # the limit is lifted
         monitor.tick(self.ports, CONFIG, 0, {}, pid_alive=lambda pid: False, probes=[])
         monitor.tick(self.ports, CONFIG, 0, {}, pid_alive=lambda pid: False, probes=[])
-        delivered = [m.body for m in self.orch.messages_to(CAPTAIN, "fact") if m.body.get("fact") == "run.done"]
+        delivered = [m.body for m in self.mail.messages_to(CAPTAIN, "fact") if m.body.get("fact") == "run.done"]
         self.assertEqual(len(delivered), 1, "a run.done that could not be sent is never redelivered (exactly once): "
                                             "the captain never learns that the run ended")
         self.assertEqual(delivered[0]["detail"]["status"], "done")

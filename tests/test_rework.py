@@ -150,7 +150,7 @@ class WaitingRunTest(ReworkCase):
         return shifted(self.store.events(run_id, "escalation")[-1]["at"], seconds)
 
     def sent(self, run_id) -> list[dict]:
-        return [message.body for message in self.orch.messages_to(f"run:{run_id}", "remedy")]
+        return [message.body for message in self.mail.messages_to(f"run:{run_id}", "remedy")]
 
     def tick(self) -> list[str]:
         return monitor.watch_runs(self.ports, lambda pid: True, self.config)

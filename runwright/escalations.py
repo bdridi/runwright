@@ -17,7 +17,7 @@ def owner(ports, state) -> str:
 def escalate(ports, state, cause: str, context: str, sender: str) -> None:
     """Send the escalation to the owner and journal it; without a readable owner or send, the monitor redelivers."""
     body = _body(state, cause, context)
-    delivery = routing.deliver(ports.orchestrator, partial(owner, ports, state), "escalation", body, sender)
+    delivery = routing.deliver(ports.mail, partial(owner, ports, state), "escalation", body, sender)
     ports.store.append(state.id, "escalation", state.node, {**body, **delivery})
 
 
@@ -29,7 +29,7 @@ def redeliver(ports, run_id: str) -> list[str]:
     data = events[-1]["data"]
     body = {key: value for key, value in data.items() if key not in DELIVERY_FIELDS}
     address = partial(routing.address_of_saved_run, ports.store, ports.code_host, run_id, data.get("to"))
-    delivery = routing.deliver(ports.orchestrator, address, "escalation", body, f"run:{run_id}")
+    delivery = routing.deliver(ports.mail, address, "escalation", body, f"run:{run_id}")
     if "undelivered" in delivery:
         return []  # still unreachable: the next round tries again
     ports.store.append(run_id, "escalation_delivered", body.get("node"), delivery)

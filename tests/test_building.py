@@ -13,6 +13,7 @@ from datetime import datetime, timezone
 
 from runwright import building, issue_block, cli, dock, launch as launching, monitor
 from runwright.adapters.fake_code_host import FakeCodeHost
+from runwright.adapters.fake_mail import FakeMail
 from runwright.adapters.fake_orchestrator import FakeOrchestrator
 from runwright.adapters.sqlite_store import SqliteStore
 from runwright.config import load_config
@@ -37,7 +38,8 @@ class BuildingCase(unittest.TestCase):
         self.addCleanup(patcher.stop)
         self.ports, self.config = make_ports()
         self.addCleanup(self.ports.store.close)
-        self.host, self.orch, self.store = self.ports.code_host, self.ports.orchestrator, self.ports.store
+        self.host, self.mail, self.store = self.ports.code_host, self.ports.mail, self.ports.store
+        self.orch = self.ports.orchestrator
 
     def ready(self, *numbers):
         """The director's yes: these issues turn `ready` on GitHub (the queue field)."""
@@ -377,7 +379,7 @@ class UnblockedProbeTest(BuildingCase):
         return monitor.probe_unblocked(self.ports, self.config, NOW)
 
     def facts(self):
-        return [m for m in self.orch.messages_to("first-mate", "fact") if m.body["fact"] == "issue.unblocked"]
+        return [m for m in self.mail.messages_to("first-mate", "fact") if m.body["fact"] == "issue.unblocked"]
 
     def test_signals_when_the_blockers_close_only_once(self):
         self.probe()  # round 1: #2 is blocked by #1, open
@@ -412,7 +414,7 @@ class UnblockedProbeTest(BuildingCase):
         self.probe()
         self.host.issues[(PROJECT, 1)].state = "closed"
         self.probe()
-        self.assertEqual(len(self.orch.messages_to(CAPTAIN, "fact")), 1)
+        self.assertEqual(len(self.mail.messages_to(CAPTAIN, "fact")), 1)
 
     def test_a_proposed_issue_is_not_signalled(self):
         self.host.set_field(PROJECT, 2, "Runwright Status", "proposed")
@@ -443,7 +445,7 @@ class TriggeredQualifyTest(BuildingCase):
     def test_c3_a_proposed_opportunity_is_signalled_only_once(self):
         self.assertEqual(self.probe(), ["sent issue.triggered to first-mate"])
         self.assertEqual(self.probe(), [])
-        [fact] = self.orch.messages_to("first-mate", "fact")
+        [fact] = self.mail.messages_to("first-mate", "fact")
         self.assertEqual((fact.body["fact"], fact.body["detail"]),
                          ("issue.triggered", {"project": PROJECT, "issue": 1, "title": "Dark mode",
                                               "status": "proposed", "workflow": "qualify"}))
@@ -524,7 +526,7 @@ class ReadyProbeTest(BuildingCase):
         return str(root / "other")
 
     def facts(self, address="first-mate"):
-        return [m for m in self.orch.messages_to(address, "fact") if m.body["fact"] == "issue.triggered"]
+        return [m for m in self.mail.messages_to(address, "fact") if m.body["fact"] == "issue.triggered"]
 
     def test_a_proposed_issue_without_a_cell_triggers_nothing(self):
         self.probe()
@@ -646,14 +648,14 @@ class ProjectDirectorStatusTest(BuildingCase):
 
     def test_c2_the_issue_on_to_spike_is_signalled_with_its_workflow(self):
         monitor.probe_issues(self.ports, self.config, NOW)
-        (fact,) = [m for m in self.orch.messages_to("first-mate", "fact") if m.body["fact"] == "issue.triggered"]
+        (fact,) = [m for m in self.mail.messages_to("first-mate", "fact") if m.body["fact"] == "issue.triggered"]
         self.assertEqual(("spike", 70, "to-spike"), (fact.body["detail"]["workflow"], fact.body["detail"]["issue"],
                                                       fact.body["detail"]["status"]))
 
     def test_c3_an_issue_set_back_to_ready_keeps_its_signal_with_a_status_added_by_the_project(self):
         self.host.set_field(PROJECT, 70, "Runwright Status", "ready")
         monitor.probe_issues(self.ports, self.config, NOW)
-        (fact,) = [m for m in self.orch.messages_to("first-mate", "fact") if m.body["fact"] == "issue.triggered"]
+        (fact,) = [m for m in self.mail.messages_to("first-mate", "fact") if m.body["fact"] == "issue.triggered"]
         self.assertEqual("ready", fact.body["detail"]["status"])
         (line,) = self.next_lines()
         self.assertRegex(line, r"^launched (build|strict-quick)-70-")
@@ -737,7 +739,7 @@ class BrokenTriggersTest(BuildingCase):
         self.assertIn("sent issue.triggered to first-mate", lines)
         (error,) = [line for line in lines if line.startswith("error on ")]
         self.assertEqual("error on acme/broken: unknown workflow 'biuld' in [triggers] \"ready.Task\" (project)", error)
-        projects = [m.body["detail"]["project"] for m in self.orch.messages_to("first-mate", "fact")
+        projects = [m.body["detail"]["project"] for m in self.mail.messages_to("first-mate", "fact")
                     if m.body["fact"] == "issue.triggered"]
         self.assertIn("acme/healthy", projects)
         self.assertNotIn("acme/broken", projects)
@@ -763,7 +765,7 @@ class PublishedReadyTest(BuildingCase):
         actions.publish_issues(ctx)
         self.run_of(9, "done", "shape-1")
         monitor.probe_issues(self.ports, self.config, NOW)
-        (done,) = [m for m in self.orch.messages_to("first-mate", "fact") if m.body["fact"] == "issue.triggered"]
+        (done,) = [m for m in self.mail.messages_to("first-mate", "fact") if m.body["fact"] == "issue.triggered"]
         self.assertEqual(done.body["detail"]["title"], "A")
 
 
@@ -777,7 +779,7 @@ class MigrateFieldsTest(unittest.TestCase):
         self.host = FakeCodeHost()
         self.store = SqliteStore(":memory:")
         self.addCleanup(self.store.close)
-        self.ports = Ports(self.host, FakeOrchestrator(), self.store, {})
+        self.ports = Ports(self.host, mail := FakeMail(), FakeOrchestrator(mail), self.store, {})
         dock.dock(self.ports, by="director")
 
     def test_copies_the_old_fields_of_open_and_closed_issues(self):

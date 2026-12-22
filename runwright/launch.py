@@ -574,9 +574,7 @@ def _run_id(workflow: str, issue: int | None) -> str:
 
 
 def _start(ports: Ports, config: dict, state: RunState, flow) -> None:
-    """What the engine would do on its first round, except the mailbox: Orca binds a Run to whoever creates it, and it
-    is
-    `runwright run`, in the run's terminal, that reads it; it opens it itself."""
+    """What the engine would do on its first round: the run is saved on its first node, ready for `runwright run`."""
     state.node = flow.start
     state.passes[flow.start] = 1
     fingerprint = instructions.fingerprint(ports.store, config)
@@ -684,7 +682,7 @@ def _changed_keys(old: dict, new: dict) -> list[str]:
 def _notify_captain(ports: Ports, mission: dict, changed: list[str], caller: str) -> None:
     body = {"fact": "mission.orders_reloaded", "subject": f"mission {mission['id']}",
             "detail": {"mission": mission["id"], "changed": changed, "by": caller}}
-    ports.orchestrator.send(mission["captain"], "fact", body, caller)
+    ports.mail.send(mission["captain"], "fact", body, caller)
 
 
 def _open_captain_or_refuse(ports: Ports, config: dict, mission: dict) -> None:
@@ -698,7 +696,6 @@ def _open_captain_or_refuse(ports: Ports, config: dict, mission: dict) -> None:
 
 def _open_captain(ports: Ports, config: dict, mission: dict) -> None:
     address, model = mission["captain"], config.get("agents", {}).get("captain", {}).get("model", "")
-    ports.orchestrator.open_box(address, f"captain {mission_name(mission)}")
     command = captain_command(mission, model, machine.remote_control(config))
     terminal = ports.orchestrator.open_terminal(f"captain {mission_name(mission)}", command, _project_dir(config))
     ports.store.save_agent(address, terminal, "running", model)

@@ -1,5 +1,5 @@
-"""The installation of the machine: `~/.runwright/`, the `runwright` launcher, the first-mate's mailbox and terminal,
-the monitor's and dashboard's terminals.
+"""The installation of the machine: `~/.runwright/`, the `runwright` launcher, the terminals of the first-mate, the
+monitor and the dashboard.
 
 The first-mate, the monitor and the dashboard belong to the machine, not to a project: their terminals live in
 `~/.runwright/`, and a command names its project (`--project`), whose folder the machine registry gives.
@@ -29,7 +29,6 @@ def setup(ports, config: dict, launcher: Path | None = None, path_env: str | Non
     report = [_ensure_home(), _ensure_machine_config()]
     report += install_launcher(launcher, path_env)
     ports.orchestrator.open_folder(str(runwright_home()))  # idempotent
-    ports.orchestrator.open_box(routing.FIRST_MATE, "first-mate")  # idempotent
     report += remove_closed_captains(ports)
     report.append(f"mailbox {routing.FIRST_MATE}: ready")
     model = first_mate_model(config)
@@ -86,10 +85,10 @@ def remove_closed_captains(ports) -> list[str]:
 
 def retire_agent(ports, name: str, announce=lambda: None) -> None:
     """Remove agent `name`: its row, its mailbox, then its terminal, last (the caller may be running in it: `announce`
-    speaks before). A terminal or mailbox Orca refuses to close is reported, stopping nothing."""
+    speaks before). A terminal or mailbox that cannot be closed is reported, stopping nothing."""
     terminal = registered_terminal(ports, name)
     ports.store.delete_agent(name)
-    _best_effort(f"close the mailbox of {name}", ports.orchestrator.close_box, name)
+    _best_effort(f"close the mailbox of {name}", ports.mail.close_box, name)
     announce()
     close_terminal_if_any(ports, name, terminal)
 

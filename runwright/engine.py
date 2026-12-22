@@ -49,6 +49,7 @@ class RunState:
 @dataclass
 class Ports:
     code_host: object
+    mail: object
     orchestrator: object
     store: object
     config: dict
@@ -72,7 +73,7 @@ class Run:
     def __init__(self, workflow, state: RunState, ports: Ports, actions: dict, roles: dict, clock=time.time):
         self.workflow, self.state, self.ports = workflow, state, ports
         self.actions, self.roles, self.clock = actions, roles, clock
-        self.orch, self.store = ports.orchestrator, ports.store
+        self.mail, self.orch, self.store = ports.mail, ports.orchestrator, ports.store
         self.address = f"run:{state.id}"
 
     def play(self, wait: bool = True) -> str:
@@ -84,18 +85,14 @@ class Run:
             self._watch_silence()
             if self.state.status in FINAL:
                 return self.state.status
-            if not self.orch.has_unread(self.address):
+            if not self.mail.has_unread(self.address):
                 if not wait:
                     return self.state.status
-                self.orch.check(self.address, wait=True, timeout=self._next_deadline())
+                self.mail.check(self.address, wait=True, timeout=self._next_deadline())
 
     # ---------- the story of a run ----------
 
     def _begin(self) -> None:
-        # Orca binds a Run to whoever creates it and refuses (consumer_fenced) that another reads it: the run's mailbox
-        # opens here, in the process that reads it, even for a launched (`runwright launch`) or resumed run. open_box
-        # is idempotent.
-        self.orch.open_box(self.address, f"{self.state.workflow} {self.state.id}")
         if self.state.node:
             return
         self._enter(self.workflow.start)
@@ -103,12 +100,13 @@ class Run:
         self._save()
 
     def _read_mailbox(self) -> None:
-        for message in self.orch.check(self.address):
+        while unread := self.mail.check(self.address):  # read again each time: an answer withdraws its question
+            message = unread[0]
             if not self.store.seen(message.id):
                 self._apply(message)
                 self._save()
                 self.store.record_message(message.id, self.state.id)
-            self.orch.ack(self.address, message.id)
+            self.mail.ack(self.address, message.id)
             if self.state.status in FINAL:
                 return
 
@@ -214,17 +212,16 @@ class Run:
     def _on_question(self, message) -> None:
         body, consult = message.body, (self.state.waiting or {}).get("consult")
         if consult and body.get("unit") == consult["unit"]:  # the consulted role asks the owner
-            return self._escalate("question", body.get("question", ""),
-                                  {"worker": consult["worker"], "ask_id": body.get("ask_id")})
+            return self._escalate("question", body.get("question", ""), body.get("ask_id"))
+        if consult:  # its report restarts the node and its askers; until then, they do not count as active
+            return self._log("question", self.state.node, body)
         unit = self._live_unit(message)
         if unit is None:
             return
         self._log("question", unit["node"], body)
-        relayed = body["unit"].endswith(RELAY)
-        if body.get("to") in self.roles and not relayed:
+        if body.get("to") in self.roles and not body["unit"].endswith(RELAY):
             return self._relay_question(unit, body)
-        asker = unit["relay"]["worker"] if relayed else unit["worker"]
-        self._escalate("question", body.get("question", ""), {"worker": asker, "ask_id": body.get("ask_id")})
+        self._escalate("question", body.get("question", ""), body.get("ask_id"))
 
     def _relay_question(self, unit: dict, body: dict) -> None:
         node = self.workflow.nodes[unit["node"]]
@@ -234,7 +231,8 @@ class Run:
             return
         unit["rounds"] += 1
         if unit["rounds"] > self.ports.config.get("max_exchange_rounds", 3):
-            return self._escalate(f"{node.name}.loop", f"too many questions: {body.get('question', '')}")
+            return self._escalate(f"{node.name}.loop", f"too many questions: {body.get('question', '')}",
+                                  body.get("ask_id"))
         instruction = f"Answer this question from the {self.roles[node.target].name}: {body.get('question', '')}"
         worker = self._start_worker(self.roles[body["to"]], node, instruction, self._cwd(None),
                                     unit["key"] + RELAY, unit["repo"])
@@ -244,15 +242,12 @@ class Run:
     def _refuse_question(self, unit: dict, ask_id: str, pending_role: str) -> None:
         answer = (f"Not relayed: your question to {pending_role} is still pending. "
                   "Wait for its answer, then ask this one again if you still need it.")
-        try:
-            self.orch.answer_worker(unit["worker"], ask_id, answer)
-            self._log("answer", unit["node"], ask_id=ask_id, answer=answer, by="run")
-        except Exception as error:  # an undelivered answer does not kill the run
-            self._log("fact", unit["node"], undelivered=str(error))
+        self.mail.answer(ask_id, answer)
+        self._log("answer", unit["node"], ask_id=ask_id, answer=answer, by="run")
 
     def _end_relay(self, unit: dict, message) -> None:
         relay, answer = unit["relay"], message.body.get("summary", "")
-        self.orch.answer_worker(unit["worker"], relay["ask_id"], answer)
+        self.mail.answer(relay["ask_id"], answer)
         self._log("answer", unit["node"], ask_id=relay["ask_id"], answer=answer, by=relay["role"])
         unit.update(relay=None, active_at=self.clock())
         self._correct_repos(scope.widened_in_play(self.state.context, (message.body.get("data") or {}).get("repos")))
@@ -314,10 +309,7 @@ class Run:
         escalation = (self.state.waiting or {}).get("escalation")
         if not escalation or escalation["cause"] != "question":
             return
-        try:
-            self.orch.answer_worker(escalation["worker"], escalation["ask_id"], remedy.answer)
-        except Exception as error:  # an undelivered answer does not kill the run
-            return self._refuse_remedy(f"answer not delivered: {error}")
+        self.mail.answer(escalation["ask_id"], remedy.answer)
         self._log("answer", node.name, ask_id=escalation["ask_id"], answer=remedy.answer, by="owner")
         self.state.waiting["escalation"], self.state.status = None, "waiting"  # _apply resumes it if no consult
 
@@ -468,9 +460,12 @@ class Run:
 
     # ---------- escalation, silence, end ----------
 
-    def _escalate(self, cause: str, context: str = "", extra: dict | None = None) -> None:
+    def _escalate(self, cause: str, context: str = "", ask_id: str | None = None) -> None:
+        """Hand the decision to the owner; nothing new when they already have this question (a worker asks it again)."""
         self.state.waiting = self.state.waiting or {"units": []}
-        self.state.waiting["escalation"] = {"cause": cause, **(extra or {})}
+        if ask_id and ask_id == (self.state.waiting.get("escalation") or {}).get("ask_id"):
+            return
+        self.state.waiting["escalation"] = {"cause": cause, "ask_id": ask_id}
         self.state.status = "escalated"
         escalations.escalate(self.ports, self.state, cause, context, self.address)
 
@@ -487,7 +482,7 @@ class Run:
                 unit["nudges"] = unit.get("nudges", 0) + 1
             else:
                 held = f"; held blocked report: {unit['held']}" if "held" in unit else ""
-                self._escalate("worker.dead", f"worker {unit['worker']} is silent{held}", {"worker": unit["worker"]})
+                self._escalate("worker.dead", f"worker {unit['worker']} is silent{held}")
                 break
         self._save()
 

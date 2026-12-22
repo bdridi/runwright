@@ -45,7 +45,7 @@ Body: the need restated as **For whom**, **Problem**, **Evidence** (`none yet` f
 
 ## Deciding without the owner
 
-Decide what the specs, the glossary and the code answer. For the rest, take the recommendation you would have given and write it down. Never invent a word's UI wording or code name, a business rule that would change other features, or settle a contradiction between specs: ask the owner (`runwright ask --run <id> --unit <unit> --to owner "..."`) and wait.
+Decide what the specs, the glossary and the code answer. For the rest, take the recommendation you would have given and write it down. Never invent a word's UI wording or code name, a business rule that would change other features, or settle a contradiction between specs: ask the owner (`runwright ask --run <id> --unit <unit> --to owner "..."`): the command waits; cut, run it again as it is.
 
 A technical question (feasible? how big?) goes to the architect: `runwright ask --run <id> --unit <unit> --to architect "..."`. The size (`small` or `medium`) is the architect's call; you only write it down. A technical choice never enters a feature, at most as an observable criterion.
 

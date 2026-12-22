@@ -27,7 +27,7 @@ The issue: the observation, the recommendation, and the context the filer attach
 1. **Qualify.** Is it a defect of the code, the behaviour the specs or an ADR ask for, or a duplicate of an open issue? Not a defect: stop and report `not_a_bug` with the reference that says so.
 3. **Cannot reproduce** after an honest try: report `not_reproduced` with what you tried and what is missing (a log, a version, a step). Commit nothing.
 
-A question only the product or the architect can settle: `runwright ask --run <id> --unit <unit> --to <product|architect> "..."`, then wait.
+A question only the product or the architect can settle: `runwright ask --run <id> --unit <unit> --to <product|architect> "..."`: the command waits; cut, run it again as it is.
 
 ## Tighten the gates when it matters
 

@@ -57,7 +57,7 @@ class TestReaskDuringConsult(EngineCase):
         run.play(wait=False)
         self.say("remedy", {"remedy": "answer", "answer": "no"})
         run.play(wait=False)
-        self.assertEqual([a[1:] for a in self.orch.answers], [("q1", "no")])
+        self.assertEqual(self.mail.answers, [("q1", "no")])
         self.assertEqual(self.state_.status, "waiting")
         self.assertNotIn("ok", [e["data"]["result"] for e in self.store.kinds("node_result")])
 
