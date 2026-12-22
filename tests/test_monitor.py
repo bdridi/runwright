@@ -10,6 +10,7 @@ from runwright import monitor
 from runwright.adapters.fake_code_host import FakeCodeHost
 from runwright.adapters.fake_mail import FakeMail
 from runwright.adapters.fake_orchestrator import FakeOrchestrator
+from runwright.adapters.fake_worktrees import FakeWorktrees
 from runwright.adapters.sqlite_store import SqliteStore
 from runwright.engine import Ports
 from runwright.ports.code_host import ReviewComment
@@ -49,7 +50,7 @@ class MonitorTestCase(unittest.TestCase):
         self.host, self.mail, self.store = FakeCodeHost(), FakeMail(), SqliteStore(":memory:")
         self.orch = FakeTerminals(self.mail)
         self.addCleanup(self.store.close)
-        self.ports = Ports(self.host, self.mail, self.orch, self.store, CONFIG)
+        self.ports = Ports(self.host, self.mail, FakeWorktrees(), self.orch, self.store, CONFIG)
         self.memory: dict = {}
         self.alive_pids: set[int] = set()
         monitor._MISSIONS.clear()  # the cache of the milestone reads lasts as long as the process
@@ -86,7 +87,7 @@ class TestUndeliveredEscalations(MonitorTestCase):
         super().setUp()
         self.mail = OpenableBox()
         self.orch = FakeTerminals(self.mail)
-        self.ports = Ports(self.host, self.mail, self.orch, self.store, CONFIG)
+        self.ports = Ports(self.host, self.mail, FakeWorktrees(), self.orch, self.store, CONFIG)
         self.add_run(status="escalated", node="ready")
         self.store.append("r1", "escalation", "ready", {"item": "acme/app#1", "run": "r1", "node": "ready",
                                                         "cause": "gate.ready", "to": "first-mate",
@@ -636,7 +637,7 @@ class TestOrphanBoxOfAClosedCaptain(MonitorTestCase):
         super().setUp()
         self.mail = UnreadableBox()
         self.orch = FakeTerminals(self.mail)
-        self.ports = Ports(self.host, self.mail, self.orch, self.store, CONFIG)
+        self.ports = Ports(self.host, self.mail, FakeWorktrees(), self.orch, self.store, CONFIG)
         self.store.save_agent("first-mate", "term-fm", "running")
         self.store.save_agent(UnreadableBox.ADDRESS, "term-c0", "closed")  # row left by a `mission close` from before #97
         self.mail.send("first-mate", "escalation", {"cause": "x"}, "run:r1")

@@ -12,7 +12,12 @@ import unittest.mock
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+from runwright import cli, workspace
+from runwright.adapters.fake_code_host import FakeCodeHost
+from runwright.adapters.fake_mail import FakeMail
 from runwright.adapters.git_worktrees import GitWorktrees, WorktreeError, _git
+from runwright.adapters.sqlite_store import SqliteStore
+from runwright.engine import Ports
 
 BRANCH = "feat/12-sign-in"
 
@@ -39,10 +44,9 @@ def commit(folder, content) -> str:
 
 
 @functools.cache
-def _model() -> Path:
-    """The folder `origin_and_clone` copies: made once, each git command costs."""
+def _model() -> tempfile.TemporaryDirectory:
+    """The folder `origin_and_clone` copies: made once, each git command costs; removed at the end of the process."""
     model = tempfile.TemporaryDirectory()
-    unittest.addModuleCleanup(model.cleanup)
     folder = Path(model.name)
     origin = folder / "origin.git"
     git(folder, "init", "-q", "--bare", "-b", "main", origin)
@@ -50,12 +54,12 @@ def _model() -> Path:
     commit(clone, "base")
     git(clone, "push", "-q", "origin", "HEAD:main")
     git(clone, "remote", "set-head", "origin", "-a")
-    return folder
+    return model
 
 
 def origin_and_clone(folder: Path) -> tuple[Path, Path]:
     """In `folder`, a bare `origin` with one commit on `main`, and its clone."""
-    shutil.copytree(_model(), folder, dirs_exist_ok=True)
+    shutil.copytree(_model().name, folder, dirs_exist_ok=True)
     origin, clone = folder / "origin.git", folder / "clone"
     git(clone, "remote", "set-url", "origin", origin)
     return origin, clone
@@ -371,7 +375,8 @@ class TestTwoCreationsAtTheSameInstant(WorktreesOfAClone):
         context = multiprocessing.get_context("spawn")
         barrier, results = context.Barrier(len(branches)), context.Queue()
         runs = [context.Process(target=_create_at_the_same_instant,
-                                args=(str(self.root), str(self.clone), branch, barrier, results)) for branch in branches]
+                                args=(str(self.root), str(self.clone), branch, barrier, results))
+                for branch in branches]
         for run in runs:
             run.start()
         found = [results.get(timeout=60) for _ in runs]
@@ -422,6 +427,37 @@ class TestTwoCreationsAtTheSameInstant(WorktreesOfAClone):
             finally:
                 go_on.set()
             self.assertTrue(os.path.isdir(first.result(30)) and os.path.isdir(second.result(30)))
+
+
+class TestTheWorkspaceOfAShaping(WorktreesOfAClone):
+    """C1, end to end: `runwright workspace` in project `orchard`, git alone, no Orca."""
+
+    def test_it_opens_under_the_project_folder_on_the_branch_it_names_from_the_remote_head(self):
+        latest = self._pushed_from_elsewhere("main")
+        config = {"project": "acme/orchard", "project_dir": str(self.clone),
+                  "repos": [{"name": "orchard", "path": str(self.clone)}]}
+        store = SqliteStore(":memory:")
+        self.addCleanup(store.close)
+        ports = Ports(FakeCodeHost(), FakeMail(), self.worktrees, None, store, config)
+
+        slot = workspace.open_workspace(ports, config, "a request").context["repos"]["orchard"]
+
+        self.assertEqual(self.root / "orchard", Path(slot["worktree"]).parent)
+        self.assertRegex(slot["branch"], r"^shape/[0-9a-f]{4}-a-request$")
+        self.assertEqual(slot["branch"], git(slot["worktree"], "branch", "--show-current"))
+        self.assertEqual(latest, self.head(slot["worktree"]))
+
+
+class TestTheRealAssembly(unittest.TestCase):
+    def test_the_worktrees_are_in_the_folder_of_the_machine(self):
+        with tempfile.TemporaryDirectory() as home, tempfile.TemporaryDirectory() as project:
+            with unittest.mock.patch.dict(os.environ, {"RUNWRIGHT_HOME": home}):
+                os.environ.pop("RUNWRIGHT_FAKE", None)
+                ports, _ = cli.wire_read_only(project)
+                self.addCleanup(ports.store.close)
+
+        self.assertIsInstance(ports.worktrees, GitWorktrees)
+        self.assertEqual(Path(home).absolute() / "worktrees", ports.worktrees._root)
 
 
 class TestGitItself(unittest.TestCase):

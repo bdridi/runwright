@@ -14,6 +14,7 @@ from pathlib import Path
 from runwright import machine
 from runwright.adapters.fake_mail import FakeMail
 from runwright.adapters.fake_orchestrator import FakeOrchestrator
+from runwright.adapters.fake_worktrees import FakeWorktrees
 from runwright.adapters.sqlite_store import SqliteStore
 from runwright.dashboard.server import overview
 from runwright.engine import Ports
@@ -50,7 +51,7 @@ class TestDashboardAfterClosing(unittest.TestCase):
         self.base = str(Path(tmp_folder.name) / "runwright.db")
         ports, self.config = make_ports()
         ports.store.close()
-        self.ports = Ports(ports.code_host, mail := FakeMail(), FakeOrchestrator(mail), SqliteStore(self.base), self.config)
+        self.ports = Ports(ports.code_host, mail := FakeMail(), FakeWorktrees(), FakeOrchestrator(mail), SqliteStore(self.base), self.config)
         self.addCleanup(self.ports.store.close)
         self.ports.code_host.add_mission(PROJECT, 9001, ORDERS)
 
@@ -74,7 +75,7 @@ class OrchestratorWhereTheOldTerminalSeemsDead(FakeOrchestrator):
 class TestReplacedMachineTerminal(unittest.TestCase):
     def setUp(self):
         ports, _ = make_ports()
-        self.ports = Ports(ports.code_host, ports.mail, OrchestratorWhereTheOldTerminalSeemsDead(ports.mail), ports.store,
+        self.ports = Ports(ports.code_host, ports.mail, FakeWorktrees(), OrchestratorWhereTheOldTerminalSeemsDead(ports.mail), ports.store,
                            ports.config)
         self.addCleanup(self.ports.store.close)
 

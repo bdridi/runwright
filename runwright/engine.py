@@ -50,6 +50,7 @@ class RunState:
 class Ports:
     code_host: object
     mail: object
+    worktrees: object
     orchestrator: object
     store: object
     config: dict

@@ -1,6 +1,6 @@
-"""The orchestrator port: worktrees, workers and the agents' terminals (today Orca).
+"""The orchestrator port: workers and the agents' terminals (today Orca).
 
-The mail is its own port (`ports/mail.py`); a run is named here by its address, `run:<id>` (docs/architecture.md §6).
+The mail and the worktrees are their own ports (`ports/mail.py`, `ports/worktrees.py`); a run is named here by its address, `run:<id>` (docs/architecture.md §6).
 """
 
 from dataclasses import dataclass
@@ -17,9 +17,6 @@ class Worker:
 
 
 class Orchestrator(Protocol):
-    # worktrees
-    def create_worktree(self, repo_path: str, branch: str) -> str: ...  # returns the path
-    def remove_worktree(self, path: str) -> None: ...
     # workers
     def start_worker(self, run: str, role: str, prompt: str, cwd: str, cli: str, model: str) -> Worker: ...
     def worker(self, worker_id: str) -> Worker: ...

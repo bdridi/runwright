@@ -160,7 +160,7 @@ def _remove_worktrees(ports: Ports, state: RunState) -> tuple[list[str], list[st
     for slot in (state.context.get("repos") or {}).values():
         if path := slot.get("worktree"):
             try:
-                ports.orchestrator.remove_worktree(path)
+                ports.worktrees.remove(path)
             except Exception as error:
                 left_over.append(f"worktree {path} not removed: {error}")
                 continue

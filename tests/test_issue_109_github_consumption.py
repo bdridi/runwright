@@ -18,6 +18,7 @@ from runwright import actions, monitor, publish, workspace
 from runwright.adapters.fake_code_host import FakeCodeHost
 from runwright.adapters.fake_mail import FakeMail
 from runwright.adapters.fake_orchestrator import FakeOrchestrator
+from runwright.adapters.fake_worktrees import FakeWorktrees
 from runwright.adapters.sqlite_store import SqliteStore
 from runwright.adapters.github import GitHub, GitHubError
 from runwright.engine import ActionResult, Ports
@@ -392,7 +393,7 @@ class PublishFailsFastTest(unittest.TestCase):
         self.store = SqliteStore(":memory:")
         self.addCleanup(self.store.close)
         self.config = {"project": PROJECT, "project_dir": "/repo", "repos": [{"name": "app", "path": "/repo"}]}
-        self.ports = Ports(FakeCodeHost(), mail := FakeMail(), FakeOrchestrator(mail), self.store, self.config)
+        self.ports = Ports(FakeCodeHost(), mail := FakeMail(), FakeWorktrees(), FakeOrchestrator(mail), self.store, self.config)
 
     def test_a_limit_in_a_step_fails_at_once_with_the_end_time(self):
         state = workspace.open_workspace(self.ports, self.config, "Let users sign in")

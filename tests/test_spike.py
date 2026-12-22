@@ -125,7 +125,7 @@ class SpikeEndToEnd(unittest.TestCase):
         self.assertRegex(pushes[0][-1], r"^HEAD:refs/heads/spike/95-")
         self.assertEqual({}, self.bench.host.pulls)
         self.assertEqual([], [call for call in self.bench.host.calls if call[0] in ("open_pull_request", "merge")])
-        self.assertEqual([], self.bench.orch.worktrees)
+        self.assertEqual([], self.bench.worktrees.worktrees)
 
     def test_c3_the_outcome_is_labelled_commented_and_the_issue_closed(self):
         self.play(done("Outcome: confirmed — it survives", outcome="confirmed"))
