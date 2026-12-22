@@ -70,6 +70,12 @@ class WorkerModeTest(unittest.TestCase):
             ports.sessions.start_worker("run:r1", "developer", "Go.", str(self.project), "claude", "")
         return tmux.named("new-window")[-1][-1]
 
+    def test_the_mode_of_the_project_reaches_its_workers(self):
+        self.assertIn("--permission-mode plan ", self.command_of_a_worker(cli.wire(str(self.project))[0]))
+
+    def test_without_a_setting_of_its_own_a_project_gets_the_default_mode(self):
+        self.assertIn("--permission-mode bypassPermissions ", self.command_of_a_worker(cli.wire(str(self.home))[0]))
+
     def test_a_run_played_from_another_folder_takes_the_mode_of_its_own_project(self):
         store = SqliteStore(str(self.home / "r.db"))
         store.save_run(asdict(RunState(id="r1", workflow="quick", family="building", project=PROJECT, issue=7)))
