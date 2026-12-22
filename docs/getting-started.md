@@ -1,7 +1,7 @@
 # First try on a real project
 
-This guide goes from an empty machine to a first `quick`, then a `build` and a `shape`. Runwright has never yet run
-against a real GitHub: read the last section before starting, and keep an eye on the outputs.
+This guide goes from an empty machine to a first `quick`, then a `build` and a `shape`. The agents have only just moved
+to tmux: read the last section before starting, and keep an eye on the outputs.
 
 ## Before you start
 
@@ -17,8 +17,9 @@ against a real GitHub: read the last section before starting, and keep an eye on
 In Claude Code: `/runwright:setup`. The skill checks the tools, creates `~/.runwright/` (and, if missing, its
 `config.toml` with every setting commented out), installs the launcher
 `~/.local/bin/runwright`, registers the project, starts the first-mate, the monitor and the dashboard in three
-tmux windows (one of each only): `runwright attach` shows them, and leaving stops nothing. Every step can be run again
-safely. Then check:
+tmux windows (one of each only): `runwright attach` shows them, and leaving stops nothing. If the first-mate asks
+« Trust this folder? », answer it there right away (« No, exit » is selected: choose Yes): until then nothing wakes it.
+Every step can be run again safely. Then check:
 
 ```
 runwright workflows        # the six built-in workflows must be "ok"
@@ -123,30 +124,26 @@ then the `ready` gate. After `approve`, the `publish_issues` action creates the 
 *Blocked by*). They can then be played by `quick` or `build`. A big capability is shaped one feature at a time with
 `shape`.
 
-## What has not yet been tried against a real Orca / GitHub
+## What has not yet been tried against a real tmux / GitHub
 
-All the code passes its 300 tests on fakes; the real adapters are written from the CLI documentation, not
-from an execution. On the first try, the director watches:
+The tests play the runs on fakes. The tests of the tmux adapter also play on a real tmux server of their own, but no
+Claude runs there. On the first try, the director watches:
 
 **The mail** (`runwright/adapters/sqlite_mail.py`)
 - Every message between the runs, their workers, the first-mate and the captains is in `~/.runwright/mail.db`, by
   address, read or not. Do not delete this file while a run is live: it holds the unread mail and the open questions.
 
-**Orca** (`runwright/adapters/orca.py`)
-- **The JSON shapes of the receipts are assumed.** The adapter looks for keys by name, wherever they are: `messageId`
-  / `id` (a message), `path` / `worktreePath` (a worktree), `dispatchId` (a worker), `terminalHandle` / `terminal` /
-  `handle`, `status` / `state`, and strings starting with `run_` or `term_`. A different key gives a
-  "returned no ... id" error or an empty path.
-- **The message format**: one JSON header line `{"runwright": "message", ...}` then the JSON body, in `--body`.
-  A native Orca message (`worker_done`, `ask`) is translated; if Orca changes its fields, it becomes a plain `fact`.
-- **The workers' questions** go through `orchestration ask`, the answer through `orchestration reply`: the worker
-  must be woken with the answer.
-- **The workers**: `worker-start --spec-file -` (prompt on standard input), `worker-stop`, `worker-show`. A
-  nudge (`reask`, `resume`) writes in the worker's terminal: its handle must be known.
-- **`runwright run` in its terminal**: the run's terminal is opened by `terminal create --command ... --keep-open`;
-  the monitor follows the pid and the terminal handle to say that a run is dead.
-- **Waiting**: a run's `check --wait --timeout-ms` blocks until a message; check that it does give back control
-  at the deadline (otherwise the nudge of a silent worker is not triggered).
+**tmux** (`runwright/adapters/tmux.py`)
+- **A whole run by a logged-in Claude has not yet been played in tmux.** Follow the first one with
+  `runwright attach <project>`: each worker's window must show it at work, then the run must move on after
+  its report. The windows of a run and its workers close when it is `done`.
+- **tmux 3.3 and 3.5 have not been tried**; 3.2, 3.4 and a preview of 3.8 have.
+- **A worker that waits on a question at its start** escalates `worker.blocked`, and the message names the question
+  and its fix. Two are known: the repository is not trusted (`runwright trust --project <p>`), or Claude Code was
+  never allowed to start in the mode of `[workers] permission_mode`, `bypassPermissions` by default (set
+  `"skipDangerousModePermissionPrompt": true` in `~/.claude/settings.json`).
+- **With `CLAUDE_CONFIG_DIR` set**, Runwright cannot read which repositories Claude Code trusts: `runwright doctor`
+  says so and a launch is not refused; an untrusted repository then shows as a `worker.blocked`.
 
 **GitHub** (`runwright/adapters/github.py`)
 - **Recent GraphQL**: `issueType`, `issueFieldValues` / `issueFields` / `setIssueFieldValue` (issue fields, `Size`,
@@ -159,12 +156,6 @@ from an execution. On the first try, the director watches:
   (`ci_required = false` in its `[[repos]]` entry, or `[ci] required = false`); otherwise the run escalates
   `wait_ci.no_checks`.
 
-**Runwright itself**
-- The config's `repos` is read as a list of `{name, path}` by the engine, while `/runwright:init-project`
-  writes it as a list of names: to check on a project with several repos (without `repos`, the project has one repo,
-  its folder).
-- No worker (`claude`) has yet followed the skills' prompts: read the `runwright report` reports closely.
-- The cost (`costs` table) is filled by nothing automatic for now: mission budgets do not bite.
-
-On the first try, look in this order: `runwright status`, the dashboard, `~/.runwright/mail.db`, then the
-run's events. A run that crashes becomes `failed` (message on standard error) and `runwright run <id>` resumes it.
+On the first try, look in this order: `runwright status`, the dashboard, `~/.runwright/mail.db`, the
+windows of the run and its workers (`runwright attach <project>`), then the run's events (`runwright journal <run>`).
+A run that crashes becomes `failed` (message on standard error) and `runwright run <id>` resumes it.
