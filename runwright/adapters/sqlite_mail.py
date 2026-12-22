@@ -16,6 +16,7 @@ from pathlib import Path
 from runwright.messages import Message
 
 POLL_SECONDS = 1  # SQLite tells no other process that a row was written: whoever waits reads again
+LOCK_TIMEOUT = 30  # seconds a call waits for the lock another process holds
 
 _SCHEMA = """
 BEGIN IMMEDIATE;
@@ -132,19 +133,33 @@ class SqliteMail:
         self._path.parent.mkdir(parents=True, exist_ok=True)
         with closing(self._connect()) as db:
             if not _has_schema(db):
-                db.execute("PRAGMA journal_mode=WAL")  # kept in the file
+                _switch_to_wal(db)  # before the schema: a creation cut in between is finished by the next writer
                 db.executescript(_SCHEMA)
             with db:
                 yield db
 
     def _connect(self) -> sqlite3.Connection:
-        db = sqlite3.connect(self._path, timeout=30)
+        db = sqlite3.connect(self._path, timeout=LOCK_TIMEOUT)
         db.row_factory = sqlite3.Row
         return db
 
 
 def _has_schema(db: sqlite3.Connection) -> bool:
     return db.execute("PRAGMA user_version").fetchone()[0] > 0
+
+
+def _switch_to_wal(db: sqlite3.Connection) -> None:
+    """Switch the file to WAL, which it keeps. SQLite refuses at once, whatever the connection's timeout, while another
+    process is switching it too: try again until it passes."""
+    deadline = time.monotonic() + LOCK_TIMEOUT
+    while True:
+        try:
+            db.execute("PRAGMA journal_mode=WAL")
+            return
+        except sqlite3.OperationalError as error:
+            if error.sqlite_errorcode & 0xFF != sqlite3.SQLITE_BUSY or time.monotonic() > deadline:
+                raise
+        time.sleep(0.01)
 
 
 def _insert_message(db: sqlite3.Connection, to: str, kind: str, body: dict, sender: str) -> str:

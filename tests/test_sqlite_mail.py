@@ -1,8 +1,11 @@
 """The mail held by Runwright: one SQLite file, a mailbox per address (ADR 0010)."""
 
+import contextlib
+import sqlite3
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -89,6 +92,54 @@ class SendAndCheckTest(MailCase):
 
         self.assertEqual(self.mail.check("first-mate"), [])
         self.assertFalse(self.mail.has_unread("first-mate"))
+
+
+class FirstWriteTest(MailCase):
+    """The first messages of a machine may be written by several processes at the same instant."""
+
+    ROUNDS, WRITERS = 40, 4
+    # every writer meets the others at each round, on a file that does not exist yet
+    WRITER = ("import sys, time; from runwright.adapters.sqlite_mail import SqliteMail\n"
+              "folder, start, rounds, name = sys.argv[1], float(sys.argv[2]), int(sys.argv[3]), sys.argv[4]\n"
+              "for number in range(rounds):\n"
+              "    time.sleep(max(0, start + number * 0.05 - time.time()))\n"
+              "    SqliteMail(f'{folder}/{number}/mail.db').send('first-mate', 'fact', {}, name)\n")
+
+    def test_processes_that_create_the_mail_together_lose_no_message(self):
+        folder = self.path.parent
+        start = time.time() + 1
+        writers = [subprocess.Popen([sys.executable, "-c", self.WRITER, str(folder), str(start), str(self.ROUNDS),
+                                     f"w{number}"], cwd=REPO, stderr=subprocess.PIPE, text=True)
+                   for number in range(self.WRITERS)]
+        errors = [writer.communicate()[1] for writer in writers]
+
+        self.assertEqual(errors, [""] * self.WRITERS)
+        for number in range(self.ROUNDS):
+            senders = [message.sender for message in SqliteMail(folder / str(number) / "mail.db").check("first-mate")]
+            self.assertEqual(sorted(senders), [f"w{n}" for n in range(self.WRITERS)])
+
+    def test_a_creation_cut_before_the_schema_is_finished_by_the_next_writer(self):
+        self.path.parent.mkdir()
+        for cut_after in ("", "PRAGMA journal_mode=WAL"):
+            with self.subTest(cut_after=cut_after):
+                self.path.unlink(missing_ok=True)
+                with contextlib.closing(sqlite3.connect(self.path)) as db:
+                    db.execute(cut_after)
+                self.path.touch()
+
+                self.mail.send("first-mate", "fact", {"n": 1}, "director")
+
+                self.assertEqual(self.bodies(), [{"n": 1}])
+                with contextlib.closing(sqlite3.connect(self.path)) as db:
+                    self.assertEqual(db.execute("PRAGMA journal_mode").fetchone()[0], "wal")
+
+    def test_a_file_that_stays_locked_is_an_error_after_the_timeout(self):
+        self.path.parent.mkdir()
+        with contextlib.closing(sqlite3.connect(self.path, isolation_level=None)) as other:
+            other.execute("BEGIN EXCLUSIVE")
+            with mock.patch.object(sqlite_mail, "LOCK_TIMEOUT", 0.2):
+                with self.assertRaisesRegex(sqlite3.OperationalError, "locked"):
+                    self.mail.send("first-mate", "fact", {}, "director")
 
 
 class AckTest(MailCase):
