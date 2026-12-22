@@ -1,8 +1,9 @@
 """The tmux adapter of the sessions port: a session is a window of Runwright's own tmux server (ADR 0011).
 
 The server has its own socket: the director's tmux sessions never meet it. A group is a tmux session, `machine` or the
-name of a project. A window is found again by the handle Runwright mints and writes on it (the option `@runwright`),
-never by its id, which a new server gives again, nor by its name, which is the director's.
+name of a project. An agent is found again by the handle Runwright mints and writes on its pane, never by an id, which a
+new server gives again, nor by a name, which is the director's. What is typed, read, restarted or closed is that pane,
+whatever the director opened beside it; the handle is on the window too, for who lists the windows.
 """
 
 import os
@@ -18,12 +19,13 @@ from runwright import tool_trust
 from runwright.ports.sessions import INSTALL_TMUX, MACHINE_GROUP, SessionsUnavailable, Worker
 
 SOCKET = "runwright"
-HANDLE_OPTION = "@runwright"
+WINDOW_OPTION, PANE_OPTION = "@runwright", "@runwright_agent"  # two names: a pane reads the options of its window
 CALLERS_TMUX = ("TMUX", "TMUX_PANE")  # the tmux Runwright is called from is never the factory's
-WINDOW_FORMAT = f"#{{{HANDLE_OPTION}}} #{{pane_dead}} #{{window_id}} #{{session_name}}"
+PANE_FORMAT = f"#{{{PANE_OPTION}}} #{{pane_dead}} #{{pane_id}} #{{session_name}}"
 KEEPER = "exec sleep 2147483647"  # a server whose last window closes exits
 SERVER_OPTIONS = (("remain-on-exit", "on"),  # a session that ended keeps its last screen, until its window is closed
                   ("detach-on-destroy", "off"), ("automatic-rename", "off"), ("allow-rename", "off"))
+ANSWER_SECONDS = 10  # beyond that, tmux waits for something nobody will give it
 ENTER_PAUSE = 0.5  # seconds between a text and its Enter: together, the Enter is sometimes swallowed
 START_CHECK_SECONDS = 4  # what an agent's CLI takes to show its first screen
 LET_IT_TRUST = "let it trust the repository once (`runwright trust --project <its project>`), then retry"
@@ -36,7 +38,7 @@ LAST_WORDS = 3  # lines told of a worker whose session ended at once
 
 
 @dataclass
-class _Window:
+class _Pane:
     id: str
     alive: bool
     session: str
@@ -46,7 +48,9 @@ def _tmux(args: list[str], socket: str, env: dict) -> tuple[int, str]:
     """Run `tmux <args>` on the socket; return its exit code and what it wrote."""
     try:
         done = subprocess.run(["tmux", "-L", socket, *args], capture_output=True, encoding="utf-8", errors="replace",
-                              env=env)
+                              env=env, timeout=ANSWER_SECONDS)
+    except subprocess.TimeoutExpired:
+        raise SessionsUnavailable(f"tmux did not answer within {ANSWER_SECONDS} seconds: {shlex.join(args)[:90]}") from None
     except FileNotFoundError:
         raise SessionsUnavailable(f"tmux was not found on PATH: {INSTALL_TMUX}") from None
     return done.returncode, done.stdout or done.stderr
@@ -68,30 +72,31 @@ class Tmux:
 
     def send_to_terminal(self, terminal: str, text: str) -> None:
         """Type one line and enter it; a session at work reads it at its next turn."""
-        window = self._windows().get(terminal)
-        if window is None or not window.alive:
+        pane = self._panes().get(terminal)
+        if pane is None or not pane.alive:
             raise SessionsUnavailable(f"session {terminal} is gone")
-        self._act_on(terminal, ["send-keys", "-t", window.id, "-l", "--", " ".join(text.splitlines())])
+        self._type(terminal, pane, ["-l", "--", " ".join(text.splitlines())])
         self._sleep(ENTER_PAUSE)
-        self._act_on(terminal, ["send-keys", "-t", window.id, "Enter"])
+        self._type(terminal, pane, ["Enter"])
 
     def restart_in_terminal(self, terminal: str, command: str) -> None:
-        """Replace what runs in the window, ended or not; the window and its handle stay."""
-        window = self._windows().get(terminal)
-        if window is None:
+        """Replace what runs in the pane, ended or not; the window and the handle stay."""
+        pane = self._panes().get(terminal)
+        if pane is None:
             raise SessionsUnavailable(f"session {terminal} is gone")
-        self._act_on(terminal, ["respawn-pane", "-k", "-t", window.id, "-e", f"RUNWRIGHT_SESSION={terminal}", command])
+        self._act_on(terminal, ["respawn-pane", "-k", "-t", pane.id, "-e", f"RUNWRIGHT_SESSION={terminal}", command])
 
     def terminal_alive(self, terminal: str) -> bool:
-        window = self._windows().get(terminal)
-        return window is not None and window.alive
+        pane = self._panes().get(terminal)
+        return pane is not None and pane.alive
 
     def close_terminal(self, terminal: str) -> None:
-        window = self._windows().get(terminal)
-        if window is None:
+        """Close the agent's pane, and its window with it unless the director opened something beside it."""
+        pane = self._panes().get(terminal)
+        if pane is None:
             return
-        code, output = self._call(["kill-window", "-t", window.id])
-        if code != 0 and terminal in self._windows():
+        code, output = self._call(["set-option", "-w", "-u", "-t", pane.id, WINDOW_OPTION], ["kill-pane", "-t", pane.id])
+        if code != 0 and terminal in self._panes():
             raise SessionsUnavailable(f"tmux could not close the session {terminal}: {output.strip()}")
 
     def attach(self, group: str) -> int:
@@ -125,9 +130,12 @@ class Tmux:
         self.close_terminal(worker_id)
 
     def nudge_worker(self, worker_id: str, text: str) -> None:
-        """Type a line to a worker; to one that is gone, nothing: its silence is what the run watches."""
-        if self.terminal_alive(worker_id):
+        """Type a line to a worker. One that cannot be typed is said in the run's own window and raises nothing: the
+        worker's silence, which the run watches, goes on up to `worker.dead`."""
+        try:
             self.send_to_terminal(worker_id, text)
+        except SessionsUnavailable as error:
+            print(f"warning: could not nudge the worker {worker_id}: {error}", file=sys.stderr, flush=True)
 
     # ---------- the agent tools ----------
 
@@ -154,34 +162,38 @@ class Tmux:
 
     def _session_of_caller(self) -> str:
         """The tmux session of the run that starts the worker; the machine's for a run played outside the factory."""
-        window = self._windows().get(self._environ.get("RUNWRIGHT_SESSION", ""))
-        return window.session if window else MACHINE_GROUP
+        pane = self._panes().get(self._environ.get("RUNWRIGHT_SESSION", ""))
+        return pane.session if pane else MACHINE_GROUP
 
     def _check_start(self, handle: str, cli: str, cwd: str) -> None:
         self._sleep(START_CHECK_SECONDS)
-        window = self._windows().get(handle)
-        if window is None:
+        pane = self._panes().get(handle)
+        if pane is None:
             raise SessionsUnavailable(f"the session of {cli} in {cwd} was closed at once")
-        if not window.alive:
-            raise SessionsUnavailable(f"the session of {cli} in {cwd} ended at once: {self._last_words(window)}")
-        if question := _question_in(self._call(["capture-pane", "-p", "-J", "-t", window.id])[1]):
+        if not pane.alive:
+            raise SessionsUnavailable(f"the session of {cli} in {cwd} ended at once: {self._last_words(pane)}")
+        if question := _question_in(self._call(["capture-pane", "-p", "-J", "-t", pane.id])[1]):
             raise SessionsUnavailable(f"{cli} asks « {question} » in {cwd}: {START_QUESTIONS[question]}")
 
-    def _last_words(self, window: _Window) -> str:
+    def _last_words(self, pane: _Pane) -> str:
         """The end of what the session wrote, its history included: tmux's own last line scrolls the screen."""
-        written = self._call(["capture-pane", "-p", "-J", "-S", "-", "-t", window.id])[1]
+        written = self._call(["capture-pane", "-p", "-J", "-S", "-", "-t", pane.id])[1]
         return " / ".join([line.strip() for line in written.splitlines() if line.strip()][-LAST_WORDS:])
 
     # ---------- the details ----------
 
-    def _windows(self) -> dict[str, _Window]:
-        """The windows that carry a handle, by handle; none when tmux lists nothing: no server runs."""
-        code, output = self._call(["list-windows", "-a", "-F", WINDOW_FORMAT])
+    def _panes(self) -> dict[str, _Pane]:
+        """The panes of the agents, by handle; none when tmux lists nothing: no server runs."""
+        code, output = self._call(["list-panes", "-a", "-F", PANE_FORMAT])
         found = [line.split(" ", 3) for line in output.splitlines()] if code == 0 else []
-        return {handle: _Window(window_id, dead == "0", session) for handle, dead, window_id, session in found if handle}
+        return {handle: _Pane(pane_id, dead == "0", session) for handle, dead, pane_id, session in found if handle}
 
-    def _act_on(self, terminal: str, command: list[str]) -> None:
-        code, output = self._call(command)
+    def _type(self, terminal: str, pane: _Pane, keys: list[str]) -> None:
+        """tmux keeps the keys of a pane left in a mode (scrolled up, in a menu) for itself: it leaves the mode first."""
+        self._act_on(terminal, ["copy-mode", "-q", "-t", pane.id], ["send-keys", "-t", pane.id, *keys])
+
+    def _act_on(self, terminal: str, *commands: list[str]) -> None:
+        code, output = self._call(*commands)
         if code != 0:
             raise SessionsUnavailable(f"tmux could not reach the session {terminal}: {output.strip()}")
 
@@ -189,9 +201,9 @@ class Tmux:
         _check_folder(cwd)
         self._ensure_server()
         variables = [word for name, value in identity.items() for word in ("-e", f"{name}={value}")]
-        window_id = self._create_window(session, ["-n", _literal(title), "-c", _literal(cwd), *variables,
-                                                  "-P", "-F", "#{window_id}", command])
-        self._mark(window_id, identity["RUNWRIGHT_SESSION"])
+        pane_id = self._create_window(session, ["-n", _literal(title), "-c", _literal(cwd), *variables,
+                                                "-P", "-F", "#{pane_id}", command])
+        self._mark(pane_id, identity["RUNWRIGHT_SESSION"])
 
     def _why_not_open(self, session: str) -> str:
         code, output = self._call(["list-sessions", "-F", "#{session_name}"])
@@ -212,7 +224,7 @@ class Tmux:
         return self._call(["has-session", "-t", f"={name}"])[0] == 0
 
     def _create_window(self, session: str, options: list[str]) -> str:
-        """Create the window, and its tmux session if it is the first one; return the window's id.
+        """Create the window, and its tmux session if it is the first one; return the id of its pane.
 
         Another process may open or close the same tmux session in between: the second attempt sees it."""
         for _ in range(2):
@@ -230,12 +242,15 @@ class Tmux:
         pass for the first agent."""
         self._call(["set-environment", "-t", f"={session}", "-u", "RUNWRIGHT_SESSION"])
 
-    def _mark(self, window_id: str, handle: str) -> None:
-        """Write the handle on the window; one that cannot carry it would never be found again: it is closed."""
-        code, output = self._call(["set-option", "-w", "-t", window_id, HANDLE_OPTION, handle])
+    def _mark(self, pane_id: str, handle: str) -> None:
+        """Write the handle on the pane and on its window; a pane that cannot carry it would never be found again: it is
+        closed. Its lines stay its own, even in a window whose panes the director synchronises."""
+        code, output = self._call(["set-option", "-w", "-t", pane_id, WINDOW_OPTION, handle],
+                                  ["set-option", "-p", "-t", pane_id, PANE_OPTION, handle],
+                                  ["set-option", "-p", "-t", pane_id, "synchronize-panes", "off"])
         if code != 0:
-            self._call(["kill-window", "-t", window_id])
-            raise SessionsUnavailable(f"tmux could not mark the window {window_id}: {output.strip()}")
+            self._call(["kill-pane", "-t", pane_id])
+            raise SessionsUnavailable(f"tmux could not mark the pane {pane_id}: {output.strip()}")
 
     def _call(self, *commands: list[str]) -> tuple[int, str]:
         """Run the tmux commands in one invocation."""

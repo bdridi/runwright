@@ -1,10 +1,13 @@
 """The tmux adapter of the sessions port (ADR 0011): on a fake `tmux` that keeps its windows in memory, then, where tmux
 is installed, on a real server of its own, never Runwright's nor the director's."""
 
+import contextlib
+import io
 import os
 import pty
 import re
 import shutil
+import subprocess
 import sys
 import tempfile
 import threading
@@ -20,37 +23,41 @@ HANDLE = re.compile(r"tmux:[0-9a-f]{8}")
 
 
 class FakeTmux:
-    """Runs `tmux <args>` in memory: its sessions and its windows; records each call and its environment."""
+    """Runs `tmux <args>` in memory: its sessions and their panes; records each call and its environment."""
 
     def __init__(self):
         self.calls: list[list[str]] = []
         self.envs: list[dict] = []
         self.sessions: set[str] = set()
-        self.windows: dict[str, dict] = {}  # window id -> {"handle", "dead", "session", "pane"}
+        self.panes: dict[str, dict] = {}  # pane id -> {"handle", "dead", "session", "screen"}
         self.before: dict[str, object] = {}  # the first word of a command -> what happens just before it runs, once
         self.failing: set[str] = set()  # the first words of the commands that fail
-        self.pane = ""  # what a new window shows
+        self.screen = ""  # what a new pane shows
         self._born = 0
 
     def __call__(self, args, socket, env):
         self.calls.append(args)
         self.envs.append(env)
         self.socket = socket
-        if happening := self.before.pop(args[0], None):
-            happening()
-        if args[0] in self.failing:
-            return 1, f"{args[0]} failed"
-        return getattr(self, args[0].replace("-", "_"))(args)
+        for command in commands_of(args):  # like tmux, stop at the first one that fails
+            if happening := self.before.pop(command[0], None):
+                happening()
+            if command[0] in self.failing:
+                return 1, f"{command[0]} failed"
+            code, output = getattr(self, command[0].replace("-", "_"))(command)
+            if code:
+                break
+        return code, output
 
-    def named(self, command: str) -> list[list[str]]:
-        return [call for call in self.calls if call[0] == command]
+    def named(self, name: str) -> list[list[str]]:
+        return [command for call in self.calls for command in commands_of(call) if command[0] == name]
 
-    def window_of(self, handle: str) -> dict:
-        return next(window for window in self.windows.values() if window["handle"] == handle)
+    def pane_of(self, handle: str) -> dict:
+        return next(pane for pane in self.panes.values() if pane["handle"] == handle)
 
     def stop(self) -> None:
-        """The server dies; the ids of the next one start again at @0."""
-        self.sessions, self.windows, self._born = set(), {}, 0
+        """The server dies; the ids of the next one start again at %0."""
+        self.sessions, self.panes, self._born = set(), {}, 0
 
     def has_session(self, args):
         return (0, "") if option(args, "-t").removeprefix("=") in self.sessions else (1, "no such session")
@@ -70,37 +77,52 @@ class FakeTmux:
         return self._new(name) if name in self.sessions else (1, f"can't find session: {name}")
 
     def _new(self, session):
-        window_id = f"@{self._born}"
+        pane_id = f"%{self._born}"
         self._born += 1
-        self.windows[window_id] = {"handle": "", "dead": 0, "session": session, "pane": self.pane}
-        return 0, f"{window_id}\n"
+        self.panes[pane_id] = {"handle": "", "dead": 0, "session": session, "screen": self.screen}
+        return 0, f"{pane_id}\n"
 
     def set_option(self, args):
-        self.windows[option(args, "-t")]["handle"] = args[args.index("@runwright") + 1]
+        if "-p" in args and "@runwright_agent" in args:
+            self.panes[option(args, "-t")]["handle"] = args[-1]
         return 0, ""
 
     def set_environment(self, args):
         return 0, ""
 
-    def kill_window(self, args):
-        gone = self.windows.pop(option(args, "-t"), None) is None
-        return (1, "no such window") if gone else (0, "")
+    def kill_pane(self, args):
+        gone = self.panes.pop(option(args, "-t"), None) is None
+        return (1, "no such pane") if gone else (0, "")
+
+    def copy_mode(self, args):
+        return 0, ""
 
     def send_keys(self, args):
         return 0, ""
 
     def respawn_pane(self, args):
-        self.windows[option(args, "-t")]["dead"] = 0
+        self.panes[option(args, "-t")]["dead"] = 0
         return 0, ""
 
     def capture_pane(self, args):
-        return 0, self.windows[option(args, "-t")]["pane"]
+        return 0, self.panes[option(args, "-t")]["screen"]
 
-    def list_windows(self, args):
+    def list_panes(self, args):
         if not self.sessions:
             return 1, "whatever this version of tmux says without a server"
-        return 0, "".join(f"{window['handle']} {window['dead']} {window_id} {window['session']}\n"
-                          for window_id, window in self.windows.items())
+        return 0, "".join(f"{pane['handle']} {pane['dead']} {pane_id} {pane['session']}\n"
+                          for pane_id, pane in self.panes.items())
+
+
+def commands_of(args: list[str]) -> list[list[str]]:
+    """The commands of one invocation, `;` between them."""
+    commands: list[list[str]] = [[]]
+    for word in args:
+        if word == ";":
+            commands.append([])
+        else:
+            commands[-1].append(word)
+    return commands
 
 
 def option(args: list[str], name: str) -> str:
@@ -128,7 +150,7 @@ class TmuxCase(unittest.TestCase):
 class OpenTest(TmuxCase):
     def test_c2_the_first_session_starts_the_server_with_its_keeper_and_its_options_in_one_invocation(self):
         self.open()
-        starts = [call for call in self.tmux.named("new-session") if option(call, "-s") == MACHINE_GROUP]
+        starts = [call for call in self.tmux.calls if "keeper" in call]
         self.assertEqual(starts, [[
             "new-session", "-d", "-s", "machine", "-n", "keeper", "exec sleep 2147483647",
             ";", "set-option", "-g", "remain-on-exit", "on", ";", "set-option", "-g", "detach-on-destroy", "off",
@@ -162,7 +184,10 @@ class OpenTest(TmuxCase):
         first, second = self.open(), self.open()
         self.assertRegex(first, HANDLE)
         self.assertNotEqual(first, second)
-        self.assertEqual({window["handle"] for window in self.tmux.windows.values()}, {"", first, second})
+        self.assertEqual({pane["handle"] for pane in self.tmux.panes.values()}, {"", first, second})
+        self.assertIn([  # on the window for who lists the windows, on the pane for who types: the director may split it
+            "set-option", "-w", "-t", "%1", "@runwright", first, ";", "set-option", "-p", "-t", "%1", "@runwright_agent", first,
+            ";", "set-option", "-p", "-t", "%1", "synchronize-panes", "off"], self.tmux.calls)
 
     def test_a_window_opened_by_hand_in_a_group_does_not_inherit_the_identity_of_its_first_agent(self):
         self.open()
@@ -174,7 +199,7 @@ class OpenTest(TmuxCase):
         self.tmux.failing = {"set-option"}
         with self.assertRaisesRegex(SessionsUnavailable, "set-option failed"):
             self.open()
-        self.assertEqual([window["session"] for window in self.tmux.windows.values()], ["machine"])
+        self.assertEqual([pane["session"] for pane in self.tmux.panes.values()], ["machine"])
 
     def test_a_dot_or_a_colon_in_a_group_becomes_the_underscore_tmux_puts_there(self):
         self.open(group="my.app:v2")
@@ -209,7 +234,7 @@ class OpenTest(TmuxCase):
         self.open(group=MACHINE_GROUP)
         self.tmux.before["new-session"] = lambda: self.tmux.sessions.add("orchard")
         handle = self.open()
-        self.assertEqual(self.tmux.window_of(handle)["session"], "orchard")
+        self.assertEqual(self.tmux.pane_of(handle)["session"], "orchard")
 
     def test_what_tmux_says_when_it_opens_nothing_is_told(self):
         self.tmux.failing = {"new-session"}
@@ -222,11 +247,18 @@ class OpenTest(TmuxCase):
             Tmux().open_terminal("run r1", "runwright run r1", self.cwd, "orchard")
 
 
+    def test_a_tmux_that_does_not_answer_is_given_up(self):
+        never = mock.patch("runwright.adapters.tmux.subprocess.run", side_effect=subprocess.TimeoutExpired("tmux", 10))
+        with never as run, self.assertRaisesRegex(SessionsUnavailable, "tmux did not answer within 10 seconds"):
+            Tmux().terminal_alive("tmux:00000000")  # not « gone »: nothing is known of it
+        self.assertEqual(run.call_args.kwargs["timeout"], 10)
+
+
 class AliveTest(TmuxCase):
     def test_c4_a_session_is_alive_while_its_process_runs(self):
         handle = self.open()
         self.assertTrue(self.sessions.terminal_alive(handle))
-        self.tmux.window_of(handle)["dead"] = 1  # `remain-on-exit`: the window stays, with its last screen
+        self.tmux.pane_of(handle)["dead"] = 1  # `remain-on-exit`: the window stays, with its last screen
         self.assertFalse(self.sessions.terminal_alive(handle))
 
     def test_a_missing_window_and_a_missing_server_are_not_alive(self):
@@ -251,26 +283,26 @@ class CloseTest(TmuxCase):
         kept, closed = self.open(), self.open()
         self.sessions.close_terminal(closed)
         self.sessions.close_terminal(closed)
-        self.assertEqual({window["handle"] for window in self.tmux.windows.values()}, {"", kept})
-        self.assertEqual(len(self.tmux.named("kill-window")), 1)
+        self.assertEqual({pane["handle"] for pane in self.tmux.panes.values()}, {"", kept})
+        self.assertEqual(len(self.tmux.named("kill-pane")), 1)
 
     def test_a_dead_session_is_closed_too(self):
         handle = self.open()
-        self.tmux.window_of(handle)["dead"] = 1
+        self.tmux.pane_of(handle)["dead"] = 1
         self.sessions.close_terminal(handle)
-        self.assertEqual({window["handle"] for window in self.tmux.windows.values()}, {""})
+        self.assertEqual({pane["handle"] for pane in self.tmux.panes.values()}, {""})
 
     def test_a_window_that_goes_in_between_and_a_missing_server_are_not_errors(self):
         handle = self.open()
-        self.tmux.before["kill-window"] = self.tmux.windows.clear
+        self.tmux.before["kill-pane"] = self.tmux.panes.clear
         self.sessions.close_terminal(handle)
         self.tmux.stop()
         self.sessions.close_terminal(handle)
 
     def test_a_window_tmux_does_not_close_is_said(self):
         handle = self.open()
-        self.tmux.failing = {"kill-window"}
-        with self.assertRaisesRegex(SessionsUnavailable, "kill-window failed"):
+        self.tmux.failing = {"kill-pane"}
+        with self.assertRaisesRegex(SessionsUnavailable, "kill-pane failed"):
             self.sessions.close_terminal(handle)
 
 
@@ -278,14 +310,14 @@ class TypeTest(TmuxCase):
     def setUp(self):
         super().setUp()
         self.handle = self.open()
-        self.window_id = list(self.tmux.windows)[-1]
+        self.pane_id = list(self.tmux.panes)[-1]
 
     def test_c4_the_line_is_typed_then_entered_in_a_second_call_after_a_pause(self):
         self.sleep = lambda seconds: self.tmux.calls.append(["sleep", seconds])
         self.sessions.send_to_terminal(self.handle, "check your mailbox")
         self.assertEqual(self.tmux.calls[-3:], [
-            ["send-keys", "-t", self.window_id, "-l", "--", "check your mailbox"], ["sleep", 0.5],
-            ["send-keys", "-t", self.window_id, "Enter"]])
+            ["copy-mode", "-q", "-t", self.pane_id, ";", "send-keys", "-t", self.pane_id, "-l", "--", "check your mailbox"],
+            ["sleep", 0.5], ["copy-mode", "-q", "-t", self.pane_id, ";", "send-keys", "-t", self.pane_id, "Enter"]])
 
     def test_a_text_is_typed_as_it_is_whatever_it_looks_like(self):
         for text, typed in (("-l Enter", "-l Enter"), ("two\nlines", "two lines"), ("stop;", "stop\\;")):
@@ -294,7 +326,7 @@ class TypeTest(TmuxCase):
                 self.assertEqual(self.tmux.named("send-keys")[-2][-3:], ["-l", "--", typed])
 
     def test_nothing_is_typed_into_a_session_that_is_gone_or_ended(self):
-        self.tmux.window_of(self.handle)["dead"] = 1
+        self.tmux.pane_of(self.handle)["dead"] = 1
         for handle in (self.handle, "tmux:00000000"):
             with self.subTest(handle=handle), self.assertRaisesRegex(SessionsUnavailable, f"session {handle} is gone"):
                 self.sessions.send_to_terminal(handle, "hello")
@@ -311,12 +343,12 @@ class RestartTest(TmuxCase):
         handle = self.open("monitor", "runwright monitor", MACHINE_GROUP)
         self.sessions.restart_in_terminal(handle, "runwright monitor")
         self.assertEqual(self.tmux.named("respawn-pane"), [
-            ["respawn-pane", "-k", "-t", "@1", "-e", f"RUNWRIGHT_SESSION={handle}", "runwright monitor"]])
+            ["respawn-pane", "-k", "-t", "%1", "-e", f"RUNWRIGHT_SESSION={handle}", "runwright monitor"]])
         self.assertTrue(self.sessions.terminal_alive(handle))
 
     def test_an_ended_session_is_restarted_in_its_window(self):
         handle = self.open()
-        self.tmux.window_of(handle)["dead"] = 1
+        self.tmux.pane_of(handle)["dead"] = 1
         self.sessions.restart_in_terminal(handle, "runwright monitor")
         self.assertTrue(self.sessions.terminal_alive(handle))
 
@@ -389,39 +421,39 @@ class WorkerTest(TmuxCase):
 
     def test_c2_a_worker_opens_beside_the_run_that_starts_it(self):
         self.environ["RUNWRIGHT_SESSION"] = self.open(group="my.app")
-        self.assertEqual(self.tmux.window_of(self.start().id)["session"], "my_app")
+        self.assertEqual(self.tmux.pane_of(self.start().id)["session"], "my_app")
 
     def test_a_run_played_outside_the_factory_opens_its_workers_beside_the_machines_agents(self):
         for handle in (None, "tmux:00000000"):
             with self.subTest(handle=handle):
                 self.environ.update({"RUNWRIGHT_SESSION": handle} if handle else {})
-                self.assertEqual(self.tmux.window_of(self.start().id)["session"], "machine")
+                self.assertEqual(self.tmux.pane_of(self.start().id)["session"], "machine")
 
     def test_c5_a_worker_that_waits_on_a_question_is_closed_and_the_question_is_named_with_its_fix(self):
         for pane, words in ((TRUST_DIALOG, ("« Trust this folder? »", self.cwd, "runwright trust")),
                             (TRUST_DIALOG.replace("folder?", "repository?"), ("« Trust this repository? »", "runwright trust")),
                             (BYPASS_DIALOG, ("Bypass Permissions mode", "skipDangerousModePermissionPrompt"))):
             with self.subTest(pane=pane):
-                self.tmux.pane = pane
+                self.tmux.screen = pane
                 with self.assertRaises(SessionsUnavailable) as refused:
                     self.start()
                 for word in words:
                     self.assertIn(word, str(refused.exception))
-                self.assertEqual({window["session"] for window in self.tmux.windows.values()}, {"machine"})
-                self.assertEqual(len(self.tmux.windows), 1)
+                self.assertEqual({pane["session"] for pane in self.tmux.panes.values()}, {"machine"})
+                self.assertEqual(len(self.tmux.panes), 1)
                 self.assertEqual(list(self.prompts.iterdir()), [])
         self.assertNotIn("runwright trust", str(refused.exception))  # the mode's question has its own fix
         self.assertEqual(self.slept, [4, 4, 4])
 
     def test_a_worker_whose_prompt_quotes_a_question_works(self):
-        self.tmux.pane = "❯ Fix « Trust this folder? »: Trust this folder?\n  Is « Trust this repository? » asked?"
+        self.tmux.screen = "❯ Fix « Trust this folder? »: Trust this folder?\n  Is « Trust this repository? » asked?"
         self.assertTrue(self.sessions.terminal_alive(self.start().id))
 
     def test_c5_a_worker_whose_session_ends_at_once_is_refused_with_its_last_words(self):
-        self.sleep = lambda _: self.tmux.windows["@1"].update(dead=1, pane="zsh: command not found: claude\n\n")
+        self.sleep = lambda _: self.tmux.panes["%1"].update(dead=1, screen="zsh: command not found: claude\n\n")
         with self.assertRaisesRegex(SessionsUnavailable, "ended at once.*command not found: claude"):
             self.start()
-        self.assertEqual((len(self.tmux.windows), list(self.prompts.iterdir())), (1, []))
+        self.assertEqual((len(self.tmux.panes), list(self.prompts.iterdir())), (1, []))
 
     def test_c5_a_worker_is_refused_in_a_folder_that_does_not_exist(self):
         with self.assertRaisesRegex(SessionsUnavailable, "/gone does not exist"):
@@ -436,7 +468,7 @@ class WorkerTest(TmuxCase):
     def test_a_stopped_worker_leaves_neither_window_nor_prompt(self):
         worker = self.start()
         self.sessions.stop_worker(worker.id)
-        self.assertEqual((len(self.tmux.windows), list(self.prompts.iterdir())), (1, []))
+        self.assertEqual((len(self.tmux.panes), list(self.prompts.iterdir())), (1, []))
 
     def test_a_worker_already_gone_is_stopped_in_silence(self):
         worker = self.start()
@@ -449,12 +481,16 @@ class WorkerTest(TmuxCase):
         self.sessions.nudge_worker(self.start().id, "are you there?")
         self.assertEqual(self.tmux.named("send-keys")[0][-1], "are you there?")
 
-    def test_a_worker_that_is_gone_is_nudged_for_nothing(self):
-        """Its silence goes on, and the run escalates `worker.dead`: a refusal here would end the run instead."""
+    def test_a_nudge_that_cannot_be_typed_is_said_and_does_not_end_the_run(self):
+        """Its silence is what the run watches: a refusal raised here would end the run `failed`."""
         worker = self.start()
-        self.sessions.stop_worker(worker.id)
-        self.sessions.nudge_worker(worker.id, "are you there?")
-        self.assertEqual(self.tmux.named("send-keys"), [])
+        for happens, reason in ((lambda: self.tmux.failing.add("send-keys"), "send-keys failed"),
+                                (self.tmux.stop, f"session {worker.id} is gone")):
+            happens()
+            with self.subTest(reason=reason), contextlib.redirect_stderr(io.StringIO()) as said:
+                self.sessions.nudge_worker(worker.id, "are you there?")
+            self.assertIn(f"warning: could not nudge the worker {worker.id}: ", said.getvalue())
+            self.assertIn(reason, said.getvalue())
 
 
 class AttachTest(TmuxCase):
@@ -507,7 +543,7 @@ class RealTmuxTest(unittest.TestCase):
         self.environ = {"PATH": f"{self.root}:{os.environ['PATH']}", "HOME": str(self.root), "SHELL": "/bin/sh",
                         "TMUX_TMPDIR": str(self.root), "TERM": "xterm", "LANG": os.environ.get("LANG", "C")}
         self.addCleanup(self.tmux, "kill-server")
-        self.sessions = Tmux(socket=self.socket, sleep=lambda seconds: time.sleep(min(seconds, 1)), environ=self.environ,
+        self.sessions = Tmux(socket=self.socket, sleep=lambda seconds: time.sleep(min(seconds / 4, 1)), environ=self.environ,
                              prompts=self.root / "sessions")
 
     def tmux(self, *args) -> str:
@@ -517,7 +553,13 @@ class RealTmuxTest(unittest.TestCase):
         return self.sessions.open_terminal(title, command, str(self.root), group)
 
     def screen(self, handle: str) -> str:
-        return self.tmux("capture-pane", "-p", "-t", self.window(handle, "#{window_id}"))
+        shown = self.tmux("capture-pane", "-p", "-J", "-t", self.pane(handle))
+        return "\n".join(line.rstrip() for line in shown.splitlines())  # an older tmux pads the joined lines
+
+    def pane(self, handle: str) -> str:
+        """The agent's own pane, whatever stands beside it in its window."""
+        lines = self.tmux("list-panes", "-a", "-F", "#{@runwright_agent} #{pane_id}").splitlines()
+        return next(line.split(" ")[1] for line in lines if line.startswith(f"{handle} "))
 
     def window(self, handle: str, shown: str) -> str | None:
         lines = self.tmux("list-windows", "-a", "-F", f"#{{@runwright}} {shown}").splitlines()
@@ -545,6 +587,69 @@ class RealTmuxTest(unittest.TestCase):
         handle = self.open("exec cat")
         self.sessions.send_to_terminal(handle, "-l it's $HOME #S;")
         self.until(lambda: self.screen(handle).count("-l it's $HOME #S;") == 2)  # the echo, then what `cat` read
+
+    MODES = (("copy-mode",), ("copy-mode", "-u"), ("choose-tree",), ("clock-mode",), ("run-shell", "echo a view"))
+
+    def test_c4_a_line_reaches_an_agent_whose_pane_the_director_left_in_a_mode(self):
+        """tmux gives the keys of a pane in a mode to its own bindings, not to what runs in it."""
+        for keys in ("emacs", "vi"):
+            for client in (False, True):
+                handle = self.open("seq 1 100; exec cat")
+                self.tmux("set-option", "-g", "mode-keys", keys)
+                if client:
+                    pid, terminal = self.attached("orchard")
+                    threading.Thread(target=drained, args=(terminal,), daemon=True).start()
+                    self.until(lambda: self.tmux("list-clients") != "")
+                for mode in self.MODES:
+                    with self.subTest(keys=keys, client=client, mode=mode):
+                        self.tmux(mode[0], "-t", self.pane(handle), *mode[1:])
+                        self.until(lambda: self.tmux("display-message", "-p", "-t", self.pane(handle), "#{pane_in_mode}") == "1\n")
+                        line = f"qg?/ {' '.join(mode)}: run `runwright check`"
+                        self.sessions.send_to_terminal(handle, line)
+                        self.until(lambda: self.screen(handle).count(line) == 2)
+                if client:
+                    self.tmux("detach-client", "-s", "=orchard")
+                    os.waitpid(pid, 0)
+                self.sessions.close_terminal(handle)
+
+    def test_c4_a_shell_the_director_opens_beside_an_agent_is_not_the_agent(self):
+        handle = self.open("exec cat")
+        beside = self.split(handle)
+        self.sessions.send_to_terminal(handle, "echo `echo run`")
+        self.until(lambda: self.screen(handle).count("echo `echo run`") == 2)
+        self.assertNotIn("run", self.tmux("capture-pane", "-p", "-t", beside))
+
+        self.sessions.restart_in_terminal(handle, "echo I am $RUNWRIGHT_SESSION; exec sleep 60")
+        self.until(lambda: f"I am {handle}" in self.screen(handle))
+        self.sessions.restart_in_terminal(handle, "true")
+        self.until(lambda: not self.sessions.terminal_alive(handle))  # although the shell beside it lives
+        self.assertIn(f"{beside} 0", self.tmux("list-panes", "-a", "-F", "#{pane_id} #{pane_dead}"))
+
+    def test_c4_closing_an_agent_leaves_the_shell_the_director_opened_beside_it(self):
+        handle = self.open()
+        beside = self.split(handle)
+        self.sessions.close_terminal(handle)
+        self.assertFalse(self.sessions.terminal_alive(handle))
+        self.assertIn(f"{beside} 0", self.tmux("list-panes", "-a", "-F", "#{pane_id} #{pane_dead}"))
+        self.assertIsNone(self.window(handle, "#{window_id}"))  # no list of the agents shows it any more
+
+    def test_an_agent_whose_pane_was_closed_by_hand_is_not_alive_although_its_window_stays(self):
+        handle = self.open()
+        self.split(handle)
+        self.tmux("kill-pane", "-t", self.pane(handle))
+        self.assertFalse(self.sessions.terminal_alive(handle))
+
+    def test_a_window_whose_panes_are_synchronised_does_not_give_the_agents_line_to_the_others(self):
+        handle = self.open("exec cat")
+        beside = self.split(handle)
+        self.tmux("set-option", "-w", "-t", beside, "synchronize-panes", "on")
+        self.sessions.send_to_terminal(handle, "check your mailbox")
+        self.until(lambda: self.screen(handle).count("check your mailbox") == 2)
+        self.assertNotIn("mailbox", self.tmux("capture-pane", "-p", "-t", beside))
+
+    def split(self, handle: str) -> str:
+        """The director's `prefix %`: a pane beside the agent's, which becomes the active one of the window."""
+        return self.tmux("split-window", "-t", self.pane(handle), "-P", "-F", "#{pane_id}", "exec cat").strip()
 
     def test_c4_a_restart_replaces_the_process_in_the_same_window(self):
         handle = self.open("true")
@@ -619,6 +724,13 @@ class RealTmuxTest(unittest.TestCase):
             os.execve(sys.executable, [sys.executable, "-c", code],
                       {**self.environ, "PYTHONPATH": str(Path(__file__).resolve().parent.parent)})
         return pid, terminal
+
+
+def drained(terminal: int) -> None:
+    """Read what tmux draws, as a terminal application does."""
+    with contextlib.suppress(OSError):
+        while os.read(terminal, 4096):
+            pass
 
 
 if __name__ == "__main__":

@@ -14,6 +14,7 @@ from runwright.adapters.fake_worktrees import FakeWorktrees
 from runwright.adapters.sqlite_store import SqliteStore
 from runwright.engine import Ports
 from runwright.ports.code_host import ReviewComment
+from runwright.ports.sessions import SessionsUnavailable
 from tests.test_building import BuildingCase
 
 PROJECT = "acme/app"
@@ -151,6 +152,16 @@ class TestWakeUp(MonitorTestCase):
         self.mail.send("first-mate", "escalation", {}, "run:r2")
         self.tick()
         self.assertEqual(len(self.sessions.wakes), 2)
+
+    def test_an_agent_that_cannot_be_typed_to_is_said_and_woken_at_the_next_round(self):
+        for agent in ("first-mate", "captain:acme/app:10"):
+            self.mail.send(agent, "escalation", {}, "run:r1")
+        refused = SessionsUnavailable("tmux did not answer within 10 seconds")
+        with mock.patch.object(self.sessions, "send_to_terminal", side_effect=[refused, None]) as send:
+            self.assertIn(f"error on captain:acme/app:10: {refused}", self.tick())
+        self.assertEqual([call.args[0] for call in send.call_args_list], ["term-c1", "term-fm"])
+        self.tick()
+        self.assertEqual([terminal for terminal, _ in self.sessions.wakes], ["term-c1"])
 
     def test_the_monitor_does_not_consume_the_box(self):
         self.mail.send("first-mate", "escalation", {}, "run:r1")

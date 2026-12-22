@@ -91,6 +91,7 @@ runwright/
   adapters/git_worktrees.py     through `git` (subprocess), under `~/.runwright/worktrees/`
   adapters/fake_sessions.py     in memory: workers, sessions; scriptable (programmed worker answers)
   adapters/tmux.py              through `tmux` (subprocess): a session is a window of Runwright's own server
+                                (`@runwright`), its agent the pane that carries the handle, whatever stands beside it
   adapters/sqlite_mail.py       the mail in SQLite, `~/.runwright/mail.db` (§7.2)
   adapters/sqlite_store.py      SQLite; `:memory:` serves as the fake
   dashboard/server.py           http.server, read-only on the database, 127.0.0.1; only writes: the dock (§8.4) and, through the caller's `shipyard` provider, `POST /api/shipyard/check` (the verdict of a text) and `/save` (the file of a workflow: the only thing the server has written, never a commit); four reads outside the database: `GET /api/shipyard/workflows`, `/workflow`, `/blocks` and `/commands`, returned by the same provider
