@@ -316,5 +316,12 @@ class RestartTest(TmuxCase):
             self.sessions.restart_in_terminal(handle, "runwright monitor")
 
 
+class TrustsTest(TmuxCase):
+    def test_c5_the_trust_is_read_with_the_environment_of_the_sessions(self):
+        with mock.patch("runwright.tool_trust.status", return_value="untrusted") as status:
+            self.assertEqual(self.sessions.trusts("claude", "/r/app"), "untrusted")
+        status.assert_called_once_with("claude", "/r/app", environ=self.environ)
+
+
 if __name__ == "__main__":
     unittest.main()

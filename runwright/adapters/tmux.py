@@ -12,6 +12,7 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
+from runwright import tool_trust
 from runwright.ports.sessions import MACHINE_GROUP, SessionsUnavailable
 
 SOCKET = "runwright"
@@ -83,6 +84,11 @@ class Tmux:
         code, output = self._call(["kill-window", "-t", window.id])
         if code != 0 and terminal in self._windows():
             raise SessionsUnavailable(f"tmux could not close the session {terminal}: {output.strip()}")
+
+    # ---------- the agent tools ----------
+
+    def trusts(self, cli: str, folder: str) -> str:
+        return tool_trust.status(cli, folder, environ=self._environ)
 
     # ---------- the details ----------
 
