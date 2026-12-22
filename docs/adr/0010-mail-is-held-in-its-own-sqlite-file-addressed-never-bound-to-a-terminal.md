@@ -45,10 +45,12 @@ over from Orca.
    `ask_id`, when it has no answer and no message carrying it is still unread. The run may have read it then dropped
    it (parked then resumed, `reask` or `resume` instead of an answer): without this, the worker waited for nothing
    until `worker.dead`. A run that still holds the question (its relay is pending, its escalation is open) does
-   nothing new; one that dropped it relays or escalates it again. During a `consult`, a question of any other worker
-   than the consulted one is only journaled: the consult's report restarts the node and stops its workers, and a
-   question left without an answer is sent again when it is asked again. An answer withdraws the question still
-   unread in the run's mailbox, so that a question sent again is not taken up once answered.
+   nothing new; one that dropped it relays or escalates it again. A second question to a role, while the first is
+   relayed, is no longer refused: it stays open, and is relayed when it is asked again after the relay. During a
+   `consult`, a question of any other worker than the consulted one is only journaled: the consult's report restarts
+   the node and stops its workers, and a question left without an answer is sent again when it is asked again. An
+   answer withdraws the question still unread in the run's mailbox, so that a question sent again is not taken up
+   once answered.
 5. **Nothing of the engine's protocol changes**: read without consuming, deduplicate by message id (`store.seen`),
    acknowledge. The message ids are Runwright's own (`uuid4`).
 6. **Nothing is carried over from Orca.** No code reads an Orca mailbox, `orca-boxes.json` is neither read nor

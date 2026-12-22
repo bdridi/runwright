@@ -168,6 +168,56 @@ class HeldQuestionTest(AskAgainCase):
         self.assertEqual(self.ask(to="architect"), "sqlite")
 
 
+class SecondQuestionTest(AskAgainCase):
+    """A worker asks a second question while its first one is relayed: it waits, and is relayed after the first."""
+
+    FIRST, SECOND = {"to": "architect", "question": "which lib?"}, {"to": "product", "question": "which name?"}
+
+    def asking_both(self):
+        self.orch.script("architect", [{"silent": True}])
+        self.orch.script("product", [{"silent": True}])
+        run = self.started_run()
+        self.ask(**self.FIRST)
+        run.play(wait=False)
+        for _ in range(3):
+            self.assertIsNone(self.ask(**self.SECOND))
+            self.assertEqual(run.play(wait=False), "waiting")
+        return run
+
+    def end_relay(self, run, summary):
+        relay = run.state.waiting["units"][0]["relay"]["worker"]
+        self.say("report", {"result": "done", "summary": summary, "unit": CODE + ":relay"}, relay)
+        run.play(wait=False)
+
+    def test_the_second_question_is_relayed_once_the_first_is_answered_and_each_gets_its_answer(self):
+        run = self.asking_both()
+        self.assertEqual(self.roles_started(), ["developer", "architect"])
+        self.end_relay(run, "sqlite")
+
+        self.assertIsNone(self.ask(**self.SECOND))
+        run.play(wait=False)
+        self.assertEqual(self.roles_started(), ["developer", "architect", "product"])
+        self.assertIn("which name?", self.orch.started[-1]["prompt"])
+        self.end_relay(run, "Orchard")
+
+        self.assertEqual(self.ask(**self.FIRST), "sqlite")
+        self.assertEqual(self.ask(**self.SECOND), "Orchard")
+        self.assertEqual(self.answered(), ["a1", "a2"])
+
+    def test_a_question_that_waits_for_the_relay_counts_as_a_round_only_when_it_is_relayed(self):
+        self.config["max_exchange_rounds"] = 2
+        run = self.asking_both()
+        self.end_relay(run, "sqlite")
+        self.ask(**self.SECOND)
+        self.assertEqual(run.play(wait=False), "waiting")
+        self.assertEqual(run.state.waiting["units"][0]["rounds"], 2)
+        self.end_relay(run, "Orchard")
+
+        self.ask(to="architect", question="one more?")
+        self.assertEqual(run.play(wait=False), "escalated")
+        self.assertEqual([body["cause"] for body in self.escalations()], ["code.loop"])
+
+
 class DuringAConsultTest(AskAgainCase):
     """The owner answers a question with a `consult`: the run deals with it, its asker asks it again meanwhile."""
 

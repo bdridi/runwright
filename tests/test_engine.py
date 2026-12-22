@@ -346,10 +346,10 @@ class TestSecondQuestion(EngineCase):
         self._during_a_relay("C3?", "product")
         self.assertEqual(self.mail.answers, [])
 
-    def test_another_question_is_refused_to_the_asker(self):
+    def test_another_question_stays_unanswered_too(self):
         self._during_a_relay("other tech?", "architect")
-        self.assertEqual([ask_id for ask_id, _ in self.mail.answers], ["q2"])
-        self.assertIn("Not relayed", self.mail.answers[0][1])
+        self.assertEqual(self.mail.answers, [])
+        self.assertEqual([e["data"]["ask_id"] for e in self.store.kinds("question")], ["q1", "q2"])
 
 
 class TestSilentRelay(EngineCase):
@@ -431,7 +431,7 @@ class TestAnswerWithoutRelay(EngineCase):
 
 
 class TestLateAnswer(EngineCase):
-    def test_an_answer_arriving_after_its_node_is_attached_to_the_open_escalation(self):
+    def test_an_answer_arriving_after_its_node_is_kept_in_the_journal_and_leaves_the_escalation_as_it_is(self):
         self.orch.script("developer", [{"question": "C3?", "to": "product", "ask_id": "q1"}])
         self.orch.script("product", [{"silent": True}])
         wf = workflow("code", node("code", "role", "developer", {"done": "escalate"}))
@@ -442,8 +442,9 @@ class TestLateAnswer(EngineCase):
         self.assertEqual(run.play(wait=False), "escalated")
         self.mail.send("run:r1", "report", {"result": "done", "summary": "restate C3", "unit": unit + ":relay"}, "w2")
         run.play(wait=False)
-        late = run.state.waiting["escalation"]["late_answers"]
-        self.assertEqual([a["answer"] for a in late], ["restate C3"])
+        [late] = self.store.kinds("answer")
+        self.assertEqual((late["data"]["answer"], late["data"]["by"], late["data"]["late"]), ("restate C3", "w2", True))
+        self.assertEqual(run.state.waiting["escalation"], {"cause": "code.done", "ask_id": None})
 
 
 class TestUndeliverableAnswerRemedy(EngineCase):
