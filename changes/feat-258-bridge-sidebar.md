@@ -1,0 +1,1 @@
+`runwright bridge` shows every session in one tmux view: a sidebar on the left lists them by project, a click or Enter shows one and gives it the keyboard, the line under the mouse lights up, and a long list scrolls. Closing it stops nothing.

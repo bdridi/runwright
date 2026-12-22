@@ -1,6 +1,7 @@
 """The bridge's sidebar: the list of the open sessions, by project, on the left of the bridge (ADR 0011, decision 8).
 
-It reads the windows of Runwright's tmux server that carry a handle, and shows the chosen one in the bridge's right pane.
+It reads the windows of Runwright's tmux server that carry a handle, and shows the chosen one in the bridge's right
+pane.
 """
 
 import contextlib
@@ -137,7 +138,8 @@ def pinned(lines: list[Line], top: int) -> str:
     return next(line.entry.group for line in reversed(lines[:top + 1]) if line.kind == "heading")
 
 
-def render(lines: list[Line], top: int, height: int, width: int, shown: str | None, lit: str | None) -> list[list[Segment]]:
+def render(lines: list[Line], top: int, height: int, width: int, shown: str | None,
+           lit: str | None) -> list[list[Segment]]:
     """The rows of the pane, from the first to the last one written; the marks cover the first and the last one."""
     rows = [_row(line, width, shown, lit) for line in lines[top:top + height]]
     above, below = hidden(lines, top, height)
@@ -245,7 +247,8 @@ def theme_of(reply: str) -> str | None:
 class Factory:
     """Runwright's sessions, as the bridge shows them: a client of their server, nested in the bridge's right pane."""
 
-    def __init__(self, right_pane: str, call, ports, environ=os.environ, factory: str = tmux.SOCKET, view: str = bridge.SOCKET):
+    def __init__(self, right_pane: str, call, ports, environ=os.environ, factory: str = tmux.SOCKET,
+                 view: str = bridge.SOCKET):
         self._right_pane, self._call, self._ports, self._environ = right_pane, call, ports, environ
         self._factory, self._view = factory, view
         self._client = self._tmux(view, ["display-message", "-p", "-t", right_pane, "#{pane_tty}"]).strip()
@@ -261,7 +264,8 @@ class Factory:
     def show(self, entry: Entry) -> None:
         """Show the agent's own pane and give it the keyboard, out of the mode (scrolled up, a menu) it was left in."""
         target = entry.pane or entry.window
-        self._tmux(self._factory, ["switch-client", "-c", self._client, "-t", target, ";", "copy-mode", "-q", "-t", target])
+        self._tmux(self._factory, ["switch-client", "-c", self._client, "-t", target, ";",
+                                   "copy-mode", "-q", "-t", target])
         self.focus()
 
     def focus(self) -> None:
@@ -366,6 +370,7 @@ class _View:
         if self._clock() < self._refresh_at:
             return
         self._refresh_at = self._clock() + REFRESH_SECONDS
+        self._screen.redrawwin()  # what was written while tmux resized the pane is broken, and curses does not know it
         self._write(ASK_BACKGROUND)  # each time: another terminal may be attached
         before = self._shown
         self._entries, self._shown = refreshed(self._factory, before)
@@ -387,6 +392,8 @@ class _View:
     def _obey(self, key: int) -> None:
         if key == ESCAPE:
             self._hear(read_reply(self._screen))
+        elif key == curses.KEY_RESIZE:
+            self._refresh_at = -math.inf
         elif key in ARROWS:
             self._light_next(ARROWS[key])
         elif key in PAGES:

@@ -1,3 +1,107 @@
-"""`runwright bridge`: the director's view of every session, on a tmux server of its own (ADR 0011, decision 8)."""
+"""`runwright bridge`: the director's view of every session, on a tmux server of its own (ADR 0011, decision 8).
 
-SOCKET = "runwright-bridge"
+Two panes: the sidebar on the left (`sidebar.py`); on the right, a client of Runwright's own server, nested, that shows
+one session. It is only a view: nothing an agent needs lives here, and closing it stops nothing.
+"""
+
+import os
+import shlex
+import shutil
+import subprocess
+import sys
+
+from runwright.adapters import tmux
+from runwright.config import plugin_root
+from runwright.ports.sessions import MACHINE_GROUP, SessionsUnavailable
+
+SOCKET, SESSION = "runwright-bridge", "bridge"
+WIDTH = 28  # columns of the sidebar
+OPTIONS = (("-g", "default-shell", "/bin/sh"), ("-g", "prefix", "None"), ("-g", "prefix2", "None"),
+           ("-g", "status", "off"), ("-g", "mouse", "on"), ("-g", "default-terminal", "tmux-256color"), ("-s", "escape-time", "0"),
+           ("-s", "extended-keys", "on"), ("-s", "set-clipboard", "on"), ("-g", "focus-events", "on"),
+           ("-g", "pane-border-style", "fg=colour238"), ("-g", "pane-active-border-style", "fg=colour238"))
+KEYS = (["bind-key", "-n", "F12", "select-pane", "-t", ":.+"],  # the way to the sidebar by the keyboard
+        ["bind-key", "-n", "M-Enter", "send-keys", "S-Enter"],  # for a terminal that cannot send Shift+Enter
+        ["unbind-key", "-n", "MouseDrag1Border"])
+
+
+def sidebar_command(right_pane: str) -> str:
+    """This very version's sidebar, whatever `runwright` the PATH holds."""
+    return shlex.join(["exec", sys.executable, str(plugin_root() / "bin" / "runwright"), "sidebar", right_pane])
+
+
+def open_bridge(call=tmux.call, environ=os.environ, isatty=lambda: sys.stdin.isatty(), factory: str = tmux.SOCKET,
+                view: str = SOCKET, sidebar=sidebar_command) -> int:
+    """Show the bridge on the caller's terminal until they leave: the one already open, else a new one."""
+    return _Bridge(call, environ, factory, view, sidebar).open(isatty())
+
+
+class _Bridge:
+    def __init__(self, call, environ, factory: str, view: str, sidebar):
+        self._call, self._environ, self._env = call, environ, tmux.outside_tmux(environ)
+        self._factory, self._view, self._sidebar = factory, view, sidebar
+
+    def open(self, in_a_terminal: bool) -> int:
+        self._refuse_where_it_cannot_open(in_a_terminal)
+        self._build_what_is_missing()
+        self._fit_terminal()
+        self._copy_to_the_clipboard()
+        return subprocess.call(["tmux", "-L", self._view, "attach-session", "-t", f"={SESSION}"], env=self._env)
+
+    def _refuse_where_it_cannot_open(self, in_a_terminal: bool) -> None:
+        if not in_a_terminal:
+            raise SessionsUnavailable("the bridge needs a terminal: run it in your own terminal application")
+        if self._is_inside_the_factory():
+            raise SessionsUnavailable("open the bridge from your own terminal: this one is a session it shows")
+        if self._call(["has-session"], self._factory, self._env)[0] != 0:
+            raise SessionsUnavailable("nothing is open: run `runwright setup`")
+
+    def _is_inside_the_factory(self) -> bool:
+        """A session of an agent, or a window the director opened beside them."""
+        server = os.path.basename(self._environ.get("TMUX", "").split(",")[0])
+        return bool(self._environ.get("RUNWRIGHT_SESSION")) or server == self._factory
+
+    def _build_what_is_missing(self) -> None:
+        """The two panes; only the sidebar when it is the one that ended."""
+        code, panes = self._call(["list-panes", "-t", f"={SESSION}:", "-F", "#{pane_id}"], self._view, self._env)
+        open_panes = panes.split() if code == 0 else []
+        if len(open_panes) < 2:
+            self._add_sidebar(open_panes[0] if open_panes else self._start())
+
+    def _start(self) -> str:
+        """Start the server with its right pane; return its id. The director's tmux configuration is not read."""
+        options = [word for option in OPTIONS for word in ("set-option", *option, ";")]
+        return self._ask(["-f", "/dev/null", "start-server", ";", *options,
+                          "new-session", "-d", "-s", SESSION, "-P", "-F", "#{pane_id}", self._client_command()])
+
+    def _client_command(self) -> str:
+        """A director who detaches by reflex is attached again; when Runwright's server ends, so does the bridge."""
+        factory, view = shlex.quote(self._factory), shlex.quote(self._view)
+        return (f"while tmux -L {factory} has-session 2>/dev/null; do "
+                f"env -u TMUX -u TMUX_PANE tmux -L {factory} attach-session -t ={MACHINE_GROUP} || sleep 1; done; "
+                f"tmux -L {view} kill-server")
+
+    def _add_sidebar(self, right_pane: str) -> None:
+        width = str(WIDTH)
+        sidebar = self._ask(["split-window", "-h", "-b", "-d", "-l", width, "-t", right_pane, "-P", "-F", "#{pane_id}",
+                             self._sidebar(right_pane)])
+        # this hook, since tmux 3.2 has no `window-resized`
+        self._ask(["set-hook", "-g", "window-layout-changed", f"resize-pane -t {sidebar} -x {width}"])
+        for keys in KEYS:
+            self._ask(keys)
+
+    def _fit_terminal(self) -> None:
+        """At each opening: the bridge outlives the terminal it was opened in. Apple's is asked for no extended keys."""
+        features = "xterm*:title" if self._environ.get("TERM_PROGRAM") == "Apple_Terminal" else "xterm*:extkeys"
+        self._ask(["set-option", "-s", "terminal-features[20]", features])
+
+    def _copy_to_the_clipboard(self) -> None:
+        """Through macOS's own command: Apple's Terminal does not always take what tmux copies."""
+        if shutil.which("pbcopy", path=self._environ.get("PATH")):
+            self._call(["set-option", "-s", "copy-command", "pbcopy"], self._factory, self._env)
+
+    def _ask(self, args: list[str]) -> str:
+        code, output = self._call(args, self._view, self._env)
+        if code != 0:
+            raise SessionsUnavailable(f"tmux could not open the bridge: {output.strip()}")
+        return output.strip()

@@ -25,6 +25,24 @@ runwright workflows        # the six built-in workflows must be "ok"
 runwright status           # "Live runs (0)", "Open escalations (0)"
 ```
 
+### The bridge
+
+`runwright bridge`, typed in your own terminal, shows every open session in one view: the list on the left, by project,
+and the session shown on the right, the first-mate at first.
+
+- **Show a session**: click its line; what you type goes to it at once. By the keyboard: F12 (Fn+F12 on a Mac) goes to
+  the list and back, the arrows choose, Enter shows. A session left scrolled up, or in one of tmux's menus, comes back at
+  its prompt.
+- **A long list**: the wheel, PageUp / PageDown, Home / End, or a click on `▲ 27 more` / `▼ 3 more`.
+- **A line stays** as long as its window is open, even when its agent has ended. A window you open yourself with tmux is
+  not listed.
+- **Close it**: `q` in the list, or close the terminal. No session stops, and `runwright bridge` shows the same view.
+- **After an upgrade**: `q`, then `runwright bridge`; an open bridge still runs the former list.
+
+In Apple's Terminal: keep *View > Allow Mouse Reporting* ticked; hold Fn while dragging to select with Terminal itself; a
+new line in Claude is Ctrl+J, a backslash then Enter, or Option+Enter when *Use Option as Meta Key* is ticked (Settings >
+Profiles > Keyboard).
+
 ## 2. Prepare the project
 
 In the project folder: `/runwright:init-project`. It writes `.runwright/config.toml` (the project, its repos, the proof

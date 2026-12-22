@@ -363,6 +363,7 @@ class StubScreen:
         self.keys, self.height = list(keys), height
         self.rows: list[str] = []
         self.drawn: list[list[str]] = []
+        self.repainted = 0
 
     def getch(self):
         return self.keys.pop(0)
@@ -384,6 +385,9 @@ class StubScreen:
 
     def timeout(self, milliseconds):
         pass
+
+    def redrawwin(self):
+        self.repainted += 1
 
 
 NOTHING = -1  # what `getch` answers when nothing came in time
@@ -501,6 +505,10 @@ class RunTest(unittest.TestCase):
         screen = StubScreen([NOTHING, NOTHING, ord("q")], 20)
         sidebar.run(screen, factory_on(self.servers), self.written.append, lambda: self.now + 3 * len(screen.drawn))
         self.assertEqual((screen.drawn[0][0], screen.drawn[-1][0]), ("", "machine"))
+
+    def test_a_resized_pane_is_painted_again(self):
+        self.assertEqual(self.play(NOTHING).repainted, 1)
+        self.assertEqual(self.play(curses.KEY_RESIZE).repainted, 2)
 
     def test_a_row_that_cannot_be_written_during_a_resize_is_skipped(self):
         screen = StubScreen([ord("q")])

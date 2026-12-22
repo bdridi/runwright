@@ -10,7 +10,7 @@ import uuid
 from dataclasses import asdict, replace
 from pathlib import Path
 
-from runwright import (actions, backlog, building, capacity, commands as director_commands, config_file, defects, dock as docking, finish, folder_trust, launch as launching, machine,
+from runwright import (actions, backlog, bridge, building, capacity, commands as director_commands, config_file, defects, dock as docking, finish, folder_trust, launch as launching, machine,
                        publish as publishing, quota, rework, doctor as doctoring, doctor_report, effective, filing,
                        drafts as issue_drafts, instructions, journal, routing, scope, shipyard, upgrade as upgrading, workflow as workflows,
                        specs, waiting_snapshot, workspace as workspaces)
@@ -257,6 +257,11 @@ def _upgrade(args, wiring) -> int:
 def _attach(args, wiring) -> int:
     ports, config = wiring(args.project_dir)
     return ports.sessions.attach(project_name(args.project, config) if args.project else MACHINE_GROUP)
+
+
+def _bridge(args, wiring) -> int:
+    _refuse_a_bridge_without_tmux()
+    return bridge.open_bridge()
 
 
 def _sidebar(args, wiring) -> int:
@@ -1161,6 +1166,9 @@ def _add_machine(commands) -> None:
                    examples=['runwright attach', 'runwright attach orchard'])
     sub.add_argument("project", nargs="?", help="alias or owner/repo (default: the first-mate, the monitor and the dashboard)")
     sub.set_defaults(wiring=wire_read_only)
+    _command(commands, "bridge", _bridge, "Show every open session in one view: the list on the left, by project, a click "
+                                          "or Enter to show one; closing it stops nothing.",
+                   examples=['runwright bridge'])
     sub = _command(commands, "sidebar", _sidebar, "The list of the sessions, in the left pane of the bridge.")
     sub.add_argument("right_pane", help="the pane of the bridge that shows the sessions")
     sub.set_defaults(wiring=wire_read_only)
