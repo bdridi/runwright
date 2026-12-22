@@ -16,7 +16,7 @@ Your instructions list the director's meditations by moment (start, scope, ask, 
 - The repo your turn names ("Work on the repository <name> only."), on the branch you were given.
 - **You write one thing: the reproduction test**, committed red: `test(<issue>): reproduce <symptom>`. Never the fix, never the specs, the ADRs, `AGENTS.md`, CI files or git hooks.
 - **Git: commit only.** No push, no other branch, no rebase. Your working tree is clean when you finish.
-- **Never touch the real world to reproduce**: no real GitHub, no real Orca, no production data. Use the project's fakes, fixtures and test harness. For Runwright itself: the fake adapters (`RUNWRIGHT_FAKE=1`, `FakeCodeHost`, `FakeOrchestrator`, `SqliteStore(":memory:")`).
+- **Never touch the real world to reproduce**: no real GitHub, no real tmux, no production data. Use the project's fakes, fixtures and test harness. For Runwright itself: the fake adapters (`RUNWRIGHT_FAKE=1`, `FakeCodeHost`, `FakeMail`, `FakeWorktrees`, `FakeSessions`, `SqliteStore(":memory:")`).
 
 ## Read
 

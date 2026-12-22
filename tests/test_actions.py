@@ -901,8 +901,8 @@ class TestTheWorktreeOfABranchThatHasOne(unittest.TestCase):
 
 
 class TestPushOfASuffixedBranch(unittest.TestCase):
-    """#29: relaunching an issue whose branch already exists; Orca suffixes the worktree's branch (`-3`), the slot keeps
-    the requested name, and `push` pushes the old local branch of that name instead of the validated HEAD."""
+    """#29: relaunching an issue whose branch already existed; Orca suffixed the worktree's branch (`-3`), the slot kept
+    the requested name, and `push` pushed the old local branch of that name instead of the validated HEAD."""
 
     def setUp(self):
         import tempfile
@@ -921,7 +921,7 @@ class TestPushOfASuffixedBranch(unittest.TestCase):
         self._commit("f.txt", "old\n", "feat: first pass")
         _git(self.wt, "push", "-q", "-u", "origin", "runwright/16-x")
         self.old = _git(self.wt, "rev-parse", "HEAD")
-        # The relaunch: the name is taken, Orca creates the worktree on `runwright/16-x-3`; the developer works there.
+        # The relaunch: the name is taken, the worktree is on `runwright/16-x-3`; the developer works there.
         _git(self.wt, "checkout", "-q", "-b", "runwright/16-x-3")
         self._commit("f.txt", "valid\n", "fix: review notes")
         self.validated = _git(self.wt, "rev-parse", "HEAD")

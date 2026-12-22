@@ -3,7 +3,7 @@
     python3 -m runwright.dashboard.server ~/.runwright/runwright.db --port 7800
 
 It reads the database (schema of `docs/architecture.md` §7), through a `mode=ro` connection: no agent log, no call to
-GitHub nor Orca. Only listens on 127.0.0.1.
+GitHub nor tmux. Only listens on 127.0.0.1.
 
 JSON API:
 - `/api/overview?since=<version>`: live runs (each with `worker`, who holds it: `at_work.py`, and `progress`, how far

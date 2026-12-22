@@ -1,7 +1,7 @@
 # Runwright
 
 Runwright puts Claude agents to work on a GitHub
-project, in Orca, with no session relaying in between: reliable, light, flexible, extensible.
+project, in tmux, with no session relaying in between: reliable, light, flexible, extensible.
 
 The idea fits in one sentence: **what is mechanical is played by Python, what takes judgement is given to an
 agent**. A workflow describes in YAML what has to be done; a dumb engine executes it step by step; the agents only write
@@ -16,10 +16,10 @@ what takes thinking (a spec, a plan, code, a review, a decision).
                  └ launches ► captain ─ launches ► run ── one per workflow in progress
                              one per mission     │  (one issue, or none: shaping)
                                                  │
-   messages: Orca mailboxes ◄────────────────────┤  role reports, facts, remedies, escalations
+   messages: mailboxes (SQLite) ◄────────────────┤  role reports, facts, remedies, escalations
         ▲                                        │
      monitor (only one, observes)                ├─► eventStore: the journal (SQLite, the dashboard)
-                                                 └─► codeHost (GitHub) · orchestrator (Orca)
+                                                 └─► codeHost (GitHub) · mail (SQLite) · worktrees (git) · sessions (tmux)
 ```
 
 ### The pieces
@@ -29,7 +29,7 @@ what takes thinking (a spec, a plan, code, a review, a decision).
   (`gate`) or a group played together (`parallel`). Each result leads to the next node (`on:`), with capped
   returns (`max`); an unexpected result escalates.
 - **Run**: the execution of a workflow on an issue (building) or a request (shaping). It runs in its own
-  Orca terminal (`runwright run <id>`), saves its state after each step and resumes where it stopped; its actions
+  tmux window (`runwright run <id>`), saves its state after each step and resumes where it stopped; its actions
   are idempotent. It launches the **workers** (Claude sessions, one per role turn) and reads their reports.
 - **Roles**: `product` (frames the need), `architect` (the technical plan), `developer` (the code), `reviewer` (the
   review). Each has its skill, its model and the list of results it may return.
@@ -37,7 +37,7 @@ what takes thinking (a spec, a plan, code, a review, a decision).
   **mission** (a `Mission` issue whose sub-issues are its items). They launch the runs, answer escalations with remedies (`retry`, `send_back`,
   `answer`, `park`…) under their **charter**, and note what they decided alone. At rest, they consume nothing.
 - **Monitor**: only one per machine. It observes (GitHub, the runs, the workers), sends **facts** (`issue.triggered`,
-  `run.done`, `ci.red`, `worker.dead`…) and wakes an agent as soon as its Orca mailbox has unread mail.
+  `run.done`, `ci.red`, `worker.dead`…) and wakes an agent as soon as its mailbox has unread mail.
 - **Director**: you. The last resort, not the first question. You approve what is published (`proposed` →
   `ready`), start the missions, settle what the charter forbids.
 - **Journal**: a SQLite database (`~/.runwright/runwright.db`): runs, events, missions, costs. The **dashboard**
@@ -122,8 +122,8 @@ use `build`.
 
 ## Installation
 
-Requirements: macOS or Linux, a recent `python3` (standard library only), `git`, `gh` logged in (scope `repo`),
-`claude` (Claude Code) and the **Orca application open**.
+Requirements: macOS or Linux, `python3` 3.15 or later (standard library only), `git`, `gh` logged in (scope `repo`),
+`claude` (Claude Code) and `tmux` 3.2 or later (macOS: `brew install tmux`).
 
 Three moves (the repo is private: `gh` or git must be able to clone it):
 
@@ -139,15 +139,20 @@ To try an unpublished branch, a local marketplace remains possible: `claude plug
    setup` (the plugin's copy, `${CLAUDE_PLUGIN_ROOT}/bin/runwright setup`, as long as `runwright` is not in the
    `PATH`). This command:
    - creates `~/.runwright/` and, if missing, `~/.runwright/config.toml` with every setting commented out;
-   - installs the **launcher** `~/.local/bin/runwright` (and warns if `~/.local/bin` is not in the `PATH`);
-   - opens the first-mate's mailbox and three Orca terminals in `~/.runwright/`: the **first-mate**, the **monitor**
-     and the **dashboard** (never twice: running the command again only recreates what is dead).
+   - installs the **launcher** `~/.local/bin/runwright` (and warns if `~/.local/bin` is not in the `PATH`:
+     the monitor and the dashboard then cannot start; `docs/getting-started.md` says how to recover);
+   - opens three tmux windows in `~/.runwright/`: the **first-mate**, the **monitor** and the **dashboard** (never
+     twice: running the command again only recreates what is dead). They live on Runwright's own tmux server, in the
+     session `machine`: `runwright attach` shows them, and leaving stops nothing.
 
-   The skill then registers your projects in `~/.runwright/config.toml` and gives you the dashboard address.
+   The skill then registers your projects in `~/.runwright/config.toml` and gives you the dashboard address. Before the
+   first launch, accept the workers' permission mode (`docs/getting-started.md`, *Before you start*).
 
 Then, in each project: **`/runwright:init-project`** (its config `.runwright/config.toml` with the proof command
 active and every other setting commented out,
 its `AGENTS.md`, the issue types and the `Runwright Status`, `Runwright Size` and `Runwright Trust` fields on GitHub).
+It ends with a question of Claude Code, whether it trusts each repository: answer it in your own terminal, in
+`runwright attach <project>`; until then a launch is refused.
 The step by step of a first try is in `docs/getting-started.md`.
 
 ### The launcher
@@ -205,7 +210,7 @@ scratch: their conversation is lost, their mailbox and charter put them back to 
 
 | Command | Does |
 |---|---|
-| `runwright launch <workflow> --project owner/repo [--issue N \| --request "..."] [--trust <level>] [--gate <gate>=ask]` | checks capacity, owner and *Blocked by*, freezes trust and gates, creates the run, opens it in an Orca terminal |
+| `runwright launch <workflow> --project owner/repo [--issue N \| --request "..."] [--trust <level>] [--gate <gate>=ask]` | checks capacity, owner and *Blocked by*, freezes trust and gates, creates the run, opens it in a tmux window |
 | `runwright next --project p [--issue N ...]` | launches what the status of each issue triggers, through the `[triggers]` table (the issue's block only replaces the workflow of a cell) |
 | `runwright rework --project owner/repo --issue N [--anyway]` | moves the issue to `rework`; refused while a spike naming it as source is still running, unless `--anyway` |
 | `runwright file-issue (--runwright \| --project p) --type Bug\|Task\|Feature\|Opportunity\|Idea\|Need\|Spike ...` | files an issue (`--status none`, repeatable `--label`; no status by default for an Idea or a Need); with `--observation-file`, a defect seen by an agent, deduplicated by its signature |
@@ -214,6 +219,10 @@ scratch: their conversation is lost, their mailbox and charter put them back to 
 | `runwright abandon <id>` | gives up on a `parked` or `failed` run, or an open interactive shaping: removes its worktrees, leaves the branches (named) and the PR |
 | `runwright status [--project p]` | live runs, awaited workers, open escalations, parked runs that can resume, active missions |
 | `runwright journal <run> [--node n] [--kind k] [--last N] [--full]` | the events of a run, one readable line each; `--full` shows their whole data (read-only) |
+| `runwright attach [<project>]` | shows the windows of a project's agents, or those of the first-mate, the monitor and the dashboard; leaving stops nothing |
+| `runwright trust [--project p]` | has each agent tool ask once whether it trusts each repository of the project; you answer in `runwright attach <project>` |
+| `runwright doctor [--project p]` | checks the machine and each registered project, with the fix of what fails (read-only) |
+| `runwright tell <address> "<text>"` | drops a note in the mailbox of the first-mate or of a captain |
 | `runwright check [--as <address>]` | reads and acknowledges an agent's mailbox |
 | `runwright remedy <run> <remedy> [--node --instruction --role --answer --repo --decided-alone]` | answers an escalation |
 | `runwright mission start\|reload\|report\|close --project p --issue N` | a mission (a `Mission` issue) |
@@ -231,8 +240,8 @@ scratch: their conversation is lost, their mailbox and charter put them back to 
 
 Variables: `RUNWRIGHT_CALLER` (or `--caller`) says who is speaking (`first-mate` by default, or
 `captain:<project>:<mission issue>`; for `dock` and `sail`, `director` by default); `RUNWRIGHT_FAKE=1` plugs in the
-in-memory adapters, without GitHub or Orca; `RUNWRIGHT_HOME` (default `~/.runwright`) and `RUNWRIGHT_DB` move the
-machine config and the database.
+in-memory adapters, without GitHub, git worktrees nor tmux; `RUNWRIGHT_HOME` (default `~/.runwright`) and
+`RUNWRIGHT_DB` move the machine config and the database.
 
 ## Configuration
 
@@ -275,8 +284,9 @@ note in English, see `changes/README.md`). On merge to `main`, the GitHub workfl
 tags it `vX.Y.Z` and publishes the release. Runwright is also a Runwright project (`.runwright/`): its defects, filed
 by the first-mate or a captain (`runwright file-issue --runwright`), go to `heal`.
 
-Python 3.15, standard library only. The tests never call the real GitHub nor the real Orca (every port
-has a `fake` adapter), nor the real `~/.runwright` or `~/.local/bin`. The engine (`runwright/engine.py` and its
+Python 3.15, standard library only. Every port has a `fake` adapter: the tests never call the real
+GitHub, nor touch the real `~/.runwright` or `~/.local/bin`; real tmux only on a throwaway socket, real git only in
+temporary folders. The engine (`runwright/engine.py` and its
 satellites) has a budget of 500 lines, checked by `tests/test_engine_budget.py`. The repo rules are in `AGENTS.md`.
 
 To go further: `docs/vision.md` (the why), `docs/architecture.md` (the contract between modules),
