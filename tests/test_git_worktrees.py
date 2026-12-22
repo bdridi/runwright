@@ -237,6 +237,21 @@ class TestABranchThatExistsKeepsItsName(WorktreesOfAClone):
         self.assertEqual([], self.branches())
         self.assertEqual("mine", (taken / "notes.txt").read_text())
 
+    def test_a_worktree_in_the_middle_of_a_rebase_is_refused_without_advising_to_move_it(self):
+        """git shows it on no branch meanwhile; moved away, the next prune would drop the state of the rebase."""
+        path = self.create()
+        commit(path, "ours")
+        git(self.clone, "push", "-q", "origin", f"{commit(self.clone, 'theirs')}:main")
+        with self.assertRaisesRegex(AssertionError, "CONFLICT"):
+            git(path, "rebase", "origin/main")
+
+        with self.assertRaisesRegex(WorktreeError, "on no branch.*finish or abort") as refusal:
+            self.create()
+
+        self.assertNotIn("move it away", str(refusal.exception))
+        git(path, "rebase", "--abort")
+        self.assertTrue(os.path.samefile(path, self.create()))
+
     def test_two_branches_that_want_the_same_folder_do_not_share_it(self):
         self.create("feat/12-sign-in")
 

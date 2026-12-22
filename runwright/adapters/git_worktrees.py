@@ -42,7 +42,7 @@ class GitWorktrees:
             self._forget_deleted_folders(repo_path)
             if living := self._worktree_of(repo_path, branch):
                 return living
-            _check_free(path)
+            self._check_free(repo_path, path)
             self._fetch(repo_path)
             return self._add(repo_path, branch, path)
 
@@ -76,7 +76,7 @@ class GitWorktrees:
 
     def _worktree_of(self, repo: str, branch: str) -> str | None:
         """The path of the worktree the branch is checked out in, wherever it is; None if it has none."""
-        clone, *linked = _entries(self._must(["worktree", "list", "--porcelain"], repo))
+        clone, *linked = self._entries(repo)
         if _holds(clone, branch):
             raise WorktreeError(f"branch {branch} is checked out in the clone itself, {_path(clone)}: "
                                 f"check out another branch there, then retry")
@@ -88,6 +88,20 @@ class GitWorktrees:
                                 f"`git -C {shlex.quote(_path(clone))} worktree remove --force --force "
                                 f"{shlex.quote(_path(found))}`, then retry")
         return _path(found)
+
+    def _check_free(self, repo: str, path: str) -> None:
+        """Refuse a target folder that holds something: git would create the branch, then fail."""
+        if any(_is_detached(entry) and _same_folder(_path(entry), path) for entry in self._entries(repo)):
+            raise WorktreeError(f"{path} is a worktree on no branch, in the middle of a rebase or of a detached "
+                                f"checkout: finish or abort what is in progress there, then retry")
+        if os.path.lexists(path) and not (os.path.isdir(path) and not os.listdir(path)):
+            raise WorktreeError(f"{path} already exists and is not the worktree of this branch: move it away, "
+                                f"then retry")
+
+    def _entries(self, repo: str) -> list[list[str]]:
+        """What git lists: the lines of each worktree, the clone first."""
+        listing = self._must(["worktree", "list", "--porcelain"], repo)
+        return [entry.splitlines() for entry in listing.strip().split("\n\n")]
 
     def _fetch(self, repo: str, attempts: int = FETCH_ATTEMPTS) -> None:
         """Fetch, again when another run's fetch of the same clone, outside the lock, moved the ref first."""
@@ -150,17 +164,11 @@ class GitWorktrees:
         return output
 
 
-def _check_free(path: str) -> None:
-    """Refuse a target folder that holds something: git would create the branch, then fail."""
-    if os.path.lexists(path) and not (os.path.isdir(path) and not os.listdir(path)):
-        raise WorktreeError(f"{path} already exists and is not the worktree of this branch: move it away, then retry")
+def _same_folder(one: str, other: str) -> bool:
+    return os.path.realpath(one) == os.path.realpath(other)
 
 
-# --- `git worktree list --porcelain`: one entry per worktree, the clone first ------------------
-
-def _entries(listing: str) -> list[list[str]]:
-    return [entry.splitlines() for entry in listing.strip().split("\n\n")]
-
+# --- one entry of `git worktree list --porcelain` ----------------------------------------------
 
 def _path(entry: list[str]) -> str:
     return next(line for line in entry if line.startswith("worktree ")).removeprefix("worktree ")
@@ -168,6 +176,10 @@ def _path(entry: list[str]) -> str:
 
 def _holds(entry: list[str], branch: str) -> bool:
     return f"branch refs/heads/{branch}" in entry
+
+
+def _is_detached(entry: list[str]) -> bool:
+    return "detached" in entry
 
 
 def _is_unfinished(entry: list[str]) -> bool:

@@ -1,6 +1,7 @@
 """The orchestrator port: workers and the agents' terminals (today Orca).
 
-The mail and the worktrees are their own ports (`ports/mail.py`, `ports/worktrees.py`); a run is named here by its address, `run:<id>` (docs/architecture.md §6).
+The mail and the worktrees are their own ports (`ports/mail.py`, `ports/worktrees.py`); a run is named here by its
+address, `run:<id>` (docs/architecture.md §6).
 """
 
 from dataclasses import dataclass
