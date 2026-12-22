@@ -30,7 +30,8 @@ In the project folder: `/runwright:init-project`. It writes `.runwright/config.t
 command active, every other project setting commented out: `runwright config --complete`), completes `AGENTS.md`,
 creates on GitHub the issue types (`Feature`, `Bug`, `Task`, `Slice`, `Opportunity`, `Idea`, `Need`, `Spike`,
 `Mission`) and the `Runwright Status`, `Runwright Size` and `Runwright Trust` fields. Check the file: `[proof] command` must be the command whose success means
-"green". Without it, `proof` refuses.
+"green". Without it, `proof` refuses. It then runs `runwright trust`: Claude Code asks once whether it trusts each
+repository, and you answer in your own terminal with `runwright attach <project>`; until then, a launch is refused.
 
 ## 3. Start the monitor and the dashboard
 

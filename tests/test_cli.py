@@ -279,7 +279,7 @@ class CliTest(unittest.TestCase):
         self.assertEqual({"workflows", "workflow", "blocks", "commands", "check", "save", "delete"}, set(shipyard))
         self.assertTrue(shipyard["workflows"](None)["workflows"])
         self.assertEqual(15, len(shipyard["blocks"](None)["actions"]))
-        self.assertEqual((7, 17), tuple(len(shipyard["commands"](None)[kind]) for kind in ("slash", "terminal")))
+        self.assertEqual((7, 18), tuple(len(shipyard["commands"](None)[kind]) for kind in ("slash", "terminal")))
 
     def test_the_shipyard_save_translates_the_refusal_with_its_runs(self):
         save = cli._shipyard_write(cli.shipyard.save, self.home, lambda _dir: (self.ports, self.config), server.Refused)
@@ -897,6 +897,17 @@ class CliTest(unittest.TestCase):
         for given in ([], ["orchard"], ["acme/orchard-specs"], ["acme/lemon"]):
             self.assertEqual(self.call("attach", *given)[0], 0)
         self.assertEqual(self.ports.sessions.attached, ["machine", "orchard", "orchard", "lemon"])
+
+    def test_c5_trust_says_what_it_did_for_the_repositories_of_the_project(self):
+        self.config.update(project=PROJECT, project_dir="/work/app")
+        self.assertEqual(self.call("trust"), (0, "claude already trusts /work/app\n", ""))
+
+    def test_trust_refuses_a_project_that_is_not_registered_or_has_no_config(self):
+        code, _, err = self.call("trust", "--project", "lemon")
+        self.assertEqual((code, err), (1, "error: unknown project lemon: register it in ~/.runwright/config.toml first\n"))
+        self.config.pop("project", None)
+        code, _, err = self.call("trust")
+        self.assertEqual((code, "run /runwright:init-project first" in err), (1, True))
 
     def test_attach_exits_as_tmux_does(self):
         self.ports.sessions.attach = lambda group: 1

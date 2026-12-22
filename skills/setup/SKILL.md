@@ -18,7 +18,7 @@ You prepare the director's machine. Every step can be rerun; none creates a thin
    project = "acme/orchard-specs"
    path = "/path/to/orchard-specs"
    ```
-   The monitor watches the registered projects, and every `runwright ... --project <p>` finds the project's folder there. Then offer `init-project` to the ones without `.runwright/config.toml`.
+   The monitor watches the registered projects, and every `runwright ... --project <p>` finds the project's folder there. For a project that already has its `.runwright/config.toml`, run `runwright trust --project <alias>` in the background: each agent tool asks once whether it trusts the project's repositories; tell the director to answer with `runwright attach <alias>` in their own terminal, and report its lines. Offer `init-project`, which does it too, to the ones without a config.
 4. **Dashboard.** It runs in its own terminal (`runwright setup` opened it): give the director the address, `http://127.0.0.1:<port>` (port from `[dashboard]`, 7800 by default). Never start a second one.
 5. **Check.** `runwright workflows` validates the built-in workflows; `runwright status` shows the machine. Report them, with the lines `runwright setup` printed.
 

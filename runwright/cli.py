@@ -10,7 +10,7 @@ import uuid
 from dataclasses import asdict, replace
 from pathlib import Path
 
-from runwright import (actions, backlog, building, capacity, commands as director_commands, config_file, defects, dock as docking, finish, launch as launching, machine,
+from runwright import (actions, backlog, building, capacity, commands as director_commands, config_file, defects, dock as docking, finish, folder_trust, launch as launching, machine,
                        publish as publishing, quota, rework, doctor as doctoring, doctor_report, effective, filing,
                        drafts as issue_drafts, instructions, journal, routing, scope, shipyard, upgrade as upgrading, workflow as workflows,
                        specs, waiting_snapshot, workspace as workspaces)
@@ -253,6 +253,17 @@ def _upgrade(args, wiring) -> int:
 def _attach(args, wiring) -> int:
     ports, config = wiring(args.project_dir)
     return ports.sessions.attach(project_name(args.project, config) if args.project else MACHINE_GROUP)
+
+
+def _trust(args, wiring) -> int:
+    ports, config = wiring(args.project_dir)
+    if args.project and args.project != config.get("project") and not registered_dir(args.project, config):
+        raise CommandError(f"unknown project {args.project}: register it in ~/.runwright/config.toml first")
+    if not config.get("project"):
+        raise CommandError(f"no .runwright/config.toml in {args.project_dir}: run /runwright:init-project first")
+    for line in folder_trust.give(ports, config):
+        print(line, flush=True)  # the director reads where to answer while the command waits
+    return 0
 
 
 def _append_doctor(ports: Ports, config: dict) -> None:
@@ -1145,6 +1156,10 @@ def _add_machine(commands) -> None:
                    examples=['runwright attach', 'runwright attach orchard'])
     sub.add_argument("project", nargs="?", help="alias or owner/repo (default: the first-mate, the monitor and the dashboard)")
     sub.set_defaults(wiring=wire_read_only)
+    sub = _command(commands, "trust", _trust, "Have each agent tool ask, once, whether it trusts each repository of the "
+                                              "project; answer it with `runwright attach`.",
+                   examples=['runwright trust --project orchard'])
+    sub.add_argument("--project", help="alias or owner/repo (default: the current folder's project)")
     sub = _command(commands, "doctor", _doctor,
                    "Check the health of the machine and of each registered project (read-only).",
                    examples=['runwright doctor', 'runwright doctor --project orchard'])
