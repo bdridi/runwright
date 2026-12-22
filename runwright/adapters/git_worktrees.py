@@ -1,9 +1,11 @@
 """Git adapter of the worktrees port: a worktree is `<root>/<group>/<branch, slashes as dashes>` (ADR 0009).
 
-The branch is exactly the one asked for: git creates it from the remote head of the default branch.
+The branch is exactly the one asked for, never a suffixed one: a branch that has a worktree gets it back, a branch
+that exists is taken as it is, a new one starts from the remote head of the default branch.
 """
 
 import os
+import shlex
 import subprocess
 from pathlib import Path
 
@@ -33,17 +35,61 @@ class GitWorktrees:
 
     def create(self, repo_path, branch, group):
         path = self._target(group, branch)
+        if living := self._worktree_of(repo_path, branch):
+            return living
+        _check_free(path)
         self._fetch(repo_path)
-        self._add_new(repo_path, branch, path)
-        return path
+        return self._add(repo_path, branch, path)
 
     # ---------- the details ----------
 
     def _target(self, group: str, branch: str) -> str:
         return str(self._root / group / branch.replace("/", "-"))
 
+    def _worktree_of(self, repo: str, branch: str) -> str | None:
+        """The path of the worktree the branch is checked out in, wherever it is; None if it has none."""
+        clone, *linked = _entries(self._must(["worktree", "list", "--porcelain"], repo))
+        if _holds(clone, branch):
+            raise WorktreeError(f"branch {branch} is checked out in the clone itself, {_path(clone)}: "
+                                f"check out another branch there, then retry")
+        found = next((entry for entry in linked if _holds(entry, branch)), None)
+        if found is None:
+            return None
+        if _is_unfinished(found):
+            raise WorktreeError(f"the worktree {_path(found)} of branch {branch} was never finished: clear it with "
+                                f"`git -C {shlex.quote(_path(clone))} worktree remove --force --force "
+                                f"{shlex.quote(_path(found))}`, then retry")
+        return _path(found)
+
     def _fetch(self, repo: str) -> None:
         self._must(["fetch", "origin"], repo)
+
+    def _add(self, repo: str, branch: str, path: str) -> str:
+        """Add the worktree of the branch; if git refuses because the branch got one meanwhile, that one."""
+        try:
+            self._add_as_it_stands(repo, branch, path)
+        except WorktreeError:
+            if living := self._worktree_of(repo, branch):
+                return living
+            raise
+        return path
+
+    def _add_as_it_stands(self, repo: str, branch: str, path: str) -> None:
+        if self._exists(repo, f"refs/heads/{branch}"):
+            self._add_existing(repo, branch, path)
+        elif self._exists(repo, f"refs/remotes/origin/{branch}"):
+            self._add_tracking(repo, branch, path)
+        else:
+            self._add_new(repo, branch, path)
+
+    def _exists(self, repo: str, ref: str) -> bool:
+        return self._run(["show-ref", "--verify", "--quiet", ref], repo)[0] == 0
+
+    def _add_existing(self, repo: str, branch: str, path: str) -> None:
+        self._must(["worktree", "add", path, branch], repo)
+
+    def _add_tracking(self, repo: str, branch: str, path: str) -> None:
+        self._must(["worktree", "add", "--track", "-b", branch, path, f"origin/{branch}"], repo)
 
     def _add_new(self, repo: str, branch: str, path: str) -> None:
         self._must(["worktree", "add", "--no-track", "-b", branch, path, self._default_ref(repo)], repo)
@@ -59,3 +105,28 @@ class GitWorktrees:
         if code != 0:
             raise WorktreeError(f"git {' '.join(args)} failed in {cwd}: {output.strip()}")
         return output
+
+
+def _check_free(path: str) -> None:
+    """Refuse a target folder that holds something: git would create the branch, then fail."""
+    if os.path.lexists(path) and not (os.path.isdir(path) and not os.listdir(path)):
+        raise WorktreeError(f"{path} already exists and is not the worktree of this branch: move it away, then retry")
+
+
+# --- `git worktree list --porcelain`: one entry per worktree, the clone first ------------------
+
+def _entries(listing: str) -> list[list[str]]:
+    return [entry.splitlines() for entry in listing.strip().split("\n\n")]
+
+
+def _path(entry: list[str]) -> str:
+    return next(line for line in entry if line.startswith("worktree ")).removeprefix("worktree ")
+
+
+def _holds(entry: list[str], branch: str) -> bool:
+    return f"branch refs/heads/{branch}" in entry
+
+
+def _is_unfinished(entry: list[str]) -> bool:
+    """git was killed while it filled the folder: the entry kept git's own lock."""
+    return "locked initializing" in entry
