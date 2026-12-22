@@ -165,7 +165,12 @@ class TestABranchThatExistsKeepsItsName(WorktreesOfAClone):
         self.assertTrue(os.path.samefile(path, self.create(group="elsewhere")))
 
     def test_a_branch_whose_name_starts_like_another_is_another_branch(self):
-        self.assertNotEqual(self.create(), self.create(f"{BRANCH}-again"))
+        longer = self.create(f"{BRANCH}-again")
+
+        path = self.create()
+
+        self.assertNotEqual(longer, path)
+        self.assertEqual(BRANCH, git(path, "branch", "--show-current"))
 
     def test_a_local_branch_without_a_worktree_keeps_its_commits(self):
         git(self.clone, "checkout", "-q", "-b", BRANCH)
