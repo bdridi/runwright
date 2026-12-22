@@ -480,6 +480,16 @@ cd '{self.clone}' && git update-ref refs/remotes/origin/main "$(git commit-tree 
                 subprocess.run(command, shell=True, check=True, capture_output=True)
                 self.assertTrue(os.path.isdir(self.create(f"chore/{had}")))
 
+    def test_a_branch_origin_no_longer_has_blocks_no_branch_whose_name_only_starts_alike(self):
+        git(self.clone, "push", "-q", "origin", "HEAD:refs/heads/feat")
+        git(self.clone, "fetch", "-q", "origin")
+        git(self.origin, "branch", "-D", "feat")
+        git(self.clone, "push", "-q", self.origin, "HEAD:refs/heads/feat-12")
+        self.overtaken(times=1)
+
+        self.assertTrue(os.path.isdir(self.create()))
+        self.assertEqual(2, self.fetches)
+
     def test_it_does_not_try_for_ever(self):
         self.overtaken(times=99)
 
@@ -509,7 +519,8 @@ cd '{self.clone}' && git update-ref refs/remotes/origin/main "$(git commit-tree 
         with self.assertRaisesRegex(WorktreeError, "git fetch origin failed.*timeout after 300s"):
             self.create()
 
-        self.assertEqual("fetch", calls[-1])
+        self.assertEqual(1, calls.count("fetch"))
+        self.assertNotIn("ls-remote", calls)
 
 
 def _create_at_the_same_instant(root, clone, branch, barrier, results) -> None:
