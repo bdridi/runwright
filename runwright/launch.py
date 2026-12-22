@@ -88,13 +88,14 @@ def relaunch_parked(ports: Ports, config: dict, run_id: str) -> str:
 
 
 def abandon(ports: Ports, run_id: str, by: str) -> list[str]:
-    """Give up a parked or `failed` run, or an open interactive shaping: remove its worktrees, mark it; return the
-    report, in English.
+    """Give up a parked or `failed` run, or an open interactive shaping: remove its worktrees, close its window,
+    mark it; return the report, in English.
 
     The remote branch and the PR stay: they are named, not touched."""
     state = _known_run(ports, run_id)
     _check_abandonable(state)
     removed, left_over = _remove_worktrees(ports, state)
+    _close_terminal(ports, state)
     state.context["abandoned"] = {"by": by, "at": datetime.now(UTC).isoformat(timespec="seconds")}
     if state.status == "running":  # an interactive shaping: no engine will finish it
         state.status = "parked"
@@ -596,6 +597,7 @@ def _start(ports: Ports, config: dict, state: RunState, flow) -> None:
 
 
 def _open_terminal(ports: Ports, config: dict, state: RunState) -> None:
+    _close_terminal(ports, state)  # a resumed run: the window of its former attempt kept its last screen
     try:
         terminal = ports.sessions.open_terminal(f"run {state.id}", f"runwright run {state.id}", _project_dir(config),
                                                 project_name(state.project, config))
@@ -607,6 +609,10 @@ def _open_terminal(ports: Ports, config: dict, state: RunState) -> None:
     state.context["terminal"] = terminal
     ports.store.save_run(asdict(state))
     ports.store.set_run_process(state.id, None, terminal)
+
+
+def _close_terminal(ports: Ports, state: RunState) -> None:
+    machine.close_terminal_if_any(ports, f"run {state.id}", state.context.get("terminal") or "")
 
 
 # ---------- the details of a mission ----------

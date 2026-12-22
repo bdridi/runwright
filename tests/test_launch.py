@@ -760,6 +760,23 @@ class ResumeTest(unittest.TestCase):
         self.assertEqual(self.ports.store.events(run_id, "run_resumed")[0]["node"], "proof")
         self.assertEqual(state["context"]["terminal"], f"terminal:run {run_id}")
 
+    def test_c2_the_window_of_the_former_attempt_is_closed_before_the_new_one_opens(self):
+        run_id = self.failed_run()
+        order = []
+        self.ports.sessions.close_terminal = lambda terminal: order.append(("closed", terminal))
+        self.ports.sessions.open_terminal = lambda title, *_: order.append(("opened", title)) or "tmux:new"
+        resume(self.ports, self.config, run_id)
+        self.assertEqual(order, [("closed", f"terminal:run {run_id}"), ("opened", f"run {run_id}")])
+        self.assertEqual(self.ports.store.load_run(run_id)["context"]["terminal"], "tmux:new")
+
+    def test_a_former_window_that_does_not_close_does_not_stop_the_resume(self):
+        run_id = self.failed_run()
+        self.ports.sessions.close_terminal = mock.Mock(side_effect=RuntimeError("tmux is down"))
+        with contextlib.redirect_stderr(io.StringIO()) as err:
+            resume(self.ports, self.config, run_id)
+        self.assertEqual(self.ports.store.load_run(run_id)["status"], "running")
+        self.assertIn(f"could not close the terminal of run {run_id}: tmux is down", err.getvalue())
+
     def test_refuses_a_run_that_is_not_failed(self):
         run_id = launch(self.ports, self.config, "quick", PROJECT, issue=42)
         with self.assertRaises(LaunchRefused) as raised:
@@ -983,6 +1000,18 @@ class AbandonTest(ParkedCase):
         self.assertEqual(f"run {run_id} was abandoned: launch the issue again", self.refused(run_id))
         with self.assertRaisesRegex(LaunchRefused, f"run {run_id} is already abandoned"):
             abandon(self.ports, run_id, "director")
+
+    def test_c2_abandon_closes_the_window_of_the_run(self):
+        run_id = self.parked_run(context={"terminal": "tmux:0a1b2c3d"})
+        abandon(self.ports, run_id, "director")
+        self.assertEqual(self.ports.sessions.closed, ["tmux:0a1b2c3d"])
+
+    def test_abandon_succeeds_when_the_window_does_not_close(self):
+        run_id = self.parked_run(context={"terminal": "tmux:0a1b2c3d"})
+        self.ports.sessions.close_terminal = mock.Mock(side_effect=RuntimeError("tmux is down"))
+        with contextlib.redirect_stderr(io.StringIO()):
+            abandon(self.ports, run_id, "director")
+        self.assertEqual("director", self.store.load_run(run_id)["context"]["abandoned"]["by"])
 
     def test_abandon_goes_to_the_end_when_a_worktree_cannot_be_removed(self):
         """#49: a worktree already gone (or a failing repo) does not leave the run parked; the others are removed."""
