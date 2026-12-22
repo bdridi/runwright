@@ -11,8 +11,8 @@ to tmux: read the last section before starting, and keep an eye on the outputs.
   `~/.local/bin/runwright`. Put `~/.local/bin` in your `PATH` first (`export PATH="$HOME/.local/bin:$PATH"` in your shell
   profile, then a new terminal): without it the monitor and the dashboard cannot start, and the first-mate cannot run
   `runwright`. If setup warns about it, add the line, open a new terminal, end the first-mate in `runwright attach`
-  (`/exit`, or « No, exit » if it shows its question), then start Claude Code again from there and rerun
-  `/runwright:setup`, which reopens what is dead.
+  (`/exit`, or « No, exit » if it shows its question) and leave (`Ctrl-b` then `d` by default), then start Claude Code
+  again from that terminal and rerun `/runwright:setup`, which reopens what is dead.
 - The workers' permission mode accepted. Nobody attends a worker, so it starts with `--permission-mode
   bypassPermissions` (the setting `[workers] permission_mode`): its commands are not asked about; what holds it is its
   worktree, its role, the gates and the review. Claude Code asks to accept that mode, and a worker would stop there: set
@@ -26,7 +26,7 @@ to tmux: read the last section before starting, and keep an eye on the outputs.
 In Claude Code: `/runwright:setup`. The skill checks the tools, creates `~/.runwright/` (and, if missing, its
 `config.toml` with every setting commented out), installs the launcher
 `~/.local/bin/runwright`, registers the project, starts the first-mate, the monitor and the dashboard in three
-tmux windows (one of each only): `runwright attach` shows them, and leaving (`Ctrl-b` then `d`) stops nothing. If the
+tmux windows (one of each only): `runwright attach` shows them, and leaving (`Ctrl-b` then `d` by default) stops nothing. If the
 first-mate asks « Trust this folder? », answer it there right away (« No, exit » is selected: choose Yes): until then
 nothing wakes it. It runs with your own Claude Code permissions: if it asks before a `runwright` command, allow it for
 good, else it waits there at each wake. Every step can be run again safely. Then check:
