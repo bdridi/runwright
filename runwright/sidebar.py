@@ -262,14 +262,13 @@ class Factory:
         return next((window for client, window in map(str.split, clients) if client == self._client), "")
 
     def show(self, entry: Entry) -> None:
-        """Show the agent's own pane and give it the keyboard, out of the mode (scrolled up, a menu) it was left in."""
+        """Show the agent's own pane, out of the mode (scrolled up, a menu) it was left in."""
         target = entry.pane or entry.window
         self._tmux(self._factory, ["switch-client", "-c", self._client, "-t", target, ";",
                                    "copy-mode", "-q", "-t", target])
-        self.focus()
 
     def focus(self) -> None:
-        """Give the keyboard to the session shown: a click on the sidebar had taken it."""
+        """Give the keyboard to the session shown, as the bridge itself does at a click."""
         self._tmux(self._view, ["copy-mode", "-q", "-t", self._right_pane, ";", "select-pane", "-t", self._right_pane])
 
     def home(self, entries: list[Entry]) -> Entry | None:
@@ -401,6 +400,8 @@ class _View:
         elif key in (curses.KEY_HOME, curses.KEY_END):
             self._scroll(-len(self._lines) if key == curses.KEY_HOME else len(self._lines))
         elif key in ENTER:
+            self._factory.focus()
+            curses.flushinp()  # typed for the session before it had the keyboard: not for the list
             self._show(self._lit() or self._shown)
 
     def _hear(self, reply: str) -> None:
@@ -428,11 +429,8 @@ class _View:
         under = self._at(y)
         if under in (UP, DOWN):
             self._scroll_pages(PAGES[under])
-            self._factory.focus()
-        elif under:
-            self._show(under)
         else:
-            self._factory.focus()
+            self._show(under)
 
     def _show(self, window: str | None) -> None:
         entry = next((entry for entry in self._entries if entry.window == window), None)

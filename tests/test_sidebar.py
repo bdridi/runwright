@@ -292,8 +292,7 @@ class FactoryTest(unittest.TestCase):
         self.servers.calls.clear()
         self.factory.show(developer)
         self.assertEqual(self.servers.calls, [
-            ("runwright", ["switch-client", "-c", "/dev/ttys042", "-t", "%6", ";", "copy-mode", "-q", "-t", "%6"]),
-            ("runwright-bridge", ["copy-mode", "-q", "-t", "%0", ";", "select-pane", "-t", "%0"])])
+            ("runwright", ["switch-client", "-c", "/dev/ttys042", "-t", "%6", ";", "copy-mode", "-q", "-t", "%6"])])
 
     def test_a_window_whose_agents_pane_was_closed_is_shown_as_it_is(self):
         self.factory.show(sidebar.Entry("orchard", "@5", "developer", "tmux:0000eeee"))
@@ -401,7 +400,7 @@ class RunTest(unittest.TestCase):
     def setUp(self):
         self.servers, self.written, self.now = FakeServers(), [], 100.0
         self.curses = {name: mock.patch.object(curses, name).start()
-                       for name in ("curs_set", "use_default_colors", "raw", "mousemask", "has_colors")}
+                       for name in ("curs_set", "use_default_colors", "raw", "mousemask", "has_colors", "flushinp")}
         self.curses["has_colors"].return_value = False
         self.addCleanup(mock.patch.stopall)
 
@@ -422,12 +421,16 @@ class RunTest(unittest.TestCase):
         self.assertEqual(self.servers.switches(), ["%1", "%6"])
         self.assertEqual(screen.drawn[-1][8], "> build-12-913a  developer")
 
-    def test_c2_a_click_beside_the_sessions_only_gives_the_keyboard_back(self):
+    def test_c2_a_click_beside_the_sessions_shows_nothing(self):
         for y in (1, 15):
-            self.servers.calls.clear()
             self.play(*report(f"0;5;{y}M"), height=20)
-            self.assertEqual(self.servers.switches(), ["%1"])
-            self.assertEqual(sum(args[0] == "copy-mode" for _, args in self.servers.calls), 2)  # home, then the click
+        self.assertEqual(set(self.servers.switches()), {"%1"})
+
+    def test_c2_enter_gives_the_keyboard_and_what_was_typed_meanwhile_is_no_command(self):
+        self.play(curses.KEY_DOWN, 13, height=20)
+        focus = ("runwright-bridge", ["copy-mode", "-q", "-t", "%0", ";", "select-pane", "-t", "%0"])
+        self.assertEqual(self.servers.calls.count(focus), 1)
+        self.curses["flushinp"].assert_called_once_with()
 
     def first_row(self, *keys) -> str:
         """The first row of a pane of 4 rows, after the keys: what is hidden above tells how far the list moved."""

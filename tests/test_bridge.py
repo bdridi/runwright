@@ -88,13 +88,22 @@ class OpenBridgeTest(unittest.TestCase):
         self.assertEqual(split[:-1], ["split-window", "-h", "-b", "-d", "-l", "28", "-t", "%0", "-P", "-F", "#{pane_id}"])
         self.assertRegex(split[-1], r"^exec \S*python\S* \S+/bin/runwright sidebar %0$")
         self.assertIn(["set-hook", "-g", "window-layout-changed", "resize-pane -t %1 -x 28"], commands)
-        self.assertIn(["unbind-key", "-n", "MouseDrag1Border"], commands)
+
+    def test_c2_a_click_gives_the_keyboard_to_the_session_and_none_of_tmuxs_own_keys_is_left(self):
+        self.open()
+        commands = self.servers.on("runwright-bridge")
+        keys = [command[2] for command in commands if command[0] == "bind-key"]
+        self.assertLess(commands.index(["unbind-key", "-a", "-T", "root"]),
+                        next(index for index, command in enumerate(commands) if command[0] == "bind-key"))
+        self.assertEqual(keys, ["F12", "M-Enter", "MouseDrag1Pane", "MouseDown1Pane", "MouseDown2Pane", "MouseDown3Pane"])
+        self.assertEqual(commands[-2], ["bind-key", "-n", "MouseDown3Pane",
+                                        "copy-mode -q -t %0 ; select-pane -t %0 ; send-keys -M"])
 
     def test_c2_the_keyboard_reaches_the_sidebar_and_a_new_line_reaches_the_agent(self):
         self.open()
         commands = self.servers.on("runwright-bridge")
-        self.assertIn(["bind-key", "-n", "F12", "select-pane", "-t", ":.+"], commands)
-        self.assertIn(["bind-key", "-n", "M-Enter", "send-keys", "S-Enter"], commands)
+        self.assertIn(["bind-key", "-n", "F12", "select-pane -t :.+"], commands)
+        self.assertIn(["bind-key", "-n", "M-Enter", "send-keys S-Enter"], commands)
 
     def test_c4_a_second_bridge_shows_the_same_view(self):
         self.open()
@@ -226,6 +235,13 @@ class RealBridgeTest(unittest.TestCase):
     def mouse(self, terminal: int, button: int, row: int) -> None:
         os.write(terminal, f"\033[<{button};6;{row}M".encode())
 
+    def click(self, terminal: int, row: int, button: int = LEFT_CLICK) -> None:
+        self.mouse(terminal, button, row)
+        os.write(terminal, f"\033[<{button};6;{row}m".encode())
+
+    def active(self) -> str:
+        return self.tmux(self.view, "display-message", "-p", "-t", "=bridge:", "#{pane_index}").strip()
+
     def screen(self, title: str) -> str:
         return self.tmux(self.factory, "capture-pane", "-p", "-t", title)
 
@@ -243,6 +259,33 @@ class RealBridgeTest(unittest.TestCase):
         self.until(lambda: self.rows() == ["machine", "> first-mate"])
         os.write(terminal, b"welcome back\r")
         self.until(lambda: self.screen("=machine:first-mate").count("welcome back") == 2)
+
+    def test_c2_no_gesture_of_the_mouse_leaves_the_keyboard_in_the_list(self):
+        terminal = self.bridge()
+        self.until(lambda: len(self.rows()) == 4)
+        middle, right, control, option = 1, 2, 16, 8
+        for button, times in ((LEFT_CLICK, 1), (LEFT_CLICK, 2), (LEFT_CLICK, 3), (middle, 1), (right, 1), (control, 1),
+                              (option + right, 1), (option, 1)):
+            with self.subTest(button=button, times=times):
+                for _ in range(times):
+                    self.click(terminal, 2, button)
+                time.sleep(0.5)  # tmux waits 0.3 second before it says a double click
+                self.assertEqual(self.active(), "1")
+        self.assertEqual(self.tmux(self.view, "list-panes", "-t", "=bridge:", "-F", "#{pane_width}"), "28\n71\n")
+        os.write(terminal, b"\033[24~")
+        self.until(lambda: self.active() == "0")
+        self.click(terminal, 2)
+        self.until(lambda: self.active() == "1")
+
+    def test_c4_a_key_typed_right_after_a_click_is_never_a_command_of_the_list(self):
+        terminal = self.bridge()
+        self.until(lambda: len(self.rows()) == 4)
+        for pause in (0, 0.01, 0.03, 0.05):
+            self.click(terminal, 4 if self.rows()[1].startswith(">") else 2)
+            time.sleep(pause)
+            os.write(terminal, b"q")
+            time.sleep(0.3)
+            self.assertEqual(call(["has-session"], self.view, self.environ)[0], 0, pause)
 
     def test_the_list_is_whole_and_as_wide_after_the_terminal_is_resized(self):
         terminal = self.bridge()

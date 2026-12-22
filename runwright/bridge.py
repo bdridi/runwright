@@ -20,9 +20,11 @@ OPTIONS = (("-g", "default-shell", "/bin/sh"), ("-g", "prefix", "None"), ("-g", 
            ("-g", "status", "off"), ("-g", "mouse", "on"), ("-g", "default-terminal", "tmux-256color"),
            ("-s", "escape-time", "0"), ("-s", "extended-keys", "on"), ("-s", "set-clipboard", "on"),
            ("-g", "focus-events", "on"), ("-g", "pane-border-style", "fg=colour238"), ("-g", "pane-active-border-style", "fg=colour238"))
-KEYS = (["bind-key", "-n", "F12", "select-pane", "-t", ":.+"],  # the way to the sidebar by the keyboard
-        ["bind-key", "-n", "M-Enter", "send-keys", "S-Enter"],  # for a terminal that cannot send Shift+Enter
-        ["unbind-key", "-n", "MouseDrag1Border"])
+KEYS = (("F12", "select-pane -t :.+"),  # the way to the sidebar by the keyboard
+        ("M-Enter", "send-keys S-Enter"),  # for a terminal that cannot send Shift+Enter
+        ("MouseDrag1Pane",  # copies, when the factory's own tmux does not take the mouse
+         'if-shell -F "#{||:#{pane_in_mode},#{mouse_any_flag}}" "send-keys -M" "copy-mode -M"'))
+CLICKS = ("MouseDown1Pane", "MouseDown2Pane", "MouseDown3Pane")
 
 
 def sidebar_command(right_pane: str) -> str:
@@ -97,8 +99,15 @@ class _Bridge:
                              self._sidebar(right_pane)])
         # this hook, since tmux 3.2 has no `window-resized`
         self._ask(["set-hook", "-g", "window-layout-changed", f"resize-pane -t {sidebar} -x {width}"])
-        for keys in KEYS:
-            self._ask(keys)
+        self._bind_keys(right_pane)
+
+    def _bind_keys(self, right_pane: str) -> None:
+        """Only the bridge's own keys: tmux's would leave the keyboard in the sidebar after a double click, and offer to
+        close or swap the panes. A click on either pane gives the keyboard to the session, before its pane hears of it."""
+        click = f"copy-mode -q -t {right_pane} ; select-pane -t {right_pane} ; send-keys -M"
+        self._ask(["unbind-key", "-a", "-T", "root"])
+        for key, command in (*KEYS, *((button, click) for button in CLICKS)):
+            self._ask(["bind-key", "-n", key, command])
 
     def _fit_terminal(self) -> None:
         """At each opening: the bridge outlives the terminal it was opened in. Apple's is asked for no extended keys."""
