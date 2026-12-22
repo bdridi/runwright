@@ -1,11 +1,12 @@
 # First try on a real project
 
 This guide goes from an empty machine to a first `quick`, then a `build` and a `shape`. Runwright has never yet run
-against a real Orca nor a real GitHub: read the last section before starting, and keep an eye on the outputs.
+against a real GitHub: read the last section before starting, and keep an eye on the outputs.
 
 ## Before you start
 
-- `git`, a recent `python3`, `gh` logged in (scope `repo`), `claude`, the Orca application **open**.
+- `git`, a recent `python3`, `gh` logged in (scope `repo`), `claude`, `tmux` 3.2 or later
+  (macOS: `brew install tmux`).
 - The plugin installed in Claude Code (see `README.md`, *Installation*); `/runwright:setup` installs the launcher
   `~/.local/bin/runwright`, which must be in the `PATH`.
 - A small GitHub test project, cloned locally, with a proof command (for example `make test`).
@@ -15,8 +16,8 @@ against a real Orca nor a real GitHub: read the last section before starting, an
 
 In Claude Code: `/runwright:setup`. The skill checks the tools, creates `~/.runwright/` (and, if missing, its
 `config.toml` with every setting commented out), installs the launcher
-`~/.local/bin/runwright`, registers the project, starts the first-mate, the monitor and the dashboard in their Orca
-terminals (one of each only). Every step can be run again
+`~/.local/bin/runwright`, registers the project, starts the first-mate, the monitor and the dashboard in three
+tmux windows (one of each only): `runwright attach` shows them, and leaving stops nothing. Every step can be run again
 safely. Then check:
 
 ```
@@ -38,8 +39,8 @@ repository, and you answer in your own terminal with `runwright attach <project>
 `/runwright:setup` has already started them. Otherwise, by hand:
 
 ```
-runwright monitor                 # in its own Orca terminal, only one
-runwright dashboard               # in its own Orca terminal: http://127.0.0.1:7800 (--port to change)
+runwright monitor                 # in its own terminal, only one
+runwright dashboard               # in its own terminal: http://127.0.0.1:7800 (--port to change)
 ```
 
 The monitor wakes the first-mate when its mailbox has unread mail; at rest, no token is consumed.
@@ -54,7 +55,8 @@ runwright launch quick --project owner/repo --issue 12
 ```
 
 The launch refuses, in English and with the reason, if the issue is closed, already played, blocked, or if capacity is
-reached. Otherwise it creates the run and opens it in an Orca terminal (`runwright run <id>`). The run: worktree, one
+reached. Otherwise it creates the run and opens it in a tmux window (`runwright run <id>`), shown by
+`runwright attach <project>`. The run: worktree, one
 developer turn, proof, push, PR, merge, cleanup.
 
 ## 5. Follow on the dashboard
