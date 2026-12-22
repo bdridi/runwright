@@ -162,7 +162,7 @@ def _remove_worktrees(ports: Ports, state: RunState) -> tuple[list[str], list[st
             continue
         if kept := actions.why_kept(ports, state, path):
             left_over.append(f"worktree {path} kept: {kept}")
-        elif error := _removal_error(ports, path):
+        elif error := _try_to_remove(ports, path):
             left_over.append(f"worktree {path} not removed: {error}")
             continue
         else:
@@ -172,7 +172,7 @@ def _remove_worktrees(ports: Ports, state: RunState) -> tuple[list[str], list[st
     return removed, left_over
 
 
-def _removal_error(ports: Ports, path: str) -> str | None:
+def _try_to_remove(ports: Ports, path: str) -> str | None:
     """Remove the worktree; the reason when it cannot be."""
     try:
         ports.worktrees.remove(path)

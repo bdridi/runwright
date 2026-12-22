@@ -1,13 +1,15 @@
 import os
 import tempfile
 import unittest
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
 from runwright import actions, issue_block
 from runwright.adapters.git_worktrees import GitWorktrees
+from runwright.adapters.sqlite_store import SqliteStore
+from runwright.engine import RunState
 from tests.test_git_worktrees import origin_and_clone
 
 
@@ -848,6 +850,32 @@ class TestCleanupKeepsUnpushedCommits(unittest.TestCase):
         import shutil
         shutil.rmtree(self.wt)
         self._removed()
+
+
+class TestCleanupOfAWorktreeOtherRunsName(unittest.TestCase):
+    """#255 C2: the runs of one issue share its branch's worktree; only a live one keeps it from `cleanup`."""
+
+    def cleanup_beside(self, status):
+        """`cleanup` of r1, while the database holds r1 and a run r2 of this status, both on the same worktree."""
+        store = SqliteStore(":memory:")
+        self.addCleanup(store.close)
+        ctx = _ctx(context={"repos": {"app": {"worktree": "/gone/wt"}}})
+        ctx.ports.store = store
+        for run_id, its_status in (("r1", "running"), ("r2", status)):
+            store.save_run(asdict(RunState(id=run_id, workflow="build", family="building", project="acme/app", issue=42,
+                                           node="cleanup", status=its_status, context=ctx.state.context)))
+        return actions.cleanup(ctx).data, ctx.ports.worktrees.removed
+
+    def test_a_failed_or_parked_run_does_not_keep_it(self):
+        for status in ("failed", "parked"):
+            with self.subTest(status):
+                self.assertEqual(({"removed": "/gone/wt"}, ["/gone/wt"]), self.cleanup_beside(status))
+
+    def test_a_live_run_keeps_it(self):
+        for status in ("running", "waiting", "escalated"):
+            with self.subTest(status):
+                self.assertEqual(({"removed": None, "kept": "/gone/wt", "reason": "run r2 uses it"}, []),
+                                 self.cleanup_beside(status))
 
 
 class TestTheWorktreeOfABranchThatHasOne(unittest.TestCase):

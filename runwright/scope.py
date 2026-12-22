@@ -1,6 +1,7 @@
 """Which repos a run plays: the set in play, the focus, the home repo, the state slot of each repo.
 
-Pure logic (no port): the engine and the actions share it. A repo is an entry of `config["repos"]`
+No port: the engine and the actions share it. Pure logic, except that two folders are compared once their links are
+resolved on disk. A repo is an entry of `config["repos"]`
 (`name`, `path`, and optionally `role = "home"`, `proof`, `project`, `url`). A repo's state lives in
 `context["repos"][<name>]`: `branch`, `worktree`, `pr`, `pr_url`.
 """

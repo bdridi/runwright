@@ -1041,6 +1041,19 @@ class AbandonTest(ParkedCase):
         self.assertIn(f"Abandoned run {second}: removed 1 worktree(s)", report)
         self.assertEqual([], self.ports.worktrees.worktrees)
 
+    def test_an_abandoned_run_whose_removal_failed_holds_no_worktree(self):
+        """It still names the path, but it is never resumed."""
+        path, first, second = self.two_runs_on_one_worktree(status="done")
+        with mock.patch.object(self.ports.worktrees, "remove", side_effect=RuntimeError("worktree is locked")):
+            abandon(self.ports, first, "director")
+        self.assertEqual(path, self.store.load_run(first)["context"]["repos"]["api"]["worktree"])
+        self.store.save_run({**self.store.load_run(second), "status": "failed"})
+
+        report = abandon(self.ports, second, "director")
+
+        self.assertIn(f"Abandoned run {second}: removed 1 worktree(s)", report)
+        self.assertEqual([], self.ports.worktrees.worktrees)
+
     def test_a_done_run_holds_no_worktree(self):
         path, first, _ = self.two_runs_on_one_worktree(status="done")
 
