@@ -175,5 +175,60 @@ class ColoursTest(unittest.TestCase):
                 self.assertEqual(sidebar.theme_of(reply), theme)
 
 
+class LongListTest(unittest.TestCase):
+    """Forty sessions in eight projects: 48 lines, on a pane of 20 rows."""
+    HEIGHT = 20
+
+    def setUp(self):
+        self.entries = [sidebar.Entry(f"project-{project}", f"@{project}{number}", f"session {project}{number}")
+                        for project in range(8) for number in range(5)]
+        self.lines = sidebar.layout(self.entries)
+
+    def rows(self, top) -> list[str]:
+        return drawn(self.lines, top, self.HEIGHT, shown=None)
+
+    def test_c6_the_marks_say_what_is_hidden_and_the_project_stays_at_the_top(self):
+        for top, (above, below) in ((0, (0, 25)), (1, (1, 24)), (25, (21, 4)), (28, (24, 0))):
+            with self.subTest(top=top):
+                rows = self.rows(top)
+                self.assertEqual(sidebar.hidden(self.lines, top, self.HEIGHT), (above, below))
+                self.assertEqual(above + below + sum("session" in row for row in rows), 40)
+                self.assertEqual(rows[0], f"project-{top // 6}".ljust(27 - len(f"▲ {above} more")) + f"▲ {above} more"
+                                 if above else "project-0")
+                self.assertEqual(rows[-1].strip(), f"▼ {below} more" if below else "session 74")
+                self.assertEqual(len(rows), self.HEIGHT)
+
+    def test_c6_the_marks_are_dimmed_and_the_project_bold(self):
+        rows = sidebar.render(self.lines, 25, self.HEIGHT, 27, None, None)
+        self.assertEqual([segment.style for segment in rows[0]], ["heading", "more"])
+        self.assertEqual([segment.style for segment in rows[-1]], ["more"])
+
+    def test_c6_every_row_is_what_is_drawn_on_it_wherever_the_list_is(self):
+        labels = {entry.label: entry.window for entry in self.entries}
+        for top in (0, 3, 18, 28):
+            rows = self.rows(top)
+            for y, row in enumerate(rows):
+                said = sidebar.UP if "▲" in row else sidebar.DOWN if "▼" in row else labels.get(row.strip())
+                self.assertEqual(sidebar.at(self.lines, top, self.HEIGHT, y), said, (top, y, row))
+
+    def test_c6_a_session_out_of_view_is_brought_between_the_marks(self):
+        for start in (0, 14, 28):
+            for entry in self.entries:
+                top = sidebar.reveal(self.lines, start, self.HEIGHT, entry.window)
+                self.assertIn(entry.label, [row.strip() for row in self.rows(top)], (start, entry.label))
+        self.assertEqual(sidebar.reveal(self.lines, 14, self.HEIGHT, "@31"), 14)  # in view: nothing moves
+
+    def test_c6_a_scroll_stops_at_both_ends(self):
+        self.assertEqual([sidebar.clamp(top, self.lines, self.HEIGHT) for top in (-3, 5, 28, 31, 99)], [0, 5, 28, 28, 28])
+
+    def test_a_report_of_the_mouse_is_read(self):
+        for reply, mouse in (("[<0;5;7M", (sidebar.LEFT, 6, True)), ("[<0;5;7m", (sidebar.LEFT, 6, False)),
+                             ("[<64;5;1M", (sidebar.WHEEL_UP, 0, True)), ("[<65;5;1M", (sidebar.WHEEL_DOWN, 0, True)),
+                             ("[<0;5M", None), ("[A", None), ("]11;rgb:ffff/ffff/ffff", None), ("", None)):
+            with self.subTest(reply=reply):
+                self.assertEqual(sidebar.mouse_of(reply), mouse)
+        self.assertTrue(sidebar.mouse_of("[<35;5;7M").button & sidebar.MOVED)
+
+
 if __name__ == "__main__":
     unittest.main()

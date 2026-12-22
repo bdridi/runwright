@@ -18,6 +18,8 @@ ENTRY_KINDS = {"name"}  # the kinds of lines that stand for their session
 UP, DOWN = "up", "down"  # the marks of what is hidden above and below
 EDGE = 2  # rows kept free above and below a session scrolled to: the marks cover the first and the last one
 
+MOUSE = re.compile(r"\[<(\d+);\d+;(\d+)([Mm])")  # a report of the mouse (SGR form), after its Escape
+LEFT, MOVED, WHEEL_UP, WHEEL_DOWN = 0, 32, 64, 65  # its buttons; MOVED is a bit, beside the button held
 HOVER_SECONDS = 1.5  # tmux never says the mouse left the pane: a line it no longer moves on goes out by itself
 # The band under the mouse, as (text, background) in 256 colours. The text is set too: the terminal's own would be
 # unreadable the day the terminal changes its theme after it told it.
@@ -43,6 +45,13 @@ class Segment(NamedTuple):
     text: str
     style: str  # heading | plain | shown | more
     lit: bool = False
+
+
+class Mouse(NamedTuple):
+    """What the mouse did, on which row of the pane."""
+    button: int
+    y: int
+    pressed: bool
 
 
 # ---------- the list ----------
@@ -98,9 +107,29 @@ def at(lines: list[Line], top: int, height: int, y: int) -> str | None:
     return _window(lines[top + y]) if top + y < len(lines) else None
 
 
+def hidden(lines: list[Line], top: int, height: int) -> tuple[int, int]:
+    """How many sessions are out of view above and below, those under the marks included."""
+    names = [row for row, line in enumerate(lines) if line.kind == "name"]
+    above = sum(row <= top for row in names) if top > 0 else 0
+    below = sum(row >= top + height - 1 for row in names) if _goes_on(lines, top, height) else 0
+    return above, below
+
+
+def pinned(lines: list[Line], top: int) -> str:
+    """The project whose sessions are at the top of the view."""
+    return next(line.entry.group for line in reversed(lines[:top + 1]) if line.kind == "heading")
+
+
 def render(lines: list[Line], top: int, height: int, width: int, shown: str | None, lit: str | None) -> list[list[Segment]]:
-    """The rows of the pane, from the first to the last one written."""
-    return [_row(line, width, shown, lit) for line in lines[top:top + height]]
+    """The rows of the pane, from the first to the last one written; the marks cover the first and the last one."""
+    rows = [_row(line, width, shown, lit) for line in lines[top:top + height]]
+    above, below = hidden(lines, top, height)
+    if top > 0:
+        mark = f"▲ {above} more"
+        rows[0] = [Segment(_fit(pinned(lines, top), width - len(mark)), "heading"), Segment(mark, "more")]
+    if _goes_on(lines, top, height):
+        rows[-1] = [Segment(f"▼ {below} more".rjust(width), "more")]
+    return rows
 
 
 def _row(line: Line, width: int, shown: str | None, lit: str | None) -> list[Segment]:
@@ -120,6 +149,13 @@ def _goes_on(lines: list[Line], top: int, height: int) -> bool:
 
 def _fit(text: str, width: int) -> str:
     return (text if len(text) <= width else f"{text[:max(0, width - 1)]}…").ljust(width)
+
+
+# ---------- the mouse ----------
+
+def mouse_of(reply: str) -> Mouse | None:
+    report = MOUSE.fullmatch(reply)
+    return Mouse(int(report[1]), int(report[2]) - 1, report[3] == "M") if report else None
 
 
 # ---------- the choice ----------
