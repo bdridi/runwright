@@ -8,4 +8,4 @@
   so, and reproduce what you can (a workflow that loads, a prompt that lacks a line) with a test.
 - A remedy that grows the engine (`runwright/engine.py` and its satellites) past its budget is not a remedy: say so in
   the risk, and tighten the merge gate.
-- Test names, docstrings and comments are in French; messages shown to people in English (`AGENTS.md`).
+- Everything is in English: test names, docstrings, comments and messages shown to people (`AGENTS.md`).

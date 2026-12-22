@@ -122,7 +122,7 @@ use `build`.
 
 ## Installation
 
-Requirements: macOS or Linux, a recent `python3` (standard library only), `git`, `gh` logged in (scope `repo`),
+Requirements: macOS or Linux, `python3` 3.15 or later (standard library only), `git`, `gh` logged in (scope `repo`),
 `claude` (Claude Code) and `tmux` 3.2 or later (macOS: `brew install tmux`).
 
 Three moves (the repo is private: `gh` or git must be able to clone it):
@@ -139,16 +139,20 @@ To try an unpublished branch, a local marketplace remains possible: `claude plug
    setup` (the plugin's copy, `${CLAUDE_PLUGIN_ROOT}/bin/runwright setup`, as long as `runwright` is not in the
    `PATH`). This command:
    - creates `~/.runwright/` and, if missing, `~/.runwright/config.toml` with every setting commented out;
-   - installs the **launcher** `~/.local/bin/runwright` (and warns if `~/.local/bin` is not in the `PATH`);
+   - installs the **launcher** `~/.local/bin/runwright` (and warns if `~/.local/bin` is not in the `PATH`:
+     the monitor and the dashboard then cannot start; `docs/getting-started.md` says how to recover);
    - opens three tmux windows in `~/.runwright/`: the **first-mate**, the **monitor** and the **dashboard** (never
      twice: running the command again only recreates what is dead). They live on Runwright's own tmux server, in the
      session `machine`: `runwright attach` shows them, and leaving stops nothing.
 
-   The skill then registers your projects in `~/.runwright/config.toml` and gives you the dashboard address.
+   The skill then registers your projects in `~/.runwright/config.toml` and gives you the dashboard address. Before the
+   first launch, accept the workers' permission mode (`docs/getting-started.md`, *Before you start*).
 
 Then, in each project: **`/runwright:init-project`** (its config `.runwright/config.toml` with the proof command
 active and every other setting commented out,
 its `AGENTS.md`, the issue types and the `Runwright Status`, `Runwright Size` and `Runwright Trust` fields on GitHub).
+It ends with a question of Claude Code, whether it trusts each repository: answer it in your own terminal, in
+`runwright attach <project>`; until then a launch is refused.
 The step by step of a first try is in `docs/getting-started.md`.
 
 ### The launcher
@@ -215,6 +219,10 @@ scratch: their conversation is lost, their mailbox and charter put them back to 
 | `runwright abandon <id>` | gives up on a `parked` or `failed` run, or an open interactive shaping: removes its worktrees, leaves the branches (named) and the PR |
 | `runwright status [--project p]` | live runs, awaited workers, open escalations, parked runs that can resume, active missions |
 | `runwright journal <run> [--node n] [--kind k] [--last N] [--full]` | the events of a run, one readable line each; `--full` shows their whole data (read-only) |
+| `runwright attach [<project>]` | shows the windows of a project's agents, or those of the first-mate, the monitor and the dashboard; leaving stops nothing |
+| `runwright trust [--project p]` | has each agent tool ask once whether it trusts each repository of the project; you answer in `runwright attach <project>` |
+| `runwright doctor [--project p]` | checks the machine and each registered project, with the fix of what fails (read-only) |
+| `runwright tell <address> "<text>"` | drops a note in the mailbox of the first-mate or of a captain |
 | `runwright check [--as <address>]` | reads and acknowledges an agent's mailbox |
 | `runwright remedy <run> <remedy> [--node --instruction --role --answer --repo --decided-alone]` | answers an escalation |
 | `runwright mission start\|reload\|report\|close --project p --issue N` | a mission (a `Mission` issue) |

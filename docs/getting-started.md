@@ -5,10 +5,19 @@ to tmux: read the last section before starting, and keep an eye on the outputs.
 
 ## Before you start
 
-- `git`, a recent `python3`, `gh` logged in (scope `repo`), `claude`, `tmux` 3.2 or later
-  (macOS: `brew install tmux`).
+- `git`, `python3` 3.15 or later, `gh` logged in (scope `repo`, plus `user` for a personal account:
+  `gh auth refresh -h github.com -s user`), `claude` logged in, `tmux` 3.2 or later (macOS: `brew install tmux`).
 - The plugin installed in Claude Code (see `README.md`, *Installation*); `/runwright:setup` installs the launcher
-  `~/.local/bin/runwright`, which must be in the `PATH`.
+  `~/.local/bin/runwright`. Put `~/.local/bin` in your `PATH` first (`export PATH="$HOME/.local/bin:$PATH"` in your shell
+  profile, then a new terminal): without it the monitor and the dashboard cannot start, and the first-mate cannot run
+  `runwright`. If setup warns about it, add the line, open a new terminal, end the first-mate in `runwright attach`
+  (`/exit`, or « No, exit » if it shows its question), then start Claude Code again from there and rerun
+  `/runwright:setup`, which reopens what is dead.
+- The workers' permission mode accepted. Nobody attends a worker, so it starts with `--permission-mode
+  bypassPermissions` (the setting `[workers] permission_mode`): its commands are not asked about; what holds it is its
+  worktree, its role, the gates and the review. Claude Code asks to accept that mode, and a worker would stop there: set
+  `"skipDangerousModePermissionPrompt": true` in `~/.claude/settings.json` yourself. Without it, the first run escalates
+  `worker.blocked`.
 - A small GitHub test project, cloned locally, with a proof command (for example `make test`).
 - To practise without touching anything: `RUNWRIGHT_FAKE=1 runwright ...` plugs in the in-memory adapters.
 
@@ -17,12 +26,13 @@ to tmux: read the last section before starting, and keep an eye on the outputs.
 In Claude Code: `/runwright:setup`. The skill checks the tools, creates `~/.runwright/` (and, if missing, its
 `config.toml` with every setting commented out), installs the launcher
 `~/.local/bin/runwright`, registers the project, starts the first-mate, the monitor and the dashboard in three
-tmux windows (one of each only): `runwright attach` shows them, and leaving stops nothing. If the first-mate asks
-« Trust this folder? », answer it there right away (« No, exit » is selected: choose Yes): until then nothing wakes it.
-Every step can be run again safely. Then check:
+tmux windows (one of each only): `runwright attach` shows them, and leaving (`Ctrl-b` then `d`) stops nothing. If the
+first-mate asks « Trust this folder? », answer it there right away (« No, exit » is selected: choose Yes): until then
+nothing wakes it. It runs with your own Claude Code permissions: if it asks before a `runwright` command, allow it for
+good, else it waits there at each wake. Every step can be run again safely. Then check:
 
 ```
-runwright workflows        # the six built-in workflows must be "ok"
+runwright workflows        # every built-in workflow must be "ok"
 runwright status           # "Live runs (0)", "Open escalations (0)"
 ```
 
@@ -31,9 +41,11 @@ runwright status           # "Live runs (0)", "Open escalations (0)"
 In the project folder: `/runwright:init-project`. It writes `.runwright/config.toml` (the project, its repos, the proof
 command active, every other project setting commented out: `runwright config --complete`), completes `AGENTS.md`,
 creates on GitHub the issue types (`Feature`, `Bug`, `Task`, `Slice`, `Opportunity`, `Idea`, `Need`, `Spike`,
-`Mission`) and the `Runwright Status`, `Runwright Size` and `Runwright Trust` fields. Check the file: `[proof] command` must be the command whose success means
-"green". Without it, `proof` refuses. It then runs `runwright trust`: Claude Code asks once whether it trusts each
-repository, and you answer in your own terminal with `runwright attach <project>`; until then, a launch is refused.
+`Mission`) and the `Runwright Status`, `Runwright Size` and `Runwright Trust` fields. Check the file: `[proof] command`
+must be the command whose success means "green" (without it, `proof` is red), and a project without CI needs
+`required = false` under `[ci]` (without it, the run escalates `wait_ci.no_checks`). It then runs
+`runwright trust`: Claude Code asks once whether it trusts each repository, and you answer in your own terminal with
+`runwright attach <project>`; until then, a launch is refused.
 
 ## 3. Start the monitor and the dashboard
 
@@ -57,8 +69,9 @@ runwright launch quick --project owner/repo --issue 12
 
 The launch refuses, in English and with the reason, if the issue is closed, already played, blocked, or if capacity is
 reached. Otherwise it creates the run and opens it in a tmux window (`runwright run <id>`), shown by
-`runwright attach <project>`. The run: worktree, one
-developer turn, proof, push, PR, merge, cleanup.
+`runwright attach <project>`. The run: worktree, one developer turn, proof, push, PR, CI, then it waits for you at the
+`merge` gate (`[trust] default` is `review`): merge the PR on GitHub, and the monitor lets the run finish with its
+cleanup.
 
 ## 5. Follow on the dashboard
 
@@ -137,17 +150,16 @@ Claude runs there. On the first try, the director watches:
 - **A whole run by a logged-in Claude has not yet been played in tmux.** Follow the first one with
   `runwright attach <project>`: each worker's window must show it at work, then the run must move on after
   its report. The windows of a run and its workers close when it is `done`.
-- **tmux 3.3 and 3.5 have not been tried**; 3.2, 3.4 and a preview of 3.8 have.
+- **tmux 3.3 and 3.5 have not been tried**; 3.2a, 3.4 and a preview of 3.8 have.
 - **A worker that waits on a question at its start** escalates `worker.blocked`, and the message names the question
-  and its fix. Two are known: the repository is not trusted (`runwright trust --project <p>`), or Claude Code was
-  never allowed to start in the mode of `[workers] permission_mode`, `bypassPermissions` by default (set
-  `"skipDangerousModePermissionPrompt": true` in `~/.claude/settings.json`).
+  and its fix. Two are known: the repository is not trusted (`runwright trust --project <p>`), or the
+  workers' permission mode was never accepted (*Before you start*).
 - **With `CLAUDE_CONFIG_DIR` set**, Runwright cannot read which repositories Claude Code trusts: `runwright doctor`
   says so and a launch is not refused; an untrusted repository then shows as a `worker.blocked`.
 
 **GitHub** (`runwright/adapters/github.py`)
-- **Recent GraphQL**: `issueType`, `issueFieldValues` / `issueFields` / `setIssueFieldValue` (issue fields, `Size`,
-  `Mode`) and `blockedBy` / `addBlockedBy` are recent APIs; the `X-Github-Next-Global-ID: 1` header is sent.
+- **Recent GraphQL**: `issueType`, `issueFieldValues` / `issueFields` / `setIssueFieldValue` (issue fields,
+  `Runwright Status`, `Runwright Size`, `Runwright Trust`) and `blockedBy` / `addBlockedBy` are recent APIs; the `X-Github-Next-Global-ID: 1` header is sent.
   A personal account may ask for `gh auth refresh -h github.com -s user`.
 - A missing field or type is refused with a message: create them first (`/runwright:init-project`).
 - **The mission**: a `Mission` issue; its items are its sub-issues (`runwright mission add`). A milestone is only a release.
