@@ -47,7 +47,7 @@ class _Pane:
     session: str
 
 
-def _tmux(args: list[str], socket: str, env: dict) -> tuple[int, str]:
+def call(args: list[str], socket: str, env: dict) -> tuple[int, str]:
     """Run `tmux <args>` on the socket; return its exit code and what it wrote."""
     try:
         done = subprocess.run(["tmux", "-L", socket, *args], capture_output=True, encoding="utf-8", errors="replace",
@@ -59,8 +59,13 @@ def _tmux(args: list[str], socket: str, env: dict) -> tuple[int, str]:
     return done.returncode, done.stdout or done.stderr
 
 
+def outside_tmux(environ) -> dict[str, str]:
+    """The environment of a call to tmux, which would otherwise aim at the caller's own server."""
+    return {name: value for name, value in environ.items() if name not in CALLERS_TMUX}
+
+
 class Tmux:
-    def __init__(self, socket: str = SOCKET, run=_tmux, sleep=time.sleep, prompts: Path | None = None,
+    def __init__(self, socket: str = SOCKET, run=call, sleep=time.sleep, prompts: Path | None = None,
                  permission_mode: str = "", environ=os.environ):
         self._socket, self._run, self._sleep = socket, run, sleep
         self._prompts, self._permission_mode, self._environ = prompts, permission_mode, environ
@@ -109,7 +114,8 @@ class Tmux:
         session = _session_name(group)
         if not self._has_session(session):
             raise SessionsUnavailable(self._why_not_open(session))
-        return subprocess.call(["tmux", "-L", self._socket, "attach-session", "-t", f"={session}"], env=self._env())
+        return subprocess.call(["tmux", "-L", self._socket, "attach-session", "-t", f"={session}"],
+                               env=outside_tmux(self._environ))
 
     # ---------- the workers ----------
 
@@ -278,10 +284,7 @@ class Tmux:
     def _call(self, *commands: list[str]) -> tuple[int, str]:
         """Run the tmux commands in one invocation."""
         args = [word for command in commands for word in (";", *map(_uncut, command))][1:]
-        return self._run(args, self._socket, self._env())
-
-    def _env(self) -> dict[str, str]:
-        return {name: value for name, value in self._environ.items() if name not in CALLERS_TMUX}
+        return self._run(args, self._socket, outside_tmux(self._environ))
 
 
 def _new_handle() -> str:

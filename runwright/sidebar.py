@@ -5,10 +5,13 @@ It reads the windows of Runwright's tmux server that carry a handle, and shows t
 
 import curses
 import math
+import os
 import re
 from collections.abc import Iterable
 from typing import NamedTuple
 
+from runwright import bridge, machine, routing
+from runwright.adapters import tmux
 from runwright.ports.sessions import MACHINE_GROUP
 
 # Spaces, not tabs: tmux writes a tab as `_` when the locale is not UTF-8. The name comes last: it may hold spaces.
@@ -221,3 +224,61 @@ def theme_of(reply: str) -> str | None:
         return None
     red, green, blue = (int(part, 16) for part in background.groups())
     return "light" if 0.2126 * red + 0.7152 * green + 0.0722 * blue > 127 else "dark"
+
+
+# ---------- the two tmux servers ----------
+
+class Factory:
+    """Runwright's sessions, as the bridge shows them: a client of their server, nested in the bridge's right pane."""
+
+    def __init__(self, right_pane: str, call, ports, environ=os.environ, factory: str = tmux.SOCKET, view: str = bridge.SOCKET):
+        self._right_pane, self._call, self._ports, self._environ = right_pane, call, ports, environ
+        self._factory, self._view = factory, view
+        self._client = self._tmux(view, ["display-message", "-p", "-t", right_pane, "#{pane_tty}"]).strip()
+
+    def listing(self) -> str:
+        return self._tmux(self._factory, ["list-windows", "-a", "-F", LISTING])
+
+    def shown(self) -> str:
+        """The window in the main area; none while the nested client is away."""
+        clients = self._tmux(self._factory, ["list-clients", "-F", "#{client_tty} #{window_id}"]).splitlines()
+        return next((window for client, window in map(str.split, clients) if client == self._client), "")
+
+    def show(self, entry: Entry) -> None:
+        """Show the agent's own pane and give it the keyboard, out of the mode (scrolled up, a menu) it was left in."""
+        target = entry.pane or entry.window
+        self._tmux(self._factory, ["switch-client", "-c", self._client, "-t", target, ";", "copy-mode", "-q", "-t", target])
+        self.focus()
+
+    def focus(self) -> None:
+        """Give the keyboard to the session shown: a click on the sidebar had taken it."""
+        self._tmux(self._view, ["copy-mode", "-q", "-t", self._right_pane, ";", "select-pane", "-t", self._right_pane])
+
+    def home(self, entries: list[Entry]) -> Entry | None:
+        """The first-mate, else the machine's first session."""
+        first_mate = machine.registered_terminal(self._ports, routing.FIRST_MATE)
+        machines = [entry for entry in entries if entry.group == MACHINE_GROUP]
+        return next((entry for entry in entries if entry.handle == first_mate), machines[0] if machines else None)
+
+    def close_bridge(self) -> None:
+        self._tmux(self._view, ["kill-server"])
+
+    def _tmux(self, server: str, args: list[str]) -> str:
+        """What tmux answers; nothing when it refuses: the window may have closed in between."""
+        code, output = self._call(args, server, tmux.outside_tmux(self._environ))
+        return output if code == 0 else ""
+
+
+def refreshed(factory: Factory, last_shown: str | None) -> tuple[list[Entry], str | None]:
+    """The sessions open now and the window of the one shown, `""` when it is not one of them (a window the director
+    opened by hand). `last_shown` is the former answer, None at the start: when it has closed, home is shown, now or as
+    soon as it can be."""
+    listed = entries(factory.listing())
+    windows = [entry.window for entry in listed]
+    home = factory.home(listed) if last_shown != "" and last_shown not in windows else None
+    if home:
+        factory.show(home)
+    shown = factory.shown()
+    if shown in windows:
+        return listed, shown
+    return listed, "" if last_shown in windows else last_shown

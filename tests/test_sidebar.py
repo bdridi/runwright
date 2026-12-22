@@ -2,6 +2,7 @@
 
 import curses
 import unittest
+from types import SimpleNamespace
 from unittest import mock
 
 from runwright import sidebar
@@ -20,6 +21,51 @@ tmux:0000ffff @6 %7 flownest:captain #40
 def drawn(lines, top=0, height=20, width=27, shown="@1", lit=None) -> list[str]:
     return ["".join(segment.text for segment in row).rstrip()
             for row in sidebar.render(lines, top, height, width, shown, lit)]
+
+
+class FakeServers:
+    """The two tmux servers: the factory's windows and the one its nested client shows; records `(socket, args)`."""
+
+    def __init__(self, listing=EXAMPLE):
+        self.windows = listing.splitlines(keepends=True)
+        self.shown = "@0"  # the keeper, as when the client has just attached; "" without a client
+        self.calls: list[tuple[str, list[str]]] = []
+        self.envs: list[dict] = []
+
+    def __call__(self, args, socket, env):
+        self.calls.append((socket, args))
+        self.envs.append(env)
+        return 0, getattr(self, args[0].replace("-", "_"), lambda args: "")(args)
+
+    def display_message(self, args):
+        return "/dev/ttys042\n"
+
+    def list_windows(self, args):
+        return "".join(self.windows)
+
+    def list_clients(self, args):
+        return "/dev/ttys001 @4\n" + (f"/dev/ttys042 {self.shown}\n" if self.shown else "")
+
+    def switch_client(self, args):
+        """To a window, or to the one of a pane."""
+        target = args[args.index("-t") + 1]
+        if self.shown:
+            self.shown = next(line.split(" ")[1] for line in self.windows if target in line.split(" "))
+        return ""
+
+    def close(self, window: str, picked: str) -> None:
+        """The session closes; tmux shows another one of its own choice."""
+        self.windows = [line for line in self.windows if line.split(" ")[1] != window]
+        self.shown = picked
+
+    def switches(self) -> list[str]:
+        return [args[args.index("-t") + 1] for _, args in self.calls if args[0] == "switch-client"]
+
+
+def factory_on(servers, first_mate="tmux:0000aaaa", environ=None) -> sidebar.Factory:
+    agents = [{"name": "monitor", "terminal": "tmux:0000bbbb"}, {"name": "first-mate", "terminal": first_mate}]
+    ports = SimpleNamespace(store=SimpleNamespace(agents=lambda: agents))
+    return sidebar.Factory("%0", servers, ports, environ or {"PATH": "/bin"})
 
 
 class ListTest(unittest.TestCase):
@@ -228,6 +274,85 @@ class LongListTest(unittest.TestCase):
             with self.subTest(reply=reply):
                 self.assertEqual(sidebar.mouse_of(reply), mouse)
         self.assertTrue(sidebar.mouse_of("[<35;5;7M").button & sidebar.MOVED)
+
+
+class FactoryTest(unittest.TestCase):
+    def setUp(self):
+        self.servers = FakeServers()
+        self.factory = factory_on(self.servers)
+
+    def refreshed(self, last_shown):
+        listed, shown = sidebar.refreshed(self.factory, last_shown)
+        self.entries = listed
+        return shown
+
+    def test_c2_showing_a_session_gives_it_the_keyboard(self):
+        [developer] = [entry for entry in sidebar.entries(EXAMPLE) if entry.window == "@5"]
+        self.servers.calls.clear()
+        self.factory.show(developer)
+        self.assertEqual(self.servers.calls, [
+            ("runwright", ["switch-client", "-c", "/dev/ttys042", "-t", "%6", ";", "copy-mode", "-q", "-t", "%6"]),
+            ("runwright-bridge", ["copy-mode", "-q", "-t", "%0", ";", "select-pane", "-t", "%0"])])
+
+    def test_a_window_whose_agents_pane_was_closed_is_shown_as_it_is(self):
+        self.factory.show(sidebar.Entry("orchard", "@5", "developer", "tmux:0000eeee"))
+        self.assertEqual(self.servers.switches(), ["@5"])
+
+    def test_the_session_shown_is_that_of_the_bridges_own_client(self):
+        self.servers.shown = "@3"
+        self.assertEqual(self.factory.shown(), "@3")
+        self.servers.shown = ""
+        self.assertEqual(self.factory.shown(), "")
+
+    def test_the_tmux_of_the_sidebars_own_pane_never_reaches_tmux(self):
+        environ = {"PATH": "/bin", "TMUX": "/tmp/tmux-1/runwright-bridge,1,0", "TMUX_PANE": "%1"}
+        sidebar.refreshed(factory_on(self.servers, environ=environ), None)
+        self.assertEqual({tuple(env) for env in self.servers.envs}, {("PATH",)})
+
+    def test_c1_the_first_mate_is_shown_at_the_start(self):
+        self.assertEqual(self.refreshed(None), "@1")
+        self.assertEqual(self.servers.switches(), ["%1"])
+
+    def test_c1_without_a_recorded_first_mate_the_machines_first_session_is_shown(self):
+        self.factory = factory_on(self.servers, first_mate=None)
+        self.servers.windows.pop(1)
+        self.assertEqual(self.refreshed(None), "@2")
+
+    def test_the_first_mate_is_shown_as_soon_as_the_client_is_there(self):
+        self.servers.shown = ""
+        self.assertIsNone(self.refreshed(None))
+        self.servers.shown = "@0"
+        self.assertEqual(self.refreshed(None), "@1")
+
+    def test_c3_the_list_follows_the_sessions(self):
+        self.servers.windows.append("tmux:00001111 @7 %8 orchard:reviewer build-12-913a\n")
+        self.servers.close("@6", picked="@1")
+        self.refreshed("@1")
+        self.assertIn("build-12-913a  reviewer", [entry.label for entry in self.entries])
+        self.assertNotIn("captain #40", [entry.label for entry in self.entries])
+        self.assertEqual(self.servers.switches(), [])
+
+    def test_c3_the_first_mate_is_shown_when_the_session_shown_closes(self):
+        self.servers.close("@5", picked="@4")
+        self.assertEqual(self.refreshed("@5"), "@1")
+        self.assertEqual(self.servers.switches(), ["%1"])
+
+    def test_c3_also_when_the_director_kept_a_pane_beside_the_agent_that_closed(self):
+        self.servers.windows[5] = " @5  orchard:developer build-12-913a\n"
+        self.servers.shown = "@5"
+        self.assertEqual(self.refreshed("@5"), "@1")
+
+    def test_a_window_the_director_opens_by_hand_is_left_on_screen(self):
+        self.servers.windows.append(" @8  orchard:zsh\n")
+        self.servers.shown = "@8"
+        self.assertEqual(self.refreshed("@4"), "")
+        self.assertEqual(self.refreshed(""), "")
+        self.assertEqual(self.servers.switches(), [])
+
+    def test_nothing_is_shown_when_no_session_is_open(self):
+        self.servers.windows = [" @0  machine:keeper\n"]
+        self.assertIsNone(self.refreshed(None))
+        self.assertEqual((self.entries, self.servers.switches()), ([], []))
 
 
 if __name__ == "__main__":
