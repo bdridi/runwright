@@ -1106,7 +1106,7 @@ class BridgeTerminalTest(CliCase):
         return tomllib.loads(self.file.read_text()).get("bridge", {})
 
     def report(self, out: str) -> list[str]:
-        return out.split("\n\n")[0].splitlines()
+        return out.rpartition("\n\n")[0].splitlines()
 
     def test_c4_a_first_setup_writes_the_terminal_it_is_given_and_opens_the_bridge_in_it(self):
         code, out, err = self.setup_("--terminal", "iterm2")
@@ -1175,6 +1175,20 @@ class BridgeTerminalTest(CliCase):
         self.assertEqual((code, err), (0, ""))
         self.assertEqual(self.report(out)[-1], "bridge: not opened: tmux did not answer")
         self.assertIn("\ndoctor: ", out)
+
+    def test_c4_an_upgrade_closes_the_open_bridge_and_opens_the_new_one_last(self):
+        self.file.write_text('[bridge]\nterminal = "WezTerm"\n')
+        code, out, _ = self.call("upgrade")
+        self.assertEqual((code, self.report(out)[-1]), (0, "bridge: opened in a new window"))
+        self.assertEqual(self.opening.call_args.kwargs, {"restart": True})
+        self.opening.side_effect = SessionsUnavailable("tmux did not answer")
+        code, out, err = self.call("upgrade")
+        self.assertEqual((code, err, self.report(out)[-1]), (0, "", "bridge: not opened: tmux did not answer"))
+
+    def test_an_upgrade_refused_or_on_the_fakes_opens_nothing(self):
+        self.assertEqual(self.call("upgrade", env={"RUNWRIGHT_CALLER": "first-mate"})[0], 1)
+        self.assertEqual(self.call("upgrade", env={"RUNWRIGHT_FAKE": "1"})[0], 0)
+        self.opening.assert_not_called()
 
     def test_a_setup_that_failed_opens_nothing(self):
         self.ports.sessions.open_terminal = mock.Mock(side_effect=SessionsUnavailable("tmux was not found"))

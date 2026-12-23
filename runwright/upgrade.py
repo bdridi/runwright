@@ -3,8 +3,8 @@
 Claude Code installs the new version of the plugin (`/plugin update`); the launcher `~/.local/bin/runwright` always
 takes the highest of the cache. This module does the rest: it guards, reinstalls the launcher, completes with comments
 the config files of the machine and of the registered projects (`config_file`), tells the first-mate and the captains,
-restarts the monitor and the dashboard (their Python code stays loaded until they are restarted) and notes the
-installed version in `~/.runwright/version`.
+restarts the monitor and the dashboard (their Python code stays loaded until they are restarted), notes the installed
+version in `~/.runwright/version` and, last, opens the bridge again, whose list runs the former code too.
 
 Why no live run, and no --force: the launcher resolves the version on each call. A `runwright report` from a worker
 launched before the upgrade would run on code newer than that of its run, whose engine still runs on the old one: the
@@ -41,8 +41,10 @@ class UpgradeRefused(Exception):
 
 
 def upgrade(ports, config: dict, restart_sessions: bool = False, environ=None, launcher: Path | None = None,
-            path_env: str | None = None, plugin_root: Path = PLUGIN_ROOT) -> list[str]:
-    """Guard, then put the machine on the running version; return the report, one line per step, in English."""
+            path_env: str | None = None, plugin_root: Path = PLUGIN_ROOT, open_bridge=None) -> list[str]:
+    """Guard, then put the machine on the running version; return the report, one line per step, in English.
+
+    `open_bridge()` closes the open bridge, opens the new one and returns its line; without it, no window opens."""
     _refuse_from_an_agent(os.environ if environ is None else environ)
     _refuse_while_runs_live(ports)
     with _upgrade_lock():
@@ -61,7 +63,9 @@ def upgrade(ports, config: dict, restart_sessions: bool = False, environ=None, l
             report += _restart_services(ports)
             report += [f"release notes {previous or 'unknown'} -> {current}:", notes or "(none)"]
         _write_installed_version(current)
-    return report + (dock.sail(ports, config, by=SENDER) if dock_state() else [])  # green light: the lock is lifted
+    if dock_state():  # green light: the lock is lifted
+        report += dock.sail(ports, config, by=SENDER)
+    return report + ([open_bridge()] if open_bridge else [])
 
 
 def installed_version() -> str | None:

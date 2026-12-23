@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
 
-from runwright import actions, branches, capacity, filing, instructions, launch, machine, monitor, philosophy, routing, tool_trust, triggers, upgrade
+from runwright import actions, branches, bridge, capacity, filing, instructions, launch, machine, monitor, philosophy, routing, terminal_window, tool_trust, triggers, upgrade
 from runwright import workflow as workflows
 from runwright.config import FIELD_VALUES, director_statuses, field_names, load_config, queue_settings, runwright_home
 from runwright.ports.sessions import INSTALL_TMUX
@@ -47,10 +47,12 @@ def _probe(args: list[str]) -> tuple[int, str]:
     return done.returncode, done.stdout or done.stderr
 
 
-def doctor(ports, config: dict, project: str | None = None, probe=_probe) -> list[Check]:
+def doctor(ports, config: dict, project: str | None = None, probe=_probe, windows=None) -> list[Check]:
     """The checks of the machine, then those of each registered project (or of `project` alone)."""
     projects = _selected(config.get("projects") or {}, project)
-    checks = _machine_checks(ports, probe) + _guarded(MACHINE, "roles", _machine_roles)
+    windows = windows or terminal_window.this_machine()
+    checks = _machine_checks(ports, probe) + _guarded(MACHINE, "bridge terminal", partial(_bridge_terminal, config, windows))
+    checks += _guarded(MACHINE, "roles", _machine_roles)
     checks += _guarded(MACHINE, "philosophy", partial(_philosophy, MACHINE, None))
     if workflows.machine_dir().is_dir():  # without a folder, nothing to say (and nothing is created)
         checks += _guarded(MACHINE, "workflows", _machine_workflows)
@@ -202,6 +204,18 @@ def _terminal(ports, name: str) -> Check:
     if terminal is None:
         return Check(FAILING, MACHINE, f"terminal {name}", "not alive", "runwright setup")
     return Check(OK, MACHINE, f"terminal {name}", f"alive ({terminal})")
+
+
+def _bridge_terminal(config: dict, windows: terminal_window.TerminalWindows) -> Check:
+    """The application `runwright bridge --open` opens; nothing is run to know it."""
+    if windows.platform != "darwin":
+        return Check(OK, MACHINE, "bridge terminal", f"not used on {windows.platform}")
+    name = bridge.terminal_of(config)
+    known = windows.spelled(name)
+    if known is None:
+        return Check(FAILING, MACHINE, "bridge terminal", windows.cannot_open(name),
+                     f"set [bridge] terminal in {runwright_home() / 'config.toml'}, or type `runwright bridge` in a terminal")
+    return Check(OK, MACHINE, "bridge terminal", known)
 
 
 def _mailbox(ports, address: str) -> Check:

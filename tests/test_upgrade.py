@@ -10,7 +10,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from runwright import config_file, effective, upgrade
+from runwright import config_file, dock, effective, upgrade
 from runwright import config as configuring
 from runwright.launch import captain_address
 from tests.test_launch import PROJECT, make_ports
@@ -262,6 +262,27 @@ class UpgradeTest(unittest.TestCase):
         self.assertEqual(report[-2], "release notes 0.5.9 -> 0.6.0:")
         self.assertIn("## 0.5.10", report[-1])
         self.assertNotIn("## 0.5.9", report[-1])
+
+    # ---------- the bridge ----------
+
+    def test_c4_the_bridge_opens_again_last_once_everything_it_shows_runs(self):
+        seen = []
+
+        def open_bridge():
+            seen.append((list(self.sessions.restarted), configuring.upgrade_lock().exists(), configuring.dock_state()))
+            return "bridge: opened in a new Terminal window"
+
+        dock.dock(self.ports, by="director")
+        report = self._upgrade(open_bridge=open_bridge)
+        self.assertEqual(report[-1], "bridge: opened in a new Terminal window")
+        self.assertEqual(seen, [([("term-dash", "runwright dashboard"), ("term-mon", "runwright monitor")], False, {})])
+        self.assertEqual(self._upgrade(open_bridge=open_bridge)[-1], report[-1])  # the same version: again
+
+    def test_a_refused_upgrade_opens_nothing(self):
+        self._refused(environ={"RUNWRIGHT_CALLER": "first-mate"}, open_bridge=self.fail)
+        self.ports.store.save_run({"id": "r1", "workflow": "build", "family": "building", "project": PROJECT, "issue": 7,
+                                   "status": "running"})
+        self._refused(open_bridge=self.fail)
 
     # ---------- the config files ----------
 

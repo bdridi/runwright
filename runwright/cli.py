@@ -289,17 +289,19 @@ def _ask_terminal(names: list[str]) -> str | None:
         print(f"Type a number from 1 to {len(names)}.")
 
 
-def _open_bridge(config: dict, windows: terminal_window.TerminalWindows) -> str:
+def _open_bridge(config: dict, windows: terminal_window.TerminalWindows, restart: bool = False) -> str:
     """The report line of the opening: a bridge that cannot open fails neither a setup nor an upgrade."""
     try:
-        return bridge.open_in_window(config, windows).message
+        return bridge.open_in_window(config, windows, restart=restart).message
     except SessionsUnavailable as error:
         return f"bridge: not opened: {error}"
 
 
 def _upgrade(args, wiring) -> int:
     ports, config = wiring(args.project_dir)
-    for line in upgrading.upgrade(ports, config, restart_sessions=args.restart_sessions):
+    windows = None if os.environ.get("RUNWRIGHT_FAKE") else terminal_window.this_machine()
+    open_bridge = windows and (lambda: _open_bridge(config, windows, restart=True))
+    for line in upgrading.upgrade(ports, config, restart_sessions=args.restart_sessions, open_bridge=open_bridge):
         print(line)
     _append_doctor(ports, config)
     return 0
@@ -1213,7 +1215,7 @@ def _add_machine(commands) -> None:
     sub.add_argument("--terminal", metavar="NAME", help="the terminal application the bridge opens in, written in "
                                                         "~/.runwright/config.toml (asked once without it)")
     sub = _command(commands, "upgrade", _upgrade, "Move the machine to the installed plugin's version: launcher, "
-                                                  "agents notified, monitor and dashboard restarted (no live run).",
+                                                  "agents notified, monitor, dashboard and bridge restarted (no live run).",
                    examples=['runwright upgrade', 'runwright upgrade --restart-sessions'])
     sub.add_argument("--restart-sessions", action="store_true",
                      help="also close and reopen the first-mate's and the captains' sessions (fresh sessions, "
