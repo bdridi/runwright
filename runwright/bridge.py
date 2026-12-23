@@ -15,8 +15,9 @@ from runwright.config import plugin_root
 from runwright.ports.sessions import MACHINE_GROUP, SessionsUnavailable
 
 SOCKET, SESSION = "runwright-bridge", "bridge"
-WIDTH = 28  # columns of the sidebar
+WIDTH = 36  # columns of the sidebar
 NARROWEST = WIDTH + 1 + 40  # an agent's window takes the width of the main area: less would break its screen
+UTF8 = ("-u",)  # of each attach: elsewhere than in a UTF-8 locale, tmux would write the marks and the frame as `_`
 MARK = "@bridge_sidebar"  # the pane option that tells the sidebar from the session
 LEFT_PANE = f"={SESSION}:.{{left}}"
 OPTIONS = (("-g", "default-shell", "/bin/sh"), ("-g", "prefix", "None"), ("-g", "prefix2", "None"),
@@ -56,7 +57,7 @@ class _Bridge:
         self._build_what_is_missing()
         self._fit_terminal()
         self._copy_to_the_clipboard()
-        return subprocess.call(["tmux", "-L", self._view, "attach-session", "-t", f"={SESSION}"], env=self._env)
+        return subprocess.call(["tmux", *UTF8, "-L", self._view, "attach-session", "-t", f"={SESSION}"], env=self._env)
 
     def _refuse_where_it_cannot_open(self, in_a_terminal: bool) -> None:
         if not in_a_terminal:
@@ -111,7 +112,7 @@ class _Bridge:
         """A director who detaches by reflex is attached again; when Runwright's server ends, so does the bridge."""
         factory, view = shlex.quote(self._factory), shlex.quote(self._view)
         return (f"while tmux -L {factory} has-session 2>/dev/null; do "
-                f"env -u TMUX -u TMUX_PANE tmux -L {factory} attach-session -t ={MACHINE_GROUP} || sleep 1; done; "
+                f"env -u TMUX -u TMUX_PANE tmux -u -L {factory} attach-session -t ={MACHINE_GROUP} || sleep 1; done; "
                 f"tmux -L {view} kill-server")
 
     def _add_sidebar(self, right_pane: str) -> None:

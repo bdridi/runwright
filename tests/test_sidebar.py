@@ -9,19 +9,29 @@ from runwright import sidebar
 from runwright.ports.sessions import SessionsUnavailable
 
 EXAMPLE = """\
- @0  machine:keeper
-tmux:0000aaaa @1 %1 machine:first-mate
-tmux:0000bbbb @2 %2 machine:monitor
-tmux:0000cccc @3 %3 machine:dashboard
-tmux:0000dddd @4 %4 orchard:run build-12-913a
-tmux:0000eeee @5 %6 orchard:developer build-12-913a
-tmux:0000ffff @6 %7 flownest:captain #40
+ @0    machine:keeper
+tmux:0000aaaa @1 %1 claude sonnet machine:first-mate
+tmux:0000bbbb @2 %2   machine:monitor
+tmux:0000cccc @3 %3   machine:dashboard
+tmux:0000dddd @4 %4   orchard:run build-12-913a
+tmux:0000eeee @5 %6 claude opus orchard:developer build-12-913a
+tmux:0000ffff @6 %7 claude  flownest:captain #40
 """
 
 
-def drawn(lines, top=0, height=20, width=27, shown="@1", lit=None) -> list[str]:
+def drawn(lines, top=0, height=20, width=35, shown="@1", lit=None) -> list[str]:
     return ["".join(segment.text for segment in row).rstrip()
             for row in sidebar.render(lines, top, height, width, shown, lit)]
+
+
+def is_lit(segment: sidebar.Segment) -> bool:
+    return segment.lit
+
+
+def row_of(window: str) -> int:
+    """The row of a session's name in the example's list, counted from 1 like the reports of the mouse."""
+    lines = sidebar.layout(sidebar.entries(EXAMPLE))
+    return next(row for row, line in enumerate(lines, 1) if line.kind == "name" and line.entry.window == window)
 
 
 class FakeServers:
@@ -79,18 +89,36 @@ class ListTest(unittest.TestCase):
         self.lines = sidebar.layout(self.entries)
 
     def test_c1_the_sessions_stand_under_their_project_the_machines_first(self):
-        self.assertEqual(drawn(self.lines), ["machine", "> first-mate", "  monitor", "  dashboard",
-                                             "flownest", "  captain #40",
-                                             "orchard", "  build-12-913a  run", "  build-12-913a  developer"])
+        self.assertEqual(drawn(self.lines), [
+            "machine", "", "> ✻ first-mate", "    sonnet", "", "  ▪ monitor", "", "  ▪ dashboard", "",
+            "flownest", "", "  ✻ captain #40", "",
+            "orchard", "", "  ▪ build-12-913a  run", "", "  ✻ build-12-913a  developer", "    opus", ""])
+
+    def test_c1_the_mark_is_that_of_the_agent_tool(self):
+        for cli, mark in (("claude", "✻"), ("codex", "◆"), ("", "▪"), ("another", "▪")):
+            with self.subTest(cli=cli):
+                [_, _, row, _] = drawn(sidebar.layout([sidebar.Entry("machine", "@1", "first-mate", cli=cli)]), shown=None)
+                self.assertEqual(row, f"  {mark} first-mate")
+
+    def test_c1_a_model_longer_than_the_sidebar_is_cut(self):
+        [_, _, _, row, _] = drawn(sidebar.layout([sidebar.Entry("machine", "@1", "first-mate", cli="claude", model="m" * 60)]))
+        self.assertRegex(row, "^    m+…$")
+        self.assertLessEqual(len(row), 35)
+
+    def test_c1_a_session_without_an_agent_tool_nor_a_model_does_not_shift_what_follows(self):
+        [first_mate, monitor, _, captain, *_] = self.entries
+        self.assertEqual((first_mate.cli, first_mate.model), ("claude", "sonnet"))
+        self.assertEqual((monitor.cli, monitor.model, monitor.group, monitor.label), ("", "", "machine", "monitor"))
+        self.assertEqual((captain.cli, captain.model, captain.group, captain.label), ("claude", "", "flownest", "captain #40"))
 
     def test_c1_a_window_without_a_handle_is_not_a_session(self):
         self.assertNotIn("@0", [entry.window for entry in self.entries])
 
     def test_an_entry_knows_the_handle_and_the_pane_of_its_agent(self):
-        self.assertEqual(self.entries[0], sidebar.Entry("machine", "@1", "first-mate", "tmux:0000aaaa", "%1"))
+        self.assertEqual(self.entries[0], sidebar.Entry("machine", "@1", "first-mate", "tmux:0000aaaa", "%1", "claude", "sonnet"))
 
     def test_a_window_whose_agents_pane_was_closed_by_hand_stays_listed(self):
-        [entry] = sidebar.entries("tmux:0000eeee @5  orchard:developer build-12-913a\n")
+        [entry] = sidebar.entries("tmux:0000eeee @5  claude opus orchard:developer build-12-913a\n")
         self.assertEqual((entry.window, entry.pane), ("@5", ""))
 
     def test_only_a_run_and_its_workers_are_named_by_the_run_first(self):
@@ -102,13 +130,13 @@ class ListTest(unittest.TestCase):
                 self.assertEqual(sidebar.label(name), label)
 
     def test_a_long_name_is_cut_at_the_width(self):
-        [_, row, *_] = drawn(sidebar.layout(sidebar.entries("tmux:1 @1 %1 machine:reviewer strict-quick-712-00ff\n")))
-        self.assertEqual(row, "> strict-quick-712-00ff  r…")
-        self.assertEqual(len(row), 27)
+        [_, _, row, *_] = drawn(sidebar.layout(sidebar.entries("tmux:1 @1 %1 claude  shop:reviewer strict-quick-712-00ff\n")),
+                             width=27)
+        self.assertEqual(row, "> ✻ strict-quick-712-00ff…")
 
     def test_every_row_fills_the_width(self):
-        rows = sidebar.render(self.lines, 0, 20, 27, "@1", None)
-        self.assertEqual({sum(len(segment.text) for segment in row) for row in rows}, {27})
+        rows = sidebar.render(self.lines, 0, 20, 35, "@1", None)
+        self.assertEqual({sum(len(segment.text) for segment in row) for row in rows}, {35})
 
 
 class ViewTest(unittest.TestCase):
@@ -116,16 +144,17 @@ class ViewTest(unittest.TestCase):
         self.lines = sidebar.layout(sidebar.entries(EXAMPLE))
 
     def test_c2_a_row_is_its_session_and_a_project_or_an_empty_row_is_nothing(self):
-        self.assertEqual([sidebar.at(self.lines, 0, 20, y) for y in range(10)],
-                         [None, "@1", "@2", "@3", None, "@6", None, "@4", "@5", None])
+        self.assertEqual([sidebar.at(self.lines, 0, 20, y) for y in range(21)],
+                         [None, None, "@1", "@1", None, "@2", None, "@3", None, None, None, "@6", None,
+                          None, None, "@4", None, "@5", "@5", None, None])
 
     def test_a_list_that_fits_never_scrolls(self):
         self.assertEqual([sidebar.clamp(top, self.lines, 20) for top in (-3, 0, 4)], [0, 0, 0])
 
     def test_a_list_longer_than_the_height_scrolls_to_the_session_asked(self):
-        top = sidebar.reveal(self.lines, 0, 5, "@5")
-        self.assertIn("@5", [sidebar.at(self.lines, top, 5, y) for y in range(5)])
-        self.assertEqual(sidebar.reveal(self.lines, top, 5, "@1"), 0)
+        top = sidebar.reveal(self.lines, 0, 8, "@5")
+        self.assertIn("@5", [sidebar.at(self.lines, top, 8, y) for y in range(8)])
+        self.assertEqual(sidebar.reveal(self.lines, top, 8, "@1"), 0)
 
 
 class ChoiceTest(unittest.TestCase):
@@ -156,26 +185,26 @@ class HoverTest(unittest.TestCase):
         self.selection = sidebar.Selection()
 
     def lit(self, now) -> list[str]:
-        rows = sidebar.render(self.lines, 0, 20, 27, "@1", self.selection.current(now))
-        return [segment.text.strip() for row in rows for segment in row if segment.lit]
+        rows = sidebar.render(self.lines, 0, 20, 35, "@1", self.selection.current(now))
+        return ["".join(segment.text for segment in row if segment.lit).strip() for row in rows if any(map(is_lit, row))]
 
     def test_c5_the_line_under_the_mouse_is_lit_and_goes_out_after_the_last_move(self):
         self.selection.hovered("@5", now=100)
-        self.assertEqual(self.lit(now=101.4), ["build-12-913a  developer"])
+        self.assertEqual(self.lit(now=101.4), ["✻ build-12-913a  developer", "opus"])
         self.selection.hovered("@5", now=101.4)
-        self.assertEqual(self.lit(now=102.8), ["build-12-913a  developer"])
+        self.assertEqual(self.lit(now=102.8), ["✻ build-12-913a  developer", "opus"])
         self.assertEqual(self.lit(now=102.9), [])
 
     def test_c5_nothing_is_lit_over_a_project_nor_an_empty_row(self):
-        for y in (0, 15):
+        for y in (0, 4, 25):
             self.selection.hovered("@5", now=100)
             self.selection.hovered(sidebar.at(self.lines, 0, 20, y), now=100)
             self.assertEqual(self.lit(now=100), [])
 
     def test_c5_the_lit_line_is_not_the_mark_of_the_session_shown(self):
         self.selection.hovered("@2", now=100)
-        self.assertEqual(self.lit(now=100), ["monitor"])
-        self.assertEqual(drawn(self.lines, lit="@2")[1:3], ["> first-mate", "  monitor"])
+        self.assertEqual(self.lit(now=100), ["▪ monitor"])
+        self.assertEqual(drawn(self.lines, lit="@2")[2:6], ["> ✻ first-mate", "    sonnet", "", "  ▪ monitor"])
 
     def test_a_key_after_a_move_lights_its_line_for_good(self):
         self.selection.hovered("@2", now=100)
@@ -213,9 +242,24 @@ class ColoursTest(unittest.TestCase):
         for colours in (0, 8):
             self.assertEqual(sidebar.attributes(self.lit, self.palette(colours)), curses.A_REVERSE)
 
+    def test_c1_each_agent_tool_has_its_colour_and_a_model_is_dimmed(self):
+        palette = self.palette(256)
+        for style, colour in (("tool:claude", 173), ("tool:codex", 110), ("tool:", 245)):
+            self.assertEqual(self.pairs[sidebar.attributes(sidebar.Segment("✻", style), palette) >> 8], (colour, -1))
+        self.assertEqual(sidebar.attributes(sidebar.Segment("opus", "model"), palette), curses.A_DIM)
+
+    def test_c4_without_colours_the_marks_and_the_models_are_still_there(self):
+        rows = sidebar.render(sidebar.layout(sidebar.entries(EXAMPLE)), 0, 30, 35, "@1", "@5")
+        for colours in (0, 8):
+            palette = self.palette(colours)
+            shown = {segment.style: sidebar.attributes(segment, palette) for row in rows for segment in row if not segment.lit}
+            self.assertEqual({style for style, attribute in shown.items() if attribute not in (curses.A_NORMAL, curses.A_BOLD,
+                                                                                              curses.A_DIM)}, set())
+        self.assertEqual(self.pairs, {})
+
     def test_a_projects_name_is_bold_a_session_plain_and_a_mark_dimmed(self):
         palette = self.palette(256)
-        styles = {"heading": curses.A_BOLD, "plain": curses.A_NORMAL, "shown": curses.A_NORMAL, "more": curses.A_DIM}
+        styles = {"heading": curses.A_BOLD, "plain": curses.A_NORMAL, "more": curses.A_DIM}
         self.assertEqual({style: sidebar.attributes(sidebar.Segment("", style), palette) for style in styles}, styles)
 
     def test_c5_the_terminals_answer_says_its_background(self):
@@ -227,7 +271,7 @@ class ColoursTest(unittest.TestCase):
 
 
 class LongListTest(unittest.TestCase):
-    """Forty sessions in eight projects: 48 lines, on a pane of 20 rows."""
+    """Forty sessions in eight projects: 96 lines, on a pane of 20 rows."""
     HEIGHT = 20
 
     def setUp(self):
@@ -239,38 +283,38 @@ class LongListTest(unittest.TestCase):
         return drawn(self.lines, top, self.HEIGHT, shown=None)
 
     def test_c6_the_marks_say_what_is_hidden_and_the_project_stays_at_the_top(self):
-        for top, (above, below) in ((0, (0, 25)), (1, (1, 24)), (25, (21, 4)), (28, (24, 0))):
+        for top, (above, below) in ((0, (0, 32)), (2, (1, 31)), (50, (21, 11)), (76, (32, 0))):
             with self.subTest(top=top):
                 rows = self.rows(top)
                 self.assertEqual(sidebar.hidden(self.lines, top, self.HEIGHT), (above, below))
                 self.assertEqual(above + below + sum("session" in row for row in rows), 40)
-                self.assertEqual(rows[0], f"project-{top // 6}".ljust(27 - len(f"▲ {above} more")) + f"▲ {above} more"
+                self.assertEqual(rows[0], f"project-{top // 12}".ljust(35 - len(f"▲ {above} more")) + f"▲ {above} more"
                                  if above else "project-0")
-                self.assertEqual(rows[-1].strip(), f"▼ {below} more" if below else "session 74")
+                self.assertEqual(rows[-1].strip(), f"▼ {below} more" if below else "")
                 self.assertEqual(len(rows), self.HEIGHT)
 
     def test_c6_the_marks_are_dimmed_and_the_project_bold(self):
-        rows = sidebar.render(self.lines, 25, self.HEIGHT, 27, None, None)
+        rows = sidebar.render(self.lines, 50, self.HEIGHT, 35, None, None)
         self.assertEqual([segment.style for segment in rows[0]], ["heading", "more"])
         self.assertEqual([segment.style for segment in rows[-1]], ["more"])
 
     def test_c6_every_row_is_what_is_drawn_on_it_wherever_the_list_is(self):
         labels = {entry.label: entry.window for entry in self.entries}
-        for top in (0, 3, 18, 28):
+        for top in (0, 3, 18, 28, 76):
             rows = self.rows(top)
             for y, row in enumerate(rows):
-                said = sidebar.UP if "▲" in row else sidebar.DOWN if "▼" in row else labels.get(row.strip())
+                said = sidebar.UP if "▲" in row else sidebar.DOWN if "▼" in row else labels.get(row.strip(" ▪"))
                 self.assertEqual(sidebar.at(self.lines, top, self.HEIGHT, y), said, (top, y, row))
 
     def test_c6_a_session_out_of_view_is_brought_between_the_marks(self):
-        for start in (0, 14, 28):
+        for start in (0, 40, 76):
             for entry in self.entries:
                 top = sidebar.reveal(self.lines, start, self.HEIGHT, entry.window)
-                self.assertIn(entry.label, [row.strip() for row in self.rows(top)], (start, entry.label))
-        self.assertEqual(sidebar.reveal(self.lines, 14, self.HEIGHT, "@31"), 14)  # in view: nothing moves
+                self.assertIn(entry.label, [row.strip(" ▪") for row in self.rows(top)], (start, entry.label))
+        self.assertEqual(sidebar.reveal(self.lines, 30, self.HEIGHT, "@31"), 30)  # in view: nothing moves
 
     def test_c6_a_scroll_stops_at_both_ends(self):
-        self.assertEqual([sidebar.clamp(top, self.lines, self.HEIGHT) for top in (-3, 5, 28, 31, 99)], [0, 5, 28, 28, 28])
+        self.assertEqual([sidebar.clamp(top, self.lines, self.HEIGHT) for top in (-3, 5, 76, 80, 99)], [0, 5, 76, 76, 76])
 
     def test_a_report_of_the_mouse_is_read(self):
         for reply, mouse in (("[<0;5;7M", (sidebar.LEFT, 6, True)), ("[<0;5;7m", (sidebar.LEFT, 6, False)),
@@ -297,7 +341,7 @@ class FactoryTest(unittest.TestCase):
         self.assertTrue(self.factory.show(developer))
         self.assertEqual(self.servers.calls, [
             ("runwright", ["copy-mode", "-q", "-t", "%6", ";", "detach-client", "-t", "/dev/ttys042",
-                           "-E", "exec tmux -L runwright attach-session -t %6"])])
+                           "-E", "exec tmux -u -L runwright attach-session -t %6"])])
 
     def test_c2_a_client_on_its_way_is_waited_for(self):
         self.servers.shown, waited = "", []
@@ -351,7 +395,7 @@ class FactoryTest(unittest.TestCase):
         self.assertEqual(self.refreshed("@5"), "@5")
 
     def test_c3_the_list_follows_the_sessions(self):
-        self.servers.windows.append("tmux:00001111 @7 %8 orchard:reviewer build-12-913a\n")
+        self.servers.windows.append("tmux:00001111 @7 %8 claude opus orchard:reviewer build-12-913a\n")
         self.servers.close("@6", picked="@1")
         self.refreshed("@1")
         self.assertIn("build-12-913a  reviewer", [entry.label for entry in self.entries])
@@ -364,12 +408,12 @@ class FactoryTest(unittest.TestCase):
         self.assertEqual(self.servers.switches(), ["%1"])
 
     def test_c3_also_when_the_director_kept_a_pane_beside_the_agent_that_closed(self):
-        self.servers.windows[5] = " @5  orchard:developer build-12-913a\n"
+        self.servers.windows[5] = " @5  claude opus orchard:developer build-12-913a\n"
         self.servers.shown = "@5"
         self.assertEqual(self.refreshed("@5"), "@1")
 
     def test_a_window_the_director_opens_by_hand_is_left_on_screen(self):
-        self.servers.windows.append(" @8  orchard:zsh\n")
+        self.servers.windows.append(" @8    orchard:zsh\n")
         self.servers.shown = "@8"
         self.assertEqual(self.refreshed("@4"), "")
         self.servers.shown = ""
@@ -379,13 +423,13 @@ class FactoryTest(unittest.TestCase):
         self.assertEqual(self.servers.switches(), [])
 
     def test_nothing_is_shown_when_no_session_is_open(self):
-        self.servers.windows = [" @0  machine:keeper\n"]
+        self.servers.windows = [" @0    machine:keeper\n"]
         self.assertIsNone(self.refreshed(None))
         self.assertEqual((self.entries, self.servers.switches()), ([], []))
 
 
 class StubScreen:
-    """A pane, by default shorter than the example's 9 lines: feeds the keys, keeps the rows drawn at each turn."""
+    """A pane, by default shorter than the example's list: feeds the keys, keeps the rows drawn at each turn."""
 
     def __init__(self, keys, height=6):
         self.keys, self.height = list(keys), height
@@ -399,7 +443,7 @@ class StubScreen:
         return self.keys.pop(0)
 
     def getmaxyx(self):
-        return self.height, 28
+        return self.height, 36
 
     def erase(self):
         self.rows, self.lit = [""] * self.height, []
@@ -447,15 +491,20 @@ class RunTest(unittest.TestCase):
     def test_c2_the_arrows_and_enter_show_a_session(self):
         screen = self.play(curses.KEY_DOWN, ord("j"), curses.KEY_UP, 13, height=20)
         self.assertEqual(self.servers.switches(), ["%1", "%2"])
-        self.assertEqual(screen.drawn[-1][:3], ["machine", "  first-mate", "> monitor"])
+        self.assertIn("> ▪ monitor", screen.drawn[-1])
 
     def test_c2_a_click_shows_the_session_on_its_row(self):
-        screen = self.play(*report("0;5;9M"), *report("0;5;9m"), height=20)
+        row = row_of("@5")
+        screen = self.play(*report(f"0;5;{row}M"), *report(f"0;5;{row}m"), height=20)
         self.assertEqual(self.servers.switches(), ["%1", "%6"])
-        self.assertEqual(screen.drawn[-1][8], "> build-12-913a  developer")
+        self.assertIn("> ✻ build-12-913a  developer", screen.drawn[-1])
+
+    def test_c1_a_click_on_a_model_shows_its_session(self):
+        self.play(*report(f"0;5;{row_of('@5') + 1}M"), height=20)
+        self.assertEqual(self.servers.switches(), ["%1", "%6"])
 
     def test_c2_a_click_beside_the_sessions_shows_nothing(self):
-        for y in (1, 15):
+        for y in (1, 5, 25):
             self.play(*report(f"0;5;{y}M"), height=20)
         self.assertEqual(set(self.servers.switches()), {"%1"})
 
@@ -466,22 +515,23 @@ class RunTest(unittest.TestCase):
         self.curses["flushinp"].assert_called_once_with()
 
     def first_row(self, *keys) -> str:
-        """The first row of a pane of 4 rows, after the keys: what is hidden above tells how far the list moved."""
-        return self.play(*keys, height=4).drawn[-1][0]
+        """The first row of a pane of 8 rows, after the keys: what is hidden above tells how far the list moved."""
+        return self.play(*keys, height=8).drawn[-1][0]
 
     def test_c6_the_page_keys_and_the_wheel_scroll(self):
         down, up = report("65;5;3M"), report("64;5;3M")
-        for keys, first_row in (([], "machine"), ([curses.KEY_NPAGE], "machine            ▲ 2 more"),
+        two = f"machine{'▲ 2 more':>28}"
+        for keys, first_row in (([], "machine"), ([curses.KEY_NPAGE], two),
                                 ([curses.KEY_NPAGE, curses.KEY_PPAGE], "machine"),
-                                (down, "machine            ▲ 3 more"), ([*down, *up], "machine"),
-                                ([curses.KEY_END], "flownest           ▲ 4 more"),
+                                (down, f"machine{'▲ 1 more':>28}"), ([*down, *up], "machine"),
+                                ([curses.KEY_END], f"flownest{'▲ 4 more':>27}"),
                                 ([curses.KEY_END, curses.KEY_HOME], "machine")):
             with self.subTest(keys=keys):
                 self.assertEqual(self.first_row(*keys), first_row)
 
     def test_c6_a_click_on_a_mark_scrolls_one_page_and_shows_nothing(self):
-        below, above = report("0;5;4M"), report("0;5;1M")
-        self.assertEqual(self.first_row(*below), "machine            ▲ 2 more")
+        below, above = report("0;5;8M"), report("0;5;1M")
+        self.assertEqual(self.first_row(*below), f"machine{'▲ 2 more':>28}")
         self.assertEqual(self.first_row(*below, *above), "machine")
         self.assertEqual(set(self.servers.switches()), {"%1"})
 
@@ -489,13 +539,13 @@ class RunTest(unittest.TestCase):
         lit = []
         with mock.patch.object(sidebar.Palette, "band", lambda palette: 1), \
                 mock.patch.object(sidebar, "attributes", lambda segment, palette: segment.lit and lit.append(segment.text.strip())):
-            self.play(*report("65;5;3M"), height=5)
-        self.assertEqual(lit, ["captain #40"])
+            self.play(*report("65;5;3M"), height=8)
+        self.assertEqual(lit, ["▪", "monitor"])
 
     def test_c6_a_line_clicked_after_a_scroll_is_the_one_under_the_mouse(self):
-        screen = self.play(curses.KEY_END, *report("0;5;6M"))
+        screen = self.play(curses.KEY_END, *report("0;5;4M"))
         self.assertEqual(self.servers.switches()[-1], "%6")
-        self.assertIn("> build-12-913a  developer", screen.drawn[-1])
+        self.assertIn("> ✻ build-12-913a  developer", screen.drawn[-1])
 
     def test_c6_the_list_scrolls_to_a_session_chosen_inside_the_factory(self):
         keys = iter([NOTHING, NOTHING, ord("q")])
@@ -506,7 +556,7 @@ class RunTest(unittest.TestCase):
             return next(keys)
         screen.getch = getch
         sidebar.run(screen, factory_on(self.servers), self.written.append, lambda: self.now)
-        self.assertIn("> build-12-913a  developer", screen.drawn[-1])
+        self.assertIn("> ✻ build-12-913a  developer", screen.drawn[-1])
 
     def test_c5_the_mouse_is_asked_for_once_and_given_back_and_curses_never_reads_it(self):
         self.play(curses.KEY_NPAGE, *report("65;5;3M"))
@@ -523,11 +573,11 @@ class RunTest(unittest.TestCase):
         with mock.patch.object(sidebar.Palette, "band", autospec=True, side_effect=lambda palette: palette.theme) as band:
             answer = [ord(character) for character in "\033]11;rgb:ffff/ffff/ffff\033\\"]
             self.play(*report("35;5;3M"), *answer, height=20)
-            self.assertEqual([call.args[0].theme for call in band.call_args_list], ["light"] * 2)
+            self.assertEqual({call.args[0].theme for call in band.call_args_list}, {"light"})
         self.assertEqual(self.written.count(sidebar.ASK_BACKGROUND), 1)
 
     def test_c2_the_choice_goes_out_once_it_is_shown(self):
-        self.assertEqual(self.play(curses.KEY_DOWN, height=20).lit, ["monitor"])
+        self.assertEqual("".join(self.play(curses.KEY_DOWN, height=20).lit), "▪monitor")
         self.assertEqual(self.play(curses.KEY_DOWN, 13, height=20).lit, [])
 
     def test_no_key_can_stop_the_sidebar_as_a_program(self):
@@ -572,11 +622,28 @@ class RunTest(unittest.TestCase):
         screen.addstr = mock.Mock(side_effect=curses.error)
         sidebar.run(screen, factory_on(self.servers), self.written.append, lambda: self.now)
 
+    def test_c1_the_marks_are_drawn_whatever_the_locale(self):
+        for known, asked in (({""}, []), ({"C.UTF-8"}, ["C.UTF-8"]), ({"UTF-8"}, ["C.UTF-8", "UTF-8"])):
+            with self.subTest(known=known):
+                current = ["US-ASCII"]
+
+                def setlocale(category, name):
+                    if name and name not in known:
+                        raise sidebar.locale.Error("unsupported locale setting")
+                    if name in known:
+                        current[0] = "UTF-8"
+                with mock.patch.object(sidebar.locale, "setlocale", side_effect=setlocale) as calls, \
+                        mock.patch.object(sidebar.locale, "nl_langinfo", lambda item: current[0]):
+                    sidebar._utf8_locale()
+                self.assertEqual([call.args[1] for call in calls.call_args_list], ["", *asked])
+
     def test_q_closes_the_bridge_and_never_the_factory(self):
         with mock.patch.object(sidebar.curses, "wrapper") as wrapper, \
-                mock.patch.object(sidebar.tmux, "call", self.servers):
+                mock.patch.object(sidebar.tmux, "call", self.servers), \
+                mock.patch.object(sidebar, "_utf8_locale") as utf8_locale:
             sidebar.main("%0", SimpleNamespace(store=None))
         wrapper.assert_called_once()
+        utf8_locale.assert_called_once_with()
         self.assertEqual(self.servers.calls[-1], ("runwright-bridge", ["kill-server"]))
 
 
