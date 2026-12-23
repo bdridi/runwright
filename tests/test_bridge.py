@@ -79,7 +79,8 @@ class OpenBridgeTest(unittest.TestCase):
             ["-g", "default-shell", "/bin/sh"], ["-g", "prefix", "None"], ["-g", "prefix2", "None"], ["-g", "status", "off"],
             ["-g", "mouse", "on"], ["-g", "default-terminal", "tmux-256color"], ["-s", "escape-time", "0"],
             ["-s", "extended-keys", "on"], ["-s", "set-clipboard", "on"], ["-g", "focus-events", "on"],
-            ["-g", "pane-border-lines", "heavy"],
+            ["-g", "alternate-screen", "off"], ["-g", "history-limit", "0"],
+            ["-g", "pane-border-status", "top"], ["-g", "pane-border-lines", "heavy"],
             ["-g", "pane-border-format", " #[bold]#{E:@bridge_title}#[nobold] "],
             ["-g", "pane-border-style", "fg=colour240"], ["-g", "pane-active-border-style", "fg=colour173"]])
         self.assertEqual(commands[-1][:8], ["new-session", "-d", "-s", "bridge", "-x", "120", "-y", "40"])
@@ -104,8 +105,7 @@ class OpenBridgeTest(unittest.TestCase):
         [opening] = [commands_of(args) for _, args in self.servers.calls if "split-window" in args]
         left = ["-p", "-t", "=bridge:.{left}"]
         self.assertEqual(opening[1:], [["set-option", *left, "@bridge_sidebar", "yes"],
-                                       ["set-option", *left, "@bridge_title", "sessions"],
-                                       ["set-option", "-g", "pane-border-status", "top"]])
+                                       ["set-option", *left, "@bridge_title", "sessions"]])
 
     def test_c2_a_click_gives_the_keyboard_to_the_session_and_none_of_tmuxs_own_keys_is_left(self):
         self.open()
@@ -246,14 +246,14 @@ class RealBridgeTest(unittest.TestCase):
     def open(self, title: str, group: str, model: str) -> str:
         return self.sessions.open_terminal(title, f"echo I am {title}; exec cat", str(self.root), group, "claude", model)
 
-    def bridge(self) -> int:
-        """Open the bridge in a terminal of its own, 100 columns by 30; return the other end of the terminal."""
+    def bridge(self, columns: int = 100, lines: int = 30) -> int:
+        """Open the bridge in a terminal of its own; return the other end of the terminal."""
         code = (f"from runwright import bridge; bridge.open_bridge(factory={self.factory!r}, view={self.view!r}, "
                 f"sidebar=lambda pane: f'exec {sys.executable} {self.root}/sidebar.py {{pane}} {self.factory} {self.view} "
                 f"{self.first_mate}')")
         pid, terminal = pty.fork()
         if pid == 0:
-            resize(0, 30, 100)
+            resize(0, lines, columns)
             os.execve(sys.executable, [sys.executable, "-c", code], self.environ)
         self.addCleanup(self.leave, pid)
         threading.Thread(target=drained, args=(terminal,), daemon=True).start()
@@ -336,6 +336,18 @@ class RealBridgeTest(unittest.TestCase):
         self.bridge()
         self.until(lambda: self.shown() == "first-mate")
         self.assertEqual(self.size_of_the_session(), "63x29")
+
+    def test_the_session_has_the_size_of_its_pane_after_another_terminal_brings_a_lost_pane_back(self):
+        """The resizes come one after the other while a new client starts in the pane: none may be forgotten."""
+        self.bridge(200, 50)
+        for lost, columns, lines in ((0, 110, 30), (1, 200, 50), (0, 90, 24), (1, 130, 40), (0, 200, 50), (1, 110, 30)):
+            self.until(lambda: self.shown() == "first-mate" and "I am first-mate" in self.main())
+            self.tmux(self.view, "kill-pane", "-t", f"=bridge:.{lost}")
+            self.bridge(columns, lines)
+            with self.subTest(lost=lost, columns=columns):
+                self.until(lambda: self.size_of_the_session() == f"{columns - 37}x{lines - 1}")
+                time.sleep(0.6)  # it stays so once tmux has told every resize
+                self.assertEqual(self.size_of_the_session(), f"{columns - 37}x{lines - 1}")
 
     def test_c2_no_gesture_of_the_mouse_leaves_the_keyboard_in_the_list(self):
         terminal = self.bridge()

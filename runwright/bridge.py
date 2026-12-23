@@ -25,8 +25,12 @@ OPTIONS = (("-g", "default-shell", "/bin/sh"), ("-g", "prefix", "None"), ("-g", 
            ("-g", "status", "off"), ("-g", "mouse", "on"), ("-g", "default-terminal", "tmux-256color"),
            ("-s", "escape-time", "0"), ("-s", "extended-keys", "on"), ("-s", "set-clipboard", "on"),
            ("-g", "focus-events", "on"),
+           # tmux 3.8 forgets the resizes it has not told a pane yet when a program there enters the alternate screen, as each
+           # new client of the factory does: the session would be drawn for another size, for good. Without that screen, what
+           # scrolls would pile up in a history nobody reads.
+           ("-g", "alternate-screen", "off"), ("-g", "history-limit", "0"),
            # each pane's header is its top border: `sessions`, and the session shown, which the sidebar names
-           ("-g", "pane-border-lines", "heavy"),
+           ("-g", "pane-border-status", "top"), ("-g", "pane-border-lines", "heavy"),
            ("-g", "pane-border-format", f" #[bold]#{{E:{TITLE}}}#[nobold] "),
            ("-g", "pane-border-style", "fg=colour240"), ("-g", "pane-active-border-style", "fg=colour173"))
 KEYS = (("F12", "select-pane -t :.+"),  # the way to the sidebar by the keyboard
@@ -121,13 +125,10 @@ class _Bridge:
 
     def _add_sidebar(self, right_pane: str) -> None:
         width = str(WIDTH)
-        # Marked in the invocation that opens it: an opening cut in between would leave a list taken for a session. The
-        # headers take their row there too: tmux 3.8 forgets the second of two resizes when a program starts between them,
-        # and the session would be drawn as wide as the terminal.
+        # marked in the invocation that opens it: an opening cut in between would leave a list taken for a session
         sidebar = self._ask(["split-window", "-h", "-b", "-d", "-l", width, "-t", right_pane, "-P", "-F", "#{pane_id}",
                              self._sidebar(right_pane), ";", "set-option", "-p", "-t", LEFT_PANE, MARK, "yes", ";",
-                             "set-option", "-p", "-t", LEFT_PANE, TITLE, "sessions", ";",
-                             "set-option", "-g", "pane-border-status", "top"])
+                             "set-option", "-p", "-t", LEFT_PANE, TITLE, "sessions"])
         # a resize of the terminal, or a pane opened again, would share the columns out between the two panes
         self._ask(["set-hook", "-g", "window-layout-changed", f"resize-pane -t {sidebar} -x {width}"])
         self._bind_keys(right_pane)
