@@ -1,6 +1,7 @@
 """Tests of `runwright/terminal_window.py`: the exact arguments of each application, never one of them started. What the
 director's shell receives is read back from real shells, run on a made-up command."""
 
+import ast
 import os
 import re
 import shutil
@@ -19,7 +20,8 @@ from runwright.terminal_window import TerminalWindows
 from tests import no_real_window
 
 TESTS = Path(__file__).resolve().parent
-DRIVES_THE_COMMANDS = re.compile(r"^\s*(from|import) .*\b(cli|bridge|terminal_window)\b|\bcli\.main\(", re.M)
+REACHES_THE_MACHINE = re.compile(r"runwright\.(cli|bridge|sidebar|terminal_window)\b")
+PROTECTED = re.compile(r"^from tests import no_real_window\b|^from tests\.no_real_window import|^from tests\.test_launch import", re.M)
 ODD_HOMES = ("/Users/ada", "/Users/Ada L", "/Users/o'neil", '/Users/a"b', "/Users/a\\b", "/Users/a\\nb", "/Users/zoé",
              "/Users/$HOME `x` #;&")
 
@@ -46,6 +48,7 @@ class Machine:
         self.envs.append(env)
         if isinstance(self.answer, Exception):
             raise self.answer
+        return self.answer
 
 
 class TerminalWindowCase(unittest.TestCase):
@@ -188,6 +191,16 @@ class OtherTerminalsTest(TerminalWindowCase):
         self.assertEqual((opened.opened, opened.failed), (False, True))
         self.assertIn("WezTerm could not be opened: ", opened.message)
 
+    def test_a_program_that_ends_at_once_on_an_error_is_not_said_to_be_open(self):
+        self.machine.answer = (3, "it ended at once (exit code 3)")
+        self.assertEqual(self.open("WezTerm"), (False, "WezTerm could not open a window: it ended at once (exit code 3)", True))
+
+    def test_a_shell_not_known_to_take_the_options_is_replaced(self):
+        for shell, used in (("/bin/tcsh", "/bin/zsh"), ("", "/bin/zsh"), ("/opt/homebrew/bin/fish", "/opt/homebrew/bin/fish")):
+            self.machine.spawned.clear()
+            self.windows({"SHELL": shell}).open("WezTerm", self.COMMAND)
+            self.assertEqual(self.machine.spawned[0][3:5], [used, "-l"])
+
     def test_the_identity_of_an_agent_and_its_tmux_never_reach_the_application(self):
         caller = {"HOME": "/Users/ada", "PATH": "/bin", "SHELL": "/bin/zsh", "TMUX": "/tmp/runwright,1,0", "TMUX_PANE": "%7",
                   "RUNWRIGHT_SESSION": "tmux:0000aaaa", "RUNWRIGHT_CALLER": "first-mate", "CLAUDECODE": "1"}
@@ -272,6 +285,19 @@ class InstalledTest(unittest.TestCase):
                                       "/Users/ada/Applications/Terminal.app"])
 
 
+def reaches_the_machine(text: str) -> bool:
+    """True for a module that imports, or names in a string, what can reach the command line, the bridge or a terminal."""
+    named = []
+    for node in ast.walk(ast.parse(text)):
+        if isinstance(node, ast.Import):
+            named += [alias.name for alias in node.names]
+        elif isinstance(node, ast.ImportFrom):
+            named += [node.module or "", *(f"{node.module}.{alias.name}" for alias in node.names)]
+        elif isinstance(node, ast.Constant) and isinstance(node.value, str):
+            named.append(node.value)
+    return any(REACHES_THE_MACHINE.match(name) for name in named)
+
+
 class RealToolTest(unittest.TestCase):
     def test_a_tool_that_never_answers_is_given_up(self):
         with mock.patch("runwright.terminal_window.ANSWER_SECONDS", 0.2), self.assertRaises(subprocess.TimeoutExpired):
@@ -297,14 +323,19 @@ class RealToolTest(unittest.TestCase):
 
     def test_a_program_that_lasts_is_not_waited_for_and_starts_in_the_home_folder_in_a_session_of_its_own(self):
         with tempfile.TemporaryDirectory() as home, mock.patch.dict(os.environ, {"HOME": home}):
-            told = Path(home, "told")
-            code = "import os, time; open('written', 'w').write(f'{os.getcwd()} {os.getsid(0) == os.getpid()}'); os.rename('written', 'told'); time.sleep(1)"
+            told, started = Path(home, "told"), time.monotonic()
+            code = "import os, time; open('written', 'w').write(f'{os.getcwd()} {os.getsid(0) == os.getpid()}'); os.rename('written', 'told'); time.sleep(5)"
             with warnings.catch_warnings(action="ignore", category=ResourceWarning):
-                no_real_window.REAL_SPAWN([sys.executable, "-c", code], {"HOME": home})
+                self.assertEqual(no_real_window.REAL_SPAWN([sys.executable, "-c", code], {"HOME": home}), (0, ""))
             deadline = time.monotonic() + 10
             while not told.exists() and time.monotonic() < deadline:
                 time.sleep(0.02)
             self.assertEqual(told.read_text(), f"{os.path.realpath(home)} True")
+            self.assertLess(time.monotonic() - started, 4)
+
+    def test_a_program_that_ends_at_once_says_its_exit_code(self):
+        self.assertEqual(no_real_window.REAL_SPAWN([sys.executable, "-c", "raise SystemExit(3)"], {}),
+                         (3, "it ended at once (exit code 3)"))
 
 
 class NoRealWindowTest(unittest.TestCase):
@@ -324,11 +355,18 @@ class NoRealWindowTest(unittest.TestCase):
                 self.assertNotEqual(tmux.call(["has-session"], socket, tmux.outside_tmux(os.environ))[0], 0, socket)
 
     def test_every_module_that_drives_the_commands_is_protected(self):
-        unprotected = [path.name for path in sorted(TESTS.glob("test_*.py"))
-                       if DRIVES_THE_COMMANDS.search(text := path.read_text(encoding="utf-8"))
-                       and "no_real_window" not in text and "from tests.test_launch import" not in text]
-        self.assertEqual(unprotected, [])
-        self.assertIn("no_real_window", (TESTS / "test_launch.py").read_text(encoding="utf-8"))
+        texts = {path.name: path.read_text(encoding="utf-8") for path in sorted(TESTS.glob("*.py"))}
+        self.assertEqual([name for name, text in texts.items() if name != "no_real_window.py"
+                          and reaches_the_machine(text) and not PROTECTED.search(text)], [])
+        self.assertRegex(texts["test_launch.py"], r"(?m)^from tests import no_real_window\b")
+
+    def test_whatever_way_a_module_names_the_commands_it_is_seen(self):
+        for text in ("from runwright import (actions,\n    cli)\n", "from runwright import cli as command\n", "import runwright.cli\n",
+                     "from runwright.cli import main\n", "def test():\n    from runwright import bridge\n",
+                     "mock.patch('runwright.cli.main')\n", "patch(f'runwright.bridge.{name}')\n"):
+            self.assertTrue(reaches_the_machine(text), text)
+        for text in ("from runwright import config\n", 'role["cli"]  # runwright.cli\n'):
+            self.assertFalse(reaches_the_machine(text), text)
 
 
 if __name__ == "__main__":

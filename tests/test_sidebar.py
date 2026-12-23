@@ -10,6 +10,7 @@ from unittest import mock
 from runwright import sidebar
 from runwright.cells import cells
 from runwright.ports.sessions import SessionsUnavailable
+from tests import no_real_window  # noqa: F401 (no test of this module reaches a real application)
 
 EXAMPLE = """\
  @0    machine:keeper

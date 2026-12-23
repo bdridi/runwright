@@ -222,6 +222,25 @@ class WriteValueTest(_TemporaryFolders):
         self.assertEqual(kept.stat().st_mode & 0o777, 0o600)
         self.assertEqual((os.listdir(self.home), os.listdir(self.project)), (["config.toml"], ["dotfiles.toml"]))
 
+    def test_a_private_file_is_never_readable_by_others_meanwhile(self):
+        self.path.write_text("[monitor]\n")
+        self.path.chmod(0o600)
+        modes = []
+
+        def seen(source, target):
+            modes.extend(path.stat().st_mode & 0o777 for path in self.home.iterdir())
+
+        with mock.patch("runwright.config_file.shutil.copymode", side_effect=seen):
+            config_file.write_value(self.path, "bridge", "terminal", "iTerm2")
+        self.assertEqual(modes, [0o600, 0o600])
+
+    def test_a_file_the_director_made_read_only_stays_as_it_is(self):
+        self.path.write_text("[monitor]\n")
+        self.path.chmod(0o400)
+        with mock.patch("runwright.config_file.os.access", return_value=False), self.assertRaises(PermissionError):
+            config_file.write_value(self.path, "bridge", "terminal", "iTerm2")
+        self.assertEqual((self.path.read_text(), os.listdir(self.home)), ("[monitor]\n", ["config.toml"]))
+
     def test_the_same_value_does_not_touch_the_file(self):
         self.written('[bridge]\nterminal = "iTerm2"\n')
         os.utime(self.path, ns=(0, 0))

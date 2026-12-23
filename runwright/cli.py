@@ -286,6 +286,11 @@ def _ask_terminal(names: list[str]) -> str | None:
         except EOFError:
             print()
             return None
+        except KeyboardInterrupt:
+            print()
+            raise CommandError("interrupted; nothing was set up") from None
+        except UnicodeDecodeError:  # a key of another encoding: no answer
+            answer = None
         if answer in answers:
             return answers[answer]
         print(f"Type a number from 1 to {len(names)}.")

@@ -47,8 +47,8 @@ class FakeServers:
         if self.failing in words:
             return 1, f"{self.failing} failed"
         if words == ["kill-server"]:
-            self.panes, self.watched = {}, False
-            return 0, ""
+            was_open, self.panes, self.watched = bool(self.panes), {}, False
+            return (0, "") if was_open else (1, "no server running")
         if "list-clients" in words:
             return (0, "/dev/ttys004: bridge [120x40 xterm-256color] (attached)\n" if self.watched else "") if self.panes \
                 else (1, "no server running")
@@ -315,8 +315,26 @@ class OpenInWindowTest(unittest.TestCase):
         """Typed by hand, `runwright bridge` would otherwise show the one that runs the former code."""
         self.windows.display = False
         self.is_open(watched=True)
-        self.assertIn("type `runwright bridge`", self.open(restart=True).message)
+        self.assertEqual(self.open(restart=True).message,
+                         "bridge: the former one is closed; no screen here: type `runwright bridge` in this terminal")
         self.assertEqual(self.killed(), ["runwright-bridge"])
+        self.assertNotIn("closed", self.open(restart=True).message)  # none was open
+
+    def test_c4_a_restart_that_opens_nothing_says_the_former_bridge_is_closed(self):
+        self.windows.answer = Opened(False, "Terminal did not answer", failed=True)
+        self.is_open(watched=True)
+        self.assertTrue(self.open(restart=True).message.startswith(
+            "bridge: the former one is closed; Terminal did not answer; then run"))
+
+    def test_c4_a_restart_that_is_refused_says_the_former_bridge_is_closed_too(self):
+        self.is_open(watched=True)
+        self.servers.factory_runs = False
+        with self.assertRaisesRegex(SessionsUnavailable, "^the former one is closed; nothing is open: "):
+            self.open(restart=True)
+        self.servers.factory_runs, self.config = True, {"bridge": "WezTerm"}
+        self.is_open(watched=True)
+        with self.assertRaisesRegex(SessionsUnavailable, "^the former one is closed; `bridge` is not a table"):
+            self.open(restart=True)
 
     def test_no_window_is_opened_on_a_factory_that_does_not_run(self):
         self.servers.factory_runs = False

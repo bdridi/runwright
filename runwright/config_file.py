@@ -14,6 +14,7 @@ import json
 import os
 import re
 import shutil
+import tempfile
 import tomllib
 from dataclasses import dataclass
 from pathlib import Path
@@ -106,18 +107,21 @@ def _text_of(path: Path) -> str:
 
 
 def _replace_text(path: Path, text: str) -> None:
-    """In one go: the file is never seen half written. Its permissions stay, and a link still leads to it."""
+    """In one go: the file is never seen half written. Its permissions stay, and nobody else reads it meanwhile; a link
+    still leads to it."""
     target = path.resolve()
     target.parent.mkdir(parents=True, exist_ok=True)
-    staging = target.with_name(f".{target.name}.new")
+    if target.exists() and not os.access(target, os.W_OK):
+        raise PermissionError(f"{target} is read-only")
+    descriptor, staging = tempfile.mkstemp(prefix=f".{target.name}.", dir=target.parent)  # readable by its owner only
     try:
-        staging.touch()
+        with open(descriptor, "wb") as file:
+            file.write(text.encode("utf-8"))
         if target.exists():
             shutil.copymode(target, staging)
-        staging.write_bytes(text.encode("utf-8"))
         os.replace(staging, target)
     finally:
-        staging.unlink(missing_ok=True)
+        Path(staging).unlink(missing_ok=True)
 
 
 def _completion(text: str, level: str) -> tuple[str, list[_Setting]]:

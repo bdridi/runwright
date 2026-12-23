@@ -1065,7 +1065,7 @@ class CliTest(CliCase):
 
     def test_runwright_fake_assembles_the_fakes(self):
         self.close_wired_stores()
-        with (mock.patch.dict(os.environ, {"RUNWRIGHT_FAKE": "1"}), tempfile.TemporaryDirectory() as folder,
+        with (mock.patch.dict(os.environ, {"RUNWRIGHT_FAKE": "1", "RUNWRIGHT_DB": ":memory:"}), tempfile.TemporaryDirectory() as folder,
               contextlib.redirect_stdout(io.StringIO()) as out):
             code = cli.main(["--project-dir", folder, "launch", "shape", "--project", PROJECT, "--request", "an idea"])
         self.assertEqual(code, 0)
@@ -1144,6 +1144,18 @@ class BridgeTerminalTest(CliCase):
         self.assertIn("dashboard terminal: ", out)
         self.assertIn("bridge terminal: not chosen yet; ", out)
 
+    def test_a_question_interrupted_stops_the_setup_before_anything_is_done(self):
+        with mock.patch("builtins.input", side_effect=KeyboardInterrupt):
+            code, _, err = self.setup_(typed="")
+        self.assertEqual((code, err, self.file.exists()), (1, "error: interrupted; nothing was set up\n", False))
+
+    def test_a_key_that_is_not_utf_8_is_no_answer(self):
+        unreadable = UnicodeDecodeError("utf-8", b"\xe9", 0, 1, "invalid continuation byte")
+        with mock.patch("builtins.input", side_effect=[unreadable, "2"]):
+            code, out, _ = self.setup_(typed="")
+        self.assertEqual((code, self.written()), (0, {"terminal": "iTerm2"}))
+        self.assertIn("Type a number from 1 to 3.", out)
+
     def test_c4_a_first_setup_without_a_terminal_says_which_ones_can_be_chosen(self):
         code, out, _ = self.setup_()
         self.assertEqual((code, self.written(), self.opened_in()), (0, {}, []))
@@ -1213,7 +1225,7 @@ class BridgeTerminalTest(CliCase):
             self.opening.side_effect = lambda *args, **settings: self.real_opening(*args, call=call, **settings)
             self.assertEqual(self.call("bridge", "--open"), (1, "", f"refused: {reason}\n"))
             code, out, err = self.call("upgrade")
-        self.assertEqual((code, err, self.report(out)[-1]), (0, "", f"bridge: not opened: {reason}"))
+        self.assertEqual((code, err, self.report(out)[-1]), (0, "", f"bridge: not opened: the former one is closed; {reason}"))
         self.assertIn("version: unknown -> ", out)
         code, out, err = self.setup_()
         self.assertEqual((code, err), (0, ""))

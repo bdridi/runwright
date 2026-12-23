@@ -9,6 +9,7 @@ import shlex
 import shutil
 import subprocess
 import sys
+from functools import partial
 
 from runwright import machine
 from runwright.adapters import tmux
@@ -74,22 +75,29 @@ def open_in_window(config: dict, windows: TerminalWindows, restart: bool = False
 
     With `restart`, the open one is closed first: it runs the former code. The message says what was opened, else why
     not and what to type; `say(line)` tells what is awaited, before a wait."""
-    env = tmux.outside_tmux(environ)
-    if restart:
-        call(["kill-server"], view, env)
+    ask = partial(call, env=tmux.outside_tmux(environ))
+    closed = "the former one is closed; " if restart and ask(["kill-server"], view)[0] == 0 else ""
+    try:
+        opened = _open_unless_watched(config, windows, ask, factory, view, say)
+    except SessionsUnavailable as error:
+        raise SessionsUnavailable(f"{closed}{error}") from None
+    return opened._replace(message=f"bridge: {'' if opened.opened else closed}{opened.message}")
+
+
+def _open_unless_watched(config: dict, windows: TerminalWindows, ask, factory: str, view: str, say) -> Opened:
     if not windows.has_display():
-        return Opened(False, "bridge: no screen here: type `runwright bridge` in this terminal")
-    if call(["has-session"], factory, env)[0] != 0:
+        return Opened(False, "no screen here: type `runwright bridge` in this terminal")
+    if ask(["has-session"], factory)[0] != 0:
         raise SessionsUnavailable(NOTHING_IS_OPEN)
-    if _is_watched(call, view, env):
-        return Opened(False, "bridge: already open in a window")
+    if _is_watched(ask, view):
+        return Opened(False, "already open in a window")
     terminal = terminal_of(config)
-    call(["kill-server"], view, env)  # a view nobody looks at: the new one starts on the first-mate
+    ask(["kill-server"], view)  # a view nobody looks at: the new one starts on the first-mate
     return _with_what_to_type(windows.open(terminal, [str(machine.launcher_path()), "bridge"], say))
 
 
-def _is_watched(call, view: str, env: dict) -> bool:
-    code, clients = call(["list-clients"], view, env)
+def _is_watched(ask, view: str) -> bool:
+    code, clients = ask(["list-clients"], view)
     return code == 0 and bool(clients.strip())
 
 
@@ -97,7 +105,7 @@ def _with_what_to_type(opened: Opened) -> Opened:
     remedy = "" if opened.opened else "; then run `runwright bridge --open` again, or type `runwright bridge` in a terminal"
     if not opened.opened and not opened.failed:
         remedy = f"; type `runwright bridge` in a terminal, or set [bridge] terminal in {runwright_home() / 'config.toml'}"
-    return opened._replace(message=f"bridge: {opened.message}{remedy}")
+    return opened._replace(message=f"{opened.message}{remedy}")
 
 
 class _Bridge:

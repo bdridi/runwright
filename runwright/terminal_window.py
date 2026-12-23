@@ -16,6 +16,8 @@ from typing import NamedTuple
 
 APPLICATION_FOLDERS = ("/System/Applications/Utilities", "/Applications", "~/Applications")
 ANSWER_SECONDS = 30  # beyond that, macOS is probably asking the director whether to allow it
+WATCH_SECONDS = 1.5  # what a program that cannot start takes to end
+SHELLS = ("zsh", "bash", "fish", "ksh", "sh")  # those that take `-l -i -c` together: tcsh does not
 FALLBACK_SHELL = "/bin/zsh"
 # What a window inherits of its caller: what an application started from the Dock has. The rest (the identity of an agent,
 # the tmux it runs in) would follow the director into each window they open in that application afterwards.
@@ -42,7 +44,7 @@ class _Terminal:
 
 class TerminalWindows:
     """The terminal applications of a machine. `run(args, env)` waits and returns `(exit code, what was written)`;
-    `spawn(args, env)` does not wait."""
+    `spawn(args, env)` only waits to see whether it ends at once."""
 
     def __init__(self, run, spawn, environ=os.environ, platform: str = sys.platform, folders=APPLICATION_FOLDERS):
         self._run, self._spawn, self._environ, self._folders = run, spawn, environ, folders
@@ -75,11 +77,11 @@ class TerminalWindows:
         terminal = next((known for known in TERMINALS if known.name == self.spelled(name)), None)
         if terminal is None:
             return Opened(False, self.cannot_open(name))
-        arguments = terminal.arguments(self._application(terminal), command, self._environ.get("SHELL") or FALLBACK_SHELL)
+        arguments = terminal.arguments(self._application(terminal), command, self._shell())
         if terminal.waits:
             say(f"waiting for {terminal.name}, {ANSWER_SECONDS} seconds at most; if macOS asks to allow its control, allow it")
         try:
-            code, said = self._run(arguments, self._inherited()) if terminal.waits else self._start(arguments)
+            code, said = (self._run if terminal.waits else self._spawn)(arguments, self._inherited())
         except subprocess.TimeoutExpired:
             return Opened(False, f"{terminal.name} did not answer within {ANSWER_SECONDS} seconds: macOS may be asking to "
                                  f"allow its control ({AUTOMATION})", failed=True)
@@ -89,9 +91,9 @@ class TerminalWindows:
             return Opened(False, f"{terminal.name} could not be opened: {error}", failed=True)
         return _outcome(terminal.name, code, said)
 
-    def _start(self, arguments: list[str]) -> tuple[int, str]:
-        self._spawn(arguments, self._inherited())
-        return 0, ""
+    def _shell(self) -> str:
+        shell = self._environ.get("SHELL", "")
+        return shell if os.path.basename(shell) in SHELLS else FALLBACK_SHELL
 
     def _inherited(self) -> dict[str, str]:
         return {name: self._environ[name] for name in INHERITED if name in self._environ}
@@ -169,7 +171,13 @@ def _run(args: list[str], env: dict[str, str]) -> tuple[int, str]:
     return done.returncode, done.stdout or done.stderr
 
 
-def _spawn(args: list[str], env: dict[str, str]) -> None:
-    """Start a program that outlives this one, in the home folder: the current one may be a worktree soon removed."""
-    subprocess.Popen(args, env=env, cwd=Path.home(), start_new_session=True, stdin=subprocess.DEVNULL,
-                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+def _spawn(args: list[str], env: dict[str, str]) -> tuple[int, str]:
+    """Start a program that outlives this one, in the home folder: the current one may be a worktree soon removed. One that
+    still runs after a short while has opened its window; one that ended well has asked it of the application."""
+    program = subprocess.Popen(args, env=env, cwd=Path.home(), start_new_session=True, stdin=subprocess.DEVNULL,
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        code = program.wait(WATCH_SECONDS)
+    except subprocess.TimeoutExpired:
+        return 0, ""
+    return code, f"it ended at once (exit code {code})"
