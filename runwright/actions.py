@@ -115,8 +115,9 @@ push.plays_all_in_play = True  # a repo out of the focus may have moved on: a co
 
 
 def open_pull_request(ctx: "ActionContext") -> "ActionResult":
-    """Reuse the branch's PR if there is one, else open it in the repo's GitHub repo. One opened on a later pass of
-    the node reruns the other repos' red checks: they ran without its branch."""
+    """Reuse the branch's PR if there is one, else open it in the repo's GitHub repo. One new to the run on a later
+    pass of the node reruns the other repos' red checks: they ran without its branch. Its number is noted after the
+    rerun, so that a replay reruns too."""
     mine, host, project = _slot(ctx), ctx.ports.code_host, _host_project(ctx)
     existing = host.find_pull_request(project, mine["branch"])
     mine.pop("no_changes", None)
@@ -124,9 +125,9 @@ def open_pull_request(ctx: "ActionContext") -> "ActionResult":
         mine["no_changes"] = True
         return _skipped(mine)
     pr, reused = existing or _open(ctx, project, mine["branch"]), existing is not None
-    mine.update(pr=pr.number, pr_url=getattr(pr, "url", "") or "")
-    if not reused:
+    if mine.get("pr") is None:
         _rerun_red_checks_of_the_other_repos(ctx)
+    mine.update(pr=pr.number, pr_url=getattr(pr, "url", "") or "")
     return ActionResult("ok", {"pr": pr.number, **({"reused": True} if reused else {})})
 
 

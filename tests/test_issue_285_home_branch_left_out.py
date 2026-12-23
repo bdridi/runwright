@@ -7,9 +7,11 @@ Once a consulted architect put the home in play, the second `publish` pushed it,
 failed without it: `wait_ci` read the old red again and escalated `wait_ci.loop`.
 """
 
+import time
 import unittest
 
 from runwright.adapters.fake_code_host import FakeCodeHost
+from runwright.ports.code_host import RateLimited
 from tests.test_e2e import API, PROJECT, SPECS, WEB, BenchWithoutCi, done
 
 APPROVED = {"result": "approved", "summary": "ok"}
@@ -93,6 +95,30 @@ class TestHomeThatEntersPlayAfterARedCi(unittest.TestCase):
         self.assertIn("acme/specs", bench.pull_projects(), "the second publish must open the home's pull request")
         self.assertEqual(("done", []), (status, bench.causes()),
                          "the home is published, but wait_ci read the red of before its push again")
+
+    def test_an_open_pull_request_replayed_after_a_rate_limit_still_reruns_the_red_checks(self):
+        bench = ContractBench(home_commits=0)
+        self._architect_commits_in_the_home_when_consulted(bench)
+        self._rate_limit_the_first_rerun(bench.host)
+        bench.sessions.script("developer", [
+            done("api coded"), done("web coded"),
+            {"question": "contract-sync is red", "to": "architect", "ask_id": "q1"},
+            done("nothing to change in api")])
+        bench.sessions.script("reviewer", [APPROVED] * 6)
+
+        status = bench.play_strict_quick()
+
+        self.assertEqual(("done", []), (status, bench.causes()))
+
+    def _rate_limit_the_first_rerun(self, host):
+        rerun, limits = host.rerun_ci, [RateLimited(until=time.time() + 30, detail="rerun")]
+
+        def rerun_ci(project, pr):
+            if limits:
+                raise limits.pop()
+            rerun(project, pr)
+
+        host.rerun_ci = rerun_ci
 
     def _architect_commits_in_the_home_when_consulted(self, bench):
         bench.sessions.script("architect", [done("committed in the home", repos=["specs", "api", "web"])])
