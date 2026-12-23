@@ -176,6 +176,7 @@ class StoreContractTests:
         self.assertEqual([c["usd"] for c in self.store.costs("r1")], [0.5])
         self.assertIsNone(self.store.costs("r2")[0]["usd"])
         self.assertEqual(self.store.costs("r2")[0]["tokens_in"], 10)
+        self.assertEqual([c["source"] for c in self.store.unpriced_costs()], ["s2.jsonl"])
 
     def test_the_cost_of_a_mission_is_that_of_its_runs_and_captain(self):
         self.store.save_run(_run("r1", mission="m1"))

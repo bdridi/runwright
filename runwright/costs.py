@@ -6,8 +6,9 @@ Each session log is filed once and for all according to its first prompt (its ow
 - `shaping`: a director's session opened by `/runwright:shape`; each run it opens (`Workspace <id> on branch`)
   has its slice there, from the previous `publish` (or the start) up to its own (`Run <id> done.`), or up to now;
 - empty: a session foreign to runwright, never priced nor read again.
-A log is only priced again if its write time has changed; its lines (one per model and per day) are then replaced as a
-block. The dollar is an equivalent at the API rate (`pricing`).
+A log is only priced again if its write time has changed, or if a line it left without a dollar is of a model whose price
+is known since; its lines (one per model and per day) are then replaced as a block. The dollar is an equivalent at the
+API rate (`pricing`).
 """
 
 import re
@@ -27,19 +28,25 @@ END_OF_TIME = "~"  # after any ISO instant: the slice of a shaping not yet publi
 
 
 def collect(store, root: Path = transcripts.ROOT, since: float | None = None) -> list[str]:
-    """Price the logs written since `since` (by default: the first run) that have moved; return what was done."""
-    done = []
+    """Price the logs written since `since` (by default: the first run) that have moved or whose model has gained a
+    price; return what was done."""
+    done, gained_a_price = [], _logs_that_gained_a_price(store)
     for path in transcripts.journals(root, _first_run_instant(store) if since is None else since):
-        done += _collect_journal(store, path)
+        done += _collect_journal(store, path, str(path) in gained_a_price)
     return done
+
+
+def _logs_that_gained_a_price(store) -> set[str]:
+    """The logs with a line left without a dollar, whose model has a price today."""
+    return {row["source"] for row in store.unpriced_costs() if pricing.has_price(row["model"])}
 
 
 # ---------- one log ----------
 
-def _collect_journal(store, path: Path) -> list[str]:
+def _collect_journal(store, path: Path, gained_a_price: bool) -> list[str]:
     mtime = path.stat().st_mtime
     seen = store.cost_session(str(path))
-    if seen and (not seen["owner"] or seen["mtime"] == mtime):
+    if seen and (not seen["owner"] or (seen["mtime"] == mtime and not gained_a_price)):
         return []
     owner = seen["owner"] if seen else _owner_of(store, path)
     if owner is None:

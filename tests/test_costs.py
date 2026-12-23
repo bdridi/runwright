@@ -4,8 +4,9 @@ import os
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
-from runwright import costs
+from runwright import costs, pricing, transcripts
 from runwright.adapters.sqlite_store import SqliteStore
 from tests.test_transcripts import answer, tool_result, user, write_journal
 
@@ -16,6 +17,7 @@ FIRST_MATE_PROMPT = ("Load the skill /runwright:first-mate. You are the first-ma
 CAPTAIN_PROMPT = ("Load the skill /runwright:captain. You are the captain of mission m1: project acme/app, Mission issue "
                   "#9001 ('CAP-1'). Your mailbox address is captain:acme/app:9001. Read your orders in the block of "
                   "Mission issue #9001, then distribute its sub-issues.")
+UNKNOWN = "claude-unknown-9"
 SHAPE_PROMPT = "<command-message>runwright:shape</command-message>\n<command-name>/runwright:shape</command-name>"
 
 
@@ -58,7 +60,7 @@ class CostsTest(unittest.TestCase):
                                 ("2026-12-02", "claude-sonnet-5-5")])
 
     def test_a_model_without_a_price_keeps_its_tokens_and_has_no_dollar(self):
-        self.journal("w1", [user(WORKER_PROMPT), answer("m1", "2026-12-01T10:00:00Z", model="claude-fable-5-2")])
+        self.journal("w1", [user(WORKER_PROMPT), answer("m1", "2026-12-01T10:00:00Z", model=UNKNOWN)])
         self.collect()
         (row,) = self.store.costs("build-7")
         self.assertIsNone(row["usd"])
@@ -72,6 +74,45 @@ class CostsTest(unittest.TestCase):
         os.utime(path, (path.stat().st_mtime + 5, path.stat().st_mtime + 5))
         self.assertEqual(self.collect(), ["costed w1.jsonl (run:build-7)"])
         self.assertEqual(self.store.costs("build-7")[0]["responses"], 2)
+
+    def rounds_that_read(self):
+        """Run a round and return its report with the logs whose answers were read."""
+        with mock.patch.object(transcripts, "responses", wraps=transcripts.responses) as responses:
+            return self.collect(), [call.args[0].name for call in responses.call_args_list]
+
+    def test_a_log_is_priced_by_itself_once_its_model_gains_a_price_then_not_read_again(self):
+        self.journal("w1", [user(WORKER_PROMPT), answer("m1", "2026-12-01T10:00:00Z", model=UNKNOWN),
+                            answer("m2", "2026-12-01T10:01:00Z")])
+        self.collect()
+        with mock.patch.dict(pricing.PRICES, {UNKNOWN: (1.00, 10.00, 1.25, 2.00, 0.10)}):
+            self.assertEqual(self.rounds_that_read(), (["costed w1.jsonl (run:build-7)"], ["w1.jsonl"]))
+            row = next(row for row in self.store.costs("build-7") if row["model"] == UNKNOWN)
+            self.assertAlmostEqual(row["usd"], (1 * 1.00 + 10 * 10.00 + 100 * 0.10) / 1e6)
+            self.assertEqual(self.rounds_that_read(), ([], []))
+
+    def test_a_log_whose_model_still_has_no_price_is_not_read_again(self):
+        self.journal("w1", [user(WORKER_PROMPT), answer("m1", "2026-12-01T10:00:00Z", model=UNKNOWN)])
+        self.collect()
+        self.assertEqual(self.rounds_that_read(), ([], []))
+
+    def test_a_log_with_one_of_its_two_models_priced_since_is_read_only_once(self):
+        self.journal("w1", [user(WORKER_PROMPT), answer("m1", "2026-12-01T10:00:00Z", model=UNKNOWN),
+                            answer("m2", "2026-12-01T10:01:00Z", model="claude-unknown-10")])
+        self.collect()
+        with mock.patch.dict(pricing.PRICES, {UNKNOWN: (1.00, 10.00, 1.25, 2.00, 0.10)}):
+            self.assertEqual(self.rounds_that_read()[1], ["w1.jsonl"])
+            self.assertEqual(self.rounds_that_read(), ([], []))
+        self.assertEqual({row["model"]: row["usd"] is None for row in self.store.costs()},
+                         {UNKNOWN: False, "claude-unknown-10": True})
+
+    def test_a_deleted_log_keeps_its_line_without_a_price(self):
+        path = self.journal("w1", [user(WORKER_PROMPT), answer("m1", "2026-12-01T10:00:00Z", model=UNKNOWN)])
+        self.collect()
+        before = self.store.costs()
+        path.unlink()
+        with mock.patch.dict(pricing.PRICES, {UNKNOWN: (1.00, 10.00, 1.25, 2.00, 0.10)}):
+            self.assertEqual(self.rounds_that_read(), ([], []))
+        self.assertEqual(self.store.costs(), before)
 
     def test_the_first_mate_and_a_captain_are_steering_without_a_run(self):
         self.journal("fm", [user(FIRST_MATE_PROMPT), answer("m1", "2026-12-01T10:00:00Z")])

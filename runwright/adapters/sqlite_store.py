@@ -270,6 +270,10 @@ class SqliteStore:
         rows = self._db.execute(f"SELECT * FROM costs {where} ORDER BY id", params)
         return [dict(row) for row in rows]
 
+    def unpriced_costs(self) -> list[dict]:
+        """The lines without a dollar: the price of their model was not known when their log was read."""
+        return [dict(row) for row in self._db.execute("SELECT * FROM costs WHERE usd IS NULL ORDER BY id")]
+
     def mission_spent(self, mission_id: str, captain: str) -> float:
         """What a mission cost: its runs and its captain (known costs only)."""
         return self._db.execute(

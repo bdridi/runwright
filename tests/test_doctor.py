@@ -3,6 +3,7 @@
 import os
 import tempfile
 import unittest
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest import mock
 
@@ -98,7 +99,7 @@ class HealthyTest(DoctorCase):
         names = [line.split(": ")[1] for line in lines[:-1]]
         self.assertEqual(names, ["tool git", "tool python3", "tool gh", "tool claude", "tool tmux", "gh auth", "home",
                                  "launcher", "version", "terminal first-mate", "terminal monitor",
-                                 "terminal dashboard", "mailbox first-mate", "bridge terminal", "roles", "philosophy",
+                                 "terminal dashboard", "mailbox first-mate", "model prices", "bridge terminal", "roles", "philosophy",
                                  "registry", "config",
                                  "capacity", "triggers", "branches", "workflows", "roles", "philosophy",
                                  "repo orchard-api", "trust claude orchard-api", "queue field Runwright Status", "queue field Runwright Size",
@@ -136,6 +137,33 @@ class TmuxTest(DoctorCase):
     def test_c1_a_missing_tmux_fails_with_the_fix(self):
         del self.versions["tmux"]
         self.assertEqual(self.line(), f"failing machine: tool tmux: not on PATH{self.FIX}")
+
+
+class ModelPricesTest(DoctorCase):
+    def used(self, model, days_ago=0, usd=None):
+        day = (datetime.now(timezone.utc) - timedelta(days=days_ago)).date().isoformat()
+        self.ports.store.replace_costs(f"{model}-{days_ago}", [{"model": model, "day": day, "usd": usd}])
+
+    def line(self) -> str:
+        return next(line for line in self.run_doctor()[1] if ": model prices: " in line)
+
+    def test_the_recent_models_without_a_price_are_named_with_what_it_means_and_what_to_do(self):
+        self.used("claude-unknown-9")
+        self.used("claude-unknown-9", days_ago=1)
+        self.used("claude-unknown-10", days_ago=6)
+        self.assertEqual(self.line(), (
+            "warning machine: model prices: no known price for claude-unknown-10, claude-unknown-9: their cost is "
+            "missing from the dashboard and from the missions' budgets -> /runwright:upgrade; if the latest version "
+            "has no price for them either, file an issue on bdridi/runwright"))
+
+    def test_a_priced_model_and_an_old_one_say_nothing(self):
+        self.used("claude-sonnet-5-5", usd=1.5)
+        self.used("claude-unknown-9", days_ago=30)
+        self.assertEqual(self.line(), "ok      machine: model prices: known for every model used in the last 7 days")
+
+    def test_a_line_left_without_a_price_by_a_deleted_log_says_nothing_once_its_model_has_one(self):
+        self.used("claude-opus-5-6")
+        self.assertTrue(self.line().startswith("ok "))
 
 
 class BridgeTerminalTest(DoctorCase):

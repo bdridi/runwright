@@ -33,6 +33,7 @@ class EventStore(Protocol):
     # costs
     def replace_costs(self, source: str, rows: list[dict]) -> None: ...  # the lines of a log, replaced in one block
     def costs(self, run_id: str | None = None) -> list[dict]: ...
+    def unpriced_costs(self) -> list[dict]: ...  # the lines without a dollar
     def mission_spent(self, mission_id: str, captain: str) -> float: ...  # its runs and its captain
     def cost_session(self, path: str) -> dict | None: ...  # {path, owner, mtime} of an already seen log
     def save_cost_session(self, path: str, owner: str, mtime: float) -> None: ...

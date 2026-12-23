@@ -546,7 +546,8 @@ def probe_dock(ports, config, now) -> list[str]:
 
 
 def probe_costs(ports, config, now) -> list[str]:
-    """Price the Claude Code logs that have moved (`[costs] transcripts`); without this setting, nothing is read."""
+    """Price the Claude Code logs that have moved, or whose model has gained a price (`[costs] transcripts`); without
+    this setting, nothing is read."""
     root = (config.get("costs") or {}).get("transcripts")
     return costs.collect(ports.store, Path(root).expanduser()) if root else []
 
