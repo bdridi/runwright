@@ -3,6 +3,9 @@
 This guide goes from an empty machine to a first `quick`, then a `build` and a `shape`. The agents have only just moved
 to tmux: read the last section before starting, and keep an eye on the outputs.
 
+Once the first run has gone through, [Running Runwright day to day](operating.md) is the page to keep open: the commands
+by need, the bridge, the phone, and what to do when something is wrong.
+
 ## Before you start
 
 - `git`, `python3` 3.15 or later, `gh` logged in (scope `repo`, plus `user` for a personal account:
@@ -21,7 +24,8 @@ to tmux: read the last section before starting, and keep an eye on the outputs.
   `"skipDangerousModePermissionPrompt": true` in `~/.claude/settings.json` yourself. Without it, the first run escalates
   `worker.blocked`.
 - A small GitHub test project, cloned locally, with a proof command (for example `make test`).
-- To practise without touching anything: `RUNWRIGHT_FAKE=1 runwright ...` plugs in the in-memory adapters.
+- To practise without touching GitHub nor tmux: `RUNWRIGHT_FAKE=1 runwright ...` plugs in the in-memory adapters
+  ([not with every command](operating.md#where-things-are)).
 
 ## 1. Prepare the machine
 
@@ -51,25 +55,14 @@ the terminal you type it in. The terminal needs 77 columns or more; narrower, us
   Settings > Privacy & Security > Automation. Until then, type `runwright bridge` yourself.
 - **Over SSH** nothing opens: type `runwright bridge` in the terminal you are in.
 - **From tmux**, one of Runwright's sessions included, `runwright bridge --open` works too (you can ask the first-mate for
-  it); `runwright bridge` alone is refused in a session of Runwright. A tmux started over SSH goes on opening nothing once
-  you are back at the Mac: use another terminal. One started at the Mac opens the window there, even when you are away.
-
-- **Read a line**: its mark says which agent tool runs the session, `✻` Claude Code, `◆` Codex, `▪` none (a run, the
-  monitor, the dashboard). Below, dimmed, the model Runwright started it with; a model changed later in the session is
-  not followed. The session shown is framed, and named in the header above it.
-- **Show a session**: click its line; what you type goes to it at once. By the keyboard: F12 (Fn+F12 on a Mac) goes to
-  the list and back, the arrows choose, Enter shows. A session left scrolled up, or in one of tmux's menus, comes back at
-  its prompt; a question tmux was asking (`kill-window? (y/n)`) is dropped when you show another session.
-- **A long list**: the wheel, PageUp / PageDown, Home / End, or a click on `▲ 27 more` / `▼ 3 more`.
-- **A line stays** as long as its window is open, even when its agent has ended. A window you open yourself with tmux is
-  not listed.
-- **Close it**: `q` in the list, or close the terminal. No session stops, and `runwright bridge` shows the same view.
+  it); `runwright bridge` alone is refused in a session of Runwright. A tmux you started over SSH opens nothing, even
+  once you are back at the Mac: use another terminal. In a tmux you started at the Mac, what counts is where its session
+  was last attached from when the tmux window was created: from the Mac, the bridge opens on its screen; over SSH, nothing
+  opens. Attach again at the Mac and open a new tmux window.
 - **After an upgrade** the open bridge ends and a new one opens; the former window may stay, at a prompt: close it.
 
-In Apple's Terminal: keep *View > Allow Mouse Reporting* ticked, and *Unicode East Asian Ambiguous characters are wide*
-unticked (Settings > Profiles > Advanced), else `◆` and the frame are misaligned; hold Fn while dragging to select with
-Terminal itself; a new line in Claude is Ctrl+J, a backslash then Enter, or Option+Enter when *Use Option as Meta Key* is
-ticked (Settings > Profiles > Keyboard).
+Its marks, its keys, how to close it and the settings of Apple's Terminal are in
+[Running Runwright day to day](operating.md#the-bridge).
 
 ## 2. Prepare the project
 
@@ -119,7 +112,7 @@ A run that cannot move forward becomes `escalated` and writes an escalation (cau
 mailbox of its owner: the first-mate, or the captain of a mission. The monitor wakes it. By hand:
 
 ```
-runwright check                                   # reads and acknowledges the mailbox (--as captain:<project>:<mission issue>)
+runwright status                                  # the open escalations and their cause (`check` would mark the mail as read)
 runwright remedy <run> retry --instruction "reread the failing test"
 runwright remedy <run> answer --answer "yes, keep the old format"      # cause `question`
 runwright remedy <run> send_back --node code --instruction "..."
