@@ -21,8 +21,8 @@ from runwright.adapters import tmux
 from runwright.ports.sessions import MACHINE_GROUP, SessionsUnavailable
 
 # Spaces, not tabs: tmux writes a tab as `_` when the locale is not UTF-8. A field may be empty; the name comes last: it
-# may hold spaces.
-LISTING = ("#{@runwright} #{window_id} #{P:#{?#{@runwright_agent},#{pane_id},}} #{@runwright_cli} #{@runwright_model} "
+# may hold spaces, which would shift the others' fields.
+LISTING = ("#{@runwright} #{window_id} #{P:#{?#{@runwright_agent},#{pane_id},}} #{s/ /_/:@runwright_cli} #{s/ /_/:@runwright_model} "
            "#{session_name}:#{window_name}")
 OF_A_RUN = re.compile(r"(\S+) (\S+-(?:\d+|req)-[0-9a-f]{4})")  # the window of a run or of its worker: `<kind> <run id>`
 TOOLS = {"claude": ("✻", 173), "codex": ("◆", 110)}  # agent tool -> its mark, one cell wide, and its colour among 256
@@ -32,6 +32,9 @@ OUTLINE = 173  # its colour
 ENTRY_KINDS = {"name", "model"}  # the kinds of lines that stand for their session
 UP, DOWN = "up", "down"  # the marks of what is hidden above and below
 EDGE = 2  # rows kept free above and below a session scrolled to: the marks cover the first and the last one
+
+HEADER_BORDER = 4  # cells of the header that stay the border's: two before its text, and a space on each side
+SHORTEST_NAME = 10  # cells a name keeps in the header
 
 REFRESH_SECONDS = 1  # when the session shown closes, tmux shows a neighbour until then
 CLIENT_TRIES, CLIENT_PAUSE = 10, 0.05  # a client takes a few hundredths of a second to attach
@@ -115,10 +118,12 @@ def mark(cli: str) -> tuple[str, int]:
     return TOOLS.get(cli, NO_TOOL)
 
 
-def header(entry: Entry) -> str:
-    """The line above the main area, in tmux's own format, where `#` and `%` count double."""
+def header(entry: Entry, width: int) -> str:
+    """The line above the main area, in tmux's own format, where `#` and `%` count double. A long name is cut rather than
+    the project and the model."""
     character, colour = mark(entry.cli)
-    words = " · ".join(filter(None, (entry.label, entry.group, entry.model)))
+    where = "".join(f" · {word}" for word in (entry.group, entry.model) if word)
+    words = fit(entry.label, max(SHORTEST_NAME, width - cells(f"{character} {where}"))).rstrip() + where
     return f"#[fg=colour{colour}]{character}#[default] {words.replace('#', '##').replace('%', '%%')}"
 
 
@@ -146,7 +151,7 @@ def clamp(top: int, lines: list[Line], height: int) -> int:
 
 def reveal(lines: list[Line], top: int, height: int, window: str | None) -> int:
     """Scroll just enough to see that session, clear of the marks."""
-    rows = [row for row, line in enumerate(lines) if _window(line) == window]
+    rows = [row for row, line in enumerate(lines) if line.kind in ENTRY_KINDS and line.entry.window == window]
     if rows:
         top = min(top, rows[0] - EDGE)
         top = max(top, rows[-1] + EDGE + 1 - height)
@@ -368,10 +373,15 @@ class Factory:
             self._sleep(CLIENT_PAUSE)
         return False
 
+    def header_room(self) -> int:
+        """The cells of the header above the main area; as in the narrowest bridge when tmux does not say."""
+        width = self._tmux(self._view, ["display-message", "-p", "-t", self._right_pane, "#{pane_width}"]).strip()
+        return int(width or bridge.NARROWEST - bridge.WIDTH - 1) - HEADER_BORDER
+
     def title(self, text: str) -> None:
         """Write the header above the main area."""
         if text != self._title:
-            self._tmux(self._view, ["set-option", "-p", "-t", self._right_pane, bridge.TITLE, text])
+            self._tmux(self._view, ["set-option", "-p", "-t", self._right_pane, bridge.TITLE, tmux.uncut(text)])
             self._title = text
 
     def focus(self) -> None:
@@ -507,6 +517,7 @@ class _View:
             self._hear(read_reply(self._screen))
         elif key == curses.KEY_RESIZE:
             self._refresh_at = -math.inf
+            self._reveal(self._shown)
         elif key in ARROWS:
             self._light_next(ARROWS[key])
         elif key in PAGES:
@@ -559,7 +570,7 @@ class _View:
 
     def _name_what_is_shown(self) -> None:
         entry = self._entry(self._shown)
-        self._factory.title(header(entry) if entry else "")
+        self._factory.title(header(entry, self._factory.header_room()) if entry else "")
 
     def _entry(self, window: str | None) -> Entry | None:
         return next((entry for entry in self._entries if entry.window == window), None)

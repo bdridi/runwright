@@ -45,6 +45,7 @@ class FakeServers:
 
     def __init__(self, listing=EXAMPLE):
         self.windows = listing.splitlines(keepends=True)
+        self.width = 83  # of the main area
         self.shown = "@0"  # the keeper, as when the client has just attached; "" without a client
         self.calls: list[tuple[str, list[str]]] = []
         self.envs: list[dict] = []
@@ -57,7 +58,7 @@ class FakeServers:
         return 0, getattr(self, args[0].replace("-", "_"), lambda args: "")(args)
 
     def display_message(self, args):
-        return "/dev/ttys042\n"
+        return f"{self.width}\n" if "#{pane_width}" in args else "/dev/ttys042\n"
 
     def list_windows(self, args):
         return "".join(self.windows)
@@ -156,14 +157,22 @@ class ListTest(unittest.TestCase):
 
 class HeaderTest(unittest.TestCase):
     def test_c3_it_names_the_mark_the_session_its_project_and_its_model(self):
-        headers = {entry.window: sidebar.header(entry) for entry in sidebar.entries(EXAMPLE)}
+        headers = {entry.window: sidebar.header(entry, 80) for entry in sidebar.entries(EXAMPLE)}
         self.assertEqual(headers["@5"], "#[fg=colour173]✻#[default] build-12-913a developer · orchard · opus")
         self.assertEqual(headers["@1"], "#[fg=colour173]✻#[default] first-mate · machine · sonnet")
         self.assertEqual(headers["@2"], "#[fg=colour245]▪#[default] monitor · machine")
 
     def test_c3_what_tmux_would_expand_in_a_name_is_kept_as_it_is(self):
-        self.assertEqual(sidebar.header(sidebar.Entry("orchard", "@1", "captain #40 #{pid} 100%H", cli="claude")),
+        self.assertEqual(sidebar.header(sidebar.Entry("orchard", "@1", "captain #40 #{pid} 100%H", cli="claude"), 80),
                          "#[fg=colour173]✻#[default] captain ##40 ##{pid} 100%%H · orchard")
+
+
+    def test_c3_a_long_title_is_cut_rather_than_the_project_and_the_model(self):
+        captain = sidebar.Entry("orchard", "@1", "captain Ship 🚀 the wishlist", cli="claude", model="opus")
+        for width, said in ((47, "✻ captain Ship 🚀 the wishlist · orchard · opus"), (46, "✻ captain Ship 🚀 the wishli… · orchard · opus"),
+                            (5, "✻ captain S… · orchard · opus")):
+            with self.subTest(width=width):
+                self.assertEqual(sidebar.header(captain, width), said.replace("✻", "#[fg=colour173]✻#[default]"))
 
 
 class OutlineTest(unittest.TestCase):
@@ -450,6 +459,13 @@ class FactoryTest(unittest.TestCase):
         self.factory.title("one")
         self.assertEqual(self.servers.set_option.call_count, 2)
 
+    def test_c3_a_header_that_ends_with_a_semicolon_is_not_the_end_of_the_command(self):
+        self.factory.title("captain · shop;")
+        self.assertEqual(self.servers.calls[-1][1][-1], "captain · shop\\;")
+
+    def test_c3_the_header_has_the_room_of_the_main_area_less_its_border(self):
+        self.assertEqual(self.factory.header_room(), 79)
+
     def test_c2_a_client_on_its_way_is_waited_for(self):
         self.servers.shown, waited = "", []
 
@@ -612,6 +628,16 @@ class RunTest(unittest.TestCase):
         self.assertEqual(sum(args[0] == "list-windows" for _, args in self.servers.calls), 1)
         first_mate = screen.drawn[-1].index("  ✻ first-mate")
         self.assertEqual([row[:1] for row in screen.drawn[-1][first_mate - 1:first_mate + 6]], ["", " ", " ", "╭", "│", "╰", " "])
+
+    def test_c2_the_session_shown_stays_in_view_in_a_terminal_made_shorter(self):
+        screen = StubScreen([*report(f"0;5;{row_of('@5')}M"), curses.KEY_RESIZE, ord("q")], 20)
+
+        def shorter():
+            if screen.keys[0] == curses.KEY_RESIZE:
+                screen.height, screen.painted = 8, [""] * 8
+        screen.happening = shorter
+        self.run_on(screen)
+        self.assertIn("│ ✻ build-12-913a developer       │", screen.drawn[-1])
 
     def test_c1_a_click_on_a_model_shows_its_session(self):
         self.play(*report(f"0;5;{row_of('@5') + 1}M"), height=20)

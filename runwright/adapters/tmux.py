@@ -287,7 +287,7 @@ class Tmux:
 
     def _call(self, *commands: list[str]) -> tuple[int, str]:
         """Run the tmux commands in one invocation."""
-        args = [word for command in commands for word in (";", *map(_uncut, command))][1:]
+        args = [word for command in commands for word in (";", *map(uncut, command))][1:]
         return self._run(args, self._socket, outside_tmux(self._environ))
 
 
@@ -327,6 +327,6 @@ def _literal(text: str) -> str:
     return text.replace("#", "##")
 
 
-def _uncut(word: str) -> str:
+def uncut(word: str) -> str:
     """tmux reads a `;` at the end of an argument as the end of the command."""
     return f"{word[:-1]}\\;" if word.endswith(";") else word

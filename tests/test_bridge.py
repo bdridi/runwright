@@ -319,12 +319,12 @@ class RealBridgeTest(unittest.TestCase):
         self.until(lambda: self.screen("=machine:first-mate").count("welcome back") == 2)
 
     def test_c3_the_header_says_a_name_as_it_is_and_follows_a_session_chosen_inside_the_factory(self):
-        captain = self.open("captain #40 #{pid} 100%H", "orchard", "")
+        captain = self.open("captain #40 #{pid} 100%H", "orchard;", "opus plan")
         self.bridge()
         self.until(lambda: self.header() == "✻ first-mate · machine · sonnet")
         windows = self.tmux(self.factory, "list-windows", "-a", "-F", "#{@runwright} #{window_id}").splitlines()
         self.tmux(self.factory, "switch-client", "-t", dict(map(str.split, windows[1:]))[captain])
-        self.until(lambda: self.header() == "✻ captain #40 #{pid} 100%H · orchard")
+        self.until(lambda: self.header() == "✻ captain #40 #{pid} 100%H · orchard; · opus_plan")
         self.assertEqual(self.shown(), "captain #40 #{pid} 100%H")
 
     def size_of_the_session(self) -> str:
