@@ -2,6 +2,7 @@
 
 import os
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -181,7 +182,9 @@ class ProbeTest(unittest.TestCase):
         store = SqliteStore(":memory:")
         self.addCleanup(store.close)
         store.save_run(run_state("build-7"))
-        write_journal(root / "-w" / "w1.jsonl", [user(WORKER_PROMPT), answer("m1", "2099-01-01T00:00:00Z")])
+        log = write_journal(root / "-w" / "w1.jsonl", [user(WORKER_PROMPT), answer("m1", "2099-01-01T00:00:00Z")])
+        written = time.time() + 60  # clearly after the first run: a file's clock may lag a few milliseconds behind
+        os.utime(log, (written, written))
         ports = SimpleNamespace(store=store)
         self.assertEqual(monitor.probe_costs(ports, {}, None), [])
         self.assertEqual(monitor.probe_costs(ports, {"costs": {"transcripts": str(root)}}, None),
