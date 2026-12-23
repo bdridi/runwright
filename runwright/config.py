@@ -90,6 +90,12 @@ def registered_dir(project: str | None, config: dict) -> str | None:
     return None
 
 
+def github_repo(project: str, config: dict) -> str:
+    """The GitHub repo of a project named by its registry alias; any other name unchanged."""
+    entry = (config.get("projects") or {}).get(project) or {}
+    return entry.get("project") or project
+
+
 def registered_projects(config: dict) -> list[str]:
     """The GitHub repos of the projects the machine registry records."""
     return [entry["project"] for entry in (config.get("projects") or {}).values() if entry.get("project")]

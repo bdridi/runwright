@@ -23,7 +23,7 @@ from runwright.adapters.github import GitHub
 from runwright.adapters.sqlite_mail import SqliteMail
 from runwright.adapters.sqlite_store import SqliteStore, default_path, existing_path
 from runwright.adapters.tmux import Tmux
-from runwright.config import (captain_never, dock_file, load_config, merge, project_config, project_name, registered_dir, registry_aliases,
+from runwright.config import (captain_never, dock_file, github_repo, load_config, merge, project_config, project_name, registered_dir, registry_aliases,
                               release_notes, runwright_home)
 from runwright.engine import FINAL, Ports, Run, RunState
 from runwright.launch import LaunchRefused
@@ -70,6 +70,8 @@ def main(argv: list[str] | None = None, wiring=None) -> int:
     """Read the command line, play the subcommand, return the exit code."""
     args = _parser().parse_args(argv)
     args.project_dir = _project_dir(args)
+    if getattr(args, "project", None):
+        args.project = github_repo(args.project, load_config(None))  # the handlers and the adapters know owner/repo
     try:
         return args.handler(args, wiring or args.wiring)
     except (*REFUSALS, CommandError, workflows.WorkflowError) as error:
