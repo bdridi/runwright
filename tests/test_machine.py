@@ -100,6 +100,13 @@ class SetupTest(unittest.TestCase):
                          ["captain:acme/app:NOW", "dashboard", "first-mate", "monitor"])
         self.assertFalse(any("captain" in line for line in self._setup()))
 
+    def test_c4_a_first_setup_writes_the_chosen_terminal_below_the_commented_settings(self):
+        report = machine.setup(self.ports, self.config, launcher=self.launcher, path_env="", terminal="iTerm2")
+        path = Path(self.home, "config.toml")
+        self.assertIn(f"{path}: created, every setting commented", report)
+        self.assertIn(f"bridge terminal: iTerm2, written in {path}", report)
+        self.assertTrue(path.read_text().endswith('\n\n[bridge]\nterminal = "iTerm2"\n'))
+
     def test_recreates_a_dead_terminal(self):
         self._setup()
         self.dead.add("term-3")

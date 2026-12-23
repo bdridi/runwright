@@ -4,7 +4,8 @@ Claude Code installs the new version of the plugin (`/plugin update`); the launc
 takes the highest of the cache. This module does the rest: it guards, reinstalls the launcher, completes with comments
 the config files of the machine and of the registered projects (`config_file`), tells the first-mate and the captains,
 restarts the monitor and the dashboard (their Python code stays loaded until they are restarted) and notes the
-installed version in `~/.runwright/version`.
+installed version in `~/.runwright/version`. The bridge, whose list runs the former code too, is opened again by the
+command, once this report is printed: a window that never opens must not hide it.
 
 Why no live run, and no --force: the launcher resolves the version on each call. A `runwright report` from a worker
 launched before the upgrade would run on code newer than that of its run, whose engine still runs on the old one: the

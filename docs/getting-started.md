@@ -40,9 +40,19 @@ runwright status           # "Live runs (0)", "Open escalations (0)"
 
 ### The bridge
 
-`runwright bridge`, typed in your own terminal, shows every open session in one view: the list on the left, by project,
-and the session shown on the right, the first-mate at first. The terminal needs 77 columns or more; narrower, use
-`runwright attach`.
+The bridge shows every open session in one view: the list on the left, by project, and the session shown on the right,
+the first-mate at first. It opens by itself, in a new window of your terminal application, at the end of
+`/runwright:setup` and `/runwright:upgrade`; `runwright bridge --open` opens it any time, `runwright bridge` shows it in
+the terminal you type it in. The terminal needs 77 columns or more; narrower, use `runwright attach`.
+
+- **Which application**: the setup asks once, and writes your answer in `~/.runwright/config.toml` (`[bridge] terminal`):
+  Terminal, iTerm2, WezTerm, Ghostty or kitty. Change it there, or with `runwright setup --terminal <name>`.
+- **The first time**, macOS may ask whether to allow the control of Terminal or iTerm2: allow it. Refused by mistake: System
+  Settings > Privacy & Security > Automation. Until then, type `runwright bridge` yourself.
+- **Over SSH** nothing opens: type `runwright bridge` in the terminal you are in.
+- **From tmux**, one of Runwright's sessions included, `runwright bridge --open` works too (you can ask the first-mate for
+  it); `runwright bridge` alone is refused in a session of Runwright. A tmux started over SSH goes on opening nothing once
+  you are back at the Mac: use another terminal. One started at the Mac opens the window there, even when you are away.
 
 - **Read a line**: its mark says which agent tool runs the session, `✻` Claude Code, `◆` Codex, `▪` none (a run, the
   monitor, the dashboard). Below, dimmed, the model Runwright started it with; a model changed later in the session is
@@ -54,7 +64,7 @@ and the session shown on the right, the first-mate at first. The terminal needs 
 - **A line stays** as long as its window is open, even when its agent has ended. A window you open yourself with tmux is
   not listed.
 - **Close it**: `q` in the list, or close the terminal. No session stops, and `runwright bridge` shows the same view.
-- **After an upgrade**: `q`, then `runwright bridge`; an open bridge still runs the former list.
+- **After an upgrade** the open bridge ends and a new one opens; the former window may stay, at a prompt: close it.
 
 In Apple's Terminal: keep *View > Allow Mouse Reporting* ticked, and *Unicode East Asian Ambiguous characters are wide*
 unticked (Settings > Profiles > Advanced), else `◆` and the frame are misaligned; hold Fn while dragging to select with

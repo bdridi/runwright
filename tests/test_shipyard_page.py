@@ -11,6 +11,7 @@ import unittest
 from unittest import mock
 
 from runwright import cli, commands, shipyard
+from tests import no_real_window  # noqa: F401 (no test of this module reaches a real application)
 from tests.node_script import run_node
 from tests.test_dashboard_english import EMPTY_OVERVIEW, FAKE_BROWSER, PAGE, _labels, _play, _words
 

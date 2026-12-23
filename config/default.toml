@@ -199,3 +199,8 @@ transcripts = "~/.claude/projects"   # the Claude Code logs the monitor prices; 
 [dashboard]
 port = 7800
 
+[bridge]
+terminal = ""                      # the terminal application setup, upgrade and `runwright bridge --open` open the
+                                   # bridge in: Terminal, iTerm2, WezTerm, Ghostty or kitty; empty, the system's own
+                                   # (Terminal on macOS)
+

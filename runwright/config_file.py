@@ -1,14 +1,20 @@
-"""The commented config file: every setting of `config/default.toml`, added as a comment to a config that does not give
-it. Only comments are added: no value changes, no line of the file is touched.
+"""The config file as a text the director owns: every setting of `config/default.toml` is added as a comment to a config
+that does not give it (no value changes, no line of the file is touched), and a setting they chose is written in its place.
 
 The template is the text of the defaults, read again on each call: a default added later appears in it.
 
     completed(text, level) -> (text, number of settings added)
     add_missing(path, level) -> the names of the settings added to the file
     complete(path, level) -> the report line
+    is_set(path, table, key) -> whether the file itself gives the setting
+    write_value(path, table, key, value)
 """
 
+import json
+import os
 import re
+import shutil
+import tempfile
 import tomllib
 from dataclasses import dataclass
 from pathlib import Path
@@ -16,7 +22,7 @@ from pathlib import Path
 from runwright import config as configs
 
 # What only makes sense for the whole machine (a setting or a table): a project's file does not get it.
-MACHINE_ONLY = ("capacity.building.machine_lanes", "capacity.shaping.machine_lanes", "monitor", "dashboard", "costs",
+MACHINE_ONLY = ("capacity.building.machine_lanes", "capacity.shaping.machine_lanes", "monitor", "dashboard", "bridge", "costs",
                 "agents.remote_control", "agents.first-mate", "charters.first-mate", "defects.home",
                 "defects.recheck_minutes")
 
@@ -64,8 +70,7 @@ def completed(text: str, level: str) -> tuple[str, int]:
 def add_missing(path: Path, level: str) -> list[str]:
     """Complete the file (absent: empty); only write it if a setting is added. Return the names of the added
     settings."""
-    text = path.read_bytes().decode("utf-8") if path.is_file() else ""
-    result, added = _completion(text, level)
+    result, added = _completion(_text_of(path), level)
     if added:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(result.encode("utf-8"))
@@ -76,6 +81,47 @@ def complete(path: Path, level: str) -> str:
     """Like `add_missing`, and return the report line."""
     added = add_missing(path, level)
     return f"{path}: {len(added)} settings added, commented" if added else f"{path}: already complete"
+
+
+def is_set(path: Path, table: str, key: str) -> bool:
+    """True when the file itself gives the setting, even empty; the defaults do not count, nor a comment."""
+    return _given(tomllib.loads(_text_of(path)), (table, key))
+
+
+def write_value(path: Path, table: str, key: str, value: str) -> None:
+    """Write the setting in the file (absent: created): its line changes, or is added, and nothing else.
+
+    A file that is not valid, or whose form leaves no place for the line (`bridge = { ... }`), is a ValueError and stays
+    as it is."""
+    text = _text_of(path)
+    wanted = configs.merge(tomllib.loads(text), {table: {key: value}})
+    result = _with_value(text, table, key, json.dumps(value, ensure_ascii=False))
+    if not _parses(result) or tomllib.loads(result) != wanted:
+        raise ValueError(f"[{table}] {key} has no place in the present form of the file")
+    if result != text:
+        _replace_text(path, result)
+
+
+def _text_of(path: Path) -> str:
+    return path.read_bytes().decode("utf-8") if path.is_file() else ""
+
+
+def _replace_text(path: Path, text: str) -> None:
+    """In one go: the file is never seen half written. Its permissions stay, and nobody else reads it meanwhile; a link
+    still leads to it."""
+    target = path.resolve()
+    target.parent.mkdir(parents=True, exist_ok=True)
+    if target.exists() and not os.access(target, os.W_OK):
+        raise PermissionError(f"{target} is read-only")
+    descriptor, staging = tempfile.mkstemp(prefix=f".{target.name}.", dir=target.parent)  # readable by its owner only
+    try:
+        with open(descriptor, "wb") as file:
+            file.write(text.encode("utf-8"))
+        if target.exists():
+            shutil.copymode(target, staging)
+        os.replace(staging, target)
+    finally:
+        Path(staging).unlink(missing_ok=True)
 
 
 def _completion(text: str, level: str) -> tuple[str, list[_Setting]]:
@@ -125,9 +171,13 @@ def _table_of(line: str) -> tuple | None:
     if not line.startswith("["):
         return None
     try:
-        value = tomllib.loads(line)
+        return _first_path(tomllib.loads(line))
     except tomllib.TOMLDecodeError:
         return None
+
+
+def _first_path(value) -> tuple:
+    """The keys that lead to the first value: `{"a": {"b": 1}}` -> `("a", "b")`."""
     path = ()
     while isinstance(value, dict) and value:
         key, value = next(iter(value.items()))
@@ -232,8 +282,12 @@ def _is_active(line: str) -> bool:
 
 def _between_statements(lines: list[str], at: int) -> bool:
     """True when what precedes line `at` is complete TOML: we are inside no multi-line value."""
+    return _parses("".join(lines[:at]))
+
+
+def _parses(text: str) -> bool:
     try:
-        tomllib.loads("".join(lines[:at]))
+        tomllib.loads(text)
     except tomllib.TOMLDecodeError:
         return False
     return True
@@ -252,3 +306,57 @@ def _appended(lines: list[str], settings: list[_Setting], headers: dict) -> list
 
 def _commented(lines) -> list[str]:
     return [f"# {line}\n" for line in lines]
+
+
+# ---------- where a chosen value goes ----------
+
+def _with_value(text: str, table: str, key: str, written: str) -> str:
+    """The text where the setting is `written`: on its line, else under the header of its table, else at the end."""
+    statements, current, header = _statements(text), (), None
+    for at, statement in enumerate(statements):
+        opened = _table_of(statement.strip())
+        if opened:
+            current = opened
+            header = at if opened == (table,) else header
+            continue
+        assigned, value_at = _assignment(statement)
+        if assigned and (*current, *assigned) == (table, key):
+            statements[at] = _with_other_value(statement, value_at, written)
+            return "".join(statements)
+    end = "\r\n" if "\r\n" in text else "\n"
+    line = f"{key} = {written}{end}"
+    if header is None:
+        return _ended(text, end) + (end if text else "") + f"[{table}]{end}{line}"
+    statements[header] = _ended(statements[header], end) + line
+    return "".join(statements)
+
+
+def _statements(text: str) -> list[str]:
+    """The text cut into headers, assignments (on several lines when the value is), comments and empty lines."""
+    found, statement = [], ""
+    for line in re.findall(r"[^\n]*\n|[^\n]+", text):
+        statement += line
+        if _parses(statement):
+            found.append(statement)
+            statement = ""
+    return found
+
+
+def _assignment(statement: str) -> tuple[tuple, int]:
+    """The key a statement assigns, dotted or quoted, and where its value starts; no key for a comment."""
+    for equals in re.finditer("=", statement):
+        if _parses(alone := f"{statement[:equals.start()]}= 0"):
+            return _first_path(tomllib.loads(alone)), equals.end()
+    return (), 0
+
+
+def _with_other_value(statement: str, start: int, written: str) -> str:
+    """The value ends where what is left is a comment or nothing: the comment stays."""
+    end = next(end for end in range(start + 1, len(statement) + 1)
+               if _parses(f"value ={statement[start:end]}") and re.match(r"[ \t]*(#|\r?\n|$)", statement[end:]))
+    space = re.match(r"[ \t]*", statement[start:])[0]
+    return f"{statement[:start]}{space}{written}{statement[end:]}"
+
+
+def _ended(text: str, end: str) -> str:
+    return text if not text or text.endswith("\n") else text + end

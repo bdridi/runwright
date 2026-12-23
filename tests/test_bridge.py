@@ -20,6 +20,8 @@ from runwright import bridge
 from runwright.adapters.tmux import Tmux, call
 from runwright.cells import cells
 from runwright.ports.sessions import MACHINE_GROUP, SessionsUnavailable
+from runwright.terminal_window import Opened, TerminalWindows
+from tests import no_real_window  # noqa: F401 (no test of this module reaches a real application)
 from tests.test_tmux_adapter import commands_of, drained
 
 
@@ -29,6 +31,7 @@ class FakeServers:
     def __init__(self):
         self.factory_runs = True
         self.panes: dict[str, bool] = {}  # the panes of the bridge -> is it the sidebar
+        self.watched = False  # a terminal shows the bridge
         self._born = 0
         self.calls: list[tuple[str, list[str]]] = []
         self.envs: list[dict] = []
@@ -43,8 +46,14 @@ class FakeServers:
         words = [command[0] for command in commands_of(args)]
         if self.failing in words:
             return 1, f"{self.failing} failed"
+        if words == ["kill-server"]:
+            was_open, self.panes, self.watched = bool(self.panes), {}, False
+            return (0, "") if was_open else (1, "no server running")
+        if "list-clients" in words:
+            return (0, "/dev/ttys004: bridge [120x40 xterm-256color] (attached)\n" if self.watched else "") if self.panes \
+                else (1, "no server running")
         if "has-session" in words:
-            return (0, "") if self.factory_runs else (1, "no server running")
+            return (0, "") if (self.factory_runs if socket == "runwright" else self.panes) else (1, "no server running")
         if "list-panes" in words:
             listed = "".join(f"{pane} {'yes' if sidebar else ''}\n" for pane, sidebar in self.panes.items())
             return (0, listed) if self.panes else (1, "no server running")
@@ -115,7 +124,7 @@ class OpenBridgeTest(unittest.TestCase):
         self.assertLess(commands.index(["unbind-key", "-a", "-T", "root"]),
                         next(index for index, command in enumerate(commands) if command[0] == "bind-key"))
         self.assertEqual(keys, ["F12", "MouseDrag1Pane", "MouseDown1Pane", "MouseDown2Pane", "MouseDown3Pane"])
-        self.assertEqual(commands[-2], ["bind-key", "-n", "MouseDown3Pane",
+        self.assertEqual(commands[-3], ["bind-key", "-n", "MouseDown3Pane",
                                         "copy-mode -q -t %0 ; select-pane -t %0 ; send-keys -M"])
 
     def test_c2_the_keyboard_reaches_the_sidebar(self):
@@ -126,7 +135,7 @@ class OpenBridgeTest(unittest.TestCase):
         self.open()
         self.servers.calls.clear()
         self.assertEqual(self.open(), 0)
-        self.assertEqual([command[0] for command in self.servers.on("runwright-bridge")], ["list-panes", "set-option"])
+        self.assertEqual([command[0] for command in self.servers.on("runwright-bridge")], ["list-panes", "set-option", "has-session"])
         self.assertEqual(self.attached.call_args.args[0],
                          ["tmux", "-u", "-L", "runwright-bridge", "attach-session", "-t", "=bridge"])
 
@@ -154,7 +163,7 @@ class OpenBridgeTest(unittest.TestCase):
             with self.subTest(program=program):
                 self.environ = {"PATH": "/bin"} | ({"TERM_PROGRAM": program} if program else {})
                 self.open()
-                self.assertEqual(self.servers.on("runwright-bridge")[-1],
+                self.assertEqual(self.servers.on("runwright-bridge")[-2],
                                  ["set-option", "-s", "terminal-features[20]", features])
 
     def test_what_is_copied_in_a_session_goes_to_the_clipboard_where_there_is_one(self):
@@ -169,6 +178,13 @@ class OpenBridgeTest(unittest.TestCase):
         self.open()
         for env in (*self.servers.envs, self.attached.call_args.kwargs["env"]):
             self.assertEqual(set(env), {"PATH", "TERM_PROGRAM"})
+
+    def test_closing_the_bridge_is_no_error_a_terminal_tmux_cannot_use_is(self):
+        def attached(closing: bool) -> int:
+            with mock.patch("runwright.bridge.shutil.which"), mock.patch("runwright.bridge.subprocess.call") as attach:
+                attach.side_effect = lambda *_, **__: (self.servers.panes.clear() if closing else None) or 1
+                return bridge.open_bridge(self.servers, self.environ, lambda: True, lambda: self.size)
+        self.assertEqual((attached(closing=True), attached(closing=False)), (0, 1))
 
     def refused(self, sentence: str, **open_) -> None:
         with self.assertRaisesRegex(SessionsUnavailable, sentence):
@@ -203,6 +219,163 @@ class OpenBridgeTest(unittest.TestCase):
                 with self.assertRaisesRegex(SessionsUnavailable, f"tmux could not open the bridge: {failing} failed"):
                     self.open()
                 self.attached.assert_not_called()
+
+
+class FakeWindows:
+    """The terminal applications of a Mac, in memory; records what they are asked to open."""
+
+    def __init__(self, display=True):
+        self.display, self.answer = display, Opened(True, "opened in a new window")
+        self.opened: list[tuple[str, list[str]]] = []
+
+    def has_display(self) -> bool:
+        return self.display
+
+    def open(self, name: str, command: list[str], say) -> Opened:
+        say(f"waiting for {name}")
+        self.opened.append((name, command))
+        return self.answer
+
+
+class OpenInWindowTest(unittest.TestCase):
+    def setUp(self):
+        self.servers, self.windows, self.config = FakeServers(), FakeWindows(), {}
+        environ = mock.patch.dict(os.environ, {"HOME": "/Users/ada", "RUNWRIGHT_HOME": "/Users/ada/.runwright"})
+        environ.start()
+        self.addCleanup(environ.stop)
+
+    def open(self, **settings) -> Opened:
+        environ = {"PATH": "/bin", "TMUX": "/tmp/tmux-501/default,1,0"}
+        return bridge.open_in_window(self.config, self.windows, call=self.servers, **{"environ": environ, **settings})
+
+    def is_open(self, watched: bool) -> None:
+        self.servers.panes, self.servers.watched = {"%0": False, "%1": True}, watched
+
+    def killed(self) -> list[str]:
+        return [socket for socket, args in self.servers.calls if args == ["kill-server"]]
+
+    def test_c1_without_a_setting_the_bridge_opens_in_the_systems_terminal(self):
+        for self.config in ({}, {"bridge": {"terminal": ""}}):
+            self.windows.opened.clear()
+            self.assertEqual(self.open(), (True, "bridge: opened in a new window", False))
+            self.assertEqual(self.windows.opened, [("Terminal", ["/Users/ada/.local/bin/runwright", "bridge"])])
+
+    def test_c2_it_opens_in_the_terminal_of_the_director(self):
+        self.config = {"bridge": {"terminal": "WezTerm"}}
+        self.open()
+        self.assertEqual([name for name, _ in self.windows.opened], ["WezTerm"])
+
+    def test_c2_a_terminal_that_cannot_open_says_the_command_and_the_setting(self):
+        self.windows.answer = Opened(False, "Runwright cannot open Hyper; it can open Terminal here")
+        self.assertEqual(self.open(), (
+            False, "bridge: Runwright cannot open Hyper; it can open Terminal here; type `runwright bridge` in your own terminal, "
+                   "or set [bridge] terminal in /Users/ada/.runwright/config.toml", False))
+
+    def test_a_setting_that_is_not_a_table_is_a_message_and_leaves_the_view_open(self):
+        self.is_open(watched=False)
+        for self.config in ({"bridge": "WezTerm"}, {"bridge": [{"terminal": "WezTerm"}]}):
+            with self.assertRaisesRegex(SessionsUnavailable, r"`bridge` is not a table in /Users/ada/.runwright/config.toml: "
+                                                             r'write \[bridge\] and, on the line below, terminal = "Terminal"'):
+                self.open()
+        self.assertEqual((self.windows.opened, self.killed()), ([], []))
+
+    def test_what_is_awaited_is_told(self):
+        said = []
+        self.open(say=said.append)
+        self.assertEqual(said, ["waiting for Terminal"])
+
+    def test_an_application_that_fails_says_the_command_and_to_try_again(self):
+        self.windows.answer = Opened(False, "Terminal did not answer", failed=True)
+        self.assertEqual(self.open(), (
+            False, "bridge: Terminal did not answer; then run `runwright bridge --open` again, or type `runwright bridge` "
+                   "in your own terminal", True))
+
+    def test_c3_without_a_screen_no_window_and_the_command_to_type_here(self):
+        self.windows.display = False
+        self.is_open(watched=False)
+        self.assertEqual(self.open(), (False, "bridge: no screen here: type `runwright bridge` in this terminal", False))
+        self.assertEqual((self.windows.opened, self.killed()), ([], []))
+
+    def test_c3_without_a_screen_inside_the_factory_the_command_is_for_another_terminal(self):
+        """Typed in a session the bridge shows, `runwright bridge` is refused."""
+        self.windows.display = False
+        for inside in ({"RUNWRIGHT_SESSION": "tmux:0000aaaa"}, {"TMUX": "/private/tmp/tmux-501/runwright,1,0"}):
+            self.assertEqual(self.open(environ={"PATH": "/bin"} | inside).message,
+                             "bridge: no screen here: type `runwright bridge` in your own terminal, not in this one: it is a "
+                             "session the bridge shows")
+
+    def test_a_window_opened_from_a_session_of_an_agent_is_not_taken_for_one(self):
+        agent = {"PATH": "/bin", "HOME": "/Users/ada", "SHELL": "/bin/zsh", "TERM": "tmux-256color", "TERM_PROGRAM": "tmux",
+                 "TMUX": "/private/tmp/tmux-501/runwright,1,0", "TMUX_PANE": "%1", "RUNWRIGHT_SESSION": "tmux:0000aaaa",
+                 "RUNWRIGHT_WORKER": "tmux:0000aaaa", "RUNWRIGHT_CALLER": "first-mate", "CLAUDECODE": "1"}
+        given = []
+
+        def started(args, env):
+            given.append(env)
+            return 0, "\tsession = Aqua\n"
+
+        with tempfile.TemporaryDirectory() as folder:
+            for name, application in (("Terminal", "Terminal"), ("iTerm2", "iTerm"), ("WezTerm", "WezTerm"),
+                                      ("Ghostty", "Ghostty"), ("kitty", "kitty")):
+                Path(folder, f"{application}.app").mkdir()
+                self.config = {"bridge": {"terminal": name}}
+                self.windows = TerminalWindows(started, started, agent, "darwin", [folder])
+                self.assertTrue(self.open(environ=agent).opened, name)
+                self.assertEqual(given[-1], {"PATH": "/bin", "HOME": "/Users/ada", "SHELL": "/bin/zsh"}, name)
+        with mock.patch("runwright.bridge.subprocess.call", return_value=0), mock.patch("runwright.bridge.shutil.which"):
+            self.assertEqual(bridge.open_bridge(FakeServers(), given[-1], lambda: True, lambda: (80, 24)), 0)
+            with self.assertRaisesRegex(SessionsUnavailable, "open the bridge from your own terminal"):
+                bridge.open_bridge(FakeServers(), agent, lambda: True, lambda: (80, 24))
+
+    def test_c4_a_bridge_somebody_looks_at_is_not_opened_twice(self):
+        self.is_open(watched=True)
+        self.assertEqual(self.open(), (False, "bridge: already open in a window", False))
+        self.assertEqual((self.windows.opened, self.killed()), ([], []))
+
+    def test_c1_a_bridge_nobody_looks_at_is_closed_first_so_the_new_one_starts_on_the_first_mate(self):
+        self.is_open(watched=False)
+        self.assertTrue(self.open().opened)
+        self.assertEqual((self.killed(), len(self.windows.opened)), (["runwright-bridge"], 1))
+
+    def test_c4_a_restart_closes_the_open_bridge_then_opens_the_new_one(self):
+        self.is_open(watched=True)
+        self.assertTrue(self.open(restart=True).opened)
+        self.assertEqual((set(self.killed()), len(self.windows.opened)), ({"runwright-bridge"}, 1))
+
+    def test_c4_a_restart_without_a_screen_closes_the_former_bridge_all_the_same(self):
+        """Typed by hand, `runwright bridge` would otherwise show the one that runs the former code."""
+        self.windows.display = False
+        self.is_open(watched=True)
+        self.assertEqual(self.open(restart=True).message,
+                         "bridge: the former one is closed; no screen here: type `runwright bridge` in this terminal")
+        self.assertEqual(self.killed(), ["runwright-bridge"])
+        self.assertNotIn("closed", self.open(restart=True).message)  # none was open
+
+    def test_c4_a_restart_that_opens_nothing_says_the_former_bridge_is_closed(self):
+        self.windows.answer = Opened(False, "Terminal did not answer", failed=True)
+        self.is_open(watched=True)
+        self.assertTrue(self.open(restart=True).message.startswith(
+            "bridge: the former one is closed; Terminal did not answer; then run"))
+
+    def test_c4_a_restart_that_is_refused_says_the_former_bridge_is_closed_too(self):
+        self.is_open(watched=True)
+        self.servers.factory_runs = False
+        with self.assertRaisesRegex(SessionsUnavailable, "^the former one is closed; nothing is open: "):
+            self.open(restart=True)
+        self.servers.factory_runs, self.config = True, {"bridge": "WezTerm"}
+        self.is_open(watched=True)
+        with self.assertRaisesRegex(SessionsUnavailable, "^the former one is closed; `bridge` is not a table"):
+            self.open(restart=True)
+
+    def test_no_window_is_opened_on_a_factory_that_does_not_run(self):
+        self.servers.factory_runs = False
+        with self.assertRaisesRegex(SessionsUnavailable, "nothing is open: run `runwright setup`"):
+            self.open()
+        self.assertEqual(self.windows.opened, [])
+
+    def test_the_callers_tmux_never_reaches_tmux(self):
+        self.open()
+        self.assertTrue(all(env == {"PATH": "/bin"} for env in self.servers.envs))
 
 
 LEFT_CLICK, MOVE = 0, 35
@@ -248,20 +421,25 @@ class RealBridgeTest(unittest.TestCase):
 
     def bridge(self, columns: int = 100, lines: int = 30) -> int:
         """Open the bridge in a terminal of its own; return the other end of the terminal."""
-        code = (f"from runwright import bridge; bridge.open_bridge(factory={self.factory!r}, view={self.view!r}, "
+        code = (f"import sys; from runwright import bridge; sys.exit(bridge.open_bridge(factory={self.factory!r}, view={self.view!r}, "
                 f"sidebar=lambda pane: f'exec {sys.executable} {self.root}/sidebar.py {{pane}} {self.factory} {self.view} "
-                f"{self.first_mate}')")
+                f"{self.first_mate}'))")
         pid, terminal = pty.fork()
         if pid == 0:
             resize(0, lines, columns)
             os.execve(sys.executable, [sys.executable, "-c", code], self.environ)
+        self.left = []
         self.addCleanup(self.leave, pid)
+        self.leaving = lambda: self.leave(pid)
         threading.Thread(target=drained, args=(terminal,), daemon=True).start()
         return terminal
 
-    def leave(self, pid: int) -> None:
-        self.tmux(self.view, "kill-server")
-        os.waitpid(pid, 0)
+    def leave(self, pid: int) -> int:
+        """Close the bridge; return the exit code of the command that opened it."""
+        if not self.left:
+            self.tmux(self.view, "kill-server")
+            self.left.append(os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1]))
+        return self.left[0]
 
     def until(self, happens) -> None:
         deadline = time.monotonic() + 15
@@ -318,6 +496,24 @@ class RealBridgeTest(unittest.TestCase):
         self.until(lambda: self.rows() == ["machine", *FRAMED_FIRST_MATE])
         os.write(terminal, b"welcome back\r")
         self.until(lambda: self.screen("=machine:first-mate").count("welcome back") == 2)
+
+    def in_window(self) -> tuple[Opened, list]:
+        windows = FakeWindows()
+        opened = bridge.open_in_window({}, windows, environ=self.environ, factory=self.factory, view=self.view)
+        return opened, windows.opened
+
+    def test_c4_an_open_bridge_is_known_and_closing_it_is_no_error(self):
+        self.bridge()
+        self.until(lambda: "first-mate" in self.shown())
+        self.assertEqual(self.in_window(), (Opened(False, "bridge: already open in a window"), []))
+        self.assertEqual(self.leaving(), 0)
+
+    def test_c1_a_bridge_left_without_a_terminal_is_closed_for_the_new_window(self):
+        self.tmux(self.view, "-f", "/dev/null", "new-session", "-d", "-s", "bridge", "sleep 60")
+        self.addCleanup(self.tmux, self.view, "kill-server")
+        opened, windows = self.in_window()
+        self.assertEqual((opened.opened, len(windows)), (True, 1))
+        self.assertNotEqual(call(["has-session"], self.view, self.environ)[0], 0)
 
     def test_c3_the_header_says_a_name_as_it_is_and_follows_a_session_chosen_inside_the_factory(self):
         captain = self.open("captain #40 #{pid} 100%H", "orchard;", "opus plan")

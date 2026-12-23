@@ -73,6 +73,7 @@ class ScenarioTest(_TemporaryFolders):
         self.assertIn('# [workers]\n# permission_mode = "bypassPermissions"   # ', text)
         self.assertNotIn("machine_lanes = 10", text)
         self.assertNotIn("[dashboard]", text)
+        self.assertNotIn("[bridge]", text)
 
     def test_c2_setup_writes_the_machine_file_when_missing(self):
         report = self.setup_machine()
@@ -83,6 +84,7 @@ class ScenarioTest(_TemporaryFolders):
         self.assertEqual({}, tomllib.loads(text))
         self.assertIn("# machine_lanes = 10", text)
         self.assertIn("# [dashboard]\n", text)
+        self.assertRegex(text, r'\n# \[bridge\]\n# terminal = "" +# the terminal application .*\n# +# bridge in: .*\n# +# \(Terminal')
 
     def test_c2_setup_leaves_an_existing_file_intact(self):
         path = self.home / "config.toml"
@@ -131,6 +133,133 @@ class CompletedTest(_TemporaryFolders):
         self.assertIn('[trust]\ndefault = "full"\n\n[proof]\n', result)
         self.assertIn("\n# [trust.full] ", result)
         self.assertNotIn("# [trust] ", result)
+
+
+class WriteValueTest(_TemporaryFolders):
+    """`write_value` on what a director really keeps: the line changes, every other byte stays."""
+
+    def setUp(self):
+        super().setUp()
+        self.path = self.home / "config.toml"
+
+    def written(self, before: str, value: str = "iTerm2") -> str:
+        self.path.write_bytes(before.encode("utf-8"))
+        config_file.write_value(self.path, "bridge", "terminal", value)
+        after = self.path.read_bytes().decode("utf-8")
+        self.assertEqual(tomllib.loads(after)["bridge"]["terminal"], value)
+        return after
+
+    def refused(self, before: str) -> None:
+        self.path.write_bytes(before.encode("utf-8"))
+        with self.assertRaises(ValueError):
+            config_file.write_value(self.path, "bridge", "terminal", "iTerm2")
+        self.assertEqual((self.path.read_bytes().decode("utf-8"), os.listdir(self.home)), (before, ["config.toml"]))
+
+    def test_c4_a_file_without_the_table_gains_it_at_the_end(self):
+        for before in ("[monitor]\n# mine\nslow = 3\n", '[projects.app]\npath = """\n[bridge]\n"""\n', "# only a comment\n"):
+            self.assertEqual(self.written(before), f'{before}\n[bridge]\nterminal = "iTerm2"\n')
+        self.assertEqual(self.written(""), '[bridge]\nterminal = "iTerm2"\n')
+        self.assertEqual(self.written("a = 1"), 'a = 1\n\n[bridge]\nterminal = "iTerm2"\n')
+
+    def test_c4_an_active_table_without_the_key_gains_the_line_under_its_header(self):
+        self.assertEqual(self.written("[bridge]  # mine\n\n[monitor]\nslow = 3\n"),
+                         '[bridge]  # mine\nterminal = "iTerm2"\n\n[monitor]\nslow = 3\n')
+        self.assertEqual(self.written("  [ bridge ]"), '  [ bridge ]\nterminal = "iTerm2"\n')
+
+    def test_c4_an_active_key_is_replaced_its_comment_kept(self):
+        for line, expected in (('terminal = "Terminal"', 'terminal = "iTerm2"'),
+                               ("  terminal='a # \"b\"'\t# mine = \"x\"", '  terminal="iTerm2"\t# mine = "x"'),
+                               ('"terminal" = "Wez\\"Term"# mine', '"terminal" = "iTerm2"# mine'),
+                               ('terminal = """\nTerminal"""  # x', 'terminal = "iTerm2"  # x')):
+            with self.subTest(line=line):
+                around = "[bridge]\n# terminal = \"\"\n{}\nother = 1\n[monitor]\nterminal = 2\n"
+                self.assertEqual(self.written(around.format(line)), around.format(expected))
+        self.assertEqual(self.written('[bridge]\nterminal = "Terminal"'), '[bridge]\nterminal = "iTerm2"')
+
+    def test_c4_a_dotted_key_is_replaced_where_it_is(self):
+        self.assertEqual(self.written('bridge.terminal = "Terminal"  # mine\n[monitor]\nslow = 3\n'),
+                         'bridge.terminal = "iTerm2"  # mine\n[monitor]\nslow = 3\n')
+
+    def test_c4_a_commented_table_stays_a_comment(self):
+        self.path.write_text(config_file.completed("", "machine")[0], encoding="utf-8")
+        before = self.path.read_text(encoding="utf-8")
+        self.assertEqual(self.written(before), f'{before}\n[bridge]\nterminal = "iTerm2"\n')
+        self.assertTrue(config_file.complete(self.path, "machine").endswith("already complete"))
+
+    def test_c4_the_line_ends_of_the_file_are_kept(self):
+        self.assertEqual(self.written("[monitor]\r\nslow = 3\r\n"),
+                         '[monitor]\r\nslow = 3\r\n\r\n[bridge]\r\nterminal = "iTerm2"\r\n')
+        self.assertEqual(self.written('[bridge]\r\nterminal = ""\r\n'), '[bridge]\r\nterminal = "iTerm2"\r\n')
+        self.assertEqual(self.written("[bridge]\r\n[monitor]\r\n"), '[bridge]\r\nterminal = "iTerm2"\r\n[monitor]\r\n')
+
+    def test_a_separator_in_a_comment_does_not_make_a_table(self):
+        before = "# a\u2028[bridge]\u2028terminal = 1\n"
+        self.assertEqual(self.written(before), f'{before}\n[bridge]\nterminal = "iTerm2"\n')
+
+    def test_a_value_is_written_whatever_it_holds(self):
+        for value in ('a"b\\c', "zoé", "# no comment", "a\nb"):
+            self.written('[bridge]\nterminal = "Terminal"  # mine\n', value)
+
+    def test_a_form_that_leaves_no_place_writes_nothing(self):
+        for before in ('bridge = { terminal = "Terminal" }\n', "bridge = {}\n", "bridge.width = 3\n", 'bridge = "x"\n',
+                       "[[bridge]]\nwidth = 3\n", "[bridge.terminal]\nname = 1\n"):
+            with self.subTest(before=before):
+                self.refused(before)
+
+    def test_a_file_that_is_not_valid_is_left_as_it_is(self):
+        for before in ("[bridge]\n[bridge]\n", "[bridge]\nterminal =\n", '[bridge]\nterminal = "a"\nterminal = "b"\n'):
+            with self.subTest(before=before):
+                self.refused(before)
+
+    def test_the_permissions_and_the_link_of_the_file_stay(self):
+        kept = self.project / "dotfiles.toml"
+        kept.write_text("[monitor]\n")
+        kept.chmod(0o600)
+        self.path.symlink_to(kept)
+        config_file.write_value(self.path, "bridge", "terminal", "iTerm2")
+        self.assertTrue(self.path.is_symlink())
+        self.assertIn('terminal = "iTerm2"', kept.read_text())
+        self.assertEqual(kept.stat().st_mode & 0o777, 0o600)
+        self.assertEqual((os.listdir(self.home), os.listdir(self.project)), (["config.toml"], ["dotfiles.toml"]))
+
+    def test_a_private_file_is_never_readable_by_others_meanwhile(self):
+        self.path.write_text("[monitor]\n")
+        self.path.chmod(0o600)
+        modes = []
+
+        def seen(source, target):
+            modes.extend(path.stat().st_mode & 0o777 for path in self.home.iterdir())
+
+        with mock.patch("runwright.config_file.shutil.copymode", side_effect=seen):
+            config_file.write_value(self.path, "bridge", "terminal", "iTerm2")
+        self.assertEqual(modes, [0o600, 0o600])
+
+    def test_a_file_the_director_made_read_only_stays_as_it_is(self):
+        self.path.write_text("[monitor]\n")
+        self.path.chmod(0o400)
+        with mock.patch("runwright.config_file.os.access", return_value=False), self.assertRaises(PermissionError):
+            config_file.write_value(self.path, "bridge", "terminal", "iTerm2")
+        self.assertEqual((self.path.read_text(), os.listdir(self.home)), ("[monitor]\n", ["config.toml"]))
+
+    def test_the_same_value_does_not_touch_the_file(self):
+        self.written('[bridge]\nterminal = "iTerm2"\n')
+        os.utime(self.path, ns=(0, 0))
+        config_file.write_value(self.path, "bridge", "terminal", "iTerm2")
+        self.assertEqual(self.path.stat().st_mtime_ns, 0)
+
+    def test_a_file_cut_while_it_is_written_stays_whole(self):
+        self.path.write_text("[monitor]\n")
+        with mock.patch("runwright.config_file.os.replace", side_effect=OSError("disk full")), self.assertRaises(OSError):
+            config_file.write_value(self.path, "bridge", "terminal", "iTerm2")
+        self.assertEqual((self.path.read_text(), os.listdir(self.home)), ("[monitor]\n", ["config.toml"]))
+
+    def test_only_the_file_itself_says_whether_the_setting_is_given(self):
+        for text, given in (("", False), ('# [bridge]\n# terminal = ""\n', False), ("[bridge]\n", False),
+                            ('[bridge]\nterminal = ""\n', True), ('bridge.terminal = "x"\n', True)):
+            self.path.write_text(text)
+            self.assertEqual(config_file.is_set(self.path, "bridge", "terminal"), given, text)
+        self.path.unlink()
+        self.assertFalse(config_file.is_set(self.path, "bridge", "terminal"))
 
 
 class ExistingFileTest(unittest.TestCase):

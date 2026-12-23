@@ -9,6 +9,7 @@ from unittest import mock
 from runwright.config import FIELD_VALUES
 from runwright import doctor, filing, machine, upgrade
 from runwright.ports.sessions import INSTALL_TMUX, SessionsUnavailable
+from runwright.terminal_window import TerminalWindows
 from tests.test_launch import make_ports
 
 PROJECT = "acme/orchard"
@@ -75,8 +76,16 @@ class DoctorCase(unittest.TestCase):
             return 127, "not on PATH"
         return 0, self.versions[tool] + "\n"
 
-    def run_doctor(self, project=None):
-        checks = doctor.doctor(self.ports, self.config, project, probe=self.probe)
+    def terminals(self, *applications, platform="darwin") -> TerminalWindows:
+        """A machine with these applications; a doctor that runs one of them fails the test."""
+        folder = Path(tempfile.mkdtemp(dir=self.root))
+        for application in applications:
+            (folder / application).mkdir()
+        return TerminalWindows(self.fail, self.fail, {}, platform, [folder])
+
+    def run_doctor(self, project=None, windows=None):
+        windows = windows or self.terminals("Terminal.app")
+        checks = doctor.doctor(self.ports, self.config, project, probe=self.probe, windows=windows)
         return checks, doctor.format_report(checks)
 
 
@@ -89,7 +98,8 @@ class HealthyTest(DoctorCase):
         names = [line.split(": ")[1] for line in lines[:-1]]
         self.assertEqual(names, ["tool git", "tool python3", "tool gh", "tool claude", "tool tmux", "gh auth", "home",
                                  "launcher", "version", "terminal first-mate", "terminal monitor",
-                                 "terminal dashboard", "mailbox first-mate", "roles", "philosophy", "registry", "config",
+                                 "terminal dashboard", "mailbox first-mate", "bridge terminal", "roles", "philosophy",
+                                 "registry", "config",
                                  "capacity", "triggers", "branches", "workflows", "roles", "philosophy",
                                  "repo orchard-api", "trust claude orchard-api", "queue field Runwright Status", "queue field Runwright Size",
                                  "queue field Runwright Trust", "issue types", "ci secrets orchard-api"])
@@ -126,6 +136,32 @@ class TmuxTest(DoctorCase):
     def test_c1_a_missing_tmux_fails_with_the_fix(self):
         del self.versions["tmux"]
         self.assertEqual(self.line(), f"failing machine: tool tmux: not on PATH{self.FIX}")
+
+
+class BridgeTerminalTest(DoctorCase):
+    def line(self, terminal: str, windows: TerminalWindows) -> str:
+        self.config["bridge"] = {"terminal": terminal}
+        return next(line for line in self.run_doctor(windows=windows)[1] if ": bridge terminal: " in line)
+
+    def test_c2_the_terminal_of_the_bridge_is_said(self):
+        windows = self.terminals("Terminal.app", "iTerm.app")
+        self.assertEqual(self.line("", windows), "ok      machine: bridge terminal: Terminal")
+        self.assertEqual(self.line("iterm2", windows), "ok      machine: bridge terminal: iTerm2")
+
+    def test_c2_one_it_cannot_open_fails_with_the_fix(self):
+        for name in ("Hyper", "Ghostty"):
+            self.assertEqual(self.line(name, self.terminals("Terminal.app", "iTerm.app")), (
+                f"failing machine: bridge terminal: Runwright cannot open {name}; it can open Terminal, iTerm2 here -> "
+                f"set [bridge] terminal in {self.home}/config.toml, or type `runwright bridge` in your own terminal"))
+
+    def test_a_setting_that_is_not_a_table_fails_with_what_to_write(self):
+        self.config["bridge"] = "WezTerm"
+        self.assertIn(f"failing machine: bridge terminal: `bridge` is not a table in {self.home}/config.toml: write [bridge] "
+                      'and, on the line below, terminal = "Terminal"', self.run_doctor()[1])
+
+    def test_c2_it_is_not_used_elsewhere_than_on_a_mac(self):
+        self.assertEqual(self.line("Hyper", self.terminals(platform="linux")),
+                         "ok      machine: bridge terminal: not used on linux")
 
 
 class MachineTest(DoctorCase):

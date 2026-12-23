@@ -9,6 +9,7 @@ from unittest import mock
 
 from runwright import actions, cli, filing, issue_block, workflow
 from runwright.adapters.fake_code_host import FakeCodeHost
+from tests import no_real_window  # noqa: F401 (no test of this module reaches a real application)
 from tests.test_building import BuildingCase
 from tests.test_e2e import PROJECT, BenchWithoutCi, done
 from tests.test_rework import ReworkCase

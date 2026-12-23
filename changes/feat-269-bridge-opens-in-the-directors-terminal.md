@@ -1,0 +1,2 @@
+`runwright setup` and `runwright upgrade` open the bridge, on the first-mate, in a new window of the director's terminal application (`[bridge] terminal`, asked once at setup: Terminal, iTerm2, WezTerm, Ghostty or kitty); `runwright bridge --open` does it any time. Over SSH, nothing opens: type `runwright bridge`.
+  Closing the bridge (`q`) now ends `runwright bridge` with the exit code 0. The first time, macOS may ask to allow the control of the terminal application.

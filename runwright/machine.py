@@ -27,12 +27,16 @@ LAUNCHER_MARK = "# runwright-launcher"
 
 
 def setup(ports, config: dict, launcher: Path | None = None, path_env: str | None = None,
-          report: list[str] | None = None) -> list[str]:
+          report: list[str] | None = None, terminal: str | None = None) -> list[str]:
     """Prepare the machine; return a report, one line per element (created or already there), in English.
+
+    `terminal` is the application the director has just chosen for the bridge, to be written in the machine's file.
 
     `report`, when given, is filled step by step: it says what was done even when a step is refused."""
     report = [] if report is None else report
     report += [_ensure_home(), _ensure_machine_config()]
+    if terminal:
+        report.append(_write_bridge_terminal(terminal))
     report += install_launcher(launcher, path_env)
     report += remove_closed_captains(ports)
     report.append(f"mailbox {routing.FIRST_MATE}: ready")
@@ -157,6 +161,15 @@ def _ensure_machine_config() -> str:
         return f"{path}: already there (left untouched; `runwright config --complete --machine` adds what it lacks)"
     config_file.complete(path, "machine")
     return f"{path}: created, every setting commented"
+
+
+def _write_bridge_terminal(name: str) -> str:
+    path = runwright_home() / "config.toml"
+    try:
+        config_file.write_value(path, "bridge", "terminal", name)
+    except (OSError, ValueError) as error:
+        return f'bridge terminal: {name}, not written ({error}): set [bridge] terminal = "{name}" in {path} yourself'
+    return f"bridge terminal: {name}, written in {path}"
 
 
 def _write_launcher(target: Path) -> str:

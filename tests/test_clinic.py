@@ -29,6 +29,7 @@ from runwright.config import load_config, registry_aliases
 from runwright.dashboard.server import make_server, overview
 from runwright.doctor import Check
 from runwright.engine import Ports
+from tests import no_real_window
 from tests.test_dashboard_english import EMPTY_OVERVIEW, PAGE, _labels, _play, _words
 
 NOW = datetime(2026, 12, 7, 12, 0, tzinfo=timezone.utc)
@@ -130,7 +131,8 @@ class CommandsWriteTheSnapshotTest(ClinicCase):
         self.patch_doctor()
         for command, target in (("setup", "runwright.machine.setup"), ("upgrade", "runwright.upgrade.upgrade")):
             self.snapshot.unlink(missing_ok=True)
-            with mock.patch(target, return_value=[]):
+            with mock.patch(target, return_value=[]), \
+                    mock.patch("runwright.terminal_window.this_machine", return_value=no_real_window.NO_SCREEN):
                 self.assertEqual(0, self.call(command))
             self.assertEqual(len(CHECKS), len(doctor_report.read(self.snapshot)["checks"]), command)
 
