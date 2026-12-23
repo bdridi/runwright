@@ -178,10 +178,12 @@ to open.) `/exit` ends the session too. `runwright setup` opens a new first-mate
   the missions' reports and the costs are only in the database.
 - **Another folder**: `RUNWRIGHT_HOME` moves `~/.runwright/`, but **not the database**, which only `RUNWRIGHT_DB` (the
   path of the file) moves. Neither moves Runwright's tmux nor the launcher, and a window opened in a tmux that already
-  runs does not get them: a second monitor would work on the real database. **Never run `setup`, `upgrade`, `launch` or
-  `resume` with them beside a real installation.**
-- **To practise**: `RUNWRIGHT_FAKE=1 runwright …` calls neither GitHub nor tmux. Not with `setup`, `upgrade`, `dock`,
-  `sail` or `config --complete`: they still write the real files.
+  runs does not get them: a second monitor would work on the real database. **Beside a real
+  installation, never run with them a command that opens or closes a session** (`setup`, `upgrade`, `launch`, `resume`,
+  `next`, `mission start`, `trust`, `sail`…).
+- **To practise**: `RUNWRIGHT_FAKE=1 runwright …` calls neither GitHub nor tmux. Not with
+  `setup`, `upgrade`, `dock`, `sail`, `doctor`, `monitor`, `dashboard` or `config --complete`: they still read or write
+  the real files.
 
 ## When something is wrong
 
@@ -229,11 +231,13 @@ terminal. **One engine per run**: nothing stops a second one, and two would open
 in this order:
 
 1. Tell the first-mate, which the monitor warns that the run is dead and which may play it too:
-   `runwright tell first-mate "I am playing the live runs by hand: do not run, retry or abandon them" --as director`.
+   `runwright tell first-mate "I am playing build-14-913a by hand: do not run, retry or abandon it" --as director`
+   (name every run you will play).
 2. Check that nothing plays the run: `pgrep -fl "runwright run <run>"` must print nothing. If it prints a line, stop:
    the run is alive.
 3. Type `runwright run <run>` once, never twice, and **leave that terminal open** until the run ends: closing it cuts
    the run.
+4. When it is over: `runwright tell first-mate "build-14-913a is over: handle runs as usual" --as director`.
 
 The first-mate may still be told that the run is dead, because its former window is gone: trust your terminal, not that
 message.
