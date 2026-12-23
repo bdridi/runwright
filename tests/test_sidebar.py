@@ -591,6 +591,12 @@ class RunTest(unittest.TestCase):
         self.assertEqual(self.servers.switches(), ["%1", "%6"])
         self.assertIn("│ ✻ build-12-913a developer       │", screen.drawn[-1])
 
+    def test_c2_the_frame_follows_a_click_before_the_list_is_read_again(self):
+        screen = self.play(*report(f"0;5;{row_of('@2')}M"), height=20)
+        self.assertEqual(sum(args[0] == "list-windows" for _, args in self.servers.calls), 1)
+        first_mate = screen.drawn[-1].index("  ✻ first-mate")
+        self.assertEqual([row[:1] for row in screen.drawn[-1][first_mate - 1:first_mate + 6]], ["", " ", " ", "╭", "│", "╰", " "])
+
     def test_c1_a_click_on_a_model_shows_its_session(self):
         self.play(*report(f"0;5;{row_of('@5') + 1}M"), height=20)
         self.assertEqual(self.servers.switches(), ["%1", "%6"])
