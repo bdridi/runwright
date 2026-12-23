@@ -1,6 +1,6 @@
 """Imported by every test module that can reach the command line, the bridge or `terminal_window`: from then on, what
 would drive a real application of the machine fails the test instead, and what asks tmux with the environment of the
-process finds an empty folder, never the director's servers (`test_terminal_window.NoRealWindowTest` checks both, and that
+process finds a folder of the tests, never the director's servers (`test_terminal_window.NoRealWindowTest` checks both, and that
 no module forgets this one)."""
 
 import atexit

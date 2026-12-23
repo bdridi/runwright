@@ -13,7 +13,8 @@ import warnings
 from pathlib import Path
 from unittest import mock
 
-from runwright import terminal_window
+from runwright import bridge, terminal_window
+from runwright.adapters import tmux
 from runwright.terminal_window import TerminalWindows
 from tests import no_real_window
 
@@ -271,8 +272,13 @@ class NoRealWindowTest(unittest.TestCase):
                 real(["osascript"], {})
 
     def test_tmux_asked_with_the_environment_of_the_tests_never_meets_the_directors_servers(self):
-        self.assertEqual(os.listdir(os.environ["TMUX_TMPDIR"]), [])
-        self.assertTrue(os.environ["TMUX_TMPDIR"].startswith(tempfile.gettempdir()))
+        folder = Path(os.environ["TMUX_TMPDIR"])
+        self.assertEqual(folder.parent, Path(tempfile.gettempdir()))
+        sockets = {path.name for path in folder.rglob("*")}  # those of the real servers of other tests, all named apart
+        self.assertEqual(sockets & {tmux.SOCKET, bridge.SOCKET}, set())
+        if shutil.which("tmux"):
+            for socket in (tmux.SOCKET, bridge.SOCKET):
+                self.assertNotEqual(tmux.call(["has-session"], socket, tmux.outside_tmux(os.environ))[0], 0, socket)
 
     def test_every_module_that_drives_the_commands_is_protected(self):
         unprotected = [path.name for path in sorted(TESTS.glob("test_*.py"))
