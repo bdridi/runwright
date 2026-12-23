@@ -231,7 +231,8 @@ class FakeWindows:
     def has_display(self) -> bool:
         return self.display
 
-    def open(self, name: str, command: list[str]) -> Opened:
+    def open(self, name: str, command: list[str], say) -> Opened:
+        say(f"waiting for {name}")
         self.opened.append((name, command))
         return self.answer
 
@@ -269,6 +270,19 @@ class OpenInWindowTest(unittest.TestCase):
         self.assertEqual(self.open(), (
             False, "bridge: Runwright cannot open Hyper; it can open Terminal here; type `runwright bridge` in a terminal, "
                    "or set [bridge] terminal in /Users/ada/.runwright/config.toml", False))
+
+    def test_a_setting_that_is_not_a_table_is_a_message_and_leaves_the_view_open(self):
+        self.is_open(watched=False)
+        for self.config in ({"bridge": "WezTerm"}, {"bridge": [{"terminal": "WezTerm"}]}):
+            with self.assertRaisesRegex(SessionsUnavailable, r"`bridge` is not a table in /Users/ada/.runwright/config.toml: "
+                                                             r'write \[bridge\] and, on the line below, terminal = "Terminal"'):
+                self.open()
+        self.assertEqual((self.windows.opened, self.killed()), ([], []))
+
+    def test_what_is_awaited_is_told(self):
+        said = []
+        self.open(say=said.append)
+        self.assertEqual(said, ["waiting for Terminal"])
 
     def test_an_application_that_fails_says_the_command_and_to_try_again(self):
         self.windows.answer = Opened(False, "Terminal did not answer", failed=True)

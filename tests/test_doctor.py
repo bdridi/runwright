@@ -154,6 +154,11 @@ class BridgeTerminalTest(DoctorCase):
                 f"failing machine: bridge terminal: Runwright cannot open {name}; it can open Terminal, iTerm2 here -> "
                 f"set [bridge] terminal in {self.home}/config.toml, or type `runwright bridge` in a terminal"))
 
+    def test_a_setting_that_is_not_a_table_fails_with_what_to_write(self):
+        self.config["bridge"] = "WezTerm"
+        self.assertIn(f"failing machine: bridge terminal: `bridge` is not a table in {self.home}/config.toml: write [bridge] "
+                      'and, on the line below, terminal = "Terminal"', self.run_doctor()[1])
+
     def test_c2_it_is_not_used_elsewhere_than_on_a_mac(self):
         self.assertEqual(self.line("Hyper", self.terminals(platform="linux")),
                          "ok      machine: bridge terminal: not used on linux")

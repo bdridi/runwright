@@ -61,15 +61,19 @@ def open_bridge(call=tmux.call, environ=os.environ, isatty=lambda: sys.stdin.isa
 
 def terminal_of(config: dict) -> str:
     """The director's terminal application (`[bridge] terminal`), else the system's own."""
-    return str((config.get("bridge") or {}).get("terminal") or SYSTEM_TERMINAL)
+    settings = config.get("bridge", {})
+    if not isinstance(settings, dict):
+        raise SessionsUnavailable(f"`bridge` is not a table in {runwright_home() / 'config.toml'}: write [bridge] and, on the "
+                                  f'line below, terminal = "{SYSTEM_TERMINAL}"')
+    return str(settings.get("terminal") or SYSTEM_TERMINAL)
 
 
 def open_in_window(config: dict, windows: TerminalWindows, restart: bool = False, call=tmux.call, environ=os.environ,
-                   factory: str = tmux.SOCKET, view: str = SOCKET) -> Opened:
+                   factory: str = tmux.SOCKET, view: str = SOCKET, say=lambda line: None) -> Opened:
     """Open the bridge, on the first-mate, in a new window of the director's terminal application, unless one is open.
 
     With `restart`, the open one is closed first: it runs the former code. The message says what was opened, else why
-    not and what to type."""
+    not and what to type; `say(line)` tells what is awaited, before a wait."""
     env = tmux.outside_tmux(environ)
     if restart:
         call(["kill-server"], view, env)
@@ -79,8 +83,9 @@ def open_in_window(config: dict, windows: TerminalWindows, restart: bool = False
         raise SessionsUnavailable(NOTHING_IS_OPEN)
     if _is_watched(call, view, env):
         return Opened(False, "bridge: already open in a window")
+    terminal = terminal_of(config)
     call(["kill-server"], view, env)  # a view nobody looks at: the new one starts on the first-mate
-    return _with_what_to_type(windows.open(terminal_of(config), [str(machine.launcher_path()), "bridge"]))
+    return _with_what_to_type(windows.open(terminal, [str(machine.launcher_path()), "bridge"], say))
 
 
 def _is_watched(call, view: str, env: dict) -> bool:

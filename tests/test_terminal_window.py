@@ -37,7 +37,7 @@ class Machine:
         self.calls.append(args)
         self.envs.append(env)
         answer = (0, self.session) if args[0] == "launchctl" else self.answer
-        if isinstance(answer, Exception):
+        if isinstance(answer, BaseException):
             raise answer
         return answer
 
@@ -119,6 +119,17 @@ class TerminalTest(TerminalWindowCase):
         self.assertEqual((opened.opened, opened.failed), (False, True))
         self.assertIn("did not answer within 30 seconds: macOS may be asking to allow its control", opened.message)
 
+    def test_a_wait_the_director_interrupts_is_said_never_raised(self):
+        self.machine.answer = KeyboardInterrupt()
+        self.assertEqual(self.windows().open("Terminal", ["x"]), (
+            False, "Terminal had not answered yet when you interrupted it", True))
+
+    def test_what_is_awaited_is_said_before_the_wait(self):
+        said = []
+        self.machine.answer = KeyboardInterrupt()
+        self.windows().open("Terminal", ["x"], lambda line: said.append((line, len(self.machine.calls))))
+        self.assertEqual(said, [("waiting for Terminal, 30 seconds at most; if macOS asks to allow its control, allow it", 0)])
+
     def test_a_missing_tool_is_said_never_raised(self):
         self.machine.answer = FileNotFoundError(2, "No such file or directory", "osascript")
         opened = self.windows().open("Terminal", ["x"])
@@ -155,6 +166,10 @@ class OtherTerminalsTest(TerminalWindowCase):
             self.assertEqual(self.open(name), (True, f"opened in a new {name} window", False))
             self.assertEqual(self.machine.spawned.pop(), [f"{self.folder}/{program[0]}", *program[1:], *self.IN_THE_SHELL])
         self.assertEqual(self.machine.calls, [])
+
+    def test_nothing_is_said_of_a_wait_when_there_is_none(self):
+        for name in ("WezTerm", "kitty", "Hyper"):
+            self.windows().open(name, self.COMMAND, self.fail)
 
     def test_c2_the_case_of_the_name_does_not_matter(self):
         for name in ("iterm2", "ITERM2", " iTerm2 "):

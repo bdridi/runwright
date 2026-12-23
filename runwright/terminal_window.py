@@ -69,17 +69,22 @@ class TerminalWindows:
     def cannot_open(self, name: str) -> str:
         return f"Runwright cannot open {name}; it can open {', '.join(self.installed()) or 'no terminal application'} here"
 
-    def open(self, name: str, command: list[str]) -> Opened:
-        """Open a new window of the application on the command; what prevents it is said, never raised."""
+    def open(self, name: str, command: list[str], say=lambda line: None) -> Opened:
+        """Open a new window of the application on the command; what prevents it is said, never raised, and so is, before
+        the wait, what is awaited."""
         terminal = next((known for known in TERMINALS if known.name == self.spelled(name)), None)
         if terminal is None:
             return Opened(False, self.cannot_open(name))
         arguments = terminal.arguments(self._application(terminal), command, self._environ.get("SHELL") or FALLBACK_SHELL)
+        if terminal.waits:
+            say(f"waiting for {terminal.name}, {ANSWER_SECONDS} seconds at most; if macOS asks to allow its control, allow it")
         try:
             code, said = self._run(arguments, self._inherited()) if terminal.waits else self._start(arguments)
         except subprocess.TimeoutExpired:
             return Opened(False, f"{terminal.name} did not answer within {ANSWER_SECONDS} seconds: macOS may be asking to "
                                  f"allow its control ({AUTOMATION})", failed=True)
+        except KeyboardInterrupt:
+            return Opened(False, f"{terminal.name} had not answered yet when you interrupted it", failed=True)
         except OSError as error:
             return Opened(False, f"{terminal.name} could not be opened: {error}", failed=True)
         return _outcome(terminal.name, code, said)

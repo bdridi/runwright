@@ -100,12 +100,6 @@ class SetupTest(unittest.TestCase):
                          ["captain:acme/app:NOW", "dashboard", "first-mate", "monitor"])
         self.assertFalse(any("captain" in line for line in self._setup()))
 
-    def test_c4_the_bridge_opens_last_and_only_when_asked(self):
-        self.assertNotIn("bridge", " ".join(self._setup()))
-        report = machine.setup(self.ports, self.config, launcher=self.launcher, path_env="",
-                               open_bridge=lambda: f"bridge: opened beside {len(self.opened)} sessions")
-        self.assertEqual(report[-1], "bridge: opened beside 3 sessions")
-
     def test_c4_a_first_setup_writes_the_chosen_terminal_below_the_commented_settings(self):
         report = machine.setup(self.ports, self.config, launcher=self.launcher, path_env="", terminal="iTerm2")
         path = Path(self.home, "config.toml")

@@ -240,9 +240,11 @@ def _setup(args, wiring) -> int:
     terminal, open_bridge = _bridge_of_setup(args.terminal, config)
     done: list[str] = []
     try:
-        machine.setup(ports, config, report=done, terminal=terminal, open_bridge=open_bridge)
+        machine.setup(ports, config, report=done, terminal=terminal)
     finally:  # without tmux, no session opens: what was done before is said all the same
-        print("\n".join(done))
+        print("\n".join(done), flush=True)
+    if open_bridge:
+        print(open_bridge())
     _append_doctor(ports, config)
     return 0
 
@@ -290,19 +292,23 @@ def _ask_terminal(names: list[str]) -> str | None:
 
 
 def _open_bridge(config: dict, windows: terminal_window.TerminalWindows, restart: bool = False) -> str:
-    """The report line of the opening: a bridge that cannot open fails neither a setup nor an upgrade."""
+    """The last line of a setup or of an upgrade, whose report is printed before: the application may never answer. A
+    bridge that cannot open fails neither."""
     try:
-        return bridge.open_in_window(config, windows, restart=restart).message
+        return bridge.open_in_window(config, windows, restart=restart, say=_say).message
     except SessionsUnavailable as error:
         return f"bridge: not opened: {error}"
 
 
+def _say(line: str) -> None:
+    print(line, flush=True)
+
+
 def _upgrade(args, wiring) -> int:
     ports, config = wiring(args.project_dir)
-    windows = None if os.environ.get("RUNWRIGHT_FAKE") else terminal_window.this_machine()
-    open_bridge = windows and (lambda: _open_bridge(config, windows, restart=True))
-    for line in upgrading.upgrade(ports, config, restart_sessions=args.restart_sessions, open_bridge=open_bridge):
-        print(line)
+    print("\n".join(upgrading.upgrade(ports, config, restart_sessions=args.restart_sessions)), flush=True)
+    if not os.environ.get("RUNWRIGHT_FAKE"):
+        print(_open_bridge(config, terminal_window.this_machine(), restart=True))
     _append_doctor(ports, config)
     return 0
 
@@ -316,7 +322,7 @@ def _bridge(args, wiring) -> int:
     _refuse_a_bridge_without_tmux()
     if not args.open:
         return bridge.open_bridge()
-    opened = bridge.open_in_window(load_config(None), terminal_window.this_machine())
+    opened = bridge.open_in_window(load_config(None), terminal_window.this_machine(), say=_say)
     print(opened.message)
     return 1 if opened.failed else 0
 

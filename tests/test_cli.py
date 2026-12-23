@@ -7,6 +7,7 @@ import io
 import json
 import os
 import sqlite3
+import sys
 import tempfile
 import tomllib
 import unittest
@@ -1088,6 +1089,7 @@ class BridgeTerminalTest(CliCase):
             (self.applications / name).mkdir(parents=True)
         self.session, self.file = "Aqua", Path(self.home, "config.toml")
         self.on_a_machine(TerminalWindows(lambda args, env: (0, self.session), None, {}, "darwin", [self.applications]))
+        self.real_opening = bridge.open_in_window
         opening = mock.patch("runwright.bridge.open_in_window", return_value=Opened(True, "bridge: opened in a new window"))
         self.opening = opening.start()
         self.addCleanup(opening.stop)
@@ -1180,10 +1182,41 @@ class BridgeTerminalTest(CliCase):
         self.file.write_text('[bridge]\nterminal = "WezTerm"\n')
         code, out, _ = self.call("upgrade")
         self.assertEqual((code, self.report(out)[-1]), (0, "bridge: opened in a new window"))
-        self.assertEqual(self.opening.call_args.kwargs, {"restart": True})
+        self.assertTrue(self.opening.call_args.kwargs["restart"])
         self.opening.side_effect = SessionsUnavailable("tmux did not answer")
         code, out, err = self.call("upgrade")
         self.assertEqual((code, err, self.report(out)[-1]), (0, "", "bridge: not opened: tmux did not answer"))
+
+    def test_the_report_is_printed_before_the_window_is_attempted_whatever_happens_to_it(self):
+        for command, last in (("upgrade", "version: unknown -> "), ("setup", "dashboard terminal: ")):
+            with self.subTest(command=command):
+                self.file.write_text('[bridge]\nterminal = "WezTerm"\n')
+                shown = []
+
+                def interrupted(*_, say, **__):
+                    say("waiting for WezTerm")
+                    shown.append(sys.stdout.getvalue())
+                    raise KeyboardInterrupt
+
+                self.opening.side_effect = interrupted
+                with self.assertRaises(KeyboardInterrupt):
+                    self.call(command)
+                self.assertIn(last, shown[0])
+                self.assertTrue(shown[0].endswith("\nwaiting for WezTerm\n"))
+
+    def test_a_bridge_setting_that_is_not_a_table_is_a_message_and_fails_neither_setup_nor_upgrade(self):
+        self.file.write_text('bridge = "WezTerm"\n')
+        self.config["bridge"] = "WezTerm"
+        reason = f"`bridge` is not a table in {self.file}: write [bridge] and, on the line below, terminal = \"Terminal\""
+        with mock.patch("runwright.bridge.tmux.call", return_value=(0, "")) as call:
+            self.opening.side_effect = lambda *args, **settings: self.real_opening(*args, call=call, **settings)
+            self.assertEqual(self.call("bridge", "--open"), (1, "", f"refused: {reason}\n"))
+            code, out, err = self.call("upgrade")
+        self.assertEqual((code, err, self.report(out)[-1]), (0, "", f"bridge: not opened: {reason}"))
+        self.assertIn("version: unknown -> ", out)
+        code, out, err = self.setup_()
+        self.assertEqual((code, err), (0, ""))
+        self.assertIn("bridge terminal: not chosen yet", self.report(out)[-1])
 
     def test_an_upgrade_refused_or_on_the_fakes_opens_nothing(self):
         self.assertEqual(self.call("upgrade", env={"RUNWRIGHT_CALLER": "first-mate"})[0], 1)

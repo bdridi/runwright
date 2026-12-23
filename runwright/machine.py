@@ -27,11 +27,10 @@ LAUNCHER_MARK = "# runwright-launcher"
 
 
 def setup(ports, config: dict, launcher: Path | None = None, path_env: str | None = None,
-          report: list[str] | None = None, terminal: str | None = None, open_bridge=None) -> list[str]:
+          report: list[str] | None = None, terminal: str | None = None) -> list[str]:
     """Prepare the machine; return a report, one line per element (created or already there), in English.
 
     `terminal` is the application the director has just chosen for the bridge, to be written in the machine's file.
-    `open_bridge()` opens the bridge once everything it shows runs, and returns its line; without it, no window opens.
 
     `report`, when given, is filled step by step: it says what was done even when a step is refused."""
     report = [] if report is None else report
@@ -46,8 +45,6 @@ def setup(ports, config: dict, launcher: Path | None = None, path_env: str | Non
                                   AGENT_CLI))
     report.append(ensure_terminal(ports, monitor.AGENT_NAME, MONITOR_COMMAND, ""))
     report.append(ensure_terminal(ports, DASHBOARD, DASHBOARD_COMMAND, ""))
-    if open_bridge:
-        report.append(open_bridge())
     return report
 
 
