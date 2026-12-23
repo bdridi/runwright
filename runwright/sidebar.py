@@ -27,6 +27,8 @@ LISTING = ("#{@runwright} #{window_id} #{P:#{?#{@runwright_agent},#{pane_id},}} 
 OF_A_RUN = re.compile(r"(\S+) (\S+-(?:\d+|req)-[0-9a-f]{4})")  # the window of a run or of its worker: `<kind> <run id>`
 TOOLS = {"claude": ("✻", 173), "codex": ("◆", 110)}  # agent tool -> its mark, one cell wide, and its colour among 256
 NO_TOOL = ("▪", 245)  # the run, the monitor, the dashboard
+EDGES = {"top": "╭╮", "bottom": "╰╯"}  # the frame of the session shown
+OUTLINE = 173  # its colour
 ENTRY_KINDS = {"name", "model"}  # the kinds of lines that stand for their session
 UP, DOWN = "up", "down"  # the marks of what is hidden above and below
 EDGE = 2  # rows kept free above and below a session scrolled to: the marks cover the first and the last one
@@ -64,13 +66,13 @@ class Entry(NamedTuple):
 
 
 class Line(NamedTuple):
-    kind: str  # heading | name | model | gap
+    kind: str  # heading | name | model | gap | top | bottom: the edges of the frame
     entry: Entry  # of a heading: the first one under it
 
 
 class Segment(NamedTuple):
     text: str
-    style: str  # heading | plain | tool:<cli> | model | more
+    style: str  # heading | plain | tool:<cli> | model | outline | more
     lit: bool = False
 
 
@@ -105,16 +107,19 @@ def mark(cli: str) -> tuple[str, int]:
     return TOOLS.get(cli, NO_TOOL)
 
 
-def layout(entries: Iterable[Entry]) -> list[Line]:
-    """The lines of the list; a free row stands before and after each session."""
+def layout(entries: Iterable[Entry], shown: str | None) -> list[Line]:
+    """The lines of the list. The free rows before and after the session shown hold the edges of its frame: no line moves
+    when another one is shown."""
     lines: list[Line] = []
     for entry in entries:
         if not lines or lines[-1].entry.group != entry.group:
             lines += [Line("heading", entry), Line("gap", entry)]
+        if entry.window == shown:
+            lines[-1] = Line("top", entry)
         lines.append(Line("name", entry))
         if entry.model:
             lines.append(Line("model", entry))
-        lines.append(Line("gap", entry))
+        lines.append(Line("bottom" if entry.window == shown else "gap", entry))
     return lines
 
 
@@ -173,12 +178,19 @@ def _row(line: Line, width: int, shown: str | None, lit: str | None) -> list[Seg
         return [Segment(_fit(line.entry.group, width), "heading")]
     if line.kind == "gap":
         return [Segment(" " * width, "plain")]
-    entry, is_lit = line.entry, line.entry.window == lit
+    if line.kind in EDGES:
+        left, right = EDGES[line.kind]
+        return [Segment(f"{left}{'─' * (width - 2)}{right}", "outline")]
+    side = Segment("│", "outline") if line.entry.window == shown else Segment(" ", "plain")
+    return [side, *_inside(line, width - 2, line.entry.window == lit), side]
+
+
+def _inside(line: Line, width: int, lit: bool) -> list[Segment]:
     if line.kind == "model":
-        return [Segment(" ", "plain"), Segment(_fit(f"   {entry.model}", width - 2), "model", is_lit), Segment(" ", "plain")]
-    character, _ = mark(entry.cli)
-    return [Segment(">" if entry.window == shown else " ", "plain"), Segment(f" {character}", f"tool:{entry.cli}", is_lit),
-            Segment(_fit(f" {entry.label}", width - 4), "plain", is_lit), Segment(" ", "plain")]
+        return [Segment(_fit(f"   {line.entry.model}", width), "model", lit)]
+    character, _ = mark(line.entry.cli)
+    return [Segment(f" {character}", f"tool:{line.entry.cli}", lit),
+            Segment(_fit(f" {line.entry.label}", width - 2), "plain", lit)]
 
 
 def _window(line: Line) -> str | None:
@@ -260,6 +272,8 @@ def attributes(segment: Segment, palette: Palette) -> int:
         return palette.band()
     if segment.style.startswith("tool:"):
         return palette.text(mark(segment.style.removeprefix("tool:"))[1])
+    if segment.style == "outline":
+        return palette.text(OUTLINE)
     return {"heading": curses.A_BOLD, "model": curses.A_DIM, "more": curses.A_DIM}.get(segment.style, curses.A_NORMAL)
 
 
@@ -426,7 +440,7 @@ class _View:
         self._write(ASK_BACKGROUND)  # each time: another terminal may be attached
         before = self._shown
         self._entries, self._shown = refreshed(self._factory, before)
-        self._lines = layout(self._entries)
+        self._lines = layout(self._entries, self._shown)
         if self._shown != before:
             self._reveal(self._shown)
 
@@ -492,6 +506,7 @@ class _View:
         self._selection.clear()
         if self._factory.show(entry):
             self._shown = window
+            self._lines = layout(self._entries, window)
             self._reveal(window)
 
     def _scroll_pages(self, pages: int) -> None:

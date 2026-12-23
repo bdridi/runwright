@@ -199,6 +199,10 @@ class OpenBridgeTest(unittest.TestCase):
 
 
 LEFT_CLICK, MOVE = 0, 35
+FRAMED_FIRST_MATE = ["╭─────────────────────────────────╮",
+                     "│ ✻ first-mate                    │",
+                     "│   sonnet                        │",
+                     "╰─────────────────────────────────╯"]
 SIDEBAR = """\
 import curses, sys
 from types import SimpleNamespace
@@ -264,7 +268,7 @@ class RealBridgeTest(unittest.TestCase):
 
     def shown(self) -> str:
         """The session the list says is shown."""
-        return next((row.strip("> ✻▪") for row in self.rows() if row.startswith("> ")), "")
+        return next((row.strip("│ ✻▪") for row in self.rows() if row.startswith("│ ")), "")
 
     def row(self, name: str) -> int:
         return next(number for number, row in enumerate(self.rows(), 1) if name in row)
@@ -288,7 +292,7 @@ class RealBridgeTest(unittest.TestCase):
 
     def test_c1_c2_c3_a_click_shows_a_session_and_the_first_mate_comes_back_when_it_closes(self):
         terminal = self.bridge()
-        self.until(lambda: self.rows() == ["machine", "", "> ✻ first-mate", "    sonnet", "",
+        self.until(lambda: self.rows() == ["machine", *FRAMED_FIRST_MATE,
                                            "orchard", "", "  ✻ build-12-913a  developer", "    opus"])
         self.assertEqual(self.tmux(self.view, "display-message", "-p", "-t", "=bridge:.0", "#{pane_width}"), "36\n")
 
@@ -298,7 +302,7 @@ class RealBridgeTest(unittest.TestCase):
         self.until(lambda: self.screen("=orchard:").count("hello") == 2)  # the echo, then what `cat` read
 
         self.sessions.close_terminal(self.developer)
-        self.until(lambda: self.rows() == ["machine", "", "> ✻ first-mate", "    sonnet"])
+        self.until(lambda: self.rows() == ["machine", *FRAMED_FIRST_MATE])
         os.write(terminal, b"welcome back\r")
         self.until(lambda: self.screen("=machine:first-mate").count("welcome back") == 2)
 
