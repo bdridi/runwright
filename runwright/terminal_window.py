@@ -16,6 +16,10 @@ from typing import NamedTuple
 
 APPLICATION_FOLDERS = ("/System/Applications/Utilities", "/Applications", "~/Applications")
 ANSWER_SECONDS = 30  # beyond that, macOS is probably asking the director whether to allow it
+FALLBACK_SHELL = "/bin/zsh"
+# What a window inherits of its caller: what an application started from the Dock has. The rest (the identity of an agent,
+# the tmux it runs in) would follow the director into each window they open in that application afterwards.
+INHERITED = ("HOME", "USER", "LOGNAME", "SHELL", "PATH", "LANG", "TMPDIR", "SSH_AUTH_SOCK")
 REMOTE = ("SSH_CONNECTION", "SSH_CLIENT", "SSH_TTY")
 GRAPHICAL = "Aqua"  # how `launchctl` names the session that has the screen
 NOT_ALLOWED = "-1743"  # AppleScript's error number, the same in every language
@@ -32,14 +36,16 @@ class Opened(NamedTuple):
 class _Terminal:
     name: str  # as the setting writes it
     application: str
-    arguments: Callable[[Path, list[str]], list[str]]  # (the application, the command) -> what opens the window
+    arguments: Callable[[Path, list[str], str], list[str]]  # (application, command, shell) -> what opens the window
+    waits: bool = True  # False for a program that may be the application itself, and lasts as long as its window
 
 
 class TerminalWindows:
-    """The terminal applications of a machine. `run(args)` waits and returns `(exit code, what was written)`."""
+    """The terminal applications of a machine. `run(args, env)` waits and returns `(exit code, what was written)`;
+    `spawn(args, env)` does not wait."""
 
-    def __init__(self, run, environ=os.environ, platform: str = sys.platform, folders=APPLICATION_FOLDERS):
-        self._run, self._environ, self._folders = run, environ, folders
+    def __init__(self, run, spawn, environ=os.environ, platform: str = sys.platform, folders=APPLICATION_FOLDERS):
+        self._run, self._spawn, self._environ, self._folders = run, spawn, environ, folders
         self.platform = platform
 
     def has_display(self) -> bool:
@@ -47,49 +53,97 @@ class TerminalWindows:
         if self.platform != "darwin" or any(self._environ.get(name) for name in REMOTE):
             return False
         try:
-            code, session = self._run(["launchctl", "managername"])
+            code, session = self._run(["launchctl", "managername"], self._inherited())
         except (OSError, subprocess.SubprocessError):
             return False
         return code == 0 and session.strip() == GRAPHICAL
 
+    def installed(self) -> list[str]:
+        """The applications it can open here, the system's own first."""
+        return [terminal.name for terminal in TERMINALS if self._application(terminal)]
+
+    def spelled(self, name: str) -> str | None:
+        """The name of an application it can open here, whatever its case; None for any other."""
+        return next((known for known in self.installed() if known.lower() == name.strip().lower()), None)
+
+    def cannot_open(self, name: str) -> str:
+        return f"Runwright cannot open {name}; it can open {', '.join(self.installed()) or 'no terminal application'} here"
+
     def open(self, name: str, command: list[str]) -> Opened:
         """Open a new window of the application on the command; what prevents it is said, never raised."""
-        terminal, application = self._find(name)
+        terminal = next((known for known in TERMINALS if known.name == self.spelled(name)), None)
+        if terminal is None:
+            return Opened(False, self.cannot_open(name))
+        arguments = terminal.arguments(self._application(terminal), command, self._environ.get("SHELL") or FALLBACK_SHELL)
         try:
-            code, said = self._run(terminal.arguments(application, command))
+            code, said = self._run(arguments, self._inherited()) if terminal.waits else self._start(arguments)
         except subprocess.TimeoutExpired:
             return Opened(False, f"{terminal.name} did not answer within {ANSWER_SECONDS} seconds: macOS may be asking to "
                                  f"allow its control ({AUTOMATION})", failed=True)
         except OSError as error:
             return Opened(False, f"{terminal.name} could not be opened: {error}", failed=True)
-        if code == 0:
-            return Opened(True, f"opened in a new {terminal.name} window")
-        if NOT_ALLOWED in said:
-            return Opened(False, f"macOS does not allow {terminal.name} to be controlled: allow it in {AUTOMATION}", failed=True)
-        return Opened(False, f"{terminal.name} could not open a window: {said.strip()}", failed=True)
+        return _outcome(terminal.name, code, said)
 
-    def _find(self, name: str) -> tuple[_Terminal, Path]:
-        terminal = TERMINALS[0]
-        return terminal, self._application(terminal)
+    def _start(self, arguments: list[str]) -> tuple[int, str]:
+        self._spawn(arguments, self._inherited())
+        return 0, ""
+
+    def _inherited(self) -> dict[str, str]:
+        return {name: self._environ[name] for name in INHERITED if name in self._environ}
 
     def _application(self, terminal: _Terminal) -> Path | None:
         places = [Path(folder).expanduser() / terminal.application for folder in self._folders]
         return next((place for place in places if place.is_dir()), None)
 
 
+def _outcome(name: str, code: int, said: str) -> Opened:
+    if code == 0:
+        return Opened(True, f"opened in a new {name} window")
+    if NOT_ALLOWED in said:
+        return Opened(False, f"macOS does not allow {name} to be controlled: allow it in {AUTOMATION}", failed=True)
+    return Opened(False, f"{name} could not open a window: {said.strip()}", failed=True)
+
+
 def this_machine() -> TerminalWindows:
-    return TerminalWindows(_run)
+    return TerminalWindows(_run, _spawn)
 
 
 # ---------- how each application opens a window ----------
 
-def _in_terminal(application: Path, command: list[str]) -> list[str]:
+def _in_terminal(application: Path, command: list[str], shell: str) -> list[str]:
     """`do script` first: `activate` alone would open a window of its own when Terminal was not running."""
     return _applescript('tell application id "com.apple.Terminal"', f"do script {_quoted(shlex.join(command))}", "activate",
                         "end tell")
 
 
-TERMINALS = (_Terminal("Terminal", "Terminal.app", _in_terminal),)
+def _in_iterm(application: Path, command: list[str], shell: str) -> list[str]:
+    """Typed in the shell of the new window: iTerm2 runs a window's own `command` without the director's PATH."""
+    return _applescript('tell application id "com.googlecode.iterm2"',
+                        "set opened to (create window with default profile)",
+                        f"tell current session of opened to write text {_quoted(shlex.join(command))}", "activate", "end tell")
+
+
+def _in_wezterm(application: Path, command: list[str], shell: str) -> list[str]:
+    return [str(application / "Contents/MacOS/wezterm"), "start", "--", *_in_the_shell(command, shell)]
+
+
+def _in_ghostty(application: Path, command: list[str], shell: str) -> list[str]:
+    return ["open", "-na", str(application), "--args", "-e", *_in_the_shell(command, shell)]
+
+
+def _in_kitty(application: Path, command: list[str], shell: str) -> list[str]:
+    return [str(application / "Contents/MacOS/kitty"), "--single-instance", *_in_the_shell(command, shell)]
+
+
+TERMINALS = (_Terminal("Terminal", "Terminal.app", _in_terminal), _Terminal("iTerm2", "iTerm.app", _in_iterm),
+             _Terminal("WezTerm", "WezTerm.app", _in_wezterm, waits=False),
+             _Terminal("Ghostty", "Ghostty.app", _in_ghostty), _Terminal("kitty", "kitty.app", _in_kitty, waits=False))
+
+
+def _in_the_shell(command: list[str], shell: str) -> list[str]:
+    """For an application that runs a program, not a line typed in a shell. Its window closes with the program: a command
+    that fails leaves a prompt instead, else what it said would vanish."""
+    return [shell, "-l", "-i", "-c", f"{shlex.join(command)} || exec {shlex.quote(shell)} -l"]
 
 
 def _applescript(*lines: str) -> list[str]:
@@ -104,7 +158,13 @@ def _quoted(text: str) -> str:
 
 # ---------- the machine ----------
 
-def _run(args: list[str]) -> tuple[int, str]:
-    done = subprocess.run(args, stdin=subprocess.DEVNULL, capture_output=True, encoding="utf-8", errors="replace",
+def _run(args: list[str], env: dict[str, str]) -> tuple[int, str]:
+    done = subprocess.run(args, env=env, stdin=subprocess.DEVNULL, capture_output=True, encoding="utf-8", errors="replace",
                           timeout=ANSWER_SECONDS)
     return done.returncode, done.stdout or done.stderr
+
+
+def _spawn(args: list[str], env: dict[str, str]) -> None:
+    """Start a program that outlives this one, in the home folder: the current one may be a worktree soon removed."""
+    subprocess.Popen(args, env=env, cwd=Path.home(), start_new_session=True, stdin=subprocess.DEVNULL,
+                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

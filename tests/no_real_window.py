@@ -4,11 +4,11 @@ none forgets it)."""
 
 from runwright import terminal_window
 
-REAL_RUN = terminal_window._run
+REAL_RUN, REAL_SPAWN = terminal_window._run, terminal_window._spawn
 
 
 def _refused(args, *_, **__):
     raise AssertionError(f"a test reached the real applications of this machine: {args}")
 
 
-terminal_window._run = _refused
+terminal_window._run = terminal_window._spawn = _refused

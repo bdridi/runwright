@@ -7,8 +7,11 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
+import warnings
 from pathlib import Path
+from unittest import mock
 
 from runwright import terminal_window
 from runwright.terminal_window import TerminalWindows
@@ -25,14 +28,23 @@ class Machine:
 
     def __init__(self):
         self.calls: list[list[str]] = []
+        self.spawned: list[list[str]] = []
+        self.envs: list[dict] = []
         self.session, self.answer = "Aqua\n", (0, "tab 1 of window id 12\n")
 
-    def __call__(self, args):
+    def __call__(self, args, env):
         self.calls.append(args)
+        self.envs.append(env)
         answer = (0, self.session) if args[0] == "launchctl" else self.answer
         if isinstance(answer, Exception):
             raise answer
         return answer
+
+    def spawn(self, args, env):
+        self.spawned.append(args)
+        self.envs.append(env)
+        if isinstance(self.answer, Exception):
+            raise self.answer
 
 
 class TerminalWindowCase(unittest.TestCase):
@@ -47,7 +59,7 @@ class TerminalWindowCase(unittest.TestCase):
             (self.folder / application).mkdir()
 
     def windows(self, environ=None, platform="darwin") -> TerminalWindows:
-        return TerminalWindows(self.machine, {} if environ is None else environ, platform, [str(self.folder)])
+        return TerminalWindows(self.machine, self.machine.spawn, {} if environ is None else environ, platform, [str(self.folder)])
 
 
 class DisplayTest(TerminalWindowCase):
@@ -67,13 +79,13 @@ class DisplayTest(TerminalWindowCase):
             self.assertFalse(self.windows().has_display(), session)
 
     def test_c3_a_launchctl_that_fails_is_missing_or_never_answers_is_no_screen(self):
-        def failing(args):
+        def failing(args, env):
             return 1, "Aqua"
-        self.assertFalse(TerminalWindows(failing, {}, "darwin").has_display())
+        self.assertFalse(TerminalWindows(failing, None, {}, "darwin").has_display())
         for error in (FileNotFoundError("launchctl"), subprocess.TimeoutExpired("launchctl", 30)):
-            def raising(args):
+            def raising(args, env):
                 raise error
-            self.assertFalse(TerminalWindows(raising, {}, "darwin").has_display())
+            self.assertFalse(TerminalWindows(raising, None, {}, "darwin").has_display())
 
 
 class TerminalTest(TerminalWindowCase):
@@ -113,6 +125,61 @@ class TerminalTest(TerminalWindowCase):
         self.assertIn("osascript", opened.message)
 
 
+class OtherTerminalsTest(TerminalWindowCase):
+    COMMAND = ["/Users/ada/.local/bin/runwright", "bridge"]
+    IN_THE_SHELL = ["/bin/bash", "-l", "-i", "-c", "/Users/ada/.local/bin/runwright bridge || exec /bin/bash -l"]
+
+    def setUp(self):
+        super().setUp()
+        self.install("iTerm.app", "WezTerm.app", "Ghostty.app", "kitty.app")
+
+    def open(self, name: str) -> terminal_window.Opened:
+        return self.windows({"SHELL": "/bin/bash"}).open(name, self.COMMAND)
+
+    def test_c2_iterm_types_the_command_in_the_shell_of_a_new_window(self):
+        self.assertEqual(self.open("iTerm2"), (True, "opened in a new iTerm2 window", False))
+        self.assertEqual(self.machine.calls, [[
+            "osascript", "-e", 'tell application id "com.googlecode.iterm2"',
+            "-e", "set opened to (create window with default profile)",
+            "-e", 'tell current session of opened to write text "/Users/ada/.local/bin/runwright bridge"',
+            "-e", "activate", "-e", "end tell"]])
+
+    def test_c2_ghostty_is_opened_with_the_command_in_the_directors_shell(self):
+        self.assertEqual(self.open("Ghostty"), (True, "opened in a new Ghostty window", False))
+        self.assertEqual(self.machine.calls, [["open", "-na", f"{self.folder}/Ghostty.app", "--args", "-e", *self.IN_THE_SHELL]])
+
+    def test_c2_wezterm_and_kitty_are_started_and_not_waited_for(self):
+        for name, program in (("WezTerm", ["WezTerm.app/Contents/MacOS/wezterm", "start", "--"]),
+                              ("kitty", ["kitty.app/Contents/MacOS/kitty", "--single-instance"])):
+            self.assertEqual(self.open(name), (True, f"opened in a new {name} window", False))
+            self.assertEqual(self.machine.spawned.pop(), [f"{self.folder}/{program[0]}", *program[1:], *self.IN_THE_SHELL])
+        self.assertEqual(self.machine.calls, [])
+
+    def test_c2_the_case_of_the_name_does_not_matter(self):
+        for name in ("iterm2", "ITERM2", " iTerm2 "):
+            self.assertEqual(self.open(name).message, "opened in a new iTerm2 window")
+
+    def test_c2_a_terminal_it_does_not_know_or_that_is_not_installed_opens_nothing_and_says_which_it_can(self):
+        (self.folder / "WezTerm.app").rmdir()
+        for name in ("Hyper", "WezTerm", "Term", ""):
+            self.assertEqual(self.open(name), (
+                False, f"Runwright cannot open {name}; it can open Terminal, iTerm2, Ghostty, kitty here", False))
+        self.assertEqual((self.machine.calls, self.machine.spawned), ([], []))
+
+    def test_an_installed_application_without_its_program_is_said(self):
+        self.machine.answer = FileNotFoundError(2, "No such file or directory", "wezterm")
+        opened = self.open("WezTerm")
+        self.assertEqual((opened.opened, opened.failed), (False, True))
+        self.assertIn("WezTerm could not be opened: ", opened.message)
+
+    def test_the_identity_of_an_agent_and_its_tmux_never_reach_the_application(self):
+        caller = {"HOME": "/Users/ada", "PATH": "/bin", "SHELL": "/bin/zsh", "TMUX": "/tmp/runwright,1,0", "TMUX_PANE": "%7",
+                  "RUNWRIGHT_SESSION": "tmux:0000aaaa", "RUNWRIGHT_CALLER": "first-mate", "CLAUDECODE": "1"}
+        for name in ("Terminal", "iTerm2", "WezTerm", "Ghostty", "kitty"):
+            self.windows(caller).open(name, self.COMMAND)
+        self.assertEqual(self.machine.envs, [{"HOME": "/Users/ada", "PATH": "/bin", "SHELL": "/bin/zsh"}] * 5)
+
+
 class ShellTest(TerminalWindowCase):
     """The command as real shells read it, whatever the home folder is called."""
 
@@ -121,6 +188,43 @@ class ShellTest(TerminalWindowCase):
     def read_by(self, shell: list[str], line: str) -> str:
         return subprocess.run([*shell, line], capture_output=True, encoding="utf-8", timeout=20,
                               env={"PATH": os.environ["PATH"], "HOME": str(self.folder), "LC_ALL": "en_US.UTF-8"}).stdout
+
+    def in_a_window_of_its_own(self, name: str, shell: str, command: list[str], typed: str = "") -> str:
+        """What an application that runs a program shows, without the application."""
+        self.windows({"SHELL": shell}).open(name, command)
+        [arguments] = self.machine.spawned
+        done = subprocess.run(arguments[arguments.index(shell):], input=typed, capture_output=True, encoding="utf-8",
+                              env={"PATH": os.environ["PATH"], "HOME": str(self.folder), "LC_ALL": "en_US.UTF-8"},
+                              timeout=20, start_new_session=True)
+        return done.stdout
+
+    def test_a_program_of_wezterm_or_kitty_reaches_the_command_whole(self):
+        self.install("WezTerm.app")
+        for shell in filter(None, map(shutil.which, ("zsh", "bash"))):
+            for home in ODD_HOMES:
+                with self.subTest(home=home, shell=shell):
+                    self.machine.spawned.clear()
+                    said = self.in_a_window_of_its_own("WezTerm", shell, [sys.executable, "-c", self.ARGUMENTS, home])
+                    self.assertIn(ascii([home]), said)
+
+    def test_a_command_that_fails_leaves_a_prompt_below_what_it_said_and_one_that_ends_well_does_not(self):
+        self.install("WezTerm.app")
+        for shell in filter(None, map(shutil.which, ("zsh", "bash"))):
+            for code, prompt in (("print('refused'); raise SystemExit(1)", True), ("print('done')", False)):
+                with self.subTest(shell=shell, code=code):
+                    self.machine.spawned.clear()
+                    said = self.in_a_window_of_its_own("WezTerm", shell, [sys.executable, "-c", code], "echo still $((40+2))\n")
+                    self.assertEqual("still 42" in said, prompt, said)
+
+    def test_the_command_has_the_path_of_the_directors_shell(self):
+        self.install("WezTerm.app")
+        (self.folder / ".zshrc").write_text("export PATH=/their/own/folder:$PATH\n")
+        (self.folder / ".bash_profile").write_text("export PATH=/their/own/folder:$PATH\n")
+        for shell in filter(None, map(shutil.which, ("zsh", "bash"))):
+            with self.subTest(shell=shell):
+                self.machine.spawned.clear()
+                code = "import os; print(os.environ['PATH'])"
+                self.assertIn("/their/own/folder", self.in_a_window_of_its_own("WezTerm", shell, [sys.executable, "-c", code]))
 
     def test_the_line_typed_in_terminal_reaches_the_command_whole(self):
         shells = [[path, *options] for name, options in (("zsh", ["-fc"]), ("bash", ["--norc", "-c"]), ("sh", ["-c"]))
@@ -144,14 +248,27 @@ def applescript_text(literal: str) -> str:
 
 class RealToolTest(unittest.TestCase):
     def test_a_tool_is_waited_for_and_what_it_says_is_read(self):
-        self.assertEqual(no_real_window.REAL_RUN([sys.executable, "-c", "print('é')"])[0], 0)
-        self.assertEqual(no_real_window.REAL_RUN([sys.executable, "-c", "import sys; sys.exit('no')"]), (1, "no\n"))
+        self.assertEqual(no_real_window.REAL_RUN([sys.executable, "-c", "print('yes')"], {}), (0, "yes\n"))
+        self.assertEqual(no_real_window.REAL_RUN([sys.executable, "-c", "import sys; sys.exit('no')"], {}), (1, "no\n"))
+
+    def test_a_program_that_lasts_is_not_waited_for_and_starts_in_the_home_folder(self):
+        with tempfile.TemporaryDirectory() as home, mock.patch.dict(os.environ, {"HOME": home}):
+            told = Path(home, "told")
+            code = "import os, time; open('written', 'w').write(os.getcwd()); os.rename('written', 'told'); time.sleep(1)"
+            with warnings.catch_warnings(action="ignore", category=ResourceWarning):
+                no_real_window.REAL_SPAWN([sys.executable, "-c", code], {"HOME": home})
+            deadline = time.monotonic() + 10
+            while not told.exists() and time.monotonic() < deadline:
+                time.sleep(0.02)
+            self.assertEqual(told.read_text(), os.path.realpath(home))
 
 
 class NoRealWindowTest(unittest.TestCase):
     def test_a_test_that_reaches_the_real_applications_fails(self):
-        with self.assertRaisesRegex(AssertionError, "a test reached the real applications"):
-            TerminalWindows(terminal_window.this_machine()._run, {}, "darwin").has_display()
+        windows = terminal_window.this_machine()
+        for real in (windows._run, windows._spawn):
+            with self.assertRaisesRegex(AssertionError, "a test reached the real applications"):
+                real(["osascript"], {})
 
     def test_every_module_that_drives_the_commands_is_protected(self):
         unprotected = [path.name for path in sorted(TESTS.glob("test_*.py"))
