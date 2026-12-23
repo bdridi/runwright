@@ -29,6 +29,7 @@ from runwright.config import load_config, registry_aliases
 from runwright.dashboard.server import make_server, overview
 from runwright.doctor import Check
 from runwright.engine import Ports
+from tests import no_real_window  # noqa: F401 (no test of this module reaches a real application)
 from tests.test_dashboard_english import EMPTY_OVERVIEW, PAGE, _labels, _play, _words
 
 NOW = datetime(2026, 12, 7, 12, 0, tzinfo=timezone.utc)

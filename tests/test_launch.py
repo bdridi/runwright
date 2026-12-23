@@ -23,6 +23,7 @@ from runwright.units import new_unit
 from runwright.launch import (LaunchRefused, abandon, close_mission, known_workflow, launch, mission_report, reload_mission, resume,
                               resumable_run, revive, start_mission)
 from runwright.cli import _parked_runs_section
+from tests import no_real_window  # noqa: F401 (no test of this module reaches a real application)
 from tests.test_git_worktrees import origin_and_clone
 
 ROOT = Path(__file__).resolve().parent.parent

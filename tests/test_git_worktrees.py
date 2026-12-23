@@ -18,6 +18,7 @@ from runwright.adapters.fake_mail import FakeMail
 from runwright.adapters.git_worktrees import FETCH_ATTEMPTS, TIMED_OUT, GitWorktrees, WorktreeError, _git
 from runwright.adapters.sqlite_store import SqliteStore
 from runwright.engine import Ports
+from tests import no_real_window  # noqa: F401 (no test of this module reaches a real application)
 
 BRANCH = "feat/12-sign-in"
 

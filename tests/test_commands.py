@@ -2,6 +2,7 @@ import unittest
 from pathlib import Path
 
 from runwright import cli, commands
+from tests import no_real_window  # noqa: F401 (no test of this module reaches a real application)
 
 SKILLS = Path(__file__).resolve().parent.parent / "skills"
 DIRECTOR_SLASH = ["init-project", "launch", "need", "setup", "shape", "upgrade"]

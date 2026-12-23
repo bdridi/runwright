@@ -20,6 +20,7 @@ from runwright import bridge
 from runwright.adapters.tmux import Tmux, call
 from runwright.cells import cells
 from runwright.ports.sessions import MACHINE_GROUP, SessionsUnavailable
+from tests import no_real_window  # noqa: F401 (no test of this module reaches a real application)
 from tests.test_tmux_adapter import commands_of, drained
 
 

@@ -19,6 +19,7 @@ from runwright.adapters.fake_worktrees import FakeWorktrees
 from runwright.adapters.sqlite_store import SqliteStore
 from runwright.engine import ActionResult, Ports, Run, RunState
 from runwright.roles import load_roles
+from tests import no_real_window  # noqa: F401 (no test of this module reaches a real application)
 from tests.test_engine import CONFIG, PROJECT, EngineCase, node, workflow
 
 RATE_LIMIT = "gh: API rate limit already exceeded for user ID 12127617."
