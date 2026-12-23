@@ -207,6 +207,7 @@ Start with `runwright doctor`, then `runwright status`.
 | upgrade refused: `run(s) still live` | an upgrade waits for the runs; the machine now docks | upgrade again once the first-mate says `machine docked`. `runwright dock --park-gated` sets aside the runs that wait on you; the upgrade starts them again. `runwright sail` gives up |
 | upgrade refused: `must run from the director's own session` | typed in an agent's session | type it in your own terminal |
 | upgrade refused: `already in progress`; launch or resume refused: `runwright is being upgraded` | an upgrade is running, or one crashed and left `~/.runwright/upgrade.lock` | `ps -p "$(cat ~/.runwright/upgrade.lock)"` shows the upgrade if it runs: wait. If it shows nothing, or another program (after a restart, the number may be reused), remove the file and run the upgrade again |
+| the dashboard says `not priced` | its agents use a model newer than this Runwright, which does not know its price (`model prices` in `doctor` names it); the missions' budgets do not count it either | `/runwright:upgrade`: the monitor then prices the past sessions by itself. If the latest version does not know it either, file an issue on `bdridi/runwright` |
 | `doctor`: `tmux 3.8 or later is required` | tmux is too old | macOS: `brew install tmux`; Linux: build it from its [release](https://github.com/tmux/tmux/releases) if your distribution is behind |
 
 ### The bridge opens nothing

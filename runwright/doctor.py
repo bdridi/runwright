@@ -7,10 +7,11 @@ falls on it. Nothing is repaired, acknowledged nor consumed: one line per check,
 import re
 import subprocess
 from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
 from functools import partial
 from pathlib import Path
 
-from runwright import actions, branches, bridge, capacity, filing, instructions, launch, machine, monitor, philosophy, routing, terminal_window, tool_trust, triggers, upgrade
+from runwright import actions, branches, bridge, capacity, filing, instructions, launch, machine, monitor, philosophy, pricing, routing, terminal_window, tool_trust, triggers, upgrade
 from runwright import workflow as workflows
 from runwright.config import FIELD_VALUES, director_statuses, field_names, load_config, queue_settings, runwright_home
 from runwright.ports.sessions import INSTALL_TMUX
@@ -23,6 +24,7 @@ MINIMUM_PYTHON = (3, 15)
 MINIMUM_TMUX = (3, 8)
 SECRET_REFERENCE = re.compile(r"secrets\.([A-Za-z_][A-Za-z0-9_]*)")
 INIT_PROJECT = "/runwright:init-project"
+RECENT_DAYS = 7  # a model not used since then is no longer worth a warning
 
 
 class UnknownProject(ValueError):
@@ -118,7 +120,8 @@ def _machine_checks(ports, probe) -> list[Check]:
         checks += _guarded(MACHINE, name, run)
     for name in (routing.FIRST_MATE, monitor.AGENT_NAME, machine.DASHBOARD):
         checks += _guarded(MACHINE, f"terminal {name}", partial(_terminal, ports, name))
-    return checks + _guarded(MACHINE, "agents", partial(_agent_checks, ports))
+    checks += _guarded(MACHINE, "agents", partial(_agent_checks, ports))
+    return checks + _guarded(MACHINE, "model prices", partial(_model_prices, ports))
 
 
 def _agent_checks(ports) -> list[Check]:
@@ -204,6 +207,20 @@ def _terminal(ports, name: str) -> Check:
     if terminal is None:
         return Check(FAILING, MACHINE, f"terminal {name}", "not alive", "runwright setup")
     return Check(OK, MACHINE, f"terminal {name}", f"alive ({terminal})")
+
+
+def _model_prices(ports) -> Check:
+    """The models used recently whose price Runwright does not know: their tokens are counted, not their dollars."""
+    since = (datetime.now(timezone.utc) - timedelta(days=RECENT_DAYS)).date().isoformat()
+    unknown = sorted({row["model"] for row in ports.store.unpriced_costs()
+                      if row["day"] >= since and not pricing.has_price(row["model"])})
+    if not unknown:
+        return Check(OK, MACHINE, "model prices", f"known for every model used in the last {RECENT_DAYS} days")
+    return Check(WARNING, MACHINE, "model prices",
+                 f"no known price for {', '.join(unknown)}: their cost is missing from the dashboard and from the "
+                 "missions' budgets",
+                 "/runwright:upgrade; if the latest version has no price for them either, file an issue on "
+                 "bdridi/runwright")
 
 
 def _bridge_terminal(config: dict, windows: terminal_window.TerminalWindows) -> Check:
