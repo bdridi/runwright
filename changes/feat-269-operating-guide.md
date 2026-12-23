@@ -1,1 +1,0 @@
-New page `docs/operating.md`, running Runwright day to day: the commands by need, the bridge, `runwright attach`, Remote Control from a browser or a phone, where things are, and what to do when something is wrong, a restart of the Mac included.
