@@ -423,6 +423,11 @@ class LongListTest(unittest.TestCase):
                 self.assertIn(entry.label, [row.strip(" ▪") for row in self.rows(top)], (start, entry.label))
         self.assertEqual(sidebar.reveal(self.lines, 30, self.HEIGHT, "@31"), 30)  # in view: nothing moves
 
+    def test_the_list_scrolls_no_further_than_the_session_and_its_two_free_rows(self):
+        row = next(row for row, line in enumerate(self.lines) if line.kind == "name" and line.entry.window == "@20")
+        self.assertEqual(sidebar.reveal(self.lines, len(self.lines), self.HEIGHT, "@20"), row - 2)
+        self.assertEqual(sidebar.reveal(self.lines, 0, self.HEIGHT, "@20"), row + 3 - self.HEIGHT)
+
     def test_c6_a_scroll_stops_at_both_ends(self):
         self.assertEqual([sidebar.clamp(top, self.lines, self.HEIGHT) for top in (-3, 5, 76, 80, 99)], [0, 5, 76, 76, 76])
 
@@ -564,7 +569,8 @@ class FactoryTest(unittest.TestCase):
 
 
 class StubScreen:
-    """A pane, by default shorter than the example's list: feeds the keys, keeps the rows it showed at each turn."""
+    """A pane, by default shorter than the example's list: feeds the keys, keeps the rows it showed at each turn. As
+    curses does, it is cleared by the first `refresh`, or the first read of a key, that follows a resize."""
 
     def __init__(self, keys, height=6):
         self.keys, self.height = list(keys), height
@@ -572,15 +578,19 @@ class StubScreen:
         self.drawn: list[list[str]] = []
         self.waits: list[int] = []  # the milliseconds given to `getch`, one after the other
         self.happening = lambda: None  # what happens while a key is waited for
+        self.resized = False
 
     def write(self, sequence):
         for y, row in re.findall(r"\033\[(\d+);1H(.*?)\033\[K", sequence):
             self.painted[int(y) - 1] = row
 
     def getch(self):
+        self.refresh()
         self.drawn.append([re.sub(r"\033\[[\d;]*[mG]", "", row).rstrip() for row in self.painted])
         self.happening()
-        return self.keys.pop(0)
+        key = self.keys.pop(0)
+        self.resized = self.resized or key == curses.KEY_RESIZE
+        return key
 
     def lit(self) -> list[str]:
         """The texts under the band, in reverse video."""
@@ -590,7 +600,8 @@ class StubScreen:
         return self.height, 36
 
     def refresh(self):
-        pass
+        if self.resized:
+            self.painted, self.resized = [""] * self.height, False
 
     def timeout(self, milliseconds):
         self.waits.append(milliseconds)
@@ -646,7 +657,7 @@ class RunTest(unittest.TestCase):
 
         def shorter():
             if screen.keys[0] == curses.KEY_RESIZE:
-                screen.height, screen.painted = 8, [""] * 8
+                screen.height = 8
         screen.happening = shorter
         self.run_on(screen)
         self.assertIn("│ ✻ build-12-913a developer       │", screen.drawn[-1])

@@ -351,7 +351,7 @@ class RealBridgeTest(unittest.TestCase):
 
     def test_the_list_outlives_whatever_a_name_or_a_model_holds(self):
         self.sessions.open_terminal("captain a\u2028b\x85c\x9b2J\u202ed", "exec cat", str(self.root), "orch\u2028ard",
-                                    "my\ntool", "op\033[2J\nus \u2028x")
+                                    "my \ntool", "op\033[2J\nus \u2028x")
         terminal = self.bridge()
         self.until(lambda: self.shown() == "first-mate")
         self.until(lambda: any("captain" in row for row in self.rows()))
@@ -360,6 +360,17 @@ class RealBridgeTest(unittest.TestCase):
         self.assertEqual(self.rows()[0], "machine")
         self.assertEqual(self.shown(), "captain abc2Jd")
         self.assertRegex(self.header(), "^▪ captain abc2Jd · orchard · op_\\[2J_us_+x$")
+
+    def test_c2_the_frame_is_whole_around_signs_drawn_wider_than_expected(self):
+        self.sessions.open_terminal("captain " + "✌" * 20, "exec cat", str(self.root), "orchard", "claude", "opus")
+        terminal = self.bridge()
+        self.until(lambda: any("captain" in row for row in self.rows()))
+        self.click(terminal, self.row("captain"))
+        self.until(lambda: self.shown().startswith("captain"))
+        self.until(lambda: any(row.startswith("│") and "captain" in row for row in self.rows()))
+        rows = self.rows()
+        above = next(number for number, row in enumerate(rows) if "captain" in row) - 1
+        self.assertEqual([row[-1:] for row in rows[above:above + 4]], ["╮", "│", "│", "╯"])
 
     def test_c2_the_frame_is_whole_around_a_name_with_accents_and_emojis(self):
         names = ["✅ 🚀 Ship 日本語", "e\u0301te\u0301 ❤\ufe0f 👩\u200d💻 👍🏽 🇫🇷 ⚡\ufe0f", "日本語" * 9]

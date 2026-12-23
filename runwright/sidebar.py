@@ -468,7 +468,8 @@ class _View:
         rows = render(self._lines, self._top, height, width, self._shown, self._lit())
         rows += [[]] * (height - len(rows))
         painting = {y: painted(row, width, self._palette) for y, row in enumerate(rows, 1)}
-        changed = [f"{NO_WRAP}\033[{y};1H{row}\033[0m\033[K" for y, row in painting.items() if self._painted.get(y) != row]
+        changed = [f"{NO_WRAP}\033[{y};1H{row}\033[0m\033[K"
+                   for y, row in painting.items() if self._painted.get(y) != row]
         if changed:
             self._write("".join(changed))
         self._painted = painting

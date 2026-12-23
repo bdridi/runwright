@@ -207,7 +207,8 @@ class Tmux:
         `splitlines` takes for the end of a line: a line that cannot be read hides no other session."""
         code, output = self._call(["list-panes", "-a", "-F", PANE_FORMAT])
         found = [line.split(" ", 3) for line in output.split("\n")] if code == 0 else []
-        return {fields[0]: _Pane(fields[2], fields[1] == "0", fields[3]) for fields in found if len(fields) == 4 and fields[0]}
+        return {fields[0]: _Pane(fields[2], fields[1] == "0", fields[3])
+                for fields in found if len(fields) == 4 and fields[0]}
 
     def _type(self, terminal: str, pane: _Pane, keys: list[str]) -> None:
         """tmux keeps the keys of a pane left in a mode (scrolled up, in a menu) for itself: it leaves the mode first."""
