@@ -123,7 +123,8 @@ use `build`.
 ## Installation
 
 Requirements: macOS or Linux, `python3` 3.15 or later (standard library only), `git`, `gh` logged in (scope `repo`),
-`claude` (Claude Code) and `tmux` 3.2 or later (macOS: `brew install tmux`).
+`claude` (Claude Code) and `tmux` 3.8 or later (macOS: `brew install tmux`; Linux: a
+distribution may be behind, then build it from its [release](https://github.com/tmux/tmux/releases)).
 
 Three moves (the repo is private: `gh` or git must be able to clone it):
 

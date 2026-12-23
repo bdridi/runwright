@@ -8,13 +8,13 @@ from unittest import mock
 
 from runwright.config import FIELD_VALUES
 from runwright import doctor, filing, machine, upgrade
-from runwright.ports.sessions import SessionsUnavailable
+from runwright.ports.sessions import INSTALL_TMUX, SessionsUnavailable
 from tests.test_launch import make_ports
 
 PROJECT = "acme/orchard"
 API = "acme/orchard-api"
 VERSIONS = {"git": "git version 2.50.0", "python3": "Python 3.15.2", "gh": "gh version 2.80.0",
-            "claude": "2.1.0 (Claude Code)", "tmux": "tmux 3.5a"}
+            "claude": "2.1.0 (Claude Code)", "tmux": "tmux 3.8a"}
 
 
 def fields_of(*names):
@@ -96,7 +96,8 @@ class HealthyTest(DoctorCase):
 
 
 class TmuxTest(DoctorCase):
-    FIX = " -> install tmux 3.2 or later (macOS: `brew install tmux`)"
+    FIX = (" -> install tmux 3.8 or later (macOS: `brew install tmux`; Linux: a distribution may be behind, then "
+           "build it from https://github.com/tmux/tmux/releases)")
 
     def line(self) -> str:
         return next(line for line in self.run_doctor()[1] if ": tool tmux: " in line)
@@ -110,17 +111,17 @@ class TmuxTest(DoctorCase):
         self.assertNotIn("orca", [args[0] for args in asked])
 
     def test_c1_a_recent_tmux_is_enough_a_development_build_too(self):
-        for version in ("tmux next-3.8", "tmux 3.5a", "tmux 3.2", "tmux 3.10", "tmux master"):
+        for version in ("tmux next-3.8", "tmux 3.8", "tmux 3.8a", "tmux 3.10", "tmux master"):
             with self.subTest(version=version):
                 self.versions["tmux"] = version
                 self.assertEqual(self.line(), f"ok      machine: tool tmux: {version}")
 
     def test_c1_an_old_tmux_fails_with_the_fix(self):
-        for version in ("tmux 3.1c", "tmux 2.9a"):
+        for version in ("tmux 3.7c", "tmux 3.6a", "tmux 3.2", "tmux 2.9a"):
             with self.subTest(version=version):
                 self.versions["tmux"] = version
                 self.assertEqual(self.line(),
-                                 f"failing machine: tool tmux: {version}: tmux 3.2 or later is required{self.FIX}")
+                                 f"failing machine: tool tmux: {version}: tmux 3.8 or later is required{self.FIX}")
 
     def test_c1_a_missing_tmux_fails_with_the_fix(self):
         del self.versions["tmux"]
@@ -514,7 +515,7 @@ class NoTmuxTest(DoctorCase):
         with mock.patch("runwright.doctor.subprocess.run", side_effect=run):
             self.probe = real
             _, lines = self.run_doctor()
-        self.assertIn("failing machine: tool tmux: not on PATH -> install tmux 3.2 or later (macOS: `brew install tmux`)", lines)
+        self.assertIn(f"failing machine: tool tmux: not on PATH -> {INSTALL_TMUX}", lines)
         for name in ("terminal first-mate", "terminal monitor", "terminal dashboard"):
             self.assertIn(f"failing machine: {name}: tmux was not found on PATH: install tmux", lines)
         self.assertIn("ok      machine: mailbox first-mate: readable", lines)

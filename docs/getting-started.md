@@ -6,7 +6,9 @@ to tmux: read the last section before starting, and keep an eye on the outputs.
 ## Before you start
 
 - `git`, `python3` 3.15 or later, `gh` logged in (scope `repo`, plus `user` for a personal account:
-  `gh auth refresh -h github.com -s user`), `claude` logged in, `tmux` 3.2 or later (macOS: `brew install tmux`).
+  `gh auth refresh -h github.com -s user`), `claude` logged in, `tmux` 3.8 or later (macOS:
+  `brew install tmux`; Linux: a distribution may be behind, then build it from its
+  [release](https://github.com/tmux/tmux/releases)).
 - The plugin installed in Claude Code (see `README.md`, *Installation*); `/runwright:setup` installs the launcher
   `~/.local/bin/runwright`. Put `~/.local/bin` in your `PATH` first (`export PATH="$HOME/.local/bin:$PATH"` in your shell
   profile, then a new terminal): without it the monitor and the dashboard cannot start, and the first-mate cannot run
@@ -35,6 +37,25 @@ good, else it waits there at each wake. Every step can be run again safely. Then
 runwright workflows        # every built-in workflow must be "ok"
 runwright status           # "Live runs (0)", "Open escalations (0)"
 ```
+
+### The bridge
+
+`runwright bridge`, typed in your own terminal, shows every open session in one view: the list on the left, by project,
+and the session shown on the right, the first-mate at first. The terminal needs 69 columns or more; narrower, use
+`runwright attach`.
+
+- **Show a session**: click its line; what you type goes to it at once. By the keyboard: F12 (Fn+F12 on a Mac) goes to
+  the list and back, the arrows choose, Enter shows. A session left scrolled up, or in one of tmux's menus, comes back at
+  its prompt; a question tmux was asking (`kill-window? (y/n)`) is dropped when you show another session.
+- **A long list**: the wheel, PageUp / PageDown, Home / End, or a click on `▲ 27 more` / `▼ 3 more`.
+- **A line stays** as long as its window is open, even when its agent has ended. A window you open yourself with tmux is
+  not listed.
+- **Close it**: `q` in the list, or close the terminal. No session stops, and `runwright bridge` shows the same view.
+- **After an upgrade**: `q`, then `runwright bridge`; an open bridge still runs the former list.
+
+In Apple's Terminal: keep *View > Allow Mouse Reporting* ticked; hold Fn while dragging to select with Terminal itself; a
+new line in Claude is Ctrl+J, a backslash then Enter, or Option+Enter when *Use Option as Meta Key* is ticked (Settings >
+Profiles > Keyboard).
 
 ## 2. Prepare the project
 
@@ -150,7 +171,7 @@ Claude runs there. On the first try, the director watches:
 - **A whole run by a logged-in Claude has not yet been played in tmux.** Follow the first one with
   `runwright attach <project>`: each worker's window must show it at work, then the run must move on after
   its report. The windows of a run and its workers close when it is `done`.
-- **tmux 3.3 and 3.5 have not been tried**; 3.2a, 3.4 and a preview of 3.8 have.
+- **tmux 3.8a and a preview of 3.8 have been tried**; `doctor` refuses anything older than 3.8 (ADR 0011).
 - **A worker that waits on a question at its start** escalates `worker.blocked`, and the message names the question
   and its fix. Two are known: the repository is not trusted (`runwright trust --project <p>`), or the
   workers' permission mode was never accepted (*Before you start*).

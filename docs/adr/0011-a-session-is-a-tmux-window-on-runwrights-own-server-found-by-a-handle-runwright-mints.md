@@ -124,6 +124,24 @@ adapter of `Sessions`, there is no setting to choose, and no Orca terminal is ta
    `@runwright`). Killing the outer server ends only that client. No pane of an agent is ever moved (`swap-pane`,
    `join-pane`): a closed bridge could take it along. No pointer shape (tmux drops it, Apple's Terminal does not
    honour it).
+
+   Amended 2026-12-22 (building and review of #258), after tries on tmux next-3.8, 3.4 and 3.2a:
+   - The width is kept by a `window-layout-changed` hook, and the bridge's own client is found in Python among all of
+     `list-clients`: tmux 3.2 has neither the `window-resized` hook nor `list-clients -f`.
+   - A session is shown by a new client, not by `switch-client`: `copy-mode -q -t <the agent's pane>`, then `detach-client
+     -t <the nested client's tty> -E 'exec tmux -L runwright attach-session -t <the agent's pane>'`, in one invocation. A
+     question or a menu tmux had open in the nested client (`kill-window? (y/n)`) survives `switch-client`, and the next
+     word typed would answer it; it ends with its client. No key is sent to close it: an Escape could reach an agent.
+   - The outer server keeps none of tmux's root bindings (`unbind-key -a -T root`), which would leave the keyboard in the
+     sidebar after a double, middle or right click, and offer menus that close or swap the panes. It binds F12,
+     the drag that copies, and the three buttons: a press on either pane first gives the keyboard to the right pane, then
+     reaches the pane under the mouse. The sidebar takes the keyboard by F12 only.
+   - Option+Enter is not translated into Shift+Enter (director, 2026-12-22): the agent receives it as it is (`\x1b\r`), as
+     through `runwright attach`. Translated, it arrived as an Enter on tmux next-3.8, which sends the message half
+     written, and as the text `S-Enter` on 3.4 and 3.2a.
+   - The sidebar's pane carries the option `@bridge_sidebar`: `runwright bridge` opens again the pane that ended.
+   - The outer server starts at the size of the director's terminal: tmux next-3.8 forgets a resize still pending when a
+     program enters the alternate screen, and the sidebar would draw for the former size.
 9. **`sessions-in-tmux` deletes the Orca adapter whole** (`runwright/adapters/orca.py`,
    `tests/test_orca_adapter.py`, ADR 0009 decision 7), replaces `orca` by `tmux` in doctor's tools and drops
    `open_folder` from `setup`. A terminal handle left in the database by Orca (`agents.terminal`, `runs.terminal`)
@@ -135,4 +153,9 @@ adapter of `Sessions`, there is no setting to choose, and no Orca terminal is ta
   Python 3.11.
 - `doctor` checks `tmux` with `tmux -V` (tmux has no `--version`), 3.2 at least (`new-session -e`,
   `list-clients -f`; 3.2a, 3.4 and next-3.8 were tried, 2026-12-22), and no longer `orca`.
+  Amended 2026-12-22 (director): 3.8 at least, the latest stable being 3.8a. On tmux 3.2a, built with ncurses 6.5, a drag
+  or a double click that copies kills the server, and every agent with it, bridge or not: ncurses refuses to expand the
+  clipboard sequence and tmux reads the empty answer. tmux corrected it in 3.4. The bridge and the adapter are tested on
+  3.8a and on next-3.8, the director's build; 3.2a and 3.4 were tried before, no other version. What the code does for an
+  older tmux (the hook and the filter of decision 8) stays: it works on 3.8 too.
 - A plain `tmux attach` does not show the factory: `runwright attach` does.

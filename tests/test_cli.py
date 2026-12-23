@@ -332,7 +332,7 @@ class CliTest(unittest.TestCase):
         self.assertEqual({"workflows", "workflow", "blocks", "commands", "check", "save", "delete"}, set(shipyard))
         self.assertTrue(shipyard["workflows"](None)["workflows"])
         self.assertEqual(15, len(shipyard["blocks"](None)["actions"]))
-        self.assertEqual((6, 18), tuple(len(shipyard["commands"](None)[kind]) for kind in ("slash", "terminal")))
+        self.assertEqual((6, 19), tuple(len(shipyard["commands"](None)[kind]) for kind in ("slash", "terminal")))
 
     def test_the_shipyard_save_translates_the_refusal_with_its_runs(self):
         save = cli._shipyard_write(cli.shipyard.save, self.home, lambda _dir: (self.ports, self.config), server.Refused)
@@ -961,6 +961,29 @@ class CliTest(unittest.TestCase):
         self.config.pop("project", None)
         code, _, err = self.call("trust")
         self.assertEqual((code, "run /runwright:init-project first" in err), (1, True))
+
+    def test_bridge_exits_as_tmux_does_and_needs_the_real_one(self):
+        with mock.patch("runwright.bridge.open_bridge", return_value=1) as open_bridge:
+            self.assertEqual(self.call("bridge")[0], 1)
+            open_bridge.assert_called_once_with()
+            self.assertEqual(self.call("bridge", env={"RUNWRIGHT_FAKE": "1"}),
+                             (1, "", "error: the bridge needs the real tmux\n"))
+            open_bridge.assert_called_once()
+
+    def test_bridge_refused_says_why(self):
+        with mock.patch("runwright.bridge.open_bridge", side_effect=SessionsUnavailable("nothing is open")):
+            self.assertEqual(self.call("bridge"), (1, "", "refused: nothing is open\n"))
+
+    def test_the_sidebar_is_given_the_right_pane_of_the_bridge(self):
+        with mock.patch("runwright.sidebar.main", return_value=0) as main:
+            self.assertEqual(self.call("sidebar", "%0")[0], 0)
+        main.assert_called_once_with("%0", self.ports)
+
+    def test_the_sidebar_needs_the_real_tmux(self):
+        with mock.patch("runwright.sidebar.main") as main:
+            result = self.call("sidebar", "%0", env={"RUNWRIGHT_FAKE": "1"})
+        self.assertEqual(result, (1, "", "error: the bridge needs the real tmux\n"))
+        main.assert_not_called()
 
     def test_attach_exits_as_tmux_does(self):
         self.ports.sessions.attach = lambda group: 1

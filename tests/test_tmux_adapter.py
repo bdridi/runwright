@@ -16,7 +16,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from runwright.adapters.tmux import Tmux, _tmux
+from runwright.adapters.tmux import Tmux, call
 from runwright.ports.sessions import MACHINE_GROUP, SessionsUnavailable
 
 HANDLE = re.compile(r"tmux:[0-9a-f]{8}")
@@ -243,7 +243,7 @@ class OpenTest(TmuxCase):
 
     def test_c1_without_tmux_the_refusal_names_the_fix(self):
         with mock.patch("runwright.adapters.tmux.subprocess.run", side_effect=FileNotFoundError("tmux")), \
-                self.assertRaisesRegex(SessionsUnavailable, "tmux was not found on PATH: install tmux 3.2 or later"):
+                self.assertRaisesRegex(SessionsUnavailable, "tmux was not found on PATH: install tmux 3.8 or later"):
             Tmux().open_terminal("run r1", "runwright run r1", self.cwd, "orchard")
 
     def test_a_tmux_that_does_not_answer_is_given_up(self):
@@ -625,7 +625,7 @@ class RealTmuxTest(unittest.TestCase):
                              prompts=self.root / "sessions")
 
     def tmux(self, *args) -> str:
-        return _tmux(list(args), self.socket, self.environ)[1]
+        return call(list(args), self.socket, self.environ)[1]
 
     def open(self, command="exec sleep 60", title="run r1", group="orchard") -> str:
         return self.sessions.open_terminal(title, command, str(self.root), group)
