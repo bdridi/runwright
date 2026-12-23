@@ -1,5 +1,12 @@
 # Release notes
 
+## 0.80.0
+
+### Features
+
+- `runwright bridge` shows every session in one tmux view: a sidebar on the left lists them by project, a click or Enter shows one and gives it the keyboard, the line under the mouse lights up, and a long list scrolls. Closing it stops nothing. (#258)
+    tmux 3.8 or later is now required (macOS: `brew install tmux`; Linux: a distribution may be behind, then build it from its release): an older one can end with every session when text is copied with the mouse. `runwright doctor` says so.
+
 ## 0.79.0
 
 ### Features
