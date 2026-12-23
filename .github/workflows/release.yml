@@ -23,8 +23,11 @@ jobs:
           fetch-depth: 0
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.15"
+          python-version: |
+            3.11
+            3.15
           allow-prereleases: true
+      - uses: ./.github/actions/tmux
       - name: Tests
         run: python3 -m unittest discover -s tests
       - name: Release the change fragments
