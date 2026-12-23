@@ -111,7 +111,7 @@ A run that cannot move forward becomes `escalated` and writes an escalation (cau
 mailbox of its owner: the first-mate, or the captain of a mission. The monitor wakes it. By hand:
 
 ```
-runwright check                                   # reads and acknowledges the mailbox (--as captain:<project>:<mission issue>)
+runwright status                                  # the open escalations and their cause (`check` would mark the mail as read)
 runwright remedy <run> retry --instruction "reread the failing test"
 runwright remedy <run> answer --answer "yes, keep the old format"      # cause `question`
 runwright remedy <run> send_back --node code --instruction "..."
