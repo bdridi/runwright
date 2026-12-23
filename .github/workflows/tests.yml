@@ -8,9 +8,6 @@ on:
 jobs:
   unittest:
     runs-on: ubuntu-latest
-    env:
-      TMUX_RELEASE: 3.8a
-      TMUX_SHA256: fabf29af2d69e2760f3d07aed912f281907290a25ec4459e31e4b8cff154d0c9
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -19,26 +16,5 @@ jobs:
             3.11
             3.15
           allow-prereleases: true
-      # ubuntu's own tmux is older than the 3.8 Runwright needs: the release is built once, then cached
-      - run: sudo apt-get update && sudo apt-get install -y libevent-dev libncurses-dev bison pkg-config
-      - id: image
-        run: echo "version=$ImageOS" >> "$GITHUB_OUTPUT"
-      - id: tmux
-        uses: actions/cache@v4
-        with:
-          path: ~/tmux
-          key: tmux-${{ env.TMUX_RELEASE }}-${{ steps.image.outputs.version }}-${{ runner.arch }}
-      - if: steps.tmux.outputs.cache-hit != 'true'
-        working-directory: ${{ runner.temp }}
-        run: |
-          curl -fsSLO "https://github.com/tmux/tmux/releases/download/$TMUX_RELEASE/tmux-$TMUX_RELEASE.tar.gz"
-          echo "$TMUX_SHA256  tmux-$TMUX_RELEASE.tar.gz" | sha256sum --check
-          tar xzf "tmux-$TMUX_RELEASE.tar.gz"
-          cd "tmux-$TMUX_RELEASE"
-          ./configure --prefix="$HOME/tmux"
-          make -j"$(nproc)" install
-      - run: echo "$HOME/tmux/bin" >> "$GITHUB_PATH"
-      - run: |  # without this very tmux, the tests on a real one would be skipped in silence
-          tmux -V
-          test "$(tmux -V)" = "tmux $TMUX_RELEASE"
+      - uses: ./.github/actions/tmux
       - run: python3 -m unittest discover -s tests
