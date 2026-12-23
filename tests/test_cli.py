@@ -7,6 +7,7 @@ import io
 import json
 import os
 import sqlite3
+import subprocess
 import sys
 import tempfile
 import tomllib
@@ -1088,7 +1089,7 @@ class BridgeTerminalTest(CliCase):
         for name in ("Terminal.app", "iTerm.app", "WezTerm.app"):
             (self.applications / name).mkdir(parents=True)
         self.session, self.file = "Aqua", Path(self.home, "config.toml")
-        self.on_a_machine(TerminalWindows(lambda args, env: (0, self.session), None, {}, "darwin", [self.applications]))
+        self.on_a_machine(TerminalWindows(lambda args, env: (0, f"gui/501 = {{\n\tsession = {self.session}\n}}\n"), None, {}, "darwin", [self.applications]))
         self.real_opening = bridge.open_in_window
         opening = mock.patch("runwright.bridge.open_in_window", return_value=Opened(True, "bridge: opened in a new window"))
         self.opening = opening.start()
@@ -1216,6 +1217,22 @@ class BridgeTerminalTest(CliCase):
                     self.call(command)
                 self.assertIn(last, shown[0])
                 self.assertTrue(shown[0].endswith("\nwaiting for WezTerm\n"))
+
+    def test_what_is_said_before_the_wait_has_already_reached_a_pipe(self):
+        """The shell of an agent reads a pipe, and may end the command during the wait: `os._exit` writes nothing more."""
+        for command, opening, expected in (("setup", "os._exit(0)", "report\n"), ("upgrade", "os._exit(0)", "report\n"),
+                                           ("upgrade", "(say('waiting'), os._exit(0))", "report\nwaiting\n")):
+            with self.subTest(command=command, opening=opening):
+                code = ("import os; from unittest import mock; from tests.no_real_window import NO_SCREEN; from runwright import cli\n"
+                        f"def opening(*_, say, **__): {opening}\n"
+                        "def setup(ports, config, report, terminal): report.append('report')\n"
+                        "with mock.patch('runwright.terminal_window.this_machine', return_value=NO_SCREEN), "
+                        "mock.patch('runwright.bridge.open_in_window', opening), mock.patch('runwright.machine.setup', setup), "
+                        "mock.patch('runwright.upgrade.upgrade', return_value=['report']):\n"
+                        f"    cli.main(['{command}'], wiring=lambda _: (None, {{}}))\n")
+                done = subprocess.run([sys.executable, "-c", code], cwd=plugin_root(), capture_output=True, text=True,
+                                      timeout=30, env={**os.environ, "RUNWRIGHT_DB": ":memory:"})
+                self.assertEqual((done.stdout, done.stderr), (expected, ""))
 
     def test_a_bridge_setting_that_is_not_a_table_is_a_message_and_fails_neither_setup_nor_upgrade(self):
         self.file.write_text('bridge = "WezTerm"\n')

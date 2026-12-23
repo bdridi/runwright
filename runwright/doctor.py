@@ -214,7 +214,8 @@ def _bridge_terminal(config: dict, windows: terminal_window.TerminalWindows) -> 
     known = windows.spelled(name)
     if known is None:
         return Check(FAILING, MACHINE, "bridge terminal", windows.cannot_open(name),
-                     f"set [bridge] terminal in {runwright_home() / 'config.toml'}, or type `runwright bridge` in a terminal")
+                     f"set [bridge] terminal in {runwright_home() / 'config.toml'}, or type `runwright bridge` in "
+                     "your own terminal")
     return Check(OK, MACHINE, "bridge terminal", known)
 
 

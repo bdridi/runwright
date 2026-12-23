@@ -26,6 +26,19 @@ ODD_HOMES = ("/Users/ada", "/Users/Ada L", "/Users/o'neil", '/Users/a"b', "/User
              "/Users/$HOME `x` #;&")
 
 
+# what `launchctl print gui/<uid>` says, cut: the session in its first lines, then every service of the director
+GUI_DOMAIN = """\
+gui/501 = {{
+\ttype = login
+\tcreator = loginwindow[168]
+{}\tservices = {{
+\t\t     391      - \tcom.apple.UserEventAgent-Aqua
+\t\tsession = Aqua
+\t}}
+}}
+"""
+
+
 class Machine:
     """The tools of a Mac, in memory: records what is run, answers what the test says."""
 
@@ -33,12 +46,12 @@ class Machine:
         self.calls: list[list[str]] = []
         self.spawned: list[list[str]] = []
         self.envs: list[dict] = []
-        self.session, self.answer = "Aqua\n", (0, "tab 1 of window id 12\n")
+        self.session, self.answer = "\tsession = Aqua\n", (0, "tab 1 of window id 12\n")
 
     def __call__(self, args, env):
         self.calls.append(args)
         self.envs.append(env)
-        answer = (0, self.session) if args[0] == "launchctl" else self.answer
+        answer = (0, GUI_DOMAIN.format(self.session)) if args[0] == "launchctl" else self.answer
         if isinstance(answer, BaseException):
             raise answer
         return answer
@@ -69,7 +82,7 @@ class TerminalWindowCase(unittest.TestCase):
 class DisplayTest(TerminalWindowCase):
     def test_c1_a_graphical_session_of_a_mac_has_a_screen(self):
         self.assertTrue(self.windows().has_display())
-        self.assertEqual(self.machine.calls, [["launchctl", "managername"]])
+        self.assertEqual(self.machine.calls, [["launchctl", "print", f"gui/{os.getuid()}"]])
 
     def test_c3_a_machine_reached_over_ssh_or_that_is_no_mac_has_none_and_nothing_is_run(self):
         for environ in ({"SSH_CONNECTION": "10.0.0.2 1 10.0.0.1 22"}, {"SSH_TTY": "/dev/ttys001"}, {"SSH_CLIENT": "x"}):
@@ -77,14 +90,19 @@ class DisplayTest(TerminalWindowCase):
         self.assertFalse(self.windows(platform="linux").has_display())
         self.assertEqual(self.machine.calls, [])
 
+    def test_c1_a_pane_of_tmux_has_the_screen_of_its_mac_unless_its_server_was_started_over_ssh(self):
+        pane = {"TMUX": "/private/tmp/tmux-501/runwright,1,0", "RUNWRIGHT_SESSION": "tmux:0000aaaa"}
+        self.assertTrue(self.windows(pane).has_display())
+        self.assertFalse(self.windows(pane | {"SSH_CONNECTION": "10.0.0.2 1 10.0.0.1 22"}).has_display())
+
     def test_c3_a_session_without_the_screen_has_none(self):
-        for session in ("Background\n", "StandardIO\n", ""):
+        for session in ("\tsession = Background\n", "\tsession = Aquarium\n", "\tlast session = Aqua\n", "\tsession = \n", ""):
             self.machine.session = session
             self.assertFalse(self.windows().has_display(), session)
 
     def test_c3_a_launchctl_that_fails_is_missing_or_never_answers_is_no_screen(self):
         def failing(args, env):
-            return 1, "Aqua"
+            return 113, GUI_DOMAIN.format("\tsession = Aqua\n")
         self.assertFalse(TerminalWindows(failing, None, {}, "darwin").has_display())
         for error in (FileNotFoundError("launchctl"), subprocess.TimeoutExpired("launchctl", 30)):
             def raising(args, env):

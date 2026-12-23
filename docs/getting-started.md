@@ -50,6 +50,9 @@ the terminal you type it in. The terminal needs 77 columns or more; narrower, us
 - **The first time**, macOS may ask whether to allow the control of Terminal or iTerm2: allow it. Refused by mistake: System
   Settings > Privacy & Security > Automation. Until then, type `runwright bridge` yourself.
 - **Over SSH** nothing opens: type `runwright bridge` in the terminal you are in.
+- **From tmux**, one of Runwright's sessions included, `runwright bridge --open` works too (you can ask the first-mate for
+  it); `runwright bridge` alone is refused in a session of Runwright. A tmux started over SSH goes on opening nothing once
+  you are back at the Mac: use another terminal. One started at the Mac opens the window there, even when you are away.
 
 - **Read a line**: its mark says which agent tool runs the session, `✻` Claude Code, `◆` Codex, `▪` none (a run, the
   monitor, the dashboard). Below, dimmed, the model Runwright started it with; a model changed later in the session is

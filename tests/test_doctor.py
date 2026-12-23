@@ -152,7 +152,7 @@ class BridgeTerminalTest(DoctorCase):
         for name in ("Hyper", "Ghostty"):
             self.assertEqual(self.line(name, self.terminals("Terminal.app", "iTerm.app")), (
                 f"failing machine: bridge terminal: Runwright cannot open {name}; it can open Terminal, iTerm2 here -> "
-                f"set [bridge] terminal in {self.home}/config.toml, or type `runwright bridge` in a terminal"))
+                f"set [bridge] terminal in {self.home}/config.toml, or type `runwright bridge` in your own terminal"))
 
     def test_a_setting_that_is_not_a_table_fails_with_what_to_write(self):
         self.config["bridge"] = "WezTerm"

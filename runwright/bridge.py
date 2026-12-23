@@ -78,15 +78,27 @@ def open_in_window(config: dict, windows: TerminalWindows, restart: bool = False
     ask = partial(call, env=tmux.outside_tmux(environ))
     closed = "the former one is closed; " if restart and ask(["kill-server"], view)[0] == 0 else ""
     try:
-        opened = _open_unless_watched(config, windows, ask, factory, view, say)
+        opened = _open_unless_watched(config, windows, ask, factory, view, say) if windows.has_display() \
+            else Opened(False, _no_screen(environ, factory))
     except SessionsUnavailable as error:
         raise SessionsUnavailable(f"{closed}{error}") from None
     return opened._replace(message=f"bridge: {'' if opened.opened else closed}{opened.message}")
 
 
+def _no_screen(environ, factory: str) -> str:
+    if _is_inside(factory, environ):
+        return ("no screen here: type `runwright bridge` in your own terminal, not in this one: it is a session the bridge "
+                "shows")
+    return "no screen here: type `runwright bridge` in this terminal"
+
+
+def _is_inside(factory: str, environ) -> bool:
+    """A session of an agent, or a window the director opened beside them."""
+    server = os.path.basename(environ.get("TMUX", "").split(",")[0])
+    return bool(environ.get("RUNWRIGHT_SESSION")) or server == factory
+
+
 def _open_unless_watched(config: dict, windows: TerminalWindows, ask, factory: str, view: str, say) -> Opened:
-    if not windows.has_display():
-        return Opened(False, "no screen here: type `runwright bridge` in this terminal")
     if ask(["has-session"], factory)[0] != 0:
         raise SessionsUnavailable(NOTHING_IS_OPEN)
     if _is_watched(ask, view):
@@ -102,9 +114,10 @@ def _is_watched(ask, view: str) -> bool:
 
 
 def _with_what_to_type(opened: Opened) -> Opened:
-    remedy = "" if opened.opened else "; then run `runwright bridge --open` again, or type `runwright bridge` in a terminal"
+    by_hand = "type `runwright bridge` in your own terminal"
+    remedy = "" if opened.opened else f"; then run `runwright bridge --open` again, or {by_hand}"
     if not opened.opened and not opened.failed:
-        remedy = f"; type `runwright bridge` in a terminal, or set [bridge] terminal in {runwright_home() / 'config.toml'}"
+        remedy = f"; {by_hand}, or set [bridge] terminal in {runwright_home() / 'config.toml'}"
     return opened._replace(message=f"{opened.message}{remedy}")
 
 
@@ -128,7 +141,7 @@ class _Bridge:
     def _refuse_where_it_cannot_open(self, in_a_terminal: bool) -> None:
         if not in_a_terminal:
             raise SessionsUnavailable("the bridge needs a terminal: run it in your own terminal application")
-        if self._is_inside_the_factory():
+        if _is_inside(self._factory, self._environ):
             raise SessionsUnavailable("open the bridge from your own terminal: this one is a session it shows")
         if self._call(["has-session"], self._factory, self._env)[0] != 0:
             raise SessionsUnavailable(NOTHING_IS_OPEN)
@@ -136,11 +149,6 @@ class _Bridge:
         if columns < NARROWEST:
             raise SessionsUnavailable(f"this terminal has {columns} columns, the bridge needs {NARROWEST}: widen it, or "
                                       "use `runwright attach`")
-
-    def _is_inside_the_factory(self) -> bool:
-        """A session of an agent, or a window the director opened beside them."""
-        server = os.path.basename(self._environ.get("TMUX", "").split(",")[0])
-        return bool(self._environ.get("RUNWRIGHT_SESSION")) or server == self._factory
 
     def _build_what_is_missing(self) -> None:
         """The two panes, or the one that ended. A sidebar without its session is replaced: it knows no other pane."""

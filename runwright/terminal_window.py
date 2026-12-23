@@ -6,6 +6,7 @@ neither their PATH nor their settings. When the command fails, a prompt stays be
 """
 
 import os
+import re
 import shlex
 import subprocess
 import sys
@@ -23,7 +24,7 @@ FALLBACK_SHELL = "/bin/zsh"
 # the tmux it runs in) would follow the director into each window they open in that application afterwards.
 INHERITED = ("HOME", "USER", "LOGNAME", "SHELL", "PATH", "LANG", "TMPDIR", "SSH_AUTH_SOCK")
 REMOTE = ("SSH_CONNECTION", "SSH_CLIENT", "SSH_TTY")
-GRAPHICAL = "Aqua"  # how `launchctl` names the session that has the screen
+GRAPHICAL = re.compile(r"^\tsession = Aqua$", re.M)  # in what `launchctl` says of the user's own domain, not of a service
 NOT_ALLOWED = "-1743"  # AppleScript's error number, the same in every language
 AUTOMATION = "System Settings > Privacy & Security > Automation"
 
@@ -51,14 +52,18 @@ class TerminalWindows:
         self.platform = platform
 
     def has_display(self) -> bool:
-        """True in a graphical session of a Mac; nothing is tried to know it."""
+        """True on a Mac whose screen this user is logged in on, unless they come over SSH; nothing is tried to know it.
+
+        `launchctl managername` would say `Background` in any pane of tmux, in front of the screen too. A pane keeps the
+        variables its server or it was started with: one started over SSH has no screen, even seen later on the Mac; one
+        started on the Mac has it, even seen over SSH."""
         if self.platform != "darwin" or any(self._environ.get(name) for name in REMOTE):
             return False
         try:
-            code, session = self._run(["launchctl", "managername"], self._inherited())
+            code, said = self._run(["launchctl", "print", f"gui/{os.getuid()}"], self._inherited())
         except (OSError, subprocess.SubprocessError):
             return False
-        return code == 0 and session.strip() == GRAPHICAL
+        return code == 0 and bool(GRAPHICAL.search(said))
 
     def installed(self) -> list[str]:
         """The applications it can open here, the system's own first."""
