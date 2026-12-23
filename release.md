@@ -1,5 +1,14 @@
 # Release notes
 
+## 0.81.0
+
+### Features
+
+- The bridge says who runs each session: a line starts with its agent tool's mark (`✻` Claude Code, `◆` Codex, `▪` no agent) and shows, dimmed below, the model Runwright started it with; the session shown is outlined in the list and named in a header above it. (#268)
+    The sidebar is 36 columns wide: the bridge now needs a terminal of 77 columns. A session opened before this version shows `▪` and no model until it is opened again.
+- `runwright setup` and `runwright upgrade` open the bridge, on the first-mate, in a new window of the director's terminal application (`[bridge] terminal`, asked once at setup: Terminal, iTerm2, WezTerm, Ghostty or kitty); `runwright bridge --open` does it any time. Over SSH, nothing opens: type `runwright bridge`. (#269)
+    Closing the bridge (`q`) now ends `runwright bridge` with the exit code 0. The first time, macOS may ask to allow the control of the terminal application.
+
 ## 0.80.0
 
 ### Features

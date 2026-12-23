@@ -1,2 +1,0 @@
-The bridge says who runs each session: a line starts with its agent tool's mark (`✻` Claude Code, `◆` Codex, `▪` no agent) and shows, dimmed below, the model Runwright started it with; the session shown is outlined in the list and named in a header above it.
-  The sidebar is 36 columns wide: the bridge now needs a terminal of 77 columns. A session opened before this version shows `▪` and no model until it is opened again.
