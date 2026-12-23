@@ -53,14 +53,43 @@ def _run(args, cwd, shell=False, timeout=GIT_TIMEOUT_SECONDS, env=None) -> tuple
 # --- built-in actions --------------------------------------------------------------------------
 
 def worktree(ctx: "ActionContext") -> "ActionResult":
-    """Create the repo's branch and worktree, only once."""
+    """Create the repo's branch and worktree, only once; a home branch already ahead puts the home in play."""
     mine = _slot(ctx)
     if mine.get("worktree"):
-        return ActionResult("ok", {"worktree": mine["worktree"], "reused": True})
+        made = {"worktree": mine["worktree"], "reused": True}
+    else:
+        made = _create_worktree(ctx, mine)
+    _bring_home_into_play(ctx)
+    return ActionResult("ok", made)
+
+
+def _create_worktree(ctx: "ActionContext", mine: dict) -> dict:
     branch = mine.get("branch") or _run_branch(ctx) or _branch_name(ctx)
     path = ctx.ports.worktrees.create(ctx.repo["path"], branch, _worktree_group(ctx))
     mine.update(branch=branch, worktree=path, project=_host_project(ctx), **_known(ctx.repo, "url"))
-    return ActionResult("ok", {"branch": branch, "worktree": path})
+    return {"branch": branch, "worktree": path}
+
+
+def _bring_home_into_play(ctx: "ActionContext") -> None:
+    """A home branch that already holds commits (an earlier run of the issue) is published with the rest: the CI of
+    the other repos may read it. No effect before the repos in play are resolved."""
+    context = ctx.state.context
+    for repo in ctx.config.get("repos") or []:
+        if repo.get("role") != "home":
+            continue
+        worktree = (context.get("repos") or {}).get(repo["name"], {}).get("worktree")  # `scope.slot` would create it
+        if worktree and _is_ahead(worktree):
+            widened = scope.widened_in_play(context, [repo["name"]])
+            if widened:
+                context["in_play"] = widened
+
+
+def _is_ahead(worktree: str) -> bool:
+    """True only on a count above 0: a git that fails, or cannot even start there, does not tell."""
+    try:
+        return (_commits_over_default(worktree) or 0) > 0
+    except OSError:
+        return False
 
 
 def proof(ctx: "ActionContext") -> "ActionResult":

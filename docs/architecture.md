@@ -730,7 +730,9 @@ folder, named like the GitHub repo of `project` (like the folder if `project` is
 - **Repos in play** (`context["in_play"]`, names in config order), resolved at the first `for_each` node: the
   `repos = [...]` block of the issue; corrected by the architect's report (`data.repos`); else the only code repo;
   else escalation `repos.unknown`. The `home` repo is never a code repo unless the issue names it, or it is the
-  only repo of the project.
+  only repo of the project. It joins the repos in play when its worktree already holds commits over its default
+  branch as `worktree` plays them (an earlier run of the issue committed there): the other repos' CI may read them.
+  A count git does not give adds nothing.
 - **One state per repo**: `context["repos"][<name>] = {branch, worktree, pr, pr_url, project, url}`; the branch is
   the same in each repo (`<prefix>/<issue>-<slug>`): a repo entering play after the others takes theirs.
   A `for_each` role works in the worktree of its repo; a role outside
@@ -745,7 +747,8 @@ folder, named like the GitHub repo of `project` (like the folder if `project` is
   before the code repos. The home also enters play when an architect consulted during building commits there: the
   `data.repos` of their report (relayed through a developer's `ask`, or the answer to a first-mate's `consult`) adds, to the repos in play, those that already have a worktree in the run
   (`scope.widened_in_play`; `quick`, `strict-quick` and `heal`, which have no plan, also open the home's worktree up front
-  with `home_worktree`, and `home_cleanup` escalates if it holds a commit nobody reported), never removing any; the units of the current node do not change, the following `for_each`
+  with `home_worktree`, and `home_cleanup` escalates if it holds a commit made
+  after `worktree` that nobody reported), never removing any; the units of the current node do not change, the following `for_each`
   nodes play it. A home entering play after `publish` has no PR: `wait_ci` escalates `action.error` and the remedy is
   `send_back` to `proof`; going back to `publish` automatically is out of scope. A
   monorepo (a single repo, `home` or not) is its own code repo: the plan and the code share the worktree and
