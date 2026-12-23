@@ -17,7 +17,7 @@ from typing import NamedTuple
 
 from runwright import bridge, machine, routing
 from runwright.adapters import tmux
-from runwright.cells import cells, fit
+from runwright.cells import cells, fit, printable
 from runwright.ports.sessions import MACHINE_GROUP, SessionsUnavailable
 
 # Spaces, not tabs: tmux writes a tab as `_` when the locale is not UTF-8. A field may be empty; the name comes last: it
@@ -116,7 +116,7 @@ def header(entry: Entry, width: int) -> str:
     """The line above the main area, in tmux's own format, where `#` and `%` count double. A long name is cut rather than
     the project and the model."""
     character, colour = mark(entry.cli)
-    where = "".join(f" · {word}" for word in (entry.group, entry.model) if word)
+    where = "".join(f" · {printable(word)}" for word in (entry.group, entry.model) if word)
     words = fit(entry.label, max(SHORTEST_NAME, width - cells(f"{character} {where}"))).rstrip() + where
     return f"#[fg=colour{colour}]{character}#[default] {words.replace('#', '##').replace('%', '%%')}"
 

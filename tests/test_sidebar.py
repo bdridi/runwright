@@ -176,6 +176,25 @@ class HeaderTest(unittest.TestCase):
                 self.assertEqual(sidebar.header(captain, width), said.replace("✻", "#[fg=colour173]✻#[default]"))
 
 
+class CommandsInANameTest(unittest.TestCase):
+    """A model comes from a project's configuration, a name from the title of an issue: the terminal runs none of it."""
+    HOSTILE = "a\033[2J\033]52;c;eA==\a\x9b31m\u202eb"
+
+    def setUp(self):
+        self.entry = sidebar.Entry(self.HOSTILE, "@1", self.HOSTILE, cli=self.HOSTILE, model=self.HOSTILE)
+
+    def test_a_row_only_carries_the_commands_of_the_list(self):
+        rows = sidebar.render(layout([self.entry]), 0, 20, 35, "@1", "@1")
+        scrolled = sidebar.render(layout([self.entry]), 2, 4, 35, "@1", None)
+        for row in rows + scrolled:
+            with mock.patch.object(curses, "has_colors", lambda: False):
+                told = re.sub(r"\033\[[\d;]*[mG]", "", sidebar.painted(row, 35, sidebar.Palette()))
+            self.assertFalse(set(told) & set("\033\a\x9b\u202e"), ascii(told))
+
+    def test_the_header_carries_none(self):
+        self.assertEqual(sidebar.header(self.entry, 200), "#[fg=colour245]▪#[default] " + " · ".join(["a[2J]52;c;eA==31mb"] * 3))
+
+
 class OutlineTest(unittest.TestCase):
     """The frame of the session shown."""
 
