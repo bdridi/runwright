@@ -262,21 +262,49 @@ def applescript_text(literal: str) -> str:
     return re.sub(r"\\(.)", lambda escaped: escapes.get(escaped[1], escaped[1]), found[1])
 
 
+class InstalledTest(unittest.TestCase):
+    def test_c1_the_applications_are_looked_for_where_macos_and_the_director_put_them(self):
+        looked = []
+        with mock.patch.dict(os.environ, {"HOME": "/Users/ada"}), \
+                mock.patch.object(Path, "is_dir", autospec=True, side_effect=lambda path: looked.append(str(path))):
+            self.assertEqual(TerminalWindows(None, None, {}, "darwin").installed(), [])
+        self.assertEqual(looked[:3], ["/System/Applications/Utilities/Terminal.app", "/Applications/Terminal.app",
+                                      "/Users/ada/Applications/Terminal.app"])
+
+
 class RealToolTest(unittest.TestCase):
+    def test_a_tool_that_never_answers_is_given_up(self):
+        with mock.patch("runwright.terminal_window.ANSWER_SECONDS", 0.2), self.assertRaises(subprocess.TimeoutExpired):
+            no_real_window.REAL_RUN([sys.executable, "-c", "import time; time.sleep(5)"], {})
+
+    def test_a_tool_does_not_read_what_the_director_types(self):
+        reading, writing = os.pipe()
+        os.write(writing, b"typed\n")
+        os.close(writing)
+        kept = os.dup(0)
+        try:
+            os.dup2(reading, 0)
+            said = no_real_window.REAL_RUN([sys.executable, "-c", "import sys; print(repr(sys.stdin.read()))"], {})
+        finally:
+            os.dup2(kept, 0)
+            os.close(kept)
+            os.close(reading)
+        self.assertEqual(said, (0, "''\n"))
+
     def test_a_tool_is_waited_for_and_what_it_says_is_read(self):
         self.assertEqual(no_real_window.REAL_RUN([sys.executable, "-c", "print('yes')"], {}), (0, "yes\n"))
         self.assertEqual(no_real_window.REAL_RUN([sys.executable, "-c", "import sys; sys.exit('no')"], {}), (1, "no\n"))
 
-    def test_a_program_that_lasts_is_not_waited_for_and_starts_in_the_home_folder(self):
+    def test_a_program_that_lasts_is_not_waited_for_and_starts_in_the_home_folder_in_a_session_of_its_own(self):
         with tempfile.TemporaryDirectory() as home, mock.patch.dict(os.environ, {"HOME": home}):
             told = Path(home, "told")
-            code = "import os, time; open('written', 'w').write(os.getcwd()); os.rename('written', 'told'); time.sleep(1)"
+            code = "import os, time; open('written', 'w').write(f'{os.getcwd()} {os.getsid(0) == os.getpid()}'); os.rename('written', 'told'); time.sleep(1)"
             with warnings.catch_warnings(action="ignore", category=ResourceWarning):
                 no_real_window.REAL_SPAWN([sys.executable, "-c", code], {"HOME": home})
             deadline = time.monotonic() + 10
             while not told.exists() and time.monotonic() < deadline:
                 time.sleep(0.02)
-            self.assertEqual(told.read_text(), os.path.realpath(home))
+            self.assertEqual(told.read_text(), f"{os.path.realpath(home)} True")
 
 
 class NoRealWindowTest(unittest.TestCase):

@@ -1095,8 +1095,8 @@ class BridgeTerminalTest(CliCase):
         self.addCleanup(opening.stop)
 
     def setup_(self, *options, typed: str | None = None) -> tuple[int, str, str]:
-        """Run the setup; `typed` is what the director types in their terminal, None when there is none."""
-        stdin = io.StringIO(typed or "")
+        """Run the setup; `typed` is what the director types in their terminal. Without one, the input is not theirs."""
+        stdin = io.StringIO("2\n" if typed is None else typed)
         stdin.isatty = lambda: typed is not None
         with mock.patch("sys.stdin", stdin):
             return self.call("setup", *options)
@@ -1147,6 +1147,7 @@ class BridgeTerminalTest(CliCase):
     def test_c4_a_first_setup_without_a_terminal_says_which_ones_can_be_chosen(self):
         code, out, _ = self.setup_()
         self.assertEqual((code, self.written(), self.opened_in()), (0, {}, []))
+        self.assertNotIn("Which terminal", out)
         self.assertEqual(self.report(out)[-1], "bridge terminal: not chosen yet; Runwright can open Terminal, iTerm2, WezTerm "
                                                "here: run `runwright setup --terminal <name>`")
 
