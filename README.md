@@ -7,6 +7,9 @@ The idea fits in one sentence: **what is mechanical is played by Python, what ta
 agent**. A workflow describes in YAML what has to be done; a dumb engine executes it step by step; the agents only write
 what takes thinking (a spec, a plan, code, a review, a decision).
 
+Already installed? [Running Runwright day to day](docs/operating.md) has the commands by need, the bridge, the phone, and
+what to do when something is wrong.
+
 ## How it works
 
 ```
@@ -209,6 +212,8 @@ scratch: their conversation is lost, their mailbox and charter put them back to 
 
 ## Commands
 
+By need, with examples: [Running Runwright day to day](docs/operating.md).
+
 | Command | Does |
 |---|---|
 | `runwright launch <workflow> --project owner/repo [--issue N \| --request "..."] [--trust <level>] [--gate <gate>=ask]` | checks capacity, owner and *Blocked by*, freezes trust and gates, creates the run, opens it in a tmux window |
@@ -221,6 +226,7 @@ scratch: their conversation is lost, their mailbox and charter put them back to 
 | `runwright status [--project p]` | live runs, awaited workers, open escalations, parked runs that can resume, active missions |
 | `runwright journal <run> [--node n] [--kind k] [--last N] [--full]` | the events of a run, one readable line each; `--full` shows their whole data (read-only) |
 | `runwright attach [<project>]` | shows the windows of a project's agents, or those of the first-mate, the monitor and the dashboard; leaving stops nothing |
+| `runwright bridge [--open]` | shows every open session in one view, the list on the left; closing it stops nothing; `--open` opens it in a new window of your terminal application |
 | `runwright trust [--project p]` | has each agent tool ask once whether it trusts each repository of the project; you answer in `runwright attach <project>` |
 | `runwright doctor [--project p]` | checks the machine and each registered project, with the fix of what fails (read-only) |
 | `runwright tell <address> "<text>"` | drops a note in the mailbox of the first-mate or of a captain |
@@ -230,7 +236,7 @@ scratch: their conversation is lost, their mailbox and charter put them back to 
 | `runwright mission add --project p --issue N [M ...] [--from-milestone m]` | makes issues the sub-issues (the items) of Mission issue `N` |
 | `runwright workspace "<subject>"` · `runwright publish <id> --drafts f.json` | interactive shaping (`/runwright:shape`) |
 | `runwright file-issue --project p --type Need --title t --status none --caller product` | the product files a need outside any run (`/runwright:need "<idea>"`) |
-| `runwright setup` · `runwright upgrade [--restart-sessions]` | install the machine; move to the installed version |
+| `runwright setup [--terminal <name>]` · `runwright upgrade [--restart-sessions]` | install the machine (`--terminal`: the application the bridge opens in); move to the installed version |
 | `runwright config --effective [--project p] [--issue N]` | each effective value and its layer; what a launch would resolve |
 | `runwright config --complete [--machine]` | adds to the config file (of the project, or of the machine) the settings it lacks, as comments |
 | `runwright dock [--park-gated]` · `runwright sail` | dock the machine before an upgrade; set sail again (never a captain) |
@@ -291,7 +297,7 @@ temporary folders. The engine (`runwright/engine.py` and its
 satellites) has a budget of 500 lines, checked by `tests/test_engine_budget.py`. The repo rules are in `AGENTS.md`.
 
 To go further: `docs/vision.md` (the why), `docs/architecture.md` (the contract between modules),
-`docs/getting-started.md` (the first try), `release.md` (what is shipped).
+`docs/getting-started.md` (the first try), `docs/operating.md` (day to day), `release.md` (what is shipped).
 
 ## License
 
