@@ -19,12 +19,16 @@ WIDTH = 36  # columns of the sidebar
 NARROWEST = WIDTH + 1 + 40  # an agent's window takes the width of the main area: less would break its screen
 UTF8 = ("-u",)  # of each attach: elsewhere than in a UTF-8 locale, tmux would write the marks and the frame as `_`
 MARK = "@bridge_sidebar"  # the pane option that tells the sidebar from the session
+TITLE = "@bridge_title"  # the pane option its header shows
 LEFT_PANE = f"={SESSION}:.{{left}}"
 OPTIONS = (("-g", "default-shell", "/bin/sh"), ("-g", "prefix", "None"), ("-g", "prefix2", "None"),
            ("-g", "status", "off"), ("-g", "mouse", "on"), ("-g", "default-terminal", "tmux-256color"),
            ("-s", "escape-time", "0"), ("-s", "extended-keys", "on"), ("-s", "set-clipboard", "on"),
-           ("-g", "focus-events", "on"), ("-g", "pane-border-style", "fg=colour238"),
-           ("-g", "pane-active-border-style", "fg=colour238"))
+           ("-g", "focus-events", "on"),
+           # each pane's header is its top border: `sessions`, and the session shown, which the sidebar names
+           ("-g", "pane-border-lines", "heavy"),
+           ("-g", "pane-border-format", f" #[bold]#{{E:{TITLE}}}#[nobold] "),
+           ("-g", "pane-border-style", "fg=colour240"), ("-g", "pane-active-border-style", "fg=colour173"))
 KEYS = (("F12", "select-pane -t :.+"),  # the way to the sidebar by the keyboard
         ("MouseDrag1Pane",  # copies, when the factory's own tmux does not take the mouse
          'if-shell -F "#{||:#{pane_in_mode},#{mouse_any_flag}}" "send-keys -M" "copy-mode -M"'))
@@ -117,9 +121,13 @@ class _Bridge:
 
     def _add_sidebar(self, right_pane: str) -> None:
         width = str(WIDTH)
-        # marked in the invocation that opens it: an opening cut in between would leave a list taken for a session
+        # Marked in the invocation that opens it: an opening cut in between would leave a list taken for a session. The
+        # headers take their row there too: tmux 3.8 forgets the second of two resizes when a program starts between them,
+        # and the session would be drawn as wide as the terminal.
         sidebar = self._ask(["split-window", "-h", "-b", "-d", "-l", width, "-t", right_pane, "-P", "-F", "#{pane_id}",
-                             self._sidebar(right_pane), ";", "set-option", "-p", "-t", LEFT_PANE, MARK, "yes"])
+                             self._sidebar(right_pane), ";", "set-option", "-p", "-t", LEFT_PANE, MARK, "yes", ";",
+                             "set-option", "-p", "-t", LEFT_PANE, TITLE, "sessions", ";",
+                             "set-option", "-g", "pane-border-status", "top"])
         # a resize of the terminal, or a pane opened again, would share the columns out between the two panes
         self._ask(["set-hook", "-g", "window-layout-changed", f"resize-pane -t {sidebar} -x {width}"])
         self._bind_keys(right_pane)

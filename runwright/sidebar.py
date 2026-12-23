@@ -107,6 +107,13 @@ def mark(cli: str) -> tuple[str, int]:
     return TOOLS.get(cli, NO_TOOL)
 
 
+def header(entry: Entry) -> str:
+    """The line above the main area, in tmux's own format, where `#` and `%` count double."""
+    character, colour = mark(entry.cli)
+    words = " · ".join(filter(None, (entry.label, entry.group, entry.model)))
+    return f"#[fg=colour{colour}]{character}#[default] {words.replace('#', '##').replace('%', '%%')}"
+
+
 def layout(entries: Iterable[Entry], shown: str | None) -> list[Line]:
     """The lines of the list. The free rows before and after the session shown hold the edges of its frame: no line moves
     when another one is shown."""
@@ -295,6 +302,7 @@ class Factory:
                  view: str = bridge.SOCKET, sleep=time.sleep):
         self._right_pane, self._call, self._ports, self._environ = right_pane, call, ports, environ
         self._factory, self._view, self._sleep = factory, view, sleep
+        self._title: str | None = None
         self._client = self._tmux(view, ["display-message", "-p", "-t", right_pane, "#{pane_tty}"]).strip()
 
     def listing(self) -> str:
@@ -318,6 +326,12 @@ class Factory:
                 return True
             self._sleep(CLIENT_PAUSE)
         return False
+
+    def title(self, text: str) -> None:
+        """Write the header above the main area."""
+        if text != self._title:
+            self._tmux(self._view, ["set-option", "-p", "-t", self._right_pane, bridge.TITLE, text])
+            self._title = text
 
     def focus(self) -> None:
         """Give the keyboard to the session shown, as the bridge itself does at a click."""
@@ -443,6 +457,7 @@ class _View:
         self._lines = layout(self._entries, self._shown)
         if self._shown != before:
             self._reveal(self._shown)
+        self._name_what_is_shown()
 
     def _draw(self) -> None:
         height, width = self._size()
@@ -500,7 +515,7 @@ class _View:
             self._show(under)
 
     def _show(self, window: str | None) -> None:
-        entry = next((entry for entry in self._entries if entry.window == window), None)
+        entry = self._entry(window)
         if entry is None:
             return
         self._selection.clear()
@@ -508,6 +523,14 @@ class _View:
             self._shown = window
             self._lines = layout(self._entries, window)
             self._reveal(window)
+            self._name_what_is_shown()
+
+    def _name_what_is_shown(self) -> None:
+        entry = self._entry(self._shown)
+        self._factory.title(header(entry) if entry else "")
+
+    def _entry(self, window: str | None) -> Entry | None:
+        return next((entry for entry in self._entries if entry.window == window), None)
 
     def _scroll_pages(self, pages: int) -> None:
         height, _ = self._size()

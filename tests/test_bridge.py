@@ -4,6 +4,7 @@ is installed, on real servers of its own, never Runwright's nor the director's."
 import fcntl
 import os
 import pty
+import re
 import shutil
 import struct
 import sys
@@ -78,7 +79,9 @@ class OpenBridgeTest(unittest.TestCase):
             ["-g", "default-shell", "/bin/sh"], ["-g", "prefix", "None"], ["-g", "prefix2", "None"], ["-g", "status", "off"],
             ["-g", "mouse", "on"], ["-g", "default-terminal", "tmux-256color"], ["-s", "escape-time", "0"],
             ["-s", "extended-keys", "on"], ["-s", "set-clipboard", "on"], ["-g", "focus-events", "on"],
-            ["-g", "pane-border-style", "fg=colour238"], ["-g", "pane-active-border-style", "fg=colour238"]])
+            ["-g", "pane-border-lines", "heavy"],
+            ["-g", "pane-border-format", " #[bold]#{E:@bridge_title}#[nobold] "],
+            ["-g", "pane-border-style", "fg=colour240"], ["-g", "pane-active-border-style", "fg=colour173"]])
         self.assertEqual(commands[-1][:8], ["new-session", "-d", "-s", "bridge", "-x", "120", "-y", "40"])
 
     def test_c1_the_right_pane_attaches_to_the_factory_again_and_again_and_ends_with_it(self):
@@ -99,7 +102,10 @@ class OpenBridgeTest(unittest.TestCase):
     def test_the_sidebar_is_marked_in_the_invocation_that_opens_it(self):
         self.open()
         [opening] = [commands_of(args) for _, args in self.servers.calls if "split-window" in args]
-        self.assertEqual(opening[1:], [["set-option", "-p", "-t", "=bridge:.{left}", "@bridge_sidebar", "yes"]])
+        left = ["-p", "-t", "=bridge:.{left}"]
+        self.assertEqual(opening[1:], [["set-option", *left, "@bridge_sidebar", "yes"],
+                                       ["set-option", *left, "@bridge_title", "sessions"],
+                                       ["set-option", "-g", "pane-border-status", "top"]])
 
     def test_c2_a_click_gives_the_keyboard_to_the_session_and_none_of_tmuxs_own_keys_is_left(self):
         self.open()
@@ -271,7 +277,13 @@ class RealBridgeTest(unittest.TestCase):
         return next((row.strip("│ ✻▪") for row in self.rows() if row.startswith("│ ")), "")
 
     def row(self, name: str) -> int:
-        return next(number for number, row in enumerate(self.rows(), 1) if name in row)
+        """The row of the terminal, the first one is the header's."""
+        return next(number for number, row in enumerate(self.rows(), 2) if name in row)
+
+    def header(self) -> str:
+        """The header above the main area, its styles left out."""
+        said = self.tmux(self.view, "display-message", "-p", "-t", "=bridge:.1", "#{E:pane-border-format}")
+        return re.sub(r"#\[[^]]*\]", "", said).strip()
 
     def mouse(self, terminal: int, button: int, row: int) -> None:
         os.write(terminal, f"\033[<{button};6;{row}M".encode())
@@ -298,6 +310,7 @@ class RealBridgeTest(unittest.TestCase):
 
         self.mouse(terminal, LEFT_CLICK, self.row("developer"))
         self.until(lambda: self.shown() == "build-12-913a developer")
+        self.until(lambda: self.header() == "✻ build-12-913a developer · orchard · opus")
         os.write(terminal, b"hello\r")
         self.until(lambda: self.screen("=orchard:").count("hello") == 2)  # the echo, then what `cat` read
 
@@ -305,6 +318,24 @@ class RealBridgeTest(unittest.TestCase):
         self.until(lambda: self.rows() == ["machine", *FRAMED_FIRST_MATE])
         os.write(terminal, b"welcome back\r")
         self.until(lambda: self.screen("=machine:first-mate").count("welcome back") == 2)
+
+    def test_c3_the_header_says_a_name_as_it_is_and_follows_a_session_chosen_inside_the_factory(self):
+        captain = self.open("captain #40 #{pid} 100%H", "orchard", "")
+        self.bridge()
+        self.until(lambda: self.header() == "✻ first-mate · machine · sonnet")
+        windows = self.tmux(self.factory, "list-windows", "-a", "-F", "#{@runwright} #{window_id}").splitlines()
+        self.tmux(self.factory, "switch-client", "-t", dict(map(str.split, windows[1:]))[captain])
+        self.until(lambda: self.header() == "✻ captain #40 #{pid} 100%H · orchard")
+        self.assertEqual(self.shown(), "captain #40 #{pid} 100%H")
+
+    def size_of_the_session(self) -> str:
+        """The size the nested client draws for."""
+        return self.tmux(self.factory, "list-clients", "-F", "#{client_width}x#{client_height}").strip()
+
+    def test_c3_the_session_is_drawn_at_the_size_of_the_main_area_its_header_taken_off(self):
+        self.bridge()
+        self.until(lambda: self.shown() == "first-mate")
+        self.assertEqual(self.size_of_the_session(), "63x29")
 
     def test_c2_no_gesture_of_the_mouse_leaves_the_keyboard_in_the_list(self):
         terminal = self.bridge()
@@ -392,6 +423,7 @@ class RealBridgeTest(unittest.TestCase):
             self.until(lambda: len(self.tmux(self.view, "list-panes", "-t", "=bridge:").splitlines()) == 1)
             self.bridge()
         self.until(lambda: self.shown() == "first-mate" and "I am first-mate" in self.main())
+        self.assertEqual(self.size_of_the_session(), "63x29")
         self.assertEqual(self.tmux(self.view, "list-panes", "-t", "=bridge:", "-F", "#{pane_width}"), "36\n63\n")
 
     def test_c5_the_line_under_the_mouse_is_lit_then_goes_out(self):

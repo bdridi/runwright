@@ -1,6 +1,7 @@
 """The bridge's sidebar (specs/features/bridge-sidebar.md): its list, its view and its choices, without a screen."""
 
 import curses
+import re
 import unittest
 from types import SimpleNamespace
 from unittest import mock
@@ -76,6 +77,11 @@ class FakeServers:
         self.windows = [line for line in self.windows if line.split(" ")[1] != window]
         self.shown = picked
 
+    def headers(self) -> list[str]:
+        """What the header said, one after the other, without its styles."""
+        titles = [args[-1] for _, args in self.calls if "@bridge_title" in args]
+        return [re.sub(r"#\[[^]]*\]", "", title) for title in titles]
+
     def switches(self) -> list[str]:
         """What the new clients were attached to."""
         return [args[-1].split(" ")[-1] for _, args in self.calls if "detach-client" in args]
@@ -145,6 +151,18 @@ class ListTest(unittest.TestCase):
     def test_every_row_fills_the_width(self):
         rows = sidebar.render(self.lines, 0, 20, 35, "@1", None)
         self.assertEqual({sum(len(segment.text) for segment in row) for row in rows}, {35})
+
+
+class HeaderTest(unittest.TestCase):
+    def test_c3_it_names_the_mark_the_session_its_project_and_its_model(self):
+        headers = {entry.window: sidebar.header(entry) for entry in sidebar.entries(EXAMPLE)}
+        self.assertEqual(headers["@5"], "#[fg=colour173]✻#[default] build-12-913a developer · orchard · opus")
+        self.assertEqual(headers["@1"], "#[fg=colour173]✻#[default] first-mate · machine · sonnet")
+        self.assertEqual(headers["@2"], "#[fg=colour245]▪#[default] monitor · machine")
+
+    def test_c3_what_tmux_would_expand_in_a_name_is_kept_as_it_is(self):
+        self.assertEqual(sidebar.header(sidebar.Entry("orchard", "@1", "captain #40 #{pid} 100%H", cli="claude")),
+                         "#[fg=colour173]✻#[default] captain ##40 ##{pid} 100%%H · orchard")
 
 
 class OutlineTest(unittest.TestCase):
@@ -403,6 +421,20 @@ class FactoryTest(unittest.TestCase):
             ("runwright", ["copy-mode", "-q", "-t", "%6", ";", "detach-client", "-t", "/dev/ttys042",
                            "-E", "exec tmux -u -L runwright attach-session -t %6"])])
 
+    def test_c3_the_header_is_set_on_the_main_area_when_it_changes_only(self):
+        self.servers.calls.clear()
+        for title in ("one", "one", "two"):
+            self.factory.title(title)
+        self.assertEqual(self.servers.calls, [
+            ("runwright-bridge", ["set-option", "-p", "-t", "%0", "@bridge_title", title]) for title in ("one", "two")])
+
+    def test_c3_a_header_tmux_did_not_take_is_set_again(self):
+        self.servers.set_option = mock.Mock(side_effect=[SessionsUnavailable("tmux did not answer"), ""])
+        with self.assertRaises(SessionsUnavailable):
+            self.factory.title("one")
+        self.factory.title("one")
+        self.assertEqual(self.servers.set_option.call_count, 2)
+
     def test_c2_a_client_on_its_way_is_waited_for(self):
         self.servers.shown, waited = "", []
 
@@ -617,6 +649,24 @@ class RunTest(unittest.TestCase):
         screen.getch = getch
         sidebar.run(screen, factory_on(self.servers), self.written.append, lambda: self.now)
         self.assertIn("│ ✻ build-12-913a developer       │", screen.drawn[-1])
+        self.assertEqual(self.servers.headers(),
+                         ["✻ first-mate · machine · sonnet", "✻ build-12-913a developer · orchard · opus"])
+
+    def test_c3_the_header_follows_a_click_at_once(self):
+        self.play(*report(f"0;5;{row_of('@4')}M"), height=20)
+        self.assertEqual(self.servers.headers(), ["✻ first-mate · machine · sonnet", "▪ build-12-913a run · orchard"])
+
+    def test_c3_the_header_is_empty_over_a_window_that_is_not_listed(self):
+        self.servers.windows.append(" @8    orchard:zsh\n")
+        screen = StubScreen([], 20)
+        keys = iter([NOTHING, ord("q")])
+
+        def getch():
+            self.servers.shown, self.now = "@8", self.now + 2
+            return next(keys)
+        screen.getch = getch
+        sidebar.run(screen, factory_on(self.servers), self.written.append, lambda: self.now)
+        self.assertEqual(self.servers.headers(), ["✻ first-mate · machine · sonnet", ""])
 
     def test_c5_the_mouse_is_asked_for_once_and_given_back_and_curses_never_reads_it(self):
         self.play(curses.KEY_NPAGE, *report("65;5;3M"))

@@ -41,9 +41,12 @@ runwright status           # "Live runs (0)", "Open escalations (0)"
 ### The bridge
 
 `runwright bridge`, typed in your own terminal, shows every open session in one view: the list on the left, by project,
-and the session shown on the right, the first-mate at first. The terminal needs 69 columns or more; narrower, use
+and the session shown on the right, the first-mate at first. The terminal needs 77 columns or more; narrower, use
 `runwright attach`.
 
+- **Read a line**: its mark says which agent tool runs the session, `✻` Claude Code, `◆` Codex, `▪` none (a run, the
+  monitor, the dashboard). Below, dimmed, the model Runwright started it with; a model changed later in the session is
+  not followed. The session shown is framed, and named in the header above it.
 - **Show a session**: click its line; what you type goes to it at once. By the keyboard: F12 (Fn+F12 on a Mac) goes to
   the list and back, the arrows choose, Enter shows. A session left scrolled up, or in one of tmux's menus, comes back at
   its prompt; a question tmux was asking (`kill-window? (y/n)`) is dropped when you show another session.
@@ -53,9 +56,10 @@ and the session shown on the right, the first-mate at first. The terminal needs 
 - **Close it**: `q` in the list, or close the terminal. No session stops, and `runwright bridge` shows the same view.
 - **After an upgrade**: `q`, then `runwright bridge`; an open bridge still runs the former list.
 
-In Apple's Terminal: keep *View > Allow Mouse Reporting* ticked; hold Fn while dragging to select with Terminal itself; a
-new line in Claude is Ctrl+J, a backslash then Enter, or Option+Enter when *Use Option as Meta Key* is ticked (Settings >
-Profiles > Keyboard).
+In Apple's Terminal: keep *View > Allow Mouse Reporting* ticked, and *Unicode East Asian Ambiguous characters are wide*
+unticked (Settings > Profiles > Advanced), else `◆` and the frame are misaligned; hold Fn while dragging to select with
+Terminal itself; a new line in Claude is Ctrl+J, a backslash then Enter, or Option+Enter when *Use Option as Meta Key* is
+ticked (Settings > Profiles > Keyboard).
 
 ## 2. Prepare the project
 
