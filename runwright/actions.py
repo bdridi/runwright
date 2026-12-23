@@ -115,7 +115,8 @@ push.plays_all_in_play = True  # a repo out of the focus may have moved on: a co
 
 
 def open_pull_request(ctx: "ActionContext") -> "ActionResult":
-    """Reuse the branch's PR if there is one, else open it in the repo's GitHub repo."""
+    """Reuse the branch's PR if there is one, else open it in the repo's GitHub repo. One opened on a later pass of
+    the node reruns the other repos' red checks: they ran without its branch."""
     mine, host, project = _slot(ctx), ctx.ports.code_host, _host_project(ctx)
     existing = host.find_pull_request(project, mine["branch"])
     mine.pop("no_changes", None)
@@ -124,7 +125,22 @@ def open_pull_request(ctx: "ActionContext") -> "ActionResult":
         return _skipped(mine)
     pr, reused = existing or _open(ctx, project, mine["branch"]), existing is not None
     mine.update(pr=pr.number, pr_url=getattr(pr, "url", "") or "")
+    if not reused:
+        _rerun_red_checks_of_the_other_repos(ctx)
     return ActionResult("ok", {"pr": pr.number, **({"reused": True} if reused else {})})
+
+
+def _rerun_red_checks_of_the_other_repos(ctx: "ActionContext") -> None:
+    """Only on a later pass of the node: without it, `wait_ci` would read again a red from before this repo's branch
+    was pushed."""
+    host, slots = ctx.ports.code_host, ctx.state.context.get("repos") or {}
+    others = [other for name, other in slots.items() if name != ctx.repo["name"] and other.get("pr") is not None]
+    if not others or ctx.state.passes.get(ctx.state.node, 1) <= 1:
+        return
+    for other in others:
+        project = other.get("project") or ctx.state.project
+        if host.ci_status(project, other["pr"]) == "red":
+            host.rerun_ci(project, other["pr"])
 
 
 def wait_ci(ctx: "ActionContext") -> "ActionResult":

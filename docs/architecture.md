@@ -753,6 +753,8 @@ folder, named like the GitHub repo of `project` (like the folder if `project` is
   `send_back` to `proof`; going back to `publish` automatically is out of scope. A
   monorepo (a single repo, `home` or not) is its own code repo: the plan and the code share the worktree and
   go out in a single PR.
+  A pull request newly opened on a later pass of its node (`open_pull_request`, the home entering play after a first
+  `publish`) reruns the red checks of the other repos' pull requests: they ran without its branch.
 - **Contracts between repos**: the engine knows nothing about them. The architect writes the contract in the home; each
   code repo has its sync command (in its `AGENTS.md`), run by the developer as a task of the plan, which reads in the
   clone of the home the branch of the same name as its own, else `origin/main`; its CI checks the copy the same way.
