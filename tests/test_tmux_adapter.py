@@ -289,8 +289,11 @@ class AliveTest(TmuxCase):
         handle = self.open()
         for separator in "\u2028\x85\x0b\n":
             with self.subTest(separator=separator):
-                self.assertTrue(self.sessions.terminal_alive(self.open(group=f"my{separator}app")))
+                beside = self.open(group=f"my{separator}app")
+                self.assertTrue(self.sessions.terminal_alive(beside))
                 self.assertTrue(self.sessions.terminal_alive(handle))
+                if separator != "\n":  # tmux itself ends its lines with it
+                    self.assertEqual(self.sessions._panes()[beside].session, f"my{separator}app")
 
 
 class CloseTest(TmuxCase):
