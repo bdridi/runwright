@@ -1,6 +1,7 @@
 """The bridge's sidebar (specs/features/bridge-sidebar.md): its list, its view and its choices, without a screen."""
 
 import curses
+import io
 import re
 import unittest
 from types import SimpleNamespace
@@ -292,53 +293,41 @@ class HoverTest(unittest.TestCase):
 
 class ColoursTest(unittest.TestCase):
     def palette(self, colours: int) -> sidebar.Palette:
-        for name, double in (("has_colors", lambda: colours > 0), ("init_pair", self.pairs_made),
-                             ("color_pair", lambda number: number << 8)):
-            patch = mock.patch.object(curses, name, double)
+        for patch in (mock.patch.object(curses, "has_colors", lambda: colours > 0),
+                      mock.patch.object(curses, "COLORS", colours, create=True)):
             patch.start()
             self.addCleanup(patch.stop)
-        patch = mock.patch.object(curses, "COLORS", colours, create=True)
-        patch.start()
-        self.addCleanup(patch.stop)
         return sidebar.Palette()
 
-    def setUp(self):
-        self.pairs: dict[int, tuple[int, int]] = {}
-        self.lit = sidebar.Segment("monitor", "plain", lit=True)
-
-    def pairs_made(self, number, text, background):
-        self.pairs[number] = (text, background)
+    def drawn_as(self, style: str, colours: int = 256, lit: bool = False) -> str:
+        return sidebar.attributes(sidebar.Segment("", style, lit), self.palette(colours))
 
     def test_c5_the_band_follows_the_background_of_the_terminal(self):
         palette = self.palette(256)
-        for theme, band in (("unknown", (16, 250)), ("light", (16, 253)), ("dark", (231, 238)), ("light", (16, 253))):
+        for theme, band in (("unknown", "38;5;16;48;5;250"), ("light", "38;5;16;48;5;253"), ("dark", "38;5;231;48;5;238")):
             palette.theme = theme
-            self.assertEqual(self.pairs[sidebar.attributes(self.lit, palette) >> 8], band)
-        self.assertEqual(len(self.pairs), 3)  # each pair is made once
+            self.assertEqual(sidebar.attributes(sidebar.Segment("monitor", "plain", lit=True), palette), band)
 
     def test_c5_without_256_colours_the_band_is_in_reverse_video(self):
         for colours in (0, 8):
-            self.assertEqual(sidebar.attributes(self.lit, self.palette(colours)), curses.A_REVERSE)
+            self.assertEqual(self.drawn_as("plain", colours, lit=True), sidebar.REVERSE)
 
     def test_c1_each_agent_tool_has_its_colour_and_a_model_is_dimmed(self):
-        palette = self.palette(256)
-        for style, colour in (("tool:claude", 173), ("tool:codex", 110), ("tool:", 245)):
-            self.assertEqual(self.pairs[sidebar.attributes(sidebar.Segment("✻", style), palette) >> 8], (colour, -1))
-        self.assertEqual(sidebar.attributes(sidebar.Segment("opus", "model"), palette), curses.A_DIM)
-        self.assertEqual(self.pairs[sidebar.attributes(sidebar.Segment("│", "outline"), palette) >> 8], (173, -1))
+        styles = {"tool:claude": "38;5;173", "tool:codex": "38;5;110", "tool:": "38;5;245", "outline": "38;5;173",
+                  "model": sidebar.DIM, "more": sidebar.DIM, "heading": sidebar.BOLD, "plain": sidebar.PLAIN}
+        self.assertEqual({style: self.drawn_as(style) for style in styles}, styles)
 
-    def test_c4_without_colours_the_marks_and_the_models_are_still_there(self):
-        rows = sidebar.render(layout(sidebar.entries(EXAMPLE)), 0, 30, 35, "@1", "@5")
+    def test_c4_without_colours_the_marks_the_models_and_the_frame_are_still_there(self):
         for colours in (0, 8):
-            palette = self.palette(colours)
-            drawn_with = {sidebar.attributes(segment, palette) for row in rows for segment in row if not segment.lit}
-            self.assertEqual(drawn_with, {curses.A_NORMAL, curses.A_BOLD, curses.A_DIM})
-        self.assertEqual(self.pairs, {})
+            for style in ("tool:claude", "tool:codex", "tool:", "outline", "plain"):
+                self.assertEqual(self.drawn_as(style, colours), sidebar.PLAIN)
 
-    def test_a_projects_name_is_bold_a_session_plain_and_a_mark_dimmed(self):
-        palette = self.palette(256)
-        styles = {"heading": curses.A_BOLD, "plain": curses.A_NORMAL, "more": curses.A_DIM}
-        self.assertEqual({style: sidebar.attributes(sidebar.Segment("", style), palette) for style in styles}, styles)
+    def test_c2_the_frame_and_the_marks_are_put_at_their_column(self):
+        rows = sidebar.render(layout(sidebar.entries(EXAMPLE)), 0, 30, 35, "@1", None)
+        [name] = [row for row in rows if len(row) == 4 and "first-mate" in row[2].text]
+        self.assertTrue(sidebar.painted(name, 35, self.palette(256)).endswith("\033[35G\033[0;38;5;173m│"))
+        more = [sidebar.Segment("machine".ljust(27), "heading"), sidebar.Segment("▲ 2 more", "more")]
+        self.assertIn("\033[28G\033[0;2m▲ 2 more", sidebar.painted(more, 35, self.palette(256)))
 
     def test_c5_the_terminals_answer_says_its_background(self):
         for reply, theme in (("]11;rgb:ffff/ffff/ffff", "light"), ("]11;rgb:0000/0000/0000", "dark"),
@@ -346,6 +335,32 @@ class ColoursTest(unittest.TestCase):
                              ("]11;rgb:ffff/ff", None), ("]11;rgb:zz/zz/zz", None), ("[<0;1;1M", None), ("", None)):
             with self.subTest(reply=reply):
                 self.assertEqual(sidebar.theme_of(reply), theme)
+
+
+class CellsTest(unittest.TestCase):
+    """A name is counted in the cells of the terminal: the title of an issue holds accents and emojis."""
+
+    def test_a_character_takes_the_cells_tmux_draws_it_on(self):
+        for text, width in (("build", 5), ("日本", 4), ("한", 2), ("🚀", 2), ("✅", 2), ("e\u0301te\u0301", 3), ("❤", 1),
+                            ("❤\ufe0f", 2), ("⚡\ufe0f", 2), ("1\ufe0f\u20e3", 2), ("👩\u200d💻", 2), ("👍🏽", 2), ("👍 🏽", 5),
+                            ("🇫🇷", 2), ("🏳\ufe0f\u200d🌈", 2), ("👩💻", 4), ("a\u200db", 2), ("नमस्ते", 4), ("…│✻", 3), ("", 0)):
+            with self.subTest(text=text):
+                self.assertEqual(sidebar.cells(text), width)
+
+    def test_a_text_is_cut_and_filled_to_the_cells_asked(self):
+        for text, fitted in (("🚀 ship", "🚀 ship  "), ("日本語日本語", "日本語日…"), ("a日本語日本", "a日本語… "),
+                             ("e\u0301te\u0301", "été      "), ("👩\u200d💻👩\u200d💻👩\u200d💻👩\u200d💻👩\u200d💻", "👩\u200d💻" * 4 + "…"),
+                             ("123456789", "123456789"), ("1234567890", "12345678…")):
+            with self.subTest(text=text):
+                self.assertEqual(sidebar.fit(text, 9), fitted)
+                self.assertEqual(sidebar.cells(sidebar.fit(text, 9)), 9)
+        self.assertEqual(sidebar.fit("日本", 1), "…")
+
+    def test_c2_the_frame_the_project_and_the_model_are_as_wide_whatever_they_hold(self):
+        entry = sidebar.Entry("日本語" * 9, "@1", "captain 🚀 " + "日本語" * 9, cli="claude", model="é" * 40)
+        for height in (20, 4):
+            rows = sidebar.render(layout([entry]), 6 - height if height < 6 else 0, height, 35, "@1", None)
+            self.assertEqual({sidebar.cells("".join(segment.text for segment in row)) for row in rows}, {35})
 
 
 class LongListTest(unittest.TestCase):
@@ -521,41 +536,36 @@ class FactoryTest(unittest.TestCase):
 
 
 class StubScreen:
-    """A pane, by default shorter than the example's list: feeds the keys, keeps the rows drawn at each turn."""
+    """A pane, by default shorter than the example's list: feeds the keys, keeps the rows it showed at each turn."""
 
     def __init__(self, keys, height=6):
         self.keys, self.height = list(keys), height
-        self.rows: list[str] = []
+        self.painted = [""] * height  # what each row was last told, styles included
         self.drawn: list[list[str]] = []
-        self.repainted = 0
         self.waits: list[int] = []  # the milliseconds given to `getch`, one after the other
-        self.lit: list[str] = []  # the text drawn with an attribute, at the last turn
+        self.happening = lambda: None  # what happens while a key is waited for
+
+    def write(self, sequence):
+        for y, row in re.findall(r"\033\[(\d+);1H(.*?)\033\[K", sequence):
+            self.painted[int(y) - 1] = row
 
     def getch(self):
+        self.drawn.append([re.sub(r"\033\[[\d;]*[mG]", "", row).rstrip() for row in self.painted])
+        self.happening()
         return self.keys.pop(0)
+
+    def lit(self) -> list[str]:
+        """The texts under the band, in reverse video."""
+        return [text.strip() for row in self.painted for text in re.findall(r"\033\[0;7m([^\033]*)", row)]
 
     def getmaxyx(self):
         return self.height, 36
 
-    def erase(self):
-        self.rows, self.lit = [""] * self.height, []
-
-    def move(self, y, x):
-        self.y = y
-
-    def addstr(self, text, attribute):
-        self.rows[self.y] += text
-        if attribute == curses.A_REVERSE:
-            self.lit.append(text.strip())
-
     def refresh(self):
-        self.drawn.append([row.rstrip() for row in self.rows])
+        pass
 
     def timeout(self, milliseconds):
         self.waits.append(milliseconds)
-
-    def redrawwin(self):
-        self.repainted += 1
 
 
 NOTHING = -1  # what `getch` answers when nothing came in time
@@ -576,9 +586,15 @@ class RunTest(unittest.TestCase):
     def play(self, *keys, height=6) -> StubScreen:
         """Feed the keys, then `q`; one more turn is drawn before it."""
         screen = StubScreen([*keys, ord("q")], height)
-        sidebar.run(screen, factory_on(self.servers), self.written.append, lambda: self.now)
+        self.run_on(screen)
         self.assertEqual(screen.keys, [])
         return screen
+
+    def run_on(self, screen, clock=None) -> None:
+        def write(sequence):
+            self.written.append(sequence)
+            screen.write(sequence)
+        sidebar.run(screen, factory_on(self.servers), write, clock or (lambda: self.now))
 
     def test_c2_the_arrows_and_enter_show_a_session(self):
         screen = self.play(curses.KEY_DOWN, ord("j"), curses.KEY_UP, 13, height=20)
@@ -634,11 +650,7 @@ class RunTest(unittest.TestCase):
         self.assertEqual(set(self.servers.switches()), {"%1"})
 
     def test_c6_the_line_under_a_still_mouse_is_lit_when_the_list_moves_under_it(self):
-        lit = []
-        with mock.patch.object(sidebar.Palette, "band", lambda palette: 1), \
-                mock.patch.object(sidebar, "attributes", lambda segment, palette: segment.lit and lit.append(segment.text.strip())):
-            self.play(*report("65;5;3M"), height=8)
-        self.assertEqual(lit, ["▪", "monitor"])
+        self.assertEqual(self.play(*report("65;5;3M"), height=8).lit(), ["▪", "monitor"])
 
     def test_c6_a_line_clicked_after_a_scroll_is_the_one_under_the_mouse(self):
         screen = self.play(curses.KEY_END, *report("0;5;4M"))
@@ -646,14 +658,12 @@ class RunTest(unittest.TestCase):
         self.assertIn("│ ✻ build-12-913a developer       │", screen.drawn[-1])
 
     def test_c6_the_list_scrolls_to_a_session_chosen_inside_the_factory(self):
-        keys = iter([NOTHING, NOTHING, ord("q")])
-        screen = StubScreen([])
+        screen = StubScreen([NOTHING, NOTHING, ord("q")])
 
-        def getch():
+        def chosen():
             self.servers.shown, self.now = "@5", self.now + 2
-            return next(keys)
-        screen.getch = getch
-        sidebar.run(screen, factory_on(self.servers), self.written.append, lambda: self.now)
+        screen.happening = chosen
+        self.run_on(screen)
         self.assertIn("│ ✻ build-12-913a developer       │", screen.drawn[-1])
         self.assertEqual(self.servers.headers(),
                          ["✻ first-mate · machine · sonnet", "✻ build-12-913a developer · orchard · opus"])
@@ -664,14 +674,12 @@ class RunTest(unittest.TestCase):
 
     def test_c3_the_header_is_empty_over_a_window_that_is_not_listed(self):
         self.servers.windows.append(" @8    orchard:zsh\n")
-        screen = StubScreen([], 20)
-        keys = iter([NOTHING, ord("q")])
+        screen = StubScreen([NOTHING, ord("q")], 20)
 
-        def getch():
+        def chosen():
             self.servers.shown, self.now = "@8", self.now + 2
-            return next(keys)
-        screen.getch = getch
-        sidebar.run(screen, factory_on(self.servers), self.written.append, lambda: self.now)
+        screen.happening = chosen
+        self.run_on(screen)
         self.assertEqual(self.servers.headers(), ["✻ first-mate · machine · sonnet", ""])
 
     def test_c5_the_mouse_is_asked_for_once_and_given_back_and_curses_never_reads_it(self):
@@ -682,19 +690,19 @@ class RunTest(unittest.TestCase):
 
     def test_the_mouse_is_given_back_when_the_sidebar_fails(self):
         with self.assertRaises(IndexError):
-            sidebar.run(StubScreen([]), factory_on(self.servers), self.written.append, lambda: self.now)
+            self.run_on(StubScreen([]))
         self.assertEqual(self.written[-1], sidebar.MOUSE_OFF)
 
     def test_c5_the_background_is_asked_at_each_refresh_and_its_answer_read(self):
-        with mock.patch.object(sidebar.Palette, "band", autospec=True, side_effect=lambda palette: palette.theme) as band:
+        with mock.patch.object(sidebar.Palette, "band", autospec=True, side_effect=lambda palette: "7") as band:
             answer = [ord(character) for character in "\033]11;rgb:ffff/ffff/ffff\033\\"]
             self.play(*report("35;5;3M"), *answer, height=20)
             self.assertEqual({call.args[0].theme for call in band.call_args_list}, {"light"})
         self.assertEqual(self.written.count(sidebar.ASK_BACKGROUND), 1)
 
     def test_c2_the_choice_goes_out_once_it_is_shown(self):
-        self.assertEqual("".join(self.play(curses.KEY_DOWN, height=20).lit), "▪monitor")
-        self.assertEqual(self.play(curses.KEY_DOWN, 13, height=20).lit, [])
+        self.assertEqual("".join(self.play(curses.KEY_DOWN, height=20).lit()), "▪monitor")
+        self.assertEqual(self.play(curses.KEY_DOWN, 13, height=20).lit(), [])
 
     def test_no_key_can_stop_the_sidebar_as_a_program(self):
         self.play()
@@ -709,7 +717,7 @@ class RunTest(unittest.TestCase):
         def listed(seconds) -> int:
             self.servers.calls.clear()
             screen = StubScreen([NOTHING, ord("q")])
-            sidebar.run(screen, factory_on(self.servers), self.written.append, lambda: self.now + seconds * len(screen.drawn))
+            self.run_on(screen, lambda: self.now + seconds * len(screen.drawn))
             return sum(args[0] == "list-windows" for _, args in self.servers.calls)
         self.assertEqual((listed(0.5), listed(1)), (1, 2))
 
@@ -726,40 +734,31 @@ class RunTest(unittest.TestCase):
             return listing(args)
         self.servers.list_windows = fail_once
         screen = StubScreen([NOTHING, NOTHING, ord("q")], 20)
-        sidebar.run(screen, factory_on(self.servers), self.written.append, lambda: self.now + 3 * len(screen.drawn))
+        self.run_on(screen, lambda: self.now + 3 * len(screen.drawn))
         self.assertEqual((screen.drawn[0][0], screen.drawn[-1][0]), ("", "machine"))
 
-    def test_a_resized_pane_is_painted_again(self):
-        self.assertEqual(self.play(NOTHING).repainted, 1)
-        self.assertEqual(self.play(curses.KEY_RESIZE).repainted, 2)
+    def rows_told(self, *keys) -> list[int]:
+        """How many rows the terminal was told at each turn that told some."""
+        self.written.clear()
+        self.play(*keys, height=20)
+        return [count for sequence in self.written if (count := sequence.count(";1H"))]
 
-    def test_a_row_that_cannot_be_written_during_a_resize_is_skipped(self):
-        screen = StubScreen([ord("q")])
-        screen.addstr = mock.Mock(side_effect=curses.error)
-        sidebar.run(screen, factory_on(self.servers), self.written.append, lambda: self.now)
+    def test_only_the_rows_that_change_are_told_and_all_of_them_after_a_resize(self):
+        self.assertEqual(self.rows_told(NOTHING), [20])
+        self.assertEqual(self.rows_told(curses.KEY_DOWN), [20, 1])
+        self.assertEqual(self.rows_told(curses.KEY_RESIZE), [20, 20])
 
-    def test_c1_the_marks_are_drawn_whatever_the_locale(self):
-        for known, asked in (({""}, []), ({"C.UTF-8"}, ["C.UTF-8"]), ({"UTF-8"}, ["C.UTF-8", "UTF-8"])):
-            with self.subTest(known=known):
-                current = ["US-ASCII"]
-
-                def setlocale(category, name):
-                    if name and name not in known:
-                        raise sidebar.locale.Error("unsupported locale setting")
-                    if name in known:
-                        current[0] = "UTF-8"
-                with mock.patch.object(sidebar.locale, "setlocale", side_effect=setlocale) as calls, \
-                        mock.patch.object(sidebar.locale, "nl_langinfo", lambda item: current[0]):
-                    sidebar._utf8_locale()
-                self.assertEqual([call.args[1] for call in calls.call_args_list], ["", *asked])
+    def test_c1_the_marks_are_told_in_utf_8_whatever_the_locale(self):
+        latin = io.TextIOWrapper(io.BytesIO(), encoding="iso8859-1")
+        with mock.patch.object(sidebar.sys, "stdout", latin):
+            sidebar._to_terminal("✻")
+        self.assertEqual(latin.buffer.getvalue(), "✻".encode())
 
     def test_q_closes_the_bridge_and_never_the_factory(self):
         with mock.patch.object(sidebar.curses, "wrapper") as wrapper, \
-                mock.patch.object(sidebar.tmux, "call", self.servers), \
-                mock.patch.object(sidebar, "_utf8_locale") as utf8_locale:
+                mock.patch.object(sidebar.tmux, "call", self.servers):
             sidebar.main("%0", SimpleNamespace(store=None))
         wrapper.assert_called_once()
-        utf8_locale.assert_called_once_with()
         self.assertEqual(self.servers.calls[-1], ("runwright-bridge", ["kill-server"]))
 
 

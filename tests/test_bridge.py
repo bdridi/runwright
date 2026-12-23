@@ -16,7 +16,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from runwright import bridge
+from runwright import bridge, sidebar
 from runwright.adapters.tmux import Tmux, call
 from runwright.ports.sessions import MACHINE_GROUP, SessionsUnavailable
 from tests.test_tmux_adapter import commands_of, drained
@@ -217,7 +217,6 @@ from runwright.adapters import tmux
 _, right_pane, factory, view, first_mate = sys.argv
 store = SimpleNamespace(agents=lambda: [{"name": "first-mate", "terminal": first_mate}])
 servers = sidebar.Factory(right_pane, tmux.call, SimpleNamespace(store=store), factory=factory, view=view)
-sidebar._utf8_locale()
 curses.wrapper(sidebar.run, servers)
 servers.close_bridge()
 """
@@ -335,7 +334,7 @@ class RealBridgeTest(unittest.TestCase):
     def test_c3_the_session_is_drawn_at_the_size_of_the_main_area_its_header_taken_off(self):
         self.bridge()
         self.until(lambda: self.shown() == "first-mate")
-        self.assertEqual(self.size_of_the_session(), "63x29")
+        self.until(lambda: self.size_of_the_session() == "63x29")  # tmux spaces the resizes it tells
 
     def test_the_session_has_the_size_of_its_pane_after_another_terminal_brings_a_lost_pane_back(self):
         """The resizes come one after the other while a new client starts in the pane: none may be forgotten."""
@@ -348,6 +347,20 @@ class RealBridgeTest(unittest.TestCase):
                 self.until(lambda: self.size_of_the_session() == f"{columns - 37}x{lines - 1}")
                 time.sleep(0.6)  # it stays so once tmux has told every resize
                 self.assertEqual(self.size_of_the_session(), f"{columns - 37}x{lines - 1}")
+
+    def test_c2_the_frame_is_whole_around_a_name_with_accents_and_emojis(self):
+        names = ["✅ 🚀 Ship 日本語", "e\u0301te\u0301 ❤\ufe0f 👩\u200d💻 👍🏽 🇫🇷 ⚡\ufe0f", "日本語" * 9]
+        for name in names:
+            self.open(f"captain {name}", "orchard", "opus")
+        terminal = self.bridge()
+        self.until(lambda: self.shown() == "first-mate")
+        listed = [number for number, row in enumerate(self.rows(), 2) if "captain" in row]
+        for name, number in zip(names, listed, strict=True):
+            with self.subTest(name=name):
+                self.click(terminal, number)
+                self.until(lambda: self.rows()[number - 2].startswith("│ ✻ captain"))
+                for row in self.rows()[number - 3:number + 1]:
+                    self.assertEqual((row[-1] in "╮│╯", sidebar.cells(row)), (True, 35), row)
 
     def test_c2_no_gesture_of_the_mouse_leaves_the_keyboard_in_the_list(self):
         terminal = self.bridge()
@@ -435,7 +448,7 @@ class RealBridgeTest(unittest.TestCase):
             self.until(lambda: len(self.tmux(self.view, "list-panes", "-t", "=bridge:").splitlines()) == 1)
             self.bridge()
         self.until(lambda: self.shown() == "first-mate" and "I am first-mate" in self.main())
-        self.assertEqual(self.size_of_the_session(), "63x29")
+        self.until(lambda: self.size_of_the_session() == "63x29")  # tmux spaces the resizes it tells
         self.assertEqual(self.tmux(self.view, "list-panes", "-t", "=bridge:", "-F", "#{pane_width}"), "36\n63\n")
 
     def test_c5_the_line_under_the_mouse_is_lit_then_goes_out(self):

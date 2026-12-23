@@ -6,13 +6,13 @@ pane.
 
 import contextlib
 import curses
-import locale
 import math
 import os
 import re
 import shlex
 import sys
 import time
+import unicodedata
 from collections.abc import Iterable
 from typing import NamedTuple
 
@@ -40,6 +40,7 @@ LONGEST_REPLY = 64
 ESCAPE, BELL = 27, 7
 MOUSE_ON = "\033[?1000h\033[?1003h\033[?1006h"  # clicks, moves without a button, in the SGR form: read by hand, since
 MOUSE_OFF = MOUSE_ON.replace("h", "l")         # curses takes a wheel turned down for a move
+NO_WRAP = "\033[?7l"  # a character wider than expected is cut at the edge of the pane, it moves no other row
 ASK_BACKGROUND = "\033]11;?\033\\"
 ARROWS = {curses.KEY_UP: -1, ord("k"): -1, curses.KEY_DOWN: 1, ord("j"): 1}
 PAGES = {curses.KEY_PPAGE: -1, curses.KEY_NPAGE: 1, UP: -1, DOWN: 1}  # the page keys, and a click on a mark
@@ -48,10 +49,17 @@ ENTER = (curses.KEY_ENTER, 10, 13)
 MOUSE = re.compile(r"\[<(\d+);\d+;(\d+)([Mm])")  # a report of the mouse (SGR form), after its Escape
 LEFT, MOVED, WHEEL_UP, WHEEL_DOWN = 0, 32, 64, 65  # its buttons; MOVED is a bit, beside the button held
 HOVER_SECONDS = 1.5  # tmux never says the mouse left the pane: a line it no longer moves on goes out by itself
+PLAIN, BOLD, DIM, REVERSE = "", "1", "2", "7"  # how a text is drawn, as SGR codes
 # The band under the mouse, as (text, background) in 256 colours. The text is set too: the terminal's own would be
 # unreadable the day the terminal changes its theme after it told it.
 BANDS = {"light": (16, 253), "dark": (231, 238), "unknown": (16, 250)}
 BACKGROUND = re.compile(r"\]11;rgb:([0-9a-f]{2})[0-9a-f]{0,2}/([0-9a-f]{2})[0-9a-f]{0,2}/([0-9a-f]{2})[0-9a-f]{0,2}", re.I)
+
+
+# tmux draws an emoji and what completes it (a joined emoji, a skin tone) in the two cells of the first one.
+JOINER, EMOJI_STYLE, SKIN_TONES = "\u200d", "\ufe0f", range(0x1F3FB, 0x1F400)
+WIDE = {"W", "F"}  # the classes of East Asian width that take two cells
+NO_CELL = {"Mn", "Me", "Mc", "Cf"}  # the categories drawn over the character before
 
 
 class Entry(NamedTuple):
@@ -174,7 +182,7 @@ def render(lines: list[Line], top: int, height: int, width: int, shown: str | No
     above, below = hidden(lines, top, height)
     if top > 0:
         more = f"▲ {above} more"
-        rows[0] = [Segment(_fit(pinned(lines, top), width - len(more)), "heading"), Segment(more, "more")]
+        rows[0] = [Segment(fit(pinned(lines, top), width - cells(more)), "heading"), Segment(more, "more")]
     if _goes_on(lines, top, height):
         rows[-1] = [Segment(f"▼ {below} more".rjust(width), "more")]
     return rows
@@ -182,7 +190,7 @@ def render(lines: list[Line], top: int, height: int, width: int, shown: str | No
 
 def _row(line: Line, width: int, shown: str | None, lit: str | None) -> list[Segment]:
     if line.kind == "heading":
-        return [Segment(_fit(line.entry.group, width), "heading")]
+        return [Segment(fit(line.entry.group, width), "heading")]
     if line.kind == "gap":
         return [Segment(" " * width, "plain")]
     if line.kind in EDGES:
@@ -194,10 +202,10 @@ def _row(line: Line, width: int, shown: str | None, lit: str | None) -> list[Seg
 
 def _inside(line: Line, width: int, lit: bool) -> list[Segment]:
     if line.kind == "model":
-        return [Segment(_fit(f"   {line.entry.model}", width), "model", lit)]
+        return [Segment(fit(f"   {line.entry.model}", width), "model", lit)]
     character, _ = mark(line.entry.cli)
     return [Segment(f" {character}", f"tool:{line.entry.cli}", lit),
-            Segment(_fit(f" {line.entry.label}", width - 2), "plain", lit)]
+            Segment(fit(f" {line.entry.label}", width - 2), "plain", lit)]
 
 
 def _window(line: Line) -> str | None:
@@ -208,8 +216,38 @@ def _goes_on(lines: list[Line], top: int, height: int) -> bool:
     return top + height < len(lines)
 
 
-def _fit(text: str, width: int) -> str:
-    return (text if len(text) <= width else f"{text[:max(0, width - 1)]}…").ljust(width)
+def fit(text: str, width: int) -> str:
+    """The text on exactly that many cells of the terminal, cut or filled."""
+    text = unicodedata.normalize("NFC", text)
+    if cells(text) > width:
+        kept = 0
+        while cells(text[:kept + 1]) < width:
+            kept += 1
+        text = f"{text[:kept]}…"
+    return text + " " * (width - cells(text))
+
+
+def cells(text: str) -> int:
+    """The cells tmux draws that text on."""
+    total = last = 0  # `last`: of the character being completed
+    previous = ""
+    for character in text:
+        if character == EMOJI_STYLE:  # makes a narrow sign an emoji, on two cells
+            added = 1 if last == 1 else 0
+            last += added
+        elif last == 2 and (previous == JOINER or ord(character) in SKIN_TONES):
+            added = 0
+        else:
+            added = _cells_of(character)
+            last = added or last
+        total, previous = total + added, character
+    return total
+
+
+def _cells_of(character: str) -> int:
+    if unicodedata.category(character) in NO_CELL:
+        return 0
+    return 2 if unicodedata.east_asian_width(character) in WIDE else 1
 
 
 # ---------- the mouse ----------
@@ -251,37 +289,40 @@ class Selection:
 # ---------- the colours ----------
 
 class Palette:
-    """The colours of the terminal, as curses attributes; `theme` is what it said of its background."""
+    """The colours of the terminal, as it is asked for them (SGR codes); `theme` is what it said of its background."""
 
     def __init__(self):
         self.theme = "unknown"
-        self._pairs: dict[tuple[int, int], int] = {}
 
-    def band(self) -> int:
-        return self._pair(*BANDS[self.theme]) if self._has_colours() else curses.A_REVERSE
+    def band(self) -> str:
+        text, background = BANDS[self.theme]
+        return f"38;5;{text};48;5;{background}" if self._has_colours() else REVERSE
 
-    def text(self, colour: int) -> int:
+    def text(self, colour: int) -> str:
         """That colour on the terminal's own background."""
-        return self._pair(colour, -1) if self._has_colours() else curses.A_NORMAL
+        return f"38;5;{colour}" if self._has_colours() else PLAIN
 
     def _has_colours(self) -> bool:
         return curses.has_colors() and curses.COLORS >= 256
 
-    def _pair(self, text: int, background: int) -> int:
-        if (text, background) not in self._pairs:
-            self._pairs[text, background] = len(self._pairs) + 1
-            curses.init_pair(self._pairs[text, background], text, background)
-        return curses.color_pair(self._pairs[text, background])
 
-
-def attributes(segment: Segment, palette: Palette) -> int:
+def attributes(segment: Segment, palette: Palette) -> str:
     if segment.lit:
         return palette.band()
     if segment.style.startswith("tool:"):
         return palette.text(mark(segment.style.removeprefix("tool:"))[1])
     if segment.style == "outline":
         return palette.text(OUTLINE)
-    return {"heading": curses.A_BOLD, "model": curses.A_DIM, "more": curses.A_DIM}.get(segment.style, curses.A_NORMAL)
+    return {"heading": BOLD, "model": DIM, "more": DIM}.get(segment.style, PLAIN)
+
+
+def painted(row: list[Segment], width: int, palette: Palette) -> str:
+    """A row as the terminal is told it. Its last piece goes to its own column, so that the frame and the marks are in
+    place even after a character drawn on more or fewer cells than expected."""
+    pieces = [f"\033[0;{attributes(segment, palette)}m{segment.text}" for segment in row]
+    if len(row) > 1:
+        pieces.insert(-1, f"\033[{width - cells(row[-1].text) + 1}G")
+    return "".join(pieces)
 
 
 def theme_of(reply: str) -> str | None:
@@ -374,27 +415,16 @@ def refreshed(factory: Factory, last_shown: str | None) -> tuple[list[Entry], st
 
 def main(right_pane: str, ports) -> int:
     """Run in the bridge's left pane until `q`, which closes the bridge and no session."""
-    _utf8_locale()
     factory = Factory(right_pane, tmux.call, ports)
     curses.wrapper(run, factory)
     factory.close_bridge()
     return 0
 
 
-def _utf8_locale() -> None:
-    """curses writes the marks and the frame in the locale's encoding: UTF-8, whatever the director's locale."""
-    with contextlib.suppress(locale.Error):
-        locale.setlocale(locale.LC_ALL, "")
-    for name in ("C.UTF-8", "UTF-8"):  # Linux's name, then macOS's
-        if locale.nl_langinfo(locale.CODESET).upper() == "UTF-8":
-            return
-        with contextlib.suppress(locale.Error):
-            locale.setlocale(locale.LC_CTYPE, name)
-
-
 def _to_terminal(sequence: str) -> None:
-    sys.stdout.write(sequence)
-    sys.stdout.flush()
+    """In UTF-8 whatever the director's locale: tmux reads nothing else."""
+    sys.stdout.buffer.write(sequence.encode())
+    sys.stdout.buffer.flush()
 
 
 def run(screen, factory: Factory, write=_to_terminal, clock=time.monotonic) -> None:
@@ -433,6 +463,7 @@ class _View:
         self._lines: list[Line] = []
         self._shown: str | None = None
         self._top = 0
+        self._painted: dict[int, str] = {}  # the rows on screen
         self._refresh_at = -math.inf
         self._selection, self._palette = Selection(), Palette()
 
@@ -450,7 +481,7 @@ class _View:
         if self._clock() < self._refresh_at:
             return
         self._refresh_at = self._clock() + REFRESH_SECONDS
-        self._screen.redrawwin()  # what was written while tmux resized the pane is broken, and curses does not know it
+        self._painted = {}  # what was written while tmux resized the pane may be broken
         self._write(ASK_BACKGROUND)  # each time: another terminal may be attached
         before = self._shown
         self._entries, self._shown = refreshed(self._factory, before)
@@ -462,13 +493,14 @@ class _View:
     def _draw(self) -> None:
         height, width = self._size()
         self._top = clamp(self._top, self._lines, height)
-        self._screen.erase()
-        for y, row in enumerate(render(self._lines, self._top, height, width, self._shown, self._lit())):
-            with contextlib.suppress(curses.error):  # the pane is being resized
-                self._screen.move(y, 0)
-                for segment in row:
-                    self._screen.addstr(segment.text, attributes(segment, self._palette))
-        self._screen.refresh()
+        self._screen.refresh()  # curses only reads the keys: it has nothing to draw, but clears a pane that was resized
+        rows = render(self._lines, self._top, height, width, self._shown, self._lit())
+        rows += [[]] * (height - len(rows))
+        painting = {y: painted(row, width, self._palette) for y, row in enumerate(rows, 1)}
+        changed = [f"{NO_WRAP}\033[{y};1H{row}\033[0m\033[K" for y, row in painting.items() if self._painted.get(y) != row]
+        if changed:
+            self._write("".join(changed))
+        self._painted = painting
 
     def _obey(self, key: int) -> None:
         if key == ESCAPE:
