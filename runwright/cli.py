@@ -1011,7 +1011,7 @@ def _command(commands, name: str, handler, help: str, examples: list[str] | None
 def _add_launch(commands) -> None:
     sub = _command(commands, "launch", _launch, "Launch a workflow on an issue or a request, in its own terminal.")
     sub.add_argument("workflow")
-    sub.add_argument("--project", required=True, help="owner/repo")
+    sub.add_argument("--project", required=True, help="alias or owner/repo")
     sub.add_argument("--issue", type=int, nargs="+", help="the issue; several only for a shaping (shape)")
     sub.add_argument("--request")
     sub.add_argument("--trust", help="a stricter trust level than the issue's (full, review, supervised…); it can only "
@@ -1023,7 +1023,7 @@ def _add_launch(commands) -> None:
                                                         "(Bug or Task): deduplicated by its signature, queued by "
                                                         "[queue] file_as.")
     target = sub.add_mutually_exclusive_group(required=True)
-    target.add_argument("--project", help="owner/repo of the project the defect is in")
+    target.add_argument("--project", help="alias or owner/repo of the project the defect is in")
     target.add_argument("--runwright", action="store_const", const=None, dest="project_from_config",
                         help="a defect of Runwright itself: the repo of [defects] home")
     sub.add_argument("--type", required=True, choices=filing.TYPES)
@@ -1046,18 +1046,18 @@ def _add_launch(commands) -> None:
     sub = _command(commands, "migrate-fields", _migrate_fields, "Copy the older fields (status, Size, Trust, Mode) into the "
                                                                 "[fields] ones, open and closed issues (docked).",
                    examples=['runwright migrate-fields --project acme/orchard'])
-    sub.add_argument("--project", required=True, help="owner/repo")
+    sub.add_argument("--project", required=True, help="alias or owner/repo")
     sub.add_argument("--status-from", default="Runwright status",
                      help="the older status field (default: Runwright status)")
     sub.add_argument("--mode-from", default="Mode", help="the older mode field (default: Mode)")
     sub = _command(commands, "next", _next, "Launch the issues a run published (or the given ones), by the size rule.")
-    sub.add_argument("--project", required=True, help="owner/repo")
+    sub.add_argument("--project", required=True, help="alias or owner/repo")
     sub.add_argument("--issue", type=int, nargs="+")
     sub.add_argument("--caller", default=_caller(), help="who launches (default: $RUNWRIGHT_CALLER or first-mate)")
     sub = _command(commands, "rework", _rework, "Send an issue back: set its status to rework, unless a spike on it "
                                                 "still runs.",
                    examples=['runwright rework --project orchard --issue 90'])
-    sub.add_argument("--project", required=True, help="owner/repo")
+    sub.add_argument("--project", required=True, help="alias or owner/repo")
     sub.add_argument("--issue", type=int, required=True)
     sub.add_argument("--anyway", action="store_true", help="rework even while a spike on the issue still runs")
     sub.add_argument("--caller", default=_caller(), help="who asks (default: $RUNWRIGHT_CALLER or first-mate)")
@@ -1150,7 +1150,7 @@ def _add_config(commands) -> None:
                         help="add to the config file every setting it lacks, commented out (safe to rerun)")
     sub.add_argument("--machine", action="store_true",
                      help="with --complete: the machine's file (~/.runwright/config.toml), not the project's")
-    sub.add_argument("--project", help="owner/repo (default: the current folder's project)")
+    sub.add_argument("--project", help="alias or owner/repo (default: the current folder's project)")
     sub.add_argument("--issue", type=int, help="also show what a launch of this issue would resolve (needs --project)")
 
 
