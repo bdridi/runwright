@@ -21,9 +21,9 @@ from runwright.cells import cells, fit, printable
 from runwright.ports.sessions import MACHINE_GROUP, SessionsUnavailable
 
 # Spaces, not tabs: tmux writes a tab as `_` when the locale is not UTF-8. A field may be empty; the name comes last: it
-# may hold spaces, which would shift the others' fields.
-LISTING = ("#{@runwright} #{window_id} #{P:#{?#{@runwright_agent},#{pane_id},}} #{s/ /_/:@runwright_cli} #{s/ /_/:@runwright_model} "
-           "#{session_name}:#{window_name}")
+# may hold spaces. In the agent tool and the model, which come from a configuration, all but plain ASCII is a `_`.
+LISTING = ("#{@runwright} #{window_id} #{P:#{?#{@runwright_agent},#{pane_id},}} "
+           "#{s/[^!-~]/_/:@runwright_cli} #{s/[^!-~]/_/:@runwright_model} #{session_name}:#{window_name}")
 OF_A_RUN = re.compile(r"(\S+) (\S+-(?:\d+|req)-[0-9a-f]{4})")  # the window of a run or of its worker: `<kind> <run id>`
 TOOLS = {"claude": ("✻", 173), "codex": ("◆", 110)}  # agent tool -> its mark, one cell wide, and its colour among 256
 NO_TOOL = ("▪", 245)  # the run, the monitor, the dashboard
@@ -91,13 +91,14 @@ class Mouse(NamedTuple):
 # ---------- the list ----------
 
 def entries(listing: str) -> list[Entry]:
-    """The sessions of a `LISTING`, the machine's group first; a window without a handle is not one."""
-    found = [_entry(line) for line in listing.splitlines() if not line.startswith(" ")]
+    """The sessions of a `LISTING`, the machine's group first; a window without a handle is not one, nor is a line that
+    cannot be read. A name may hold what `splitlines` takes for the end of a line."""
+    lines = [line.split(" ", 5) for line in listing.split("\n")]
+    found = [_entry(*fields) for fields in lines if len(fields) == 6 and fields[0]]
     return sorted(found, key=lambda entry: (entry.group != MACHINE_GROUP, entry.group))
 
 
-def _entry(line: str) -> Entry:
-    handle, window, pane, cli, model, name = line.split(" ", 5)
+def _entry(handle: str, window: str, pane: str, cli: str, model: str, name: str) -> Entry:
     group, _, window_name = name.partition(":")
     return Entry(group, window, label(window_name), handle, pane, cli, model)
 
@@ -316,8 +317,8 @@ class Factory:
 
     def shown(self) -> str:
         """The window in the main area; none while the nested client is away."""
-        clients = self._tmux(self._factory, ["list-clients", "-F", "#{client_tty} #{window_id}"]).splitlines()
-        return next((window for client, window in map(str.split, clients) if client == self._client), "")
+        clients = self._tmux(self._factory, ["list-clients", "-F", "#{client_tty} #{window_id}"]).split("\n")
+        return dict(client.partition(" ")[::2] for client in clients).get(self._client, "")
 
     def show(self, entry: Entry) -> bool:
         """Show the agent's own pane, out of the mode (scrolled up, a tree) it was left in; False when it cannot be.

@@ -122,6 +122,14 @@ class ListTest(unittest.TestCase):
         [_, _, _, row, _] = drawn(layout([sidebar.Entry("machine", "@1", "first-mate", cli="claude", model="m" * 60)]))
         self.assertEqual(row, f"│   {'m' * 29}…│")
 
+    def test_only_the_end_of_a_line_ends_a_session(self):
+        names = [f"captain a{separator}b" for separator in "\u2028\u2029\x85\x0b\x0c\x1c\r"]
+        listing = "".join(f"tmux:{number} @{number} %{number} claude opus shop:{name}\n" for number, name in enumerate(names))
+        self.assertEqual([entry.label for entry in sidebar.entries(listing)], names)
+
+    def test_a_line_that_cannot_be_read_does_not_hide_the_others(self):
+        self.assertEqual(sidebar.entries(f"tmux:1 @9 %9 claude\n\nx\n{EXAMPLE}"), self.entries)
+
     def test_c1_a_session_without_an_agent_tool_nor_a_model_does_not_shift_what_follows(self):
         [first_mate, monitor, _, captain, *_] = self.entries
         self.assertEqual((first_mate.cli, first_mate.model), ("claude", "sonnet"))
@@ -492,6 +500,10 @@ class FactoryTest(unittest.TestCase):
         self.assertEqual(self.factory.shown(), "@3")
         self.servers.shown = ""
         self.assertEqual(self.factory.shown(), "")
+
+    def test_a_client_that_shows_nothing_yet_does_not_hide_the_bridges_own(self):
+        self.servers.list_clients = lambda args: "/dev/ttys001 \n\n/dev/ttys042 @3\n"
+        self.assertEqual(self.factory.shown(), "@3")
 
     def test_the_tmux_of_the_sidebars_own_pane_never_reaches_tmux(self):
         environ = {"PATH": "/bin", "TMUX": "/tmp/tmux-1/runwright-bridge,1,0", "TMUX_PANE": "%1"}

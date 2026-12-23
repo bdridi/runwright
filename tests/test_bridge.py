@@ -349,6 +349,18 @@ class RealBridgeTest(unittest.TestCase):
                 time.sleep(0.6)  # it stays so once tmux has told every resize
                 self.assertEqual(self.size_of_the_session(), f"{columns - 37}x{lines - 1}")
 
+    def test_the_list_outlives_whatever_a_name_or_a_model_holds(self):
+        self.sessions.open_terminal("captain a\u2028b\x85c\x9b2J\u202ed", "exec cat", str(self.root), "orch\u2028ard",
+                                    "my\ntool", "op\033[2J\nus \u2028x")
+        terminal = self.bridge()
+        self.until(lambda: self.shown() == "first-mate")
+        self.until(lambda: any("captain" in row for row in self.rows()))
+        self.click(terminal, self.row("captain"))
+        self.until(lambda: self.header().startswith("▪ captain"))
+        self.assertEqual(self.rows()[0], "machine")
+        self.assertEqual(self.shown(), "captain abc2Jd")
+        self.assertRegex(self.header(), "^▪ captain abc2Jd · orchard · op_\\[2J_us_+x$")
+
     def test_c2_the_frame_is_whole_around_a_name_with_accents_and_emojis(self):
         names = ["✅ 🚀 Ship 日本語", "e\u0301te\u0301 ❤\ufe0f 👩\u200d💻 👍🏽 🇫🇷 ⚡\ufe0f", "日本語" * 9]
         for name in names:

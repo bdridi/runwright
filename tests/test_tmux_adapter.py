@@ -285,6 +285,13 @@ class AliveTest(TmuxCase):
     def test_the_space_of_a_tmux_session_name_does_not_hide_its_windows(self):
         self.assertTrue(self.sessions.terminal_alive(self.open(group="my app")))
 
+    def test_what_a_group_holds_never_hides_the_sessions(self):
+        handle = self.open()
+        for separator in "\u2028\x85\x0b\n":
+            with self.subTest(separator=separator):
+                self.assertTrue(self.sessions.terminal_alive(self.open(group=f"my{separator}app")))
+                self.assertTrue(self.sessions.terminal_alive(handle))
+
 
 class CloseTest(TmuxCase):
     def test_c4_closing_a_session_removes_its_window_and_can_be_repeated(self):
