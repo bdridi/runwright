@@ -4,6 +4,7 @@ is installed, on real servers of its own, never Runwright's nor the director's."
 import fcntl
 import os
 import pty
+import re
 import shutil
 import struct
 import sys
@@ -17,6 +18,7 @@ from unittest import mock
 
 from runwright import bridge
 from runwright.adapters.tmux import Tmux, call
+from runwright.cells import cells
 from runwright.ports.sessions import MACHINE_GROUP, SessionsUnavailable
 from tests.test_tmux_adapter import commands_of, drained
 
@@ -48,10 +50,8 @@ class FakeServers:
             return (0, listed) if self.panes else (1, "no server running")
         if "new-session" in words or "split-window" in words:
             pane, self._born = f"%{self._born}", self._born + 1
-            self.panes[pane] = False
+            self.panes[pane] = ["set-option", "-p", "-t", "=bridge:.{left}", "@bridge_sidebar", "yes"] in commands_of(args)
             return 0, f"{pane}\n"
-        if "@bridge_sidebar" in args:
-            self.panes[args[args.index("-t") + 1]] = True
         if "kill-pane" in words:
             del self.panes[args[args.index("-t") + 1]]
         return 0, ""
@@ -80,23 +80,33 @@ class OpenBridgeTest(unittest.TestCase):
             ["-g", "default-shell", "/bin/sh"], ["-g", "prefix", "None"], ["-g", "prefix2", "None"], ["-g", "status", "off"],
             ["-g", "mouse", "on"], ["-g", "default-terminal", "tmux-256color"], ["-s", "escape-time", "0"],
             ["-s", "extended-keys", "on"], ["-s", "set-clipboard", "on"], ["-g", "focus-events", "on"],
-            ["-g", "pane-border-style", "fg=colour238"], ["-g", "pane-active-border-style", "fg=colour238"]])
+            ["-g", "alternate-screen", "off"], ["-g", "history-limit", "0"],
+            ["-g", "pane-border-status", "top"], ["-g", "pane-border-lines", "heavy"],
+            ["-g", "pane-border-format", " #[bold]#{E:@bridge_title}#[nobold] "],
+            ["-g", "pane-border-style", "fg=colour240"], ["-g", "pane-active-border-style", "fg=colour173"]])
         self.assertEqual(commands[-1][:8], ["new-session", "-d", "-s", "bridge", "-x", "120", "-y", "40"])
 
     def test_c1_the_right_pane_attaches_to_the_factory_again_and_again_and_ends_with_it(self):
         self.open()
         [start] = [command for command in self.servers.on("runwright-bridge") if command[0] == "new-session"]
         self.assertEqual(start[-1], "while tmux -L runwright has-session 2>/dev/null; do "
-                                    "env -u TMUX -u TMUX_PANE tmux -L runwright attach-session -t =machine || sleep 1; done; "
+                                    "env -u TMUX -u TMUX_PANE tmux -u -L runwright attach-session -t =machine || sleep 1; done; "
                                     "tmux -L runwright-bridge kill-server")
 
     def test_c1_the_sidebar_is_on_the_left_and_keeps_its_width(self):
         self.open()
         commands = self.servers.on("runwright-bridge")
         [split] = [command for command in commands if command[0] == "split-window"]
-        self.assertEqual(split[:-1], ["split-window", "-h", "-b", "-d", "-l", "28", "-t", "%0", "-P", "-F", "#{pane_id}"])
+        self.assertEqual(split[:-1], ["split-window", "-h", "-b", "-d", "-l", "36", "-t", "%0", "-P", "-F", "#{pane_id}"])
         self.assertRegex(split[-1], r"^exec \S*python\S* \S+/bin/runwright sidebar %0$")
-        self.assertIn(["set-hook", "-g", "window-layout-changed", "resize-pane -t %1 -x 28"], commands)
+        self.assertIn(["set-hook", "-g", "window-layout-changed", "resize-pane -t %1 -x 36"], commands)
+
+    def test_the_sidebar_is_marked_in_the_invocation_that_opens_it(self):
+        self.open()
+        [opening] = [commands_of(args) for _, args in self.servers.calls if "split-window" in args]
+        left = ["-p", "-t", "=bridge:.{left}"]
+        self.assertEqual(opening[1:], [["set-option", *left, "@bridge_sidebar", "yes"],
+                                       ["set-option", *left, "@bridge_title", "sessions"]])
 
     def test_c2_a_click_gives_the_keyboard_to_the_session_and_none_of_tmuxs_own_keys_is_left(self):
         self.open()
@@ -118,7 +128,7 @@ class OpenBridgeTest(unittest.TestCase):
         self.assertEqual(self.open(), 0)
         self.assertEqual([command[0] for command in self.servers.on("runwright-bridge")], ["list-panes", "set-option"])
         self.assertEqual(self.attached.call_args.args[0],
-                         ["tmux", "-L", "runwright-bridge", "attach-session", "-t", "=bridge"])
+                         ["tmux", "-u", "-L", "runwright-bridge", "attach-session", "-t", "=bridge"])
 
     def test_a_bridge_that_lost_its_sidebar_gets_a_new_one(self):
         self.open()
@@ -180,9 +190,9 @@ class OpenBridgeTest(unittest.TestCase):
         self.refused("nothing is open: run `runwright setup`")
 
     def test_it_is_refused_in_a_terminal_too_narrow_for_a_session_beside_the_list(self):
-        self.size = (68, 40)
-        self.refused("this terminal has 68 columns, the bridge needs 69: widen it, or use `runwright attach`")
-        self.size = (69, 40)
+        self.size = (76, 40)
+        self.refused("this terminal has 76 columns, the bridge needs 77: widen it, or use `runwright attach`")
+        self.size = (77, 40)
         self.assertEqual(self.open(), 0)
 
     def test_a_view_tmux_cannot_build_is_said(self):
@@ -196,6 +206,10 @@ class OpenBridgeTest(unittest.TestCase):
 
 
 LEFT_CLICK, MOVE = 0, 35
+FRAMED_FIRST_MATE = ["╭─────────────────────────────────╮",
+                     "│ ✻ first-mate                    │",
+                     "│   sonnet                        │",
+                     "╰─────────────────────────────────╯"]
 SIDEBAR = """\
 import curses, sys
 from types import SimpleNamespace
@@ -222,24 +236,24 @@ class RealBridgeTest(unittest.TestCase):
                         "TERM": "xterm-256color", "LC_ALL": "C.UTF-8", "PYTHONPATH": str(Path(__file__).resolve().parent.parent)}
         self.addCleanup(self.tmux, self.factory, "kill-server")
         self.sessions = Tmux(socket=self.factory, sleep=lambda seconds: None, environ=self.environ)
-        self.first_mate = self.open("first-mate", MACHINE_GROUP)
-        self.developer = self.open("developer build-12-913a", "orchard")
+        self.first_mate = self.open("first-mate", MACHINE_GROUP, "sonnet")
+        self.developer = self.open("developer build-12-913a", "orchard", "opus")
         (self.root / "sidebar.py").write_text(SIDEBAR)
 
     def tmux(self, socket: str, *args) -> str:
         return call(list(args), socket, self.environ)[1]
 
-    def open(self, title: str, group: str) -> str:
-        return self.sessions.open_terminal(title, f"echo I am {title}; exec cat", str(self.root), group)
+    def open(self, title: str, group: str, model: str) -> str:
+        return self.sessions.open_terminal(title, f"echo I am {title}; exec cat", str(self.root), group, "claude", model)
 
-    def bridge(self) -> int:
-        """Open the bridge in a terminal of its own, 100 columns by 30; return the other end of the terminal."""
+    def bridge(self, columns: int = 100, lines: int = 30) -> int:
+        """Open the bridge in a terminal of its own; return the other end of the terminal."""
         code = (f"from runwright import bridge; bridge.open_bridge(factory={self.factory!r}, view={self.view!r}, "
                 f"sidebar=lambda pane: f'exec {sys.executable} {self.root}/sidebar.py {{pane}} {self.factory} {self.view} "
                 f"{self.first_mate}')")
         pid, terminal = pty.fork()
         if pid == 0:
-            resize(0, 30, 100)
+            resize(0, lines, columns)
             os.execve(sys.executable, [sys.executable, "-c", code], self.environ)
         self.addCleanup(self.leave, pid)
         threading.Thread(target=drained, args=(terminal,), daemon=True).start()
@@ -257,6 +271,19 @@ class RealBridgeTest(unittest.TestCase):
 
     def rows(self) -> list[str]:
         return self.tmux(self.view, "capture-pane", "-p", "-t", "=bridge:.0").rstrip().splitlines()
+
+    def shown(self) -> str:
+        """The session the list says is shown."""
+        return next((row.strip("│ ✻▪") for row in self.rows() if row.startswith("│ ")), "")
+
+    def row(self, name: str) -> int:
+        """The row of the terminal, the first one is the header's."""
+        return next(number for number, row in enumerate(self.rows(), 2) if name in row)
+
+    def header(self) -> str:
+        """The header above the main area, its styles left out."""
+        said = self.tmux(self.view, "display-message", "-p", "-t", "=bridge:.1", "#{E:pane-border-format}")
+        return re.sub(r"#\[[^]]*\]", "", said).strip()
 
     def mouse(self, terminal: int, button: int, row: int) -> None:
         os.write(terminal, f"\033[<{button};6;{row}M".encode())
@@ -277,39 +304,108 @@ class RealBridgeTest(unittest.TestCase):
 
     def test_c1_c2_c3_a_click_shows_a_session_and_the_first_mate_comes_back_when_it_closes(self):
         terminal = self.bridge()
-        self.until(lambda: self.rows() == ["machine", "> first-mate", "orchard", "  build-12-913a  developer"])
-        self.assertEqual(self.tmux(self.view, "display-message", "-p", "-t", "=bridge:.0", "#{pane_width}"), "28\n")
+        self.until(lambda: self.rows() == ["machine", *FRAMED_FIRST_MATE,
+                                           "orchard", "", "  ✻ build-12-913a developer", "    opus"])
+        self.assertEqual(self.tmux(self.view, "display-message", "-p", "-t", "=bridge:.0", "#{pane_width}"), "36\n")
 
-        self.mouse(terminal, LEFT_CLICK, 4)
-        self.until(lambda: self.rows()[-1:] == ["> build-12-913a  developer"])
+        self.mouse(terminal, LEFT_CLICK, self.row("developer"))
+        self.until(lambda: self.shown() == "build-12-913a developer")
+        self.until(lambda: self.header() == "✻ build-12-913a developer · orchard · opus")
         os.write(terminal, b"hello\r")
         self.until(lambda: self.screen("=orchard:").count("hello") == 2)  # the echo, then what `cat` read
 
         self.sessions.close_terminal(self.developer)
-        self.until(lambda: self.rows() == ["machine", "> first-mate"])
+        self.until(lambda: self.rows() == ["machine", *FRAMED_FIRST_MATE])
         os.write(terminal, b"welcome back\r")
         self.until(lambda: self.screen("=machine:first-mate").count("welcome back") == 2)
 
+    def test_c3_the_header_says_a_name_as_it_is_and_follows_a_session_chosen_inside_the_factory(self):
+        captain = self.open("captain #40 #{pid} 100%H", "orchard;", "opus plan")
+        self.bridge()
+        self.until(lambda: self.header() == "✻ first-mate · machine · sonnet")
+        windows = self.tmux(self.factory, "list-windows", "-a", "-F", "#{@runwright} #{window_id}").splitlines()
+        self.tmux(self.factory, "switch-client", "-t", dict(map(str.split, windows[1:]))[captain])
+        self.until(lambda: self.header() == "✻ captain #40 #{pid} 100%H · orchard; · opus_plan")
+        self.assertEqual(self.shown(), "captain #40 #{pid} 100%H")
+
+    def size_of_the_session(self) -> str:
+        """The size the nested client draws for."""
+        return self.tmux(self.factory, "list-clients", "-F", "#{client_width}x#{client_height}").strip()
+
+    def test_c3_the_session_is_drawn_at_the_size_of_the_main_area_its_header_taken_off(self):
+        self.bridge()
+        self.until(lambda: self.shown() == "first-mate")
+        self.until(lambda: self.size_of_the_session() == "63x29")  # tmux spaces the resizes it tells
+
+    def test_the_session_has_the_size_of_its_pane_after_another_terminal_brings_a_lost_pane_back(self):
+        """The resizes come one after the other while a new client starts in the pane: none may be forgotten."""
+        self.bridge(200, 50)
+        for lost, columns, lines in ((0, 110, 30), (1, 200, 50), (0, 90, 24), (1, 130, 40), (0, 200, 50), (1, 110, 30)):
+            self.until(lambda: self.shown() == "first-mate" and "I am first-mate" in self.main())
+            self.tmux(self.view, "kill-pane", "-t", f"=bridge:.{lost}")
+            self.bridge(columns, lines)
+            with self.subTest(lost=lost, columns=columns):
+                self.until(lambda: self.size_of_the_session() == f"{columns - 37}x{lines - 1}")
+                time.sleep(0.6)  # it stays so once tmux has told every resize
+                self.assertEqual(self.size_of_the_session(), f"{columns - 37}x{lines - 1}")
+
+    def test_the_list_outlives_whatever_a_name_or_a_model_holds(self):
+        self.sessions.open_terminal("captain a\u2028b\x85c\x9b2J\u202ed", "exec cat", str(self.root), "orch\u2028ard",
+                                    "my \ntool", "op\033[2J\nus \u2028x")
+        terminal = self.bridge()
+        self.until(lambda: self.shown() == "first-mate")
+        self.until(lambda: any("captain" in row for row in self.rows()))
+        self.click(terminal, self.row("captain"))
+        self.until(lambda: self.header().startswith("▪ captain"))
+        self.assertEqual(self.rows()[0], "machine")
+        self.assertEqual(self.shown(), "captain abc2Jd")
+        self.assertRegex(self.header(), "^▪ captain abc2Jd · orchard · op_\\[2J_us_+x$")
+
+    def test_c2_the_frame_is_whole_around_signs_drawn_wider_than_expected(self):
+        self.sessions.open_terminal("captain " + "✌" * 20, "exec cat", str(self.root), "orchard", "claude", "opus")
+        terminal = self.bridge()
+        self.until(lambda: any("captain" in row for row in self.rows()))
+        self.click(terminal, self.row("captain"))
+        self.until(lambda: self.shown().startswith("captain"))
+        self.until(lambda: any(row.startswith("│") and "captain" in row for row in self.rows()))
+        rows = self.rows()
+        above = next(number for number, row in enumerate(rows) if "captain" in row) - 1
+        self.assertEqual([row[-1:] for row in rows[above:above + 4]], ["╮", "│", "│", "╯"])
+
+    def test_c2_the_frame_is_whole_around_a_name_with_accents_and_emojis(self):
+        names = ["✅ 🚀 Ship 日本語", "e\u0301te\u0301 ❤\ufe0f 👩\u200d💻 👍🏽 🇫🇷 ⚡\ufe0f", "日本語" * 9]
+        for name in names:
+            self.open(f"captain {name}", "orchard", "opus")
+        terminal = self.bridge()
+        self.until(lambda: self.shown() == "first-mate")
+        listed = [number for number, row in enumerate(self.rows(), 2) if "captain" in row]
+        for name, number in zip(names, listed, strict=True):
+            with self.subTest(name=name):
+                self.click(terminal, number)
+                self.until(lambda: self.rows()[number - 2].startswith("│ ✻ captain"))
+                for row in self.rows()[number - 3:number + 1]:
+                    self.assertEqual((row[-1] in "╮│╯", cells(row)), (True, 35), row)
+
     def test_c2_no_gesture_of_the_mouse_leaves_the_keyboard_in_the_list(self):
         terminal = self.bridge()
-        self.until(lambda: len(self.rows()) == 4)
+        self.until(lambda: self.shown() == "first-mate")
         middle, right, control, option = 1, 2, 16, 8
         for button, times in ((LEFT_CLICK, 1), (LEFT_CLICK, 2), (LEFT_CLICK, 3), (middle, 1), (right, 1), (control, 1),
                               (option + right, 1), (option, 1)):
             with self.subTest(button=button, times=times):
                 for _ in range(times):
-                    self.click(terminal, 2, button)
+                    self.click(terminal, self.row("first-mate"), button)
                 time.sleep(0.5)  # tmux waits 0.3 second before it says a double click
                 self.assertEqual(self.active(), "1")
-        self.assertEqual(self.tmux(self.view, "list-panes", "-t", "=bridge:", "-F", "#{pane_width}"), "28\n71\n")
+        self.assertEqual(self.tmux(self.view, "list-panes", "-t", "=bridge:", "-F", "#{pane_width}"), "36\n63\n")
         os.write(terminal, b"\033[24~")
         self.until(lambda: self.active() == "0")
-        self.click(terminal, 2)
+        self.click(terminal, self.row("first-mate"))
         self.until(lambda: self.active() == "1")
 
     def test_c2_a_question_or_a_menu_left_open_is_not_answered_by_what_is_typed_in_the_next_session(self):
         terminal = self.bridge()
-        self.until(lambda: len(self.rows()) == 4)
+        self.until(lambda: self.shown() == "first-mate")
 
         def ask():
             os.write(terminal, b"\002&")
@@ -320,11 +416,11 @@ class RealBridgeTest(unittest.TestCase):
                 self.factory, "display-menu", "-c", client, "-t", client, "-x", "2", "-y", "9", "kill it", "y", "kill-window")).start()
         for opened, seen in ((ask, "kill-window developer"), (menu, "kill it")):
             with self.subTest(seen=seen):
-                self.click(terminal, 4)
-                self.until(lambda: "I am developer" in self.main() and self.rows()[-1].startswith(">"))
+                self.click(terminal, self.row("developer"))
+                self.until(lambda: "I am developer" in self.main() and self.shown().endswith("developer"))
                 opened()
                 self.until(lambda: seen in self.main())
-                self.click(terminal, 2)
+                self.click(terminal, self.row("first-mate"))
                 self.until(lambda: "I am first-mate" in self.main())
                 os.write(terminal, f"yes, {seen}\r".encode())
                 self.until(lambda: self.screen("=machine:first-mate").count(f"yes, {seen}") == 2)
@@ -339,8 +435,8 @@ class RealBridgeTest(unittest.TestCase):
             f"while True:\n    with open({str(heard)!r}, 'ab') as file:\n        file.write(os.read(0, 100))\n")
         self.sessions.open_terminal("listener", f"exec {sys.executable} {self.root}/listen.py", str(self.root), MACHINE_GROUP)
         terminal = self.bridge()
-        self.until(lambda: self.rows()[2:3] == ["  listener"])
-        self.click(terminal, 3)
+        self.until(lambda: "  ▪ listener" in self.rows())
+        self.click(terminal, self.row("listener"))
         self.until(lambda: "listening" in self.main())
         os.write(terminal, b"\033\r")
         time.sleep(0.2)
@@ -350,9 +446,9 @@ class RealBridgeTest(unittest.TestCase):
 
     def test_c4_a_key_typed_right_after_a_click_is_never_a_command_of_the_list(self):
         terminal = self.bridge()
-        self.until(lambda: len(self.rows()) == 4)
+        self.until(lambda: self.shown() == "first-mate")
         for pause in (0, 0.01, 0.03, 0.05):
-            self.click(terminal, 4 if self.rows()[1].startswith(">") else 2)
+            self.click(terminal, self.row("developer" if self.shown() == "first-mate" else "first-mate"))
             time.sleep(pause)
             os.write(terminal, b"q")
             time.sleep(0.3)
@@ -360,40 +456,41 @@ class RealBridgeTest(unittest.TestCase):
 
     def test_the_list_is_whole_and_as_wide_after_the_terminal_is_resized(self):
         terminal = self.bridge()
-        self.until(lambda: len(self.rows()) == 4)
+        self.until(lambda: self.shown() == "first-mate")
         listed = self.rows()
         for columns in (*range(60, 200, 5), 90):
             resize(terminal, 30, columns)
         self.until(lambda: self.tmux(self.view, "display-message", "-p", "-t", "=bridge:", "#{window_width}") == "90\n")
-        self.until(lambda: self.tmux(self.view, "display-message", "-p", "-t", "=bridge:.0", "#{pane_width}") == "28\n")
+        self.until(lambda: self.tmux(self.view, "display-message", "-p", "-t", "=bridge:.0", "#{pane_width}") == "36\n")
         self.until(lambda: self.rows() == listed)
 
     def test_c4_a_bridge_that_lost_a_pane_is_whole_again_when_it_is_opened_again(self):
         self.bridge()
         for lost in ("0", "1"):
-            self.until(lambda: self.rows()[1:2] == ["> first-mate"] and "I am first-mate" in self.main())
+            self.until(lambda: self.shown() == "first-mate" and "I am first-mate" in self.main())
             self.tmux(self.view, "kill-pane", "-t", f"=bridge:.{lost}")
             self.until(lambda: len(self.tmux(self.view, "list-panes", "-t", "=bridge:").splitlines()) == 1)
             self.bridge()
-        self.until(lambda: self.rows()[1:2] == ["> first-mate"] and "I am first-mate" in self.main())
-        self.assertEqual(self.tmux(self.view, "list-panes", "-t", "=bridge:", "-F", "#{pane_width}"), "28\n71\n")
+        self.until(lambda: self.shown() == "first-mate" and "I am first-mate" in self.main())
+        self.until(lambda: self.size_of_the_session() == "63x29")  # tmux spaces the resizes it tells
+        self.assertEqual(self.tmux(self.view, "list-panes", "-t", "=bridge:", "-F", "#{pane_width}"), "36\n63\n")
 
     def test_c5_the_line_under_the_mouse_is_lit_then_goes_out(self):
         terminal = self.bridge()
-        self.until(lambda: len(self.rows()) == 4)
-        lit = "\033[38;5;16m\033[48;5;250m  build-12"
+        self.until(lambda: self.shown() == "first-mate")
+        lit = "\033[38;5;16m\033[48;5;250m ✻ build-12"
 
         def drawn() -> str:
             return self.tmux(self.view, "capture-pane", "-p", "-e", "-t", "=bridge:.0")
         self.assertNotIn(lit, drawn())
-        self.mouse(terminal, MOVE, 4)
+        self.mouse(terminal, MOVE, self.row("developer"))
         self.until(lambda: lit in drawn())
         self.until(lambda: lit not in drawn())
 
     def test_c4_closing_the_bridge_or_its_terminal_stops_no_session(self):
         for close in ("the terminal", "q"):
             terminal = self.bridge()
-            self.until(lambda: self.tmux(self.view, "list-clients") != "" and "> first-mate" in self.rows())
+            self.until(lambda: self.tmux(self.view, "list-clients") != "" and self.shown() == "first-mate")
             if close == "q":
                 os.write(terminal, b"\033[24~")  # F12: the sidebar has the keyboard
                 self.until(lambda: self.tmux(self.view, "display-message", "-p", "-t", "=bridge:", "#{pane_index}") == "0\n")

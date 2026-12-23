@@ -72,8 +72,11 @@ runwright/
   bridge.py                     `runwright bridge`: builds the view on its own tmux server (`runwright-bridge`: the sidebar, and a
                                 client of Runwright's server nested beside it) and attaches the director to it; only a view,
                                 it speaks to tmux itself, not through the `Sessions` port
-  sidebar.py                    the bridge's left pane: the windows that carry a handle, by project, its view (scroll, marks),
-                                the mouse and the keys, and the session it shows; the only module that needs `curses`
+  sidebar.py                    the bridge's left pane: the windows that carry a handle, by project, with the agent tool
+                                and the model written on each (`@runwright_cli`, `@runwright_model`); its view (scroll,
+                                frame), the mouse and the keys, and the session it shows, which it names in the header
+                                (`@bridge_title`, the top border of the right pane); the only module that needs `curses`
+  cells.py                      the width of a text in cells of the terminal, as tmux draws it; its cut to a width
   folder_trust.py               `runwright trust`: each agent tool asks its question once, in a session the director attends
   tool_trust.py                 whether an agent tool (Claude Code) trusts a folder: read in its file, never written
   capacity.py                   the lanes by family: how many, from which layer, who occupies them, what is refused (§8.5)
@@ -87,7 +90,8 @@ runwright/
   ports/code_host.py            Protocol CodeHost + dataclasses
   ports/mail.py                 Protocol Mail: the mailboxes, by address (ADR 0010)
   ports/worktrees.py            Protocol Worktrees: the folder of a run's branch (ADR 0009)
-  ports/sessions.py             Protocol Sessions: where the agents run, can be seen and typed to (ADR 0011) + Worker
+  ports/sessions.py             Protocol Sessions: where the agents run, can be seen and typed to (ADR 0011) + Worker;
+                                `open_terminal(…, cli="", model="")`: the agent tool and the model it runs, only shown
   ports/event_store.py          Protocol EventStore + dataclasses
   adapters/fake_code_host.py    in memory
   adapters/github.py            through `gh` (subprocess)
@@ -96,7 +100,8 @@ runwright/
   adapters/git_worktrees.py     through `git` (subprocess), under `~/.runwright/worktrees/`
   adapters/fake_sessions.py     in memory: workers, sessions; scriptable (programmed worker answers)
   adapters/tmux.py              through `tmux` (subprocess): a session is a window of Runwright's own server
-                                (`@runwright`), its agent the pane that carries the handle, whatever stands beside it
+                                (`@runwright`), its agent the pane that carries the handle, whatever stands beside it;
+                                the agent's tool and model are on the window too, each when there is one, for the bridge
   adapters/sqlite_mail.py       the mail in SQLite, `~/.runwright/mail.db` (§7.2)
   adapters/sqlite_store.py      SQLite; `:memory:` serves as the fake
   dashboard/server.py           http.server, read-only on the database, 127.0.0.1; only writes: the dock (§8.4) and, through the caller's `shipyard` provider, `POST /api/shipyard/check` (the verdict of a text) and `/save` (the file of a workflow: the only thing the server has written, never a commit); four reads outside the database: `GET /api/shipyard/workflows`, `/workflow`, `/blocks` and `/commands`, returned by the same provider
@@ -478,7 +483,7 @@ questions(ask_id TEXT PRIMARY KEY, run TEXT, unit TEXT, addressee TEXT, question
 | `runwright abandon <id> [--caller c]` | director, first-mate, captain | gives up on a `parked` or `failed` run, or an open interactive shaping: stops every worker the run started (one that does not stop is named), then removes the worktrees of its repos (one already gone is not an error; one outside `~/.runwright/worktrees/`, or that another run neither done nor abandoned uses, is kept, and the report says why), closes its window, sets `context.abandoned` (`by`, `at`; a `running` shaping becomes `parked`, otherwise the status does not change; `publish` refuses an abandoned run); the kept branches are named; the remote branch and the PR stay, the open PRs are named |
 | `runwright setup` | director (via `/runwright:setup`) | creates `~/.runwright/`, writes `~/.runwright/config.toml` if missing, every setting commented out (never rewritten), installs the launcher (`~/.local/bin/runwright`), opens the first-mate, the monitor and the dashboard in `~/.runwright/`, three windows of the tmux session `machine` (unless they are alive; they belong to the machine, not to a project) and registers them in the database; safe to run again |
 | `runwright attach [<project>]` | director | shows on their terminal the windows of the project's agents (its runs, their workers, its captain), without argument those of the machine (`machine`: first-mate, monitor, dashboard); leaving, or closing the terminal, stops nothing; refused outside a terminal, and when no such session is open, naming those that are |
-| `runwright bridge` | director | shows on their terminal every open session: on the left the list by project (the machine's first), on the right the one shown, first the first-mate. A click, or F12 then the arrows and Enter, shows a session's own agent pane and gives it the keyboard; the list follows the sessions within a second, and the first-mate comes back when the one shown closes. A window whose agent ended, or whose agent's pane the director closed beside another, stays listed until it is closed; a window the director opened by hand is not listed. Closing it (`q`, or the terminal) stops nothing; opening it again shows the same view. A question or a menu tmux had open in the session left is dropped, never answered. Opening it again also brings back a pane that ended. Refused outside a terminal, in one of less than 69 columns, inside a session of the factory, when nothing is open, and with `RUNWRIGHT_FAKE` |
+| `runwright bridge` | director | shows on their terminal every open session: on the left the list by project (the machine's first), on the right the one shown, first the first-mate. Each line starts with the mark of its agent tool (`✻` Claude Code, `◆` Codex, `▪` no agent) and an agent's model follows, dimmed; the session shown is outlined in the list and named in a header above it. A click, or F12 then the arrows and Enter, shows a session's own agent pane and gives it the keyboard; the list follows the sessions within a second, and the first-mate comes back when the one shown closes. A window whose agent ended, or whose agent's pane the director closed beside another, stays listed until it is closed; a window the director opened by hand is not listed. Closing it (`q`, or the terminal) stops nothing; opening it again shows the same view. A question or a menu tmux had open in the session left is dropped, never answered. Opening it again also brings back a pane that ended. Refused outside a terminal, in one of less than 77 columns, inside a session of the factory, when nothing is open, and with `RUNWRIGHT_FAKE` |
 | `runwright sidebar <pane>` | the bridge | the list, in the bridge's left pane; `<pane>` is its right one |
 | `runwright trust [--project <p>]` | director, `/runwright:init-project`, `/runwright:setup` | on each repo of the project (default: the current folder's), opens each agent tool of its roles alone in a session of the project where it does not trust the repo yet, says to answer its question through `runwright attach`, waits at most 10 minutes each, closes the session and says the outcome; Runwright never writes the trust. A tool whose trust cannot be read is waited for until the director leaves it |
 | `runwright upgrade [--restart-sessions]` | director (via `/runwright:upgrade`), never an agent | moves the machine to the version of the plugin being run (§8.1) |

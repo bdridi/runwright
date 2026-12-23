@@ -19,7 +19,7 @@ class FolderTrustTest(unittest.TestCase):
         self.sessions.untrusted = {API}
         self.opened, self.now, self.answers = [], 0.0, {}
         open_terminal = self.sessions.open_terminal
-        self.sessions.open_terminal = lambda *args: self.opened.append(args) or open_terminal(*args)
+        self.sessions.open_terminal = lambda *args, **tool: self.opened.append((*args, tool)) or open_terminal(*args, **tool)
 
     def sleep(self, seconds: float) -> None:
         """The time passes; the director does what `answers` says at that second."""
@@ -38,7 +38,7 @@ class FolderTrustTest(unittest.TestCase):
         self.answers = {6: self.sessions.untrusted.clear}
         self.assertEqual(self.give(), [f"claude opens in {API}: answer its question in your own terminal, "
                                        "`runwright attach orchard`", f"claude now trusts {API}"])
-        self.assertEqual(self.opened, [("trust claude api", "claude", API, "orchard")])
+        self.assertEqual(self.opened, [("trust claude api", "claude", API, "orchard", {"cli": "claude"})])
         self.assertEqual((self.sessions.closed, self.now), (["terminal:trust claude api"], 6))
 
     def test_c5_the_director_is_told_where_to_answer_before_the_wait(self):

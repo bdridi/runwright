@@ -20,6 +20,7 @@ from runwright import tool_trust
 from runwright.ports.sessions import INSTALL_TMUX, MACHINE_GROUP, SessionsUnavailable, Worker
 
 SOCKET = "runwright"
+CLI_OPTION, MODEL_OPTION = "@runwright_cli", "@runwright_model"  # on the window: what the bridge says of the agent
 WINDOW_OPTION, PANE_OPTION = "@runwright", "@runwright_agent"  # two names: a pane reads the options of its window
 CALLERS_TMUX = ("TMUX", "TMUX_PANE")  # the tmux Runwright is called from is never the factory's
 PANE_FORMAT = f"#{{{PANE_OPTION}}} #{{pane_dead}} #{{pane_id}} #{{session_name}}"
@@ -72,10 +73,10 @@ class Tmux:
 
     # ---------- the sessions ----------
 
-    def open_terminal(self, title: str, command: str, cwd: str, group: str) -> str:
+    def open_terminal(self, title: str, command: str, cwd: str, group: str, cli: str = "", model: str = "") -> str:
         """Open a window that runs `command` in the tmux session of the group; return its handle."""
         handle = _new_handle()
-        self._open_window(title, command, cwd, _session_name(group), {"RUNWRIGHT_SESSION": handle})
+        self._open_window(title, command, cwd, _session_name(group), {"RUNWRIGHT_SESSION": handle}, cli, model)
         return handle
 
     def send_to_terminal(self, terminal: str, text: str) -> None:
@@ -127,7 +128,7 @@ class Tmux:
         try:
             command = self._worker_command(cli, model, self._write_prompt(handle, prompt))
             self._open_window(title, command, cwd, self._session_of_caller(),
-                              {"RUNWRIGHT_SESSION": handle, "RUNWRIGHT_WORKER": handle})
+                              {"RUNWRIGHT_SESSION": handle, "RUNWRIGHT_WORKER": handle}, cli, model)
             self._check_start(handle, cli, cwd)
         except Exception as error:
             self._close_failed_start(handle, title, error)
@@ -202,10 +203,12 @@ class Tmux:
     # ---------- the details ----------
 
     def _panes(self) -> dict[str, _Pane]:
-        """The panes of the agents, by handle; none when tmux lists nothing: no server runs."""
+        """The panes of the agents, by handle; none when tmux lists nothing: no server runs. A group may hold what
+        `splitlines` takes for the end of a line: a line that cannot be read hides no other session."""
         code, output = self._call(["list-panes", "-a", "-F", PANE_FORMAT])
-        found = [line.split(" ", 3) for line in output.splitlines()] if code == 0 else []
-        return {handle: _Pane(pane_id, dead == "0", session) for handle, dead, pane_id, session in found if handle}
+        found = [line.split(" ", 3) for line in output.split("\n")] if code == 0 else []
+        return {fields[0]: _Pane(fields[2], fields[1] == "0", fields[3])
+                for fields in found if len(fields) == 4 and fields[0]}
 
     def _type(self, terminal: str, pane: _Pane, keys: list[str]) -> None:
         """tmux keeps the keys of a pane left in a mode (scrolled up, in a menu) for itself: it leaves the mode first."""
@@ -226,13 +229,14 @@ class Tmux:
         if code != 0:
             raise SessionsUnavailable(f"tmux could not reach the session {terminal}: {output.strip()}")
 
-    def _open_window(self, title: str, command: str, cwd: str, session: str, identity: dict) -> None:
+    def _open_window(self, title: str, command: str, cwd: str, session: str, identity: dict, cli: str,
+                     model: str) -> None:
         _check_folder(cwd)
         self._ensure_server()
         variables = [word for name, value in identity.items() for word in ("-e", f"{name}={value}")]
         pane_id = self._create_window(session, ["-n", _literal(title), "-c", _literal(cwd), *variables,
                                                 "-P", "-F", "#{pane_id}", command])
-        self._mark(pane_id, identity["RUNWRIGHT_SESSION"])
+        self._mark(pane_id, identity["RUNWRIGHT_SESSION"], cli, model)
 
     def _why_not_open(self, session: str) -> str:
         code, output = self._call(["list-sessions", "-F", "#{session_name}"])
@@ -271,10 +275,12 @@ class Tmux:
         pass for the first agent."""
         self._call(["set-environment", "-t", f"={session}", "-u", "RUNWRIGHT_SESSION"])
 
-    def _mark(self, pane_id: str, handle: str) -> None:
-        """Write the handle on the pane and on its window; a pane that cannot carry it would never be found again: it is
-        closed. Its lines stay its own, even in a window whose panes the director synchronises."""
-        code, output = self._call(["set-option", "-w", "-t", pane_id, WINDOW_OPTION, handle],
+    def _mark(self, pane_id: str, handle: str, cli: str, model: str) -> None:
+        """Write the handle on the pane and on its window, and there the agent's tool and model; a pane that cannot carry
+        it would never be found again: it is closed. Its lines stay its own, even in a window whose panes the director
+        synchronises."""
+        on_window = [(WINDOW_OPTION, handle), (CLI_OPTION, cli), (MODEL_OPTION, model)]
+        code, output = self._call(*(["set-option", "-w", "-t", pane_id, name, value] for name, value in on_window if value),
                                   ["set-option", "-p", "-t", pane_id, PANE_OPTION, handle],
                                   ["set-option", "-p", "-t", pane_id, "synchronize-panes", "off"])
         if code != 0:
@@ -283,7 +289,7 @@ class Tmux:
 
     def _call(self, *commands: list[str]) -> tuple[int, str]:
         """Run the tmux commands in one invocation."""
-        args = [word for command in commands for word in (";", *map(_uncut, command))][1:]
+        args = [word for command in commands for word in (";", *map(uncut, command))][1:]
         return self._run(args, self._socket, outside_tmux(self._environ))
 
 
@@ -323,6 +329,6 @@ def _literal(text: str) -> str:
     return text.replace("#", "##")
 
 
-def _uncut(word: str) -> str:
+def uncut(word: str) -> str:
     """tmux reads a `;` at the end of an argument as the end of the command."""
     return f"{word[:-1]}\\;" if word.endswith(";") else word

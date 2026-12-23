@@ -758,7 +758,7 @@ def _open_captain(ports: Ports, config: dict, mission: dict) -> None:
     address, model = mission["captain"], config.get("agents", {}).get("captain", {}).get("model", "")
     command = captain_command(mission, model, machine.remote_control(config))
     terminal = ports.sessions.open_terminal(f"captain {mission_name(mission)}", command, _project_dir(config),
-                                            project_name(mission["project"], config))
+                                            project_name(mission["project"], config), cli=machine.AGENT_CLI, model=model)
     ports.store.save_agent(address, terminal, "running", model)
 
 
@@ -770,7 +770,8 @@ def captain_command(mission: dict, model: str, remote: bool = True) -> str:
     model_option = f"--model {shlex.quote(model)} " if model else ""
     settings = f"--settings {shlex.quote(quota.SETTINGS)} "  # its statusline notes Claude's quota
     remote_option = f"--remote-control {shlex.quote(mission['captain'])} " if remote else ""
-    return f"RUNWRIGHT_CALLER={shlex.quote(mission['captain'])} claude {model_option}{remote_option}{settings}{shlex.quote(prompt)}"
+    return (f"RUNWRIGHT_CALLER={shlex.quote(mission['captain'])} {machine.AGENT_CLI} {model_option}{remote_option}{settings}"
+            f"{shlex.quote(prompt)}")
 
 
 def _known_mission(ports: Ports, project: str, issue: int | None) -> dict:

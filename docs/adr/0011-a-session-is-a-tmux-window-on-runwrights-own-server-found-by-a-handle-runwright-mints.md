@@ -142,6 +142,22 @@ adapter of `Sessions`, there is no setting to choose, and no Orca terminal is ta
    - The sidebar's pane carries the option `@bridge_sidebar`: `runwright bridge` opens again the pane that ended.
    - The outer server starts at the size of the director's terminal: tmux next-3.8 forgets a resize still pending when a
      program enters the alternate screen, and the sidebar would draw for the former size.
+
+   Amended 2026-12-23 (building and review of #268), after tries on tmux next-3.8 and 3.8a:
+   - The sidebar writes its rows itself, with escape sequences; curses only reads the keys and the size of the pane. curses
+     and tmux disagree on the width of 2,178 of the 57,959 characters tried, common emojis among them (✅ ❌ ⚡ ⭐: two cells
+     for tmux, one for curses): one of them in the title of an issue shifted the rest of its row, the frame with it.
+     `runwright/cells.py` counts as tmux does, but for 15 of these characters. The right edge is therefore written at its
+     own column, and a row never wraps: a sign drawn wider than expected is cut and moves nothing.
+   - Since nothing stands any more between a name and the terminal, the sidebar removes from the names, the projects and
+     the models what a terminal obeys instead of drawing it: control characters, line and paragraph separators, marks that
+     reverse the text; the joiner of emojis stays. A model comes from a project's configuration: `ESC [2J` would wipe the
+     list, `ESC ]52` write the director's clipboard. In the listing asked of tmux, all but plain ASCII in the agent tool
+     and the model is a `_`.
+   - The outer server also has `alternate-screen off`, with `history-limit 0`: the starting size alone is not enough. tmux
+     tells a pane its resizes 250 ms apart and drops those that wait when a program enters the alternate screen; each
+     session shown is a new client, which enters it. A session shown just after the terminal was resized stayed drawn for
+     the former size. Without the alternate screen nothing is dropped; without a history, what scrolls does not pile up.
 9. **`sessions-in-tmux` deletes the Orca adapter whole** (`runwright/adapters/orca.py`,
    `tests/test_orca_adapter.py`, ADR 0009 decision 7), replaces `orca` by `tmux` in doctor's tools and drops
    `open_folder` from `setup`. A terminal handle left in the database by Orca (`agents.terminal`, `runs.terminal`)

@@ -20,6 +20,7 @@ class SetupTest(unittest.TestCase):
         self.dead: set[str] = set()
         self.cwds: set[str] = set()
         self.groups: set[str] = set()
+        self.tools: dict[str, tuple[str, str]] = {}
         self.sessions.open_terminal = self._open
         self.sessions.terminal_alive = lambda terminal: terminal not in self.dead
         home = tempfile.TemporaryDirectory()
@@ -30,7 +31,8 @@ class SetupTest(unittest.TestCase):
         patcher.start()
         self.addCleanup(patcher.stop)
 
-    def _open(self, title, command, cwd, group):
+    def _open(self, title, command, cwd, group, cli="", model=""):
+        self.tools[title] = (cli, model)
         self.cwds.add(cwd)
         self.groups.add(group)
         self.opened.append((title, command))
@@ -72,6 +74,10 @@ class SetupTest(unittest.TestCase):
     def test_c1_the_first_mate_the_monitor_and_the_dashboard_open_in_the_group_machine(self):
         self._setup()
         self.assertEqual((len(self.opened), self.groups), (3, {"machine"}))
+
+    def test_c1_only_the_first_mate_runs_an_agent_tool(self):
+        self._setup()
+        self.assertEqual(self.tools, {"first-mate": ("claude", "sonnet"), "monitor": ("", ""), "dashboard": ("", "")})
 
     def test_rerunning_does_not_recreate_a_live_terminal(self):
         self._setup()

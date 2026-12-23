@@ -17,14 +17,24 @@ from typing import NamedTuple
 
 from runwright import bridge, machine, routing
 from runwright.adapters import tmux
+from runwright.cells import cells, fit, printable
 from runwright.ports.sessions import MACHINE_GROUP, SessionsUnavailable
 
-# Spaces, not tabs: tmux writes a tab as `_` when the locale is not UTF-8. The name comes last: it may hold spaces.
-LISTING = "#{@runwright} #{window_id} #{P:#{?#{@runwright_agent},#{pane_id},}} #{session_name}:#{window_name}"
+# Spaces, not tabs: tmux writes a tab as `_` when the locale is not UTF-8. A field may be empty; the name comes last: it
+# may hold spaces. In the agent tool and the model, which come from a configuration, all but plain ASCII is a `_`.
+LISTING = ("#{@runwright} #{window_id} #{P:#{?#{@runwright_agent},#{pane_id},}} "
+           "#{s/[^!-~]/_/:@runwright_cli} #{s/[^!-~]/_/:@runwright_model} #{session_name}:#{window_name}")
 OF_A_RUN = re.compile(r"(\S+) (\S+-(?:\d+|req)-[0-9a-f]{4})")  # the window of a run or of its worker: `<kind> <run id>`
-ENTRY_KINDS = {"name"}  # the kinds of lines that stand for their session
+TOOLS = {"claude": ("✻", 173), "codex": ("◆", 110)}  # agent tool -> its mark, one cell wide, and its colour among 256
+NO_TOOL = ("▪", 245)  # the run, the monitor, the dashboard
+EDGES = {"top": "╭╮", "bottom": "╰╯"}  # the frame of the session shown
+OUTLINE = 173  # its colour
+ENTRY_KINDS = {"name", "model"}  # the kinds of lines that stand for their session
 UP, DOWN = "up", "down"  # the marks of what is hidden above and below
 EDGE = 2  # rows kept free above and below a session scrolled to: the marks cover the first and the last one
+
+HEADER_BORDER = 4  # cells of the header that stay the border's: two before its text, and a space on each side
+SHORTEST_NAME = 10  # cells a name keeps in the header
 
 REFRESH_SECONDS = 1  # when the session shown closes, tmux shows a neighbour until then
 CLIENT_TRIES, CLIENT_PAUSE = 10, 0.05  # a client takes a few hundredths of a second to attach
@@ -33,6 +43,7 @@ LONGEST_REPLY = 64
 ESCAPE, BELL = 27, 7
 MOUSE_ON = "\033[?1000h\033[?1003h\033[?1006h"  # clicks, moves without a button, in the SGR form: read by hand, since
 MOUSE_OFF = MOUSE_ON.replace("h", "l")         # curses takes a wheel turned down for a move
+NO_WRAP = "\033[?7l"  # a character wider than expected is cut at the edge of the pane, it moves no other row
 ASK_BACKGROUND = "\033]11;?\033\\"
 ARROWS = {curses.KEY_UP: -1, ord("k"): -1, curses.KEY_DOWN: 1, ord("j"): 1}
 PAGES = {curses.KEY_PPAGE: -1, curses.KEY_NPAGE: 1, UP: -1, DOWN: 1}  # the page keys, and a click on a mark
@@ -41,6 +52,7 @@ ENTER = (curses.KEY_ENTER, 10, 13)
 MOUSE = re.compile(r"\[<(\d+);\d+;(\d+)([Mm])")  # a report of the mouse (SGR form), after its Escape
 LEFT, MOVED, WHEEL_UP, WHEEL_DOWN = 0, 32, 64, 65  # its buttons; MOVED is a bit, beside the button held
 HOVER_SECONDS = 1.5  # tmux never says the mouse left the pane: a line it no longer moves on goes out by itself
+PLAIN, BOLD, DIM, REVERSE = "", "1", "2", "7"  # how a text is drawn, as SGR codes
 # The band under the mouse, as (text, background) in 256 colours. The text is set too: the terminal's own would be
 # unreadable the day the terminal changes its theme after it told it.
 BANDS = {"light": (16, 253), "dark": (231, 238), "unknown": (16, 250)}
@@ -54,16 +66,18 @@ class Entry(NamedTuple):
     label: str
     handle: str = ""
     pane: str = ""
+    cli: str = ""  # its agent tool, none for a process that runs no agent
+    model: str = ""
 
 
 class Line(NamedTuple):
-    kind: str  # heading | name
+    kind: str  # heading | name | model | gap | top | bottom: the edges of the frame
     entry: Entry  # of a heading: the first one under it
 
 
 class Segment(NamedTuple):
     text: str
-    style: str  # heading | plain | shown | more
+    style: str  # heading | plain | tool:<cli> | model | outline | more
     lit: bool = False
 
 
@@ -77,29 +91,50 @@ class Mouse(NamedTuple):
 # ---------- the list ----------
 
 def entries(listing: str) -> list[Entry]:
-    """The sessions of a `LISTING`, the machine's group first; a window without a handle is not one."""
-    found = [_entry(line) for line in listing.splitlines() if not line.startswith(" ")]
+    """The sessions of a `LISTING`, the machine's group first; a window without a handle is not one, nor is a line that
+    cannot be read. A name may hold what `splitlines` takes for the end of a line."""
+    lines = [line.split(" ", 5) for line in listing.split("\n")]
+    found = [_entry(*fields) for fields in lines if len(fields) == 6 and fields[0]]
     return sorted(found, key=lambda entry: (entry.group != MACHINE_GROUP, entry.group))
 
 
-def _entry(line: str) -> Entry:
-    handle, window, pane, name = line.split(" ", 3)
+def _entry(handle: str, window: str, pane: str, cli: str, model: str, name: str) -> Entry:
     group, _, window_name = name.partition(":")
-    return Entry(group, window, label(window_name), handle, pane)
+    return Entry(group, window, label(window_name), handle, pane, cli, model)
 
 
 def label(window_name: str) -> str:
     """The run first, for a run and its workers: they read as a group."""
     of_a_run = OF_A_RUN.fullmatch(window_name)
-    return f"{of_a_run[2]}  {of_a_run[1]}" if of_a_run else window_name
+    return f"{of_a_run[2]} {of_a_run[1]}" if of_a_run else window_name
 
 
-def layout(entries: Iterable[Entry]) -> list[Line]:
+def mark(cli: str) -> tuple[str, int]:
+    return TOOLS.get(cli, NO_TOOL)
+
+
+def header(entry: Entry, width: int) -> str:
+    """The line above the main area, in tmux's own format, where `#` and `%` count double. A long name is cut rather than
+    the project and the model."""
+    character, colour = mark(entry.cli)
+    where = "".join(f" · {printable(word)}" for word in (entry.group, entry.model) if word)
+    words = fit(entry.label, max(SHORTEST_NAME, width - cells(f"{character} {where}"))).rstrip() + where
+    return f"#[fg=colour{colour}]{character}#[default] {words.replace('#', '##').replace('%', '%%')}"
+
+
+def layout(entries: Iterable[Entry], shown: str | None) -> list[Line]:
+    """The lines of the list. The free rows before and after the session shown hold the edges of its frame: no line moves
+    when another one is shown."""
     lines: list[Line] = []
     for entry in entries:
         if not lines or lines[-1].entry.group != entry.group:
-            lines.append(Line("heading", entry))
+            lines += [Line("heading", entry), Line("gap", entry)]
+        if entry.window == shown:
+            lines[-1] = Line("top", entry)
         lines.append(Line("name", entry))
+        if entry.model:
+            lines.append(Line("model", entry))
+        lines.append(Line("bottom" if entry.window == shown else "gap", entry))
     return lines
 
 
@@ -111,7 +146,7 @@ def clamp(top: int, lines: list[Line], height: int) -> int:
 
 def reveal(lines: list[Line], top: int, height: int, window: str | None) -> int:
     """Scroll just enough to see that session, clear of the marks."""
-    rows = [row for row, line in enumerate(lines) if _window(line) == window]
+    rows = [row for row, line in enumerate(lines) if line.kind in ENTRY_KINDS and line.entry.window == window]
     if rows:
         top = min(top, rows[0] - EDGE)
         top = max(top, rows[-1] + EDGE + 1 - height)
@@ -146,8 +181,8 @@ def render(lines: list[Line], top: int, height: int, width: int, shown: str | No
     rows = [_row(line, width, shown, lit) for line in lines[top:top + height]]
     above, below = hidden(lines, top, height)
     if top > 0:
-        mark = f"▲ {above} more"
-        rows[0] = [Segment(_fit(pinned(lines, top), width - len(mark)), "heading"), Segment(mark, "more")]
+        more = f"▲ {above} more"
+        rows[0] = [Segment(fit(pinned(lines, top), width - cells(more)), "heading"), Segment(more, "more")]
     if _goes_on(lines, top, height):
         rows[-1] = [Segment(f"▼ {below} more".rjust(width), "more")]
     return rows
@@ -155,9 +190,22 @@ def render(lines: list[Line], top: int, height: int, width: int, shown: str | No
 
 def _row(line: Line, width: int, shown: str | None, lit: str | None) -> list[Segment]:
     if line.kind == "heading":
-        return [Segment(_fit(line.entry.group, width), "heading")]
-    mark, style = ("> ", "shown") if line.entry.window == shown else ("  ", "plain")
-    return [Segment(_fit(mark + line.entry.label, width), style, line.entry.window == lit)]
+        return [Segment(fit(line.entry.group, width), "heading")]
+    if line.kind == "gap":
+        return [Segment(" " * width, "plain")]
+    if line.kind in EDGES:
+        left, right = EDGES[line.kind]
+        return [Segment(f"{left}{'─' * (width - 2)}{right}", "outline")]
+    side = Segment("│", "outline") if line.entry.window == shown else Segment(" ", "plain")
+    return [side, *_inside(line, width - 2, line.entry.window == lit), side]
+
+
+def _inside(line: Line, width: int, lit: bool) -> list[Segment]:
+    if line.kind == "model":
+        return [Segment(fit(f"   {line.entry.model}", width), "model", lit)]
+    character, _ = mark(line.entry.cli)
+    return [Segment(f" {character}", f"tool:{line.entry.cli}", lit),
+            Segment(fit(f" {line.entry.label}", width - 2), "plain", lit)]
 
 
 def _window(line: Line) -> str | None:
@@ -166,10 +214,6 @@ def _window(line: Line) -> str | None:
 
 def _goes_on(lines: list[Line], top: int, height: int) -> bool:
     return top + height < len(lines)
-
-
-def _fit(text: str, width: int) -> str:
-    return (text if len(text) <= width else f"{text[:max(0, width - 1)]}…").ljust(width)
 
 
 # ---------- the mouse ----------
@@ -211,28 +255,40 @@ class Selection:
 # ---------- the colours ----------
 
 class Palette:
-    """The colours of the terminal, as curses attributes; `theme` is what it said of its background."""
+    """The colours of the terminal, as it is asked for them (SGR codes); `theme` is what it said of its background."""
 
     def __init__(self):
         self.theme = "unknown"
-        self._pairs: dict[tuple[int, int], int] = {}
 
-    def band(self) -> int:
-        if not curses.has_colors() or curses.COLORS < 256:
-            return curses.A_REVERSE
-        return self._pair(*BANDS[self.theme])
+    def band(self) -> str:
+        text, background = BANDS[self.theme]
+        return f"38;5;{text};48;5;{background}" if self._has_colours() else REVERSE
 
-    def _pair(self, text: int, background: int) -> int:
-        if (text, background) not in self._pairs:
-            self._pairs[text, background] = len(self._pairs) + 1
-            curses.init_pair(self._pairs[text, background], text, background)
-        return curses.color_pair(self._pairs[text, background])
+    def text(self, colour: int) -> str:
+        """That colour on the terminal's own background."""
+        return f"38;5;{colour}" if self._has_colours() else PLAIN
+
+    def _has_colours(self) -> bool:
+        return curses.has_colors() and curses.COLORS >= 256
 
 
-def attributes(segment: Segment, palette: Palette) -> int:
+def attributes(segment: Segment, palette: Palette) -> str:
     if segment.lit:
         return palette.band()
-    return {"heading": curses.A_BOLD, "more": curses.A_DIM}.get(segment.style, curses.A_NORMAL)
+    if segment.style.startswith("tool:"):
+        return palette.text(mark(segment.style.removeprefix("tool:"))[1])
+    if segment.style == "outline":
+        return palette.text(OUTLINE)
+    return {"heading": BOLD, "model": DIM, "more": DIM}.get(segment.style, PLAIN)
+
+
+def painted(row: list[Segment], width: int, palette: Palette) -> str:
+    """A row as the terminal is told it. Its last piece goes to its own column, so that the frame and the marks are in
+    place even after a character drawn on more or fewer cells than expected."""
+    pieces = [f"\033[0;{attributes(segment, palette)}m{segment.text}" for segment in row]
+    if len(row) > 1:
+        pieces.insert(-1, f"\033[{width - cells(row[-1].text) + 1}G")
+    return "".join(pieces)
 
 
 def theme_of(reply: str) -> str | None:
@@ -253,6 +309,7 @@ class Factory:
                  view: str = bridge.SOCKET, sleep=time.sleep):
         self._right_pane, self._call, self._ports, self._environ = right_pane, call, ports, environ
         self._factory, self._view, self._sleep = factory, view, sleep
+        self._title: str | None = None
         self._client = self._tmux(view, ["display-message", "-p", "-t", right_pane, "#{pane_tty}"]).strip()
 
     def listing(self) -> str:
@@ -260,8 +317,8 @@ class Factory:
 
     def shown(self) -> str:
         """The window in the main area; none while the nested client is away."""
-        clients = self._tmux(self._factory, ["list-clients", "-F", "#{client_tty} #{window_id}"]).splitlines()
-        return next((window for client, window in map(str.split, clients) if client == self._client), "")
+        clients = self._tmux(self._factory, ["list-clients", "-F", "#{client_tty} #{window_id}"]).split("\n")
+        return dict(client.partition(" ")[::2] for client in clients).get(self._client, "")
 
     def show(self, entry: Entry) -> bool:
         """Show the agent's own pane, out of the mode (scrolled up, a tree) it was left in; False when it cannot be.
@@ -269,13 +326,24 @@ class Factory:
         A new client takes the terminal of the nested one. A client that only switched would keep the question or the
         menu tmux had open in it (`kill-window? (y/n)`), and the next word typed would answer it."""
         target = entry.pane or entry.window
-        attach = f"exec tmux -L {shlex.quote(self._factory)} attach-session -t {target}"
+        attach = f"exec tmux -u -L {shlex.quote(self._factory)} attach-session -t {target}"
         replace = ["copy-mode", "-q", "-t", target, ";", "detach-client", "-t", self._client, "-E", attach]
         for _ in range(CLIENT_TRIES):  # the client of the former choice may still be on its way
             if self._ask(self._factory, replace)[0] == 0:
                 return True
             self._sleep(CLIENT_PAUSE)
         return False
+
+    def header_room(self) -> int:
+        """The cells of the header above the main area; as in the narrowest bridge when tmux does not say."""
+        width = self._tmux(self._view, ["display-message", "-p", "-t", self._right_pane, "#{pane_width}"]).strip()
+        return int(width or bridge.NARROWEST - bridge.WIDTH - 1) - HEADER_BORDER
+
+    def title(self, text: str) -> None:
+        """Write the header above the main area."""
+        if text != self._title:
+            self._tmux(self._view, ["set-option", "-p", "-t", self._right_pane, bridge.TITLE, tmux.uncut(text)])
+            self._title = text
 
     def focus(self) -> None:
         """Give the keyboard to the session shown, as the bridge itself does at a click."""
@@ -325,8 +393,9 @@ def main(right_pane: str, ports) -> int:
 
 
 def _to_terminal(sequence: str) -> None:
-    sys.stdout.write(sequence)
-    sys.stdout.flush()
+    """In UTF-8 whatever the director's locale: tmux reads nothing else."""
+    sys.stdout.buffer.write(sequence.encode())
+    sys.stdout.buffer.flush()
 
 
 def run(screen, factory: Factory, write=_to_terminal, clock=time.monotonic) -> None:
@@ -365,6 +434,7 @@ class _View:
         self._lines: list[Line] = []
         self._shown: str | None = None
         self._top = 0
+        self._painted: dict[int, str] = {}  # the rows on screen
         self._refresh_at = -math.inf
         self._selection, self._palette = Selection(), Palette()
 
@@ -382,30 +452,34 @@ class _View:
         if self._clock() < self._refresh_at:
             return
         self._refresh_at = self._clock() + REFRESH_SECONDS
-        self._screen.redrawwin()  # what was written while tmux resized the pane is broken, and curses does not know it
+        self._painted = {}  # what was written while tmux resized the pane may be broken
         self._write(ASK_BACKGROUND)  # each time: another terminal may be attached
         before = self._shown
         self._entries, self._shown = refreshed(self._factory, before)
-        self._lines = layout(self._entries)
+        self._lines = layout(self._entries, self._shown)
         if self._shown != before:
             self._reveal(self._shown)
+        self._name_what_is_shown()
 
     def _draw(self) -> None:
         height, width = self._size()
         self._top = clamp(self._top, self._lines, height)
-        self._screen.erase()
-        for y, row in enumerate(render(self._lines, self._top, height, width, self._shown, self._lit())):
-            with contextlib.suppress(curses.error):  # the pane is being resized
-                self._screen.move(y, 0)
-                for segment in row:
-                    self._screen.addstr(segment.text, attributes(segment, self._palette))
-        self._screen.refresh()
+        self._screen.refresh()  # curses only reads the keys: it has nothing to draw, but clears a pane that was resized
+        rows = render(self._lines, self._top, height, width, self._shown, self._lit())
+        rows += [[]] * (height - len(rows))
+        painting = {y: painted(row, width, self._palette) for y, row in enumerate(rows, 1)}
+        changed = [f"{NO_WRAP}\033[{y};1H{row}\033[0m\033[K"
+                   for y, row in painting.items() if self._painted.get(y) != row]
+        if changed:
+            self._write("".join(changed))
+        self._painted = painting
 
     def _obey(self, key: int) -> None:
         if key == ESCAPE:
             self._hear(read_reply(self._screen))
         elif key == curses.KEY_RESIZE:
             self._refresh_at = -math.inf
+            self._reveal(self._shown)
         elif key in ARROWS:
             self._light_next(ARROWS[key])
         elif key in PAGES:
@@ -446,13 +520,22 @@ class _View:
             self._show(under)
 
     def _show(self, window: str | None) -> None:
-        entry = next((entry for entry in self._entries if entry.window == window), None)
+        entry = self._entry(window)
         if entry is None:
             return
         self._selection.clear()
         if self._factory.show(entry):
             self._shown = window
+            self._lines = layout(self._entries, window)
             self._reveal(window)
+            self._name_what_is_shown()
+
+    def _name_what_is_shown(self) -> None:
+        entry = self._entry(self._shown)
+        self._factory.title(header(entry, self._factory.header_room()) if entry else "")
+
+    def _entry(self, window: str | None) -> Entry | None:
+        return next((entry for entry in self._entries if entry.window == window), None)
 
     def _scroll_pages(self, pages: int) -> None:
         height, _ = self._size()
