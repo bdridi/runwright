@@ -1,0 +1,110 @@
+"""Reproduction of #285: a home branch that already holds commits is left out of `publish`, and the CI goes red.
+
+In strict-quick-228-18fd (FlowNestFR/flownest-specs#228, `repos = ["api", "web"]`), the home branch already held the
+contract commit of an earlier abandoned run. Nobody reported the home, so the first `publish` pushed api and web only:
+their `contract-sync` check, which reads the home branch of the same name, else `main`, went red on correct code.
+Once a consulted architect put the home in play, the second `publish` pushed it, but nothing reran the checks that had
+failed without it: `wait_ci` read the old red again and escalated `wait_ci.loop`.
+"""
+
+import unittest
+
+from runwright.adapters.fake_code_host import FakeCodeHost
+from tests.test_e2e import API, PROJECT, SPECS, WEB, BenchWithoutCi, done
+
+APPROVED = {"result": "approved", "summary": "ok"}
+
+
+class ContractSyncHost(FakeCodeHost):
+    """The CI of api and web compares their contract with the home branch of the same name. As on GitHub, a check keeps
+    its verdict until it runs again."""
+
+    def __init__(self):
+        super().__init__()
+        self.home_is_pushed = False
+
+    def open_pull_request(self, project, branch, title, body):
+        pull = super().open_pull_request(project, branch, title, body)
+        self._check_contract(project, pull.number)
+        return pull
+
+    def rerun_ci(self, project, pr):
+        super().rerun_ci(project, pr)
+        self._check_contract(project, pr)
+
+    def _check_contract(self, project, pr):
+        if project != SPECS["project"]:
+            self.set_ci(project, pr, "green" if self.home_is_pushed else "red")
+
+
+class ContractBench(BenchWithoutCi):
+    """A home repo whose branch holds `home_commits` commits over its default branch, and two code repos."""
+
+    def __init__(self, home_commits):
+        super().__init__(repos=[SPECS, API, WEB])
+        self.home_commits = home_commits
+        self.host = self.ports.code_host = ContractSyncHost()
+        self.host.add_issue(PROJECT, 7, "Share the contract", body='```toml # runwright\nrepos = ["api", "web"]\n```')
+
+    def fake_run(self, args, cwd, shell=False, timeout=0, env=None):
+        code, output = super().fake_run(args, cwd, shell, timeout, env)
+        in_home = str(cwd).startswith(SPECS["path"] + "/")
+        if not shell and args[:2] == ["git", "push"] and in_home:
+            self.host.home_is_pushed = True
+        if not shell and args[:3] == ["git", "rev-list", "--count"]:
+            return 0, f"{self.home_commits if in_home else 1}\n"
+        return code, output
+
+    def play_strict_quick(self):
+        return self.play(self.run("strict-quick", self.state("strict-quick", "r1", issue=7)))
+
+    def pull_projects(self):
+        return [project for project, _ in self.host.pulls]
+
+    def causes(self):
+        return [event["data"]["cause"] for event in self.store.events("r1", "escalation")]
+
+
+class TestHomeBranchThatAlreadyHoldsCommits(unittest.TestCase):
+    def test_the_first_publish_pushes_the_home_before_the_code_repos(self):
+        bench = ContractBench(home_commits=1)
+        bench.sessions.script("developer", [done("coded")] * 6)
+        bench.sessions.script("reviewer", [APPROVED] * 6)
+
+        bench.play_strict_quick()
+
+        self.assertEqual(["acme/specs", "acme/api", "acme/web"], bench.pull_projects(),
+                         "the home worktree is one commit ahead of its default branch, but the home is not in play")
+        self.assertNotIn(("wait_ci", "red"), bench.results("r1"))
+
+
+class TestHomeThatEntersPlayAfterARedCi(unittest.TestCase):
+    def test_the_checks_that_failed_without_the_home_are_rerun_before_wait_ci_reads_them(self):
+        bench = ContractBench(home_commits=0)
+        self._architect_commits_in_the_home_when_consulted(bench)
+        bench.sessions.script("developer", [
+            done("api coded"), done("web coded"),
+            {"question": "contract-sync is red: the home contract lacks the field", "to": "architect", "ask_id": "q1"},
+            done("nothing to change in api")])
+        bench.sessions.script("reviewer", [APPROVED] * 6)
+
+        status = bench.play_strict_quick()
+
+        self.assertIn("acme/specs", bench.pull_projects(), "the second publish must open the home's pull request")
+        self.assertEqual(("done", []), (status, bench.causes()),
+                         "the home is published, but wait_ci read the red of before its push again")
+
+    def _architect_commits_in_the_home_when_consulted(self, bench):
+        bench.sessions.script("architect", [done("committed in the home", repos=["specs", "api", "web"])])
+        start = bench.sessions.start_worker
+
+        def start_worker(run, role, *args):
+            if role == "architect":
+                bench.home_commits = 1
+            return start(run, role, *args)
+
+        bench.sessions.start_worker = start_worker
+
+
+if __name__ == "__main__":
+    unittest.main()
