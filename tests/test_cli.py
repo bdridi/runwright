@@ -905,6 +905,14 @@ class CliTest(CliCase):
                          wiring=lambda d: dirs.append(d) or (self.ports, self.config))
         self.assertEqual(dirs, ["/work/app", "/elsewhere", os.getcwd()])
 
+    def test_next_with_a_registry_alias_reads_the_issues_of_its_github_repo(self):
+        with tempfile.TemporaryDirectory() as home:
+            Path(home, "config.toml").write_text(f'[projects.app]\nproject = "{PROJECT}"\npath = "/work/app"\n')
+            self.ports.code_host.calls.clear()
+            code, _, _ = self.call("next", "--project", "app", env={"RUNWRIGHT_HOME": home})
+        self.assertEqual(0, code)
+        self.assertEqual({PROJECT}, {project for _, project, *_ in self.ports.code_host.calls})
+
     def test_doctor_exits_with_1_as_soon_as_a_check_fails(self):
         code, out, _ = self.call("doctor")
         self.assertEqual(code, 1, out)
