@@ -21,6 +21,7 @@ from runwright.dashboard import server
 from runwright.engine import RunState
 from runwright.launch import launch
 from runwright.ports.sessions import SessionsUnavailable
+from runwright.terminal_window import Opened
 from tests.test_launch import ORDERS, PROJECT, make_ports
 from tests.test_tmux_adapter import FakeTmux
 
@@ -969,6 +970,22 @@ class CliTest(unittest.TestCase):
             self.assertEqual(self.call("bridge", env={"RUNWRIGHT_FAKE": "1"}),
                              (1, "", "error: the bridge needs the real tmux\n"))
             open_bridge.assert_called_once()
+
+    def test_c1_bridge_open_opens_a_window_and_attaches_nothing(self):
+        Path(self.home, "config.toml").write_text('[bridge]\nterminal = "WezTerm"\n')
+        with mock.patch("runwright.bridge.open_bridge") as here, mock.patch("runwright.bridge.open_in_window") as window:
+            for opened, code in ((Opened(True, "bridge: opened"), 0), (Opened(False, "bridge: already open"), 0),
+                                 (Opened(False, "bridge: not allowed", failed=True), 1)):
+                window.return_value = opened
+                self.assertEqual(self.call("bridge", "--open"), (code, f"{opened.message}\n", ""))
+        here.assert_not_called()
+        self.assertEqual(window.call_args.args[0]["bridge"], {"terminal": "WezTerm"})
+
+    def test_bridge_open_needs_the_real_tmux_too(self):
+        with mock.patch("runwright.bridge.open_in_window") as window:
+            self.assertEqual(self.call("bridge", "--open", env={"RUNWRIGHT_FAKE": "1"}),
+                             (1, "", "error: the bridge needs the real tmux\n"))
+        window.assert_not_called()
 
     def test_bridge_refused_says_why(self):
         with mock.patch("runwright.bridge.open_bridge", side_effect=SessionsUnavailable("nothing is open")):

@@ -13,7 +13,7 @@ from pathlib import Path
 from runwright import (actions, backlog, bridge, building, capacity, commands as director_commands, config_file, defects, dock as docking, finish, folder_trust, launch as launching, machine,
                        publish as publishing, quota, rework, doctor as doctoring, doctor_report, effective, filing,
                        drafts as issue_drafts, instructions, journal, routing, scope, shipyard, upgrade as upgrading, workflow as workflows,
-                       specs, waiting_snapshot, workspace as workspaces)
+                       specs, terminal_window, waiting_snapshot, workspace as workspaces)
 from runwright.adapters.fake_code_host import FakeCodeHost
 from runwright.adapters.fake_mail import FakeMail
 from runwright.adapters.fake_sessions import FakeSessions
@@ -261,7 +261,11 @@ def _attach(args, wiring) -> int:
 
 def _bridge(args, wiring) -> int:
     _refuse_a_bridge_without_tmux()
-    return bridge.open_bridge()
+    if not args.open:
+        return bridge.open_bridge()
+    opened = bridge.open_in_window(load_config(None), terminal_window.this_machine())
+    print(opened.message)
+    return 1 if opened.failed else 0
 
 
 def _sidebar(args, wiring) -> int:
@@ -1166,9 +1170,11 @@ def _add_machine(commands) -> None:
                    examples=['runwright attach', 'runwright attach orchard'])
     sub.add_argument("project", nargs="?", help="alias or owner/repo (default: the first-mate, the monitor and the dashboard)")
     sub.set_defaults(wiring=wire_read_only)
-    _command(commands, "bridge", _bridge, "Show every open session in one view: the list on the left, by project, a click "
+    sub = _command(commands, "bridge", _bridge, "Show every open session in one view: the list on the left, by project, a click "
                                           "or Enter to show one; closing it stops nothing.",
-                   examples=['runwright bridge'])
+                   examples=['runwright bridge', 'runwright bridge --open'])
+    sub.add_argument("--open", action="store_true", help="open it in a new window of the terminal application of the "
+                                                         "director ([bridge] terminal), unless one is open already")
     sub = _command(commands, "sidebar", _sidebar, "The list of the sessions, in the left pane of the bridge.")
     sub.add_argument("right_pane", help="the pane of the bridge that shows the sessions")
     sub.set_defaults(wiring=wire_read_only)

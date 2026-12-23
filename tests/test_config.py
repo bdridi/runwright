@@ -25,6 +25,7 @@ class TestConfig(unittest.TestCase):
 
     def test_the_repo_defaults_are_loaded(self):
         c = cfg.load_config(None)
+        self.assertEqual(c["bridge"], {"terminal": ""})
         self.assertEqual(c["max_exchange_rounds"], 3)
         self.assertEqual(c["roles"]["developer"]["model"], "sonnet")
 

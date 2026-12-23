@@ -73,6 +73,7 @@ class ScenarioTest(_TemporaryFolders):
         self.assertIn('# [workers]\n# permission_mode = "bypassPermissions"   # ', text)
         self.assertNotIn("machine_lanes = 10", text)
         self.assertNotIn("[dashboard]", text)
+        self.assertNotIn("[bridge]", text)
 
     def test_c2_setup_writes_the_machine_file_when_missing(self):
         report = self.setup_machine()
@@ -83,6 +84,7 @@ class ScenarioTest(_TemporaryFolders):
         self.assertEqual({}, tomllib.loads(text))
         self.assertIn("# machine_lanes = 10", text)
         self.assertIn("# [dashboard]\n", text)
+        self.assertRegex(text, r'\n# \[bridge\]\n# terminal = "" +# the terminal application .*\n# +# bridge in: .*\n# +# \(Terminal')
 
     def test_c2_setup_leaves_an_existing_file_intact(self):
         path = self.home / "config.toml"

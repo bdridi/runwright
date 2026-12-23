@@ -16,7 +16,7 @@ from pathlib import Path
 from runwright import config as configs
 
 # What only makes sense for the whole machine (a setting or a table): a project's file does not get it.
-MACHINE_ONLY = ("capacity.building.machine_lanes", "capacity.shaping.machine_lanes", "monitor", "dashboard", "costs",
+MACHINE_ONLY = ("capacity.building.machine_lanes", "capacity.shaping.machine_lanes", "monitor", "dashboard", "bridge", "costs",
                 "agents.remote_control", "agents.first-mate", "charters.first-mate", "defects.home",
                 "defects.recheck_minutes")
 

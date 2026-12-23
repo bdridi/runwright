@@ -10,9 +10,11 @@ import shutil
 import subprocess
 import sys
 
+from runwright import machine
 from runwright.adapters import tmux
-from runwright.config import plugin_root
+from runwright.config import plugin_root, runwright_home
 from runwright.ports.sessions import MACHINE_GROUP, SessionsUnavailable
+from runwright.terminal_window import Opened, TerminalWindows
 
 SOCKET, SESSION = "runwright-bridge", "bridge"
 WIDTH = 36  # columns of the sidebar
@@ -20,6 +22,8 @@ NARROWEST = WIDTH + 1 + 40  # an agent's window takes the width of the main area
 UTF8 = ("-u",)  # of each attach: elsewhere than in a UTF-8 locale, tmux would write the marks and the frame as `_`
 MARK = "@bridge_sidebar"  # the pane option that tells the sidebar from the session
 TITLE = "@bridge_title"  # the pane option its header shows
+SYSTEM_TERMINAL = "Terminal"  # macOS's own
+NOTHING_IS_OPEN = "nothing is open: run `runwright setup`"
 LEFT_PANE = f"={SESSION}:.{{left}}"
 OPTIONS = (("-g", "default-shell", "/bin/sh"), ("-g", "prefix", "None"), ("-g", "prefix2", "None"),
            ("-g", "status", "off"), ("-g", "mouse", "on"), ("-g", "default-terminal", "tmux-256color"),
@@ -55,6 +59,42 @@ def open_bridge(call=tmux.call, environ=os.environ, isatty=lambda: sys.stdin.isa
     return _Bridge(call, environ, size, factory, view, sidebar).open(isatty())
 
 
+def terminal_of(config: dict) -> str:
+    """The director's terminal application (`[bridge] terminal`), else the system's own."""
+    return str((config.get("bridge") or {}).get("terminal") or SYSTEM_TERMINAL)
+
+
+def open_in_window(config: dict, windows: TerminalWindows, restart: bool = False, call=tmux.call, environ=os.environ,
+                   factory: str = tmux.SOCKET, view: str = SOCKET) -> Opened:
+    """Open the bridge, on the first-mate, in a new window of the director's terminal application, unless one is open.
+
+    With `restart`, the open one is closed first: it runs the former code. The message says what was opened, else why
+    not and what to type."""
+    env = tmux.outside_tmux(environ)
+    if restart:
+        call(["kill-server"], view, env)
+    if not windows.has_display():
+        return Opened(False, "bridge: no screen here: type `runwright bridge` in this terminal")
+    if call(["has-session"], factory, env)[0] != 0:
+        raise SessionsUnavailable(NOTHING_IS_OPEN)
+    if _is_watched(call, view, env):
+        return Opened(False, "bridge: already open in a window")
+    call(["kill-server"], view, env)  # a view nobody looks at: the new one starts on the first-mate
+    return _with_what_to_type(windows.open(terminal_of(config), [str(machine.launcher_path()), "bridge"]))
+
+
+def _is_watched(call, view: str, env: dict) -> bool:
+    code, clients = call(["list-clients"], view, env)
+    return code == 0 and bool(clients.strip())
+
+
+def _with_what_to_type(opened: Opened) -> Opened:
+    remedy = "" if opened.opened else "; then run `runwright bridge --open` again, or type `runwright bridge` in a terminal"
+    if not opened.opened and not opened.failed:
+        remedy = f"; type `runwright bridge` in a terminal, or set [bridge] terminal in {runwright_home() / 'config.toml'}"
+    return opened._replace(message=f"bridge: {opened.message}{remedy}")
+
+
 class _Bridge:
     def __init__(self, call, environ, size, factory: str, view: str, sidebar):
         self._call, self._environ, self._env = call, environ, tmux.outside_tmux(environ)
@@ -65,7 +105,12 @@ class _Bridge:
         self._build_what_is_missing()
         self._fit_terminal()
         self._copy_to_the_clipboard()
-        return subprocess.call(["tmux", *UTF8, "-L", self._view, "attach-session", "-t", f"={SESSION}"], env=self._env)
+        code = subprocess.call(["tmux", *UTF8, "-L", self._view, "attach-session", "-t", f"={SESSION}"], env=self._env)
+        return code if self._is_running() else 0
+
+    def _is_running(self) -> bool:
+        """Closing the bridge ends its server, which tmux tells as an error: a window opened for it would stay behind."""
+        return self._call(["has-session"], self._view, self._env)[0] == 0
 
     def _refuse_where_it_cannot_open(self, in_a_terminal: bool) -> None:
         if not in_a_terminal:
@@ -73,7 +118,7 @@ class _Bridge:
         if self._is_inside_the_factory():
             raise SessionsUnavailable("open the bridge from your own terminal: this one is a session it shows")
         if self._call(["has-session"], self._factory, self._env)[0] != 0:
-            raise SessionsUnavailable("nothing is open: run `runwright setup`")
+            raise SessionsUnavailable(NOTHING_IS_OPEN)
         columns, _ = self._size()
         if columns < NARROWEST:
             raise SessionsUnavailable(f"this terminal has {columns} columns, the bridge needs {NARROWEST}: widen it, or "
