@@ -1,0 +1,41 @@
+# The tmux the tests run on. ubuntu's own is older than the 3.8 Runwright needs: the release is built once, then cached.
+name: tmux
+description: Build the pinned tmux release once, cache it, and put it on the PATH
+
+runs:
+  using: composite
+  steps:
+    - id: pin
+      shell: bash
+      run: |
+        echo "release=3.8a" >> "$GITHUB_OUTPUT"
+        echo "sha256=fabf29af2d69e2760f3d07aed912f281907290a25ec4459e31e4b8cff154d0c9" >> "$GITHUB_OUTPUT"
+        echo "image=$ImageOS" >> "$GITHUB_OUTPUT"
+    - shell: bash
+      run: sudo apt-get update && sudo apt-get install -y libevent-dev libncurses-dev bison pkg-config
+    - id: tmux
+      uses: actions/cache@v4
+      with:
+        path: ~/tmux
+        key: tmux-${{ steps.pin.outputs.release }}-${{ steps.pin.outputs.image }}-${{ runner.arch }}
+    - if: steps.tmux.outputs.cache-hit != 'true'
+      shell: bash
+      working-directory: ${{ runner.temp }}
+      env:
+        RELEASE: ${{ steps.pin.outputs.release }}
+        SHA256: ${{ steps.pin.outputs.sha256 }}
+      run: |
+        curl -fsSLO "https://github.com/tmux/tmux/releases/download/$RELEASE/tmux-$RELEASE.tar.gz"
+        echo "$SHA256  tmux-$RELEASE.tar.gz" | sha256sum --check
+        tar xzf "tmux-$RELEASE.tar.gz"
+        cd "tmux-$RELEASE"
+        ./configure --prefix="$HOME/tmux"
+        make -j"$(nproc)" install
+    - shell: bash
+      run: echo "$HOME/tmux/bin" >> "$GITHUB_PATH"
+    - shell: bash  # without this very tmux, the tests on a real one would be skipped in silence, or fail
+      env:
+        RELEASE: ${{ steps.pin.outputs.release }}
+      run: |
+        tmux -V
+        test "$(tmux -V)" = "tmux $RELEASE"
