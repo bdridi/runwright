@@ -100,7 +100,7 @@ def _entry(line: str) -> Entry:
 def label(window_name: str) -> str:
     """The run first, for a run and its workers: they read as a group."""
     of_a_run = OF_A_RUN.fullmatch(window_name)
-    return f"{of_a_run[2]}  {of_a_run[1]}" if of_a_run else window_name
+    return f"{of_a_run[2]} {of_a_run[1]}" if of_a_run else window_name
 
 
 def mark(cli: str) -> tuple[str, int]:

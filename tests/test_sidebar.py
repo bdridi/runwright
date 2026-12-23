@@ -101,7 +101,7 @@ class ListTest(unittest.TestCase):
             "╰─────────────────────────────────╯",
             "  ▪ monitor", "", "  ▪ dashboard", "",
             "flownest", "", "  ✻ captain #40", "",
-            "orchard", "", "  ▪ build-12-913a  run", "", "  ✻ build-12-913a  developer", "    opus", ""])
+            "orchard", "", "  ▪ build-12-913a run", "", "  ✻ build-12-913a developer", "    opus", ""])
 
     def test_c1_the_mark_is_that_of_the_agent_tool(self):
         for cli, mark in (("claude", "✻"), ("codex", "◆"), ("", "▪"), ("another", "▪")):
@@ -130,8 +130,8 @@ class ListTest(unittest.TestCase):
         self.assertEqual((entry.window, entry.pane), ("@5", ""))
 
     def test_only_a_run_and_its_workers_are_named_by_the_run_first(self):
-        for name, label in (("run shape-req-eca2", "shape-req-eca2  run"),
-                            ("reviewer strict-quick-7-00ff", "strict-quick-7-00ff  reviewer"),
+        for name, label in (("run shape-req-eca2", "shape-req-eca2 run"),
+                            ("reviewer strict-quick-7-00ff", "strict-quick-7-00ff reviewer"),
                             ("captain #40", "captain #40"), ("trust claude api", "trust claude api"),
                             ("a b: c", "a b: c")):
             with self.subTest(name=name):
@@ -166,7 +166,7 @@ class OutlineTest(unittest.TestCase):
 
     def test_c2_the_frame_is_around_the_lines_of_the_session_shown_and_moves_with_it(self):
         self.assertEqual(self.framed("@1"), ["✻ first-mate", "sonnet"])
-        self.assertEqual(self.framed("@5"), ["✻ build-12-913a  developer", "opus"])  # the last one of the list
+        self.assertEqual(self.framed("@5"), ["✻ build-12-913a developer", "opus"])  # the last one of the list
         self.assertEqual(self.framed("@2"), ["▪ monitor"])
 
     def test_c2_no_line_moves_when_another_session_is_shown(self):
@@ -250,9 +250,9 @@ class HoverTest(unittest.TestCase):
 
     def test_c5_the_line_under_the_mouse_is_lit_and_goes_out_after_the_last_move(self):
         self.selection.hovered("@5", now=100)
-        self.assertEqual(self.lit(now=101.4), ["✻ build-12-913a  developer", "opus"])
+        self.assertEqual(self.lit(now=101.4), ["✻ build-12-913a developer", "opus"])
         self.selection.hovered("@5", now=101.4)
-        self.assertEqual(self.lit(now=102.8), ["✻ build-12-913a  developer", "opus"])
+        self.assertEqual(self.lit(now=102.8), ["✻ build-12-913a developer", "opus"])
         self.assertEqual(self.lit(now=102.9), [])
 
     def test_c5_nothing_is_lit_over_a_project_nor_an_empty_row(self):
@@ -458,7 +458,7 @@ class FactoryTest(unittest.TestCase):
         self.servers.windows.append("tmux:00001111 @7 %8 claude opus orchard:reviewer build-12-913a\n")
         self.servers.close("@6", picked="@1")
         self.refreshed("@1")
-        self.assertIn("build-12-913a  reviewer", [entry.label for entry in self.entries])
+        self.assertIn("build-12-913a reviewer", [entry.label for entry in self.entries])
         self.assertNotIn("captain #40", [entry.label for entry in self.entries])
         self.assertEqual(self.servers.switches(), [])
 
@@ -557,7 +557,7 @@ class RunTest(unittest.TestCase):
         row = row_of("@5")
         screen = self.play(*report(f"0;5;{row}M"), *report(f"0;5;{row}m"), height=20)
         self.assertEqual(self.servers.switches(), ["%1", "%6"])
-        self.assertIn("│ ✻ build-12-913a  developer      │", screen.drawn[-1])
+        self.assertIn("│ ✻ build-12-913a developer       │", screen.drawn[-1])
 
     def test_c1_a_click_on_a_model_shows_its_session(self):
         self.play(*report(f"0;5;{row_of('@5') + 1}M"), height=20)
@@ -605,7 +605,7 @@ class RunTest(unittest.TestCase):
     def test_c6_a_line_clicked_after_a_scroll_is_the_one_under_the_mouse(self):
         screen = self.play(curses.KEY_END, *report("0;5;4M"))
         self.assertEqual(self.servers.switches()[-1], "%6")
-        self.assertIn("│ ✻ build-12-913a  developer      │", screen.drawn[-1])
+        self.assertIn("│ ✻ build-12-913a developer       │", screen.drawn[-1])
 
     def test_c6_the_list_scrolls_to_a_session_chosen_inside_the_factory(self):
         keys = iter([NOTHING, NOTHING, ord("q")])
@@ -616,7 +616,7 @@ class RunTest(unittest.TestCase):
             return next(keys)
         screen.getch = getch
         sidebar.run(screen, factory_on(self.servers), self.written.append, lambda: self.now)
-        self.assertIn("│ ✻ build-12-913a  developer      │", screen.drawn[-1])
+        self.assertIn("│ ✻ build-12-913a developer       │", screen.drawn[-1])
 
     def test_c5_the_mouse_is_asked_for_once_and_given_back_and_curses_never_reads_it(self):
         self.play(curses.KEY_NPAGE, *report("65;5;3M"))

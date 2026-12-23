@@ -293,11 +293,11 @@ class RealBridgeTest(unittest.TestCase):
     def test_c1_c2_c3_a_click_shows_a_session_and_the_first_mate_comes_back_when_it_closes(self):
         terminal = self.bridge()
         self.until(lambda: self.rows() == ["machine", *FRAMED_FIRST_MATE,
-                                           "orchard", "", "  ✻ build-12-913a  developer", "    opus"])
+                                           "orchard", "", "  ✻ build-12-913a developer", "    opus"])
         self.assertEqual(self.tmux(self.view, "display-message", "-p", "-t", "=bridge:.0", "#{pane_width}"), "36\n")
 
         self.mouse(terminal, LEFT_CLICK, self.row("developer"))
-        self.until(lambda: self.shown() == "build-12-913a  developer")
+        self.until(lambda: self.shown() == "build-12-913a developer")
         os.write(terminal, b"hello\r")
         self.until(lambda: self.screen("=orchard:").count("hello") == 2)  # the echo, then what `cat` read
 
