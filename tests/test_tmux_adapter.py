@@ -189,6 +189,15 @@ class OpenTest(TmuxCase):
             "set-option", "-w", "-t", "%1", "@runwright", first, ";", "set-option", "-p", "-t", "%1", "@runwright_agent", first,
             ";", "set-option", "-p", "-t", "%1", "synchronize-panes", "off"], self.tmux.calls)
 
+    def test_c1_the_agent_tool_and_the_model_are_written_with_the_handle_each_when_there_is_one(self):
+        for tool, written in ((("claude", "opus"), ["@runwright_cli claude", "@runwright_model opus"]),
+                              (("claude", ""), ["@runwright_cli claude"]), (("", ""), [])):
+            with self.subTest(tool=tool):
+                self.sessions.open_terminal("captain #40", "claude", self.cwd, "orchard", *tool)
+                [marking] = [commands_of(call) for call in self.tmux.calls[-2:] if "@runwright" in call]
+                self.assertEqual([" ".join(command[-2:]) for command in marking if command[-2] in
+                                  ("@runwright_cli", "@runwright_model") and command[1] == "-w"], written)
+
     def test_a_window_opened_by_hand_in_a_group_does_not_inherit_the_identity_of_its_first_agent(self):
         self.open()
         self.open()
@@ -462,6 +471,11 @@ class WorkerTest(TmuxCase):
         self.assertEqual([call[i + 1] for i, word in enumerate(call) if word == "-e"],
                          [f"RUNWRIGHT_SESSION={worker.id}", f"RUNWRIGHT_WORKER={worker.id}"])
         self.assertEqual((option(call, "-n"), option(call, "-c")), ("developer build-12-913a", self.cwd))
+
+    def test_c1_the_window_of_a_worker_says_its_agent_tool_and_its_model(self):
+        self.start(cli="claude", model="opus")
+        self.assertEqual([command[-2:] for command in self.tmux.named("set-option") if "@runwright_" in command[-2]
+                          and "-w" in command], [["@runwright_cli", "claude"], ["@runwright_model", "opus"]])
 
     def test_the_prompt_reaches_the_worker_byte_for_byte_in_a_file_only_its_user_reads(self):
         prompt = "it's \"quoted\" $HOME `date` é\r\n; " * 700
@@ -756,6 +770,14 @@ class RealTmuxTest(unittest.TestCase):
         self.until(lambda: f"I am {handle}" in self.screen(handle))
         self.assertTrue(self.sessions.terminal_alive(handle))
         self.assertEqual(self.window(handle, "#{window_id}"), before)
+
+    def test_c1_the_agent_tool_and_the_model_are_on_the_window_and_stay_after_a_restart(self):
+        handle = self.sessions.open_terminal("captain #40", "true", str(self.root), "orchard", cli="claude", model="opus")
+        tool = "#{@runwright_cli} #{@runwright_model}"
+        self.assertEqual(self.window(handle, tool), "claude opus")
+        self.sessions.restart_in_terminal(handle, "exec sleep 60")
+        self.assertEqual(self.window(handle, tool), "claude opus")
+        self.assertEqual(self.window(self.open(), tool), " ")
 
     def test_c4_the_server_outlives_the_last_session(self):
         handles = [self.open(), self.open(group=MACHINE_GROUP)]

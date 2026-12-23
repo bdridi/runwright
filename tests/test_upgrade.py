@@ -207,7 +207,7 @@ class UpgradeTest(unittest.TestCase):
         self._installed("0.5.5")
         self._legacy_captain()
         opened = []
-        self.sessions.open_terminal = lambda title, command, cwd, group: opened.append(title) or f"new {title}"
+        self.sessions.open_terminal = lambda title, *_, **tool: opened.append(title) or f"new {title}"
         report = self._upgrade(restart_sessions=True)
         self.assertEqual(opened, ["first-mate"])
         self.assertNotIn("term-M1", self.sessions.closed)
@@ -219,11 +219,13 @@ class UpgradeTest(unittest.TestCase):
         active = self._captain(1, "running")
         self._captain(0, "closed")
         opened = []
-        self.sessions.open_terminal = lambda *window: opened.append(window) or f"new {window[0]}"
+        self.sessions.open_terminal = lambda *window, **tool: opened.append((*window, tool)) or f"new {window[0]}"
         report = self._upgrade(restart_sessions=True)
         self.assertEqual(self.sessions.closed, ["term-fm", "term-CAP-1"])
-        self.assertEqual([(title, group) for title, _, _, group in opened],
+        self.assertEqual([(title, group) for title, _, _, group, _ in opened],
                          [("first-mate", "machine"), ("captain CAP-1", "app")])
+        self.assertEqual([tool for *_, tool in opened],
+                         [{"cli": "claude", "model": "sonnet"}, {"cli": "claude", "model": "opus"}])
         self.assertIn("/runwright:first-mate", opened[0][1])
         self.assertEqual(opened[0][2], str(self.home))
         self.assertIn(f"RUNWRIGHT_CALLER={active}", opened[1][1].replace("'", ""))

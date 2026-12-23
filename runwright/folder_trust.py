@@ -22,7 +22,7 @@ def give(ports, config: dict, sleep=time.sleep, clock=time.monotonic) -> Iterato
         if before == tool_trust.TRUSTED:
             yield f"{cli} already trusts {folder}"
             continue
-        session = ports.sessions.open_terminal(f"trust {cli} {repo}", cli, folder, group)
+        session = ports.sessions.open_terminal(f"trust {cli} {repo}", cli, folder, group, cli=cli)
         try:
             yield _where_to_answer(cli, folder, group, before)
             ended = _wait_for_the_answer(ports.sessions, session, cli, folder, sleep, clock)

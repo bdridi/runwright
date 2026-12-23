@@ -448,6 +448,10 @@ class LaunchTest(unittest.TestCase):
         run_id = self._launch()
         self.assertEqual(self.ports.sessions.groups, {f"run {run_id}": "app"})
 
+    def test_c1_the_window_of_a_run_runs_no_agent_tool(self):
+        run_id = self._launch()
+        self.assertEqual(self.ports.sessions.tools, {f"run {run_id}": ("", "")})
+
     def test_c2_the_group_of_a_registered_project_is_its_alias(self):
         self.config["projects"] = {"orchard": {"project": PROJECT, "path": "/work/app"}}
         run_id = self._launch()
@@ -604,7 +608,7 @@ class MissionTest(unittest.TestCase):
 
     def test_the_captain_is_launched_with_the_statusline_noting_the_quota(self):
         opened = []
-        self.ports.sessions.open_terminal = lambda title, command, cwd, group: opened.append(command) or "t1"
+        self.ports.sessions.open_terminal = lambda title, command, *_, **tool: opened.append(command) or "t1"
         start_mission(self.ports, self.config, PROJECT, 1)
         self.assertIn("--settings", opened[0])
         self.assertIn("runwright statusline", opened[0])
@@ -612,7 +616,7 @@ class MissionTest(unittest.TestCase):
     def test_the_captain_is_named_by_the_title_of_its_mission_issue(self):
         self.ports.code_host.add_mission(PROJECT, 3, ORDERS, title="Ship the wishlist")
         opened = []
-        self.ports.sessions.open_terminal = lambda title, command, cwd, group: opened.append((title, command)) or "t1"
+        self.ports.sessions.open_terminal = lambda title, command, *_, **tool: opened.append((title, command)) or "t1"
         start_mission(self.ports, self.config, PROJECT, 3)
         self.assertEqual(opened[0][0], "captain Ship the wishlist")
         self.assertIn("Mission issue #3", opened[0][1])
@@ -623,9 +627,14 @@ class MissionTest(unittest.TestCase):
         start_mission(self.ports, self.config, PROJECT, 1)
         self.assertEqual(self.ports.sessions.groups, {"captain Issue 1": "orchard"})
 
+    def test_c1_the_captains_window_says_its_agent_tool_and_its_model(self):
+        self.config["agents"]["captain"] = {"model": "opus"}
+        start_mission(self.ports, self.config, PROJECT, 1)
+        self.assertEqual(self.ports.sessions.tools, {"captain Issue 1": ("claude", "opus")})
+
     def test_the_captain_starts_without_remote_control_when_the_setting_turns_it_off(self):
         opened = []
-        self.ports.sessions.open_terminal = lambda title, command, cwd, group: opened.append(command) or "t1"
+        self.ports.sessions.open_terminal = lambda title, command, *_, **tool: opened.append(command) or "t1"
         self.config["agents"]["remote_control"] = False
         start_mission(self.ports, self.config, PROJECT, 1)
         self.assertNotIn("--remote-control", opened[0])

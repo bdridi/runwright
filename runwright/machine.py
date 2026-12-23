@@ -18,6 +18,7 @@ from runwright.ports.sessions import MACHINE_GROUP
 
 FIRST_MATE_PROMPT = ("Load the skill /runwright:first-mate. You are the first-mate of this machine. "
                      "Your mailbox address is first-mate. Check it now with `runwright check`, then go back to sleep.")
+AGENT_CLI = "claude"  # the agent tool of the first-mate and the captains
 DASHBOARD = "dashboard"  # the name of the dashboard's agent and terminal: neither woken nor judged
 MONITOR_COMMAND = "runwright monitor"
 DASHBOARD_COMMAND = "runwright dashboard"
@@ -36,7 +37,8 @@ def setup(ports, config: dict, launcher: Path | None = None, path_env: str | Non
     report += remove_closed_captains(ports)
     report.append(f"mailbox {routing.FIRST_MATE}: ready")
     model = first_mate_model(config)
-    report.append(ensure_terminal(ports, routing.FIRST_MATE, first_mate_command(model, remote_control(config)), model))
+    report.append(ensure_terminal(ports, routing.FIRST_MATE, first_mate_command(model, remote_control(config)), model,
+                                  AGENT_CLI))
     report.append(ensure_terminal(ports, monitor.AGENT_NAME, MONITOR_COMMAND, ""))
     report.append(ensure_terminal(ports, DASHBOARD, DASHBOARD_COMMAND, ""))
     return report
@@ -65,13 +67,13 @@ def is_launcher(path: Path) -> bool:
         return False
 
 
-def ensure_terminal(ports, name: str, command: str, model: str) -> str:
+def ensure_terminal(ports, name: str, command: str, model: str, cli: str = "") -> str:
     """Open the terminal of agent `name` in `~/.runwright/`, unless it already lives; record it in the database."""
     alive = living_terminal(ports, name)
     if alive:
         return f"{name} terminal: already alive ({alive})"
     close_terminal_if_any(ports, name, registered_terminal(ports, name))  # judged dead, it may stay on screen
-    terminal = ports.sessions.open_terminal(name, command, str(runwright_home()), MACHINE_GROUP)
+    terminal = ports.sessions.open_terminal(name, command, str(runwright_home()), MACHINE_GROUP, cli=cli, model=model)
     ports.store.save_agent(name, terminal, "running", model)
     return f"{name} terminal: created ({terminal})"
 
@@ -129,7 +131,7 @@ def first_mate_command(model: str, remote: bool = True) -> str:
     model_option = f"--model {shlex.quote(model)} " if model else ""
     settings = f"--settings {shlex.quote(quota.SETTINGS)} "
     remote_option = f"--remote-control {routing.FIRST_MATE} " if remote else ""
-    return f"RUNWRIGHT_CALLER={routing.FIRST_MATE} claude {model_option}{remote_option}{settings}{shlex.quote(FIRST_MATE_PROMPT)}"
+    return f"RUNWRIGHT_CALLER={routing.FIRST_MATE} {AGENT_CLI} {model_option}{remote_option}{settings}{shlex.quote(FIRST_MATE_PROMPT)}"
 
 
 # ---------- the details ----------

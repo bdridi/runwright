@@ -197,7 +197,7 @@ def _restart_session(ports, name: str, title: str, command: str, cwd: str, group
     old = machine.living_terminal(ports, name)
     if old:
         ports.sessions.close_terminal(old)
-    terminal = ports.sessions.open_terminal(title, command, cwd, group)
+    terminal = ports.sessions.open_terminal(title, command, cwd, group, cli=machine.AGENT_CLI, model=model)
     ports.store.save_agent(name, terminal, "running", model)
     return f"{name}: session restarted in a new terminal ({terminal})"
 

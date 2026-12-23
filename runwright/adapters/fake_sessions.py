@@ -23,6 +23,7 @@ class FakeSessions:
         self._prompts: dict[str, str] = {}
         self._askers: dict[str, Worker] = {}  # ask_id -> the worker whose scripted question waits for its answer
         self.groups: dict[str, str] = {}  # the group each title was opened in by open_terminal
+        self.tools: dict[str, tuple[str, str]] = {}  # title -> the (cli, model) open_terminal was told
         self.permission_mode = ""  # the one the last `with_permission_mode` asked for
         self.attached: list[str] = []  # the groups shown by attach
         self.untrusted: set[str] = set()  # the folders no agent tool trusts
@@ -80,7 +81,8 @@ class FakeSessions:
 
     # ---------- sessions ----------
 
-    def open_terminal(self, title, command, cwd, group):
+    def open_terminal(self, title, command, cwd, group, cli="", model=""):
+        self.tools[title] = (cli, model)
         self.groups[title] = group
         return f"terminal:{title}"
 

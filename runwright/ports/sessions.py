@@ -28,7 +28,8 @@ class Worker:
 
 class Sessions(Protocol):
     # the sessions of the agents: first-mate, monitor, dashboard, captains, runs
-    def open_terminal(self, title: str, command: str, cwd: str, group: str) -> str: ...  # returns its handle
+    def open_terminal(self, title: str, command: str, cwd: str, group: str, cli: str = "", model: str = "") -> str:
+        """Return its handle. `cli` and `model` are the agent tool `command` runs, if any: shown, never acted on."""
     def send_to_terminal(self, terminal: str, text: str) -> None: ...
     def terminal_alive(self, terminal: str) -> bool: ...
     def restart_in_terminal(self, terminal: str, command: str) -> None: ...  # replaces what runs in it
