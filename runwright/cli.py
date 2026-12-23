@@ -23,7 +23,7 @@ from runwright.adapters.github import GitHub
 from runwright.adapters.sqlite_mail import SqliteMail
 from runwright.adapters.sqlite_store import SqliteStore, default_path, existing_path
 from runwright.adapters.tmux import Tmux
-from runwright.config import (captain_never, dock_file, load_config, project_config, project_name, registered_dir, registry_aliases,
+from runwright.config import (captain_never, dock_file, load_config, merge, project_config, project_name, registered_dir, registry_aliases,
                               release_notes, runwright_home)
 from runwright.engine import FINAL, Ports, Run, RunState
 from runwright.launch import LaunchRefused
@@ -237,13 +237,64 @@ def _sail(args, wiring) -> int:
 
 def _setup(args, wiring) -> int:
     ports, config = wiring(args.project_dir)
+    terminal, open_bridge = _bridge_of_setup(args.terminal, config)
     done: list[str] = []
     try:
-        machine.setup(ports, config, report=done)
+        machine.setup(ports, config, report=done, terminal=terminal, open_bridge=open_bridge)
     finally:  # without tmux, no session opens: what was done before is said all the same
         print("\n".join(done))
     _append_doctor(ports, config)
     return 0
+
+
+def _bridge_of_setup(named: str | None, config: dict) -> tuple:
+    """The terminal application to write in the machine's file, when it has just been chosen, and what opens the bridge
+    at the end of the setup. The director is asked once: the first time, on a machine with a screen."""
+    if os.environ.get("RUNWRIGHT_FAKE"):
+        return None, None
+    windows = terminal_window.this_machine()
+    if named is not None:
+        chosen = _known_terminal(named, windows)
+    elif config_file.is_set(runwright_home() / "config.toml", "bridge", "terminal") or not windows.has_display():
+        return None, lambda: _open_bridge(config, windows)
+    else:
+        chosen = _ask_terminal(windows.installed()) if sys.stdin.isatty() else None
+    if chosen is None:
+        return None, lambda: ("bridge terminal: not chosen yet; Runwright can open "
+                              f"{', '.join(windows.installed())} here: run `runwright setup --terminal <name>`")
+    return chosen, lambda: _open_bridge(merge(config, {"bridge": {"terminal": chosen}}), windows)
+
+
+def _known_terminal(name: str, windows: terminal_window.TerminalWindows) -> str:
+    known = windows.spelled(name)
+    if known is None:
+        raise CommandError(f"{windows.cannot_open(name)}; nothing was set up")
+    return known
+
+
+def _ask_terminal(names: list[str]) -> str | None:
+    """The director's choice by its number or its name, Enter for the first; None when they leave the question (Ctrl-D)."""
+    print("Which terminal application should Runwright open the bridge in?")
+    for number, name in enumerate(names, 1):
+        print(f"  {number}. {name}")
+    answers = {"": names[0]} | {name.lower(): name for name in names} | {str(at): name for at, name in enumerate(names, 1)}
+    while True:
+        try:
+            answer = input(f"Its number (Enter: 1, {names[0]}): ").strip().lower()
+        except EOFError:
+            print()
+            return None
+        if answer in answers:
+            return answers[answer]
+        print(f"Type a number from 1 to {len(names)}.")
+
+
+def _open_bridge(config: dict, windows: terminal_window.TerminalWindows) -> str:
+    """The report line of the opening: a bridge that cannot open fails neither a setup nor an upgrade."""
+    try:
+        return bridge.open_in_window(config, windows).message
+    except SessionsUnavailable as error:
+        return f"bridge: not opened: {error}"
 
 
 def _upgrade(args, wiring) -> int:
@@ -1156,9 +1207,11 @@ def _add_mission_add(steps) -> None:
 
 
 def _add_machine(commands) -> None:
-    _command(commands, "setup", _setup, "Prepare the machine: ~/.runwright, the launcher, the first-mate, the monitor and "
-                                        "the dashboard (safe to rerun).",
-                   examples=['runwright setup'])
+    sub = _command(commands, "setup", _setup, "Prepare the machine: ~/.runwright, the launcher, the first-mate, the monitor "
+                                              "and the dashboard, then open the bridge (safe to rerun).",
+                   examples=['runwright setup', 'runwright setup --terminal iTerm2'])
+    sub.add_argument("--terminal", metavar="NAME", help="the terminal application the bridge opens in, written in "
+                                                        "~/.runwright/config.toml (asked once without it)")
     sub = _command(commands, "upgrade", _upgrade, "Move the machine to the installed plugin's version: launcher, "
                                                   "agents notified, monitor and dashboard restarted (no live run).",
                    examples=['runwright upgrade', 'runwright upgrade --restart-sessions'])

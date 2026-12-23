@@ -270,6 +270,10 @@ class NoRealWindowTest(unittest.TestCase):
             with self.assertRaisesRegex(AssertionError, "a test reached the real applications"):
                 real(["osascript"], {})
 
+    def test_tmux_asked_with_the_environment_of_the_tests_never_meets_the_directors_servers(self):
+        self.assertEqual(os.listdir(os.environ["TMUX_TMPDIR"]), [])
+        self.assertTrue(os.environ["TMUX_TMPDIR"].startswith(tempfile.gettempdir()))
+
     def test_every_module_that_drives_the_commands_is_protected(self):
         unprotected = [path.name for path in sorted(TESTS.glob("test_*.py"))
                        if DRIVES_THE_COMMANDS.search(text := path.read_text(encoding="utf-8"))

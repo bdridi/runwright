@@ -8,20 +8,22 @@ import json
 import os
 import sqlite3
 import tempfile
+import tomllib
 import unittest
 import warnings
 from dataclasses import asdict
 from pathlib import Path
 from unittest import mock
 
-from runwright import cli, launch as launching, monitor
+from runwright import bridge, cli, launch as launching, monitor
 from runwright.adapters.sqlite_store import SqliteStore
 from runwright.config import plugin_root
 from runwright.dashboard import server
 from runwright.engine import RunState
 from runwright.launch import launch
 from runwright.ports.sessions import SessionsUnavailable
-from runwright.terminal_window import Opened
+from runwright.terminal_window import Opened, TerminalWindows
+from tests.no_real_window import NO_SCREEN
 from tests.test_launch import ORDERS, PROJECT, make_ports
 from tests.test_tmux_adapter import FakeTmux
 
@@ -102,7 +104,7 @@ class ClosedSessions:
         raise RuntimeError("tmux is down")
 
 
-class CliTest(unittest.TestCase):
+class CliCase(unittest.TestCase):
     def setUp(self):
         self.ports, self.config = make_ports()
         self.addCleanup(self.ports.store.close)
@@ -116,6 +118,12 @@ class CliTest(unittest.TestCase):
         tools = mock.patch("runwright.doctor.subprocess")  # doctor, setup and upgrade: never the real tools
         tools.start().run.return_value = mock.Mock(returncode=0, stdout="Python 3.15.2\n", stderr="")
         self.addCleanup(tools.stop)
+        self.on_a_machine(NO_SCREEN)
+
+    def on_a_machine(self, windows) -> None:
+        patcher = mock.patch("runwright.terminal_window.this_machine", return_value=windows)
+        patcher.start()
+        self.addCleanup(patcher.stop)
 
     def call(self, *argv, env=None):
         out, err = io.StringIO(), io.StringIO()
@@ -142,6 +150,8 @@ class CliTest(unittest.TestCase):
     def launched(self):
         return launch(self.ports, self.config, "quick", PROJECT, issue=42)
 
+
+class CliTest(CliCase):
     def test_file_issue_without_observation_files_an_ordinary_issue(self):
         code, out, _ = self.call("file-issue", "--project", PROJECT, "--type", "Opportunity", "--title", "Dark mode",
                                  "--body", "I want it dark.", "--size", "large", "--status", "ready", "--milestone", "v1")
@@ -1066,6 +1076,116 @@ class CliTest(unittest.TestCase):
             code, _, _ = self.call("run", run_id)
         (done,) = [m for m in self.ports.mail.messages_to("first-mate", "fact") if m.body["fact"] == "run.done"]
         self.assertEqual((code, done.body["detail"]["status"]), (1, "failed"))
+
+
+class BridgeTerminalTest(CliCase):
+    """The terminal application of the bridge at setup, on a Mac in memory: Terminal, iTerm2 and WezTerm installed."""
+
+    def setUp(self):
+        super().setUp()
+        self.applications = Path(self.home, "Applications")
+        for name in ("Terminal.app", "iTerm.app", "WezTerm.app"):
+            (self.applications / name).mkdir(parents=True)
+        self.session, self.file = "Aqua", Path(self.home, "config.toml")
+        self.on_a_machine(TerminalWindows(lambda args, env: (0, self.session), None, {}, "darwin", [self.applications]))
+        opening = mock.patch("runwright.bridge.open_in_window", return_value=Opened(True, "bridge: opened in a new window"))
+        self.opening = opening.start()
+        self.addCleanup(opening.stop)
+
+    def setup_(self, *options, typed: str | None = None) -> tuple[int, str, str]:
+        """Run the setup; `typed` is what the director types in their terminal, None when there is none."""
+        stdin = io.StringIO(typed or "")
+        stdin.isatty = lambda: typed is not None
+        with mock.patch("sys.stdin", stdin):
+            return self.call("setup", *options)
+
+    def opened_in(self) -> list[str]:
+        return [bridge.terminal_of(call.args[0]) for call in self.opening.call_args_list]
+
+    def written(self) -> dict:
+        return tomllib.loads(self.file.read_text()).get("bridge", {})
+
+    def report(self, out: str) -> list[str]:
+        return out.split("\n\n")[0].splitlines()
+
+    def test_c4_a_first_setup_writes_the_terminal_it_is_given_and_opens_the_bridge_in_it(self):
+        code, out, err = self.setup_("--terminal", "iterm2")
+        self.assertEqual((code, err, self.written(), self.opened_in()), (0, "", {"terminal": "iTerm2"}, ["iTerm2"]))
+        self.assertIn(f"bridge terminal: iTerm2, written in {self.file}", self.report(out))
+        self.assertEqual(self.report(out)[-1], "bridge: opened in a new window")
+        self.assertIn("# machine_lanes = 10", self.file.read_text())
+
+    def test_c4_the_next_setup_neither_asks_nor_writes(self):
+        self.setup_("--terminal", "iTerm2")
+        before = self.file.read_bytes(), self.file.stat().st_mtime_ns
+        for typed in (None, "3\n"):
+            code, out, _ = self.setup_(typed=typed)
+            self.assertNotIn("Which terminal", out)
+            self.assertNotIn("bridge terminal:", out.split("\n\n")[0])
+        self.assertEqual((self.file.read_bytes(), self.file.stat().st_mtime_ns), before)
+        self.assertEqual(self.opening.call_count, 3)
+
+    def test_c4_a_first_setup_in_a_terminal_asks_which_one(self):
+        for typed, chosen in (("2\n", "iTerm2"), ("\n", "Terminal"), (" wezterm \n", "WezTerm"),
+                              ("4\nhyper\n0\n3\n", "WezTerm")):
+            with self.subTest(typed=typed):
+                self.file.unlink(missing_ok=True)
+                self.opening.reset_mock()
+                code, out, _ = self.setup_(typed=typed)
+                self.assertEqual((code, self.written(), self.opened_in()), (0, {"terminal": chosen}, [chosen]))
+                self.assertIn("open the bridge in?\n  1. Terminal\n  2. iTerm2\n  3. WezTerm\nIts number (Enter: 1, Terminal): ", out)
+                self.assertEqual(out.count("Type a number from 1 to 3."), typed.count("\n") - 1)
+
+    def test_c4_a_question_left_without_an_answer_writes_and_opens_nothing_and_the_setup_goes_on(self):
+        code, out, err = self.setup_(typed="")
+        self.assertEqual((code, err, self.written(), self.opened_in()), (0, "", {}, []))
+        self.assertIn("dashboard terminal: ", out)
+        self.assertIn("bridge terminal: not chosen yet; ", out)
+
+    def test_c4_a_first_setup_without_a_terminal_says_which_ones_can_be_chosen(self):
+        code, out, _ = self.setup_()
+        self.assertEqual((code, self.written(), self.opened_in()), (0, {}, []))
+        self.assertEqual(self.report(out)[-1], "bridge terminal: not chosen yet; Runwright can open Terminal, iTerm2, WezTerm "
+                                               "here: run `runwright setup --terminal <name>`")
+
+    def test_c2_a_terminal_it_cannot_open_is_refused_before_anything_is_done(self):
+        for name in ("Hyper", "Ghostty", ""):
+            self.assertEqual(self.setup_("--terminal", name), (
+                1, "", f"error: Runwright cannot open {name}; it can open Terminal, iTerm2, WezTerm here; nothing was set up\n"))
+        self.assertFalse(self.file.exists())
+
+    def test_c3_without_a_screen_nothing_is_asked_and_the_next_setup_will(self):
+        self.session = "Background"
+        _, out, _ = self.setup_(typed="2\n")
+        self.assertNotIn("Which terminal", out)
+        self.assertEqual((self.written(), self.opening.call_count), ({}, 1))
+        self.session = "Aqua"
+        self.setup_(typed="2\n")
+        self.assertEqual(self.written(), {"terminal": "iTerm2"})
+
+    def test_a_file_that_leaves_no_place_for_the_choice_is_said_and_the_bridge_opens_in_it_all_the_same(self):
+        self.file.write_text("bridge = {}\n")
+        code, out, _ = self.setup_("--terminal", "iTerm2")
+        self.assertEqual((code, self.file.read_text(), self.opened_in()), (0, "bridge = {}\n", ["iTerm2"]))
+        self.assertIn(f'set [bridge] terminal = "iTerm2" in {self.file} yourself', out)
+
+    def test_a_bridge_that_cannot_open_does_not_fail_the_setup(self):
+        self.opening.side_effect = SessionsUnavailable("tmux did not answer")
+        code, out, err = self.setup_("--terminal", "iTerm2")
+        self.assertEqual((code, err), (0, ""))
+        self.assertEqual(self.report(out)[-1], "bridge: not opened: tmux did not answer")
+        self.assertIn("\ndoctor: ", out)
+
+    def test_a_setup_that_failed_opens_nothing(self):
+        self.ports.sessions.open_terminal = mock.Mock(side_effect=SessionsUnavailable("tmux was not found"))
+        self.assertEqual(self.setup_("--terminal", "iTerm2")[0], 1)
+        self.opening.assert_not_called()
+
+    def test_the_fakes_ask_and_open_nothing(self):
+        with mock.patch.dict(os.environ, {"RUNWRIGHT_FAKE": "1"}):
+            code, out, _ = self.setup_(typed="2\n")
+        self.assertEqual((code, self.written(), self.opened_in()), (0, {}, []))
+        self.assertNotIn("bridge", out.split("\n\n")[0])
 
 
 class InstructionsCommandTest(unittest.TestCase):
