@@ -8,6 +8,7 @@ from types import SimpleNamespace
 from unittest import mock
 
 from runwright import sidebar
+from runwright.cells import cells
 from runwright.ports.sessions import SessionsUnavailable
 
 EXAMPLE = """\
@@ -213,6 +214,12 @@ class OutlineTest(unittest.TestCase):
         lit = [segment for row in self.rows("@5", lit="@5") for segment in row if segment.lit]
         self.assertEqual((len(lit), "outline" in {segment.style for segment in lit}), (3, False))
 
+    def test_c2_the_frame_the_project_and_the_model_are_as_wide_whatever_they_hold(self):
+        entry = sidebar.Entry("日本語" * 9, "@1", "captain 🚀 " + "日本語" * 9, cli="claude", model="é" * 40)
+        for height in (20, 4):
+            rows = sidebar.render(layout([entry]), 6 - height if height < 6 else 0, height, 35, "@1", None)
+            self.assertEqual({cells("".join(segment.text for segment in row)) for row in rows}, {35})
+
     def test_c2_the_edges_of_the_frame_are_nothing_to_click(self):
         lines = layout(self.entries, "@5")
         self.assertEqual([sidebar.at(lines, 0, 30, row) for row in range(16, 20)], [None, "@5", "@5", None])
@@ -344,32 +351,6 @@ class ColoursTest(unittest.TestCase):
                              ("]11;rgb:ffff/ff", None), ("]11;rgb:zz/zz/zz", None), ("[<0;1;1M", None), ("", None)):
             with self.subTest(reply=reply):
                 self.assertEqual(sidebar.theme_of(reply), theme)
-
-
-class CellsTest(unittest.TestCase):
-    """A name is counted in the cells of the terminal: the title of an issue holds accents and emojis."""
-
-    def test_a_character_takes_the_cells_tmux_draws_it_on(self):
-        for text, width in (("build", 5), ("日本", 4), ("한", 2), ("🚀", 2), ("✅", 2), ("e\u0301te\u0301", 3), ("❤", 1),
-                            ("❤\ufe0f", 2), ("⚡\ufe0f", 2), ("1\ufe0f\u20e3", 2), ("👩\u200d💻", 2), ("👍🏽", 2), ("👍 🏽", 5),
-                            ("🇫🇷", 2), ("🏳\ufe0f\u200d🌈", 2), ("👩💻", 4), ("a\u200db", 2), ("नमस्ते", 4), ("…│✻", 3), ("", 0)):
-            with self.subTest(text=text):
-                self.assertEqual(sidebar.cells(text), width)
-
-    def test_a_text_is_cut_and_filled_to_the_cells_asked(self):
-        for text, fitted in (("🚀 ship", "🚀 ship  "), ("日本語日本語", "日本語日…"), ("a日本語日本", "a日本語… "),
-                             ("e\u0301te\u0301", "été      "), ("👩\u200d💻👩\u200d💻👩\u200d💻👩\u200d💻👩\u200d💻", "👩\u200d💻" * 4 + "…"),
-                             ("123456789", "123456789"), ("1234567890", "12345678…")):
-            with self.subTest(text=text):
-                self.assertEqual(sidebar.fit(text, 9), fitted)
-                self.assertEqual(sidebar.cells(sidebar.fit(text, 9)), 9)
-        self.assertEqual(sidebar.fit("日本", 1), "…")
-
-    def test_c2_the_frame_the_project_and_the_model_are_as_wide_whatever_they_hold(self):
-        entry = sidebar.Entry("日本語" * 9, "@1", "captain 🚀 " + "日本語" * 9, cli="claude", model="é" * 40)
-        for height in (20, 4):
-            rows = sidebar.render(layout([entry]), 6 - height if height < 6 else 0, height, 35, "@1", None)
-            self.assertEqual({sidebar.cells("".join(segment.text for segment in row)) for row in rows}, {35})
 
 
 class LongListTest(unittest.TestCase):

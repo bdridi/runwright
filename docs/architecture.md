@@ -76,6 +76,7 @@ runwright/
                                 and the model written on each (`@runwright_cli`, `@runwright_model`); its view (scroll,
                                 frame), the mouse and the keys, and the session it shows, which it names in the header
                                 (`@bridge_title`, the top border of the right pane); the only module that needs `curses`
+  cells.py                      the width of a text in cells of the terminal, as tmux draws it; its cut to a width
   folder_trust.py               `runwright trust`: each agent tool asks its question once, in a session the director attends
   tool_trust.py                 whether an agent tool (Claude Code) trusts a folder: read in its file, never written
   capacity.py                   the lanes by family: how many, from which layer, who occupies them, what is refused (§8.5)

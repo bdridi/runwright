@@ -16,8 +16,9 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from runwright import bridge, sidebar
+from runwright import bridge
 from runwright.adapters.tmux import Tmux, call
+from runwright.cells import cells
 from runwright.ports.sessions import MACHINE_GROUP, SessionsUnavailable
 from tests.test_tmux_adapter import commands_of, drained
 
@@ -360,7 +361,7 @@ class RealBridgeTest(unittest.TestCase):
                 self.click(terminal, number)
                 self.until(lambda: self.rows()[number - 2].startswith("│ ✻ captain"))
                 for row in self.rows()[number - 3:number + 1]:
-                    self.assertEqual((row[-1] in "╮│╯", sidebar.cells(row)), (True, 35), row)
+                    self.assertEqual((row[-1] in "╮│╯", cells(row)), (True, 35), row)
 
     def test_c2_no_gesture_of_the_mouse_leaves_the_keyboard_in_the_list(self):
         terminal = self.bridge()

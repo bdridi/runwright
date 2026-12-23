@@ -12,12 +12,12 @@ import re
 import shlex
 import sys
 import time
-import unicodedata
 from collections.abc import Iterable
 from typing import NamedTuple
 
 from runwright import bridge, machine, routing
 from runwright.adapters import tmux
+from runwright.cells import cells, fit
 from runwright.ports.sessions import MACHINE_GROUP, SessionsUnavailable
 
 # Spaces, not tabs: tmux writes a tab as `_` when the locale is not UTF-8. A field may be empty; the name comes last: it
@@ -57,12 +57,6 @@ PLAIN, BOLD, DIM, REVERSE = "", "1", "2", "7"  # how a text is drawn, as SGR cod
 # unreadable the day the terminal changes its theme after it told it.
 BANDS = {"light": (16, 253), "dark": (231, 238), "unknown": (16, 250)}
 BACKGROUND = re.compile(r"\]11;rgb:([0-9a-f]{2})[0-9a-f]{0,2}/([0-9a-f]{2})[0-9a-f]{0,2}/([0-9a-f]{2})[0-9a-f]{0,2}", re.I)
-
-
-# tmux draws an emoji and what completes it (a joined emoji, a skin tone) in the two cells of the first one.
-JOINER, EMOJI_STYLE, SKIN_TONES = "\u200d", "\ufe0f", range(0x1F3FB, 0x1F400)
-WIDE = {"W", "F"}  # the classes of East Asian width that take two cells
-NO_CELL = {"Mn", "Me", "Mc", "Cf"}  # the categories drawn over the character before
 
 
 class Entry(NamedTuple):
@@ -219,40 +213,6 @@ def _window(line: Line) -> str | None:
 
 def _goes_on(lines: list[Line], top: int, height: int) -> bool:
     return top + height < len(lines)
-
-
-def fit(text: str, width: int) -> str:
-    """The text on exactly that many cells of the terminal, cut or filled."""
-    text = unicodedata.normalize("NFC", text)
-    if cells(text) > width:
-        kept = 0
-        while cells(text[:kept + 1]) < width:
-            kept += 1
-        text = f"{text[:kept]}…"
-    return text + " " * (width - cells(text))
-
-
-def cells(text: str) -> int:
-    """The cells tmux draws that text on."""
-    total = last = 0  # `last`: of the character being completed
-    previous = ""
-    for character in text:
-        if character == EMOJI_STYLE:  # makes a narrow sign an emoji, on two cells
-            added = 1 if last == 1 else 0
-            last += added
-        elif last == 2 and (previous == JOINER or ord(character) in SKIN_TONES):
-            added = 0
-        else:
-            added = _cells_of(character)
-            last = added or last
-        total, previous = total + added, character
-    return total
-
-
-def _cells_of(character: str) -> int:
-    if unicodedata.category(character) in NO_CELL:
-        return 0
-    return 2 if unicodedata.east_asian_width(character) in WIDE else 1
 
 
 # ---------- the mouse ----------
