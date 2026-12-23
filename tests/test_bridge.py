@@ -48,10 +48,8 @@ class FakeServers:
             return (0, listed) if self.panes else (1, "no server running")
         if "new-session" in words or "split-window" in words:
             pane, self._born = f"%{self._born}", self._born + 1
-            self.panes[pane] = False
+            self.panes[pane] = ["set-option", "-p", "-t", "=bridge:.{left}", "@bridge_sidebar", "yes"] in commands_of(args)
             return 0, f"{pane}\n"
-        if "@bridge_sidebar" in args:
-            self.panes[args[args.index("-t") + 1]] = True
         if "kill-pane" in words:
             del self.panes[args[args.index("-t") + 1]]
         return 0, ""
@@ -97,6 +95,11 @@ class OpenBridgeTest(unittest.TestCase):
         self.assertEqual(split[:-1], ["split-window", "-h", "-b", "-d", "-l", "28", "-t", "%0", "-P", "-F", "#{pane_id}"])
         self.assertRegex(split[-1], r"^exec \S*python\S* \S+/bin/runwright sidebar %0$")
         self.assertIn(["set-hook", "-g", "window-layout-changed", "resize-pane -t %1 -x 28"], commands)
+
+    def test_the_sidebar_is_marked_in_the_invocation_that_opens_it(self):
+        self.open()
+        [opening] = [commands_of(args) for _, args in self.servers.calls if "split-window" in args]
+        self.assertEqual(opening[1:], [["set-option", "-p", "-t", "=bridge:.{left}", "@bridge_sidebar", "yes"]])
 
     def test_c2_a_click_gives_the_keyboard_to_the_session_and_none_of_tmuxs_own_keys_is_left(self):
         self.open()

@@ -18,6 +18,7 @@ SOCKET, SESSION = "runwright-bridge", "bridge"
 WIDTH = 28  # columns of the sidebar
 NARROWEST = WIDTH + 1 + 40  # an agent's window takes the width of the main area: less would break its screen
 MARK = "@bridge_sidebar"  # the pane option that tells the sidebar from the session
+LEFT_PANE = f"={SESSION}:.{{left}}"
 OPTIONS = (("-g", "default-shell", "/bin/sh"), ("-g", "prefix", "None"), ("-g", "prefix2", "None"),
            ("-g", "status", "off"), ("-g", "mouse", "on"), ("-g", "default-terminal", "tmux-256color"),
            ("-s", "escape-time", "0"), ("-s", "extended-keys", "on"), ("-s", "set-clipboard", "on"),
@@ -115,10 +116,10 @@ class _Bridge:
 
     def _add_sidebar(self, right_pane: str) -> None:
         width = str(WIDTH)
+        # marked in the invocation that opens it: an opening cut in between would leave a list taken for a session
         sidebar = self._ask(["split-window", "-h", "-b", "-d", "-l", width, "-t", right_pane, "-P", "-F", "#{pane_id}",
-                             self._sidebar(right_pane)])
-        self._ask(["set-option", "-p", "-t", sidebar, MARK, "yes"])
-        # this hook, since tmux 3.2 has no `window-resized`
+                             self._sidebar(right_pane), ";", "set-option", "-p", "-t", LEFT_PANE, MARK, "yes"])
+        # a resize of the terminal, or a pane opened again, would share the columns out between the two panes
         self._ask(["set-hook", "-g", "window-layout-changed", f"resize-pane -t {sidebar} -x {width}"])
         self._bind_keys(right_pane)
 
