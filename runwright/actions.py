@@ -362,10 +362,13 @@ def _host_project(ctx: "ActionContext") -> str:
 def _holds_no_commit(mine: dict) -> bool:
     """True when the branch holds no commit over the default branch: GitHub refuses a pull request for it."""
     worktree = mine.get("worktree")
-    if not worktree:
-        return False
+    return bool(worktree) and _commits_over_default(worktree) == 0
+
+
+def _commits_over_default(worktree: str) -> int | None:
+    """How many commits the worktree holds over the default branch; None when git does not say."""
     code, output = _run(["git", "rev-list", "--count", f"{_default_ref(worktree)}..HEAD"], worktree)
-    return code == 0 and output.strip() == "0"
+    return int(output.strip()) if code == 0 and output.strip().isdigit() else None
 
 
 def _skipped(mine: dict) -> "ActionResult":
