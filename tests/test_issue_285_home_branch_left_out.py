@@ -132,5 +132,64 @@ class TestHomeThatEntersPlayAfterARedCi(unittest.TestCase):
         bench.sessions.start_worker = start_worker
 
 
+class TestHomeAheadInAHeal(unittest.TestCase):
+    """The home comes first in the config and `diagnose` stops at its first repo: it must stay one of the issue's."""
+
+    def test_the_diagnosis_and_the_remedy_stay_in_the_repos_the_issue_names(self):
+        bench = self._heal_bench("reproduced")
+        bench.sessions.script("developer", [done("remedied")] * 2)
+        bench.sessions.script("reviewer", [APPROVED] * 3)
+
+        status = self._play_heal(bench)
+
+        self.assertEqual("done", status)
+        self.assertEqual(["api"], self._repos_of(bench, "diagnose"))
+        self.assertEqual(["api", "web"], self._repos_of(bench, "remedy"))
+        self.assertEqual(["specs", "api", "web"], self._repos_of(bench, "validate"))
+        self.assertEqual(["acme/specs", "acme/api", "acme/web"], bench.pull_projects())
+
+    def test_nothing_is_published_when_the_bug_is_not_reproduced(self):
+        bench = self._heal_bench("not_reproduced")
+
+        status = self._play_heal(bench)
+
+        self.assertEqual("done", status)
+        self.assertEqual(["api"], self._repos_of(bench, "diagnose"))
+        self.assertEqual([], bench.pull_projects())
+
+    def _heal_bench(self, diagnosis):
+        bench = ContractBench(home_commits=1)
+        bench.sessions.script("diagnoser", [{"result": diagnosis, "summary": "diagnosis"}])
+        return bench
+
+    def _play_heal(self, bench):
+        return bench.play(bench.run("heal", bench.state("heal", "r1", issue=7)))
+
+    def _repos_of(self, bench, node):
+        return [event["data"]["repo"] for event in bench.store.events("r1", "worker_started") if event["node"] == node]
+
+
+class TestHomeAheadAndBehindItsDefaultBranch(unittest.TestCase):
+    def test_the_home_is_brought_up_to_date_before_its_proof(self):
+        bench = ContractBench(home_commits=1)
+        bench.behind = _InTheHome()
+        bench.sessions.script("developer", [done("coded")] * 2)
+        bench.sessions.script("reviewer", [APPROVED] * 3)
+
+        bench.play_strict_quick()
+
+        in_home = [args for args, cwd in bench.processes if str(cwd).startswith(SPECS["path"] + "/")]
+        merge = next((i for i, args in enumerate(in_home) if args[:2] == ["git", "merge"]), None)
+        self.assertIsNotNone(merge, "the home is behind its default branch and was never merged with it")
+        self.assertLess(merge, in_home.index("make test"), "the home's proof must run on the merged result")
+
+
+class _InTheHome:
+    """The bench's `behind` folders: any worktree of the home."""
+
+    def __contains__(self, folder):
+        return str(folder).startswith(SPECS["path"] + "/")
+
+
 if __name__ == "__main__":
     unittest.main()

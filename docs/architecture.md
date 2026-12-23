@@ -283,7 +283,7 @@ An action: `def name(ctx: ActionContext) -> ActionResult`; `ActionResult(result:
 `~/.runwright/worktrees/<project>[/<repo>]/<branch, slashes as dashes>`: `<project>` is its alias in the machine registry,
 else its GitHub repo's name, `<repo>` is there when the project has several; a new branch starts from the fetched head of
 the default branch, a branch that exists keeps its name, its commits and its worktree), `proof` (the project's `proof` command in the
-worktree, `ok`/`red`), `sync_base` (merges origin's default branch into the branch when it is behind, in the worktree, without pushing; `ok`, or `conflict` after `git merge --abort`, which the workflows send to `resolve`), `push` (git push of the branch; it plays every repo in play, focus or not), `open_pull_request` (reuses an existing PR), `wait_ci`
+worktree, `ok`/`red`), `sync_base` (first brings into play a home whose branch is ahead, §11; merges origin's default branch into the branch when it is behind, in the worktree, without pushing; `ok`, or `conflict` after `git merge --abort`, which the workflows send to `resolve`), `push` (git push of the branch; it plays every repo in play, focus or not), `open_pull_request` (reuses an existing PR), `wait_ci`
 (`ok`/`red`/waits for a `ci.*` fact; `conflict` on a conflicting PR, which the workflows send to the `resolve` node:
 the developer merges the default branch into it, the safety net of a base that moved during the review and the CI; without any check after `[ci] grace_seconds`, `no_checks`, which
 escalates,
@@ -730,9 +730,11 @@ folder, named like the GitHub repo of `project` (like the folder if `project` is
 - **Repos in play** (`context["in_play"]`, names in config order), resolved at the first `for_each` node: the
   `repos = [...]` block of the issue; corrected by the architect's report (`data.repos`); else the only code repo;
   else escalation `repos.unknown`. The `home` repo is never a code repo unless the issue names it, or it is the
-  only repo of the project. It joins the repos in play when its worktree already holds commits over its default
-  branch as `worktree` plays them (an earlier run of the issue committed there): the other repos' CI may read them.
-  A count git does not give adds nothing.
+  only repo of the project. It joins the repos in play at `sync_base` when its worktree already holds commits over
+  its default branch (an earlier run of the issue committed there, or an unreported commit of this run): the other
+  repos' CI may read them. That is after the diagnosis and the code, before the proof, and it is brought up to date
+  with its default branch then; it never takes the diagnosis or a first code turn. A count git does not give adds
+  nothing.
 - **One state per repo**: `context["repos"][<name>] = {branch, worktree, pr, pr_url, project, url}`; the branch is
   the same in each repo (`<prefix>/<issue>-<slug>`): a repo entering play after the others takes theirs.
   A `for_each` role works in the worktree of its repo; a role outside
@@ -748,7 +750,7 @@ folder, named like the GitHub repo of `project` (like the folder if `project` is
   `data.repos` of their report (relayed through a developer's `ask`, or the answer to a first-mate's `consult`) adds, to the repos in play, those that already have a worktree in the run
   (`scope.widened_in_play`; `quick`, `strict-quick` and `heal`, which have no plan, also open the home's worktree up front
   with `home_worktree`, and `home_cleanup` escalates if it holds a commit made
-  after `worktree` that nobody reported), never removing any; the units of the current node do not change, the following `for_each`
+  after `sync_base` that nobody reported), never removing any; the units of the current node do not change, the following `for_each`
   nodes play it. A home entering play after `publish` has no PR: `wait_ci` escalates `action.error` and the remedy is
   `send_back` to `proof`; going back to `publish` automatically is out of scope. A
   monorepo (a single repo, `home` or not) is its own code repo: the plan and the code share the worktree and

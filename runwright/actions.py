@@ -59,7 +59,6 @@ def worktree(ctx: "ActionContext") -> "ActionResult":
         made = {"worktree": mine["worktree"], "reused": True}
     else:
         made = _create_worktree(ctx, mine)
-    _bring_home_into_play(ctx)
     return ActionResult("ok", made)
 
 
@@ -72,7 +71,8 @@ def _create_worktree(ctx: "ActionContext", mine: dict) -> dict:
 
 def _bring_home_into_play(ctx: "ActionContext") -> None:
     """A home branch that already holds commits (an earlier run of the issue) is published with the rest: the CI of
-    the other repos may read it. No effect before the repos in play are resolved."""
+    the other repos may read it. It joins up to date with its default branch: the current node, its units fixed, will
+    not play it. A merge that conflicts is aborted and left to `wait_ci` or `merge`, which name the home."""
     context = ctx.state.context
     for repo in ctx.config.get("repos") or []:
         if repo.get("role") != "home":
@@ -82,6 +82,7 @@ def _bring_home_into_play(ctx: "ActionContext") -> None:
             widened = scope.widened_in_play(context, [repo["name"]])
             if widened:
                 context["in_play"] = widened
+                _merge_base(context["repos"][repo["name"]])  # a `conflict` here would send the wrong repos to `resolve`
 
 
 def _is_ahead(worktree: str) -> bool:
@@ -335,7 +336,9 @@ def sync_base(ctx: "ActionContext") -> "ActionResult":
     """Merge origin's default branch into the branch if it is behind, in the worktree, without pushing.
 
     A merge that fails is aborted (`git merge --abort`) and returns `conflict`: the workflow sends it to `resolve`.
+    First, a home branch already ahead joins the repos in play: after the diagnosis and the code, before the proof.
     """
+    _bring_home_into_play(ctx)  # before the merge: after a conflict, `sync_base` is not replayed
     _, conflict = _merge_base(_slot(ctx))
     return conflict or ActionResult("ok", {})
 
