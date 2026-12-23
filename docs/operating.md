@@ -48,7 +48,7 @@ project in `~/.runwright/config.toml` (here `orchard`, for `acme/orchard`).
 | resume a run set aside or failed | `runwright resume build-14-913a --instruction "the CI token is fixed"` |
 | give up on one | `runwright abandon build-14-913a`: removes its worktrees; the branch and the pull request stay |
 | start a mission | `runwright mission start --project acme/orchard --issue 90` |
-| add issues to it | `runwright mission add --project acme/orchard --issue 90 91 92` |
+| add issues to it | `runwright mission add --project acme/orchard --issue 90 91 92`: 90 is the mission, 91 and 92 the issues added |
 | close it | `runwright mission close --project acme/orchard`: its captain stops |
 | stop new launches, let the live runs finish | `runwright dock` |
 | start again | `runwright sail` |
@@ -75,7 +75,8 @@ with at least `objective = "…"`. A project has one active mission at a time. A
 
 **Upgrade.** `/runwright:upgrade` updates the plugin, then runs `runwright upgrade`. The first-mate and the captains
 keep their conversation; the monitor, the dashboard and the bridge restart. With `--restart-sessions`, the first-mate
-and the captains start again too, and lose their conversation.
+and the captains start again too, and lose their conversation. A successful upgrade takes a docked machine out of the
+dock by itself: the issues that are `ready` then start.
 
 ## The bridge
 
@@ -141,9 +142,9 @@ Without the right sign-in, the session starts all the same, with Remote Control 
 conversation is also stored on Anthropic's servers. To start without it, set `remote_control = false` under `[agents]`
 in `~/.runwright/config.toml` (`true` by default); a session already open keeps what it started with.
 
-**Never type `/desktop` in one of these sessions.** It moves the conversation to the desktop application and ends the
-session in tmux: the monitor can no longer wake the first-mate. `/exit` ends it too. `runwright setup` opens a new
-first-mate.
+**Never type `/desktop` in one of these sessions.** With a Claude subscription, it moves the conversation to the desktop
+application and ends the session in tmux: the monitor can no longer wake the first-mate. (With an API key, it asks what
+to open.) `/exit` ends the session too. `runwright setup` opens a new first-mate.
 
 ## Trust and permissions
 
@@ -176,7 +177,11 @@ first-mate.
 - **Backups**: Runwright makes none. The issues, the pull requests and the pushed branches are on GitHub; the journal,
   the missions' reports and the costs are only in the database.
 - **Another folder**: `RUNWRIGHT_HOME` moves `~/.runwright/`, but **not the database**, which only `RUNWRIGHT_DB` (the
-  path of the file) moves. To try something apart, set both.
+  path of the file) moves. Neither moves Runwright's tmux nor the launcher, and a window opened in a tmux that already
+  runs does not get them: a second monitor would work on the real database. **Never run `setup`, `upgrade`, `launch` or
+  `resume` with them beside a real installation.**
+- **To practise**: `RUNWRIGHT_FAKE=1 runwright …` calls neither GitHub nor tmux. Not with `setup`, `upgrade`, `dock`,
+  `sail` or `config --complete`: they still write the real files.
 
 ## When something is wrong
 
@@ -188,18 +193,18 @@ Start with `runwright doctor`, then `runwright status`.
 | | it has ended (`terminal first-mate: not alive` in `doctor`) | `runwright setup` opens a new one, with a new conversation |
 | | the monitor is dead: nothing wakes it | `runwright setup` |
 | the monitor or the dashboard is dead | its window was closed, or its program ended | `runwright setup`: it opens again only what is dead |
-| a captain is dead | the same | once no run is live, `runwright upgrade --restart-sessions` |
+| a captain is dead | the same | once no run is live, `runwright upgrade --restart-sessions`; the first-mate restarts too and loses its conversation. While a run is live, it is refused **and docks the machine**: `runwright sail` undoes that |
 | a run escalates `worker.blocked` | its worker could not start; the message says why: trust, permission mode… | fix what it names, then `runwright remedy <run> retry` |
 | a run escalates `worker.dead` | its worker stayed silent, two reminders included (20 minutes each time) | `runwright remedy <run> retry` |
 | launch refused: `claude does not trust … yet` | the repository was never trusted | `runwright trust --project orchard`, answer, launch again |
-| launch refused: `no free building lane` | two runs that build are already live in the project (the default limit) | wait, or raise `lanes` under `[capacity.building]` |
+| launch refused: `no free building lane` | the project already has its two live runs that build, or the machine its ten (`the machine has no free…`); these are the defaults | wait, or raise `lanes` (the project) or `machine_lanes` (the machine) under `[capacity.building]` |
 | launch refused: `docking: upgrade pending` | the machine is docked | upgrade, or `runwright sail` |
 | a run is `parked` (set aside) | a `park`, or its workflow ended it there | `runwright status` lists those that can go on: `runwright resume <run>`; else `abandon` |
 | a run is `failed` | it crashed; `status` does not list it, the dashboard does | read `runwright journal <run>`, then `runwright resume <run>` |
-| a live run no longer moves, its window is gone | the window was closed: `resume` refuses it, since it is still noted live | `runwright run <run>`, as after a restart (below) |
+| a live run no longer moves, its window is gone | the window was closed: `resume` refuses it, since it is still noted live | [play it by hand](#play-a-run-by-hand). Its worker may still be at work in its own window: `retry` only if that window is gone too, else it closes the worker in the middle of its task |
 | upgrade refused: `run(s) still live` | an upgrade waits for the runs; the machine now docks | upgrade again once the first-mate says `machine docked`. `runwright dock --park-gated` sets aside the runs that wait on you; the upgrade starts them again. `runwright sail` gives up |
 | upgrade refused: `must run from the director's own session` | typed in an agent's session | type it in your own terminal |
-| upgrade refused: `already in progress` | another one, or one that crashed | if none is running, remove `~/.runwright/upgrade.lock` |
+| upgrade refused: `already in progress`; launch or resume refused: `runwright is being upgraded` | an upgrade is running, or one crashed and left `~/.runwright/upgrade.lock` | `ps -p "$(cat ~/.runwright/upgrade.lock)"` shows the upgrade if it runs: wait. If it shows nothing, or another program (after a restart, the number may be reused), remove the file and run the upgrade again |
 | `doctor`: `tmux 3.8 or later is required` | tmux is too old | macOS: `brew install tmux`; Linux: build it from its [release](https://github.com/tmux/tmux/releases) if your distribution is behind |
 
 ### The bridge opens nothing
@@ -217,20 +222,37 @@ Start with `runwright doctor`, then `runwright status`.
 
 The setup asks for the application only once; `runwright setup --terminal <name>` changes it.
 
+### Play a run by hand
+
+A run whose window is gone is still noted live, so `resume` refuses it. `runwright run <run>` plays it again, in your
+terminal. **One engine per run**: nothing stops a second one, and two would open two workers in the same worktree. So,
+in this order:
+
+1. Tell the first-mate, which the monitor warns that the run is dead and which may play it too:
+   `runwright tell first-mate "I am playing the live runs by hand: do not run, retry or abandon them" --as director`.
+2. Check that nothing plays the run: `pgrep -fl "runwright run <run>"` must print nothing. If it prints a line, stop:
+   the run is alive.
+3. Type `runwright run <run>` once, never twice, and **leave that terminal open** until the run ends: closing it cuts
+   the run.
+
+The first-mate may still be told that the run is dead, because its former window is gone: trust your terminal, not that
+message.
+
 ### After a restart of the Mac
 
 Every session has ended, and nothing starts by itself. The runs, the missions and the mail are on disk.
 
-1. `runwright setup` opens the first-mate, the monitor, the dashboard, then the bridge. The first-mate starts a new
+1. `runwright status` still lists as live the runs the restart cut. If there are any, send the first-mate the message
+   above now, before it opens: it reads it on starting.
+2. `runwright setup` opens the first-mate, the monitor, the dashboard, then the bridge. The first-mate starts a new
    conversation; its unread mail is waiting for it.
-2. `runwright status` still lists as live the runs the restart cut. For each one, except those marked
-   `trust interactive` (your own shaping sessions), type `runwright run <run>` in a terminal of its own, and **leave
-   that terminal open** until the run ends: closing it cuts the run. `resume` refuses these runs.
-3. If `status` shows such a run `waiting for worker`, its worker is gone: `runwright remedy <run> retry`, from another
-   terminal, starts the step again in the same worktree. Without it, the run may wait up to an hour before it escalates.
-4. A captain is not opened again by the setup. Once no run is live, `runwright upgrade --restart-sessions` opens the
-   captains of the active missions, and the first-mate, afresh. Until then, answer their runs with `runwright remedy`.
-5. Parked and failed runs have not moved: `runwright resume <run>`.
-
-The first-mate may still be told that a run you play this way is dead, because its former window is gone: trust the
-run's terminal, not that message.
+3. [Play by hand](#play-a-run-by-hand) each live run, each in a terminal of its own, except those marked
+   `trust interactive` (your own shaping sessions). Their workers open in the `machine` session (`runwright attach`),
+   not in the project's.
+4. The former workers are gone. If `status` shows a run `waiting for worker`, `runwright remedy <run> retry`, from
+   another terminal, starts the step again in the same worktree; without it, the run may wait up to an hour before it
+   escalates. Do the same if a run stays `waiting` with no worker shown and is not waiting for the CI (`node wait_ci`).
+5. A captain is not opened again by the setup. Once no run is live, `runwright upgrade --restart-sessions` opens the
+   captains of the active missions, and the first-mate, afresh; before that, it is refused and docks the machine
+   (`runwright sail` undoes it). Until then, answer their runs with `runwright remedy`.
+6. Parked and failed runs have not moved: `runwright resume <run>`.

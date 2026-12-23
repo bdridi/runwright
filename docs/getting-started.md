@@ -24,7 +24,8 @@ by need, the bridge, the phone, and what to do when something is wrong.
   `"skipDangerousModePermissionPrompt": true` in `~/.claude/settings.json` yourself. Without it, the first run escalates
   `worker.blocked`.
 - A small GitHub test project, cloned locally, with a proof command (for example `make test`).
-- To practise without touching anything: `RUNWRIGHT_FAKE=1 runwright ...` plugs in the in-memory adapters.
+- To practise without touching GitHub nor tmux: `RUNWRIGHT_FAKE=1 runwright ...` plugs in the in-memory adapters
+  ([not with every command](operating.md#where-things-are)).
 
 ## 1. Prepare the machine
 
