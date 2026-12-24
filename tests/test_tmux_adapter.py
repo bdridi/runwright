@@ -825,9 +825,16 @@ class RealTmuxTest(unittest.TestCase):
                              ("echo no such model; exit 1", "ended at once: no such model")):
             with self.subTest(script=script):
                 self.agent(script)
+                self.sessions._sleep = lambda _: self.until(self.worker_has_started)  # a loaded machine is slow
                 with self.assertRaisesRegex(SessionsUnavailable, said):
                     self.sessions.start_worker("run:r1", "developer", "Go.", str(self.root), "claude", "")
                 self.assertEqual(self.tmux("list-windows", "-a", "-F", "#{window_name}"), "keeper\n")
+
+    def worker_has_started(self) -> bool:
+        """The agent's session has ended, or shows its whole dialog."""
+        dead = self.tmux("list-panes", "-a", "-f", "#{@runwright_agent}", "-F", "#{pane_dead}").strip()
+        shown = self.tmux("capture-pane", "-p", "-J", "-t", "=machine:{end}")
+        return dead == "1" or TRUST_DIALOG.strip().splitlines()[-1].strip() in shown
 
     def agent(self, script: str) -> None:
         """A stand-in for `claude`, first on the PATH of the server."""

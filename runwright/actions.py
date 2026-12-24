@@ -63,6 +63,30 @@ def worktree(ctx: "ActionContext") -> "ActionResult":
     return ActionResult("ok", {"branch": branch, "worktree": path})
 
 
+def _bring_home_into_play(ctx: "ActionContext") -> None:
+    """A home branch that already holds commits (an earlier run of the issue) is published with the rest: the CI of
+    the other repos may read it. It joins up to date with its default branch: the current node, its units fixed, will
+    not play it. A merge that conflicts is aborted and left to `wait_ci` or `merge`, which name the home."""
+    context = ctx.state.context
+    for repo in ctx.config.get("repos") or []:
+        if repo.get("role") != "home":
+            continue
+        worktree = (context.get("repos") or {}).get(repo["name"], {}).get("worktree")  # `scope.slot` would create it
+        if worktree and _is_ahead(worktree):
+            widened = scope.widened_in_play(context, [repo["name"]])
+            if widened:
+                context["in_play"] = widened
+                _merge_base(context["repos"][repo["name"]])  # a `conflict` here would send the wrong repos to `resolve`
+
+
+def _is_ahead(worktree: str) -> bool:
+    """True only on a count above 0: a git that fails, or cannot even start there, does not tell."""
+    try:
+        return (_commits_over_default(worktree) or 0) > 0
+    except OSError:
+        return False
+
+
 def proof(ctx: "ActionContext") -> "ActionResult":
     """Run the repo's proof command (its `proof` key), else the project's, in its worktree, with the run's variables."""
     command = (ctx.repo.get("proof") or (ctx.config.get("proof") or {}).get("command", "")).strip()
@@ -86,7 +110,9 @@ push.plays_all_in_play = True  # a repo out of the focus may have moved on: a co
 
 
 def open_pull_request(ctx: "ActionContext") -> "ActionResult":
-    """Reuse the branch's PR if there is one, else open it in the repo's GitHub repo."""
+    """Reuse the branch's PR if there is one, else open it in the repo's GitHub repo. One new to the run on a later
+    pass of the node reruns the other repos' red checks: they ran without its branch. Its number is noted after the
+    rerun, so that a replay reruns too."""
     mine, host, project = _slot(ctx), ctx.ports.code_host, _host_project(ctx)
     existing = host.find_pull_request(project, mine["branch"])
     mine.pop("no_changes", None)
@@ -94,8 +120,23 @@ def open_pull_request(ctx: "ActionContext") -> "ActionResult":
         mine["no_changes"] = True
         return _skipped(mine)
     pr, reused = existing or _open(ctx, project, mine["branch"]), existing is not None
+    if mine.get("pr") is None:
+        _rerun_red_checks_of_the_other_repos(ctx)
     mine.update(pr=pr.number, pr_url=getattr(pr, "url", "") or "")
     return ActionResult("ok", {"pr": pr.number, **({"reused": True} if reused else {})})
+
+
+def _rerun_red_checks_of_the_other_repos(ctx: "ActionContext") -> None:
+    """Only on a later pass of the node: without it, `wait_ci` would read again a red from before this repo's branch
+    was pushed."""
+    host, slots = ctx.ports.code_host, ctx.state.context.get("repos") or {}
+    others = [other for name, other in slots.items() if name != ctx.repo["name"] and other.get("pr") is not None]
+    if not others or ctx.state.passes.get(ctx.state.node, 1) <= 1:
+        return
+    for other in others:
+        project = other.get("project") or ctx.state.project
+        if host.ci_status(project, other["pr"]) == "red":
+            host.rerun_ci(project, other["pr"])
 
 
 def wait_ci(ctx: "ActionContext") -> "ActionResult":
@@ -289,7 +330,9 @@ def sync_base(ctx: "ActionContext") -> "ActionResult":
     """Merge origin's default branch into the branch if it is behind, in the worktree, without pushing.
 
     A merge that fails is aborted (`git merge --abort`) and returns `conflict`: the workflow sends it to `resolve`.
+    First, a home branch already ahead joins the repos in play: after the diagnosis and the code, before the proof.
     """
+    _bring_home_into_play(ctx)  # before the merge: after a conflict, `sync_base` is not replayed
     _, conflict = _merge_base(_slot(ctx))
     return conflict or ActionResult("ok", {})
 
@@ -362,10 +405,13 @@ def _host_project(ctx: "ActionContext") -> str:
 def _holds_no_commit(mine: dict) -> bool:
     """True when the branch holds no commit over the default branch: GitHub refuses a pull request for it."""
     worktree = mine.get("worktree")
-    if not worktree:
-        return False
+    return bool(worktree) and _commits_over_default(worktree) == 0
+
+
+def _commits_over_default(worktree: str) -> int | None:
+    """How many commits the worktree holds over the default branch; None when git does not say."""
     code, output = _run(["git", "rev-list", "--count", f"{_default_ref(worktree)}..HEAD"], worktree)
-    return code == 0 and output.strip() == "0"
+    return int(output.strip()) if code == 0 and output.strip().isdigit() else None
 
 
 def _skipped(mine: dict) -> "ActionResult":
