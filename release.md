@@ -1,5 +1,11 @@
 # Release notes
 
+## 0.82.2
+
+### Fixes
+
+- A home branch that already holds commits is published with the other repos, and a pull request opened on a later publish reruns their red checks (#285)
+
 ## 0.82.1
 
 ### Fixes
