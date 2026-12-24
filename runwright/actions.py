@@ -53,20 +53,14 @@ def _run(args, cwd, shell=False, timeout=GIT_TIMEOUT_SECONDS, env=None) -> tuple
 # --- built-in actions --------------------------------------------------------------------------
 
 def worktree(ctx: "ActionContext") -> "ActionResult":
-    """Create the repo's branch and worktree, only once; a home branch already ahead puts the home in play."""
+    """Create the repo's branch and worktree, only once."""
     mine = _slot(ctx)
     if mine.get("worktree"):
-        made = {"worktree": mine["worktree"], "reused": True}
-    else:
-        made = _create_worktree(ctx, mine)
-    return ActionResult("ok", made)
-
-
-def _create_worktree(ctx: "ActionContext", mine: dict) -> dict:
+        return ActionResult("ok", {"worktree": mine["worktree"], "reused": True})
     branch = mine.get("branch") or _run_branch(ctx) or _branch_name(ctx)
     path = ctx.ports.worktrees.create(ctx.repo["path"], branch, _worktree_group(ctx))
     mine.update(branch=branch, worktree=path, project=_host_project(ctx), **_known(ctx.repo, "url"))
-    return {"branch": branch, "worktree": path}
+    return ActionResult("ok", {"branch": branch, "worktree": path})
 
 
 def _bring_home_into_play(ctx: "ActionContext") -> None:
