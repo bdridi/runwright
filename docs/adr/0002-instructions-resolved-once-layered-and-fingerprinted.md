@@ -48,3 +48,20 @@ and a fingerprint of all of it. Built by three runs, they need one contract, or 
   them, in that order: fingerprint, role core and method, philosophy.
 - Out of this ADR: the front matter's syntax, the config key that lists a project's common-rule sets, and the cap on
   the meditation list; each is decided in its feature's plan.
+
+## Amendments
+
+- 2026-12-26, shaping of #281 (`named-rules-and-skills`): the config names, per role, rules and skills that live
+  outside the three layers (`[roles.<role>] rules` and `skills`, `[skills] paths`).
+  - **Still one resolver.** A new module, `runwright/named.py`, turns what the config names into files (the skills, the
+    rules, and what could not be read), importing neither `instructions.py` nor `philosophy.py`. `roles.prompt`,
+    `instructions.describe`, the fingerprint, `doctor` and the launch all read it; none walks a folder itself. The
+    engine does not import it.
+  - **Decision 4, extended.** Such a file has no layer, and its place on the disk is never written. Its fingerprint
+    path is `named:<role>/rules/<id>.md` or `named:<role>/skills/<name>/SKILL.md`. The role is part of the path because
+    two roles may name different files with one id, and because who reads a rule is now said by the config alone: moving
+    a rule from one role to another must change the fingerprint. A file two roles name is therefore listed twice, with
+    one hash, and its text is kept once. Of a skill, only its `SKILL.md` is hashed.
+  - **What a launch could not read is journaled**: `run_started` carries `unread`, one line per entry, beside
+    `instructions` and only when there is one. `runwright launch` and `runwright next` print it from there, so a run
+    the first-mate starts on a trigger says it as well as one the director launches.
