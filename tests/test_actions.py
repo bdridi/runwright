@@ -792,6 +792,34 @@ class ListChoicesTest(unittest.TestCase):
         self.assertEqual(". Held for a choice since dropped: Keep the notes? → they are erased",
                          context["gate_reasons"]["merge"])
 
+    FOUND = {"irreversible": "stored-data", "effect": "the owner's note of every account", "by": "reviewer"}
+
+    def find(self, *holds: dict) -> None:
+        self.store.append("r1", "worker_report", "review", {"holds": list(holds)})
+
+    def test_c1_a_loss_found_without_any_choice_gives_the_reason_and_opens_no_comment(self):
+        """@one-list-for-every-role-C1"""
+        self.find(self.FOUND)
+        context = self.play()
+        self.assertEqual([], self.host.issue_comments("acme/app", 42))
+        self.assertEqual(". Found by the reviewer: the owner's note of every account (stored user data)",
+                         context["gate_reasons"]["merge"])
+
+    def test_c1_the_comment_of_an_earlier_run_is_not_linked_for_a_found_loss(self):
+        """@one-list-for-every-role-C1"""
+        self.chose(_choice("Empty account?"), run_id="r0")
+        self.play("r0")
+        self.find(self.FOUND)
+        self.assertNotIn("Choices:", self.play()["gate_reasons"]["merge"])
+
+    def test_c3_a_dropped_hold_reads_like_a_dropped_choice(self):
+        """@one-list-for-every-role-C3"""
+        self.find(self.FOUND)
+        self.play()
+        self.find()
+        self.assertIn("Held for a loss since dropped: the owner's note of every account",
+                      self.play()["gate_reasons"]["merge"])
+
     AMEND_ADR = _choice("Amend the ADR?", "yes", by="architect")
 
     def test_c4_a_list_emptied_after_its_comment_leaves_the_gate_without_a_reason(self):

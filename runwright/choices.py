@@ -5,8 +5,11 @@ and its author (docs/architecture.md §1). And its holds: a loss a reviewer or a
     listed(events) -> list[dict]
     dropped(events) -> list[dict]
     journaled(events) -> list[dict]
+    holds(events) -> list[dict]
+    dropped_holds(events) -> list[dict]
+    journaled_holds(events) -> list[dict]
     comment_body(previous, run_id, choices) -> str
-    gate_reason(choices, dropped, url) -> str | None
+    gate_reason(choices, dropped, url, holds, dropped_holds) -> str | None
 
 Pure logic, no port. What the report of a building run declares is checked here, once, before it is sent: the author
 and the words of a choice of the director come from the journal of the run, never from the report alone; a hold names
@@ -176,6 +179,23 @@ def journaled(events: list[dict]) -> list[dict]:
     return _choices_of(event for event in events if event["kind"] in ("worker_report", "answer"))
 
 
+def holds(events: list[dict]) -> list[dict]:
+    """The losses found that stand: those of the last report of each node in each repo."""
+    return _holds_of(_standing(events))
+
+
+def dropped_holds(events: list[dict]) -> list[dict]:
+    """The losses that held the merge and that no report names any more."""
+    standing = {_flat(hold["effect"]) for hold in holds(events)}
+    return list({_flat(hold["effect"]): hold for hold in journaled_holds(events)
+                 if _flat(hold["effect"]) not in standing}.values())
+
+
+def journaled_holds(events: list[dict]) -> list[dict]:
+    """Every hold the journal of a run holds, those replaced since included."""
+    return _holds_of(event for event in events if event["kind"] in ("worker_report", "answer"))
+
+
 def _standing(events: list[dict]) -> list[dict]:
     """Every answer, and the last report of each node in each repo."""
     last_reports = {_reporting(event): event for event in events if event["kind"] == "worker_report"}
@@ -190,6 +210,10 @@ def _reporting(report: dict) -> tuple:
 
 def _choices_of(events) -> list[dict]:
     return [choice for event in events for choice in event["data"].get("choices", [])]
+
+
+def _holds_of(events) -> list[dict]:
+    return [hold for event in events for hold in event["data"].get("holds", [])]
 
 
 def _one_per_question(choices) -> list[dict]:
@@ -230,22 +254,32 @@ def _one_line(text: str) -> str:
     return _flat(text).replace("<!--", "&lt;!--").replace("-->", "--&gt;")
 
 
-def gate_reason(choices: list[dict], dropped: list[dict], url: str | None) -> str | None:
-    """Why the director reads the choices before the merge, as it follows the text of the gate; None when no choice
-    stands and none that held the merge was dropped. `url` is None when the issue has no comment of them."""
-    if not choices and not dropped:
-        return None
+def gate_reason(choices: list[dict], dropped: list[dict], url: str | None, holds: list[dict] = (),
+                dropped_holds: list[dict] = ()) -> str | None:
+    """Why the director reads before the merge, as it follows the text of the gate; None when no choice nor hold
+    stands and none that held the merge was dropped. `url` is None when the issue has no comment of the choices."""
+    reasons = _held_for(choices, dropped, holds, dropped_holds)
+    if not reasons:
+        return f". {len(choices)} choice{'s' if len(choices) > 1 else ''} made in this run: {url}" if choices else None
+    if url:
+        reasons.append(f"Choices: {url}")
+    return "".join(f". {reason}" for reason in reasons)
+
+
+def _held_for(choices: list[dict], dropped: list[dict], holds: list[dict], dropped_holds: list[dict]) -> list[str]:
+    """What holds the merge, or held it."""
     reasons = []
     if held := [f"{_said(choice)} ({IRREVERSIBLE[choice['irreversible']]}: {_effect(choice)})"
                 for choice in choices if _holds(choice)]:
         reasons.append(f"Cannot be undone: {'; '.join(held)}")
+    reasons += [f"Found by the {hold['by']}: {_one_line(hold['effect'])} ({IRREVERSIBLE[hold['irreversible']]})"
+                for hold in holds]
     if dropped:
         reasons.append(f"Held for a choice since dropped: {'; '.join(map(_said, dropped))}")
-    if not reasons:
-        return f". {len(choices)} choice{'s' if len(choices) > 1 else ''} made in this run: {url}"
-    if url:
-        reasons.append(f"Choices: {url}")
-    return "".join(f". {reason}" for reason in reasons)
+    if dropped_holds:
+        lost = [f"{_one_line(hold['effect'])} (found by the {hold['by']})" for hold in dropped_holds]
+        reasons.append(f"Held for a loss since dropped: {'; '.join(lost)}")
+    return reasons
 
 
 def _said(choice: dict) -> str:

@@ -266,6 +266,42 @@ class CurrentChoicesTest(unittest.TestCase):
         self.assertEqual([], choices.dropped([reported("plan", directors, EMPTY_ACCOUNT), reported("plan")]))
 
 
+def found(node: str, *holds: dict, repo: str | None = None) -> dict:
+    return {"kind": "worker_report", "node": node, "data": {"repo": repo, "holds": list(holds)}}
+
+
+class CurrentHoldsTest(unittest.TestCase):
+    """@one-list-for-every-role-C1, C3: the holds that stand, and those dropped since."""
+
+    OTHER = {**FOUND, "effect": "the closed accounts"}
+
+    def test_c1_the_holds_of_the_last_report_of_each_node_and_repo_stand(self):
+        """@one-list-for-every-role-C1"""
+        events = [found("review", FOUND, repo="api"), found("review", self.OTHER, repo="web")]
+        self.assertEqual([FOUND, self.OTHER], choices.holds(events))
+        self.assertEqual([self.OTHER], choices.holds([found("review", FOUND), found("review", self.OTHER)]))
+
+    def test_c3_a_hold_a_new_report_no_longer_makes_was_dropped(self):
+        """@one-list-for-every-role-C3"""
+        self.assertEqual([FOUND], choices.dropped_holds([found("diagnose", FOUND), found("diagnose")]))
+        self.assertEqual([], choices.dropped_holds([found("diagnose", FOUND), found("diagnose", FOUND)]))
+
+    def test_c1_the_gate_reason_names_the_loss_and_who_found_it(self):
+        """@one-list-for-every-role-C1"""
+        self.assertEqual(". Found by the reviewer: the owner's note of every account (stored user data)",
+                         choices.gate_reason([], [], None, holds=[FOUND]))
+
+    def test_c1_a_loss_found_beside_a_choice_that_holds_nothing_links_the_choices(self):
+        """@one-list-for-every-role-C1"""
+        self.assertEqual(". Found by the reviewer: the owner's note of every account (stored user data). Choices: u",
+                         choices.gate_reason([EMPTY_ACCOUNT], [], "u", holds=[FOUND]))
+
+    def test_c3_a_dropped_hold_still_says_why_the_merge_waits(self):
+        """@one-list-for-every-role-C3"""
+        self.assertEqual(". Held for a loss since dropped: the owner's note of every account (found by the reviewer)",
+                         choices.gate_reason([], [], None, dropped_holds=[FOUND]))
+
+
 class HoldTest(CheckedCase):
     def test_c2_a_choice_that_cannot_be_undone_holds_the_merge(self):
         """@product-decides-by-trust-C2"""
