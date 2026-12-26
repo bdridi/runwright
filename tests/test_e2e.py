@@ -203,6 +203,22 @@ class TestHeal(unittest.TestCase):
         self.assertIn("not_reproduced", bench.host.comments[-1][2])
         self.assertEqual([], bench.worktrees.worktrees)
 
+    def test_c4_a_heal_with_nothing_to_fix_still_lists_its_choices_on_the_issue(self):
+        """@product-decides-by-trust-C4"""
+        choice = {"question": "Is 2 ms too fast?", "choice": "it is expected", "reason": "cached",
+                  "refused": "slow it", "spec": "issue", "by": "product"}
+        for result in ("not_a_bug", "not_reproduced"):
+            with self.subTest(result):
+                self.setUp()
+                self.bench.sessions.script("diagnoser", [self.diagnosis(result, choices=[choice])])
+
+                self.bench.play(self.bench.run("heal", self.bench.state("heal", "h1", issue=9)))
+
+                listed = [comment.body for comment in self.bench.host.issue_comments(PROJECT, 9)
+                          if choices.is_comment(comment.body)]
+                self.assertEqual(1, len(listed))
+                self.assertIn("**Is 2 ms too fast?**", listed[0])
+
 
 class TestQuick(unittest.TestCase):
     def test_happy_quick_up_to_the_merge(self):
