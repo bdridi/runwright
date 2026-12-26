@@ -266,7 +266,7 @@ class CliTest(CliCase):
         """@product-decides-by-trust-C2"""
         run_id = self.launched()
         erase = {"question": "Erase them?", "choice": "yes", "reason": "asked", "refused": "keep", "spec": "issue",
-                 "by": "product", "irreversible": "stored-data"}
+                 "by": "product", "irreversible": "stored-data", "effect": "the accounts"}
         self.assertEqual(0, self.report_choices(run_id, erase)[0])
         [sent] = self.ports.mail.messages_to(f"run:{run_id}", "report")
         self.assertEqual({"merge": "ask"}, sent.body["data"]["gates"])

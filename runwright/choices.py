@@ -16,7 +16,7 @@ from runwright import trust
 FIELDS = ("question", "choice", "reason", "refused", "spec", "by")
 AUTHORS = ("product", "architect", "director")  # who a report may name; the journal tells when an agent answered in their place
 IRREVERSIBLE = {"stored-data": "stored user data", "sent-outside": "something sent outside",
-                "client-contract": "a client's contract"}  # the closed list of what cannot be undone
+                "client-contract": "a program we cannot update"}  # the closed list of what cannot be undone
 DECIDERS = {"product": "product", "architect": "the architect", "director": "the director", "first-mate": "the first-mate", "captain": "the captain"}
 MARK = "<!-- runwright:choices -->"  # the first line of the comment: how it is found again
 TITLE = "### Choices"
@@ -47,13 +47,18 @@ def _tables(listed) -> list[dict]:
 
 def _well_formed(choice: dict) -> dict:
     for name in FIELDS:
-        value = choice.get(name)
-        if not isinstance(value, str) or not value.strip():
-            raise ChoiceError(f"a choice's `{name}` must be a non-empty string")
+        _filled(choice, name)
     _known("by", choice["by"], AUTHORS)
     if "irreversible" in choice:
         _known("irreversible", choice["irreversible"], IRREVERSIBLE)
+        _filled(choice, "effect")  # what is lost, sent or broken
     return choice
+
+
+def _filled(choice: dict, name: str) -> None:
+    value = choice.get(name)
+    if not isinstance(value, str) or not value.strip():
+        raise ChoiceError(f"a choice's `{name}` must be a non-empty string")
 
 
 def _known(name: str, value, accepted: tuple) -> None:
@@ -153,8 +158,13 @@ def _bullet(choice: dict) -> str:
     bullet = (f"- **{question}** → {chosen}. Reason: {reason}. Refused: {refused}. Spec: {spec}. "
               f"Decided by {DECIDERS[choice['by']]}.")
     if "irreversible" in choice:
-        bullet += f" Cannot be undone: {IRREVERSIBLE[choice['irreversible']]}."
+        bullet += f" Cannot be undone: {_effect(choice)} ({IRREVERSIBLE[choice['irreversible']]})."
     return bullet
+
+
+def _effect(choice: dict) -> str:
+    """What is lost, sent or broken; a choice journaled by 0.84 does not say it, its `choice` stands for it."""
+    return _one_line(choice.get("effect") or choice["choice"])
 
 
 def _one_line(text: str) -> str:
@@ -164,7 +174,8 @@ def _one_line(text: str) -> str:
 
 def gate_reason(choices: list[dict], url: str) -> str:
     """Why the director reads the choices before the merge, as it follows the text of the gate."""
-    final = [f"{_one_line(choice['question'])} → {_one_line(choice['choice'])} ({IRREVERSIBLE[choice['irreversible']]})"
+    final = [f"{_one_line(choice['question'])} → {_one_line(choice['choice'])} "
+             f"({IRREVERSIBLE[choice['irreversible']]}: {_effect(choice)})"
              for choice in choices if "irreversible" in choice and choice["by"] != "director"]
     if final:
         return f". Cannot be undone: {'; '.join(final)}. Choices: {url}"

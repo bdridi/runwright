@@ -9,7 +9,7 @@ EMPTY_ACCOUNT = {"question": "Does an empty account show 0 € or is it hidden?"
                  "reason": "a person sees every account", "refused": "hide it", "spec": "specs/features/accounts.md",
                  "by": "product"}
 ERASE = {**EMPTY_ACCOUNT, "question": "Are closed accounts erased?", "choice": "they are erased",
-         "irreversible": "stored-data"}
+         "irreversible": "stored-data", "effect": "the history of closed accounts"}
 
 
 def run(level: str = "full", owner: str = "first-mate") -> dict:
@@ -64,6 +64,12 @@ class RefusedChoiceTest(CheckedCase):
             refusal = self.refusal({"choices": [{**EMPTY_ACCOUNT, "irreversible": wrong}]})
             self.assertIn(f"`irreversible` is {wrong!r}; accepted: stored-data, sent-outside, client-contract",
                           refusal)
+
+    def test_c2_an_irreversible_choice_names_what_it_loses_sends_or_breaks(self):
+        """@architect-decides-by-trust-C2"""
+        missing = {key: value for key, value in ERASE.items() if key != "effect"}
+        for wrong in (missing, {**ERASE, "effect": "  "}, {**ERASE, "effect": 0}):
+            self.assertIn("`effect` must be a non-empty string", self.refusal({"choices": [wrong]}))
 
     def test_c3_product_signs_no_choice_when_the_director_decides(self):
         """@product-decides-by-trust-C3"""

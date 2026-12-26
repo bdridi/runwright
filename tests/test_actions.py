@@ -747,14 +747,26 @@ class ListChoicesTest(unittest.TestCase):
         self.assertEqual(1, bullet.count("<!--"))
 
     def test_c2_the_gate_reason_names_each_irreversible_choice_the_director_did_not_make(self):
-        """@product-decides-by-trust-C2"""
-        self.chose(_choice("Erase them?", "yes", irreversible="stored-data"), _choice("Empty account?"),
-                   _choice("Mail them?", "yes", by="director", irreversible="sent-outside"))
+        """@product-decides-by-trust-C2, @architect-decides-by-trust-C2"""
+        self.chose(_choice("Rebuild the table?", "yes", by="architect", irreversible="stored-data",
+                           effect="the owner's note of every account"),
+                   _choice("Empty account?"),
+                   _choice("Mail them?", "yes", by="director", irreversible="sent-outside", effect="a mail"),
+                   _choice("Drop the field?", "yes", irreversible="client-contract", effect="the installed app"))
         context = self.play()
-        self.assertEqual(f". Cannot be undone: Erase them? → yes (stored user data). Choices: {context['choices']['url']}",
-                         context["gate_reasons"]["merge"])
-        self.assertIn("Cannot be undone: stored user data.", self.bullets()[0])
-        self.assertIn("Cannot be undone: something sent outside.", self.bullets()[2])
+        self.assertEqual(". Cannot be undone: Rebuild the table? → yes (stored user data: the owner's note of every "
+                         "account); Drop the field? → yes (a program we cannot update: the installed app). "
+                         f"Choices: {context['choices']['url']}", context["gate_reasons"]["merge"])
+        self.assertIn("Cannot be undone: the owner's note of every account (stored user data).", self.bullets()[0])
+        self.assertIn("Cannot be undone: a mail (something sent outside).", self.bullets()[2])
+
+    def test_c2_a_choice_journaled_without_its_effect_names_the_choice_instead(self):
+        """@architect-decides-by-trust-C2"""
+        self.chose(_choice("Erase them?", "they are erased", irreversible="stored-data"))
+        context = self.play()
+        self.assertIn("Erase them? → they are erased (stored user data: they are erased)",
+                      context["gate_reasons"]["merge"])
+        self.assertIn("Cannot be undone: they are erased (stored user data).", self.bullets()[0])
 
     def test_c2_without_one_the_gate_reason_gives_the_number_of_choices(self):
         """@product-decides-by-trust-C2"""

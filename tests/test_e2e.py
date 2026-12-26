@@ -330,7 +330,7 @@ class TestChoices(unittest.TestCase):
         bench = BenchWithoutCi()
         bench.host.add_issue(PROJECT, 7, "Accounts list")
         listed = {"question": "Closed accounts?", "choice": "erase them", "reason": "asked", "refused": "keep them",
-                  "spec": "issue", "by": "product", **choice}
+                  "spec": "issue", "by": "product", "effect": "the closed accounts", **choice}
         # as `runwright report` does: the fake sessions send a report straight to the mailbox
         data = choices.checked({"choices": [listed]}, {"id": "q1", "trust": "full"}, [], "q1:code:1:app")
         bench.sessions.script("developer", [{**done("coded"), "data": data}])
@@ -342,7 +342,7 @@ class TestChoices(unittest.TestCase):
         bench = self.play_full(irreversible="stored-data")
         self.assertEqual("merge_gate", bench.store.load_run("q1")["node"])
         [escalation] = bench.store.events("q1", "escalation")
-        self.assertIn("Cannot be undone: Closed accounts? → erase them (stored user data).",
+        self.assertIn("Cannot be undone: Closed accounts? → erase them (stored user data: the closed accounts).",
                       escalation["data"]["context"])
         self.assertIn("**Closed accounts?**", bench.host.issue_comments(PROJECT, 7)[0].body)
 
