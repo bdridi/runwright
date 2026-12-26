@@ -4,6 +4,7 @@ import json
 import unittest
 
 from runwright.adapters.github import KNOWN_FIELDS, GitHub, GitHubError
+from runwright.adapters.fake_code_host import FakeCodeHost
 from runwright.ports.code_host import IssueComment, ReviewComment
 
 ISSUE_NODE = {
@@ -198,6 +199,29 @@ class GitHubTest(unittest.TestCase):
         runner = FakeRunner()
         GitHub(runner).comment("o/r", 7, "hello")
         self.assertEqual(runner.calls[0], (["issue", "comment", "7", "--repo", "o/r", "--body-file", "-"], "hello"))
+
+    def test_comment_returns_the_link_of_the_comment(self):
+        runner = FakeRunner(("issue comment", "https://github.com/o/r/issues/7#issuecomment-12\n"))
+        self.assertEqual("https://github.com/o/r/issues/7#issuecomment-12", GitHub(runner).comment("o/r", 7, "hello"))
+
+    def test_edit_comment_patches_the_comment_with_the_body_on_standard_input(self):
+        runner = FakeRunner()
+        GitHub(runner).edit_comment("o/r", 12, "hello again")
+        self.assertEqual(runner.calls[0], (["api", "--method", "PATCH", "repos/o/r/issues/comments/12", "-F", "body=@-"],
+                                           "hello again"))
+
+    def test_issue_comments_carry_their_id_and_link(self):
+        pages = json.dumps([{"id": 12, "html_url": "https://u/12", "body": "first",
+                             "created_at": "2026-12-01T10:00:00Z", "user": {"login": "boss"}}])
+        [found] = GitHub(FakeRunner(("issues/7/comments", pages))).issue_comments("o/r", 7)
+        self.assertEqual((12, "https://u/12"), (found.id, found.url))
+
+    def test_the_fake_edits_the_comment_it_gave_the_link_of(self):
+        host = FakeCodeHost()
+        url = host.comment("o/r", 7, "hello")
+        [posted] = host.issue_comments("o/r", 7)
+        host.edit_comment("o/r", posted.id, "hello again")
+        self.assertEqual([("hello again", url)], [(each.body, each.url) for each in host.issue_comments("o/r", 7)])
 
     def test_set_field_sets_the_issue_field(self):
         fields = {"repository": {"issue": {"id": "I7"}}, "repositoryOwner": {"issueFields": {"nodes": [
