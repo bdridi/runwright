@@ -234,14 +234,13 @@ def comment_report(ctx: "ActionContext") -> "ActionResult":
 
 
 def list_choices(ctx: "ActionContext") -> "ActionResult":
-    """Keep the run's choices listed in the one comment of the issue, and tell the merge gate why to read them."""
+    """Keep the run's choices listed in the one comment of the issue, and tell the merge gate why to read them and
+    what losses the roles found."""
     events = ctx.ports.store.events(ctx.state.id)
-    if not choices.journaled(events):
-        _note_merge_reason(ctx.state.context, None)
-        return ActionResult("ok", {})
     listed = choices.listed(events)
-    url = _write_choices(ctx, listed)
-    reason = choices.gate_reason(listed, choices.dropped(events), url)
+    url = _write_choices(ctx, listed) if choices.journaled(events) else None
+    reason = choices.gate_reason(listed, choices.dropped(events), url, choices.holds(events),
+                                 choices.dropped_holds(events))
     _note_merge_reason(ctx.state.context, reason)
     _note_choices(ctx.state.context, listed, url)
     return ActionResult("ok", {"url": url} if url else {})

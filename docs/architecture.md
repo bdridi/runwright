@@ -29,7 +29,7 @@ runwright/
   specs.py                      where a project's specs live (`[specs] dir`): the root, the line its readers are given, the stop on specs left at the home root (§12)
   scope.py                      pure multi-repo logic: repos in play, focus, home repo, locations (§11)
   units.py                      the units of a node (per repo or per branch) and their combination
-  choices.py                    the choices of a run: the report's check and its true author (`runwright report`), the list and the text of the issue's comment (`list_choices`); pure logic, the engine does not import it (`roles.py` puts its closed list in the prompts)
+  choices.py                    the choices of a run and the losses its roles found: the report's check and its true author (`runwright report`), the list, the text of the issue's comment and the merge gate's reason (`list_choices`); pure logic, the engine does not import it (`roles.py` puts its closed list in the prompts)
   issue_block.py                reads and writes the ```` ```toml # runwright ```` block of an issue (a Mission issue's orders included)
   backlog.py                    the backlog labels a project declares (`[backlog] label_prefixes`): the line its agents read in `runwright instructions`, the `capability:<slug>` labels a shaping creates (not in the engine)
   drafts.py                     the format of the published issues (ADR 0005): drafts of a JSON or of the ```` ```json # runwright-drafts ```` block, dependency order, bodies, queue value, the issues a draft answers; pure logic, shared by `publish_issues` and `runwright drafts`
@@ -244,7 +244,7 @@ is not noted (the action is replayed at the next wake-up);
 Gates: the run reads the frozen policy of each gate in `state.gates` (`ask` | `skip` | `park`; an absent gate
 waits, `ask`). `ask` → escalation `gate.<name>` to the owner, waiting for an `approve`/`revise` remedy; the instruction
 of a `revise` goes to the node taking over. The escalation's text is followed by
-`context["gate_reasons"][<name>]` when an action wrote one (`list_choices`, for `merge`). In a mission, the owner is the captain. A report can **tighten** the
+`context["gate_reasons"][<name>]` when an action wrote one (`list_choices`, for `merge`). `data.gates` is there for the projects' workflows: the shipped roles hold the merge through `choices` and `holds` (§7). In a mission, the owner is the captain. A report can **tighten** the
 remaining gates (`data.gates`, e.g. `{"merge": "ask"}`: skip < park < ask), never loosen them; the run journals
 `gates`.
 
@@ -281,6 +281,12 @@ so (§5), with the closed list of what cannot be undone (`choices.CANNOT_BE_UNDO
 something the merge sends outside, a program we cannot update that stops working). A choice that cannot be undone and
 that the director did not make tightens `merge` to `ask`, whatever the level.
 
+**A loss a role found**: every role of a building run judges by that closed list, and no other. The author declares its
+choice; the reviewer then reads the real diff against the list, and the diagnoser its remedy. Having chosen nothing,
+they report a loss as `holds` (§7), which tightens `merge` to `ask` the same way; a role that cannot name what is lost,
+sent or broken holds nothing. The reviewer sends it only with `approved`: a hold sent with a rejection would outlive
+the fix. `quick` has no reviewer: there the author alone says it.
+
 Only the director loosens: by editing the issue or the config. The old names are still read: `assisted` → `supervised`,
 `autopilot` → `full` (issue, block, and the state of a run from before 0.8.0 read from the database). An interactive
 shaping run has the level `interactive`.
@@ -311,12 +317,13 @@ the issue whose first line is `<!-- runwright:choices -->`: one line per choice,
 run replaces its own lines in place and keeps the others, an unchanged comment is not written. It lists the choices that
 stand, one per question: a node's new `worker_report` replaces the choices of its previous one, per repo, and the last
 choice on a question wins. It writes `gate_reasons.merge`: the choices that cannot be undone and that the director did
-not make, with what each loses, sends or breaks, and those since dropped that held the merge (a run never loosens its
-gates), else the number of choices; with the link. A comment whose lines of the run are all gone is rewritten without
-them, and `context.choices` is cleared; with no choice standing and none
-dropped that held the merge, there is no `gate_reasons.merge`. The codeHost port gives for it: `comment` returns the comment's link, `issue_comments` carry their `id` and `url`,
+not make, with what each loses, sends or breaks, then the standing `holds` (those of the last report of each node and
+repo: `Found by the reviewer: ...`), then the choices and holds since dropped that held the merge (a run never loosens its
+gates), else the number of choices; with the link of the comment when there is one. A hold never enters the comment. A comment whose lines of the run are all gone is rewritten without
+them, and `context.choices` is cleared; with no choice nor hold standing and
+none dropped that held the merge, there is no `gate_reasons.merge`. The codeHost port gives for it: `comment` returns the comment's link, `issue_comments` carry their `id` and `url`,
 `edit_comment(project, id, body)` rewrites one. A `rework` never takes this comment for the director's words. Without a
-choice it writes nothing; a comment that cannot be written stops the run, `action.error`), `mark_verdict` (sets on the issue the label `verdict:<verdict>` of the last report, instead of any other
+choice it writes no comment; a comment that cannot be written stops the run, `action.error`), `mark_verdict` (sets on the issue the label `verdict:<verdict>` of the last report, instead of any other
 `verdict:*`; a verdict absent or outside `pursue`, `reshape`, `not yet`, `drop`, `director decides` raises an error:
 the run escalates `action.error`), `mark_outcome` (the same for the label `outcome:<outcome>`; the `outcome` of the report is `confirmed`, `refuted` or `inconclusive`), `comment_source` (posts on the source of the Spike, `source` key of its block, `Spiked in #<spike>: <outcome> — <link to the branch>`, only once, without touching its labels or status; without a source, `skipped`; a source that is not an issue number raises an error: `action.error`), `close_issue` (closes the run's issue; replayed, no effect; without an issue, `skipped`), `cleanup` (removes the worktree, uncommitted files included; one already gone is not an error, and the local branch stays; one outside `~/.runwright/worktrees/` is never removed, whatever it holds: `ok`, with `kept` and the `reason` in the data; the same for one another live run uses; `red`, without removing it, if it holds commits on no remote and its
 HEAD is not the last pushed one, noted in the repo's location, `pushed`: only the owner pushes them or
@@ -425,7 +432,8 @@ three win): the `rules_broken` of a reviewer's rejection is read there. An `answ
 "refused", "spec", "irreversible"?, "effect"?, "by"}`, checked and signed by `runwright report` before it sends them
 (`effect`, what is lost, sent or broken, is required with `irreversible`; `by`: `product`, `architect`, `director`, or
 `first-mate` / `captain` when one of them answered for the director; a role the journal knows by its `worker_started`
-cannot sign for another). The dashboard only reads these
+cannot sign for another). `holds`, a loss a role found without choosing anything, is a list of `{"irreversible",
+"effect", "by"}`, all three required, `by`: `reviewer` or `diagnoser`, under the same signature check. The dashboard only reads these
 tables and, outside the database, two files next to it or in `~/.runwright/` (the quota, §7.1, and the dock); the
 lane config is given to it by its caller (§8.5).
 

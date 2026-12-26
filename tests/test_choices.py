@@ -179,6 +179,52 @@ class SignatureTest(CheckedCase):
         self.assertEqual([EMPTY_ACCOUNT], self.reported(EMPTY_ACCOUNT, "worker:unknown")["choices"])
 
 
+FOUND = {"irreversible": "stored-data", "effect": "the owner's note of every account", "by": "reviewer"}
+
+
+class FoundHoldTest(unittest.TestCase):
+    """@one-list-for-every-role-C1, C3: a loss a role found, without having chosen anything."""
+
+    def checked(self, data: dict, events: list | None = None, worker: str | None = None) -> dict:
+        return choices.checked(data, run(), events or [], UNIT, worker)
+
+    def refusal(self, data: dict, events: list | None = None, worker: str | None = None) -> str:
+        with self.assertRaises(choices.ChoiceError) as raised:
+            self.checked(data, events, worker)
+        return str(raised.exception)
+
+    def test_c1_a_found_loss_holds_the_merge(self):
+        """@one-list-for-every-role-C1"""
+        for role in ("reviewer", "diagnoser"):
+            with self.subTest(role):
+                found = {**FOUND, "by": role}
+                self.assertEqual({"holds": [found], "gates": {"merge": "ask"}}, self.checked({"holds": [found]}))
+
+    def test_c3_no_found_loss_holds_nothing(self):
+        """@one-list-for-every-role-C3"""
+        self.assertEqual({"holds": []}, self.checked({"holds": []}))
+
+    def test_c1_holds_that_are_not_a_list_of_tables(self):
+        """@one-list-for-every-role-C1"""
+        for wrong in ("the notes", FOUND, ["the notes"]):
+            self.assertIn("`holds` must be a list of tables", self.refusal({"holds": wrong}))
+
+    def test_c3_a_hold_names_what_of_the_closed_list_is_lost_sent_or_broken(self):
+        """@one-list-for-every-role-C3"""
+        for name in ("irreversible", "effect", "by"):
+            missing = {key: value for key, value in FOUND.items() if key != name}
+            self.assertIn(f"a hold's `{name}`", self.refusal({"holds": [missing]}))
+        self.assertIn("accepted: stored-data, sent-outside, client-contract",
+                      self.refusal({"holds": [{**FOUND, "irreversible": "security"}]}))
+        self.assertIn("accepted: reviewer, diagnoser", self.refusal({"holds": [{**FOUND, "by": "architect"}]}))
+
+    def test_c1_a_role_signs_its_own_hold(self):
+        """@one-list-for-every-role-C1"""
+        started = [event("worker_started", worker="w1", role="diagnoser", repo=None)]
+        self.assertIn("`by` is 'reviewer', but you report as diagnoser",
+                      self.refusal({"holds": [FOUND]}, started, "w1"))
+
+
 def reported(node: str, *listed: dict, repo: str | None = None) -> dict:
     return {"kind": "worker_report", "node": node, "data": {"repo": repo, "choices": list(listed)}}
 
@@ -218,6 +264,42 @@ class CurrentChoicesTest(unittest.TestCase):
         """@architect-decides-by-trust-C2"""
         directors = {**ERASE, "by": "director"}
         self.assertEqual([], choices.dropped([reported("plan", directors, EMPTY_ACCOUNT), reported("plan")]))
+
+
+def found(node: str, *holds: dict, repo: str | None = None) -> dict:
+    return {"kind": "worker_report", "node": node, "data": {"repo": repo, "holds": list(holds)}}
+
+
+class CurrentHoldsTest(unittest.TestCase):
+    """@one-list-for-every-role-C1, C3: the holds that stand, and those dropped since."""
+
+    OTHER = {**FOUND, "effect": "the closed accounts"}
+
+    def test_c1_the_holds_of_the_last_report_of_each_node_and_repo_stand(self):
+        """@one-list-for-every-role-C1"""
+        events = [found("review", FOUND, repo="api"), found("review", self.OTHER, repo="web")]
+        self.assertEqual([FOUND, self.OTHER], choices.holds(events))
+        self.assertEqual([self.OTHER], choices.holds([found("review", FOUND), found("review", self.OTHER)]))
+
+    def test_c3_a_hold_a_new_report_no_longer_makes_was_dropped(self):
+        """@one-list-for-every-role-C3"""
+        self.assertEqual([FOUND], choices.dropped_holds([found("diagnose", FOUND), found("diagnose")]))
+        self.assertEqual([], choices.dropped_holds([found("diagnose", FOUND), found("diagnose", FOUND)]))
+
+    def test_c1_the_gate_reason_names_the_loss_and_who_found_it(self):
+        """@one-list-for-every-role-C1"""
+        self.assertEqual(". Found by the reviewer: the owner's note of every account (stored user data)",
+                         choices.gate_reason([], [], None, holds=[FOUND]))
+
+    def test_c1_a_loss_found_beside_a_choice_that_holds_nothing_links_the_choices(self):
+        """@one-list-for-every-role-C1"""
+        self.assertEqual(". Found by the reviewer: the owner's note of every account (stored user data). Choices: u",
+                         choices.gate_reason([EMPTY_ACCOUNT], [], "u", holds=[FOUND]))
+
+    def test_c3_a_dropped_hold_still_says_why_the_merge_waits(self):
+        """@one-list-for-every-role-C3"""
+        self.assertEqual(". Held for a loss since dropped: the owner's note of every account (found by the reviewer)",
+                         choices.gate_reason([], [], None, dropped_holds=[FOUND]))
 
 
 class HoldTest(CheckedCase):

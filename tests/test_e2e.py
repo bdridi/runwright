@@ -429,6 +429,71 @@ class TestArchitectChoices(unittest.TestCase):
                       bench.store.events("b1", "escalation")[-1]["data"]["context"])
 
 
+class TestFoundLosses(unittest.TestCase):
+    """@one-list-for-every-role-C1, C3: a loss a role found holds the merge of a whole run in `full`."""
+
+    FOUND = {"irreversible": "stored-data", "effect": "the owner's note of every account", "by": "reviewer"}
+
+    def setUp(self):
+        self.bench = BenchWithoutCi()
+        self.bench.host.add_issue(PROJECT, 9, "Accounts list", type="Bug")
+
+    def holding(self, report: dict, *holds: dict) -> dict:
+        # as `runwright report` does: the fake sessions send a report straight to the mailbox
+        data = choices.checked({"holds": list(holds)}, {"id": "r1", "trust": "full"}, [], "r1:node:1:app")
+        return {**report, "data": data}
+
+    def play(self, workflow_name: str) -> str:
+        self.bench.play(self.bench.run(workflow_name, self.bench.state(workflow_name, "r1", issue=9, mode="full")))
+        return self.bench.store.load_run("r1")["status"]
+
+    def build(self, plan: dict) -> str:
+        self.bench.sessions.script("architect", [plan])
+        self.bench.sessions.script("developer", [done("coded")])
+        self.bench.sessions.script("reviewer", [self.holding({"result": "approved", "summary": "good"}, self.FOUND)])
+        return self.play("build")
+
+    def heal(self, *holds: dict) -> str:
+        self.bench.sessions.script("diagnoser", [self.holding({"result": "reproduced", "summary": "defect"}, *holds)])
+        self.bench.sessions.script("developer", [done("fixed")])
+        self.bench.sessions.script("reviewer", [{"result": "approved", "summary": "ok"}])
+        return self.play("heal")
+
+    def reason_at_the_merge(self) -> str:
+        self.assertEqual("merge_gate", self.bench.store.load_run("r1")["node"])
+        self.assertEqual("open", next(iter(self.bench.host.pulls.values())).state)
+        [escalation] = self.bench.store.events("r1", "escalation")
+        return escalation["data"]["context"]
+
+    def test_c1_a_loss_nobody_declared_holds_the_merge_of_a_build_with_the_reviewer_s_reason(self):
+        """@one-list-for-every-role-C1"""
+        self.assertEqual("escalated", self.build(done("plan written")))
+        self.assertIn("Found by the reviewer: the owner's note of every account (stored user data)",
+                      self.reason_at_the_merge())
+
+    def test_c1_a_loss_the_architect_declared_and_the_reviewer_found_waits_once(self):
+        """@one-list-for-every-role-C1"""
+        declared = choices.checked({"choices": [TestArchitectChoices.ERASING]}, {"id": "r1", "trust": "full"}, [],
+                                   "r1:plan:1")
+
+        self.assertEqual("escalated", self.build({**done("plan written"), "data": declared}))
+
+        reason = self.reason_at_the_merge()
+        self.assertIn("Cannot be undone: Is the note column kept?", reason)
+        self.assertIn("Found by the reviewer:", reason)
+
+    def test_c3_a_heal_that_loses_stored_accounts_opens_its_pull_request_then_waits(self):
+        """@one-list-for-every-role-C3"""
+        erased = {"irreversible": "stored-data", "effect": "the stored accounts", "by": "diagnoser"}
+        self.assertEqual("escalated", self.heal(erased))
+        self.assertIn("Found by the diagnoser: the stored accounts", self.reason_at_the_merge())
+
+    def test_c3_a_heal_that_names_no_loss_waits_for_nobody(self):
+        """@one-list-for-every-role-C3"""
+        self.assertEqual("done", self.heal())
+        self.assertEqual([], self.bench.store.events("r1", "escalation"))
+
+
 class TestBuild(unittest.TestCase):
     def build(self, bench, **kwargs):
         bench.host.add_issue(PROJECT, 7, "Add a wishlist")

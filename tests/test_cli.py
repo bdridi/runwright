@@ -271,6 +271,20 @@ class CliTest(CliCase):
         [sent] = self.ports.mail.messages_to(f"run:{run_id}", "report")
         self.assertEqual({"merge": "ask"}, sent.body["data"]["gates"])
 
+    def test_c1_report_checks_the_found_holds(self):
+        """@one-list-for-every-role-C1"""
+        run_id = self.launched()
+        found = {"irreversible": "stored-data", "effect": "the accounts", "by": "reviewer"}
+        data = tempfile.NamedTemporaryFile("w", suffix=".json", delete=False)
+        json.dump({"holds": [found]}, data)
+        data.close()
+        self.addCleanup(os.unlink, data.name)
+        self.assertEqual(0, self.call("report", "--run", run_id, "--unit", "u:1", "--result", "approved",
+                                      "--summary", "ok", "--data-file", data.name,
+                                      env={"RUNWRIGHT_WORKER": "w9"})[0])
+        [sent] = self.ports.mail.messages_to(f"run:{run_id}", "report")
+        self.assertEqual({"merge": "ask"}, sent.body["data"]["gates"])
+
     def test_c1_a_relayed_or_consulted_role_signs_its_own_choice_only(self):
         """@architect-decides-by-trust-C1"""
         run_id = self.launched()
