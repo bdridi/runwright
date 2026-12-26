@@ -46,6 +46,8 @@ default = "review"             # an engine fix gets reviewed: the merge awaits t
 # Spike = "spike"
 # Opportunity = "shape"
 # "*" = "chore"
+# Idea = "shape"
+# Need = "shape"
 
 # [capacity.building]            # the lanes of the `family: building` workflows (build, quick, strict-quick, heal, spike)
 # lanes = 2                      # live runs of the family per project
@@ -80,6 +82,8 @@ default = "review"             # an engine fix gets reviewed: the merge awaits t
 # "ready.*.large"        = "build"
 # "ready.*"              = "build"
 # "rework.*"             = "last"
+# "ready.Idea"           = ""            # an Idea or a Need waits for a shaping
+# "ready.Need"           = ""
 
 # [fields]                       # Runwright's GitHub issue fields (created by /runwright:init-project)
 # status = "Runwright Status"
@@ -102,6 +106,14 @@ default = "review"             # an engine fix gets reviewed: the merge awaits t
 # model = "opus"
 # results = ["done", "revise", "blocked"]
 # writes = "specs and issue drafts, never code"
+# rules = ["~/harness/kit/rules/bdd", "~/harness/kit/rules/ux"]
+#                                # the rules this role always reads, written in its prompt: files or folders of
+#                                # markdown files (one rule per file, its name is its id), anywhere on the disk; `~` is
+#                                # the home folder, a relative path counts from the project's folder. None by default:
+#                                # a config file shows, commented, those of the example harness (config/example.toml)
+# skills = ["ux"]
+#                                # the skills this role loads before it starts: a name looked up in `[skills] paths`,
+#                                # or the path of a folder holding a `SKILL.md`. None by default
 
 # [roles.architect]
 # skill = "architect"
@@ -109,6 +121,11 @@ default = "review"             # an engine fix gets reviewed: the merge awaits t
 # model = "opus"
 # results = ["done", "agreed", "objections", "blocked"]
 # writes = "plans, ADRs, spikes; never production code"
+# rules = ["~/harness/kit/rules/ddd"]
+#                                # the rules this role always reads (files or folders, see `[roles.product]`); none
+#                                # by default
+# skills = ["ddd"]
+#                                # the skills this role loads before it starts (names or paths); none by default
 
 # [roles.developer]
 # skill = "developer"
@@ -116,6 +133,11 @@ default = "review"             # an engine fix gets reviewed: the merge awaits t
 # model = "sonnet"
 # results = ["done", "blocked"]
 # writes = "code and tests in its worktree, one commit per task; never pushes"
+# rules = ["~/harness/kit/rules/tdd", "~/harness/kit/rules/clean-code", "~/harness/kit/rules/ddd"]
+#                                # the rules this role always reads (files or folders, see `[roles.product]`); none
+#                                # by default
+# skills = ["tdd", "clean-code"]
+#                                # the skills this role loads before it starts (names or paths); none by default
 
 # [roles.diagnoser]
 # skill = "diagnoser"
@@ -123,6 +145,11 @@ default = "review"             # an engine fix gets reviewed: the merge awaits t
 # model = "opus"
 # results = ["reproduced", "not_reproduced", "not_a_bug", "blocked"]
 # writes = "a reproduction test committed red, and its report; never the fix"
+# rules = ["~/harness/kit/rules/tdd"]
+#                                # the rules this role always reads (files or folders, see `[roles.product]`); none
+#                                # by default
+# skills = ["tdd"]
+#                                # the skills this role loads before it starts (names or paths); none by default
 
 # [roles.reviewer]
 # skill = "reviewer"
@@ -130,9 +157,15 @@ default = "review"             # an engine fix gets reviewed: the merge awaits t
 # model = "sonnet"
 # results = ["approved", "rejected", "escalate"]
 # writes = "nothing (read-only)"
+# rules = ["~/harness/kit/rules/tdd", "~/harness/kit/rules/clean-code", "~/harness/kit/rules/ddd"]
+#                                # the rules this role always reads (files or folders, see `[roles.product]`); none
+#                                # by default
+# skills = []                    # the skills this role loads before it starts (names or paths); none by default
 
 # [agents.captain]
 # model = "opus"
+# rules = []                     # the rules a captain always reads (files or folders, see `[roles.product]`)
+# skills = []                    # the skills a captain loads on each wake (names or paths)
 
 # [charters.captain]
 # never = ["merge without a green proof", "contradict the validated spec", "leave the mission's objective",
@@ -150,23 +183,6 @@ default = "review"             # an engine fix gets reviewed: the merge awaits t
 #                                # ["journey:", "capability:"]; agents use only existing labels with them; with
 #                                # `capability:` a shaping creates `capability:<slug>` for each capability spec
 
-# [branches]                     # branch prefix, `<prefix>/<issue>-<slug>`, by issue type; `"*"`: no type, or a type
-# Idea = "shape"
-# Need = "shape"
-
-# [triggers]                     # which workflow starts an issue by its director's status, type and Size:
-#                                # `"<status>.<Type>.<size>" = "<workflow>"`, `*` for any. The layers (plugin < machine <
-#                                # project < mission orders) merge first, then the most precise cell wins:
-#                                # `status.Type.size`, `status.Type`, `status.*.size`, `status.*`. `""` starts nothing and
-#                                # stops the search; a director's status without a cell starts nothing. A cell of the
-#                                # plugin or the machine on a status a project does not name has no effect for it.
-#                                # `workflow = "..."` in the issue's block and `runwright launch <wf>` override it. `last`
-#                                # (reserved, no workflow bears that name) replays the workflow that last played the
-#                                # issue, even before the block: it is the plugin's cell for `rework`, which a cell naming
-#                                # a workflow (`"rework.Task" = "build"`) or `""` replaces.
-# "ready.Idea"           = ""            # an Idea or a Need waits for a shaping
-# "ready.Need"           = ""
-
 # [workers]
 # permission_mode = "bypassPermissions"   # the `--permission-mode` a worker's `claude` starts with; a mode that asks
 #                                         # stops an unattended worker on its first prompt
@@ -174,44 +190,3 @@ default = "review"             # an engine fix gets reviewed: the merge awaits t
 # [skills]
 # paths = ["~/.claude/skills", "~/.agents/skills"]  # where a skill a role names is looked up, in this order: the first
 #                                # folder that holds `<name>/SKILL.md` wins
-
-# [roles.product]
-# rules = ["~/harness/kit/rules/bdd", "~/harness/kit/rules/ux"]
-#                                # the rules this role always reads, written in its prompt: files or folders of
-#                                # markdown files (one rule per file, its name is its id), anywhere on the disk; `~` is
-#                                # the home folder, a relative path counts from the project's folder. None by default:
-#                                # a config file shows, commented, those of the example harness (config/example.toml)
-# skills = ["ux"]
-#                                # the skills this role loads before it starts: a name looked up in `[skills] paths`,
-#                                # or the path of a folder holding a `SKILL.md`. None by default
-
-# [roles.architect]
-# rules = ["~/harness/kit/rules/ddd"]
-#                                # the rules this role always reads (files or folders, see `[roles.product]`); none
-#                                # by default
-# skills = ["ddd"]
-#                                # the skills this role loads before it starts (names or paths); none by default
-
-# [roles.developer]
-# rules = ["~/harness/kit/rules/tdd", "~/harness/kit/rules/clean-code", "~/harness/kit/rules/ddd"]
-#                                # the rules this role always reads (files or folders, see `[roles.product]`); none
-#                                # by default
-# skills = ["tdd", "clean-code"]
-#                                # the skills this role loads before it starts (names or paths); none by default
-
-# [roles.diagnoser]
-# rules = ["~/harness/kit/rules/tdd"]
-#                                # the rules this role always reads (files or folders, see `[roles.product]`); none
-#                                # by default
-# skills = ["tdd"]
-#                                # the skills this role loads before it starts (names or paths); none by default
-
-# [roles.reviewer]
-# rules = ["~/harness/kit/rules/tdd", "~/harness/kit/rules/clean-code", "~/harness/kit/rules/ddd"]
-#                                # the rules this role always reads (files or folders, see `[roles.product]`); none
-#                                # by default
-# skills = []                    # the skills this role loads before it starts (names or paths); none by default
-
-# [agents.captain]
-# rules = []                     # the rules a captain always reads (files or folders, see `[roles.product]`)
-# skills = []                    # the skills a captain loads on each wake (names or paths)
