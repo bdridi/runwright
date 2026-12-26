@@ -1,7 +1,8 @@
 # A role reads the rules and skills its config names, wherever they live
 
-Source: bdridi/runwright#281 (Runwright ships bare), its first feature. #281 stays open: this feature does not answer
-the whole of it (see *Out of scope*).
+Source: bdridi/runwright#281 (Runwright ships bare). First shaped as its first feature (`shape-281-1586`, 2026-12-25),
+then extended to the whole of #281 on the director's word (2026-12-26): the agents, the example harness and the bare
+plugin, built in one pull request. Shape light is left to shape (see *Out of scope*).
 
 ## Problem
 
@@ -41,9 +42,6 @@ skills = ["tdd", "~/harness/kit/skills/clean-code"]   # a name, or a path
 - **The layers** merge as for any other setting: a list the project gives replaces the machine's for that role and that
   key, and an empty list removes it. A project that only wants to add a sentence has `roles/<role>.extend.md`.
 
-This feature adds the mechanism **beside** today's philosophy and removes nothing. Until the plugin's own rules leave, a
-named rule takes the place of a philosophy rule of the same id in that role's prompt, so no id is read twice.
-
 `runwright instructions --role <role>` prints the same skills and rules as the role's turn, so a live shaping reads them
 too.
 
@@ -59,7 +57,7 @@ machine, then project. What an agent reads is not in a run's fingerprint, which 
 Given a machine config that names for the developer a folder holding `R-red-test.md` and, in a subfolder,
 `R-independent-tests.md`, and the skill `tdd`, when a developer turn starts, then its prompt asks to load `tdd` before
 starting, then gives the text of both rules, each under its id, after the role's method and extensions; `R-red-test`
-appears once, with the director's text, even on a project that lists the set `tdd`. The reviewer, for which nothing is
+appears once, with the director's text. The reviewer, for which nothing is
 named, has neither the skill nor the two texts. Given a project config with `rules = []` for the developer, then a
 developer of that project reads none of the named rules, still loads `tdd`, and the other projects are unchanged.
 
@@ -89,6 +87,58 @@ runs `runwright instructions --role first-mate`, with or without `--project`, th
 with the path of its `SKILL.md`, and gives the rule's text under its id. Given a project config that names another rule
 for the first-mate, then `runwright instructions --role first-mate --project <that project>` does not print it.
 
+## The example harness
+
+Runwright imposes no taste and proposes one harness to start from: https://github.com/bdridi/harness, which knows
+nothing of Runwright. `config/example.toml` attaches it to each role (rule folders under `~/harness/kit/rules/`, skills
+by name, which the harness's `./install` links into `~/.claude/skills`):
+
+| Role | Skills | Rules (folders) |
+| --- | --- | --- |
+| developer | `tdd`, `clean-code` | `tdd`, `clean-code`, `ddd` |
+| reviewer | none | `tdd`, `clean-code`, `ddd` |
+| architect | `ddd` | `ddd` |
+| product | `ux` | `bdd`, `ux` |
+| diagnoser | `tdd` | `tdd` |
+
+`runwright config --complete` (so `setup`, `/runwright:init-project` and an existing file alike) writes a role's `rules`
+and `skills` with these values, commented, in the machine's file and in a project's. The first-mate and the captain
+have no example.
+
+**C6: the example is there to uncomment, and nothing is read meanwhile.**
+Given a machine with no config, when `runwright setup` writes `~/.runwright/config.toml`, then the commented table of
+the developer holds `# rules = ["~/harness/kit/rules/tdd", "~/harness/kit/rules/clean-code", "~/harness/kit/rules/ddd"]`
+and `# skills = ["tdd", "clean-code"]`; a project's file completed by `runwright config --complete` holds the same
+lines. While they stay commented, `runwright instructions --role developer` prints no skill and no rule. Given the
+director uncomments the header `[roles.developer]` and these two lines, with the harness cloned in `~/harness` and
+installed, then a developer turn loads `tdd` and `clean-code` and reads the rules of the three folders.
+
+## The bare plugin
+
+The plugin holds its roles and what they need to work together, and nothing about how software is built: no
+`philosophy/` folder (values file, rules, meditations), no skill `ddd` or `ux`, no `[philosophy] sets`, no rule a role
+always reads. What was Runwright's own inside them lives in the roles' cores:
+
+| What | Where it lives now |
+| --- | --- |
+| The five values (say what is true, validate before building, ask rather than improvise, make the smallest change, check, don't assume) | The section *Values* of each role's and each agent's core |
+| The numbering of criteria (`C1`, `C2`..., never renumbered) and their tag (`@<slug>-Cn`) | The product's core (it writes them); the developer's core (a test carries its criterion's tag); the architect's core already prefixes its tasks |
+| The preview's mechanics (the branch `preview/<slug>`, the `## Preview` section of the issue, the temporary deployment, not overridable) | The section *The preview* of the product's core |
+| « Nobody compares to the pixel » (`R-preview-not-compared`) | The developer's core (it says where it departs) and the reviewer's (it checks the criteria, never the likeness) |
+
+How to design a screen, write a test first or name by the domain is taste: it left with the plugin's rules and skills,
+and a director gets it back by naming their own.
+
+**C7: bare by default.**
+Given a fresh install and a project whose config names nothing, when a developer turn starts, then its prompt holds its
+role, its method, and no rule, value section of a philosophy, or meditation; `runwright instructions --role developer`
+prints the same; the fingerprint of a run lists no `philosophy` file. Each core holds the five values.
+
+**C8: what is left of a philosophy is said.**
+Given a machine with a `~/.runwright/philosophy/` folder, or a project whose config still gives `[philosophy] sets`,
+when the director runs `runwright doctor`, then one warning per finding says it is no longer read and names the
+replacement (`[roles.<role>] rules` and `skills`). Nothing of it reaches a prompt.
+
 ## Glossary
 
 - **rule** (`[roles.<role>] rules`, UI « rule »): a short text an agent always reads, one per file, its file name
@@ -99,18 +149,10 @@ for the first-mate, then `runwright instructions --role first-mate --project <th
 
 ## Out of scope
 
-Still to shape from #281, each a feature of its own:
-
-- **The example to start from**: the commented block that attaches https://github.com/bdridi/harness role by role, in
-  the machine's and the project's config, and its page in the documentation. Here the new settings only appear in the
-  config files as any setting does, commented, with their default.
-- **The bare plugin**: the plugin's values, rules, meditations and sets leave; the preview's rule and mechanics and the
-  numbering of criteria go into the roles' cores; what becomes of a project's `[philosophy] sets` and `philosophy/`
-  folder. It must come after this feature, or a director's roles would lose their rules before they can name their own.
-- **Shape light**: where a cloud session, which has no machine layer, gets its rules and skills.
-
-Not planned here:
-
+- **Shape light**: where a cloud session, which has no machine layer, gets rules and skills of its own. Until it is
+  shaped, it reads what the project's committed config names and the session can reach, and nothing else.
 - Controlling what the agent tool loads by itself (its global file, `AGENTS.md`, its installed skills).
 - Measuring the effect of a change of rules: #130.
 - Listing Runwright in the marketplace `bdridi`.
+- Rewriting a machine's or a project's files: a `philosophy/` folder or a `[philosophy]` table left behind is reported
+  by `runwright doctor`, and removed by the director.

@@ -1,5 +1,7 @@
 # The director's philosophy: values, rules and meditations every agent applies
 
+> **Replaced on 2026-12-26 by `named-rules-and-skills.md` (bdridi/runwright#281).** Runwright ships bare: the plugin holds no values file, rule, meditation or set any more, `philosophy/` folders and `[philosophy] sets` are no longer read (`runwright doctor` says so), and a role reads the rules and skills its config names. The five values are in each role's core. What follows is kept as the history of the feature.
+
 Source: bdridi/runwright#112 (capability « philosophy of the director », slice b1), interactive shaping with the
 director of 2026-12-07 (`shape-req-1b42`).
 

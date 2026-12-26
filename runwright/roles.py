@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass, field
 
-from runwright import named, philosophy, specs
+from runwright import named, specs
 from runwright.config import plugin_root
 from runwright.instructions import reading
 from runwright.isolation import run_environment
@@ -37,7 +37,6 @@ def prompt(role: Role, state, node, instruction: str, unit_key: str = "") -> str
         f"You may write: {role.writes}." if role.writes else "",
         reading(role.name, role.skill, state.context.get("repo_path")),
         named.section(named.of(role.name, state.context.get("repo_path"))),
-        philosophy.section(role.name, state.context.get("repo_path")),
         f"Instruction: {instruction}" if instruction else "",
         specs.line(state.context["specs"]) if state.context.get("specs") else "",
         _reports(state.context.get("reports") or {}),

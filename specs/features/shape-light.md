@@ -1,5 +1,7 @@
 # Shape light: Runwright's shaping in a Claude cloud session, on any project
 
+> **Changed on 2026-12-26 (bdridi/runwright#281, `named-rules-and-skills.md`).** The second plugin no longer links `philosophy` nor the skills `ux` and `ddd`: it carries the product and architect skills, and the screens follow the product's core, *The preview*. Where a cloud session gets rules and skills of its own is still to shape.
+
 Source: interactive shaping with the director of 2026-12-09 (`shape-req-9dda`), capability « shape light » (slice a).
 
 ## Problem

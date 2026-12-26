@@ -20,8 +20,8 @@ MANIFEST = PLUGIN / ".claude-plugin" / "plugin.json"
 SKILL = PLUGIN / "skills" / "shape-light" / "SKILL.md"
 # each link of the plugin and what it points to in the repo; `bin` is `cli` there: claude.ai refuses a plugin with
 # `bin/`
-LINKS = {"cli": "bin", **{name: name for name in ("runwright", "config", "philosophy", "skills/product",
-                                                  "skills/architect", "skills/ux", "skills/ddd")}}
+LINKS = {"cli": "bin", **{name: name for name in ("runwright", "config", "skills/product",
+                                                  "skills/architect")}}
 CLOUD_PYTHON = (3, 11)
 CLOUD_INTERPRETER = "python3.11"
 
@@ -131,7 +131,8 @@ class ProjectLayersTest(ResolverTestCase):
             with self.subTest(role=role):
                 output = self.instructions(role)
                 self.assertIn(f"Read your method before you start: {_shipped_method(role)}", output)
-                self.assertIn("## The director's philosophy", output)
+                self.assertNotIn("philosophy", output)
+                self.assertNotIn("### Rule ", output)
                 self.assertNotIn(str(self.project), output)
                 self.assertNotIn("missing", output.lower())
 
@@ -208,7 +209,8 @@ class ScreensTest(unittest.TestCase):
     def test_the_screens_are_seen_after_framing_and_before_the_technical_advice(self):
         titles = re.findall(r"(?m)^\d\. \*\*(.+?)\*\*", SKILL.read_text(encoding="utf-8").split("## Steps", 1)[1])
         self.assertEqual(["Frame", "Screens", "Technical advice", "Go", "Publish"], titles)
-        self.assertIn("load `/runwright-shape:ux`", _step("Screens"))
+        self.assertIn("follow the product's core, *The preview*", _step("Screens"))
+        self.assertNotIn("/runwright-shape:ux", SKILL.read_text(encoding="utf-8"))
 
     def test_a_new_screen_has_its_mockup_then_its_captured_preview(self):
         step = _step("Screens")

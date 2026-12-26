@@ -276,16 +276,10 @@ A role has a **core**, its skill (`skills/<skill>/SKILL.md`: what the other node
 turn cites these files; the first-mate, the captain and `/runwright:shape` ask for theirs with
 `runwright instructions --role <role> [--project <p>]`.
 
-The **director's philosophy** is what every agent applies, in markdown and in the same layers (plugin,
-`~/.runwright/philosophy/`, `<project>/.runwright/philosophy/`): the values (`values.md`), always read, which
-stack from one layer to the next (a `values.md` with `off: true` discards those below and puts its text in their
-place); the rules (`rules/R-<name>.md`), filtered by role (`roles: [reviewer]`); the meditations
-(`meditations/<id>.md`, a `line` and the moments `when`), listed by moment and opened at that moment. The plugin ships
-a few default values, meditations and rules (`philosophy/`). Its rules are grouped by set (`tdd`,
-`bdd`, `ddd`, `clean-code`, `ux`): a project lists its own (`[philosophy] sets` in `.runwright/config.toml`, none
-by default), the reviewer always reads `clean-code` and the diagnoser `tdd`. A stronger layer replaces a rule or
-a meditation of the same name, or removes it (`off: true`). The core, the charters, the gates and trust always
-win. `runwright instructions` prints the same section, for the first-mate, the captain and `/runwright:shape`.
+Runwright ships **bare**: its roles and what they need to work together (each core holds five values, in their
+order: say what is true, validate before building, ask rather than improvise, make the smallest change, check, don't
+assume), and nothing about how software should be built. A `philosophy/` folder or a `[philosophy]` table from an older
+version is no longer read: `runwright doctor` says so, and the rules and skills named per role take their place.
 
 ## Developing
 

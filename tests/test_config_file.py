@@ -62,7 +62,7 @@ class _TemporaryFolders(unittest.TestCase):
 
 class ScenarioTest(_TemporaryFolders):
     def test_c1_a_new_project_keeps_its_active_lines_and_receives_each_project_setting_commented(self):
-        active = 'project = "acme/app"\n\n[proof]\ncommand = "make test"\n\n[philosophy]\nsets = ["tdd"]\n'
+        active = 'project = "acme/app"\n\n[proof]\ncommand = "make test"\n\n[ci]\nrequired = false\n'
         path = self.write_project_config(active)
         with contextlib.redirect_stdout(io.StringIO()):
             code = cli.main(["config", "--complete", "--project-dir", str(self.project)])

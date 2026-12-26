@@ -65,3 +65,19 @@ and a fingerprint of all of it. Built by three runs, they need one contract, or 
   - **What a launch could not read is journaled**: `run_started` carries `unread`, one line per entry, beside
     `instructions` and only when there is one. `runwright launch` and `runwright next` print it from there, so a run
     the first-mate starts on a trigger says it as well as one the director launches.
+- 2026-12-26, building of #281 as a whole (director's word, one pull request):
+  - **The agents are named rules and skills too**, in `[agents.first-mate]` and `[agents.captain]`, resolved by the same
+    `named.py` and read through `runwright instructions`. Decision 2 holds for the role files; for what the config
+    names, the first-mate stops at the machine: `named.py` reads the machine's config alone for it, whatever the
+    project of the message it handles, since it serves every project. What an agent reads is not in a run's
+    fingerprint.
+  - **The philosophy is gone** (it replaces decision 3's last sentence and the feature `director-philosophy`): no
+    `philosophy/` layer, no `runwright/philosophy.py`, no `[philosophy] sets`, no guide skill counted in the fingerprint.
+    The plugin ships bare; the five values, the numbering of criteria and the preview's mechanics are in the roles'
+    cores, which are fingerprinted as before. `runwright doctor` reports a `philosophy/` folder or a `[philosophy]`
+    table left in a layer; nothing rewrites a director's files.
+  - **The example harness is data, not code**: `config/example.toml` holds the rules and skills of a public harness per
+    role, and `config_file.py` writes those values, commented, where it would write an empty default. Runwright reads
+    nothing from it at run time.
+  - **Not carried out**: the note of the first amendment, « a named rule takes the place of a philosophy rule of the
+    same id », had no object once both landed together.

@@ -18,10 +18,6 @@ label_prefixes = []            # the label prefixes the project's backlog issues
 [proof]
 command = ""                   # the project's proof command (e.g. "make test"); empty = proof refuses
 
-[philosophy]                   # the rule sets of the director's philosophy the project applies, among
-sets = []                      # "tdd", "bdd", "ddd", "clean-code", "ux"; even without them, the reviewer always reads
-                               # `clean-code` and the diagnoser `tdd`
-
 [ci]
 required = true                # without any check, wait_ci escalates (wait_ci.no_checks); a repo without CI sets
                                # `ci_required = false` in its [[repos]] entry, a project without CI `required = false`
