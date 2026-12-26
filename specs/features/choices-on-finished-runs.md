@@ -11,16 +11,17 @@ first-mate.
 
 ## Proposal
 
-A run that holds choices carries a mark: how many, by whom, and a link that opens the comment on GitHub. The mark is on
-the run's line in the Workflows list and on the run's page. A filter keeps only the runs with choices, the most recent
-first. The dashboard points, the text of the choices stays on GitHub.
+A run whose choices are listed carries a mark, finished or waiting at its merge gate: how many, by whom, and a link that opens the comment on GitHub. The mark is on
+the run's line in the Workflows list and on the run's page. A filter keeps only the runs with choices, live runs
+first, then the most recent. The dashboard points, the text of the choices stays on GitHub.
 
 ## Criteria
 
-**C1: a finished run says it holds choices.** `@choices-on-finished-runs-C1`
+**C1: a run whose choices are listed says so, finished or not.** `@choices-on-finished-runs-C1`
 Given a done run on #41 "Wishlist page" where product made 3 choices, then its line reads "3 choices by product", and so
 does its page. Given one choice, it reads "1 choice by product". Given 2 by product and 1 by the director, it reads
-"3 choices, 2 by product".
+"3 choices, 2 by product". Given one choice made by the director only, it reads "1 choice by director". Given a run
+waiting at its merge gate with 2 choices by product, it reads "2 choices by product".
 
 **C2: the mark opens the comment.** `@choices-on-finished-runs-C2`
 Given that mark, when the director clicks it, then the comment listing the choices opens on GitHub, at the comment and
@@ -32,7 +33,7 @@ Given a done run with no choice, or one finished before this feature, then its l
 
 **C4: a filter keeps the runs with choices.** `@choices-on-finished-runs-C4`
 Given 12 done runs, 2 of them with choices, when the director clicks "With choices", then only these 2 are listed, the
-most recent first, and the chip shows 2. Given none, the list says "No run holds choices to read".
+most recent first, and the chip shows 2. Given none and no other filter, the list says "No run holds choices to read".
 
 ## Out of scope
 
@@ -41,4 +42,4 @@ most recent first, and the chip shows 2. Given none, the list says "No run holds
 
 ## Glossary
 
-- **with choices** (`choices`, UI « With choices »): a run with at least one listed choice (`product-decides-by-trust`).
+No new word: « With choices » is a label of **choice** (`product-decides-by-trust`).

@@ -19,7 +19,7 @@ by the trust level:
 | Trust | Who decides | When the director reads |
 |---|---|---|
 | `full` | product, always | after the merge; before it when a choice cannot be undone |
-| `review` | product, always | at the merge gate, which waits for them anyway |
+| `review` | product, always | at the merge gate, when the project keeps it |
 | `supervised`, or a project's own level | the director, on product's recommendation | at the question |
 
 A choice **cannot be undone** when it is one of these three, a closed list:
@@ -28,7 +28,8 @@ A choice **cannot be undone** when it is one of these three, a closed list:
 2. something is sent outside (a mail, a payment, a publication);
 3. a contract used by a client we do not deploy changes.
 
-Product still chooses and the run goes on to its pull request, but the merge waits for the director's yes.
+Product still chooses and the run goes on to its pull request, but the merge waits for the director's yes, whatever the
+trust.
 
 The first-mate and the captains carry a product question to the director and carry the answer back; they never answer
 it. An escalated question says which role asks it.
@@ -42,27 +43,29 @@ ADR, goes to the director, whatever the trust.
 ## Criteria
 
 **C1: under `full` and `review`, product chooses and the run goes on.** `@product-decides-by-trust-C1`
-Given a `build` run in `full` on "Accounts list", when the developer asks product whether an empty account shows 0 € or
-is hidden, and the spec does not say, then product answers with its choice, the developer goes on, and nobody outside
-the run is asked. Given the same run in `review`, then it goes the same way, and the merge waits for the director as it
+Given a `build` run in `full` on "Accounts list", when the developer, playing its node, asks product whether an
+empty account shows 0 € or is hidden, and the spec does not say, then product answers with its choice, the developer
+goes on, and no question leaves the run. Given the same run in `review`, then it goes the same way, and the merge waits for the director as it
 does today.
 
-**C2: under `full`, a choice that cannot be undone holds the merge.** `@product-decides-by-trust-C2`
-Given a run in `full` where product chooses to erase the closed accounts already stored, then the run goes on to its
-pull request and the merge waits for the director, with that choice given as the reason. Given a run in `full` whose
-only choice is "an empty account shows 0 €", then the merge waits for nobody.
+**C2: a choice that cannot be undone holds the merge, even under `full`.** `@product-decides-by-trust-C2`
+Given a run where product chose alone to erase the closed accounts already stored, whatever its trust, then the run goes
+on to its pull request and the merge waits for the director, with that choice given as the reason. Given a run in `full` whose
+only choice is "an empty account shows 0 €", then the merge waits for nobody. Given the
+director made the irreversible choice themselves, then it adds no hold.
 
 **C3: under `supervised`, the director decides, and the question says who asks.** `@product-decides-by-trust-C3`
 Given a run in `supervised`, or launched with `--trust supervised` on an issue in `full`, or in a level the project
-defined itself, when the same question comes, then product recommends an answer, and the director receives the question
-with product named as the one who asks, and the recommendation. The run goes on with the director's answer, word for
-word. The first-mate or the captain that carried it is never the one who decided.
+defined itself, when the same question comes, then the director receives a question that reads "product asks
+owner: ..." with product's recommendation. The comment of C4 records the director's answer word for word, and the
+developer goes on with it. If the first-mate or a captain settled it alone, the comment names them, not the director.
 
 **C4: the choices are read in one comment, each with its true author.** `@product-decides-by-trust-C4`
 Given a run where product made two choices and the director one, then the issue has one comment listing the three, each
 with its question, the choice, the reason, the option refused, the spec it touches and who decided. A choice made by
 product is never shown as the director's, nor the reverse. Given a later run adds a choice on the same issue, then the
-same comment gains a line and no second comment appears. Given a run with no choice to list, then there is no comment.
+same comment gains a line and no second comment appears. Given a run with no choice to list, then there is no comment. The
+comment is written before the merge gate: a run that stops earlier has not listed its choices yet.
 
 ## Out of scope
 
@@ -71,6 +74,8 @@ same comment gains a line and no second comment appears. Given a run with no cho
   still leaves the run.
 - `shape` and `qualify`: the director decides there, live or on the result.
 - Detecting a choice product did not declare.
+- A choice of an abandoned run does not hold the merge of a later run on the same issue.
+- While a product question waits for the director, the dashboard still says "with the first-mate".
 
 ## Glossary
 
