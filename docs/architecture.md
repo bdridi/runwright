@@ -29,6 +29,7 @@ runwright/
   specs.py                      where a project's specs live (`[specs] dir`): the root, the line its readers are given, the stop on specs left at the home root (§12)
   scope.py                      pure multi-repo logic: repos in play, focus, home repo, locations (§11)
   units.py                      the units of a node (per repo or per branch) and their combination
+  choices.py                    the choices of a run: the report's check and its true author (`runwright report`), the list and the text of the issue's comment (`list_choices`); pure logic, the engine does not import it
   issue_block.py                reads and writes the ```` ```toml # runwright ```` block of an issue (a Mission issue's orders included)
   backlog.py                    the backlog labels a project declares (`[backlog] label_prefixes`): the line its agents read in `runwright instructions`, the `capability:<slug>` labels a shaping creates (not in the engine)
   drafts.py                     the format of the published issues (ADR 0005): drafts of a JSON or of the ```` ```json # runwright-drafts ```` block, dependency order, bodies, queue value, the issues a draft answers; pure logic, shared by `publish_issues` and `runwright drafts`
@@ -173,7 +174,8 @@ captains. The caller of a `dock` or a `sail` is not warned.
 
 Remedies (`remedy`): `answer`, `retry`, `send_back`, `consult`, `reask`, `resume`, `rerun_ci`, `park`, `override`,
 `approve`, `revise` (the last two answer a gate). Reserved causes besides `<node>.<result>` and
-`<node>.loop`: `question` (a worker asks the owner), `gate.<name>`, `worker.dead`, `action.error`,
+`<node>.loop`: `question` (a worker asks the owner; its context reads `<role> asks <to>: <question>`, for a node's role,
+a relay and a consultation), `gate.<name>`, `worker.dead`, `action.error`,
 `worker.blocked` (the worker of a unit could not start: its session waits on a question, ended at once, or its folder does
 not exist; the context names it and its fix, `retry` starts it again with the instruction it did not receive; in a
 `for_each`, the instruction goes to the first repo's worker only: when a later one is blocked, give it again with
@@ -223,12 +225,13 @@ The story of `play()`:
 The protocol, in the run and never in the YAML: relay of questions (a `question` to a role → a turn of this
 role with the question, then `answer` to the asker: the run writes the answer in the mail and the asker's command,
 `runwright ask`, returns it, whether it was waiting or is run again (§7.2); the relayed report passes its `summary`,
-and its `data.repos` only widens `in_play`, to the repos that already have a worktree in the run, §11; during this
+and its `data.repos` only widens `in_play`, to the repos that already have a worktree in the run, §11; a role's answer,
+relayed or consulted, is journaled as `answer` with the report's `data`, whose `gates` tighten like a node's; during this
 relay, a question to a role is only journaled: the same one gets the relay's answer, another stays open and is relayed
 when its asker runs its command again after the relay; so is a question whose escalation is open (the owner is not told
 twice); the asker's `blocked` report is held, and it is the relay worker whose silence is watched (nudge, then
 `worker.dead` with the held report);
-to `owner` → escalation `question`); cap of rounds (config `max_exchange_rounds`: the questions relayed); during a
+to `owner` → escalation `question`, and the consulted role's question is journaled too); cap of rounds (config `max_exchange_rounds`: the questions relayed); during a
 consult, only the consulted role's questions are taken up: another worker's is journaled, without counting as activity,
 since the consult's report restarts the node; nudge of a silent worker (`reask`, `resume`; one that cannot be typed is
 said in the run's window and never ends the run); a unit's worker that cannot start escalates `worker.blocked` (a
@@ -240,7 +243,8 @@ is not noted (the action is replayed at the next wake-up);
 
 Gates: the run reads the frozen policy of each gate in `state.gates` (`ask` | `skip` | `park`; an absent gate
 waits, `ask`). `ask` → escalation `gate.<name>` to the owner, waiting for an `approve`/`revise` remedy; the instruction
-of a `revise` goes to the node taking over. In a mission, the owner is the captain. A report can **tighten** the
+of a `revise` goes to the node taking over. The escalation's text is followed by
+`context["gate_reasons"][<name>]` when an action wrote one (`list_choices`, for `merge`). In a mission, the owner is the captain. A report can **tighten** the
 remaining gates (`data.gates`, e.g. `{"merge": "ask"}`: skip < park < ask), never loosen them; the run journals
 `gates`.
 
@@ -264,13 +268,22 @@ gates   = policy(level, workflow, gate) for each gate of the workflow
 during the run: a report only tightens
 ```
 
+`state.trust` is the level in force (`level_in_force`), while `gates` are resolved from the issue's level as above. In
+this order: without a launcher level, the issue's; when one of the two lets product decide and the other does not, the one
+that does not; else the launcher's when it is at least as strict on every gate, the issue's otherwise.
+
+**Who decides a product question** (`product_decides`): product under `full` and `review`, by name; the director, on
+product's recommendation, under any other level, a project's own included. The prompt of a building run's role says so
+(§5). A choice that cannot be undone and that the director did not make tightens `merge` to `ask`, whatever the level.
+
 Only the director loosens: by editing the issue or the config. The old names are still read: `assisted` → `supervised`,
 `autopilot` → `full` (issue, block, and the state of a run from before 0.8.0 read from the database). An interactive
 shaping run has the level `interactive`.
 
 The context of a run (`state.context`) carries what the actions and the roles pass to each other: `repos` (one state per
 repo, §11), `in_play`, `focus`, `repo_path`, `reports` (the last report per node), `drafts` (issues proposed by shaping), `slot`, `port_base`,
-`ports_per_run` (§10).
+`ports_per_run` (§10), `gate_reasons` (what follows the text of a gate, per gate) and `choices` (`{"url", "by":
+{"product": 2, "director": 1}}`, the choices comment of the issue).
 
 ## 5. Actions (`runwright/actions.py`) and roles (`runwright/roles.py`)
 
@@ -288,7 +301,13 @@ unless the repo declares itself without CI with `ci_required = false`, or the pr
 `unknown_mergeable` if GitHub does not say the mergeability; it plays every repo in play, focus or not), `merge` (nothing if already merged; `conflict` on a PR conflicting with its base; `base_modified` if the base moves during
 the merge: the branch is first updated and pushed), `publish_issues` (creates the `drafts` of the
 context, with type, size, milestone (a release) and *Blocked by*, then, for a run attached to a mission, as a sub-issue of its Mission issue (`add_sub_issue`, ADR 0008); idempotent by title and by parent), `comment_report` (the last report
-on the issue), `mark_verdict` (sets on the issue the label `verdict:<verdict>` of the last report, instead of any other
+on the issue), `list_choices` (keeps the choices of the run's `worker_report` and `answer` events in the one comment of
+the issue whose first line is `<!-- runwright:choices -->`: one line per choice, ending with `<!-- run:<run id> -->`; a
+run replaces its own lines in place and keeps the others, an unchanged comment is not written; it writes
+`gate_reasons.merge`, the choices that cannot be undone and that the director did not make, else their number, with the
+link. The codeHost port gives for it: `comment` returns the comment's link, `issue_comments` carry their `id` and `url`,
+`edit_comment(project, id, body)` rewrites one. A `rework` never takes this comment for the director's words. Without a
+choice it writes nothing; a comment that cannot be written stops the run, `action.error`), `mark_verdict` (sets on the issue the label `verdict:<verdict>` of the last report, instead of any other
 `verdict:*`; a verdict absent or outside `pursue`, `reshape`, `not yet`, `drop`, `director decides` raises an error:
 the run escalates `action.error`), `mark_outcome` (the same for the label `outcome:<outcome>`; the `outcome` of the report is `confirmed`, `refuted` or `inconclusive`), `comment_source` (posts on the source of the Spike, `source` key of its block, `Spiked in #<spike>: <outcome> — <link to the branch>`, only once, without touching its labels or status; without a source, `skipped`; a source that is not an issue number raises an error: `action.error`), `close_issue` (closes the run's issue; replayed, no effect; without an issue, `skipped`), `cleanup` (removes the worktree, uncommitted files included; one already gone is not an error, and the local branch stays; one outside `~/.runwright/worktrees/` is never removed, whatever it holds: `ok`, with `kept` and the `reason` in the data; the same for one another live run uses; `red`, without removing it, if it holds commits on no remote and its
 HEAD is not the last pushed one, noted in the repo's location, `pushed`: only the owner pushes them or
@@ -392,7 +411,10 @@ Event kinds: `run_started`, `node_started`, `node_result`, `worker_started`, `wo
 `answer`, `action_done`, `gate`, `escalation`, `remedy`, `fact`, `decided_alone`, `rate_limited` (`{action, until}`, §5), `run_finished`, `dock` (the
 transitions of the dock, §8.4, on the `machine` journal: `{state, by, park_gated, parked}`). A `worker_report` carries
 `result`, `summary`, `repo` and, flat with them, the `data` of the report as is, for any role (the first
-three win): the `rules_broken` of a reviewer's rejection is read there. The dashboard only reads these
+three win): the `rules_broken` of a reviewer's rejection is read there. An `answer` of a role carries its report's
+`data` the same way, beside `answer` and `by`. The `choices` of either are a list of `{"question", "choice", "reason",
+"refused", "spec", "irreversible"?, "by"}`, checked and signed by `runwright report` before it sends them (`by`:
+`product`, `director`, or `first-mate` / `captain` when one of them answered for the director). The dashboard only reads these
 tables and, outside the database, two files next to it or in `~/.runwright/` (the quota, §7.1, and the dock); the
 lane config is given to it by its caller (§8.5).
 
@@ -574,7 +596,7 @@ The first-mate and the captains never fix a defect themselves: they file it. `ru
 
 1. **Signature** `<cause>@<workflow>.<node>`: `--signature`, else the last escalation of the run `--run`. For
    `action.error` and `question`, the cause also carries the first six words of the message (the action included, or
-   the text of the question), without digits or paths:
+   the text of the question, without the leading `<role> asks <to>: `), without digits or paths:
    `action.error:merge-graphql-base-branch-was-modified@build.merge`,
    `question:can-criterion-c-be-rewritten-against@build.code`.
 2. **Deduplication** among the issues of the label `runwright:defect` (open and closed, port
@@ -659,10 +681,10 @@ machine_lanes = 10             # all projects together; reserved to the plugin a
 | File | Family | What it does |
 |---|---|---|
 | `shape.yaml` | shaping | a request, or backlog issues (Ideas, Needs, a qualified Opportunity) → a ready feature (product, architect advice: size tiny/small/medium/large and technical points) → gate `ready` → `publish_issues` |
-| `build.yaml` | building | an issue → `worktree` → plan (architect) → gate `plan` → code (developer) → `sync_base` → `proof` → `push` + `open_pull_request` → review (reviewer) → `wait_ci` → gate `merge` → `merge` → `cleanup` |
-| `quick.yaml` | building | an issue → `worktree` → code (developer) → `sync_base` → `proof` → `push` + `open_pull_request` → `wait_ci` → gate `merge` → `merge` → `cleanup` |
-| `strict-quick.yaml` | building | an issue → `worktree` → code (developer) → `sync_base` → `proof` → validate (reviewer) → `push` + `open_pull_request` → `comment_report` → `wait_ci` → gate `merge` → `merge` → `cleanup` |
-| `heal.yaml` | building | a Bug → `worktree` → diagnose (diagnoser: qualifies, reproduces by a test committed red, cause, remedy) → `comment_report` → gate `diagnosis` → remedy (developer) → `sync_base` → `proof` → validate (reviewer: replays the repro) → `push` + `open_pull_request` → `comment_report` → `wait_ci` → gate `merge` → `merge` → `cleanup`; `not_reproduced`/`not_a_bug`: the report on the issue, which stays open |
+| `build.yaml` | building | an issue → `worktree` → plan (architect) → gate `plan` → code (developer) → `sync_base` → `proof` → `push` + `open_pull_request` → review (reviewer) → `wait_ci` → `list_choices` → gate `merge` → `merge` → `cleanup` |
+| `quick.yaml` | building | an issue → `worktree` → code (developer) → `sync_base` → `proof` → `push` + `open_pull_request` → `wait_ci` → `list_choices` → gate `merge` → `merge` → `cleanup` |
+| `strict-quick.yaml` | building | an issue → `worktree` → code (developer) → `sync_base` → `proof` → validate (reviewer) → `push` + `open_pull_request` → `comment_report` → `wait_ci` → `list_choices` → gate `merge` → `merge` → `cleanup` |
+| `heal.yaml` | building | a Bug → `worktree` → diagnose (diagnoser: qualifies, reproduces by a test committed red, cause, remedy) → `comment_report` → gate `diagnosis` → remedy (developer) → `sync_base` → `proof` → validate (reviewer: replays the repro) → `push` + `open_pull_request` → `comment_report` → `wait_ci` → `list_choices` → gate `merge` → `merge` → `cleanup`; `not_reproduced`/`not_a_bug`: the report on the issue and its choices, the issue stays open |
 | `qualify.yaml` | shaping | a `proposed` Opportunity → draft (product) → advice (architect) → verdict (product, a single rework of the advice) → `mark_verdict` (label `verdict:<verdict>`, only one; with `not yet`, an Opportunity becomes an `Idea` through `set_issue_type`; verdict absent or unknown: escalation, nothing set) → `comment_report` → `mark_qualified` (status `qualified`, never `ready` nor closing); no worktree, no gate |
 | `spike.yaml` | building | a `ready` Spike → `worktree` → spike (architect alone: the least throwaway code that settles the hypothesis, committed on the run's branch, never pushed by it; `done` or `blocked`) → `push` (the branch, without PR nor merge) → `mark_outcome` (label `outcome:<outcome>`, only one; absent or unknown: escalation, nothing set) → `comment_source` (node `source`, per repo: `Spiked in #<spike>: <outcome> — <link to the branch>` on the source, skipped without a source) → `comment_report` (`Outcome:` on the first line) → `close_issue` → `cleanup`; no proof, no review, no gate; one repo per spike (the report is that of the last architect if there are two) |
 
