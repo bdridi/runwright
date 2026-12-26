@@ -280,14 +280,48 @@ def _with_settings(text: str, settings: list[_Setting], headers: dict) -> str:
 
 
 def _commented_places(lines: list[str]) -> dict:
-    """Each table the file opens with a commented header, and the line under the first one. A header inside a
-    multi-line value is not one."""
+    """Each table the file opens with a commented header, and the place for its settings under the first one. A header
+    inside a multi-line value is not one."""
     places = {}
     for at, line in enumerate(lines):
         table = _commented_table(line)
-        if table and _between_statements(lines, at):
-            places.setdefault(table, at + 1)
+        if table and table not in places and _between_statements(lines, at):
+            places[table] = _commented_insertion_point(lines, at)
     return places
+
+
+def _commented_insertion_point(lines: list[str], header: int) -> int:
+    """After the last commented setting of the block, whole even when its value is wrapped over several comments, and
+    the indented comments that continue it; under the header when the block has no setting."""
+    end = _commented_block_end(lines, header)
+    last = max(at for at in range(header, end) if at == header or _is_commented_setting(lines[at]))
+    at = last + 1
+    while at < end and not _parses(_uncommented(lines[last:at])):
+        at += 1
+    while at < end and _continues_a_comment(lines[at]):
+        at += 1
+    return at
+
+
+def _commented_block_end(lines: list[str], header: int) -> int:
+    """The next header, commented or not, or the next active line."""
+    return next((at for at in range(header + 1, len(lines)) if _is_active(lines[at]) or _commented_table(lines[at])),
+                len(lines))
+
+
+def _is_commented_setting(line: str) -> bool:
+    """A `# <key> =` line, one space at most after `#`: the indented explanation lines do not count."""
+    uncommented = _uncommented([line])
+    return line.startswith("#") and not uncommented[:1].isspace() and bool(_assignment(uncommented)[0])
+
+
+def _uncommented(lines: list[str]) -> str:
+    return "".join(re.sub(r"^# ?", "", line) for line in lines)
+
+
+def _continues_a_comment(line: str) -> bool:
+    """An indented comment, as the defaults write the explanation of a setting."""
+    return bool(re.match(r"(# )?[ \t]+\S", line))
 
 
 def _active_tables(lines: list[str]) -> dict:

@@ -194,6 +194,24 @@ class CompletedTest(_TemporaryFolders):
         self.assertEqual(1, result.count("# [roles.product]\n"), result)
         self.assertIn("# [roles.product]\n# skill = ", result)
 
+    def test_a_commented_table_receives_its_settings_after_its_last_one_and_what_explains_it(self):
+        block = ('# [roles.product]\n# skill = "product"\n# model = "opus"\n'
+                 '#                                # why this model\n')
+        result, _ = config_file.completed(block + '\n# a note of mine\n', "project")
+        self.assertTrue(result.startswith("# max_exchange_rounds"), result)
+        self.assertRegex(result.partition(block)[2], r"\A# \w+ = ")
+
+    def test_a_commented_table_ends_at_an_active_line(self):
+        text = '# [roles.product]\n# skill = "product"\n[ci]\nrequired = false\n# timeout = 3\n'
+        result, _ = config_file.completed(text, "project")
+        self.assertRegex(result, r'# skill = "product"\n# cli = ')
+
+    def test_a_value_wrapped_over_several_commented_lines_is_not_cut(self):
+        wrapped = '# [roles.product]\n# results = [\n# "done",\n# "blocked",\n# ]\n'
+        result, _ = config_file.completed(wrapped, "project")
+        self.assertRegex(result.partition(wrapped)[2], r"\A# \w+ = ")
+        self.assertEqual(["done", "blocked"], tomllib.loads(_uncommented(result))["roles"]["product"]["results"])
+
     def test_a_table_both_commented_and_active_receives_its_settings_in_the_active_one(self):
         commented = '# [roles.reviewer]\n# model = "haiku"\n\n'
         result, _ = config_file.completed(commented + '[roles.reviewer]\nmodel = "opus"\n', "project")
