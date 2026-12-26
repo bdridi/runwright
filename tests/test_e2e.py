@@ -352,6 +352,21 @@ class TestChoices(unittest.TestCase):
         self.assertEqual("done", bench.store.load_run("q1")["status"])
         self.assertIn("**Empty account?**", bench.host.issue_comments(PROJECT, 7)[0].body)
 
+    def test_c1_the_developer_gets_products_choice_and_goes_on_without_leaving_the_run(self):
+        """@product-decides-by-trust-C1"""
+        for level, status, escalated in (("full", "done", []), ("review", "escalated", ["gate.merge"])):
+            with self.subTest(level):
+                bench = BenchWithoutCi()
+                bench.host.add_issue(PROJECT, 7, "Accounts list")
+                bench.sessions.script("developer", [{"question": "An empty account?", "to": "product", "ask_id": "q1"},
+                                                    done("coded")])
+                bench.sessions.script("product", [done("it shows 0 €")])
+
+                self.assertEqual(status, bench.play(bench.run("quick", bench.state("quick", "q1", issue=7, mode=level))))
+
+                self.assertEqual(("q1", "it shows 0 €"), bench.mail.answers[0])
+                self.assertEqual(escalated, [e["data"]["cause"] for e in bench.store.events("q1", "escalation")])
+
 
 class TestBuild(unittest.TestCase):
     def build(self, bench, **kwargs):
