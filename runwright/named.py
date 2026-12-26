@@ -41,10 +41,11 @@ def of(role: str, project_dir: str | None, config: dict | None = None) -> Named:
     """What the config names for a role or an agent: its skills, its rules, and what could not be read."""
     config = _config_of(role, project_dir, config)
     table, base = _table(config, role), _base(role, project_dir)
-    skills, skill_problems = _skills(_readable(table.get("skills"), base, role, _is_path), _skill_folders(config, base), base)
-    rules, rule_problems = _rules(_readable(table.get("rules"), base, role), base)
+    skill_entries = _readable(table.get("skills"), base, role, _is_path)
+    skills, unread_skills = _skills(skill_entries, _skill_folders(config, base), base)
+    rules, unread_rules = _rules(_readable(table.get("rules"), base, role), base)
     where = f"[{_table_name(config, role)}]"
-    problems = [(f"{role}: {finding}", f"{remedy} in {where}") for finding, remedy in skill_problems + rule_problems]
+    problems = [(f"{role}: {finding}", f"{remedy} in {where}") for finding, remedy in unread_skills + unread_rules]
     return Named(tuple(skills), tuple(rules), tuple(problems))
 
 
