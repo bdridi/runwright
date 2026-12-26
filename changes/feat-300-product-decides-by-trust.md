@@ -1,1 +1,0 @@
-In a building run, product settles the product questions under `full` and `review`, the director under `supervised` or a project's own level, and the choices are listed in one comment on the issue; a choice that cannot be undone holds the merge. A project's own copy of a building workflow without the `choices` node still holds the merge, but has no comment and gives no reason.
