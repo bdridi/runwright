@@ -64,7 +64,7 @@ nodes:
       done: proof
       blocked: escalate
   choices:
-    # Lists on the issue the choices product and the director made in the run; the merge gate gives their reason.
+    # Lists on the issue the choices product, the architect and the director made in the run; the merge gate says why.
     action: list_choices
     on:
       ok: merge_gate

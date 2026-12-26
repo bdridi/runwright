@@ -272,9 +272,14 @@ during the run: a report only tightens
 this order: without a launcher level, the issue's; when one of the two lets product decide and the other does not, the one
 that does not; else the launcher's when it is at least as strict on every gate, the issue's otherwise.
 
-**Who decides a product question** (`roles_decide`): product under `full` and `review`, by name; the director, on
-product's recommendation, under any other level, a project's own included. The prompt of a building run's role says so
-(§5). A choice that cannot be undone and that the director did not make tightens `merge` to `ask`, whatever the level.
+**Who settles a choice** (`roles_decide`): under `full` and `review`, by name, product its product questions and the
+architect its technical ones; the run never stops for them. Under any other level, a project's own included, the
+director decides the product questions on product's recommendation. There, approving the plan decides what it says, and
+the architect settles alone after it, except what cannot be undone, which it asks the director; when the run does not
+wait on the plan (gate `plan` absent or `skip`), the plan itself is covered too. The prompt of a building run's role says
+so (§5), with the closed list of what cannot be undone (`choices.CANNOT_BE_UNDONE`: a stored value lost or altered,
+something the merge sends outside, a program we cannot update that stops working). A choice that cannot be undone and
+that the director did not make tightens `merge` to `ask`, whatever the level.
 
 Only the director loosens: by editing the issue or the config. The old names are still read: `assisted` → `supervised`,
 `autopilot` → `full` (issue, block, and the state of a run from before 0.8.0 read from the database). An interactive
@@ -303,9 +308,12 @@ the merge: the branch is first updated and pushed), `publish_issues` (creates th
 context, with type, size, milestone (a release) and *Blocked by*, then, for a run attached to a mission, as a sub-issue of its Mission issue (`add_sub_issue`, ADR 0008); idempotent by title and by parent), `comment_report` (the last report
 on the issue), `list_choices` (keeps the choices of the run's `worker_report` and `answer` events in the one comment of
 the issue whose first line is `<!-- runwright:choices -->`: one line per choice, ending with `<!-- run:<run id> -->`; a
-run replaces its own lines in place and keeps the others, an unchanged comment is not written; it writes
-`gate_reasons.merge`, the choices that cannot be undone and that the director did not make, else their number, with the
-link. The codeHost port gives for it: `comment` returns the comment's link, `issue_comments` carry their `id` and `url`,
+run replaces its own lines in place and keeps the others, an unchanged comment is not written. It lists the choices that
+stand, one per question: a node's new `worker_report` replaces the choices of its previous one, per repo, and the last
+choice on a question wins. It writes `gate_reasons.merge`: the choices that cannot be undone and that the director did
+not make, with what each loses, sends or breaks, and those since dropped that held the merge (a run never loosens its
+gates), else the number of choices; with the link. A comment whose lines of the run are all gone is rewritten without
+them, and `context.choices` is cleared. The codeHost port gives for it: `comment` returns the comment's link, `issue_comments` carry their `id` and `url`,
 `edit_comment(project, id, body)` rewrites one. A `rework` never takes this comment for the director's words. Without a
 choice it writes nothing; a comment that cannot be written stops the run, `action.error`), `mark_verdict` (sets on the issue the label `verdict:<verdict>` of the last report, instead of any other
 `verdict:*`; a verdict absent or outside `pursue`, `reshape`, `not yet`, `drop`, `director decides` raises an error:
@@ -413,8 +421,10 @@ transitions of the dock, §8.4, on the `machine` journal: `{state, by, park_gate
 `result`, `summary`, `repo` and, flat with them, the `data` of the report as is, for any role (the first
 three win): the `rules_broken` of a reviewer's rejection is read there. An `answer` of a role carries its report's
 `data` the same way, beside `answer` and `by`. The `choices` of either are a list of `{"question", "choice", "reason",
-"refused", "spec", "irreversible"?, "by"}`, checked and signed by `runwright report` before it sends them (`by`:
-`product`, `director`, or `first-mate` / `captain` when one of them answered for the director). The dashboard only reads these
+"refused", "spec", "irreversible"?, "effect"?, "by"}`, checked and signed by `runwright report` before it sends them
+(`effect`, what is lost, sent or broken, is required with `irreversible`; `by`: `product`, `architect`, `director`, or
+`first-mate` / `captain` when one of them answered for the director; a role the journal knows by its `worker_started`
+cannot sign for another). The dashboard only reads these
 tables and, outside the database, two files next to it or in `~/.runwright/` (the quota, §7.1, and the dock); the
 lane config is given to it by its caller (§8.5).
 
