@@ -149,7 +149,7 @@ replacement (`[roles.<role>] rules` and `skills`). Nothing of it reaches a promp
 
 ## Out of scope
 
-- **Shape light**: where a cloud session, which has no machine layer, gets rules and skills of its own. Until it is
+- **Shape light** (bdridi/runwright#292): where a cloud session, which has no machine layer, gets rules and skills of its own. Until it is
   shaped, it reads what the project's committed config names and the session can reach, and nothing else.
 - Controlling what the agent tool loads by itself (its global file, `AGENTS.md`, its installed skills).
 - Measuring the effect of a change of rules: #130.
