@@ -140,23 +140,48 @@ class TestPrompt(unittest.TestCase):
     def test_c2_a_building_prompt_is_unchanged(self):
         self.assertIn("Item: issue acme/app#12\n\nWorkflow:", prompt(self.role, self.state, FakeNode("code"), ""))
 
-    def test_c1_under_full_and_review_the_prompt_says_product_settles(self):
-        """@product-decides-by-trust-C1"""
-        for level in ("full", "review"):
-            self.state.trust = level
-            self.assertIn(f"Trust level of this run: {level}. Product settles its product questions, without the "
-                          "director.", prompt(self.role, self.state, FakeNode("code"), ""))
+    def told(self, level: str, **gates) -> str:
+        self.state.trust, self.state.gates = level, gates
+        return prompt(self.role, self.state, FakeNode("code"), "")
 
-    def test_c3_under_any_other_level_the_prompt_says_the_director_decides(self):
+    def test_c1_under_full_and_review_the_prompt_says_the_roles_settle(self):
+        """@product-decides-by-trust-C1, @architect-decides-by-trust-C1"""
+        for level in ("full", "review"):
+            self.assertIn(f"Trust level of this run: {level}. Product and the architect settle their questions, "
+                          "without the director.", self.told(level))
+
+    def test_c3_under_any_other_level_the_prompt_says_the_director_decides_product_questions(self):
         """@product-decides-by-trust-C3"""
         for level in ("supervised", "hands-off"):
-            self.state.trust = level
             self.assertIn(f"Trust level of this run: {level}. The director decides its product questions, on "
-                          "product's recommendation.", prompt(self.role, self.state, FakeNode("code"), ""))
+                          "product's recommendation.", self.told(level))
+
+    def test_c3_once_the_director_approves_the_plan_the_architect_settles_alone(self):
+        """@architect-decides-by-trust-C3"""
+        for policy in ("ask", "park"):
+            self.assertIn("The director decides the plan at its gate; after it the architect settles its technical "
+                          "questions alone, except what cannot be undone, which the director decides.",
+                          self.told("supervised", plan=policy))
+
+    def test_c3_without_a_wait_on_the_plan_the_exception_covers_the_plan_too(self):
+        """@architect-decides-by-trust-C3"""
+        for gates in ({"plan": "skip"}, {"merge": "ask"}):
+            self.assertIn("The architect settles its technical questions alone, except what cannot be undone, the "
+                          "plan included, which the director decides.", self.told("hands-off", **gates))
+
+    def test_c1_every_building_role_reads_the_closed_list(self):
+        """@architect-decides-by-trust-C1"""
+        for level in ("full", "supervised"):
+            text = self.told(level)
+            for kind in ("`stored-data`", "`sent-outside`", "`client-contract`"):
+                self.assertIn(kind, text)
+            self.assertIn("when nothing can be named, the choice can be undone", text)
 
     def test_a_shaping_prompt_says_nothing_of_who_settles_product_questions(self):
         self.state.family = "shaping"
-        self.assertNotIn("Trust level", prompt(self.role, self.state, FakeNode("frame"), ""))
+        text = prompt(self.role, self.state, FakeNode("frame"), "")
+        self.assertNotIn("Trust level", text)
+        self.assertNotIn("cannot be undone", text)
 
 
 if __name__ == "__main__":

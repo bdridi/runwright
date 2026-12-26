@@ -9,7 +9,7 @@ EMPTY_ACCOUNT = {"question": "Does an empty account show 0 € or is it hidden?"
                  "reason": "a person sees every account", "refused": "hide it", "spec": "specs/features/accounts.md",
                  "by": "product"}
 ERASE = {**EMPTY_ACCOUNT, "question": "Are closed accounts erased?", "choice": "they are erased",
-         "irreversible": "stored-data"}
+         "irreversible": "stored-data", "effect": "the history of closed accounts"}
 
 
 def run(level: str = "full", owner: str = "first-mate") -> dict:
@@ -53,7 +53,7 @@ class RefusedChoiceTest(CheckedCase):
 
     def test_an_unknown_author_names_the_accepted_ones(self):
         refusal = self.refusal({"choices": [{**EMPTY_ACCOUNT, "by": "captain"}]})
-        self.assertIn("`by` is 'captain'; accepted: product, director", refusal)
+        self.assertIn("`by` is 'captain'; accepted: product, architect, director", refusal)
 
     def test_an_unknown_way_of_not_being_undone_names_the_accepted_ones(self):
         refusal = self.refusal({"choices": [{**EMPTY_ACCOUNT, "irreversible": "yes"}]})
@@ -64,6 +64,12 @@ class RefusedChoiceTest(CheckedCase):
             refusal = self.refusal({"choices": [{**EMPTY_ACCOUNT, "irreversible": wrong}]})
             self.assertIn(f"`irreversible` is {wrong!r}; accepted: stored-data, sent-outside, client-contract",
                           refusal)
+
+    def test_c2_an_irreversible_choice_names_what_it_loses_sends_or_breaks(self):
+        """@architect-decides-by-trust-C2"""
+        missing = {key: value for key, value in ERASE.items() if key != "effect"}
+        for wrong in (missing, {**ERASE, "effect": "  "}, {**ERASE, "effect": 0}):
+            self.assertIn("`effect` must be a non-empty string", self.refusal({"choices": [wrong]}))
 
     def test_c3_product_signs_no_choice_when_the_director_decides(self):
         """@product-decides-by-trust-C3"""
@@ -129,6 +135,89 @@ class AuthorTest(CheckedCase):
 
     def test_a_choice_of_product_is_kept_as_reported(self):
         self.assertEqual([EMPTY_ACCOUNT], self.checked(EMPTY_ACCOUNT)["choices"])
+
+
+class ArchitectChoiceTest(CheckedCase):
+    AMENDED = {**EMPTY_ACCOUNT, "question": "Is the accounts ADR amended?", "choice": "a table per owner",
+               "spec": "docs/adr/0004-accounts.md", "by": "architect"}
+
+    def test_c1_the_architect_signs_its_choice_under_every_trust_level(self):
+        """@architect-decides-by-trust-C1"""
+        for level in ("full", "review", "supervised", "hands-off"):
+            with self.subTest(level):
+                checked = self.checked(self.AMENDED, level=level)
+                self.assertEqual([self.AMENDED], checked["choices"])
+                self.assertNotIn("gates", checked)
+
+    def test_c1_the_line_of_an_amended_adr_names_the_architect(self):
+        """@architect-decides-by-trust-C1"""
+        body = choices.comment_body("", "r1", [self.AMENDED])
+        self.assertIn("Spec: docs/adr/0004-accounts.md. Decided by the architect.", body)
+
+
+class SignatureTest(CheckedCase):
+    """@architect-decides-by-trust-C1: a choice is signed by the role that reports it, known by its worker."""
+
+    STARTED = [event("worker_started", worker="w1", role="architect", repo=None)]
+
+    def reported(self, choice: dict, worker: str) -> dict:
+        return choices.checked({"choices": [choice]}, run(), self.STARTED, UNIT, worker)
+
+    def test_c1_a_role_signs_its_own_choice(self):
+        """@architect-decides-by-trust-C1"""
+        choice = {**EMPTY_ACCOUNT, "by": "architect"}
+        self.assertEqual([choice], self.reported(choice, "w1")["choices"])
+
+    def test_c1_a_known_role_that_signs_for_another_is_refused(self):
+        """@architect-decides-by-trust-C1"""
+        with self.assertRaises(choices.ChoiceError) as raised:
+            self.reported(EMPTY_ACCOUNT, "w1")
+        self.assertIn("`by` is 'product', but you report as architect", str(raised.exception))
+
+    def test_c1_an_unknown_worker_is_accepted(self):
+        """@architect-decides-by-trust-C1"""
+        self.assertEqual([EMPTY_ACCOUNT], self.reported(EMPTY_ACCOUNT, "worker:unknown")["choices"])
+
+
+def reported(node: str, *listed: dict, repo: str | None = None) -> dict:
+    return {"kind": "worker_report", "node": node, "data": {"repo": repo, "choices": list(listed)}}
+
+
+class CurrentChoicesTest(unittest.TestCase):
+    """@architect-decides-by-trust-C2, C4: only the choices that still stand are listed."""
+
+    KEPT = {**EMPTY_ACCOUNT, "question": ERASE["question"], "choice": "they are kept"}
+
+    def test_c2_a_new_report_of_a_node_replaces_the_choices_of_its_previous_one(self):
+        """@architect-decides-by-trust-C2"""
+        events = [reported("plan", ERASE), reported("plan", EMPTY_ACCOUNT)]
+        self.assertEqual([EMPTY_ACCOUNT], choices.listed(events))
+        self.assertEqual([], choices.listed([reported("plan", ERASE), reported("plan")]))
+
+    def test_c2_the_reports_of_two_repos_of_a_node_both_stand(self):
+        """@architect-decides-by-trust-C2"""
+        events = [reported("code", ERASE, repo="api"), reported("code", EMPTY_ACCOUNT, repo="web")]
+        self.assertEqual([ERASE, EMPTY_ACCOUNT], choices.listed(events))
+
+    def test_c4_the_last_choice_on_a_question_is_the_one_listed(self):
+        """@architect-decides-by-trust-C4"""
+        events = [event("answer", choices=[ERASE]), event("answer", choices=[self.KEPT])]
+        self.assertEqual([self.KEPT], choices.listed(events))
+
+    def test_c2_an_irreversible_choice_that_no_longer_stands_was_dropped(self):
+        """@architect-decides-by-trust-C2"""
+        for later in (reported("plan"), reported("plan", self.KEPT)):
+            self.assertEqual([ERASE], choices.dropped([reported("plan", ERASE), later]))
+
+    def test_c2_nothing_was_dropped_while_the_question_keeps_an_irreversible_choice(self):
+        """@architect-decides-by-trust-C2"""
+        reworded = {**ERASE, "choice": "they are erased after a year"}
+        self.assertEqual([], choices.dropped([reported("plan", ERASE), reported("plan", reworded)]))
+
+    def test_c2_a_choice_that_held_nothing_is_never_said_dropped(self):
+        """@architect-decides-by-trust-C2"""
+        directors = {**ERASE, "by": "director"}
+        self.assertEqual([], choices.dropped([reported("plan", directors, EMPTY_ACCOUNT), reported("plan")]))
 
 
 class HoldTest(CheckedCase):

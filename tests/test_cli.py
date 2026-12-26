@@ -254,22 +254,36 @@ class CliTest(CliCase):
         sent = self.ports.mail.messages_to(f"run:{run_id}", "report")[0]
         self.assertEqual((code, sent.sender, sent.body["data"]), (0, "w9", {"drafts": []}))
 
-    def report_choices(self, run_id: str, *listed: dict) -> tuple:
+    def report_choices(self, run_id: str, *listed: dict, unit: str = "u:1", worker: str = "w9") -> tuple:
         data = tempfile.NamedTemporaryFile("w", suffix=".json", delete=False)
         json.dump({"choices": list(listed)}, data)
         data.close()
         self.addCleanup(os.unlink, data.name)
-        return self.call("report", "--run", run_id, "--unit", "u:1", "--result", "done", "--summary", "ok",
-                         "--data-file", data.name)
+        return self.call("report", "--run", run_id, "--unit", unit, "--result", "done", "--summary", "ok",
+                         "--data-file", data.name, env={"RUNWRIGHT_WORKER": worker})
 
     def test_c2_report_sends_the_checked_choices(self):
         """@product-decides-by-trust-C2"""
         run_id = self.launched()
         erase = {"question": "Erase them?", "choice": "yes", "reason": "asked", "refused": "keep", "spec": "issue",
-                 "by": "product", "irreversible": "stored-data"}
+                 "by": "product", "irreversible": "stored-data", "effect": "the accounts"}
         self.assertEqual(0, self.report_choices(run_id, erase)[0])
         [sent] = self.ports.mail.messages_to(f"run:{run_id}", "report")
         self.assertEqual({"merge": "ask"}, sent.body["data"]["gates"])
+
+    def test_c1_a_relayed_or_consulted_role_signs_its_own_choice_only(self):
+        """@architect-decides-by-trust-C1"""
+        run_id = self.launched()
+        self.ports.store.append(run_id, "worker_started", "code", {"worker": "w2", "role": "architect", "repo": None})
+        amended = {"question": "A table per owner?", "choice": "yes", "reason": "asked", "refused": "one",
+                   "spec": "docs/adr/0004.md", "by": "architect"}
+        for unit in ("u:1:relay", "u:1:consult"):
+            with self.subTest(unit):
+                self.assertEqual(0, self.report_choices(run_id, amended, unit=unit, worker="w2")[0])
+                code, _, err = self.report_choices(run_id, {**amended, "by": "product"}, unit=unit, worker="w2")
+                self.assertEqual(1, code)
+                self.assertIn("you report as architect", err)
+        self.assertEqual(2, len(self.ports.mail.messages_to(f"run:{run_id}", "report")))
 
     def test_a_refused_report_sends_nothing(self):
         run_id = self.launched()

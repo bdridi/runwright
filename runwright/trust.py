@@ -7,7 +7,7 @@ Everything is resolved at launch and frozen in the run (`state.trust`, `state.ga
     level_and_reason(config, item, mission) -> (str, str)
     gates_for(flow, level, config, item, launcher_trust, launcher_gates) -> dict
     level_in_force(config, level, launcher_trust) -> str
-    product_decides(level) -> bool
+    roles_decide(level) -> bool
 
 A level is a table of policies (`[trust.<level>]`): `"<workflow>.<gate>"` (or the table `<workflow>`), else `<gate>`,
 else `"*"`, else `ask`. The issue (`gates` block) may override; the launcher (`--trust`, `--gate`) may only tighten:
@@ -20,7 +20,7 @@ from runwright.config import field_names
 POLICIES = ("skip", "park", "ask")  # from the loosest to the strictest
 LEGACY_LEVELS = {"autopilot": "full", "assisted": "supervised"}  # the modes from before 0.7.0, read again
 FALLBACK_LEVEL = "review"
-PRODUCT_DECIDES = ("full", "review")  # by name: under any other level, a project's own included, the director decides
+ROLES_DECIDE = ("full", "review")  # by name: under any other level, a project's own included, the director decides
 
 
 class TrustError(ValueError):
@@ -69,14 +69,14 @@ def level_in_force(config: dict, level: str, launcher_trust: str | None) -> str:
     if not launcher_trust:
         return level
     launched = known_level(config, launcher_trust)
-    if product_decides(level) != product_decides(launched):
-        return launched if product_decides(level) else level
+    if roles_decide(level) != roles_decide(launched):
+        return launched if roles_decide(level) else level
     return launched if at_least_as_strict(config, launched, level) else level
 
 
-def product_decides(level: str) -> bool:
-    """Does product settle the product questions of a run in this level, without the director?"""
-    return level in PRODUCT_DECIDES
+def roles_decide(level: str) -> bool:
+    """Do the roles of a run in this level settle their choices themselves, without the director?"""
+    return level in ROLES_DECIDE
 
 
 def issue_overrides(item, gates: dict) -> dict:

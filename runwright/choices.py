@@ -1,10 +1,12 @@
-"""The choices of a run: the answers to product questions that the spec did not give, each with its reason and its
-author (docs/architecture.md §1).
+"""The choices of a run: what product and the architect decided in it that the spec did not give, each with its reason
+and its author (docs/architecture.md §1).
 
-    checked(data, run, events, unit) -> dict
+    checked(data, run, events, unit, worker) -> dict
     listed(events) -> list[dict]
+    dropped(events) -> list[dict]
+    journaled(events) -> list[dict]
     comment_body(previous, run_id, choices) -> str
-    gate_reason(choices, url) -> str
+    gate_reason(choices, dropped, url) -> str | None
 
 Pure logic, no port. What the report of a building run declares is checked here, once, before it is sent: the author
 and the words of a choice of the director come from the journal of the run, never from the report alone. The choices
@@ -14,10 +16,19 @@ of a run are listed in one comment of the issue, which holds those of every run 
 from runwright import trust
 
 FIELDS = ("question", "choice", "reason", "refused", "spec", "by")
-AUTHORS = ("product", "director")  # who a report may name; the journal tells when an agent answered in their place
+# Who a report may name; the journal tells when an agent answered in their place.
+AUTHORS = ("product", "architect", "director")
 IRREVERSIBLE = {"stored-data": "stored user data", "sent-outside": "something sent outside",
-                "client-contract": "a client's contract"}  # the closed list of what cannot be undone
-DECIDERS = {"product": "product", "director": "the director", "first-mate": "the first-mate", "captain": "the captain"}
+                "client-contract": "a program we cannot update"}  # the closed list of what cannot be undone
+CANNOT_BE_UNDONE = """A choice cannot be undone, judged by its effect, when it is one of these three, a closed list:
+- `stored-data`: a value a user stored is lost or altered, and reverting the pull request does not bring it back;
+- `sent-outside`: the merge itself sends something outside (a mail, a payment, a publication), the project's usual
+  release aside;
+- `client-contract`: a program we cannot update ourselves stops working (a mobile app already installed, a partner's
+  agent).
+The choice names what is lost, sent or broken (`effect`); when nothing can be named, the choice can be undone."""
+DECIDERS = {"product": "product", "architect": "the architect", "director": "the director",
+            "first-mate": "the first-mate", "captain": "the captain"}
 MARK = "<!-- runwright:choices -->"  # the first line of the comment: how it is found again
 TITLE = "### Choices"
 
@@ -26,12 +37,13 @@ class ChoiceError(ValueError):
     """A choice that cannot be sent; the message is in English."""
 
 
-def checked(data: dict, run: dict, events: list[dict], unit: str | None) -> dict:
+def checked(data: dict, run: dict, events: list[dict], unit: str | None, worker: str | None = None) -> dict:
     """The report's data with each choice signed by its true author, and the merge held when one of them cannot be
     undone and is not the director's."""
-    choices = [_signed(_well_formed(choice), run, events, unit) for choice in _tables(data["choices"])]
+    reporter = _role_of(worker, events)
+    choices = [_signed(_well_formed(choice), run, events, unit, reporter) for choice in _tables(data["choices"])]
     signed = {**data, "choices": choices}
-    if any(choice.get("irreversible") and choice["by"] != "director" for choice in choices):
+    if any(_holds(choice) for choice in choices):
         signed["gates"] = _holding_the_merge(data.get("gates"))
     return signed
 
@@ -46,13 +58,18 @@ def _tables(listed) -> list[dict]:
 
 def _well_formed(choice: dict) -> dict:
     for name in FIELDS:
-        value = choice.get(name)
-        if not isinstance(value, str) or not value.strip():
-            raise ChoiceError(f"a choice's `{name}` must be a non-empty string")
+        _filled(choice, name)
     _known("by", choice["by"], AUTHORS)
     if "irreversible" in choice:
         _known("irreversible", choice["irreversible"], IRREVERSIBLE)
+        _filled(choice, "effect")  # what is lost, sent or broken
     return choice
+
+
+def _filled(choice: dict, name: str) -> None:
+    value = choice.get(name)
+    if not isinstance(value, str) or not value.strip():
+        raise ChoiceError(f"a choice's `{name}` must be a non-empty string")
 
 
 def _known(name: str, value, accepted: tuple) -> None:
@@ -62,10 +79,19 @@ def _known(name: str, value, accepted: tuple) -> None:
 
 # ---------- its true author ----------
 
-def _signed(choice: dict, run: dict, events: list[dict], unit: str | None) -> dict:
+def _role_of(worker: str | None, events: list[dict]) -> str | None:
+    """The role the run started this worker for; None for a worker the journal does not know."""
+    return next((event["data"]["role"] for event in events
+                 if event["kind"] == "worker_started" and event["data"]["worker"] == worker), None)
+
+
+def _signed(choice: dict, run: dict, events: list[dict], unit: str | None, reporter: str | None) -> dict:
     if choice["by"] == "director":
         return _answered_to_the_director(choice, run, events, unit)
-    if not trust.product_decides(run["trust"]):
+    if reporter and choice["by"] != reporter:
+        raise ChoiceError(f"a choice's `by` is {choice['by']!r}, but you report as {reporter}: a role signs its own "
+                          f"choices only")
+    if choice["by"] == "product" and not trust.roles_decide(run["trust"]):
         raise ChoiceError(f"a choice's `by` is 'product', but in the trust level {run['trust']} the director decides: "
                           f"ask `--to owner`, then report the choice `by: director`")
     return choice
@@ -115,12 +141,41 @@ def _flat(text: str) -> str:
 # ---------- the list ----------
 
 def listed(events: list[dict]) -> list[dict]:
-    """The choices the journal of a run holds, in order; an identical one once (a replay may journal it twice)."""
-    found = []
-    for event in events:
-        if event["kind"] in ("worker_report", "answer"):
-            found += [choice for choice in event["data"].get("choices", []) if choice not in found]
-    return found
+    """The choices of a run that stand, one per question, in the order the questions came up: a node's new report
+    replaces the choices of its previous one, per repo; the last choice on a question wins."""
+    return _one_per_question(_choices_of(_standing(events)))
+
+
+def dropped(events: list[dict]) -> list[dict]:
+    """The choices that held the merge and whose question holds it no more."""
+    still_held = {_flat(choice["question"]) for choice in listed(events) if "irreversible" in choice}
+    return [choice for choice in _one_per_question(filter(_holds, journaled(events)))
+            if _flat(choice["question"]) not in still_held]
+
+
+def journaled(events: list[dict]) -> list[dict]:
+    """Every choice the journal of a run holds, those replaced since included."""
+    return _choices_of(event for event in events if event["kind"] in ("worker_report", "answer"))
+
+
+def _standing(events: list[dict]) -> list[dict]:
+    """Every answer, and the last report of each node in each repo."""
+    last_reports = {_reporting(event): event for event in events if event["kind"] == "worker_report"}
+    return [event for event in events
+            if event["kind"] == "answer"
+            or (event["kind"] == "worker_report" and last_reports[_reporting(event)] is event)]
+
+
+def _reporting(report: dict) -> tuple:
+    return report["node"], report["data"].get("repo")
+
+
+def _choices_of(events) -> list[dict]:
+    return [choice for event in events for choice in event["data"].get("choices", [])]
+
+
+def _one_per_question(choices) -> list[dict]:
+    return list({_flat(choice["question"]): choice for choice in choices}.values())
 
 
 def is_comment(body: str) -> bool:
@@ -143,8 +198,13 @@ def _bullet(choice: dict) -> str:
     bullet = (f"- **{question}** → {chosen}. Reason: {reason}. Refused: {refused}. Spec: {spec}. "
               f"Decided by {DECIDERS[choice['by']]}.")
     if "irreversible" in choice:
-        bullet += f" Cannot be undone: {IRREVERSIBLE[choice['irreversible']]}."
+        bullet += f" Cannot be undone: {_effect(choice)} ({IRREVERSIBLE[choice['irreversible']]})."
     return bullet
+
+
+def _effect(choice: dict) -> str:
+    """What is lost, sent or broken; a choice journaled by 0.84 does not say it, its `choice` stands for it."""
+    return _one_line(choice.get("effect") or choice["choice"])
 
 
 def _one_line(text: str) -> str:
@@ -152,16 +212,34 @@ def _one_line(text: str) -> str:
     return _flat(text).replace("<!--", "&lt;!--").replace("-->", "--&gt;")
 
 
-def gate_reason(choices: list[dict], url: str) -> str:
-    """Why the director reads the choices before the merge, as it follows the text of the gate."""
-    final = [f"{_one_line(choice['question'])} → {_one_line(choice['choice'])} ({IRREVERSIBLE[choice['irreversible']]})"
-             for choice in choices if "irreversible" in choice and choice["by"] != "director"]
-    if final:
-        return f". Cannot be undone: {'; '.join(final)}. Choices: {url}"
-    return f". {len(choices)} choice{'s' if len(choices) > 1 else ''} made in this run: {url}"
+def gate_reason(choices: list[dict], dropped: list[dict], url: str | None) -> str | None:
+    """Why the director reads the choices before the merge, as it follows the text of the gate; None when no choice
+    stands and none that held the merge was dropped. `url` is None when the issue has no comment of them."""
+    if not choices and not dropped:
+        return None
+    reasons = []
+    if held := [f"{_said(choice)} ({IRREVERSIBLE[choice['irreversible']]}: {_effect(choice)})"
+                for choice in choices if _holds(choice)]:
+        reasons.append(f"Cannot be undone: {'; '.join(held)}")
+    if dropped:
+        reasons.append(f"Held for a choice since dropped: {'; '.join(map(_said, dropped))}")
+    if not reasons:
+        return f". {len(choices)} choice{'s' if len(choices) > 1 else ''} made in this run: {url}"
+    if url:
+        reasons.append(f"Choices: {url}")
+    return "".join(f". {reason}" for reason in reasons)
+
+
+def _said(choice: dict) -> str:
+    return f"{_one_line(choice['question'])} → {_one_line(choice['choice'])}"
 
 
 # ---------- the hold ----------
+
+def _holds(choice: dict) -> bool:
+    """A choice that cannot be undone and that the director did not make holds the merge."""
+    return "irreversible" in choice and choice["by"] != "director"
+
 
 def _holding_the_merge(gates) -> dict:
     """The gates of the report with the merge asking, a stricter one staying; the engine ignores the unknown ones."""
