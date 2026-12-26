@@ -228,6 +228,8 @@ pre.text { white-space:pre-wrap; word-break:break-word; margin:6px 0 0; padding:
   table.wfl td.el { max-width:420px; } .el-1 { display:flex; align-items:center; gap:8px; min-width:0; } .ttl { font-weight:500; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .rid { font-family:"Geist Mono", ui-monospace, monospace; font-size:11px; color:var(--faint); margin-top:1px; padding-left:2px; }
   .iss { display:inline-flex; align-items:center; gap:4px; flex:none; font-family:"Geist Mono", ui-monospace, monospace; font-size:12px; font-weight:500; color:var(--accent, var(--focus)); background:var(--accent-bg, var(--soft)); padding:1px 7px; border-radius:6px; }
+  .chmark { display:inline-flex; align-items:center; gap:5px; font-size:11.5px; font-weight:600; color:var(--accent, var(--focus)); }
+  .chmark i { font-size:8.5px; opacity:.7; } .chmark:hover { text-decoration:underline; text-underline-offset:2px; }
   .iss i { font-size:8.5px; opacity:.7; } .iss:hover { text-decoration:underline; text-underline-offset:2px; } .iss.req { color:var(--muted); background:var(--soft); }
   .wfb { display:inline-flex; align-items:center; gap:6px; font-size:12px; font-weight:500; padding:2px 9px 2px 7px; border-radius:99px; background:color-mix(in srgb, var(--h) 11%, transparent); color:color-mix(in srgb, var(--h) 80%, var(--fg)); }
   .wfb i { width:7px; height:7px; border-radius:50%; background:var(--h); }
@@ -783,6 +785,15 @@ const famHue = f => `var(${FAMILY_HUE[f] || '--script'})`;
 const titleOf = r => r.title || (r.issue ? '' : r.request || '');
 const repoOf = p => String(p).split('/').pop();
 const issueLink = r => r.issue ? `<a class="iss" href="${esc(r.url || `https://github.com/${r.project}/issues/${r.issue}`)}" target="_blank" rel="noopener" title="Open the issue on GitHub">#${r.issue}<i class="fa-solid fa-arrow-up-right-from-square"></i></a>` : '<span class="iss req" title="A request, not an issue yet"><i class="fa-solid fa-pen-ruler"></i></span>';
+/* The choices listed on the issue (`choices`, null without any): the mark says how many and by whom, and opens the
+   comment. With several authors, the total then each share but the director's, what is left being theirs. */
+const SHARE_AUTHORS = ['product', 'architect', 'first-mate', 'captain'];
+function choicesText(by) {
+  const authors = Object.keys(by), count = plural(Object.values(by).reduce((total, n) => total + n, 0), 'choice');
+  if (authors.length === 1) return `${count} by ${authors[0]}`;
+  return [count, ...SHARE_AUTHORS.filter(author => by[author]).map(author => `${by[author]} by ${author}`)].join(', ');
+}
+const choicesMark = r => r.choices ? `<a class="chmark" href="${esc(r.choices.url)}" target="_blank" rel="noopener" title="Read the choices on GitHub">${esc(choicesText(r.choices.by))}<i class="fa-solid fa-arrow-up-right-from-square"></i></a>` : '';
 const wfBadge = r => `<span class="wfb" style="--h:${famHue(r.family)}"><i></i>${esc(r.workflow)}</span>`;
 const projCell = p => `<span class="pj"><span class="avs" style="--c:var(${hueOf(p)})">${esc(repoOf(p)[0].toUpperCase())}</span>${esc(repoOf(p))}</span>`;
 const itemOf = r => r.issue ? `#${r.issue}` : r.request ? esc(r.request.length > 60 ? r.request.slice(0, 59) + '…' : r.request) : '<span class="faint">—</span>';
@@ -963,7 +974,7 @@ function applyFilter(kind, value) {
 }
 function workflowsTable(runs) {
   return `<div class="tscroll"><table class="list wfl"><thead><tr><th>Item</th><th>Workflow</th><th>Project</th><th>Node</th><th>Status</th><th>Duration</th><th class="num">Cost</th></tr></thead><tbody>
-    ${runs.map(r => `<tr data-href="#/run/${encodeURIComponent(r.id)}"><td class="el"><div class="el-1">${issueLink(r)}<span class="ttl">${esc(titleOf(r)) || '<span class="faint">—</span>'}</span></div><div class="rid">${esc(r.id)}</div></td>
+    ${runs.map(r => `<tr data-href="#/run/${encodeURIComponent(r.id)}"><td class="el"><div class="el-1">${issueLink(r)}<span class="ttl">${esc(titleOf(r)) || '<span class="faint">—</span>'}</span></div><div class="rid">${esc(r.id)}</div>${choicesMark(r)}</td>
     <td>${wfBadge(r)}</td><td>${projCell(r.project)}</td><td class="mono">${esc(r.node)}</td><td>${statusCell(r)}</td>
     <td class="elapsed num">${liveDur(r.started_at, ENDED.has(r.status) ? r.updated_at : null)}</td><td class="num">${money(r.cost_usd)}</td></tr>`).join('')}</tbody></table></div>`;
 }
@@ -1431,7 +1442,7 @@ function runPage() {
   return `<div class="crumbs"><a href="#/wf">Workflows</a> › <a href="#/wf/${encodeURIComponent(r.workflow)}">${esc(r.workflow)}</a> › <b>${r.issue ? '#' + r.issue : esc(r.id)}</b></div>
     <div class="d-head"><div><div class="d-kick">${wfBadge(r)}${r.issue ? issueLink(r) : ''}<span class="faint mono">${esc(r.id)}</span></div>
       <h1 class="d-title">${esc(titleOf(r)) || `<span>${esc(r.workflow)}</span> ${itemOf(r)}`}</h1>
-      ${branch ? `<div class="d-branch"><i class="fa-solid fa-code-branch"></i><span class="mono">${esc(branch)}</span></div>` : ''}<div class="pills">${statusCell(r)}<span class="tag">${esc(r.family)}</span><span class="proj">${esc(r.project)}</span><span class="tag">${esc(r.mode)}</span>
+      ${branch ? `<div class="d-branch"><i class="fa-solid fa-code-branch"></i><span class="mono">${esc(branch)}</span></div>` : ''}<div class="pills">${statusCell(r)}${choicesMark(r)}<span class="tag">${esc(r.family)}</span><span class="proj">${esc(r.project)}</span><span class="tag">${esc(r.mode)}</span>
       <span class="tag">owner: ${esc(r.owner || '—')}</span>${r.mission ? `<a class="tag" href="${missionHref(r.mission)}">mission ${esc(r.mission)}</a>` : ''}</div></div></div>
     ${d.escalation ? escalationCard({...d.escalation, run:r.id, workflow:r.workflow, project:r.project, issue:r.issue}) : ''}
     <div class="metrics">${metric('Current node', `<span class="mono">${esc(r.node)}</span>`)}${metric('Duration', liveDur(r.started_at, ENDED.has(r.status) ? r.updated_at : null))}
