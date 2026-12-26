@@ -17,7 +17,8 @@ class FirstMateSkillTest(unittest.TestCase):
         """@product-decides-by-trust-C3"""
         for agent in ("first-mate", "captain"):
             text = skill(agent)
-            for rule in ("**A product question is the director's** (`product asks owner: ...`): never answer it",
+            for rule in ("**A product question is the director's** (`product asks owner: ...`, and `architect asks "
+                         "owner: ...` on a choice that is infeasible or against an accepted ADR): never answer it",
                          'runwright remedy <run> answer --answer "<their words>"`, without `--decided-alone`',
                          "send_back --node choices"):
                 with self.subTest(agent=agent, rule=rule):
