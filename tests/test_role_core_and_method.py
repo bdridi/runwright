@@ -130,12 +130,41 @@ class ProductQuestionsTest(unittest.TestCase):
             with self.subTest(rule=rule):
                 self.assertIn(rule, self.core("product"))
 
-    def test_c3_the_architect_leaves_product_questions_to_the_asker_and_infeasible_choices_to_the_director(self):
+    def test_c3_the_architect_leaves_product_questions_to_the_asker(self):
         """@product-decides-by-trust-C3"""
-        for rule in ("never ask product yourself", "infeasible or against an accepted ADR", "`--to owner`, whatever",
-                     "`by: director`"):
+        for rule in ("Never ask product when you answer another role", "`by: director`"):
             with self.subTest(rule=rule):
                 self.assertIn(rule, self.core("architect"))
+
+
+class ArchitectChoicesTest(unittest.TestCase):
+    """@architect-decides-by-trust-C1, C2, C3, C4: what the cores say of the choices of the architect."""
+
+    def assert_says(self, role: str, *rules: str) -> None:
+        text = shipped(role, "SKILL.md").read_text(encoding="utf-8")
+        for rule in rules:
+            with self.subTest(role=role, rule=rule):
+                self.assertIn(rule, text)
+
+    def test_c1_the_architect_settles_its_questions_and_amends_an_adr(self):
+        """@architect-decides-by-trust-C1"""
+        self.assert_says("architect", "You settle your technical questions yourself",
+                         "Against an accepted ADR, you decide", "`by: architect`", "`spec` the ADR's path")
+
+    def test_c2_the_architect_reports_what_cannot_be_undone_and_again_when_its_plan_is_replayed(self):
+        """@architect-decides-by-trust-C2"""
+        self.assert_says("architect", "`irreversible`", "`effect`", "`Cannot be undone: <effect>`",
+                         "A replayed plan reports all its choices again")
+        self.assert_says("product", '"irreversible": "stored-data", "effect":', "the closed list your prompt gives")
+
+    def test_c3_where_the_director_decides_the_architect_asks_them_for_what_cannot_be_undone(self):
+        """@architect-decides-by-trust-C3"""
+        self.assert_says("architect", "`--to owner`, with your recommendation")
+
+    def test_c4_an_infeasible_choice_goes_back_to_product_which_asks_the_director_to_maintain_it(self):
+        """@architect-decides-by-trust-C4"""
+        self.assert_says("architect", "A product choice you cannot build goes back to product first")
+        self.assert_says("product", "found infeasible", "both views", "whatever the trust level", "word for word")
 
 
 class LayersTest(LayerTestCase):

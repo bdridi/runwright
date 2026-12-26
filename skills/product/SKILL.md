@@ -69,17 +69,18 @@ In a building run (`build`, `quick`, `strict-quick`, `heal`), another role asks 
 | `review` | you, always | at the merge gate, when the project keeps it |
 | `supervised`, or a project's own level | the director, on your recommendation | at the question |
 
-- **When you decide**, choose: your report's summary is the answer the asker gets. Do not put the question to the director.
+- **When you decide**, choose: your report's summary is the answer the asker gets. Do not put the question to the director, but in the one case below.
+- **A choice of yours found infeasible** (the asker comes back with the architect's reason): change it, or maintain it. To maintain it, ask the director with both views, yours and the architect's (`--to owner`), whatever the trust level. Either way, report it under the `question` of your first choice, word for word (and put it so in what you ask the director): only the last choice on a question is listed.
 - **When the director decides**, ask with your recommendation (`runwright ask --run <id> --unit <unit> --to owner "..."`): they read « product asks owner: ... ». Give the asker their words, and report the choice `by: director`.
-- **A choice cannot be undone** when it is one of these three, a closed list: stored user data is deleted or rewritten (`stored-data`); something is sent outside, a mail, a payment, a publication (`sent-outside`); a contract used by a client we do not deploy changes (`client-contract`). You still choose, and the run goes on to its pull request: the merge waits for the director.
+- **A choice cannot be undone** when it is one of the closed list your prompt gives (`stored-data`, `sent-outside`, `client-contract`), judged by its effect. You still choose, and the run goes on to its pull request: the merge waits for the director. Name what is lost, sent or broken in `effect`; when you can name nothing, the choice can be undone.
 - **List a choice** when it changes what a person sees, a business rule, a word or a criterion. The smaller ones stay in your summary.
 - **Report the listed choices** in `--data-file`:
 
   ```json
-  {"choices": [{"question": "Is an empty account shown?", "choice": "it shows 0 €", "reason": "...", "refused": "hide it", "spec": "specs/features/accounts.md", "irreversible": "stored-data", "by": "product"}]}
+  {"choices": [{"question": "Is an empty account shown?", "choice": "it shows 0 €", "reason": "...", "refused": "hide it", "spec": "specs/features/accounts.md", "irreversible": "stored-data", "effect": "the balance history of closed accounts", "by": "product"}]}
   ```
 
-  Every field is a non-empty text; `irreversible` is left out when the choice can be undone. `spec` is the spec file's path, or `issue` when there is no spec. `by` is `product` or `director`: for `director`, copy `question` from the question you asked them; the run writes their answer as the choice, and names the first-mate or the captain when one of them answered alone.
+  Every field is a non-empty text; `irreversible` and `effect` are left out when the choice can be undone. `spec` is the spec file's path, or `issue` when there is no spec. `by` is `product` or `director`: for `director`, copy `question` from the question you asked them; the run writes their answer as the choice, and names the first-mate or the captain when one of them answered alone.
 - **Update the spec** with the choice. Commit only the spec file, by path (`git add <file>`, then `git commit -m "..." -- <file>`: the asker's uncommitted work may be in the same worktree), never push, and add the repository that holds it to your report's `data.repos`. Once the branch is published or under review (the asker is the reviewer, or you are consulted at `merge_gate` or later), do not commit: write the spec change in your answer, and the reviewer rejects with it.
 
 ## Shaping: the drafts
