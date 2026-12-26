@@ -16,7 +16,8 @@ of a run are listed in one comment of the issue, which holds those of every run 
 from runwright import trust
 
 FIELDS = ("question", "choice", "reason", "refused", "spec", "by")
-AUTHORS = ("product", "architect", "director")  # who a report may name; the journal tells when an agent answered in their place
+# Who a report may name; the journal tells when an agent answered in their place.
+AUTHORS = ("product", "architect", "director")
 IRREVERSIBLE = {"stored-data": "stored user data", "sent-outside": "something sent outside",
                 "client-contract": "a program we cannot update"}  # the closed list of what cannot be undone
 CANNOT_BE_UNDONE = """A choice cannot be undone, judged by its effect, when it is one of these three, a closed list:
@@ -26,7 +27,8 @@ CANNOT_BE_UNDONE = """A choice cannot be undone, judged by its effect, when it i
 - `client-contract`: a program we cannot update ourselves stops working (a mobile app already installed, a partner's
   agent).
 The choice names what is lost, sent or broken (`effect`); when nothing can be named, the choice can be undone."""
-DECIDERS = {"product": "product", "architect": "the architect", "director": "the director", "first-mate": "the first-mate", "captain": "the captain"}
+DECIDERS = {"product": "product", "architect": "the architect", "director": "the director",
+            "first-mate": "the first-mate", "captain": "the captain"}
 MARK = "<!-- runwright:choices -->"  # the first line of the comment: how it is found again
 TITLE = "### Choices"
 
