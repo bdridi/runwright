@@ -19,7 +19,7 @@ nodes:
     # Qualify and reproduce: a red test committed, and the report (symptom, cause, proposed remedy). In a project
     # with several repos, the diagnoser of the first repo in play decides: the issue names its repos.
     role: diagnoser
-    prompt: Qualify the issue (a real bug, the expected behaviour, a duplicate), reproduce it with a test committed red, find the root cause and propose the remedy. Never fix it. If the fix needs the director's eyes, tighten the merge gate with `gates` in your report data.
+    prompt: Qualify the issue (a real bug, the expected behaviour, a duplicate), reproduce it with a test committed red, find the root cause and propose the remedy. Never fix it. When the remedy cannot be undone, name what is lost, sent or broken in `holds` in your report data.
     for_each: repos
     on:
       reproduced: report_diagnosis

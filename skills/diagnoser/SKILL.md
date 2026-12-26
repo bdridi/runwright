@@ -37,9 +37,17 @@ The issue: the observation, the recommendation, and the context the filer attach
 
 A question only the product or the architect can settle: `runwright ask --run <id> --unit <unit> --to <product|architect> "..."`: the command waits; cut, run it again as it is.
 
-## Tighten the gates when it matters
+## What cannot be undone
 
-The run's trust level says whether the director looks at the diagnosis and the pull request. When the remedy is riskier than the level assumes (a migration, a public contract, security, data loss, a change in the engine's protocol), ask for the director's eyes in your report data: `{"gates": {"merge": "ask"}}` (or `"diagnosis": "ask"` to stop before the remedy). You can only tighten: a looser policy is ignored.
+The run's trust level says where the director looks at the diagnosis and the pull request. You add to it for one case only: a remedy that cannot be undone, judged by its effect, by the closed list your prompt gives, and no other. A remedy that adds a CI check, corrects a total or refuses a past date loses, sends and breaks nothing: it holds nothing.
+
+When it does, name what is lost, sent or broken in `--data-file`:
+
+```json
+{"holds": [{"irreversible": "stored-data", "effect": "the stored accounts", "by": "diagnoser"}]}
+```
+
+The run goes on to its pull request and the merge waits for the director. When you cannot name it, you hold nothing. A doubt on the rule itself is a question to product, not a hold.
 
 ## Finish
 

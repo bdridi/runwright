@@ -191,6 +191,23 @@ class OneListTest(unittest.TestCase):
             with self.subTest(reason=reason):
                 self.assertIn(reason, self.text("reviewer"))
 
+    def test_c3_the_diagnoser_holds_the_merge_only_for_the_closed_list(self):
+        """@one-list-for-every-role-C3"""
+        text = self.text("diagnoser")
+        for rule in ("the closed list your prompt gives", '{"holds": [{"irreversible": "stored-data", "effect":',
+                     '"by": "diagnoser"', "you hold nothing", "a question to product, not a hold"):
+            with self.subTest(rule=rule):
+                self.assertIn(rule, text)
+        for gone in ('"gates"', "security", "a public contract", "Tighten the gates"):
+            with self.subTest(gone=gone):
+                self.assertNotIn(gone, text)
+
+    def test_c3_the_diagnose_step_of_a_heal_asks_for_holds_not_gates(self):
+        """@one-list-for-every-role-C3"""
+        prompt = (ROOT / "workflows" / "heal.yaml").read_text(encoding="utf-8")
+        self.assertIn("name what is lost, sent or broken in `holds`", prompt)
+        self.assertNotIn("`gates`", prompt)
+
 
 class LayersTest(LayerTestCase):
     def test_an_override_replaces_the_method_and_an_extend_adds_to_it(self):
