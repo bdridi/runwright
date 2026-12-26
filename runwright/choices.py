@@ -1,5 +1,5 @@
 """The choices of a run: what product and the architect decided in it that the spec did not give, each with its reason
-and its author (docs/architecture.md §1).
+and its author (docs/architecture.md §1). And its holds: a loss a reviewer or a diagnoser found, choosing nothing.
 
     checked(data, run, events, unit, worker) -> dict
     listed(events) -> list[dict]
@@ -9,7 +9,8 @@ and its author (docs/architecture.md §1).
     gate_reason(choices, dropped, url) -> str | None
 
 Pure logic, no port. What the report of a building run declares is checked here, once, before it is sent: the author
-and the words of a choice of the director come from the journal of the run, never from the report alone. The choices
+and the words of a choice of the director come from the journal of the run, never from the report alone; a hold names
+what is lost, sent or broken, signed by the role that found it. The choices
 of a run are listed in one comment of the issue, which holds those of every run of the issue.
 """
 
@@ -18,6 +19,7 @@ from runwright import trust
 FIELDS = ("question", "choice", "reason", "refused", "spec", "by")
 # Who a report may name; the journal tells when an agent answered in their place.
 AUTHORS = ("product", "architect", "director")
+FINDERS = ("reviewer", "diagnoser")  # the roles that may find a loss
 IRREVERSIBLE = {"stored-data": "stored user data", "sent-outside": "something sent outside",
                 "client-contract": "a program we cannot update"}  # the closed list of what cannot be undone
 CANNOT_BE_UNDONE = """A choice cannot be undone, judged by its effect, when it is one of these three, a closed list:
@@ -38,43 +40,47 @@ class ChoiceError(ValueError):
 
 
 def checked(data: dict, run: dict, events: list[dict], unit: str | None, worker: str | None = None) -> dict:
-    """The report's data with each choice signed by its true author, and the merge held when one of them cannot be
-    undone and is not the director's."""
+    """The report's data with each choice signed by its true author and each hold checked, and the merge held when a
+    role found a loss, or a choice cannot be undone and is not the director's."""
     reporter = _role_of(worker, events)
-    choices = [_signed(_well_formed(choice), run, events, unit, reporter) for choice in _tables(data["choices"])]
-    signed = {**data, "choices": choices}
-    if any(_holds(choice) for choice in choices):
+    signed = dict(data)
+    if "choices" in data:
+        signed["choices"] = [_signed(_well_formed(choice), run, events, unit, reporter)
+                             for choice in _tables("choices", data["choices"])]
+    if "holds" in data:
+        signed["holds"] = [_found(hold, reporter) for hold in _tables("holds", data["holds"])]
+    if signed.get("holds") or any(map(_holds, signed.get("choices", []))):
         signed["gates"] = _holding_the_merge(data.get("gates"))
     return signed
 
 
 # ---------- the shape of a choice ----------
 
-def _tables(listed) -> list[dict]:
-    if not isinstance(listed, list) or not all(isinstance(choice, dict) for choice in listed):
-        raise ChoiceError("`choices` must be a list of tables")
+def _tables(name: str, listed) -> list[dict]:
+    if not isinstance(listed, list) or not all(isinstance(entry, dict) for entry in listed):
+        raise ChoiceError(f"`{name}` must be a list of tables")
     return listed
 
 
 def _well_formed(choice: dict) -> dict:
     for name in FIELDS:
-        _filled(choice, name)
-    _known("by", choice["by"], AUTHORS)
+        _filled("choice", choice, name)
+    _known("choice", "by", choice["by"], AUTHORS)
     if "irreversible" in choice:
-        _known("irreversible", choice["irreversible"], IRREVERSIBLE)
-        _filled(choice, "effect")  # what is lost, sent or broken
+        _known("choice", "irreversible", choice["irreversible"], IRREVERSIBLE)
+        _filled("choice", choice, "effect")  # what is lost, sent or broken
     return choice
 
 
-def _filled(choice: dict, name: str) -> None:
-    value = choice.get(name)
+def _filled(kind: str, entry: dict, name: str) -> None:
+    value = entry.get(name)
     if not isinstance(value, str) or not value.strip():
-        raise ChoiceError(f"a choice's `{name}` must be a non-empty string")
+        raise ChoiceError(f"a {kind}'s `{name}` must be a non-empty string")
 
 
-def _known(name: str, value, accepted: tuple) -> None:
+def _known(kind: str, name: str, value, accepted: tuple) -> None:
     if not isinstance(value, str) or value not in accepted:  # a list or a table cannot even be looked up
-        raise ChoiceError(f"a choice's `{name}` is {value!r}; accepted: {', '.join(accepted)}")
+        raise ChoiceError(f"a {kind}'s `{name}` is {value!r}; accepted: {', '.join(accepted)}")
 
 
 # ---------- its true author ----------
@@ -88,13 +94,25 @@ def _role_of(worker: str | None, events: list[dict]) -> str | None:
 def _signed(choice: dict, run: dict, events: list[dict], unit: str | None, reporter: str | None) -> dict:
     if choice["by"] == "director":
         return _answered_to_the_director(choice, run, events, unit)
-    if reporter and choice["by"] != reporter:
-        raise ChoiceError(f"a choice's `by` is {choice['by']!r}, but you report as {reporter}: a role signs its own "
-                          f"choices only")
+    _own_signature("choice", choice["by"], reporter)
     if choice["by"] == "product" and not trust.roles_decide(run["trust"]):
         raise ChoiceError(f"a choice's `by` is 'product', but in the trust level {run['trust']} the director decides: "
                           f"ask `--to owner`, then report the choice `by: director`")
     return choice
+
+
+def _found(hold: dict, reporter: str | None) -> dict:
+    _known("hold", "irreversible", hold.get("irreversible"), IRREVERSIBLE)
+    _filled("hold", hold, "effect")
+    _known("hold", "by", hold.get("by"), FINDERS)
+    _own_signature("hold", hold["by"], reporter)
+    return hold
+
+
+def _own_signature(kind: str, author: str, reporter: str | None) -> None:
+    if reporter and author != reporter:
+        raise ChoiceError(f"a {kind}'s `by` is {author!r}, but you report as {reporter}: a role signs its own "
+                          f"{kind}s only")
 
 
 def _answered_to_the_director(choice: dict, run: dict, events: list[dict], unit: str | None) -> dict:

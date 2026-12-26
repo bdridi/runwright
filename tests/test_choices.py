@@ -179,6 +179,52 @@ class SignatureTest(CheckedCase):
         self.assertEqual([EMPTY_ACCOUNT], self.reported(EMPTY_ACCOUNT, "worker:unknown")["choices"])
 
 
+FOUND = {"irreversible": "stored-data", "effect": "the owner's note of every account", "by": "reviewer"}
+
+
+class FoundHoldTest(unittest.TestCase):
+    """@one-list-for-every-role-C1, C3: a loss a role found, without having chosen anything."""
+
+    def checked(self, data: dict, events: list | None = None, worker: str | None = None) -> dict:
+        return choices.checked(data, run(), events or [], UNIT, worker)
+
+    def refusal(self, data: dict, events: list | None = None, worker: str | None = None) -> str:
+        with self.assertRaises(choices.ChoiceError) as raised:
+            self.checked(data, events, worker)
+        return str(raised.exception)
+
+    def test_c1_a_found_loss_holds_the_merge(self):
+        """@one-list-for-every-role-C1"""
+        for role in ("reviewer", "diagnoser"):
+            with self.subTest(role):
+                found = {**FOUND, "by": role}
+                self.assertEqual({"holds": [found], "gates": {"merge": "ask"}}, self.checked({"holds": [found]}))
+
+    def test_c3_no_found_loss_holds_nothing(self):
+        """@one-list-for-every-role-C3"""
+        self.assertEqual({"holds": []}, self.checked({"holds": []}))
+
+    def test_c1_holds_that_are_not_a_list_of_tables(self):
+        """@one-list-for-every-role-C1"""
+        for wrong in ("the notes", FOUND, ["the notes"]):
+            self.assertIn("`holds` must be a list of tables", self.refusal({"holds": wrong}))
+
+    def test_c3_a_hold_names_what_of_the_closed_list_is_lost_sent_or_broken(self):
+        """@one-list-for-every-role-C3"""
+        for name in ("irreversible", "effect", "by"):
+            missing = {key: value for key, value in FOUND.items() if key != name}
+            self.assertIn(f"a hold's `{name}`", self.refusal({"holds": [missing]}))
+        self.assertIn("accepted: stored-data, sent-outside, client-contract",
+                      self.refusal({"holds": [{**FOUND, "irreversible": "security"}]}))
+        self.assertIn("accepted: reviewer, diagnoser", self.refusal({"holds": [{**FOUND, "by": "architect"}]}))
+
+    def test_c1_a_role_signs_its_own_hold(self):
+        """@one-list-for-every-role-C1"""
+        started = [event("worker_started", worker="w1", role="diagnoser", repo=None)]
+        self.assertIn("`by` is 'reviewer', but you report as diagnoser",
+                      self.refusal({"holds": [FOUND]}, started, "w1"))
+
+
 def reported(node: str, *listed: dict, repo: str | None = None) -> dict:
     return {"kind": "worker_report", "node": node, "data": {"repo": repo, "choices": list(listed)}}
 

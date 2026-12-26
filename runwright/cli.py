@@ -396,9 +396,9 @@ def _report(args, wiring) -> int:
 
 
 def _checked_data(ports: Ports, args, data):
-    """The data of a report as it is sent: the choices of a building run are checked and signed first."""
+    """The data of a report as it is sent: the choices and holds of a building run are checked first."""
     run = ports.store.load_run(args.run)
-    if run["family"] != "building" or not isinstance(data, dict) or "choices" not in data:
+    if run["family"] != "building" or not isinstance(data, dict) or not {"choices", "holds"} & data.keys():
         return data
     try:
         return choices.checked(data, run, ports.store.events(args.run), args.unit, _worker_identity())
