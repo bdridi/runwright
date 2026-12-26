@@ -188,6 +188,23 @@ class CompletedTest(_TemporaryFolders):
         expected = merge(tomllib.loads(DEFAULTS), EXAMPLE)["roles"]["product"]
         self.assertEqual(expected, tomllib.loads(_uncommented(result))["roles"]["product"])
 
+    def test_a_commented_table_without_settings_receives_them_under_its_header(self):
+        text = '# [roles.product]\n\n# [branches]\n# "*" = "feat"\n'
+        result, _ = config_file.completed(text, "project")
+        self.assertEqual(1, result.count("# [roles.product]\n"), result)
+        self.assertIn("# [roles.product]\n# skill = ", result)
+
+    def test_a_table_both_commented_and_active_receives_its_settings_in_the_active_one(self):
+        commented = '# [roles.reviewer]\n# model = "haiku"\n\n'
+        result, _ = config_file.completed(commented + '[roles.reviewer]\nmodel = "opus"\n', "project")
+        self.assertTrue(result.partition(commented)[2].startswith('[roles.reviewer]\nmodel = "opus"\n# '), result)
+        self.assertEqual(1, result.count("\n[roles.reviewer]\n"), result)
+
+    def test_a_commented_header_inside_a_multiline_value_receives_nothing(self):
+        text = 'note = """\n# [roles.product]\n"""\n'
+        result, _ = config_file.completed(text, "project")
+        self.assertEqual(tomllib.loads(text), tomllib.loads(result))
+
 
 class WriteValueTest(_TemporaryFolders):
     """`write_value` on what a director really keeps: the line changes, every other byte stays."""

@@ -263,18 +263,31 @@ def _commented_table(line: str) -> tuple | None:
 # ---------- where the added settings go ----------
 
 def _with_settings(text: str, settings: list[_Setting], headers: dict) -> str:
-    """The text and its added settings: in their table when the file has it, else at the end under its header."""
+    """The text and its added settings: in their table when the file has it, active or
+    else commented, else at the end under its header."""
     lines = text.splitlines(keepends=True)
     if lines and not lines[-1].endswith("\n"):
         lines[-1] += "\n"
     tables = _active_tables(lines)
-    inside = {table: _insertion_point(lines, tables, table) for table in {(), *tables.values()}}
+    active = {table: _insertion_point(lines, tables, table) for table in {(), *tables.values()}}
+    inside = {**_commented_places(lines), **active}
     for table, at in sorted(inside.items(), key=lambda item: item[1], reverse=True):
         added = _commented([line for setting in settings if setting.table == table for line in setting.lines])
         if added and at == 0 and lines:
             added.append("\n")
         lines[at:at] = added
     return "".join(lines + _appended(lines, [s for s in settings if s.table not in inside], headers))
+
+
+def _commented_places(lines: list[str]) -> dict:
+    """Each table the file opens with a commented header, and the line under the first one. A header inside a
+    multi-line value is not one."""
+    places = {}
+    for at, line in enumerate(lines):
+        table = _commented_table(line)
+        if table and _between_statements(lines, at):
+            places.setdefault(table, at + 1)
+    return places
 
 
 def _active_tables(lines: list[str]) -> dict:
