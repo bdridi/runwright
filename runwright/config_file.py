@@ -249,10 +249,15 @@ def _lines_by_table(text: str) -> set[tuple[tuple, str]]:
             active = current = tables[at]
         elif _is_active(line):
             current = active
-        elif re.match(r"#\s*\[", line):
-            current = _table_of(line[1:].lstrip()) or current
+        else:
+            current = _commented_table(line) or current
         found.add((current, line.rstrip()))
     return found
+
+
+def _commented_table(line: str) -> tuple | None:
+    """The path of the table a commented header line opens (`# [a.b]`); None if it is not one."""
+    return _table_of(line[1:].lstrip()) if re.match(r"#\s*\[", line) else None
 
 
 # ---------- where the added settings go ----------
