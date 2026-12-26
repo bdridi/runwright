@@ -1,1 +1,0 @@
-The architect decides inside a run by the same trust rule as product: the run goes on, the merge waits only for a choice that cannot be undone, and the issue lists it with what is lost, sent or broken, as well as the ADRs the architect amends.
