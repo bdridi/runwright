@@ -1,5 +1,11 @@
 # Release notes
 
+## 0.83.1
+
+### Fixes
+
+- Completing a config file no longer writes a second header for a table the file already holds as a comment: the missing settings go under the existing one. (#295)
+
 ## 0.83.0
 
 ### Features
