@@ -136,13 +136,15 @@ class ForkedGraphTest(unittest.TestCase):
 
     def test_the_lanes_leave_the_plan_gate_join_at_the_merge_gate_then_leave_again(self):
         for repo in REPOS:
-            for arrow in [f"plan_gate>worktree@{repo}", f"wait_ci@{repo}>merge_gate", f"merge_gate>merge@{repo}",
+            for arrow in [f"plan_gate>worktree@{repo}", f"wait_ci@{repo}>choices", f"merge_gate>merge@{repo}",
                           f"cleanup@{repo}>home_cleanup"]:
                 self.assertIn(arrow, self.arrows)
             for a, b in zip(BEFORE_MERGE, BEFORE_MERGE[1:]):
                 self.assertIn(f"{a}@{repo}>{b}@{repo}", self.arrows)
+        self.assertIn("choices>merge_gate", self.arrows)
         self.assertLess(self.boxes["plan_gate"]["x"], self.boxes["worktree@api"]["x"])
-        self.assertLess(self.boxes["wait_ci@api"]["x"], self.boxes["merge_gate"]["x"])
+        self.assertLess(self.boxes["wait_ci@api"]["x"], self.boxes["choices"]["x"])
+        self.assertLess(self.boxes["choices"]["x"], self.boxes["merge_gate"]["x"])
 
     def test_a_lane_box_no_longer_carries_the_list_of_repos(self):
         self.assertNotIn('class="gr"', self.html)
