@@ -178,6 +178,16 @@ class CompletedTest(_TemporaryFolders):
         self.assertIn("\n# [trust.full] ", result)
         self.assertNotIn("# [trust] ", result)
 
+    def test_a_commented_table_receives_its_missing_settings_under_its_own_header(self):
+        text = ('project = "acme/app"\n\n'
+                '# [roles.product]\n# skill = "product"\n# cli = "claude"\n# model = "opus"\n'
+                '# results = ["done", "revise", "blocked"]\n# writes = "specs and issue drafts, never code"\n\n'
+                '# [branches]\n# "*" = "feat"\n')
+        result, _ = config_file.completed(text, "project")
+        self.assertEqual(1, result.count("# [roles.product]\n"), result)
+        expected = merge(tomllib.loads(DEFAULTS), EXAMPLE)["roles"]["product"]
+        self.assertEqual(expected, tomllib.loads(_uncommented(result))["roles"]["product"])
+
 
 class WriteValueTest(_TemporaryFolders):
     """`write_value` on what a director really keeps: the line changes, every other byte stays."""
