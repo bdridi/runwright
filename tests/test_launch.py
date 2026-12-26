@@ -249,7 +249,23 @@ class LaunchTest(unittest.TestCase):
         self.assertEqual({"merge": "ask"}, self.ports.store.load_run(self._launch(trust="full"))["gates"])
         self.host.add_issue(PROJECT, 43, "Other", fields={"Runwright Trust": "full"})
         state = self.ports.store.load_run(self._launch(issue=43, trust="review"))
-        self.assertEqual(("full", {"merge": "ask"}), (state["trust"], state["gates"]))
+        self.assertEqual(("review", {"merge": "ask"}), (state["trust"], state["gates"]))
+
+    def test_c3_a_supervised_launcher_takes_the_decision_from_product(self):
+        """@product-decides-by-trust-C3"""
+        self.host.issues[(PROJECT, 42)].fields["Runwright Trust"] = "full"
+        state = self.ports.store.load_run(self._launch(trust="supervised"))
+        self.assertEqual("supervised", state["trust"])
+
+    def test_c3_a_launcher_never_gives_product_a_decision_it_did_not_have(self):
+        """@product-decides-by-trust-C3"""
+        self.config["trust"]["hands-off"] = {"*": "skip"}
+        self.host.issues[(PROJECT, 42)].fields["Runwright Trust"] = "hands-off"
+        self.assertEqual("hands-off", self.ports.store.load_run(self._launch(trust="full"))["trust"])
+
+    def test_a_launcher_cannot_loosen_the_level_of_a_run_where_product_decides(self):
+        self.host.issues[(PROJECT, 42)].fields["Runwright Trust"] = "review"
+        self.assertEqual("review", self.ports.store.load_run(self._launch(trust="full"))["trust"])
 
     def test_a_gate_can_be_tightened_at_launch(self):
         state = self.ports.store.load_run(self._launch(gates={"merge": "ask", "unknown": "ask"}))

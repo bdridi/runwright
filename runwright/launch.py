@@ -598,6 +598,7 @@ def _new_state(ports: Ports, config: dict, flow, project: str, item, request: st
     try:
         level = trusting.level_of(config, item, mission)
         gates = trusting.gates_for(flow, level, config, item, launcher_trust, launcher_gates)
+        level = trusting.level_in_force(config, level, launcher_trust)
     except ValueError as error:  # unknown level or policy, unreadable issue block
         raise LaunchRefused(f"{error}" + (f" (in {project}#{issue})" if issue else "")) from error
     return RunState(id=_run_id(flow.name, issue), workflow=flow.name, family=flow.family, project=project,
