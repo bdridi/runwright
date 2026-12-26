@@ -99,9 +99,9 @@ class HealthyTest(DoctorCase):
         names = [line.split(": ")[1] for line in lines[:-1]]
         self.assertEqual(names, ["tool git", "tool python3", "tool gh", "tool claude", "tool tmux", "gh auth", "home",
                                  "launcher", "version", "terminal first-mate", "terminal monitor",
-                                 "terminal dashboard", "mailbox first-mate", "model prices", "bridge terminal", "roles", "philosophy",
+                                 "terminal dashboard", "mailbox first-mate", "model prices", "bridge terminal", "roles", "philosophy", "rules and skills",
                                  "registry", "config",
-                                 "capacity", "triggers", "branches", "workflows", "roles", "philosophy",
+                                 "capacity", "triggers", "branches", "workflows", "roles", "philosophy", "rules and skills",
                                  "repo orchard-api", "trust claude orchard-api", "queue field Runwright Status", "queue field Runwright Size",
                                  "queue field Runwright Trust", "issue types", "ci secrets orchard-api"])
 
@@ -443,6 +443,32 @@ class RoleFilesTest(DoctorCase):
         self.machine_role_file("developer.extend.md")
         self.assertEqual(["warning machine: roles: developer.md and developer.extend.md both extend developer -> merge "
                           "them into developer.extend.md"], self.role_lines("machine"))
+
+
+class NamedRulesAndSkillsTest(DoctorCase):
+    """What a role or an agent is named and cannot read (`named-rules-and-skills`, C3)."""
+
+    def named_lines(self):
+        checks, lines = self.run_doctor()
+        self.assertFalse(doctor.has_failure(checks))
+        return [line for line in lines if ": rules and skills: " in line and not line.startswith("ok ")]
+
+    def test_c3_the_machine_says_once_what_its_config_names_and_cannot_read(self):
+        (self.home / "config.toml").write_text('[roles.developer]\nrules = ["/nowhere/tddd"]\nskills = ["tdx"]\n'
+                                               '[agents.first-mate]\nskills = ["watch"]\n')
+        self.assertEqual(
+            ["warning machine: rules and skills: developer: skill 'tdx' not found -> install it in a folder of "
+             "[skills] paths, or give its path in skills in [roles.developer]",
+             "warning machine: rules and skills: developer: rule '/nowhere/tddd' not found -> fix the path, or remove "
+             "it from rules in [roles.developer]",
+             "warning machine: rules and skills: first-mate: skill 'watch' not found -> install it in a folder of "
+             "[skills] paths, or give its path in skills in [agents.first-mate]"], self.named_lines())
+
+    def test_c3_a_project_says_what_its_own_config_names_and_cannot_read(self):
+        with (self.project_dir / ".runwright" / "config.toml").open("a") as file:
+            file.write('[roles.reviewer]\nrules = ["rules/ours"]\n')
+        self.assertEqual(["warning orchard: rules and skills: reviewer: rule 'rules/ours' not found -> fix the path, "
+                          "or remove it from rules in [roles.reviewer]"], self.named_lines())
 
 
 class PhilosophyTest(DoctorCase):

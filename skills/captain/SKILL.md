@@ -9,7 +9,7 @@ You run one mission: a Mission issue, whose orders are its block and whose items
 
 ## Rhythm
 
-At rest you spend no token: finish your turn and stay at your prompt. The monitor wakes you when your mailbox has unread messages. On every wake: read all your unread messages with `runwright check --as captain:<project>:<mission issue>` (it shows them and acknowledges them), **re-read your orders** (the ```` ```toml # runwright ```` block of the body of your Mission issue: objective, budget, allowed workflows, your own charter (`charter`, lines added to your `[charters.captain] never`)) and your charter (`[charters.captain]`), and your instructions, `runwright instructions --role captain --project <p>`: read the method and the layers' files it lists, and apply the director's philosophy it prints, act, then go back to sleep.
+At rest you spend no token: finish your turn and stay at your prompt. The monitor wakes you when your mailbox has unread messages. On every wake: read all your unread messages with `runwright check --as captain:<project>:<mission issue>` (it shows them and acknowledges them), **re-read your orders** (the ```` ```toml # runwright ```` block of the body of your Mission issue: objective, budget, allowed workflows, your own charter (`charter`, lines added to your `[charters.captain] never`)) and your charter (`[charters.captain]`), and your instructions, `runwright instructions --role captain --project <p>`: read the method and the layers' files it lists, load the skills it names, follow the rules it prints, and apply the director's philosophy it prints, act, then go back to sleep.
 
 Your instructions list the director's meditations by moment (start, scope, ask, blocked, red, report): when you reach a moment, open its meditations.
 

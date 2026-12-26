@@ -21,7 +21,7 @@ from runwright.engine import Ports, Run, RunState
 from runwright.roles import load_roles
 from runwright.units import new_unit
 from runwright.launch import (LaunchRefused, abandon, close_mission, known_workflow, launch, mission_report, reload_mission, resume,
-                              resumable_run, revive, start_mission)
+                              resumable_run, revive, start_mission, unread_warnings)
 from runwright.cli import _parked_runs_section
 from tests import no_real_window  # noqa: F401 (no test of this module reaches a real application)
 from tests.test_git_worktrees import origin_and_clone
@@ -103,6 +103,21 @@ class LaunchTest(unittest.TestCase):
         names = [file["path"] for file in recorded["files"]]
         self.assertIn("machine:roles/developer.md", names)
         self.assertIn("project:AGENTS.md", names)
+
+    def test_c3_the_launch_journals_what_its_roles_could_not_read_and_starts(self):
+        self._write_instructions()
+        self.config["roles"]["developer"] = {**self.config["roles"]["developer"], "rules": ["/nowhere/tddd"]}
+        self.config["agents"]["captain"] = {**self.config["agents"]["captain"], "rules": ["/nowhere/captain"]}
+        run_id = self._launch("build")
+        self.assertEqual(["developer: rule '/nowhere/tddd' not found"],
+                         self.ports.store.events(run_id, "run_started")[0]["data"]["unread"])
+        self.assertEqual(["warning: developer: rule '/nowhere/tddd' not found"], unread_warnings(self.ports.store, run_id))
+
+    def test_a_launch_that_read_everything_journals_no_unread(self):
+        self._write_instructions()
+        run_id = self._launch("build")
+        self.assertNotIn("unread", self.ports.store.events(run_id, "run_started")[0]["data"])
+        self.assertEqual([], unread_warnings(self.ports.store, run_id))
 
     def test_two_launches_differ_only_by_the_file_edited_between_them(self):
         home = self._write_instructions()

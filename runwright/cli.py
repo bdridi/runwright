@@ -97,6 +97,8 @@ def _launch(args, wiring) -> int:
     run_id = launching.launch(ports, config, args.workflow, args.project, first, args.request, args.trust,
                               args.caller, _gate_options(args.gate), more_issues=tuple(others))
     print(f"Launched run {run_id}. Follow it with `runwright status --project {args.project}`.")
+    for warning in launching.unread_warnings(ports.store, run_id):
+        print(warning)
     return 0
 
 

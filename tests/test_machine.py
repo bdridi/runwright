@@ -45,7 +45,7 @@ class SetupTest(unittest.TestCase):
     def test_opens_the_three_terminals_and_registers_them(self):
         report = self._setup()
         commands = dict(self.opened)
-        self.assertIn("RUNWRIGHT_CALLER=first-mate claude --model sonnet", commands["first-mate"])
+        self.assertIn("RUNWRIGHT_CALLER=first-mate claude --model opus", commands["first-mate"])
         self.assertIn("/runwright:first-mate", commands["first-mate"])
         self.assertIn("--settings", commands["first-mate"])
         self.assertIn("runwright statusline", commands["first-mate"])  # its statusline notes the quota
@@ -54,7 +54,7 @@ class SetupTest(unittest.TestCase):
         agents = {a["name"]: a for a in self.ports.store.agents()}
         self.assertEqual([agents[name]["terminal"] for name in ("first-mate", "monitor", "dashboard")],
                          ["term-1", "term-2", "term-3"])
-        self.assertEqual(agents["first-mate"]["model"], "sonnet")
+        self.assertEqual(agents["first-mate"]["model"], "opus")
         self.assertTrue(any("first-mate terminal: created" in line for line in report))
 
     def test_the_first_mate_starts_without_remote_control_when_the_setting_turns_it_off(self):
@@ -77,7 +77,7 @@ class SetupTest(unittest.TestCase):
 
     def test_c1_only_the_first_mate_runs_an_agent_tool(self):
         self._setup()
-        self.assertEqual(self.tools, {"first-mate": ("claude", "sonnet"), "monitor": ("", ""), "dashboard": ("", "")})
+        self.assertEqual(self.tools, {"first-mate": ("claude", "opus"), "monitor": ("", ""), "dashboard": ("", "")})
 
     def test_rerunning_does_not_recreate_a_live_terminal(self):
         self._setup()

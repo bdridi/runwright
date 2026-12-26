@@ -47,6 +47,12 @@ named rule takes the place of a philosophy rule of the same id in that role's pr
 `runwright instructions --role <role>` prints the same skills and rules as the role's turn, so a live shaping reads them
 too.
 
+**The agents** (director, 2026-12-26). The first-mate and the captain have the same two keys, in `[agents.first-mate]`
+and `[agents.captain]`, and read them through `runwright instructions`, as they read their role files. The first-mate
+serves every project, so only the machine's config names what it reads: a project's file is never read for it, and a
+relative path, which would count from a project's folder, is reported as not found. A captain belongs to a project:
+machine, then project. What an agent reads is not in a run's fingerprint, which lists what the run's roles read.
+
 ## Criteria
 
 **C1: a role reads what its config names, and only that role.**
@@ -77,6 +83,12 @@ director then edits `R-red-test.md` only, then the next run's fingerprint differ
 reviewer for which `R-no-dead-code` is named, when it rejects a branch that breaks it, then its report carries
 `rules_broken: ["R-no-dead-code"]`.
 
+**C5: the first-mate reads what the machine names for it, and nothing a project names.**
+Given a machine config that names for the first-mate the rule `R-say-it.md` and the skill `watch` by its path, when it
+runs `runwright instructions --role first-mate`, with or without `--project`, then the output asks to load `watch`,
+with the path of its `SKILL.md`, and gives the rule's text under its id. Given a project config that names another rule
+for the first-mate, then `runwright instructions --role first-mate --project <that project>` does not print it.
+
 ## Glossary
 
 - **rule** (`[roles.<role>] rules`, UI « rule »): a short text an agent always reads, one per file, its file name
@@ -99,8 +111,6 @@ Still to shape from #281, each a feature of its own:
 
 Not planned here:
 
-- Rules and skills for the first-mate and the captain: they are agents, not roles of `[roles]`; they keep their role
-  files.
 - Controlling what the agent tool loads by itself (its global file, `AGENTS.md`, its installed skills).
 - Measuring the effect of a change of rules: #130.
 - Listing Runwright in the marketplace `bdridi`.

@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from hashlib import sha256
 from pathlib import Path
 
-from runwright import philosophy
+from runwright import named, philosophy
 from runwright.config import plugin_root, runwright_home
 from runwright.scope import home_repo
 
@@ -51,10 +51,11 @@ def reading(role: str, skill: str, project_dir: str | None, plugin_dir: Path | N
 
 
 def describe(role: str, skill: str, project_dir: str | None, plugin_dir: Path | None = None) -> str:
-    """The core of a role, what it reads besides, then the philosophy: what an agent without a prompt asks to read."""
+    """The core of a role, what it reads besides, the skills and rules its config names, then the philosophy: what an
+    agent without a prompt asks to read."""
     core = (plugin_dir or plugin_root()) / "skills" / skill / "SKILL.md"
     lines = [f"Core: the skill /runwright:{skill} ({core})", reading(role, skill, project_dir, plugin_dir),
-             philosophy.section(role, project_dir, plugin_dir)]
+             named.section(named.of(role, project_dir)), philosophy.section(role, project_dir, plugin_dir)]
     return "\n".join(line for line in lines if line)
 
 
@@ -76,14 +77,14 @@ def layer_problems(folder: Path, skills: dict[str, str], plugin_dir: Path | None
 
 def effective_files(config: dict, plugin_dir: Path | None = None) -> list[InstructionFile]:
     """The files that exist, in order: the plugin's, those of the machine then of the project (the role files, then the
-    layer's philosophy), the `AGENTS.md` of the repos."""
+    layer's philosophy), what the config names for each role, the `AGENTS.md` of the repos."""
     plugin_dir = plugin_dir or plugin_root()
     roles = _files_of_every_role(config, plugin_dir)
     thought = philosophy.files(config.get("project_dir"), plugin_dir)
     return [*_plugin_files(roles, plugin_dir), *_philosophy_files(thought, "plugin"),
             *_layer_files(roles, "machine"), *_philosophy_files(thought, "machine"),
             *_layer_files(roles, "project"), *_philosophy_files(thought, "project"),
-            *_agents_files(config)]
+            *[InstructionFile(name, path) for name, path in named.files(config)], *_agents_files(config)]
 
 
 def fingerprint(store, config: dict, plugin_dir: Path | None = None) -> dict:

@@ -2,7 +2,8 @@
 
 from dataclasses import dataclass, field
 
-from runwright import philosophy, specs
+from runwright import named, philosophy, specs
+from runwright.config import plugin_root
 from runwright.instructions import reading
 from runwright.isolation import run_environment
 
@@ -30,11 +31,12 @@ def load_roles(config: dict) -> dict[str, Role]:
 def prompt(role: Role, state, node, instruction: str, unit_key: str = "") -> str:
     """The prompt of a turn: the skill, the item, the node, the instruction, the useful reports, how to report."""
     sections = [
-        f"Load the skill /runwright:{role.skill} and play the role {role.name}.",
+        f"Load the skill /runwright:{role.skill} ({_core(role)}) and play the role {role.name}.",
         f"Item: {_item(state)}",
         f"Workflow: {state.workflow}, node: {node.name}.",
         f"You may write: {role.writes}." if role.writes else "",
         reading(role.name, role.skill, state.context.get("repo_path")),
+        named.section(named.of(role.name, state.context.get("repo_path"))),
         philosophy.section(role.name, state.context.get("repo_path")),
         f"Instruction: {instruction}" if instruction else "",
         specs.line(state.context["specs"]) if state.context.get("specs") else "",
@@ -43,6 +45,11 @@ def prompt(role: Role, state, node, instruction: str, unit_key: str = "") -> str
         _how_to_answer(role, state, unit_key),
     ]
     return "\n\n".join(section for section in sections if section)
+
+
+def _core(role: Role) -> str:
+    """The file of the role's own skill: a tool that has no skill of that name reads it."""
+    return str(plugin_root() / "skills" / role.skill / "SKILL.md")
 
 
 def _item(state) -> str:

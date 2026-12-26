@@ -11,7 +11,7 @@ from datetime import datetime, timedelta, timezone
 from functools import partial
 from pathlib import Path
 
-from runwright import actions, branches, bridge, capacity, filing, instructions, launch, machine, monitor, philosophy, pricing, routing, terminal_window, tool_trust, triggers, upgrade
+from runwright import actions, branches, bridge, capacity, filing, instructions, launch, machine, monitor, named, philosophy, pricing, routing, terminal_window, tool_trust, triggers, upgrade
 from runwright import workflow as workflows
 from runwright.config import FIELD_VALUES, director_statuses, field_names, load_config, queue_settings, runwright_home
 from runwright.ports.sessions import INSTALL_TMUX
@@ -56,6 +56,7 @@ def doctor(ports, config: dict, project: str | None = None, probe=_probe, window
     checks = _machine_checks(ports, probe) + _guarded(MACHINE, "bridge terminal", partial(_bridge_terminal, config, windows))
     checks += _guarded(MACHINE, "roles", _machine_roles)
     checks += _guarded(MACHINE, "philosophy", partial(_philosophy, MACHINE, None))
+    checks += _guarded(MACHINE, "rules and skills", partial(_named, MACHINE, load_config(None)))
     if workflows.machine_dir().is_dir():  # without a folder, nothing to say (and nothing is created)
         checks += _guarded(MACHINE, "workflows", _machine_workflows)
     for alias, entry in projects.items():
@@ -282,6 +283,18 @@ def _unlisted_sets(project_dir: str | None, repos: list[dict]) -> list[tuple[str
             for name in philosophy.unlisted_sets(project_dir, repos)]
 
 
+# ---------- the rules and skills the config names ----------
+
+def _named(scope: str, settings: dict) -> list[Check]:
+    """What a role or an agent is named and cannot read; a project says only what the machine did not already say."""
+    problems = named.problems(settings)
+    if scope != MACHINE:
+        known = named.problems(load_config(None))
+        problems = [problem for problem in problems if problem not in known]
+    found = [Check(WARNING, scope, "rules and skills", detail, fix) for detail, fix in problems]
+    return found or [Check(OK, scope, "rules and skills", "every named rule and skill is readable")]
+
+
 # ---------- one project ----------
 
 def _project_checks(ports, alias: str, entry: dict) -> list[Check]:
@@ -311,6 +324,7 @@ def _settings_checks(ports, alias: str, path: Path, settings: dict) -> list[Chec
     checks += _guarded(alias, "workflows", partial(_workflows, alias, path, settings))
     checks += _guarded(alias, "roles", partial(_role_files, alias, path / ".runwright" / "roles", settings))
     checks += _guarded(alias, "philosophy", partial(_philosophy, alias, str(path), settings["repos"]))
+    checks += _guarded(alias, "rules and skills", partial(_named, alias, {**settings, "project_dir": str(path)}))
     for repo in settings["repos"]:
         checks += _guarded(alias, f"repo {repo.get('name')}", partial(_repo, alias, path, repo))
     checks += _guarded(alias, "trust", partial(_trusts, ports, alias, path, settings))
