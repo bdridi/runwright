@@ -1,5 +1,5 @@
-"""The choices of a run: the answers to product questions that the spec did not give, each with its reason and its
-author (docs/architecture.md §1).
+"""The choices of a run: what product and the architect decided in it that the spec did not give, each with its reason
+and its author (docs/architecture.md §1).
 
     checked(data, run, events, unit) -> dict
     listed(events) -> list[dict]
@@ -14,10 +14,10 @@ of a run are listed in one comment of the issue, which holds those of every run 
 from runwright import trust
 
 FIELDS = ("question", "choice", "reason", "refused", "spec", "by")
-AUTHORS = ("product", "director")  # who a report may name; the journal tells when an agent answered in their place
+AUTHORS = ("product", "architect", "director")  # who a report may name; the journal tells when an agent answered in their place
 IRREVERSIBLE = {"stored-data": "stored user data", "sent-outside": "something sent outside",
                 "client-contract": "a client's contract"}  # the closed list of what cannot be undone
-DECIDERS = {"product": "product", "director": "the director", "first-mate": "the first-mate", "captain": "the captain"}
+DECIDERS = {"product": "product", "architect": "the architect", "director": "the director", "first-mate": "the first-mate", "captain": "the captain"}
 MARK = "<!-- runwright:choices -->"  # the first line of the comment: how it is found again
 TITLE = "### Choices"
 
@@ -65,7 +65,7 @@ def _known(name: str, value, accepted: tuple) -> None:
 def _signed(choice: dict, run: dict, events: list[dict], unit: str | None) -> dict:
     if choice["by"] == "director":
         return _answered_to_the_director(choice, run, events, unit)
-    if not trust.roles_decide(run["trust"]):
+    if choice["by"] == "product" and not trust.roles_decide(run["trust"]):
         raise ChoiceError(f"a choice's `by` is 'product', but in the trust level {run['trust']} the director decides: "
                           f"ask `--to owner`, then report the choice `by: director`")
     return choice

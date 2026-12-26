@@ -53,7 +53,7 @@ class RefusedChoiceTest(CheckedCase):
 
     def test_an_unknown_author_names_the_accepted_ones(self):
         refusal = self.refusal({"choices": [{**EMPTY_ACCOUNT, "by": "captain"}]})
-        self.assertIn("`by` is 'captain'; accepted: product, director", refusal)
+        self.assertIn("`by` is 'captain'; accepted: product, architect, director", refusal)
 
     def test_an_unknown_way_of_not_being_undone_names_the_accepted_ones(self):
         refusal = self.refusal({"choices": [{**EMPTY_ACCOUNT, "irreversible": "yes"}]})
@@ -129,6 +129,24 @@ class AuthorTest(CheckedCase):
 
     def test_a_choice_of_product_is_kept_as_reported(self):
         self.assertEqual([EMPTY_ACCOUNT], self.checked(EMPTY_ACCOUNT)["choices"])
+
+
+class ArchitectChoiceTest(CheckedCase):
+    AMENDED = {**EMPTY_ACCOUNT, "question": "Is the accounts ADR amended?", "choice": "a table per owner",
+               "spec": "docs/adr/0004-accounts.md", "by": "architect"}
+
+    def test_c1_the_architect_signs_its_choice_under_every_trust_level(self):
+        """@architect-decides-by-trust-C1"""
+        for level in ("full", "review", "supervised", "hands-off"):
+            with self.subTest(level):
+                checked = self.checked(self.AMENDED, level=level)
+                self.assertEqual([self.AMENDED], checked["choices"])
+                self.assertNotIn("gates", checked)
+
+    def test_c1_the_line_of_an_amended_adr_names_the_architect(self):
+        """@architect-decides-by-trust-C1"""
+        body = choices.comment_body("", "r1", [self.AMENDED])
+        self.assertIn("Spec: docs/adr/0004-accounts.md. Decided by the architect.", body)
 
 
 class HoldTest(CheckedCase):
