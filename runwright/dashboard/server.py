@@ -216,7 +216,7 @@ def run_detail(connection, run_id):
     state = _json(row["state_json"])
     escalation = _open_escalation(events) if row["status"] == "escalated" else None
     return {
-        "run": run | {"cost_usd": _sum_usd(costs)},
+        "run": run | {"cost_usd": _sum_usd(costs), "choices": run_list.choices_of(state)},
         "state": state,
         "repos": _repos(state.get("context") or {}),
         "flow": flow_of(row["workflow"], row["project"]),

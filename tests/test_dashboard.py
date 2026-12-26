@@ -13,7 +13,7 @@ from pathlib import Path
 
 from runwright.dashboard import demo
 from runwright.dashboard.flow import flow_of
-from runwright.dashboard.server import make_server, overview
+from runwright.dashboard.server import make_server, overview, run_detail
 
 SCHEMA = """
 CREATE TABLE runs(id TEXT PRIMARY KEY, workflow TEXT, family TEXT, project TEXT, issue INTEGER, request TEXT,
@@ -115,6 +115,28 @@ class TestLanes(unittest.TestCase):
         self.addCleanup(server.shutdown)
         with urllib.request.urlopen(f"http://127.0.0.1:{server.server_address[1]}/api/overview") as reply:
             self.assertEqual(self.given["machine"], json.loads(reply.read())["capacity"]["machine"])
+
+
+class ChoicesOfARunTest(unittest.TestCase):
+    """The detail of a run says which choices are listed on its issue."""
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        base = str(Path(folder.name) / "runwright.db")
+        _fill(base)
+        self.connection = sqlite3.connect(base)
+        self.connection.row_factory = sqlite3.Row
+        self.addCleanup(self.connection.close)
+
+    def test_a_run_carries_the_choices_listed_on_its_issue(self):
+        listed = {"url": "https://github.com/shop/issues/41#issuecomment-7", "by": {"product": 2, "director": 1}}
+        self.connection.execute("UPDATE runs SET state_json = ? WHERE id = 'r1'",
+                                [json.dumps({"context": {"choices": listed}})])
+        self.assertEqual(listed, run_detail(self.connection, "r1")["run"]["choices"])
+
+    def test_a_run_without_choices_carries_null(self):
+        self.assertIsNone(run_detail(self.connection, "r1")["run"]["choices"])
 
 
 class TestDashboard(unittest.TestCase):

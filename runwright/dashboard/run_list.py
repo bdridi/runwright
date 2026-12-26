@@ -4,6 +4,7 @@ The connection is the server's (read-only, named rows). The query is that of `/a
 value filters nothing.
 """
 
+import json
 import sqlite3
 
 from runwright.dashboard.at_work import with_workers
@@ -17,6 +18,11 @@ MAX_PER_PAGE = 100
 FAMILY_ORDER = ("shaping", "building")  # then any other family, in alphabetical order
 
 
+def choices_of(state: dict) -> dict | None:
+    """The choices a run listed on its issue (`url` of the comment, count `by` author); None when there is none."""
+    return (state.get("context") or {}).get("choices")
+
+
 def page(connection: sqlite3.Connection, query: dict) -> dict:
     """One page of the list: the size of the scope, what runs in it, the number of runs that pass the filters and their
     rows. The banner of the active ones (`active`) ignores the filters; each
@@ -27,6 +33,7 @@ def page(connection: sqlite3.Connection, query: dict) -> dict:
     number = min(max(_number(query, "page", 1), 1), max(1, -(-total // per_page)))
     project = query.get("project", "")
     scope = _filters({"project": project})
+    rows = _rows_of_page(connection, filters, per_page, (number - 1) * per_page)
     return {
         "scope": {"project": project, "runs": _count(connection, scope)},
         "active": _active_band(connection, scope),
@@ -34,7 +41,7 @@ def page(connection: sqlite3.Connection, query: dict) -> dict:
         "total": total,
         "page": number,
         "per_page": per_page,
-        "runs": with_workers(connection, _rows_of_page(connection, filters, per_page, (number - 1) * per_page)),
+        "runs": with_workers(connection, _with_choices(rows)),
     }
 
 
@@ -161,6 +168,10 @@ def _rows_of_page(connection: sqlite3.Connection, filters: dict, limit: int, off
                     FROM runs {where} {order} LIMIT ? OFFSET ?) AS shown {order}"""
     rows = connection.execute(sql, [*values, *LIVE, limit, offset, *LIVE])
     return [dict(row) for row in rows]
+
+
+def _with_choices(rows: list[dict]) -> list[dict]:
+    return [{**row, "choices": choices_of(json.loads(row["state_json"] or "{}"))} for row in rows]
 
 
 def _number(query: dict, key: str, default: int) -> int:

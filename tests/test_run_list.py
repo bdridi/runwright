@@ -1,6 +1,7 @@
 """The list of the Workflows page (`dashboard/run_list.py`), on the two fictitious states of the page."""
 
 import importlib.util
+import json
 import sqlite3
 import tempfile
 import unittest
@@ -175,3 +176,26 @@ class LargeBaseTest(_SeededBase):
     def test_five_thousand_runs_only_return_ten(self):
         answer = self.page()
         self.assertEqual((10, 5000), (len(answer["runs"]), answer["total"]))
+
+
+COMMENT = "https://github.com/acme/app/issues/41#issuecomment-7"
+CHOICES = {"url": COMMENT, "by": {"product": 3}}
+
+
+def _add_run(base, run_id, started_at, status="done", project="acme/app", context=None):
+    state = None if context is None else json.dumps({"context": context})
+    base.execute("INSERT INTO runs(id, workflow, family, project, status, started_at, state_json) "
+                 "VALUES (?, 'build', 'building', ?, ?, ?, ?)", (run_id, project, status, started_at, state))
+
+
+class ChoicesOfTheRowsTest(_SeededBase):
+    def fill(self):
+        SqliteStore(str(self.path)).close()
+        with closing(sqlite3.connect(self.path)) as base, base:
+            _add_run(base, "listed", "2026-01-04T10:00:00", context={"choices": CHOICES})
+            _add_run(base, "none", "2026-01-03T10:00:00", context={})
+            _add_run(base, "old", "2026-01-02T10:00:00")
+
+    def test_a_row_carries_the_choices_listed_on_its_issue_and_null_without_any(self):
+        found = {run["id"]: run["choices"] for run in self.page()["runs"]}
+        self.assertEqual({"listed": CHOICES, "none": None, "old": None}, found)
