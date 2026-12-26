@@ -47,7 +47,7 @@ goes on to its pull request and the merge waits for the director, with "the owne
 reason. Given a plan that rebuilds the same table and keeps every value, then the merge waits for nobody. Given a plan
 that removes a field an installed mobile app reads, then the merge waits; given one that only adds a field, it does not.
 Given the plan is revised and no longer erases the notes, then the comment no longer lists that choice, and the merge
-still waits, since a run never loosens its gates.
+still waits, since a run never loosens its gates: the reason says that the choice that held it was dropped.
 
 **C3: under `supervised`, approving the plan decides it.** `@architect-decides-by-trust-C3`
 Given a run in `supervised` whose plan the director approved, when the developer asks the architect what to do with an
@@ -59,7 +59,7 @@ on the plan, when the plan itself would erase stored accounts, then the director
 **C4: a product choice that cannot be built goes back to product first.** `@architect-decides-by-trust-C4`
 Given product chose to show a live balance and the architect finds it infeasible, then the architect says why, product
 is asked again, and the director hears nothing when product changes its choice. Given product maintains it, then the
-director decides, whatever the trust, with both views.
+director decides, whatever the trust, with both views. In both cases the comment lists only the last choice.
 
 ## Out of scope
 
@@ -67,6 +67,8 @@ director decides, whatever the trust, with both views.
 - Correcting a choice after the merge: bdridi/runwright#302, to widen to the architect.
 - The question of a role that is itself being consulted (bdridi/runwright#88).
 - Lifting a hold once set.
+- The number of exchanges between roles: unchanged. A developer that already asked a question may reach it during the
+  back and forth of C4, and the run then escalates as it does today.
 - `shape` and `qualify`: the director decides there, live or on the result.
 
 ## Decisions
