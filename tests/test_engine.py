@@ -301,6 +301,31 @@ class TestQuestions(EngineCase):
         self.assertEqual(self.mail.answers[0], ("q9", "monolith"))
 
 
+class TestEscalatedQuestion(EngineCase):
+    """@product-decides-by-trust-C3: the question the owner receives says which role asks it."""
+
+    def test_c3_the_question_of_the_role_of_a_node_says_who_asks(self):
+        self.sessions.script("developer", [{"question": "monolith or split?", "to": "owner", "ask_id": "q9"}])
+        self.run_of(quick()).play(wait=False)
+        self.assertEqual(self.escalations()[0]["context"], "developer asks owner: monolith or split?")
+
+    def test_c3_the_question_of_a_relay_names_the_relayed_role(self):
+        self.sessions.script("developer", [{"question": "C3?", "to": "product", "ask_id": "q1"}])
+        self.sessions.script("product", [{"question": "0 € or hidden?", "to": "owner", "ask_id": "q2"}])
+        self.run_of(quick()).play(wait=False)
+        self.assertEqual(self.escalations()[0]["context"], "product asks owner: 0 € or hidden?")
+
+    def test_c3_the_question_of_a_consulted_role_is_journaled_and_says_who_asks(self):
+        self.sessions.script("developer", [{"result": "blocked"}])
+        self.sessions.script("product", [{"question": "0 € or hidden?", "to": "owner", "ask_id": "q2"}])
+        run = self.run_of(quick())
+        run.play(wait=False)
+        self.say("remedy", {"remedy": "consult", "role": "product", "instruction": "an empty account?"})
+        run.play(wait=False)
+        self.assertEqual(self.escalations()[-1]["context"], "product asks owner: 0 € or hidden?")
+        self.assertEqual([e["data"]["ask_id"] for e in self.store.kinds("question")], ["q2"])
+
+
 class TestPendingQuestion(EngineCase):
     """#56: the developer asks again then reports `blocked` before the product's answer, which is thrown away."""
 

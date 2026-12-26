@@ -213,16 +213,22 @@ class Run:
     def _on_question(self, message) -> None:
         body, consult = message.body, (self.state.waiting or {}).get("consult")
         if consult and body.get("unit") == consult["unit"]:  # the consulted role asks the owner
-            return self._escalate("question", body.get("question", ""), body.get("ask_id"))
+            self._log("question", self.state.node, body)
+            return self._ask_owner(consult["role"], body)
         if consult:  # its report restarts the node and its askers; until then, they do not count as active
             return self._log("question", self.state.node, body)
         unit = self._live_unit(message)
         if unit is None:
             return
         self._log("question", unit["node"], body)
-        if body.get("to") in self.roles and not body["unit"].endswith(RELAY):
+        relayed = body["unit"].endswith(RELAY)
+        if body.get("to") in self.roles and not relayed:
             return self._relay_question(unit, body)
-        self._escalate("question", body.get("question", ""), body.get("ask_id"))
+        self._ask_owner(unit["relay"]["role"] if relayed else self.workflow.nodes[unit["node"]].target, body)
+
+    def _ask_owner(self, role: str, body: dict) -> None:
+        text = f"{role} asks {body.get('to', 'owner')}: {body.get('question', '')}"
+        self._escalate("question", text, body.get("ask_id"))
 
     def _relay_question(self, unit: dict, body: dict) -> None:
         node = self.workflow.nodes[unit["node"]]

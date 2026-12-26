@@ -141,7 +141,8 @@ class HeldQuestionTest(AskAgainCase):
             self.ask(unit=CODE + ":consult", question="which budget?")
             self.assertEqual(run.play(wait=False), "escalated")
 
-        self.assertEqual(["which lib?", "which budget?"], [body["context"] for body in self.escalations()])
+        self.assertEqual(["developer asks owner: which lib?", "product asks owner: which budget?"],
+                         [body["context"] for body in self.escalations()])
 
     def test_a_question_over_the_cap_of_rounds_does_not_escalate_twice(self):
         self.config["max_exchange_rounds"] = 0
