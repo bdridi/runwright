@@ -401,7 +401,7 @@ def _checked_data(ports: Ports, args, data):
     if run["family"] != "building" or not isinstance(data, dict) or "choices" not in data:
         return data
     try:
-        return choices.checked(data, run, ports.store.events(args.run), args.unit)
+        return choices.checked(data, run, ports.store.events(args.run), args.unit, _worker_identity())
     except choices.ChoiceError as error:
         raise CommandError(str(error)) from error
 

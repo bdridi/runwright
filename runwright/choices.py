@@ -1,7 +1,7 @@
 """The choices of a run: what product and the architect decided in it that the spec did not give, each with its reason
 and its author (docs/architecture.md §1).
 
-    checked(data, run, events, unit) -> dict
+    checked(data, run, events, unit, worker) -> dict
     listed(events) -> list[dict]
     comment_body(previous, run_id, choices) -> str
     gate_reason(choices, url) -> str
@@ -26,10 +26,11 @@ class ChoiceError(ValueError):
     """A choice that cannot be sent; the message is in English."""
 
 
-def checked(data: dict, run: dict, events: list[dict], unit: str | None) -> dict:
+def checked(data: dict, run: dict, events: list[dict], unit: str | None, worker: str | None = None) -> dict:
     """The report's data with each choice signed by its true author, and the merge held when one of them cannot be
     undone and is not the director's."""
-    choices = [_signed(_well_formed(choice), run, events, unit) for choice in _tables(data["choices"])]
+    reporter = _role_of(worker, events)
+    choices = [_signed(_well_formed(choice), run, events, unit, reporter) for choice in _tables(data["choices"])]
     signed = {**data, "choices": choices}
     if any(choice.get("irreversible") and choice["by"] != "director" for choice in choices):
         signed["gates"] = _holding_the_merge(data.get("gates"))
@@ -62,9 +63,18 @@ def _known(name: str, value, accepted: tuple) -> None:
 
 # ---------- its true author ----------
 
-def _signed(choice: dict, run: dict, events: list[dict], unit: str | None) -> dict:
+def _role_of(worker: str | None, events: list[dict]) -> str | None:
+    """The role the run started this worker for; None for a worker the journal does not know."""
+    return next((event["data"]["role"] for event in events
+                 if event["kind"] == "worker_started" and event["data"]["worker"] == worker), None)
+
+
+def _signed(choice: dict, run: dict, events: list[dict], unit: str | None, reporter: str | None) -> dict:
     if choice["by"] == "director":
         return _answered_to_the_director(choice, run, events, unit)
+    if reporter and choice["by"] != reporter:
+        raise ChoiceError(f"a choice's `by` is {choice['by']!r}, but you report as {reporter}: a role signs its own "
+                          f"choices only")
     if choice["by"] == "product" and not trust.roles_decide(run["trust"]):
         raise ChoiceError(f"a choice's `by` is 'product', but in the trust level {run['trust']} the director decides: "
                           f"ask `--to owner`, then report the choice `by: director`")

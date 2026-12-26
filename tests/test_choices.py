@@ -149,6 +149,30 @@ class ArchitectChoiceTest(CheckedCase):
         self.assertIn("Spec: docs/adr/0004-accounts.md. Decided by the architect.", body)
 
 
+class SignatureTest(CheckedCase):
+    """@architect-decides-by-trust-C1: a choice is signed by the role that reports it, known by its worker."""
+
+    STARTED = [event("worker_started", worker="w1", role="architect", repo=None)]
+
+    def reported(self, choice: dict, worker: str) -> dict:
+        return choices.checked({"choices": [choice]}, run(), self.STARTED, UNIT, worker)
+
+    def test_c1_a_role_signs_its_own_choice(self):
+        """@architect-decides-by-trust-C1"""
+        choice = {**EMPTY_ACCOUNT, "by": "architect"}
+        self.assertEqual([choice], self.reported(choice, "w1")["choices"])
+
+    def test_c1_a_known_role_that_signs_for_another_is_refused(self):
+        """@architect-decides-by-trust-C1"""
+        with self.assertRaises(choices.ChoiceError) as raised:
+            self.reported(EMPTY_ACCOUNT, "w1")
+        self.assertIn("`by` is 'product', but you report as architect", str(raised.exception))
+
+    def test_c1_an_unknown_worker_is_accepted(self):
+        """@architect-decides-by-trust-C1"""
+        self.assertEqual([EMPTY_ACCOUNT], self.reported(EMPTY_ACCOUNT, "worker:unknown")["choices"])
+
+
 class HoldTest(CheckedCase):
     def test_c2_a_choice_that_cannot_be_undone_holds_the_merge(self):
         """@product-decides-by-trust-C2"""
