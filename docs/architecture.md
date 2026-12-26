@@ -313,7 +313,8 @@ stand, one per question: a node's new `worker_report` replaces the choices of it
 choice on a question wins. It writes `gate_reasons.merge`: the choices that cannot be undone and that the director did
 not make, with what each loses, sends or breaks, and those since dropped that held the merge (a run never loosens its
 gates), else the number of choices; with the link. A comment whose lines of the run are all gone is rewritten without
-them, and `context.choices` is cleared. The codeHost port gives for it: `comment` returns the comment's link, `issue_comments` carry their `id` and `url`,
+them, and `context.choices` is cleared; with no choice standing and none
+dropped that held the merge, there is no `gate_reasons.merge`. The codeHost port gives for it: `comment` returns the comment's link, `issue_comments` carry their `id` and `url`,
 `edit_comment(project, id, body)` rewrites one. A `rework` never takes this comment for the director's words. Without a
 choice it writes nothing; a comment that cannot be written stops the run, `action.error`), `mark_verdict` (sets on the issue the label `verdict:<verdict>` of the last report, instead of any other
 `verdict:*`; a verdict absent or outside `pursue`, `reshape`, `not yet`, `drop`, `director decides` raises an error:

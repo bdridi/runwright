@@ -237,14 +237,21 @@ def list_choices(ctx: "ActionContext") -> "ActionResult":
     """Keep the run's choices listed in the one comment of the issue, and tell the merge gate why to read them."""
     events = ctx.ports.store.events(ctx.state.id)
     if not choices.journaled(events):
-        ctx.state.context.get("gate_reasons", {}).pop("merge", None)
+        _note_merge_reason(ctx.state.context, None)
         return ActionResult("ok", {})
     listed = choices.listed(events)
     url = _write_choices(ctx, listed)
     reason = choices.gate_reason(listed, choices.dropped(events), url)
-    ctx.state.context.setdefault("gate_reasons", {})["merge"] = reason
+    _note_merge_reason(ctx.state.context, reason)
     _note_choices(ctx.state.context, listed, url)
     return ActionResult("ok", {"url": url} if url else {})
+
+
+def _note_merge_reason(context: dict, reason: str | None) -> None:
+    if reason:
+        context.setdefault("gate_reasons", {})["merge"] = reason
+    else:
+        context.get("gate_reasons", {}).pop("merge", None)
 
 
 def _note_choices(context: dict, listed: list[dict], url: str | None) -> None:

@@ -792,6 +792,25 @@ class ListChoicesTest(unittest.TestCase):
         self.assertEqual(". Held for a choice since dropped: Keep the notes? → they are erased",
                          context["gate_reasons"]["merge"])
 
+    AMEND_ADR = _choice("Amend the ADR?", "yes", by="architect")
+
+    def test_c4_a_list_emptied_after_its_comment_leaves_the_gate_without_a_reason(self):
+        """@architect-decides-by-trust-C4"""
+        self.chose(self.AMEND_ADR, kind="worker_report")
+        self.play()
+        self.chose(kind="worker_report")
+        context = self.play(context={"gate_reasons": {"merge": "stale"}, "choices": {"url": "stale"}})
+        self.assertEqual([], self.bullets())
+        self.assertEqual({"gate_reasons": {}}, context)
+
+    def test_c4_a_list_emptied_before_any_comment_opens_none_and_gives_no_reason(self):
+        """@architect-decides-by-trust-C4"""
+        self.chose(self.AMEND_ADR, kind="worker_report")
+        self.chose(kind="worker_report")
+        context = self.play(context={"gate_reasons": {"merge": "stale"}})
+        self.assertEqual([], self.host.issue_comments("acme/app", 42))
+        self.assertEqual({"gate_reasons": {}}, context)
+
     def test_c2_without_one_the_gate_reason_gives_the_number_of_choices(self):
         """@product-decides-by-trust-C2"""
         self.chose(_choice("Empty account?"))

@@ -6,7 +6,7 @@ and its author (docs/architecture.md §1).
     dropped(events) -> list[dict]
     journaled(events) -> list[dict]
     comment_body(previous, run_id, choices) -> str
-    gate_reason(choices, dropped, url) -> str
+    gate_reason(choices, dropped, url) -> str | None
 
 Pure logic, no port. What the report of a building run declares is checked here, once, before it is sent: the author
 and the words of a choice of the director come from the journal of the run, never from the report alone. The choices
@@ -210,9 +210,11 @@ def _one_line(text: str) -> str:
     return _flat(text).replace("<!--", "&lt;!--").replace("-->", "--&gt;")
 
 
-def gate_reason(choices: list[dict], dropped: list[dict], url: str | None) -> str:
-    """Why the director reads the choices before the merge, as it follows the text of the gate; `url` is None when
-    the issue has no comment of them."""
+def gate_reason(choices: list[dict], dropped: list[dict], url: str | None) -> str | None:
+    """Why the director reads the choices before the merge, as it follows the text of the gate; None when no choice
+    stands and none that held the merge was dropped. `url` is None when the issue has no comment of them."""
+    if not choices and not dropped:
+        return None
     reasons = []
     if held := [f"{_said(choice)} ({IRREVERSIBLE[choice['irreversible']]}: {_effect(choice)})"
                 for choice in choices if _holds(choice)]:
