@@ -22,11 +22,14 @@ by the trust level:
 | `review` | product, always | at the merge gate, when the project keeps it |
 | `supervised`, or a project's own level | the director, on product's recommendation | at the question |
 
-A choice **cannot be undone** when it is one of these three, a closed list:
+A choice **cannot be undone** when it is one of these three, a closed list, judged by its effect (reworded by
+`architect-decides-by-trust`, which gives the same rule to the architect):
 
-1. stored user data is deleted or rewritten;
-2. something is sent outside (a mail, a payment, a publication);
-3. a contract used by a client we do not deploy changes.
+1. a value a user stored is lost or altered, and reverting the pull request does not bring it back;
+2. the merge itself sends something outside (a mail, a payment, a publication), the project's usual release aside;
+3. a program we cannot update ourselves stops working.
+
+The choice names what is lost, sent or broken. When nothing can be named, it can be undone.
 
 Product still chooses and the run goes on to its pull request, but the merge waits for the director's yes, whatever the
 trust.
@@ -37,8 +40,8 @@ it. An escalated question says which role asks it.
 Every choice is listed in one comment on the issue, kept up to date. A choice is listed when it changes what a person
 sees, a business rule, a word or a criterion; the smaller ones are not.
 
-Product wins on what and why, the architect on how. A choice the architect calls infeasible, or against an accepted
-ADR, goes to the director, whatever the trust.
+Product wins on what and why, the architect on how. A choice the architect calls infeasible goes back to product, then
+to the director if product maintains it; one against an accepted ADR is the architect's (`architect-decides-by-trust`).
 
 ## Criteria
 
@@ -79,6 +82,6 @@ comment is written before the merge gate: a run that stops earlier has not liste
 
 ## Glossary
 
-- **choice** (`choice`, UI « choice »): an answer to a product question that the spec did not give, with its reason and
-  its author.
-- **cannot be undone** (`irreversible`, UI « cannot be undone »): a choice in the closed list above.
+- **choice** (`choice`, UI « choice »): an answer to a product or technical question that the spec did not give, with
+  its reason and its author.
+- **cannot be undone** (`irreversible`, UI « cannot be undone »): a choice whose effect is in the closed list above.
