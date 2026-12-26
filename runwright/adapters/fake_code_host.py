@@ -19,6 +19,7 @@ class FakeCodeHost:
         self.issue_threads: dict[tuple[str, int], list[IssueComment]] = {}
         self.reviews: dict[tuple[str, int], list[tuple[str, bool, Review]]] = {}  # (state, by the author, review)
         self.calls: list[tuple] = []
+        self._comment_count = 0
         self.issue_fields: dict[str, dict[str, list[str]]] = {}
         self.issue_types_of: dict[str, list[str]] = {}  # per project; `[]` when absent
         self.repo_labels: dict[str, set[str]] = {}  # per project; when present, a label outside it is refused
@@ -52,7 +53,10 @@ class FakeCodeHost:
 
     def add_comment(self, project: str, number: int, body: str, created_at: str, author: str = "director") -> None:
         """An issue comment posted at `created_at` (ISO): before or after the end of a run."""
-        self.issue_threads.setdefault((project, number), []).append(IssueComment(body, created_at, author))
+        self._comment_count += 1
+        url = f"https://fake/{project}/issues/{number}#issuecomment-{self._comment_count}"
+        posted = IssueComment(body, created_at, author, self._comment_count, url)
+        self.issue_threads.setdefault((project, number), []).append(posted)
 
     def add_review(self, project: str, pr: int, id: int, body: str, state: str = "CHANGES_REQUESTED",
                    author_is_pr_author: bool = False, comments=()) -> None:
@@ -124,6 +128,12 @@ class FakeCodeHost:
         self.comments.append((project, number, body))
         now = datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
         self.add_comment(project, number, body, now, author="runwright")
+        return self.issue_threads[(project, number)][-1].url
+
+    def edit_comment(self, project, id, body):
+        self.calls.append(("edit_comment", project, id))
+        next(posted for (of, _), thread in self.issue_threads.items() if of == project
+             for posted in thread if posted.id == id).body = body
 
     def issue_comments(self, project, number):
         self.calls.append(("issue_comments", project, number))

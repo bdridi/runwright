@@ -163,8 +163,7 @@ class Run:
         consult = (self.state.waiting or {}).get("consult")
         if consult and message.body.get("unit") == consult["unit"]:
             self.state.waiting["consult"] = None
-            reported = (message.body.get("data") or {}).get("repos")
-            self._correct_repos(scope.widened_in_play(self.state.context, reported))
+            self._take_answer(self.state.node, message, by=consult["role"])
             return self._restart(self.state.node, f"Answer of the {consult['role']}: {message.body.get('summary', '')}")
         relayed = str(message.body.get("unit")).endswith(RELAY)
         unit = self._live_unit(message)
@@ -192,11 +191,12 @@ class Run:
         if data.get("drafts"):
             self.state.context["drafts"] = data["drafts"]
         self._correct_repos(data.get("repos"))
-        if isinstance(data.get("gates"), dict):
-            self._tighten_gates(data["gates"])
+        self._tighten_gates(data)
 
-    def _tighten_gates(self, wanted: dict) -> None:
+    def _tighten_gates(self, data: dict) -> None:
         """A role may tighten the remaining gates (skip < park < ask), never loosen them."""
+        if not isinstance(wanted := data.get("gates"), dict):
+            return
         known = {gate: policy for gate, policy in wanted.items() if gate in self.state.gates and policy in POLICIES}
         self.state.gates = trust.tighten(self.state.gates, known)
         self._log("gates", self.state.node, gates=self.state.gates)
@@ -213,16 +213,21 @@ class Run:
     def _on_question(self, message) -> None:
         body, consult = message.body, (self.state.waiting or {}).get("consult")
         if consult and body.get("unit") == consult["unit"]:  # the consulted role asks the owner
-            return self._escalate("question", body.get("question", ""), body.get("ask_id"))
+            self._log("question", self.state.node, body)
+            return self._ask_owner(consult["role"], body)
         if consult:  # its report restarts the node and its askers; until then, they do not count as active
             return self._log("question", self.state.node, body)
-        unit = self._live_unit(message)
-        if unit is None:
+        if (unit := self._live_unit(message)) is None:
             return
         self._log("question", unit["node"], body)
-        if body.get("to") in self.roles and not body["unit"].endswith(RELAY):
+        relayed = body["unit"].endswith(RELAY)
+        if body.get("to") in self.roles and not relayed:
             return self._relay_question(unit, body)
-        self._escalate("question", body.get("question", ""), body.get("ask_id"))
+        self._ask_owner(unit["relay"]["role"] if relayed else self.workflow.nodes[unit["node"]].target, body)
+
+    def _ask_owner(self, role: str, body: dict) -> None:
+        text = f"{role} asks {body.get('to', 'owner')}: {body.get('question', '')}"
+        self._escalate("question", text, body.get("ask_id"))
 
     def _relay_question(self, unit: dict, body: dict) -> None:
         node = self.workflow.nodes[unit["node"]]
@@ -239,11 +244,17 @@ class Run:
                          "active_at": self.clock(), "nudges": 0}
 
     def _end_relay(self, unit: dict, message) -> None:
-        relay, answer = unit["relay"], message.body.get("summary", "")
-        self.mail.answer(relay["ask_id"], answer)
-        self._log("answer", unit["node"], ask_id=relay["ask_id"], answer=answer, by=relay["role"])
+        self.mail.answer(unit["relay"]["ask_id"], message.body.get("summary", ""))
+        self._take_answer(unit["node"], message, ask_id=unit["relay"]["ask_id"], by=unit["relay"]["role"])
         unit.update(relay=None, active_at=self.clock())
-        self._correct_repos(scope.widened_in_play(self.state.context, (message.body.get("data") or {}).get("repos")))
+
+    def _take_answer(self, node: str, message, **said) -> None:
+        """A role's answer, relayed or consulted: journaled with its data, which widens the repos in play and tightens
+        the gates."""
+        data = message.body.get("data") or {}
+        self._log("answer", node, data, answer=message.body.get("summary", ""), **said)
+        self._correct_repos(scope.widened_in_play(self.state.context, data.get("repos")))
+        self._tighten_gates(data)
 
     def _keep_late_answer(self, message) -> None:
         """The answer of a relay nobody awaits any more: kept in the journal."""
@@ -420,7 +431,8 @@ class Run:
         elif policy == "park":
             self._end("parked")
         else:
-            self._escalate(f"gate.{node.target}", f"decision needed at gate {node.target}: approve or revise")
+            reason = self.state.context.get("gate_reasons", {}).get(node.target, "")
+            self._escalate(f"gate.{node.target}", f"decision needed at gate {node.target}: approve or revise{reason}")
 
     def _finish_node(self, node, result: str) -> None:
         self._log("node_result", node.name, result=result)

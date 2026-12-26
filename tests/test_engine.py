@@ -301,6 +301,87 @@ class TestQuestions(EngineCase):
         self.assertEqual(self.mail.answers[0], ("q9", "monolith"))
 
 
+class TestEscalatedQuestion(EngineCase):
+    """@product-decides-by-trust-C3: the question the owner receives says which role asks it."""
+
+    def test_c3_the_question_of_the_role_of_a_node_says_who_asks(self):
+        self.sessions.script("developer", [{"question": "monolith or split?", "to": "owner", "ask_id": "q9"}])
+        self.run_of(quick()).play(wait=False)
+        self.assertEqual(self.escalations()[0]["context"], "developer asks owner: monolith or split?")
+
+    def test_c3_the_question_of_a_relay_names_the_relayed_role(self):
+        self.sessions.script("developer", [{"question": "C3?", "to": "product", "ask_id": "q1"}])
+        self.sessions.script("product", [{"question": "0 € or hidden?", "to": "owner", "ask_id": "q2"}])
+        self.run_of(quick()).play(wait=False)
+        self.assertEqual(self.escalations()[0]["context"], "product asks owner: 0 € or hidden?")
+
+    def test_c3_the_question_of_a_consulted_role_is_journaled_and_says_who_asks(self):
+        self.sessions.script("developer", [{"result": "blocked"}])
+        self.sessions.script("product", [{"question": "0 € or hidden?", "to": "owner", "ask_id": "q2"}])
+        run = self.run_of(quick())
+        run.play(wait=False)
+        self.say("remedy", {"remedy": "consult", "role": "product", "instruction": "an empty account?"})
+        run.play(wait=False)
+        self.assertEqual(self.escalations()[-1]["context"], "product asks owner: 0 € or hidden?")
+        self.assertEqual([e["data"]["ask_id"] for e in self.store.kinds("question")], ["q2"])
+
+
+class TestRoleAnswers(EngineCase):
+    """A role's answer, relayed or consulted: journaled with its data, which may tighten the gates."""
+
+    HOLD = {"gates": {"merge": "ask"}, "note": "erases accounts"}
+    ASK = {"question": "0 € or hidden?", "to": "product", "ask_id": "q1"}
+
+    def gated(self):
+        return workflow("code", node("code", "role", "developer", {"done": "merge_gate", "blocked": "escalate"}),
+                        node("merge_gate", "gate", "merge", {"approve": "done", "revise": "park"}))
+
+    def _relayed(self, data: dict, merge: str = "skip"):
+        self.sessions.script("developer", [self.ASK, {"result": "done"}])
+        self.sessions.script("product", [{"result": "done", "summary": "0 €", "data": data}])
+        run = self.run_of(self.gated(), gates={"merge": merge})
+        return run.play(wait=False)
+
+    def test_c2_the_answer_of_a_relay_is_journaled_with_its_data_and_holds_the_merge(self):
+        """@product-decides-by-trust-C2"""
+        self.assertEqual(self._relayed(self.HOLD), "escalated")
+        [answer] = self.store.kinds("answer")
+        self.assertEqual((answer["data"]["note"], answer["data"]["answer"], answer["data"]["by"]),
+                         ("erases accounts", "0 €", "product"))
+        self.assertEqual(self.escalations()[0]["cause"], "gate.merge")
+
+    def test_c2_the_answer_of_a_consulted_role_is_journaled_with_its_data_and_holds_the_merge(self):
+        """@product-decides-by-trust-C2"""
+        self.sessions.script("developer", [{"result": "blocked"}, {"result": "done"}])
+        self.sessions.script("product", [{"result": "done", "summary": "0 €", "data": self.HOLD}])
+        run = self.run_of(self.gated())
+        run.play(wait=False)
+        self.say("remedy", {"remedy": "consult", "role": "product", "instruction": "an empty account?"})
+        self.assertEqual(run.play(wait=False), "escalated")
+        [answer] = self.store.kinds("answer")
+        self.assertEqual((answer["data"]["note"], answer["data"]["by"]), ("erases accounts", "product"))
+        self.assertEqual(self.escalations()[-1]["cause"], "gate.merge")
+
+    def test_c2_the_reason_of_a_held_gate_is_in_its_escalation(self):
+        """@product-decides-by-trust-C2"""
+        state = self.state(context={"gate_reasons": {"merge": ". Cannot be undone: erase the accounts"}})
+        self.sessions.script("developer", [{"result": "done"}])
+        self.run_of(self.gated(), state, gates={"merge": "ask"}).play(wait=False)
+        self.assertEqual(self.escalations()[0]["context"],
+                         "decision needed at gate merge: approve or revise. Cannot be undone: erase the accounts")
+
+    def test_c1_under_full_product_answers_and_nothing_leaves_the_run(self):
+        """@product-decides-by-trust-C1"""
+        self.assertEqual(self._relayed({}), "done")
+        self.assertEqual((self.mail.answers, self.escalations()), ([("q1", "0 €")], []))
+
+    def test_c1_under_review_only_the_merge_waits_for_the_director(self):
+        """@product-decides-by-trust-C1"""
+        self.assertEqual(self._relayed({}, merge="ask"), "escalated")
+        self.assertEqual(self.mail.answers, [("q1", "0 €")])
+        self.assertEqual([e["cause"] for e in self.escalations()], ["gate.merge"])
+
+
 class TestPendingQuestion(EngineCase):
     """#56: the developer asks again then reports `blocked` before the product's answer, which is thrown away."""
 

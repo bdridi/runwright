@@ -20,6 +20,7 @@ TYPES = ("Bug", "Task")
 JOURNAL_EVENTS = 12  # the last events of the run, attached to the issue
 SLUG_WORDS = 6  # the start of the message, in the signature of an `action.error` or a `question`
 MESSAGE_CAUSES = ("action.error", "question")
+ASKED_BY = re.compile(r"^\S+ asks \S+: ")  # how the run opens a question: not part of what was asked
 
 
 class DefectRefused(Exception):
@@ -75,6 +76,8 @@ def run_context(ports, run_id: str | None) -> dict:
 
 def signature_of(cause: str, workflow: str, node: str, detail: str = "") -> str:
     """`action.error` and `question` cover many cases: their signature also holds the start of the message (`detail`)."""
+    if cause == "question":
+        detail = ASKED_BY.sub("", detail)
     if cause in MESSAGE_CAUSES and (slug := _message_slug(detail)):
         cause = f"{cause}:{slug}"
     return f"{cause}@{workflow}.{node}"

@@ -84,7 +84,7 @@ class TestWorkflow(unittest.TestCase):
             node = next(results[r].next for r in ("ok", "done", "approved", "approve") if r in results)
         self.assertEqual(["home_worktree", "worktree", "code", "sync_base", "proof", "validate", "publish",
                           "report_validation",
-                          "wait_ci", "merge_gate", "merge", "cleanup", "home_cleanup"], path)
+                          "wait_ci", "choices", "merge_gate", "merge", "cleanup", "home_cleanup"], path)
 
     def test_quick_stays_bare(self):
         """E2 (#20): neither validation nor report, the green proof publishes."""

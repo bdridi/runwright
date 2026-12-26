@@ -18,6 +18,7 @@ BUILTIN = {
               ["ok", "conflict", "base_modified", "red"], "per repo"),
     "publish_issues": ("Publishes the drafts of a shaping as issues.", ["ok"], "once"),
     "comment_report": ("Posts the last report on the issue.", ["ok"], "once"),
+    "list_choices": ("Lists the run's choices in one comment on the issue.", ["ok"], "once"),
     "mark_verdict": ("Labels the issue with the qualify verdict.", ["ok"], "once"),
     "mark_outcome": ("Labels the issue with the spike outcome.", ["ok"], "once"),
     "comment_source": ("Posts the « Spiked in » line on the Spike's source issue.", ["ok"], "per repo"),

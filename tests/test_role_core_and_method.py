@@ -115,6 +115,29 @@ class BareCoreTest(unittest.TestCase):
                       shipped("developer", "SKILL.md").read_text(encoding="utf-8"))
 
 
+class ProductQuestionsTest(unittest.TestCase):
+    """@product-decides-by-trust-C1, C3: what the cores say of the product questions of a building run."""
+
+    def core(self, role: str) -> str:
+        return shipped(role, "SKILL.md").read_text(encoding="utf-8")
+
+    def test_c1_the_product_knows_who_decides_at_each_level_and_what_cannot_be_undone(self):
+        """@product-decides-by-trust-C1"""
+        for rule in ("## Product questions in a building run", "| `full` | you, always |", "| `review` | you, always |",
+                     "| `supervised`, or a project's own level | the director, on your recommendation |",
+                     "`stored-data`", "`sent-outside`", "`client-contract`", '{"choices": [{"question":',
+                     "git commit -m", "do not commit"):
+            with self.subTest(rule=rule):
+                self.assertIn(rule, self.core("product"))
+
+    def test_c3_the_architect_leaves_product_questions_to_the_asker_and_infeasible_choices_to_the_director(self):
+        """@product-decides-by-trust-C3"""
+        for rule in ("never ask product yourself", "infeasible or against an accepted ADR", "`--to owner`, whatever",
+                     "`by: director`"):
+            with self.subTest(rule=rule):
+                self.assertIn(rule, self.core("architect"))
+
+
 class LayersTest(LayerTestCase):
     def test_an_override_replaces_the_method_and_an_extend_adds_to_it(self):
         override = self.project_file("developer.override.md")

@@ -10,7 +10,7 @@ from dataclasses import asdict
 from pathlib import Path
 from unittest import mock
 
-from runwright import trust, actions, building, monitor, workflow
+from runwright import trust, actions, building, choices, monitor, workflow
 from runwright.adapters.fake_code_host import FakeCodeHost
 from runwright.adapters.fake_mail import FakeMail
 from runwright.adapters.fake_sessions import FakeSessions
@@ -151,7 +151,7 @@ class TestHeal(unittest.TestCase):
 
         self.assertEqual([n for n, _ in bench.results("h1")],
                          ["home_worktree", "worktree", "diagnose", "report_diagnosis", "diagnosis_gate", "remedy",
-                          "sync_base", "proof", "validate", "publish", "report_validation", "wait_ci", "merge_gate", "merge", "cleanup",
+                          "sync_base", "proof", "validate", "publish", "report_validation", "wait_ci", "choices", "merge_gate", "merge", "cleanup",
                           "home_cleanup"])
         comments = [body for _, number, body in bench.host.comments if number == 9]
         self.assertEqual(["**reproduced** — Qualification: defect. reproduced", "**approved** — red before, green now"],
@@ -203,6 +203,22 @@ class TestHeal(unittest.TestCase):
         self.assertIn("not_reproduced", bench.host.comments[-1][2])
         self.assertEqual([], bench.worktrees.worktrees)
 
+    def test_c4_a_heal_with_nothing_to_fix_still_lists_its_choices_on_the_issue(self):
+        """@product-decides-by-trust-C4"""
+        choice = {"question": "Is 2 ms too fast?", "choice": "it is expected", "reason": "cached",
+                  "refused": "slow it", "spec": "issue", "by": "product"}
+        for result in ("not_a_bug", "not_reproduced"):
+            with self.subTest(result):
+                self.setUp()
+                self.bench.sessions.script("diagnoser", [self.diagnosis(result, choices=[choice])])
+
+                self.bench.play(self.bench.run("heal", self.bench.state("heal", "h1", issue=9)))
+
+                listed = [comment.body for comment in self.bench.host.issue_comments(PROJECT, 9)
+                          if choices.is_comment(comment.body)]
+                self.assertEqual(1, len(listed))
+                self.assertIn("**Is 2 ms too fast?**", listed[0])
+
 
 class TestQuick(unittest.TestCase):
     def test_happy_quick_up_to_the_merge(self):
@@ -215,7 +231,7 @@ class TestQuick(unittest.TestCase):
 
         self.assertEqual([("home_worktree", "ok"), ("worktree", "ok"), ("code", "done"), ("sync_base", "ok"),
                           ("proof", "ok"), ("publish", "ok"),
-                          ("wait_ci", "ok"), ("merge_gate", "approve"), ("merge", "ok"), ("cleanup", "ok"),
+                          ("wait_ci", "ok"), ("choices", "ok"), ("merge_gate", "approve"), ("merge", "ok"), ("cleanup", "ok"),
                           ("home_cleanup", "ok")],
                          bench.results("q1"))
         pr = next(iter(bench.host.pulls.values()))
@@ -307,6 +323,51 @@ class TestQuick(unittest.TestCase):
         self.assertEqual("merged", bench.host.pulls[(PROJECT, 8)].state)
 
 
+class TestChoices(unittest.TestCase):
+    """@product-decides-by-trust-C2: the choices of a run are listed before the merge gate, which may hold them."""
+
+    def play_full(self, **choice) -> Bench:
+        bench = BenchWithoutCi()
+        bench.host.add_issue(PROJECT, 7, "Accounts list")
+        listed = {"question": "Closed accounts?", "choice": "erase them", "reason": "asked", "refused": "keep them",
+                  "spec": "issue", "by": "product", **choice}
+        # as `runwright report` does: the fake sessions send a report straight to the mailbox
+        data = choices.checked({"choices": [listed]}, {"id": "q1", "trust": "full"}, [], "q1:code:1:app")
+        bench.sessions.script("developer", [{**done("coded"), "data": data}])
+        bench.play(bench.run("quick", bench.state("quick", "q1", issue=7, mode="full")))
+        return bench
+
+    def test_c2_an_irreversible_choice_holds_the_merge_under_full_with_the_reason(self):
+        """@product-decides-by-trust-C2"""
+        bench = self.play_full(irreversible="stored-data")
+        self.assertEqual("merge_gate", bench.store.load_run("q1")["node"])
+        [escalation] = bench.store.events("q1", "escalation")
+        self.assertIn("Cannot be undone: Closed accounts? → erase them (stored user data).",
+                      escalation["data"]["context"])
+        self.assertIn("**Closed accounts?**", bench.host.issue_comments(PROJECT, 7)[0].body)
+
+    def test_c2_a_choice_that_can_be_undone_holds_nothing_under_full(self):
+        """@product-decides-by-trust-C2"""
+        bench = self.play_full(question="Empty account?", choice="it shows 0 €")
+        self.assertEqual("done", bench.store.load_run("q1")["status"])
+        self.assertIn("**Empty account?**", bench.host.issue_comments(PROJECT, 7)[0].body)
+
+    def test_c1_the_developer_gets_products_choice_and_goes_on_without_leaving_the_run(self):
+        """@product-decides-by-trust-C1"""
+        for level, status, escalated in (("full", "done", []), ("review", "escalated", ["gate.merge"])):
+            with self.subTest(level):
+                bench = BenchWithoutCi()
+                bench.host.add_issue(PROJECT, 7, "Accounts list")
+                bench.sessions.script("developer", [{"question": "An empty account?", "to": "product", "ask_id": "q1"},
+                                                    done("coded")])
+                bench.sessions.script("product", [done("it shows 0 €")])
+
+                self.assertEqual(status, bench.play(bench.run("quick", bench.state("quick", "q1", issue=7, mode=level))))
+
+                self.assertEqual(("q1", "it shows 0 €"), bench.mail.answers[0])
+                self.assertEqual(escalated, [e["data"]["cause"] for e in bench.store.events("q1", "escalation")])
+
+
 class TestBuild(unittest.TestCase):
     def build(self, bench, **kwargs):
         bench.host.add_issue(PROJECT, 7, "Add a wishlist")
@@ -326,7 +387,7 @@ class TestBuild(unittest.TestCase):
         nodes = [n for n, _ in bench.results("b1")]
         self.assertEqual(["home_worktree", "plan", "plan_gate", "worktree", "code", "sync_base", "proof",
                           "publish", "review", "code", "sync_base", "proof", "publish", "review", "wait_ci",
-                          "merge_gate", "merge", "cleanup", "home_cleanup"], nodes)
+                          "choices", "merge_gate", "merge", "cleanup", "home_cleanup"], nodes)
         self.assertIn(("plan_gate", "approve"), bench.results("b1"))
         self.assertEqual(["gate", "gate"], [k for k in bench.kinds("b1") if k == "gate"])  # plan and merge, passed
         self.assertEqual("merged", bench.host.pulls[(PROJECT, 8)].state)

@@ -140,6 +140,24 @@ class TestPrompt(unittest.TestCase):
     def test_c2_a_building_prompt_is_unchanged(self):
         self.assertIn("Item: issue acme/app#12\n\nWorkflow:", prompt(self.role, self.state, FakeNode("code"), ""))
 
+    def test_c1_under_full_and_review_the_prompt_says_product_settles(self):
+        """@product-decides-by-trust-C1"""
+        for level in ("full", "review"):
+            self.state.trust = level
+            self.assertIn(f"Trust level of this run: {level}. Product settles its product questions, without the "
+                          "director.", prompt(self.role, self.state, FakeNode("code"), ""))
+
+    def test_c3_under_any_other_level_the_prompt_says_the_director_decides(self):
+        """@product-decides-by-trust-C3"""
+        for level in ("supervised", "hands-off"):
+            self.state.trust = level
+            self.assertIn(f"Trust level of this run: {level}. The director decides its product questions, on "
+                          "product's recommendation.", prompt(self.role, self.state, FakeNode("code"), ""))
+
+    def test_a_shaping_prompt_says_nothing_of_who_settles_product_questions(self):
+        self.state.family = "shaping"
+        self.assertNotIn("Trust level", prompt(self.role, self.state, FakeNode("frame"), ""))
+
 
 if __name__ == "__main__":
     unittest.main()

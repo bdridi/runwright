@@ -5,11 +5,12 @@ import os
 import re
 import subprocess
 import time
+from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from runwright import backlog, branches, drafts, issue_block, scope
+from runwright import backlog, branches, choices, drafts, issue_block, scope
 from runwright.config import field_names, project_name, queue_settings
 from runwright.isolation import run_environment
 from runwright.ports.code_host import RateLimited
@@ -232,6 +233,18 @@ def comment_report(ctx: "ActionContext") -> "ActionResult":
     return ActionResult("ok", {})
 
 
+def list_choices(ctx: "ActionContext") -> "ActionResult":
+    """Keep the run's choices listed in the one comment of the issue, and tell the merge gate why to read them."""
+    listed = choices.listed(ctx.ports.store.events(ctx.state.id))
+    if not listed:
+        ctx.state.context.get("gate_reasons", {}).pop("merge", None)
+        return ActionResult("ok", {})
+    url = _write_choices(ctx, listed)
+    ctx.state.context.setdefault("gate_reasons", {})["merge"] = choices.gate_reason(listed, url)
+    ctx.state.context["choices"] = {"url": url, "by": dict(Counter(choice["by"] for choice in listed))}
+    return ActionResult("ok", {"url": url})
+
+
 def mark_verdict(ctx: "ActionContext") -> "ActionResult":
     """Set the label `verdict:<verdict>` of the last report on the issue, in place of any other `verdict:*` label (and
     turn an Opportunity with `not yet` into an Idea); a missing or unknown verdict raises an error: the run escalates without setting anything."""
@@ -339,9 +352,9 @@ def sync_base(ctx: "ActionContext") -> "ActionResult":
 
 ACTIONS = {"worktree": worktree, "proof": proof, "sync_base": sync_base, "push": push,
            "open_pull_request": open_pull_request, "wait_ci": wait_ci, "merge": merge, "publish_issues": publish_issues,
-           "comment_report": comment_report, "mark_verdict": mark_verdict, "mark_qualified": mark_qualified,
-           "mark_outcome": mark_outcome, "comment_source": comment_source, "close_issue": close_issue,
-           "cleanup": cleanup}
+           "comment_report": comment_report, "list_choices": list_choices, "mark_verdict": mark_verdict,
+           "mark_qualified": mark_qualified, "mark_outcome": mark_outcome, "comment_source": comment_source,
+           "close_issue": close_issue, "cleanup": cleanup}
 
 
 # --- project actions ---------------------------------------------------------------------------
@@ -668,6 +681,18 @@ def _close_answered(ctx: "ActionContext", answered: dict[int, list[str]], publis
         host.comment(project, number, f"{verb} " + ", ".join(f"#{published[key]}" for key in keys))
         host.close_issue(project, number)
         closed.append(number)
+
+
+def _write_choices(ctx: "ActionContext", listed: list[dict]) -> str:
+    """Write the choices comment of the issue, or bring it up to date; return its link."""
+    host, project, issue = ctx.ports.code_host, ctx.state.project, ctx.state.issue
+    posted = next((each for each in host.issue_comments(project, issue) if choices.is_comment(each.body)), None)
+    if posted is None:
+        return host.comment(project, issue, choices.comment_body("", ctx.state.id, listed))
+    body = choices.comment_body(posted.body, ctx.state.id, listed)
+    if body != "\n".join(posted.body.splitlines()):
+        host.edit_comment(project, posted.id, body)
+    return posted.url
 
 
 def _source_of(ctx: "ActionContext") -> int | None:

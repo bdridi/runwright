@@ -69,7 +69,7 @@ nodes:
     action: wait_ci
     for_each: repos
     on:
-      ok: merge_gate
+      ok: choices
       red:
         next: code
         max: 1
@@ -84,6 +84,11 @@ nodes:
     on:
       done: proof
       blocked: escalate
+  choices:
+    # Lists on the issue the choices product and the director made in the run; the merge gate gives their reason.
+    action: list_choices
+    on:
+      ok: merge_gate
   merge_gate:
     # According to the run's trust: `skip` merges alone; `ask` waits for the director (they merge the PR on GitHub, or
     # answer approve; revise sends back to the code with their instruction).

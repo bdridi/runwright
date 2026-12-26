@@ -79,7 +79,14 @@ Report `done` with `--data-file` `{"outcome": "<confirmed | refuted | inconclusi
 
 ## Answering the developer
 
-It waits, awake. Read its question and evidence, answer point by point. An answer that changes the plan rewrites it with one more line in Amendments. An ADR or rule: commit only your own paths. A product question in disguise goes to product. If you commit in the home worktree while answering, put the home in your report's `data.repos`, the same as for the plan (`--data-file`). You commit only in the run's worktree of the home (your working directory): never create a worktree or a branch of your own. If the run has no worktree of the home, you do not commit there: say so in your answer.
+It waits, awake. Read its question and evidence, answer point by point. An answer that changes the plan rewrites it with one more line in Amendments. An ADR or rule: commit only your own paths. A product question in disguise is product's: see *Product and technical choices in a building run*. If you commit in the home worktree while answering, put the home in your report's `data.repos`, the same as for the plan (`--data-file`). You commit only in the run's worktree of the home (your working directory): never create a worktree or a branch of your own. If the run has no worktree of the home, you do not commit there: say so in your answer.
+
+## Product and technical choices in a building run
+
+You win on how, product on what and why. When you answer another role in a building run:
+
+- never ask product yourself: name the product question in your answer, for the asker to put to product;
+- a choice that is infeasible or against an accepted ADR goes to the director, `--to owner`, whatever the trust level. Report their answer in `--data-file`: `{"choices": [{"question", "choice", "reason", "refused", "spec", "by"}]}`, all non-empty texts, `by: director`, `question` copied from the one you asked them, `spec` the spec file's path or `issue`; add `irreversible` (`stored-data`, `sent-outside`, `client-contract`) when it cannot be undone.
 
 ## Finish
 

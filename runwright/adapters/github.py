@@ -150,12 +150,16 @@ class GitHub:
     def set_issue_type(self, project: str, number: int, type: str) -> None:
         self._run(["issue", "edit", str(number), "--repo", project, "--type", type])
 
-    def comment(self, project: str, number: int, body: str) -> None:
-        self._run(["issue", "comment", str(number), "--repo", project, "--body-file", "-"], body)
+    def comment(self, project: str, number: int, body: str) -> str:
+        return self._run(["issue", "comment", str(number), "--repo", project, "--body-file", "-"], body).strip()
+
+    def edit_comment(self, project: str, id: int, body: str) -> None:
+        self._run(["api", "--method", "PATCH", f"repos/{project}/issues/comments/{id}", "-F", "body=@-"], body)
 
     def issue_comments(self, project: str, number: int) -> list[IssueComment]:
         """All the comments of the issue, oldest first. No GitHub `since`: it filters on `updated_at`."""
-        return [IssueComment(item["body"] or "", item["created_at"], (item.get("user") or {}).get("login", ""))
+        return [IssueComment(item["body"] or "", item["created_at"], (item.get("user") or {}).get("login", ""),
+                             item.get("id", 0), item.get("html_url", ""))
                 for item in self._paginated(f"repos/{project}/issues/{number}/comments")]
 
     def set_field(self, project: str, number: int, name: str, value: str) -> None:

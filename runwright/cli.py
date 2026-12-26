@@ -10,7 +10,7 @@ import uuid
 from dataclasses import asdict, replace
 from pathlib import Path
 
-from runwright import (actions, backlog, bridge, building, capacity, commands as director_commands, config_file, defects, dock as docking, finish, folder_trust, launch as launching, machine,
+from runwright import (actions, backlog, bridge, building, capacity, choices, commands as director_commands, config_file, defects, dock as docking, finish, folder_trust, launch as launching, machine,
                        publish as publishing, quota, rework, doctor as doctoring, doctor_report, effective, filing,
                        drafts as issue_drafts, instructions, journal, routing, scope, shipyard, upgrade as upgrading, workflow as workflows,
                        specs, terminal_window, waiting_snapshot, workspace as workspaces)
@@ -389,10 +389,21 @@ def _report(args, wiring) -> int:
     _require_run(ports, args.run)
     body = {"result": args.result, "summary": args.summary, **_unit_of(args)}
     if args.data_file:
-        body["data"] = _read_json(args.data_file)
+        body["data"] = _checked_data(ports, args, _read_json(args.data_file))
     ports.mail.send(f"run:{args.run}", "report", body, _worker_identity())
     print(f"Report {args.result!r} sent to run {args.run}.")
     return 0
+
+
+def _checked_data(ports: Ports, args, data):
+    """The data of a report as it is sent: the choices of a building run are checked and signed first."""
+    run = ports.store.load_run(args.run)
+    if run["family"] != "building" or not isinstance(data, dict) or "choices" not in data:
+        return data
+    try:
+        return choices.checked(data, run, ports.store.events(args.run), args.unit)
+    except choices.ChoiceError as error:
+        raise CommandError(str(error)) from error
 
 
 def _ask(args, wiring) -> int:

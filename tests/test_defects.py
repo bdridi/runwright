@@ -168,6 +168,10 @@ class TestSignature(unittest.TestCase):
         self.assertNotEqual(first, second)
         self.assertEqual("question:is-c-about-a-fixed-clock@build.code", first)
 
+    def test_who_asks_is_not_part_of_the_signature_of_a_question(self):
+        asked = defects.signature_of("question", "build", "code", "product asks owner: Is C1 about a fixed clock?")
+        self.assertEqual(defects.signature_of("question", "build", "code", "Is C1 about a fixed clock?"), asked)
+
     def test_an_action_error_keeps_its_message_slug(self):
         self.assertEqual("action.error:boom-happened@build.code",
                          defects.signature_of("action.error", "build", "code", "boom happened 42"))

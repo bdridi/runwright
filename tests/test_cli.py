@@ -254,6 +254,34 @@ class CliTest(CliCase):
         sent = self.ports.mail.messages_to(f"run:{run_id}", "report")[0]
         self.assertEqual((code, sent.sender, sent.body["data"]), (0, "w9", {"drafts": []}))
 
+    def report_choices(self, run_id: str, *listed: dict) -> tuple:
+        data = tempfile.NamedTemporaryFile("w", suffix=".json", delete=False)
+        json.dump({"choices": list(listed)}, data)
+        data.close()
+        self.addCleanup(os.unlink, data.name)
+        return self.call("report", "--run", run_id, "--unit", "u:1", "--result", "done", "--summary", "ok",
+                         "--data-file", data.name)
+
+    def test_c2_report_sends_the_checked_choices(self):
+        """@product-decides-by-trust-C2"""
+        run_id = self.launched()
+        erase = {"question": "Erase them?", "choice": "yes", "reason": "asked", "refused": "keep", "spec": "issue",
+                 "by": "product", "irreversible": "stored-data"}
+        self.assertEqual(0, self.report_choices(run_id, erase)[0])
+        [sent] = self.ports.mail.messages_to(f"run:{run_id}", "report")
+        self.assertEqual({"merge": "ask"}, sent.body["data"]["gates"])
+
+    def test_a_refused_report_sends_nothing(self):
+        run_id = self.launched()
+        code, _, err = self.report_choices(run_id, {"question": "Erase them?"})
+        self.assertEqual(1, code)
+        self.assertIn("`choice` must be a non-empty string", err)
+        self.assertEqual([], self.ports.mail.messages_to(f"run:{run_id}", "report"))
+
+    def test_the_choices_of_a_shaping_are_not_checked(self):
+        run_id = launch(self.ports, self.config, "shape", PROJECT, request="An idea")
+        self.assertEqual(0, self.report_choices(run_id, {"question": "?"})[0])
+
     def test_report_without_identity_signs_worker_unknown(self):
         run_id = self.launched()
         with mock.patch.dict(os.environ, {}, clear=False):
@@ -344,7 +372,7 @@ class CliTest(CliCase):
         shipyard = serve.call_args.kwargs["shipyard"]
         self.assertEqual({"workflows", "workflow", "blocks", "commands", "check", "save", "delete"}, set(shipyard))
         self.assertTrue(shipyard["workflows"](None)["workflows"])
-        self.assertEqual(15, len(shipyard["blocks"](None)["actions"]))
+        self.assertEqual(16, len(shipyard["blocks"](None)["actions"]))
         self.assertEqual((6, 19), tuple(len(shipyard["commands"](None)[kind]) for kind in ("slash", "terminal")))
 
     def test_the_shipyard_save_translates_the_refusal_with_its_runs(self):

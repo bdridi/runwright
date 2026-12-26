@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass, field
 
-from runwright import named, specs
+from runwright import named, specs, trust
 from runwright.config import plugin_root
 from runwright.instructions import reading
 from runwright.isolation import run_environment
@@ -34,6 +34,7 @@ def prompt(role: Role, state, node, instruction: str, unit_key: str = "") -> str
         f"Load the skill /runwright:{role.skill} ({_core(role)}) and play the role {role.name}.",
         f"Item: {_item(state)}",
         f"Workflow: {state.workflow}, node: {node.name}.",
+        _who_settles(state),
         f"You may write: {role.writes}." if role.writes else "",
         reading(role.name, role.skill, state.context.get("repo_path")),
         named.section(named.of(role.name, state.context.get("repo_path"))),
@@ -57,6 +58,15 @@ def _item(state) -> str:
     if state.issue is not None:
         return f"issue {state.project}#{state.issue}"
     return f"request for {state.project}: {state.request}"
+
+
+def _who_settles(state) -> str:
+    """A building run only: a shaping is decided with the director."""
+    if state.family != "building":
+        return ""
+    who = ("Product settles its product questions, without the director." if trust.product_decides(state.trust)
+           else "The director decides its product questions, on product's recommendation.")
+    return f"Trust level of this run: {state.trust}. {who}"
 
 
 def _reports(reports: dict) -> str:

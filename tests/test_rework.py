@@ -5,6 +5,7 @@ from datetime import datetime, timedelta
 
 from runwright import building, launch as launching, monitor, rework
 from runwright.ports.code_host import IssueComment
+from runwright import choices
 from tests.test_building import PROJECT, BuildingCase
 
 STATUS = "Runwright Status"
@@ -117,6 +118,12 @@ class CommentsSinceTest(ReworkCase):
         self.host.add_comment(PROJECT, 1, "after", "2026-12-01T10:00:01Z")
         found = rework.comments_since(self.host, PROJECT, 1, "2026-12-01T10:00:00.500Z")
         self.assertEqual(["after"], [c.body for c in found])
+
+    def test_the_choices_comment_is_not_taken_for_the_director_s_words(self):
+        self.host.add_comment(PROJECT, 1, f"{choices.MARK}\n### Choices", "2026-12-01T10:00:01Z")
+        self.host.add_comment(PROJECT, 1, "redo it", "2026-12-01T10:00:02Z")
+        for since in (None, "2026-12-01T10:00:00Z"):
+            self.assertEqual(["redo it"], [c.body for c in rework.comments_since(self.host, PROJECT, 1, since)])
 
     def test_c1_the_fake_keeps_what_is_commented_by_comment(self):
         self.host.comment(PROJECT, 1, "report")
