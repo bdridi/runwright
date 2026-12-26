@@ -22,26 +22,26 @@ The plugin root is two folders above this skill's base directory. Before playing
 RUNWRIGHT_HOME="$(mktemp -d)" python3 "<root>/cli/runwright" instructions --role <role>
 ```
 
-Keep the command as it is: the empty `RUNWRIGHT_HOME` keeps any machine file out. Read the files it prints, the director's philosophy included. Where it names the skill `/runwright:<skill>`, load `/runwright-shape:<skill>`.
+Keep the command as it is: the empty `RUNWRIGHT_HOME` keeps any machine file out. Read the files it prints, load the skills it names and follow the rules it prints (what the project's own config names and this session can read; nothing of a machine). Where it names the skill `/runwright:<skill>`, load `/runwright-shape:<skill>`.
 
 Two `runwright` commands run here, this resolver and `drafts` (step Publish), both with the empty `RUNWRIGHT_HOME`. Never call another one, even when a role's skill names it (`ask`, `report`). There is no run: ask the director in the session.
 
 ## Steps
 
 1. **Frame**: load `/runwright-shape:product`, read what the resolver prints for `product`, and frame the request with the director, in direct, one question at a time. When the Specs line says shaping stops here, stop: tell the director both ways out it names, and write nothing. Write each feature in `<specs>/features/<slug>.md`, one commit per feature written, never push the session's branch before the go.
-2. **Screens**, for a UI feature only: load `/runwright-shape:ux` and follow it, its §4 and the preview's branch included. First read the project's `AGENTS.md` and what the resolver prints for a rule on the preview: a line that puts the screenshots elsewhere than `preview/<slug>` or names the branch otherwise is reported to the director before any file is written, and `ux` is followed. Here there is no local network, so the director judges screenshots: do it for every UI feature, until their yes or their skip.
-   - A new screen: first the greyscale low-fidelity mockup (§3) with its states; once the director agrees the frame, the throwaway preview made of the real components. A change to an existing screen: the preview directly.
+2. **Screens**, for a UI feature only: follow the product's core, *The preview*, its branch included; how to design the screens belongs to the skills the session has. First read the project's `AGENTS.md` and what the resolver prints for a line on the preview: one that puts the screenshots elsewhere than `preview/<slug>` or names the branch otherwise is reported to the director before any file is written, and the product's core is followed. Here there is no local network, so the director judges screenshots: do it for every UI feature, until their yes or their skip.
+   - A new screen: first a greyscale low-fidelity mockup with its states; once the director agrees the frame, the throwaway preview made of the real components. A change to an existing screen: the preview directly.
    - Capture every state with the session's headless Chrome, on phone (390 x 664) and desktop, and check each image really has that width.
    - Show them in the session. Where the director cannot see an image there, push the preview branch and give the links. Nothing is agreed before they have seen it.
    - The app does not run here (a dependency, a backend you cannot reach): say why, never work around it, and offer the mockup alone or `Preview: skipped`. The feature can still become ready. An agreed mockup goes on `preview/<slug>` too.
 3. **Technical advice**: for the size (`small` or `medium`), the slices, *Blocked by*, the repos and the strategic ADRs, launch a subagent (the Agent tool) told to:
-   - load `/runwright-shape:architect`, run the resolver for `architect` (give it the command, `<root>` filled in) and read what it prints, its files and the director's philosophy;
+   - load `/runwright-shape:architect`, run the resolver for `architect` (give it the command, `<root>` filled in) and read what it prints, its files, the skills it names and the rules it prints;
    - read the specs on the branch, the code, the project's architecture documents (`docs/architecture*`, the `AGENTS.md`) and its ADRs (`docs/adr/`);
    - answer at shaping, point by point.
 
    Show its advice to the director as is; objections go back to step 1. An ADR it writes is committed on the session's branch, one commit per ADR.
 4. **Go**: only when the director says go.
-   - Write the drafts of the issues (the product's format; `spec` = the feature's file, `size` and `repos` from the advice) into a file outside the repo, in a `mktemp -d` folder: it is never committed. A UI feature's draft body ends with its `## Preview` section, or `Preview: skipped` (rule `ux`, §4).
+   - Write the drafts of the issues (the product's format; `spec` = the feature's file, `size` and `repos` from the advice) into a file outside the repo, in a `mktemp -d` folder: it is never committed. A UI feature's draft body ends with its `## Preview` section, or `Preview: skipped` (the product's core, *The preview*).
    - Push the session's branch: `git push -u origin HEAD`.
    - Open the pull request over REST: GitHub's GraphQL is blocked here, so every GitHub call is `gh api` on a REST path, never the `pr` or `issue` subcommands of `gh`. `<repo>` is the `owner/name` of `origin`, and the base is the repo's default branch (`gh api repos/<repo> --jq .default_branch`):
 

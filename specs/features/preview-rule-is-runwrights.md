@@ -1,5 +1,7 @@
 # The preview's rule is Runwright's: a project rule never moves it
 
+> **Changed on 2026-12-26 (bdridi/runwright#281, `named-rules-and-skills.md`).** The plugin no longer ships the skill `ux` nor the rule `R-preview-not-compared`. The preview's mechanics, still not overridable, are the section *The preview* of the product's core; the developer's and the reviewer's cores each say their part of « nobody compares to the pixel ».
+
 Source: interactive shaping with the director of 2026-12-16 (`shape-req-c6f7`), after the flownest J2 shaping.
 
 ## Problem

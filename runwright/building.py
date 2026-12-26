@@ -135,7 +135,8 @@ def _start_one(ports, config: dict, project: str, number: int, caller: str) -> s
         return f"waiting: {error}"
     except Exception as error:  # unreadable issue, malformed block
         return f"waiting: cannot start {project}#{number}: {error}"
-    return f"launched {run_id} ({_label(route)}){note}"
+    warnings = "".join(f"\n  {line}" for line in launching.unread_warnings(ports.store, run_id))
+    return f"launched {run_id} ({_label(route)}){note}{warnings}"
 
 
 def _rework_instruction(ports, config: dict, project: str, issue) -> str | None:

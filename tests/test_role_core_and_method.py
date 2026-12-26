@@ -8,7 +8,6 @@ from pathlib import Path
 from unittest import mock
 
 from runwright.instructions import RoleFile, describe, role_files
-from runwright.philosophy import section
 
 ROOT = Path(__file__).resolve().parent.parent
 RUN_ROLES = ("product", "architect", "developer", "diagnoser", "reviewer")
@@ -79,9 +78,41 @@ class ShippedCoreAndMethodTest(LayerTestCase):
 
     def test_the_description_names_the_core_skill_then_what_to_read(self):
         self.assertEqual(f"Core: the skill /runwright:developer ({shipped('developer', 'SKILL.md')})\n"
-                         f"Read your method before you start: {shipped('developer', 'method.md')}\n"
-                         f"{section('developer', str(self.project))}",
+                         f"Read your method before you start: {shipped('developer', 'method.md')}",
                          describe("developer", "developer", str(self.project)))
+
+
+class BareCoreTest(unittest.TestCase):
+    """Runwright ships bare (#281): a core holds what the roles need to work together, and sends to no text of the
+    plugin about how software is built."""
+
+    VALUES = ("**Say what is true.**", "**Validate before building.**", "**Ask rather than improvise.**",
+              "**Make the smallest change.**", "**Check, don't assume.**")
+
+    def test_each_core_holds_the_five_values_in_their_order(self):
+        for skill in SKILLS:
+            with self.subTest(skill=skill):
+                text = shipped(skill, "SKILL.md").read_text(encoding="utf-8")
+                places = [text.index(value) for value in self.VALUES]
+                self.assertEqual(sorted(places), places)
+                self.assertIn("## Values\n\nIn this order: when two of them conflict, the earlier one wins.", text)
+
+    def test_no_core_nor_method_speaks_of_a_philosophy_a_meditation_or_a_set(self):
+        for path in sorted(ROOT.glob("skills/*/*.md")) + sorted(ROOT.glob("plugins/*/skills/*/*.md")):
+            with self.subTest(file=path.relative_to(ROOT).as_posix()):
+                text = path.read_text(encoding="utf-8")
+                self.assertEqual([], re.findall(r"philosophy|meditation|\[philosophy\]|the set `|`bdd` rules", text))
+
+    def test_the_plugin_ships_no_rule_no_value_file_and_no_design_skill(self):
+        self.assertFalse((ROOT / "philosophy").exists())
+        self.assertEqual([], [name for name in ("ddd", "ux", "tdd", "clean-code") if (ROOT / "skills" / name).exists()])
+
+    def test_the_product_numbers_the_criteria_and_the_developer_tags_its_tests(self):
+        product = shipped("product", "SKILL.md").read_text(encoding="utf-8")
+        self.assertIn("numbered `C1`, `C2`... never renumbered", product)
+        self.assertIn("tagged with its feature, `@<slug>-Cn`", product)
+        self.assertIn("A test that proves a criterion carries its tag, `@<slug>-Cn`",
+                      shipped("developer", "SKILL.md").read_text(encoding="utf-8"))
 
 
 class LayersTest(LayerTestCase):

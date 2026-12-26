@@ -11,9 +11,9 @@ from datetime import datetime, timedelta, timezone
 from functools import partial
 from pathlib import Path
 
-from runwright import actions, branches, bridge, capacity, filing, instructions, launch, machine, monitor, philosophy, pricing, routing, terminal_window, tool_trust, triggers, upgrade
+from runwright import actions, branches, bridge, capacity, filing, instructions, launch, machine, monitor, named, pricing, routing, terminal_window, tool_trust, triggers, upgrade
 from runwright import workflow as workflows
-from runwright.config import FIELD_VALUES, director_statuses, field_names, load_config, queue_settings, runwright_home
+from runwright.config import FIELD_VALUES, director_statuses, field_names, layers as config_layers, load_config, queue_settings, runwright_home
 from runwright.ports.sessions import INSTALL_TMUX
 
 MACHINE = "machine"
@@ -55,7 +55,8 @@ def doctor(ports, config: dict, project: str | None = None, probe=_probe, window
     windows = windows or terminal_window.this_machine()
     checks = _machine_checks(ports, probe) + _guarded(MACHINE, "bridge terminal", partial(_bridge_terminal, config, windows))
     checks += _guarded(MACHINE, "roles", _machine_roles)
-    checks += _guarded(MACHINE, "philosophy", partial(_philosophy, MACHINE, None))
+    checks += _guarded(MACHINE, "philosophy", partial(_old_philosophy, MACHINE, runwright_home(), None))
+    checks += _guarded(MACHINE, "rules and skills", partial(_named, MACHINE, load_config(None)))
     if workflows.machine_dir().is_dir():  # without a folder, nothing to say (and nothing is created)
         checks += _guarded(MACHINE, "workflows", _machine_workflows)
     for alias, entry in projects.items():
@@ -264,22 +265,38 @@ def _role_files(scope: str, folder: Path, settings: dict) -> list[Check]:
     return found or [Check(OK, scope, "roles", f"{count} role file(s)" if count else "no role file")]
 
 
-# ---------- the philosophy of a layer ----------
+# ---------- what is left of the philosophy ----------
 
-def _philosophy(scope: str, project_dir: str | None, repos: list[dict] = ()) -> list[Check]:
-    """The structure of the philosophy of the machine, or of a project, never its prose; for a project, also the sets
-    its `AGENTS.md` names without its config listing them."""
-    problems = [*philosophy.layer_problems(project_dir), *_unlisted_sets(project_dir, repos)]
-    found = [Check(WARNING, scope, "philosophy", detail, fix) for detail, fix in problems]
-    return found or [Check(OK, scope, "philosophy", philosophy.layer_summary(project_dir))]
+def _old_philosophy(scope: str, folder: Path, project_dir: str | None) -> list[Check]:
+    """Runwright ships bare since #281: a `philosophy/` folder and `[philosophy] sets` are no longer read. Said, never
+    silently ignored; nothing to say, no line."""
+    where = f"{'~/.runwright' if scope == MACHINE else '.runwright'}/config.toml"
+    attach = f"name the rules and skills of each role in {where} ([roles.<role>] rules and skills)"
+    found = []
+    if (folder / "philosophy").is_dir():
+        found.append(Check(WARNING, scope, "philosophy", f"{folder / 'philosophy'} is no longer read",
+                           f"{attach}, then remove the folder"))
+    if _own_layer(project_dir).get("philosophy"):
+        found.append(Check(WARNING, scope, "philosophy", f"[philosophy] of {where} is no longer read",
+                           f"{attach}, then remove the table"))
+    return found
 
 
-def _unlisted_sets(project_dir: str | None, repos: list[dict]) -> list[tuple[str, str]]:
-    if not repos:
-        return []
-    return [(f"AGENTS.md names '{name}' but [philosophy] sets lacks it",
-             f'add "{name}" to [philosophy] sets in .runwright/config.toml')
-            for name in philosophy.unlisted_sets(project_dir, repos)]
+def _own_layer(project_dir: str | None) -> dict:
+    """What the config file of the scope itself gives: the machine's without a project, else the project's."""
+    return dict(config_layers(project_dir))["project" if project_dir else "machine"]
+
+
+# ---------- the rules and skills the config names ----------
+
+def _named(scope: str, settings: dict) -> list[Check]:
+    """What a role or an agent is named and cannot read; a project says only what the machine did not already say."""
+    problems = named.problems(settings)
+    if scope != MACHINE:
+        known = named.problems(load_config(None))
+        problems = [problem for problem in problems if problem not in known]
+    found = [Check(WARNING, scope, "rules and skills", detail, fix) for detail, fix in problems]
+    return found or [Check(OK, scope, "rules and skills", "every named rule and skill is readable")]
 
 
 # ---------- one project ----------
@@ -310,7 +327,8 @@ def _settings_checks(ports, alias: str, path: Path, settings: dict) -> list[Chec
     checks += _guarded(alias, "branches", partial(_branches, alias, path, settings))
     checks += _guarded(alias, "workflows", partial(_workflows, alias, path, settings))
     checks += _guarded(alias, "roles", partial(_role_files, alias, path / ".runwright" / "roles", settings))
-    checks += _guarded(alias, "philosophy", partial(_philosophy, alias, str(path), settings["repos"]))
+    checks += _guarded(alias, "philosophy", partial(_old_philosophy, alias, path / ".runwright", str(path)))
+    checks += _guarded(alias, "rules and skills", partial(_named, alias, {**settings, "project_dir": str(path)}))
     for repo in settings["repos"]:
         checks += _guarded(alias, f"repo {repo.get('name')}", partial(_repo, alias, path, repo))
     checks += _guarded(alias, "trust", partial(_trusts, ports, alias, path, settings))

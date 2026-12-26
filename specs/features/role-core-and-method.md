@@ -1,5 +1,7 @@
 # A role's method can be overridden or extended without touching its core
 
+> **Changed on 2026-12-26 (bdridi/runwright#281, `named-rules-and-skills.md`).** The core, the method, the overrides and the extends are unchanged. A core no longer lists meditations by moment: it holds the five values, and a role reads the rules and skills its config names, after its role files.
+
 Source: bdridi/runwright#112 (capability « philosophy of the director », slice a), interactive shaping with the
 director of 2026-12-07 (`shape-req-1b42`).
 

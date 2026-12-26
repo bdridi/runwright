@@ -11,10 +11,11 @@ from pathlib import Path
 from unittest import mock
 
 from runwright import cli, config_file, effective, machine
-from runwright.config import plugin_root
+from runwright.config import load_config, merge, plugin_root
 from tests.test_launch import make_ports
 
 DEFAULTS = (plugin_root() / "config" / "default.toml").read_text(encoding="utf-8")
+EXAMPLE = tomllib.loads((plugin_root() / "config" / "example.toml").read_text(encoding="utf-8"))
 
 ORCHARD = """\
 # The config of Orchard.
@@ -61,7 +62,7 @@ class _TemporaryFolders(unittest.TestCase):
 
 class ScenarioTest(_TemporaryFolders):
     def test_c1_a_new_project_keeps_its_active_lines_and_receives_each_project_setting_commented(self):
-        active = 'project = "acme/app"\n\n[proof]\ncommand = "make test"\n\n[philosophy]\nsets = ["tdd"]\n'
+        active = 'project = "acme/app"\n\n[proof]\ncommand = "make test"\n\n[ci]\nrequired = false\n'
         path = self.write_project_config(active)
         with contextlib.redirect_stdout(io.StringIO()):
             code = cli.main(["config", "--complete", "--project-dir", str(self.project)])
@@ -113,6 +114,49 @@ class ScenarioTest(_TemporaryFolders):
         self.assertEqual(f"{path}: already complete", config_file.complete(path, "project"))
         self.assertEqual(completed, path.read_text(encoding="utf-8"))
         self.assertEqual(tomllib.loads(ORCHARD), tomllib.loads(completed))
+
+
+class ExampleHarnessTest(_TemporaryFolders):
+    """The machine's and a project's file carry, commented, the example harness attached to each role (#281)."""
+
+    DEVELOPER = ('# rules = ["~/harness/kit/rules/tdd", "~/harness/kit/rules/clean-code", "~/harness/kit/rules/ddd"]\n'
+                 "#                                # the rules this role always reads")
+
+    def test_a_project_file_and_the_machine_file_show_the_example_commented(self):
+        for level in ("project", "machine"):
+            with self.subTest(level=level):
+                text, _ = config_file.completed('project = "acme/app"\n' if level == "project" else "", level)
+                self.assertIn(self.DEVELOPER, text)
+                self.assertIn('# skills = ["tdd", "clean-code"]\n', text)
+
+    def test_nothing_is_read_while_it_stays_commented(self):
+        self.write_project_config('project = "acme/app"\n')
+        config_file.complete(self.project / ".runwright" / "config.toml", "project")
+        config_file.complete(self.home / "config.toml", "machine")
+        for role in load_config(str(self.project))["roles"].values():
+            self.assertEqual(([], []), (role["rules"], role["skills"]))
+
+    def test_uncommenting_the_header_and_the_two_lines_of_a_role_attaches_the_example(self):
+        text, _ = config_file.completed('project = "acme/app"\n', "project")
+        before, header, after = text.partition("# [roles.developer]\n")
+        block, following, rest = after.partition("# [roles.diagnoser]\n")
+        for line in (EXAMPLE_LINE_RULES, 'skills = ["tdd", "clean-code"]'):
+            self.assertEqual(1, block.count(f"# {line}\n"), line)
+            block = block.replace(f"# {line}\n", f"{line}\n")
+        attached = tomllib.loads(before + header.removeprefix("# ") + block + following + rest)
+        self.assertEqual(EXAMPLE["roles"]["developer"], attached["roles"]["developer"])
+
+    def test_an_existing_file_gains_the_example_once(self):
+        path = self.write_project_config(ORCHARD)
+        config_file.complete(path, "project")
+        first = path.read_text(encoding="utf-8")
+        self.assertIn('[roles.reviewer]\nmodel = "opus"\n', first)
+        self.assertIn(f"# {EXAMPLE_LINE_RULES}\n", first)
+        config_file.complete(path, "project")
+        self.assertEqual(first, path.read_text(encoding="utf-8"))
+
+
+EXAMPLE_LINE_RULES = 'rules = ["~/harness/kit/rules/tdd", "~/harness/kit/rules/clean-code", "~/harness/kit/rules/ddd"]'
 
 
 class CompletedTest(_TemporaryFolders):
@@ -347,11 +391,26 @@ class CompleteCommandTest(_TemporaryFolders):
 
 
 class DefaultsDriftTest(unittest.TestCase):
-    """The template comes from the defaults themselves: uncommented in full, it gives them back."""
+    """The template comes from the defaults themselves: uncommented in full, it gives them back, with the rules and
+    skills of the example harness in place of the empty ones."""
 
-    def test_the_uncommented_machine_rendering_gives_all_the_defaults_back(self):
+    def test_the_uncommented_machine_rendering_gives_the_defaults_and_the_example_back(self):
         text, _ = config_file.completed("", "machine")
-        self.assertEqual(tomllib.loads(DEFAULTS), tomllib.loads(_uncommented(text.removeprefix(config_file.MACHINE_PREAMBLE))))
+        self.assertEqual(merge(tomllib.loads(DEFAULTS), EXAMPLE),
+                         tomllib.loads(_uncommented(text.removeprefix(config_file.MACHINE_PREAMBLE))))
+
+    def test_the_example_only_gives_rules_and_skills_to_roles_of_the_defaults(self):
+        self.assertEqual(["roles"], list(EXAMPLE))
+        for role, table in EXAMPLE["roles"].items():
+            self.assertIn(role, tomllib.loads(DEFAULTS)["roles"])
+            self.assertLessEqual(set(table), {"rules", "skills"}, role)
+            for entry in table.get("rules", []):
+                self.assertTrue(entry.startswith("~/harness/kit/rules/"), entry)
+
+    def test_by_default_no_role_and_no_agent_is_named_a_rule_or_a_skill(self):
+        defaults = tomllib.loads(DEFAULTS)
+        for table in (*defaults["roles"].values(), defaults["agents"]["first-mate"], defaults["agents"]["captain"]):
+            self.assertEqual(([], []), (table["rules"], table["skills"]))
 
     def test_each_machine_only_setting_exists_in_the_defaults(self):
         for dotted in config_file.MACHINE_ONLY:

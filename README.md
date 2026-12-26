@@ -262,6 +262,13 @@ Layered merge, the closest wins:
 The machine's and a project's files show everything that can be set: what is chosen is active, the rest is commented
 out, with its default. `runwright config --complete` (`--machine`) adds what is missing.
 
+**Rules and skills** are yours, and live where you keep them: the config names, per role, the rules it always reads
+(`[roles.<role>] rules`: files or folders of markdown files, written in its prompt, each under its file name) and the
+skills it loads before it starts (`skills`: a name looked up in `[skills] paths`, or a path). The first-mate and the
+captain take the same keys (`[agents.first-mate]`, machine only; `[agents.captain]`). By default a role is named
+nothing. The config files carry, commented, an example to start from: the harness https://github.com/bdridi/harness
+attached to each role (see [Your own rules and skills](docs/getting-started.md#your-own-rules-and-skills)).
+
 A role has a **core**, its skill (`skills/<skill>/SKILL.md`: what the other nodes and the engine read), and a
 **method**, its way of working (`skills/<skill>/method.md`). The machine (`~/.runwright/roles/`) then the project
 (`<project>/.runwright/roles/`) may replace the method (`<role>.override.md`) or add to it (`<role>.extend.md`;
@@ -269,16 +276,10 @@ A role has a **core**, its skill (`skills/<skill>/SKILL.md`: what the other node
 turn cites these files; the first-mate, the captain and `/runwright:shape` ask for theirs with
 `runwright instructions --role <role> [--project <p>]`.
 
-The **director's philosophy** is what every agent applies, in markdown and in the same layers (plugin,
-`~/.runwright/philosophy/`, `<project>/.runwright/philosophy/`): the values (`values.md`), always read, which
-stack from one layer to the next (a `values.md` with `off: true` discards those below and puts its text in their
-place); the rules (`rules/R-<name>.md`), filtered by role (`roles: [reviewer]`); the meditations
-(`meditations/<id>.md`, a `line` and the moments `when`), listed by moment and opened at that moment. The plugin ships
-a few default values, meditations and rules (`philosophy/`). Its rules are grouped by set (`tdd`,
-`bdd`, `ddd`, `clean-code`, `ux`): a project lists its own (`[philosophy] sets` in `.runwright/config.toml`, none
-by default), the reviewer always reads `clean-code` and the diagnoser `tdd`. A stronger layer replaces a rule or
-a meditation of the same name, or removes it (`off: true`). The core, the charters, the gates and trust always
-win. `runwright instructions` prints the same section, for the first-mate, the captain and `/runwright:shape`.
+Runwright ships **bare**: its roles and what they need to work together (each core holds five values, in their
+order: say what is true, validate before building, ask rather than improvise, make the smallest change, check, don't
+assume), and nothing about how software should be built. A `philosophy/` folder or a `[philosophy]` table from an older
+version is no longer read: `runwright doctor` says so, and the rules and skills named per role take their place.
 
 ## Developing
 

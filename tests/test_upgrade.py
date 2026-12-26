@@ -225,7 +225,7 @@ class UpgradeTest(unittest.TestCase):
         self.assertEqual([(title, group) for title, _, _, group, _ in opened],
                          [("first-mate", "machine"), ("captain CAP-1", "app")])
         self.assertEqual([tool for *_, tool in opened],
-                         [{"cli": "claude", "model": "sonnet"}, {"cli": "claude", "model": "opus"}])
+                         [{"cli": "claude", "model": "opus"}, {"cli": "claude", "model": "opus"}])
         self.assertIn("/runwright:first-mate", opened[0][1])
         self.assertEqual(opened[0][2], str(self.home))
         self.assertIn(f"RUNWRIGHT_CALLER={active}", opened[1][1].replace("'", ""))

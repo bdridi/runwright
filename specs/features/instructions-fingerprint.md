@@ -1,5 +1,7 @@
 # A run records the instructions it ran under
 
+> **Changed on 2026-12-26 (bdridi/runwright#281, `named-rules-and-skills.md`).** The fingerprint no longer lists `<layer>:philosophy/...` files nor the guides `ddd` and `ux`; it lists what the config names for each role, as `named:<role>/rules/<id>.md` and `named:<role>/skills/<name>/SKILL.md`.
+
 Source: bdridi/runwright#112 (capability « philosophy of the director », slice c), interactive shaping with the
 director of 2026-12-07 (`shape-req-1b42`).
 

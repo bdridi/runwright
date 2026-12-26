@@ -72,7 +72,7 @@ class TestRoleInstructions(unittest.TestCase):
     def test_without_a_layer_file_the_prompt_only_names_the_plugin_method(self):
         text = prompt(Role("developer", "developer", results=["done"]), self.state, FakeNode("code"), "")
         self.assertIn(f"Read your method before you start: {plugin_root() / 'skills/developer/method.md'}\n", text)
-        self.assertNotIn("Precedence: your core (the skill)", text)  # the philosophy has its own precedence
+        self.assertNotIn("Precedence: your core (the skill)", text)
 
     def test_a_role_without_a_method_or_file_has_nothing_to_read(self):
         text = prompt(Role("qa", "qa", results=["done"]), self.state, FakeNode("check"), "")

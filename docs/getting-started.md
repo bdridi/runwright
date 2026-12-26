@@ -64,6 +64,40 @@ the terminal you type it in. The terminal needs 77 columns or more; narrower, us
 Its marks, its keys, how to close it and the settings of Apple's Terminal are in
 [Running Runwright day to day](operating.md#the-bridge).
 
+### Your own rules and skills
+
+Runwright ships bare: a role has its own skill and its method, and no rule about how software should be built. You
+attach your own, role by role, in `~/.runwright/config.toml`, so every project of the machine reads them; the files
+stay where you keep them.
+
+```toml
+[roles.developer]
+rules  = ["~/harness/kit/rules/tdd", "~/harness/kit/rules/clean-code"]   # files, or folders of markdown files
+skills = ["tdd", "clean-code"]                                           # names, or paths of skill folders
+```
+
+- **A rule** is a markdown file of plain text, one rule per file; its file name, without `.md`, is its id. Its text
+  is written in the role's prompt, so keep it short. A folder gives every markdown file it holds, subfolders included
+  (a linked subfolder is not entered).
+- **A skill** is a folder with a `SKILL.md`. A name is looked up in `[skills] paths` (`~/.claude/skills`, then
+  `~/.agents/skills`, by default); the role is asked to load it before it starts, with the path of its file.
+- `[agents.first-mate]` and `[agents.captain]` take the same two keys. The first-mate serves every project: only the
+  machine's file names what it reads, by absolute paths.
+- A project's `.runwright/config.toml` may give its own list for a role: it replaces the machine's. A relative path
+  counts from the project's folder, so a project shared with a team commits its rules and names them.
+
+**An example to start from.** The machine's file and each project's file carry, commented, the harness
+https://github.com/bdridi/harness attached to each role (`config/example.toml` in the plugin). To use it:
+
+```sh
+git clone https://github.com/bdridi/harness ~/harness && ~/harness/install   # links its skills into ~/.claude/skills
+```
+
+then uncomment, for each role you want, its header (`[roles.developer]`) and its `rules` and `skills` lines. Nothing
+is read while they stay commented, and the harness knows nothing of Runwright: any other folder of rules and skills
+is attached the same way. `runwright instructions --role developer` shows what the role will read;
+`runwright doctor` warns of a path or a name it cannot find, and a launch says it too.
+
 ## 2. Prepare the project
 
 In the project folder: `/runwright:init-project`. It writes `.runwright/config.toml` (the project, its repos, the proof

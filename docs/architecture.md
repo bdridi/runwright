@@ -10,17 +10,13 @@
 plugins/runwright-shape/        the second plugin of the marketplace, "shape light" (ADR 0005, §14): `plugin.json` (name
                                 "runwright-shape", without `version`: each commit is one), its only own file
                                 `skills/shape-light/SKILL.md`, and relative symbolic links, never copies,
-                                to `runwright`, `config`, `philosophy` and `skills/{product,architect,ux,ddd}`, and `cli`
+                                to `runwright`, `config` and `skills/{product,architect}`, and `cli`
                                 to `bin` (claude.ai refuses a plugin that has a `bin/` folder)
 bin/runwright                   the CLI entry point: python3, adds the repo root to sys.path
 bin/runwright-launcher          the launcher copied to ~/.local/bin/runwright: runs the bin/runwright of the highest
                                 version in the Claude Code cache (standalone, no import of runwright)
 config/default.toml             the default configuration (roles, trust levels, charters, capacity, defaults)
 workflows/*.yaml                the built-in workflows: shape, build, quick, strict-quick, heal, qualify, spike
-philosophy/values.md            the plugin layer of the director's philosophy: its default values (§5); outside
-                                `skills/`, Claude Code loads nothing from `philosophy/` as a skill
-philosophy/meditations/*.md     the plugin layer of its meditations: the starting ones
-philosophy/rules/R-*.md         the plugin layer of its rules, grouped by set (`tdd`, `bdd`, `ddd`, `clean-code`, `ux`)
 skills/<name>/SKILL.md          roles (product, architect, developer, diagnoser, reviewer), agents (first-mate, captain),
                                 design guides (ddd, ux), setup, upgrade, init-project
 runwright/
@@ -41,8 +37,8 @@ runwright/
   messages.py                   envelopes: Message, Report, Escalation, Remedy; their (de)serialisation
   actions.py                    the built-in deterministic actions, by name
   roles.py                      the role table (skill, cli, model, allowed results) and the prompt of a turn
-  philosophy.py                 the director's philosophy in layers: values, rules, meditations; the section of the
-                                prompt (§5)
+  named.py                      the rules and skills the config names for a role or an agent, wherever they live:
+                                the files, the section of the prompt, what could not be read (§5)
   instructions.py               the resolution of a role layer by layer (core, method, extends), the instruction files
                                 of a project and their fingerprint
   isolation.py                  the variables that separate the parallel runs of a project: slot and ports (§10)
@@ -50,7 +46,8 @@ runwright/
                                 the project registry of the machine (`[projects.<alias>]`: `project`, `path`)
                                 `[specs] dir` (default `specs`): the root of the specs from the home repo's folder, `.` for that folder (§12)
   config_file.py                the commented config file: every setting of the defaults (their text), added as a comment
-                                to a project's or the machine's file
+                                to a project's or the machine's file; a role's `rules` and `skills` with the values
+                                of the example harness (`config/example.toml`)
   routing.py                    the single addressing rule (§6), the agents that judge
   dock.py                       the dock: state of the machine before an upgrade, its transitions (§8.4)
   launch.py                     the launch command (capacity, owner, Blocked by, trust); missions
@@ -334,31 +331,31 @@ then the additions, from machine to project, `<role>.md` before `<role>.extend.m
 only names the plugin method; otherwise it lists each file outside the core and says the precedence: the core, the
 charters, the gates and trust always win, then the project, the machine, the plugin.
 
-**The director's philosophy** (`runwright/philosophy.py`, ADR 0002). Three kinds of markdown texts, in layers:
-plugin (`philosophy/` at the plugin root) < machine (`~/.runwright/philosophy/`) < project
-(`<project>/.runwright/philosophy/`). `values.md` (the values, in full: those of the layers stack, each under
-the name of its own; a `values.md` whose front matter says `off: true` discards the values of the weaker layers,
-and its text, if it has one, is read in their place, unlike a rule), `rules/<id>.md`
-(a rule, whose id is the file name, `R-<kebab>`; front matter `roles`, absent: every agent, `first-mate`
-and `captain` included, and `set`, below) and `meditations/<id>.md` (front matter `line` and `when`, among the moments `start`, `scope`,
-`ask`, `blocked`, `red`, `report`). The front matter is a flat block between two `---` lines: `key: value`, the value
-being `true`, `false`, a list `[a, b]` or a string. An unclosed block or a line without `: ` leaves the file
-out, like a rule whose name is not an id. The rules and the meditations merge by id: the file of
-the strongest layer replaces that of a weaker one, and `off: true` removes the id (the projects that do not have this
-file still read it). `philosophy.section(role, project_dir)` returns the section of the
-prompt, right after what is to be read: the precedence, the values, the rules of the role in full, then the meditations
-listed by moment, path and line only (the core of each agent says to open them at that moment). Without any
-text, no section. When `runwright doctor` finds nothing to say, its `ok` line summarises the checked layer
-(`philosophy.layer_summary`): `values, 2 rule(s), 1 meditation(s)` (`values, ` only with a `values.md`); without
-text of its own, `none of its own, inherits the plugin's` (or `the machine's`, the closest weaker layer that has some);
-`no philosophy` when all are empty.
+**The rules and skills a role is named** (`runwright/named.py`, ADR 0002, amendment of 2026-12-26). The config
+names, per role, what it reads besides its role files: `[roles.<role>] rules` (files, or folders of markdown files,
+subfolders included; a linked subfolder is not entered) and `skills` (a name, looked up in the folders of
+`[skills] paths` in their order, or the path of a folder holding a `SKILL.md`). `~` is the home folder; a relative path
+counts from the project's folder. The files live anywhere and say nothing of Runwright: a rule's id is its file name
+without `.md`, and its text is written in the prompt as it is. The layers merge as for any setting: a list the project
+gives replaces the machine's for that role and that key. `named.of(role, project_dir)` returns the skills, the rules
+and the problems (`(finding, remedy)`: an entry not found, a folder without a rule, two files or two skills of one
+name, of which the first named is read). `named.section` is what the turn is told, after its role files: the skills to
+load before starting, each with its name and the path of its `SKILL.md` (a tool that has no skill of that name reads
+the file), then each rule under `### Rule <id>`. The first line of a prompt names the role's own skill the same way,
+`Load the skill /runwright:<skill> (<path>) and play the role <role>.`, so nothing relies on one agent tool.
+The agents have the same keys: `[agents.captain]`, machine then project, and `[agents.first-mate]`, read from the
+machine's config alone (it serves every project: a project's file never names anything for it, and a relative path is
+a problem); both read them through `runwright instructions`. `runwright doctor` warns of each problem (`rules and
+skills`; a project says only what the machine did not already say, and a relative path of the machine's config is
+checked with each project). A launch never refuses for one: `run_started` carries `unread`, one line per problem of
+the run's roles, only when there is one, and `runwright launch` and `runwright next` print it from there.
 
-**The rule sets.** A rule carrying `set` (`tdd`, `bdd`, `ddd`, `clean-code` or `ux`, `philosophy.SETS`) is only
-read if the project lists that set in `[philosophy] sets` (merged config, `[]` by default; `philosophy.sets`), or
-if the role always reads it (`philosophy.ALWAYS`: `clean-code` for the reviewer, `tdd` for the diagnoser); any other
-set name is never read. Its title in the section says so: `### Rule <id> (<layer>, set <set>)`. A rule without
-`set` only depends on `roles`. `runwright doctor` warns when the `AGENTS.md` of a repo of the project names a set the
-config does not list (`philosophy.unlisted_sets`).
+**Runwright ships bare** (#281). The plugin holds no rule, value file or meditation about how software is built, and
+no fixed list of sets: a `philosophy/` folder of a layer and `[philosophy] sets` are no longer read, and
+`runwright doctor` says so when one is left (`philosophy`: no line when there is nothing to say). What the roles need
+to work together is in their cores: the five values (*Values*), the numbering and the tag of the criteria (product,
+developer), the preview's mechanics (*The preview*, product) and « nobody compares to the pixel » (developer,
+reviewer).
 
 ## 6. Addresses and routing (`runwright/routing.py`)
 
@@ -412,16 +409,12 @@ it already reads; the dashboard never reads GitHub. `runwright dashboard` opens 
 
 **The instruction fingerprint** (`runwright/instructions.py`, ADR 0002): the `run_started` of a launched run or of an interactive shaping carries
 `instructions = {hash, files: [{path, hash}]}`. `path` is `<layer>:<path in the layer>`, never an absolute
-path: `plugin:skills/<skill>/SKILL.md` and `plugin:skills/<skill>/method.md` (the core and the method of each role,
-then the guides `ddd` and `ux`, `instructions.GUIDES`), `machine:roles/<file>`, `project:roles/<file>`
-(the overrides and the additions the prompt cites), `<layer>:philosophy/values.md`,
-`<layer>:philosophy/rules/<id>.md` and `<layer>:philosophy/meditations/<id>.md` (the effective philosophy, whatever
-the role: the values in force, the merged rules and meditations, `off: true` files included,
-after the role files of their layer; the rule of a set is only there if that set is read by a role, listed by
-the project or in `ALWAYS`), `project:AGENTS.md` (the home repo) and
+path: `plugin:skills/<skill>/SKILL.md` and `plugin:skills/<skill>/method.md` (the core and the method of each role),
+`machine:roles/<file>`, `project:roles/<file>` (the overrides and the additions the prompt cites), `named:<role>/skills/<name>/SKILL.md` and `named:<role>/rules/<id>.md` (what the config names for each role,
+§5: the role is part of the name, so a file two roles name is listed twice with one hash; an agent's are not in a
+run's fingerprint), `project:AGENTS.md` (the home repo) and
 `project:repos/<name>/AGENTS.md` (the others); an absent file is not there, nor a masked one (the method an
-override replaces, the override a stronger layer replaces, the philosophy text the same id masks, a
-malformed philosophy file or one without an id). `hash` is the sha256 of the content, that
+override replaces, the override a stronger layer replaces). `hash` is the sha256 of the content, that
 of the set covers the sorted (`path`, `hash`) pairs. `instruction_texts` keeps each text under its hash
 (eventStore port: `keep_instruction_text`, `instruction_text`).
 
@@ -495,7 +488,7 @@ questions(ask_id TEXT PRIMARY KEY, run TEXT, unit TEXT, addressee TEXT, question
 | `runwright upgrade [--restart-sessions]` | director (via `/runwright:upgrade`), never an agent | moves the machine to the version of the plugin being run (§8.1) |
 | `runwright dock [--park-gated] [--caller c]` | director, first-mate (never a captain) | docks the machine (§8.4) |
 | `runwright sail [--caller c]` | director, first-mate (never a captain) | puts it back to sea and relaunches the runs parked by the dock (§8.4) |
-| `runwright doctor [--project <alias\|owner/repo>]` | all | read-only: the machine (tools: git, python3, gh, claude and tmux, 3.8 at least, `gh auth`, launcher, version, the terminal application of the bridge (`failing` when Runwright cannot open it), its workflows when `~/.runwright/workflows/` exists, terminals, mailboxes read without acknowledging, captains, the models used in the last 7 days without a known price (a warning, §7.1)) and each registered project (registry, config, its own workflows, repos, the trust of each agent tool on each repo (`failing` when untrusted, `ok` when it cannot be read), queue fields, issue types (a warning naming each type of `filing.TYPES` the repo lacks), lanes (§8.5), `[branches]` table (§5), CI secrets), and, for the machine as for each project, the role files (suffixes, duplicates, redefined core sections: the structure, never the prose) and the philosophy of the layer (§5: a rule without an id in its name, a malformed front matter, a meditation with an unknown moment or without `line`, more than 12 meditations in force; for a project, a rule set an `AGENTS.md` names and `[philosophy] sets` lacks), one `ok`/`warning`/`failing` line per check; code 1 if there is a `failing`; `setup` and `upgrade` print it at their end without changing their code (`runwright/doctor.py`). Without `--project` (and at the end of `setup` and `upgrade`), the checks are noted in `~/.runwright/doctor.json` (`{captured_at, checks:[{status, scope, name, detail, fix}]}`, `runwright/doctor_report.py`): the runwright folder is never created for it |
+| `runwright doctor [--project <alias\|owner/repo>]` | all | read-only: the machine (tools: git, python3, gh, claude and tmux, 3.8 at least, `gh auth`, launcher, version, the terminal application of the bridge (`failing` when Runwright cannot open it), its workflows when `~/.runwright/workflows/` exists, terminals, mailboxes read without acknowledging, captains, the models used in the last 7 days without a known price (a warning, §7.1)) and each registered project (registry, config, its own workflows, repos, the trust of each agent tool on each repo (`failing` when untrusted, `ok` when it cannot be read), queue fields, issue types (a warning naming each type of `filing.TYPES` the repo lacks), lanes (§8.5), `[branches]` table (§5), CI secrets), and, for the machine as for each project, the role files (suffixes, duplicates, redefined core sections: the structure, never the prose), the rules and skills the config names and cannot read (§5, `rules and skills`) and what is left of a philosophy (§5: a `philosophy/` folder, a `[philosophy]` table, no longer read), one `ok`/`warning`/`failing` line per check; code 1 if there is a `failing`; `setup` and `upgrade` print it at their end without changing their code (`runwright/doctor.py`). Without `--project` (and at the end of `setup` and `upgrade`), the checks are noted in `~/.runwright/doctor.json` (`{captured_at, checks:[{status, scope, name, detail, fix}]}`, `runwright/doctor_report.py`): the runwright folder is never created for it |
 | `runwright report ...`, `runwright ask ...` | a worker | sends its report / its question to its run |
 | `runwright remedy <run> <remedy> [--node n] [--instruction t] [--role r] [--answer a] [--decided-alone] [--caller c]` | first-mate, captain | sends a remedy |
 | `runwright check [--as <address>]` | first-mate, captain | reads and acknowledges its mailbox (`first-mate` or `captain:<project>:<mission issue>`) |
@@ -508,8 +501,8 @@ questions(ask_id TEXT PRIMARY KEY, run TEXT, unit TEXT, addressee TEXT, question
 | `runwright statusline` | Claude Code (`--settings` of the first-mate and the captains) | notes the Claude quota in `~/.runwright/capacity/claude.json`, chains the user's statusline; never raises |
 | `runwright dashboard [--port 7800]` | director | the page; it gives the server the lanes (`lanes` provider, `capacity.view`, §8.5), the registry aliases (`aliases`) and, mission by mission, what its captain never does (`charter`, `config.captain_never`, ADR 0003); the Shipyard (menu between Missions and Costs, tabs Workflows, Building blocks and Commands) reads the workflow files, the building blocks and the director's commands through the `shipyard` provider (`shipyard.workflows`, `shipyard.workflow`, `shipyard.blocks`, `commands.view`), without playing them nor calling GitHub; its editor (*New workflow*, *Duplicate*, *Edit*) validates the text while typing (`shipyard.check`) and saves it (`shipyard.save`, wired by `cli._shipyard_save`) in the machine or project layer, never committing |
 | `runwright config --effective [--project p] [--issue N]` | all | read-only: each effective value, its layer (plugin, machine, project, mission, derived) and the covered values; with `--issue` (and `--project`), the workflow, trust and gates a launch would resolve and why, or what the live run froze (`runwright/effective.py`) |
-| `runwright config --complete [--machine] [--project p]` | director, `/runwright:init-project` | adds to the project's `.runwright/config.toml` (with `--machine`, to `~/.runwright/config.toml`, created if missing) each setting of `config/default.toml` it lacks, as a comment, with its default and explanation (a setting whose key is already commented in its table, whatever its value, is not missing); no existing line or value changes, safe to run again. A project receives everything but the machine-only settings (`config_file.MACHINE_ONLY`) (`runwright/config_file.py`) |
-| `runwright instructions --role <role\|first-mate\|captain> [--project <alias\|owner/repo>]` | all | read-only: what a turn of this role reads, resolved as in its prompt (§5): the skill of its core, the method, the layer files and the precedence, then the section of the director's philosophy, then the Specs line, or why shaping stops (§12). The project layer only exists if the folder holds `.runwright/config.toml` (that of `--project`, else the current one) and that `.runwright/` is not the machine's; an unknown role is refused. The first-mate (the project of the message it handles, none otherwise), the captain and `/runwright:shape` run it (`runwright/instructions.py`) |
+| `runwright config --complete [--machine] [--project p]` | director, `/runwright:init-project` | adds to the project's `.runwright/config.toml` (with `--machine`, to `~/.runwright/config.toml`, created if missing) each setting of `config/default.toml` it lacks, as a comment, with its default and explanation, or, for a role's `rules` and `skills`, with the value `config/example.toml` gives (the example harness attached to each role: uncommenting the role's header and the two lines is enough, and nothing is read meanwhile) (a setting whose key is already commented in its table, whatever its value, is not missing); no existing line or value changes, safe to run again. A project receives everything but the machine-only settings (`config_file.MACHINE_ONLY`) (`runwright/config_file.py`) |
+| `runwright instructions --role <role\|first-mate\|captain> [--project <alias\|owner/repo>]` | all | read-only: what a turn of this role reads, resolved as in its prompt (§5): the skill of its core, the method, the layer files and the precedence, then the skills and the rules its config names, then the Specs line, or why shaping stops (§12). The project layer only exists if the folder holds `.runwright/config.toml` (that of `--project`, else the current one) and that `.runwright/` is not the machine's; an unknown role is refused. The first-mate (the project of the message it handles, none otherwise), the captain and `/runwright:shape` run it (`runwright/instructions.py`) |
 | `runwright drafts --repo <owner/name> --drafts <file>` | the shape light skill (§14) | read-only, without database, port or GitHub: the file is a JSON of drafts or the description of a specs pull request (its ```` ```json # runwright-drafts ```` block); prints a JSON object, `{"runwright", "issues": [{key, title, body, type, milestone, blocked_by, status, size}]}`, the issues in dependency order, `status` and `size` as `{field, value}` (`[fields]`, and `[queue] proposed`, never `publish_as`); without `.runwright/config.toml` in the current folder, `runwright` is false and `type`, `milestone`, `status`, `size` are null (`runwright/drafts.py`) |
 | `runwright workflows` | all | lists and validates the workflows of each layer (§2), one per file, with its layer (`[machine, overrides plugin]`, `[plugin, overridden by machine]`); an invalid file says `INVALID`, its path and its line, code 1; the machine's are validated with the machine config |
 

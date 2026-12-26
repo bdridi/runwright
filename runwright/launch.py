@@ -13,7 +13,7 @@ import tomllib
 from dataclasses import asdict
 from datetime import UTC, datetime
 
-from runwright import actions, capacity, escalations, instructions, machine, quota, routing, scope, specs, tool_trust, triggers, trust as trusting, workflow as workflows, workspace
+from runwright import actions, capacity, escalations, instructions, machine, named, quota, routing, scope, specs, tool_trust, triggers, trust as trusting, workflow as workflows, workspace
 from runwright.config import dock_state, merge, migrated_capacity, plugin_version, project_config, project_name, registered_dir, registry_aliases, upgrade_lock
 from runwright.engine import Ports, RunState
 
@@ -632,10 +632,18 @@ def _start(ports: Ports, config: dict, state: RunState, flow) -> None:
     state.node = flow.start
     state.passes[flow.start] = 1
     fingerprint = instructions.fingerprint(ports.store, config)
+    unread = [finding for finding, _ in named.problems(config, agents=False)]
     ports.store.save_run(asdict(state))
     ports.store.append(state.id, "run_started", None, {"workflow": state.workflow, "trust": state.trust,
                                                        "gates": state.gates, "version": plugin_version(),
-                                                       "launched": True, "instructions": fingerprint})
+                                                       "launched": True, "instructions": fingerprint,
+                                                       **({"unread": unread} if unread else {})})
+
+
+def unread_warnings(store, run_id: str) -> list[str]:
+    """What the roles of a run could not read of the rules and skills their config names, as its launch journaled it."""
+    started = store.events(run_id, "run_started")
+    return [f"warning: {line}" for line in (started[0]["data"].get("unread") or [])] if started else []
 
 
 def _open_terminal(ports: Ports, config: dict, state: RunState) -> None:

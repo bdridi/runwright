@@ -99,9 +99,9 @@ class HealthyTest(DoctorCase):
         names = [line.split(": ")[1] for line in lines[:-1]]
         self.assertEqual(names, ["tool git", "tool python3", "tool gh", "tool claude", "tool tmux", "gh auth", "home",
                                  "launcher", "version", "terminal first-mate", "terminal monitor",
-                                 "terminal dashboard", "mailbox first-mate", "model prices", "bridge terminal", "roles", "philosophy",
+                                 "terminal dashboard", "mailbox first-mate", "model prices", "bridge terminal", "roles", "rules and skills",
                                  "registry", "config",
-                                 "capacity", "triggers", "branches", "workflows", "roles", "philosophy",
+                                 "capacity", "triggers", "branches", "workflows", "roles", "rules and skills",
                                  "repo orchard-api", "trust claude orchard-api", "queue field Runwright Status", "queue field Runwright Size",
                                  "queue field Runwright Trust", "issue types", "ci secrets orchard-api"])
 
@@ -445,122 +445,65 @@ class RoleFilesTest(DoctorCase):
                           "them into developer.extend.md"], self.role_lines("machine"))
 
 
-class PhilosophyTest(DoctorCase):
-    """The structure of a layer's philosophy: names, front matter, moments and cap, never the prose."""
+class NamedRulesAndSkillsTest(DoctorCase):
+    """What a role or an agent is named and cannot read (`named-rules-and-skills`, C3)."""
 
-    def project_text(self, name, content="mine\n"):
-        self.text(self.project_dir / ".runwright" / "philosophy" / name, content)
-
-    def machine_text(self, name, content="mine\n"):
-        self.text(self.home / "philosophy" / name, content)
-
-    def text(self, path, content):
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(content)
-
-    def meditation(self, name, when="[red]"):
-        self.project_text(f"meditations/{name}.md", f"---\nline: A line.\nwhen: {when}\n---\nWhy.\n")
-
-    def philosophy_lines(self, scope="orchard"):
+    def named_lines(self):
         checks, lines = self.run_doctor()
         self.assertFalse(doctor.has_failure(checks))
-        return [line for line in lines if f" {scope}: philosophy: " in line]
+        return [line for line in lines if ": rules and skills: " in line and not line.startswith("ok ")]
 
-    def test_a_rule_without_an_id_in_its_name_is_a_warning(self):
-        self.project_text("rules/red-test.md")
-        self.assertEqual(["warning orchard: philosophy: rules/red-test.md: a rule with no id in its file name -> name "
-                          "it R-<kebab-case>.md, e.g. R-red-test.md"], self.philosophy_lines())
+    def test_c3_the_machine_says_once_what_its_config_names_and_cannot_read(self):
+        (self.home / "config.toml").write_text('[roles.developer]\nrules = ["/nowhere/tddd"]\nskills = ["tdx"]\n'
+                                               '[agents.first-mate]\nskills = ["watch"]\n')
+        self.assertEqual(
+            ["warning machine: rules and skills: developer: skill 'tdx' not found -> install it in a folder of "
+             "[skills] paths, or give its path in skills in [roles.developer]",
+             "warning machine: rules and skills: developer: rule '/nowhere/tddd' not found -> fix the path, or remove "
+             "it from rules in [roles.developer]",
+             "warning machine: rules and skills: first-mate: skill 'watch' not found -> install it in a folder of "
+             "[skills] paths, or give its path in skills in [agents.first-mate]"], self.named_lines())
 
-    def test_an_unknown_moment_is_a_warning(self):
-        self.meditation("patience", "[later]")
-        self.assertEqual(["warning orchard: philosophy: meditations/patience.md: unknown moment 'later' -> use one of: "
-                          "start, scope, ask, blocked, red, report"], self.philosophy_lines())
-
-    def test_a_meditation_without_a_line_is_a_warning(self):
-        self.project_text("meditations/patience.md", "---\nwhen: [red]\n---\nWhy.\n")
-        self.assertEqual(["warning orchard: philosophy: meditations/patience.md: a meditation with no line -> add "
-                          "'line: <one sentence>' to its front matter"], self.philosophy_lines())
-
-    def test_an_off_file_needs_no_line(self):
-        self.project_text("meditations/amor-fati.md", "---\noff: true\n---\n")
-        self.assertEqual(["ok      orchard: philosophy: 0 rule(s), 1 meditation(s)"], self.philosophy_lines())
-
-    def test_more_meditations_in_force_than_the_cap_is_a_warning(self):
-        for number in range(4):  # 9 meditations of the plugin, 4 of the project
-            self.meditation(f"mine-{number}")
-        self.assertEqual(["warning orchard: philosophy: meditations/: 13 meditations in effect, the cap is 12 -> "
-                          "remove one, or turn one off with a file of the same name holding 'off: true'"],
-                         self.philosophy_lines())
-
-    def test_the_cap_is_counted_after_the_merge_without_the_off_ones(self):
-        for number in range(4):
-            self.meditation(f"mine-{number}")
-        self.project_text("meditations/amor-fati.md", "---\noff: true\n---\n")
-        self.assertEqual(["ok      orchard: philosophy: 0 rule(s), 5 meditation(s)"], self.philosophy_lines())
-
-    def test_a_malformed_front_matter_is_a_warning(self):
-        self.project_text("values.md", "---\nnever closed\n")
-        self.assertEqual(["warning orchard: philosophy: values.md: malformed front matter -> close the block with '---' "
-                          "and write each of its lines as 'key: value'"], self.philosophy_lines())
-
-    def test_the_machine_layer_is_checked_under_the_machine(self):
-        self.machine_text("rules/red-test.md")
-        self.assertEqual(["warning machine: philosophy: rules/red-test.md: a rule with no id in its file name -> name "
-                          "it R-<kebab-case>.md, e.g. R-red-test.md"], self.philosophy_lines("machine"))
-        self.assertEqual(["ok      orchard: philosophy: none of its own, inherits the machine's"],
-                         self.philosophy_lines())
-
-    def test_a_layer_without_text_says_it_inherits_from_the_plugin(self):
-        for scope in ("machine", "orchard"):
-            with self.subTest(scope=scope):
-                self.assertEqual([f"ok      {scope}: philosophy: none of its own, inherits the plugin's"],
-                                 self.philosophy_lines(scope))
-
-    def test_a_layer_with_only_values_counts_neither_a_rule_nor_a_meditation_too_many(self):
-        self.machine_text("values.md", "Readability first.\n")
-        self.assertEqual(["ok      machine: philosophy: values, 0 rule(s), 0 meditation(s)"],
-                         self.philosophy_lines("machine"))
-
-    def test_a_healthy_layer_is_ok(self):
-        self.project_text("values.md", "Readability first.\n")
-        self.project_text("rules/R-red-test.md", "Anything at all, never judged.\n")
-        self.meditation("patience")
-        self.assertEqual(["ok      orchard: philosophy: values, 1 rule(s), 1 meditation(s)"], self.philosophy_lines())
+    def test_c3_a_project_says_what_its_own_config_names_and_cannot_read(self):
+        with (self.project_dir / ".runwright" / "config.toml").open("a") as file:
+            file.write('[roles.reviewer]\nrules = ["rules/ours"]\n')
+        self.assertEqual(["warning orchard: rules and skills: reviewer: rule 'rules/ours' not found -> fix the path, "
+                          "or remove it from rules in [roles.reviewer]"], self.named_lines())
 
 
-class UnlistedSetTest(DoctorCase):
-    """An `AGENTS.md` naming a set that `[philosophy] sets` lacks: its rules do not apply."""
-
-    def agents_md(self, content):
-        (self.api / "AGENTS.md").write_text(content)
-
-    def lists(self, written):
-        with (self.project_dir / ".runwright" / "config.toml").open("a") as config:
-            config.write(f"[philosophy]\nsets = {written}\n")
-
-    def warning(self, name):
-        return (f"warning orchard: philosophy: AGENTS.md names '{name}' but [philosophy] sets lacks it -> "
-                f'add "{name}" to [philosophy] sets in .runwright/config.toml')
+class OldPhilosophyTest(DoctorCase):
+    """Runwright ships bare (#281): what is left of a philosophy is said, never silently ignored."""
 
     def philosophy_lines(self):
-        _, lines = self.run_doctor()
-        return [line for line in lines if " orchard: philosophy: " in line]
+        checks, lines = self.run_doctor()
+        self.assertFalse(doctor.has_failure(checks))
+        return [line for line in lines if ": philosophy: " in line]
 
-    def test_a_named_and_unlisted_set_is_a_warning(self):
-        self.agents_md("We do TDD.\n")
-        self.lists('["clean-code"]')
-        self.assertEqual([self.warning("tdd")], self.philosophy_lines())
+    def test_a_machine_and_a_project_without_any_say_nothing(self):
+        self.assertEqual([], self.philosophy_lines())
 
-    def test_a_named_and_listed_set_is_not_one(self):
-        self.agents_md("We do TDD.\n")
-        self.lists('["tdd"]')
-        self.assertEqual(["ok      orchard: philosophy: none of its own, inherits the plugin's"],
-                         self.philosophy_lines())
+    def test_a_philosophy_folder_left_in_a_layer_is_a_warning(self):
+        (self.home / "philosophy" / "rules").mkdir(parents=True)
+        (self.project_dir / ".runwright" / "philosophy").mkdir()
+        attach = "name the rules and skills of each role in {} ([roles.<role>] rules and skills), then remove the folder"
+        self.assertEqual(
+            [f"warning machine: philosophy: {self.home / 'philosophy'} is no longer read -> "
+             + attach.format("~/.runwright/config.toml"),
+             f"warning orchard: philosophy: {self.project_dir / '.runwright' / 'philosophy'} is no longer read -> "
+             + attach.format(".runwright/config.toml")], self.philosophy_lines())
 
-    def test_clean_code_in_prose_counts_but_not_a_file_name(self):
-        self.agents_md("Write clean code; see test_tdd.py and docs/ux-notes.md.\n")
-        self.lists("[]")
-        self.assertEqual([self.warning("clean-code")], self.philosophy_lines())
+    def test_the_sets_a_project_still_lists_are_a_warning(self):
+        with (self.project_dir / ".runwright" / "config.toml").open("a") as config:
+            config.write('[philosophy]\nsets = ["tdd"]\n')
+        self.assertEqual(["warning orchard: philosophy: [philosophy] of .runwright/config.toml is no longer read -> "
+                          "name the rules and skills of each role in .runwright/config.toml ([roles.<role>] rules "
+                          "and skills), then remove the table"], self.philosophy_lines())
+
+    def test_the_sets_of_the_machine_are_said_once_under_the_machine(self):
+        (self.home / "config.toml").write_text('[philosophy]\nsets = ["tdd"]\n')
+        self.assertEqual(["warning machine: philosophy: [philosophy] of ~/.runwright/config.toml is no longer read -> "
+                          "name the rules and skills of each role in ~/.runwright/config.toml ([roles.<role>] rules "
+                          "and skills), then remove the table"], self.philosophy_lines())
 
 
 class NoTmuxTest(DoctorCase):

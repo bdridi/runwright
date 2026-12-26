@@ -179,6 +179,12 @@ class NextTest(BuildingCase):
                          [line.partition("(")[2].rstrip(")") for line in lines])
         self.assertEqual([], self.store.events(kind="workflow_defaulted"))
 
+    def test_next_says_what_the_roles_of_the_run_it_launches_could_not_read(self):
+        self.config["roles"]["developer"] = {**self.config["roles"]["developer"], "rules": ["/nowhere/tddd"]}
+        self.host.add_issue(PROJECT, 1, type="Task", fields=ready_fields(**{"Runwright Size": "small"}))
+        line, = self.next_lines(1)
+        self.assertTrue(line.endswith("\n  warning: developer: rule '/nowhere/tddd' not found"), line)
+
     def test_in_a_mission_the_captain_only_launches_the_sub_issues_of_its_mission(self):
         self.host.add_mission(PROJECT, 9001, ORDERS.replace('["quick"]', '["quick", "strict-quick"]'))
         self.host.add_issue(PROJECT, 1, parent=9001, fields={"Runwright Size": "small"})
