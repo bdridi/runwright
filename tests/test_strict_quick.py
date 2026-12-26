@@ -2,6 +2,7 @@
 
 import unittest
 
+from runwright import choices
 from test_e2e import PROJECT, BenchWithoutCi, done
 
 APPROVED = {"result": "approved", "summary": "matches the issue"}
@@ -62,10 +63,23 @@ class TestStrictQuick(StrictQuickCase):
 
     def test_the_reviewer_escalates_without_pushing_anything(self):
         """E6."""
-        self.assertEqual("escalated", self.play({"result": "escalate", "summary": "sensitive zone"}))
+        self.assertEqual("escalated", self.play({"result": "escalate", "summary": "out of the feature's scope"}))
 
         self.assertEqual("validate.escalate", self.cause())
         self.assertEqual([], self.pushes())
+
+    def test_c1_an_approval_that_names_a_loss_publishes_then_waits_at_the_merge(self):
+        """@one-list-for-every-role-C1"""
+        found = {"irreversible": "stored-data", "effect": "the owner's note of every account", "by": "reviewer"}
+        # as `runwright report` does: the fake sessions send a report straight to the mailbox
+        data = choices.checked({"holds": [found]}, {"id": "q1", "trust": "full"}, [], "q1:validate:1:app")
+
+        self.assertEqual("escalated", self.play({**APPROVED, "data": data}))
+
+        self.assertEqual("gate.merge", self.cause())
+        [escalation] = self.bench.store.events("q1", "escalation")
+        self.assertIn("Found by the reviewer: the owner's note of every account", escalation["data"]["context"])
+        self.assertEqual(1, len(self.pushes()))
 
 
 if __name__ == "__main__":

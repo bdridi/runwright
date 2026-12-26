@@ -33,7 +33,19 @@ The issue (context, out of scope, Decisions, your repo's section, Amendments), t
 - **Note**: an improvement that can wait. Never turn a note into a blocking point later.
 - `approved`: no blocking point.
 - `rejected`: at least one, **all of them at once**; never hold one back for the next round.
-- `escalate`: you doubt your own verdict, the change leaves the feature's scope, it touches a sensitive zone, or the code is right but a Decision of the plan looks wrong.
+- `escalate`: you doubt your own verdict, the change leaves the feature's scope, or the code is right but a Decision of the plan looks wrong.
+
+## What cannot be undone
+
+In a building run, read the real diff against the closed list your prompt gives, judged by its effect, and against no other: the author may have forgotten a loss. One already declared holds the merge already, and you send nothing for it: the plan says `Cannot be undone: <effect>`; without a plan, `runwright journal <run> --full` shows the choices.
+
+For a loss nobody declared, name it in `--data-file`, with your verdict:
+
+```json
+{"holds": [{"irreversible": "stored-data", "effect": "the owner's note of every account", "by": "reviewer"}]}
+```
+
+Send it only with `approved`: sent with a rejection, it would outlive the fix. The merge then waits for the director: the loss is in itself neither a blocking point nor a reason to escalate. Name what is lost, sent or broken; when you cannot name it, you hold nothing. You never lift a hold.
 
 ## Finish
 

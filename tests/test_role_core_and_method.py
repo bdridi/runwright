@@ -167,6 +167,31 @@ class ArchitectChoicesTest(unittest.TestCase):
         self.assert_says("product", "found infeasible", "both views", "whatever the trust level", "word for word")
 
 
+class OneListTest(unittest.TestCase):
+    """@one-list-for-every-role-C1, C2, C3: the roles that may find a loss read the closed list, and no other."""
+
+    def text(self, role: str, name: str = "SKILL.md") -> str:
+        return shipped(role, name).read_text(encoding="utf-8")
+
+    def test_c1_the_reviewer_reads_the_diff_against_the_closed_list_and_reports_what_nobody_declared(self):
+        """@one-list-for-every-role-C1"""
+        for rule in ("the closed list your prompt gives", "`Cannot be undone: <effect>`",
+                     "`runwright journal <run> --full`", '{"holds": [{"irreversible": "stored-data", "effect":',
+                     '"by": "reviewer"', "only with `approved`", "you hold nothing", "You never lift a hold"):
+            with self.subTest(rule=rule):
+                self.assertIn(rule, self.text("reviewer"))
+
+    def test_c2_the_reviewer_no_longer_escalates_nor_blocks_for_a_sensitive_zone(self):
+        """@one-list-for-every-role-C2"""
+        self.assertNotIn("sensitive zone", self.text("reviewer") + self.text("reviewer", "method.md"))
+        self.assertIn("nothing in the harness or CI files the issue does not ask for",
+                      self.text("reviewer", "method.md"))
+        for reason in ("you doubt your own verdict", "the change leaves the feature's scope",
+                       "a Decision of the plan looks wrong"):
+            with self.subTest(reason=reason):
+                self.assertIn(reason, self.text("reviewer"))
+
+
 class LayersTest(LayerTestCase):
     def test_an_override_replaces_the_method_and_an_extend_adds_to_it(self):
         override = self.project_file("developer.override.md")

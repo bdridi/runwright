@@ -7,6 +7,6 @@
 - **Removed or weakened tests**: legitimate when the rule is gone or moved; blocking when a wanted behaviour is no longer pinned or a test was weakened to pass.
 - **The domain**: names from the glossary, behaviour in the model (the `ddd` rules, when your instructions hold them).
 - **The code**: the rules and `AGENTS.md`, including rules added on this branch.
-- **The scope**: nothing from out of scope; nothing in the harness, CI files or a sensitive zone.
+- **The scope**: nothing from out of scope; nothing in the harness or CI files the issue does not ask for.
 
 On a later round, check each previous point one by one, then review only what changed.
