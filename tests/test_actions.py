@@ -6,7 +6,8 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
-from runwright import actions, issue_block
+from runwright import actions, choices, issue_block
+from runwright.adapters.fake_code_host import FakeCodeHost
 from runwright.adapters.git_worktrees import GitWorktrees
 from runwright.adapters.sqlite_store import SqliteStore
 from runwright.engine import RunState
@@ -650,6 +651,118 @@ class TestActions(unittest.TestCase):
             self.assertEqual(lint(ctx).result, "ok")
         with mock.patch.object(actions, "_run", return_value=(2, "oops")):
             self.assertEqual(lint(ctx).result, "red")
+
+
+def _choice(question: str, choice: str = "it shows 0 €", by: str = "product", **more) -> dict:
+    return {"question": question, "choice": choice, "reason": "a person sees every account", "refused": "hide it",
+            "spec": "issue", "by": by, **more}
+
+
+class ListChoicesTest(unittest.TestCase):
+    """@product-decides-by-trust-C4: one comment on the issue lists the choices, each with its true author."""
+
+    def setUp(self):
+        self.host, self.store = FakeCodeHost(), SqliteStore(":memory:")
+        self.addCleanup(self.store.close)
+        self.host.add_issue("acme/app", 42, "Accounts list")
+
+    def chose(self, *listed: dict, run_id: str = "r1", kind: str = "answer") -> None:
+        self.store.append(run_id, kind, "code", {"choices": list(listed)})
+
+    def play(self, run_id: str = "r1", context: dict | None = None):
+        state = SimpleNamespace(id=run_id, project="acme/app", issue=42, context={} if context is None else context)
+        ctx = SimpleNamespace(state=state, ports=SimpleNamespace(code_host=self.host, store=self.store))
+        self.assertEqual("ok", actions.ACTIONS["list_choices"](ctx).result)
+        return state.context
+
+    def comment(self) -> str:
+        [posted] = self.host.issue_comments("acme/app", 42)
+        return posted.body
+
+    def bullets(self) -> list[str]:
+        return [line for line in self.comment().splitlines() if line.startswith("- ")]
+
+    def test_c4_two_choices_of_product_and_one_of_the_director_are_listed_in_one_comment(self):
+        """@product-decides-by-trust-C4"""
+        self.chose(_choice("Empty account?"), kind="worker_report")
+        self.chose(_choice("Which order?", "by name"), _choice("Which word?", "account", by="director"))
+        context = self.play()
+        self.assertEqual(choices.MARK, self.comment().splitlines()[0])
+        self.assertEqual("- **Empty account?** → it shows 0 €. Reason: a person sees every account. Refused: hide it. "
+                         "Spec: issue. Decided by product. <!-- run:r1 -->", self.bullets()[0])
+        self.assertEqual(3, len(self.bullets()))
+        self.assertIn("Decided by the director.", self.bullets()[2])
+        self.assertEqual({"product": 2, "director": 1}, context["choices"]["by"])
+        self.assertEqual(self.host.issue_comments("acme/app", 42)[0].url, context["choices"]["url"])
+
+    def test_c4_a_first_mate_and_a_captain_are_named(self):
+        """@product-decides-by-trust-C4"""
+        self.chose(_choice("A?", by="first-mate"), _choice("B?", by="captain"))
+        self.play()
+        self.assertIn("Decided by the first-mate.", self.bullets()[0])
+        self.assertIn("Decided by the captain.", self.bullets()[1])
+
+    def test_c4_a_later_run_adds_its_lines_to_the_same_comment(self):
+        """@product-decides-by-trust-C4"""
+        self.chose(_choice("Empty account?"))
+        self.play()
+        self.chose(_choice("Which order?"), run_id="r2")
+        self.play("r2")
+        self.assertEqual(["r1", "r2"], [line.split("run:")[1].split()[0] for line in self.bullets()])
+
+    def test_c4_a_run_replaces_its_own_lines_in_place(self):
+        """@product-decides-by-trust-C4"""
+        self.chose(_choice("Empty account?"))
+        self.play()
+        self.chose(_choice("Other?"), run_id="r2")
+        self.play("r2")
+        self.chose(_choice("Which order?"))
+        self.play()
+        self.assertEqual(["Empty account?", "Which order?", "Other?"],
+                         [line.split("**")[1] for line in self.bullets()])
+
+    def test_c4_a_replay_writes_nothing_more_and_a_choice_journaled_twice_is_listed_once(self):
+        """@product-decides-by-trust-C4"""
+        self.chose(_choice("Empty account?"))
+        self.chose(_choice("Empty account?"), kind="worker_report")
+        self.play()
+        written = len(self.host.calls)
+        self.play()
+        self.assertEqual(1, len(self.bullets()))
+        self.assertNotIn(("edit_comment", "acme/app", 1), self.host.calls[written:])
+        self.assertNotIn(("comment", "acme/app", 42), self.host.calls[written:])
+
+    def test_c4_without_a_choice_there_is_no_comment_and_no_reason(self):
+        """@product-decides-by-trust-C4"""
+        context = self.play(context={"gate_reasons": {"merge": "stale"}})
+        self.assertEqual([], self.host.issue_comments("acme/app", 42))
+        self.assertEqual({"gate_reasons": {}}, context)
+
+    def test_c4_a_text_on_several_lines_or_holding_a_mark_stays_one_line(self):
+        """@product-decides-by-trust-C4"""
+        self.chose(_choice("Empty\naccount?", "show 0\n\n- not <!-- run:r9 --> hide", by="director"))
+        self.play()
+        [bullet] = self.bullets()
+        self.assertIn("**Empty account?** → show 0 - not &lt;!-- run:r9 --&gt; hide.", bullet)
+        self.assertEqual(1, bullet.count("<!--"))
+
+    def test_c2_the_gate_reason_names_each_irreversible_choice_the_director_did_not_make(self):
+        """@product-decides-by-trust-C2"""
+        self.chose(_choice("Erase them?", "yes", irreversible="stored-data"), _choice("Empty account?"),
+                   _choice("Mail them?", "yes", by="director", irreversible="sent-outside"))
+        context = self.play()
+        self.assertEqual(f". Cannot be undone: Erase them? → yes (stored user data). Choices: {context['choices']['url']}",
+                         context["gate_reasons"]["merge"])
+        self.assertIn("Cannot be undone: stored user data.", self.bullets()[0])
+        self.assertIn("Cannot be undone: something sent outside.", self.bullets()[2])
+
+    def test_c2_without_one_the_gate_reason_gives_the_number_of_choices(self):
+        """@product-decides-by-trust-C2"""
+        self.chose(_choice("Empty account?"))
+        context = self.play()
+        self.assertEqual(f". 1 choice made in this run: {context['choices']['url']}", context["gate_reasons"]["merge"])
+        self.chose(_choice("Which order?"))
+        self.assertIn(". 2 choices made in this run: ", self.play()["gate_reasons"]["merge"])
 
 
 if __name__ == "__main__":

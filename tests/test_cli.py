@@ -372,7 +372,7 @@ class CliTest(CliCase):
         shipyard = serve.call_args.kwargs["shipyard"]
         self.assertEqual({"workflows", "workflow", "blocks", "commands", "check", "save", "delete"}, set(shipyard))
         self.assertTrue(shipyard["workflows"](None)["workflows"])
-        self.assertEqual(15, len(shipyard["blocks"](None)["actions"]))
+        self.assertEqual(16, len(shipyard["blocks"](None)["actions"]))
         self.assertEqual((6, 19), tuple(len(shipyard["commands"](None)[kind]) for kind in ("slash", "terminal")))
 
     def test_the_shipyard_save_translates_the_refusal_with_its_runs(self):

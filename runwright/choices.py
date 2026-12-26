@@ -2,16 +2,24 @@
 author (docs/architecture.md §1).
 
     checked(data, run, events, unit) -> dict
+    listed(events) -> list[dict]
+    comment_body(previous, run_id, choices) -> str
+    gate_reason(choices, url) -> str
 
 Pure logic, no port. What the report of a building run declares is checked here, once, before it is sent: the author
-and the words of a choice of the director come from the journal of the run, never from the report alone.
+and the words of a choice of the director come from the journal of the run, never from the report alone. The choices
+of a run are listed in one comment of the issue, which holds those of every run of the issue.
 """
 
 from runwright import trust
 
 FIELDS = ("question", "choice", "reason", "refused", "spec", "by")
 AUTHORS = ("product", "director")  # who a report may name; the journal tells when an agent answered in their place
-IRREVERSIBLE = ("stored-data", "sent-outside", "client-contract")  # the closed list of what cannot be undone
+IRREVERSIBLE = {"stored-data": "stored user data", "sent-outside": "something sent outside",
+                "client-contract": "a client's contract"}  # the closed list of what cannot be undone
+DECIDERS = {"product": "product", "director": "the director", "first-mate": "the first-mate", "captain": "the captain"}
+MARK = "<!-- runwright:choices -->"  # the first line of the comment: how it is found again
+TITLE = "### Choices"
 
 
 class ChoiceError(ValueError):
@@ -102,6 +110,55 @@ def _last(events: list[dict], *kinds: str) -> dict:
 
 def _flat(text: str) -> str:
     return " ".join(text.split())
+
+
+# ---------- the list ----------
+
+def listed(events: list[dict]) -> list[dict]:
+    """The choices the journal of a run holds, in order; an identical one once (a replay may journal it twice)."""
+    found = []
+    for event in events:
+        if event["kind"] in ("worker_report", "answer"):
+            found += [choice for choice in event["data"].get("choices", []) if choice not in found]
+    return found
+
+
+def is_comment(body: str) -> bool:
+    return body.splitlines()[:1] == [MARK]
+
+
+def comment_body(previous: str, run_id: str, choices: list[dict]) -> str:
+    """The comment with the lines of this run in place of those it had, else at the end; the others are kept."""
+    end = f"<!-- run:{run_id} -->"
+    lines = previous.splitlines() or [MARK, TITLE, ""]
+    place = next((index for index, line in enumerate(lines) if line.endswith(end)), len(lines))
+    others = [line for line in lines if not line.endswith(end)]
+    others[place:place] = [f"{_bullet(choice)} {end}" for choice in choices]
+    return "\n".join(others)
+
+
+def _bullet(choice: dict) -> str:
+    question, chosen, reason, refused, spec = (_one_line(choice[name])
+                                               for name in ("question", "choice", "reason", "refused", "spec"))
+    bullet = (f"- **{question}** → {chosen}. Reason: {reason}. Refused: {refused}. Spec: {spec}. "
+              f"Decided by {DECIDERS[choice['by']]}.")
+    if "irreversible" in choice:
+        bullet += f" Cannot be undone: {IRREVERSIBLE[choice['irreversible']]}."
+    return bullet
+
+
+def _one_line(text: str) -> str:
+    """On one line, without the marks of a hidden comment: a text could break the mark that ends its line."""
+    return _flat(text).replace("<!--", "&lt;!--").replace("-->", "--&gt;")
+
+
+def gate_reason(choices: list[dict], url: str) -> str:
+    """Why the director reads the choices before the merge, as it follows the text of the gate."""
+    final = [f"{_one_line(choice['question'])} → {_one_line(choice['choice'])} ({IRREVERSIBLE[choice['irreversible']]})"
+             for choice in choices if "irreversible" in choice and choice["by"] != "director"]
+    if final:
+        return f". Cannot be undone: {'; '.join(final)}. Choices: {url}"
+    return f". {len(choices)} choice{'s' if len(choices) > 1 else ''} made in this run: {url}"
 
 
 # ---------- the hold ----------

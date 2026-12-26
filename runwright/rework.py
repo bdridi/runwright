@@ -6,7 +6,7 @@ run that waits) chain it.
 
 from datetime import datetime
 
-from runwright import issue_block
+from runwright import choices, issue_block
 from runwright.triggers import Route
 from runwright.workflow import LAST
 
@@ -42,9 +42,11 @@ def ended_at(store, run_id: str) -> str | None:
 
 
 def comments_since(code_host, project: str, number: int, since: str | None) -> list:
-    """The issue's comments created after `since`, oldest first. Time decides, never the author (Runwright and the
-    director may share an account); instants compare as dates, the store writes milliseconds, GitHub does not."""
-    comments = code_host.issue_comments(project, number)
+    """The issue's comments created after `since`, oldest first, but the choices comment. Time decides, never the author
+    (Runwright and the director may share an account); instants compare as dates, the store writes milliseconds, GitHub
+    does not."""
+    comments = [comment for comment in code_host.issue_comments(project, number)
+                if not choices.is_comment(comment.body)]
     if since is None:
         return comments
     return [comment for comment in comments
