@@ -15,7 +15,7 @@ JSON API:
   start, `[{project, issue, title, url, workflow}]` according to `waiting.json`, minus those that have a live run;
   `null` without it: the queue is unknown);
   `{"version", "unchanged": true}` when the database has not moved since `since`;
-- `/api/runs?project=&status=&family=&workflow=&q=&page=&per_page=`: one page of the runs of a scope, the active ones
+- `/api/runs?project=&status=&family=&workflow=&q=&choices=&page=&per_page=`: one page of the runs of a scope, the active ones
   first (`run_list.py`); `status=running|needs|parked|done|failed` (`active`, kept for the old links: running
   and needs);
 - `/api/run/<id>`: a run (state, workflow drawn ahead, events, reports, costs; `issue_cost`, what its issue cost over

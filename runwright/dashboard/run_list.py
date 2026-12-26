@@ -15,6 +15,7 @@ GROUPS = {"running": ("running", "waiting"), "needs": ("escalated",), "active": 
 STATUS_CHOICES = ("", "running", "needs", "parked", "done", "failed")  # `""`: all
 PER_PAGE = 10
 MAX_PER_PAGE = 100
+WITH_CHOICES = ("json_extract(state_json, '$.context.choices.url') IS NOT NULL", [])
 FAMILY_ORDER = ("shaping", "building")  # then any other family, in alphabetical order
 
 
@@ -61,7 +62,8 @@ def _active_band(connection: sqlite3.Connection, scope: dict) -> dict:
 def _facets(connection: sqlite3.Connection, filters: dict, scope: dict) -> dict:
     return {"status": _status_facet(connection, _without(filters, "status")),
             "family": _family_facet(connection, _without(filters, "family"), scope),
-            "workflow": _workflow_facet(connection, _without(filters, "workflow"), scope, filters.get("family"))}
+            "workflow": _workflow_facet(connection, _without(filters, "workflow"), scope, filters.get("family")),
+            "choices": _count(connection, {**filters, "choices": WITH_CHOICES})}
 
 
 def _status_facet(connection: sqlite3.Connection, filters: dict) -> dict:
@@ -130,6 +132,8 @@ def _filters(query: dict) -> dict:
         found["status"] = _status_filter(query["status"])
     if query.get("q"):
         found["q"] = _text_filter(query["q"])
+    if query.get("choices"):
+        found["choices"] = WITH_CHOICES
     return found
 
 
