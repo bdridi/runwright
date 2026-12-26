@@ -178,6 +178,56 @@ class CompletedTest(_TemporaryFolders):
         self.assertIn("\n# [trust.full] ", result)
         self.assertNotIn("# [trust] ", result)
 
+    def test_a_commented_table_receives_its_missing_settings_under_its_own_header(self):
+        text = ('project = "acme/app"\n\n'
+                '# [roles.product]\n# skill = "product"\n# cli = "claude"\n# model = "opus"\n'
+                '# results = ["done", "revise", "blocked"]\n# writes = "specs and issue drafts, never code"\n\n'
+                '# [branches]\n# "*" = "feat"\n')
+        result, _ = config_file.completed(text, "project")
+        self.assertEqual(1, result.count("# [roles.product]\n"), result)
+        expected = merge(tomllib.loads(DEFAULTS), EXAMPLE)["roles"]["product"]
+        self.assertEqual(expected, tomllib.loads(_uncommented(result))["roles"]["product"])
+
+    def test_a_second_run_leaves_the_commented_table_under_one_header(self):
+        once, _ = config_file.completed('# [roles.product]\n# model = "opus"\n', "project")
+        twice, added = config_file.completed(once, "project")
+        self.assertEqual((once, 0, 1), (twice, added, twice.count("# [roles.product]\n")))
+
+    def test_a_commented_table_without_settings_receives_them_under_its_header(self):
+        text = '# [roles.product]\n\n# [branches]\n# "*" = "feat"\n'
+        result, _ = config_file.completed(text, "project")
+        self.assertEqual(1, result.count("# [roles.product]\n"), result)
+        self.assertIn("# [roles.product]\n# skill = ", result)
+
+    def test_a_commented_table_receives_its_settings_after_its_last_one_and_what_explains_it(self):
+        block = ('# [roles.product]\n# skill = "product"\n# model = "opus"\n'
+                 '#                                # why this model\n')
+        result, _ = config_file.completed(block + '\n# a note of mine\n', "project")
+        self.assertTrue(result.startswith("# max_exchange_rounds"), result)
+        self.assertRegex(result.partition(block)[2], r"\A# \w+ = ")
+
+    def test_a_commented_table_ends_at_an_active_line(self):
+        text = '# [roles.product]\n# skill = "product"\n[ci]\nrequired = false\n# timeout = 3\n'
+        result, _ = config_file.completed(text, "project")
+        self.assertRegex(result, r'# skill = "product"\n# cli = ')
+
+    def test_a_value_wrapped_over_several_commented_lines_is_not_cut(self):
+        wrapped = '# [roles.product]\n# results = [\n# "done",\n# "blocked",\n# ]\n'
+        result, _ = config_file.completed(wrapped, "project")
+        self.assertRegex(result.partition(wrapped)[2], r"\A# \w+ = ")
+        self.assertEqual(["done", "blocked"], tomllib.loads(_uncommented(result))["roles"]["product"]["results"])
+
+    def test_a_table_both_commented_and_active_receives_its_settings_in_the_active_one(self):
+        commented = '# [roles.reviewer]\n# model = "haiku"\n\n'
+        result, _ = config_file.completed(commented + '[roles.reviewer]\nmodel = "opus"\n', "project")
+        self.assertTrue(result.partition(commented)[2].startswith('[roles.reviewer]\nmodel = "opus"\n# '), result)
+        self.assertEqual(1, result.count("\n[roles.reviewer]\n"), result)
+
+    def test_a_commented_header_inside_a_multiline_value_receives_nothing(self):
+        text = 'note = """\n# [roles.product]\n"""\n'
+        result, _ = config_file.completed(text, "project")
+        self.assertEqual(tomllib.loads(text), tomllib.loads(result))
+
 
 class WriteValueTest(_TemporaryFolders):
     """`write_value` on what a director really keeps: the line changes, every other byte stays."""

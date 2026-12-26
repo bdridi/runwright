@@ -249,27 +249,79 @@ def _lines_by_table(text: str) -> set[tuple[tuple, str]]:
             active = current = tables[at]
         elif _is_active(line):
             current = active
-        elif re.match(r"#\s*\[", line):
-            current = _table_of(line[1:].lstrip()) or current
+        else:
+            current = _commented_table(line) or current
         found.add((current, line.rstrip()))
     return found
+
+
+def _commented_table(line: str) -> tuple | None:
+    """The path of the table a commented header line opens (`# [a.b]`); None if it is not one."""
+    return _table_of(line[1:].lstrip()) if re.match(r"#\s*\[", line) else None
 
 
 # ---------- where the added settings go ----------
 
 def _with_settings(text: str, settings: list[_Setting], headers: dict) -> str:
-    """The text and its added settings: in their table when the file has it, else at the end under its header."""
+    """The text and its added settings: in their table when the file has it, active or
+    else commented, else at the end under its header."""
     lines = text.splitlines(keepends=True)
     if lines and not lines[-1].endswith("\n"):
         lines[-1] += "\n"
     tables = _active_tables(lines)
-    inside = {table: _insertion_point(lines, tables, table) for table in {(), *tables.values()}}
+    active = {table: _insertion_point(lines, tables, table) for table in {(), *tables.values()}}
+    inside = {**_commented_places(lines), **active}
     for table, at in sorted(inside.items(), key=lambda item: item[1], reverse=True):
         added = _commented([line for setting in settings if setting.table == table for line in setting.lines])
         if added and at == 0 and lines:
             added.append("\n")
         lines[at:at] = added
     return "".join(lines + _appended(lines, [s for s in settings if s.table not in inside], headers))
+
+
+def _commented_places(lines: list[str]) -> dict:
+    """Each table the file opens with a commented header, and the place for its settings under the first one. A header
+    inside a multi-line value is not one."""
+    places = {}
+    for at, line in enumerate(lines):
+        table = _commented_table(line)
+        if table and table not in places and _between_statements(lines, at):
+            places[table] = _commented_insertion_point(lines, at)
+    return places
+
+
+def _commented_insertion_point(lines: list[str], header: int) -> int:
+    """After the last commented setting of the block, whole even when its value is wrapped over several comments, and
+    the indented comments that continue it; under the header when the block has no setting."""
+    end = _commented_block_end(lines, header)
+    last = max(at for at in range(header, end) if at == header or _is_commented_setting(lines[at]))
+    at = last + 1
+    while at < end and not _parses(_uncommented(lines[last:at])):
+        at += 1
+    while at < end and _continues_a_comment(lines[at]):
+        at += 1
+    return at
+
+
+def _commented_block_end(lines: list[str], header: int) -> int:
+    """The next header, commented or not, or the next active line."""
+    return next((at for at in range(header + 1, len(lines)) if _is_active(lines[at]) or _commented_table(lines[at])),
+                len(lines))
+
+
+def _is_commented_setting(line: str) -> bool:
+    """A `# <key> =` line, one space at most after `#`: the indented explanation lines do not count."""
+    uncommented = _uncommented([line])
+    return line.startswith("#") and not uncommented[:1].isspace() and bool(_assignment(uncommented)[0])
+
+
+def _uncommented(lines: list[str]) -> str:
+    return "".join(re.sub(r"^# ?", "", line) for line in lines)
+
+
+def _continues_a_comment(line: str) -> bool:
+    """An indented comment, as the defaults write the explanation of a setting."""
+    return bool(re.match(r"(# )?[ \t]+\S", line))
 
 
 def _active_tables(lines: list[str]) -> dict:
