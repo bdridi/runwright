@@ -18,6 +18,13 @@ class FirstMateSkillTest(unittest.TestCase):
             with self.subTest(agent):
                 self.assertNotIn("product question", skill(agent).lower())
 
+    def test_it_says_how_to_talk_to_the_director(self):
+        first_mate = skill("first-mate")
+        self.assertIn("## Talking to the director", first_mate)
+        for rule in ("> **Type** · subject · what you expect from them", "one table per project",
+                     "Never cite a ticket by its number alone", "block marked `text`", "one question per message"):
+            self.assertIn(rule, first_mate)
+
 
 if __name__ == "__main__":
     unittest.main()

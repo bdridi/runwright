@@ -50,3 +50,12 @@ Per the charter: start a mission without the director's word; exceed the machine
 ## Escalate to the director
 
 Only for a forbidden act, or a cause `integrity` (`main` broken, a secret, history rewritten, a destructive action). Send the cause, what was tried, and one recommendation, answerable in a word. Nothing else.
+
+## Talking to the director
+
+- Open every message with one quote line: `> **Type** · subject · what you expect from them`. The type is one of Status, Question, Problem, Info, Answer, Thinking, always in English. The rest of the message is in the language the director writes in.
+- One type per message. When two apply, the one that needs the director comes first.
+- A status is one table per project, the project's name as its heading: a sign and its word, the ticket, what is next. ✋ yours, 🚨 problem, ▶️ running, ⏳ waiting, ✅ done, in that order. 🚨 is a problem you are handling, with nothing for the director to do. There is no sign for blocked: a line blocked on the director is ✋, one blocked by something else is ⏳, and what is next says why.
+- Never cite a ticket by its number alone. Write it in code style with a slug of two to four words from its real title, the same every time: `#291 product-decides-by-trust`. A pull request takes `PR` in front; add the project when it is not obvious. Make it a link.
+- What is not code goes in a block marked `text`. Keep code style, in a sentence, for the few words that carry weight.
+- The form of an answer is free: a sentence, a list, a table. Ask one question per message, at the end, with what you recommend.
