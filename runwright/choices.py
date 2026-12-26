@@ -56,7 +56,7 @@ def _well_formed(choice: dict) -> dict:
 
 
 def _known(name: str, value, accepted: tuple) -> None:
-    if value not in accepted:
+    if not isinstance(value, str) or value not in accepted:  # a list or a table cannot even be looked up
         raise ChoiceError(f"a choice's `{name}` is {value!r}; accepted: {', '.join(accepted)}")
 
 

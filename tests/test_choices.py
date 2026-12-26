@@ -59,6 +59,12 @@ class RefusedChoiceTest(CheckedCase):
         refusal = self.refusal({"choices": [{**EMPTY_ACCOUNT, "irreversible": "yes"}]})
         self.assertIn("`irreversible` is 'yes'; accepted: stored-data, sent-outside, client-contract", refusal)
 
+    def test_a_way_of_not_being_undone_that_is_not_a_text_is_refused_the_same_way(self):
+        for wrong in (["stored-data"], {"stored-data": True}, 1):
+            refusal = self.refusal({"choices": [{**EMPTY_ACCOUNT, "irreversible": wrong}]})
+            self.assertIn(f"`irreversible` is {wrong!r}; accepted: stored-data, sent-outside, client-contract",
+                          refusal)
+
     def test_c3_product_signs_no_choice_when_the_director_decides(self):
         """@product-decides-by-trust-C3"""
         for level in ("supervised", "hands-off"):
