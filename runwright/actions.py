@@ -235,14 +235,23 @@ def comment_report(ctx: "ActionContext") -> "ActionResult":
 
 def list_choices(ctx: "ActionContext") -> "ActionResult":
     """Keep the run's choices listed in the one comment of the issue, and tell the merge gate why to read them."""
-    listed = choices.listed(ctx.ports.store.events(ctx.state.id))
-    if not listed:
+    events = ctx.ports.store.events(ctx.state.id)
+    if not choices.journaled(events):
         ctx.state.context.get("gate_reasons", {}).pop("merge", None)
         return ActionResult("ok", {})
+    listed = choices.listed(events)
     url = _write_choices(ctx, listed)
-    ctx.state.context.setdefault("gate_reasons", {})["merge"] = choices.gate_reason(listed, url)
-    ctx.state.context["choices"] = {"url": url, "by": dict(Counter(choice["by"] for choice in listed))}
-    return ActionResult("ok", {"url": url})
+    reason = choices.gate_reason(listed, choices.dropped(events), url)
+    ctx.state.context.setdefault("gate_reasons", {})["merge"] = reason
+    _note_choices(ctx.state.context, listed, url)
+    return ActionResult("ok", {"url": url} if url else {})
+
+
+def _note_choices(context: dict, listed: list[dict], url: str | None) -> None:
+    if listed:
+        context["choices"] = {"url": url, "by": dict(Counter(choice["by"] for choice in listed))}
+    else:
+        context.pop("choices", None)
 
 
 def mark_verdict(ctx: "ActionContext") -> "ActionResult":
@@ -683,12 +692,13 @@ def _close_answered(ctx: "ActionContext", answered: dict[int, list[str]], publis
         closed.append(number)
 
 
-def _write_choices(ctx: "ActionContext", listed: list[dict]) -> str:
-    """Write the choices comment of the issue, or bring it up to date; return its link."""
+def _write_choices(ctx: "ActionContext", listed: list[dict]) -> str | None:
+    """Write the choices comment of the issue, or bring it up to date; return its link. None when the issue has no
+    such comment and there is nothing to list."""
     host, project, issue = ctx.ports.code_host, ctx.state.project, ctx.state.issue
     posted = next((each for each in host.issue_comments(project, issue) if choices.is_comment(each.body)), None)
     if posted is None:
-        return host.comment(project, issue, choices.comment_body("", ctx.state.id, listed))
+        return host.comment(project, issue, choices.comment_body("", ctx.state.id, listed)) if listed else None
     body = choices.comment_body(posted.body, ctx.state.id, listed)
     if body != "\n".join(posted.body.splitlines()):
         host.edit_comment(project, posted.id, body)

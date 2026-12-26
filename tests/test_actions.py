@@ -768,6 +768,30 @@ class ListChoicesTest(unittest.TestCase):
                       context["gate_reasons"]["merge"])
         self.assertIn("Cannot be undone: they are erased (stored user data).", self.bullets()[0])
 
+    ERASE_NOTES = _choice("Keep the notes?", "they are erased", by="architect", irreversible="stored-data",
+                          effect="the owner's note of every account")
+
+    def test_c2_a_revised_plan_leaves_the_comment_and_the_reason_says_the_choice_was_dropped(self):
+        """@architect-decides-by-trust-C2"""
+        self.chose(self.ERASE_NOTES, kind="worker_report")
+        self.play()
+        self.chose(kind="worker_report")
+        context = self.play(context={"choices": {"url": "stale"}})
+        url = self.host.issue_comments("acme/app", 42)[0].url
+        self.assertEqual([], self.bullets())
+        self.assertNotIn("choices", context)
+        self.assertEqual(f". Held for a choice since dropped: Keep the notes? → they are erased. Choices: {url}",
+                         context["gate_reasons"]["merge"])
+
+    def test_c2_a_choice_dropped_before_it_was_ever_listed_opens_no_comment(self):
+        """@architect-decides-by-trust-C2"""
+        self.chose(self.ERASE_NOTES, kind="worker_report")
+        self.chose(kind="worker_report")
+        context = self.play()
+        self.assertEqual([], self.host.issue_comments("acme/app", 42))
+        self.assertEqual(". Held for a choice since dropped: Keep the notes? → they are erased",
+                         context["gate_reasons"]["merge"])
+
     def test_c2_without_one_the_gate_reason_gives_the_number_of_choices(self):
         """@product-decides-by-trust-C2"""
         self.chose(_choice("Empty account?"))

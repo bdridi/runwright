@@ -179,6 +179,47 @@ class SignatureTest(CheckedCase):
         self.assertEqual([EMPTY_ACCOUNT], self.reported(EMPTY_ACCOUNT, "worker:unknown")["choices"])
 
 
+def reported(node: str, *listed: dict, repo: str | None = None) -> dict:
+    return {"kind": "worker_report", "node": node, "data": {"repo": repo, "choices": list(listed)}}
+
+
+class CurrentChoicesTest(unittest.TestCase):
+    """@architect-decides-by-trust-C2, C4: only the choices that still stand are listed."""
+
+    KEPT = {**EMPTY_ACCOUNT, "question": ERASE["question"], "choice": "they are kept"}
+
+    def test_c2_a_new_report_of_a_node_replaces_the_choices_of_its_previous_one(self):
+        """@architect-decides-by-trust-C2"""
+        events = [reported("plan", ERASE), reported("plan", EMPTY_ACCOUNT)]
+        self.assertEqual([EMPTY_ACCOUNT], choices.listed(events))
+        self.assertEqual([], choices.listed([reported("plan", ERASE), reported("plan")]))
+
+    def test_c2_the_reports_of_two_repos_of_a_node_both_stand(self):
+        """@architect-decides-by-trust-C2"""
+        events = [reported("code", ERASE, repo="api"), reported("code", EMPTY_ACCOUNT, repo="web")]
+        self.assertEqual([ERASE, EMPTY_ACCOUNT], choices.listed(events))
+
+    def test_c4_the_last_choice_on_a_question_is_the_one_listed(self):
+        """@architect-decides-by-trust-C4"""
+        events = [event("answer", choices=[ERASE]), event("answer", choices=[self.KEPT])]
+        self.assertEqual([self.KEPT], choices.listed(events))
+
+    def test_c2_an_irreversible_choice_that_no_longer_stands_was_dropped(self):
+        """@architect-decides-by-trust-C2"""
+        for later in (reported("plan"), reported("plan", self.KEPT)):
+            self.assertEqual([ERASE], choices.dropped([reported("plan", ERASE), later]))
+
+    def test_c2_nothing_was_dropped_while_the_question_keeps_an_irreversible_choice(self):
+        """@architect-decides-by-trust-C2"""
+        reworded = {**ERASE, "choice": "they are erased after a year"}
+        self.assertEqual([], choices.dropped([reported("plan", ERASE), reported("plan", reworded)]))
+
+    def test_c2_a_choice_that_held_nothing_is_never_said_dropped(self):
+        """@architect-decides-by-trust-C2"""
+        directors = {**ERASE, "by": "director"}
+        self.assertEqual([], choices.dropped([reported("plan", directors, EMPTY_ACCOUNT), reported("plan")]))
+
+
 class HoldTest(CheckedCase):
     def test_c2_a_choice_that_cannot_be_undone_holds_the_merge(self):
         """@product-decides-by-trust-C2"""
