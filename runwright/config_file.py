@@ -1,7 +1,9 @@
 """The config file as a text the director owns: every setting of `config/default.toml` is added as a comment to a config
 that does not give it (no value changes, no line of the file is touched), and a setting they chose is written in its place.
 
-The template is the text of the defaults, read again on each call: a default added later appears in it.
+The template is the text of the defaults, read again on each call: a default added later appears in it. A setting the
+example (`config/example.toml`: a harness attached to each role) gives is written with the example's value, so
+uncommenting its line is enough.
 
     completed(text, level) -> (text, number of settings added)
     add_missing(path, level) -> the names of the settings added to the file
@@ -26,10 +28,14 @@ MACHINE_ONLY = ("capacity.building.machine_lanes", "capacity.shaping.machine_lan
                 "agents.remote_control", "agents.first-mate", "charters.first-mate", "defects.home",
                 "defects.recheck_minutes")
 
+EXAMPLE = configs._DEFAULT.with_name("example.toml")
+COMMENT_COLUMN = 31  # where the comment of a setting starts in the defaults
+
 # The head of a new machine file. `<alias>` keeps the example from being read as a table.
 MACHINE_PREAMBLE = """\
 # Runwright's configuration for this machine. Merge, from weakest to strongest: the plugin's defaults
-# < this file < <project>/.runwright/config.toml < the orders of a mission. A commented setting shows its default.
+# < this file < <project>/.runwright/config.toml < the orders of a mission. A commented setting shows its default;
+# a role's `rules` and `skills`, empty by default, show an example to uncomment.
 # The project registry goes at the end of the file, one table per project:
 # [projects.<alias>]
 # project = "<owner>/<repo>"
@@ -126,6 +132,8 @@ def _replace_text(path: Path, text: str) -> None:
 
 def _completion(text: str, level: str) -> tuple[str, list[_Setting]]:
     headers, settings = _template(configs._DEFAULT.read_text(encoding="utf-8"))
+    example = tomllib.loads(EXAMPLE.read_text(encoding="utf-8")) if EXAMPLE.is_file() else {}
+    settings = [_exampled(setting, example) for setting in settings]
     missing = _missing(text, [setting for setting in settings if _belongs(setting, level)])
     if not missing:
         return text, []
@@ -146,6 +154,20 @@ def _template(defaults: str) -> tuple[dict, list[_Setting]]:
             key = next(iter(tomllib.loads("\n".join(block))))
             settings.append(_Setting(table, key, block))
     return headers, settings
+
+
+def _exampled(setting: _Setting, example: dict) -> _Setting:
+    """The setting written with the value the example gives it, its comment moved to the line below; unchanged when
+    the example says nothing of it."""
+    if not _given(example, setting.path):
+        return setting
+    value = example
+    for key in setting.path:
+        value = value[key]
+    _, marker, comment = setting.lines[0].partition(" # ")
+    moved = (" " * COMMENT_COLUMN + "# " + comment,) if marker else ()
+    written = f"{setting.written_key} = {json.dumps(value, ensure_ascii=False)}"
+    return _Setting(setting.table, setting.key, (written, *moved, *setting.lines[1:]))
 
 
 def _blocks(lines: list[str]):

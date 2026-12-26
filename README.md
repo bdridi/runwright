@@ -262,6 +262,13 @@ Layered merge, the closest wins:
 The machine's and a project's files show everything that can be set: what is chosen is active, the rest is commented
 out, with its default. `runwright config --complete` (`--machine`) adds what is missing.
 
+**Rules and skills** are yours, and live where you keep them: the config names, per role, the rules it always reads
+(`[roles.<role>] rules`: files or folders of markdown files, written in its prompt, each under its file name) and the
+skills it loads before it starts (`skills`: a name looked up in `[skills] paths`, or a path). The first-mate and the
+captain take the same keys (`[agents.first-mate]`, machine only; `[agents.captain]`). By default a role is named
+nothing. The config files carry, commented, an example to start from: the harness https://github.com/bdridi/harness
+attached to each role (see [Your own rules and skills](docs/getting-started.md#your-own-rules-and-skills)).
+
 A role has a **core**, its skill (`skills/<skill>/SKILL.md`: what the other nodes and the engine read), and a
 **method**, its way of working (`skills/<skill>/method.md`). The machine (`~/.runwright/roles/`) then the project
 (`<project>/.runwright/roles/`) may replace the method (`<role>.override.md`) or add to it (`<role>.extend.md`;

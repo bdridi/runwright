@@ -132,9 +132,10 @@ results = ["done", "revise", "blocked"]
 writes = "specs and issue drafts, never code"
 rules = []                     # the rules this role always reads, written in its prompt: files or folders of
                                # markdown files (one rule per file, its name is its id), anywhere on the disk; `~` is
-                               # the home folder, a relative path counts from the project's folder
+                               # the home folder, a relative path counts from the project's folder. None by default:
+                               # a config file shows, commented, those of the example harness (config/example.toml)
 skills = []                    # the skills this role loads before it starts: a name looked up in `[skills] paths`,
-                               # or the path of a folder holding a `SKILL.md`
+                               # or the path of a folder holding a `SKILL.md`. None by default
 
 [roles.architect]
 skill = "architect"
@@ -142,8 +143,9 @@ cli = "claude"
 model = "opus"
 results = ["done", "agreed", "objections", "blocked"]
 writes = "plans, ADRs, spikes; never production code"
-rules = []                     # the rules this role always reads (files or folders, see `[roles.product]`)
-skills = []                    # the skills this role loads before it starts (names or paths)
+rules = []                     # the rules this role always reads (files or folders, see `[roles.product]`); none
+                               # by default
+skills = []                    # the skills this role loads before it starts (names or paths); none by default
 
 [roles.developer]
 skill = "developer"
@@ -151,8 +153,9 @@ cli = "claude"
 model = "sonnet"
 results = ["done", "blocked"]
 writes = "code and tests in its worktree, one commit per task; never pushes"
-rules = []                     # the rules this role always reads (files or folders, see `[roles.product]`)
-skills = []                    # the skills this role loads before it starts (names or paths)
+rules = []                     # the rules this role always reads (files or folders, see `[roles.product]`); none
+                               # by default
+skills = []                    # the skills this role loads before it starts (names or paths); none by default
 
 [roles.diagnoser]
 skill = "diagnoser"
@@ -160,8 +163,9 @@ cli = "claude"
 model = "opus"
 results = ["reproduced", "not_reproduced", "not_a_bug", "blocked"]
 writes = "a reproduction test committed red, and its report; never the fix"
-rules = []                     # the rules this role always reads (files or folders, see `[roles.product]`)
-skills = []                    # the skills this role loads before it starts (names or paths)
+rules = []                     # the rules this role always reads (files or folders, see `[roles.product]`); none
+                               # by default
+skills = []                    # the skills this role loads before it starts (names or paths); none by default
 
 [roles.reviewer]
 skill = "reviewer"
@@ -169,8 +173,9 @@ cli = "claude"
 model = "sonnet"
 results = ["approved", "rejected", "escalate"]
 writes = "nothing (read-only)"
-rules = []                     # the rules this role always reads (files or folders, see `[roles.product]`)
-skills = []                    # the skills this role loads before it starts (names or paths)
+rules = []                     # the rules this role always reads (files or folders, see `[roles.product]`); none
+                               # by default
+skills = []                    # the skills this role loads before it starts (names or paths); none by default
 
 [agents]
 remote_control = true          # the first-mate and the captains start with Remote Control (`claude --remote-control`)

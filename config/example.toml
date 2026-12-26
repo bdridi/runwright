@@ -1,0 +1,24 @@
+# An example to start from: the harness https://github.com/bdridi/harness attached to each role. Runwright reads
+# nothing of it: `runwright config --complete` writes these values, commented, in the machine's and a project's config
+# file, in place of the empty defaults. To use them, clone the harness in `~/harness`, run its `./install` (it links
+# its skills into `~/.claude/skills`, where `[skills] paths` looks a name up), then uncomment, for each role, its header and its
+# two lines. Any other rules and skills are attached the same way, role by role, or none.
+
+[roles.product]
+rules = ["~/harness/kit/rules/bdd", "~/harness/kit/rules/ux"]
+skills = ["ux"]
+
+[roles.architect]
+rules = ["~/harness/kit/rules/ddd"]
+skills = ["ddd"]
+
+[roles.developer]
+rules = ["~/harness/kit/rules/tdd", "~/harness/kit/rules/clean-code", "~/harness/kit/rules/ddd"]
+skills = ["tdd", "clean-code"]
+
+[roles.diagnoser]
+rules = ["~/harness/kit/rules/tdd"]
+skills = ["tdd"]
+
+[roles.reviewer]
+rules = ["~/harness/kit/rules/tdd", "~/harness/kit/rules/clean-code", "~/harness/kit/rules/ddd"]
