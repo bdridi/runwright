@@ -19,6 +19,13 @@ FIELDS = ("question", "choice", "reason", "refused", "spec", "by")
 AUTHORS = ("product", "architect", "director")  # who a report may name; the journal tells when an agent answered in their place
 IRREVERSIBLE = {"stored-data": "stored user data", "sent-outside": "something sent outside",
                 "client-contract": "a program we cannot update"}  # the closed list of what cannot be undone
+CANNOT_BE_UNDONE = """A choice cannot be undone, judged by its effect, when it is one of these three, a closed list:
+- `stored-data`: a value a user stored is lost or altered, and reverting the pull request does not bring it back;
+- `sent-outside`: the merge itself sends something outside (a mail, a payment, a publication), the project's usual
+  release aside;
+- `client-contract`: a program we cannot update ourselves stops working (a mobile app already installed, a partner's
+  agent).
+The choice names what is lost, sent or broken (`effect`); when nothing can be named, the choice can be undone."""
 DECIDERS = {"product": "product", "architect": "the architect", "director": "the director", "first-mate": "the first-mate", "captain": "the captain"}
 MARK = "<!-- runwright:choices -->"  # the first line of the comment: how it is found again
 TITLE = "### Choices"

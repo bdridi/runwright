@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass, field
 
-from runwright import named, specs, trust
+from runwright import choices, named, specs, trust
 from runwright.config import plugin_root
 from runwright.instructions import reading
 from runwright.isolation import run_environment
@@ -61,12 +61,21 @@ def _item(state) -> str:
 
 
 def _who_settles(state) -> str:
-    """A building run only: a shaping is decided with the director."""
+    """A building run only: a shaping is decided with the director. With the closed list of what holds the merge."""
     if state.family != "building":
         return ""
-    who = ("Product settles its product questions, without the director." if trust.roles_decide(state.trust)
-           else "The director decides its product questions, on product's recommendation.")
-    return f"Trust level of this run: {state.trust}. {who}"
+    who = ("Product and the architect settle their questions, without the director." if trust.roles_decide(state.trust)
+           else f"The director decides its product questions, on product's recommendation. {_architect_part(state)}")
+    return f"Trust level of this run: {state.trust}. {who}\n{choices.CANNOT_BE_UNDONE}"
+
+
+def _architect_part(state) -> str:
+    """Where the director decides: approving the plan decides what it says; without that wait, nothing does."""
+    if state.gates.get("plan", "skip") != "skip":
+        return ("The director decides the plan at its gate; after it the architect settles its technical questions "
+                "alone, except what cannot be undone, which the director decides.")
+    return ("The architect settles its technical questions alone, except what cannot be undone, the plan included, "
+            "which the director decides.")
 
 
 def _reports(reports: dict) -> str:
