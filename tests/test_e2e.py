@@ -368,6 +368,67 @@ class TestChoices(unittest.TestCase):
                 self.assertEqual(escalated, [e["data"]["cause"] for e in bench.store.events("q1", "escalation")])
 
 
+class TestArchitectChoices(unittest.TestCase):
+    """The choices of the architect's plan, through a whole `build`."""
+
+    AMENDED = {"question": "One table per owner?", "choice": "yes", "reason": "asked", "refused": "one table",
+               "spec": "docs/adr/0004-accounts.md", "by": "architect"}
+    ERASING = {**AMENDED, "question": "Is the note column kept?", "choice": "it is dropped", "spec": "issue",
+               "irreversible": "stored-data", "effect": "the owner's note of every account"}
+
+    def play_build(self, level: str, *plans: dict) -> Bench:
+        """A build whose architect plans once per entry of `plans`, each the choice of that plan, or None."""
+        bench = BenchWithoutCi()
+        bench.host.add_issue(PROJECT, 7, "Accounts list")
+        bench.sessions.script("architect", [self.plan(level, choice) for choice in plans])
+        bench.sessions.script("developer", [done("coded") for _ in plans])
+        bench.sessions.script("reviewer", [{"result": "approved", "summary": "good"} for _ in plans])
+        bench.play(bench.run("build", bench.state("build", "b1", issue=7, mode=level)))
+        return bench
+
+    def plan(self, level: str, choice: dict | None) -> dict:
+        if choice is None:
+            return done("plan written")
+        # as `runwright report` does: the fake sessions send a report straight to the mailbox
+        data = choices.checked({"choices": [choice]}, {"id": "b1", "trust": level}, [], "b1:plan:1")
+        return {**done("plan written"), "data": data}
+
+    def comment(self, bench: Bench) -> str:
+        [posted] = [each for each in bench.host.issue_comments(PROJECT, 7) if choices.is_comment(each.body)]
+        return posted.body
+
+    def test_c1_an_amended_adr_is_listed_and_the_run_asks_nothing_more_than_its_level(self):
+        """@architect-decides-by-trust-C1"""
+        for level, status, escalated in (("full", "done", []), ("review", "escalated", ["gate.merge"])):
+            with self.subTest(level):
+                bench = self.play_build(level, self.AMENDED)
+                self.assertEqual(status, bench.store.load_run("b1")["status"])
+                self.assertEqual(escalated, [e["data"]["cause"] for e in bench.store.events("b1", "escalation")])
+                self.assertIn("Decided by the architect.", self.comment(bench))
+
+    def test_c2_an_erasing_plan_holds_the_merge_under_full_and_names_what_is_lost(self):
+        """@architect-decides-by-trust-C2"""
+        bench = self.play_build("full", self.ERASING)
+        self.assertEqual("merge_gate", bench.store.load_run("b1")["node"])
+        [escalation] = bench.store.events("b1", "escalation")
+        self.assertIn("(stored user data: the owner's note of every account)", escalation["data"]["context"])
+
+    def test_c2_a_revised_plan_is_no_longer_listed_but_the_merge_still_waits(self):
+        """@architect-decides-by-trust-C2"""
+        bench = self.play_build("full", self.ERASING)
+        bench.sessions.script("architect", [done("plan revised: the notes are kept")])
+        bench.sessions.script("developer", [done("coded again")])
+        bench.sessions.script("reviewer", [{"result": "approved", "summary": "good"}])
+        bench.remedy("b1", remedy="send_back", node="plan")
+
+        bench.play(bench.reload("build", "b1"))
+
+        self.assertEqual("merge_gate", bench.store.load_run("b1")["node"])
+        self.assertNotIn("Is the note column kept?", self.comment(bench))
+        self.assertIn("Held for a choice since dropped: Is the note column kept? → it is dropped",
+                      bench.store.events("b1", "escalation")[-1]["data"]["context"])
+
+
 class TestBuild(unittest.TestCase):
     def build(self, bench, **kwargs):
         bench.host.add_issue(PROJECT, 7, "Add a wishlist")
