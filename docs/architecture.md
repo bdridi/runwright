@@ -272,7 +272,7 @@ during the run: a report only tightens
 this order: without a launcher level, the issue's; when one of the two lets product decide and the other does not, the one
 that does not; else the launcher's when it is at least as strict on every gate, the issue's otherwise.
 
-**Who decides a product question** (`product_decides`): product under `full` and `review`, by name; the director, on
+**Who decides a product question** (`roles_decide`): product under `full` and `review`, by name; the director, on
 product's recommendation, under any other level, a project's own included. The prompt of a building run's role says so
 (§5). A choice that cannot be undone and that the director did not make tightens `merge` to `ask`, whatever the level.
 

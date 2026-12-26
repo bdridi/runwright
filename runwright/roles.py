@@ -64,7 +64,7 @@ def _who_settles(state) -> str:
     """A building run only: a shaping is decided with the director."""
     if state.family != "building":
         return ""
-    who = ("Product settles its product questions, without the director." if trust.product_decides(state.trust)
+    who = ("Product settles its product questions, without the director." if trust.roles_decide(state.trust)
            else "The director decides its product questions, on product's recommendation.")
     return f"Trust level of this run: {state.trust}. {who}"
 

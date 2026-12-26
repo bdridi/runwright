@@ -65,7 +65,7 @@ def _known(name: str, value, accepted: tuple) -> None:
 def _signed(choice: dict, run: dict, events: list[dict], unit: str | None) -> dict:
     if choice["by"] == "director":
         return _answered_to_the_director(choice, run, events, unit)
-    if not trust.product_decides(run["trust"]):
+    if not trust.roles_decide(run["trust"]):
         raise ChoiceError(f"a choice's `by` is 'product', but in the trust level {run['trust']} the director decides: "
                           f"ask `--to owner`, then report the choice `by: director`")
     return choice
