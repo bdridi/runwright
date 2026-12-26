@@ -13,6 +13,11 @@ class FirstMateSkillTest(unittest.TestCase):
         self.assertNotIn("milestone mission", skill("first-mate"))
         self.assertNotIn("--from-milestone", skill("first-mate"))
 
+    def test_a_product_question_is_not_the_agents_to_settle(self):
+        for agent in ("first-mate", "captain"):
+            with self.subTest(agent):
+                self.assertNotIn("product question", skill(agent).lower())
+
 
 if __name__ == "__main__":
     unittest.main()
