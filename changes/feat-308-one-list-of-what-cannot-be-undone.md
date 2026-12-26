@@ -1,1 +1,0 @@
-Every role of a run now holds the merge for the same closed list of what cannot be undone: the reviewer also catches a loss nobody declared, and neither it nor the diagnoser calls you for a sensitive zone, security or a migration that loses nothing.
