@@ -67,6 +67,49 @@ class ChoicesMarkTest(unittest.TestCase):
             self.assertEqual([], _marks(html))
             self.assertNotIn("choice", _words(html))
 
+def _list_page(total=0, holding=0, filters="{}", runs=()) -> str:
+    """The Workflows page on a scope of 12 runs, `total` of them passing the filters, `holding` with choices."""
+    data = {"scope": {"project": "", "runs": 12}, "active": {"running": 0, "needs": 0, "families": []},
+            "facets": {"status": {key: total for key in ("", "running", "needs", "parked", "done", "failed")},
+                       "family": [], "workflow": [], "choices": holding},
+            "total": total, "page": 1, "per_page": 10, "runs": list(runs)}
+    return _play(f"Object.assign(F, {filters}); return workflowsPage();", data=data)
+
+
+def _chip(html) -> str:
+    return re.search(r'<button class="chtoggle".*?</button>', html, re.S).group()
+
+
+@unittest.skipUnless(shutil.which("node"), "node is not installed")
+class WithChoicesChipTest(unittest.TestCase):
+    def test_the_chip_shows_how_many_runs_hold_choices(self):
+        chip = _chip(_list_page(total=12, holding=2))
+        self.assertEqual("With choices 2", _words(chip))
+        self.assertIn('aria-pressed="false"', chip)
+
+    def test_the_chip_is_pressed_while_the_list_keeps_only_the_runs_with_choices(self):
+        self.assertIn('aria-pressed="true"', _chip(_list_page(total=2, holding=2, filters="{choices:'1'}")))
+
+    def test_a_click_adds_the_filter_to_the_others_and_a_second_one_takes_it_away(self):
+        queries = _play("""location.hash = '#/wf'; globalThis.fetch = () => new Promise(() => {}); F.status = 'done';
+            const click = () => { applyFilter('choices', ''); return Object.fromEntries(runsQuery()); };
+            return [click(), click()];""")
+        self.assertEqual([("done", "1"), ("done", "")], [(query["status"], query["choices"]) for query in queries])
+
+    def test_reset_clears_it(self):
+        self.assertEqual("", _play("F.choices = '1'; clearFilters(); return F.choices;"))
+        self.assertIn('class="reset on"', _list_page(total=2, holding=2, filters="{choices:'1'}"))
+
+    def test_without_any_run_with_choices_and_no_other_filter_the_list_says_so(self):
+        page = _list_page(filters="{choices:'1'}")
+        self.assertIn("No run holds choices to read", _words(page))
+        self.assertNotIn("No run matches", _words(page))
+
+    def test_with_another_filter_the_empty_list_blames_the_filters(self):
+        page = _list_page(filters="{choices:'1', status:'failed'}")
+        self.assertIn("No run matches the filters.", _words(page))
+        self.assertNotIn("No run holds choices to read", _words(page))
+
 
 if __name__ == "__main__":
     unittest.main()

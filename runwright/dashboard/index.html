@@ -202,6 +202,11 @@ pre.text { white-space:pre-wrap; word-break:break-word; margin:6px 0 0; padding:
   .stseg button[aria-pressed="true"] { background:var(--card); color:var(--fg); font-weight:500; box-shadow:0 1px 2px rgba(0,0,0,.08), 0 0 0 1px var(--line); }
   .stseg small { font-size:11px; color:var(--faint); font-variant-numeric:tabular-nums; background:var(--card); border-radius:99px; padding:0 6px; } .stseg button[aria-pressed="true"] small { background:var(--soft); color:var(--fg); }
   .sd { width:7px; height:7px; border-radius:50%; } .sd.run { background:var(--run-dot); } .sd.q { background:var(--q-dot); } .sd.ok { background:var(--ok); } .sd.bad { background:var(--bad); } .sd.park { background:var(--faint); }
+  .stline { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+  .chtoggle { display:inline-flex; align-items:center; gap:6px; white-space:nowrap; border:1px solid var(--line); background:none; padding:4px 11px; border-radius:999px; font-size:12.5px; color:var(--muted); }
+  .chtoggle:hover { color:var(--fg); }
+  .chtoggle[aria-pressed="true"] { background:var(--card); color:var(--fg); font-weight:500; border-color:var(--fg); }
+  .chtoggle small { font-size:11px; color:var(--faint); font-variant-numeric:tabular-nums; background:var(--card); border-radius:99px; padding:0 6px; }
   .frow { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
   .dd { position:relative; }
   .dd-t { display:inline-flex; align-items:center; gap:8px; height:34px; padding:0 30px 0 11px; background:var(--card); border:1px solid var(--line); border-radius:9px; font-size:13px; color:var(--fg); box-shadow:0 1px 2px rgba(0,0,0,.04); position:relative; transition:border-color .15s, box-shadow .15s; }
@@ -422,7 +427,7 @@ pre.text { white-space:pre-wrap; word-break:break-word; margin:6px 0 0; padding:
     .subnav a.on { background:var(--strong); border-color:var(--strong); color:var(--on-strong); }
     .lband { flex-direction:column; } .lt-row { border-right:0; border-bottom:1px solid var(--line); } .lt { flex:1; min-width:0; padding:10px 12px; } .lt .lt-i { width:26px; height:26px; } .lt b { font-size:20px; }
     .lf-row { display:grid; grid-template-columns:repeat(auto-fit, minmax(0, 1fr)); } .lf { min-width:0; padding:10px 12px; grid-template-areas:"h" "bar"; grid-template-columns:1fr; } .lf-w { display:none; } .lf-h { flex-direction:row; align-items:baseline; gap:8px; } .lf-h b { font-size:20px; }
-    .fbar { flex-direction:column; align-items:stretch; } .stseg { overflow-x:auto; flex-wrap:nowrap; } .stseg button { flex:none; min-height:36px; }
+    .fbar { flex-direction:column; align-items:stretch; } .stseg { overflow-x:auto; flex-wrap:nowrap; } .stseg button { flex:none; min-height:36px; } .chtoggle { align-self:flex-start; min-height:36px; }
     .fbar { width:100%; max-width:100%; } .stseg { max-width:100%; }
     .dd-t { width:100%; height:44px; } .dd-p { left:0; width:min(300px, calc(100vw - 48px)); } .frow .dd:nth-child(2) .dd-p { left:auto; right:0; } .dd-o { min-height:44px; }
     table.wfl th:nth-child(4), table.wfl td:nth-child(4), table.wfl th:nth-child(6), table.wfl td:nth-child(6), table.wfl th:nth-child(7), table.wfl td:nth-child(7) { display:none; } table.wfl td.el { max-width:170px; } .fbar > * { min-width:0; max-width:100%; } .frow { display:grid; grid-template-columns:minmax(0, 1fr) minmax(0, 1fr); gap:6px; } .frow > * { min-width:0; } .fq { height:44px; } .fq { grid-column:1 / -1; } .fq input { width:100%; font-size:14px; }
@@ -893,10 +898,14 @@ function workflowsPage() {
   const scope = project === 'all' ? 'all projects' : project;
   const body = !DATA.scope.runs ? `<p class="empty">No runs on ${esc(scope)}.</p>`
     : DATA.total ? pagerOf('wf', DATA.page - 1, DATA.total) + workflowsTable(DATA.runs)
-    : '<p class="empty">No run matches the filters. <button class="fclear" data-wff="clear:">Clear filters</button></p>';
+    : `<p class="empty">${emptyListText()} <button class="fclear" data-wff="clear:">Clear filters</button></p>`;
   const filtered = Object.keys(F).some(key => F[key] !== DEFAULT_FILTERS[key]);
   return `<div class="hero-line wf-hero"><h1 style="margin:0">Workflows</h1><span>${esc(scope)} · ${plural(DATA.scope.runs, 'run')}</span>
     <button class="reset ${filtered ? 'on' : ''}" data-wff="clear:" ${filtered ? '' : 'disabled'} title="Back to the default view"><i class="fa-solid fa-rotate-left"></i> Reset filters</button></div>${activeBand(DATA.active)}${filterBar(DATA.facets)}${body}`;
+}
+function emptyListText() {
+  const onlyChoices = F.choices && Object.keys(F).every(key => key === 'choices' || F[key] === DEFAULT_FILTERS[key]);
+  return onlyChoices ? 'No run holds choices to read' : 'No run matches the filters.';
 }
 /* The banner: the scope's active runs, whatever the filters; a click filters the list. */
 function activeBand(active) {
@@ -917,12 +926,13 @@ function familyBlock({family, runs, workflows}) {
 const STATUS_CHIPS = [['', 'All', ''], ['running', 'Running', 'run'], ['needs', 'Needs a decision', 'q'], ['parked', 'Parked', 'park'], ['done', 'Done', 'ok'], ['failed', 'Failed', 'bad']];
 let openDD = '';
 const sumRuns = lines => lines.reduce((total, line) => total + line.runs, 0);
-function filterBar({status, family, workflow}) {
+function filterBar({status, family, workflow, choices}) {
   const chips = STATUS_CHIPS.map(([value, label, dot]) => `<button data-wff="status:${value}" aria-pressed="${F.status === value}">${dot ? `<i class="sd ${dot}"></i>` : ''}${label}<small>${grouped(status[value])}</small></button>`).join('');
   const families = [{items:family.map(l => ({value:l.family, n:l.runs, hue:famHue(l.family)}))}];
   const workflowsByFamily = [...new Set(workflow.map(l => l.family))].map(name => ({title:name, hue:famHue(name),
     items:workflow.filter(l => l.family === name).map(l => ({value:l.workflow, n:l.runs, hue:famHue(name)}))}));
-  return `<div class="fbar"><div class="stseg" role="group" aria-label="Status">${chips}</div>
+  const toggle = `<button class="chtoggle" data-wff="choices:" aria-pressed="${!!F.choices}">With choices<small>${grouped(choices)}</small></button>`;
+  return `<div class="fbar"><div class="stline"><div class="stseg" role="group" aria-label="Status">${chips}</div>${toggle}</div>
     <div class="frow">${dropdown('family', 'Family', 'All families', 'fa-layer-group', families, sumRuns(family))}${dropdown('workflow', 'Workflow', 'All workflows', 'fa-diagram-project', workflowsByFamily, sumRuns(workflow))}
     <label class="fq ${F.q ? 'set' : ''}"><i class="fa-solid fa-magnifying-glass"></i><input type="search" placeholder="#issue, title, run…" value="${esc(F.q)}" data-wfq aria-label="Search"></label></div></div>`;
 }
@@ -961,12 +971,13 @@ function keepingCaret(paint) {
   const next = input && document.querySelector('[data-wfq]');
   if (next && next !== input) { next.focus(); next.setSelectionRange(at, at); }
 }
-const DEFAULT_FILTERS = {status:'', family:'', workflow:'', q:''};
+const DEFAULT_FILTERS = {status:'', family:'', workflow:'', q:'', choices:''};
 const F = {...DEFAULT_FILTERS};
 /* A click on the banner, on a status or on "Clear filters": the banner's family and workflow say "active". */
 function applyFilter(kind, value) {
   if (kind === 'clear') clearFilters();
   else if (kind === 'status') F.status = value;
+  else if (kind === 'choices') F.choices = F.choices ? '' : '1';  // a toggle: it combines with the other filters
   else if (kind === 'family') Object.assign(F, {status:'active', family:value, workflow:''});
   else if (kind === 'workflow') Object.assign(F, {status:'active', family:'', workflow:value});
   pages.wf = 0;
