@@ -294,6 +294,15 @@ class UpgradeTest(unittest.TestCase):
             self.assertIn("# new_option = 1  # a new option\n", path.read_text())
         self.assertEqual(before, effective.layered(project, None))
 
+    def test_a_new_setting_of_a_commented_table_arrives_under_its_only_header(self):
+        machine_file, _ = self._synced_machine()
+        self._new_version_adds_a_setting()
+        self._upgrade()
+        text = machine_file.read_text()
+        self.assertEqual(1, text.count("# [launch]\n"), text)
+        launch = text.partition("# [launch]\n")[2].partition("\n\n")[0]
+        self.assertIn("# new_option = 1  # a new option", launch)
+
     def test_c2_the_report_names_each_file_its_added_settings_and_says_them_inactive(self):
         machine_file, project_file = self._synced_machine()
         self._new_version_adds_a_setting()

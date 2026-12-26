@@ -188,6 +188,11 @@ class CompletedTest(_TemporaryFolders):
         expected = merge(tomllib.loads(DEFAULTS), EXAMPLE)["roles"]["product"]
         self.assertEqual(expected, tomllib.loads(_uncommented(result))["roles"]["product"])
 
+    def test_a_second_run_leaves_the_commented_table_under_one_header(self):
+        once, _ = config_file.completed('# [roles.product]\n# model = "opus"\n', "project")
+        twice, added = config_file.completed(once, "project")
+        self.assertEqual((once, 0, 1), (twice, added, twice.count("# [roles.product]\n")))
+
     def test_a_commented_table_without_settings_receives_them_under_its_header(self):
         text = '# [roles.product]\n\n# [branches]\n# "*" = "feat"\n'
         result, _ = config_file.completed(text, "project")
