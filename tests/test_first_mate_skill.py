@@ -13,10 +13,23 @@ class FirstMateSkillTest(unittest.TestCase):
         self.assertNotIn("milestone mission", skill("first-mate"))
         self.assertNotIn("--from-milestone", skill("first-mate"))
 
-    def test_a_product_question_is_not_the_agents_to_settle(self):
+    def test_c3_a_product_question_is_carried_to_the_director_never_settled(self):
+        """@product-decides-by-trust-C3"""
+        for agent in ("first-mate", "captain"):
+            text = skill(agent)
+            for rule in ("**A product question is the director's** (`product asks owner: ...`): never answer it",
+                         'runwright remedy <run> answer --answer "<their words>"`, without `--decided-alone`',
+                         "send_back --node choices"):
+                with self.subTest(agent=agent, rule=rule):
+                    self.assertIn(rule, text)
+            escalated = text.split("## Escalate to the director")[1].split("\n## ")[0]
+            self.assertIn("a product question", escalated)
+
+    def test_c2_the_reason_of_a_held_merge_reaches_the_director(self):
+        """@product-decides-by-trust-C2"""
         for agent in ("first-mate", "captain"):
             with self.subTest(agent):
-                self.assertNotIn("product question", skill(agent).lower())
+                self.assertIn("pass on the reason it gives", skill(agent))
 
     def test_it_says_how_to_talk_to_the_director(self):
         first_mate = skill("first-mate")

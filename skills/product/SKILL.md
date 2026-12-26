@@ -53,9 +53,34 @@ Body: the need restated as **For whom**, **Problem**, **Evidence** (`none yet` f
 
 ## Deciding without the owner
 
+Everywhere but a building run, where *Product questions in a building run* takes its place.
+
 Decide what the specs, the glossary and the code answer. For the rest, take the recommendation you would have given and write it down. Never invent a word's UI wording or code name, a business rule that would change other features, or settle a contradiction between specs: ask the owner (`runwright ask --run <id> --unit <unit> --to owner "..."`): the command waits; cut, run it again as it is.
 
 A technical question (feasible? how big?) goes to the architect: `runwright ask --run <id> --unit <unit> --to architect "..."`. The size (`small` or `medium`) is the architect's call; you only write it down. A technical choice never enters a feature, at most as an observable criterion.
+
+## Product questions in a building run
+
+In a building run (`build`, `quick`, `strict-quick`, `heal`), another role asks you what the spec does not say. Your prompt gives the run's trust level, which says who decides:
+
+| Trust | Who decides | When the director reads |
+|---|---|---|
+| `full` | you, always | after the merge; before it when a choice cannot be undone |
+| `review` | you, always | at the merge gate, when the project keeps it |
+| `supervised`, or a project's own level | the director, on your recommendation | at the question |
+
+- **When you decide**, choose: your report's summary is the answer the asker gets. Do not put the question to the director.
+- **When the director decides**, ask with your recommendation (`runwright ask --run <id> --unit <unit> --to owner "..."`): they read « product asks owner: ... ». Give the asker their words, and report the choice `by: director`.
+- **A choice cannot be undone** when it is one of these three, a closed list: stored user data is deleted or rewritten (`stored-data`); something is sent outside, a mail, a payment, a publication (`sent-outside`); a contract used by a client we do not deploy changes (`client-contract`). You still choose, and the run goes on to its pull request: the merge waits for the director.
+- **List a choice** when it changes what a person sees, a business rule, a word or a criterion. The smaller ones stay in your summary.
+- **Report the listed choices** in `--data-file`:
+
+  ```json
+  {"choices": [{"question": "Is an empty account shown?", "choice": "it shows 0 €", "reason": "...", "refused": "hide it", "spec": "specs/features/accounts.md", "irreversible": "stored-data", "by": "product"}]}
+  ```
+
+  Every field is a non-empty text; `irreversible` is left out when the choice can be undone. `spec` is the spec file's path, or `issue` when there is no spec. `by` is `product` or `director`: for `director`, copy `question` from the question you asked them; the run writes their answer as the choice, and names the first-mate or the captain when one of them answered alone.
+- **Update the spec** with the choice. Commit only the spec file, by path (`git add <file>`, then `git commit -m "..." -- <file>`: the asker's uncommitted work may be in the same worktree), never push, and add the repository that holds it to your report's `data.repos`. Once the branch is published or under review (the asker is the reviewer, or you are consulted at `merge_gate` or later), do not commit: write the spec change in your answer, and the reviewer rejects with it.
 
 ## Shaping: the drafts
 
