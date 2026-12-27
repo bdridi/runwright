@@ -132,12 +132,12 @@ distribution may be behind, then build it from its [release](https://github.com/
 Three moves (the repo is private: `gh` or git must be able to clone it):
 
 ```
-claude plugin marketplace add bdridi/runwright          # 1. the `runwright` marketplace, followed on GitHub (main)
-claude plugin install runwright@runwright               # 2. the plugin (or `/plugin install runwright@runwright`)
+claude plugin marketplace add bdridi/agent-plugins      # 1. the `bdridi` marketplace, which lists the plugin
+claude plugin install runwright@bdridi                  # 2. the plugin (or `/plugin install runwright@bdridi`)
 ```
 
-To try an unpublished branch, a local marketplace remains possible: `claude plugin marketplace add
-/path/to/the/clone` declares the same name `runwright` (remove the GitHub one first).
+The marketplace `bdridi/agent-plugins` only lists the plugin: Claude Code fetches it from `main` of this repo.
+To try an unpublished branch for one session: `claude --plugin-dir /path/to/the/clone`.
 
 3. In a new Claude Code session: **`/runwright:setup`**. The skill checks the tools, then runs `runwright
    setup` (the plugin's copy, `${CLAUDE_PLUGIN_ROOT}/bin/runwright setup`, as long as `runwright` is not in the
@@ -173,8 +173,8 @@ From **your** Claude Code session (never the first-mate's or a captain's): **`/r
 hand:
 
 ```
-claude plugin marketplace update runwright               # rereads main on GitHub
-claude plugin update runwright@runwright                 # or `/plugin update runwright@runwright`
+claude plugin marketplace update bdridi                  # rereads the marketplace on GitHub
+claude plugin update runwright@bdridi                    # or `/plugin update runwright@bdridi`
 runwright upgrade
 ```
 
