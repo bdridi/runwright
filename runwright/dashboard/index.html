@@ -202,6 +202,11 @@ pre.text { white-space:pre-wrap; word-break:break-word; margin:6px 0 0; padding:
   .stseg button[aria-pressed="true"] { background:var(--card); color:var(--fg); font-weight:500; box-shadow:0 1px 2px rgba(0,0,0,.08), 0 0 0 1px var(--line); }
   .stseg small { font-size:11px; color:var(--faint); font-variant-numeric:tabular-nums; background:var(--card); border-radius:99px; padding:0 6px; } .stseg button[aria-pressed="true"] small { background:var(--soft); color:var(--fg); }
   .sd { width:7px; height:7px; border-radius:50%; } .sd.run { background:var(--run-dot); } .sd.q { background:var(--q-dot); } .sd.ok { background:var(--ok); } .sd.bad { background:var(--bad); } .sd.park { background:var(--faint); }
+  .stline { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+  .chtoggle { display:inline-flex; align-items:center; gap:6px; white-space:nowrap; border:1px solid var(--line); background:none; padding:4px 11px; border-radius:999px; font-size:12.5px; color:var(--muted); }
+  .chtoggle:hover { color:var(--fg); }
+  .chtoggle[aria-pressed="true"] { background:var(--card); color:var(--fg); font-weight:500; border-color:var(--fg); }
+  .chtoggle small { font-size:11px; color:var(--faint); font-variant-numeric:tabular-nums; background:var(--card); border-radius:99px; padding:0 6px; }
   .frow { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
   .dd { position:relative; }
   .dd-t { display:inline-flex; align-items:center; gap:8px; height:34px; padding:0 30px 0 11px; background:var(--card); border:1px solid var(--line); border-radius:9px; font-size:13px; color:var(--fg); box-shadow:0 1px 2px rgba(0,0,0,.04); position:relative; transition:border-color .15s, box-shadow .15s; }
@@ -228,6 +233,8 @@ pre.text { white-space:pre-wrap; word-break:break-word; margin:6px 0 0; padding:
   table.wfl td.el { max-width:420px; } .el-1 { display:flex; align-items:center; gap:8px; min-width:0; } .ttl { font-weight:500; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .rid { font-family:"Geist Mono", ui-monospace, monospace; font-size:11px; color:var(--faint); margin-top:1px; padding-left:2px; }
   .iss { display:inline-flex; align-items:center; gap:4px; flex:none; font-family:"Geist Mono", ui-monospace, monospace; font-size:12px; font-weight:500; color:var(--accent, var(--focus)); background:var(--accent-bg, var(--soft)); padding:1px 7px; border-radius:6px; }
+  .chmark { display:inline-flex; align-items:center; gap:5px; font-size:11.5px; font-weight:600; color:var(--accent, var(--focus)); }
+  .chmark i { font-size:8.5px; opacity:.7; } .chmark:hover { text-decoration:underline; text-underline-offset:2px; }
   .iss i { font-size:8.5px; opacity:.7; } .iss:hover { text-decoration:underline; text-underline-offset:2px; } .iss.req { color:var(--muted); background:var(--soft); }
   .wfb { display:inline-flex; align-items:center; gap:6px; font-size:12px; font-weight:500; padding:2px 9px 2px 7px; border-radius:99px; background:color-mix(in srgb, var(--h) 11%, transparent); color:color-mix(in srgb, var(--h) 80%, var(--fg)); }
   .wfb i { width:7px; height:7px; border-radius:50%; background:var(--h); }
@@ -420,7 +427,7 @@ pre.text { white-space:pre-wrap; word-break:break-word; margin:6px 0 0; padding:
     .subnav a.on { background:var(--strong); border-color:var(--strong); color:var(--on-strong); }
     .lband { flex-direction:column; } .lt-row { border-right:0; border-bottom:1px solid var(--line); } .lt { flex:1; min-width:0; padding:10px 12px; } .lt .lt-i { width:26px; height:26px; } .lt b { font-size:20px; }
     .lf-row { display:grid; grid-template-columns:repeat(auto-fit, minmax(0, 1fr)); } .lf { min-width:0; padding:10px 12px; grid-template-areas:"h" "bar"; grid-template-columns:1fr; } .lf-w { display:none; } .lf-h { flex-direction:row; align-items:baseline; gap:8px; } .lf-h b { font-size:20px; }
-    .fbar { flex-direction:column; align-items:stretch; } .stseg { overflow-x:auto; flex-wrap:nowrap; } .stseg button { flex:none; min-height:36px; }
+    .fbar { flex-direction:column; align-items:stretch; } .stseg { overflow-x:auto; flex-wrap:nowrap; } .stseg button { flex:none; min-height:36px; } .chtoggle { align-self:flex-start; min-height:36px; }
     .fbar { width:100%; max-width:100%; } .stseg { max-width:100%; }
     .dd-t { width:100%; height:44px; } .dd-p { left:0; width:min(300px, calc(100vw - 48px)); } .frow .dd:nth-child(2) .dd-p { left:auto; right:0; } .dd-o { min-height:44px; }
     table.wfl th:nth-child(4), table.wfl td:nth-child(4), table.wfl th:nth-child(6), table.wfl td:nth-child(6), table.wfl th:nth-child(7), table.wfl td:nth-child(7) { display:none; } table.wfl td.el { max-width:170px; } .fbar > * { min-width:0; max-width:100%; } .frow { display:grid; grid-template-columns:minmax(0, 1fr) minmax(0, 1fr); gap:6px; } .frow > * { min-width:0; } .fq { height:44px; } .fq { grid-column:1 / -1; } .fq input { width:100%; font-size:14px; }
@@ -783,6 +790,15 @@ const famHue = f => `var(${FAMILY_HUE[f] || '--script'})`;
 const titleOf = r => r.title || (r.issue ? '' : r.request || '');
 const repoOf = p => String(p).split('/').pop();
 const issueLink = r => r.issue ? `<a class="iss" href="${esc(r.url || `https://github.com/${r.project}/issues/${r.issue}`)}" target="_blank" rel="noopener" title="Open the issue on GitHub">#${r.issue}<i class="fa-solid fa-arrow-up-right-from-square"></i></a>` : '<span class="iss req" title="A request, not an issue yet"><i class="fa-solid fa-pen-ruler"></i></span>';
+/* The choices listed on the issue (`choices`, null without any): the mark says how many and by whom, and opens the
+   comment. With several authors, the total then each share but the director's, what is left being theirs. */
+const SHARE_AUTHORS = ['product', 'architect', 'first-mate', 'captain'];
+function choicesText(by) {
+  const authors = Object.keys(by), count = plural(Object.values(by).reduce((total, n) => total + n, 0), 'choice');
+  if (authors.length === 1) return `${count} by ${authors[0]}`;
+  return [count, ...SHARE_AUTHORS.filter(author => by[author]).map(author => `${by[author]} by ${author}`)].join(', ');
+}
+const choicesMark = r => r.choices ? `<a class="chmark" href="${esc(r.choices.url)}" target="_blank" rel="noopener" title="Read the choices on GitHub">${esc(choicesText(r.choices.by))}<i class="fa-solid fa-arrow-up-right-from-square"></i></a>` : '';
 const wfBadge = r => `<span class="wfb" style="--h:${famHue(r.family)}"><i></i>${esc(r.workflow)}</span>`;
 const projCell = p => `<span class="pj"><span class="avs" style="--c:var(${hueOf(p)})">${esc(repoOf(p)[0].toUpperCase())}</span>${esc(repoOf(p))}</span>`;
 const itemOf = r => r.issue ? `#${r.issue}` : r.request ? esc(r.request.length > 60 ? r.request.slice(0, 59) + '…' : r.request) : '<span class="faint">—</span>';
@@ -882,10 +898,14 @@ function workflowsPage() {
   const scope = project === 'all' ? 'all projects' : project;
   const body = !DATA.scope.runs ? `<p class="empty">No runs on ${esc(scope)}.</p>`
     : DATA.total ? pagerOf('wf', DATA.page - 1, DATA.total) + workflowsTable(DATA.runs)
-    : '<p class="empty">No run matches the filters. <button class="fclear" data-wff="clear:">Clear filters</button></p>';
+    : `<p class="empty">${emptyListText()} <button class="fclear" data-wff="clear:">Clear filters</button></p>`;
   const filtered = Object.keys(F).some(key => F[key] !== DEFAULT_FILTERS[key]);
   return `<div class="hero-line wf-hero"><h1 style="margin:0">Workflows</h1><span>${esc(scope)} · ${plural(DATA.scope.runs, 'run')}</span>
     <button class="reset ${filtered ? 'on' : ''}" data-wff="clear:" ${filtered ? '' : 'disabled'} title="Back to the default view"><i class="fa-solid fa-rotate-left"></i> Reset filters</button></div>${activeBand(DATA.active)}${filterBar(DATA.facets)}${body}`;
+}
+function emptyListText() {
+  const onlyChoices = F.choices && Object.keys(F).every(key => key === 'choices' || F[key] === DEFAULT_FILTERS[key]);
+  return onlyChoices ? 'No run holds choices to read' : 'No run matches the filters.';
 }
 /* The banner: the scope's active runs, whatever the filters; a click filters the list. */
 function activeBand(active) {
@@ -906,12 +926,13 @@ function familyBlock({family, runs, workflows}) {
 const STATUS_CHIPS = [['', 'All', ''], ['running', 'Running', 'run'], ['needs', 'Needs a decision', 'q'], ['parked', 'Parked', 'park'], ['done', 'Done', 'ok'], ['failed', 'Failed', 'bad']];
 let openDD = '';
 const sumRuns = lines => lines.reduce((total, line) => total + line.runs, 0);
-function filterBar({status, family, workflow}) {
+function filterBar({status, family, workflow, choices}) {
   const chips = STATUS_CHIPS.map(([value, label, dot]) => `<button data-wff="status:${value}" aria-pressed="${F.status === value}">${dot ? `<i class="sd ${dot}"></i>` : ''}${label}<small>${grouped(status[value])}</small></button>`).join('');
   const families = [{items:family.map(l => ({value:l.family, n:l.runs, hue:famHue(l.family)}))}];
   const workflowsByFamily = [...new Set(workflow.map(l => l.family))].map(name => ({title:name, hue:famHue(name),
     items:workflow.filter(l => l.family === name).map(l => ({value:l.workflow, n:l.runs, hue:famHue(name)}))}));
-  return `<div class="fbar"><div class="stseg" role="group" aria-label="Status">${chips}</div>
+  const toggle = `<button class="chtoggle" data-wff="choices:" aria-pressed="${!!F.choices}">With choices<small>${grouped(choices)}</small></button>`;
+  return `<div class="fbar"><div class="stline"><div class="stseg" role="group" aria-label="Status">${chips}</div>${toggle}</div>
     <div class="frow">${dropdown('family', 'Family', 'All families', 'fa-layer-group', families, sumRuns(family))}${dropdown('workflow', 'Workflow', 'All workflows', 'fa-diagram-project', workflowsByFamily, sumRuns(workflow))}
     <label class="fq ${F.q ? 'set' : ''}"><i class="fa-solid fa-magnifying-glass"></i><input type="search" placeholder="#issue, title, run…" value="${esc(F.q)}" data-wfq aria-label="Search"></label></div></div>`;
 }
@@ -950,12 +971,13 @@ function keepingCaret(paint) {
   const next = input && document.querySelector('[data-wfq]');
   if (next && next !== input) { next.focus(); next.setSelectionRange(at, at); }
 }
-const DEFAULT_FILTERS = {status:'', family:'', workflow:'', q:''};
+const DEFAULT_FILTERS = {status:'', family:'', workflow:'', q:'', choices:''};
 const F = {...DEFAULT_FILTERS};
 /* A click on the banner, on a status or on "Clear filters": the banner's family and workflow say "active". */
 function applyFilter(kind, value) {
   if (kind === 'clear') clearFilters();
   else if (kind === 'status') F.status = value;
+  else if (kind === 'choices') F.choices = F.choices ? '' : '1';  // a toggle: it combines with the other filters
   else if (kind === 'family') Object.assign(F, {status:'active', family:value, workflow:''});
   else if (kind === 'workflow') Object.assign(F, {status:'active', family:'', workflow:value});
   pages.wf = 0;
@@ -963,7 +985,7 @@ function applyFilter(kind, value) {
 }
 function workflowsTable(runs) {
   return `<div class="tscroll"><table class="list wfl"><thead><tr><th>Item</th><th>Workflow</th><th>Project</th><th>Node</th><th>Status</th><th>Duration</th><th class="num">Cost</th></tr></thead><tbody>
-    ${runs.map(r => `<tr data-href="#/run/${encodeURIComponent(r.id)}"><td class="el"><div class="el-1">${issueLink(r)}<span class="ttl">${esc(titleOf(r)) || '<span class="faint">—</span>'}</span></div><div class="rid">${esc(r.id)}</div></td>
+    ${runs.map(r => `<tr data-href="#/run/${encodeURIComponent(r.id)}"><td class="el"><div class="el-1">${issueLink(r)}<span class="ttl">${esc(titleOf(r)) || '<span class="faint">—</span>'}</span></div><div class="rid">${esc(r.id)}</div>${choicesMark(r)}</td>
     <td>${wfBadge(r)}</td><td>${projCell(r.project)}</td><td class="mono">${esc(r.node)}</td><td>${statusCell(r)}</td>
     <td class="elapsed num">${liveDur(r.started_at, ENDED.has(r.status) ? r.updated_at : null)}</td><td class="num">${money(r.cost_usd)}</td></tr>`).join('')}</tbody></table></div>`;
 }
@@ -1431,7 +1453,7 @@ function runPage() {
   return `<div class="crumbs"><a href="#/wf">Workflows</a> › <a href="#/wf/${encodeURIComponent(r.workflow)}">${esc(r.workflow)}</a> › <b>${r.issue ? '#' + r.issue : esc(r.id)}</b></div>
     <div class="d-head"><div><div class="d-kick">${wfBadge(r)}${r.issue ? issueLink(r) : ''}<span class="faint mono">${esc(r.id)}</span></div>
       <h1 class="d-title">${esc(titleOf(r)) || `<span>${esc(r.workflow)}</span> ${itemOf(r)}`}</h1>
-      ${branch ? `<div class="d-branch"><i class="fa-solid fa-code-branch"></i><span class="mono">${esc(branch)}</span></div>` : ''}<div class="pills">${statusCell(r)}<span class="tag">${esc(r.family)}</span><span class="proj">${esc(r.project)}</span><span class="tag">${esc(r.mode)}</span>
+      ${branch ? `<div class="d-branch"><i class="fa-solid fa-code-branch"></i><span class="mono">${esc(branch)}</span></div>` : ''}<div class="pills">${statusCell(r)}${choicesMark(r)}<span class="tag">${esc(r.family)}</span><span class="proj">${esc(r.project)}</span><span class="tag">${esc(r.mode)}</span>
       <span class="tag">owner: ${esc(r.owner || '—')}</span>${r.mission ? `<a class="tag" href="${missionHref(r.mission)}">mission ${esc(r.mission)}</a>` : ''}</div></div></div>
     ${d.escalation ? escalationCard({...d.escalation, run:r.id, workflow:r.workflow, project:r.project, issue:r.issue}) : ''}
     <div class="metrics">${metric('Current node', `<span class="mono">${esc(r.node)}</span>`)}${metric('Duration', liveDur(r.started_at, ENDED.has(r.status) ? r.updated_at : null))}

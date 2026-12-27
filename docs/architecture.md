@@ -296,6 +296,11 @@ repo, §11), `in_play`, `focus`, `repo_path`, `reports` (the last report per nod
 `ports_per_run` (§10), `gate_reasons` (what follows the text of a gate, per gate) and `choices` (`{"url", "by":
 {"product": 2, "director": 1}}`, the choices comment of the issue).
 
+The dashboard points at these choices without copying their text. Each row of `/api/runs` and the `run` of
+`/api/run/<id>` carry `choices`, the same `{"url", "by"}` or `null`; the page composes the mark's label and links it to
+the comment. `/api/runs?choices=1` keeps the runs that have one (`json_extract` on `state_json`, no column), and
+`facets.choices` counts them under every other filter.
+
 ## 5. Actions (`runwright/actions.py`) and roles (`runwright/roles.py`)
 
 An action: `def name(ctx: ActionContext) -> ActionResult`; `ActionResult(result: str, data: dict)`. The registry

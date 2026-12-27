@@ -277,8 +277,8 @@ class OldLinksTest(unittest.TestCase):
 
     def test_a_workflow_and_its_active_runs(self):
         found = self.opened("#/wf/build?status=active")
-        self.assertEqual({"status": "active", "family": "", "workflow": "build", "q": ""}, found["filters"])
-        self.assertEqual(["/api/runs?project=&status=active&family=&workflow=build&q=&page=1"], found["asked"])
+        self.assertEqual({"status": "active", "family": "", "workflow": "build", "q": "", "choices": ""}, found["filters"])
+        self.assertEqual(["/api/runs?project=&status=active&family=&workflow=build&q=&choices=&page=1"], found["asked"])
         self.assertEqual("#/wf", found["address"])
 
     def test_a_status_without_a_workflow(self):
@@ -291,7 +291,7 @@ class OldLinksTest(unittest.TestCase):
 
     def test_an_unknown_parameter_does_not_enter_the_filters(self):
         found = self.opened("#/wf?status=needs&page=9&toString=x")
-        self.assertEqual({"status", "family", "workflow", "q"}, set(found["filters"]))
+        self.assertEqual({"status", "family", "workflow", "q", "choices"}, set(found["filters"]))
 
 
 if __name__ == "__main__":

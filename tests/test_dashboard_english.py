@@ -60,7 +60,7 @@ def _workflows_data(**counts) -> dict:
     facet = {status: 0 for status in ("", "running", "needs", "parked", "done", "failed")}
     return {"scope": {"project": "", "runs": 3}, "total": 0, "page": 1, "per_page": 10, "runs": [],
             "active": {"running": 0, "needs": 0, "families": []},
-            "facets": {"status": facet, "family": [], "workflow": []}, **counts}
+            "facets": {"status": facet, "family": [], "workflow": [], "choices": 0}, **counts}
 
 
 @unittest.skipUnless(shutil.which("node"), "node is not installed")

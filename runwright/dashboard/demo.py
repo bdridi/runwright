@@ -81,7 +81,8 @@ def _build_runs(connection, clock):
         ("node_started", "merge", {}, 69), ("node_result", "merge", {"result": "ok"}, 68),
         ("node_started", "cleanup", {}, 68), ("node_result", "cleanup", {"result": "ok"}, 67), ("run_finished", "cleanup", {"status": "done"}, 67)],
         [("architect", OPUS, 40000, 5200, 0.9), ("developer", SONNET, 120000, 18000, 1.3), ("developer", SONNET, 40000, 6000, 0.45),
-         ("reviewer", OPUS, 30000, 2500, 0.5), ("reviewer", OPUS, 28000, 1500, 0.4)], owner="captain:shop:40", mission="shop#40")
+         ("reviewer", OPUS, 30000, 2500, 0.5), ("reviewer", OPUS, 28000, 1500, 0.4)], owner="captain:shop:40", mission="shop#40",
+        context=_choices("shop", 41, {"product": 2, "director": 1}))
     tried = {"retries": 2, "last_failure": "test_cart_total: expected 12.50, got 12.5"}
     _run(connection, clock, "build-2", "build", "building", "shop", 44, None, "escalated", "proof", 40, [
         ("node_started", "worktree", {}, 40), ("node_result", "worktree", {"result": "ok"}, 39), ("node_started", "code", {}, 39),
@@ -98,7 +99,8 @@ def _build_runs(connection, clock):
 def _quick_run(connection, clock):
     _run(connection, clock, "quick-1", "quick", "building", "blog", 12, None, "running", "code", 6, [
         ("node_started", "worktree", {}, 6), ("node_result", "worktree", {"result": "ok"}, 5), ("node_started", "code", {}, 5),
-        ("worker_started", "code", {"role": "developer"}, 5)], [("developer", SONNET, 20000, 3000, 0.22)])
+        ("worker_started", "code", {"role": "developer"}, 5)], [("developer", SONNET, 20000, 3000, 0.22)],
+        context=_choices("blog", 12, {"product": 1}))
 
 
 def _live_shaping(connection, clock):
@@ -106,6 +108,12 @@ def _live_shaping(connection, clock):
     _run(connection, clock, "shape-3", "shape", "shaping", "blog", None, "Send a newsletter", "running", "frame", 4, [
         ("node_started", "frame", {}, 4), ("worker_started", "frame", {"role": "product"}, 3)],
         [("product", OPUS, 9000, 1500, 0.2)])
+
+
+def _choices(project, issue, by):
+    """The context of a run that listed choices in the comment of its issue."""
+    url = f"https://github.com/{project}/issues/{issue}#issuecomment-1"
+    return {"choices": {"url": url, "by": by}}
 
 
 def _mission(connection, clock):
@@ -121,12 +129,12 @@ def _mission(connection, clock):
 
 
 def _run(connection, clock, run_id, workflow, family, project, issue, request, status, node, started, events, costs, owner="first-mate", mission=None,
-         title=None):
+         title=None, context=None):
     # the exact shape of `RunState` (engine.py), as the engine serialises it
     history = [{"node": e[1], "result": e[2]["result"], "at": 0} for e in events if e[0] == "node_result"]
     state = {"id": run_id, "workflow": workflow, "family": family, "project": project, "issue": issue, "request": request,
              "mission": mission, "owner": owner, "mode": "assisted", "node": node, "status": status, "passes": {},
-             "context": {}, "waiting": None, "history": history}
+             "context": context or {}, "waiting": None, "history": history}
     connection.execute("INSERT INTO runs VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                        (run_id, workflow, family, project, issue, request, mission, owner, "assisted", node, status, json.dumps(state),
                         None, None, clock.at(started), clock.at(min(e[3] for e in events)), title))

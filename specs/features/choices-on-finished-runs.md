@@ -22,6 +22,11 @@ Given a done run on #41 "Wishlist page" where product made 3 choices, then its l
 does its page. Given one choice, it reads "1 choice by product". Given 2 by product and 1 by the director, it reads
 "3 choices, 2 by product". Given one choice made by the director only, it reads "1 choice by director". Given a run
 waiting at its merge gate with 2 choices by product, it reads "2 choices by product".
+One author only is always named: 2 choices by the architect read "2 choices by architect". With several authors, the mark
+gives the total, then the share of each one but the director, in this order: product, architect, first-mate, captain;
+what is left is the director's. Given 2 by product and 1 by the architect, it reads "3 choices, 2 by product, 1 by
+architect"; with 1 more by the director, "4 choices, 2 by product, 1 by architect". Given 1 by the architect and 1 by the
+first-mate, it reads "2 choices, 1 by architect, 1 by first-mate".
 
 **C2: the mark opens the comment.** `@choices-on-finished-runs-C2`
 Given that mark, when the director clicks it, then the comment listing the choices opens on GitHub, at the comment and
