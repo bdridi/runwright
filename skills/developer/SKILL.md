@@ -51,4 +51,4 @@ Read the review. Fix each blocking point, one commit per point with its tests gr
 
 ## Finish
 
-Every task committed, tree clean, nothing pushed, nothing out of scope. The proof runs after you; if it is red on code you did not touch, say so. End with `runwright report --run <id> --unit <unit> --result <done|blocked> --summary "..."`: tasks done with their commits, questions asked and what they changed, anything surprising for the reviewer.
+Every task committed, tree clean, nothing pushed, nothing out of scope; a fix that your own run of the tests asked for after the last task is a commit of its own, `fix(<ID>): <what>`. The proof runs after you and decides, whatever your own runs showed; say so when a test is red on code you did not touch. End with `runwright report --run <id> --unit <unit> --result <done|blocked> --summary "..."`: tasks done with their commits, questions asked and what they changed, anything surprising for the reviewer.
