@@ -697,8 +697,8 @@ e5d7716 feat(45): [C4] keep the balance left on the card
       <p data-k="sp">The plugin installs in Claude Code; the setup builds the machine: the launcher, then the first-mate, the monitor and the dashboard, each in a tmux window.</p>
     </div>
     <ol class="steps">
-      <li><div><h3 data-k="st1h">Add the marketplace</h3><p data-k="st1p">Tracked on GitHub, <code>main</code> branch.</p></div><div class="cmd"><code>claude plugin marketplace add bdridi/runwright</code><button type="button" data-copy>Copy</button></div></li>
-      <li><div><h3 data-k="st2h">Install the plugin</h3><p data-k="st2p">Or <code>/plugin install</code> from a session.</p></div><div class="cmd"><code>claude plugin install runwright@runwright</code><button type="button" data-copy>Copy</button></div></li>
+      <li><div><h3 data-k="st1h">Add the marketplace</h3><p data-k="st1p">The <code>bdridi</code> marketplace lists the plugin.</p></div><div class="cmd"><code>claude plugin marketplace add bdridi/agent-plugins</code><button type="button" data-copy>Copy</button></div></li>
+      <li><div><h3 data-k="st2h">Install the plugin</h3><p data-k="st2p">Or <code>/plugin install</code> from a session.</p></div><div class="cmd"><code>claude plugin install runwright@bdridi</code><button type="button" data-copy>Copy</button></div></li>
       <li><div><h3 data-k="st3h">Set up the machine, then each project</h3><p data-k="st3p">In a new Claude Code session, then <code>/runwright:init-project</code> in each project.</p></div><div class="cmd"><code>/runwright:setup</code><button type="button" data-copy>Copy</button></div></li>
     </ol>
     <div class="limits">
@@ -785,7 +785,7 @@ const FR = {
   g7:'<b>Coûts.</b> Ce que coûtent les runs, par workflow, rôle et modèle, jour par jour ; les runs les plus chers ; le quota de Claude.',
   i1:"Vue d'ensemble du dashboard : santé des agents, une escalade ouverte avec sa recommandation, runs vivants, coûts", i2:'La page Workflows : bandeau live, filtres et liste des runs', i3:"Le graphe d'un run build avec un retour vers le developer", i4:'Une mission : trajectoire, issues terminées, budget, rapport du captain', i5:'Le Shipyard : un workflow dessiné en graphe, son YAML et les briques', i6:'La Clinic : les vérifications du doctor sur la machine et chaque projet', i7:'La page Coûts : dépenses par workflow, rôle et modèle, et quota de Claude',
   sh:'Trois gestes pour démarrer', sp:"Le plugin s'installe dans Claude Code ; le setup monte la machine : le lanceur, puis le first-mate, le monitor et le dashboard, chacun dans une fenêtre tmux.",
-  st1h:'Ajouter le marketplace', st1p:'Suivi sur GitHub, branche <code>main</code>.', st2h:'Installer le plugin', st2p:'Ou <code>/plugin install</code> depuis une session.',
+  st1h:'Ajouter le marketplace', st1p:"La marketplace <code>bdridi</code> liste le plugin.", st2h:'Installer le plugin', st2p:'Ou <code>/plugin install</code> depuis une session.',
   st3h:'Monter la machine, puis chaque projet', st3p:'Dans une nouvelle session Claude Code, puis <code>/runwright:init-project</code> dans chaque projet.',
   lm1h:'Ce qu\'il vous faut', lm1p:"macOS ou Linux, <code>python3</code> 3.15 ou plus, <code>git</code>, <code>gh</code> connecté (scope <code>repo</code>), Claude Code et <code>tmux</code> 3.8 ou plus. Un projet GitHub avec une commande de preuve : les tests qui disent vert ou rouge.",
   lm2h:'Où en est le projet', lm2p:"Runwright tourne sur votre propre machine, dans tmux : <code>runwright bridge</code> montre chaque session, et le first-mate reste joignable de partout par Remote Control. Livré plusieurs fois par jour : lisez les <a href=\"https://github.com/bdridi/runwright/blob/main/release.md\">notes de version</a>.",

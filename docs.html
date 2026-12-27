@@ -374,11 +374,11 @@ footer a{min-height:44px;display:inline-flex;align-items:center}
 </ul>
 
 <h3 id="install">Install the plugin</h3>
-<pre><span class="c"># 1. the runwright marketplace, followed on GitHub (branch main)</span>
-claude plugin marketplace add bdridi/runwright
-<span class="c"># 2. the plugin (or /plugin install runwright@runwright from a session)</span>
-claude plugin install runwright@runwright</pre>
-<p>To try an unpublished branch, add a local marketplace instead: <code>claude plugin marketplace add /path/to/the/clone</code>. It declares the same name, <code>runwright</code>, so remove the GitHub one first.</p>
+<pre><span class="c"># 1. the bdridi marketplace, which lists the plugin</span>
+claude plugin marketplace add bdridi/agent-plugins
+<span class="c"># 2. the plugin (or /plugin install runwright@bdridi from a session)</span>
+claude plugin install runwright@bdridi</pre>
+<p>To try an unpublished branch for one session: <code>claude --plugin-dir /path/to/the/clone</code>.</p>
 
 <h3 id="setup">Set up the machine</h3>
 <p>Third move: in a new Claude Code session, run <b><code>/runwright:setup</code></b>. Every step is safe to rerun.</p>
@@ -1462,8 +1462,8 @@ rules = ["~/harness/kit/rules/tdd", "~/harness/kit/rules/clean-code", "~/harness
 
 <h3 id="upgrade">Upgrade</h3>
 <p>From <b>your own</b> Claude Code session, never the first-mate's or a captain's: <b><code>/runwright:upgrade</code></b>. Or by hand:</p>
-<pre>claude plugin marketplace update runwright      <span class="c"># rereads main on GitHub</span>
-claude plugin update runwright@runwright        <span class="c"># or /plugin update runwright@runwright</span>
+<pre>claude plugin marketplace update bdridi         <span class="c"># rereads the marketplace on GitHub</span>
+claude plugin update runwright@bdridi        <span class="c"># or /plugin update runwright@bdridi</span>
 runwright upgrade</pre>
 <p>Claude Code keeps one cache folder per version: without a new version, nothing changes. <code>runwright upgrade</code> then:</p>
 <ol>
@@ -1637,11 +1637,11 @@ class Mail(Protocol):
 </ul>
 
 <h3 id="fr-install">Installer le plugin</h3>
-<pre><span class="c"># 1. la marketplace runwright, suivie sur GitHub (branche main)</span>
-claude plugin marketplace add bdridi/runwright
-<span class="c"># 2. le plugin (ou /plugin install runwright@runwright depuis une session)</span>
-claude plugin install runwright@runwright</pre>
-<p>Pour essayer une branche non publiée, ajoutez plutôt une marketplace locale : <code>claude plugin marketplace add /chemin/du/clone</code>. Elle déclare le même nom, <code>runwright</code> : retirez d'abord celle de GitHub.</p>
+<pre><span class="c"># 1. la marketplace bdridi, qui liste le plugin</span>
+claude plugin marketplace add bdridi/agent-plugins
+<span class="c"># 2. le plugin (ou /plugin install runwright@bdridi depuis une session)</span>
+claude plugin install runwright@bdridi</pre>
+<p>Pour essayer une branche non publiée le temps d'une session : <code>claude --plugin-dir /chemin/du/clone</code>.</p>
 
 <h3 id="fr-setup">Préparer la machine</h3>
 <p>Troisième geste : dans une nouvelle session Claude Code, lancez <b><code>/runwright:setup</code></b>. Chaque étape peut être rejouée sans risque.</p>
@@ -2725,8 +2725,8 @@ rules = ["~/harness/kit/rules/tdd", "~/harness/kit/rules/clean-code", "~/harness
 
 <h3 id="fr-upgrade">Mise à jour</h3>
 <p>Depuis <b>votre propre</b> session Claude Code, jamais celle du first-mate ou d'un captain : <b><code>/runwright:upgrade</code></b>. Ou à la main :</p>
-<pre>claude plugin marketplace update runwright      <span class="c"># relit main sur GitHub</span>
-claude plugin update runwright@runwright        <span class="c"># ou /plugin update runwright@runwright</span>
+<pre>claude plugin marketplace update bdridi         <span class="c"># relit la marketplace sur GitHub</span>
+claude plugin update runwright@bdridi        <span class="c"># ou /plugin update runwright@bdridi</span>
 runwright upgrade</pre>
 <p>Claude Code garde un dossier de cache par version : sans nouvelle version, rien ne change. <code>runwright upgrade</code> ensuite :</p>
 <ol>
