@@ -1,5 +1,15 @@
 # Release notes
 
+## 0.87.0
+
+### Features
+
+- The dashboard marks the runs whose choices are listed on their issue (how many, by whom, with a link to the comment) and filters them with "With choices". (#301)
+
+### Fixes
+
+- The developer runs a targeted test on each task and the whole proof command once before its report, fixing what is red while its context is loaded. (#303)
+
 ## 0.86.0
 
 ### Features
