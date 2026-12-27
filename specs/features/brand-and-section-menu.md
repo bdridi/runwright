@@ -11,8 +11,7 @@ after.
 
 ## Proposal
 
-1. **Brand.** At the top of the sidebar, an original logo (a straw hat with a red band resting on a ship's wheel) and
-   "Runwright"; a click goes to Overview.
+1. **Brand.** At the top of the sidebar, the logo of the site (a route to its port inside a ring) and "Runwright"; a click goes to Overview.
 2. **Section menu**, horizontal at the top as today: Overview, Workflows, Missions, Costs, Clinic (renamed by
    `clinic`), each with an icon and its label, a clear active state.
 3. **Each count has one meaning.** Overview = runs that need a decision (orange); Workflows = runs running (teal);
@@ -22,7 +21,7 @@ after.
 ## Criteria
 
 **C1: the brand.**
-Given any page, then the sidebar's first line shows the logo (straw hat, red band, ship's wheel; an original drawing,
+Given any page, then the sidebar's first line shows the logo (the one of the site: a route to its port inside a ring,
 crisp on a 2x screen) and "Runwright". When the director clicks it from `#/wf`, then the dashboard opens Overview.
 
 **C2: the menu.**
@@ -56,6 +55,6 @@ No new word beyond `needs a decision` (see `director-run-statuses`).
 
 Agreed with the director on 2026-12-07 (`specs/features/brand-and-section-menu/`): `detail-logo-2x.png`,
 `desktop-overview-busy.png`, `phone-overview-busy.png`, `desktop-dark-overview.png`. States: `busy-machine`,
-`quiet-docked`.
+`quiet-docked`. The logo in these images is the first one (a straw hat on a ship's wheel), since replaced by the site's.
 
 Preview code and fake-data states (shared by the ten features of the mission): `specs/features/dashboard-voyage/preview-reference.diff`, `specs/features/dashboard-voyage/states.js`.
