@@ -1,5 +1,11 @@
 # Release notes
 
+## 0.88.1
+
+### Fixes
+
+- The dashboard shows the logo of the site: a route to its port inside a ring. (#316)
+
 ## 0.88.0
 
 ### Features
