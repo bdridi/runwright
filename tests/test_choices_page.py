@@ -2,7 +2,13 @@
 
 import re
 import shutil
+import sqlite3
+import tempfile
 import unittest
+from contextlib import closing
+from pathlib import Path
+
+from runwright.dashboard import demo, run_list
 
 from tests.test_dashboard_english import _labels, _play, _words
 
@@ -109,6 +115,16 @@ class WithChoicesChipTest(unittest.TestCase):
         page = _list_page(filters="{choices:'1', status:'failed'}")
         self.assertIn("No run matches the filters.", _words(page))
         self.assertNotIn("No run holds choices to read", _words(page))
+
+class DemonstrationTest(unittest.TestCase):
+    def test_the_demonstration_database_holds_two_runs_with_choices(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = str(Path(folder) / "demo.db")
+            demo.seed(path)
+            with closing(sqlite3.connect(path)) as connection:
+                connection.row_factory = sqlite3.Row
+                found = run_list.page(connection, {"choices": "1"})
+        self.assertEqual(2, found["total"])
 
 
 if __name__ == "__main__":
