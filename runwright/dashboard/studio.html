@@ -277,9 +277,9 @@ function decisions(runs) {
   const open = (OV.escalations || []).filter(inScope).sort((a, b) => (b.holder === 'director') - (a.holder === 'director'));
   if (!open.length) return '';
   const byId = Object.fromEntries(runs.map(run => [run.id, run]));
-  return `<section class="panel ask"><div class="ph"><h2>Needs a decision</h2>${chip(open.length, 'ask')}</div>${open.map(e => decisionRow(e, byId[e.run] || e)).join('')}</section>`;
+  return `<section class="panel ask"><div class="ph"><h2>Needs a decision</h2>${chip(open.length, 'ask')}</div>${open.map(e => decisionRow(e, byId[e.run] || e, false)).join('')}</section>`;
 }
-function decisionRow(e, run) {
+function decisionRow(e, run, onItsRun) {
   const yours = e.holder === 'director', tried = Object.entries(e.tried || {}).map(([k, v]) => `${esc(k.replace(/_/g, ' '))}: <span class="m">${esc(typeof v === 'object' ? JSON.stringify(v) : v)}</span>`).join(' · ');
   return `<div class="row"><div class="grow">
     <p>${chip(HOLDER[e.holder] || 'with the first-mate', yours ? 'ask' : '')} <span class="l">${esc(ago(e.at))}</span></p>
@@ -287,7 +287,7 @@ function decisionRow(e, run) {
     <p class="l">${esc(productName(e.project))} · ${esc(e.workflow)} · at <span class="m">${esc(e.node)}</span></p>
     ${e.context ? `<p style="margin-top:6px">${esc(e.context)}</p>` : ''}${tried ? `<p class="l">Tried · ${tried}</p>` : ''}
     ${e.recommendation ? `<p style="margin-top:6px"><b>Recommendation</b> · ${esc(e.recommendation)}</p>` : ''}
-    <p style="margin-top:8px;display:flex;flex-wrap:wrap;gap:4px 16px">${linksOf(e.project, e.issue, LINKS[e.run])}<a href="${runHref(e.run)}"><b>Open the run</b></a></p>
+    <p style="margin-top:8px;display:flex;flex-wrap:wrap;gap:4px 16px">${linksOf(e.project, e.issue, LINKS[e.run])}${onItsRun ? '' : `<a href="${runHref(e.run)}"><b>Open the run</b></a>`}</p>
   </div></div>`;
 }
 /* The links of an item, always in the same order: its issue, then the pull request of each repo. */
@@ -476,7 +476,7 @@ function playerOf(node) {
 /* The step being played and, on several repos, the repo it is played on. */
 function nowOf(journey) {
   const step = journey.steps.find(s => s.state === 'on' || s.state === 'q');
-  const repo = step?.perRepo?.find(r => r.state === 'on' || r.state === 'q')?.repo || (journey.repos.length === 1 ? journey.repos[0] : '');
+  const repo = step?.perRepo?.find(r => r.state === 'on' || r.state === 'q')?.repo || (step?.node.for_each && journey.repos.length === 1 ? journey.repos[0] : '');
   return {step, repo};
 }
 /* The times the run went back: a result that sent it to an earlier step. */
@@ -497,7 +497,7 @@ function runPage(id) {
   if (!d?.run || d.run.id !== id) return '<p class="empty">Loading the run…</p>';
   const run = d.run, journey = journeyOf(d), now = nowOf(journey), tabs = [['journey', 'Journey'], ['timeline', `Timeline <span class="l num">${d.events.length}</span>`], ['reports', `Reports <span class="l num">${d.reports.length}</span>`], ['cost', 'Cost']];
   LINKS[run.id] = d.repos;
-  const escalation = d.escalation ? `<section class="panel ask"><div class="ph"><h2>Needs a decision</h2></div>${decisionRow({...d.escalation, run:run.id, project:run.project, issue:run.issue, workflow:run.workflow, node:d.escalation.node || run.node}, run)}</section>` : '';
+  const escalation = d.escalation ? `<section class="panel ask"><div class="ph"><h2>Needs a decision</h2></div>${decisionRow({...d.escalation, run:run.id, project:run.project, issue:run.issue, workflow:run.workflow, node:d.escalation.node || run.node}, run, true)}</section>` : '';
   const body = {journey:() => journeyTab(d, journey), timeline:() => timelineTab(d), reports:() => reportsTab(d), cost:() => costTab(d)}[RUN_TAB]();
   return `<p class="crumbs"><a href="#/factory/runs">Runs</a> / ${esc(productName(run.project))}</p>
     <div class="headline"><h1>${esc(nameOf(run))}</h1>${statusChip(run.status)}<span class="l">${esc(nowWords(run, now))}</span></div>
