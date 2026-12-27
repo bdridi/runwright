@@ -6,8 +6,10 @@
 ## 1. The repo tree
 
 ```
-.claude-plugin/plugin.json      name "runwright"
-plugins/runwright-shape/        the second plugin of the marketplace, "shape light" (ADR 0005, §14): `plugin.json` (name
+.claude-plugin/plugin.json      name "runwright"; published from the marketplace `bdridi/agent-plugins`
+                                (`runwright@bdridi`)
+.claude-plugin/marketplace.json the repo's own marketplace, which lists only `runwright-shape`
+plugins/runwright-shape/        the second plugin, "shape light" (ADR 0005, §14): `plugin.json` (name
                                 "runwright-shape", without `version`: each commit is one), its only own file
                                 `skills/shape-light/SKILL.md`, and relative symbolic links, never copies,
                                 to `runwright`, `config` and `skills/{product,architect}`, and `cli`

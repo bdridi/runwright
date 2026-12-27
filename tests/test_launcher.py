@@ -86,7 +86,7 @@ class LauncherRunTest(unittest.TestCase):
     def test_without_a_plugin_exits_with_1_and_says_how_to_install_it(self):
         done = self._run("status")
         self.assertEqual(done.returncode, 1)
-        self.assertIn("/plugin install runwright@runwright", done.stderr)
+        self.assertIn("/plugin install runwright@bdridi", done.stderr)
 
 
 if __name__ == "__main__":
