@@ -21,13 +21,13 @@ class BrandTest(unittest.TestCase):
 
     def test_the_sidebar_starts_with_the_logo_and_the_name(self):
         self.assertEqual("Runwright", _words(_brand()))
-        self.assertIn('<svg class="logo" viewBox="0 0 32 32" aria-hidden="true">', _brand())
+        self.assertIn('<svg class="logo" viewBox="0 0 28 28" aria-hidden="true">', _brand())
 
-    def test_the_logo_is_a_vector_drawing_of_a_hat_with_a_red_band_on_a_ship_wheel(self):
-        for part in ('class="wheel"', 'class="hat"', 'class="hat-band"'):
+    def test_the_logo_is_the_vector_drawing_of_the_site_a_route_to_its_port_in_a_ring(self):
+        for part in ('class="ring"', 'class="route" d="M6 18 C10 8, 18 20, 22 10"', 'class="port"'):
             self.assertIn(part, _brand())
         self.assertNotIn("<image", _brand())
-        self.assertIn(".logo .hat-band { fill:#d62839; }", PAGE.read_text())
+        self.assertIn(".logo .port { fill:var(--route); }", PAGE.read_text())
 
     @unittest.skipUnless(shutil.which("node"), "node is not installed")
     def test_a_click_from_the_workflows_opens_the_overview(self):
