@@ -66,6 +66,7 @@ from runwright.dashboard.flow import flow_of
 from runwright.dashboard.progress import with_progress
 
 ROOT = Path(__file__).resolve().parent
+PAGES = {"/": "index.html", "/index.html": "index.html", "/studio": "studio.html"}  # the pages served, by path
 DEFAULT_PORT = 7800
 LOCAL_HOSTS = {"127.0.0.1", "localhost"}
 LIVE = ("running", "waiting", "escalated")
@@ -560,9 +561,9 @@ class _Handler(BaseHTTPRequestHandler):
         self._reply_json(200, body)
 
     def _reply_file(self, path):
-        name = "index.html" if path in ("/", "/index.html") else path.lstrip("/")
+        name = PAGES.get(path, path.lstrip("/"))
         file = (ROOT / name).resolve()
-        servable = file.is_file() and (file.name == "index.html" and file.parent == ROOT or file.is_relative_to(ROOT / "vendor"))
+        servable = file.is_file() and (path in PAGES or file.is_relative_to(ROOT / "vendor"))
         if not servable:
             return self._reply(404, "text/plain", b"not found")
         content_type = mimetypes.guess_type(file.name)[0] or "application/octet-stream"

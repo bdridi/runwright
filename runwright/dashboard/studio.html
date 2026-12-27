@@ -1,0 +1,771 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Runwright · Studio</title>
+<style>
+/* The studio: the control tower's page. Portfolio, then the four areas (the Factory alone is open), then Platform.
+   Written for the phone first; the desktop widens it from 900 px. Data: /api/*, as the dashboard reads it. */
+@font-face { font-family:"Geist"; src:url("/vendor/geist/geist-latin-wght-normal.woff2") format("woff2"); font-weight:100 900; font-display:swap; }
+@font-face { font-family:"Geist Mono"; src:url("/vendor/geist/geist-mono-latin-wght-normal.woff2") format("woff2"); font-weight:100 900; font-display:swap; }
+:root {
+  --bg:#f6f5f1; --panel:#fff; --line:#dcd9d0; --soft:#eceae3; --fg:#0f1b2d; --muted:#5b6472; --faint:#9aa1ab; --brand:#a3154f;
+  --ok:#1f8a4c; --ok-bg:#e0f2e7; --ok-fg:#14633a; --bad:#b42318; --bad-bg:#fbe1dd; --bad-fg:#8f1d12;
+  --run:#1d4ed8; --run-bg:#dde8fb; --run-fg:#1a3f9c; --ask:#c2500c; --ask-bg:#fde6d3; --ask-fg:#8a3208;
+}
+:root[data-theme="dark"] {
+  --bg:#0b1220; --panel:#131c2e; --line:#2a3650; --soft:#1c2740; --fg:#e8ecf3; --muted:#a3adbd; --faint:#6b7689; --brand:#f472a8;
+  --ok:#4ade80; --ok-bg:rgba(74,222,128,.14); --ok-fg:#86efac; --bad:#f87171; --bad-bg:rgba(248,113,113,.16); --bad-fg:#fca5a5;
+  --run:#60a5fa; --run-bg:rgba(96,165,250,.16); --run-fg:#93c5fd; --ask:#fb923c; --ask-bg:rgba(251,146,60,.16); --ask-fg:#fdba74;
+}
+* { box-sizing:border-box; }
+html { -webkit-text-size-adjust:100%; }
+body { margin:0; background:var(--bg); color:var(--fg); font:15px/1.45 Geist, system-ui, -apple-system, "Segoe UI", sans-serif; -webkit-font-smoothing:antialiased; padding-bottom:72px; }
+a { color:var(--brand); text-decoration:none; } a:hover { text-decoration:underline; }
+h1, h2, p, dl, dd { margin:0; }
+h1 { font-size:24px; letter-spacing:-.02em; line-height:1.2; }
+h2 { font-size:15px; font-weight:600; }
+button, select, input { font:inherit; color:inherit; }
+:focus-visible { outline:2px solid var(--brand); outline-offset:2px; border-radius:6px; }
+.m { font-family:"Geist Mono", ui-monospace, "SF Mono", Menlo, monospace; font-size:.86em; }
+.l { font-size:13px; color:var(--muted); }
+.num { font-variant-numeric:tabular-nums; }
+.ext::after { content:" ↗"; font-weight:400; }
+svg.i { width:18px; height:18px; flex:none; fill:none; stroke:currentColor; stroke-width:1.6; stroke-linecap:round; stroke-linejoin:round; }
+
+/* the shell: a top bar, the page, and on a phone the areas at the foot */
+.top { position:sticky; top:0; z-index:5; display:flex; align-items:center; gap:8px; padding:6px 14px; background:var(--panel); border-bottom:1px solid var(--line); }
+.brand { display:inline-flex; align-items:center; gap:8px; min-height:44px; color:var(--fg); font-weight:700; font-size:16px; } .brand:hover { text-decoration:none; }
+.logo { width:26px; height:26px; flex:none; } .logo .hull { fill:none; stroke:var(--fg); stroke-width:1.8; } .logo .route { fill:none; stroke:var(--brand); stroke-width:2.2; stroke-linecap:round; } .logo .port { fill:var(--brand); }
+.scope { min-height:44px; max-width:46vw; padding:0 30px 0 12px; border:1px solid var(--line); border-radius:8px; background:var(--bg) no-repeat right 10px center / 10px; appearance:none; -webkit-appearance:none; font-weight:600;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23808a99' stroke-width='1.6'/%3E%3C/svg%3E"); }
+.areas { display:flex; align-items:stretch; }
+.areas > a { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; flex:1; min-height:56px; font-size:11px; font-weight:500; color:var(--fg); }
+.areas a:hover { text-decoration:none; } .areas .on { color:var(--brand); font-weight:700; } .areas .off { color:var(--faint); }
+.areas .sep { display:none; }
+nav.foot { position:fixed; left:0; right:0; bottom:0; z-index:5; background:var(--panel); border-top:1px solid var(--line); padding-bottom:env(safe-area-inset-bottom); }
+nav.head { display:none; }
+.top .right { margin-left:auto; display:flex; align-items:center; gap:4px; }
+.iconbtn { display:inline-grid; place-items:center; width:44px; height:44px; border:0; background:none; border-radius:8px; color:var(--fg); cursor:pointer; } .iconbtn:hover { background:var(--soft); text-decoration:none; }
+.iconbtn.on { color:var(--brand); }
+.top .dockchip { display:none; }
+.tabs { display:flex; gap:20px; padding:0 14px; background:var(--panel); border-bottom:1px solid var(--line); overflow-x:auto; }
+.tabs a { display:inline-flex; align-items:center; gap:6px; min-height:44px; color:var(--muted); border-bottom:2px solid transparent; white-space:nowrap; } .tabs a:hover { text-decoration:none; color:var(--fg); }
+.tabs a.on { color:var(--fg); font-weight:600; border-color:var(--brand); }
+main { max-width:1280px; margin:0 auto; padding:18px 14px; display:flex; flex-direction:column; gap:18px; }
+main > *, .two > *, .three > * { min-width:0; }
+.headline > * { min-width:0; }
+.headline { display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 12px; }
+.crumbs { font-size:13px; color:var(--muted); }
+
+/* pieces */
+.panel { background:var(--panel); border:1px solid var(--line); border-radius:10px; }
+.panel > .ph { display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; padding:12px 14px; }
+.panel.ask { border-color:var(--ask); }
+.chip { display:inline-flex; align-items:center; gap:5px; padding:2px 9px; border-radius:999px; font-size:12px; font-weight:600; white-space:nowrap; background:var(--soft); color:var(--muted); }
+.chip.ok { background:var(--ok-bg); color:var(--ok-fg); } .chip.bad { background:var(--bad-bg); color:var(--bad-fg); }
+.chip.run { background:var(--run-bg); color:var(--run-fg); } .chip.ask { background:var(--ask-bg); color:var(--ask-fg); }
+.btn { display:inline-flex; align-items:center; justify-content:center; gap:6px; min-height:44px; padding:0 14px; border:1px solid var(--fg); border-radius:8px; background:none; color:var(--fg); font-weight:600; cursor:pointer; white-space:nowrap; }
+.btn:hover { background:var(--fg); color:var(--bg); text-decoration:none; } .btn.quiet { border-color:var(--line); font-weight:500; } .btn[disabled] { opacity:.5; cursor:default; }
+.field { min-height:44px; padding:0 12px; border:1px solid var(--line); border-radius:8px; background:var(--panel); min-width:0; }
+.row { display:flex; gap:10px; align-items:flex-start; padding:12px 14px; border-top:1px solid var(--line); }
+.grow { flex:1; min-width:0; }
+.empty { padding:22px 14px; color:var(--muted); text-align:center; }
+.bar { display:block; height:6px; border-radius:3px; background:var(--soft); overflow:hidden; } .bar > i { display:block; height:100%; border-radius:3px; background:var(--ok); }
+.bar.run > i { background:var(--run); } .bar.ask > i { background:var(--ask); } .bar.ink > i { background:var(--fg); }
+.pips { display:flex; gap:3px; } .pips i { flex:1; height:7px; border-radius:2px; background:var(--soft); } .pips i.on { background:var(--fg); }
+.toast { position:fixed; left:14px; right:14px; bottom:84px; z-index:9; padding:12px 14px; border-radius:10px; background:var(--fg); color:var(--bg); }
+
+/* the state marks: one shape and one colour per state, the same size for all */
+svg.mk { width:16px; height:16px; vertical-align:-3px; flex:none; fill:none; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
+.mk.ok { stroke:var(--ok); } .mk.no { stroke:var(--bad); } .mk.on { stroke:var(--run); } .mk.on .dot { fill:var(--run); stroke:none; } .mk.q { stroke:var(--ask); } .mk.to { stroke:var(--faint); }
+.legend { display:flex; flex-wrap:wrap; gap:4px 16px; font-size:12.5px; color:var(--muted); }
+
+/* a list that is cards on a phone and a table from 900 px */
+.rows .rh { display:none; }
+.rows .rw { display:block; padding:12px 14px; border-top:1px solid var(--line); color:inherit; } .rows a.rw:hover { background:var(--soft); text-decoration:none; }
+.rows .rw > * { display:block; margin-top:4px; } .rows .rw > :first-child { margin-top:0; }
+.rows .rw > [data-l]::before { content:attr(data-l) " "; font-size:12px; color:var(--muted); margin-right:6px; }
+
+/* the Factory's fleet: a product, its lanes, what waits */
+.fleet .prod { padding:14px; border-top:1px solid var(--line); display:grid; gap:12px; }
+.lane { display:grid; gap:6px; align-content:start; }
+.card { display:block; padding:9px 11px; border:1px solid var(--line); border-radius:8px; background:var(--panel); color:var(--fg); } a.card:hover { border-color:var(--fg); text-decoration:none; }
+.card.ask { border-color:var(--ask); }
+.card .meta { display:flex; flex-wrap:wrap; gap:2px 8px; align-items:center; margin-top:5px; }
+.free { padding:7px 11px; border:1px dashed var(--faint); border-radius:8px; font-size:13px; color:var(--muted); }
+
+/* a run: its facts, then its journey */
+.facts { display:grid; gap:18px 28px; padding:14px; }
+.facts h3 { margin:0 0 6px; font-size:12.5px; font-weight:600; color:var(--muted); }
+.facts > div { min-width:0; } .facts dl { display:grid; grid-template-columns:auto minmax(0, 1fr); gap:5px 12px; } .facts dt { font-size:13px; color:var(--muted); } .facts dd { min-width:0; overflow-wrap:anywhere; }
+.strip { display:flex; flex-wrap:wrap; gap:12px; padding:0 6px 6px 0; }
+.bx { flex:1 1 auto; min-width:104px; padding:8px 11px; border:1.5px solid var(--c); border-radius:9px; background:var(--panel); box-shadow:4px 4px 0 var(--c); }
+.bx .nm { display:flex; justify-content:space-between; align-items:center; gap:8px; } .bx .sub { font-size:12px; color:var(--muted); } .bx .mks { margin-top:3px; display:flex; flex-wrap:wrap; gap:2px 8px; font-size:12px; }
+.bx.ok { --c:var(--ok); } .bx.no { --c:var(--bad); } .bx.on { --c:var(--run); background:var(--run-bg); } .bx.q { --c:var(--ask); background:var(--ask-bg); }
+.bx.to { border:1.5px dashed var(--faint); box-shadow:none; color:var(--muted); }
+.now { background:var(--run-bg); } .now.q { background:var(--ask-bg); }
+.route { display:flex; align-items:flex-start; overflow-x:auto; padding:4px 0 6px; }
+.route .st { flex:none; width:128px; display:flex; flex-direction:column; align-items:center; gap:5px; text-align:center; font-size:13px; }
+.route .ln { flex:1 0 28px; height:0; margin-top:6px; border-top:2px solid var(--ok); } .route .ln.to { border-top:2px dashed var(--faint); }
+.route .pt { width:14px; height:14px; border-radius:50%; background:var(--ok); } .route .pt.q { background:var(--ask); box-shadow:0 0 0 4px var(--ask-bg); } .route .pt.on { background:var(--run); box-shadow:0 0 0 4px var(--run-bg); }
+.route .pt.to { background:none; border:2px solid var(--faint); } .route .pt.goal { background:none; border:2px solid var(--brand); border-radius:2px; transform:rotate(45deg); }
+pre.raw { margin:6px 0 0; padding:8px 10px; border-radius:8px; background:var(--soft); font-size:12px; white-space:pre-wrap; word-break:break-word; }
+
+@media (min-width:900px) {
+  body { padding-bottom:0; font-size:14px; }
+  .top { gap:14px; padding:6px 28px; }
+  nav.foot { display:none; } nav.head { display:flex; }
+  .areas { gap:2px; } .areas > a { flex:none; flex-direction:row; gap:7px; min-height:44px; padding:0 10px; font-size:14px; border-radius:8px; }
+  .areas a:hover { background:var(--soft); } .areas .sep { display:block; width:1px; height:22px; align-self:center; margin:0 8px; background:var(--line); }
+  .scope { max-width:none; } .top .dockchip { display:inline-flex; }
+  .tabs { padding:0 28px; } main { padding:26px 28px; gap:22px; } h1 { font-size:26px; }
+  .toast { left:auto; right:28px; bottom:28px; max-width:420px; }
+  .rows .rh, .rows .rw { display:grid; grid-template-columns:var(--cols); gap:14px; align-items:start; padding:11px 14px; }
+  .rows .rh { font-size:12.5px; font-weight:600; color:var(--muted); border-top:1px solid var(--line); }
+  .rows .rw > * { margin-top:0; } .rows .rw > [data-l]::before { content:none; } .rows .r { text-align:right; }
+  .fleet .prod { grid-template-columns:150px 1fr 1fr 220px; gap:20px; }
+  .fleet .cols { display:grid; grid-template-columns:150px 1fr 1fr 220px; gap:20px; padding:10px 14px; border-top:1px solid var(--line); font-size:12.5px; font-weight:600; color:var(--muted); }
+  .facts { grid-template-columns:repeat(4, minmax(0, 1fr)); padding:16px; }
+  .two { display:grid; grid-template-columns:minmax(0, 3fr) minmax(0, 2fr); gap:20px; align-items:start; }
+  .three { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:12px; }
+}
+@media (max-width:899px) { .rows .rw.line { display:flex; flex-wrap:wrap; align-items:center; gap:4px 12px; } .rows .rw.line > * { margin-top:0; } .rows .rw.line > :first-child { flex-basis:100%; } .rows .rw.line .bar { display:none; }
+  .fleet .cols, .free, .rows .rw > .nil { display:none; } .ph > .grow { flex-basis:200px; } .two, .three { display:grid; gap:18px; } .lane::before { content:attr(data-l); font-size:12px; font-weight:600; color:var(--muted); } }
+@media (prefers-reduced-motion: no-preference) { .mk.on .ring { animation:pulse 1.6s ease-in-out infinite; } @keyframes pulse { 50% { opacity:.25; } } }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-portfolio" viewBox="0 0 24 24"><path d="M4 5h16v4H4zM4 11h16v4H4zM4 17h16v2H4z"/></symbol>
+  <symbol id="i-radar" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><path d="M12 12l6-6"/></symbol>
+  <symbol id="i-compass" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5z"/></symbol>
+  <symbol id="i-factory" viewBox="0 0 24 24"><path d="M3 20V10l6 4v-4l6 4V5h4v15z"/></symbol>
+  <symbol id="i-pulse" viewBox="0 0 24 24"><path d="M3 12h4l2-6 4 12 2-6h6"/></symbol>
+  <symbol id="i-platform" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></symbol>
+  <symbol id="i-theme" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 4v16a8 8 0 0 0 0-16z" fill="currentColor"/></symbol>
+</svg>
+<header class="top">
+  <a class="brand" href="#/portfolio" aria-label="Runwright: go to the Portfolio"><svg class="logo" viewBox="0 0 28 28" aria-hidden="true"><circle class="hull" cx="14" cy="14" r="11.5"/><path class="route" d="M7 18 C11 8, 17 20, 20.5 10.5"/><circle class="port" cx="20.5" cy="10.5" r="2.4"/></svg><span>Runwright</span></a>
+  <select class="scope" id="scope" aria-label="Product"></select>
+  <nav class="head areas" id="areas-head" aria-label="Areas"></nav>
+  <div class="right">
+    <a class="chip dockchip" id="dockchip" href="#/factory"></a>
+    <a class="iconbtn" id="platform-link" href="#/platform" aria-label="Platform"><svg class="i"><use href="#i-platform"/></svg></a>
+    <button class="iconbtn" id="theme" type="button" aria-label="Switch between the light and the dark theme"><svg class="i"><use href="#i-theme"/></svg></button>
+  </div>
+</header>
+<div id="tabs"></div>
+<main id="page"></main>
+<nav class="foot areas" id="areas-foot" aria-label="Areas"></nav>
+<div id="toast" class="toast" role="status" hidden></div>
+<script>
+/* The studio's script. Everything below up to the events is pure: a function takes the data and returns HTML. */
+let OV = null;            // /api/overview, the machine as a whole
+let ACTIVE = [];          // the live runs with their title (/api/runs?status=active)
+let DATA = null;          // what the open page asked for (a page of runs, a run)
+let SCOPE = '';           // the product chosen in the top bar ('' : all of them)
+const FILTERS = {status:'', family:'', workflow:'', q:'', page:1};
+let RUN_TAB = 'journey';
+const opened = new Set(); // the events unfolded in a run's timeline
+
+/* --- words and numbers --------------------------------------------------------------------------------------------- */
+const esc = text => String(text ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[c]));
+const plural = (n, word, many) => `${n} ${n === 1 ? word : many || word + 's'}`;
+const usd = amount => amount == null ? '—' : '$' + Number(amount).toFixed(2);
+const secs = (from, to) => Math.max(0, (new Date(to || Date.now()) - new Date(from)) / 1000);
+function dur(seconds) {
+  const minutes = Math.round(seconds / 60);
+  if (minutes < 1) return '< 1 min';
+  if (minutes < 60) return `${minutes} min`;
+  const hours = Math.floor(minutes / 60);
+  return hours < 24 ? `${hours} h ${String(minutes % 60).padStart(2, '0')}` : plural(Math.round(hours / 24), 'day');
+}
+const ago = at => at ? `${dur(secs(at))} ago` : '';
+const clock = at => new Date(at).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'});
+const icon = name => `<svg class="i" aria-hidden="true"><use href="#i-${name}"/></svg>`;
+const chip = (text, kind = '') => `<span class="chip ${kind}">${esc(text)}</span>`;
+
+/* --- products ------------------------------------------------------------------------------------------------------ */
+/* A product is a registered project: its alias in the registry, else the name of its repo. */
+const productName = project => OV?.aliases?.[project] || String(project || '').split('/').pop();
+function products() {
+  const known = new Set([...Object.keys(OV?.capacity?.projects || {}), ...Object.keys(OV?.aliases || {}), ...(OV?.projects || [])]);
+  return [...known].sort((a, b) => productName(a).localeCompare(productName(b)));
+}
+const inScope = row => !SCOPE || row.project === SCOPE;
+const issueUrl = (project, issue) => `https://github.com/${project}/issues/${issue}`;
+const issueLink = (project, issue, label) => `<a class="ext" href="${esc(issueUrl(project, issue))}" target="_blank" rel="noopener"><b>${esc(label || '#' + issue)}</b></a>`;
+
+/* --- a run in words ------------------------------------------------------------------------------------------------ */
+const titleOf = run => run.title || run.request || (run.issue ? '' : run.id);
+const nameOf = run => [run.issue ? '#' + run.issue : '', titleOf(run)].filter(Boolean).join(' ') || run.id;
+const HOLDER = {director:'with you', captain:'with the captain', 'first-mate':'with the first-mate'};
+const causeWords = cause => { const gate = /^gate\.(.+)$/.exec(cause || ''); return gate ? `${gate[1]} gate` : cause || ''; };
+/* Who holds a live run: a role at work, a script, or the one who must decide. */
+function workerWords(run) {
+  const worker = run.worker;
+  if (!worker) return '';
+  if (worker.kind === 'agent') return `${worker.role} at work`;
+  if (worker.kind === 'script') return `script · ${worker.node}`;
+  return [causeWords(worker.cause), HOLDER[worker.holder] || 'with the first-mate'].filter(Boolean).join(' · ');
+}
+const STATUS = {running:['Running', 'run'], waiting:['Running', 'run'], escalated:['Needs a decision', 'ask'], parked:['Parked', ''], done:['Done', 'ok'], failed:['Failed', 'bad']};
+const statusChip = status => chip(...(STATUS[status] || [status, '']));
+const isLive = run => ['running', 'waiting', 'escalated'].includes(run.status);
+const runHref = id => `#/factory/run/${encodeURIComponent(id)}`;
+
+/* --- the route and the shell --------------------------------------------------------------------------------------- */
+const AREAS = [['portfolio', 'Portfolio', true], ['radar', 'Radar', false], ['compass', 'Compass', false], ['factory', 'Factory', true], ['pulse', 'Pulse', false]];
+const SOON = {
+  radar:'Radar studies what is not in the Portfolio yet: opportunities identified, qualified, studied in depth.',
+  compass:'Compass is the discovery of a product: its vision, its roadmap, its needs and its spikes.',
+  pulse:'Pulse follows the products in production: users, feedback, anomalies.'};
+function route() {
+  const [area = 'portfolio', page = '', ...rest] = location.hash.replace(/^#\/?/, '').split('/');
+  return {area:area || 'portfolio', page, id:rest.length ? decodeURIComponent(rest.join('/')) : ''};
+}
+function areasNav(rt, withSoon) {
+  const needs = (OV?.escalations || []).filter(e => e.holder === 'director').length;
+  const one = ([key, label, open]) => {
+    const count = key === 'factory' && needs ? ` <span class="chip ask">${needs}</span>` : '';
+    if (!open) return `<a class="off${rt.area === key ? ' on' : ''}" href="#/${key}">${icon(key)}<span>${label}</span>${withSoon ? ' <span class="chip">soon</span>' : ''}</a>`;
+    return `<a class="${rt.area === key ? 'on' : ''}" href="#/${key}"${rt.area === key ? ' aria-current="page"' : ''}>${icon(key)}<span>${label}${count}</span></a>`;
+  };
+  return AREAS.map((area, index) => one(area) + (index === 0 ? '<span class="sep" aria-hidden="true"></span>' : '')).join('');
+}
+function scopeOptions() {
+  return `<option value="">All products</option>` + products().map(p => `<option value="${esc(p)}"${p === SCOPE ? ' selected' : ''}>${esc(productName(p))}</option>`).join('');
+}
+const DOCK = {sailing:['Sailing', 'run'], docking:['Docking', 'ask'], docked:['Docked', '']};
+function dockChip() {
+  const live = (OV?.live || []).length, [label] = DOCK[OV?.dock?.state] || DOCK.sailing;
+  return `${label} · ${plural(live, 'run')}`;
+}
+function factoryTabs(rt) {
+  const missions = (OV?.missions || []).filter(m => inScope(m) && m.status === 'active').length;
+  const tabs = [['', 'Fleet', ''], ['runs', 'Runs', ''], ['missions', 'Missions', missions ? chip(missions) : '']];
+  const on = rt.page === 'run' ? 'runs' : rt.page;
+  return `<div class="tabs">${tabs.map(([key, label, count]) => `<a href="#/factory${key ? '/' + key : ''}" class="${on === key ? 'on' : ''}">${label}${count}</a>`).join('')}</div>`;
+}
+
+/* --- the state marks ----------------------------------------------------------------------------------------------- */
+const MARK = {
+  ok:['played, ok', '<path d="M3.5 8.5l3 3 6-7"/>'],
+  no:['played, not ok', '<path d="M4 4l8 8M12 4l-8 8"/>'],
+  on:['playing now', '<circle class="ring" cx="8" cy="8" r="6.5" stroke-width="1.5" opacity=".5"/><circle class="dot" cx="8" cy="8" r="3.2"/>'],
+  q:['waits on a decision', '<circle cx="8" cy="8" r="6.5" stroke-width="1.5"/><path d="M6.3 5.5v5M9.7 5.5v5"/>'],
+  to:['to come', '<circle cx="8" cy="8" r="5.5" stroke-width="1.5" stroke-dasharray="2.2 2.2"/>']};
+const mark = state => `<svg class="mk ${state}" viewBox="0 0 16 16" role="img" aria-label="${MARK[state][0]}">${MARK[state][1]}</svg>`;
+const legend = () => `<div class="legend">${['ok', 'no', 'on', 'q', 'to'].map(s => `<span>${mark(s)} ${MARK[s][0]}</span>`).join('')}<span>×3: played three times, one mark per pass</span></div>`;
+
+/* --- Factory · Fleet: what waits on a decision, the lanes of each product, what waits to start ------------------- */
+/* The live runs, each with the title the list of runs knows. */
+function liveRuns() {
+  const titles = Object.fromEntries(ACTIVE.map(run => [run.id, run.title]));
+  return (OV.live || []).filter(inScope).map(run => ({...run, title:titles[run.id]}));
+}
+function fleetPage() {
+  const runs = liveRuns(), needs = runs.filter(r => r.status === 'escalated').length, waiting = (OV.waiting || []).filter(inScope);
+  const summary = [`${runs.length - needs} running`, needs ? `${plural(needs, 'needs', 'need')} a decision` : '', OV.waiting ? `${waiting.length} ready to start` : ''].filter(Boolean).join(' · ');
+  return `<div class="headline"><h1>Factory</h1><span class="l">${summary}</span></div>
+    ${decisions(runs)}${dockPanel()}${lanesBoard(runs, waiting)}`;
+}
+/* The open escalations of the scope, the director's first. */
+function decisions(runs) {
+  const open = (OV.escalations || []).filter(inScope).sort((a, b) => (b.holder === 'director') - (a.holder === 'director'));
+  if (!open.length) return '';
+  const byId = Object.fromEntries(runs.map(run => [run.id, run]));
+  return `<section class="panel ask"><div class="ph"><h2>Needs a decision</h2>${chip(open.length, 'ask')}</div>${open.map(e => decisionRow(e, byId[e.run] || e)).join('')}</section>`;
+}
+function decisionRow(e, run) {
+  const yours = e.holder === 'director', tried = Object.entries(e.tried || {}).map(([k, v]) => `${esc(k.replace(/_/g, ' '))}: <span class="m">${esc(typeof v === 'object' ? JSON.stringify(v) : v)}</span>`).join(' · ');
+  return `<div class="row"><div class="grow">
+    <p>${chip(HOLDER[e.holder] || 'with the first-mate', yours ? 'ask' : '')} <span class="l">${esc(ago(e.at))}</span></p>
+    <p style="margin-top:6px;font-size:${yours ? 17 : 15}px;font-weight:600">${esc(causeWords(e.cause) || 'escalation')} · ${esc(nameOf({...run, id:e.run}))}</p>
+    <p class="l">${esc(productName(e.project))} · ${esc(e.workflow)} · at <span class="m">${esc(e.node)}</span></p>
+    ${e.context ? `<p style="margin-top:6px">${esc(e.context)}</p>` : ''}${tried ? `<p class="l">Tried · ${tried}</p>` : ''}
+    ${e.recommendation ? `<p style="margin-top:6px"><b>Recommendation</b> · ${esc(e.recommendation)}</p>` : ''}
+    <p style="margin-top:8px;display:flex;flex-wrap:wrap;gap:4px 16px">${linksOf(e.project, e.issue, LINKS[e.run])}<a href="${runHref(e.run)}"><b>Open the run</b></a></p>
+  </div></div>`;
+}
+/* The links of an item, always in the same order: its issue, then the pull request of each repo. */
+const LINKS = {};   // run id -> its repos (branch, pr, pr_url), read once per escalated run
+function linksOf(project, issue, repos) {
+  const prs = (repos || []).filter(r => r.pr_url).map(r => `<a class="ext" href="${esc(r.pr_url)}" target="_blank" rel="noopener"><b>PR #${esc(r.pr)}</b>${repos.length > 1 ? ' ' + esc(r.name) : ''}</a>`);
+  return [issue ? issueLink(project, issue, `Issue #${issue}`) : '', ...prs].join('');
+}
+function dockPanel() {
+  if (!OV.dock) return '';
+  const state = OV.dock.state || 'sailing', words = {sailing:'the machine takes new runs', docking:'no new run starts; the live ones finish', docked:'nothing runs'}[state];
+  const control = state === 'sailing'
+    ? `<label class="l" style="display:inline-flex;align-items:center;gap:8px;min-height:44px"><input type="checkbox" id="park-gated" style="width:18px;height:18px">park the runs that wait on a gate</label><button class="btn" data-act="dock">Dock</button>`
+    : `<button class="btn" data-act="sail">Sail</button>`;
+  return `<section class="panel"><div class="ph"><h2>${DOCK[state]?.[0] || esc(state)}</h2><span class="l grow">${words || ''}</span>${control}</div></section>`;
+}
+function lanesBoard(runs, waiting) {
+  const shown = products().filter(p => !SCOPE || p === SCOPE).filter(p => OV.capacity?.projects?.[p] || runs.some(r => r.project === p));
+  if (!shown.length) return `<section class="panel"><p class="empty">Nothing is running.</p></section>`;
+  const foot = OV.capacity ? `<p class="l" style="padding:12px 14px;border-top:1px solid var(--line)">The lanes are set in <span class="m">.runwright/config.toml</span> or <span class="m">~/.runwright/config.toml</span>.</p>` : '';
+  return `<section class="panel fleet">${machineGauges()}
+    <div class="cols"><span>Product</span><span>Building lanes</span><span>Shaping lanes</span><span>Ready, waiting to start</span></div>
+    ${shown.map(p => productLanes(p, runs.filter(r => r.project === p), waiting.filter(w => w.project === p))).join('')}${foot}</section>`;
+}
+function machineGauges() {
+  const capacity = OV.capacity;
+  if (!capacity?.machine) return '';
+  const used = family => Object.values(capacity.used || {}).reduce((sum, of) => sum + (of[family] || 0), 0);
+  const gauge = (family, label) => { const total = capacity.machine[family] || 0, taken = used(family);
+    return `<div class="grow" style="flex-basis:240px"><p><b>${label}</b> <span class="m num">${taken} / ${total}</span> <span class="l">lanes on the machine · set by the ${esc(capacity.machine_layer?.[family] || 'plugin')}</span></p>
+      <p class="pips" style="margin-top:6px">${Array.from({length:total}, (_, i) => `<i class="${i < taken ? 'on' : ''}"></i>`).join('')}</p></div>`; };
+  return `<div class="ph" style="gap:14px 40px">${gauge('building', 'Building')}${gauge('shaping', 'Shaping')}</div>`;
+}
+function productLanes(project, runs, waiting) {
+  const needs = runs.filter(r => r.status === 'escalated').length, running = runs.length - needs;
+  const state = [running ? `${running} running` : '', needs ? `${needs} to decide` : ''].filter(Boolean).join(' · ') || 'idle';
+  const queue = OV.waiting == null ? '<p class="l">queue not read yet</p>'
+    : waiting.map(w => `<p>${issueLink(w.project, w.issue)} ${esc(w.title || '')}<br><span class="l">${esc(w.workflow || '')}${lanesFull(project, w.workflow) ? ' · <b style="color:var(--ask-fg)">its lanes are taken</b>' : ''}</span></p>`).join('') || '<p class="l">nothing waits</p>';
+  return `<div class="prod">
+    <div><p style="font-weight:600;font-size:15px"><a href="#/portfolio" data-scope="${esc(project)}" style="color:var(--fg)">${esc(productName(project))}</a></p><p class="l">${state}</p></div>
+    ${laneCell(project, 'building', 'Building lanes', runs)}${laneCell(project, 'shaping', 'Shaping lanes', runs)}
+    <div class="lane" data-l="Ready, waiting to start">${queue}</div></div>`;
+}
+const familyOf = workflow => (OV.workflows || []).find(w => w.name === workflow)?.family || 'building';
+function lanesFull(project, workflow) {
+  const family = familyOf(workflow), lanes = OV.capacity?.projects?.[project]?.[family]?.lanes;
+  return lanes != null && (OV.capacity.used?.[project]?.[family] || 0) >= lanes;
+}
+function laneCell(project, family, label, runs) {
+  const mine = runs.filter(r => r.family === family), lane = OV.capacity?.projects?.[project]?.[family];
+  const taken = OV.capacity?.used?.[project]?.[family] || 0, free = lane ? Math.max(0, lane.lanes - taken) : 0;
+  const head = lane ? `<p class="l"><b class="num" style="color:var(--fg)">${taken}/${lane.lanes}</b> · set by the ${esc(lane.layer)}</p>` : '';
+  const spare = free ? `<p class="free">${plural(free, 'free lane')}</p>` : '';
+  return `<div class="lane" data-l="${label}">${head}${mine.map(runCard).join('')}${spare}</div>`;
+}
+function runCard(run) {
+  const asks = run.status === 'escalated', progress = run.progress == null ? '' : `<span class="bar ${asks ? 'ask' : 'run'}" style="margin-top:6px"><i style="width:${Math.max(4, Math.round(run.progress * 100))}%"></i></span>`;
+  return `<a class="card${asks ? ' ask' : ''}" href="${runHref(run.id)}"><b>${esc(nameOf(run))}</b>${progress}
+    <span class="meta"><span class="l">${esc(run.workflow)} · <span class="m">${esc(run.node || '')}</span></span>${asks ? chip(workerWords(run), 'ask') : `<span class="l">${esc(workerWords(run))}</span>`}<span class="l num" style="margin-left:auto">${dur(secs(run.started_at))}</span></span></a>`;
+}
+
+/* --- Factory · Runs: every run of the scope, the active ones first ------------------------------------------------ */
+const STATUS_FILTERS = [['', 'All'], ['running', 'Running'], ['needs', 'Needs a decision'], ['parked', 'Parked'], ['done', 'Done'], ['failed', 'Failed']];
+function runsQuery() {
+  const query = new URLSearchParams({project:SCOPE, per_page:10, page:FILTERS.page});
+  for (const key of ['status', 'family', 'workflow', 'q']) if (FILTERS[key]) query.set(key, FILTERS[key]);
+  return '/api/runs?' + query;
+}
+const isDefaultView = () => !FILTERS.status && !FILTERS.family && !FILTERS.workflow && !FILTERS.q;
+function runsPage() {
+  if (!DATA?.runs) return '<p class="empty">Loading the runs…</p>';
+  const d = DATA, first = (d.page - 1) * d.per_page + 1, last = Math.min(d.total, d.page * d.per_page);
+  const pager = d.total > d.per_page ? `<div style="display:flex;align-items:center;justify-content:flex-end;gap:10px"><span class="l num">${first}–${last} of ${d.total}</span>
+    <button class="btn quiet" data-act="page" data-page="${d.page - 1}" aria-label="Previous page"${d.page <= 1 ? ' disabled' : ''}>‹</button>
+    <button class="btn quiet" data-act="page" data-page="${d.page + 1}" aria-label="Next page"${last >= d.total ? ' disabled' : ''}>›</button></div>` : '';
+  return `<div class="headline"><h1>Runs</h1><span class="l">${SCOPE ? esc(productName(SCOPE)) : 'all products'} · ${plural(d.scope.runs, 'run')}</span>
+      <button class="btn quiet" data-act="reset" style="margin-left:auto"${isDefaultView() ? ' disabled' : ''}>Reset filters</button></div>
+    ${liveBand(d.active)}${filterBar(d.facets)}
+    <section class="panel rows" style="--cols:minmax(0,3.2fr) minmax(0,1fr) minmax(0,1fr) minmax(0,1.5fr) minmax(0,1.8fr) 70px 64px">
+      <div class="rh"><span>Item</span><span>Workflow</span><span>Product</span><span>Step</span><span>Status</span><span class="r">Time</span><span class="r">Cost</span></div>
+      ${d.runs.map(runRow).join('') || '<p class="empty">No run matches these filters.</p>'}</section>${pager}`;
+}
+function liveBand(active) {
+  if (!active.running && !active.needs) return `<section class="panel"><p class="empty">Nothing is running in this scope.</p></section>`;
+  const family = f => `<div class="grow" style="flex-basis:200px"><p class="l" style="font-weight:600;text-transform:uppercase;letter-spacing:.05em">${esc(f.family)}</p>
+    <p style="display:flex;flex-wrap:wrap;gap:6px;align-items:center"><button class="btn quiet" data-act="band" data-family="${esc(f.family)}"><b class="num">${f.runs}</b></button>
+    ${f.workflows.map(w => `<button class="btn quiet" data-act="band" data-family="${esc(f.family)}" data-workflow="${esc(w.workflow)}">${esc(w.workflow)} <b class="num">${w.runs}</b></button>`).join('')}</p></div>`;
+  return `<section class="panel"><div class="ph" style="gap:12px 28px">
+    <button class="btn quiet" data-act="status" data-status="running"><b class="num" style="color:var(--run-fg)">${active.running}</b> Running</button>
+    <button class="btn quiet" data-act="status" data-status="needs" style="${active.needs ? 'border-color:var(--ask);background:var(--ask-bg);color:var(--ask-fg)' : ''}"><b class="num">${active.needs}</b> Needs a decision</button>
+    ${active.families.map(family).join('')}</div></section>`;
+}
+function filterBar(facets) {
+  const statuses = STATUS_FILTERS.map(([key, label]) => `<button class="btn${FILTERS.status === key ? '' : ' quiet'}" data-act="status" data-status="${key}" aria-pressed="${FILTERS.status === key}">${label} <span class="m num">${facets.status[key] ?? 0}</span></button>`).join('');
+  const option = (value, label, count, chosen) => `<option value="${esc(value)}"${value === chosen ? ' selected' : ''}>${esc(label)}${count == null ? '' : ` (${count})`}</option>`;
+  const workflows = facets.workflow.filter(w => !FILTERS.family || w.family === FILTERS.family);
+  return `<div style="display:flex;gap:8px;overflow-x:auto;padding-bottom:2px">${statuses}</div>
+    <div style="display:flex;flex-wrap:wrap;gap:8px">
+      <select class="field" id="family" aria-label="Family">${option('', 'Every family', null, FILTERS.family)}${facets.family.map(f => option(f.family, f.family, f.runs, FILTERS.family)).join('')}</select>
+      <select class="field" id="workflow" aria-label="Workflow">${option('', 'Every workflow', null, FILTERS.workflow)}${workflows.map(w => option(w.workflow, w.workflow, w.runs, FILTERS.workflow)).join('')}</select>
+      <input class="field grow" id="q" type="search" placeholder="#issue, title, run" aria-label="Search a run" value="${esc(FILTERS.q)}" style="flex-basis:180px"></div>`;
+}
+function runRow(run) {
+  const live = (OV.live || []).find(r => r.id === run.id), asks = run.status === 'escalated';
+  const progress = live?.progress == null ? '' : `<span class="bar ${asks ? 'ask' : 'run'}" style="margin-bottom:4px"><i style="width:${Math.max(4, Math.round(live.progress * 100))}%"></i></span>`;
+  const item = `<b>${esc(nameOf(run))}</b>`;   // the row is the link to the run: no link inside it
+  return `<a class="rw line" href="${runHref(run.id)}">
+    <span>${item}<br><span class="m l">${esc(run.id)}</span></span>
+    <span data-l="Workflow">${esc(run.workflow)}</span><span data-l="Product">${esc(productName(run.project))}</span>
+    <span data-l="Step">${progress}<span class="m">${esc(run.node || '')}</span></span>
+    <span>${statusChip(run.status)} <span class="l">${esc(workerWords(run))}</span></span>
+    <span class="r num" data-l="Time">${dur(secs(run.started_at, isLive(run) ? null : run.updated_at))}</span><span class="r num" data-l="Cost">${usd(run.cost_usd)}</span></a>`;
+}
+
+/* --- a run's journey, read from its journal ----------------------------------------------------------------------- */
+const GOOD = new Set(['ok', 'done', 'approved', 'approve', 'merged', 'green', 'ready', 'skipped', 'clean', 'published']);
+/* The steps of the nominal path: from the start, the first transition of each node. */
+function nominalOf(flow) {
+  const byName = Object.fromEntries(flow.nodes.map(n => [n.name, n])), path = [];
+  for (let name = flow.start; byName[name] && !path.includes(name); name = byName[name].on?.[0]?.next) path.push(name);
+  return path;
+}
+/* A result is good when it moves the run forward on its path; a result the workflow does not route is read by name. */
+function isGood(flow, order, node, result) {
+  const next = flow.nodes.find(n => n.name === node)?.on?.find(t => t.result === result)?.next;
+  if (next == null || !order.includes(next)) return GOOD.has(result);
+  return order.indexOf(next) > order.indexOf(node);
+}
+/* Each node's passes, in the order they were played: {n, at, end, result, units: {repo: result or null}}. */
+function passesOf(events, repoNames) {
+  const passes = {}, last = node => (passes[node] || []).at(-1);
+  const unit = (node, repo, result) => { const pass = last(node); if (pass && (result != null || !(repo in pass.units))) pass.units[repo] = result; };
+  for (const event of events) {
+    const data = event.data?.body || event.data || {}, node = event.node;
+    if (event.kind === 'node_started') (passes[node] ||= []).push({n:data.passage || (passes[node]?.length || 0) + 1, at:event.at, end:null, result:null, units:{}});
+    else if (event.kind === 'worker_started') unit(node, data.repo || '', null);
+    else if (event.kind === 'worker_report') unit(node, data.repo || '', data.result ?? null);
+    else if (event.kind === 'action_done') {
+      const repo = String(data.key || '').split(':').slice(3).find(part => repoNames.includes(part)) || '';
+      const before = last(node)?.units[repo];
+      if (before == null || GOOD.has(before)) unit(node, repo, data.result ?? null);   // of several actions, the one that failed stays
+    } else if (event.kind === 'node_result' && last(node)) Object.assign(last(node), {result:data.result ?? null, end:event.at});
+  }
+  return passes;
+}
+/* The run as steps: the nominal path, with the played off-path nodes where they were played. */
+function journeyOf(d) {
+  const flow = d.flow, run = d.run, repos = d.repos.map(r => r.name).filter(Boolean);
+  const nominal = nominalOf(flow), passes = passesOf(d.events, repos), order = [...nominal];
+  let previous = null;
+  for (const event of d.events.filter(e => e.kind === 'node_started')) {
+    if (!order.includes(event.node)) order.splice(order.indexOf(previous) + 1, 0, event.node);
+    previous = event.node;
+  }
+  const at = order.indexOf(run.node), journaled = Object.keys(passes).length > 0;
+  const steps = order.map((name, index) => {
+    const node = flow.nodes.find(n => n.name === name) || {name, kind:'action'}, played = passes[name] || [], current = name === run.node;
+    const good = pass => isGood(flow, nominal, name, pass.result);
+    let state = 'to';
+    if (current && isLive(run)) state = run.status === 'escalated' ? 'q' : 'on';
+    else if (current && run.status === 'parked') state = 'q';
+    else if (current && run.status === 'failed') state = 'no';
+    else if (played.length) state = played.at(-1).result == null || good(played.at(-1)) ? 'ok' : 'no';
+    else if (!journaled && (run.status === 'done' || index < at)) state = 'ok';   // an old run kept no journal of its steps
+    const marks = played.map((pass, i) => i === played.length - 1 && pass.result == null ? state : good(pass) ? 'ok' : 'no');
+    const perRepo = node.for_each && repos.length > 1 ? repos.map(repo => repoStep(repo, played, current ? state : null, good, name, flow, nominal)) : null;
+    if (perRepo && current) { const first = perRepo.find(r => r.pending); for (const r of perRepo) if (r.pending) r.state = r === first ? state : 'to'; }
+    const seconds = played.reduce((sum, pass) => sum + secs(pass.at, pass.end || (current && isLive(run) ? null : pass.at)), 0);
+    return {name, node, state, played, marks, perRepo, seconds, offPath:!nominal.includes(name)};
+  });
+  return {steps, nominal, repos, passes};
+}
+function repoStep(repo, played, liveState, good, name, flow, nominal) {
+  const mine = played.filter(pass => repo in pass.units), lastOne = mine.at(-1);
+  const stateOf = result => isGood(flow, nominal, name, result) ? 'ok' : 'no', before = mine.slice(0, -1).map(pass => stateOf(pass.units[repo]));
+  if (!lastOne) return {repo, state:'to', before, pending:liveState != null, result:null};
+  if (lastOne.units[repo] == null) return {repo, state:liveState || 'ok', before, pending:liveState != null, result:null};
+  return {repo, state:stateOf(lastOne.units[repo]), before, pending:false, result:lastOne.units[repo]};
+}
+/* Who plays a step, in words. */
+function playerOf(node) {
+  if (node.kind === 'role') return String(node.target);
+  if (node.kind === 'gate') return 'gate · your call or the policy';
+  return 'script';
+}
+/* The step being played and, on several repos, the repo it is played on. */
+function nowOf(journey) {
+  const step = journey.steps.find(s => s.state === 'on' || s.state === 'q');
+  const repo = step?.perRepo?.find(r => r.state === 'on' || r.state === 'q')?.repo || (journey.repos.length === 1 ? journey.repos[0] : '');
+  return {step, repo};
+}
+/* The times the run went back: a result that sent it to an earlier step. */
+function detoursOf(d, journey) {
+  const rows = [];
+  for (const step of journey.steps) for (const pass of step.played) {
+    if (pass.result == null || isGood(d.flow, journey.nominal, step.name, pass.result)) continue;
+    const next = step.node.on?.find(t => t.result === pass.result), repos = Object.entries(pass.units).filter(([repo, result]) => repo && result === pass.result).map(([repo]) => repo);
+    rows.push({at:pass.end, node:step.name, result:pass.result, repos, next:next?.next, max:next?.max, pass:pass.n});
+  }
+  return rows.sort((a, b) => String(a.at).localeCompare(String(b.at)));
+}
+
+/* --- Factory · a run ---------------------------------------------------------------------------------------------- */
+function runPage(id) {
+  const d = DATA;
+  if (d?.missing) return `<p class="crumbs"><a href="#/factory/runs">Runs</a></p><section class="panel"><p class="empty">No run is named <span class="m">${esc(id)}</span>.</p></section>`;
+  if (!d?.run || d.run.id !== id) return '<p class="empty">Loading the run…</p>';
+  const run = d.run, journey = journeyOf(d), now = nowOf(journey), tabs = [['journey', 'Journey'], ['timeline', `Timeline <span class="l num">${d.events.length}</span>`], ['reports', `Reports <span class="l num">${d.reports.length}</span>`], ['cost', 'Cost']];
+  LINKS[run.id] = d.repos;
+  const escalation = d.escalation ? `<section class="panel ask"><div class="ph"><h2>Needs a decision</h2></div>${decisionRow({...d.escalation, run:run.id, project:run.project, issue:run.issue, workflow:run.workflow, node:d.escalation.node || run.node}, run)}</section>` : '';
+  const body = {journey:() => journeyTab(d, journey), timeline:() => timelineTab(d), reports:() => reportsTab(d), cost:() => costTab(d)}[RUN_TAB]();
+  return `<p class="crumbs"><a href="#/factory/runs">Runs</a> / ${esc(productName(run.project))}</p>
+    <div class="headline"><h1>${esc(nameOf(run))}</h1>${statusChip(run.status)}<span class="l">${esc(nowWords(run, now))}</span></div>
+    ${escalation}<section class="panel">${runFacts(d, now)}</section>
+    <div class="tabs" style="padding:0;background:none">${tabs.map(([key, label]) => `<a href="#" data-act="runtab" data-tab="${key}" class="${RUN_TAB === key ? 'on' : ''}">${label}</a>`).join('')}</div>${body}`;
+}
+function nowWords(run, now) {
+  if (!isLive(run)) return `ended ${ago(run.updated_at)}`;
+  return [workerWords(run), now.repo ? `on ${now.repo}` : ''].filter(Boolean).join(' ');
+}
+/* The facts of a run in four groups: the work, the code, who, the rules. */
+function runFacts(d, now) {
+  const run = d.run, state = d.state || {}, mission = run.mission && (OV.missions || []).find(m => m.id === run.mission);
+  const group = (title, rows) => `<div><h3>${title}</h3><dl>${rows.filter(Boolean).map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl></div>`;
+  const pr = repo => repo.pr_url ? `<a class="ext" href="${esc(repo.pr_url)}" target="_blank" rel="noopener"><b>PR #${esc(repo.pr)}</b></a>` : repo.pr ? `PR #${esc(repo.pr)}` : '<span class="l">no pull request yet</span>';
+  const branch = d.repos.find(r => r.branch)?.branch;
+  const code = d.repos.length ? [branch ? ['Branch', `<span class="m">${esc(branch)}</span>`] : null,
+    ...d.repos.map(repo => [esc(repo.name || 'Repo'), `${pr(repo)}${repo.name && repo.name === now.repo ? ' ' + chip('worked on now', run.status === 'escalated' ? 'ask' : 'run') : ''}`])] : [['Repo', '<span class="l">none yet</span>']];
+  const gates = Object.entries(state.gates || {}).map(([gate, policy]) => `${esc(gate)}: <b>${esc(policy)}</b>`).join(' · ');
+  const trust = state.trust || state.context?.trust;
+  return `<div class="facts">
+    ${group('The work', [run.issue ? ['Issue', `${issueLink(run.project, run.issue)} ${esc(titleOf(run))}`] : ['Request', esc(titleOf(run))],
+      ['Product', esc(productName(run.project))], ['Workflow', `${esc(run.workflow)} <span class="l">· ${esc(run.family)}</span>`],
+      run.mission ? ['Mission', `<a href="#/factory/missions/${encodeURIComponent(run.mission)}"><b>${esc(mission?.name || run.mission)}</b></a>`] : null, ['Run', `<span class="m">${esc(run.id)}</span>`]])}
+    ${group('The code', code)}
+    ${group('Who', [['Now', esc(isLive(run) ? nowWords(run, now) : STATUS[run.status]?.[0] || run.status)], ['Owner', esc(run.owner || '—')],
+      ['Started', `${esc(ago(run.started_at))} <span class="l">· ${dur(secs(run.started_at, isLive(run) ? null : run.updated_at))} long</span>`], ['Cost', `<span class="num">${usd(run.cost_usd)}</span>${run.priced === false ? ' <span class="l">partly priced</span>' : ''}`]])}
+    ${group('The rules', [trust ? ['Trust', `<b>${esc(trust)}</b>`] : null, gates ? ['Gates', gates] : null, run.mode ? ['Mode', esc(run.mode)] : null,
+      run.choices ? ['Choices', `<a class="ext" href="${esc(run.choices.url || '#')}" target="_blank" rel="noopener">listed on the issue</a>`] : null])}</div>`;
+}
+function journeyTab(d, journey) {
+  const detours = detoursOf(d, journey), multi = journey.repos.length > 1;
+  const detourRows = detours.map(x => `<div class="row"><span>${mark('no')}</span><div class="grow"><b><span class="m">${esc(x.node)}</span> returned ${esc(x.result)}</b>${x.repos.length ? ` on <b>${esc(x.repos.join(', '))}</b>` : ''}${x.next ? ` → back to <span class="m">${esc(x.next)}</span>` : ''}
+    <br><span class="l">pass ${x.pass}${x.max ? ` of ${x.max} allowed` : ''} · ${esc(clock(x.at))}</span></div></div>`).join('');
+  return `<section class="panel"><div class="ph"><h2>Journey</h2><span class="l">${journey.steps.filter(s => s.state === 'ok').length} of ${journey.steps.length} steps played</span></div>
+      <div style="padding:0 14px 14px;display:grid;gap:14px"><div class="strip">${journey.steps.map(stepBox).join('')}</div>${legend()}</div></section>
+    <section class="panel rows" style="--cols:${multi ? `minmax(0,1.3fr) minmax(0,1fr) repeat(${journey.repos.length}, minmax(0,1.2fr)) 80px` : 'minmax(0,1.3fr) minmax(0,1.2fr) minmax(0,2fr) 80px'}">
+      <div class="ph"><h2>Step by step</h2>${multi ? `<span class="l">one column per repo; a repo is played after the one before it</span>` : ''}</div>
+      <div class="rh"><span>Step</span><span>Played by</span>${multi ? journey.repos.map(r => `<span>${esc(r)}</span>`).join('') : '<span>Result</span>'}<span class="r">Time</span></div>
+      ${journey.steps.map(step => stepRow(step, journey, multi)).join('')}</section>
+    ${detours.length ? `<section class="panel"><div class="ph"><h2>Detours</h2><span class="l">the times the run went back</span></div>${detourRows}</section>` : ''}`;
+}
+function stepBox(step) {
+  const times = step.played.length > 1 ? ` <span class="chip">×${step.played.length}</span>` : '';
+  const marks = step.perRepo ? step.perRepo.map(r => `<span>${r.before.map(mark).join('')}${mark(r.state)} ${esc(r.repo)}</span>`).join('')
+    : step.marks.length > 1 ? step.marks.map(mark).join('') : '';
+  return `<div class="bx ${step.state}"><div class="nm"><b class="m">${esc(step.name)}</b><span>${times} ${mark(step.state)}</span></div>
+    <div class="sub">${esc(playerOf(step.node))}</div>${marks ? `<div class="mks">${marks}</div>` : ''}</div>`;
+}
+function stepRow(step, journey, multi) {
+  const current = step.state === 'on' || step.state === 'q';
+  const results = step.played.map((pass, i) => `${mark(step.marks[i])} ${esc(pass.result || (step.marks[i] === 'q' ? 'waits' : step.marks[i] === 'on' ? 'playing' : ''))}`).join(' · ') || `${mark(step.state)} ${step.state === 'to' ? '<span class="l">to come</span>' : ''}`;
+  const cells = multi ? journey.repos.map(repo => { const r = step.perRepo?.find(x => x.repo === repo);
+      return `<span data-l="${esc(repo)}"${r ? '' : ' class="nil"'}>${r ? `${r.before.map(mark).join('')}${mark(r.state)} ${esc(r.result || '')}${r.before.length ? ` <span class="chip">×${r.before.length + 1}</span>` : ''}` : step.perRepo ? '' : `<span class="l">—</span>`}</span>`; }).join('')
+    : `<span data-l="Result">${results}</span>`;
+  const whole = multi && !step.perRepo ? ` ${mark(step.state)}` : '';
+  return `<div class="rw${current ? ' now' + (step.state === 'q' ? ' q' : '') : ''}"><span><b class="m">${esc(step.name)}</b>${whole}${step.offPath ? ' ' + chip('off the path') : ''}</span>
+    <span data-l="Played by">${esc(playerOf(step.node))}</span>${cells}<span class="r num" data-l="Time">${step.played.length ? dur(step.seconds) : ''}</span></div>`;
+}
+const EVENT_WORDS = {run_started:'run started', node_started:'step started', node_result:'step result', worker_started:'agent started', worker_report:'agent report', action_done:'action done', action_result:'action result', escalation:'escalation', decided_alone:'decided alone', gate:'gate', run_finished:'run finished'};
+function timelineTab(d) {
+  const line = event => { const data = event.data?.body || event.data || {};
+    const words = [data.role, data.repo, data.result, data.cause, data.policy, data.passage > 1 ? `pass ${data.passage}` : '', data.summary].filter(Boolean).join(' · ');
+    return `<div class="row" style="padding:8px 14px"><span class="m l" style="flex:none;width:44px">${esc(clock(event.at))}</span><div class="grow"><a href="#" data-act="event" data-id="${event.id}" style="color:var(--fg)"><b>${esc(EVENT_WORDS[event.kind] || event.kind)}</b>${event.node ? ` <span class="m">${esc(event.node)}</span>` : ''}</a> <span class="l">${esc(words)}</span>
+      ${opened.has(String(event.id)) ? `<pre class="raw">${esc(JSON.stringify(event.data, null, 2))}</pre>` : ''}</div></div>`; };
+  return `<section class="panel"><div class="ph"><h2>Timeline</h2><span class="l">every event of the run, the latest first; open one to read it whole</span></div>${[...d.events].reverse().map(line).join('')}</section>`;
+}
+function reportsTab(d) {
+  const one = report => `<div class="row"><span>${mark(GOOD.has(report.result) ? 'ok' : 'no')}</span><div class="grow"><b class="m">${esc(report.node)}</b> ${esc(report.result || '')} <span class="l">· ${esc(clock(report.at))}</span><p>${esc(report.summary || '')}</p>
+    ${report.data ? `<pre class="raw">${esc(JSON.stringify(report.data, null, 2))}</pre>` : ''}</div></div>`;
+  return `<section class="panel"><div class="ph"><h2>Reports</h2><span class="l">what each agent said when it finished</span></div>${d.reports.map(one).join('') || '<p class="empty">No agent has reported yet.</p>'}</section>`;
+}
+function costTab(d) {
+  const row = c => `<div class="rw"><span><b>${esc(c.role || c.node)}</b></span><span data-l="Model" class="m">${esc(c.model || '')}</span><span data-l="Responses" class="r num">${c.responses}</span><span data-l="Tokens out" class="r num">${Number(c.tokens_out).toLocaleString('en-US')}</span><span data-l="Cost" class="r num"><b>${usd(c.usd)}</b></span></div>`;
+  const issue = d.issue_cost && d.issue_cost.runs?.length > 1 ? `<p class="l" style="padding:12px 14px;border-top:1px solid var(--line)">Issue #${d.issue_cost.issue} cost <b>${usd(d.issue_cost.total_usd)}</b> over ${d.issue_cost.runs.length} runs.</p>` : '';
+  return `<section class="panel rows" style="--cols:minmax(0,1.5fr) minmax(0,1.5fr) 100px 110px 80px"><div class="ph"><h2>Cost</h2><span class="l num">${usd(d.run.cost_usd)} for this run</span></div>
+    <div class="rh"><span>Role</span><span>Model</span><span class="r">Responses</span><span class="r">Tokens out</span><span class="r">Cost</span></div>${d.costs.map(row).join('') || '<p class="empty">Nothing was spent yet.</p>'}${issue}</section>`;
+}
+
+/* --- Factory · Missions ------------------------------------------------------------------------------------------- */
+const ITEM = {done:['done', 'ok', 'ok'], running:['running', 'run', 'on'], waiting:['running', 'run', 'on'], escalated:['needs a decision', 'ask', 'q'], stopped:['stopped', 'bad', 'no'], draft:['draft', '', 'to'], blocked:['blocked', '', 'to'], todo:['to do', '', 'to']};
+const MISSION = {active:['Under way', 'run'], done:['Arrived', 'ok'], stopped:['Stopped', 'bad'], paused:['Paused', '']};
+const missionChip = m => chip(...(MISSION[m.status] || [m.status, '']));
+function missionsPage() {
+  const all = (OV.missions || []).filter(inScope);
+  const row = m => { const spent = m.budget_usd ? Math.min(100, Math.round(100 * m.spent_usd / m.budget_usd)) : 0;
+    return `<a class="rw" href="#/factory/missions/${encodeURIComponent(m.id)}"><span><b>${esc(m.name)}</b><br><span class="l">${esc(m.objective || '')}</span></span>
+      <span data-l="Product">${esc(productName(m.project))}</span><span>${missionChip(m)}</span>
+      <span data-l="Items"><span class="num">${m.progress.done} of ${m.progress.total}</span><span class="bar" style="margin-top:5px"><i style="width:${m.progress.total ? 100 * m.progress.done / m.progress.total : 0}%"></i></span></span>
+      <span data-l="Budget"><span class="num">${usd(m.spent_usd)}${m.budget_usd ? ` of ${usd(m.budget_usd)}` : ''}</span>${m.budget_usd ? `<span class="bar ink" style="margin-top:5px"><i style="width:${spent}%"></i></span>` : ''}</span></a>`; };
+  return `<div class="headline"><h1>Missions</h1><span class="l">a captain plays the items of a Mission issue, one after the other, within its orders</span></div>
+    <section class="panel rows" style="--cols:minmax(0,3fr) minmax(0,1fr) 110px minmax(0,1.2fr) minmax(0,1.4fr)">
+      <div class="rh"><span>Mission</span><span>Product</span><span>State</span><span>Items</span><span>Budget</span></div>
+      ${all.map(row).join('') || '<p class="empty">No mission yet. The first-mate starts one on your word, from a Mission issue.</p>'}</section>`;
+}
+function missionPage(id) {
+  const m = (OV.missions || []).find(x => x.id === id);
+  if (!m) return `<p class="crumbs"><a href="#/factory/missions">Missions</a></p><section class="panel"><p class="empty">No mission is named <span class="m">${esc(id)}</span>.</p></section>`;
+  const spent = m.budget_usd ? Math.min(100, Math.round(100 * m.spent_usd / m.budget_usd)) : 0;
+  const stops = m.programme.map((item, index) => { const [, , state] = ITEM[item.state] || ITEM.todo, reached = ['ok', 'on', 'q'].includes(state);
+    return `${index ? `<i class="ln${reached ? '' : ' to'}"></i>` : ''}<div class="st"><i class="pt ${state === 'ok' ? '' : state}"></i><b>#${item.issue}</b><span class="l">${esc(item.title || '')}</span></div>`; }).join('');
+  const item = it => { const [label, kind, state] = ITEM[it.state] || ITEM.todo, blocked = it.blocked_by?.length ? ` <span class="l">after ${it.blocked_by.map(n => '#' + n).join(', ')}</span>` : '';
+    return `<div class="rw${state === 'q' ? ' now q' : state === 'on' ? ' now' : ''}"><span>${mark(state)} ${it.issue ? issueLink(m.project, it.issue) : ''} <b>${esc(it.title || '')}</b></span>
+      <span>${chip(label, kind)}${blocked}</span><span data-l="Step">${it.node ? `<span class="m">${esc(it.node)}</span> ` : ''}<span class="l">${esc(it.worker ? workerWords(it) : '')}</span></span>
+      <span>${it.run ? `<a href="${runHref(it.run)}"><b>Open the run</b></a>` : ''}</span></div>`; };
+  const alone = (m.decided_alone || []).map(x => `<div class="row"><div class="grow"><b>${esc(x.data?.decision || x.data?.instruction || 'A decision')}</b><p class="l">${esc(x.data?.why || '')}</p>
+    <p class="l">${esc(ago(x.at))} · at <span class="m">${esc(x.node || '')}</span> · <a href="${runHref(x.run)}">${esc(x.run)}</a></p></div></div>`).join('');
+  const never = (m.never || []).map(line => `<li>${esc(line)}</li>`).join('');
+  return `<p class="crumbs"><a href="#/factory/missions">Missions</a> / ${esc(productName(m.project))}</p>
+    <div class="headline"><h1>${esc(m.name)}</h1>${missionChip(m)}<span class="l">${m.progress.done} of ${m.progress.total} items done</span></div>
+    ${m.objective ? `<p style="font-size:16px">${esc(m.objective)}</p>` : ''}
+    <section class="panel"><div class="ph"><h2>Route</h2></div><div style="padding:0 14px 12px"><div class="route">${stops}<i class="ln to"></i><div class="st"><i class="pt goal"></i><b>Arrival</b><span class="l">every item merged</span></div></div></div></section>
+    <div class="three">
+      <section class="panel"><div class="ph"><h2>Captain</h2></div><div style="padding:0 14px 14px"><p class="m">${esc(m.captain || '—')}</p><p class="l">started ${esc(ago(m.started_at))} · last word ${esc(ago(m.updated_at))}</p>
+        ${m.issue ? `<p style="margin-top:6px">${issueLink(m.project, m.issue, `Mission issue #${m.issue}`)}</p>` : ''}</div></section>
+      <section class="panel"><div class="ph"><h2>Budget</h2></div><div style="padding:0 14px 14px"><p><b class="num" style="font-size:20px">${usd(m.spent_usd)}</b>${m.budget_usd ? ` <span class="l">of ${usd(m.budget_usd)}</span>` : ' <span class="l">no budget set</span>'}</p>
+        ${m.budget_usd ? `<span class="bar ink" style="margin-top:8px"><i style="width:${spent}%"></i></span>` : ''}</div></section>
+      <section class="panel"><div class="ph"><h2>The captain never</h2></div><div style="padding:0 14px 14px">${never ? `<ul style="margin:0;padding-left:18px">${never}</ul>` : '<p class="l">its charter is not read here</p>'}</div></section></div>
+    ${m.report ? `<section class="panel"><div class="ph"><h2>Captain's report</h2></div><p style="padding:0 14px 14px">${esc(m.report)}</p></section>` : ''}
+    <section class="panel rows" style="--cols:minmax(0,3fr) minmax(0,1.4fr) minmax(0,1.6fr) 110px"><div class="ph"><h2>Programme</h2></div>
+      <div class="rh"><span>Item</span><span>State</span><span>Step</span><span></span></div>${m.programme.map(item).join('') || '<p class="empty">The programme is not written yet.</p>'}</section>
+    <section class="panel"><div class="ph"><h2>Decided alone</h2><span class="l">what the captain settled without you</span></div>${alone || '<p class="empty">Nothing was decided alone.</p>'}</section>`;
+}
+
+/* --- Portfolio: one row per product ------------------------------------------------------------------------------- */
+function portfolioPage() {
+  const live = OV.live || [], costs = Object.fromEntries((OV.costs?.by_project || []).map(c => [c.name, c.usd]));
+  const row = project => { const mine = live.filter(r => r.project === project), needs = mine.filter(r => r.status === 'escalated').length;
+    const waits = OV.waiting == null ? null : OV.waiting.filter(w => w.project === project).length, mission = (OV.missions || []).find(m => m.project === project && m.status === 'active');
+    const lanes = family => { const lane = OV.capacity?.projects?.[project]?.[family]; return lane ? `<span class="num">${OV.capacity.used?.[project]?.[family] || 0}/${lane.lanes}</span>` : '<span class="l">—</span>'; };
+    const health = (OV.doctor?.checks || []).filter(c => c.scope === project && c.status !== 'ok').length;
+    return `<div class="rw"><span><a href="#/factory" data-scope="${esc(project)}"><b style="font-size:15px">${esc(productName(project))}</b></a><br><a class="ext l m" href="https://github.com/${esc(project)}" target="_blank" rel="noopener">${esc(project)}</a></span>
+      <span>${needs ? chip(`${needs} to decide`, 'ask') : ''} ${mine.length - needs ? chip(`${mine.length - needs} running`, 'run') : ''}${mine.length ? '' : '<span class="l">idle</span>'}</span>
+      <span data-l="Building lanes">${lanes('building')}</span><span data-l="Shaping lanes">${lanes('shaping')}</span>
+      <span data-l="Ready to start" class="num">${waits == null ? '<span class="l">—</span>' : waits}</span>
+      <span data-l="Mission">${mission ? `<a href="#/factory/missions/${encodeURIComponent(mission.id)}">${esc(mission.name)}</a>` : '<span class="l">—</span>'}</span>
+      <span data-l="Health">${OV.doctor ? (health ? chip(plural(health, 'warning'), 'ask') : chip('ok', 'ok')) : '<span class="l">—</span>'}</span>
+      <span data-l="Spent" class="r num">${usd(costs[project] ?? 0)}</span></div>`; };
+  const all = products();
+  return `<div class="headline"><h1>Portfolio</h1><span class="l">${plural(all.length, 'product')} registered on this machine</span></div>
+    <section class="panel rows" style="--cols:minmax(0,2.4fr) minmax(0,1.8fr) 80px 80px 80px minmax(0,1.3fr) 100px 80px">
+      <div class="rh"><span>Product</span><span>Factory</span><span>Building</span><span>Shaping</span><span>Ready</span><span>Mission</span><span>Health</span><span class="r">Spent</span></div>
+      ${all.map(row).join('') || '<p class="empty">No product is registered yet. Register one with <span class="m">runwright setup</span>.</p>'}</section>
+    <p class="l">A product is a project registered in <span class="m">~/.runwright/config.toml</span>. Its life state, its priority and its share of the capacity are not kept anywhere yet.</p>`;
+}
+
+/* --- the areas to come, and Platform ------------------------------------------------------------------------------ */
+function soonPage(area) {
+  const label = AREAS.find(a => a[0] === area)[1];
+  return `<div class="headline"><h1>${label}</h1>${chip('soon')}</div><section class="panel"><p class="empty" style="text-align:left">${SOON[area]}<br><br>Nothing is built here yet. Today the work enters by the <a href="#/factory"><b>Factory</b></a>.</p></section>`;
+}
+function platformPage() {
+  const agents = (OV.agents || []).map(a => `<div class="rw"><span><b class="m">${esc(a.name)}</b></span><span>${chip(a.status, a.status === 'running' ? 'ok' : 'ask')}</span><span data-l="Model" class="m">${esc(a.model || '—')}</span><span data-l="Seen" class="l">${esc(ago(a.updated_at))}</span></div>`).join('');
+  const window = (key, label) => { const w = OV.quota?.windows?.[key]; if (!w) return '';
+    return `<p style="margin-top:10px"><b>${label}</b> <span class="num">${Math.round(w.used_percent)}%</span> <span class="l">used · starts again ${w.resets_at ? 'in ' + dur(secs(new Date().toISOString(), w.resets_at)) : ''}</span></p><span class="bar ${w.used_percent > 80 ? 'ask' : 'ink'}" style="margin-top:5px"><i style="width:${Math.min(100, w.used_percent)}%"></i></span>`; };
+  const quota = OV.quota ? `${window('five_hour', '5 hours')}${window('seven_day', '7 days')}${OV.quota.stale ? '<p class="l" style="margin-top:8px">noted more than 45 minutes ago</p>' : ''}` : '<p class="l">The quota is not noted yet: it comes from Claude Code\'s statusline.</p>';
+  const periods = OV.costs?.periods || {}, period = (key, label) => `<div><p class="l">${label}</p><p><b class="num" style="font-size:20px">${usd((periods[key]?.usd || 0) + (periods[key]?.piloting || 0))}</b></p></div>`;
+  const checks = OV.doctor?.checks || [], bad = checks.filter(c => c.status !== 'ok');
+  const clinic = !OV.doctor ? '<p class="empty">No health report yet. Run <span class="m">runwright doctor</span>.</p>'
+    : bad.map(c => `<div class="row"><div class="grow">${chip(c.status, c.status === 'warn' ? 'ask' : 'bad')} <b>${esc(c.name)}</b> <span class="l">· ${esc(c.scope === 'machine' ? 'machine' : productName(c.scope))}</span><p>${esc(c.detail || '')}</p>${c.fix ? `<p class="l">${esc(c.fix)}</p>` : ''}</div></div>`).join('') || `<p class="empty">${plural(checks.length, 'check')}, all ok.</p>`;
+  const door = (href, title, words) => `<a class="card" href="${href}"><b>${title}</b><br><span class="l">${words}</span></a>`;
+  return `<div class="headline"><h1>Platform</h1><span class="l">what the factory runs on${OV.plugin_version ? ` · Runwright ${esc(OV.plugin_version)}` : ''}</span></div>
+    <div class="two"><section class="panel rows" style="--cols:minmax(0,2fr) 100px minmax(0,1.5fr) 110px"><div class="ph"><h2>Agents</h2></div>
+        <div class="rh"><span>Agent</span><span>State</span><span>Model</span><span>Seen</span></div>${agents || '<p class="empty">No agent is noted.</p>'}</section>
+      <section class="panel"><div class="ph"><h2>Claude quota</h2></div><div style="padding:0 14px 14px">${quota}</div></section></div>
+    <div class="two"><section class="panel"><div class="ph"><h2>Clinic</h2>${OV.doctor ? `<span class="l">checked ${esc(ago(OV.doctor.captured_at))}</span>` : ''}</div>${clinic}</section>
+      <section class="panel"><div class="ph"><h2>Costs</h2></div><div style="padding:0 14px 14px;display:flex;gap:28px;flex-wrap:wrap">${period('today', 'Today')}${period('week', 'This week')}${period('month', 'This month')}</div></section></div>
+    <section class="panel"><div class="ph"><h2>The workshops</h2><span class="l">they still open in the previous dashboard</span></div>
+      <div class="three" style="padding:0 14px 14px">${door('/#/shipyard/workflows', 'Shipyard', 'the workflows, their steps and the lanes')}${door('/#/costs/runs', 'Costs', 'the detail per run, role, model and day')}${door('/#/overview', 'Previous dashboard', 'the page this studio will replace')}</div></section>`;
+}
+
+/* --- the page ----------------------------------------------------------------------------------------------------- */
+function pageHtml(rt) {
+  if (!OV) return '<p class="empty">Loading…</p>';
+  if (SOON[rt.area]) return soonPage(rt.area);
+  if (rt.area === 'platform') return platformPage();
+  if (rt.area !== 'factory') return portfolioPage();
+  if (rt.page === 'runs') return runsPage();
+  if (rt.page === 'run') return runPage(rt.id);
+  if (rt.page === 'missions') return rt.id ? missionPage(rt.id) : missionsPage();
+  return fleetPage();
+}
+function render() {
+  const rt = route(), el = id => document.getElementById(id);
+  el('areas-head').innerHTML = areasNav(rt, true);
+  el('areas-foot').innerHTML = areasNav(rt, false);
+  el('scope').innerHTML = scopeOptions();
+  el('dockchip').innerHTML = OV ? dockChip() : '';
+  el('dockchip').className = 'chip dockchip ' + (DOCK[OV?.dock?.state] || DOCK.sailing)[1];
+  el('platform-link').classList.toggle('on', rt.area === 'platform');
+  el('tabs').innerHTML = rt.area === 'factory' ? factoryTabs(rt) : '';
+  const focused = document.activeElement?.id === 'q' ? document.activeElement.selectionStart : null;
+  el('page').innerHTML = pageHtml(rt);
+  if (focused != null && el('q')) { el('q').focus(); el('q').setSelectionRange(focused, focused); }
+}
+
+/* --- reading the machine ------------------------------------------------------------------------------------------ */
+async function getJson(url) { const response = await fetch(url); if (!response.ok) throw new Error(String(response.status)); return response.json(); }
+/* What the open page needs besides the overview. */
+async function loadPage() {
+  const rt = route();
+  if (rt.area === 'factory' && rt.page === 'runs') DATA = await getJson(runsQuery());
+  else if (rt.area === 'factory' && rt.page === 'run') DATA = await getJson('/api/run/' + encodeURIComponent(rt.id)).catch(() => ({missing:true}));
+  else DATA = null;
+}
+async function refresh(force) {
+  try {
+    const overview = await getJson('/api/overview?since=' + encodeURIComponent(force ? '' : OV?.version || ''));
+    if (overview.unchanged && !force) return;
+    if (!overview.unchanged) OV = overview;
+    ACTIVE = (await getJson('/api/runs?status=active&per_page=100')).runs;
+    for (const e of OV.escalations || []) if (!LINKS[e.run]) LINKS[e.run] = (await getJson('/api/run/' + encodeURIComponent(e.run)).catch(() => ({repos:[]}))).repos;
+    await loadPage();
+    render();
+  } catch (error) { toast('The dashboard does not answer.'); }
+}
+async function go() { try { await loadPage(); } catch (error) { toast('The dashboard does not answer.'); } render(); window.scrollTo(0, 0); }
+function toast(text) { const el = document.getElementById('toast'); el.textContent = text; el.hidden = false; clearTimeout(toast.timer); toast.timer = setTimeout(() => { el.hidden = true; }, 5000); }
+async function command(name) {
+  const parkGated = !!document.getElementById('park-gated')?.checked;
+  try {
+    const response = await fetch(name === 'sail' ? '/api/sail' : '/api/dock', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(name === 'sail' ? {} : {park_gated:parkGated})});
+    const answer = await response.json().catch(() => ({}));
+    toast(response.ok ? (answer.lines || []).join(' ') || (name === 'sail' ? 'The machine sails again.' : 'The machine docks.') : answer.error || 'The command was refused.');
+  } catch (error) { toast('The dashboard does not answer.'); }
+  refresh(true);
+}
+function setTheme(theme) { document.documentElement.dataset.theme = theme; }
+const systemTheme = () => window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+function setFilter(changes) { Object.assign(FILTERS, {page:1}, changes); go(); }
+
+document.addEventListener('click', event => {
+  const scoped = event.target.closest('[data-scope]');
+  if (scoped) { SCOPE = scoped.dataset.scope; localStorage.setItem('studio.scope', SCOPE); }
+  const target = event.target.closest('[data-act]');
+  if (!target) return;
+  event.preventDefault();
+  const act = target.dataset.act;
+  if (act === 'dock' || act === 'sail') command(act);
+  else if (act === 'status') setFilter({status:target.dataset.status});
+  else if (act === 'band') setFilter({status:'', family:target.dataset.family, workflow:target.dataset.workflow || ''});
+  else if (act === 'reset') setFilter({status:'', family:'', workflow:'', q:''});
+  else if (act === 'page') setFilter({page:Number(target.dataset.page)});
+  else if (act === 'runtab') { RUN_TAB = target.dataset.tab; render(); }
+  else if (act === 'event') { const id = target.dataset.id; opened.has(id) ? opened.delete(id) : opened.add(id); render(); }
+});
+document.addEventListener('change', event => {
+  if (event.target.id === 'scope') { SCOPE = event.target.value; localStorage.setItem('studio.scope', SCOPE); FILTERS.page = 1; go(); }
+  else if (event.target.id === 'family') setFilter({family:event.target.value, workflow:''});
+  else if (event.target.id === 'workflow') setFilter({workflow:event.target.value});
+});
+document.addEventListener('input', event => {
+  if (event.target.id !== 'q') return;
+  clearTimeout(setFilter.timer);
+  const q = event.target.value;
+  setFilter.timer = setTimeout(() => setFilter({q}), 250);
+});
+document.getElementById('theme').addEventListener('click', () => {
+  const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+  localStorage.setItem('studio.theme', next);
+  setTheme(next);
+});
+window.addEventListener('hashchange', () => { RUN_TAB = 'journey'; go(); });
+SCOPE = localStorage.getItem('studio.scope') || '';
+setTheme(localStorage.getItem('studio.theme') || systemTheme());
+render();
+refresh(true);
+setInterval(refresh, 3000);
+</script>
+</body>
+</html>
