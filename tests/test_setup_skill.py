@@ -6,6 +6,8 @@ import unittest
 from runwright import config_file
 from tests import PLUGIN
 
+REPO = PLUGIN.parents[1]
+
 HARNESS = "https://github.com/bdridi/harness"
 INSTALL = "claude plugin install mainstay@bdridi"
 
@@ -43,6 +45,29 @@ class SetupSkillOffersTheHarnessTest(unittest.TestCase):
         entries = [entry for table in config_file.example()["roles"].values()
                    for listed in table.values() for entry in listed]
         self.assertEqual({INSTALL.split()[-1].partition("@")[0]}, {entry.partition(":")[0] for entry in entries})
+
+
+class DocumentationOffersTheHarnessTest(unittest.TestCase):
+    def read(self, path) -> str:
+        return path.read_text(encoding="utf-8")
+
+    def test_c4_the_installation_says_the_roles_ship_bare_and_the_setup_offers_the_harness(self):
+        """@setup-offers-the-harness-C4"""
+        installation = self.read(REPO / "README.md").partition("\n## Installation\n")[2].partition("\n### ")[0]
+        guide = self.read(REPO / "docs" / "getting-started.md")
+        first_step = guide.partition("\n## 1. Prepare the machine\n")[2].partition("\n### ")[0]
+        for text in (installation, first_step):
+            for part in ("/runwright:setup", "bare", HARNESS):
+                self.assertIn(part, text)
+
+    def test_c4_nothing_asks_to_clone_the_harness(self):
+        """@setup-offers-the-harness-C4"""
+        for path in (REPO / "README.md", REPO / "docs" / "getting-started.md",
+                     PLUGIN / "skills" / "init-project" / "SKILL.md"):
+            with self.subTest(path=path.name):
+                text = self.read(path)
+                self.assertNotIn(f"git clone {HARNESS}", text)
+                self.assertNotIn("cloned in `~/harness`", text)
 
 
 if __name__ == "__main__":

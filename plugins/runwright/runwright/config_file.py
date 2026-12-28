@@ -1,5 +1,6 @@
 """The config file as a text the director owns: every setting of `config/default.toml` is added as a comment to a config
-that does not give it (no value changes, no line of the file is touched), and a setting they chose is written in its place.
+that does not give it (no value changes, no line of the file is touched), a setting they chose is written in its place, and
+the example's rules and skills are made active on their yes.
 
 The template is the text of the defaults, read again on each call: a default added later appears in it. A setting the
 example (`config/example.toml`: a harness attached to each role) gives is written with the example's value, so
@@ -38,7 +39,7 @@ COMMENT_COLUMN = 31  # where the comment of a setting starts in the defaults
 MACHINE_PREAMBLE = """\
 # Runwright's configuration for this machine. Merge, from weakest to strongest: the plugin's defaults
 # < this file < <project>/.runwright/config.toml < the orders of a mission. A commented setting shows its default;
-# a role's `rules` and `skills`, empty by default, show an example to uncomment.
+# a role's `rules` and `skills`, empty by default, show an example to uncomment (or `/runwright:setup` offers it).
 # The project registry goes at the end of the file, one table per project:
 # [projects.<alias>]
 # project = "<owner>/<repo>"
