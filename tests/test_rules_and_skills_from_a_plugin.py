@@ -193,5 +193,38 @@ class NotInItsPluginTest(PluginCase):
         self.assert_not_found("skill", "tdd")
 
 
+class PathReadAsBeforeTest(PluginCase):
+    def setUp(self):
+        super().setUp()
+        self.plugin = self.plugin_folder("mainstay@bdridi", skills=("tdd",), rules={"R-theirs.md": "Theirs."})
+        self.installed({"mainstay@bdridi": self.plugin})
+
+    def test_c4_neither_a_role_of_paths_nor_one_of_a_plugin_reads_the_other_s(self):
+        """@rules-and-skills-from-a-plugin-C4"""
+        self.rule("tdd/R-ours.md", "Ours.")
+        ours = self.skill("tdd", self.home / ".claude" / "skills")
+        self.machine_config(f'[roles.developer]\nrules = ["{self.harness}/rules/tdd"]\nskills = ["tdd"]\n'
+                            '[roles.reviewer]\nrules = ["mainstay:rules/R-theirs.md"]\n')
+        developer, reviewer = self.of("developer"), self.of("reviewer")
+        self.assertEqual((["R-ours"], [named.Skill("tdd", ours)], ()),
+                         ([rule.id for rule in developer.rules], list(developer.skills), developer.problems))
+        self.assertEqual((["R-theirs"], (), ()),
+                         ([rule.id for rule in reviewer.rules], reviewer.skills, reviewer.problems))
+
+    def test_c4_a_relative_path_whose_first_folder_holds_a_colon_is_written_with_a_dot(self):
+        """@rules-and-skills-from-a-plugin-C4"""
+        write(self.project / "a:b" / "R-colon.md", "Colon.")
+        self.project_config('[roles.developer]\nrules = ["./a:b/R-colon.md"]\n')
+        found = self.of("developer")
+        self.assertEqual((["R-colon"], ()), ([rule.id for rule in found.rules], found.problems))
+
+    def test_c4_a_plugin_s_skill_and_a_skill_of_the_same_name_are_two_skills(self):
+        """@rules-and-skills-from-a-plugin-C4"""
+        self.skill("tdd", self.home / ".claude" / "skills")
+        self.machine_config('[roles.developer]\nskills = ["tdd", "mainstay:tdd"]\n')
+        found = self.of("developer")
+        self.assertEqual((["tdd", "mainstay:tdd"], ()), ([skill.name for skill in found.skills], found.problems))
+
+
 if __name__ == "__main__":
     unittest.main()
