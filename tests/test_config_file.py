@@ -119,15 +119,17 @@ class ScenarioTest(_TemporaryFolders):
 class ExampleHarnessTest(_TemporaryFolders):
     """The machine's and a project's file carry, commented, the example harness attached to each role (#281)."""
 
-    DEVELOPER = ('# rules = ["~/harness/kit/rules/tdd", "~/harness/kit/rules/clean-code", "~/harness/kit/rules/ddd"]\n'
+    DEVELOPER = ('# rules = ["mainstay:rules/tdd", "mainstay:rules/clean-code", "mainstay:rules/ddd"]\n'
                  "#                                # the rules this role always reads")
 
     def test_a_project_file_and_the_machine_file_show_the_example_commented(self):
+        """@setup-offers-the-harness-C4"""
         for level in ("project", "machine"):
             with self.subTest(level=level):
                 text, _ = config_file.completed('project = "acme/app"\n' if level == "project" else "", level)
                 self.assertIn(self.DEVELOPER, text)
-                self.assertIn('# skills = ["tdd", "clean-code"]\n', text)
+                self.assertIn('# skills = ["mainstay:tdd", "mainstay:clean-code"]\n', text)
+                self.assertNotIn("~/harness", text)
 
     def test_nothing_is_read_while_it_stays_commented(self):
         self.write_project_config('project = "acme/app"\n')
@@ -140,7 +142,7 @@ class ExampleHarnessTest(_TemporaryFolders):
         text, _ = config_file.completed('project = "acme/app"\n', "project")
         before, header, after = text.partition("# [roles.developer]\n")
         block, following, rest = after.partition("# [roles.diagnoser]\n")
-        for line in (EXAMPLE_LINE_RULES, 'skills = ["tdd", "clean-code"]'):
+        for line in (EXAMPLE_LINE_RULES, 'skills = ["mainstay:tdd", "mainstay:clean-code"]'):
             self.assertEqual(1, block.count(f"# {line}\n"), line)
             block = block.replace(f"# {line}\n", f"{line}\n")
         attached = tomllib.loads(before + header.removeprefix("# ") + block + following + rest)
@@ -156,7 +158,7 @@ class ExampleHarnessTest(_TemporaryFolders):
         self.assertEqual(first, path.read_text(encoding="utf-8"))
 
 
-EXAMPLE_LINE_RULES = 'rules = ["~/harness/kit/rules/tdd", "~/harness/kit/rules/clean-code", "~/harness/kit/rules/ddd"]'
+EXAMPLE_LINE_RULES = 'rules = ["mainstay:rules/tdd", "mainstay:rules/clean-code", "mainstay:rules/ddd"]'
 
 
 class CompletedTest(_TemporaryFolders):
@@ -455,7 +457,9 @@ class DefaultsDriftTest(unittest.TestCase):
             self.assertIn(role, tomllib.loads(DEFAULTS)["roles"])
             self.assertLessEqual(set(table), {"rules", "skills"}, role)
             for entry in table.get("rules", []):
-                self.assertTrue(entry.startswith("~/harness/kit/rules/"), entry)
+                self.assertTrue(entry.startswith("mainstay:rules/"), entry)
+            for entry in table.get("skills", []):
+                self.assertTrue(entry.startswith("mainstay:"), entry)
 
     def test_by_default_no_role_and_no_agent_is_named_a_rule_or_a_skill(self):
         defaults = tomllib.loads(DEFAULTS)
