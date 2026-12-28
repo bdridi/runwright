@@ -176,6 +176,7 @@ pre.raw { margin:6px 0 0; padding:8px 10px; border-radius:8px; background:var(--
   .three { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:12px; }
 }
 @media (min-width:900px) and (max-width:1239px) { nav.head .chip:not(.ask), .dockchip .w { display:none; } }
+@media (min-width:900px) and (max-width:1039px) { .brand > span { display:none; } .picker { width:176px; } .top { gap:8px; padding:6px 16px; } }
 @media (max-width:899px) { .rows .rw.line { display:flex; flex-wrap:wrap; align-items:center; gap:4px 12px; } .rows .rw.line > * { margin-top:0; } .rows .rw.line > :first-child { flex-basis:100%; } .rows .rw.line .bar { display:none; }
   .fleet .cols, .free, .rows .rw > .nil { display:none; } .ph > .grow { flex-basis:200px; } .two, .three { display:grid; gap:18px; } .lane::before { content:attr(data-l); font-size:12px; font-weight:600; color:var(--muted); } }
 @media (prefers-reduced-motion: no-preference) { .mk.on .ring { animation:pulse 1.6s ease-in-out infinite; } @keyframes pulse { 50% { opacity:.25; } } }
