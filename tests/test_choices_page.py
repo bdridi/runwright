@@ -54,8 +54,9 @@ def _list_page(total=0, holding=0, filters=None) -> str:
     return _play(f"Object.assign(FILTERS, {json.dumps(filters or {})}); return runsPage();", data=data)
 
 
-def _asked_after_a_click_on(label: str, html: str) -> list[str]:
-    """The addresses the page reads when the director clicks the button of `html` whose text starts with `label`."""
+def _asked_after_a_click_on(label: str, html: str, filters=None) -> list[str]:
+    """The addresses the page reads when the director clicks the button of `html` whose text starts with `label`,
+    `filters` being those already set."""
     buttons = re.findall(r"<button\b([^>]*)>(.*?)</button>", html, re.S)
     attributes = next((found for found, inside in buttons if _words(inside).startswith(label)), None)
     if attributes is None:
@@ -64,7 +65,7 @@ def _asked_after_a_click_on(label: str, html: str) -> list[str]:
     page = PAGE.read_text()
     script = page[page.index("<script>") + len("<script>"):page.rindex("</script>")]
     click = f"""
-OV = {json.dumps(EMPTY_OVERVIEW)}; location.hash = '#/factory/runs'; asked.length = 0;
+OV = {json.dumps(EMPTY_OVERVIEW)}; location.hash = '#/factory/runs'; Object.assign(FILTERS, {json.dumps(filters or {})}); asked.length = 0;
 const button = {{dataset:{json.dumps(dataset)}, closest:selector => selector === '[data-act]' ? button : null}};
 for (const listener of listeners.click) listener({{target:button, preventDefault() {{}}}});
 process.stdout.write(JSON.stringify(asked));"""
@@ -136,7 +137,7 @@ class ChoicesMarkTest(unittest.TestCase):
 
 @unittest.skipUnless(shutil.which("node"), "node is not installed")
 class WithChoicesFilterTest(unittest.TestCase):
-    """C4 of `choices-on-finished-runs`: the "With choices" filter of the Runs page."""
+    """The "With choices" filter of the Runs page: @choices-on-finished-runs-C4."""
 
     def test_the_filter_shows_how_many_runs_hold_choices(self):
         self.assertIn("With choices 2", _labels(_list_page(total=12, holding=2), "button"))
@@ -144,6 +145,19 @@ class WithChoicesFilterTest(unittest.TestCase):
     def test_a_click_on_the_filter_asks_for_the_runs_with_choices_only(self):
         (asked,) = _asked_after_a_click_on("With choices", _list_page(total=12, holding=2))
         self.assertIn("choices=1", asked)
+
+    def test_a_second_click_on_the_filter_asks_for_every_run_again(self):
+        filters = {"choices": "1"}
+        (asked,) = _asked_after_a_click_on("With choices", _list_page(total=2, holding=2, filters=filters), filters)
+        self.assertNotIn("choices", asked)
+
+    def test_the_reset_clears_the_filter(self):
+        filters = {"choices": "1"}
+        (asked,) = _asked_after_a_click_on("Reset filters", _list_page(total=2, holding=2, filters=filters), filters)
+        self.assertNotIn("choices", asked)
+
+    def test_the_reset_is_offered_when_it_is_the_only_filter(self):
+        self.assertNotRegex(_list_page(filters={"choices": "1"}), r'data-act="reset"[^>]* disabled')
 
     def test_an_empty_list_says_that_no_run_holds_choices_when_it_is_the_only_filter(self):
         self.assertIn("No run holds choices to read", _words(_list_page(filters={"choices": "1"})))

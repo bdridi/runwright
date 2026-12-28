@@ -227,7 +227,7 @@ let ACTIVE = [];          // the live runs with their title (/api/runs?status=ac
 let DATA = null;          // what the open page asked for (a page of runs, a run, the costs, a workflow)
 let DATA_FOR = '';        // the route it was asked for
 let SCOPE = '';           // the product chosen in the top bar ('' : all of them)
-const FILTERS = {status:'', family:'', workflow:'', q:'', page:1};
+const FILTERS = {status:'', family:'', workflow:'', q:'', choices:'', page:1};
 let RUN_TAB = 'journey';
 const opened = new Set(); // the events unfolded in a run's timeline
 
@@ -430,12 +430,15 @@ function runCard(run) {
 
 /* --- Factory · Runs: every run of the scope, the active ones first ------------------------------------------------ */
 const STATUS_FILTERS = [['', 'All'], ['running', 'Running'], ['needs', 'Needs a decision'], ['parked', 'Parked'], ['done', 'Done'], ['failed', 'Failed']];
+const FILTER_KEYS = ['status', 'family', 'workflow', 'q', 'choices'];
+const setFilterKeys = () => FILTER_KEYS.filter(key => FILTERS[key]);
 function runsQuery() {
   const query = new URLSearchParams({project:SCOPE, per_page:10, page:FILTERS.page});
-  for (const key of ['status', 'family', 'workflow', 'q']) if (FILTERS[key]) query.set(key, FILTERS[key]);
+  for (const key of setFilterKeys()) query.set(key, FILTERS[key]);
   return '/api/runs?' + query;
 }
-const isDefaultView = () => !FILTERS.status && !FILTERS.family && !FILTERS.workflow && !FILTERS.q;
+const isDefaultView = () => !setFilterKeys().length;
+const emptyRunsWords = () => String(setFilterKeys()) === 'choices' ? 'No run holds choices to read' : 'No run matches these filters.';
 function runsPage() {
   if (!DATA?.runs) return '<p class="empty">Loading the runs…</p>';
   const d = DATA, first = (d.page - 1) * d.per_page + 1, last = Math.min(d.total, d.page * d.per_page);
@@ -447,7 +450,7 @@ function runsPage() {
     ${liveBand(d.active)}${filterBar(d.facets)}
     <section class="panel rows" style="--cols:minmax(0,3.2fr) minmax(0,1fr) minmax(0,1fr) minmax(0,1.5fr) minmax(0,1.8fr) 70px 64px">
       <div class="rh"><span>Item</span><span>Workflow</span><span>Product</span><span>Step</span><span>Status</span><span class="r">Time</span><span class="r">Cost</span></div>
-      ${d.runs.map(runRow).join('') || '<p class="empty">No run matches these filters.</p>'}</section>${pager}`;
+      ${d.runs.map(runRow).join('') || `<p class="empty">${emptyRunsWords()}</p>`}</section>${pager}`;
 }
 function liveBand(active) {
   if (!active.running && !active.needs) return `<section class="panel"><p class="empty">Nothing is running in this scope.</p></section>`;
@@ -464,7 +467,8 @@ function filterBar(facets) {
   const workflows = facets.workflow.filter(w => !FILTERS.family || w.family === FILTERS.family);
   const families = [{value:'', label:'Every family'}, ...facets.family.map(f => ({value:f.family, label:f.family, count:f.runs}))];
   const flows = [{value:'', label:'Every workflow'}, ...workflows.map(w => ({value:w.workflow, label:w.workflow, under:w.family, count:w.runs}))];
-  return `<div style="display:flex;gap:8px;overflow-x:auto;padding-bottom:2px">${statuses}</div>
+  const withChoices = `<button class="btn${FILTERS.choices ? '' : ' quiet'}" data-act="choices" aria-pressed="${!!FILTERS.choices}">With choices <span class="m num">${facets.choices ?? 0}</span></button>`;
+  return `<div style="display:flex;gap:8px;overflow-x:auto;padding-bottom:2px">${statuses}${withChoices}</div>
     <div style="display:flex;flex-wrap:wrap;gap:8px">${dropdown('family', 'Family', families, FILTERS.family)}${dropdown('workflow', 'Workflow', flows, FILTERS.workflow)}
       <input class="field grow" id="q" type="search" placeholder="#issue, title, run" aria-label="Search a run" value="${esc(FILTERS.q)}" style="flex-basis:180px"></div>`;
 }
@@ -1195,8 +1199,9 @@ document.addEventListener('click', event => {
   else if (act === 'drop') { OPEN_DROP = OPEN_DROP === target.dataset.drop ? '' : target.dataset.drop; render(); }
   else if (act === 'choose') { OPEN_DROP = ''; setFilter(target.dataset.filter === 'family' ? {family:target.dataset.value, workflow:''} : {workflow:target.dataset.value}); }
   else if (act === 'status') setFilter({status:target.dataset.status});
+  else if (act === 'choices') setFilter({choices:FILTERS.choices ? '' : '1'});   // a toggle: it combines with the others
   else if (act === 'band') setFilter({status:'', family:target.dataset.family, workflow:target.dataset.workflow || ''});
-  else if (act === 'reset') setFilter({status:'', family:'', workflow:'', q:''});
+  else if (act === 'reset') setFilter({status:'', family:'', workflow:'', q:'', choices:''});
   else if (act === 'page') setFilter({page:Number(target.dataset.page)});
   else if (act === 'runtab') { RUN_TAB = target.dataset.tab; render(); }
   else if (act === 'event') { const id = target.dataset.id; opened.has(id) ? opened.delete(id) : opened.add(id); render(); }
