@@ -1,6 +1,7 @@
 """What the plugin's folder holds: only what runs (specs/features/plugin-ships-only-what-runs.md, ADR 0012)."""
 
 import os
+import tempfile
 import unittest
 from pathlib import Path, PurePosixPath
 
@@ -14,6 +15,8 @@ SHIPPED = (".claude-plugin/plugin.json", "LICENSE", "release.md", "bin/runwright
 # left by running Runwright or by the Finder, never committed
 IGNORED = {"__pycache__", ".DS_Store"}
 MAX_BYTES = 4 * 1024 * 1024
+# what of the plugin must not come back at the root of the repository
+MOVED = ("runwright", "skills", "config", "workflows", "bin/runwright", ".claude-plugin/plugin.json", "release.md")
 
 
 def _files(folder: Path) -> list[Path]:
@@ -28,12 +31,21 @@ def _files(folder: Path) -> list[Path]:
 
 def _strays(folder: Path) -> list[str]:
     """What the folder holds and must not ship."""
-    return [path.relative_to(folder).as_posix() for path in _files(folder)
-            if not _is_shipped(PurePosixPath(path.relative_to(folder).as_posix()))]
+    return [path.relative_to(folder).as_posix() for path in _files(folder) if not _may_ship(path, folder)]
 
 
-def _is_shipped(relative: PurePosixPath) -> bool:
-    return any(relative.full_match(pattern) for pattern in SHIPPED)
+def _may_ship(path: Path, folder: Path) -> bool:
+    relative = PurePosixPath(path.relative_to(folder).as_posix())
+    a_test = relative.name.startswith("test_") or "tests" in relative.parts
+    return not path.is_symlink() and not a_test and any(relative.full_match(pattern) for pattern in SHIPPED)
+
+
+def _back_at_the_root(root: Path) -> list[str]:
+    """The files of the plugin found at the root: a clone's ignored leftovers are not some."""
+    found = []
+    for place in (root / name for name in MOVED):
+        found += [place] if place.is_symlink() or place.is_file() else _files(place)
+    return sorted(path.relative_to(root).as_posix() for path in found)
 
 
 class ShippedFolderTest(unittest.TestCase):
@@ -44,6 +56,51 @@ class ShippedFolderTest(unittest.TestCase):
     def test_the_folder_takes_less_than_4_mb(self):
         """@plugin-ships-only-what-runs-C1"""
         self.assertLess(sum(path.stat().st_size for path in _files(PLUGIN)), MAX_BYTES)
+
+
+class GuardTest(unittest.TestCase):
+    """The guard on temporary trees: what a pull request could bring is named (@plugin-ships-only-what-runs-C4)."""
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.tree = Path(folder.name)
+
+    def plant(self, *names: str) -> None:
+        for name in names:
+            path = self.tree / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("x")
+
+    def test_a_spec_a_test_or_a_screenshot_is_named(self):
+        planted = ["runwright/test_engine.py", "runwright/tests/helpers.py", "skills/developer/spec.md",
+                   "specs/features/a.md", "runwright/dashboard/screenshot.png"]
+        self.plant("runwright/engine.py", *planted)
+        self.assertEqual(sorted(planted), sorted(_strays(self.tree)))
+
+    def test_a_link_is_named_even_where_a_file_would_ship(self):
+        self.plant("LICENSE")
+        (self.tree / "config").mkdir()
+        os.symlink("../LICENSE", self.tree / "config" / "other.toml")
+        os.symlink("..", self.tree / "workflows")
+        self.assertEqual(["config/other.toml", "workflows"], _strays(self.tree))
+
+    def test_a_plugin_folder_back_at_the_root_is_named(self):
+        back = ["runwright/engine.py", "skills/developer/SKILL.md", "config/default.toml", "workflows/build.yaml",
+                "bin/runwright", ".claude-plugin/plugin.json", "release.md"]
+        self.plant("bin/release", ".claude-plugin/marketplace.json", "plugins/runwright/release.md", *back)
+        self.assertEqual(sorted(back), _back_at_the_root(self.tree))
+
+    def test_a_link_at_the_root_towards_the_moved_folders_is_named(self):
+        os.symlink("plugins/runwright/skills", self.tree / "skills")
+        self.assertEqual(["skills"], _back_at_the_root(self.tree))
+
+    def test_what_python_left_in_a_clone_that_ran_before_the_move_is_not(self):
+        self.plant("runwright/__pycache__/engine.cpython-315.pyc", "config/.DS_Store")
+        self.assertEqual([], _back_at_the_root(self.tree))
+
+    def test_the_repository_has_no_plugin_folder_at_its_root(self):
+        self.assertEqual([], _back_at_the_root(PLUGIN.parent.parent))
 
 
 if __name__ == "__main__":
