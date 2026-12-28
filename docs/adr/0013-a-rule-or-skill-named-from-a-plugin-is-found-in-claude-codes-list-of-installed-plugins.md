@@ -45,8 +45,8 @@ The run is at 500 lines of its 500-line ceiling.
 3. **The folder is read from Claude Code's own list**, `installed_plugins.json`, and only when an entry names a
    plugin, each time the resolver runs: `installPath` of the entry of scope `user`. No cache, no walk of the plugins'
    folders, no version in the config. A disabled plugin is read: the director's config names it. A plugin installed
-   for a project only is not read, and the warning says to install it for the user: a role works in a worktree, which
-   is not the folder Claude Code recorded.
+   for a project only is not read, and the warning says to install it for the user: the machine's file serves every
+   project, and the checks of the machine (`doctor`, the first-mate) have no project to look it up for.
 4. **Where it lives.** A new module, `runwright/installed_plugins.py`, has one purpose: where Claude Code has installed
    a plugin (the folder, or why there is none: not installed, installed for a project only, two of that name, a list that
    cannot be read or whose `version` is not 2). `named.py` alone calls it, and turns the entry into the base folder its existing functions
@@ -96,5 +96,5 @@ The run is at 500 lines of its 500-line ceiling.
 ## Amendments
 
 - 2026-12-28, plans written at shaping. Decision 3 first read the entry of the project's folder (`projectPath`) after
-  the user's: dropped, since a run's worktree is never that folder and a machine-wide check has no project. The option
+  the user's: dropped, since a machine-wide check has no project and would warn of a plugin a project can read. The option
   of decision 10 is `runwright config --attach-example`.
