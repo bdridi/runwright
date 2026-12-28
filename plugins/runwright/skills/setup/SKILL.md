@@ -1,6 +1,6 @@
 ---
 name: setup
-description: Sets up a machine for Runwright, once: checks the tools (git, python3, gh, claude, tmux), runs `runwright setup` (`~/.runwright/`, the `runwright` launcher in `~/.local/bin`, the first-mate, monitor and dashboard sessions in tmux), registers the projects, and gives the dashboard's address. Every step is safe to rerun.
+description: Sets up a machine for Runwright, once: checks the tools (git, python3, gh, claude, tmux), runs `runwright setup` (`~/.runwright/`, the `runwright` launcher in `~/.local/bin`, the first-mate, monitor and dashboard sessions in tmux), registers the projects, gives the dashboard's address, and offers a harness of rules and skills to bare roles. Every step is safe to rerun.
 usage: '/runwright:setup'
 examples:
   - '/runwright:setup'
@@ -21,5 +21,12 @@ You prepare the director's machine. Every step can be rerun; none creates a thin
    The monitor watches the registered projects, and every `runwright ... --project <p>` finds the project's folder there. For a project that already has its `.runwright/config.toml`, run `runwright trust --project <alias>` in the background: each agent tool asks once whether it trusts the project's repositories; tell the director to answer with `runwright attach <alias>` in their own terminal, and report its lines. Offer `init-project`, which does it too, to the ones without a config.
 4. **Dashboard.** It runs in its own tmux window (`runwright setup` opened it): give the director the address, `http://127.0.0.1:<port>` (port from `[dashboard]`, 7800 by default). Never start a second one.
 5. **Check.** `runwright workflows` validates the built-in workflows; `runwright status` shows the machine. Report them, with the lines `runwright setup` printed.
+6. **Roles.** Only when step 2 printed a `roles: bare` line: without it, ask nothing and touch nothing. Tell the director that the roles are bare (no rule and no skill named), and offer them the harness https://github.com/bdridi/harness: rules and skills on how software is built (BDD, TDD, clean code, DDD, UX), attached to the product, architect, developer, diagnoser and reviewer roles. On a no: install nothing, write nothing, and say the offer comes back at the next `/runwright:setup`. On a yes, run in this order:
+   1. `claude plugin marketplace add bdridi/agent-plugins`
+   2. `claude plugin marketplace update bdridi` (a failure is said and stops nothing)
+   3. `claude plugin install mainstay@bdridi`
+   4. `runwright config --attach-example` (the plugin's own copy, as in step 2, while `runwright` is not on the `PATH`)
 
-Never start a second monitor, dashboard or first-mate (`runwright setup` already refuses to); to move to a new version, use `/runwright:upgrade`, not this skill; never write outside `~/.runwright/` and the registered projects' `.runwright/`.
+   When 1 or 3 fails, say the harness could not be installed, with Claude Code's reason and the command to run by hand, `claude plugin marketplace add bdridi/agent-plugins && claude plugin install mainstay@bdridi`, then `/runwright:setup` again; run nothing more of this step, and report the other steps as they went. When 4 refuses, give its line as it is. Otherwise report one line: the plugin installed (or already there), the roles attached, and `runwright instructions --role developer` to see what a role reads. Never edit `~/.runwright/config.toml` by hand for this.
+
+Never start a second monitor, dashboard or first-mate (`runwright setup` already refuses to); to move to a new version, use `/runwright:upgrade`, not this skill; never write outside `~/.runwright/` and the registered projects' `.runwright/`. The one exception is the harness's plugin, which Claude Code's own commands install on the director's yes (step 6); never write `~/.claude/` yourself.
