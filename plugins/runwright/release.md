@@ -1,5 +1,12 @@
 # Release notes
 
+## 0.91.0
+
+### Features
+
+- A role's `rules` and `skills` can name an installed Claude Code plugin (`<plugin>:<path>`, `<plugin>:<skill>`): each run reads the version installed, and `runwright doctor` warns of a plugin it cannot read. (#328)
+    A relative path whose first folder holds a `:` is now written `./<path>`.
+
 ## 0.90.2
 
 ### Fixes
