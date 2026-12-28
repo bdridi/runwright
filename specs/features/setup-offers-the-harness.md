@@ -84,4 +84,5 @@ neither asks to clone it.
 - The meditations of the harness: the plugin does not import them, and no role's config names them.
 - Choosing role by role in the setup, or another harness than the example's.
 - A config that already names paths under a clone of the harness: it is read as before and never rewritten.
-- The site's home page: `site-says-roles-ship-bare.md`.
+- The site (branch `gh-pages`, which shares no history with `main`, so no run builds it): the director brings its
+  home page and its docs page in line by hand once this is released; the issue lists what to change.
