@@ -21,7 +21,8 @@ Everything else in the repository serves to develop Runwright and is never insta
 `bdridi/agent-plugins` points at the folder `plugins/runwright` of this repository, as it does for `kit/` of
 `bdridi/harness`. The commands a user types to install and upgrade do not change.
 
-The release notes ship: `runwright upgrade` tells the director what is new from them.
+The release notes ship: `runwright upgrade` tells the director what is new from them. The release made by GitHub on
+each merge to `main` therefore writes the version and the notes in `plugins/runwright/`, before it tags and publishes.
 
 **The switch** touches two repositories: this one, then the marketplace. A user who installs or upgrades around it must
 end up with a plugin that works, or keep the one they have.
@@ -44,6 +45,11 @@ runs and the settings of `~/.runwright/` are untouched.
 **C4: a development file never ships by accident.**
 Given a pull request that puts a spec, a test or a screenshot in `plugins/runwright/`, or that makes the plugin read a
 file outside its folder, when the proof runs, then it is red and names the file.
+
+**C5: a merge still releases, in the plugin's folder.**
+Given a change fragment merged to `main`, when GitHub makes the release, then the new version and its notes are in
+`plugins/runwright/`, the fragment is gone, the tag and the GitHub release carry that version, and a machine that
+updates the plugin receives it. The merge that makes the move is itself released this way.
 
 ## Out of scope
 
