@@ -705,7 +705,7 @@ e5d7716 feat(45): [C4] keep the balance left on the card
     </ol>
     <div class="limits">
       <div class="card"><h3 data-k="lm1h">What you need</h3><p data-k="lm1p">macOS or Linux, <code>python3</code> 3.15 or later, <code>git</code>, <code>gh</code> logged in (scope <code>repo</code>), Claude Code and <code>tmux</code> 3.8 or later. A GitHub project with a proof command: the tests that say green or red.</p></div>
-      <div class="card"><h3 data-k="lm2h">Where it stands today</h3><p data-k="lm2p">Runwright runs on your own machine, in tmux: <code>runwright bridge</code> shows every session, and the first-mate stays reachable from anywhere through Remote Control. Released several times a day: read the <a href="https://github.com/bdridi/runwright/blob/main/release.md">release notes</a>.</p></div>
+      <div class="card"><h3 data-k="lm2h">Where it stands today</h3><p data-k="lm2p">Runwright runs on your own machine, in tmux: <code>runwright bridge</code> shows every session, and the first-mate stays reachable from anywhere through Remote Control. Released several times a day: read the <a href="https://github.com/bdridi/runwright/blob/main/plugins/runwright/release.md">release notes</a>.</p></div>
     </div>
     <div class="ctas"><a class="btn" href="docs.html#getting-started" data-k="sdoc">Step by step in the docs</a></div>
     <h3 class="qh" id="faq" data-k="qh">Questions</h3>
@@ -721,7 +721,7 @@ e5d7716 feat(45): [C4] keep the balance left on the card
 
 
 <footer class="band">
-  <div class="wrap"><span data-k="ft1"><b>Runwright</b> · MIT · Claude agents on your GitHub issues, in tmux</span><nav aria-label="Footer"><a href="docs.html">Docs</a><a href="https://github.com/bdridi/runwright">GitHub</a><a href="https://github.com/bdridi/runwright/blob/main/release.md" data-k="ftr">Release notes</a></nav></div>
+  <div class="wrap"><span data-k="ft1"><b>Runwright</b> · MIT · Claude agents on your GitHub issues, in tmux</span><nav aria-label="Footer"><a href="docs.html">Docs</a><a href="https://github.com/bdridi/runwright">GitHub</a><a href="https://github.com/bdridi/runwright/blob/main/plugins/runwright/release.md" data-k="ftr">Release notes</a></nav></div>
 </footer>
 
 <script>
@@ -792,7 +792,7 @@ const FR = {
   st1h:'Ajouter le marketplace', st1p:"La marketplace <code>bdridi</code> liste le plugin.", st2h:'Installer le plugin', st2p:'Ou <code>/plugin install</code> depuis une session.',
   st3h:'Monter la machine, puis chaque projet', st3p:'Dans une nouvelle session Claude Code, puis <code>/runwright:init-project</code> dans chaque projet.',
   lm1h:'Ce qu\'il vous faut', lm1p:"macOS ou Linux, <code>python3</code> 3.15 ou plus, <code>git</code>, <code>gh</code> connecté (scope <code>repo</code>), Claude Code et <code>tmux</code> 3.8 ou plus. Un projet GitHub avec une commande de preuve : les tests qui disent vert ou rouge.",
-  lm2h:'Où en est le projet', lm2p:"Runwright tourne sur votre propre machine, dans tmux : <code>runwright bridge</code> montre chaque session, et le first-mate reste joignable de partout par Remote Control. Livré plusieurs fois par jour : lisez les <a href=\"https://github.com/bdridi/runwright/blob/main/release.md\">notes de version</a>.",
+  lm2h:'Où en est le projet', lm2p:"Runwright tourne sur votre propre machine, dans tmux : <code>runwright bridge</code> montre chaque session, et le first-mate reste joignable de partout par Remote Control. Livré plusieurs fois par jour : lisez les <a href=\"https://github.com/bdridi/runwright/blob/main/plugins/runwright/release.md\">notes de version</a>.",
   sdoc:'Pas à pas dans la doc',
   qh:'Questions', 
   q1:'Pourquoi pas de simples sous-agents dans une session Claude ?', a1:"Une longue session qui relaie des consignes oublie, dérive et brûle des tokens. Runwright joue le mécanique en Python, sauve chaque pas, et démarre une session neuve pour chaque tour de rôle, avec son contrat. Rien ne dépend de la survie d'une conversation.",
