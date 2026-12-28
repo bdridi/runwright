@@ -1,14 +1,19 @@
 """The rules and the skills the config names for a role or an agent, wherever they live (ADR 0002, amendment of
-2026-12-26): `[roles.<role>] rules` and `skills`, `[agents.<agent>]` likewise, `[skills] paths`."""
+2026-12-26): `[roles.<role>] rules` and `skills`, `[agents.<agent>]` likewise, `[skills] paths`. An entry is a path, a skill's
+name, or comes from an installed plugin (`<plugin>[@<marketplace>]:<what>`, ADR 0013)."""
 
+import re
 from dataclasses import dataclass
 from pathlib import Path
 
+from runwright import installed_plugins
 from runwright.config import load_config
 
 AGENTS = ("first-mate", "captain")  # outside the roles table: `[agents.<agent>]` names what they read
 MACHINE_AGENTS = ("first-mate",)  # serves every project: only the machine's config names what it reads
 SKILL_FILE = "SKILL.md"
+_PLUGIN_NAME = r"[A-Za-z0-9][A-Za-z0-9._-]*"
+_FROM_PLUGIN = re.compile(rf"(?P<plugin>{_PLUGIN_NAME}(?:@{_PLUGIN_NAME})?):(?P<what>.*)", re.DOTALL)
 LOAD_LINE = ("Before you start, load these skills too, each by its name; read its file when your tool has no skill "
              "of that name, or has another one under it:")
 RULES_LINE = "Your rules, each under its id; your core and your role files win over them:"
@@ -110,7 +115,8 @@ def _readable(value, base: Path | None, role: str, is_path=lambda entry: True) -
 
 
 def _is_relative(entry: str) -> bool:
-    return not Path(entry).expanduser().is_absolute()
+    """Whether the entry counts from a project's folder: one from a plugin never does."""
+    return not _FROM_PLUGIN.fullmatch(entry) and not Path(entry).expanduser().is_absolute()
 
 
 def _skill_folders(config: dict, base: Path | None) -> list[Path]:
@@ -130,15 +136,28 @@ def _resolved(entry: str, base: Path | None) -> Path | None:
 def _skills(entries: list[str], folders: list[Path], base: Path | None) -> tuple[list[Skill], list[tuple[str, str]]]:
     skills, found_problems = {}, []
     for entry in entries:
-        file = _skill_file(entry, folders, base)
-        if file is None:
+        skill = _skill(entry, folders, base)
+        if skill is None:
             found_problems.append((f"skill '{entry}' not found", _skill_remedy(entry)))
-        elif file.parent.name in skills and skills[file.parent.name].path != file:
-            found_problems.append((f"skill '{entry}': another '{file.parent.name}' is named first, this one is not read",
+        elif skills.setdefault(skill.name, skill).path != skill.path:
+            found_problems.append((f"skill '{entry}': another '{skill.name}' is named first, this one is not read",
                                    "name one of them"))
-        else:
-            skills[file.parent.name] = Skill(file.parent.name, file)
     return list(skills.values()), found_problems
+
+
+def _skill(entry: str, folders: list[Path], base: Path | None) -> Skill | None:
+    """The skill of an entry, under the name a turn is given."""
+    from_plugin = _FROM_PLUGIN.fullmatch(entry)
+    if from_plugin:
+        return _plugin_skill(from_plugin["plugin"], from_plugin["what"])
+    file = _skill_file(entry, folders, base)
+    return Skill(file.parent.name, file) if file else None
+
+
+def _plugin_skill(plugin: str, name: str) -> Skill | None:
+    """A plugin's skill, under the name Claude Code gives it: never with the marketplace."""
+    file = installed_plugins.folder(plugin) / "skills" / name / SKILL_FILE
+    return Skill(f"{plugin.partition('@')[0]}:{name}", file) if file.is_file() else None
 
 
 def _skill_file(entry: str, folders: list[Path], base: Path | None) -> Path | None:
@@ -164,7 +183,7 @@ def _skill_remedy(entry: str) -> str:
 def _rules(entries: list[str], base: Path | None) -> tuple[list[Rule], list[tuple[str, str]]]:
     rules, found_problems = {}, []
     for entry in entries:
-        path = _resolved(entry, base)
+        path = _rule_path(entry, base)
         if path is None or not path.exists():
             found_problems.append((f"rule '{entry}' not found", _rule_remedy(path)))
             continue
@@ -177,6 +196,13 @@ def _rules(entries: list[str], base: Path | None) -> tuple[list[Rule], list[tupl
                 found_problems.append((f"rule '{file.stem}' is named twice ({first.path} is read, not {file})",
                                        "name one of them in rules"))
     return list(rules.values()), found_problems
+
+
+def _rule_path(entry: str, base: Path | None) -> Path | None:
+    from_plugin = _FROM_PLUGIN.fullmatch(entry)
+    if from_plugin:
+        return installed_plugins.folder(from_plugin["plugin"]) / from_plugin["what"]
+    return _resolved(entry, base)
 
 
 def _rule_paths(path: Path) -> list[Path]:
