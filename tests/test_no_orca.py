@@ -8,7 +8,7 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-PRODUCT = ("bin", "plugins", ".claude-plugin", ".runwright",
+PRODUCT = ("bin", "plugins", ".claude-plugin", ".runwright", "tools",
            "README.md", "AGENTS.md", "docs/getting-started.md", "docs/operating.md", "docs/architecture.md",
            "docs/vision.md")
 NOT_OURS = ("vendor", "__pycache__")  # third-party files (minified code holds any four letters), compiled files

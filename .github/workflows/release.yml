@@ -1,4 +1,4 @@
-# On merge to main: the fragments of changes/ become a version (runwright/release.py), committed, tagged
+# On merge to main: the fragments of changes/ become a version (tools/release.py), committed, tagged
 # vX.Y.Z and published as a GitHub release. Without a fragment, nothing happens. The bot's commit (GITHUB_TOKEN)
 # does not trigger any workflow again.
 name: release
@@ -51,7 +51,7 @@ jobs:
           }
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -A .claude-plugin/plugin.json release.md changes
+          git add -A plugins/runwright/.claude-plugin/plugin.json plugins/runwright/release.md changes
           git commit -m "chore: release $VERSION"
           git tag "v$VERSION"
           git push --atomic origin HEAD:main "v$VERSION" || yield_to_next_run

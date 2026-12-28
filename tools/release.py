@@ -2,10 +2,12 @@
 
 A PR never writes the version: it adds `changes/<fix|feat>-<issue>-<slug>.md` (the note, in English).
 On merge to `main`, the GitHub action `release` calls `bin/release`: the version goes up (minor if there is a `feat`,
-else patch), the section `## X.Y.Z` enters at the top of `release.md`, the fragments leave; the action commits, tags
+else patch), the section `## X.Y.Z` enters at the top of the plugin's `release.md`, the fragments leave; the action commits, tags
 `vX.Y.Z` and publishes the GitHub release with these notes.
 
-    release(root) -> (version, notes) | None    # None: no fragment, nothing to release
+The version and the notes are those of the plugin's folder, `plugins/runwright/`; this module stays outside it (ADR 0012).
+
+    release(root) -> (version, notes) | None    # root: the repository's; None: no fragment, nothing to release
 """
 
 import json
@@ -21,12 +23,13 @@ def release(root: Path):
     fragments = _fragments(root / "changes")
     if not fragments:
         return None
-    plugin = root / ".claude-plugin" / "plugin.json"
-    text = plugin.read_text()
+    plugin = root / "plugins" / "runwright"
+    manifest = plugin / ".claude-plugin" / "plugin.json"
+    text = manifest.read_text()
     version = bump(json.loads(text)["version"], minor=any(kind == "feat" for kind, _, _ in fragments))
     notes = _notes(fragments)
-    _prepend(root / "release.md", f"## {version}\n\n{notes}\n")
-    plugin.write_text(re.sub(r'("version"\s*:\s*)"[^"]*"', rf'\g<1>"{version}"', text, count=1))  # the rest intact
+    _prepend(plugin / "release.md", f"## {version}\n\n{notes}\n")
+    manifest.write_text(re.sub(r'("version"\s*:\s*)"[^"]*"', rf'\g<1>"{version}"', text, count=1))  # the rest intact
     for _, _, path in fragments:
         path.unlink()
     return version, notes
