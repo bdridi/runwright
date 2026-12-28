@@ -117,6 +117,17 @@ class MenuTest(_BusyMachine):
         self.assertEqual(["ha harbor acme-labs/harbor-api 1 running"], _labels(self.play("return scopeOptions('acme');"), "button"))
         self.assertIn("No product has this name.", _words(self.play("return scopeOptions('zzz');")))
 
+    def test_a_list_of_choices_names_the_choice_and_counts_the_runs_of_each_option(self):
+        options = [{"value": "", "label": "Every workflow"}, {"value": "build", "label": "build", "under": "building", "count": 8},
+                   {"value": "heal", "label": "heal", "under": "building", "count": 1}]
+        closed = self.play(f"return dropdown('workflow', 'Workflow', {json.dumps(options)}, 'build');")
+        self.assertEqual(["Workflow build", "Every workflow", "build building 8 runs", "heal building 1 run"], _labels(closed, "button"))
+        self.assertIn(' hidden>', closed)
+        self.assertEqual(1, closed.count('aria-selected="true"'))
+        opened = self.play(f"OPEN_DROP = 'workflow'; return dropdown('workflow', 'Workflow', {json.dumps(options)}, '');")
+        self.assertNotIn(' hidden>', opened)
+        self.assertIn('aria-expanded="true"', opened)
+
     def test_the_picker_button_names_the_chosen_product(self):
         self.assertIn("Product: All products", _words(self.play("return scopeButton();")))
         self.assertIn("Product: lumo", _words(self.play("SCOPE = 'bdridi/lumo-app'; return scopeButton();")))

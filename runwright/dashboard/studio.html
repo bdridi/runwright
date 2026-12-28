@@ -50,6 +50,8 @@ svg.i { width:18px; height:18px; flex:none; fill:none; stroke:currentColor; stro
 .pmenu [role="option"] > .grow { min-width:0; } .pmenu [role="option"] .m { display:block; font-size:12px; } .pmenu [role="option"] > .grow { overflow-wrap:anywhere; }
 .pmenu [aria-selected="true"] { box-shadow:inset 3px 0 0 var(--brand); background:var(--soft); }
 .pmenu .sepline { height:1px; margin:6px 0; background:var(--line); }
+.drop { position:relative; } .drop .scope { width:auto; min-width:190px; padding-left:12px; background-color:var(--panel); } .drop .scope .l { font-weight:400; }
+.drop .pmenu { position:absolute; left:0; right:auto; top:calc(100% + 6px); width:min(320px, calc(100vw - 28px)); max-height:60vh; } .drop .pmenu [role="option"] { min-height:44px; }
 .ptile.s { width:28px; height:28px; border-radius:8px; font-size:11px; } .ptile.all { background:var(--soft); color:var(--muted); }
 .brand > span, .scope .ptile.all { display:none; }
 .areas { display:flex; align-items:stretch; }
@@ -447,13 +449,20 @@ function liveBand(active) {
 }
 function filterBar(facets) {
   const statuses = STATUS_FILTERS.map(([key, label]) => `<button class="btn${FILTERS.status === key ? '' : ' quiet'}" data-act="status" data-status="${key}" aria-pressed="${FILTERS.status === key}">${label} <span class="m num">${facets.status[key] ?? 0}</span></button>`).join('');
-  const option = (value, label, count, chosen) => `<option value="${esc(value)}"${value === chosen ? ' selected' : ''}>${esc(label)}${count == null ? '' : ` (${count})`}</option>`;
   const workflows = facets.workflow.filter(w => !FILTERS.family || w.family === FILTERS.family);
+  const families = [{value:'', label:'Every family'}, ...facets.family.map(f => ({value:f.family, label:f.family, count:f.runs}))];
+  const flows = [{value:'', label:'Every workflow'}, ...workflows.map(w => ({value:w.workflow, label:w.workflow, under:w.family, count:w.runs}))];
   return `<div style="display:flex;gap:8px;overflow-x:auto;padding-bottom:2px">${statuses}</div>
-    <div style="display:flex;flex-wrap:wrap;gap:8px">
-      <select class="field" id="family" aria-label="Family">${option('', 'Every family', null, FILTERS.family)}${facets.family.map(f => option(f.family, f.family, f.runs, FILTERS.family)).join('')}</select>
-      <select class="field" id="workflow" aria-label="Workflow">${option('', 'Every workflow', null, FILTERS.workflow)}${workflows.map(w => option(w.workflow, w.workflow, w.runs, FILTERS.workflow)).join('')}</select>
+    <div style="display:flex;flex-wrap:wrap;gap:8px">${dropdown('family', 'Family', families, FILTERS.family)}${dropdown('workflow', 'Workflow', flows, FILTERS.workflow)}
       <input class="field grow" id="q" type="search" placeholder="#issue, title, run" aria-label="Search a run" value="${esc(FILTERS.q)}" style="flex-basis:180px"></div>`;
+}
+/* A list to choose one value from: a button that names the choice, and its options with what each one counts. */
+let OPEN_DROP = '';       // the list that is open, by its name
+function dropdown(name, label, options, chosen) {
+  const now = options.find(o => o.value === chosen) || options[0], open = OPEN_DROP === name;
+  const option = o => `<button type="button" role="option" aria-selected="${o.value === now.value}" data-act="choose" data-filter="${name}" data-value="${esc(o.value)}"><span class="grow"><b>${esc(o.label)}</b>${o.under ? `<span class="l m">${esc(o.under)}</span>` : ''}</span>${o.count == null ? '' : `<span class="chip num">${plural(o.count, 'run')}</span>`}</button>`;
+  return `<div class="drop"><button type="button" class="scope" data-act="drop" data-drop="${name}" aria-haspopup="listbox" aria-expanded="${open}"><span class="l">${label}</span><span class="pn">${esc(now.label)}</span></button>
+    <div class="pmenu panel" role="listbox" aria-label="${label}"${open ? '' : ' hidden'}>${options.map(option).join('')}</div></div>`;
 }
 function runRow(run) {
   const live = (OV.live || []).find(r => r.id === run.id), asks = run.status === 'escalated';
@@ -1156,21 +1165,20 @@ document.addEventListener('click', event => {
   const scoped = event.target.closest('[data-scope]');
   if (scoped) { SCOPE = scoped.dataset.scope; localStorage.setItem('studio.scope', SCOPE); }
   const target = event.target.closest('[data-act]');
+  if (OPEN_DROP && target?.dataset.act !== 'drop' && target?.dataset.act !== 'choose') { OPEN_DROP = ''; render(); }
   if (!target) return;
   event.preventDefault();
   const act = target.dataset.act;
   if (shipyardAct(act, target)) return;
   if (act === 'dock' || act === 'sail') command(act);
+  else if (act === 'drop') { OPEN_DROP = OPEN_DROP === target.dataset.drop ? '' : target.dataset.drop; render(); }
+  else if (act === 'choose') { OPEN_DROP = ''; setFilter(target.dataset.filter === 'family' ? {family:target.dataset.value, workflow:''} : {workflow:target.dataset.value}); }
   else if (act === 'status') setFilter({status:target.dataset.status});
   else if (act === 'band') setFilter({status:'', family:target.dataset.family, workflow:target.dataset.workflow || ''});
   else if (act === 'reset') setFilter({status:'', family:'', workflow:'', q:''});
   else if (act === 'page') setFilter({page:Number(target.dataset.page)});
   else if (act === 'runtab') { RUN_TAB = target.dataset.tab; render(); }
   else if (act === 'event') { const id = target.dataset.id; opened.has(id) ? opened.delete(id) : opened.add(id); render(); }
-});
-document.addEventListener('change', event => {
-  if (event.target.id === 'family') setFilter({family:event.target.value, workflow:''});
-  else if (event.target.id === 'workflow') setFilter({workflow:event.target.value});
 });
 document.addEventListener('input', event => {
   if (event.target.id === 'scope-q') document.getElementById('scope-list').innerHTML = scopeOptions(event.target.value);
@@ -1186,6 +1194,7 @@ document.getElementById('picker').addEventListener('keydown', event => {
   else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') { event.preventDefault(); const next = options[at + (event.key === 'ArrowDown' ? 1 : -1)]; (next || (at <= 0 ? document.getElementById('scope-q') : null))?.focus(); }
   else if (event.key === 'Enter' && event.target.id === 'scope-q' && options.length) { event.preventDefault(); options[0].click(); }
 });
+document.addEventListener('keydown', event => { if (event.key === 'Escape' && OPEN_DROP) { OPEN_DROP = ''; render(); } });
 document.getElementById('theme').addEventListener('click', () => {
   const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
   localStorage.setItem('studio.theme', next);
