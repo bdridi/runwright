@@ -113,7 +113,7 @@ runwright/
   dashboard/run_list.py         the list of the Workflows page: the runs of a scope filtered, counted and paginated in SQL
   dashboard/at_work.py          who holds a live run (agent, script, the one deciding), deduced without recording anything (ADR 0003, 0004)
   dashboard/issue_cost.py       what an issue cost over all its runs, by role, keyed by project + issue (ADR 0003, decision 5)
-  dashboard/index.html          the page
+  dashboard/index.html          the page: Portfolio, the four areas (the Factory is built, the others say "soon") and the Platform
 tests/test_*.py                 unittest, `python3 -m unittest discover -s tests`
 ```
 
