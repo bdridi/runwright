@@ -118,6 +118,7 @@ class CliCase(unittest.TestCase):
         patcher = mock.patch.dict(os.environ, {"RUNWRIGHT_HOME": home.name, "HOME": home.name})
         patcher.start()
         self.addCleanup(patcher.stop)
+        os.environ.pop("RUNWRIGHT_WORKER", None)  # set when a worker runs the suite: it would be refused a launch
         tools = mock.patch("runwright.doctor.subprocess")  # doctor, setup and upgrade: never the real tools
         tools.start().run.return_value = mock.Mock(returncode=0, stdout="Python 3.15.2\n", stderr="")
         self.addCleanup(tools.stop)

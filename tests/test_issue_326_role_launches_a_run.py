@@ -24,6 +24,13 @@ class WorkerLaunchesNothingTest(CliCase):
         self.assertEqual(1, code)
         self.assertTrue(err.startswith("refused:"), err)
 
+    def test_naming_a_caller_does_not_let_a_worker_launch(self):
+        code, _, err = self.call("launch", "quick", "--project", PROJECT, "--issue", "42", "--caller", "first-mate",
+                                 env=WORKER)
+        self.assertEqual([], self.run_ids())
+        self.assertEqual(1, code)
+        self.assertTrue(err.startswith("refused:"), err)
+
     def test_next_is_refused_to_the_session_of_a_worker(self):
         self.ports.code_host.add_issue(PROJECT, 43, "Broken", type="Bug", fields={"Runwright Status": "ready"})
         code, out, err = self.call("next", "--project", PROJECT, "--issue", "43", env=WORKER)
