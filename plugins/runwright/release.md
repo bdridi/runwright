@@ -1,5 +1,11 @@
 # Release notes
 
+## 0.90.2
+
+### Fixes
+
+- A role no longer launches a run: `launch`, `next` and `resume` are refused to the session of a worker, and the product, asked to launch in words, gives the command instead and sets a status only on the director's word. (#326)
+
 ## 0.90.1
 
 ### Fixes
