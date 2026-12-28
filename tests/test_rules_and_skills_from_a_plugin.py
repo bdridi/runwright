@@ -61,6 +61,18 @@ class FromAPluginTest(PluginCase):
                             "### Rule R-independent-tests\nMake each test pass alone.")]
                         self.assertEqual(sorted(places), places)
 
+    def test_c1_the_first_mate_reads_a_plugin_s_rule_the_machine_names_with_no_project(self):
+        """@rules-and-skills-from-a-plugin-C1"""
+        self.installed({"mainstay@bdridi": self.plugin_folder("mainstay@bdridi", rules={"R-say-it.md": "Say it.\n"})})
+        self.machine_config('[agents.first-mate]\nrules = ["mainstay:rules/R-say-it.md"]\n')
+        self.assertIn("### Rule R-say-it\nSay it.", instructions.describe("first-mate", "first-mate", None))
+
+    def test_c1_a_plugin_s_rule_of_the_machine_waits_for_no_project(self):
+        """@rules-and-skills-from-a-plugin-C1"""
+        self.the_developer_of_c1()
+        found = self.of("developer", project=False)
+        self.assertEqual(["R-red-test", "R-independent-tests"], [rule.id for rule in found.rules])
+
 
 if __name__ == "__main__":
     unittest.main()
