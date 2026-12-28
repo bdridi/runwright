@@ -113,6 +113,18 @@ class LaunchTest(unittest.TestCase):
                          self.ports.store.events(run_id, "run_started")[0]["data"]["unread"])
         self.assertEqual(["warning: developer: rule '/nowhere/tddd' not found"], unread_warnings(self.ports.store, run_id))
 
+    def test_c3_the_launch_says_a_plugin_that_is_not_installed_and_starts(self):
+        """@rules-and-skills-from-a-plugin-C3"""
+        home = self._write_instructions()  # its `claude` folder holds no list of installed plugins
+        patcher = mock.patch.dict(os.environ, {"CLAUDE_CONFIG_DIR": str(home / "claude")})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.config["roles"]["developer"] = {**self.config["roles"]["developer"], "rules": ["mainstay:rules/tdd"]}
+        run_id = self._launch("build")
+        finding = "developer: rule 'mainstay:rules/tdd': the plugin 'mainstay' is not installed"
+        self.assertEqual([finding], self.ports.store.events(run_id, "run_started")[0]["data"]["unread"])
+        self.assertEqual([f"warning: {finding}"], unread_warnings(self.ports.store, run_id))
+
     def test_a_launch_that_read_everything_journals_no_unread(self):
         self._write_instructions()
         run_id = self._launch("build")
