@@ -91,7 +91,16 @@ def _project_dir(args) -> str:
 
 # ---------- the subcommands ----------
 
+def _refuse_from_a_worker() -> None:
+    """A run is launched or resumed by the director, the first-mate or a captain, never by a role inside a run."""
+    worker = os.environ.get("RUNWRIGHT_WORKER")
+    if worker:
+        raise LaunchRefused(f"a worker ({worker}) never launches nor resumes a run: the director, the first-mate or "
+                            f"a captain does")
+
+
 def _launch(args, wiring) -> int:
+    _refuse_from_a_worker()
     ports, config = wiring(args.project_dir)
     first, *others = args.issue or [None]
     run_id = launching.launch(ports, config, args.workflow, args.project, first, args.request, args.trust,
@@ -103,6 +112,7 @@ def _launch(args, wiring) -> int:
 
 
 def _next(args, wiring) -> int:
+    _refuse_from_a_worker()
     ports, config = wiring(args.project_dir)
     lines = building.start_next(ports, config, args.project, args.issue, args.caller)
     print("\n".join(lines) if lines else f"Nothing waiting in {args.project}.")
@@ -215,6 +225,7 @@ def _run(args, wiring) -> int:
 
 
 def _resume(args, wiring) -> int:
+    _refuse_from_a_worker()
     ports, config, _ = _wire_for_run(args, wiring)
     run_id = launching.resume(ports, config, args.run_id, args.instruction)
     print(f"Resumed run {run_id} in a new terminal. Follow it with `runwright status`.")

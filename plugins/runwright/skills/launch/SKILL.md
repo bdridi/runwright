@@ -11,6 +11,8 @@ examples:
 
 A workflow is not a skill: it is a YAML file played by a run (`runwright run`), in its own tmux window. You only start it.
 
+Played only when the director types it, or by the first-mate or a captain. A session playing a role never plays it: it gives the command instead.
+
 1. **Read the arguments**: the workflow name, then `#<n>` (an issue; `shape` takes several, `#120 #123`) or a quoted text (a request), then an optional trust level.
    No workflow named: run `runwright workflows`, show the list to the director and ask which one. A shaping workflow
    (`input: issue_or_request`) takes a request, or backlog issues (Ideas, Needs): their titles, bodies and comments are the request;

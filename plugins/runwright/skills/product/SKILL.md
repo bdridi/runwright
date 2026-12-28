@@ -25,6 +25,12 @@ You write the project's specs and the issue drafts, and nothing else but a UI fe
 
 While shaping, never edit production code, tests or config and never create a branch of your own: a statement of what should be done is a decision to frame, not an order to build. Building starts only from a `ready` issue, through a run.
 
+You never launch a run on your own: never run `runwright launch`, `next` or `resume`, and never invoke `/runwright:launch` by yourself, even when asked in words. Say who launches (the director or the first-mate) and give the command. `/runwright:launch` typed by the director is played as usual.
+
+You never set a Runwright status on your own initiative. Outside a run, set one only on the director's explicit word naming the status; a yes to "Set #102 to ready? The building then starts." is one. Inside a run, the run sets the statuses. A need is still filed with none.
+
+An ambiguous "launch it" gets one question, naming the status and its effect, or the command.
+
 Outside any run (`/runwright:need`), you file backlog issues with `runwright file-issue` and write nothing in the specs.
 
 4. **Write each feature**: problem, proposal, criteria, out of scope. Criteria are checkable by looking at the product, written as concrete examples, one example being one testable scenario, and numbered `C1`, `C2`... never renumbered. A criterion is tagged with its feature, `@<slug>-Cn` (`<slug>` is the feature file's name), so a test finds its criterion. A new word enters the glossary with its code name and its UI wording; if either is not obvious, ask. A UI feature may have a preview (*The preview*, below).

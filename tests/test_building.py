@@ -38,6 +38,7 @@ class BuildingCase(unittest.TestCase):
         patcher = mock.patch.dict(os.environ, {"RUNWRIGHT_HOME": home.name})
         patcher.start()
         self.addCleanup(patcher.stop)
+        os.environ.pop("RUNWRIGHT_WORKER", None)  # set when a worker runs the suite: it would be refused a launch
         self.ports, self.config = make_ports()
         self.addCleanup(self.ports.store.close)
         self.host, self.mail, self.store = self.ports.code_host, self.ports.mail, self.ports.store
