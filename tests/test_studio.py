@@ -76,9 +76,15 @@ class _BusyMachine(unittest.TestCase):
 
 
 class StudioIsServedTest(_BusyMachine):
-    def test_the_studio_is_served_beside_the_dashboard(self):
-        self.assertIn("Runwright · Studio", self.get("/studio").read().decode())
-        self.assertNotIn("Studio", self.get("/").read().decode())
+    def test_the_studio_is_the_dashboard(self):
+        studio = PAGE.read_text()
+        for path in ("/", "/index.html", "/studio"):
+            self.assertEqual(studio, self.get(path).read().decode())
+
+    def test_the_page_it_replaced_stays_at_classic(self):
+        classic = self.get("/classic").read().decode()
+        self.assertNotEqual(PAGE.read_text(), classic)
+        self.assertIn("Runwright", classic)
 
     def test_the_page_file_is_not_served_by_its_name(self):
         with self.assertRaises(urllib.error.HTTPError) as refused:
