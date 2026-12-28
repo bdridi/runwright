@@ -12,7 +12,7 @@ from pathlib import Path
 
 from runwright import (actions, backlog, bridge, building, capacity, choices, commands as director_commands, config_file, defects, dock as docking, finish, folder_trust, launch as launching, machine,
                        publish as publishing, quota, rework, doctor as doctoring, doctor_report, effective, filing,
-                       drafts as issue_drafts, instructions, journal, routing, scope, shipyard, upgrade as upgrading, workflow as workflows,
+                       drafts as issue_drafts, instructions, journal, named, routing, scope, shipyard, upgrade as upgrading, workflow as workflows,
                        specs, terminal_window, waiting_snapshot, workspace as workspaces)
 from runwright.adapters.fake_code_host import FakeCodeHost
 from runwright.adapters.fake_mail import FakeMail
@@ -495,6 +495,7 @@ def _attach_example(args) -> int:
         raise CommandError("--attach-example writes the machine's file: it takes neither --project nor --issue")
     path = runwright_home() / "config.toml"
     _refuse_roles_already_attached(path)
+    _refuse_an_unreadable_example()
     try:
         roles = config_file.attach_example(path)
     except (ValueError, OSError) as error:
@@ -510,6 +511,14 @@ def _refuse_roles_already_attached(path: Path) -> None:
         raise CommandError(f"unreadable {path}: {error}") from error
     if attached:
         raise CommandError(f"nothing attached: {attached[0]} already names a rule or a skill in {path}")
+
+
+def _refuse_an_unreadable_example() -> None:
+    """What the roles would name once the example is attached must be read; what the agents name is not its matter."""
+    attached = merge(load_config(None), config_file.example())
+    findings = [finding for finding, _ in named.problems(attached, agents=False)]
+    if findings:
+        raise CommandError(f"nothing attached: the example names what cannot be read: {'; '.join(findings)}")
 
 
 def _print_effective_config(ports: Ports, config: dict, args) -> None:

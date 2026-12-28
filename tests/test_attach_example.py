@@ -89,5 +89,27 @@ class AttachExampleCommandTest(AttachCase):
         self.assert_refused(f"nothing attached: {self.config} is read-only")
 
 
+class UnreadableExampleTest(AttachCase):
+    def setUp(self):
+        super().setUp()
+        config_file.complete(self.config, "machine")
+
+    def test_c3_with_no_plugin_installed_nothing_is_attached(self):
+        """@setup-offers-the-harness-C3"""
+        before = self.config.read_bytes()
+        code, _, error = self.attach()
+        self.assertEqual(1, code)
+        self.assertTrue(error.startswith("error: nothing attached: the example names what cannot be read: "), error)
+        self.assertIn("product: skill 'mainstay:ux': the plugin 'mainstay' is not installed; ", error)
+        self.assertEqual(before, self.config.read_bytes())
+
+    def test_c3_what_the_first_mate_cannot_read_does_not_refuse_the_example(self):
+        """@setup-offers-the-harness-C3"""
+        self.install_mainstay()
+        with self.config.open("a", encoding="utf-8") as file:
+            file.write('\n[agents.first-mate]\nrules = ["/nowhere/R-gone.md"]\n')
+        self.assertEqual(0, self.attach()[0])
+
+
 if __name__ == "__main__":
     unittest.main()
