@@ -1,6 +1,6 @@
 """The rules and the skills the config names for a role or an agent, wherever they live (ADR 0002, amendment of
-2026-12-26): `[roles.<role>] rules` and `skills`, `[agents.<agent>]` likewise, `[skills] paths`. An entry is a path, a skill's
-name, or comes from an installed plugin (`<plugin>[@<marketplace>]:<what>`, ADR 0013)."""
+2026-12-26): `[roles.<role>] rules` and `skills`, `[agents.<agent>]` likewise, `[skills] paths`. An entry is a path, a
+skill's name, or comes from an installed plugin (`<plugin>[@<marketplace>]:<what>`, ADR 0013)."""
 
 import re
 from dataclasses import dataclass
