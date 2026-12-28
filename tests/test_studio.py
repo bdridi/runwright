@@ -98,10 +98,22 @@ class MenuTest(_BusyMachine):
         self.assertIn("Radar soon", page)
         self.assertIn("Nothing is built here yet", page)
 
-    def test_the_products_of_the_selector_are_named_by_their_alias(self):
-        options = _labels(self.play("return scopeOptions();"), "option")
-        self.assertEqual(["All products", "antimurphy", "atelier", "ballet", "flownest", "harbor", "lumo", "runwright",
-                          "tether"], options)
+    def test_the_picker_names_each_product_by_its_alias_with_its_repository_and_what_it_does(self):
+        options = _labels(self.play("return scopeOptions();"), "button")
+        self.assertEqual("All products 8 products 2 to decide 6 running", options[0])
+        self.assertEqual(["antimurphy", "atelier", "ballet", "flownest", "harbor", "lumo", "runwright", "tether"],
+                         [option.split()[1] for option in options[1:]])
+        self.assertIn("lu lumo bdridi/lumo-app 1 to decide", options)
+        self.assertIn("ba ballet bdridi/ballet-v2 idle", options)
+
+    def test_the_picker_finds_a_product_by_a_part_of_its_name_or_of_its_repository(self):
+        self.assertEqual(["lu lumo bdridi/lumo-app 1 to decide"], _labels(self.play("return scopeOptions('LUM');"), "button"))
+        self.assertEqual(["ha harbor acme-labs/harbor-api 1 running"], _labels(self.play("return scopeOptions('acme');"), "button"))
+        self.assertIn("No product has this name.", _words(self.play("return scopeOptions('zzz');")))
+
+    def test_the_picker_button_names_the_chosen_product(self):
+        self.assertIn("Product: All products", _words(self.play("return scopeButton();")))
+        self.assertIn("Product: lumo", _words(self.play("SCOPE = 'bdridi/lumo-app'; return scopeButton();")))
 
 
 @unittest.skipUnless(shutil.which("node"), "node is not installed")
@@ -198,9 +210,13 @@ class OtherPagesTest(_BusyMachine):
                          "#45 Snooze a reminder blocked after #44", "Kept the existing time picker"):
             self.assertIn(expected, words)
 
-    def test_the_dock_is_the_first_thing_of_the_factory(self):
-        words = _words(self.play("return fleetPage();"))
-        self.assertLess(words.index("Sailing the machine takes new runs"), words.index("Needs a decision"))
+    def test_the_dock_is_the_machine_s_so_the_factory_does_not_hold_it(self):
+        self.assertNotIn("the machine takes new runs", _words(self.play("return fleetPage();")))
+
+    def test_the_dock_opens_the_platform_and_the_top_bar_says_its_state_everywhere(self):
+        words = _words(self.play("return platformPage();"))
+        self.assertLess(words.index("Sailing the machine takes new runs · for every area and every product"), words.index("Shipyard"))
+        self.assertEqual("The machine: Sailing · 8 runs", _words(self.play("return dockChip();")))
 
 
 @unittest.skipUnless(shutil.which("node"), "node is not installed")

@@ -38,18 +38,30 @@ svg.i { width:18px; height:18px; flex:none; fill:none; stroke:currentColor; stro
 .top { position:sticky; top:0; z-index:5; display:flex; align-items:center; gap:8px; padding:6px 14px; background:var(--panel); border-bottom:1px solid var(--line); }
 .brand { display:inline-flex; align-items:center; gap:8px; min-height:44px; color:var(--fg); font-weight:700; font-size:16px; } .brand:hover { text-decoration:none; }
 .logo { width:26px; height:26px; flex:none; } .logo .hull { fill:none; stroke:var(--fg); stroke-width:1.8; } .logo .route { fill:none; stroke:var(--brand); stroke-width:2.2; stroke-linecap:round; } .logo .port { fill:var(--brand); }
-.scope { min-height:44px; max-width:46vw; padding:0 30px 0 12px; border:1px solid var(--line); border-radius:8px; background:var(--bg) no-repeat right 10px center / 10px; appearance:none; -webkit-appearance:none; font-weight:600;
+.picker { position:relative; min-width:0; flex:0 1 auto; }
+.sr { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
+.scope { display:inline-flex; align-items:center; gap:8px; min-height:44px; max-width:100%; padding:0 26px 0 6px; border:1px solid var(--line); border-radius:10px; background:var(--bg) no-repeat right 10px center / 10px; color:var(--fg); font:inherit; font-weight:600; cursor:pointer;
   background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23808a99' stroke-width='1.6'/%3E%3C/svg%3E"); }
+.scope:hover, .scope[aria-expanded="true"] { border-color:var(--muted); } .scope .pn { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.pmenu { position:fixed; left:8px; right:8px; top:60px; z-index:10; max-height:calc(100vh - 140px); overflow-y:auto; padding:8px; box-shadow:0 14px 36px rgba(15, 27, 45, .22); }
+.pmenu input { width:100%; min-height:44px; margin-bottom:6px; padding:0 12px; border:1px solid var(--line); border-radius:8px; background:var(--bg); color:var(--fg); font:inherit; }
+.pmenu [role="option"] { display:flex; align-items:center; gap:10px; width:100%; min-height:52px; padding:6px 8px; border:0; border-radius:8px; background:none; color:var(--fg); font:inherit; text-align:left; cursor:pointer; }
+.pmenu [role="option"]:hover, .pmenu [role="option"]:focus-visible { background:var(--soft); outline:none; }
+.pmenu [role="option"] > .grow { min-width:0; } .pmenu [role="option"] .m { display:block; font-size:12px; } .pmenu [role="option"] > .grow { overflow-wrap:anywhere; }
+.pmenu [aria-selected="true"] { box-shadow:inset 3px 0 0 var(--brand); background:var(--soft); }
+.pmenu .sepline { height:1px; margin:6px 0; background:var(--line); }
+.ptile.s { width:28px; height:28px; border-radius:8px; font-size:11px; } .ptile.all { background:var(--soft); color:var(--muted); }
+.brand > span { display:none; }
 .areas { display:flex; align-items:stretch; }
 .areas > a { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; flex:1; min-height:56px; font-size:11px; font-weight:500; color:var(--fg); }
 .areas a:hover { text-decoration:none; } .areas .on { color:var(--brand); font-weight:700; } .areas .off { color:var(--faint); }
 .areas .sep { display:none; }
 nav.foot { position:fixed; left:0; right:0; bottom:0; z-index:5; background:var(--panel); border-top:1px solid var(--line); padding-bottom:env(safe-area-inset-bottom); }
 nav.head { display:none; }
-.top .right { margin-left:auto; display:flex; align-items:center; gap:4px; }
+.top .right { margin-left:auto; display:flex; align-items:center; gap:4px; flex:none; padding-left:10px; }
 .iconbtn { display:inline-grid; place-items:center; width:44px; height:44px; border:0; background:none; border-radius:8px; color:var(--fg); cursor:pointer; } .iconbtn:hover { background:var(--soft); text-decoration:none; }
 .iconbtn.on { color:var(--brand); }
-.top .dockchip { display:none; }
+.top .dockchip { min-height:28px; } .top .dockchip:hover { text-decoration:none; } .dockchip .w { display:none; }
 .tabs { display:flex; gap:20px; padding:0 14px; background:var(--panel); border-bottom:1px solid var(--line); overflow-x:auto; }
 .tabs a { display:inline-flex; align-items:center; gap:6px; min-height:44px; color:var(--muted); border-bottom:2px solid transparent; white-space:nowrap; } .tabs a:hover { text-decoration:none; color:var(--fg); }
 .tabs a.on { color:var(--fg); font-weight:600; border-color:var(--brand); }
@@ -147,7 +159,8 @@ pre.raw { margin:6px 0 0; padding:8px 10px; border-radius:8px; background:var(--
   nav.foot { display:none; } nav.head { display:flex; }
   .areas { gap:2px; } .areas > a { flex:none; flex-direction:row; gap:7px; min-height:44px; padding:0 10px; font-size:14px; border-radius:8px; }
   .areas a:hover { background:var(--soft); } .areas .sep { display:block; width:1px; height:22px; align-self:center; margin:0 8px; background:var(--line); }
-  .scope { max-width:none; } .top .dockchip { display:inline-flex; }
+  .scope { max-width:420px; } .dockchip .w { display:inline; } .brand > span { display:inline; }
+  .pmenu { position:absolute; left:0; right:auto; top:calc(100% + 6px); width:480px; max-height:calc(100vh - 90px); }
   .tabs { padding:0 28px; } main { padding:26px 28px; gap:22px; } h1 { font-size:26px; }
   .toast { left:auto; right:28px; bottom:28px; max-width:420px; }
   .rows .rh, .rows .rw { display:grid; grid-template-columns:var(--cols); gap:14px; align-items:start; padding:11px 14px; }
@@ -177,10 +190,16 @@ pre.raw { margin:6px 0 0; padding:8px 10px; border-radius:8px; background:var(--
 </svg>
 <header class="top">
   <a class="brand" href="#/portfolio" aria-label="Runwright: go to the Portfolio"><svg class="logo" viewBox="0 0 28 28" aria-hidden="true"><circle class="hull" cx="14" cy="14" r="11.5"/><path class="route" d="M7 18 C11 8, 17 20, 20.5 10.5"/><circle class="port" cx="20.5" cy="10.5" r="2.4"/></svg><span>Runwright</span></a>
-  <select class="scope" id="scope" aria-label="Product"></select>
+  <div class="picker" id="picker">
+    <button class="scope" id="scope" type="button" aria-haspopup="listbox" aria-expanded="false" aria-controls="scope-menu"></button>
+    <div class="pmenu panel" id="scope-menu" hidden>
+      <input id="scope-q" type="search" placeholder="Find a product" aria-label="Find a product" autocomplete="off">
+      <div id="scope-list" role="listbox" aria-label="Products"></div>
+    </div>
+  </div>
   <nav class="head areas" id="areas-head" aria-label="Areas"></nav>
   <div class="right">
-    <a class="chip dockchip" id="dockchip" href="#/factory"></a>
+    <a class="chip dockchip" id="dockchip" href="#/platform"></a>
     <a class="iconbtn" id="platform-link" href="#/platform" aria-label="Platform"><svg class="i"><use href="#i-platform"/></svg></a>
     <button class="iconbtn" id="theme" type="button" aria-label="Switch between the light and the dark theme"><svg class="i"><use href="#i-theme"/></svg></button>
   </div>
@@ -265,13 +284,25 @@ function areasNav(rt, withSoon) {
   };
   return AREAS.map((area, index) => one(area) + (index === 0 ? '<span class="sep" aria-hidden="true"></span>' : '')).join('');
 }
-function scopeOptions() {
-  return `<option value="">All products</option>` + products().map(p => `<option value="${esc(p)}"${p === SCOPE ? ' selected' : ''}>${esc(productName(p))}</option>`).join('');
+/* The product picker of the top bar: its button, then its list, each product with what it is doing. */
+const tile = (name, small) => `<span class="ptile${small ? ' s' : ''}" style="background:hsl(${hueOf(name)} 45% 40%)" aria-hidden="true">${esc(name.slice(0, 2))}</span>`;
+const allTile = () => `<span class="ptile s all" aria-hidden="true">${icon('portfolio')}</span>`;
+function scopeButton() {
+  return `${SCOPE ? tile(productName(SCOPE), true) : allTile()}<span class="pn"><span class="sr">Product: </span>${esc(SCOPE ? productName(SCOPE) : 'All products')}</span>`;
+}
+function scopeOptions(find = '') {
+  const live = OV?.live || [], needle = find.trim().toLowerCase();
+  const doing = runs => { const needs = runs.filter(r => r.status === 'escalated').length, running = runs.length - needs;
+    return [needs ? chip(`${needs} to decide`, 'ask') : '', running ? chip(`${running} running`, 'run') : ''].filter(Boolean).join(' ') || '<span class="l">idle</span>'; };
+  const option = (project, mark, name, under, runs) => `<button type="button" role="option" aria-selected="${project === SCOPE}" data-pick="${esc(project)}">${mark}<span class="grow"><b>${esc(name)}</b><span class="l m">${esc(under)}</span></span><span>${doing(runs)}</span></button>`;
+  const found = products().filter(p => !needle || productName(p).toLowerCase().includes(needle) || p.toLowerCase().includes(needle));
+  const all = needle ? '' : option('', allTile(), 'All products', plural(products().length, 'product'), live) + '<div class="sepline"></div>';
+  return all + (found.map(p => option(p, tile(productName(p), true), productName(p), p, live.filter(r => r.project === p))).join('') || '<p class="empty">No product has this name.</p>');
 }
 const DOCK = {sailing:['Sailing', 'run'], docking:['Docking', 'ask'], docked:['Docked', '']};
 function dockChip() {
   const live = (OV?.live || []).length, [label] = DOCK[OV?.dock?.state] || DOCK.sailing;
-  return `${label} · ${plural(live, 'run')}`;
+  return `<span class="sr">The machine: </span>${label}<span class="w"> · ${plural(live, 'run')}</span>`;
 }
 function factoryTabs(rt) {
   const missions = (OV?.missions || []).filter(m => inScope(m) && m.status === 'active').length;
@@ -300,7 +331,7 @@ function fleetPage() {
   const runs = liveRuns(), needs = runs.filter(r => r.status === 'escalated').length, waiting = (OV.waiting || []).filter(inScope);
   const summary = [`${runs.length - needs} running`, needs ? `${plural(needs, 'needs', 'need')} a decision` : '', OV.waiting ? `${waiting.length} ready to start` : ''].filter(Boolean).join(' · ');
   return `<div class="headline"><h1>Factory</h1><span class="l">${summary}</span></div>
-    ${dockPanel()}${decisions(runs)}${lanesBoard(runs, waiting)}`;
+    ${decisions(runs)}${lanesBoard(runs, waiting)}`;
 }
 /* The open escalations of the scope, the director's first. */
 function decisions(runs) {
@@ -332,7 +363,7 @@ function dockPanel() {
   const control = state === 'sailing'
     ? `<label class="l" style="display:inline-flex;align-items:center;gap:8px;min-height:44px"><input type="checkbox" id="park-gated" style="width:18px;height:18px">park the runs that wait on a gate</label><button class="btn" data-act="dock">Dock</button>`
     : `<button class="btn" data-act="sail">Sail</button>`;
-  return `<section class="panel"><div class="ph"><h2>${DOCK[state]?.[0] || esc(state)}</h2><span class="l grow">${words || ''}</span>${control}</div></section>`;
+  return `<section class="panel${state === 'sailing' ? '' : ' ask'}"><div class="ph"><h2>${DOCK[state]?.[0] || esc(state)}</h2><span class="l grow">${words || ''} · for every area and every product</span>${control}</div></section>`;
 }
 function lanesBoard(runs, waiting) {
   const shown = products().filter(p => !SCOPE || p === SCOPE).filter(p => OV.capacity?.projects?.[p] || runs.some(r => r.project === p));
@@ -672,7 +703,7 @@ function portfolioPage() {
     <p class="l">A product is a project registered in <span class="m">~/.runwright/config.toml</span>. Its life state, its priority and its share of the capacity are not kept anywhere yet.</p>`;
 }
 function productCard(f) {
-  const name = productName(f.project), hue = hueOf(name), idle = !f.mine.length;
+  const name = productName(f.project), idle = !f.mine.length;
   const lane = (family, label) => { const set = OV.capacity?.projects?.[f.project]?.[family]; if (!set) return '';
     const taken = OV.capacity.used?.[f.project]?.[family] || 0;
     return `<div class="plane"><span class="l">${label}</span><span class="pips">${Array.from({length:set.lanes}, (_, i) => `<i class="${i < taken ? 'on' : ''}"></i>`).join('')}</span><span class="num l">${taken}/${set.lanes}</span></div>`; };
@@ -683,7 +714,7 @@ function productCard(f) {
   const health = !OV.doctor || !checksOf(f.project).length ? '' : f.problems ? `<a href="#/platform/clinic">${chip(plural(f.problems, 'warning'), 'ask')}</a>` : chip('healthy', 'ok');
   const state = [f.needs ? chip(`${f.needs} to decide`, 'ask') : '', f.running ? chip(`${f.running} running`, 'run') : '', f.waits ? chip(`${f.waits} ready`) : '', idle && !f.waits ? chip('idle') : ''].join(' ');
   return `<section class="panel pcard${f.needs ? ' ask' : ''}${idle ? ' idle' : ''}">
-    <div class="phead"><span class="ptile" style="background:hsl(${hue} 45% 40%)" aria-hidden="true">${esc(name.slice(0, 2))}</span>
+    <div class="phead">${tile(name)}
       <div class="grow"><a class="pname" href="#/factory" data-scope="${esc(f.project)}">${esc(name)}</a><br><a class="ext l m" href="https://github.com/${esc(f.project)}" target="_blank" rel="noopener">${esc(f.project)}</a></div>${health}</div>
     <p>${state}</p>${lane('building', 'Building')}${lane('shaping', 'Shaping')}
     ${work || mission ? `<div class="pworks">${work}${more}${mission}</div>` : ''}
@@ -720,6 +751,7 @@ function platformPage() {
   const problems = (OV.doctor?.checks || []).filter(c => PROBLEM.has(c.status)).length;
   const door = (href, title, value, words) => `<a class="card" href="${href}"><span class="l">${title}</span><br><b style="font-size:20px" class="num">${value}</b><br><span class="l">${words}</span></a>`;
   return `<div class="headline"><h1>Platform</h1><span class="l">what the factory runs on${OV.plugin_version ? ` · Runwright ${esc(OV.plugin_version)}` : ''}</span></div>
+    ${dockPanel()}
     <div class="three">${door('#/platform/shipyard', 'Shipyard', `${plural((OV.workflows || []).length, 'workflow')} played`, 'every workflow, the building blocks, the commands')}
       ${door('#/platform/costs', 'Costs', spent('today'), `today · ${spent('week')} this week · ${spent('month')} this month`)}
       ${door('#/platform/clinic', 'Clinic', !OV.doctor ? 'no report' : problems ? plural(problems, 'problem') : 'all ok', OV.doctor ? `checked ${ago(OV.doctor.captured_at)}` : 'run runwright doctor')}</div>
@@ -1049,7 +1081,8 @@ function render() {
   const rt = route(), el = id => document.getElementById(id);
   el('areas-head').innerHTML = areasNav(rt, true);
   el('areas-foot').innerHTML = areasNav(rt, false);
-  el('scope').innerHTML = scopeOptions();
+  el('scope').innerHTML = scopeButton();
+  if (!el('scope-list').contains(document.activeElement)) el('scope-list').innerHTML = scopeOptions(el('scope-q').value);
   el('dockchip').innerHTML = OV ? dockChip() : '';
   el('dockchip').className = 'chip dockchip ' + (DOCK[OV?.dock?.state] || DOCK.sailing)[1];
   el('platform-link').classList.toggle('on', rt.area === 'platform');
@@ -1098,6 +1131,14 @@ async function command(name) {
   } catch (error) { toast('The dashboard does not answer.'); }
   refresh(true);
 }
+function openPicker(open) {
+  const menu = document.getElementById('scope-menu'), search = document.getElementById('scope-q');
+  if (menu.hidden === !open) return;
+  menu.hidden = !open;
+  document.getElementById('scope').setAttribute('aria-expanded', String(!!open));
+  if (open) { search.value = ''; document.getElementById('scope-list').innerHTML = scopeOptions(); search.focus(); }
+}
+function pick(project) { SCOPE = project; localStorage.setItem('studio.scope', SCOPE); FILTERS.page = 1; go(); }
 function setTheme(theme) { document.documentElement.dataset.theme = theme; }
 const systemTheme = () => window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
 function setFilter(changes) { Object.assign(FILTERS, {page:1}, changes); go(); }
@@ -1105,6 +1146,9 @@ function setFilter(changes) { Object.assign(FILTERS, {page:1}, changes); go(); }
 document.addEventListener('click', event => {
   const link = event.target.closest('a[href^="#"]');
   if (link && ED?.dirty && link.getAttribute('href') !== location.hash) { event.preventDefault(); return askDiscard(link.getAttribute('href')); }
+  if (!event.target.closest('#picker') || event.target.closest('#scope')) openPicker(event.target.closest('#scope') && document.getElementById('scope-menu').hidden);
+  const picked = event.target.closest('[data-pick]');
+  if (picked) { openPicker(false); return pick(picked.dataset.pick); }
   const scoped = event.target.closest('[data-scope]');
   if (scoped) { SCOPE = scoped.dataset.scope; localStorage.setItem('studio.scope', SCOPE); }
   const target = event.target.closest('[data-act]');
@@ -1121,15 +1165,22 @@ document.addEventListener('click', event => {
   else if (act === 'event') { const id = target.dataset.id; opened.has(id) ? opened.delete(id) : opened.add(id); render(); }
 });
 document.addEventListener('change', event => {
-  if (event.target.id === 'scope') { SCOPE = event.target.value; localStorage.setItem('studio.scope', SCOPE); FILTERS.page = 1; go(); }
-  else if (event.target.id === 'family') setFilter({family:event.target.value, workflow:''});
+  if (event.target.id === 'family') setFilter({family:event.target.value, workflow:''});
   else if (event.target.id === 'workflow') setFilter({workflow:event.target.value});
 });
 document.addEventListener('input', event => {
+  if (event.target.id === 'scope-q') document.getElementById('scope-list').innerHTML = scopeOptions(event.target.value);
   if (event.target.id !== 'q') return;
   clearTimeout(setFilter.timer);
   const q = event.target.value;
   setFilter.timer = setTimeout(() => setFilter({q}), 250);
+});
+/* The keys of the product picker: Escape closes it, the arrows walk its list, Enter in the search takes the first one. */
+document.getElementById('picker').addEventListener('keydown', event => {
+  const options = [...document.querySelectorAll('#scope-list [role="option"]')], at = options.indexOf(document.activeElement);
+  if (event.key === 'Escape') { openPicker(false); document.getElementById('scope').focus(); }
+  else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') { event.preventDefault(); const next = options[at + (event.key === 'ArrowDown' ? 1 : -1)]; (next || (at <= 0 ? document.getElementById('scope-q') : null))?.focus(); }
+  else if (event.key === 'Enter' && event.target.id === 'scope-q' && options.length) { event.preventDefault(); options[0].click(); }
 });
 document.getElementById('theme').addEventListener('click', () => {
   const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
