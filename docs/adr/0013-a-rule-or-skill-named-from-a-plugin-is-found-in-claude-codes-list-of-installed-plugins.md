@@ -22,6 +22,8 @@ and in an isolated `CLAUDE_CONFIG_DIR` where `mainstay@bdridi` was installed fro
 - `claude plugin install <plugin>@<marketplace>` runs from a shell without a question: code 0 when it installs and when
   the plugin is already installed, code 1 with the reason when the plugin is unknown to the marketplace or the
   repository cannot be reached;
+- `claude plugin marketplace add bdridi/agent-plugins` answers code 0 when the marketplace is already known; with no
+  plugin installed, the list does not exist;
 - `claude plugin list --json` gives the same `installPath`, at the cost of starting Claude Code.
 
 The run is at 500 lines of its 500-line ceiling.
@@ -40,13 +42,14 @@ The run is at 500 lines of its 500-line ceiling.
 2. **Two plugins of one name are told apart by the marketplace**, as Claude Code does: `mainstay@bdridi:rules/tdd`.
    The short writing is read when one installed plugin has that name; with two, nothing is read for the entry and the
    warning names both and asks for the long writing. Runwright never picks one.
-3. **The folder is read from Claude Code's own list**, `installed_plugins.json`, each time the resolver runs:
-   `installPath` of the entry of scope `user`, else of the entry whose `projectPath` is the project's folder. No
-   cache, no walk of the plugins' folders, no version in the config. A disabled plugin is read: the director's config
-   names it. Without a project, a plugin installed for projects only waits for one, like a relative path.
+3. **The folder is read from Claude Code's own list**, `installed_plugins.json`, and only when an entry names a
+   plugin, each time the resolver runs: `installPath` of the entry of scope `user`. No cache, no walk of the plugins'
+   folders, no version in the config. A disabled plugin is read: the director's config names it. A plugin installed
+   for a project only is not read, and the warning says to install it for the user: a role works in a worktree, which
+   is not the folder Claude Code recorded.
 4. **Where it lives.** A new module, `runwright/installed_plugins.py`, has one purpose: where Claude Code has installed
-   a plugin (the folder, or why there is none: not installed, two of that name, a list that cannot be read or whose
-   `version` is not 2). `named.py` alone calls it, and turns the entry into the base folder its existing functions
+   a plugin (the folder, or why there is none: not installed, installed for a project only, two of that name, a list that
+   cannot be read or whose `version` is not 2). `named.py` alone calls it, and turns the entry into the base folder its existing functions
    already read from. `roles.prompt`, `instructions.describe`, the fingerprint, `doctor` and the launch read `named.py`
    as before and learn nothing new. It is not a port: `named.py` holds no ports, and giving it some would grow the
    engine's call. It is tested with `CLAUDE_CONFIG_DIR` set to a folder of the test.
@@ -68,7 +71,7 @@ The run is at 500 lines of its 500-line ceiling.
     writes the values the example gives today (a commented line of an older file may still name `~/harness`), only when
     no role of the file names a rule or a skill, only when every entry it would write can be read, and only when the
     result parses and equals the file merged with those values; otherwise the file stays as it is. The same module
-    says whether the roles are bare. `skills/setup/SKILL.md` holds the question, `claude plugin install
+    says whether the roles are bare, and `runwright setup` prints it. `skills/setup/SKILL.md` holds the question, `claude plugin install
     mainstay@bdridi` and the order: install, then attach. The code names no harness and no plugin.
 
 ## Refused
@@ -89,3 +92,9 @@ The run is at 500 lines of its 500-line ceiling.
 - A plugin installed by another agent tool is not found: out of the feature's scope.
 - `docs/architecture.md` §5 (the rules and skills a role is named) and §8 (the `config` command) are rewritten by the
   features that build this.
+
+## Amendments
+
+- 2026-12-28, plans written at shaping. Decision 3 first read the entry of the project's folder (`projectPath`) after
+  the user's: dropped, since a run's worktree is never that folder and a machine-wide check has no project. The option
+  of decision 10 is `runwright config --attach-example`.
