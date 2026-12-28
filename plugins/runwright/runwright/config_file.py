@@ -108,7 +108,7 @@ def write_value(path: Path, table: str, key: str, value: str) -> None:
     as it is."""
     text = _text_of(path)
     wanted = configs.merge(tomllib.loads(text), {table: {key: value}})
-    result = _with_value(text, table, key, json.dumps(value, ensure_ascii=False))
+    result = _with_value(text, (table,), key, json.dumps(value, ensure_ascii=False))
     if not _parses(result) or tomllib.loads(result) != wanted:
         raise ValueError(f"[{table}] {key} has no place in the present form of the file")
     if result != text:
@@ -397,23 +397,23 @@ def _commented(lines) -> list[str]:
 
 # ---------- where a chosen value goes ----------
 
-def _with_value(text: str, table: str, key: str, written: str) -> str:
+def _with_value(text: str, table: tuple, key: str, written: str) -> str:
     """The text where the setting is `written`: on its line, else under the header of its table, else at the end."""
     statements, current, header = _statements(text), (), None
     for at, statement in enumerate(statements):
         opened = _table_of(statement.strip())
         if opened:
             current = opened
-            header = at if opened == (table,) else header
+            header = at if opened == table else header
             continue
         assigned, value_at = _assignment(statement)
-        if assigned and (*current, *assigned) == (table, key):
+        if assigned and (*current, *assigned) == (*table, key):
             statements[at] = _with_other_value(statement, value_at, written)
             return "".join(statements)
     end = "\r\n" if "\r\n" in text else "\n"
     line = f"{key} = {written}{end}"
     if header is None:
-        return _ended(text, end) + (end if text else "") + f"[{table}]{end}{line}"
+        return _ended(text, end) + (end if text else "") + f"[{'.'.join(table)}]{end}{line}"
     statements[header] = _ended(statements[header], end) + line
     return "".join(statements)
 
