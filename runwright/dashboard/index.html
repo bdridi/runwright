@@ -474,7 +474,7 @@ function dropdown(name, label, options, chosen) {
 }
 function runRow(run) {
   const live = (OV.live || []).find(r => r.id === run.id), asks = run.status === 'escalated';
-  const progress = stepBars(live);
+  const progress = stepBars(run.steps ? run : live);
   const item = `<b>${esc(nameOf(run))}</b>`;   // the row is the link to the run: no link inside it
   return `<a class="rw line" href="${runHref(run.id)}">
     <span>${item}<br><span class="m l">${esc(run.id)}</span></span>

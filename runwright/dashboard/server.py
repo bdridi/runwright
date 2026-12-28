@@ -598,7 +598,8 @@ def _api(connection, path, query, capacity=None, dock_path=None, lanes=None, doc
     if path == "/api/costs":
         return costs_report(connection, query.get("project", ""), capacity)
     if path == "/api/runs":
-        return run_list.page(connection, query)
+        page = run_list.page(connection, query)
+        return {**page, "runs": with_progress(connection, page["runs"])}
     if path.startswith("/api/run/"):
         return run_detail(connection, unquote(path[len("/api/run/"):]))
     if path == "/api/missions":
