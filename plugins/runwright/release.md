@@ -1,5 +1,11 @@
 # Release notes
 
+## 0.92.0
+
+### Features
+
+- `/runwright:setup` offers the harness to bare roles: one yes installs its plugin `mainstay` and attaches its rules and skills to five roles (`runwright config --attach-example`). (#329)
+
 ## 0.91.0
 
 ### Features
