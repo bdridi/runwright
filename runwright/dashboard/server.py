@@ -66,8 +66,8 @@ from runwright.dashboard.flow import flow_of
 from runwright.dashboard.progress import with_progress
 
 ROOT = Path(__file__).resolve().parent
-# the pages served, by path: the studio is the dashboard, the page it replaced stays at /classic until it is removed
-PAGES = {"/": "studio.html", "/index.html": "studio.html", "/studio": "studio.html", "/classic": "index.html"}
+# the pages served, by path
+PAGES = {"/": "index.html", "/index.html": "index.html"}
 DEFAULT_PORT = 7800
 LOCAL_HOSTS = {"127.0.0.1", "localhost"}
 LIVE = ("running", "waiting", "escalated")

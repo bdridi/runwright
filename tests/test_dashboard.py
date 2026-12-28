@@ -358,7 +358,7 @@ class TestDashboard(unittest.TestCase):
 
     def test_the_page_and_the_vendor_files_are_served(self):
         self.assertIn(b"Runwright", self._get("/", as_bytes=True))
-        self.assertGreater(len(self._get("/vendor/mermaid.min.js", as_bytes=True)), 1000)
+        self.assertGreater(len(self._get("/vendor/geist/geist-latin-wght-normal.woff2", as_bytes=True)), 1000)
 
     def test_a_path_outside_the_page_and_vendor_is_refused(self):
         for file_path in ("/server.py", "/vendor/../server.py"):
@@ -719,12 +719,6 @@ class DockDashboardTest(unittest.TestCase):
         status, body = self._post("/api/sail")
         self.assertEqual((409, {"error": "not now"}), (status, json.loads(body)))
 
-    def test_the_page_has_the_banner_the_buttons_and_the_mission_tags(self):
-        page = (Path(make_server.__code__.co_filename).parent / "index.html").read_text()
-        for marker in ('id="dockbar"', "in harbour, no new runs", "/api/dock", "/api/sail", "park runs waiting on a gate",
-                       "confirm(", "function dockTag"):
-            self.assertIn(marker, page)
-
 
 class MissionsPageTest(unittest.TestCase):
     """#1: the Missions page must lead to a mission by its id (#/missions/<id>), not stack all the sheets.
@@ -737,16 +731,12 @@ class MissionsPageTest(unittest.TestCase):
     def _row(self, beginning):
         return next(line for line in self.page.splitlines() if line.startswith(beginning))
 
-    def test_the_missions_page_reads_the_id_of_its_route(self):
-        pages = self._row("const PAGES")
-        self.assertNotIn("missions:missionsPage", pages, "the Missions page ignores the mission id of #/missions/<id>")
 
     def test_the_missions_page_does_not_stack_the_full_sheet_of_each_mission(self):
         self.assertFalse("missions().map(missionCard)" in self.page, "the Missions page stacks every mission's full card")
 
     def test_the_mission_tag_of_a_run_leads_to_its_mission(self):
         self.assertFalse('href="#/missions">mission' in self.page, "the run's mission tag links to the bare #/missions")
-
 
 
 class MilestoneProgrammeDashboardTest(unittest.TestCase):

@@ -63,43 +63,6 @@ def _workflows_data(**counts) -> dict:
             "facets": {"status": facet, "family": [], "workflow": [], "choices": 0}, **counts}
 
 
-@unittest.skipUnless(shutil.which("node"), "node is not installed")
-class MenuHeadingsAndFiltersTest(unittest.TestCase):
-    """C1: the menu, the titles and the filters."""
-
-    def test_the_menu_sections(self):
-        nav = _play("return menu(route()).nav;")
-        self.assertEqual(["Overview", "Workflows", "Missions", "Shipyard", "Costs", "Clinic"], _labels(nav, "a"))
-
-    def test_the_titles_of_the_overview_and_costs_pages(self):
-        costs = {"runs": {"totals": {"usd": 1, "tokens_in": 0, "tokens_out": 0, "cache_read": 0, "cache_write": 0,
-                                     "responses": 0},
-                          "coverage": {"runs": 0, "costed": 0, "unpriced_rows": 0}, "by_day": [{"day": "2026-12-07", "usd": 0}],
-                          "by_workflow": [], "distribution": [], "by_role": [], "by_model": [], "shaping": [], "top": []},
-                 "piloting": {"usd": 58.72}, "quota": None}
-        overview, spent = _play("return [overviewPage(), costsPage(route())];", data=costs)
-        self.assertEqual(["Overview"], _labels(overview, "h1"))
-        self.assertEqual(["Costs"], _labels(spent, "h1"))
-        self.assertIn("incl. steering $58.72", _words(spent))
-
-    def test_the_sidebar_names_all_the_projects(self):
-        projects = _play("paintSide(); return elements['all-projects'].innerHTML;")
-        self.assertIn("All projects", _words(projects))
-
-    def test_the_status_filter_and_the_reset_button(self):
-        page = _play("return workflowsPage();", data=_workflows_data())
-        chips = re.search(r'<div class="stseg".*?</div>', page, re.S).group()
-        self.assertEqual(["All 0", "Running 0", "Needs a decision 0", "Parked 0", "Done 0", "Failed 0"],
-                         _labels(chips, "button"))
-        self.assertIn("Reset filters", _labels(page, "button"))
-
-    def test_the_status_words(self):
-        statuses = ["running", "waiting", "escalated", "done", "failed", "parked"]
-        pills = _play(f"return {json.dumps(statuses)}.map(status => pill(status));")
-        self.assertEqual(["Running", "Running", "Needs a decision", "Done", "Failed", "Parked"],
-                         [_words(pill) for pill in pills])
-
-
 def _mission(**values) -> dict:
     """A mission as `/api/overview` returns it, without a programme."""
     return {"id": "shop#1", "name": "v1", "project": "shop", "captain": "captain:shop:1", "status": "active",
@@ -112,96 +75,9 @@ def _ago(seconds: int) -> str:
     return _play(f"return ago(new Date(Date.now() - {seconds} * 1000).toISOString());")
 
 
-@unittest.skipUnless(shutil.which("node"), "node is not installed")
-class RelativeDatesAndDurationsTest(unittest.TestCase):
-    """C3: relative dates and durations."""
-
-    def test_beyond_a_minute_the_seconds_drop(self):
-        self.assertEqual("5 min ago", _ago(5 * 60 + 53))
-        self.assertEqual("3 min ago", _ago(3 * 60))
-
-    def test_under_the_minute(self):
-        self.assertEqual("just now", _ago(30))
-
-    def test_in_hours_then_in_days(self):
-        self.assertEqual("46 h ago", _ago(46 * 3600 + 12 * 60))
-        self.assertEqual("3 d ago", _ago(3 * 86400))
-
-    def test_a_long_duration_counts_in_days(self):
-        self.assertEqual("3 d", _play("return dur(3 * 86400);"))
-
-    def test_a_mission_says_since_when_it_started(self):
-        card = _play("return missionCard(OV.missions[0]);", {**EMPTY_OVERVIEW, "missions": [_mission()]})
-        self.assertIn('started <time class="tick"', card)
-
-    def test_the_quota_resets_an_english_weekday_on_24_hours(self):
-        quota = {"captured_at": "2026-12-07T10:00:00+00:00", "stale": False,
-                 "windows": {"seven_day": {"used_percent": 42, "resets_at": "2026-12-07T22:48:00+00:00"}}}
-        gauge = _play("return quotaGauge(given.data);", data=quota)
-        self.assertIn("resets Mon 22:48", _words(gauge))
-        self.assertIn('title="7-day window: 42% used, resets Mon 22:48"', gauge)
-
-
 def _workflow_card(runs: int, live: int = 0, escalated: int = 0) -> str:
     workflow = {"name": "build", "family": "building", "runs": runs, "live": live, "escalated": escalated, "last_at": None}
     return _words(_play("return overviewPage();", {**EMPTY_OVERVIEW, "workflows": [workflow]}))
-
-
-@unittest.skipUnless(shutil.which("node"), "node is not installed")
-class NumbersAndDatesTest(unittest.TestCase):
-    """C4: numbers and dates."""
-
-    def test_a_cost_and_tokens_the_english_way(self):
-        line = {"node": "code", "role": "developer", "model": "m", "responses": 1500, "tokens_in": 1234,
-                "tokens_out": 0, "cache_read": 0, "cache_write": 0, "usd": 6.4}
-        tab = _play("return costTab(given.data);", data={"costs": [line], "run": {"cost_usd": 1234.5}})
-        cells = _labels(tab, "td")
-        for shown in ("$6.40", "1,234", "1,500", "$1,234.50"):
-            self.assertIn(shown, cells)
-
-    def test_the_tokens_are_exact_under_ten_thousand_then_abbreviated(self):
-        expected = {0: "0", 1234: "1,234", 9999: "9,999", 10000: "10 k", 12345: "12 k", 845000: "845 k",
-                    999499: "999 k", 999500: "1.0 M", 1234567: "1.2 M", 1096991873: "1,097.0 M"}
-        shown = _play(f"return {json.dumps(list(expected))}.map(tok);")
-        self.assertEqual(list(expected.values()), shown)
-
-    def test_the_start_of_a_run(self):
-        self.assertEqual("7 Dec, 14:05", _play("return stamp('2026-12-07T14:05:00+00:00');"))
-
-    def test_one_run_two_runs(self):
-        self.assertTrue(_workflow_card(1).endswith("build building 1 run"), _workflow_card(1))
-        card = _workflow_card(2, live=1, escalated=1)
-        self.assertTrue(card.endswith("build building 2 runs · 1 live · 1 needs a decision"), card)
-        self.assertNotIn("run(s)", PAGE.read_text())
-
-    def test_the_large_counts_have_their_thousands_separator(self):
-        self.assertEqual("1,500 of 2,000 priced", _play("return known(2000, 1500);"))
-        self.assertIn("1–10 of 1,234", _words(_play("return pagerOf('wf', 0, 1234);")))
-
-
-@unittest.skipUnless(shutil.which("node"), "node is not installed")
-class EmptyStatesTooltipsAndButtonsTest(unittest.TestCase):
-    """C2: empty states, tooltips and buttons."""
-
-    def test_an_empty_database(self):
-        overview, missions = _play("return [overviewPage(), missionList()];")
-        self.assertIn("No run in the database.", _words(overview))
-        self.assertIn("No mission.", _words(missions))
-
-    def test_a_scope_where_nothing_runs_and_filters_that_find_nothing(self):
-        page = _words(_play("return workflowsPage();", data=_workflows_data()))
-        self.assertIn("Nothing is running in this scope.", page)
-        self.assertIn("No run matches the filters. Clear filters", page)
-
-    def test_no_registered_project(self):
-        capacity = {"machine": {"building": 4, "shaping": 4}, "projects": {}, "used": {}, "findings": []}
-        page = _play("return capacityPage();", {**EMPTY_OVERVIEW, "capacity": capacity})
-        self.assertIn("No project registered.", _words(page))
-
-    def test_the_theme_and_issue_tooltips(self):
-        theme, link = _play("return [elements.theme.title, issueLink({issue:7, project:'acme/shop'})];")
-        self.assertEqual("Theme: auto (click to change)", theme)
-        self.assertIn('title="Open the issue on GitHub"', link)
 
 
 class NoFrenchLeftTest(unittest.TestCase):

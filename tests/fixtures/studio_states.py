@@ -4,7 +4,7 @@
     PYTHONPATH=. python3 tests/fixtures/studio_states.py /tmp/studio/quiet.db quiet-machine --port 7932
 
 It fills the database (its folder too: the quota, the queue, the doctor report), then serves it on the port given;
-without `--port` it only fills. The studio is on `/studio`.
+without `--port` it only fills. The page is on `/`.
 
 `busy-machine`: 8 products, 8 live runs (6 running, 2 needing a decision), a run on one repo that went back twice
 (`build-9-d210`), a run on three repos (`build-73-3ae2`), a mission under way (`Quiet hours`), 2 issues waiting.

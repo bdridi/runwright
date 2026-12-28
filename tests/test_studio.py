@@ -1,4 +1,4 @@
-"""The studio, the page that will replace the dashboard, served beside it on `/studio`.
+"""The page of the dashboard (the studio: Portfolio, the four areas, the Platform).
 
 The page is JavaScript: its script is played in `node` in front of a fake document (as `test_dashboard_english`), on
 what the server answers for the busy machine of `tests/fixtures/studio_states.py`; without `node`, those tests are
@@ -20,7 +20,7 @@ from tests.fixtures import studio_states
 from tests.node_script import run_node
 from tests.test_dashboard_english import FAKE_BROWSER, _labels, _words
 
-PAGE = Path(server.__file__).resolve().parent / "studio.html"
+PAGE = Path(server.__file__).resolve().parent / "index.html"
 
 
 class _BusyMachine(unittest.TestCase):
@@ -76,19 +76,13 @@ class _BusyMachine(unittest.TestCase):
 
 
 class StudioIsServedTest(_BusyMachine):
-    def test_the_studio_is_the_dashboard(self):
-        studio = PAGE.read_text()
-        for path in ("/", "/index.html", "/studio"):
-            self.assertEqual(studio, self.get(path).read().decode())
+    def test_the_page_is_served_at_the_root(self):
+        for path in ("/", "/index.html"):
+            self.assertEqual(PAGE.read_text(), self.get(path).read().decode())
 
-    def test_the_page_it_replaced_stays_at_classic(self):
-        classic = self.get("/classic").read().decode()
-        self.assertNotEqual(PAGE.read_text(), classic)
-        self.assertIn("Runwright", classic)
-
-    def test_the_page_file_is_not_served_by_its_name(self):
+    def test_another_file_of_the_folder_is_not_served(self):
         with self.assertRaises(urllib.error.HTTPError) as refused:
-            self.get("/studio.html")
+            self.get("/server.py")
         self.assertEqual(404, refused.exception.code)
         refused.exception.close()
 
@@ -229,6 +223,11 @@ class OtherPagesTest(_BusyMachine):
 
     def test_the_dock_is_the_machine_s_so_the_factory_does_not_hold_it(self):
         self.assertNotIn("the machine takes new runs", _words(self.play("return fleetPage();")))
+
+    def test_an_agent_that_is_idle_is_well_and_one_that_is_dead_is_not(self):
+        chips = self.play("OV.agents = [{name:'first-mate', status:'idle'}, {name:'monitor', status:'dead'}]; return platformPage();")
+        self.assertIn('<span class="chip ok">idle</span>', chips)
+        self.assertIn('<span class="chip ask">dead</span>', chips)
 
     def test_the_dock_opens_the_platform_and_the_top_bar_says_its_state_everywhere(self):
         words = _words(self.play("return platformPage();"))
