@@ -149,6 +149,13 @@ class InstalledAloneTest(unittest.TestCase):
         for file in ("SKILL.md", "method.md"):
             self.assertIn(str(self.copy / "skills" / "architect" / file), instructions)
 
+    def test_the_upgrade_finds_its_version_and_its_notes_in_the_copy(self):
+        """@plugin-ships-only-what-runs-C3: each of the three hides a missing file behind an empty answer."""
+        script = ("from runwright import config\n"
+                  "from runwright.dashboard import server\n"
+                  "print(bool(config.plugin_version()), bool(server._plugin_version()), bool(config.release_notes()))")
+        self.assertEqual("True True True\n", self.run_alone("-c", script, cwd=self.copy))
+
 
 if __name__ == "__main__":
     unittest.main()
