@@ -142,7 +142,7 @@ def _skills(entries: list[str], folders: list[Path], base: Path | None) -> tuple
             found_problems.append((f"skill '{entry}': {unread.finding}", unread.remedy))
             continue
         if skill is None:
-            found_problems.append((f"skill '{entry}' not found", _skill_remedy(entry)))
+            found_problems.append(_skill_not_found(entry))
         elif skills.setdefault(skill.name, skill).path != skill.path:
             found_problems.append((f"skill '{entry}': another '{skill.name}' is named first, this one is not read",
                                    "name one of them"))
@@ -160,8 +160,18 @@ def _skill(entry: str, folders: list[Path], base: Path | None) -> Skill | None:
 
 def _plugin_skill(plugin: str, name: str) -> Skill | None:
     """A plugin's skill, under the name Claude Code gives it: never with the marketplace."""
-    file = installed_plugins.folder(plugin) / "skills" / name / SKILL_FILE
-    return Skill(f"{plugin.partition('@')[0]}:{name}", file) if file.is_file() else None
+    file = _in_plugin(plugin, f"skills/{name}/{SKILL_FILE}")
+    if not re.fullmatch(_PLUGIN_NAME, name) or file is None or not file.is_file():
+        return None
+    return Skill(f"{plugin.partition('@')[0]}:{name}", file)
+
+
+def _in_plugin(plugin: str, relative: str) -> Path | None:
+    """The path `relative` names strictly inside the plugin's folder, there or not; None when it leaves that folder."""
+    folder = installed_plugins.folder(plugin)
+    path = folder / relative
+    inside = not Path(relative).is_absolute() and folder.resolve() in path.resolve().parents
+    return path if inside else None
 
 
 def _skill_file(entry: str, folders: list[Path], base: Path | None) -> Path | None:
@@ -176,6 +186,17 @@ def _skill_file(entry: str, folders: list[Path], base: Path | None) -> Path | No
 
 def _is_path(entry: str) -> bool:
     return "/" in entry or entry.startswith(("~", "."))
+
+
+def _skill_not_found(entry: str) -> tuple[str, str]:
+    from_plugin = _FROM_PLUGIN.fullmatch(entry)
+    if from_plugin:
+        return _not_in_plugin("skill", entry, from_plugin["plugin"])
+    return f"skill '{entry}' not found", _skill_remedy(entry)
+
+
+def _not_in_plugin(kind: str, entry: str, plugin: str) -> tuple[str, str]:
+    return f"{kind} '{entry}': not found in the plugin '{plugin}'", "fix the entry, or remove it"
 
 
 def _skill_remedy(entry: str) -> str:
@@ -193,7 +214,7 @@ def _rules(entries: list[str], base: Path | None) -> tuple[list[Rule], list[tupl
             found_problems.append((f"rule '{entry}': {unread.finding}", unread.remedy))
             continue
         if path is None or not path.exists():
-            found_problems.append((f"rule '{entry}' not found", _rule_remedy(path)))
+            found_problems.append(_rule_not_found(entry, path))
             continue
         paths = _rule_paths(path)
         if not paths:
@@ -209,7 +230,7 @@ def _rules(entries: list[str], base: Path | None) -> tuple[list[Rule], list[tupl
 def _rule_path(entry: str, base: Path | None) -> Path | None:
     from_plugin = _FROM_PLUGIN.fullmatch(entry)
     if from_plugin:
-        return installed_plugins.folder(from_plugin["plugin"]) / from_plugin["what"]
+        return _in_plugin(from_plugin["plugin"], from_plugin["what"])
     return _resolved(entry, base)
 
 
@@ -217,6 +238,13 @@ def _rule_paths(path: Path) -> list[Path]:
     """A file is one rule; a folder gives every markdown file it holds, subfolders included (a linked subfolder is
     not entered)."""
     return sorted(path.rglob("*.md")) if path.is_dir() else [path]
+
+
+def _rule_not_found(entry: str, path: Path | None) -> tuple[str, str]:
+    from_plugin = _FROM_PLUGIN.fullmatch(entry)
+    if from_plugin:
+        return _not_in_plugin("rule", entry, from_plugin["plugin"])
+    return f"rule '{entry}' not found", _rule_remedy(path)
 
 
 def _rule_remedy(path: Path | None) -> str:

@@ -149,5 +149,49 @@ class NeverSilentTest(PluginCase):
                                             "check that file (Runwright reads its version 2), or name a path")
 
 
+class NotInItsPluginTest(PluginCase):
+    def setUp(self):
+        super().setUp()
+        self.plugin = self.plugin_folder("mainstay@bdridi", skills=("tdd",), rules={"tdd/R-red-test.md": "Red first."})
+        self.installed({"mainstay@bdridi": self.plugin})
+
+    def assert_not_found(self, kind: str, what: str, plugin: str = "mainstay") -> None:
+        entry = f"{plugin}:{what}"
+        self.machine_config(f'[roles.developer]\n{kind}s = ["{entry}"]\n')
+        found = self.of("developer")
+        self.assertEqual([(f"developer: {kind} '{entry}': not found in the plugin '{plugin}'",
+                           "fix the entry, or remove it in [roles.developer]")], list(found.problems))
+        self.assertEqual(((), ()), (found.skills, found.rules))
+
+    def test_c3_a_rule_folder_or_a_skill_the_plugin_lacks_is_named_as_not_found_in_it(self):
+        """@rules-and-skills-from-a-plugin-C3"""
+        self.assert_not_found("rule", "rules/tddd")
+        self.assert_not_found("skill", "tdx", "mainstay@bdridi")
+
+    def test_c3_a_rule_never_leaves_its_plugin_s_folder(self):
+        """@rules-and-skills-from-a-plugin-C3"""
+        outside = self.rule("R-outside.md", "Outside.")
+        (self.plugin / "linked").symlink_to(outside.parent)
+        for what in ("..", "rules/../..", "linked", "linked/R-outside.md", "", ".", "/etc", "//etc", str(outside),
+                     f"{self.plugin}/rules"):
+            with self.subTest(what=what):
+                self.assert_not_found("rule", what)
+
+    def test_c3_a_skill_is_a_name_and_its_file_stays_in_the_plugin_s_folder(self):
+        """@rules-and-skills-from-a-plugin-C3"""
+        self.skill("escaped", self.plugin)
+        self.skill("outside")
+        (self.plugin / "skills" / "linked").symlink_to(self.harness / "skills" / "outside")
+        for name in ("", ".", "..", "../escaped", "tdd/../tdd", "linked"):
+            with self.subTest(name=name):
+                self.assert_not_found("skill", name)
+
+    def test_c3_an_installed_folder_that_is_gone_is_not_replaced_by_another(self):
+        """@rules-and-skills-from-a-plugin-C3"""
+        self.installed({"mainstay@bdridi": self.plugin.parent / "2.0.0"})
+        self.assert_not_found("rule", "rules/tdd")
+        self.assert_not_found("skill", "tdd")
+
+
 if __name__ == "__main__":
     unittest.main()
