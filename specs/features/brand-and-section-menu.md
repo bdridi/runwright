@@ -53,8 +53,4 @@ No new word beyond `needs a decision` (see `director-run-statuses`).
 
 ## Preview
 
-Agreed with the director on 2026-12-07 (`specs/features/brand-and-section-menu/`): `detail-logo-2x.png`,
-`desktop-overview-busy.png`, `phone-overview-busy.png`, `desktop-dark-overview.png`. States: `busy-machine`,
-`quiet-docked`. The logo in these images is the first one (a straw hat on a ship's wheel), since replaced by the site's.
-
-Preview code and fake-data states (shared by the ten features of the mission): `specs/features/dashboard-voyage/preview-reference.diff`, `specs/features/dashboard-voyage/states.js`.
+Agreed with the director on 2026-12-07. Its files were removed on 2026-12-28: the product is the reference.

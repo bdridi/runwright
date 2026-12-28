@@ -50,9 +50,4 @@ the command is selected for a manual copy.
 
 ## Preview
 
-Agreed with the director on 2026-12-09 (`specs/features/shipyard/`): `desktop-12-commands.png`, `phone-390x664-5-commands.png`. State: `commands`. Its lines and examples are fake data:
-the real ones come from the source.
-
-Preview code and fake-data states (shared by the six Shipyard features): `specs/features/shipyard/preview-reference.diff`
-(the preview's change to `runwright/dashboard/index.html`: take its markup and CSS, never apply it as is: its live check
-runs in JavaScript where the real one is the server's, ADR 0005) and `specs/features/shipyard/states.js` (`?state=`).
+Agreed with the director on 2026-12-09. Its files were removed on 2026-12-28: the product is the reference.

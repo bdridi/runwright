@@ -65,7 +65,8 @@ still become ready.
 - Keeping any screenshot on `main`: they stay on `preview/<slug>` only.
 - Comparing the built screens with the preview automatically, now or later: after acceptance the product is the
   only reference.
-- The screenshots already kept in `specs/features/` by earlier features (`dock-band`...): left as they are.
+- The screenshots already kept in `specs/features/` by earlier features (`dock-band`...): left as they were then,
+  removed on 2026-12-28.
 - Deleting the preview branch automatically: the director deletes it by hand (they compare it with the building after
   the merge).
 - Serving the preview on a phone over the network from the cloud.

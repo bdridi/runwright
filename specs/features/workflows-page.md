@@ -81,10 +81,9 @@ At 390 × 664 and 412 × 780, the band (the three counts, then shaping and build
 without scrolling; the status filter scrolls sideways; Family and Workflow share one row and the search takes the next
 one, every target at least 44 px high; the list keeps Item, Workflow, Project and Status.
 
-**C8: the screen is the preview's.**
-On the two states of `tests/fixtures/workflows_page_states.py`, at the sizes of the screenshots, the page matches the
-screenshots of `## Preview`: blocks, order, content, wording, colours, states (light and dark). A difference is a
-blocking point at review.
+**C8: removed on 2026-12-28.**
+It asked the page to match the preview's screenshots. A screen is not compared with its preview once it is accepted
+(`shape-light-preview.md`): the product is the reference.
 
 ## Out of scope
 
@@ -98,22 +97,7 @@ blocking point at review.
 
 ## Preview
 
-Agreed with the director on 2026-12-05. The screenshots are the reference of C8 (`specs/features/workflows-page/`):
+Agreed with the director on 2026-12-05. Its files were removed on 2026-12-28: the product is the reference.
 
-| State | Desktop 1440 | Phone 390 × 664 | Phone 412 × 780 |
-| --- | --- | --- | --- |
-| busy-machine, default view | `desktop-1-busy-default.png` | `phone-390x664-1-busy-default.png` | `phone-412x780-1-busy-default.png` |
-| busy-machine, one project | `desktop-2-busy-one-project.png` | | |
-| busy-machine, band click on building | `desktop-3-busy-active-building.png` | | |
-| busy-machine, a menu open | `desktop-4-busy-workflow-menu.png` | `phone-390x664-2-family-menu.png` | `phone-412x780-2-family-menu.png` |
-| busy-machine, no run matches | `desktop-5-busy-no-match.png` | | |
-| quiet-machine | `desktop-6-quiet-machine.png` | `phone-390x664-3-quiet-machine.png` | `phone-412x780-3-quiet-machine.png` |
-| busy-machine, dark theme | `desktop-7-busy-dark.png` | | |
-| a run's page (`build-212-913a`) | `desktop-8-run-header.png` | `phone-390x664-4-run-header.png` | `phone-412x780-4-run-header.png` |
-
-- **Fake-data states**: `tests/fixtures/workflows_page_states.py` (`busy-machine`, `quiet-machine`, the issue titles
-  the page must show). Its docstring says how to serve them.
-- **Reference of the look**: `specs/features/workflows-page/preview-reference.diff`, the preview's change to
-  `runwright/dashboard/index.html`. Take its markup and its CSS (classes, tokens, sizes) to get the same screen; never
-  apply it as is: it filters and counts in the browser and holds the titles in a constant (lines marked `PREVIEW`),
-  where the real page gets both from the server (C1, C4).
+Fake-data states: `tests/fixtures/workflows_page_states.py` (`busy-machine`, `quiet-machine`, the issue titles the page
+must show). Its docstring says how to serve them.
