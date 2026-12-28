@@ -11,6 +11,7 @@ from runwright.config import FIELD_VALUES
 from runwright import doctor, filing, machine, upgrade
 from runwright.ports.sessions import INSTALL_TMUX, SessionsUnavailable
 from runwright.terminal_window import TerminalWindows
+from tests import PLUGIN
 from tests.test_launch import make_ports
 
 PROJECT = "acme/orchard"
@@ -23,7 +24,6 @@ def fields_of(*names):
     return {f"Runwright {name}": list(FIELD_VALUES[name.lower()]) for name in names}
 
 
-ROOT = Path(__file__).resolve().parent.parent
 
 
 class DoctorCase(unittest.TestCase):
@@ -581,7 +581,7 @@ class MachineWorkflowsTest(DoctorCase):
         self.assertFalse((self.home / "workflows").exists())
 
     def test_c3_valid_machine_workflows_are_ok(self):
-        self.put("review-only", (ROOT / "workflows" / "quick.yaml").read_text().replace("name: quick", "name: review-only"))
+        self.put("review-only", (PLUGIN / "workflows" / "quick.yaml").read_text().replace("name: quick", "name: review-only"))
         self.assertEqual(["ok      machine: workflows: 1 valid"], self.lines("machine"))
 
     def test_c3_an_invalid_machine_workflow_says_its_file(self):
@@ -604,7 +604,7 @@ class MachineWorkflowsTest(DoctorCase):
     def test_the_project_only_checks_its_own_workflows(self):
         self.put("bad", "name: bad\n")  # an invalid file of the machine is not the project's
         self.assertEqual(["ok      orchard: workflows: no project workflow"], self.lines("orchard"))
-        self.put("mine", (ROOT / "workflows" / "quick.yaml").read_text().replace("name: quick", "name: mine"),
+        self.put("mine", (PLUGIN / "workflows" / "quick.yaml").read_text().replace("name: quick", "name: mine"),
                  self.project_dir / ".runwright" / "workflows")
         self.assertEqual(["ok      orchard: workflows: 1 valid"], self.lines("orchard"))
 

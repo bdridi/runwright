@@ -18,6 +18,7 @@ from unittest import mock
 
 from runwright.adapters.tmux import Tmux, call
 from runwright.ports.sessions import MACHINE_GROUP, SessionsUnavailable
+from tests import PLUGIN
 
 HANDLE = re.compile(r"tmux:[0-9a-f]{8}")
 
@@ -858,7 +859,7 @@ class RealTmuxTest(unittest.TestCase):
         pid, terminal = pty.fork()
         if pid == 0:
             os.execve(sys.executable, [sys.executable, "-c", code],
-                      {**self.environ, "PYTHONPATH": str(Path(__file__).resolve().parent.parent)})
+                      {**self.environ, "PYTHONPATH": str(PLUGIN)})
         return pid, terminal
 
 

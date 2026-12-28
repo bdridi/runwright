@@ -21,6 +21,7 @@ from runwright.adapters.tmux import Tmux, call
 from runwright.cells import cells
 from runwright.ports.sessions import MACHINE_GROUP, SessionsUnavailable
 from runwright.terminal_window import Opened, TerminalWindows
+from tests import PLUGIN
 from tests import no_real_window  # noqa: F401 (no test of this module reaches a real application)
 from tests.test_tmux_adapter import commands_of, drained
 
@@ -406,7 +407,7 @@ class RealBridgeTest(unittest.TestCase):
         self.root = Path(folder.name).resolve()
         self.factory, self.view = f"rw-factory-{os.getpid()}", f"rw-view-{os.getpid()}"
         self.environ = {"PATH": os.environ["PATH"], "HOME": str(self.root), "SHELL": "/bin/sh", "TMUX_TMPDIR": str(self.root),
-                        "TERM": "xterm-256color", "LC_ALL": "C.UTF-8", "PYTHONPATH": str(Path(__file__).resolve().parent.parent)}
+                        "TERM": "xterm-256color", "LC_ALL": "C.UTF-8", "PYTHONPATH": str(PLUGIN)}
         self.addCleanup(self.tmux, self.factory, "kill-server")
         self.sessions = Tmux(socket=self.factory, sleep=lambda seconds: None, environ=self.environ)
         self.first_mate = self.open("first-mate", MACHINE_GROUP, "sonnet")

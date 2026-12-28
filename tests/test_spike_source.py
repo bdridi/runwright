@@ -3,18 +3,17 @@
 import contextlib
 import io
 import unittest
-from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
 from runwright import actions, cli, filing, issue_block, workflow
 from runwright.adapters.fake_code_host import FakeCodeHost
+from tests import PLUGIN
 from tests import no_real_window  # noqa: F401 (no test of this module reaches a real application)
 from tests.test_building import BuildingCase
 from tests.test_e2e import PROJECT, BenchWithoutCi, done
 from tests.test_rework import ReworkCase
 
-ROOT = Path(__file__).resolve().parent.parent
 BRANCH = "spike/95-does-it-hold"
 LINE = f"Spiked in #95: refuted — https://github.com/{PROJECT}/tree/{BRANCH}"
 BLOCK = "```toml # runwright\nsource = 90\n```"
@@ -102,7 +101,7 @@ class RequalifyWithTheSpikes(ReworkCase):
         self.assertEqual([], [line for line in lines if line not in instruction])
 
     def test_c2_the_product_instructions_make_it_read_and_weigh_the_spikes(self):
-        nodes = workflow.load(ROOT / "workflows" / "qualify.yaml").nodes
+        nodes = workflow.load(PLUGIN / "workflows" / "qualify.yaml").nodes
         for node in ("draft", "verdict"):
             with self.subTest(node):
                 prompt = nodes[node].prompt
@@ -192,7 +191,7 @@ class TheAgentsProposeTheSpike(unittest.TestCase):
         phrases = ("not yet", "--type Spike", "source = ", "« spike #n »", "« spike: ", "runwright rework", "--anyway")
         for agent in ("first-mate", "captain"):
             with self.subTest(agent):
-                skill = (ROOT / "skills" / agent / "SKILL.md").read_text(encoding="utf-8")
+                skill = (PLUGIN / "skills" / agent / "SKILL.md").read_text(encoding="utf-8")
                 self.assertEqual([], [phrase for phrase in phrases if phrase not in skill])
 
 

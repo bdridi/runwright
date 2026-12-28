@@ -25,6 +25,7 @@ from runwright.engine import RunState
 from runwright.launch import launch
 from runwright.ports.sessions import SessionsUnavailable
 from runwright.terminal_window import Opened, TerminalWindows
+from tests import PLUGIN
 from tests.no_real_window import NO_SCREEN
 from tests.test_launch import ORDERS, PROJECT, make_ports
 from tests.test_tmux_adapter import FakeTmux
@@ -1294,7 +1295,7 @@ class BridgeTerminalTest(CliCase):
                         "mock.patch('runwright.bridge.open_in_window', opening), mock.patch('runwright.machine.setup', setup), "
                         "mock.patch('runwright.upgrade.upgrade', return_value=['report']):\n"
                         f"    cli.main(['{command}'], wiring=lambda _: (None, {{}}))\n")
-                done = subprocess.run([sys.executable, "-c", code], cwd=plugin_root(), capture_output=True, text=True,
+                done = subprocess.run([sys.executable, "-c", code], cwd=PLUGIN.parent.parent, capture_output=True, text=True,
                                       timeout=30, env={**os.environ, "RUNWRIGHT_DB": ":memory:"})
                 self.assertEqual((done.stdout, done.stderr), (expected, ""))
 

@@ -2,15 +2,15 @@
 (bdridi/runwright#206)."""
 
 import unittest
-from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
-HARNESS = sorted((ROOT / "skills").rglob("*.md"))
+from tests import PLUGIN
+
+HARNESS = sorted((PLUGIN / "skills").rglob("*.md"))
 
 
 class FeatNnnTagTest(unittest.TestCase):
     def test_no_skill_tags_a_criterion_with_feat_nnn(self):
-        prescribing = [str(path.relative_to(ROOT)) for path in HARNESS
+        prescribing = [str(path.relative_to(PLUGIN)) for path in HARNESS
                        if "@FEAT-NNN" in path.read_text(encoding="utf-8")]
         self.assertEqual([], prescribing)
 

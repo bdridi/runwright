@@ -9,12 +9,14 @@ import re
 import unittest
 from pathlib import Path
 
+from tests import PLUGIN
+
 ROOT = Path(__file__).resolve().parent.parent
 TEXTS = {
     "AGENTS.md": ROOT / "AGENTS.md",
-    "skill shape": ROOT / "skills" / "shape" / "SKILL.md",
-    "product role": ROOT / "skills" / "product" / "SKILL.md",
-    "architect role": ROOT / "skills" / "architect" / "SKILL.md",
+    "skill shape": PLUGIN / "skills" / "shape" / "SKILL.md",
+    "product role": PLUGIN / "skills" / "product" / "SKILL.md",
+    "architect role": PLUGIN / "skills" / "architect" / "SKILL.md",
 }
 
 

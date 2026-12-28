@@ -16,7 +16,8 @@ from runwright import actions, building, config as configuring, dock, monitor, w
 from runwright.engine import Run, RunState
 from runwright.launch import LaunchRefused, captain_address, launch, resume
 from runwright.roles import load_roles
-from tests.test_launch import PROJECT, ROOT, make_ports
+from tests import PLUGIN
+from tests.test_launch import PROJECT, make_ports
 
 
 CAPTAIN = captain_address(PROJECT, 9001)
@@ -207,7 +208,7 @@ class SailTest(DockTestCase):
         run_id = self.parked()
         dock.sail(self.ports, self.config, by="director")
         state = RunState(**{k: v for k, v in self.ports.store.load_run(run_id).items() if k not in ("pid", "terminal")})
-        flow = workflows.load(ROOT / "workflows" / "quick.yaml", roles=set(self.config["roles"]),
+        flow = workflows.load(PLUGIN / "workflows" / "quick.yaml", roles=set(self.config["roles"]),
                               actions=set(actions.registry(self.config)))
         Run(flow, state, self.ports, actions.registry(self.config), load_roles(self.config)).play(wait=False)
         self.assertEqual(("escalated", "gate.merge"), (state.status, state.waiting["escalation"]["cause"]))
