@@ -27,6 +27,9 @@ file_as = { Bug = "ready", Task = "proposed" }  # a Runwright defect leaves alon
 [trust]
 default = "review"             # an engine fix gets reviewed: the merge awaits the director
 
+[trust.review]                 # over the plugin's level: the merge still awaits the director
+heal.diagnosis = "ask"         # a heal also awaits their yes on the diagnosis, before any code
+
 # [specs]
 # dir = "specs"                  # the root of the specs, relative to the home repo's folder ("." = that folder itself):
 #                                # a feature in `<dir>/features/<slug>.md`, a capability in
@@ -92,10 +95,6 @@ default = "review"             # an engine fix gets reviewed: the merge awaits t
 
 # [trust.full]                   # full trust: everything passes
 # "*" = "skip"
-
-# [trust.review]                 # the director reviews the PR: the merge awaits their yes
-# "*" = "skip"
-# merge = "ask"
 
 # [trust.supervised]             # the director sees everything: each gate waits
 # "*" = "ask"
