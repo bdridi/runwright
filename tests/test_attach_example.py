@@ -7,6 +7,7 @@ import unittest
 
 from runwright import cli, config_file, named
 from runwright.config import load_config
+from tests import no_real_window  # noqa: F401  no test reaches the director's applications
 from tests.test_rules_and_skills_from_a_plugin import PluginCase
 
 ROLES = "product, architect, developer, diagnoser, reviewer"
