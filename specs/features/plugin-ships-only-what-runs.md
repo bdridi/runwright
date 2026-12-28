@@ -24,6 +24,12 @@ Everything else in the repository serves to develop Runwright and is never insta
 The release notes ship: `runwright upgrade` tells the director what is new from them. The release made by GitHub on
 each merge to `main` therefore writes the version and the notes in `plugins/runwright/`, before it tags and publishes.
 
+**One copy of the code** (director's decision, 2026-12-28): the plugin's files live in its folder and are developed there,
+as in `kit/` of `bdridi/harness`. The release writes only the version and the notes. Refused: developing at the root
+and letting the release build the folder, which leaves two copies of each file on `main`, and the tests on the one the
+user does not get. `AGENTS.md` says so to whoever develops Runwright: what goes in each plugin's folder, what stays
+outside, and that the version and the notes are the release's to write.
+
 **The switch** touches two repositories: this one, then the marketplace. A user who installs or upgrades around it must
 end up with a plugin that works, or keep the one they have.
 
