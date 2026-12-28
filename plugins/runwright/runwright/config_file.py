@@ -111,7 +111,7 @@ def write_value(path: Path, table: str, key: str, value: str) -> None:
     text = _text_of(path)
     wanted = configs.merge(tomllib.loads(text), {table: {key: value}})
     result = _with_value(text, (table,), key, json.dumps(value, ensure_ascii=False))
-    if not _parses(result) or tomllib.loads(result) != wanted:
+    if not _gives_back(result, wanted):
         raise ValueError(f"[{table}] {key} has no place in the present form of the file")
     if result != text:
         _replace_text(path, result)
@@ -129,14 +129,24 @@ def example() -> dict:
 
 
 def attach_example(path: Path) -> list[str]:
-    """Make the example's rules and skills active for each of its roles; return these roles."""
+    """Make the example's rules and skills active for each of its roles (absent file: created); return these roles.
+
+    All of them or none: a form that leaves no place for a line is a ValueError, and the file stays as it is."""
     roles = example()["roles"]
     text = _text_of(path)
     for role, keys in roles.items():
         for key, value in keys.items():
-            text = _with_attached(text, ("roles", role), key, value)
+            wanted = configs.merge(tomllib.loads(text), {"roles": {role: {key: value}}})
+            text = _with_example_line(text, ("roles", role), key, value)
+            if not _gives_back(text, wanted):
+                raise ValueError(f"[roles.{role}] {key} has no place in the present form of {path}")
     _replace_text(path, text)
     return list(roles)
+
+
+def _gives_back(text: str, values: dict) -> bool:
+    """The guard of a rewritten file: it parses, and holds these values and no others."""
+    return _parses(text) and tomllib.loads(text) == values
 
 
 def _text_of(path: Path) -> str:
@@ -436,9 +446,15 @@ def _with_value(text: str, table: tuple, key: str, written: str) -> str:
     return "".join(statements)
 
 
-def _with_attached(text: str, table: tuple, key: str, value) -> str:
-    """The text where the commented header of the table and the commented line that gives this value are active."""
-    return _with_line_uncommented(_with_header_uncommented(text, table), table, key, value)
+def _with_example_line(text: str, table: tuple, key: str, value) -> str:
+    """The text where the setting has the example's value: on its active line, else on the commented line that gives
+    it, else on a new line under the header of its table."""
+    written = json.dumps(value, ensure_ascii=False)
+    if _given(tomllib.loads(text), (*table, key)):
+        return _with_value(text, table, key, written)
+    text = _with_header_uncommented(text, table)
+    uncommented = _with_line_uncommented(text, table, key, value)
+    return uncommented if uncommented != text else _with_value(text, table, key, written)
 
 
 def _with_header_uncommented(text: str, table: tuple) -> str:

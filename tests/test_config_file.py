@@ -208,6 +208,79 @@ class AttachExampleTest(_TemporaryFolders):
         self.assertEqual(merge(tomllib.loads(before), config_file.example()), tomllib.loads(after))
         self.assertEqual([], config_file.add_missing(path, "machine"))
 
+    def attach(self, text: str) -> str:
+        """The text of a machine file once the example is attached to it, checked to hold the example's values."""
+        path = self.home / "config.toml"
+        path.write_bytes(text.encode("utf-8"))
+        config_file.attach_example(path)
+        result = path.read_bytes().decode("utf-8")
+        self.assertEqual(merge(tomllib.loads(text), config_file.example()), tomllib.loads(result))
+        return result
+
+    def assert_refused(self, text: str, place: str) -> None:
+        path = self.home / "config.toml"
+        path.write_bytes(text.encode("utf-8"))
+        with self.assertRaises(ValueError) as refusal:
+            config_file.attach_example(path)
+        self.assertEqual(f"{place} has no place in the present form of {path}", str(refusal.exception))
+        self.assertEqual(text.encode("utf-8"), path.read_bytes())
+
+    def test_c4_an_older_file_gets_the_plugin_s_lines_and_keeps_its_old_ones(self):
+        """@setup-offers-the-harness-C4"""
+        older = config_file.completed("", "machine")[0].replace("mainstay:rules/", "~/harness/kit/rules/")
+        result = self.attach(older).split("\n")
+        old_lines = [line for line in older.split("\n") if "~/harness/kit" in line]
+        self.assertEqual(old_lines, [line for line in result if "~/harness/kit" in line])
+        self.assertTrue(all(line.startswith("# ") for line in old_lines))
+        self.assertIn("[roles.developer]", result)
+
+    def test_c4_a_line_goes_under_the_active_header_of_its_role(self):
+        """@setup-offers-the-harness-C4"""
+        result = self.attach('[roles.reviewer]\nmodel = "opus"\n')
+        self.assertEqual(1, result.count("[roles.reviewer]\n"))
+        self.assertIn('[roles.reviewer]\nrules = ["mainstay:rules/tdd", ', result)
+
+    def test_c4_an_empty_active_line_is_replaced_and_keeps_its_comment(self):
+        """@setup-offers-the-harness-C4"""
+        result = self.attach("[roles.reviewer]\nrules = []  # mine\n")
+        self.assertIn('rules = ["mainstay:rules/tdd", "mainstay:rules/clean-code", "mainstay:rules/ddd"]  # mine\n',
+                      result)
+        self.assertEqual(1, result.count("# mine"))
+
+    def test_c4_a_file_with_no_role_table_gets_them_at_its_end(self):
+        """@setup-offers-the-harness-C4"""
+        text = '[projects.app]\nproject = "acme/app"\npath = "/work/app"\n'
+        result = self.attach(text)
+        self.assertTrue(result.startswith(text + "\n[roles.product]\n"), result)
+
+    def test_c4_crlf_ends_are_kept(self):
+        """@setup-offers-the-harness-C4"""
+        older = config_file.completed("", "machine")[0].replace("\n", "\r\n")
+        for text in (older, '[roles.reviewer]\r\nmodel = "opus"\r\n'):
+            with self.subTest(text=text[:20]):
+                result = self.attach(text)
+                self.assertEqual(result.count("\n"), result.count("\r\n"))
+
+    def test_c4_a_u_2028_inside_a_comment_cuts_no_line(self):
+        """@setup-offers-the-harness-C4"""
+        comment = "# a note\u2028# [roles.developer]\n"
+        self.assertTrue(self.attach(comment).startswith(comment))
+
+    def test_c4_a_form_with_no_place_for_a_line_is_refused_and_left_as_it_is(self):
+        """@setup-offers-the-harness-C4"""
+        self.assert_refused('roles = { product = { model = "x" } }\n', "[roles.product] rules")
+        self.assert_refused('roles.developer.model = "x"\n', "[roles.developer] rules")
+        self.assert_refused('# [roles.product]\nmodel = "x"\n', "[roles.product] rules")
+
+    def test_c4_a_read_only_file_is_left_as_it_is(self):
+        """@setup-offers-the-harness-C4"""
+        path = self.home / "config.toml"
+        path.write_text("", encoding="utf-8")
+        path.chmod(0o444)
+        with self.assertRaisesRegex(OSError, "is read-only"):
+            config_file.attach_example(path)
+        self.assertEqual(b"", path.read_bytes())
+
 
 class CompletedTest(_TemporaryFolders):
     def test_c3_the_read_values_do_not_change(self):
