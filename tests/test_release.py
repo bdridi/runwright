@@ -1,19 +1,21 @@
-"""Tests of the release on merge: fragments -> version, notes at the top of release.md, fragments removed."""
+"""Tests of the release on merge: fragments -> version, notes at the top of release.md, fragments removed, in the
+plugin's folder (@plugin-ships-only-what-runs-C5)."""
 
 import json
 import tempfile
 import unittest
 from pathlib import Path
 
-from runwright.release import bump, release
+from tools.release import bump, release
 
 
 class TestRelease(unittest.TestCase):
     def setUp(self):
         self.root = Path(tempfile.mkdtemp())
-        (self.root / ".claude-plugin").mkdir()
-        (self.root / ".claude-plugin" / "plugin.json").write_text(json.dumps({"name": "runwright", "version": "0.8.0"}))
-        (self.root / "release.md").write_text("# Release notes\n\n## 0.8.0\n\nOlder notes.\n")
+        self.plugin = self.root / "plugins" / "runwright"
+        (self.plugin / ".claude-plugin").mkdir(parents=True)
+        (self.plugin / ".claude-plugin" / "plugin.json").write_text(json.dumps({"name": "runwright", "version": "0.8.0"}))
+        (self.plugin / "release.md").write_text("# Release notes\n\n## 0.8.0\n\nOlder notes.\n")
         (self.root / "changes").mkdir()
         (self.root / "changes" / "README.md").write_text("how to")
 
@@ -22,17 +24,17 @@ class TestRelease(unittest.TestCase):
 
     def test_without_a_fragment_nothing_comes_out(self):
         self.assertIsNone(release(self.root))
-        self.assertIn("0.8.0", (self.root / ".claude-plugin" / "plugin.json").read_text())
+        self.assertIn("0.8.0", (self.plugin / ".claude-plugin" / "plugin.json").read_text())
 
     def test_fixes_bump_the_patch_and_cite_their_issue(self):
         self.fragment("fix-12-proof-ok.md", "The proof node runs its command.\n")
         version, notes = release(self.root)
         self.assertEqual(version, "0.8.1")
         self.assertEqual(notes, "### Fixes\n\n- The proof node runs its command. (#12)")
-        text = (self.root / "release.md").read_text()
+        text = (self.plugin / "release.md").read_text()
         self.assertTrue(text.startswith("# Release notes\n\n## 0.8.1\n\n### Fixes"))
         self.assertLess(text.index("## 0.8.1"), text.index("## 0.8.0"))
-        self.assertEqual(json.loads((self.root / ".claude-plugin" / "plugin.json").read_text())["version"], "0.8.1")
+        self.assertEqual(json.loads((self.plugin / ".claude-plugin" / "plugin.json").read_text())["version"], "0.8.1")
         self.assertEqual([p.name for p in (self.root / "changes").iterdir()], ["README.md"])
 
     def test_a_feature_bumps_the_minor_and_goes_first(self):
@@ -48,11 +50,11 @@ class TestRelease(unittest.TestCase):
         self.assertEqual(release(self.root)[1], "### Fixes\n\n- Login with 2FA.")
 
     def test_the_rest_of_plugin_json_keeps_its_shape(self):
-        plugin = self.root / ".claude-plugin" / "plugin.json"
-        plugin.write_text('{\n  "name": "runwright",\n  "version": "0.8.0",\n  "author": { "name": "B" }\n}\n')
+        manifest = self.plugin / ".claude-plugin" / "plugin.json"
+        manifest.write_text('{\n  "name": "runwright",\n  "version": "0.8.0",\n  "author": { "name": "B" }\n}\n')
         self.fragment("fix-1-a.md", "A.")
         release(self.root)
-        self.assertEqual(plugin.read_text(), '{\n  "name": "runwright",\n  "version": "0.8.1",\n  "author": { "name": "B" }\n}\n')
+        self.assertEqual(manifest.read_text(), '{\n  "name": "runwright",\n  "version": "0.8.1",\n  "author": { "name": "B" }\n}\n')
 
     def test_a_badly_named_fragment_is_refused(self):
         self.fragment("notes.md", "x")

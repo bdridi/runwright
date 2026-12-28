@@ -1,5 +1,17 @@
 # Release notes
 
+## 0.90.1
+
+### Fixes
+
+- Runs list mark and "With choices" filter are back on the dashboard (#323)
+
+## 0.90.0
+
+### Features
+
+- An installed plugin holds only what makes it run: it is now the folder `plugins/runwright/` of the repository, without its specs, tests or documentation. The commands to install and upgrade do not change. (#322)
+
 ## 0.89.2
 
 ### Fixes

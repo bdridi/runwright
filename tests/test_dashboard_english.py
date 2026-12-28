@@ -6,11 +6,11 @@ import os
 import re
 import shutil
 import unittest
-from pathlib import Path
 
+from tests import PLUGIN
 from tests.node_script import run_node
 
-PAGE = Path(__file__).resolve().parent.parent / "runwright" / "dashboard" / "index.html"
+PAGE = PLUGIN / "runwright" / "dashboard" / "index.html"
 
 FAKE_BROWSER = """
 const elements = {};

@@ -1,15 +1,14 @@
 """Tests of `spike` (#177): a hypothesis checked by throwaway code, on the architect's run branch."""
 
 import unittest
-from pathlib import Path
 from types import SimpleNamespace
 
 from runwright import actions, workflow
 from runwright.adapters.fake_code_host import FakeCodeHost
+from tests import PLUGIN
 from tests.test_building import BuildingCase
 from tests.test_e2e import PROJECT, BenchWithoutCi, done
 
-ROOT = Path(__file__).resolve().parent.parent
 THREE = "confirmed, refuted, inconclusive"
 
 
@@ -146,7 +145,7 @@ class SpikeEndToEnd(unittest.TestCase):
 
 def _in_spike() -> str:
     """The "In spike" section of the architect's skill."""
-    skill = (ROOT / "skills" / "architect" / "SKILL.md").read_text(encoding="utf-8")
+    skill = (PLUGIN / "skills" / "architect" / "SKILL.md").read_text(encoding="utf-8")
     return skill.split("\n## In spike")[1].split("\n## ")[0]
 
 
@@ -154,7 +153,7 @@ class TheArchitectKnowsWhatItReturns(unittest.TestCase):
     """C4: the skill and the node instruction ask for the conclusion, the report, the proposed ADR and never a push."""
 
     def texts(self) -> dict:
-        prompt = workflow.load(ROOT / "workflows" / "spike.yaml").nodes["spike"].prompt
+        prompt = workflow.load(PLUGIN / "workflows" / "spike.yaml").nodes["spike"].prompt
         return {"prompt": prompt, "skill": _in_spike()}
 
     def test_c4_the_outcome_and_the_report_sections(self):
@@ -184,5 +183,5 @@ class TheArchitectKnowsWhatItReturns(unittest.TestCase):
                 self.assertIn("pull request", text)
 
     def test_c4_the_scope_names_the_exception(self):
-        skill = (ROOT / "skills" / "architect" / "SKILL.md").read_text(encoding="utf-8")
+        skill = (PLUGIN / "skills" / "architect" / "SKILL.md").read_text(encoding="utf-8")
         self.assertIn("The one exception to « never production code » is a spike", skill.split("## At shaping")[0])

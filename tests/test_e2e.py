@@ -21,10 +21,11 @@ from runwright.dashboard import demo
 from runwright.dashboard.server import make_server
 from runwright.engine import Ports, Run, RunState
 from runwright.roles import load_roles
+from tests import PLUGIN
 
 PROJECT = "acme/app"
 REPO = "/repo"
-WORKFLOWS = Path(__file__).resolve().parent.parent / "workflows"
+WORKFLOWS = PLUGIN / "workflows"
 
 
 def done(summary="ok", **data):

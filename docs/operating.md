@@ -165,7 +165,7 @@ to open.) `/exit` ends the session too. `runwright setup` opens a new first-mate
 |---|---|
 | machine settings, list of the projects | `~/.runwright/config.toml` |
 | a project's settings | `<project>/.runwright/config.toml` |
-| every setting and its default | `config/default.toml`; what applies here: `runwright config --effective --project acme/orchard` |
+| every setting and its default | `plugins/runwright/config/default.toml`; what applies here: `runwright config --effective --project acme/orchard` |
 | the database: runs, events, missions, costs | `~/.runwright/runwright.db` |
 | the mail between agents, the open questions | `~/.runwright/mail.db`; never delete it while a run is live |
 | the runs' copies of the code (git worktrees) | `~/.runwright/worktrees/` |

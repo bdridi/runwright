@@ -5,6 +5,8 @@ import re
 import unittest
 from pathlib import Path
 
+from tests import PLUGIN
+
 ROOT = Path(__file__).resolve().parent.parent
 
 
@@ -23,13 +25,13 @@ class ReviewRuleTest(unittest.TestCase):
                       "and why in your report", _skill("developer"))
 
     def test_no_core_sends_to_a_rule_or_a_skill_the_plugin_no_longer_ships(self):
-        for path in sorted((ROOT / "skills").glob("*/*.md")):
+        for path in sorted((PLUGIN / "skills").glob("*/*.md")):
             with self.subTest(file=path.relative_to(ROOT).as_posix()):
                 self.assertEqual([], re.findall(r"rule `ux`|rule `ddd`|skill `ddd`|R-preview-not-compared", _text(path)))
 
 
 def _skill(name: str) -> str:
-    return _text(ROOT / "skills" / name / "SKILL.md")
+    return _text(PLUGIN / "skills" / name / "SKILL.md")
 
 
 class PreviewBranchTest(unittest.TestCase):
@@ -74,7 +76,7 @@ class PreviewRuleIsCoreTest(unittest.TestCase):
         self.assertIn("A project that says nothing on the preview's place: say nothing about it.", _skill("product"))
 
     def test_both_shaping_skills_read_the_project_rules_for_a_preview_line_and_report_it(self):
-        for path in (ROOT / "skills" / "shape", ROOT / "plugins" / "runwright-shape" / "skills" / "shape-light"):
+        for path in (PLUGIN / "skills" / "shape", ROOT / "plugins" / "runwright-shape" / "skills" / "shape-light"):
             with self.subTest(skill=path.name):
                 text = _text(path / "SKILL.md")
                 self.assertIn("read the project's `AGENTS.md`", text)

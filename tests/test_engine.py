@@ -3,7 +3,6 @@
 import tomllib
 import unittest
 from dataclasses import asdict, dataclass, field
-from pathlib import Path
 
 from runwright.adapters.fake_code_host import FakeCodeHost
 from runwright.adapters.fake_mail import FakeMail
@@ -12,8 +11,9 @@ from runwright.adapters.fake_worktrees import FakeWorktrees
 from runwright.engine import ActionResult, Ports, Run, RunState
 from runwright.ports.sessions import SessionsUnavailable
 from runwright.roles import load_roles
+from tests import PLUGIN
 
-CONFIG = tomllib.loads((Path(__file__).resolve().parent.parent / "config" / "default.toml").read_text())
+CONFIG = tomllib.loads((PLUGIN / "config" / "default.toml").read_text())
 PROJECT = "acme/app"
 
 

@@ -10,6 +10,7 @@ from unittest import mock
 from runwright import instructions
 from runwright.adapters.sqlite_store import SqliteStore
 from runwright.config import load_config
+from tests import PLUGIN
 
 
 
@@ -57,7 +58,7 @@ class EffectiveFilesTest(FingerprintTestCase):
         self.assertEqual(digest("project reviewer"), hashes["project:roles/reviewer.md"])
         self.assertEqual(digest("home rules"), hashes["project:AGENTS.md"])
         for skill in ("developer", "reviewer"):
-            shipped = Path(__file__).resolve().parent.parent / "skills" / skill / "SKILL.md"
+            shipped = PLUGIN / "skills" / skill / "SKILL.md"
             self.assertEqual(sha256(shipped.read_bytes()).hexdigest(), hashes[f"plugin:skills/{skill}/SKILL.md"])
 
     def test_the_order_is_plugin_machine_project_then_the_agents_md(self):
@@ -74,7 +75,7 @@ class EffectiveFilesTest(FingerprintTestCase):
         self.assertEqual([], [name for name in self.hashes() if "philosophy" in name])
 
     def test_the_shipped_method_of_a_role_carries_the_hash_of_its_content(self):
-        shipped = Path(__file__).resolve().parent.parent / "skills" / "developer" / "method.md"
+        shipped = PLUGIN / "skills" / "developer" / "method.md"
         self.assertEqual(sha256(shipped.read_bytes()).hexdigest(), self.hashes()["plugin:skills/developer/method.md"])
 
     def test_an_override_takes_the_place_of_the_plugin_method_in_the_fingerprint(self):

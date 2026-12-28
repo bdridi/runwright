@@ -16,6 +16,7 @@ from runwright.adapters.fake_worktrees import FakeWorktrees
 from runwright.adapters.sqlite_store import SqliteStore
 from runwright.config import load_config
 from runwright.engine import Ports, RunState
+from tests import PLUGIN
 
 PROJECT = "acme/app"
 
@@ -124,7 +125,7 @@ class LaunchViewTest(EffectiveTestCase):
         self.project('[queue]\ndirector = ["to-spike"]\n[triggers]\n"to-spike.*" = "spike"\n')
         workflows = self.project_dir / ".runwright" / "workflows"
         workflows.mkdir()
-        smallest = (Path(__file__).resolve().parent.parent / "workflows" / "qualify.yaml").read_text()
+        smallest = (PLUGIN / "workflows" / "qualify.yaml").read_text()
         (workflows / "spike.yaml").write_text(smallest.replace("name: qualify", "name: spike", 1))
         self.host.add_issue(PROJECT, 175, type="Task", fields={"Runwright Status": "to-spike", "Runwright Size": "small"})
         self.assertIn("workflow  spike  (triggers to-spike.*, project)", self.view(175))

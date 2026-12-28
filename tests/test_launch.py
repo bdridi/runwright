@@ -23,10 +23,10 @@ from runwright.units import new_unit
 from runwright.launch import (LaunchRefused, abandon, close_mission, known_workflow, launch, mission_report, reload_mission, resume,
                               resumable_run, revive, start_mission, unread_warnings)
 from runwright.cli import _parked_runs_section
+from tests import PLUGIN
 from tests import no_real_window  # noqa: F401 (no test of this module reaches a real application)
 from tests.test_git_worktrees import origin_and_clone
 
-ROOT = Path(__file__).resolve().parent.parent
 PROJECT = "acme/app"
 # The suite never reads the `~/.runwright` of the real machine: docked, every launch of the tests would be refused.
 _HOME = tempfile.TemporaryDirectory(prefix="runwright-tests-")  # removed at the end of the process
@@ -53,7 +53,7 @@ workflow = "quick"
 
 
 def make_ports():
-    config = tomllib.loads((ROOT / "config" / "default.toml").read_text())
+    config = tomllib.loads((PLUGIN / "config" / "default.toml").read_text())
     config["project_dir"] = "/work/app"
     host = FakeCodeHost()
     ports = Ports(host, mail := FakeMail(), FakeWorktrees(), FakeSessions(mail), SqliteStore(":memory:"), config)

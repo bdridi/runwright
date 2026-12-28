@@ -1,7 +1,20 @@
 # Runwright — repository rules
 
 The vision is in `docs/vision.md`, **the contract between modules in `docs/architecture.md`** (read it before
-coding), what is shipped in `release.md`.
+coding), what is shipped in `plugins/runwright/release.md`.
+
+## Where things live
+
+- `plugins/runwright/` is the plugin, exactly as a user receives it, and the only copy of its code: develop there
+  (`runwright/`, `bin/`, `config/`, `skills/`, `workflows/`). Below, a path such as `runwright/engine.py` is relative
+  to that folder.
+- `plugins/runwright-shape/` is shape light, a plugin of its own: its manifest, its skill, and links to
+  `plugins/runwright/`.
+- Put in a plugin's folder only what it needs to run. Tests, specs, docs, screenshots, change fragments and release
+  tools stay outside. A plugin reads no file above its folder.
+- The version (`plugins/runwright/.claude-plugin/plugin.json`) and the notes (`plugins/runwright/release.md`) are
+  written by the release only, never by hand.
+- Never move or rename a plugin's folder without a plan: the marketplace `bdridi/agent-plugins` points at it (ADR 0012).
 
 ## Vocabulary
 
@@ -42,7 +55,7 @@ While shaping, never edit production code, tests or config and never create a br
 
 ## Versions
 
-A PR writes neither `.claude-plugin/plugin.json` nor `release.md`: it adds a fragment
+A PR writes neither `plugins/runwright/.claude-plugin/plugin.json` nor `plugins/runwright/release.md`: it adds a fragment
 `changes/<fix|feat>-<issue>-<slug>.md` (its note, in English; see `changes/README.md`). On merge to `main`, the GitHub
-workflow `release` cuts the version (patch, or minor if there is a `feat`), writes it at the top of `release.md`,
-commits it, tags it `vX.Y.Z`, and publishes the GitHub release.
+workflow `release` cuts the version (patch, or minor if there is a `feat`), writes it at the top of
+`plugins/runwright/release.md`, commits it, tags it `vX.Y.Z`, and publishes the GitHub release.

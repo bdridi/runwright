@@ -14,6 +14,7 @@ from pathlib import Path
 from runwright.dashboard import demo
 from runwright.dashboard.flow import flow_of
 from runwright.dashboard.server import make_server, overview, run_detail
+from tests import PLUGIN
 
 SCHEMA = """
 CREATE TABLE runs(id TEXT PRIMARY KEY, workflow TEXT, family TEXT, project TEXT, issue INTEGER, request TEXT,
@@ -170,8 +171,7 @@ class TestDashboard(unittest.TestCase):
         self.assertEqual(page_data["projects"], ["blog", "shop"])
 
     def test_the_overview_gives_the_version_of_the_plugin_serving_it(self):
-        root = Path(__file__).resolve().parent.parent
-        expected = json.loads((root / ".claude-plugin" / "plugin.json").read_text())["version"]
+        expected = json.loads((PLUGIN / ".claude-plugin" / "plugin.json").read_text())["version"]
         self.assertEqual(self._get("/api/overview")["plugin_version"], expected)
 
     def test_an_open_escalation_has_its_cause_and_its_recommendation(self):
