@@ -231,6 +231,25 @@ class OtherPagesTest(_BusyMachine):
         waits = next(run for run in self.overview["live"] if run["id"] == "build-44-b7f3")
         self.assertEqual("q", {step["node"]: step["state"] for step in waits["steps"]}["plan_gate"])
 
+    def test_every_run_of_the_list_comes_with_its_steps_the_finished_ones_too(self):
+        runs = {run["id"]: run for run in self.get_json("/api/runs?per_page=100")["runs"]}
+        state = lambda run, node: {step["node"]: step["state"] for step in runs[run]["steps"]}[node]
+        self.assertEqual("on", state("build-9-d210", "code"))
+        self.assertEqual("q", state("build-88-9bd1", "plan"))      # parked at its plan
+        self.assertEqual("no", state("heal-136-c3d4", "proof"))    # failed at its proof
+        self.assertEqual([], runs["build-100-0"]["steps"])        # done without a journal: no step it played is known
+        row = self.play("return runRow(DATA.runs.find(run => run.id === 'build-88-9bd1'));", data=self.get_json("/api/runs?per_page=100"))
+        self.assertIn('<i class="q" title="plan: waits on a decision">', row)
+
+    def test_a_step_the_run_went_past_without_playing_is_not_drawn(self):
+        from runwright.dashboard import progress
+        flow = {"start": "a", "nodes": [{"name": name, "on": [{"result": "ok", "next": following}]}
+                                        for name, following in (("a", "b"), ("b", "c"), ("c", "d"), ("d", None))]}
+        steps = lambda run, last: [(step["node"], step["state"]) for step in progress._steps(flow, run, last) or []]
+        self.assertEqual([("b", "ok"), ("d", "ok")], steps({"status": "done", "node": "d"}, {"b": "ok", "d": "ok"}))
+        self.assertEqual([("b", "ok"), ("c", "on"), ("d", "to")], steps({"status": "running", "node": "c"}, {"b": "ok"}))
+        self.assertEqual([], steps({"status": "running", "node": "a", "mode": "interactive"}, {}))
+
     def test_the_fleet_and_the_runs_show_one_small_bar_per_step_in_its_colour(self):
         bars = self.play("return stepBars(OV.live.find(run => run.id === 'build-9-d210'));")
         self.assertEqual(15, bars.count("<i "))
