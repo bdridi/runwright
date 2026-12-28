@@ -28,11 +28,13 @@ rules  = ["mainstay:rules/tdd", "~/my-rules/R-no-dead-code.md"]   # from a plugi
 skills = ["mainstay:tdd", "clean-code"]                          # from a plugin, and by a name of [skills] paths
 ```
 
-The writing above is a proposal: `<plugin>:<skill>` is the name Claude Code itself gives a plugin's skill, and
-`<plugin>:<path in the plugin>` gives a rule file or a folder of rules. The architect confirms it, and says how two
-installed plugins of the same name are told apart.
+`<plugin>:<skill>` is the name Claude Code itself gives a plugin's skill, and `<plugin>:<path in the plugin>` gives a
+rule file or a folder of rules (ADR 0013). An entry that starts with `/`, `~` or `.` stays a path, and a skill's name
+without `:` is still looked up in `[skills] paths`. Two installed plugins of the same name are told apart by their
+marketplace, as Claude Code does: `mainstay@bdridi:rules/tdd`.
 
-Everything else is `named-rules-and-skills.md` unchanged: a rule's id is its file name, a folder gives every markdown
+A relative path whose first folder holds a `:` is now written `./<path>`; no other path changes. Everything else is
+`named-rules-and-skills.md` unchanged: a rule's id is its file name, a folder gives every markdown
 file it holds, the prompt names every skill with the path of its `SKILL.md`, the fingerprint lists hashes and no place
 on the disk, a list of the project replaces the machine's.
 
@@ -57,8 +59,11 @@ folder of the former version, still on the disk, is not read.
 **C3: a plugin that cannot be read is never silent.** `@rules-and-skills-from-a-plugin-C3`
 Given a config that names for the developer a rule of the plugin `mainstay`, which is not installed, when the director
 runs `runwright doctor`, then one warning names the role, the entry and the plugin, and says to install it; a launch
-prints the same warning and starts, and the developer's prompt holds only what was found. Given the plugin installed
-but without the rule folder or the skill named, then the warning names the entry as not found in that plugin.
+prints the same finding and starts, and the developer's prompt holds only what was found. Given the plugin installed
+but without the rule folder or the skill named, then the warning names the entry as not found in that plugin. Given two
+installed plugins named `mainstay`, from two marketplaces, then nothing is read for the entry and the warning names
+both and asks to write the marketplace. Given Claude Code's list of installed plugins cannot be read, then the warning
+names that file, and no folder is guessed.
 
 **C4: a path is read as before.** `@rules-and-skills-from-a-plugin-C4`
 Given a machine config that names for the developer the folder `~/harness/kit/rules/tdd` and the skill `tdd`, found in

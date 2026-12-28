@@ -18,8 +18,8 @@ The offer comes where the person decides, and one yes is enough.
 **The setup asks.** At its end, when no role names a rule or a skill in the machine's file, `/runwright:setup` says the
 roles are bare and offers the harness: what it is, in one line, with its link. On a yes, the setup does everything:
 
-- it installs the harness's plugin, `mainstay`, from the marketplace `bdridi`, the one Runwright comes from (it is
-  left alone when already installed);
+- it installs the harness's plugin, `mainstay`, from the marketplace `bdridi` (the plugin is left alone when already
+  installed; a machine that does not know that marketplace yet gets it on the same yes);
 - it makes active, in `~/.runwright/config.toml`, the lines of the five roles of the example (product, architect,
   developer, diagnoser, reviewer), which name the rules and skills from the plugin
   (`rules-and-skills-from-a-plugin.md`);
@@ -31,9 +31,11 @@ no is not remembered. As soon as one role names a rule or a skill, the director'
 nothing and touches nothing: all five at once on a yes, then the director removes a role by editing the file.
 
 **The example names the plugin.** The commented example of the machine's file and of each project's file
-(`config/example.toml`, written by `runwright config --complete`) names the rules and skills from the plugin
-`mainstay`, in place of the paths under `~/harness`: what the setup makes active and what a person uncomments by hand
-are the same lines.
+(`plugins/runwright/config/example.toml`, written by `runwright config --complete`) names the rules and skills from
+the plugin `mainstay`, in place of the paths under `~/harness`: in a new file, what the setup makes active and what a
+person uncomments by hand are the same lines. A file written before this feature keeps its commented lines under
+`~/harness`, which `runwright config --complete` never rewrites; the setup writes the example's values of today
+whatever those lines say.
 
 **The documentation says it on the way.** The README's *Installation* and the numbered steps of
 `docs/getting-started.md` say that Runwright ships bare and that the setup offers the harness. *Your own rules and
@@ -49,9 +51,10 @@ harness but the example file.
 Given a machine where no role names a rule or a skill, and the plugin `mainstay` not installed, when the person runs
 `/runwright:setup` and answers yes to the offer, then `mainstay` is installed, the tables of the five roles are active
 in `~/.runwright/config.toml` with the example's rules and skills, every other line of the file is unchanged, and
-`runwright instructions --role developer` asks to load the skills `tdd` and `clean-code` and gives the rules of the
-folders `tdd`, `clean-code` and `ddd` of the plugin; `runwright doctor` has no warning about them. Given `mainstay`
-already installed, then it is not installed again and the rest is the same.
+`runwright instructions --role developer` asks to load the skills `mainstay:tdd` and `mainstay:clean-code` and gives
+the rules of the folders `tdd`, `clean-code` and `ddd` of the plugin; `runwright doctor` has no warning about them. Given `mainstay`
+already installed, then it is not installed again and the rest is the same. Given a machine that does not know the
+marketplace `bdridi`, then the same yes adds it first.
 
 **C2: a no changes nothing, and the offer comes back only while every role is bare.** `@setup-offers-the-harness-C2`
 Given the machine of C1, when the person answers no, then no plugin is installed, `~/.runwright/config.toml` is
@@ -67,7 +70,9 @@ the other steps of the setup are reported as they went.
 **C4: the example and the documentation say the same thing as the setup.** `@setup-offers-the-harness-C4`
 Given a machine with no config, when `runwright setup` writes `~/.runwright/config.toml`, then the commented table of
 the developer names its rules and skills from the plugin `mainstay`, and no line of the file names `~/harness`; a
-project's file completed by `runwright config --complete` holds the same lines. The README's *Installation* and a
+project's file completed by `runwright config --complete` holds the same lines. Given a machine whose file was written
+before and still holds commented lines under `~/harness`, when the person answers yes to the offer, then the active
+lines name the plugin and the commented ones are left as they were. The README's *Installation* and a
 numbered step of `docs/getting-started.md` say the roles ship bare and that `/runwright:setup` offers the harness, and
 neither asks to clone it.
 
