@@ -136,8 +136,9 @@ claude plugin marketplace add bdridi/agent-plugins      # 1. the `bdridi` market
 claude plugin install runwright@bdridi                  # 2. the plugin (or `/plugin install runwright@bdridi`)
 ```
 
-The marketplace `bdridi/agent-plugins` only lists the plugin: Claude Code fetches it from `main` of this repo.
-To try an unpublished branch for one session: `claude --plugin-dir /path/to/the/clone`.
+The marketplace `bdridi/agent-plugins` only lists the plugin: Claude Code fetches it from `main` of this repo, the
+folder `plugins/runwright/` alone: what it holds is all a machine receives.
+To try an unpublished branch for one session: `claude --plugin-dir /path/to/the/clone/plugins/runwright`.
 
 3. In a new Claude Code session: **`/runwright:setup`**. The skill checks the tools, then runs `runwright
    setup` (the plugin's copy, `${CLAUDE_PLUGIN_ROOT}/bin/runwright setup`, as long as `runwright` is not in the
@@ -179,7 +180,7 @@ runwright upgrade
 ```
 
 Claude Code files each version in its own cache folder: without a new version in
-`.claude-plugin/plugin.json`, nothing changes. `runwright upgrade` then does, in order:
+`plugins/runwright/.claude-plugin/plugin.json`, nothing changes. `runwright upgrade` then does, in order:
 
 1. **refuses** from an agent session (`RUNWRIGHT_CALLER` set);
 2. **refuses** while a run is live (`running`, `waiting`, `escalated`), giving their ids: the launcher takes the
@@ -254,7 +255,7 @@ in-memory adapters, without GitHub, git worktrees nor tmux; `RUNWRIGHT_HOME` (de
 
 Layered merge, the closest wins:
 
-1. `config/default.toml` (the plugin: roles, trust levels, charters, capacity, queue, defaults);
+1. `plugins/runwright/config/default.toml` (the plugin: roles, trust levels, charters, capacity, queue, defaults);
 2. `~/.runwright/config.toml` (the machine, and the project registry `[projects.<alias>]`);
 3. `<project>/.runwright/config.toml` (the project: `proof`, `repos`, overridden roles, actions, `[fields]`, `[queue]`);
 4. the orders of a mission (```` ```toml # runwright ```` block of the Mission issue's body, table `[config]`).
@@ -269,8 +270,8 @@ captain take the same keys (`[agents.first-mate]`, machine only; `[agents.captai
 nothing. The config files carry, commented, an example to start from: the harness https://github.com/bdridi/harness
 attached to each role (see [Your own rules and skills](docs/getting-started.md#your-own-rules-and-skills)).
 
-A role has a **core**, its skill (`skills/<skill>/SKILL.md`: what the other nodes and the engine read), and a
-**method**, its way of working (`skills/<skill>/method.md`). The machine (`~/.runwright/roles/`) then the project
+A role has a **core**, its skill (`plugins/runwright/skills/<skill>/SKILL.md`: what the other nodes and the engine read), and a
+**method**, its way of working (`plugins/runwright/skills/<skill>/method.md`). The machine (`~/.runwright/roles/`) then the project
 (`<project>/.runwright/roles/`) may replace the method (`<role>.override.md`) or add to it (`<role>.extend.md`;
 `<role>.md` is read as an addition); the core, the charters, the gates and trust always win. The prompt of a
 turn cites these files; the first-mate, the captain and `/runwright:shape` ask for theirs with
@@ -287,18 +288,22 @@ version is no longer read: `runwright doctor` says so, and the rules and skills 
 python3 -m unittest discover -s tests
 ```
 
-A PR writes neither the version nor `release.md`: it adds a fragment `changes/<fix|feat>-<issue>-<slug>.md` (a
+The plugin, as a user receives it, is `plugins/runwright/`: its code, its skills and its workflows are developed there;
+tests, specs and docs stay outside (`AGENTS.md`, *Where things live*).
+
+A PR writes neither the version nor `plugins/runwright/release.md`: it adds a fragment `changes/<fix|feat>-<issue>-<slug>.md` (a
 note in English, see `changes/README.md`). On merge to `main`, the GitHub workflow `release` cuts the version,
 tags it `vX.Y.Z` and publishes the release. Runwright is also a Runwright project (`.runwright/`): its defects, filed
 by the first-mate or a captain (`runwright file-issue --runwright`), go to `heal`.
 
 Python 3.15, standard library only. Every port has a `fake` adapter: the tests never call the real
 GitHub, nor touch the real `~/.runwright` or `~/.local/bin`; real tmux only on a throwaway socket, real git only in
-temporary folders. The engine (`runwright/engine.py` and its
+temporary folders. The engine (`plugins/runwright/runwright/engine.py` and its
 satellites) has a budget of 500 lines, checked by `tests/test_engine_budget.py`. The repo rules are in `AGENTS.md`.
 
 To go further: `docs/vision.md` (the why), `docs/architecture.md` (the contract between modules),
-`docs/getting-started.md` (the first try), `docs/operating.md` (day to day), `release.md` (what is shipped).
+`docs/getting-started.md` (the first try), `docs/operating.md` (day to day), `plugins/runwright/release.md` (what is
+shipped).
 
 ## License
 
