@@ -57,5 +57,11 @@ class ProductPerimeterTest(unittest.TestCase):
             "Runwright status", "the product's Perimeter never says that it does not set a status on its own")
 
 
+class LaunchSkillTest(unittest.TestCase):
+    def test_the_launch_skill_is_not_played_by_a_session_playing_a_role(self):
+        skill = (PLUGIN / "skills" / "launch" / "SKILL.md").read_text(encoding="utf-8")
+        self.assertIn("A session playing a role never plays it", skill)
+
+
 if __name__ == "__main__":
     unittest.main()
