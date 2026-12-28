@@ -42,12 +42,19 @@ class WorkerLaunchesNothingTest(CliCase):
 
 
 class ProductPerimeterTest(unittest.TestCase):
-    def test_the_product_s_perimeter_forbids_launching_a_run(self):
+    def assert_perimeter_rule_about(self, subject: str, message: str) -> None:
         core = (PLUGIN / "skills" / "product" / "SKILL.md").read_text(encoding="utf-8")
         perimeter = re.search(r"^## Perimeter\n(.*?)(?=^## )", core, re.DOTALL | re.MULTILINE).group(1)
         rules = [block for block in perimeter.split("\n\n") if "never" in block.lower()]
-        self.assertTrue(any("runwright launch" in rule for rule in rules),
-                        "the product's Perimeter never says that it does not launch a run (`runwright launch`)")
+        self.assertTrue(any(subject in rule for rule in rules), message)
+
+    def test_the_product_s_perimeter_forbids_launching_a_run(self):
+        self.assert_perimeter_rule_about(
+            "runwright launch", "the product's Perimeter never says that it does not launch a run (`runwright launch`)")
+
+    def test_the_product_s_perimeter_forbids_setting_a_status_on_its_own(self):
+        self.assert_perimeter_rule_about(
+            "Runwright status", "the product's Perimeter never says that it does not set a status on its own")
 
 
 if __name__ == "__main__":
