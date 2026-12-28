@@ -103,6 +103,10 @@ svg.mk { width:16px; height:16px; vertical-align:-3px; flex:none; fill:none; str
 .rows .rw { display:block; padding:12px 14px; border-top:1px solid var(--line); color:inherit; } .rows a.rw:hover { background:var(--soft); text-decoration:none; }
 .rows .rw > * { display:block; margin-top:4px; } .rows .rw > :first-child { margin-top:0; }
 .rows .rw > [data-l]::before { content:attr(data-l) " "; font-size:12px; color:var(--muted); margin-right:6px; }
+/* a line with a second link: the title's link is stretched over the whole line, under the choices mark */
+.rows .rw.opens { position:relative; } .rows .rw.opens:hover { background:var(--soft); }
+.opens .open { color:inherit; } .opens .open:hover { text-decoration:none; } .opens .open::after { content:""; position:absolute; inset:0; }
+.chmark { position:relative; z-index:1; font-size:12px; font-weight:600; white-space:nowrap; }
 
 /* the Factory's fleet: a product, its lanes, what waits */
 .fleet .prod { padding:14px; border-top:1px solid var(--line); display:grid; gap:12px; }
@@ -475,14 +479,22 @@ function dropdown(name, label, options, chosen) {
 function runRow(run) {
   const live = (OV.live || []).find(r => r.id === run.id), asks = run.status === 'escalated';
   const progress = stepBars(run.steps ? run : live);
-  const item = `<b>${esc(nameOf(run))}</b>`;   // the row is the link to the run: no link inside it
-  return `<a class="rw line" href="${runHref(run.id)}">
-    <span>${item}<br><span class="m l">${esc(run.id)}</span></span>
+  return `<div class="rw line opens">
+    <span><a class="open" href="${runHref(run.id)}"><b>${esc(nameOf(run))}</b></a><br><span class="m l">${esc(run.id)}</span> ${choicesMark(run)}</span>
     <span data-l="Workflow">${esc(run.workflow)}</span><span data-l="Product">${esc(productName(run.project))}</span>
     <span data-l="Step">${progress}<span class="m">${esc(run.node || '')}</span></span>
     <span>${statusChip(run.status)} <span class="l">${esc(workerWords(run))}</span></span>
-    <span class="r num" data-l="Time">${dur(secs(run.started_at, isLive(run) ? null : run.updated_at))}</span><span class="r num" data-l="Cost">${usd(run.cost_usd)}</span></a>`;
+    <span class="r num" data-l="Time">${dur(secs(run.started_at, isLive(run) ? null : run.updated_at))}</span><span class="r num" data-l="Cost">${usd(run.cost_usd)}</span></div>`;
 }
+/* The choices listed on the issue (`choices`, null without any): the mark says how many and by whom, and opens the
+   comment. With several authors, the total then each share but the director's, what is left being theirs. */
+const SHARE_AUTHORS = ['product', 'architect', 'first-mate', 'captain'];
+function choicesText(by) {
+  const authors = Object.keys(by), count = plural(Object.values(by).reduce((total, n) => total + n, 0), 'choice');
+  if (authors.length === 1) return `${count} by ${authors[0]}`;
+  return [count, ...SHARE_AUTHORS.filter(author => by[author]).map(author => `${by[author]} by ${author}`)].join(', ');
+}
+const choicesMark = run => run.choices ? `<a class="ext chmark" href="${esc(run.choices.url)}" target="_blank" rel="noopener" title="Read the choices on GitHub">${esc(choicesText(run.choices.by))}</a>` : '';
 
 /* --- a run's journey, read from its journal ----------------------------------------------------------------------- */
 const GOOD = new Set(['ok', 'done', 'approved', 'approve', 'merged', 'green', 'ready', 'skipped', 'clean', 'published']);
@@ -608,7 +620,7 @@ function runFacts(d, now) {
     ${group('Who', [['Now', esc(isLive(run) ? nowWords(run, now) : STATUS[run.status]?.[0] || run.status)], ['Owner', esc(run.owner || '—')],
       ['Started', `${esc(ago(run.started_at))} <span class="l">· ${dur(secs(run.started_at, isLive(run) ? null : run.updated_at))} long</span>`], ['Cost', `<span class="num">${usd(run.cost_usd)}</span>${run.priced === false ? ' <span class="l">partly priced</span>' : ''}`]])}
     ${group('The rules', [trust ? ['Trust', `<b>${esc(trust)}</b>`] : null, gates ? ['Gates', gates] : null, run.mode ? ['Mode', esc(run.mode)] : null,
-      run.choices ? ['Choices', `<a class="ext" href="${esc(run.choices.url || '#')}" target="_blank" rel="noopener">listed on the issue</a>`] : null])}</div>`;
+      run.choices ? ['Choices', choicesMark(run)] : null])}</div>`;
 }
 function journeyTab(d, journey) {
   const detours = detoursOf(d, journey), multi = journey.repos.length > 1;

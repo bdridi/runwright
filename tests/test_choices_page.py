@@ -102,7 +102,8 @@ def _comment_links(html) -> list[tuple]:
 
 @unittest.skipUnless(shutil.which("node"), "node is not installed")
 class ChoicesMarkTest(unittest.TestCase):
-    """C1 to C3 of `choices-on-finished-runs`: the mark, on the line of a run and on its page."""
+    """The mark, on the line of a run and on its page: @choices-on-finished-runs-C1 @choices-on-finished-runs-C2
+    @choices-on-finished-runs-C3."""
 
     def test_the_line_of_a_run_says_how_many_choices_and_by_whom(self):
         self.assertIn("3 choices by product", _words(_line(_run(by={"product": 3}))))
