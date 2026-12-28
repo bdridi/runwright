@@ -47,7 +47,4 @@ No new word.
 
 ## Preview
 
-Agreed with the director on 2026-12-07 (`specs/features/project-list-search/`): `desktop-sidebar-search.png`,
-`phone-drawer-open.png`, `phone-overview-busy.png`. States: `busy-machine` (8 projects), `quiet-docked` (3).
-
-Preview code and fake-data states (shared by the ten features of the mission): `specs/features/dashboard-voyage/preview-reference.diff`, `specs/features/dashboard-voyage/states.js`.
+Agreed with the director on 2026-12-07. Its files were removed on 2026-12-28: the product is the reference.

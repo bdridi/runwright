@@ -45,7 +45,4 @@ No new word (role names are the engine's; "steering" groups first-mate and capta
 
 ## Preview
 
-Agreed with the director on 2026-12-07 (`specs/features/issue-cost-by-role/`): `desktop-run-cost-by-role.png`,
-`desktop-run-cost-tab.png`, `phone-run.png`. State: `busy-machine`.
-
-Preview code and fake-data states (shared by the ten features of the mission): `specs/features/dashboard-voyage/preview-reference.diff`, `specs/features/dashboard-voyage/states.js`.
+Agreed with the director on 2026-12-07. Its files were removed on 2026-12-28: the product is the reference.

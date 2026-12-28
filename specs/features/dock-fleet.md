@@ -55,6 +55,4 @@ replaced by one dot per live run and "⚓ N"; the existing words and buttons kee
 
 ## Preview
 
-Agreed with the director on 2026-12-09 (`specs/features/dock-fleet/`): `desktop-and-phone-states.png` and its 2x version show every state at
-desktop (1180 px) and phone (390 px): `busy-machine`, `one-run`, `empty-sea`, `crowded-harbour`, `docking`. The fake-data states and the
-page that draws them: `specs/features/dock-fleet/preview-states-and-build.py` (throwaway; it reads the real stylesheet and the real boat drawing of the dashboard).
+Agreed with the director on 2026-12-09. Its files were removed on 2026-12-28: the product is the reference.
