@@ -10,6 +10,8 @@ uncommenting its line is enough.
     complete(path, level) -> the report line
     is_set(path, table, key) -> whether the file itself gives the setting
     attached_roles(path) -> the roles the file itself names a rule or a skill for
+    example() -> the values of the example
+    attach_example(path) -> the roles whose example lines are now active in the file
     write_value(path, table, key, value)
 """
 
@@ -121,6 +123,22 @@ def _names_rules_or_skills(table: dict) -> bool:
     return any(isinstance(entries, (list, str)) and bool(entries) for entries in named)
 
 
+def example() -> dict:
+    """The values of `config/example.toml`: a harness attached to each role."""
+    return tomllib.loads(EXAMPLE.read_text(encoding="utf-8")) if EXAMPLE.is_file() else {}
+
+
+def attach_example(path: Path) -> list[str]:
+    """Make the example's rules and skills active for each of its roles; return these roles."""
+    roles = example()["roles"]
+    text = _text_of(path)
+    for role, keys in roles.items():
+        for key, value in keys.items():
+            text = _with_attached(text, ("roles", role), key, value)
+    _replace_text(path, text)
+    return list(roles)
+
+
 def _text_of(path: Path) -> str:
     return path.read_bytes().decode("utf-8") if path.is_file() else ""
 
@@ -145,8 +163,8 @@ def _replace_text(path: Path, text: str) -> None:
 
 def _completion(text: str, level: str) -> tuple[str, list[_Setting]]:
     headers, settings = _template(configs._DEFAULT.read_text(encoding="utf-8"))
-    example = tomllib.loads(EXAMPLE.read_text(encoding="utf-8")) if EXAMPLE.is_file() else {}
-    settings = [_exampled(setting, example) for setting in settings]
+    examples = example()
+    settings = [_exampled(setting, examples) for setting in settings]
     missing = _missing(text, [setting for setting in settings if _belongs(setting, level)])
     if not missing:
         return text, []
@@ -418,10 +436,64 @@ def _with_value(text: str, table: tuple, key: str, written: str) -> str:
     return "".join(statements)
 
 
+def _with_attached(text: str, table: tuple, key: str, value) -> str:
+    """The text where the commented header of the table and the commented line that gives this value are active."""
+    return _with_line_uncommented(_with_header_uncommented(text, table), table, key, value)
+
+
+def _with_header_uncommented(text: str, table: tuple) -> str:
+    lines = _lines(text)
+    at = _commented_header_of(lines, table)
+    if at is None or _header_of(lines, table) is not None:
+        return text
+    lines[at] = _uncommented([lines[at]])
+    return "".join(lines)
+
+
+def _with_line_uncommented(text: str, table: tuple, key: str, value) -> str:
+    """The first commented line of the table that gives this value, made active; the text as it is without one."""
+    lines = _lines(text)
+    header = _header_of(lines, table)
+    if header is None:
+        return text
+    for at in range(header + 1, _table_end(lines, header)):
+        if lines[at].startswith("#") and _gives(_uncommented([lines[at]]), key, value):
+            lines[at] = _uncommented([lines[at]])
+            break
+    return "".join(lines)
+
+
+def _header_of(lines: list[str], table: tuple) -> int | None:
+    """The line of the active header that opens the table."""
+    return next((at for at, found in _active_tables(lines).items() if found == table), None)
+
+
+def _commented_header_of(lines: list[str], table: tuple) -> int | None:
+    """The line of the first commented header of the table. One inside a multi-line value is not one."""
+    return next((at for at, line in enumerate(lines)
+                 if _commented_table(line) == table and _between_statements(lines, at)), None)
+
+
+def _table_end(lines: list[str], header: int) -> int:
+    """The next header, active or commented."""
+    active = _active_tables(lines)
+    return next((at for at in range(header + 1, len(lines)) if at in active or _commented_table(lines[at])),
+                len(lines))
+
+
+def _gives(line: str, key: str, value) -> bool:
+    return _parses(line) and tomllib.loads(line) == {key: value}
+
+
+def _lines(text: str) -> list[str]:
+    """The lines with their ends, cut on `\\n` only: `splitlines` also cuts on a U+2028 inside a comment."""
+    return re.findall(r"[^\n]*\n|[^\n]+", text)
+
+
 def _statements(text: str) -> list[str]:
     """The text cut into headers, assignments (on several lines when the value is), comments and empty lines."""
     found, statement = [], ""
-    for line in re.findall(r"[^\n]*\n|[^\n]+", text):
+    for line in _lines(text):
         statement += line
         if _parses(statement):
             found.append(statement)

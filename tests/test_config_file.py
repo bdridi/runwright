@@ -189,6 +189,26 @@ class AttachedRolesTest(_TemporaryFolders):
         self.assertEqual(["reviewer", "developer"], self.attached(text))
 
 
+class AttachExampleTest(_TemporaryFolders):
+    """`attach_example` makes the example's lines of the five roles active (#329)."""
+
+    ROLES = ["product", "architect", "developer", "diagnoser", "reviewer"]
+
+    def test_c1_a_new_machine_file_has_its_14_lines_uncommented_and_no_other_changed(self):
+        """@setup-offers-the-harness-C1"""
+        path = self.home / "config.toml"
+        config_file.complete(path, "machine")
+        before = path.read_text(encoding="utf-8")
+        self.assertEqual(self.ROLES, config_file.attach_example(path))
+        after = path.read_text(encoding="utf-8")
+        changed = [(old, new) for old, new in zip(before.split("\n"), after.split("\n"), strict=True) if old != new]
+        self.assertEqual(14, len(changed), changed)
+        for old, new in changed:
+            self.assertEqual(old, f"# {new}")
+        self.assertEqual(merge(tomllib.loads(before), config_file.example()), tomllib.loads(after))
+        self.assertEqual([], config_file.add_missing(path, "machine"))
+
+
 class CompletedTest(_TemporaryFolders):
     def test_c3_the_read_values_do_not_change(self):
         for text in ("", ORCHARD):
