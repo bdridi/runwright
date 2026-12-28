@@ -1,6 +1,9 @@
 """What the plugin's folder holds: only what runs (specs/features/plugin-ships-only-what-runs.md, ADR 0012)."""
 
 import os
+import shutil
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path, PurePosixPath
@@ -101,6 +104,50 @@ class GuardTest(unittest.TestCase):
 
     def test_the_repository_has_no_plugin_folder_at_its_root(self):
         self.assertEqual([], _back_at_the_root(PLUGIN.parent.parent))
+
+
+class InstalledAloneTest(unittest.TestCase):
+    """The folder copied alone, run with no way back to the repository: nothing it needs is outside it."""
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        root = Path(folder.name).resolve()
+        self.copy, self.home, self.project = root / "plugin", root / "home", root / "project"
+        shutil.copytree(PLUGIN, self.copy, ignore=shutil.ignore_patterns(*IGNORED))
+        self.home.mkdir()
+        self.project.mkdir()
+
+    def run_alone(self, *arguments, cwd: Path) -> str:
+        """The output of this Python run on `arguments`, which must succeed; no variable leads it elsewhere."""
+        env = {name: value for name, value in os.environ.items()
+               if name != "PYTHONPATH" and not name.startswith("RUNWRIGHT_")}
+        env |= {"HOME": str(self.home), "RUNWRIGHT_HOME": str(self.home / ".runwright")}
+        done = subprocess.run([sys.executable, *arguments], cwd=cwd, env=env, capture_output=True, text=True,
+                              timeout=60)
+        self.assertEqual(0, done.returncode, done.stderr)
+        return done.stdout
+
+    def runwright(self, *arguments: str) -> str:
+        return self.run_alone(str(self.copy / "bin" / "runwright"), *arguments, cwd=self.project)
+
+    def test_every_module_of_the_copy_imports(self):
+        """@plugin-ships-only-what-runs-C2"""
+        modules = [".".join(path.relative_to(self.copy).with_suffix("").parts).removesuffix(".__init__")
+                   for path in sorted((self.copy / "runwright").rglob("*.py")) if path.stem != "__main__"]
+        script = ("import importlib, sys\n"
+                  "for name in sys.argv[1:]: print(importlib.import_module(name).__file__)")
+        imported = self.run_alone("-c", script, *modules, cwd=self.copy).splitlines()
+        self.assertEqual([], [file for file in imported if not Path(file).is_relative_to(self.copy)])
+
+    def test_the_read_only_commands_run_from_the_copy(self):
+        """@plugin-ships-only-what-runs-C2"""
+        for command in (["--help"], ["workflows"], ["status"], ["config", "--effective"]):
+            with self.subTest(command=command):
+                self.runwright(*command)
+        instructions = self.runwright("instructions", "--role", "architect")
+        for file in ("SKILL.md", "method.md"):
+            self.assertIn(str(self.copy / "skills" / "architect" / file), instructions)
 
 
 if __name__ == "__main__":
