@@ -470,6 +470,17 @@ class NamedRulesAndSkillsTest(DoctorCase):
         self.assertEqual(["warning orchard: rules and skills: reviewer: rule 'rules/ours' not found -> fix the path, "
                           "or remove it from rules in [roles.reviewer]"], self.named_lines())
 
+    def test_c3_a_plugin_that_is_not_installed_is_warned_of_once(self):
+        """@rules-and-skills-from-a-plugin-C3"""
+        patcher = mock.patch.dict(os.environ, {"CLAUDE_CONFIG_DIR": str(self.root / "claude")})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        (self.home / "config.toml").write_text('[roles.developer]\nrules = ["mainstay:rules/tdd"]\n')
+        self.assertEqual(
+            ["warning machine: rules and skills: developer: rule 'mainstay:rules/tdd': the plugin 'mainstay' is not "
+             "installed -> install it in Claude Code (claude plugin install mainstay@<marketplace>), or remove the "
+             "entry in [roles.developer]"], self.named_lines())
+
 
 class OldPhilosophyTest(DoctorCase):
     """Runwright ships bare (#281): what is left of a philosophy is said, never silently ignored."""

@@ -81,8 +81,12 @@ skills = ["tdd", "clean-code"]                                           # names
   (a linked subfolder is not entered).
 - **A skill** is a folder with a `SKILL.md`. A name is looked up in `[skills] paths` (`~/.claude/skills`, then
   `~/.agents/skills`, by default); the role is asked to load it before it starts, with the path of its file.
+- **From a plugin**: a rule or a skill of a Claude Code plugin you installed for the user is named by the plugin, never
+  by the folder it is in: `"<plugin>:<path in the plugin>"` in `rules` (a file or a folder), `"<plugin>:<skill>"` in
+  `skills`. The next run after an upgrade of the plugin reads the new version. Two installed plugins of one name are
+  told apart by their marketplace, `<plugin>@<marketplace>:…`.
 - `[agents.first-mate]` and `[agents.captain]` take the same two keys. The first-mate serves every project: only the
-  machine's file names what it reads, by absolute paths.
+  machine's file names what it reads, by absolute paths or from a plugin.
 - A project's `.runwright/config.toml` may give its own list for a role: it replaces the machine's. A relative path
   counts from the project's folder, so a project shared with a team commits its rules and names them.
 

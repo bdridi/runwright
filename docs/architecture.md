@@ -41,6 +41,8 @@ plugins/runwright/              the plugin, exactly as a user receives it, publi
     roles.py                      the role table (skill, cli, model, allowed results) and the prompt of a turn
     named.py                      the rules and skills the config names for a role or an agent, wherever they live:
                                   the files, the section of the prompt, what could not be read (§5)
+    installed_plugins.py          where Claude Code has installed a plugin, or why it gives no folder; `named.py` alone
+                                  calls it (§5, ADR 0013)
     instructions.py               the resolution of a role layer by layer (core, method, extends), the instruction files
                                   of a project and their fingerprint
     isolation.py                  the variables that separate the parallel runs of a project: slot and ports (§10)
@@ -393,7 +395,16 @@ the file), then each rule under `### Rule <id>`. The first line of a prompt name
 `Load the skill /runwright:<skill> (<path>) and play the role <role>.`, so nothing relies on one agent tool.
 The agents have the same keys: `[agents.captain]`, machine then project, and `[agents.first-mate]`, read from the
 machine's config alone (it serves every project: a project's file never names anything for it, and a relative path is
-a problem); both read them through `runwright instructions`. `runwright doctor` warns of each problem (`rules and
+a problem); both read them through `runwright instructions`.
+An entry of either key may instead come from a Claude Code plugin (ADR 0013): `<plugin>:<what>`, or
+`<plugin>@<marketplace>:<what>` when two installed plugins have one name. Any other entry is a path or a name as above,
+so a relative path whose first folder holds a `:` is written `./<path>`. For a rule, `<what>` is a file or a folder
+strictly inside the plugin's folder; for a skill, its name, read at `skills/<what>/SKILL.md`, and the turn is given
+`<plugin>:<what>`. Such an entry waits for no project. The folder is the `installPath` of the plugin's `user` entry in
+`<CLAUDE_CONFIG_DIR or ~/.claude>/plugins/installed_plugins.json` (version 2), read at each resolution and never cached
+(`runwright/installed_plugins.py`), so the run after an upgrade reads the new version. Five cases give a problem and
+nothing from the entry: the plugin is not installed (an absent list included), is installed for a project only, shares
+its name with another, the list cannot be read, or the entry is not found in the plugin. `runwright doctor` warns of each problem (`rules and
 skills`; a project says only what the machine did not already say, and a relative path of the machine's config is
 checked with each project). A launch never refuses for one: `run_started` carries `unread`, one line per problem of
 the run's roles, only when there is one, and `runwright launch` and `runwright next` print it from there.
