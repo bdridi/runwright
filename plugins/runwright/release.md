@@ -1,5 +1,11 @@
 # Release notes
 
+## 0.90.1
+
+### Fixes
+
+- Runs list mark and "With choices" filter are back on the dashboard (#323)
+
 ## 0.90.0
 
 ### Features
