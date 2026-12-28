@@ -1,30 +1,29 @@
 """Tests of `qualify` (#124): an Opportunity studied as a product hypothesis, with a verdict among five."""
 
 import unittest
-from pathlib import Path
 from types import SimpleNamespace
 
 from runwright import actions, workflow
 from runwright.adapters.fake_code_host import FakeCodeHost
 from runwright.engine import Run, RunState
 from runwright.roles import load_roles
+from tests import PLUGIN
 from tests.test_e2e import PROJECT, BenchWithoutCi, done
 from tests.test_rework import ReworkCase
 
 FIVE = "pursue, reshape, not yet, drop, director decides"
-ROOT = Path(__file__).resolve().parent.parent
 SECTIONS = ("Hypothesis", "Value", "Limits", "Alternatives", "do nothing", "Improvements", "Architect's view", "Proof")
 
 
 def _prompts() -> dict:
     """The instructions of the `qualify.yaml` nodes that play a role."""
-    nodes = workflow.load(ROOT / "workflows" / "qualify.yaml").nodes
+    nodes = workflow.load(PLUGIN / "workflows" / "qualify.yaml").nodes
     return {name: node.prompt for name, node in nodes.items() if node.prompt}
 
 
 def _in_qualify(role) -> str:
     """The "In qualify" section of a role's skill."""
-    skill = (ROOT / "skills" / role / "SKILL.md").read_text(encoding="utf-8")
+    skill = (PLUGIN / "skills" / role / "SKILL.md").read_text(encoding="utf-8")
     return skill.split("## In qualify")[1].split("\n## ")[0]
 
 
@@ -207,7 +206,7 @@ class ReplayQualify(ReworkCase):
         self.comment_after(first, self.COMMENT, 90)
 
     def play(self, run_id) -> str:
-        flow = workflow.load(ROOT / "workflows" / "qualify.yaml")
+        flow = workflow.load(PLUGIN / "workflows" / "qualify.yaml")
         state = RunState(**self.store.load_run(run_id))
         return Run(flow, state, self.ports, actions.registry(self.config), load_roles(self.config)).play(wait=False)
 

@@ -8,10 +8,11 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-PRODUCT = ("runwright", "bin", "config", "workflows", "skills", "plugins", ".claude-plugin", ".runwright",
+PRODUCT = ("bin", "plugins", ".claude-plugin", ".runwright", "tools",
            "README.md", "AGENTS.md", "docs/getting-started.md", "docs/operating.md", "docs/architecture.md",
            "docs/vision.md")
 NOT_OURS = ("vendor", "__pycache__")  # third-party files (minified code holds any four letters), compiled files
+HISTORY = "release.md"
 
 
 class NoOrcaTest(unittest.TestCase):
@@ -26,7 +27,8 @@ class NoOrcaTest(unittest.TestCase):
 def _files(place: Path) -> list[Path]:
     """The files of a folder, or the file itself; a linked folder is read where it really is."""
     found = [place] if place.is_file() else sorted(place.rglob("*"))
-    return [path for path in found if path.is_file() and not set(NOT_OURS) & set(path.relative_to(ROOT).parts)]
+    return [path for path in found if path.is_file() and path.name != HISTORY
+            and not set(NOT_OURS) & set(path.relative_to(ROOT).parts)]
 
 
 def _names_orca(path: Path) -> bool:

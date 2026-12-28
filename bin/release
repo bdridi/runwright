@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Release a version from the fragments of `changes/` (runwright/release.py); write `X.Y.Z` on the output and the notes
+"""Release a version from the fragments of `changes/` (tools/release.py); write `X.Y.Z` on the output and the notes
 in the file given as argument. Without a fragment: write nothing, exit with 0."""
 
 import sys
@@ -8,7 +8,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from runwright.release import release  # noqa: E402
+from tools.release import release  # noqa: E402
 
 if __name__ == "__main__":
     released = release(ROOT)

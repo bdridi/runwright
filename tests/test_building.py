@@ -19,6 +19,7 @@ from runwright.adapters.fake_worktrees import FakeWorktrees
 from runwright.adapters.sqlite_store import SqliteStore
 from runwright.config import load_config
 from runwright.engine import Ports
+from tests import PLUGIN
 from tests.test_launch import ORDERS, PROJECT, make_ports
 
 NOW = datetime(2026, 12, 1, tzinfo=timezone.utc)
@@ -647,7 +648,7 @@ class ProjectDirectorStatusTest(BuildingCase):
         (Path(folder) / ".runwright" / "workflows").mkdir(parents=True)
         (Path(folder) / ".runwright" / "config.toml").write_text(
             f'project = "{PROJECT}"\n[queue]\ndirector = ["to-spike"]\n[triggers]\n"to-spike.*" = "spike"\n')
-        smallest = (Path(__file__).resolve().parent.parent / "workflows" / "qualify.yaml").read_text()
+        smallest = (PLUGIN / "workflows" / "qualify.yaml").read_text()
         (Path(folder) / ".runwright" / "workflows" / "spike.yaml").write_text(smallest.replace("name: qualify", "name: spike", 1))
         self.config.update({**load_config(folder), "project_dir": folder})
         self.host.add_issue(PROJECT, 70, type="Task", fields={"Runwright Status": "to-spike", "Runwright Size": "small"})

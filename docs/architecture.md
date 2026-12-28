@@ -6,114 +6,120 @@
 ## 1. The repo tree
 
 ```
-.claude-plugin/plugin.json      name "runwright"; published from the marketplace `bdridi/agent-plugins`
-                                (`runwright@bdridi`)
+plugins/runwright/              the plugin, exactly as a user receives it, published from the marketplace
+                                `bdridi/agent-plugins` (`runwright@bdridi`), which points at this folder (ADR 0012).
+                                It reads no file above it. The paths indented below are relative to it, as are
+                                those of the other sections
+  .claude-plugin/plugin.json      name "runwright", its version (written by the release)
+  LICENSE
+  release.md                      the notes of each version (written by the release)
+  bin/runwright                   the CLI entry point: python3, adds the plugin's folder to sys.path
+  bin/runwright-launcher          the launcher copied to ~/.local/bin/runwright: runs the bin/runwright of the highest
+                                  version in the Claude Code cache (standalone, no import of runwright)
+  config/default.toml             the default configuration (roles, trust levels, charters, capacity, defaults)
+  workflows/*.yaml                the built-in workflows: shape, build, quick, strict-quick, heal, qualify, spike
+  skills/<name>/SKILL.md          roles (product, architect, developer, diagnoser, reviewer), agents (first-mate, captain),
+                                  design guides (ddd, ux), setup, upgrade, init-project
+  runwright/
+    yamlish.py                    parser of the YAML subset (indented blocks only)
+    workflow.py                   loads and validates a workflow -> Workflow (graph); finds its files by layer (plugin < machine < project)
+    blocks.py                     the building blocks of a workflow for the Shipyard: actions (plugin, project), roles of the effective config, gates, ends
+    commands.py                   the director's commands for the Shipyard: the slash commands (`usage` / `examples` header of the skills), the terminal commands (`examples=` of their declaration in the CLI)
+    shipyard.py                   the Shipyard: the workflows of a scope (layer, validity, YAML, drawing, *uncommitted* mark) and its building blocks (`blocks`) read-only; `check` (verdict of a text) and `save` (writes a workflow file of the machine or the project, never git nor GitHub); `load_file` gives the verdict of `runwright workflows` (ADR 0005)
+    engine.py                     the run: dumbly executes a workflow (budget of 500 lines with its satellites, `tests/test_engine_budget.py`; imports neither GitHub nor tmux)
+    specs.py                      where a project's specs live (`[specs] dir`): the root, the line its readers are given, the stop on specs left at the home root (§12)
+    scope.py                      pure multi-repo logic: repos in play, focus, home repo, locations (§11)
+    units.py                      the units of a node (per repo or per branch) and their combination
+    choices.py                    the choices of a run and the losses its roles found: the report's check and its true author (`runwright report`), the list, the text of the issue's comment and the merge gate's reason (`list_choices`); pure logic, the engine does not import it (`roles.py` puts its closed list in the prompts)
+    issue_block.py                reads and writes the ```` ```toml # runwright ```` block of an issue (a Mission issue's orders included)
+    backlog.py                    the backlog labels a project declares (`[backlog] label_prefixes`): the line its agents read in `runwright instructions`, the `capability:<slug>` labels a shaping creates (not in the engine)
+    drafts.py                     the format of the published issues (ADR 0005): drafts of a JSON or of the ```` ```json # runwright-drafts ```` block, dependency order, bodies, queue value, the issues a draft answers; pure logic, shared by `publish_issues` and `runwright drafts`
+    triggers.py                   the `[triggers]` table: which workflow the status of an issue starts (`resolve`, `route_for`, `errors`); the engine does not import it (§13)
+    rework.py                     the director's return (`rework`): the run it replays and its comments as instruction; the engine does not import it (§13)
+    messages.py                   envelopes: Message, Report, Escalation, Remedy; their (de)serialisation
+    actions.py                    the built-in deterministic actions, by name
+    roles.py                      the role table (skill, cli, model, allowed results) and the prompt of a turn
+    named.py                      the rules and skills the config names for a role or an agent, wherever they live:
+                                  the files, the section of the prompt, what could not be read (§5)
+    instructions.py               the resolution of a role layer by layer (core, method, extends), the instruction files
+                                  of a project and their fingerprint
+    isolation.py                  the variables that separate the parallel runs of a project: slot and ports (§10)
+    config.py                     reads config/default.toml + ~/.runwright/config.toml + <project>/.runwright/config.toml (merge);
+                                  the project registry of the machine (`[projects.<alias>]`: `project`, `path`)
+                                  `[specs] dir` (default `specs`): the root of the specs from the home repo's folder, `.` for that folder (§12)
+    config_file.py                the commented config file: every setting of the defaults (their text), added as a comment
+                                  to a project's or the machine's file; a role's `rules` and `skills` with the values
+                                  of the example harness (`config/example.toml`)
+    routing.py                    the single addressing rule (§6), the agents that judge
+    dock.py                       the dock: state of the machine before an upgrade, its transitions (§8.4)
+    launch.py                     the launch command (capacity, owner, Blocked by, trust); missions
+    trust.py                      the trust levels and the policy of each gate, resolved at launch (§4.1)
+    filing.py                     `runwright file-issue` without an observation: an ordinary issue, of any type
+    defects.py                    `runwright file-issue`: signature, deduplication, recurrence, template (§8.2)
+    monitor.py                    the monitor loop: two cadences (§8), its probes (§13)
+    round_cache.py                the code host reads of a monitor round, made once: one list of open issues per project
+    costs.py                      the cost of the sessions: workers of a run, interactive shaping, steering (§7.1)
+    transcripts.py                reads the Claude Code logs (~/.claude/projects): first prompt, responses, marks
+    pricing.py                    the price of a response at the API rate, its tokens by type
+    quota.py                      the Claude quota (5 h / 7 d windows) noted by `runwright statusline`; its reading
+    escalations.py                delivery of an escalation; redelivery of the undelivered ones
+    machine.py                    `runwright setup`: ~/.runwright, the launcher, the terminals of the first-mate,
+                                  the monitor and the dashboard
+    upgrade.py                    `runwright upgrade`: guards, lock, version, completed config files, notification
+                                  (or restart) of the agents, relaunch of the dashboard and the monitor, release notes
+    bridge.py                     `runwright bridge`: builds the view on its own tmux server (`runwright-bridge`: the sidebar, and a
+                                  client of Runwright's server nested beside it) and attaches the director to it; only a view,
+                                  it speaks to tmux itself, not through the `Sessions` port
+                                  `--open`: the same in a new window of the director's terminal application
+    terminal_window.py            opens a command in a new window of Terminal, iTerm2, WezTerm, Ghostty or kitty: which are
+                                  installed, whether there is a screen; knows nothing of the bridge
+    sidebar.py                    the bridge's left pane: the windows that carry a handle, by project, with the agent tool
+                                  and the model written on each (`@runwright_cli`, `@runwright_model`); its view (scroll,
+                                  frame), the mouse and the keys, and the session it shows, which it names in the header
+                                  (`@bridge_title`, the top border of the right pane); the only module that needs `curses`
+    cells.py                      the width of a text in cells of the terminal, as tmux draws it; its cut to a width
+    folder_trust.py               `runwright trust`: each agent tool asks its question once, in a session the director attends
+    tool_trust.py                 whether an agent tool (Claude Code) trusts a folder: read in its file, never written
+    capacity.py                   the lanes by family: how many, from which layer, who occupies them, what is refused (§8.5)
+    doctor.py                     `runwright doctor`: the read-only health check of the machine and the projects
+    doctor_report.py              its last report, `~/.runwright/doctor.json`: written by the CLI and the monitor, read by
+                                  the dashboard (ADR 0003)
+    waiting_snapshot.py           the ready issues waiting to start, `~/.runwright/waiting.json`: written by the
+                                  monitor, read by the dashboard (ADR 0007)
+    effective.py                  `runwright config --effective`: the config layer by layer, what a launch would resolve
+    cli.py                        the subcommands of bin/runwright
+    ports/code_host.py            Protocol CodeHost + dataclasses
+    ports/mail.py                 Protocol Mail: the mailboxes, by address (ADR 0010)
+    ports/worktrees.py            Protocol Worktrees: the folder of a run's branch (ADR 0009)
+    ports/sessions.py             Protocol Sessions: where the agents run, can be seen and typed to (ADR 0011) + Worker;
+                                  `open_terminal(…, cli="", model="")`: the agent tool and the model it runs, only shown
+    ports/event_store.py          Protocol EventStore + dataclasses
+    adapters/fake_code_host.py    in memory
+    adapters/github.py            through `gh` (subprocess)
+    adapters/fake_mail.py         in memory: the mailboxes, and what went through them
+    adapters/fake_worktrees.py    in memory: the paths, no folder
+    adapters/git_worktrees.py     through `git` (subprocess), under `~/.runwright/worktrees/`
+    adapters/fake_sessions.py     in memory: workers, sessions; scriptable (programmed worker answers)
+    adapters/tmux.py              through `tmux` (subprocess): a session is a window of Runwright's own server
+                                  (`@runwright`), its agent the pane that carries the handle, whatever stands beside it;
+                                  the agent's tool and model are on the window too, each when there is one, for the bridge
+    adapters/sqlite_mail.py       the mail in SQLite, `~/.runwright/mail.db` (§7.2)
+    adapters/sqlite_store.py      SQLite; `:memory:` serves as the fake
+    dashboard/server.py           http.server, read-only on the database, 127.0.0.1; only writes: the dock (§8.4) and, through the caller's `shipyard` provider, `POST /api/shipyard/check` (the verdict of a text) and `/save` (the file of a workflow: the only thing the server has written, never a commit); four reads outside the database: `GET /api/shipyard/workflows`, `/workflow`, `/blocks` and `/commands`, returned by the same provider
+    dashboard/box_office.py       the Costs page: runs (workflow, role, model, distribution, day, top) and steering
+    dashboard/programme.py        the programme of a mission: the drafts of its preparation, the sub-issues of its Mission issue and its navigation
+    dashboard/run_list.py         the list of the Workflows page: the runs of a scope filtered, counted and paginated in SQL
+    dashboard/at_work.py          who holds a live run (agent, script, the one deciding), deduced without recording anything (ADR 0003, 0004)
+    dashboard/issue_cost.py       what an issue cost over all its runs, by role, keyed by project + issue (ADR 0003, decision 5)
+    dashboard/index.html          the page: Portfolio, the four areas (the Factory is built, the others say "soon") and the Platform
 .claude-plugin/marketplace.json the repo's own marketplace, which lists only `runwright-shape`
 plugins/runwright-shape/        the second plugin, "shape light" (ADR 0005, §14): `plugin.json` (name
                                 "runwright-shape", without `version`: each commit is one), its only own file
                                 `skills/shape-light/SKILL.md`, and relative symbolic links, never copies,
-                                to `runwright`, `config` and `skills/{product,architect}`, and `cli`
-                                to `bin` (claude.ai refuses a plugin that has a `bin/` folder)
-bin/runwright                   the CLI entry point: python3, adds the repo root to sys.path
-bin/runwright-launcher          the launcher copied to ~/.local/bin/runwright: runs the bin/runwright of the highest
-                                version in the Claude Code cache (standalone, no import of runwright)
-config/default.toml             the default configuration (roles, trust levels, charters, capacity, defaults)
-workflows/*.yaml                the built-in workflows: shape, build, quick, strict-quick, heal, qualify, spike
-skills/<name>/SKILL.md          roles (product, architect, developer, diagnoser, reviewer), agents (first-mate, captain),
-                                design guides (ddd, ux), setup, upgrade, init-project
-runwright/
-  yamlish.py                    parser of the YAML subset (indented blocks only)
-  workflow.py                   loads and validates a workflow -> Workflow (graph); finds its files by layer (plugin < machine < project)
-  blocks.py                     the building blocks of a workflow for the Shipyard: actions (plugin, project), roles of the effective config, gates, ends
-  commands.py                   the director's commands for the Shipyard: the slash commands (`usage` / `examples` header of the skills), the terminal commands (`examples=` of their declaration in the CLI)
-  shipyard.py                   the Shipyard: the workflows of a scope (layer, validity, YAML, drawing, *uncommitted* mark) and its building blocks (`blocks`) read-only; `check` (verdict of a text) and `save` (writes a workflow file of the machine or the project, never git nor GitHub); `load_file` gives the verdict of `runwright workflows` (ADR 0005)
-  engine.py                     the run: dumbly executes a workflow (budget of 500 lines with its satellites, `tests/test_engine_budget.py`; imports neither GitHub nor tmux)
-  specs.py                      where a project's specs live (`[specs] dir`): the root, the line its readers are given, the stop on specs left at the home root (§12)
-  scope.py                      pure multi-repo logic: repos in play, focus, home repo, locations (§11)
-  units.py                      the units of a node (per repo or per branch) and their combination
-  choices.py                    the choices of a run and the losses its roles found: the report's check and its true author (`runwright report`), the list, the text of the issue's comment and the merge gate's reason (`list_choices`); pure logic, the engine does not import it (`roles.py` puts its closed list in the prompts)
-  issue_block.py                reads and writes the ```` ```toml # runwright ```` block of an issue (a Mission issue's orders included)
-  backlog.py                    the backlog labels a project declares (`[backlog] label_prefixes`): the line its agents read in `runwright instructions`, the `capability:<slug>` labels a shaping creates (not in the engine)
-  drafts.py                     the format of the published issues (ADR 0005): drafts of a JSON or of the ```` ```json # runwright-drafts ```` block, dependency order, bodies, queue value, the issues a draft answers; pure logic, shared by `publish_issues` and `runwright drafts`
-  triggers.py                   the `[triggers]` table: which workflow the status of an issue starts (`resolve`, `route_for`, `errors`); the engine does not import it (§13)
-  rework.py                     the director's return (`rework`): the run it replays and its comments as instruction; the engine does not import it (§13)
-  messages.py                   envelopes: Message, Report, Escalation, Remedy; their (de)serialisation
-  actions.py                    the built-in deterministic actions, by name
-  roles.py                      the role table (skill, cli, model, allowed results) and the prompt of a turn
-  named.py                      the rules and skills the config names for a role or an agent, wherever they live:
-                                the files, the section of the prompt, what could not be read (§5)
-  instructions.py               the resolution of a role layer by layer (core, method, extends), the instruction files
-                                of a project and their fingerprint
-  isolation.py                  the variables that separate the parallel runs of a project: slot and ports (§10)
-  config.py                     reads config/default.toml + ~/.runwright/config.toml + <project>/.runwright/config.toml (merge);
-                                the project registry of the machine (`[projects.<alias>]`: `project`, `path`)
-                                `[specs] dir` (default `specs`): the root of the specs from the home repo's folder, `.` for that folder (§12)
-  config_file.py                the commented config file: every setting of the defaults (their text), added as a comment
-                                to a project's or the machine's file; a role's `rules` and `skills` with the values
-                                of the example harness (`config/example.toml`)
-  routing.py                    the single addressing rule (§6), the agents that judge
-  dock.py                       the dock: state of the machine before an upgrade, its transitions (§8.4)
-  launch.py                     the launch command (capacity, owner, Blocked by, trust); missions
-  trust.py                      the trust levels and the policy of each gate, resolved at launch (§4.1)
-  filing.py                     `runwright file-issue` without an observation: an ordinary issue, of any type
-  defects.py                    `runwright file-issue`: signature, deduplication, recurrence, template (§8.2)
-  release.py                    the release on merge: the fragments of `changes/` become a version (§8.3)
-  monitor.py                    the monitor loop: two cadences (§8), its probes (§13)
-  round_cache.py                the code host reads of a monitor round, made once: one list of open issues per project
-  costs.py                      the cost of the sessions: workers of a run, interactive shaping, steering (§7.1)
-  transcripts.py                reads the Claude Code logs (~/.claude/projects): first prompt, responses, marks
-  pricing.py                    the price of a response at the API rate, its tokens by type
-  quota.py                      the Claude quota (5 h / 7 d windows) noted by `runwright statusline`; its reading
-  escalations.py                delivery of an escalation; redelivery of the undelivered ones
-  machine.py                    `runwright setup`: ~/.runwright, the launcher, the terminals of the first-mate,
-                                the monitor and the dashboard
-  upgrade.py                    `runwright upgrade`: guards, lock, version, completed config files, notification
-                                (or restart) of the agents, relaunch of the dashboard and the monitor, release notes
-  bridge.py                     `runwright bridge`: builds the view on its own tmux server (`runwright-bridge`: the sidebar, and a
-                                client of Runwright's server nested beside it) and attaches the director to it; only a view,
-                                it speaks to tmux itself, not through the `Sessions` port
-                                `--open`: the same in a new window of the director's terminal application
-  terminal_window.py            opens a command in a new window of Terminal, iTerm2, WezTerm, Ghostty or kitty: which are
-                                installed, whether there is a screen; knows nothing of the bridge
-  sidebar.py                    the bridge's left pane: the windows that carry a handle, by project, with the agent tool
-                                and the model written on each (`@runwright_cli`, `@runwright_model`); its view (scroll,
-                                frame), the mouse and the keys, and the session it shows, which it names in the header
-                                (`@bridge_title`, the top border of the right pane); the only module that needs `curses`
-  cells.py                      the width of a text in cells of the terminal, as tmux draws it; its cut to a width
-  folder_trust.py               `runwright trust`: each agent tool asks its question once, in a session the director attends
-  tool_trust.py                 whether an agent tool (Claude Code) trusts a folder: read in its file, never written
-  capacity.py                   the lanes by family: how many, from which layer, who occupies them, what is refused (§8.5)
-  doctor.py                     `runwright doctor`: the read-only health check of the machine and the projects
-  doctor_report.py              its last report, `~/.runwright/doctor.json`: written by the CLI and the monitor, read by
-                                the dashboard (ADR 0003)
-  waiting_snapshot.py           the ready issues waiting to start, `~/.runwright/waiting.json`: written by the
-                                monitor, read by the dashboard (ADR 0007)
-  effective.py                  `runwright config --effective`: the config layer by layer, what a launch would resolve
-  cli.py                        the subcommands of bin/runwright
-  ports/code_host.py            Protocol CodeHost + dataclasses
-  ports/mail.py                 Protocol Mail: the mailboxes, by address (ADR 0010)
-  ports/worktrees.py            Protocol Worktrees: the folder of a run's branch (ADR 0009)
-  ports/sessions.py             Protocol Sessions: where the agents run, can be seen and typed to (ADR 0011) + Worker;
-                                `open_terminal(…, cli="", model="")`: the agent tool and the model it runs, only shown
-  ports/event_store.py          Protocol EventStore + dataclasses
-  adapters/fake_code_host.py    in memory
-  adapters/github.py            through `gh` (subprocess)
-  adapters/fake_mail.py         in memory: the mailboxes, and what went through them
-  adapters/fake_worktrees.py    in memory: the paths, no folder
-  adapters/git_worktrees.py     through `git` (subprocess), under `~/.runwright/worktrees/`
-  adapters/fake_sessions.py     in memory: workers, sessions; scriptable (programmed worker answers)
-  adapters/tmux.py              through `tmux` (subprocess): a session is a window of Runwright's own server
-                                (`@runwright`), its agent the pane that carries the handle, whatever stands beside it;
-                                the agent's tool and model are on the window too, each when there is one, for the bridge
-  adapters/sqlite_mail.py       the mail in SQLite, `~/.runwright/mail.db` (§7.2)
-  adapters/sqlite_store.py      SQLite; `:memory:` serves as the fake
-  dashboard/server.py           http.server, read-only on the database, 127.0.0.1; only writes: the dock (§8.4) and, through the caller's `shipyard` provider, `POST /api/shipyard/check` (the verdict of a text) and `/save` (the file of a workflow: the only thing the server has written, never a commit); four reads outside the database: `GET /api/shipyard/workflows`, `/workflow`, `/blocks` and `/commands`, returned by the same provider
-  dashboard/box_office.py       the Costs page: runs (workflow, role, model, distribution, day, top) and steering
-  dashboard/programme.py        the programme of a mission: the drafts of its preparation, the sub-issues of its Mission issue and its navigation
-  dashboard/run_list.py         the list of the Workflows page: the runs of a scope filtered, counted and paginated in SQL
-  dashboard/at_work.py          who holds a live run (agent, script, the one deciding), deduced without recording anything (ADR 0003, 0004)
-  dashboard/issue_cost.py       what an issue cost over all its runs, by role, keyed by project + issue (ADR 0003, decision 5)
-  dashboard/index.html          the page: Portfolio, the four areas (the Factory is built, the others say "soon") and the Platform
+                                to `runwright`, `config` and `skills/{product,architect}` of
+                                `plugins/runwright/`, and `cli` to its `bin` (claude.ai refuses a plugin that has a `bin/` folder)
+tools/release.py                the release on merge: the fragments of `changes/` become a version (§8.3); with
+bin/release                     its entry point, outside the plugin: only the release uses them
 tests/test_*.py                 unittest, `python3 -m unittest discover -s tests`
 ```
 
@@ -596,7 +602,7 @@ nothing and says so; it warns if `~/.local/bin` is not in the `PATH`.
    already set `--park-gated` is kept) then refusal, with their ids and when to run it again, without `--force`: the launcher resolves the
    version at each call, a worker launched before the upgrade would report to code newer than that of its run;
 3. lock `~/.runwright/upgrade.lock` (`launch` and `resume` refuse while it exists), removed even on error;
-4. version: that of the code being run (`.claude-plugin/plugin.json`), the previous one in `~/.runwright/version`
+4. version: that of the code being run (the plugin's `.claude-plugin/plugin.json`), the previous one in `~/.runwright/version`
    (absent = unknown), written at the end; identical → `already on X`, launcher refreshed, configs completed and bridge reopened, nothing else;
 5. reinstalls the launcher, then completes (`config_file.add_missing`, as comments only) `~/.runwright/config.toml`
    and the `.runwright/config.toml` of each registered project; the report lists the settings added per file, or says in
@@ -645,11 +651,12 @@ signatures of the closed defects of that repo every `[defects] recheck_minutes`;
 one of them, seen on a version that contains the fix (or whose fix is unknown), sends
 `defect.recurred` to the first-mate, once per issue and per run: it files it again, which reopens it.
 
-### 8.3 The release on merge (`runwright/release.py`, `bin/release`, `.github/workflows/release.yml`)
+### 8.3 The release on merge (`tools/release.py`, `bin/release`, `.github/workflows/release.yml`)
 
 A PR never writes the version: it adds `changes/<fix|feat>-<issue>-<slug>.md` (its note, in English). On merge
 to `main`, the GitHub workflow `release` runs the tests then `bin/release`: version bumped (minor if there is a
-`feat`, else patch), `## X.Y.Z` section at the top of `release.md` (Features then Fixes, each note followed by
+`feat`, else patch), both written in `plugins/runwright/`: `.claude-plugin/plugin.json` and the `## X.Y.Z` section at
+the top of `release.md` (Features then Fixes, each note followed by
 `(#<issue>)`), fragments removed; the workflow commits `chore: release X.Y.Z`, tags `vX.Y.Z` and publishes the GitHub
 release. Without a fragment, nothing. The machines only move at the director's `/runwright:upgrade`.
 
@@ -866,7 +873,7 @@ The monitor observes and sends facts; the first-mate (or the captain) launches; 
 
 `/runwright:need "<idea>"` (skill `need`) files one need in the director's session, with no run, no workspace and no engine. The skill loads the product role; its judgment (the type table, the backlog labels, the body and its context section) is the section `Filing a need (outside any run)` of the product core. It files with `runwright file-issue --status none --caller product`, nothing in the specs, no commit; a duplicate or a close neighbour among the open issues gets a comment (`gh issue comment`) instead of a second issue.
 
-**Shape light** (`/runwright-shape:shape-light`, `plugins/runwright-shape/`) is the cloud version of `/runwright:shape`, for a Claude session without a machine and without a launcher: the same steps (framing with the product role, the architect's advice through a subagent), on the session's branch, without `runwright workspace`, one commit per feature and per ADR. Its two commands are the resolver, `RUNWRIGHT_HOME="$(mktemp -d)" python3 "<plugin root>/cli/runwright" instructions --role <role>`, and `drafts` (§8), run the same way: the empty `RUNWRIGHT_HOME` sets aside any machine layer, the project layers apply above the plugin's. `runwright/` and `bin/runwright` stay runnable under Python 3.11.
+**Shape light** (`/runwright-shape:shape-light`, `plugins/runwright-shape/`) is the cloud version of `/runwright:shape`, for a Claude session without a machine and without a launcher: the same steps (framing with the product role, the architect's advice through a subagent), on the session's branch, without `runwright workspace`, one commit per feature and per ADR. Its two commands are the resolver, `RUNWRIGHT_HOME="$(mktemp -d)" python3 "<plugin root>/cli/runwright" instructions --role <role>`, and `drafts` (§8), run the same way: the empty `RUNWRIGHT_HOME` sets aside any machine layer, the project layers apply above the plugin's. The plugin's `runwright/` and `bin/runwright` stay runnable under Python 3.11.
 
 **Screens.** For a feature with a screen, between the framing and the technical advice, shape light has screenshots judged (phone 390 x 664 and desktop, the session's headless Chrome): low-fidelity mockup then preview for a new screen, preview only for a change; an application that does not run is said, and the feature can become ready without a preview. In every shaping (rule `ux` §4), the preview (code, mockup, screenshots) lives on the branch `preview/<spec slug>`, started from the default branch, pushed, never merged nor deleted by an agent; the draft body points to it under `## Preview`, or says `Preview: skipped`. The director may ask for a temporary deployment of the preview on a Claude artifact, a working copy: the branch stays the reference. The reviewer judges the criteria, never the likeness (`R-preview-not-compared`).
 

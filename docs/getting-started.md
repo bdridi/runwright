@@ -87,7 +87,7 @@ skills = ["tdd", "clean-code"]                                           # names
   counts from the project's folder, so a project shared with a team commits its rules and names them.
 
 **An example to start from.** The machine's file and each project's file carry, commented, the harness
-https://github.com/bdridi/harness attached to each role (`config/example.toml` in the plugin). To use it:
+https://github.com/bdridi/harness attached to each role (`plugins/runwright/config/example.toml` in the repository). To use it:
 
 ```sh
 git clone https://github.com/bdridi/harness ~/harness && ~/harness/install   # links its skills into ~/.claude/skills
@@ -204,11 +204,11 @@ then the `ready` gate. After `approve`, the `publish_issues` action creates the 
 The tests play the runs on fakes. The tests of the tmux adapter also play on a real tmux server of their own, but no
 Claude runs there. On the first try, the director watches:
 
-**The mail** (`runwright/adapters/sqlite_mail.py`)
+**The mail** (`plugins/runwright/runwright/adapters/sqlite_mail.py`)
 - Every message between the runs, their workers, the first-mate and the captains is in `~/.runwright/mail.db`, by
   address, read or not. Do not delete this file while a run is live: it holds the unread mail and the open questions.
 
-**tmux** (`runwright/adapters/tmux.py`)
+**tmux** (`plugins/runwright/runwright/adapters/tmux.py`)
 - **A whole run by a logged-in Claude has not yet been played in tmux.** Follow the first one with
   `runwright attach <project>`: each worker's window must show it at work, then the run must move on after
   its report. The windows of a run and its workers close when it is `done`.
@@ -219,7 +219,7 @@ Claude runs there. On the first try, the director watches:
 - **With `CLAUDE_CONFIG_DIR` set**, Runwright cannot read which repositories Claude Code trusts: `runwright doctor`
   says so and a launch is not refused; an untrusted repository then shows as a `worker.blocked`.
 
-**GitHub** (`runwright/adapters/github.py`)
+**GitHub** (`plugins/runwright/runwright/adapters/github.py`)
 - **Recent GraphQL**: `issueType`, `issueFieldValues` / `issueFields` / `setIssueFieldValue` (issue fields,
   `Runwright Status`, `Runwright Size`, `Runwright Trust`) and `blockedBy` / `addBlockedBy` are recent APIs; the `X-Github-Next-Global-ID: 1` header is sent.
   A personal account may ask for `gh auth refresh -h github.com -s user`.

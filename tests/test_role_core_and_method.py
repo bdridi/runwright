@@ -8,6 +8,7 @@ from pathlib import Path
 from unittest import mock
 
 from runwright.instructions import RoleFile, describe, role_files
+from tests import PLUGIN
 
 ROOT = Path(__file__).resolve().parent.parent
 RUN_ROLES = ("product", "architect", "developer", "diagnoser", "reviewer")
@@ -16,7 +17,7 @@ METHOD_LINE = "Your method, the way you work, is in the file your prompt names; 
 
 
 def shipped(skill: str, name: str) -> Path:
-    return ROOT / "skills" / skill / name
+    return PLUGIN / "skills" / skill / name
 
 
 def headings(path: Path) -> set[str]:
@@ -98,14 +99,14 @@ class BareCoreTest(unittest.TestCase):
                 self.assertIn("## Values\n\nIn this order: when two of them conflict, the earlier one wins.", text)
 
     def test_no_core_nor_method_speaks_of_a_philosophy_a_meditation_or_a_set(self):
-        for path in sorted(ROOT.glob("skills/*/*.md")) + sorted(ROOT.glob("plugins/*/skills/*/*.md")):
+        for path in sorted(ROOT.glob("plugins/*/skills/*/*.md")):
             with self.subTest(file=path.relative_to(ROOT).as_posix()):
                 text = path.read_text(encoding="utf-8")
                 self.assertEqual([], re.findall(r"philosophy|meditation|\[philosophy\]|the set `|`bdd` rules", text))
 
     def test_the_plugin_ships_no_rule_no_value_file_and_no_design_skill(self):
-        self.assertFalse((ROOT / "philosophy").exists())
-        self.assertEqual([], [name for name in ("ddd", "ux", "tdd", "clean-code") if (ROOT / "skills" / name).exists()])
+        self.assertFalse((PLUGIN / "philosophy").exists())
+        self.assertEqual([], [name for name in ("ddd", "ux", "tdd", "clean-code") if (PLUGIN / "skills" / name).exists()])
 
     def test_the_product_numbers_the_criteria_and_the_developer_tags_its_tests(self):
         product = shipped("product", "SKILL.md").read_text(encoding="utf-8")
@@ -204,7 +205,7 @@ class OneListTest(unittest.TestCase):
 
     def test_c3_the_diagnose_step_of_a_heal_asks_for_holds_not_gates(self):
         """@one-list-for-every-role-C3"""
-        prompt = (ROOT / "workflows" / "heal.yaml").read_text(encoding="utf-8")
+        prompt = (PLUGIN / "workflows" / "heal.yaml").read_text(encoding="utf-8")
         self.assertIn("name what is lost, sent or broken in `holds`", prompt)
         self.assertNotIn("`gates`", prompt)
 

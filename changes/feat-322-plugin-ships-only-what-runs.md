@@ -1,0 +1,1 @@
+An installed plugin holds only what makes it run: it is now the folder `plugins/runwright/` of the repository, without its specs, tests or documentation. The commands to install and upgrade do not change.

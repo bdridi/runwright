@@ -12,7 +12,9 @@ import tokenize
 import unittest
 from pathlib import Path
 
-RUNWRIGHT = Path(__file__).resolve().parent.parent / "runwright"
+from tests import PLUGIN
+
+RUNWRIGHT = PLUGIN / "runwright"
 CEILING = 500
 WIDTH = 120
 # Imported by the engine, but written for everyone: scope (actions, publish, workspace), messages (envelopes of the

@@ -13,6 +13,7 @@ from pathlib import Path
 
 WORKFLOW = Path(__file__).resolve().parent.parent / ".github" / "workflows" / "release.yml"
 VERSION = "9.9.9"
+RELEASED = ("plugins/runwright/.claude-plugin/plugin.json", "plugins/runwright/release.md")
 
 
 def _git(cwd: Path, *args: str) -> str:
@@ -79,9 +80,9 @@ class TestPublishStep(_ReleaseRepository):
         self._what_bin_release_wrote()
 
     def _what_bin_release_wrote(self):
-        for name in (".claude-plugin/plugin.json", "release.md", "changes/README.md"):
+        for name in (*RELEASED, "changes/README.md"):
             path = self.runner / name
-            path.parent.mkdir(exist_ok=True)
+            path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(f"{VERSION}\n")
 
     def _publish(self):
@@ -115,6 +116,9 @@ class TestPublishStep(_ReleaseRepository):
         self.assertEqual(published.returncode, 0, published.stderr)
         self.assertEqual(_git(self.remote, "rev-parse", "main"), _git(self.remote, "rev-parse", f"v{VERSION}"))
         self.assertEqual(_git(self.remote, "log", "-1", "--format=%s", "main").strip(), f"chore: release {VERSION}")
+        published_files = _git(self.remote, "ls-tree", "-r", "--name-only", "main").splitlines()
+        self.assertLessEqual(set(RELEASED), set(published_files), "@plugin-ships-only-what-runs-C5")
+        self.assertEqual("", _git(self.runner, "status", "--porcelain"), "nothing is left uncommitted")
         calls = self.gh_calls.read_text().splitlines()
         self.assertEqual(len(calls), 1, calls)
         self.assertTrue(calls[0].startswith(f"release create v{VERSION} "), calls[0])

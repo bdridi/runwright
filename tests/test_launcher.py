@@ -10,7 +10,9 @@ import tempfile
 import unittest
 from pathlib import Path
 
-LAUNCHER = Path(__file__).resolve().parent.parent / "bin" / "runwright-launcher"
+from tests import PLUGIN
+
+LAUNCHER = PLUGIN / "bin" / "runwright-launcher"
 
 
 def load_launcher():
