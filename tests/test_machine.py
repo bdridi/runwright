@@ -107,6 +107,21 @@ class SetupTest(unittest.TestCase):
         self.assertIn(f"bridge terminal: iTerm2, written in {path}", report)
         self.assertTrue(path.read_text().endswith('\n\n[bridge]\nterminal = "iTerm2"\n'))
 
+    def test_c2_it_says_the_roles_are_bare_right_after_the_machine_s_file(self):
+        """@setup-offers-the-harness-C2"""
+        config = Path(self.home, "config.toml")
+        report = self._setup()
+        at = next(i for i, line in enumerate(report) if line.startswith(f"{config}: "))
+        self.assertEqual(f"roles: bare (no rule and no skill named in {config})", report[at + 1])
+
+    def test_c2_it_says_nothing_of_the_roles_once_one_names_a_rule(self):
+        """@setup-offers-the-harness-C2"""
+        config = Path(self.home, "config.toml")
+        config.write_text('[roles.reviewer]\nrules = ["r"]\n', encoding="utf-8")
+        report = self._setup()
+        self.assertFalse([line for line in report if line.startswith("roles:")])
+        self.assertEqual('[roles.reviewer]\nrules = ["r"]\n', config.read_text(encoding="utf-8"))
+
     def test_recreates_a_dead_terminal(self):
         self._setup()
         self.dead.add("term-3")

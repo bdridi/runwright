@@ -161,6 +161,34 @@ class ExampleHarnessTest(_TemporaryFolders):
 EXAMPLE_LINE_RULES = 'rules = ["mainstay:rules/tdd", "mainstay:rules/clean-code", "mainstay:rules/ddd"]'
 
 
+class AttachedRolesTest(_TemporaryFolders):
+    """Which roles of a file itself name a rule or a skill (#329): none, and the roles are bare."""
+
+    def attached(self, text: str) -> list[str]:
+        path = self.home / "config.toml"
+        path.write_text(text, encoding="utf-8")
+        return config_file.attached_roles(path)
+
+    def test_c2_a_file_that_names_nothing_leaves_the_roles_bare(self):
+        """@setup-offers-the-harness-C2"""
+        self.assertEqual([], config_file.attached_roles(self.home / "config.toml"))
+        for text in ("", '# [roles.reviewer]\n# rules = ["r"]\n', "[roles.reviewer]\nrules = []\n",
+                     '[roles.reviewer]\nskills = ""\nmodel = "opus"\n', '[agents.first-mate]\nrules = ["r"]\n'):
+            with self.subTest(text=text):
+                self.assertEqual([], self.attached(text))
+
+    def test_c2_one_rule_or_one_skill_attaches_its_role(self):
+        """@setup-offers-the-harness-C2"""
+        for line in ('rules = ["r"]', 'rules = "r"', 'skills = ["s"]', 'skills = "s"'):
+            with self.subTest(line=line):
+                self.assertEqual(["reviewer"], self.attached(f"[roles.reviewer]\n{line}\n"))
+
+    def test_c2_the_roles_come_in_the_order_of_the_file(self):
+        """@setup-offers-the-harness-C2"""
+        text = '[roles.reviewer]\nrules = ["r"]\n\n[roles.developer]\nskills = ["s"]\n'
+        self.assertEqual(["reviewer", "developer"], self.attached(text))
+
+
 class CompletedTest(_TemporaryFolders):
     def test_c3_the_read_values_do_not_change(self):
         for text in ("", ORCHARD):

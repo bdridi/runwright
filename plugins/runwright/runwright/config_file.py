@@ -9,6 +9,7 @@ uncommenting its line is enough.
     add_missing(path, level) -> the names of the settings added to the file
     complete(path, level) -> the report line
     is_set(path, table, key) -> whether the file itself gives the setting
+    attached_roles(path) -> the roles the file itself names a rule or a skill for
     write_value(path, table, key, value)
 """
 
@@ -94,6 +95,12 @@ def is_set(path: Path, table: str, key: str) -> bool:
     return _given(tomllib.loads(_text_of(path)), (table, key))
 
 
+def attached_roles(path: Path) -> list[str]:
+    """The roles the file itself names a rule or a skill for, in its order; with none, the roles are bare."""
+    roles = tomllib.loads(_text_of(path)).get("roles", {})
+    return [role for role, table in roles.items() if _names_rules_or_skills(table)]
+
+
 def write_value(path: Path, table: str, key: str, value: str) -> None:
     """Write the setting in the file (absent: created): its line changes, or is added, and nothing else.
 
@@ -106,6 +113,12 @@ def write_value(path: Path, table: str, key: str, value: str) -> None:
         raise ValueError(f"[{table}] {key} has no place in the present form of the file")
     if result != text:
         _replace_text(path, result)
+
+
+def _names_rules_or_skills(table: dict) -> bool:
+    """A list or a lone string, not empty."""
+    named = (table.get("rules"), table.get("skills"))
+    return any(isinstance(entries, (list, str)) and bool(entries) for entries in named)
 
 
 def _text_of(path: Path) -> str:
