@@ -13,6 +13,7 @@ import unittest
 import urllib.error
 import urllib.request
 from pathlib import Path
+from unittest import mock
 
 from runwright.dashboard import server
 from tests.fixtures import studio_states
@@ -28,6 +29,8 @@ class _BusyMachine(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.folder = tempfile.TemporaryDirectory()
+        cls.home = mock.patch.dict(os.environ, {"RUNWRIGHT_HOME": cls.folder.name})  # the machine's workflows: none
+        cls.home.start()
         db_path = Path(cls.folder.name) / "runwright.db"
         studio_states.seed(db_path, "busy-machine")
         cls.server = server.make_server(db_path, 0, **studio_states.providers(db_path))
@@ -38,6 +41,7 @@ class _BusyMachine(unittest.TestCase):
     def tearDownClass(cls):
         cls.server.shutdown()
         cls.server.server_close()
+        cls.home.stop()
         cls.folder.cleanup()
 
     @classmethod
@@ -47,6 +51,13 @@ class _BusyMachine(unittest.TestCase):
     @classmethod
     def get_json(cls, path):
         return json.loads(cls.get(path).read())
+
+    @classmethod
+    def post(cls, path, body):
+        port = cls.server.server_address[1]
+        request = urllib.request.Request(f"http://127.0.0.1:{port}{path}", json.dumps(body).encode(),
+                                         {"Content-Type": "application/json", "Origin": f"http://127.0.0.1:{port}"})
+        return json.loads(urllib.request.urlopen(request, timeout=10).read())
 
     def play(self, body, data=None, hash_="#/factory"):
         """What `body` (the body of a function) returns, played after the page script on the busy machine."""
@@ -187,16 +198,124 @@ class OtherPagesTest(_BusyMachine):
                          "#45 Snooze a reminder blocked after #44", "Kept the existing time picker"):
             self.assertIn(expected, words)
 
-    def test_the_portfolio_has_a_row_per_product(self):
-        page = self.play("return portfolioPage();", hash_="#/portfolio")
-        self.assertIn("8 products registered on this machine", _words(page))
-        self.assertIn("1 to decide", _words(page))
-        self.assertIn("1 warning", _words(page))
+    def test_the_dock_is_the_first_thing_of_the_factory(self):
+        words = _words(self.play("return fleetPage();"))
+        self.assertLess(words.index("Sailing the machine takes new runs"), words.index("Needs a decision"))
 
-    def test_the_platform_shows_the_agents_the_quota_and_the_health(self):
-        words = _words(self.play("return platformPage();", hash_="#/platform"))
-        for expected in ("first-mate running", "5 hours 34%", "proof command · ballet", "Shipyard"):
+
+@unittest.skipUnless(shutil.which("node"), "node is not installed")
+class PortfolioTest(_BusyMachine):
+    def portfolio(self):
+        return self.play("return portfolioPage();", hash_="#/portfolio")
+
+    def test_the_products_that_need_a_decision_come_first(self):
+        names = [name for name in _labels(self.portfolio(), "a") if name in studio_states.PRODUCTS.values()]
+        self.assertEqual(["lumo", "runwright"], names[:2])
+        self.assertEqual("ballet", names[-1])  # the idle one closes the list
+
+    def test_the_figures_sum_the_portfolio(self):
+        words = _words(self.portfolio())
+        self.assertIn("8 products registered on this machine", words)
+        self.assertIn("2 to decide 6 running 2 ready to start 1 health warnings", words)
+
+    def test_a_card_shows_what_the_product_is_doing_and_its_mission(self):
+        page = self.portfolio()
+        words = _words(page)
+        self.assertIn("#44 Daily reminder respects quiet hours build · plan_gate · plan gate · with you", words)
+        self.assertIn("Mission Quiet hours 1 of 4", words)
+        self.assertIn('href="#/factory/run/build-44-b7f3"', page)
+
+    def test_a_product_with_a_failing_check_links_to_the_clinic(self):
+        self.assertIn('<a href="#/platform/clinic"><span class="chip ask">1 warning</span></a>', self.portfolio())
+
+
+@unittest.skipUnless(shutil.which("node"), "node is not installed")
+class PlatformTest(_BusyMachine):
+    def test_the_platform_opens_on_the_agents_the_quota_and_three_doors(self):
+        page = self.play("return pageHtml(route());", hash_="#/platform")
+        words = _words(page)
+        for expected in ("first-mate running", "5-hour window 34%", "Clinic 1 problem", "Shipyard 6 workflows played", "Costs"):
             self.assertIn(expected, words)
+        for door in ("#/platform/shipyard", "#/platform/costs", "#/platform/clinic"):
+            self.assertIn(f'href="{door}"', page)
+
+    def test_the_clinic_shows_the_machine_first_then_the_product_with_a_problem_and_its_fix(self):
+        words = _words(self.play("return pageHtml(route());", hash_="#/platform/clinic"))
+        self.assertIn("1 problem to fix ballet: proof command", words)
+        self.assertLess(words.index("Machine"), words.index("ballet bdridi/ballet-v2 1 check to look at"))
+        self.assertLess(words.index("1 check to look at"), words.index("antimurphy"))
+        self.assertIn("Fix · Set proof in .runwright/config.toml", words)
+
+    def test_the_costs_show_the_runs_then_the_steering(self):
+        costs = self.get_json("/api/costs?project=")
+        runs = _words(self.play("return pageHtml(route());", data=costs, hash_="#/platform/costs"))
+        for expected in ("$27.17 spent by the runs · 16 of 16 runs priced", "By workflow", "build 8 4", "Most expensive",
+                         "build-9-d210 #9 Running $4.10"):
+            self.assertIn(expected, runs)
+        steering = _words(self.play("return pageHtml(route());", data=costs, hash_="#/platform/costs/steering"))
+        self.assertIn("By agent", steering)
+        self.assertNotIn("By workflow", steering)
+
+
+@unittest.skipUnless(shutil.which("node"), "node is not installed")
+class ShipyardTest(_BusyMachine):
+    def shipyard(self, route, hash_):
+        return self.play("return pageHtml(route());", data=self.get_json(f"/api/shipyard/{route}"), hash_=hash_)
+
+    def test_the_workflows_are_listed_by_layer(self):
+        page = self.shipyard("workflows?project=", "#/platform/shipyard")
+        words = _words(page)
+        self.assertIn("Plugin 7", words)
+        self.assertIn("No machine workflow.", words)
+        self.assertIn('href="#/platform/shipyard/workflows/plugin/build"', page)
+        self.assertIn('href="#/platform/shipyard/new"', page)
+
+    def test_a_workflow_shows_its_steps_and_where_each_result_leads(self):
+        page = self.shipyard("workflow?project=&layer=plugin&name=build", "#/platform/shipyard/workflows/plugin/build")
+        words = _words(page)
+        self.assertIn("proof script proof per repo ok → publish red → code (back, at most 2×)", words)
+        self.assertIn("resolve off the path", words)
+        self.assertIn("workflows/build.yaml", words)
+
+    def test_a_plugin_workflow_is_duplicated_never_edited_nor_deleted(self):
+        page = self.shipyard("workflow?project=&layer=plugin&name=build", "#/platform/shipyard/workflows/plugin/build")
+        self.assertEqual(["Duplicate"], [label for label in _labels(page, "a") + _labels(page, "button")
+                                         if label in ("Duplicate", "Edit", "Delete")])
+
+    def test_the_building_blocks_and_the_commands_are_read_from_the_server(self):
+        blocks = _words(self.shipyard("blocks?project=", "#/platform/shipyard/blocks"))
+        for expected in ("Actions", "Roles", "developer", "Gates, parallel and ends"):
+            self.assertIn(expected, blocks)
+        commands = self.shipyard("commands?project=", "#/platform/shipyard/commands")
+        self.assertIn("/runwright:launch", _words(commands))
+        self.assertIn('data-act="copy"', commands)
+
+    def test_a_usage_line_loses_its_terminal_colours(self):
+        self.assertEqual("usage: runwright dock", self.play(r"return plain('\x1b[1;34musage: \x1b[0mrunwright dock');"))
+
+    def test_the_editor_says_the_verdict_of_the_text_and_its_faulty_line(self):
+        invalid = {"valid": False, "error": "node 'work' has no on:", "line": 7}
+        words = _words(self.play(f"return verdictHtml({json.dumps(invalid)}, 'machine');"))
+        self.assertEqual("invalid line 7 · node &#39;work&#39; has no on:", words)
+        self.assertIn("valid checked as you type", _words(self.play("return verdictHtml({valid:true}, 'machine');")))
+
+    def test_a_duplicate_takes_a_free_name_and_saves_in_the_machine(self):
+        source = self.get_json("/api/shipyard/workflow?project=&layer=plugin&name=build")
+        listed = self.get_json("/api/shipyard/workflows?project=")
+        got = self.play("const ed = editorFor({view:'new'}, DATA.source, DATA.listed); "
+                        "return [ed.mode, ed.layer, ed.name, ed.text.split(String.fromCharCode(10))[0]];",
+                        data={"source": source, "listed": listed})
+        self.assertEqual(["new", "machine", "build-copy", "name: build-copy"], got)
+
+    def test_the_server_checks_and_saves_a_workflow_for_the_page(self):
+        source = self.get_json("/api/shipyard/workflow?project=&layer=plugin&name=quick")
+        text = source["text"].replace("name: quick", "name: quick-copy", 1)
+        self.assertTrue(self.post("/api/shipyard/check", {"project": None, "layer": "machine", "text": text})["valid"])
+        self.post("/api/shipyard/save", {"project": None, "layer": "machine", "name": "quick-copy", "text": text,
+                                         "mode": "new", "base": None, "confirm": False})
+        saved = Path(self.folder.name) / "workflows" / "quick-copy.yaml"
+        self.addCleanup(saved.unlink, missing_ok=True)
+        self.assertEqual(text, saved.read_text())
 
 
 if __name__ == "__main__":

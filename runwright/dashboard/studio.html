@@ -113,6 +113,34 @@ svg.mk { width:16px; height:16px; vertical-align:-3px; flex:none; fill:none; str
 .route .pt.to { background:none; border:2px solid var(--faint); } .route .pt.goal { background:none; border:2px solid var(--brand); border-radius:2px; transform:rotate(45deg); }
 pre.raw { margin:6px 0 0; padding:8px 10px; border-radius:8px; background:var(--soft); font-size:12px; white-space:pre-wrap; word-break:break-word; }
 
+/* the Portfolio's cards, the figures, the charts and tables of the Costs, the Shipyard's YAML and its editor */
+.kpis { display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:10px; }
+.kpi { padding:12px 14px; border:1px solid var(--line); border-radius:10px; background:var(--panel); display:grid; gap:2px; } .kpi b { font-size:22px; line-height:1.1; } .kpi span { font-size:12.5px; color:var(--muted); }
+.kpi.ask { border-color:var(--ask); } .kpi.ask b { color:var(--ask-fg); } .kpi.run b { color:var(--run-fg); }
+.pgrid { display:grid; grid-template-columns:repeat(auto-fill, minmax(300px, 1fr)); gap:14px; align-items:start; }
+.pcard { padding:14px; display:grid; gap:10px; } .pcard.idle { background:none; }
+.phead { display:flex; gap:10px; align-items:center; } .pname { font-size:17px; font-weight:700; color:var(--fg); }
+.ptile { width:40px; height:40px; flex:none; border-radius:10px; display:grid; place-items:center; color:#fff; font-weight:700; text-transform:uppercase; letter-spacing:.03em; }
+.plane { display:grid; grid-template-columns:64px 1fr 34px; gap:10px; align-items:center; } .plane .num { text-align:right; }
+.pworks { display:grid; gap:2px; border-top:1px solid var(--line); padding-top:8px; }
+.pwork { display:flex; gap:8px; align-items:flex-start; padding:6px; margin:0 -6px; border-radius:8px; color:var(--fg); } .pwork:hover { background:var(--soft); text-decoration:none; } .pwork .mk { margin-top:3px; }
+.pfoot { display:flex; justify-content:space-between; align-items:center; border-top:1px solid var(--line); padding-top:10px; }
+.subtabs { display:flex; gap:8px; overflow-x:auto; }
+.days { display:flex; align-items:flex-end; gap:2px; height:110px; } .days i { flex:1; min-width:2px; border-radius:2px 2px 0 0; background:var(--run); } .days.hist { gap:8px; } .days.hist i { background:var(--fg); }
+.split { display:grid; grid-template-columns:minmax(0, 1.2fr) minmax(0, 2fr) 70px; gap:10px; align-items:center; padding:5px 0; } .split b { text-align:right; }
+.scroll { overflow-x:auto; } .tbl { width:100%; border-collapse:collapse; } .tbl th { font-size:12.5px; font-weight:600; color:var(--muted); text-align:left; padding:6px 10px 6px 0; white-space:nowrap; }
+.tbl td { padding:7px 10px 7px 0; border-top:1px solid var(--line); vertical-align:top; } .tbl .r { text-align:right; padding-right:0; padding-left:10px; } .tbl td:has(> .tl) { text-align:left; font-variant-numeric:normal; padding-left:0; padding-right:10px; }
+.rows .rw > .thens { display:flex; flex-wrap:wrap; gap:2px 16px; } .thens .back { color:var(--ask-fg); }
+.bx.def { --c:var(--line); box-shadow:none; }
+.btn.danger { border-color:var(--bad); color:var(--bad-fg); } .btn.danger:hover { background:var(--bad); color:#fff; }
+.ycode { overflow:auto; max-height:560px; border-top:1px solid var(--line); padding:8px 0; font-family:"Geist Mono", ui-monospace, Menlo, monospace; font-size:12.5px; line-height:20px; }
+.yl { display:flex; white-space:pre; } .yl i { flex:none; width:44px; padding-right:12px; text-align:right; color:var(--faint); font-style:normal; user-select:none; } .yl b { color:var(--brand); font-weight:500; } .yl em { color:var(--muted); }
+.yl.bad { background:var(--bad-bg); }
+.yarea { display:block; width:100%; height:560px; padding:10px 14px; border:0; border-top:1px solid var(--line); border-radius:0 0 10px 10px; background:var(--panel); color:var(--fg); font-size:12.5px; line-height:20px; resize:vertical; white-space:pre; }
+.example { display:flex; align-items:center; gap:10px; margin-top:6px; } .example code { flex:1; min-width:0; overflow-x:auto; padding:8px 10px; border-radius:8px; background:var(--soft); white-space:nowrap; }
+.modal { position:fixed; inset:0; z-index:20; display:grid; place-items:center; padding:14px; background:rgba(15, 27, 45, .5); } .modal .box { max-width:520px; width:100%; padding:18px; display:grid; gap:10px; } .modal h2 { font-size:17px; }
+.modal .acts { display:flex; justify-content:flex-end; gap:8px; flex-wrap:wrap; }
+
 @media (min-width:900px) {
   body { padding-bottom:0; font-size:14px; }
   .top { gap:14px; padding:6px 28px; }
@@ -124,11 +152,12 @@ pre.raw { margin:6px 0 0; padding:8px 10px; border-radius:8px; background:var(--
   .toast { left:auto; right:28px; bottom:28px; max-width:420px; }
   .rows .rh, .rows .rw { display:grid; grid-template-columns:var(--cols); gap:14px; align-items:start; padding:11px 14px; }
   .rows .rh { font-size:12.5px; font-weight:600; color:var(--muted); border-top:1px solid var(--line); }
-  .rows .rw > * { margin-top:0; } .rows .rw > [data-l]::before { content:none; } .rows .r { text-align:right; }
+  .rows .rw > * { margin-top:0; min-width:0; overflow-wrap:anywhere; } .rows .rw > [data-l]::before { content:none; } .rows .r { text-align:right; }
   .fleet .prod { grid-template-columns:150px 1fr 1fr 220px; gap:20px; }
   .fleet .cols { display:grid; grid-template-columns:150px 1fr 1fr 220px; gap:20px; padding:10px 14px; border-top:1px solid var(--line); font-size:12.5px; font-weight:600; color:var(--muted); }
   .facts { grid-template-columns:repeat(4, minmax(0, 1fr)); padding:16px; }
   .two { display:grid; grid-template-columns:minmax(0, 3fr) minmax(0, 2fr); gap:20px; align-items:start; }
+  .two.even { grid-template-columns:repeat(2, minmax(0, 1fr)); }
   .three { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:12px; }
 }
 @media (max-width:899px) { .rows .rw.line { display:flex; flex-wrap:wrap; align-items:center; gap:4px 12px; } .rows .rw.line > * { margin-top:0; } .rows .rw.line > :first-child { flex-basis:100%; } .rows .rw.line .bar { display:none; }
@@ -164,7 +193,8 @@ pre.raw { margin:6px 0 0; padding:8px 10px; border-radius:8px; background:var(--
 /* The studio's script. Everything below up to the events is pure: a function takes the data and returns HTML. */
 let OV = null;            // /api/overview, the machine as a whole
 let ACTIVE = [];          // the live runs with their title (/api/runs?status=active)
-let DATA = null;          // what the open page asked for (a page of runs, a run)
+let DATA = null;          // what the open page asked for (a page of runs, a run, the costs, a workflow)
+let DATA_FOR = '';        // the route it was asked for
 let SCOPE = '';           // the product chosen in the top bar ('' : all of them)
 const FILTERS = {status:'', family:'', workflow:'', q:'', page:1};
 let RUN_TAB = 'journey';
@@ -223,7 +253,7 @@ const SOON = {
   compass:'Compass is the discovery of a product: its vision, its roadmap, its needs and its spikes.',
   pulse:'Pulse follows the products in production: users, feedback, anomalies.'};
 function route() {
-  const [area = 'portfolio', page = '', ...rest] = location.hash.replace(/^#\/?/, '').split('/');
+  const [area = 'portfolio', page = '', ...rest] = location.hash.replace(/^#\/?/, '').split('?')[0].split('/');
   return {area:area || 'portfolio', page, id:rest.length ? decodeURIComponent(rest.join('/')) : ''};
 }
 function areasNav(rt, withSoon) {
@@ -270,7 +300,7 @@ function fleetPage() {
   const runs = liveRuns(), needs = runs.filter(r => r.status === 'escalated').length, waiting = (OV.waiting || []).filter(inScope);
   const summary = [`${runs.length - needs} running`, needs ? `${plural(needs, 'needs', 'need')} a decision` : '', OV.waiting ? `${waiting.length} ready to start` : ''].filter(Boolean).join(' · ');
   return `<div class="headline"><h1>Factory</h1><span class="l">${summary}</span></div>
-    ${decisions(runs)}${dockPanel()}${lanesBoard(runs, waiting)}`;
+    ${dockPanel()}${decisions(runs)}${lanesBoard(runs, waiting)}`;
 }
 /* The open escalations of the scope, the director's first. */
 function decisions(runs) {
@@ -622,58 +652,393 @@ function missionPage(id) {
     <section class="panel"><div class="ph"><h2>Decided alone</h2><span class="l">what the captain settled without you</span></div>${alone || '<p class="empty">Nothing was decided alone.</p>'}</section>`;
 }
 
-/* --- Portfolio: one row per product ------------------------------------------------------------------------------- */
+/* --- Portfolio: one card per product, the ones that need you first ------------------------------------------------ */
+const PROBLEM = new Set(['warning', 'failing']);
+/* The doctor names a product by its alias; a check of the machine is not a product's. */
+const checksOf = project => (OV.doctor?.checks || []).filter(c => c.scope === productName(project) || c.scope === project);
+const problemsOf = project => checksOf(project).filter(c => PROBLEM.has(c.status));
+const hueOf = name => [...String(name)].reduce((sum, letter) => (sum * 31 + letter.charCodeAt(0)) % 360, 7);
 function portfolioPage() {
-  const live = OV.live || [], costs = Object.fromEntries((OV.costs?.by_project || []).map(c => [c.name, c.usd]));
-  const row = project => { const mine = live.filter(r => r.project === project), needs = mine.filter(r => r.status === 'escalated').length;
-    const waits = OV.waiting == null ? null : OV.waiting.filter(w => w.project === project).length, mission = (OV.missions || []).find(m => m.project === project && m.status === 'active');
-    const lanes = family => { const lane = OV.capacity?.projects?.[project]?.[family]; return lane ? `<span class="num">${OV.capacity.used?.[project]?.[family] || 0}/${lane.lanes}</span>` : '<span class="l">—</span>'; };
-    const health = (OV.doctor?.checks || []).filter(c => c.scope === project && c.status !== 'ok').length;
-    return `<div class="rw"><span><a href="#/factory" data-scope="${esc(project)}"><b style="font-size:15px">${esc(productName(project))}</b></a><br><a class="ext l m" href="https://github.com/${esc(project)}" target="_blank" rel="noopener">${esc(project)}</a></span>
-      <span>${needs ? chip(`${needs} to decide`, 'ask') : ''} ${mine.length - needs ? chip(`${mine.length - needs} running`, 'run') : ''}${mine.length ? '' : '<span class="l">idle</span>'}</span>
-      <span data-l="Building lanes">${lanes('building')}</span><span data-l="Shaping lanes">${lanes('shaping')}</span>
-      <span data-l="Ready to start" class="num">${waits == null ? '<span class="l">—</span>' : waits}</span>
-      <span data-l="Mission">${mission ? `<a href="#/factory/missions/${encodeURIComponent(mission.id)}">${esc(mission.name)}</a>` : '<span class="l">—</span>'}</span>
-      <span data-l="Health">${OV.doctor ? (health ? chip(plural(health, 'warning'), 'ask') : chip('ok', 'ok')) : '<span class="l">—</span>'}</span>
-      <span data-l="Spent" class="r num">${usd(costs[project] ?? 0)}</span></div>`; };
-  const all = products();
-  return `<div class="headline"><h1>Portfolio</h1><span class="l">${plural(all.length, 'product')} registered on this machine</span></div>
-    <section class="panel rows" style="--cols:minmax(0,2.4fr) minmax(0,1.8fr) 80px 80px 80px minmax(0,1.3fr) 100px 80px">
-      <div class="rh"><span>Product</span><span>Factory</span><span>Building</span><span>Shaping</span><span>Ready</span><span>Mission</span><span>Health</span><span class="r">Spent</span></div>
-      ${all.map(row).join('') || '<p class="empty">No product is registered yet. Register one with <span class="m">runwright setup</span>.</p>'}</section>
+  const titles = Object.fromEntries(ACTIVE.map(run => [run.id, run.title])), live = (OV.live || []).map(run => ({...run, title:titles[run.id]}));
+  const costs = Object.fromEntries((OV.costs?.by_project || []).map(c => [c.name, c.usd]));
+  const facts = products().map(project => { const mine = live.filter(r => r.project === project), needs = mine.filter(r => r.status === 'escalated').length;
+    return {project, mine, needs, running:mine.length - needs, waits:OV.waiting == null ? null : OV.waiting.filter(w => w.project === project).length,
+      mission:(OV.missions || []).find(m => m.project === project && m.status === 'active'), problems:problemsOf(project).length, usd:costs[project] ?? 0}; });
+  facts.sort((a, b) => (b.needs > 0) - (a.needs > 0) || (b.mine.length > 0) - (a.mine.length > 0) || productName(a.project).localeCompare(productName(b.project)));
+  const sum = key => facts.reduce((total, f) => total + (f[key] || 0), 0), stat = (value, label, kind = '') => `<div class="kpi ${kind}"><b class="num">${value}</b><span>${label}</span></div>`;
+  return `<div class="headline"><h1>Portfolio</h1><span class="l">${plural(facts.length, 'product')} registered on this machine</span></div>
+    <div class="kpis">${stat(sum('needs'), 'to decide', sum('needs') ? 'ask' : '')}${stat(sum('running'), 'running', sum('running') ? 'run' : '')}${stat(OV.waiting == null ? '—' : sum('waits'), 'ready to start')}${stat(sum('problems'), 'health warnings', sum('problems') ? 'ask' : '')}${stat(usd(sum('usd')), 'spent so far')}</div>
+    <div class="pgrid">${facts.map(productCard).join('') || '<section class="panel"><p class="empty">No product is registered yet. Register one with <span class="m">runwright setup</span>.</p></section>'}</div>
     <p class="l">A product is a project registered in <span class="m">~/.runwright/config.toml</span>. Its life state, its priority and its share of the capacity are not kept anywhere yet.</p>`;
 }
+function productCard(f) {
+  const name = productName(f.project), hue = hueOf(name), idle = !f.mine.length;
+  const lane = (family, label) => { const set = OV.capacity?.projects?.[f.project]?.[family]; if (!set) return '';
+    const taken = OV.capacity.used?.[f.project]?.[family] || 0;
+    return `<div class="plane"><span class="l">${label}</span><span class="pips">${Array.from({length:set.lanes}, (_, i) => `<i class="${i < taken ? 'on' : ''}"></i>`).join('')}</span><span class="num l">${taken}/${set.lanes}</span></div>`; };
+  const work = f.mine.slice(0, 3).map(run => `<a class="pwork" href="${runHref(run.id)}">${mark(run.status === 'escalated' ? 'q' : 'on')}<span class="grow"><b>${esc(nameOf(run))}</b><br><span class="l">${esc(run.workflow)} · <span class="m">${esc(run.node || '')}</span> · ${esc(workerWords(run))}</span></span></a>`).join('');
+  const more = f.mine.length > 3 ? `<p class="l">and ${f.mine.length - 3} more</p>` : '';
+  const mission = f.mission ? `<a class="pwork" href="#/factory/missions/${encodeURIComponent(f.mission.id)}"><span class="grow"><span class="l">Mission</span> <b>${esc(f.mission.name)}</b> <span class="l num">${f.mission.progress.done} of ${f.mission.progress.total}</span>
+    <span class="bar" style="margin-top:5px"><i style="width:${f.mission.progress.total ? 100 * f.mission.progress.done / f.mission.progress.total : 0}%"></i></span></span></a>` : '';
+  const health = !OV.doctor || !checksOf(f.project).length ? '' : f.problems ? `<a href="#/platform/clinic">${chip(plural(f.problems, 'warning'), 'ask')}</a>` : chip('healthy', 'ok');
+  const state = [f.needs ? chip(`${f.needs} to decide`, 'ask') : '', f.running ? chip(`${f.running} running`, 'run') : '', f.waits ? chip(`${f.waits} ready`) : '', idle && !f.waits ? chip('idle') : ''].join(' ');
+  return `<section class="panel pcard${f.needs ? ' ask' : ''}${idle ? ' idle' : ''}">
+    <div class="phead"><span class="ptile" style="background:hsl(${hue} 45% 40%)" aria-hidden="true">${esc(name.slice(0, 2))}</span>
+      <div class="grow"><a class="pname" href="#/factory" data-scope="${esc(f.project)}">${esc(name)}</a><br><a class="ext l m" href="https://github.com/${esc(f.project)}" target="_blank" rel="noopener">${esc(f.project)}</a></div>${health}</div>
+    <p>${state}</p>${lane('building', 'Building')}${lane('shaping', 'Shaping')}
+    ${work || mission ? `<div class="pworks">${work}${more}${mission}</div>` : ''}
+    <div class="pfoot"><span class="l">spent <b class="num" style="color:var(--fg)">${usd(f.usd)}</b></span><a href="#/factory" data-scope="${esc(f.project)}"><b>Open in the Factory</b></a></div></section>`;
+}
 
-/* --- the areas to come, and Platform ------------------------------------------------------------------------------ */
+/* --- the areas to come -------------------------------------------------------------------------------------------- */
 function soonPage(area) {
   const label = AREAS.find(a => a[0] === area)[1];
   return `<div class="headline"><h1>${label}</h1>${chip('soon')}</div><section class="panel"><p class="empty" style="text-align:left">${SOON[area]}<br><br>Nothing is built here yet. Today the work enters by the <a href="#/factory"><b>Factory</b></a>.</p></section>`;
 }
+
+/* --- Platform: what the factory runs on (agents, quota), the Shipyard, the Costs, the Clinic ---------------------- */
+const PLATFORM_TABS = [['', 'Overview'], ['shipyard', 'Shipyard'], ['costs', 'Costs'], ['clinic', 'Clinic']];
+function platformTabs(rt) {
+  const problems = (OV?.doctor?.checks || []).filter(c => PROBLEM.has(c.status)).length;
+  return `<div class="tabs">${PLATFORM_TABS.map(([key, label]) => `<a href="#/platform${key ? '/' + key : ''}" class="${rt.page === key ? 'on' : ''}">${label}${key === 'clinic' && problems ? chip(problems, 'ask') : ''}</a>`).join('')}</div>`;
+}
+const subTabs = (tabs, on) => `<div class="subtabs">${tabs.map(([href, label, key]) => `<a class="btn${on === key ? '' : ' quiet'}" href="${href}" aria-current="${on === key ? 'page' : 'false'}">${label}</a>`).join('')}</div>`;
+const grouped = n => Number(n || 0).toLocaleString('en-US');
+const tokens = n => n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${Math.round(n / 1e3)}k` : String(n || 0);
+const share = x => `${Math.round(100 * (x || 0))}%`;
+const dayTime = at => at ? `${new Date(at).toLocaleDateString('en-GB', {weekday:'short'})} ${clock(at)}` : '—';
+function quotaPanel(quota) {
+  const one = (key, label) => { const w = quota?.windows?.[key]; if (!w) return '';
+    return `<p style="margin-top:10px"><b>${label}</b> <span class="num">${Math.round(w.used_percent)}%</span> <span class="l">used · starts again ${esc(dayTime(w.resets_at))}</span></p><span class="bar ${w.used_percent >= 90 ? 'ask' : 'ink'}" style="margin-top:5px"><i style="width:${Math.min(100, w.used_percent)}%"></i></span>`; };
+  const body = quota ? `${one('five_hour', '5-hour window')}${one('seven_day', '7-day window')}<p class="l" style="margin-top:8px">noted ${esc(ago(quota.captured_at))}${quota.stale ? ', to confirm' : ''}</p>`
+    : '<p class="l">Unknown: the statusline of the runwright sessions (first-mate, captains) notes it as soon as they run.</p>';
+  return `<section class="panel"><div class="ph"><h2>Claude quota</h2></div><div style="padding:0 14px 14px">${body}</div></section>`;
+}
 function platformPage() {
   const agents = (OV.agents || []).map(a => `<div class="rw"><span><b class="m">${esc(a.name)}</b></span><span>${chip(a.status, a.status === 'running' ? 'ok' : 'ask')}</span><span data-l="Model" class="m">${esc(a.model || '—')}</span><span data-l="Seen" class="l">${esc(ago(a.updated_at))}</span></div>`).join('');
-  const window = (key, label) => { const w = OV.quota?.windows?.[key]; if (!w) return '';
-    return `<p style="margin-top:10px"><b>${label}</b> <span class="num">${Math.round(w.used_percent)}%</span> <span class="l">used · starts again ${w.resets_at ? 'in ' + dur(secs(new Date().toISOString(), w.resets_at)) : ''}</span></p><span class="bar ${w.used_percent > 80 ? 'ask' : 'ink'}" style="margin-top:5px"><i style="width:${Math.min(100, w.used_percent)}%"></i></span>`; };
-  const quota = OV.quota ? `${window('five_hour', '5 hours')}${window('seven_day', '7 days')}${OV.quota.stale ? '<p class="l" style="margin-top:8px">noted more than 45 minutes ago</p>' : ''}` : '<p class="l">The quota is not noted yet: it comes from Claude Code\'s statusline.</p>';
-  const periods = OV.costs?.periods || {}, period = (key, label) => `<div><p class="l">${label}</p><p><b class="num" style="font-size:20px">${usd((periods[key]?.usd || 0) + (periods[key]?.piloting || 0))}</b></p></div>`;
-  const checks = OV.doctor?.checks || [], bad = checks.filter(c => c.status !== 'ok');
-  const clinic = !OV.doctor ? '<p class="empty">No health report yet. Run <span class="m">runwright doctor</span>.</p>'
-    : bad.map(c => `<div class="row"><div class="grow">${chip(c.status, c.status === 'warn' ? 'ask' : 'bad')} <b>${esc(c.name)}</b> <span class="l">· ${esc(c.scope === 'machine' ? 'machine' : productName(c.scope))}</span><p>${esc(c.detail || '')}</p>${c.fix ? `<p class="l">${esc(c.fix)}</p>` : ''}</div></div>`).join('') || `<p class="empty">${plural(checks.length, 'check')}, all ok.</p>`;
-  const door = (href, title, words) => `<a class="card" href="${href}"><b>${title}</b><br><span class="l">${words}</span></a>`;
+  const periods = OV.costs?.periods || {}, spent = key => usd((periods[key]?.usd || 0) + (periods[key]?.piloting || 0));
+  const problems = (OV.doctor?.checks || []).filter(c => PROBLEM.has(c.status)).length;
+  const door = (href, title, value, words) => `<a class="card" href="${href}"><span class="l">${title}</span><br><b style="font-size:20px" class="num">${value}</b><br><span class="l">${words}</span></a>`;
   return `<div class="headline"><h1>Platform</h1><span class="l">what the factory runs on${OV.plugin_version ? ` · Runwright ${esc(OV.plugin_version)}` : ''}</span></div>
+    <div class="three">${door('#/platform/shipyard', 'Shipyard', `${plural((OV.workflows || []).length, 'workflow')} played`, 'every workflow, the building blocks, the commands')}
+      ${door('#/platform/costs', 'Costs', spent('today'), `today · ${spent('week')} this week · ${spent('month')} this month`)}
+      ${door('#/platform/clinic', 'Clinic', !OV.doctor ? 'no report' : problems ? plural(problems, 'problem') : 'all ok', OV.doctor ? `checked ${ago(OV.doctor.captured_at)}` : 'run runwright doctor')}</div>
     <div class="two"><section class="panel rows" style="--cols:minmax(0,2fr) 100px minmax(0,1.5fr) 110px"><div class="ph"><h2>Agents</h2></div>
-        <div class="rh"><span>Agent</span><span>State</span><span>Model</span><span>Seen</span></div>${agents || '<p class="empty">No agent is noted.</p>'}</section>
-      <section class="panel"><div class="ph"><h2>Claude quota</h2></div><div style="padding:0 14px 14px">${quota}</div></section></div>
-    <div class="two"><section class="panel"><div class="ph"><h2>Clinic</h2>${OV.doctor ? `<span class="l">checked ${esc(ago(OV.doctor.captured_at))}</span>` : ''}</div>${clinic}</section>
-      <section class="panel"><div class="ph"><h2>Costs</h2></div><div style="padding:0 14px 14px;display:flex;gap:28px;flex-wrap:wrap">${period('today', 'Today')}${period('week', 'This week')}${period('month', 'This month')}</div></section></div>
-    <section class="panel"><div class="ph"><h2>The workshops</h2><span class="l">they still open in the previous dashboard</span></div>
-      <div class="three" style="padding:0 14px 14px">${door('/#/shipyard/workflows', 'Shipyard', 'the workflows, their steps and the lanes')}${door('/#/costs/runs', 'Costs', 'the detail per run, role, model and day')}${door('/#/overview', 'Previous dashboard', 'the page this studio will replace')}</div></section>`;
+        <div class="rh"><span>Agent</span><span>State</span><span>Model</span><span>Seen</span></div>${agents || '<p class="empty">No agent is noted.</p>'}</section>${quotaPanel(OV.quota)}</div>`;
+}
+
+/* --- Platform · Clinic: the doctor report, the machine first, then the products that have a problem --------------- */
+const CHECK = {ok:['ok', 'ok', 'ok'], warning:['q', 'warning', 'ask'], failing:['no', 'failing', 'bad']};
+const inCode = text => esc(text).replace(/`([^`]+)`/g, '<span class="m">$1</span>');
+function clinicPage() {
+  if (!OV.doctor) return `<div class="headline"><h1>Clinic</h1></div><section class="panel"><p class="empty">No doctor report yet: run <span class="m">runwright doctor</span>.</p></section>`;
+  const by = new Map();
+  for (const check of OV.doctor.checks) by.set(check.scope, [...(by.get(check.scope) || []), check]);
+  const bad = checks => checks.filter(c => PROBLEM.has(c.status)), rank = ([scope, checks]) => scope === 'machine' ? 0 : bad(checks).length ? 1 : 2;
+  const scopes = [...by].sort((a, b) => rank(a) - rank(b)), all = bad(OV.doctor.checks);
+  const named = scopes.filter(([, checks]) => bad(checks).length).map(([scope, checks]) => `${esc(scope)}: ${bad(checks).map(c => esc(c.name)).join(', ')}`).join(' · ');
+  const callout = all.length ? `<section class="panel ask"><div class="ph"><h2>${plural(all.length, 'problem')} to fix</h2><span class="l">${named}</span></div></section>`
+    : `<section class="panel"><div class="ph">${mark('ok')}<h2>All checks pass</h2></div></section>`;
+  const row = c => { const [state, word, kind] = CHECK[c.status] || CHECK.warning;
+    return `<div class="row">${mark(state)}<div class="grow"><b class="m">${esc(c.name)}</b> ${PROBLEM.has(c.status) ? chip(word, kind) : ''} <span class="l">${esc(c.detail || '')}</span>
+      ${PROBLEM.has(c.status) && c.fix ? `<p style="margin-top:4px"><b>Fix</b> · ${inCode(c.fix)}</p>` : ''}</div></div>`; };
+  const card = ([scope, checks]) => { const n = bad(checks).length, full = Object.entries(OV.aliases || {}).find(([, alias]) => alias === scope)?.[0];
+    return `<section class="panel"><div class="ph"><h2>${scope === 'machine' ? 'Machine' : esc(scope)}</h2>${full ? `<span class="l m">${esc(full)}</span>` : ''}<span class="grow"></span>${n ? chip(`${plural(n, 'check')} to look at`, checks.some(c => c.status === 'failing') ? 'bad' : 'ask') : chip('all ok', 'ok')}</div>
+      ${[...bad(checks), ...checks.filter(c => !PROBLEM.has(c.status))].map(row).join('')}</section>`; };
+  return `<div class="headline"><h1>Clinic</h1><span class="l">checked ${esc(ago(OV.doctor.captured_at))} · run <span class="m">runwright doctor</span> to refresh</span></div>${callout}${scopes.map(card).join('')}`;
+}
+
+/* --- Platform · Costs: what the runs spent, then the steering; only what is priced counts ------------------------- */
+function costsPage(rt) {
+  if (!DATA?.piloting) return '<p class="empty">Reading the costs…</p>';
+  const steering = rt.id === 'steering', all = DATA.runs.totals.usd + DATA.piloting.usd;
+  return `<div class="headline"><h1>Costs</h1><span class="l">${SCOPE ? esc(productName(SCOPE)) : 'all products'} · ${usd(all)} incl. steering ${usd(DATA.piloting.usd)} · API-rate equivalent</span></div>
+    ${subTabs([['#/platform/costs', 'Runs', false], ['#/platform/costs/steering', 'Steering', true]], steering)}
+    ${steering ? steeringCosts(DATA.piloting) : runsCosts(DATA.runs)}${quotaPanel(DATA.quota)}`;
+}
+const kpi = (label, value, words) => `<div class="kpi"><b class="num">${value}</b><span>${label}${words ? ` · ${words}` : ''}</span></div>`;
+const costPanel = (title, sub, body) => `<section class="panel"><div class="ph"><h2>${title}</h2>${sub ? `<span class="l">${sub}</span>` : ''}</div><div style="padding:0 14px 14px">${body}</div></section>`;
+function dayBars(days, label) {
+  const max = Math.max(...days.map(d => d.usd), 0.0001), short = day => `${day.slice(8, 10)}/${day.slice(5, 7)}`;
+  return `<div class="days" role="img" aria-label="${label}, ${days.length} days">${days.map(d => `<i title="${short(d.day)} · ${usd(d.usd)}" style="height:${Math.max(d.usd ? 3 : 0, 100 * d.usd / max)}%"></i>`).join('')}</div>
+    <p class="l" style="display:flex;justify-content:space-between"><span>${short(days[0].day)}</span><span>${short(days.at(-1).day)}</span></p>`;
+}
+function splitBars(rows) {
+  const max = Math.max(...rows.map(r => r.usd || 0), 0.0001);
+  return rows.map(r => `<div class="split"><span>${esc(r.name)}</span><span class="bar ink"><i style="width:${100 * (r.usd || 0) / max}%"></i></span><b class="num">${usd(r.usd)}</b></div>`).join('') || '<p class="l">Nothing.</p>';
+}
+const table = (heads, rows, empty = 'Nothing.') => rows.length ? `<div class="scroll"><table class="tbl"><thead><tr>${heads.map((h, i) => `<th class="${i ? 'r' : ''}">${h}</th>`).join('')}</tr></thead><tbody>${rows.map(cells => `<tr>${cells.map((c, i) => `<td class="${i ? 'r num' : ''}">${c}</td>`).join('')}</tr>`).join('')}</tbody></table></div>` : `<p class="l">${empty}</p>`;
+const perResponse = rows => table(['', 'Responses', 'One response', 'Total'], rows.map(r => [esc(r.name), grouped(r.responses), usd(r.per_response), usd(r.usd)]));
+const KINDS = [['tokens_in', 'Input'], ['tokens_out', 'Output'], ['cache_read', 'Cache read'], ['cache_write', 'Cache write']];
+function tokenSplit(totals) {
+  const all = KINDS.reduce((sum, [key]) => sum + (totals[key] || 0), 0) || 1;
+  return table(['', 'Tokens', 'Share'], KINDS.map(([key, label]) => [label, tokens(totals[key]), share(totals[key] / all)]));
+}
+function runsCosts(r) {
+  const c = r.coverage, t = r.totals, most = Math.max(...r.distribution.map(b => b.count), 1), item = x => x.issue ? '#' + x.issue : esc((x.request || '').slice(0, 40));
+  return `<div class="kpis">${kpi('spent by the runs', usd(t.usd), `${c.costed} of ${plural(c.runs, 'run')} priced${c.unpriced_rows ? `, ${plural(c.unpriced_rows, 'row')} without a price` : ''}`)}
+      ${kpi('responses', grouped(t.responses), `${usd(t.responses ? t.usd / t.responses : null)} per response`)}${kpi('cache read', share(t.cache_read / ((t.tokens_in + t.tokens_out + t.cache_read + t.cache_write) || 1)), 'of the tokens')}</div>
+    <div class="two">${costPanel('By day', `${r.by_day.length} days`, dayBars(r.by_day, 'Cost of the runs'))}
+      ${costPanel('Distribution', 'finished, priced runs', `<div class="days hist">${r.distribution.map(b => `<i title="${esc(b.label)}: ${plural(b.count, 'run')}" style="height:${Math.max(b.count ? 3 : 0, 100 * b.count / most)}%"></i>`).join('')}</div><p class="l" style="display:flex;justify-content:space-around">${r.distribution.map(b => `<span>${esc(b.label)}</span>`).join('')}</p>`)}</div>
+    ${costPanel('By workflow', 'median of a finished run', table(['', 'Runs', 'Finished', 'Median', 'Mean', 'Max', 'Total'], r.by_workflow.map(w => [esc(w.name), grouped(w.runs), grouped(w.finished), usd(w.median), usd(w.mean), usd(w.max), usd(w.usd)])))}
+    <div class="two">${costPanel('By role', '', perResponse(r.by_role))}${costPanel('By model', '', splitBars(r.by_model))}</div>
+    <div class="two">${costPanel('Most expensive', '', table(['Run', 'Item', 'Status', 'Cost'], r.top.map(x => [`<a class="m" href="${runHref(x.id)}">${esc(x.id)}</a>`, item(x), statusChip(x.status), usd(x.usd)])))}
+      ${costPanel('Tokens by type', '', tokenSplit(t))}</div>
+    ${costPanel('Shaping', 'median of a run, by mode', table(['Mode', 'Runs', 'Median'], r.shaping.map(m => [esc(m.name), grouped(m.runs), usd(m.median)]), 'No finished, priced shaping.'))}`;
+}
+function steeringCosts(p) {
+  const t = p.totals;
+  return `<div class="kpis">${kpi('steering', usd(p.usd), `${share(p.share)} of the total`)}${kpi('responses', grouped(t.responses), `${usd(t.responses ? p.usd / t.responses : null)} per response`)}</div>
+    <div class="two">${costPanel('By agent', 'the first-mate serves the whole machine', perResponse(p.by_agent))}${costPanel('By day', `${p.by_day.length} days`, dayBars(p.by_day, 'Steering cost'))}</div>
+    ${costPanel('Tokens by type', '', tokenSplit(t))}`;
+}
+
+/* --- Platform · Shipyard: the workflows by layer, their steps, the building blocks, the commands ------------------ */
+/* Routes: shipyard, shipyard/workflows/<layer>/<name>, shipyard/blocks, shipyard/commands, shipyard/new[?from=<layer>/<name>],
+   shipyard/edit/<layer>/<name>. The files are read and written by the server; the page never plays a workflow. */
+const LAYERS = ['plugin', 'machine', 'project'];
+function shipyardRoute() {
+  const [path, search = ''] = location.hash.replace(/^#\/?/, '').split(/\?(.*)/s, 2);
+  const [, , view = 'workflows', layer = '', name = ''] = path.split('/').map(decodeURIComponent);
+  return {view, layer, name, from:new URLSearchParams(search).get('from') || ''};
+}
+const isEditor = sr => sr.view === 'new' || sr.view === 'edit';
+const wfHref = (layer, name) => `#/platform/shipyard/workflows/${encodeURIComponent(layer)}/${encodeURIComponent(name)}`;
+const fileOf = (layer, name) => layer === 'plugin' ? `workflows/${name}.yaml` : layer === 'machine' ? `~/.runwright/workflows/${name}.yaml` : `${productName(SCOPE)}/.runwright/workflows/${name}.yaml`;
+const inputWords = input => input === 'issue_or_request' ? 'issue or request' : input || '—';
+const validity = w => w.valid ? chip('valid', 'ok') : chip('invalid', 'bad');
+const shipyardTabs = on => subTabs([['#/platform/shipyard', 'Workflows', 'workflows'], ['#/platform/shipyard/blocks', 'Building blocks', 'blocks'], ['#/platform/shipyard/commands', 'Commands', 'commands']], on);
+function shipyardUrl() {
+  const sr = shipyardRoute(), scope = `project=${encodeURIComponent(SCOPE)}`;
+  if (sr.view === 'blocks' || sr.view === 'commands') return `/api/shipyard/${sr.view}?${scope}`;
+  return sr.layer ? `/api/shipyard/workflow?${scope}&layer=${encodeURIComponent(sr.layer)}&name=${encodeURIComponent(sr.name)}` : `/api/shipyard/workflows?${scope}`;
+}
+function shipyardPage() {
+  const sr = shipyardRoute();
+  if (isEditor(sr)) return editorPage();
+  if (!DATA) return '<p class="empty">Reading the Shipyard…</p>';
+  if (DATA.error) return `<section class="panel"><p class="empty">${DATA.error === 'not found' ? 'This workflow is not found any more.' : esc(DATA.error)}</p></section>`;
+  if (sr.view === 'blocks') return DATA.roles ? blocksPage(DATA) : '';
+  if (sr.view === 'commands') return DATA.slash ? commandsPage(DATA) : '';
+  if (sr.layer) return DATA.text == null ? '' : workflowPage(DATA);
+  return DATA.workflows ? workflowsList(DATA) : '';
+}
+function workflowsList(found) {
+  const row = w => `<a class="rw line" href="${wfHref(w.layer, w.name)}"><span><b class="m">${esc(w.name)}</b>${w.overridden_by ? ` ${chip(`overridden by the ${w.overridden_by}`)}` : ''}${w.overrides.length ? ` ${chip(`overrides the ${w.overrides.join(', ')}`)}` : ''}${w.uncommitted ? ` ${chip('uncommitted', 'ask')}` : ''}</span>
+    <span data-l="Family">${esc(w.family || '—')}</span><span data-l="Input">${esc(inputWords(w.input))}</span><span class="l">${esc(w.valid ? w.description || '' : w.error || '')}</span><span>${validity(w)}</span></a>`;
+  const group = layer => { const items = found.workflows.filter(w => w.layer === layer);
+    const empty = layer === 'project' ? "No project workflow: the plugin's and the machine's apply." : 'No machine workflow.';
+    return `<section class="panel rows" style="--cols:minmax(0,1.6fr) 90px 130px minmax(0,3fr) 80px"><div class="ph"><h2>${layer === 'project' ? `Project ${esc(productName(SCOPE))}` : layer[0].toUpperCase() + layer.slice(1)}</h2>${chip(items.length)}</div>
+      ${items.length ? `<div class="rh"><span>Workflow</span><span>Family</span><span>Input</span><span>What it does</span><span></span></div>${items.map(row).join('')}` : `<p class="empty">${empty}</p>`}</section>`; };
+  return `<div class="headline"><h1>Shipyard</h1><span class="l">${found.project_layer ? `what ${esc(productName(SCOPE))} can launch, by layer` : 'every product, by layer'}</span><a class="btn" href="#/platform/shipyard/new" style="margin-left:auto">New workflow</a></div>
+    ${shipyardTabs('workflows')}${LAYERS.filter(layer => layer !== 'project' || found.project_layer).map(group).join('')}
+    ${SCOPE ? '' : '<p class="l">Choose a product in the top bar to see its own workflows.</p>'}`;
+}
+/* A workflow as steps: the nominal path, then the steps it only reaches on a detour; for each, where a result leads. */
+function flowSteps(flow, tableOnly) {
+  const nominal = nominalOf(flow), ordered = [...nominal.map(name => flow.nodes.find(n => n.name === name)), ...flow.nodes.filter(n => !nominal.includes(n.name))];
+  const then = (node, t) => { const back = nominal.includes(t.next) && nominal.includes(node.name) && nominal.indexOf(t.next) <= nominal.indexOf(node.name), end = ['escalate', 'park', 'done'].includes(t.next);
+    return `<span class="${back ? 'back' : end && t.next !== 'done' ? 'l' : ''}">${esc(t.result)} → <b class="m">${esc(t.next)}</b>${back ? ' (back' + (t.max ? `, at most ${t.max}×` : '') + ')' : ''}</span>`; };
+  const row = node => `<div class="rw"><span><b class="m">${esc(node.name)}</b>${nominal.includes(node.name) ? '' : ' ' + chip('off the path')}</span>
+    <span data-l="Played by">${esc(node.kind === 'parallel' ? `parallel · ${[].concat(node.target || []).join(', ')}` : playerOf(node))}${node.kind === 'action' && node.target ? ` <span class="l m">${esc([].concat(node.target).join(', '))}</span>` : ''}</span>
+    <span data-l="Plays">${node.for_each ? 'per repo' : 'once'}</span><span data-l="Then" class="thens">${(node.on || []).map(t => then(node, t)).join('')}</span></div>`;
+  const strip = tableOnly ? '' : `<div style="padding:0 14px 14px"><div class="strip">${nominal.map(name => { const node = flow.nodes.find(n => n.name === name); return `<div class="bx def"><div class="nm"><b class="m">${esc(name)}</b></div><div class="sub">${esc(playerOf(node))}${node.for_each ? ' · per repo' : ''}</div></div>`; }).join('')}</div></div>`;
+  return `${strip}<div class="rows" style="--cols:minmax(0,1.3fr) minmax(0,1.5fr) 70px minmax(0,${tableOnly ? 2 : 3}fr)"><div class="rh"><span>Step</span><span>Played by</span><span>Plays</span><span>Then</span></div>${ordered.map(row).join('')}</div>`;
+}
+function yamlView(text, bad) {
+  const paint = line => esc(line).replace(/^(\s*(?:- )?)([\w-]+):/, '$1<b>$2</b>:').replace(/(^|\s)(#.*)$/, '$1<em>$2</em>');
+  return `<div class="ycode">${text.replace(/\n$/, '').split('\n').map((line, i) => `<div class="yl${i + 1 === bad ? ' bad' : ''}"><i>${i + 1}</i><code>${paint(line) || ' '}</code></div>`).join('')}</div>`;
+}
+function workflowPage(w) {
+  const facts = [chip(w.layer), `<span class="m">${esc(fileOf(w.layer, w.name))}</span>`, `input: ${esc(inputWords(w.input))}`, ...w.overrides.map(l => `overrides the ${esc(l)}'s ${esc(w.name)}`),
+    w.overridden_by ? `overridden by the ${esc(w.overridden_by)}'s ${esc(w.name)}` : '', w.uncommitted ? chip('uncommitted: commit it to share it', 'ask') : ''].filter(Boolean).join(' · ');
+  const actions = `<a class="btn quiet" href="#/platform/shipyard/new?from=${w.layer}/${encodeURIComponent(w.name)}">Duplicate</a>`
+    + (w.layer === 'plugin' ? '' : `<a class="btn quiet" href="#/platform/shipyard/edit/${w.layer}/${encodeURIComponent(w.name)}">Edit</a><button class="btn quiet danger" data-act="sy-delete">Delete</button>`);
+  return `<p class="crumbs"><a href="#/platform/shipyard">Shipyard</a> / Workflows</p>
+    <div class="headline"><h1><span class="m">${esc(w.name)}</span></h1>${w.family ? chip(w.family) : ''}${validity(w)}<span style="margin-left:auto;display:flex;gap:8px;flex-wrap:wrap">${actions}</span></div>
+    <p>${w.description ? esc(w.description) + '<br>' : ''}<span class="l">${facts}</span></p>
+    <section class="panel"><div class="ph"><h2>Steps</h2><span class="l">the nominal path, then where each result leads</span></div>${w.valid && w.flow ? flowSteps(w.flow) : '<p class="empty">No steps: the workflow does not load.</p>'}</section>
+    <section class="panel"><div class="ph"><h2>YAML</h2>${w.valid ? '' : `<span style="color:var(--bad-fg)">${esc(w.error || '')}</span>`}</div>${yamlView(w.text, w.valid ? 0 : w.line)}</section>`;
+}
+const plain = text => String(text ?? '').replace(/\x1b\[[0-9;]*m/g, '');   // a usage line may carry terminal colours
+function blocksPage(b) {
+  const results = list => (list || []).map(r => `<span class="m chip">${esc(r)}</span>`).join(' ');
+  const action = a => [`<b class="m">${esc(a.name)}</b>`, `${esc(a.what)}${a.command ? `<br><span class="m l">${esc(a.command)}</span>` : ''}`, results(a.results), esc(a.plays || '')];
+  const left = rows => rows.map(cells => cells.map(c => `<span class="tl">${c}</span>`));
+  return `<div class="headline"><h1>Shipyard</h1><span class="l">${SCOPE ? `what a step can be in ${esc(productName(SCOPE))}` : "what a step can be: the plugin's"}</span></div>${shipyardTabs('blocks')}
+    ${costPanel('Actions', 'action:', table(['Action', 'What it does', 'Results', 'Plays'], left([...b.actions, ...b.project_actions].map(action))))}
+    ${costPanel('Roles', 'role:', table(['Role', 'Skill · model', 'Results', 'Layer'], left(b.roles.map(r => [`<b class="m">${esc(r.name)}</b>`, `${esc(r.skill)} · ${esc(r.model)}`, results(r.results), chip(r.layer)]))))}
+    ${costPanel('Gates, parallel and ends', '', table(['Kind', 'What it does', 'Results'], left([...b.kinds.map(([k, what, res]) => [`<b class="m">${esc(k)}</b>`, esc(what), results(res)]), ...b.ends.map(([k, what]) => [`<b class="m">${esc(k)}</b>`, esc(what), ''])])))}`;
+}
+function commandsPage(c) {
+  const one = cmd => `<div class="row"><div class="grow"><b class="m">${esc(plain(cmd.usage))}</b><p class="l">${esc(cmd.what)}</p>
+    ${(cmd.examples || []).map(x => `<p class="example"><code class="m">${esc(x)}</code><button class="btn quiet" data-act="copy" data-copy="${esc(x)}">Copy</button></p>`).join('')}</div></div>`;
+  const group = (title, where, list) => `<section class="panel"><div class="ph"><h2>${title}</h2>${chip(list.length)}<span class="l">${where}</span></div>${list.map(one).join('')}</section>`;
+  return `<div class="headline"><h1>Shipyard</h1><span class="l">what you can type, ready to copy: the page never runs a command</span></div>${shipyardTabs('commands')}
+    ${group('Slash commands', 'in a Claude session', c.slash)}${group('Terminal', 'in a terminal', c.terminal)}`;
+}
+
+/* --- the editor: the YAML and its verdict while typing; saving writes the file of the chosen layer, nothing else
+   (no commit, no GitHub). The verdict and the refusals are the server's. ---------------------------------------- */
+let ED = null;
+const NAME_RULE = /^[a-z0-9][a-z0-9-]{0,63}$/;   // for the hint only: the server decides on save
+const NAME_HINT = 'a workflow name is lowercase letters, digits and hyphens (e.g. review-only)';
+const SKELETON = 'name: new-workflow\nfamily: building\ninput: issue\ndescription: \nstart: work\nnodes:\n  work:\n    role: developer\n    prompt: \n    on:\n      done: done\n      blocked: escalate\n';
+const postShipyard = async (route, body) => { const response = await fetch(`/api/shipyard/${route}`, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)}); return {ok:response.ok, answer:await response.json()}; };
+function editorFor(sr, source, list) {
+  const layer = list.project_layer ? 'project' : 'machine', taken = new Set(list.workflows.map(w => w.name));
+  if (sr.view === 'edit') return {mode:'edit', layer:source.layer, name:source.name, text:source.text, base:source.digest, list, back:wfHref(source.layer, source.name)};
+  if (!source) return {mode:'new', layer, name:'new-workflow', text:SKELETON, list, back:'#/platform/shipyard'};
+  let name = `${source.name}-copy`;
+  for (let i = 2; taken.has(name); i++) name = `${source.name}-copy-${i}`;
+  return {mode:'new', from:source, layer, name, text:source.text.replace(/^name:.*$/m, `name: ${name}`), list, back:wfHref(source.layer, source.name)};
+}
+async function loadEditor(sr) {
+  const key = location.hash + '@' + SCOPE;
+  if (ED?.key === key) return;
+  const scope = `project=${encodeURIComponent(SCOPE)}`, [layer, name] = sr.view === 'edit' ? [sr.layer, sr.name] : sr.from.split('/');
+  const list = await getJson(`/api/shipyard/workflows?${scope}`);
+  const ofPlugin = sr.view === 'edit' && layer === 'plugin';
+  const source = layer && !ofPlugin ? await getJson(`/api/shipyard/workflow?${scope}&layer=${encodeURIComponent(layer)}&name=${encodeURIComponent(name)}`).catch(() => null) : null;
+  const refused = ofPlugin ? 'A plugin workflow cannot be edited: duplicate it, then edit the copy.' : layer && !source ? 'This workflow is not found any more.' : '';
+  ED = {key, sent:0, ...(refused ? {refused} : editorFor(sr, source, list))};
+  ED.opened = ED.text; ED.openedName = ED.name;
+}
+function editorPage() {
+  if (!ED) return '<p class="empty">Reading the workflow…</p>';
+  if (ED.refused) return `<p class="crumbs"><a href="#/platform/shipyard">Shipyard</a></p><section class="panel"><p class="empty">${esc(ED.refused)}</p></section>`;
+  const isNew = ED.mode === 'new', title = isNew ? (ED.from ? `Duplicate of ${esc(ED.from.name)}` : 'New workflow') : `Edit ${esc(ED.name)}`;
+  const layers = isNew ? [['machine', 'Machine'], ...(ED.list.project_layer ? [['project', `Project ${esc(productName(SCOPE))}`]] : [])] : [[ED.layer, ED.layer === 'machine' ? 'Machine' : `Project ${esc(productName(SCOPE))}`]];
+  return `<p class="crumbs"><a href="#/platform/shipyard">Shipyard</a> / Workflows</p><div class="headline"><h1>${title}</h1></div>
+    <section class="panel"><div class="ph" style="align-items:flex-end">
+      <label class="l">Name<br><input class="field m" id="sy-name" value="${esc(ED.name)}"${isNew ? '' : ' disabled'} spellcheck="false" autocomplete="off"></label>
+      <div class="l">Save in<br><span style="display:inline-flex;gap:6px">${layers.map(([key, label]) => `<button class="btn${ED.layer === key ? '' : ' quiet'}" data-act="layer" data-layer="${key}" aria-pressed="${ED.layer === key}"${isNew ? '' : ' disabled'}>${label}</button>`).join('')}</span></div>
+      <span class="grow"></span><button class="btn quiet" data-act="sy-cancel">Cancel</button><button class="btn" id="sy-save" data-act="sy-save" disabled>Save</button></div>
+      <p class="l" id="sy-name-hint" style="padding:0 14px 10px;color:var(--bad-fg)"></p></section>
+    <div id="sy-banner" role="alert"></div>
+    <div class="two even"><section class="panel"><div class="ph"><h2>YAML</h2><span class="l m" id="sy-file"></span></div><div id="sy-validity" style="padding:0 14px 10px"></div>
+        <textarea id="sy-text" class="yarea m" spellcheck="false" wrap="off" aria-label="The workflow's YAML"></textarea></section>
+      <section class="panel"><div class="ph"><h2>Steps</h2><span class="l">as the text reads now</span></div><div id="sy-steps"></div></section></div>`;
+}
+const isDirty = () => !!ED && !ED.refused && (ED.text !== ED.opened || ED.name !== ED.openedName);
+function mountEditor() {
+  const area = document.getElementById('sy-text');
+  if (!ED || ED.refused || !area || area.dataset.ready === ED.key) return;
+  area.dataset.ready = ED.key; area.value = ED.text;
+  area.addEventListener('input', () => { ED.text = area.value; ED.dirty = isDirty(); clearTimeout(ED.timer); ED.timer = setTimeout(checkNow, 250); });
+  document.getElementById('sy-name').addEventListener('input', event => { ED.name = event.target.value.trim(); ED.dirty = isDirty(); paintVerdict(); });
+  checkNow();
+}
+/* Each question holds a number: an answer older than the last one sent is dropped. */
+async function checkNow() {
+  const editor = ED, sequence = ++ED.sent;
+  let answer;
+  try { ({answer} = await postShipyard('check', {project:SCOPE || null, layer:ED.layer, text:ED.text})); } catch (error) { return; }
+  if (ED !== editor || sequence !== ED.sent) return;
+  ED.check = answer;
+  if (answer.valid) ED.lastValid = answer.flow;
+  paintVerdict();
+}
+function nameProblem() {
+  if (!NAME_RULE.test(ED.name) || ED.name === 'last') return NAME_HINT;
+  if (ED.check?.name && ED.check.name !== ED.name) return `the YAML's name: is ${ED.check.name}, it must be ${ED.name}`;
+  return '';
+}
+function verdictHtml(check, layer) {
+  const with_ = layer === 'machine' ? "the plugin's and the machine's" : `${esc(productName(SCOPE))}'s`;
+  return check.valid ? `${validity(check)} <span class="l">checked as you type, with ${with_} roles and actions</span>`
+    : `${validity(check)} <button class="btn quiet" data-act="sy-goto">${check.line ? `line ${check.line} · ` : ''}${esc(check.error)}</button>`;
+}
+function paintVerdict() {
+  const check = ED.check, box = document.getElementById('sy-validity');
+  if (!check || !box) return;
+  box.innerHTML = verdictHtml(check, ED.layer);
+  const problem = nameProblem();
+  document.getElementById('sy-name-hint').textContent = problem;
+  document.getElementById('sy-save').disabled = !check.valid || !!problem;
+  document.getElementById('sy-file').textContent = fileOf(ED.layer, ED.name || '…');
+  document.getElementById('sy-steps').innerHTML = check.valid ? flowSteps(check.flow, true)
+    : ED.lastValid ? `<p class="l" style="padding:0 14px 10px">The last valid steps:</p><div style="opacity:.55">${flowSteps(ED.lastValid, true)}</div>` : '<p class="empty">No steps yet: the workflow does not load.</p>';
+}
+function gotoLine(line) {
+  const area = document.getElementById('sy-text');
+  if (!area || !line) return;
+  const start = area.value.split('\n').slice(0, line - 1).join('\n').length + (line > 1 ? 1 : 0);
+  area.focus(); area.setSelectionRange(start, start + (area.value.split('\n')[line - 1] || '').length);
+  area.scrollTop = Math.max(0, (line - 1) * 20 - area.clientHeight / 2);
+}
+const banner = html => { document.getElementById('sy-banner').innerHTML = html ? `<section class="panel" style="border-color:var(--bad)"><p style="padding:12px 14px;color:var(--bad-fg)">${html}</p></section>` : ''; };
+function openModal(html) { closeModal(); const modal = document.createElement('div'); modal.className = 'modal'; modal.id = 'modal'; modal.innerHTML = `<div class="panel box" role="dialog" aria-modal="true">${html}</div>`; document.body.append(modal); }
+const closeModal = () => document.getElementById('modal')?.remove();
+const modalActs = buttons => `<p class="acts">${buttons}</p>`;
+const runsUsing = runs => runs?.length ? `<ul>${runs.map(r => `<li><a href="${runHref(r.id)}">${esc(r.id)} · ${esc(productName(r.project))} #${esc(r.issue)}</a> ${statusChip(r.status)}</li>`).join('')}</ul>` : '';
+/* What saving replaces, said beforehand; the rest (name taken, file changed, live runs) is the server's refusal. */
+function overrideNote() {
+  const lower = ED.list.workflows.filter(w => w.name === ED.name && LAYERS.indexOf(w.layer) < LAYERS.indexOf(ED.layer)).map(w => w.layer).sort((a, b) => LAYERS.indexOf(b) - LAYERS.indexOf(a))[0];
+  if (ED.mode !== 'new' || !lower) return '';
+  return ED.layer === 'machine' ? `overrides the plugin's ${ED.name} in every product that has no ${ED.name} of its own` : `overrides the ${lower}'s ${ED.name} in ${productName(SCOPE)}`;
+}
+const confirmSave = (title, body, act) => openModal(`<h2>${title}</h2>${body}<p class="l">Written to <span class="m">${esc(fileOf(ED.layer, ED.name))}</span>. Nothing is committed.</p>
+  ${modalActs(`<button class="btn quiet" data-act="sy-close">Cancel</button><button class="btn" data-act="${act}">Save</button>`)}`);
+async function saveWorkflow(overrideOk = false, liveOk = false) {
+  closeModal(); banner('');
+  if (ED.mode === 'new' && ED.list.workflows.some(w => w.name === ED.name && w.layer === ED.layer)) return banner(`a ${ED.layer} workflow named ${esc(ED.name)} already exists`);
+  const note = overrideNote();
+  if (note && !overrideOk) return confirmSave(`Save ${esc(ED.name)}?`, `<p>${esc(note)}</p>`, 'sy-save-override');
+  let reply;
+  try { reply = await postShipyard('save', {project:SCOPE || null, layer:ED.layer, name:ED.name, text:ED.text, mode:ED.mode, base:ED.base || null, confirm:liveOk}); }
+  catch (error) { return banner(esc(error.message)); }
+  if (reply.ok) { const {layer, name} = ED; ED = null; location.hash = wfHref(layer, name); return; }
+  if (reply.answer.runs?.length) return confirmSave(esc(reply.answer.error), runsUsing(reply.answer.runs), 'sy-save-live');
+  banner(esc(reply.answer.error || 'the workflow was not saved'));
+}
+/* Delete: a first call deletes nothing and is refused while a live run plays the file; else we confirm by saying what
+   the deletion uncovers, and the second call deletes. */
+const deleteBody = (w, confirm) => ({project:SCOPE || null, layer:w.layer, name:w.name, confirm});
+const closeOnly = modalActs('<button class="btn" data-act="sy-close">Close</button>');
+async function askDelete(w) {
+  let reply;
+  try { reply = await postShipyard('delete', deleteBody(w, false)); } catch (error) { return openModal(`<h2>Delete failed</h2><p>${esc(error.message)}</p>${closeOnly}`); }
+  if (!reply.ok) return openModal(`<h2>Delete refused</h2><p>${esc(reply.answer.error)}</p>${runsUsing(reply.answer.runs)}${closeOnly}`);
+  const where = w.layer === 'machine' ? 'the machine' : esc(productName(SCOPE)), lower = w.overrides.at(-1);
+  const uncovers = !lower ? '' : w.layer === 'machine' ? `The plugin's ${esc(w.name)} applies again in every product that has no ${esc(w.name)} of its own.` : `The ${esc(lower)}'s ${esc(w.name)} applies again in ${esc(productName(SCOPE))}.`;
+  openModal(`<h2>Delete ${esc(w.name)} from ${where}?</h2><p><span class="m">${esc(fileOf(w.layer, w.name))}</span> is removed.</p>${uncovers ? `<p>${uncovers}</p>` : ''}
+    ${w.layer === 'project' && !w.uncommitted ? '<p class="l">The deletion is not committed: commit it to share it.</p>' : ''}
+    ${modalActs('<button class="btn quiet" data-act="sy-close">Cancel</button><button class="btn danger" data-act="sy-delete-confirmed">Delete</button>')}`);
+}
+async function deleteWorkflow(w) {
+  closeModal();
+  const reply = await postShipyard('delete', deleteBody(w, true));
+  if (!reply.ok) return openModal(`<h2>Delete refused</h2><p>${esc(reply.answer.error)}</p>${closeOnly}`);
+  location.hash = '#/platform/shipyard';
+}
+/* Leaving the editor with unsaved text asks first. */
+const askDiscard = href => openModal(`<h2>Discard your changes?</h2><p>The editor's text is not saved.</p>${modalActs(`<button class="btn quiet" data-act="sy-close">Keep editing</button><button class="btn danger" data-act="sy-discard" data-href="${esc(href)}">Discard</button>`)}`);
+async function copyExample(button) {
+  try { await navigator.clipboard.writeText(button.dataset.copy); button.textContent = 'Copied'; setTimeout(() => { button.textContent = 'Copy'; }, 2000); }
+  catch (error) { const range = document.createRange(); range.selectNodeContents(button.previousElementSibling); getSelection().removeAllRanges(); getSelection().addRange(range); }
+}
+function shipyardAct(act, target) {
+  if (act === 'layer') { ED.layer = target.dataset.layer; document.querySelectorAll('[data-act="layer"]').forEach(b => { b.setAttribute('aria-pressed', b === target); b.classList.toggle('quiet', b !== target); }); checkNow(); }
+  else if (act === 'copy') copyExample(target);
+  else if (act === 'sy-close') closeModal();
+  else if (act === 'sy-delete') askDelete(DATA);
+  else if (act === 'sy-delete-confirmed') deleteWorkflow(DATA);
+  else if (act === 'sy-goto') gotoLine(ED.check?.line);
+  else if (act === 'sy-save') saveWorkflow();
+  else if (act === 'sy-save-override') saveWorkflow(true);
+  else if (act === 'sy-save-live') saveWorkflow(true, true);
+  else if (act === 'sy-cancel') ED.dirty ? askDiscard(ED.back) : (location.hash = ED.back);
+  else if (act === 'sy-discard') { ED.dirty = false; closeModal(); location.hash = target.dataset.href; }
+  else return false;
+  return true;
 }
 
 /* --- the page ----------------------------------------------------------------------------------------------------- */
 function pageHtml(rt) {
   if (!OV) return '<p class="empty">Loading…</p>';
   if (SOON[rt.area]) return soonPage(rt.area);
-  if (rt.area === 'platform') return platformPage();
+  if (rt.area === 'platform') return {shipyard:shipyardPage, costs:costsPage, clinic:clinicPage}[rt.page]?.(rt) || platformPage();
   if (rt.area !== 'factory') return portfolioPage();
   if (rt.page === 'runs') return runsPage();
   if (rt.page === 'run') return runPage(rt.id);
@@ -688,20 +1053,28 @@ function render() {
   el('dockchip').innerHTML = OV ? dockChip() : '';
   el('dockchip').className = 'chip dockchip ' + (DOCK[OV?.dock?.state] || DOCK.sailing)[1];
   el('platform-link').classList.toggle('on', rt.area === 'platform');
-  el('tabs').innerHTML = rt.area === 'factory' ? factoryTabs(rt) : '';
+  el('tabs').innerHTML = rt.area === 'factory' ? factoryTabs(rt) : rt.area === 'platform' && OV ? platformTabs(rt) : '';
+  if (DATA_FOR !== location.hash) DATA = null;   // what was read for another page is not this page's
+  if (ED && !(rt.area === 'platform' && rt.page === 'shipyard' && isEditor(shipyardRoute()))) ED = null;
+  if (ED && el('sy-text')?.dataset?.ready === ED.key) return;   // the editor is being typed in: it is not repainted
   const focused = document.activeElement?.id === 'q' ? document.activeElement.selectionStart : null;
   el('page').innerHTML = pageHtml(rt);
   if (focused != null && el('q')) { el('q').focus(); el('q').setSelectionRange(focused, focused); }
+  mountEditor();
 }
 
 /* --- reading the machine ------------------------------------------------------------------------------------------ */
 async function getJson(url) { const response = await fetch(url); if (!response.ok) throw new Error(String(response.status)); return response.json(); }
 /* What the open page needs besides the overview. */
 async function loadPage() {
-  const rt = route();
-  if (rt.area === 'factory' && rt.page === 'runs') DATA = await getJson(runsQuery());
-  else if (rt.area === 'factory' && rt.page === 'run') DATA = await getJson('/api/run/' + encodeURIComponent(rt.id)).catch(() => ({missing:true}));
-  else DATA = null;
+  const rt = route(), asked = location.hash;
+  let data = null;
+  if (rt.area === 'factory' && rt.page === 'runs') data = await getJson(runsQuery());
+  else if (rt.area === 'factory' && rt.page === 'run') data = await getJson('/api/run/' + encodeURIComponent(rt.id)).catch(() => ({missing:true}));
+  else if (rt.area === 'platform' && rt.page === 'costs') data = await getJson('/api/costs?project=' + encodeURIComponent(SCOPE));
+  else if (rt.area === 'platform' && rt.page === 'shipyard' && isEditor(shipyardRoute())) await loadEditor(shipyardRoute());
+  else if (rt.area === 'platform' && rt.page === 'shipyard') data = await (await fetch(shipyardUrl(), {cache:'no-store'})).json();
+  if (asked === location.hash) { DATA = data; DATA_FOR = asked; }
 }
 async function refresh(force) {
   try {
@@ -730,12 +1103,15 @@ const systemTheme = () => window.matchMedia?.('(prefers-color-scheme: dark)').ma
 function setFilter(changes) { Object.assign(FILTERS, {page:1}, changes); go(); }
 
 document.addEventListener('click', event => {
+  const link = event.target.closest('a[href^="#"]');
+  if (link && ED?.dirty && link.getAttribute('href') !== location.hash) { event.preventDefault(); return askDiscard(link.getAttribute('href')); }
   const scoped = event.target.closest('[data-scope]');
   if (scoped) { SCOPE = scoped.dataset.scope; localStorage.setItem('studio.scope', SCOPE); }
   const target = event.target.closest('[data-act]');
   if (!target) return;
   event.preventDefault();
   const act = target.dataset.act;
+  if (shipyardAct(act, target)) return;
   if (act === 'dock' || act === 'sail') command(act);
   else if (act === 'status') setFilter({status:target.dataset.status});
   else if (act === 'band') setFilter({status:'', family:target.dataset.family, workflow:target.dataset.workflow || ''});

@@ -12,11 +12,13 @@ without `--port` it only fills. The studio is on `/studio`.
 """
 
 import json
+import os
 import sqlite3
 import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+from runwright import cli, commands, shipyard
 from runwright.adapters.sqlite_store import SqliteStore
 from runwright.dashboard import server
 
@@ -51,11 +53,32 @@ def providers(db_path):
     """What the caller of the dashboard gives it besides the database: the files beside it and the fake providers."""
     home = Path(db_path).parent
     return {"dock_path": home / "dock.json", "lanes": _lanes, "doctor_path": home / "doctor.json",
-            "aliases": lambda: PRODUCTS, "charter": _charter, "waiting_path": home / "waiting.json"}
+            "aliases": lambda: PRODUCTS, "charter": _charter, "waiting_path": home / "waiting.json",
+            "shipyard": _shipyard(db_path)}
 
 
 def serve(db_path, port):
+    """Serve the state; the machine's workflows are the ones of the folder of the database, never the real machine's."""
+    os.environ["RUNWRIGHT_HOME"] = str(Path(db_path).parent)
     server.serve(db_path, port, **providers(db_path))
+
+
+def _shipyard(db_path):
+    """The Shipyard as the CLI wires it; a write opens its own store, as each call answers in another thread."""
+    def write(action):
+        def call(body):
+            store = SqliteStore(db_path)
+            try:
+                return action(store, body)
+            except shipyard.Refused as error:
+                raise server.Refused(str(error), error.runs) from error
+            finally:
+                store.close()
+        return call
+
+    return {"workflows": shipyard.workflows, "workflow": shipyard.workflow, "blocks": shipyard.blocks,
+            "check": shipyard.check, "save": write(shipyard.save), "delete": write(shipyard.delete),
+            "commands": lambda _project: commands.view(cli._parser())}
 
 
 class _Clock:
@@ -91,9 +114,9 @@ def _files(home, clock, busy):
     (home / "dock.json").write_text(json.dumps({"state": "sailing"}))
     checks = [{"status": "ok", "scope": "machine", "name": "tmux", "detail": "tmux 3.5a", "fix": ""},
               {"status": "ok", "scope": "machine", "name": "gh", "detail": "signed in", "fix": ""},
-              {"status": "warn", "scope": BALLET, "name": "proof command", "detail": "no proof command is set",
-               "fix": "Set `proof` in .runwright/config.toml"}]
-    checks += [{"status": "ok", "scope": project, "name": "config", "detail": "valid", "fix": ""} for project in PRODUCTS]
+              {"status": "warning", "scope": PRODUCTS[BALLET], "name": "proof command", "detail": "no proof command is set",
+               "fix": "Set `proof` in `.runwright/config.toml`"}]
+    checks += [{"status": "ok", "scope": alias, "name": "config", "detail": "valid", "fix": ""} for alias in PRODUCTS.values()]
     (home / "doctor.json").write_text(json.dumps({"captured_at": clock.at(42), "checks": checks}))
     (home / "capacity").mkdir(exist_ok=True)
     windows = {"five_hour": {"used_percent": 34.0, "resets_at": clock.at(-140)},
