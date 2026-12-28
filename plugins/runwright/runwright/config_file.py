@@ -1,5 +1,6 @@
 """The config file as a text the director owns: every setting of `config/default.toml` is added as a comment to a config
-that does not give it (no value changes, no line of the file is touched), and a setting they chose is written in its place.
+that does not give it (no value changes, no line of the file is touched), a setting they chose is written in its place, and
+the example's rules and skills are made active on their yes.
 
 The template is the text of the defaults, read again on each call: a default added later appears in it. A setting the
 example (`config/example.toml`: a harness attached to each role) gives is written with the example's value, so
@@ -9,6 +10,9 @@ uncommenting its line is enough.
     add_missing(path, level) -> the names of the settings added to the file
     complete(path, level) -> the report line
     is_set(path, table, key) -> whether the file itself gives the setting
+    attached_roles(path) -> the roles the file itself names a rule or a skill for
+    example() -> the values of the example
+    attach_example(path) -> the roles whose example lines are now active in the file
     write_value(path, table, key, value)
 """
 
@@ -35,7 +39,7 @@ COMMENT_COLUMN = 31  # where the comment of a setting starts in the defaults
 MACHINE_PREAMBLE = """\
 # Runwright's configuration for this machine. Merge, from weakest to strongest: the plugin's defaults
 # < this file < <project>/.runwright/config.toml < the orders of a mission. A commented setting shows its default;
-# a role's `rules` and `skills`, empty by default, show an example to uncomment.
+# a role's `rules` and `skills`, empty by default, show an example to uncomment (or `/runwright:setup` offers it).
 # The project registry goes at the end of the file, one table per project:
 # [projects.<alias>]
 # project = "<owner>/<repo>"
@@ -94,6 +98,12 @@ def is_set(path: Path, table: str, key: str) -> bool:
     return _given(tomllib.loads(_text_of(path)), (table, key))
 
 
+def attached_roles(path: Path) -> list[str]:
+    """The roles the file itself names a rule or a skill for, in its order; with none, the roles are bare."""
+    roles = tomllib.loads(_text_of(path)).get("roles", {})
+    return [role for role, table in roles.items() if _names_rules_or_skills(table)]
+
+
 def write_value(path: Path, table: str, key: str, value: str) -> None:
     """Write the setting in the file (absent: created): its line changes, or is added, and nothing else.
 
@@ -101,11 +111,43 @@ def write_value(path: Path, table: str, key: str, value: str) -> None:
     as it is."""
     text = _text_of(path)
     wanted = configs.merge(tomllib.loads(text), {table: {key: value}})
-    result = _with_value(text, table, key, json.dumps(value, ensure_ascii=False))
-    if not _parses(result) or tomllib.loads(result) != wanted:
+    result = _with_value(text, (table,), key, json.dumps(value, ensure_ascii=False))
+    if not _gives_back(result, wanted):
         raise ValueError(f"[{table}] {key} has no place in the present form of the file")
     if result != text:
         _replace_text(path, result)
+
+
+def _names_rules_or_skills(table: dict) -> bool:
+    """A list or a lone string, not empty."""
+    named = (table.get("rules"), table.get("skills"))
+    return any(isinstance(entries, (list, str)) and bool(entries) for entries in named)
+
+
+def example() -> dict:
+    """The values of `config/example.toml`: a harness attached to each role."""
+    return tomllib.loads(EXAMPLE.read_text(encoding="utf-8")) if EXAMPLE.is_file() else {}
+
+
+def attach_example(path: Path) -> list[str]:
+    """Make the example's rules and skills active for each of its roles (absent file: created); return these roles.
+
+    All of them or none: a form that leaves no place for a line is a ValueError, and the file stays as it is."""
+    roles = example()["roles"]
+    text = _text_of(path)
+    for role, keys in roles.items():
+        for key, value in keys.items():
+            wanted = configs.merge(tomllib.loads(text), {"roles": {role: {key: value}}})
+            text = _with_example_line(text, ("roles", role), key, value)
+            if not _gives_back(text, wanted):
+                raise ValueError(f"[roles.{role}] {key} has no place in the present form of {path}")
+    _replace_text(path, text)
+    return list(roles)
+
+
+def _gives_back(text: str, values: dict) -> bool:
+    """The guard of a rewritten file: it parses, and holds these values and no others."""
+    return _parses(text) and tomllib.loads(text) == values
 
 
 def _text_of(path: Path) -> str:
@@ -132,8 +174,8 @@ def _replace_text(path: Path, text: str) -> None:
 
 def _completion(text: str, level: str) -> tuple[str, list[_Setting]]:
     headers, settings = _template(configs._DEFAULT.read_text(encoding="utf-8"))
-    example = tomllib.loads(EXAMPLE.read_text(encoding="utf-8")) if EXAMPLE.is_file() else {}
-    settings = [_exampled(setting, example) for setting in settings]
+    examples = example()
+    settings = [_exampled(setting, examples) for setting in settings]
     missing = _missing(text, [setting for setting in settings if _belongs(setting, level)])
     if not missing:
         return text, []
@@ -384,31 +426,91 @@ def _commented(lines) -> list[str]:
 
 # ---------- where a chosen value goes ----------
 
-def _with_value(text: str, table: str, key: str, written: str) -> str:
+def _with_value(text: str, table: tuple, key: str, written: str) -> str:
     """The text where the setting is `written`: on its line, else under the header of its table, else at the end."""
     statements, current, header = _statements(text), (), None
     for at, statement in enumerate(statements):
         opened = _table_of(statement.strip())
         if opened:
             current = opened
-            header = at if opened == (table,) else header
+            header = at if opened == table else header
             continue
         assigned, value_at = _assignment(statement)
-        if assigned and (*current, *assigned) == (table, key):
+        if assigned and (*current, *assigned) == (*table, key):
             statements[at] = _with_other_value(statement, value_at, written)
             return "".join(statements)
     end = "\r\n" if "\r\n" in text else "\n"
     line = f"{key} = {written}{end}"
     if header is None:
-        return _ended(text, end) + (end if text else "") + f"[{table}]{end}{line}"
+        return _ended(text, end) + (end if text else "") + f"[{'.'.join(table)}]{end}{line}"
     statements[header] = _ended(statements[header], end) + line
     return "".join(statements)
+
+
+def _with_example_line(text: str, table: tuple, key: str, value) -> str:
+    """The text where the setting has the example's value: on its active line, else on the commented line that gives
+    it, else on a new line under the header of its table."""
+    written = json.dumps(value, ensure_ascii=False)
+    if _given(tomllib.loads(text), (*table, key)):
+        return _with_value(text, table, key, written)
+    text = _with_header_uncommented(text, table)
+    uncommented = _with_line_uncommented(text, table, key, value)
+    return uncommented if uncommented != text else _with_value(text, table, key, written)
+
+
+def _with_header_uncommented(text: str, table: tuple) -> str:
+    lines = _lines(text)
+    at = _commented_header_of(lines, table)
+    if at is None or _header_of(lines, table) is not None:
+        return text
+    lines[at] = _uncommented([lines[at]])
+    return "".join(lines)
+
+
+def _with_line_uncommented(text: str, table: tuple, key: str, value) -> str:
+    """The first commented line of the table that gives this value, made active; the text as it is without one."""
+    lines = _lines(text)
+    header = _header_of(lines, table)
+    if header is None:
+        return text
+    for at in range(header + 1, _table_end(lines, header)):
+        if lines[at].startswith("#") and _gives(_uncommented([lines[at]]), key, value):
+            lines[at] = _uncommented([lines[at]])
+            break
+    return "".join(lines)
+
+
+def _header_of(lines: list[str], table: tuple) -> int | None:
+    """The line of the active header that opens the table."""
+    return next((at for at, found in _active_tables(lines).items() if found == table), None)
+
+
+def _commented_header_of(lines: list[str], table: tuple) -> int | None:
+    """The line of the first commented header of the table. One inside a multi-line value is not one."""
+    return next((at for at, line in enumerate(lines)
+                 if _commented_table(line) == table and _between_statements(lines, at)), None)
+
+
+def _table_end(lines: list[str], header: int) -> int:
+    """The next header, active or commented."""
+    active = _active_tables(lines)
+    return next((at for at in range(header + 1, len(lines)) if at in active or _commented_table(lines[at])),
+                len(lines))
+
+
+def _gives(line: str, key: str, value) -> bool:
+    return _parses(line) and tomllib.loads(line) == {key: value}
+
+
+def _lines(text: str) -> list[str]:
+    """The lines with their ends, cut on `\\n` only: `splitlines` also cuts on a U+2028 inside a comment."""
+    return re.findall(r"[^\n]*\n|[^\n]+", text)
 
 
 def _statements(text: str) -> list[str]:
     """The text cut into headers, assignments (on several lines when the value is), comments and empty lines."""
     found, statement = [], ""
-    for line in re.findall(r"[^\n]*\n|[^\n]+", text):
+    for line in _lines(text):
         statement += line
         if _parses(statement):
             found.append(statement)

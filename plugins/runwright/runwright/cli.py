@@ -12,7 +12,7 @@ from pathlib import Path
 
 from runwright import (actions, backlog, bridge, building, capacity, choices, commands as director_commands, config_file, defects, dock as docking, finish, folder_trust, launch as launching, machine,
                        publish as publishing, quota, rework, doctor as doctoring, doctor_report, effective, filing,
-                       drafts as issue_drafts, instructions, journal, routing, scope, shipyard, upgrade as upgrading, workflow as workflows,
+                       drafts as issue_drafts, instructions, journal, named, routing, scope, shipyard, upgrade as upgrading, workflow as workflows,
                        specs, terminal_window, waiting_snapshot, workspace as workspaces)
 from runwright.adapters.fake_code_host import FakeCodeHost
 from runwright.adapters.fake_mail import FakeMail
@@ -459,6 +459,8 @@ def _config(args, wiring) -> int:
         return _complete_config(args)
     if args.machine:
         raise CommandError("--machine goes with --complete")
+    if args.attach_example:
+        return _attach_example(args)
     if args.issue is not None and not args.project:
         raise CommandError("--issue needs --project")
     ports, config = wiring(args.project_dir)
@@ -469,7 +471,7 @@ def _config(args, wiring) -> int:
 
 
 def _complete_config(args) -> int:
-    """The only form of `config` that writes, and only comments: no database nor port."""
+    """Writes, and only comments: no database nor port."""
     if args.issue is not None:
         raise CommandError("--issue goes with --effective")
     if args.machine:
@@ -485,6 +487,38 @@ def _complete_config(args) -> int:
     except tomllib.TOMLDecodeError as error:
         raise CommandError(f"unreadable {path}: {error}") from error
     return 0
+
+
+def _attach_example(args) -> int:
+    """Writes the machine's file only, on the director's yes to the setup: no database nor port."""
+    if args.project or args.issue is not None:
+        raise CommandError("--attach-example writes the machine's file: it takes neither --project nor --issue")
+    path = runwright_home() / "config.toml"
+    _refuse_roles_already_attached(path)
+    _refuse_an_unreadable_example()
+    try:
+        roles = config_file.attach_example(path)
+    except (ValueError, OSError) as error:
+        raise CommandError(f"nothing attached: {error}") from error
+    print(f"{path}: example attached to {', '.join(roles)}")
+    return 0
+
+
+def _refuse_roles_already_attached(path: Path) -> None:
+    try:
+        attached = config_file.attached_roles(path)
+    except ValueError as error:  # not TOML, or not UTF-8
+        raise CommandError(f"unreadable {path}: {error}") from error
+    if attached:
+        raise CommandError(f"nothing attached: {attached[0]} already names a rule or a skill in {path}")
+
+
+def _refuse_an_unreadable_example() -> None:
+    """What the roles would name once the example is attached must be read; what the agents name is not its matter."""
+    attached = merge(load_config(None), config_file.example())
+    findings = [finding for finding, _ in named.problems(attached, agents=False)]
+    if findings:
+        raise CommandError(f"nothing attached: the example names what cannot be read: {'; '.join(findings)}")
 
 
 def _print_effective_config(ports: Ports, config: dict, args) -> None:
@@ -1164,14 +1198,19 @@ def _add_dock_caller(sub) -> None:
 
 
 def _add_config(commands) -> None:
-    sub = _command(commands, "config", _config, "Show the project's config, or complete a config file with comments.",
+    sub = _command(commands, "config", _config,
+                   "Show the project's config, complete a config file with comments, or attach the example harness.",
                    examples=['runwright config --effective --project orchard --issue 12',
-                             'runwright config --complete --project orchard', 'runwright config --complete --machine'])
+                             'runwright config --complete --project orchard', 'runwright config --complete --machine',
+                             'runwright config --attach-example'])
     action = sub.add_mutually_exclusive_group(required=True)
     action.add_argument("--effective", action="store_true",
                         help="every effective value, the layer it comes from and the values it overrides (read-only)")
     action.add_argument("--complete", action="store_true",
                         help="add to the config file every setting it lacks, commented out (safe to rerun)")
+    action.add_argument("--attach-example", action="store_true",
+                        help="make the example's rules and skills of the roles active in the machine's file, when no "
+                             "role names any")
     sub.add_argument("--machine", action="store_true",
                      help="with --complete: the machine's file (~/.runwright/config.toml), not the project's")
     sub.add_argument("--project", help="alias or owner/repo (default: the current folder's project)")

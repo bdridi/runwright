@@ -34,7 +34,7 @@ def setup(ports, config: dict, launcher: Path | None = None, path_env: str | Non
 
     `report`, when given, is filled step by step: it says what was done even when a step is refused."""
     report = [] if report is None else report
-    report += [_ensure_home(), _ensure_machine_config()]
+    report += [_ensure_home(), _ensure_machine_config(), *_bare_roles()]
     if terminal:
         report.append(_write_bridge_terminal(terminal))
     report += install_launcher(launcher, path_env)
@@ -161,6 +161,14 @@ def _ensure_machine_config() -> str:
         return f"{path}: already there (left untouched; `runwright config --complete --machine` adds what it lacks)"
     config_file.complete(path, "machine")
     return f"{path}: created, every setting commented"
+
+
+def _bare_roles() -> list[str]:
+    """The line that lets the setup skill offer a harness: none as soon as one role names a rule or a skill."""
+    path = runwright_home() / "config.toml"
+    if config_file.attached_roles(path):
+        return []
+    return [f"roles: bare (no rule and no skill named in {path})"]
 
 
 def _write_bridge_terminal(name: str) -> str:

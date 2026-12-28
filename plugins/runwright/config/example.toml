@@ -1,24 +1,25 @@
 # An example to start from: the harness https://github.com/bdridi/harness attached to each role. Runwright reads
 # nothing of it: `runwright config --complete` writes these values, commented, in the machine's and a project's config
-# file, in place of the empty defaults. To use them, clone the harness in `~/harness`, run its `./install` (it links
-# its skills into `~/.claude/skills`, where `[skills] paths` looks a name up), then uncomment, for each role, its header and its
-# two lines. Any other rules and skills are attached the same way, role by role, or none.
+# file, in place of the empty defaults. To use them, answer yes when `/runwright:setup` offers the harness, or install
+# its plugin (`claude plugin install mainstay@bdridi`, from the marketplace `bdridi/agent-plugins`), then uncomment,
+# for each role, its header and its two lines. Any other rules and skills are attached the same way, role by role, or
+# none.
 
 [roles.product]
-rules = ["~/harness/kit/rules/bdd", "~/harness/kit/rules/ux"]
-skills = ["ux"]
+rules = ["mainstay:rules/bdd", "mainstay:rules/ux"]
+skills = ["mainstay:ux"]
 
 [roles.architect]
-rules = ["~/harness/kit/rules/ddd"]
-skills = ["ddd"]
+rules = ["mainstay:rules/ddd"]
+skills = ["mainstay:ddd"]
 
 [roles.developer]
-rules = ["~/harness/kit/rules/tdd", "~/harness/kit/rules/clean-code", "~/harness/kit/rules/ddd"]
-skills = ["tdd", "clean-code"]
+rules = ["mainstay:rules/tdd", "mainstay:rules/clean-code", "mainstay:rules/ddd"]
+skills = ["mainstay:tdd", "mainstay:clean-code"]
 
 [roles.diagnoser]
-rules = ["~/harness/kit/rules/tdd"]
-skills = ["tdd"]
+rules = ["mainstay:rules/tdd"]
+skills = ["mainstay:tdd"]
 
 [roles.reviewer]
-rules = ["~/harness/kit/rules/tdd", "~/harness/kit/rules/clean-code", "~/harness/kit/rules/ddd"]
+rules = ["mainstay:rules/tdd", "mainstay:rules/clean-code", "mainstay:rules/ddd"]

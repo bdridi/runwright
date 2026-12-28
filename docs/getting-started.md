@@ -42,6 +42,11 @@ runwright workflows        # every built-in workflow must be "ok"
 runwright status           # "Live runs (0)", "Open escalations (0)"
 ```
 
+Runwright ships bare: its roles have no rule about how software is built. While no role names a rule or a skill,
+`/runwright:setup` offers the harness https://github.com/bdridi/harness: on a yes, it installs its plugin `mainstay` and
+attaches it to five roles (see *Your own rules and skills* below); on a no, it changes nothing and offers it again at
+its next run.
+
 ### The bridge
 
 The bridge shows every open session in one view: the list on the left, by project, and the session shown on the right,
@@ -72,8 +77,8 @@ stay where you keep them.
 
 ```toml
 [roles.developer]
-rules  = ["~/harness/kit/rules/tdd", "~/harness/kit/rules/clean-code"]   # files, or folders of markdown files
-skills = ["tdd", "clean-code"]                                           # names, or paths of skill folders
+rules  = ["~/my-rules/tdd", "mainstay:rules/clean-code"]   # files or folders of markdown files, by path or from a plugin
+skills = ["tdd", "mainstay:clean-code"]                    # names, paths of skill folders, or from a plugin
 ```
 
 - **A rule** is a markdown file of plain text, one rule per file; its file name, without `.md`, is its id. Its text
@@ -91,10 +96,12 @@ skills = ["tdd", "clean-code"]                                           # names
   counts from the project's folder, so a project shared with a team commits its rules and names them.
 
 **An example to start from.** The machine's file and each project's file carry, commented, the harness
-https://github.com/bdridi/harness attached to each role (`plugins/runwright/config/example.toml` in the repository). To use it:
+https://github.com/bdridi/harness attached to each role (`plugins/runwright/config/example.toml` in the repository).
+To use it, answer yes when `/runwright:setup` offers it: it installs the plugin and makes the lines of the five roles
+active. By hand, install the plugin:
 
 ```sh
-git clone https://github.com/bdridi/harness ~/harness && ~/harness/install   # links its skills into ~/.claude/skills
+claude plugin marketplace add bdridi/agent-plugins && claude plugin install mainstay@bdridi
 ```
 
 then uncomment, for each role you want, its header (`[roles.developer]`) and its `rules` and `skills` lines. Nothing

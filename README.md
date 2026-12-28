@@ -153,6 +153,10 @@ To try an unpublished branch for one session: `claude --plugin-dir /path/to/the/
    The skill then registers your projects in `~/.runwright/config.toml` and gives you the dashboard address. Before the
    first launch, accept the workers' permission mode (`docs/getting-started.md`, *Before you start*).
 
+   Runwright ships **bare**: its roles have no rule about how software is built. While no role names a rule or a skill,
+   `/runwright:setup` offers the harness https://github.com/bdridi/harness. One yes installs its plugin, `mainstay`, and
+   attaches it to the product, architect, developer, diagnoser and reviewer roles; a no changes nothing.
+
 Then, in each project: **`/runwright:init-project`** (its config `.runwright/config.toml` with the proof command
 active and every other setting commented out,
 its `AGENTS.md`, the issue types and the `Runwright Status`, `Runwright Size` and `Runwright Trust` fields on GitHub).
@@ -240,6 +244,7 @@ By need, with examples: [Running Runwright day to day](docs/operating.md).
 | `runwright setup [--terminal <name>]` · `runwright upgrade [--restart-sessions]` | install the machine (`--terminal`: the application the bridge opens in); move to the installed version |
 | `runwright config --effective [--project p] [--issue N]` | each effective value and its layer; what a launch would resolve |
 | `runwright config --complete [--machine]` | adds to the config file (of the project, or of the machine) the settings it lacks, as comments |
+| `runwright config --attach-example` | makes the example harness's rules and skills of the five roles active in the machine's file, when no role names any (needs its plugin installed) |
 | `runwright dock [--park-gated]` · `runwright sail` | dock the machine before an upgrade; set sail again (never a captain) |
 | `runwright monitor` · `runwright dashboard [--port 7800]` | the monitor loop; the page, on 127.0.0.1 |
 | `runwright workflows` | lists and validates the workflows (built-in and the project's) |
@@ -268,7 +273,7 @@ out, with its default. `runwright config --complete` (`--machine`) adds what is 
 skills it loads before it starts (`skills`: a name looked up in `[skills] paths`, or a path). The first-mate and the
 captain take the same keys (`[agents.first-mate]`, machine only; `[agents.captain]`). By default a role is named
 nothing. The config files carry, commented, an example to start from: the harness https://github.com/bdridi/harness
-attached to each role (see [Your own rules and skills](docs/getting-started.md#your-own-rules-and-skills)).
+attached to each role, its rules and skills named from its plugin `mainstay` (see [Your own rules and skills](docs/getting-started.md#your-own-rules-and-skills)).
 
 A role has a **core**, its skill (`plugins/runwright/skills/<skill>/SKILL.md`: what the other nodes and the engine read), and a
 **method**, its way of working (`plugins/runwright/skills/<skill>/method.md`). The machine (`~/.runwright/roles/`) then the project

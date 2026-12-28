@@ -182,7 +182,7 @@ to open.) `/exit` ends the session too. `runwright setup` opens a new first-mate
   installation, never run with them a command that opens or closes a session** (`setup`, `upgrade`, `launch`, `resume`,
   `next`, `mission start`, `trust`, `sail`…).
 - **To practise**: `RUNWRIGHT_FAKE=1 runwright …` calls neither GitHub nor tmux. Not with
-  `setup`, `upgrade`, `dock`, `sail`, `doctor`, `monitor`, `dashboard` or `config --complete`: they still read or write
+  `setup`, `upgrade`, `dock`, `sail`, `doctor`, `monitor`, `dashboard`, `config --complete` or `config --attach-example`: they still read or write
   the real files.
 
 ## When something is wrong
