@@ -42,11 +42,18 @@ def _last_results(connection, run_id: str) -> dict[str, str | None]:
     return {node: result for node, result in rows}
 
 
-def _steps(flow: dict, run: dict, last: dict) -> list[dict]:
-    """The steps of the nominal path, each `{node, state}`; a step off the path shows only once it was played."""
+def _steps(flow: dict, run: dict, last: dict) -> list[dict] | None:
+    """The steps of the nominal path, each `{node, state}`; a step off the path shows only once it was played. A step
+    the run went past without playing is left out (the workflow drawn is today's, the run may be older): what stays
+    not played is only what is still to come. None for an interactive run, which does not walk its workflow."""
+    if run.get("mode") == "interactive":
+        return None
     path = _nominal(flow)
     order = path + [node["name"] for node in flow["nodes"] if node["name"] not in path and node["name"] in last]
-    return [{"node": name, "state": _state(flow, path, run, name, last)} for name in order]
+    steps = [{"node": name, "state": _state(flow, path, run, name, last)} for name in order]
+    reached = max((at for at, step in enumerate(steps) if step["state"] != "to"), default=-1)
+    ahead = len(steps) if run.get("status") == "done" else reached
+    return [step for at, step in enumerate(steps) if step["state"] != "to" or at > ahead]
 
 
 def _nominal(flow: dict) -> list[str]:
