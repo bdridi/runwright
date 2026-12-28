@@ -88,6 +88,8 @@ main > *, .two > *, .three > * { min-width:0; }
 .empty { padding:22px 14px; color:var(--muted); text-align:center; }
 .bar { display:block; height:6px; border-radius:3px; background:var(--soft); overflow:hidden; } .bar > i { display:block; height:100%; border-radius:3px; background:var(--ok); }
 .bar.run > i { background:var(--run); } .bar.ask > i { background:var(--ask); } .bar.ink > i { background:var(--fg); }
+.segs { display:flex; gap:3px; margin:6px 0 4px; } .segs i { flex:1; min-width:3px; max-width:26px; height:7px; border-radius:2px; background:var(--soft); }
+.segs .ok { background:var(--ok); } .segs .no { background:var(--bad); } .segs .on { background:var(--run); } .segs .q { background:var(--ask); } .segs .to { background:none; box-shadow:inset 0 0 0 1px var(--line); }
 .pips { display:flex; gap:3px; } .pips i { flex:1; height:7px; border-radius:2px; background:var(--soft); } .pips i.on { background:var(--fg); }
 .toast { position:fixed; left:14px; right:14px; bottom:84px; z-index:9; padding:12px 14px; border-radius:10px; background:var(--fg); color:var(--bg); }
 
@@ -410,8 +412,14 @@ function laneCell(project, family, label, runs) {
   const spare = free ? `<p class="free">${plural(free, 'free lane')}</p>` : '';
   return `<div class="lane" data-l="${label}">${head}${mine.map(runCard).join('')}${spare}</div>`;
 }
+/* How far a live run is: one small bar per step of its workflow, in the colours of the run page. */
+function stepBars(run) {
+  if (!run?.steps?.length) return '';
+  const said = run.steps.map(step => `${step.node}: ${MARK[step.state][0]}`).join(', ');
+  return `<span class="segs" role="img" aria-label="${esc(said)}">${run.steps.map(step => `<i class="${step.state}" title="${esc(step.node)}: ${MARK[step.state][0]}"></i>`).join('')}</span>`;
+}
 function runCard(run) {
-  const asks = run.status === 'escalated', progress = run.progress == null ? '' : `<span class="bar ${asks ? 'ask' : 'run'}" style="margin-top:6px"><i style="width:${Math.max(4, Math.round(run.progress * 100))}%"></i></span>`;
+  const asks = run.status === 'escalated', progress = stepBars(run);
   return `<a class="card${asks ? ' ask' : ''}" href="${runHref(run.id)}"><b>${esc(nameOf(run))}</b>${progress}
     <span class="meta"><span class="l">${esc(run.workflow)} · <span class="m">${esc(run.node || '')}</span></span>${asks ? chip(workerWords(run), 'ask') : `<span class="l">${esc(workerWords(run))}</span>`}<span class="l num" style="margin-left:auto">${dur(secs(run.started_at))}</span></span></a>`;
 }
@@ -466,7 +474,7 @@ function dropdown(name, label, options, chosen) {
 }
 function runRow(run) {
   const live = (OV.live || []).find(r => r.id === run.id), asks = run.status === 'escalated';
-  const progress = live?.progress == null ? '' : `<span class="bar ${asks ? 'ask' : 'run'}" style="margin-bottom:4px"><i style="width:${Math.max(4, Math.round(live.progress * 100))}%"></i></span>`;
+  const progress = stepBars(live);
   const item = `<b>${esc(nameOf(run))}</b>`;   // the row is the link to the run: no link inside it
   return `<a class="rw line" href="${runHref(run.id)}">
     <span>${item}<br><span class="m l">${esc(run.id)}</span></span>

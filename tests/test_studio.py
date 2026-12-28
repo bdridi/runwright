@@ -101,14 +101,14 @@ class MenuTest(_BusyMachine):
     def test_the_picker_names_each_product_by_its_alias_with_its_repository_and_what_it_does(self):
         options = _labels(self.play("return scopeOptions();"), "button")
         self.assertEqual("All products 8 products 2 to decide 6 running", options[0])
-        self.assertEqual(["antimurphy", "atelier", "ballet", "flownest", "harbor", "lumo", "runwright", "tether"],
+        self.assertEqual(["billing", "calsync", "harbor", "nudge", "pantry", "scores", "shop", "toolkit"],
                          [option.split()[1] for option in options[1:]])
-        self.assertIn("lu lumo bdridi/lumo-app 1 to decide", options)
-        self.assertIn("ba ballet bdridi/ballet-v2 idle", options)
+        self.assertIn("nu nudge acme-labs/nudge-app 1 to decide", options)
+        self.assertIn("sc scores acme-labs/scores idle", options)
 
     def test_the_picker_finds_a_product_by_a_part_of_its_name_or_of_its_repository(self):
-        self.assertEqual(["lu lumo bdridi/lumo-app 1 to decide"], _labels(self.play("return scopeOptions('LUM');"), "button"))
-        self.assertEqual(["ha harbor acme-labs/harbor-api 1 running"], _labels(self.play("return scopeOptions('acme');"), "button"))
+        self.assertEqual(["nu nudge acme-labs/nudge-app 1 to decide"], _labels(self.play("return scopeOptions('NUD');"), "button"))
+        self.assertEqual(["ha harbor acme-labs/harbor-api 1 running"], _labels(self.play("return scopeOptions('harb');"), "button"))
         self.assertIn("No product has this name.", _words(self.play("return scopeOptions('zzz');")))
 
     def test_a_list_of_choices_names_the_choice_and_counts_the_runs_of_each_option(self):
@@ -124,7 +124,7 @@ class MenuTest(_BusyMachine):
 
     def test_the_picker_button_names_the_chosen_product(self):
         self.assertIn("Product: All products", _words(self.play("return scopeButton();")))
-        self.assertIn("Product: lumo", _words(self.play("SCOPE = 'bdridi/lumo-app'; return scopeButton();")))
+        self.assertIn("Product: nudge", _words(self.play("SCOPE = 'acme-labs/nudge-app'; return scopeButton();")))
 
 
 @unittest.skipUnless(shutil.which("node"), "node is not installed")
@@ -138,8 +138,8 @@ class FleetTest(_BusyMachine):
         words = _words(page)
         self.assertLess(words.index("with you"), words.index("with the first-mate"))
         self.assertIn("plan gate · #44 Daily reminder respects quiet hours", words)
-        self.assertIn('href="https://github.com/bdridi/lumo-app/issues/44"', page)
-        self.assertIn('href="https://github.com/bdridi/runwright/pull/141"', page)
+        self.assertIn('href="https://github.com/acme-labs/nudge-app/issues/44"', page)
+        self.assertIn('href="https://github.com/acme-labs/toolkit/pull/141"', page)
         self.assertIn('href="#/factory/run/strict-quick-136-fc2f"', page)
 
     def test_a_product_shows_its_lanes_and_who_set_them(self):
@@ -148,7 +148,7 @@ class FleetTest(_BusyMachine):
         self.assertIn("1/1 · set by the project", words)
         self.assertIn("#9 Paginate the invoices endpoint", words)
         self.assertIn("developer at work", words)
-        self.assertNotIn("tether", words)
+        self.assertNotIn("pantry", words)
 
     def test_a_ready_issue_whose_lanes_are_taken_says_so(self):
         words = _words(self.play("SCOPE = 'acme-labs/harbor-api'; return fleetPage();"))
@@ -182,19 +182,19 @@ class RunJourneyTest(_BusyMachine):
         got = self.journey("build-73-3ae2", "return {review:step('review').perRepo.map(r => [r.repo, r.state]), "
                            "proof:step('proof').perRepo.map(r => [r.repo, r.before, r.state]), "
                            "wait_ci:step('wait_ci').perRepo.map(r => r.state), now:nowOf(j).repo};")
-        self.assertEqual([["flownest-specs", "ok"], ["flownest-api", "ok"], ["flownest-web", "on"]], got["review"])
-        self.assertEqual(["flownest-web", ["no"], "ok"], got["proof"][2])
+        self.assertEqual([["billing-specs", "ok"], ["billing-api", "ok"], ["billing-web", "on"]], got["review"])
+        self.assertEqual(["billing-web", ["no"], "ok"], got["proof"][2])
         self.assertEqual(["to", "to", "to"], got["wait_ci"])
-        self.assertEqual("flownest-web", got["now"])
+        self.assertEqual("billing-web", got["now"])
 
     def test_the_run_page_names_the_repo_worked_on_and_links_every_pull_request(self):
         page = self.play("return runPage('build-73-3ae2');", data=self.get_json("/api/run/build-73-3ae2"))
         words = _words(page)
-        self.assertIn("reviewer at work on flownest-web", words)
+        self.assertIn("reviewer at work on billing-web", words)
         for group in ("The work", "The code", "Who", "The rules"):
             self.assertIn(group, words)
-        for pull in ("flownest-specs/pull/212", "flownest-api/pull/88", "flownest-web/pull/140"):
-            self.assertIn(f'href="https://github.com/FlowNestFR/{pull}"', page)
+        for pull in ("billing-specs/pull/212", "billing-api/pull/88", "billing-web/pull/140"):
+            self.assertIn(f'href="https://github.com/northwind/{pull}"', page)
 
     def test_a_run_waiting_at_a_gate_shows_the_decision_and_the_paused_step(self):
         data = self.get_json("/api/run/build-44-b7f3")
@@ -216,10 +216,29 @@ class OtherPagesTest(_BusyMachine):
         self.assertIn("#44 Daily reminder respects quiet hours", words)
 
     def test_a_mission_shows_its_programme_its_budget_and_what_its_captain_never_does(self):
-        words = _words(self.play("return missionPage('bdridi/lumo-app#40');"))
+        words = _words(self.play("return missionPage('acme-labs/nudge-app#40');"))
         for expected in ("Quiet hours Under way 1 of 4 items done", "$5.05 of $25.00", "launch two issues at the same time",
                          "#45 Snooze a reminder blocked after #44", "Kept the existing time picker"):
             self.assertIn(expected, words)
+
+    def test_a_live_run_comes_with_the_state_of_each_step_of_its_path(self):
+        run = next(run for run in self.overview["live"] if run["id"] == "build-9-d210")
+        states = {step["node"]: step["state"] for step in run["steps"]}
+        self.assertEqual(["home_worktree", "plan", "plan_gate", "worktree", "code"], [step["node"] for step in run["steps"]][:5])
+        self.assertEqual(("ok", "on", "ok", "no", "to"),
+                         (states["plan"], states["code"], states["proof"], states["review"], states["merge"]))
+        self.assertNotIn("resolve", states)   # off the path and never played
+        waits = next(run for run in self.overview["live"] if run["id"] == "build-44-b7f3")
+        self.assertEqual("q", {step["node"]: step["state"] for step in waits["steps"]}["plan_gate"])
+
+    def test_the_fleet_and_the_runs_show_one_small_bar_per_step_in_its_colour(self):
+        bars = self.play("return stepBars(OV.live.find(run => run.id === 'build-9-d210'));")
+        self.assertEqual(15, bars.count("<i "))
+        for expected in ('<i class="ok" title="plan: played, ok">', '<i class="on" title="code: playing now">',
+                         '<i class="no" title="review: played, not ok">', '<i class="to" title="merge: to come">'):
+            self.assertIn(expected, bars)
+        self.assertIn('class="segs"', self.play("return fleetPage();"))
+        self.assertEqual("", self.play("return stepBars({steps:null});"))
 
     def test_the_dock_is_the_machine_s_so_the_factory_does_not_hold_it(self):
         self.assertNotIn("the machine takes new runs", _words(self.play("return fleetPage();")))
@@ -242,8 +261,8 @@ class PortfolioTest(_BusyMachine):
 
     def test_the_products_that_need_a_decision_come_first(self):
         names = [name for name in _labels(self.portfolio(), "a") if name in studio_states.PRODUCTS.values()]
-        self.assertEqual(["lumo", "runwright"], names[:2])
-        self.assertEqual("ballet", names[-1])  # the idle one closes the list
+        self.assertEqual(["nudge", "toolkit"], names[:2])
+        self.assertEqual("scores", names[-1])  # the idle one closes the list
 
     def test_the_figures_sum_the_portfolio(self):
         words = _words(self.portfolio())
@@ -273,9 +292,9 @@ class PlatformTest(_BusyMachine):
 
     def test_the_clinic_shows_the_machine_first_then_the_product_with_a_problem_and_its_fix(self):
         words = _words(self.play("return pageHtml(route());", hash_="#/platform/clinic"))
-        self.assertIn("1 problem to fix ballet: proof command", words)
-        self.assertLess(words.index("Machine"), words.index("ballet bdridi/ballet-v2 1 check to look at"))
-        self.assertLess(words.index("1 check to look at"), words.index("antimurphy"))
+        self.assertIn("1 problem to fix scores: proof command", words)
+        self.assertLess(words.index("Machine"), words.index("scores acme-labs/scores 1 check to look at"))
+        self.assertLess(words.index("1 check to look at"), words.index("calsync"))
         self.assertIn("Fix · Set proof in .runwright/config.toml", words)
 
     def test_the_costs_show_the_runs_then_the_steering(self):
