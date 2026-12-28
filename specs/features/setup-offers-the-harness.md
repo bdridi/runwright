@@ -72,7 +72,8 @@ Given a machine with no config, when `runwright setup` writes `~/.runwright/conf
 the developer names its rules and skills from the plugin `mainstay`, and no line of the file names `~/harness`; a
 project's file completed by `runwright config --complete` holds the same lines. Given a machine whose file was written
 before and still holds commented lines under `~/harness`, when the person answers yes to the offer, then the active
-lines name the plugin and the commented ones are left as they were. The README's *Installation* and a
+lines name the plugin, under the role's header made active, and the commented lines under `~/harness` are left as
+they were. The README's *Installation* and a
 numbered step of `docs/getting-started.md` say the roles ship bare and that `/runwright:setup` offers the harness, and
 neither asks to clone it.
 

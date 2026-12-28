@@ -62,7 +62,8 @@ runs `runwright doctor`, then one warning names the role, the entry and the plug
 prints the same finding and starts, and the developer's prompt holds only what was found. Given the plugin installed
 but without the rule folder or the skill named, then the warning names the entry as not found in that plugin. Given two
 installed plugins named `mainstay`, from two marketplaces, then nothing is read for the entry and the warning names
-both and asks to write the marketplace. Given Claude Code's list of installed plugins cannot be read, then the warning
+both and asks to write the marketplace. Given `mainstay` installed for one project only, then it is not read and the
+warning says to install it for the user. Given Claude Code's list of installed plugins cannot be read, then the warning
 names that file, and no folder is guessed.
 
 **C4: a path is read as before.** `@rules-and-skills-from-a-plugin-C4`
