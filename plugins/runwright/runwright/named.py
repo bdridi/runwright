@@ -136,7 +136,11 @@ def _resolved(entry: str, base: Path | None) -> Path | None:
 def _skills(entries: list[str], folders: list[Path], base: Path | None) -> tuple[list[Skill], list[tuple[str, str]]]:
     skills, found_problems = {}, []
     for entry in entries:
-        skill = _skill(entry, folders, base)
+        try:
+            skill = _skill(entry, folders, base)
+        except installed_plugins.NotInstalled as unread:
+            found_problems.append((f"skill '{entry}': {unread.finding}", unread.remedy))
+            continue
         if skill is None:
             found_problems.append((f"skill '{entry}' not found", _skill_remedy(entry)))
         elif skills.setdefault(skill.name, skill).path != skill.path:
@@ -183,7 +187,11 @@ def _skill_remedy(entry: str) -> str:
 def _rules(entries: list[str], base: Path | None) -> tuple[list[Rule], list[tuple[str, str]]]:
     rules, found_problems = {}, []
     for entry in entries:
-        path = _rule_path(entry, base)
+        try:
+            path = _rule_path(entry, base)
+        except installed_plugins.NotInstalled as unread:
+            found_problems.append((f"rule '{entry}': {unread.finding}", unread.remedy))
+            continue
         if path is None or not path.exists():
             found_problems.append((f"rule '{entry}' not found", _rule_remedy(path)))
             continue

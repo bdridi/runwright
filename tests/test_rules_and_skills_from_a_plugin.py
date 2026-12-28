@@ -108,5 +108,46 @@ class UpgradedPluginTest(PluginCase):
         self.assertEqual(written, config_file.read_bytes())
 
 
+class NeverSilentTest(PluginCase):
+    def setUp(self):
+        super().setUp()
+        self.ours = self.rule("R-ours.md", "Ours.")
+        self.machine_config(f'[roles.developer]\nrules = ["mainstay:rules/tdd", "{self.ours}"]\n'
+                            f'skills = ["mainstay:tdd"]\n')
+
+    def assert_nothing_from_the_plugin(self, finding: str, remedy: str) -> None:
+        found = self.of("developer")
+        self.assertEqual([(f"developer: skill 'mainstay:tdd': {finding}", f"{remedy} in [roles.developer]"),
+                          (f"developer: rule 'mainstay:rules/tdd': {finding}", f"{remedy} in [roles.developer]")],
+                         list(found.problems))
+        self.assertEqual(([], ["R-ours"]), (list(found.skills), [rule.id for rule in found.rules]))
+
+    def test_c3_a_plugin_that_is_not_installed_is_named_with_its_role(self):
+        """@rules-and-skills-from-a-plugin-C3"""
+        self.assert_nothing_from_the_plugin(
+            "the plugin 'mainstay' is not installed",
+            "install it in Claude Code (claude plugin install mainstay@<marketplace>), or remove the entry")
+
+    def test_c3_a_plugin_installed_for_a_project_only_is_not_read(self):
+        """@rules-and-skills-from-a-plugin-C3"""
+        self.installed({"mainstay@bdridi": self.plugin_folder("mainstay@bdridi")}, scope="project")
+        self.assert_nothing_from_the_plugin(
+            "the plugin 'mainstay' is installed for a project only",
+            "install it for the user (claude plugin install mainstay@bdridi), or remove the entry")
+
+    def test_c3_of_two_plugins_with_one_name_both_are_named(self):
+        """@rules-and-skills-from-a-plugin-C3"""
+        self.installed({each: self.plugin_folder(each) for each in ("mainstay@a", "mainstay@b")})
+        self.assert_nothing_from_the_plugin("two installed plugins are named 'mainstay' (mainstay@a, mainstay@b)",
+                                            "write one of these two names before the ':'")
+
+    def test_c3_a_list_that_cannot_be_read_is_named_and_no_folder_is_guessed(self):
+        """@rules-and-skills-from-a-plugin-C3"""
+        self.plugin_folder("mainstay@bdridi", skills=("tdd",), rules={"tdd/R-red-test.md": "Red first."})
+        path = write(self.claude / "plugins" / "installed_plugins.json", "{")
+        self.assert_nothing_from_the_plugin(f"Claude Code's list of installed plugins cannot be read ({path})",
+                                            "check that file (Runwright reads its version 2), or name a path")
+
+
 if __name__ == "__main__":
     unittest.main()
