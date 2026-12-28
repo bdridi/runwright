@@ -31,7 +31,16 @@ user does not get. `AGENTS.md` says so to whoever develops Runwright: what goes 
 outside, and that the version and the notes are the release's to write.
 
 **The switch** touches two repositories: this one, then the marketplace. A user who installs or upgrades around it must
-end up with a plugin that works, or keep the one they have.
+end up with a plugin that works, or keep the one they have. In order:
+
+1. just before the merge, the marketplace entry is pinned to the last tag released before the move;
+2. the move is merged, and its release is green;
+3. the entry points at the folder `plugins/runwright`, with no tag;
+4. the director upgrades their machine.
+
+Steps 1 and 3 are done in `bdridi/agent-plugins` by the director's session, on their word (2026-12-28), never by the run.
+Accepted: between 2 and 3, whoever updates the plugin without refreshing the marketplace gets a copy with no skills; the
+usual two update commands repair it after step 3.
 
 ## Criteria
 
@@ -49,8 +58,9 @@ Given a machine on the last version before the move, when the director updates t
 runs and the settings of `~/.runwright/` are untouched.
 
 **C4: a development file never ships by accident.**
-Given a pull request that puts a spec, a test or a screenshot in `plugins/runwright/`, or that makes the plugin read a
-file outside its folder, when the proof runs, then it is red and names the file.
+Given a pull request that puts a spec, a test or a screenshot in `plugins/runwright/`, that makes a link leave that
+folder or a command need a file outside it, or that brings a plugin's folder back at the root, when the proof runs, then
+it is red and names the file.
 
 **C5: a merge still releases, in the plugin's folder.**
 Given a change fragment merged to `main`, when GitHub makes the release, then the new version and its notes are in
@@ -60,6 +70,7 @@ updates the plugin receives it. The merge that makes the move is itself released
 ## Out of scope
 
 - Repairing or evolving shape light, and its entry in `bdridi/agent-plugins`: the director handles it apart (#314, #292).
-  Here it only keeps its own folder, and its links follow the files that move.
+  Here it only keeps its own folder, and its links follow the files that move. Pointing `bdridi/agent-plugins` straight
+  at its folder does not work yet: its links are lost on the way, it needs real files.
 - Rewriting the git history: the old files stay in it, they are no longer installed.
 - Removing the versions already in a user's Claude Code cache.
