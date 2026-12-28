@@ -13,12 +13,13 @@ import unittest
 from pathlib import Path
 
 from runwright import commands, drafts
+from tests import PLUGIN
 
 ROOT = Path(__file__).resolve().parent.parent
-PLUGIN = ROOT / "plugins" / "runwright-shape"
-MANIFEST = PLUGIN / ".claude-plugin" / "plugin.json"
-SKILL = PLUGIN / "skills" / "shape-light" / "SKILL.md"
-# each link of the plugin and what it points to in the repo; `bin` is `cli` there: claude.ai refuses a plugin with
+SHAPE = ROOT / "plugins" / "runwright-shape"
+MANIFEST = SHAPE / ".claude-plugin" / "plugin.json"
+SKILL = SHAPE / "skills" / "shape-light" / "SKILL.md"
+# each link of the plugin and what it points to in the main plugin; `bin` is `cli` there: claude.ai refuses a plugin with
 # `bin/`
 LINKS = {"cli": "bin", **{name: name for name in ("runwright", "config", "skills/product",
                                                   "skills/architect")}}
@@ -40,7 +41,7 @@ def _write(root: Path, relative: str, content: str) -> Path:
 
 
 def _shipped_method(role: str) -> Path:
-    return ROOT / "skills" / role / "method.md"
+    return PLUGIN / "skills" / role / "method.md"
 
 
 def _step(name: str) -> str:
@@ -67,21 +68,21 @@ class PluginTest(unittest.TestCase):
         self.assertEqual("runwright-shape", manifest["name"])
         self.assertNotIn("version", manifest)
 
-    def test_each_shared_file_is_a_relative_link_to_the_repo_one(self):
+    def test_each_shared_file_is_a_relative_link_to_the_main_plugin_one(self):
         for link, target in LINKS.items():
             with self.subTest(link=link):
-                self.assertTrue((PLUGIN / link).is_symlink())
-                self.assertFalse(os.path.isabs(os.readlink(PLUGIN / link)))
-                self.assertEqual(ROOT / target, (PLUGIN / link).resolve())
+                self.assertTrue((SHAPE / link).is_symlink())
+                self.assertFalse(os.path.isabs(os.readlink(SHAPE / link)))
+                self.assertEqual(PLUGIN / target, (SHAPE / link).resolve())
 
     def test_the_plugin_has_no_bin_folder_which_claude_ai_refuses(self):
-        self.assertFalse((PLUGIN / "bin").exists())
+        self.assertFalse((SHAPE / "bin").exists())
 
     def test_the_only_files_of_the_plugin_are_its_manifest_and_skill(self):
-        self.assertEqual({MANIFEST, SKILL}, _real_files(PLUGIN))
+        self.assertEqual({MANIFEST, SKILL}, _real_files(SHAPE))
 
     def test_the_skill_is_the_command_runwright_shape_shape_light(self):
-        [command] = commands.slash_commands(PLUGIN / "skills")
+        [command] = commands.slash_commands(SHAPE / "skills")
         self.assertEqual("shape-light", command["name"])
         self.assertTrue(command["usage"].startswith("/runwright-shape:shape-light"), command["usage"])
         self.assertEqual(1, len(command["examples"]))
@@ -104,7 +105,7 @@ class ResolverTestCase(unittest.TestCase):
         return done.stdout
 
     def runwright(self, *arguments: str) -> subprocess.CompletedProcess:
-        return subprocess.run([sys.executable, str(PLUGIN / "cli" / "runwright"), *arguments], cwd=self.project,
+        return subprocess.run([sys.executable, str(SHAPE / "cli" / "runwright"), *arguments], cwd=self.project,
                               env={**os.environ, "RUNWRIGHT_HOME": str(self.home)}, capture_output=True, text=True)
 
 
@@ -147,7 +148,7 @@ class MachineLayerTest(ResolverTestCase):
 
     def test_the_skill_command_reads_no_machine_file(self):
         self.assertIn(str(self.machine), self.instructions("product"), "the machine layer is there to be hidden")
-        command = _skill_command().replace("<root>", str(PLUGIN)).replace("<role>", "product")
+        command = _skill_command().replace("<root>", str(SHAPE)).replace("<role>", "product")
         done = subprocess.run(command, shell=True, cwd=self.project, capture_output=True, text=True,
                               env={**os.environ, "RUNWRIGHT_HOME": str(self.home), "TMPDIR": str(self.folder())})
         self.assertEqual((0, ""), (done.returncode, done.stderr))
@@ -277,17 +278,17 @@ class PublishTest(unittest.TestCase):
 
 class CloudPythonTest(unittest.TestCase):
     def test_the_resolver_code_reads_with_the_python_of_a_cloud_session(self):
-        for path in [ROOT / "bin" / "runwright", *sorted((ROOT / "runwright").rglob("*.py"))]:
-            with self.subTest(path=str(path.relative_to(ROOT))):
+        for path in [PLUGIN / "bin" / "runwright", *sorted((PLUGIN / "runwright").rglob("*.py"))]:
+            with self.subTest(path=str(path.relative_to(PLUGIN))):
                 ast.parse(path.read_text(encoding="utf-8"), feature_version=CLOUD_PYTHON)
 
     @unittest.skipUnless(shutil.which(CLOUD_INTERPRETER), f"{CLOUD_INTERPRETER} is not installed")
     def test_every_module_imports_with_the_python_of_a_cloud_session(self):
         """Newer Pythons evaluate annotations lazily: a name missing from one only shows there (#227)."""
-        modules = [".".join(path.relative_to(ROOT).with_suffix("").parts)
-                   for path in sorted((ROOT / "runwright").rglob("*.py")) if path.stem not in ("__init__", "__main__")]
+        modules = [".".join(path.relative_to(PLUGIN).with_suffix("").parts)
+                   for path in sorted((PLUGIN / "runwright").rglob("*.py")) if path.stem not in ("__init__", "__main__")]
         script = "import importlib, sys\nfor name in sys.argv[1:]: importlib.import_module(name)"
-        done = subprocess.run([CLOUD_INTERPRETER, "-c", script, *modules], cwd=ROOT, capture_output=True, text=True)
+        done = subprocess.run([CLOUD_INTERPRETER, "-c", script, *modules], cwd=PLUGIN, capture_output=True, text=True)
         self.assertEqual(0, done.returncode, done.stderr)
 
 

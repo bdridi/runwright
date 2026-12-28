@@ -3,7 +3,6 @@
 import tomllib
 import unittest
 from datetime import datetime, timezone
-from pathlib import Path
 
 from runwright import defects, issue_block
 from runwright.adapters.fake_code_host import FakeCodeHost
@@ -12,8 +11,8 @@ from runwright.adapters.fake_sessions import FakeSessions
 from runwright.adapters.fake_worktrees import FakeWorktrees
 from runwright.adapters.sqlite_store import SqliteStore
 from runwright.engine import Ports
+from tests import PLUGIN
 
-ROOT = Path(__file__).resolve().parent.parent
 RUNWRIGHT = "bdridi/runwright"
 NOW = datetime(2026, 12, 2, 10, tzinfo=timezone.utc)
 RELEASE = "# Release notes\n\n## 0.8.1\n\n- fix (#5)\n\n## 0.8.0\n\n- other (#4)\n"
@@ -33,7 +32,7 @@ def refuse_trust(host) -> None:
 
 class DefectCase(unittest.TestCase):
     def setUp(self):
-        self.config = tomllib.loads((ROOT / "config" / "default.toml").read_text())
+        self.config = tomllib.loads((PLUGIN / "config" / "default.toml").read_text())
         self.host, self.store = FakeCodeHost(), SqliteStore(":memory:")
         self.addCleanup(self.store.close)
         self.ports = Ports(self.host, mail := FakeMail(), FakeWorktrees(), FakeSessions(mail), self.store, self.config)

@@ -1,7 +1,7 @@
 """The two fictitious states of the Workflows page (specs/features/workflows-page.md), those of the preview screenshots.
 
-    PYTHONHASHSEED=1 PYTHONPATH=. python3 tests/fixtures/workflows_page_states.py /tmp/busy.db busy-machine    # 3 projects, 24 runs, 7 active
-    PYTHONHASHSEED=1 PYTHONPATH=. python3 tests/fixtures/workflows_page_states.py /tmp/quiet.db quiet-machine  # the 17 finished runs, none active
+    PYTHONHASHSEED=1 PYTHONPATH=plugins/runwright python3 tests/fixtures/workflows_page_states.py /tmp/busy.db busy-machine    # 3 projects, 24 runs, 7 active
+    PYTHONHASHSEED=1 PYTHONPATH=plugins/runwright python3 tests/fixtures/workflows_page_states.py /tmp/quiet.db quiet-machine  # the 17 finished runs, none active
     python3 -m runwright.dashboard.server /tmp/busy.db --port 7891
 
 The run ids depend on PYTHONHASHSEED: PYTHONHASHSEED=1 gives back those of the screenshots (build-212-913a…).

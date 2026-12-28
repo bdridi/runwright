@@ -1,7 +1,8 @@
 import unittest
-from pathlib import Path
 
-DEVELOPER = Path(__file__).resolve().parent.parent / "skills" / "developer"
+from tests import PLUGIN
+
+DEVELOPER = PLUGIN / "skills" / "developer"
 
 
 def section(file: str, heading: str) -> str:

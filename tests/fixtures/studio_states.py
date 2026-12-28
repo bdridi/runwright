@@ -1,7 +1,7 @@
 """The fake-data states of the studio page: a busy machine and a quiet one, with what the caller's providers give.
 
-    PYTHONPATH=. python3 tests/fixtures/studio_states.py /tmp/studio/busy.db busy-machine --port 7931
-    PYTHONPATH=. python3 tests/fixtures/studio_states.py /tmp/studio/quiet.db quiet-machine --port 7932
+    PYTHONPATH=plugins/runwright python3 tests/fixtures/studio_states.py /tmp/studio/busy.db busy-machine --port 7931
+    PYTHONPATH=plugins/runwright python3 tests/fixtures/studio_states.py /tmp/studio/quiet.db quiet-machine --port 7932
 
 It fills the database (its folder too: the quota, the queue, the doctor report), then serves it on the port given;
 without `--port` it only fills. The page is on `/`.

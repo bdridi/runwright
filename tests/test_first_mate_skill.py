@@ -1,7 +1,8 @@
 import unittest
-from pathlib import Path
 
-SKILLS = Path(__file__).resolve().parent.parent / "skills"
+from tests import PLUGIN
+
+SKILLS = PLUGIN / "skills"
 
 
 def skill(name: str) -> str:

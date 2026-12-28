@@ -12,8 +12,9 @@ from runwright.config import plugin_root
 from runwright.engine import RunState
 from runwright.instructions import RoleFile, role_files
 from runwright.roles import Role, load_roles, prompt
+from tests import PLUGIN
 
-CONFIG = tomllib.loads((Path(__file__).resolve().parent.parent / "config" / "default.toml").read_text())
+CONFIG = tomllib.loads((PLUGIN / "config" / "default.toml").read_text())
 
 
 @dataclass
