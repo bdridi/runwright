@@ -8,6 +8,8 @@ from pathlib import Path
 from unittest import mock
 
 from runwright import instructions, named
+from runwright.adapters.sqlite_store import SqliteStore
+from runwright.config import load_config
 from tests.test_named_rules_and_skills import NamedCase, write
 
 
@@ -72,6 +74,38 @@ class FromAPluginTest(PluginCase):
         self.the_developer_of_c1()
         found = self.of("developer", project=False)
         self.assertEqual(["R-red-test", "R-independent-tests"], [rule.id for rule in found.rules])
+
+
+class UpgradedPluginTest(PluginCase):
+    def setUp(self):
+        super().setUp()
+        self.store = SqliteStore(":memory:")
+        self.addCleanup(self.store.close)
+        self.machine_config('[roles.developer]\nrules = ["mainstay:rules"]\nskills = ["mainstay:tdd"]\n')
+
+    def install_version(self, version: str, red_test: str) -> None:
+        folder = self.plugin_folder("mainstay@bdridi", version, skills=("tdd",),
+                                    rules={"R-red-test.md": red_test, "R-small-steps.md": "Take small steps.\n"})
+        self.installed({"mainstay@bdridi": folder})
+
+    def hashes(self) -> dict:
+        config = {**load_config(str(self.project)), "project_dir": str(self.project)}
+        return {file["path"]: file["hash"] for file in instructions.fingerprint(self.store, config)["files"]}
+
+    def test_c2_the_next_run_reads_the_new_version_and_nobody_edits_the_config(self):
+        """@rules-and-skills-from-a-plugin-C2"""
+        config_file = self.machine / "config.toml"
+        written = config_file.read_bytes()
+        self.install_version("1.0.0", "The text of the former version.\n")
+        before = self.hashes()
+        self.install_version("1.1.0", "Red first, always.\n")
+        text, after = self.prompt_of("developer"), self.hashes()
+        self.assertIn("### Rule R-red-test\nRed first, always.", text)
+        self.assertNotIn("The text of the former version.", text)
+        self.assertEqual(before.keys(), after.keys())
+        self.assertEqual(["named:developer/rules/R-red-test.md"],
+                         [name for name in after if after[name] != before[name]])
+        self.assertEqual(written, config_file.read_bytes())
 
 
 if __name__ == "__main__":
