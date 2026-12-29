@@ -33,7 +33,8 @@ screen.
   that merged nothing. The end is dashed until the run is done, then filled.
 - **A step that waits on a decision** (an escalated run, a gate that waits; a parked run's step too) keeps today's
   orange, its mark and its words "waits on a decision", on its card, on the mini-map and in the legend. The canvas
-  opens on it; it does not pulse and no wire flows.
+  opens on it; it does not pulse and no wire flows. Only the bubble of a question still open pulses
+  (`specs/features/run-journey-returns-and-questions.md`).
 - A run that is not live opens on the step it stopped on; a done run opens on the last step it played.
 - **The header and the button that brings back name the step the canvas opened on**, and say what it is; on a phone a
   tap on the header does what the button does:
