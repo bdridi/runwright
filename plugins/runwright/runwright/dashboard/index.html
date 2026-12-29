@@ -13,11 +13,13 @@
   --bg:#f6f5f1; --panel:#fff; --line:#dcd9d0; --soft:#eceae3; --fg:#0f1b2d; --muted:#5b6472; --faint:#9aa1ab; --brand:#a3154f;
   --ok:#1f8a4c; --ok-bg:#e0f2e7; --ok-fg:#14633a; --bad:#b42318; --bad-bg:#fbe1dd; --bad-fg:#8f1d12;
   --run:var(--brand); --run-bg:#f9e0ea; --run-fg:#850f40; --ask:#c2500c; --ask-bg:#fde6d3; --ask-fg:#8a3208;
+  --building:#0f766e; --shaping:#9333ea;
 }
 :root[data-theme="dark"] {
   --bg:#0b1220; --panel:#131c2e; --line:#2a3650; --soft:#1c2740; --fg:#e8ecf3; --muted:#a3adbd; --faint:#6b7689; --brand:#f472a8;
   --ok:#4ade80; --ok-bg:rgba(74,222,128,.14); --ok-fg:#86efac; --bad:#f87171; --bad-bg:rgba(248,113,113,.16); --bad-fg:#fca5a5;
   --run-bg:rgba(244,114,168,.16); --run-fg:#f9a8c9; --ask:#fb923c; --ask-bg:rgba(251,146,60,.16); --ask-fg:#fdba74;
+  --building:#2dd4bf; --shaping:#c084fc;
 }
 * { box-sizing:border-box; }
 html { -webkit-text-size-adjust:100%; }
@@ -91,6 +93,23 @@ main > *, .two > *, .three > * { min-width:0; }
 .bar.run > i { background:var(--run); } .bar.ask > i { background:var(--ask); } .bar.ink > i { background:var(--fg); }
 .segs { display:flex; gap:3px; margin:6px 0 4px; } .segs i { flex:1; min-width:3px; max-width:26px; height:7px; border-radius:2px; background:var(--soft); }
 .segs .ok { background:var(--ok); } .segs .no { background:var(--bad); } .segs .on { background:var(--run); } .segs .q { background:var(--ask); } .segs .to { background:none; box-shadow:inset 0 0 0 1px var(--line); }
+/* the live band of the Runs: what waits on a decision, then one bar per family */
+.live { display:grid; grid-template-columns:auto 1fr 1fr; gap:14px 34px; padding:16px 18px; align-items:center; }
+.needs { display:flex; align-items:center; gap:12px; min-height:48px; padding:10px 16px; border-radius:10px; border:1px solid var(--line); background:none; cursor:pointer; text-align:left; }
+.needs b { font-size:26px; line-height:1; } .needs.some { border-color:var(--ask); background:var(--ask-bg); color:var(--ask-fg); } .needs span { font-weight:600; } .needs small { display:block; font-weight:400; }
+.fam { display:grid; gap:7px; min-width:0; --f:var(--building); } .fam.shaping { --f:var(--shaping); }
+.fam .t { display:flex; flex-wrap:wrap; align-items:baseline; gap:8px; } .fam .t b { font-size:15px; }
+.fam .t button { background:none; border:0; padding:0; cursor:pointer; font-weight:700; font-size:15px; } .fam .t button:hover { color:var(--f); text-decoration:underline; }
+.fam .cells { display:grid; gap:3px; } .fam .cells i { height:14px; border-radius:3px; background:var(--soft); }
+.fam .keys { display:flex; flex-wrap:wrap; align-items:center; gap:4px 16px; font-size:13px; }
+.fam .keys button { display:inline-flex; align-items:center; gap:6px; padding:2px 0; background:none; border:0; cursor:pointer; } .fam .keys button:hover { text-decoration:underline; }
+.fam .keys button.on { font-weight:700; text-decoration:underline; text-decoration-color:var(--f); text-decoration-thickness:2px; text-underline-offset:4px; }
+.fam .keys i { width:10px; height:10px; border-radius:2px; }
+.fam .cells i.w0, .fam .keys .w0 i { background:var(--f); }
+.fam .cells i.w1, .fam .keys .w1 i { background:color-mix(in srgb, var(--f) 62%, var(--panel)); }
+.fam .cells i.w2, .fam .keys .w2 i { background:color-mix(in srgb, var(--f) 36%, var(--panel)); }
+.fam .cells i.w3, .fam .keys .w3 i { background:color-mix(in srgb, var(--f) 80%, var(--fg)); }
+.fam .cells i.w4, .fam .keys .w4 i { background:color-mix(in srgb, var(--f) 48%, var(--fg)); }
 .pips { display:flex; gap:3px; } .pips i { flex:1; height:7px; border-radius:2px; background:var(--soft); } .pips i.on { background:var(--fg); }
 .toast { position:fixed; left:14px; right:14px; bottom:84px; z-index:9; padding:12px 14px; border-radius:10px; background:var(--fg); color:var(--bg); }
 
@@ -189,6 +208,7 @@ pre.raw { margin:6px 0 0; padding:8px 10px; border-radius:8px; background:var(--
 @media (min-width:900px) and (max-width:1039px) { .brand > span { display:none; } .picker { width:176px; } }
 @media (max-width:899px) { .rows .rw.line { display:flex; flex-wrap:wrap; align-items:center; gap:4px 12px; } .rows .rw.line > * { margin-top:0; } .rows .rw.line > :first-child { flex-basis:100%; } .rows .rw.line .bar { display:none; }
   .fleet .cols, .free, .rows .rw > .nil { display:none; } .ph > .grow { flex-basis:200px; } .two, .three { display:grid; gap:18px; } .lane::before { content:attr(data-l); font-size:12px; font-weight:600; color:var(--muted); } }
+@media (max-width:899px) { .live { grid-template-columns:1fr; gap:16px; } .fam .t button, .fam .keys button { min-height:44px; } }
 @media (prefers-reduced-motion: no-preference) { .mk.on .ring { animation:pulse 1.6s ease-in-out infinite; } @keyframes pulse { 50% { opacity:.25; } } }
 </style>
 </head>
@@ -454,15 +474,29 @@ function runsPage() {
       <div class="rh"><span>Item</span><span>Workflow</span><span>Product</span><span>Step</span><span>Status</span><span class="r">Time</span><span class="r">Cost</span></div>
       ${d.runs.map(runRow).join('') || `<p class="empty">${emptyRunsWords()}</p>`}</section>${pager}`;
 }
+const BAND_FAMILIES = [['building', 'Building'], ['shaping', 'Shaping']];
+const SHADES = 5;         // the shades of a family's colour, one per live workflow (.w0 to .w4)
+/* The lanes of a family in the scope: the chosen product's, else the machine's; null when unknown. */
+const lanesOf = family => (SCOPE ? OV.capacity?.projects?.[SCOPE]?.[family]?.lanes : OV.capacity?.machine?.[family]) ?? null;
+/* What is live: what waits on a decision, then one bar per family. */
 function liveBand(active) {
-  if (!active.running && !active.needs) return `<section class="panel"><p class="empty">Nothing is running in this scope.</p></section>`;
-  const family = f => `<div class="grow" style="flex-basis:200px"><p class="l" style="font-weight:600;text-transform:uppercase;letter-spacing:.05em">${esc(f.family)}</p>
-    <p style="display:flex;flex-wrap:wrap;gap:6px;align-items:center"><button class="btn quiet" data-act="band" data-family="${esc(f.family)}"><b class="num">${f.runs}</b></button>
-    ${f.workflows.map(w => `<button class="btn quiet" data-act="band" data-family="${esc(f.family)}" data-workflow="${esc(w.workflow)}">${esc(w.workflow)} <b class="num">${w.runs}</b></button>`).join('')}</p></div>`;
-  return `<section class="panel"><div class="ph" style="gap:12px 28px">
-    <button class="btn quiet" data-act="status" data-status="running"><b class="num" style="color:var(--run-fg)">${active.running}</b> Running</button>
-    <button class="btn quiet" data-act="status" data-status="needs" style="${active.needs ? 'border-color:var(--ask);background:var(--ask-bg);color:var(--ask-fg)' : ''}"><b class="num">${active.needs}</b> Needs a decision</button>
-    ${active.families.map(family).join('')}</div></section>`;
+  const needs = active.needs;
+  return `<section class="panel"><div class="live">
+    <button class="needs${needs ? ' some' : ''}" data-act="status" data-status="needs"><b class="num">${needs}</b><span>Needs a decision${needs ? '<small>click to list it</small>' : ''}</span></button>
+    ${BAND_FAMILIES.map(([family, title]) => familyBar(family, title, active.families.find(f => f.family === family))).join('')}</div></section>`;
+}
+/* One cell per lane, a taken one in the shade of its workflow; under it, the live workflows and what is free. */
+function familyBar(family, title, taken) {
+  const workflows = taken?.workflows || [], runs = taken?.runs || 0, lanes = lanesOf(family);
+  const shade = index => `w${index % SHADES}`;
+  const cells = workflows.flatMap((w, index) => Array(w.runs).fill(shade(index)));
+  const keys = workflows.map((w, index) => `<button class="${shade(index)}${FILTERS.workflow === w.workflow ? ' on' : ''}" data-act="band" data-family="${family}" data-workflow="${esc(w.workflow)}"><i></i>${esc(w.workflow)} <b class="num">${w.runs}</b></button>`);
+  const where = SCOPE ? `lanes of ${esc(productName(SCOPE))}` : 'lanes on the machine';
+  const head = lanes == null ? `<b class="num">${runs}</b>` : `<b class="num">${runs} / ${lanes}</b><span class="l">${where}</span>`;
+  const bar = lanes ? `<div class="cells" style="grid-template-columns:repeat(${lanes}, 1fr)">${Array.from({length:lanes}, (_, i) => cells[i] ? `<i class="${cells[i]}"></i>` : '<i></i>').join('')}</div>` : '';
+  const free = lanes == null ? '' : `<span class="l">${Math.max(0, lanes - runs)} free</span>`;
+  return `<div class="fam ${family}"><div class="t"><button data-act="band" data-family="${family}">${title}</button>${head}</div>
+    ${bar}<div class="keys">${keys.join('')}${free}</div></div>`;
 }
 function filterBar(facets) {
   const statuses = STATUS_FILTERS.map(([key, label]) => `<button class="btn${FILTERS.status === key ? '' : ' quiet'}" data-act="status" data-status="${key}" aria-pressed="${FILTERS.status === key}">${label} <span class="m num">${facets.status[key] ?? 0}</span></button>`).join('');

@@ -107,10 +107,10 @@ class SearchTest(_SeededBase):
 
 
 class ActiveBandTest(_SeededBase):
-    def test_the_active_by_status_then_by_family_shaping_first(self):
+    def test_what_waits_then_the_lanes_taken_by_family_shaping_first_then_by_workflow(self):
         active = self.page()["active"]
-        self.assertEqual((6, 1), (active["running"], active["needs"]))
-        self.assertEqual([("shaping", 3, [("qualify", 1), ("frame", 1), ("shape", 1)]),
+        self.assertEqual(1, active["needs"])
+        self.assertEqual([("shaping", 3, [("frame", 1), ("qualify", 1), ("shape", 1)]),
                           ("building", 4, [("build", 2), ("heal", 1), ("quick", 1)])],
                          [(family["family"], family["runs"], [(w["workflow"], w["runs"]) for w in family["workflows"]])
                           for family in active["families"]])
@@ -120,14 +120,14 @@ class ActiveBandTest(_SeededBase):
 
     def test_the_band_follows_the_scope(self):
         active = self.page(project="bdridi/lephare")["active"]
-        self.assertEqual((1, 0), (active["running"], active["needs"]))
+        self.assertEqual((0, 1), (active["needs"], sum(family["runs"] for family in active["families"])))
 
 
 class QuietMachineTest(_SeededBase):
     state = "quiet-machine"
 
     def test_nothing_is_running(self):
-        self.assertEqual({"running": 0, "needs": 0, "families": []}, self.page()["active"])
+        self.assertEqual({"needs": 0, "families": []}, self.page()["active"])
 
 
 class FacetsTest(_SeededBase):

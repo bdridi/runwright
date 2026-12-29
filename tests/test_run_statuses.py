@@ -149,7 +149,7 @@ class StatusKeysOfTheListTest(_SevenRuns):
 
     def test_the_band_and_the_facets_count_by_director_status(self):
         page = run_list.page(self.connection, {})
-        self.assertEqual((5, 2), (page["active"]["running"], page["active"]["needs"]))
+        self.assertEqual(2, page["active"]["needs"])
         self.assertEqual({"", "running", "needs", "parked", "done", "failed"}, set(page["facets"]["status"]))
         self.assertEqual((7, 5, 2), tuple(page["facets"]["status"][key] for key in ("", "running", "needs")))
 
