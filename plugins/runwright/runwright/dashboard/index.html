@@ -13,11 +13,13 @@
   --bg:#f6f5f1; --panel:#fff; --line:#dcd9d0; --soft:#eceae3; --fg:#0f1b2d; --muted:#5b6472; --faint:#9aa1ab; --brand:#a3154f;
   --ok:#1f8a4c; --ok-bg:#e0f2e7; --ok-fg:#14633a; --bad:#b42318; --bad-bg:#fbe1dd; --bad-fg:#8f1d12;
   --run:#1d4ed8; --run-bg:#dde8fb; --run-fg:#1a3f9c; --ask:#c2500c; --ask-bg:#fde6d3; --ask-fg:#8a3208;
+  --stage:#f3f1ea; --dot:#d9d5c9;
 }
 :root[data-theme="dark"] {
   --bg:#0b1220; --panel:#131c2e; --line:#2a3650; --soft:#1c2740; --fg:#e8ecf3; --muted:#a3adbd; --faint:#6b7689; --brand:#f472a8;
   --ok:#4ade80; --ok-bg:rgba(74,222,128,.14); --ok-fg:#86efac; --bad:#f87171; --bad-bg:rgba(248,113,113,.16); --bad-fg:#fca5a5;
   --run:#60a5fa; --run-bg:rgba(96,165,250,.16); --run-fg:#93c5fd; --ask:#fb923c; --ask-bg:rgba(251,146,60,.16); --ask-fg:#fdba74;
+  --stage:#0e1626; --dot:#243049;
 }
 * { box-sizing:border-box; }
 html { -webkit-text-size-adjust:100%; }
@@ -131,6 +133,33 @@ svg.mk { width:16px; height:16px; vertical-align:-3px; flex:none; fill:none; str
 .route .ln { flex:1 0 28px; height:0; margin-top:6px; border-top:2px solid var(--ok); } .route .ln.to { border-top:2px dashed var(--faint); }
 .route .pt { width:14px; height:14px; border-radius:50%; background:var(--ok); } .route .pt.q { background:var(--ask); box-shadow:0 0 0 4px var(--ask-bg); } .route .pt.on { background:var(--run); box-shadow:0 0 0 4px var(--run-bg); }
 .route .pt.to { background:none; border:2px solid var(--faint); } .route .pt.goal { background:none; border:2px solid var(--brand); border-radius:2px; transform:rotate(45deg); }
+/* a run's journey as a canvas: its steps as wired cards on one line, on a dotted stage that scrolls sideways */
+.journey { overflow:hidden; }
+.journey .stage { position:relative; background-color:var(--stage); background-image:radial-gradient(var(--dot) 1.2px, transparent 1.2px); background-size:18px 18px; border-top:1px solid var(--line); border-bottom:1px solid var(--line); }
+.journey .stage::before, .journey .stage::after { content:""; position:absolute; top:0; bottom:0; width:56px; z-index:3; pointer-events:none; }
+.journey .stage::before { left:0; background:linear-gradient(90deg, var(--stage), transparent); } .journey .stage::after { right:0; background:linear-gradient(270deg, var(--stage), transparent); }
+.journey .scroller { position:relative; overflow-x:auto; padding:34px 40px 18px; }
+.journey .flow { display:flex; align-items:center; width:max-content; }
+.journey .end { flex:none; display:grid; justify-items:center; gap:6px; width:92px; font-size:12px; color:var(--muted); text-align:center; }
+.journey .end b { display:flex; align-items:center; justify-content:center; width:44px; height:44px; border-radius:50%; background:var(--fg); color:var(--bg); } .journey .end.to b { background:none; border:2px dashed var(--faint); color:var(--faint); }
+.journey .nd { flex:none; width:214px; min-height:168px; border-radius:14px; background:var(--panel); border:1.5px solid var(--line); box-shadow:0 1px 2px rgba(15,27,45,.06), 0 6px 18px -8px rgba(15,27,45,.18); display:flex; flex-direction:column; position:relative; }
+.journey .nd .hd { display:flex; gap:10px; align-items:center; padding:12px 12px 8px; }
+.journey .nd .nm { display:block; font-weight:700; font-size:15px; } .journey .nd .hd .badge { margin-left:auto; align-self:flex-start; }
+.journey .st { display:inline-flex; width:18px; height:18px; border-radius:50%; align-items:center; justify-content:center; font-size:11px; font-weight:800; flex:none; line-height:1; }
+.journey .st.ok { background:var(--ok); color:var(--panel); } .journey .st.no { background:var(--bad); color:var(--panel); } .journey .st.on { border:2px solid var(--run); } .journey .st.on::after { content:""; width:7px; height:7px; border-radius:50%; background:var(--run); } .journey .st.to { border:1.5px dashed var(--faint); }
+.journey .badge { display:inline-flex; flex:none; } .journey .badge .mk { width:18px; height:18px; }
+.journey .nd .rp { margin:10px 12px 0; display:grid; gap:5px; } .journey .nd .rp > div { display:grid; grid-template-columns:18px minmax(0, auto) 1fr; gap:6px; align-items:center; font-size:12.5px; }
+.journey .rp em { font-style:normal; font-size:11.5px; padding:1px 7px; border-radius:99px; justify-self:start; }
+.journey .rp .ok em { background:var(--ok-bg); color:var(--ok-fg); } .journey .rp .on em { background:var(--run-bg); color:var(--run-fg); font-weight:700; } .journey .rp .no em { background:var(--bad-bg); color:var(--bad-fg); font-weight:700; } .journey .rp .q em { background:var(--ask-bg); color:var(--ask-fg); font-weight:700; } .journey .rp .to em { color:var(--faint); padding-left:0; }
+.journey .nd .ft { margin-top:auto; padding:10px 12px; display:flex; justify-content:space-between; font-size:12px; color:var(--muted); }
+.journey .nd .x { position:absolute; top:-11px; right:14px; background:var(--fg); color:var(--bg); border-radius:99px; padding:1px 9px; font-size:11.5px; font-weight:700; }
+.journey .nd.ok { border-color:var(--ok); } .journey .nd.no { border-color:var(--bad); }
+.journey .nd.on { border-color:var(--run); border-width:2px; } .journey .nd.on .ft b { color:var(--run-fg); }
+.journey .nd.q { border-color:var(--ask); border-width:2px; }
+.journey .nd.to { border-style:dashed; box-shadow:none; background:color-mix(in srgb, var(--panel) 60%, transparent); } .journey .nd.to > *:not(.x) { opacity:.6; }
+.journey .wire { flex:none; width:58px; height:14px; } .journey .wire line { stroke:var(--faint); stroke-width:2; stroke-dasharray:2 6; stroke-linecap:round; } .journey .wire circle { fill:var(--panel); stroke:var(--faint); stroke-width:2; }
+.journey .wire.done line { stroke:var(--ok); stroke-dasharray:none; stroke-width:2.5; } .journey .wire.done circle { stroke:var(--ok); fill:var(--ok); }
+.journey .wire.live line { stroke:var(--run); stroke-width:3; stroke-dasharray:7 7; } .journey .wire.live circle { stroke:var(--run); fill:var(--run); }
 pre.raw { margin:6px 0 0; padding:8px 10px; border-radius:8px; background:var(--soft); font-size:12px; white-space:pre-wrap; word-break:break-word; }
 
 /* the Portfolio's cards, the figures, the charts and tables of the Costs, the Shipyard's YAML and its editor */
@@ -630,8 +659,8 @@ function journeyTab(d, journey) {
   const detours = detoursOf(d, journey), multi = journey.repos.length > 1;
   const detourRows = detours.map(x => `<div class="row"><span>${mark('no')}</span><div class="grow"><b><span class="m">${esc(x.node)}</span> returned ${esc(x.result)}</b>${x.repos.length ? ` on <b>${esc(x.repos.join(', '))}</b>` : ''}${x.next ? ` → back to <span class="m">${esc(x.next)}</span>` : ''}
     <br><span class="l">pass ${x.pass}${x.max ? ` of ${x.max} allowed` : ''} · ${esc(clock(x.at))}</span></div></div>`).join('');
-  return `<section class="panel"><div class="ph"><h2>Journey</h2><span class="l">${journey.steps.filter(s => s.state === 'ok').length} of ${journey.steps.length} steps played</span></div>
-      <div style="padding:0 14px 14px;display:grid;gap:14px"><div class="strip">${journey.steps.map(stepBox).join('')}</div>${legend()}</div></section>
+  return `<section class="panel journey"><div class="ph"><h2>Journey</h2><span class="l">${journey.steps.filter(s => s.state === 'ok').length} of ${journey.steps.length} steps played</span></div>
+      ${canvas(d, journey)}<div style="padding:11px 16px">${legend()}</div></section>
     <section class="panel rows" style="--cols:${multi ? `minmax(0,1.3fr) minmax(0,1fr) repeat(${journey.repos.length}, minmax(0,1.2fr)) 80px` : 'minmax(0,1.3fr) minmax(0,1.2fr) minmax(0,2fr) 80px'}">
       <div class="ph"><h2>Step by step</h2>${multi ? `<span class="l">one column per repo; a repo is played after the one before it</span>` : ''}</div>
       <div class="rh"><span>Step</span><span>Played by</span>${multi ? journey.repos.map(r => `<span>${esc(r)}</span>`).join('') : '<span>Result</span>'}<span class="r">Time</span></div>
@@ -644,6 +673,35 @@ function stepBox(step) {
     : step.marks.length > 1 ? step.marks.map(mark).join('') : '';
   return `<div class="bx ${step.state}"><div class="nm"><b class="m">${esc(step.name)}</b><span>${times} ${mark(step.state)}</span></div>
     <div class="sub">${esc(playerOf(step.node))}</div>${marks ? `<div class="mks">${marks}</div>` : ''}</div>`;
+}
+/* The canvas: from where the run started to its end, one card per step, each wired to the next. */
+function canvas(d, journey) {
+  const cards = journey.steps.map((step, index) => wire(wireState(step)) + card(step, index, journey.steps.length)).join('');
+  return `<div class="stage"><div class="scroller" tabindex="0" role="region" aria-label="The steps of the run, in order"><div class="flow">
+    <div class="end"><b></b>started from issue #${esc(d.run.issue)}</div>${cards}${wire(d.run.status === 'done' ? 'done' : '')}<div class="end to"><b></b>merged</div></div></div></div>`;
+}
+/* A wire is solid towards a step played or waiting, flows towards the one being played, is dotted otherwise. */
+const wireState = step => step.state === 'on' ? 'live' : step.state === 'to' ? '' : 'done';
+const wire = state => `<svg class="wire${state ? ' ' + state : ''}" viewBox="0 0 58 14" aria-hidden="true"><line x1="7" y1="7" x2="51" y2="7"/><circle cx="4" cy="7" r="3"/><circle cx="54" cy="7" r="3"/></svg>`;
+function card(step, index, total) {
+  return `<div class="nd ${step.state}" data-n="${esc(step.name)}">${step.offPath ? '<span class="x">off the path</span>' : ''}
+    <div class="hd"><span><b class="nm m">${esc(step.name)}</b></span>${badge(step.state)}</div>
+    ${repoLines(step)}
+    <div class="ft"><span>step ${index + 1} of ${total}</span><b>${step.played.length ? dur(step.seconds) : ''}</b></div></div>`;
+}
+/* The state of a card or of one of its repos: a round mark, the page's own for a step that waits. */
+function badge(state) {
+  if (state === 'q') return `<span class="badge">${mark('q')}</span>`;
+  return `<span class="badge st ${state}" role="img" aria-label="${MARK[state][0]}">${{ok:'✓', no:'✕'}[state] || ''}</span>`;
+}
+function repoLines(step) {
+  if (!step.perRepo) return '';
+  return `<div class="rp">${step.perRepo.map(r => `<div class="${r.state}">${badge(r.state)}<span>${esc(r.repo)}</span><em>${esc(repoWord(r))}</em></div>`).join('')}</div>`;
+}
+/* Where a repo stands, in words: its own result once it played. */
+function repoWord(repo) {
+  const unplayed = {on:'playing', q:MARK.q[0], to:MARK.to[0]}[repo.state];
+  return unplayed || repo.result || (repo.state === 'ok' ? 'ok' : 'not ok');
 }
 function stepRow(step, journey, multi) {
   const current = step.state === 'on' || step.state === 'q';

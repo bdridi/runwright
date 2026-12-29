@@ -9,6 +9,9 @@ without `--port` it only fills. The page is on `/`.
 `busy-machine`: 8 products, 8 live runs (6 running, 2 needing a decision), a run on one repo that went back twice
 (`build-9-d210`), a run on three repos (`build-73-3ae2`), a mission under way (`Quiet hours`), 2 issues waiting.
 `quiet-machine`: the same products, the finished runs only, nothing waiting.
+`run-journey`: the runs of `bakery` the journey canvas is read on: a `build` on two repos (specs, web) live at its
+`proof` (`build-42-11fe`), done, failed at its proof and waiting at its plan gate; a done `qualify`, a done `heal`
+that found no bug and a `shape` from a request.
 """
 
 import json
@@ -29,10 +32,12 @@ PRODUCTS = {"northwind/billing-specs": "billing", "acme-labs/calsync": "calsync"
 BILLING, CALSYNC, TOOLKIT, PANTRY, NUDGE, HARBOR, SHOP, SCORES = PRODUCTS
 LANES = {HARBOR: (1, "project", 1, "project"), CALSYNC: (3, "project", 2, "plugin"), SCORES: (2, "plugin", 1, "project")}
 MISSION = f"{NUDGE}#40"
+BAKERY = "acme-labs/bakery"
+STATES = ("busy-machine", "quiet-machine", "run-journey")
 
 
 def seed(db_path, state):
-    """Fill the database and the files beside it; `state` is `busy-machine` or `quiet-machine`."""
+    """Fill the database and the files beside it; `state` is one of `STATES`."""
     home = Path(db_path).parent
     home.mkdir(parents=True, exist_ok=True)
     Path(db_path).unlink(missing_ok=True)
@@ -40,11 +45,14 @@ def seed(db_path, state):
     busy = state == "busy-machine"
     with sqlite3.connect(db_path) as connection:
         clock = _Clock()
-        _agents(connection, clock)
-        _finished_runs(connection, clock)
-        if busy:
-            _live_runs(connection, clock)
-        _mission(connection, clock, busy)
+        if state == "run-journey":
+            _journey_runs(connection, clock)
+        else:
+            _agents(connection, clock)
+            _finished_runs(connection, clock)
+            if busy:
+                _live_runs(connection, clock)
+            _mission(connection, clock, busy)
     connection.close()
     _files(home, clock, busy)
 
@@ -324,6 +332,68 @@ def _mission(connection, clock, busy):
             "why": "The product role left it open; cheapest option."})
 
 
+# --- the runs the journey canvas is read on --------------------------------------------------------------------------
+
+def _journey_runs(connection, clock):
+    on_both = lambda result: {"specs": result, "web": result}
+    before_proof = [("home_worktree", "ok"), ("plan", "done"), ("plan_gate", "approve"), ("worktree", on_both("ok")),
+                    ("code", on_both("done")), ("sync_base", on_both("ok"))]
+    built = before_proof + [("proof", on_both("ok")), ("publish", on_both("ok")), ("review", on_both("approved")),
+                            ("wait_ci", on_both("ok")), ("choices", "ok"), ("merge_gate", "approve"),
+                            ("merge", on_both("ok")), ("cleanup", on_both("ok")), ("home_cleanup", "ok")]
+    studied = [("draft", "done"), ("advice", "agreed"), ("verdict", "done"), ("label", "ok"), ("report", "ok"),
+               ("mark", "ok")]
+    no_bug = [("home_worktree", "ok"), ("worktree", {"web": "ok"}), ("diagnose", {"web": "not_a_bug"}),
+              ("report_outcome", "ok"), ("drop_worktree", {"web": "ok"}), ("home_cleanup", "ok")]
+    for run_id, workflow, issue, title, status, played in [
+            ("build-42-11fe", "build", 42, "Order a cake online", "running", before_proof + [("proof", None)]),
+            ("build-42-d07e", "build", 42, "Order a cake online", "done", built),
+            ("build-42-fa11", "build", 42, "Order a cake online", "failed", before_proof + [("proof", {"specs": "red"})]),
+            ("build-42-9a7e", "build", 42, "Order a cake online", "escalated",
+             [("home_worktree", "ok"), ("plan", "done"), ("plan_gate", None)]),
+            ("qualify-43-0b1e", "qualify", 43, "Gift cards", "done", studied),
+            ("heal-44-0ab9", "heal", 44, "The basket empties itself", "done", no_bug),
+            ("shape-req-ba4e", "shape", None, "A loyalty card", "running", [("worktree", "ok"), ("frame", None)])]:
+        repos = ["web"] if workflow == "heal" else ["specs", "web"] if workflow == "build" else []
+        _journey_run(connection, clock, run_id, workflow, issue, title, status, played, repos)
+
+
+def _journey_run(connection, clock, run_id, workflow, issue, title, status, played, repos):
+    """A run of `bakery` from the steps it played; the last one has no result yet while it is being played."""
+    node = played[-1][0]
+    events = _journey_events(run_id, status, played)
+    context = {"repos": {repo: {"branch": "runwright/42-order-a-cake-online", "project": BAKERY} for repo in repos},
+               "in_play": repos}
+    units = [{"key": f"{run_id}:{node}:1:{repo}", "node": node, "repo": {"name": repo}, "result": None,
+              "worker": f"w-{repo}"} for repo in repos[:1]]
+    state = {"context": context, "gates": {"plan": "skip", "merge": "ask"},
+             "waiting": {"units": units} if status == "running" else None}
+    family = "shaping" if workflow in ("shape", "qualify") else "building"
+    _run(connection, clock, run_id, workflow, family, BAKERY, issue, title, status, node, 40, events,
+         [("developer", SONNET, 1.00)], request=None if issue else title, state=state)
+
+
+def _journey_events(run_id, status, played):
+    events, ago = [("run_started", None, {}, 40)], 40
+    for node, result in played:
+        events.append(("node_started", node, {"passage": 1}, ago))
+        if node.endswith("_gate"):
+            gate = node.removesuffix("_gate")
+            events.append(("gate", node, {"gate": gate, "policy": "skip" if result else "ask"}, ago))
+        if isinstance(result, dict):
+            events += [("action_done", node, {"key": f"{run_id}:{node}:1:{repo}", "result": word}, ago - 1)
+                       for repo, word in result.items()]
+            result = list(result.values())[-1]
+        if result:
+            events.append(("node_result", node, {"result": result}, ago - 1))
+        ago -= 2
+    if status == "escalated":
+        node = played[-1][0]
+        events.append(("escalation", node, {"run": run_id, "node": node, "cause": "gate.plan", "to": "director",
+                                            "context": "The plan waits for the director."}, ago))
+    return events
+
+
 def _run(connection, clock, run_id, workflow, family, project, issue, title, status, node, started, events, costs,
          owner="first-mate", mission=None, request=None, state=None):
     """A run in the shape the engine serialises (`RunState`), with its events and its costs per role."""
@@ -352,8 +422,8 @@ def _event(connection, run_id, at, kind, node, data):
 
 if __name__ == "__main__":
     args = sys.argv[1:]
-    if len(args) < 2 or args[1] not in ("busy-machine", "quiet-machine"):
-        sys.exit("usage: python3 tests/fixtures/studio_states.py <db> busy-machine|quiet-machine [--port N]")
+    if len(args) < 2 or args[1] not in STATES:
+        sys.exit(f"usage: python3 tests/fixtures/studio_states.py <db> {'|'.join(STATES)} [--port N]")
     seed(args[0], args[1])
     if "--port" in args:
         serve(args[0], int(args[args.index("--port") + 1]))
