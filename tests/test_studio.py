@@ -25,7 +25,9 @@ PAGE = Path(server.__file__).resolve().parent / "index.html"
 
 
 class _BusyMachine(unittest.TestCase):
-    """The server of a busy machine, with what its caller provides."""
+    """The server of a busy machine (or of another state of the fixtures), with what its caller provides."""
+
+    STATE = "busy-machine"
 
     @classmethod
     def setUpClass(cls):
@@ -33,7 +35,7 @@ class _BusyMachine(unittest.TestCase):
         cls.home = mock.patch.dict(os.environ, {"RUNWRIGHT_HOME": cls.folder.name})  # the machine's workflows: none
         cls.home.start()
         db_path = Path(cls.folder.name) / "runwright.db"
-        studio_states.seed(db_path, "busy-machine")
+        studio_states.seed(db_path, cls.STATE)
         cls.server = server.make_server(db_path, 0, **studio_states.providers(db_path))
         threading.Thread(target=cls.server.serve_forever, daemon=True).start()
         cls.overview = cls.get_json("/api/overview")
@@ -136,7 +138,8 @@ class PlayingColourTest(unittest.TestCase):
         page = PAGE.read_text()
         for rule in (".chip.run { background:var(--run-bg); color:var(--run-fg); }",
                      ".segs .on { background:var(--run); }", ".mk.on { stroke:var(--run); }",
-                     ".bx.on { --c:var(--run); background:var(--run-bg); }"):
+                     ".journey .nd.on { border-color:var(--run); border-width:2px; }",
+                     ".journey .wire.live line { stroke:var(--run); stroke-width:3; stroke-dasharray:7 7; }"):
             self.assertIn(rule, page)
         self.assertIn("running:['Running', 'run']", page)
         self.assertIn("sailing:['Sailing', 'run']", page)

@@ -13,11 +13,15 @@
   --bg:#f6f5f1; --panel:#fff; --line:#dcd9d0; --soft:#eceae3; --fg:#0f1b2d; --muted:#5b6472; --faint:#9aa1ab; --brand:#a3154f;
   --ok:#1f8a4c; --ok-bg:#e0f2e7; --ok-fg:#14633a; --bad:#b42318; --bad-bg:#fbe1dd; --bad-fg:#8f1d12;
   --run:var(--brand); --run-bg:#f9e0ea; --run-fg:#850f40; --ask:#c2500c; --ask-bg:#fde6d3; --ask-fg:#8a3208;
+  --stage:#f3f1ea; --dot:#d9d5c9;
+  --architect:#0f766e; --developer:#2563eb; --reviewer:#c2410c; --product:#9333ea; --diagnoser:#be185d; --script:#3f4a5c; --script-bg:#e4e7ec; --gate:#8a4b00; --gate-bg:#fde6bf;
 }
 :root[data-theme="dark"] {
   --bg:#0b1220; --panel:#131c2e; --line:#2a3650; --soft:#1c2740; --fg:#e8ecf3; --muted:#a3adbd; --faint:#6b7689; --brand:#f472a8;
   --ok:#4ade80; --ok-bg:rgba(74,222,128,.14); --ok-fg:#86efac; --bad:#f87171; --bad-bg:rgba(248,113,113,.16); --bad-fg:#fca5a5;
   --run-bg:rgba(244,114,168,.16); --run-fg:#f9a8c9; --ask:#fb923c; --ask-bg:rgba(251,146,60,.16); --ask-fg:#fdba74;
+  --stage:#0e1626; --dot:#243049;
+  --architect:#2dd4bf; --developer:#60a5fa; --reviewer:#fb923c; --product:#c084fc; --diagnoser:#f472b6; --script:#b6c0d2; --script-bg:#232f48; --gate:#fbbf24; --gate-bg:#3b2a0a;
 }
 * { box-sizing:border-box; }
 html { -webkit-text-size-adjust:100%; }
@@ -123,15 +127,73 @@ svg.mk { width:16px; height:16px; vertical-align:-3px; flex:none; fill:none; str
 .facts > div { min-width:0; } .facts dl { display:grid; grid-template-columns:auto minmax(0, 1fr); gap:5px 12px; } .facts dt { font-size:13px; color:var(--muted); } .facts dd { min-width:0; overflow-wrap:anywhere; }
 .strip { display:flex; flex-wrap:wrap; gap:12px; padding:0 6px 6px 0; }
 .bx { flex:1 1 auto; min-width:104px; padding:8px 11px; border:1.5px solid var(--c); border-radius:9px; background:var(--panel); box-shadow:4px 4px 0 var(--c); }
-.bx .nm { display:flex; justify-content:space-between; align-items:center; gap:8px; } .bx .sub { font-size:12px; color:var(--muted); } .bx .mks { margin-top:3px; display:flex; flex-wrap:wrap; gap:2px 8px; font-size:12px; }
-.bx.ok { --c:var(--ok); } .bx.no { --c:var(--bad); } .bx.on { --c:var(--run); background:var(--run-bg); } .bx.q { --c:var(--ask); background:var(--ask-bg); }
-.bx.to { border:1.5px dashed var(--faint); box-shadow:none; color:var(--muted); }
+.bx .nm { display:flex; justify-content:space-between; align-items:center; gap:8px; } .bx .sub { font-size:12px; color:var(--muted); }
 .now { background:var(--run-bg); } .now.q { background:var(--ask-bg); }
 .route { display:flex; align-items:flex-start; overflow-x:auto; padding:4px 0 6px; }
 .route .st { flex:none; width:128px; display:flex; flex-direction:column; align-items:center; gap:5px; text-align:center; font-size:13px; }
 .route .ln { flex:1 0 28px; height:0; margin-top:6px; border-top:2px solid var(--ok); } .route .ln.to { border-top:2px dashed var(--faint); }
 .route .pt { width:14px; height:14px; border-radius:50%; background:var(--ok); } .route .pt.q { background:var(--ask); box-shadow:0 0 0 4px var(--ask-bg); } .route .pt.on { background:var(--run); box-shadow:0 0 0 4px var(--run-bg); }
 .route .pt.to { background:none; border:2px solid var(--faint); } .route .pt.goal { background:none; border:2px solid var(--brand); border-radius:2px; transform:rotate(45deg); }
+/* a run's journey as a canvas: its steps as wired cards on one line, on a dotted stage that scrolls sideways */
+.journey { overflow:hidden; }
+.journey .nav { display:flex; gap:6px; } .journey .nav button { width:34px; height:34px; border-radius:8px; border:1px solid var(--line); background:var(--panel); cursor:pointer; }
+/* the mini-map: the whole workflow, and the part of it the canvas shows */
+.journey .map { position:relative; display:flex; align-items:center; padding:2px 16px 12px; }
+.journey .map button { flex:1; min-width:0; height:26px; background:none; border:0; padding:0; display:flex; align-items:center; cursor:pointer; position:relative; }
+.journey .map button::before { content:""; position:absolute; left:0; right:0; top:50%; height:2px; margin-top:-1px; background:var(--line); } .journey .map button.reached::before { background:var(--ok); }
+.journey .map i { position:relative; margin:auto; width:12px; height:12px; background:var(--panel); border:2px solid var(--faint); } .journey .map .agent i { border-radius:50%; } .journey .map .script i { border-radius:2px; } .journey .map .gate i { border-radius:7px 7px 1px 1px; }
+.journey .map .ok i { background:var(--ok); border-color:var(--ok); } .journey .map .on i { background:var(--run); border-color:var(--run); box-shadow:0 0 0 4px var(--run-bg); } .journey .map .no i { background:var(--bad); border-color:var(--bad); }
+.journey .map .q i { background:var(--ask); border-color:var(--ask); box-shadow:0 0 0 4px var(--ask-bg); }
+.journey .map .win { position:absolute; top:0; bottom:8px; border:2px solid var(--fg); border-radius:8px; pointer-events:none; opacity:.55; }
+.journey .stage { position:relative; background-color:var(--stage); background-image:radial-gradient(var(--dot) 1.2px, transparent 1.2px); background-size:18px 18px; border-top:1px solid var(--line); border-bottom:1px solid var(--line); }
+.journey .stage::before, .journey .stage::after { content:""; position:absolute; top:0; bottom:0; width:56px; z-index:3; pointer-events:none; }
+.journey .stage::before { left:0; background:linear-gradient(90deg, var(--stage), transparent); } .journey .stage::after { right:0; background:linear-gradient(270deg, var(--stage), transparent); }
+.journey .scroller { position:relative; overflow-x:auto; padding:34px 40px 18px; }
+.journey .flow { display:flex; align-items:center; width:max-content; }
+.journey .end { flex:none; display:grid; justify-items:center; gap:6px; width:92px; font-size:12px; color:var(--muted); text-align:center; }
+.journey .end b { display:flex; align-items:center; justify-content:center; width:44px; height:44px; border-radius:50%; background:var(--fg); color:var(--bg); } .journey .end.to b { background:none; border:2px dashed var(--faint); color:var(--faint); }
+.journey .nd { flex:none; width:214px; min-height:168px; border-radius:14px; background:var(--panel); border:1.5px solid var(--line); box-shadow:0 1px 2px rgba(15,27,45,.06), 0 6px 18px -8px rgba(15,27,45,.18); display:flex; flex-direction:column; position:relative; }
+.journey .nd .hd { display:flex; gap:10px; align-items:center; padding:12px 12px 8px; }
+.journey .tile { width:40px; height:40px; flex:none; display:flex; align-items:center; justify-content:center; } .journey .tile svg { width:20px; height:20px; }
+/* the three kinds: a droid in a round tile of its role's colour, chevrons in a square, a door in an arch */
+.journey .r-architect { --r:var(--architect); } .journey .r-developer { --r:var(--developer); } .journey .r-reviewer { --r:var(--reviewer); } .journey .r-product { --r:var(--product); } .journey .r-diagnoser { --r:var(--diagnoser); }
+.journey .agent .tile { border-radius:50%; background:color-mix(in srgb, var(--r, var(--script)) 15%, var(--panel)); color:var(--r, var(--script)); } .journey .agent .kd { color:var(--r, var(--script)); }
+.journey .script .tile { border-radius:9px; background:var(--script-bg); color:var(--script); } .journey .script .kd { color:var(--script); }
+.journey .gate .tile { border-radius:20px 20px 5px 5px; background:var(--gate-bg); color:var(--gate); } .journey .gate .kd { color:var(--gate); }
+.journey .kd { display:block; font-size:10.5px; font-weight:800; letter-spacing:.08em; text-transform:uppercase; }
+.journey .nd .who, .journey .nd .held { padding:0 12px; color:var(--muted); font-size:13px; } .journey .nd .held { color:var(--ask-fg); font-weight:600; }
+.journey .nowchip { border:0; cursor:pointer; }
+.journey .legend { gap:6px 20px; padding:11px 16px; } .journey .legend > span { display:inline-flex; gap:7px; align-items:center; } .journey .legend .tile { width:24px; height:24px; } .journey .legend .tile svg { width:13px; height:13px; }
+.journey .nd .nm { display:block; font-weight:700; font-size:15px; } .journey .nd .hd .badge { margin-left:auto; align-self:flex-start; }
+.journey .st { display:inline-flex; width:18px; height:18px; border-radius:50%; align-items:center; justify-content:center; font-size:11px; font-weight:800; flex:none; line-height:1; }
+.journey .st.ok { background:var(--ok); color:var(--panel); } .journey .st.no { background:var(--bad); color:var(--panel); } .journey .st.on { border:2px solid var(--run); } .journey .st.on::after { content:""; width:7px; height:7px; border-radius:50%; background:var(--run); } .journey .st.to { border:1.5px dashed var(--faint); }
+.journey .badge { display:inline-flex; flex:none; } .journey .badge .mk { width:18px; height:18px; }
+.journey .nd .rp { margin:10px 12px 0; display:grid; gap:5px; } .journey .nd .rp > div { display:grid; grid-template-columns:18px minmax(0, auto) 1fr; gap:6px; align-items:center; font-size:12.5px; }
+.journey .rp em { font-style:normal; font-size:11.5px; padding:1px 7px; border-radius:99px; justify-self:start; }
+.journey .rp .ok em { background:var(--ok-bg); color:var(--ok-fg); } .journey .rp .on em { background:var(--run-bg); color:var(--run-fg); font-weight:700; } .journey .rp .no em { background:var(--bad-bg); color:var(--bad-fg); font-weight:700; } .journey .rp .q em { background:var(--ask-bg); color:var(--ask-fg); font-weight:700; } .journey .rp .to em { color:var(--faint); padding-left:0; }
+.journey .nd .ft { margin-top:auto; padding:10px 12px; display:flex; justify-content:space-between; font-size:12px; color:var(--muted); }
+.journey .nd { scroll-margin:80px 0 90px; }
+.journey .nd .x { position:absolute; top:-11px; right:14px; background:var(--fg); color:var(--bg); border-radius:99px; padding:1px 9px; font-size:11.5px; font-weight:700; }
+.journey .nd.ok { border-color:var(--ok); } .journey .nd.no { border-color:var(--bad); }
+.journey .nd.on { border-color:var(--run); border-width:2px; } .journey .nd.on .ft b { color:var(--run-fg); }
+.journey .nd.q { border-color:var(--ask); border-width:2px; }
+.journey .nd.to { border-style:dashed; box-shadow:none; background:color-mix(in srgb, var(--panel) 60%, transparent); } .journey .nd.to > *:not(.x) { opacity:.6; }
+.journey .wire { flex:none; width:58px; height:14px; } .journey .wire line { stroke:var(--faint); stroke-width:2; stroke-dasharray:2 6; stroke-linecap:round; } .journey .wire circle { fill:var(--panel); stroke:var(--faint); stroke-width:2; }
+.journey .wire.done line { stroke:var(--ok); stroke-dasharray:none; stroke-width:2.5; } .journey .wire.done circle { stroke:var(--ok); fill:var(--ok); }
+.journey .wire.live line { stroke:var(--run); stroke-width:3; stroke-dasharray:7 7; } .journey .wire.live circle { stroke:var(--run); fill:var(--run); }
+.journey .nd.on::after { content:""; position:absolute; inset:-7px; border-radius:19px; border:2px solid var(--run); opacity:.5; pointer-events:none; }
+@media (prefers-reduced-motion: no-preference) {
+  .journey .nd { transition:transform .15s; } .journey .nd:hover { transform:translateY(-2px); } .journey .map .win { transition:left .15s, width .15s; }
+  .journey .nd.on::after { animation:card-pulse 1.8s ease-out infinite; } @keyframes card-pulse { from { transform:scale(.97); opacity:.6; } to { transform:scale(1.045); opacity:0; } }
+  .journey .wire.live line { animation:wire-flow .7s linear infinite; } @keyframes wire-flow { to { stroke-dashoffset:-14; } }
+}
+/* on a phone the line is one chain going down, without mini-map nor arrows */
+@media (max-width:700px) {
+  .journey .map, .journey .nav, .journey .stage::before, .journey .stage::after { display:none; }
+  .journey .scroller { overflow:visible; padding:16px 14px; } .journey .flow { flex-direction:column; align-items:stretch; width:auto; }
+  .journey .nd { width:auto; min-height:0; } .journey .nd:hover { transform:none; } .journey .wire { transform:rotate(90deg); align-self:center; margin:22px 0; } .journey .end { width:auto; }
+  .journey .legend { gap:6px 14px; }
+}
 pre.raw { margin:6px 0 0; padding:8px 10px; border-radius:8px; background:var(--soft); font-size:12px; white-space:pre-wrap; word-break:break-word; }
 
 /* the Portfolio's cards, the figures, the charts and tables of the Costs, the Shipyard's YAML and its editor */
@@ -200,6 +262,11 @@ pre.raw { margin:6px 0 0; padding:8px 10px; border-radius:8px; background:var(--
   <symbol id="i-factory" viewBox="0 0 24 24"><path d="M3 20V10l6 4v-4l6 4V5h4v15z"/></symbol>
   <symbol id="i-pulse" viewBox="0 0 24 24"><path d="M3 12h4l2-6 4 12 2-6h6"/></symbol>
   <symbol id="i-platform" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></symbol>
+  <symbol id="i-agent" viewBox="0 0 16 16"><rect x="3" y="5" width="10" height="8.5" rx="2.2"/><path d="M8 5V2.8M6.3 11h3.4M1.3 8.2v2.2M14.7 8.2v2.2"/><circle cx="8" cy="2.2" r=".7"/><circle cx="6.1" cy="8.3" r=".9" fill="currentColor" stroke="none"/><circle cx="9.9" cy="8.3" r=".9" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-script" viewBox="0 0 16 16"><path d="M5.5 4.5 2 8l3.5 3.5M10.5 4.5 14 8l-3.5 3.5"/></symbol>
+  <symbol id="i-gate" viewBox="0 0 16 16"><path d="M4 14V6.2a4 4 0 0 1 8 0V14M1.8 14h12.4M8 2.3V14"/><circle cx="6.3" cy="9" r=".6" fill="currentColor" stroke="none"/><circle cx="9.7" cy="9" r=".6" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-play" viewBox="0 0 16 16"><path d="M5.5 3.5 12 8l-6.5 4.5z"/></symbol>
+  <symbol id="i-flag" viewBox="0 0 16 16"><path d="M4 14V2.5M4 3h8l-2 3 2 3H4"/></symbol>
   <symbol id="i-theme" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 4v16a8 8 0 0 0 0-16z" fill="currentColor"/></symbol>
 </svg>
 <header class="top">
@@ -333,7 +400,6 @@ const MARK = {
   q:['waits on a decision', '<circle cx="8" cy="8" r="6.5" stroke-width="1.5"/><path d="M6.3 5.5v5M9.7 5.5v5"/>'],
   to:['to come', '<circle cx="8" cy="8" r="5.5" stroke-width="1.5" stroke-dasharray="2.2 2.2"/>']};
 const mark = state => `<svg class="mk ${state}" viewBox="0 0 16 16" role="img" aria-label="${MARK[state][0]}">${MARK[state][1]}</svg>`;
-const legend = () => `<div class="legend">${['ok', 'no', 'on', 'q', 'to'].map(s => `<span>${mark(s)} ${MARK[s][0]}</span>`).join('')}<span>×3: played three times, one mark per pass</span></div>`;
 
 /* --- Factory · Fleet: what waits on a decision, the lanes of each product, what waits to start ------------------- */
 /* The live runs, each with the title the list of runs knows. */
@@ -558,14 +624,14 @@ function journeyOf(d) {
     const seconds = played.reduce((sum, pass) => sum + secs(pass.at, pass.end || (current && isLive(run) ? null : pass.at)), 0);
     return {name, node, state, played, marks, perRepo, seconds, offPath:!nominal.includes(name)};
   });
-  return {steps, nominal, repos, passes};
+  return {steps, nominal, repos, passes, last:previous};
 }
 function repoStep(repo, played, liveState, good, name, flow, nominal) {
   const mine = played.filter(pass => repo in pass.units), lastOne = mine.at(-1);
   const stateOf = result => isGood(flow, nominal, name, result) ? 'ok' : 'no', before = mine.slice(0, -1).map(pass => stateOf(pass.units[repo]));
-  if (!lastOne) return {repo, state:'to', before, pending:liveState != null, result:null};
-  if (lastOne.units[repo] == null) return {repo, state:liveState || 'ok', before, pending:liveState != null, result:null};
-  return {repo, state:stateOf(lastOne.units[repo]), before, pending:false, result:lastOne.units[repo]};
+  if (!lastOne) return {repo, state:'to', before, pending:liveState != null, result:null, played:false};
+  if (lastOne.units[repo] == null) return {repo, state:liveState || 'ok', before, pending:liveState != null, result:null, played:true};
+  return {repo, state:stateOf(lastOne.units[repo]), before, pending:false, result:lastOne.units[repo], played:true};
 }
 /* Who plays a step, in words. */
 function playerOf(node) {
@@ -632,20 +698,155 @@ function journeyTab(d, journey) {
   const detours = detoursOf(d, journey), multi = journey.repos.length > 1;
   const detourRows = detours.map(x => `<div class="row"><span>${mark('no')}</span><div class="grow"><b><span class="m">${esc(x.node)}</span> returned ${esc(x.result)}</b>${x.repos.length ? ` on <b>${esc(x.repos.join(', '))}</b>` : ''}${x.next ? ` → back to <span class="m">${esc(x.next)}</span>` : ''}
     <br><span class="l">pass ${x.pass}${x.max ? ` of ${x.max} allowed` : ''} · ${esc(clock(x.at))}</span></div></div>`).join('');
-  return `<section class="panel"><div class="ph"><h2>Journey</h2><span class="l">${journey.steps.filter(s => s.state === 'ok').length} of ${journey.steps.length} steps played</span></div>
-      <div style="padding:0 14px 14px;display:grid;gap:14px"><div class="strip">${journey.steps.map(stepBox).join('')}</div>${legend()}</div></section>
+  const focus = focusOf(d.run, journey);
+  const header = focus ? `<button type="button" class="chip nowchip ${focus.tone}" data-act="focus">${esc(focus.header)}</button>` : '';
+  return `<section class="panel journey"><div class="ph"><h2>Journey</h2><span class="l">${journey.steps.filter(s => s.state === 'ok').length} of ${journey.steps.length} steps played</span>${header}<span class="grow"></span>${canvasNav(focus)}</div>
+      ${minimap(journey)}${canvas(d, journey, focus)}${canvasLegend(journey)}</section>
     <section class="panel rows" style="--cols:${multi ? `minmax(0,1.3fr) minmax(0,1fr) repeat(${journey.repos.length}, minmax(0,1.2fr)) 80px` : 'minmax(0,1.3fr) minmax(0,1.2fr) minmax(0,2fr) 80px'}">
       <div class="ph"><h2>Step by step</h2>${multi ? `<span class="l">one column per repo; a repo is played after the one before it</span>` : ''}</div>
       <div class="rh"><span>Step</span><span>Played by</span>${multi ? journey.repos.map(r => `<span>${esc(r)}</span>`).join('') : '<span>Result</span>'}<span class="r">Time</span></div>
       ${journey.steps.map(step => stepRow(step, journey, multi)).join('')}</section>
     ${detours.length ? `<section class="panel"><div class="ph"><h2>Detours</h2><span class="l">the times the run went back</span></div>${detourRows}</section>` : ''}`;
 }
-function stepBox(step) {
-  const times = step.played.length > 1 ? ` <span class="chip">×${step.played.length}</span>` : '';
-  const marks = step.perRepo ? step.perRepo.map(r => `<span>${r.before.map(mark).join('')}${mark(r.state)} ${esc(r.repo)}</span>`).join('')
-    : step.marks.length > 1 ? step.marks.map(mark).join('') : '';
-  return `<div class="bx ${step.state}"><div class="nm"><b class="m">${esc(step.name)}</b><span>${times} ${mark(step.state)}</span></div>
-    <div class="sub">${esc(playerOf(step.node))}</div>${marks ? `<div class="mks">${marks}</div>` : ''}</div>`;
+function canvasNav(focus) {
+  const slide = (dir, words, sign) => `<button type="button" data-act="slide" data-dir="${dir}" aria-label="${words}">${sign}</button>`;
+  const back = focus ? `<button type="button" data-act="focus" aria-label="${esc(focus.button)}" title="${esc(focus.button)}">◎</button>` : '';
+  return `<div class="nav">${slide(-1, 'Earlier steps', '‹')}${back}${slide(1, 'Later steps', '›')}</div>`;
+}
+/* The mini-map: a point per step, in the shape of its kind and the fill of its state. */
+function minimap(journey) {
+  const point = step => { const said = esc(`${step.name}: ${MARK[step.state][0]}`);
+    return `<button type="button" class="${kindOf(step.node)} ${step.state}${step.state === 'to' ? '' : ' reached'}" data-act="goto" data-n="${esc(step.name)}" aria-label="${said}" title="${said}"><i></i></button>`; };
+  return `<div class="map">${journey.steps.map(point).join('')}<span class="win" aria-hidden="true"></span></div>`;
+}
+/* The canvas: from where the run started to its end, one card per step, each wired to the next. */
+function canvas(d, journey, focus) {
+  const cards = journey.steps.map((step, index) => wire(wireState(step)) + card(step, index, journey.steps.length, d.events)).join('');
+  const done = d.run.status === 'done';
+  return `<div class="stage"><div class="scroller" data-run="${esc(d.run.id)}" data-step="${esc(focus?.step.name || '')}" tabindex="0" role="region" aria-label="The steps of the run, in order"><div class="flow">
+    <div class="end"><b>${icon('play')}</b>${startWords(d.run)}</div>${cards}${wire(done ? 'done' : '')}<div class="end ${done ? 'done' : 'to'}"><b>${icon('flag')}</b>${endWords(d.run, journey)}</div></div></div></div>`;
+}
+const startWords = run => run.issue ? `started from issue #${esc(run.issue)}` : 'started from a request';
+/* "merged" is said of a path that has a merge, never of a done run that did not play it. */
+function endWords(run, journey) {
+  const merge = journey.steps.find(s => s.node.kind === 'action' && [].concat(s.node.target).includes('merge'));
+  const journaled = Object.keys(journey.passes).length > 0;
+  const leftOut = run.status === 'done' && journaled && merge?.state !== 'ok';
+  return merge && !leftOut ? 'merged' : 'done';
+}
+/* A wire is solid towards a step played or waiting, flows towards the one being played, is dotted otherwise. */
+const wireState = step => step.state === 'on' ? 'live' : step.state === 'to' ? '' : 'done';
+const wire = state => `<svg class="wire${state ? ' ' + state : ''}" viewBox="0 0 58 14" aria-hidden="true"><line x1="7" y1="7" x2="51" y2="7"/><circle cx="4" cy="7" r="3"/><circle cx="54" cy="7" r="3"/></svg>`;
+function card(step, index, total, events) {
+  const kind = kindOf(step.node), role = kind === 'agent' ? ` r-${esc(step.node.target)}` : '';
+  return `<div class="nd ${kind}${role} ${step.state}" data-n="${esc(step.name)}">${step.offPath ? '<span class="x">off the path</span>' : ''}
+    <div class="hd"><span class="tile">${icon(kind)}</span><span><span class="kd">${kind}</span><b class="nm m">${esc(step.name)}</b></span>${badge(step.state)}</div>
+    <div class="who">${whoWords(step, events)}</div>
+    ${repoLines(step)}${step.state === 'q' && !step.perRepo ? `<div class="held">${MARK.q[0]}</div>` : ''}
+    <div class="ft"><span>step ${index + 1} of ${total}</span><b>${step.played.length ? dur(step.seconds) : ''}</b></div></div>`;
+}
+/* Who plays a step, as the workflow says it: an agent in a role, a gate, else a script. */
+const kindOf = node => ({role:'agent', gate:'gate'})[node.kind] || 'script';
+function whoWords(step, events) {
+  const kind = kindOf(step.node);
+  if (kind === 'agent') return `an agent in the <b>${esc(step.node.target)}</b> role`;
+  if (kind === 'script') return 'runs without an agent';
+  return skippedByPolicy(step.name, events) ? 'skipped by the policy' : 'your call or the policy';
+}
+function skippedByPolicy(gate, events) {
+  const last = events.filter(event => event.kind === 'gate' && event.node === gate).at(-1);
+  return (last?.data?.body || last?.data)?.policy === 'skip';
+}
+/* The legend: the kinds, the roles this run has, the states. */
+function canvasLegend(journey) {
+  const kind = (name, words, role = '') => `<span class="${name}${role}"><span class="tile">${icon(name)}</span>${words}</span>`;
+  const roles = [...new Set(journey.steps.filter(s => kindOf(s.node) === 'agent').map(s => esc(s.node.target)))];
+  return `<div class="legend">${kind('script', 'script: no agent')}${kind('gate', 'gate: you or the policy')}${roles.map(role => kind('agent', role, ` r-${role}`)).join('')}${['ok', 'no', 'on', 'q', 'to'].map(state => `<span>${badge(state)} ${MARK[state][0]}</span>`).join('')}</div>`;
+}
+/* The state of a card or of one of its repos: a round mark, the page's own for a step that waits. */
+function badge(state) {
+  if (state === 'q') return `<span class="badge">${mark('q')}</span>`;
+  return `<span class="badge st ${state}" role="img" aria-label="${MARK[state][0]}">${{ok:'✓', no:'✕'}[state] || ''}</span>`;
+}
+function repoLines(step) {
+  if (!step.perRepo) return '';
+  const line = r => `<div class="${r.state}">${badge(r.state)}<span>${esc(r.repo)}</span><em>${esc(repoWord(r))}</em></div>`;
+  return `<div class="rp">${reposReached(step.perRepo).map(line).join('')}</div>`;
+}
+/* Once a repo failed the step, those it never played are still to come. */
+function reposReached(repos) {
+  const failed = repos.some(repo => repo.played && repo.state === 'no');
+  return repos.map(repo => failed && !repo.played ? {...repo, state:'to'} : repo);
+}
+/* Where a repo stands, in words: its own result once it played. */
+function repoWord(repo) {
+  const unplayed = {on:'playing', q:MARK.q[0], to:MARK.to[0]}[repo.state];
+  return unplayed || repo.result || (repo.state === 'ok' ? 'ok' : 'not ok');
+}
+/* The step the canvas opens on, what the header reads and what the button that brings back to it reads. */
+function focusOf(run, journey) {
+  const named = name => journey.steps.find(step => step.name === name);
+  const focus = (step, header, button, tone = '') => step && {step, header:`${header}: ${step.name}`, button:`back to ${button}`, tone};
+  if (run.status === 'done') {
+    const step = named(journey.last) || named(run.node) || journey.steps.at(-1);
+    return focus(step, 'last step', `the last step: ${step?.name}`);
+  }
+  if (run.status === 'parked' || run.status === 'failed') {
+    const step = named(run.node);
+    return focus(step, 'stopped on', `the step it stopped on: ${step?.name}`, run.status === 'failed' ? 'bad' : '');
+  }
+  const {step, repo} = nowOf(journey), where = journey.repos.length > 1 && repo ? ` · on ${repo}` : '';
+  if (!step) return undefined;
+  const found = step.state === 'q' ? focus(step, 'waits', `the step that waits: ${step.name}`, 'ask') : focus(step, 'now', 'the step being played', 'run');
+  return {...found, header:found.header + where};
+}
+/* The page repaints itself while a run is live: the canvas keeps the place the director scrolled it to. */
+let CANVAS = null;   // {run, step, left}
+/* The canvas goes to its step for a run just opened, then follows it only if it was still on the former one. */
+const movesToStep = (kept, run, step, onFormer) => !!step && (kept?.run !== run || (step !== kept.step && onFormer));
+/* The first and the last of the cards whose centre is on screen, or null. */
+function onScreen(centres, left, width) {
+  const seen = centres.map((centre, index) => centre > left && centre < left + width ? index : -1).filter(index => index >= 0);
+  return seen.length ? [seen[0], seen.at(-1)] : null;
+}
+const cardOf = (scroller, name) => [...scroller.querySelectorAll('.nd')].find(card => card.dataset.n === name);
+const centreOf = card => card.offsetLeft + card.offsetWidth / 2;
+function isOnScreen(scroller, name) {
+  const card = cardOf(scroller, name);
+  return !!card && !!onScreen([centreOf(card)], scroller.scrollLeft, scroller.clientWidth);
+}
+function keepCanvasPlace() {
+  const scroller = document.querySelector('.journey .scroller');
+  if (scroller && CANVAS) CANVAS.left = scroller.scrollLeft;
+}
+function mountCanvas() {
+  const scroller = document.querySelector('.journey .scroller');
+  if (!scroller) return;
+  const {run, step} = scroller.dataset;
+  scroller.scrollLeft = CANVAS?.run === run ? CANVAS.left : 0;
+  if (movesToStep(CANVAS, run, step, isOnScreen(scroller, CANVAS?.step))) scroller.scrollLeft = centreOf(cardOf(scroller, step)) - scroller.clientWidth / 2;
+  CANVAS = {run, step, left:scroller.scrollLeft};
+  frameMinimap();
+}
+/* The frame of the mini-map goes around the points whose cards are on screen. */
+function frameMinimap() {
+  const scroller = document.querySelector('.journey .scroller'), map = document.querySelector('.journey .map');
+  if (!scroller || !map) return;
+  const seen = onScreen([...scroller.querySelectorAll('.nd')].map(centreOf), scroller.scrollLeft, scroller.clientWidth);
+  const frame = map.querySelector('.win'), points = map.querySelectorAll('button');
+  frame.hidden = !seen;
+  if (!seen) return;
+  const [first, last] = seen.map(index => points[index]);
+  frame.style.left = `${first.offsetLeft}px`;
+  frame.style.width = `${last.offsetLeft + last.offsetWidth - first.offsetLeft}px`;
+}
+const TWO_CARDS = 544;   // the width of two cards and their wires
+const slideCanvas = direction => document.querySelector('.journey .scroller').scrollBy({left:direction * TWO_CARDS, behavior:motion()});
+const motion = () => window.matchMedia?.('(prefers-reduced-motion: no-preference)').matches ? 'smooth' : 'instant';
+/* Brings a card on screen on a click, sideways on a wide screen, down the chain on a phone. */
+function showStep(name) {
+  const scroller = document.querySelector('.journey .scroller');
+  cardOf(scroller, name)?.scrollIntoView({behavior:motion(), block:'nearest', inline:'center'});
 }
 function stepRow(step, journey, multi) {
   const current = step.state === 'on' || step.state === 'q';
@@ -1131,9 +1332,11 @@ function render() {
   if (ED && !(rt.area === 'platform' && rt.page === 'shipyard' && isEditor(shipyardRoute()))) ED = null;
   if (ED && el('sy-text')?.dataset?.ready === ED.key) return;   // the editor is being typed in: it is not repainted
   const focused = document.activeElement?.id === 'q' ? document.activeElement.selectionStart : null;
+  keepCanvasPlace();
   el('page').innerHTML = pageHtml(rt);
   if (focused != null && el('q')) { el('q').focus(); el('q').setSelectionRange(focused, focused); }
   mountEditor();
+  mountCanvas();
 }
 
 /* --- reading the machine ------------------------------------------------------------------------------------------ */
@@ -1205,9 +1408,14 @@ document.addEventListener('click', event => {
   else if (act === 'band') setFilter({status:'', family:target.dataset.family, workflow:target.dataset.workflow || ''});
   else if (act === 'reset') setFilter({status:'', family:'', workflow:'', q:'', choices:''});
   else if (act === 'page') setFilter({page:Number(target.dataset.page)});
+  else if (act === 'focus') showStep(document.querySelector('.journey .scroller').dataset.step);
+  else if (act === 'goto') showStep(target.dataset.n);
+  else if (act === 'slide') slideCanvas(Number(target.dataset.dir));
   else if (act === 'runtab') { RUN_TAB = target.dataset.tab; render(); }
   else if (act === 'event') { const id = target.dataset.id; opened.has(id) ? opened.delete(id) : opened.add(id); render(); }
 });
+document.addEventListener('scroll', event => { if (event.target.matches?.('.journey .scroller')) frameMinimap(); }, true);   // a scroll does not bubble
+window.addEventListener('resize', frameMinimap);
 document.addEventListener('input', event => {
   if (event.target.id === 'scope-q') document.getElementById('scope-list').innerHTML = scopeOptions(event.target.value);
   if (event.target.id !== 'q') return;
@@ -1228,7 +1436,7 @@ document.getElementById('theme').addEventListener('click', () => {
   localStorage.setItem('studio.theme', next);
   setTheme(next);
 });
-window.addEventListener('hashchange', () => { RUN_TAB = 'journey'; go(); });
+window.addEventListener('hashchange', () => { RUN_TAB = 'journey'; CANVAS = null; go(); });
 SCOPE = localStorage.getItem('studio.scope') || '';
 setTheme(localStorage.getItem('studio.theme') || systemTheme());
 render();
