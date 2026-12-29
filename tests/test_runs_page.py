@@ -14,7 +14,7 @@ from runwright.adapters.sqlite_store import SqliteStore
 from runwright.dashboard import run_list
 
 from tests.test_choices_page import _asked_after_a_click_on
-from tests.test_dashboard_english import EMPTY_OVERVIEW, PAGE, _play, _words, _workflows_data
+from tests.test_dashboard_english import EMPTY_OVERVIEW, PAGE, _labels, _play, _words, _workflows_data
 
 MACHINE = {"machine": {"building": 10, "shaping": 10}, "projects": {}}
 BAKERY = {"machine": {"building": 10, "shaping": 10},
@@ -173,6 +173,57 @@ class ColourPerStatusTest(unittest.TestCase):
                       "align-items:center; gap:8px; min-height:44px;", page)
         self.assertIn(".quick { flex-wrap:nowrap; overflow-x:auto;", page)
         self.assertIn(".fam .t button, .fam .keys button { min-height:44px; min-width:44px; }", page)
+
+
+SHOP_RUN = {"id": "build-42-36b6", "workflow": "build", "family": "building", "project": "acme/bakery", "issue": 42,
+            "title": "The shop remembers who comes back", "node": "proof", "status": "done", "steps": [],
+            "started_at": "2026-01-01T10:00:00+00:00", "updated_at": "2026-01-01T10:11:00+00:00", "cost_usd": 2.13}
+REQUEST_RUN = {**SHOP_RUN, "id": "shape-req-05c7", "workflow": "shape", "family": "shaping", "issue": None,
+               "title": None, "request": "A studio that reads at a glance"}
+
+
+def _line(run) -> str:
+    return _play("return runRow(given.data);", data=run)
+
+
+@unittest.skipUnless(shutil.which("node"), "node is not installed")
+class IssueFirstTest(unittest.TestCase):
+    """@runs-live-bars-filters-and-issue-column-C4"""
+
+    def test_the_list_starts_with_the_issue_column_then_the_columns_of_today(self):
+        page = _play("return runsPage();", data=_workflows_data(runs=[SHOP_RUN]))
+        head = page[page.index('<div class="rh">'):].split("</div>")[0]
+        self.assertEqual(["Issue", "Item", "Workflow", "Product", "Step", "Status", "Time", "Cost"],
+                         _labels(head, "span"))
+
+    def test_a_line_starts_with_its_issue_then_its_title_without_the_number(self):
+        words = _words(_line(SHOP_RUN))
+        self.assertTrue(words.startswith("#42 The shop remembers who comes back build-42-36b6 build bakery"), words)
+
+    def test_the_issue_opens_on_github_in_a_new_tab_and_the_title_opens_the_run(self):
+        line = _line(SHOP_RUN)
+        self.assertIn('<a class="ext" href="https://github.com/acme/bakery/issues/42" target="_blank" rel="noopener">'
+                      '<b>#42</b></a>', line)
+        self.assertIn('<a class="open" href="#/factory/run/build-42-36b6"><b>The shop remembers who comes back</b></a>',
+                      line)
+
+    def test_a_run_started_from_a_request_has_a_dash_which_is_not_a_link(self):
+        line = _line(REQUEST_RUN)
+        self.assertIn('<span class="c-issue"><span class="l">—</span></span>', line)
+        self.assertNotIn("github.com", line)
+
+    def test_on_a_phone_the_card_starts_with_the_issue_and_the_status_the_title_under_them(self):
+        page = PAGE.read_text()
+        for rule in (".rows.runs .rw.line { display:grid; grid-template-columns:auto 1fr auto;",
+                     ".runs .c-issue { grid-area:1 / 1; }",
+                     ".runs .c-status { grid-area:1 / 2 / auto / 4; text-align:right; }",
+                     ".runs .c-item { grid-area:2 / 1 / auto / 4; }"):
+            self.assertIn(rule, page)
+
+    def test_the_issue_is_clicked_above_the_card_and_is_a_touch_target_on_a_phone(self):
+        page = PAGE.read_text()
+        self.assertIn(".c-issue a { position:relative; z-index:1; white-space:nowrap; }", page)
+        self.assertIn(".c-issue a { display:inline-flex; align-items:center; min-width:44px; min-height:44px; }", page)
 
 
 if __name__ == "__main__":

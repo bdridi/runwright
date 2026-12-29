@@ -134,6 +134,7 @@ svg.mk { width:16px; height:16px; vertical-align:-3px; flex:none; fill:none; str
 /* a line with a second link: the title's link is stretched over the whole line, under the choices mark */
 .rows .rw.opens { position:relative; } .rows .rw.opens:hover { background:var(--soft); }
 .opens .open { color:inherit; } .opens .open:hover { text-decoration:none; } .opens .open::after { content:""; position:absolute; inset:0; }
+.c-issue a { position:relative; z-index:1; white-space:nowrap; }
 .chmark { position:relative; z-index:1; font-size:12px; font-weight:600; white-space:nowrap; }
 
 /* the Factory's fleet: a product, its lanes, what waits */
@@ -217,6 +218,12 @@ pre.raw { margin:6px 0 0; padding:8px 10px; border-radius:8px; background:var(--
 @media (max-width:899px) { .rows .rw.line { display:flex; flex-wrap:wrap; align-items:center; gap:4px 12px; } .rows .rw.line > * { margin-top:0; } .rows .rw.line > :first-child { flex-basis:100%; } .rows .rw.line .bar { display:none; }
   .fleet .cols, .free, .rows .rw > .nil { display:none; } .ph > .grow { flex-basis:200px; } .two, .three { display:grid; gap:18px; } .lane::before { content:attr(data-l); font-size:12px; font-weight:600; color:var(--muted); } }
 @media (max-width:899px) { .live { grid-template-columns:1fr; gap:16px; } .fam .t button, .fam .keys button { min-height:44px; min-width:44px; } .quick { flex-wrap:nowrap; overflow-x:auto; padding-bottom:2px; } }
+/* on a phone a run is a card: its issue and its status first, the title under them */
+@media (max-width:899px) { .rows.runs .rw.line { display:grid; grid-template-columns:auto 1fr auto; gap:4px 10px; align-items:center; }
+  .runs .c-issue { grid-area:1 / 1; } .runs .c-status { grid-area:1 / 2 / auto / 4; text-align:right; } .runs .c-item { grid-area:2 / 1 / auto / 4; }
+  .runs .c-workflow { grid-area:3 / 1; color:var(--muted); } .runs .c-product { grid-area:3 / 2; color:var(--muted); } .runs .c-time { grid-area:3 / 3; }
+  .runs .c-step { grid-area:4 / 1 / auto / 3; } .runs .c-cost { grid-area:4 / 3; }
+  .c-issue a { display:inline-flex; align-items:center; min-width:44px; min-height:44px; } }
 @media (prefers-reduced-motion: no-preference) { .mk.on .ring { animation:pulse 1.6s ease-in-out infinite; } @keyframes pulse { 50% { opacity:.25; } } }
 </style>
 </head>
@@ -478,8 +485,8 @@ function runsPage() {
   return `<div class="headline"><h1>Runs</h1><span class="l">${SCOPE ? esc(productName(SCOPE)) : 'all products'} · ${plural(d.scope.runs, 'run')}</span>
       <button class="btn quiet" data-act="reset" style="margin-left:auto"${isDefaultView() ? ' disabled' : ''}>Reset filters</button></div>
     ${liveBand(d.active)}${filterBar(d.facets)}
-    <section class="panel rows" style="--cols:minmax(0,3.2fr) minmax(0,1fr) minmax(0,1fr) minmax(0,1.5fr) minmax(0,1.8fr) 70px 64px">
-      <div class="rh"><span>Item</span><span>Workflow</span><span>Product</span><span>Step</span><span>Status</span><span class="r">Time</span><span class="r">Cost</span></div>
+    <section class="panel rows runs" style="--cols:62px minmax(0,3.2fr) minmax(0,1fr) minmax(0,1fr) minmax(0,1.5fr) minmax(0,1.8fr) 70px 64px">
+      <div class="rh"><span>Issue</span><span>Item</span><span>Workflow</span><span>Product</span><span>Step</span><span>Status</span><span class="r">Time</span><span class="r">Cost</span></div>
       ${d.runs.map(runRow).join('') || `<p class="empty">${emptyRunsWords()}</p>`}</section>${pager}`;
 }
 const BAND_FAMILIES = [['building', 'Building'], ['shaping', 'Shaping']];
@@ -527,12 +534,14 @@ function dropdown(name, label, options, chosen) {
 function runRow(run) {
   const live = (OV.live || []).find(r => r.id === run.id), asks = run.status === 'escalated';
   const progress = stepBars(run.steps ? run : live);
+  const issue = run.issue ? issueLink(run.project, run.issue) : '<span class="l">—</span>';
   return `<div class="rw line opens">
-    <span><a class="open" href="${runHref(run.id)}"><b>${esc(nameOf(run))}</b></a><br><span class="m l">${esc(run.id)}</span> ${choicesMark(run)}</span>
-    <span data-l="Workflow">${esc(run.workflow)}</span><span data-l="Product">${esc(productName(run.project))}</span>
-    <span data-l="Step">${progress}<span class="m">${esc(run.node || '')}</span></span>
-    <span>${statusChip(run.status)} <span class="l">${esc(workerWords(run))}</span></span>
-    <span class="r num" data-l="Time">${dur(secs(run.started_at, isLive(run) ? null : run.updated_at))}</span><span class="r num" data-l="Cost">${usd(run.cost_usd)}</span></div>`;
+    <span class="c-issue">${issue}</span>
+    <span class="c-item"><a class="open" href="${runHref(run.id)}"><b>${esc(titleOf(run) || run.id)}</b></a><br><span class="m l">${esc(run.id)}</span> ${choicesMark(run)}</span>
+    <span class="c-workflow">${esc(run.workflow)}</span><span class="c-product">${esc(productName(run.project))}</span>
+    <span class="c-step">${progress}<span class="m">${esc(run.node || '')}</span></span>
+    <span class="c-status">${statusChip(run.status)} <span class="l">${esc(workerWords(run))}</span></span>
+    <span class="c-time r num">${dur(secs(run.started_at, isLive(run) ? null : run.updated_at))}</span><span class="c-cost r num">${usd(run.cost_usd)}</span></div>`;
 }
 /* The choices listed on the issue (`choices`, null without any): the mark says how many and by whom, and opens the
    comment. With several authors, the total then each share but the director's, what is left being theirs. */
