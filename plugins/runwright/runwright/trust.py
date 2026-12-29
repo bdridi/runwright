@@ -5,6 +5,7 @@ Everything is resolved at launch and frozen in the run (`state.trust`, `state.ga
 
     level_of(config, item, mission) -> str
     level_and_reason(config, item, mission) -> (str, str)
+    level_and_source(config, item, mission) -> (str, str)
     gates_for(flow, level, config, item, launcher_trust, launcher_gates) -> dict
     level_in_force(config, level, launcher_trust) -> str
     roles_decide(level) -> bool
@@ -35,8 +36,14 @@ def level_of(config: dict, item, mission: dict | None) -> str:
 def level_and_reason(config: dict, item, mission: dict | None) -> tuple[str, str]:
     """The run's level and what gives it: the issue's, else that of the mission's orders, else
     `[trust] default`."""
-    chosen, reason = _issue_level(config, item) or _mission_level(mission) or _default_level(config)
+    chosen, _, reason = _chosen_level(config, item, mission)
     return known_level(config, chosen), reason
+
+
+def level_and_source(config: dict, item, mission: dict | None) -> tuple[str, str]:
+    """The run's level (`level_and_reason`) and who gives it: `issue`, `mission` or `default` (the project)."""
+    chosen, source, _ = _chosen_level(config, item, mission)
+    return known_level(config, chosen), source
 
 
 def known_level(config: dict, name: str) -> str:
@@ -122,16 +129,21 @@ def tighten(current: dict, wanted: dict) -> dict:
 
 # ---------- details ----------
 
+def _chosen_level(config: dict, item, mission: dict | None) -> tuple[str, str, str]:
+    """The level as it is named, who gives it and where it is written."""
+    return _issue_level(config, item) or _mission_level(mission) or _default_level(config, mission)
+
+
 def _issue_level(config: dict, item) -> tuple | None:
     """The issue's level: its trust field (`[fields] trust`), the only source."""
     name = field_names(config)["trust"]
     level = item.fields.get(name) if item is not None else None
-    return (level, f"issue field {name}") if level else None
+    return (level, "issue", f"issue field {name}") if level else None
 
 
 def _mission_level(mission: dict | None) -> tuple | None:
     level = ((mission or {}).get("orders") or {}).get("trust")
-    return (level, f"mission {mission['id']} orders") if level else None
+    return (level, "mission", f"mission {mission['id']} orders") if level else None
 
 
 def _issue_gates(item) -> dict:
@@ -139,9 +151,13 @@ def _issue_gates(item) -> dict:
     return gates if isinstance(gates, dict) else {}
 
 
-def _default_level(config: dict) -> tuple[str, str]:
+def _default_level(config: dict, mission: dict | None) -> tuple[str, str, str]:
+    """`[trust] default`; it is the mission's when the `[config]` of its orders sets it."""
     level = (config.get("trust") or {}).get("default")
-    return (level, "trust.default") if level else (FALLBACK_LEVEL, "fallback (no trust.default)")
+    if not level:
+        return FALLBACK_LEVEL, "default", "fallback (no trust.default)"
+    overrides = (((mission or {}).get("orders") or {}).get("config") or {}).get("trust") or {}
+    return level, "mission" if "default" in overrides else "default", "trust.default"
 
 
 def _gate_names(flow) -> list[str]:
