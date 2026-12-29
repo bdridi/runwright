@@ -115,8 +115,10 @@ def _charter(project, orders):
 
 def _files(home, clock, busy):
     waiting = [{"project": HARBOR, "issue": 10, "title": "Export invoices as CSV", "workflow": "build",
+                "family": "building", "trust": {"level": "full", "source": "issue"},
                 "url": "https://github.com/acme-labs/harbor-api/issues/10"},
                {"project": BILLING, "issue": 75, "title": "Export a statement as PDF", "workflow": "build",
+                "family": "building", "trust": {"level": "review", "source": "default"},
                 "url": "https://github.com/northwind/billing-specs/issues/75"}] if busy else []
     (home / "waiting.json").write_text(json.dumps({"captured_at": clock.at(1), "waiting": waiting}))
     (home / "dock.json").write_text(json.dumps({"state": "sailing"}))

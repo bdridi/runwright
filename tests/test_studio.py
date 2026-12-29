@@ -291,6 +291,29 @@ class WaitingTableTest(_BusyMachine):
         self.assertNotIn("Ready, waiting to start", lanes)
         self.assertNotIn("220px", PAGE.read_text())
 
+    def trust_cells(self, *trusts):
+        rows = ", ".join(f"{{project:'acme/bakery', issue:{44 + index}{trust}}}" for index, trust in enumerate(trusts))
+        return [row[4] for row in self.rows(f"OV.waiting = [{rows}]; ")]
+
+    def test_the_level_of_the_issue_or_of_its_parked_run_reads_alone(self):
+        """@fleet-waiting-table-C2"""
+        self.assertEqual(self.trust_cells(", trust:{level:'full', source:'issue'}",
+                                          ", trust:{level:'supervised', source:'run'}"), ["full", "supervised"])
+
+    def test_the_level_of_the_project_says_it_is_the_default(self):
+        """@fleet-waiting-table-C2"""
+        self.assertEqual(self.trust_cells(", trust:{level:'review', source:'default'}"),
+                         ["review · the project&#39;s default"])
+
+    def test_the_level_of_the_mission_orders_says_it_is_the_mission_s(self):
+        """@fleet-waiting-table-C2"""
+        self.assertEqual(self.trust_cells(", trust:{level:'supervised', source:'mission'}"),
+                         ["supervised · the mission&#39;s"])
+
+    def test_a_level_that_is_not_known_is_a_dash(self):
+        """@fleet-waiting-table-C2"""
+        self.assertEqual(self.trust_cells(", trust:null", ""), ["—", "—"])
+
     def test_the_line_under_factory_still_counts_them(self):
         """@fleet-waiting-table-C1"""
         self.assertIn("2 ready to start", _words(self.page()).partition("Needs a decision")[0])
