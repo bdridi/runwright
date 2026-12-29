@@ -95,19 +95,45 @@ skills = ["tdd", "mainstay:clean-code"]                    # names, paths of ski
 - A project's `.runwright/config.toml` may give its own list for a role: it replaces the machine's. A relative path
   counts from the project's folder, so a project shared with a team commits its rules and names them.
 
-**An example to start from.** The machine's file and each project's file carry, commented, the harness
-https://github.com/bdridi/harness attached to each role (`plugins/runwright/config/example.toml` in the repository).
-To use it, answer yes when `/runwright:setup` offers it: it installs the plugin and makes the lines of the five roles
-active. By hand, install the plugin:
+**An example to start from.** The harness https://github.com/bdridi/harness holds rules and skills on how software is
+built. There are two ways to attach it, and both give the roles the same rules and skills; choose one.
+
+| | The plugin `mainstay` | A clone |
+| --- | --- | --- |
+| Choose it | to use the harness as it is | to read it, change it and make it yours |
+| In the config | `mainstay:rules/tdd` | `~/harness/kit/rules/tdd` |
+| To update | `claude plugin marketplace update bdridi`, then `claude plugin update mainstay@bdridi` | `git pull`; your own edits are read at the next run |
+
+*With the plugin*: answer yes when `/runwright:setup` offers it. It installs the plugin and makes the lines of the five
+roles active. By hand:
 
 ```sh
 claude plugin marketplace add bdridi/agent-plugins && claude plugin install mainstay@bdridi
+runwright config --attach-example   # the five roles at once, when no role names a rule or a skill
 ```
 
-then uncomment, for each role you want, its header (`[roles.developer]`) and its `rules` and `skills` lines. Nothing
-is read while they stay commented, and the harness knows nothing of Runwright: any other folder of rules and skills
-is attached the same way. `runwright instructions --role developer` shows what the role will read;
-`runwright doctor` warns of a path or a name it cannot find, and a launch says it too.
+To choose role by role, leave out the last command: the machine's file and each project's file carry the example as
+comments (`plugins/runwright/config/example.toml` in the repository), so uncomment, for each role you want, its header
+(`[roles.developer]`) and its `rules` and `skills` lines. Nothing is read while they stay commented.
+
+*With a clone*: clone it where you like, then run its `install`. It links the skills into `~/.claude/skills`, where a
+role finds them by name, and makes `~/.claude/CLAUDE.md` import the harness's meditations.
+
+```sh
+git clone https://github.com/bdridi/harness ~/harness && ~/harness/install
+```
+
+Then name the folders by path in `~/.runwright/config.toml`, for each role you want:
+
+```toml
+[roles.developer]
+rules  = ["~/harness/kit/rules/tdd", "~/harness/kit/rules/clean-code", "~/harness/kit/rules/ddd"]
+skills = ["tdd", "clean-code"]
+```
+
+Use the plugin or `install`, not both, or every skill shows twice in Claude Code. The harness knows nothing of
+Runwright: any other folder of rules and skills is attached the same way. `runwright instructions --role developer`
+shows what the role will read; `runwright doctor` warns of a path or a name it cannot find, and a launch says it too.
 
 ## 2. Prepare the project
 

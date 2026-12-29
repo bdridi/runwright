@@ -155,7 +155,8 @@ To try an unpublished branch for one session: `claude --plugin-dir /path/to/the/
 
    Runwright ships **bare**: its roles have no rule about how software is built. While no role names a rule or a skill,
    `/runwright:setup` offers the harness https://github.com/bdridi/harness. One yes installs its plugin, `mainstay`, and
-   attaches it to the product, architect, developer, diagnoser and reviewer roles; a no changes nothing.
+   attaches it to the product, architect, developer, diagnoser and reviewer roles; a no changes nothing. You can also
+   clone it and name its folders by path: [both ways](docs/getting-started.md#your-own-rules-and-skills).
 
 Then, in each project: **`/runwright:init-project`** (its config `.runwright/config.toml` with the proof command
 active and every other setting commented out,
@@ -270,7 +271,8 @@ out, with its default. `runwright config --complete` (`--machine`) adds what is 
 
 **Rules and skills** are yours, and live where you keep them: the config names, per role, the rules it always reads
 (`[roles.<role>] rules`: files or folders of markdown files, written in its prompt, each under its file name) and the
-skills it loads before it starts (`skills`: a name looked up in `[skills] paths`, or a path). The first-mate and the
+skills it loads before it starts (`skills`: a name looked up in `[skills] paths`, or a path). Both are also named from a
+Claude Code plugin (`mainstay:rules/tdd`, `mainstay:tdd`). The first-mate and the
 captain take the same keys (`[agents.first-mate]`, machine only; `[agents.captain]`). By default a role is named
 nothing. The config files carry, commented, an example to start from: the harness https://github.com/bdridi/harness
 attached to each role, its rules and skills named from its plugin `mainstay` (see [Your own rules and skills](docs/getting-started.md#your-own-rules-and-skills)).

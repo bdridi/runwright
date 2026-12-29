@@ -39,8 +39,8 @@ whatever those lines say.
 
 **The documentation says it on the way.** The README's *Installation* and the numbered steps of
 `docs/getting-started.md` say that Runwright ships bare and that the setup offers the harness. *Your own rules and
-skills* keeps how to attach any other rules and skills, by a path or from a plugin, and no longer asks to clone the
-harness.
+skills* keeps how to attach any other rules and skills, by a path or from a plugin, and gives both ways to attach the
+harness: its plugin, the way of the setup, or a clone named by path, for who wants to change it (director, 2026-12-29).
 
 Runwright still imposes no taste: the skill proposes, the person says yes or no, and the code knows nothing of the
 harness but the example file.
@@ -74,8 +74,9 @@ project's file completed by `runwright config --complete` holds the same lines. 
 before and still holds commented lines under `~/harness`, when the person answers yes to the offer, then the active
 lines name the plugin, under the role's header made active, and the commented lines under `~/harness` are left as
 they were. The README's *Installation* and a
-numbered step of `docs/getting-started.md` say the roles ship bare and that `/runwright:setup` offers the harness, and
-neither asks to clone it.
+numbered step of `docs/getting-started.md` say the roles ship bare and that `/runwright:setup` offers the harness; no
+step asks to clone it. *Your own rules and skills* gives both ways, the plugin first, then a clone named by path, and
+says to choose one.
 
 ## Out of scope
 
