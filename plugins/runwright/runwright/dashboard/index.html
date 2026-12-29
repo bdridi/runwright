@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Runwright</title>
+<title>Runwright studio</title>
 <style>
 /* The studio: the control tower's page. Portfolio, then the four areas (the Factory alone is open), then Platform.
    Written for the phone first; the desktop widens it from 900 px. Data: /api/*, as the dashboard reads it. */
@@ -12,12 +12,12 @@
 :root {
   --bg:#f6f5f1; --panel:#fff; --line:#dcd9d0; --soft:#eceae3; --fg:#0f1b2d; --muted:#5b6472; --faint:#9aa1ab; --brand:#a3154f;
   --ok:#1f8a4c; --ok-bg:#e0f2e7; --ok-fg:#14633a; --bad:#b42318; --bad-bg:#fbe1dd; --bad-fg:#8f1d12;
-  --run:#1d4ed8; --run-bg:#dde8fb; --run-fg:#1a3f9c; --ask:#c2500c; --ask-bg:#fde6d3; --ask-fg:#8a3208;
+  --run:var(--brand); --run-bg:#f9e0ea; --run-fg:#850f40; --ask:#c2500c; --ask-bg:#fde6d3; --ask-fg:#8a3208;
 }
 :root[data-theme="dark"] {
   --bg:#0b1220; --panel:#131c2e; --line:#2a3650; --soft:#1c2740; --fg:#e8ecf3; --muted:#a3adbd; --faint:#6b7689; --brand:#f472a8;
   --ok:#4ade80; --ok-bg:rgba(74,222,128,.14); --ok-fg:#86efac; --bad:#f87171; --bad-bg:rgba(248,113,113,.16); --bad-fg:#fca5a5;
-  --run:#60a5fa; --run-bg:rgba(96,165,250,.16); --run-fg:#93c5fd; --ask:#fb923c; --ask-bg:rgba(251,146,60,.16); --ask-fg:#fdba74;
+  --run-bg:rgba(244,114,168,.16); --run-fg:#f9a8c9; --ask:#fb923c; --ask-bg:rgba(251,146,60,.16); --ask-fg:#fdba74;
 }
 * { box-sizing:border-box; }
 html { -webkit-text-size-adjust:100%; }
@@ -36,7 +36,8 @@ svg.i { width:18px; height:18px; flex:none; fill:none; stroke:currentColor; stro
 
 /* the shell: a top bar, the page, and on a phone the areas at the foot */
 .top { position:sticky; top:0; z-index:5; display:flex; align-items:center; gap:8px; padding:6px 14px; background:var(--panel); border-bottom:1px solid var(--line); }
-.brand { display:inline-flex; align-items:center; gap:8px; min-height:44px; color:var(--fg); font-weight:700; font-size:16px; } .brand:hover { text-decoration:none; }
+.brand { display:inline-flex; white-space:nowrap; align-items:center; gap:8px; min-height:44px; color:var(--fg); font-weight:700; font-size:16px; } .brand:hover { text-decoration:none; }
+.brand .studio { font-weight:400; }
 .logo { width:26px; height:26px; flex:none; } .logo .hull { fill:none; stroke:var(--fg); stroke-width:1.8; } .logo .route { fill:none; stroke:var(--brand); stroke-width:2.2; stroke-linecap:round; } .logo .port { fill:var(--brand); }
 .picker { position:relative; min-width:0; flex:1 1 0; }
 .sr { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
@@ -168,7 +169,7 @@ pre.raw { margin:6px 0 0; padding:8px 10px; border-radius:8px; background:var(--
   nav.foot { display:none; } nav.head { display:flex; }
   .areas { gap:2px; } .areas > a { flex:none; flex-direction:row; gap:7px; min-height:44px; padding:0 8px; font-size:14px; border-radius:8px; }
   .areas a:hover { background:var(--soft); } .areas .sep { display:block; width:1px; height:22px; align-self:center; margin:0 8px; background:var(--line); }
-  .picker { flex:none; width:204px; } .scope .ptile.all { display:grid; }
+  .picker { flex:0 1 auto; width:204px; } .scope .ptile.all { display:grid; }
   .pgrid { align-items:stretch; grid-auto-rows:1fr; } .dockchip .w { display:inline; } .brand > span { display:inline; }
   .pmenu { position:absolute; left:0; right:auto; top:calc(100% + 6px); width:480px; max-height:calc(100vh - 90px); }
   .tabs { padding:0 28px; } main { padding:26px 28px; gap:22px; } h1 { font-size:26px; }
@@ -184,7 +185,8 @@ pre.raw { margin:6px 0 0; padding:8px 10px; border-radius:8px; background:var(--
   .three { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:12px; }
 }
 @media (min-width:900px) and (max-width:1239px) { nav.head .chip:not(.ask), .dockchip .w { display:none; } }
-@media (min-width:900px) and (max-width:1039px) { .brand > span { display:none; } .picker { width:176px; } .top { gap:8px; padding:6px 16px; } }
+@media (min-width:900px) and (max-width:1279px) { .top { gap:8px; padding:6px 16px; } }
+@media (min-width:900px) and (max-width:1039px) { .brand > span { display:none; } .picker { width:176px; } }
 @media (max-width:899px) { .rows .rw.line { display:flex; flex-wrap:wrap; align-items:center; gap:4px 12px; } .rows .rw.line > * { margin-top:0; } .rows .rw.line > :first-child { flex-basis:100%; } .rows .rw.line .bar { display:none; }
   .fleet .cols, .free, .rows .rw > .nil { display:none; } .ph > .grow { flex-basis:200px; } .two, .three { display:grid; gap:18px; } .lane::before { content:attr(data-l); font-size:12px; font-weight:600; color:var(--muted); } }
 @media (prefers-reduced-motion: no-preference) { .mk.on .ring { animation:pulse 1.6s ease-in-out infinite; } @keyframes pulse { 50% { opacity:.25; } } }
@@ -201,7 +203,7 @@ pre.raw { margin:6px 0 0; padding:8px 10px; border-radius:8px; background:var(--
   <symbol id="i-theme" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 4v16a8 8 0 0 0 0-16z" fill="currentColor"/></symbol>
 </svg>
 <header class="top">
-  <a class="brand" href="#/portfolio" aria-label="Runwright: go to the Portfolio"><svg class="logo" viewBox="0 0 28 28" aria-hidden="true"><circle class="hull" cx="14" cy="14" r="11.5"/><path class="route" d="M7 18 C11 8, 17 20, 20.5 10.5"/><circle class="port" cx="20.5" cy="10.5" r="2.4"/></svg><span>Runwright</span></a>
+  <a class="brand" href="#/portfolio" aria-label="Runwright studio: go to the Portfolio"><svg class="logo" viewBox="0 0 28 28" aria-hidden="true"><circle class="hull" cx="14" cy="14" r="11.5"/><path class="route" d="M7 18 C11 8, 17 20, 20.5 10.5"/><circle class="port" cx="20.5" cy="10.5" r="2.4"/></svg><span>Runwright <span class="studio">studio</span></span></a>
   <div class="picker" id="picker">
     <button class="scope" id="scope" type="button" aria-haspopup="listbox" aria-expanded="false" aria-controls="scope-menu"></button>
     <div class="pmenu panel" id="scope-menu" hidden>

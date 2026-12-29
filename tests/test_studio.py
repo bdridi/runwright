@@ -6,6 +6,7 @@ skipped."""
 
 import json
 import os
+import re
 import shutil
 import tempfile
 import threading
@@ -73,6 +74,88 @@ class _BusyMachine(unittest.TestCase):
         if done.returncode:
             raise AssertionError(done.stderr)
         return json.loads(done.stdout)
+
+
+class TopBarTest(unittest.TestCase):
+    def setUp(self):
+        page = PAGE.read_text()
+        self.head = page[:page.index("</head>")]
+        self.bar = page[page.index('<header class="top">'):page.index("</header>")]
+        self.name = self.bar[:self.bar.index('<div class="picker"')]
+
+    def test_the_bar_starts_with_the_logo_and_the_studio_s_name_which_opens_the_portfolio(self):
+        """@studio-title-and-playing-colour-C1"""
+        self.assertIn('<a class="brand" href="#/portfolio" aria-label="Runwright studio: go to the Portfolio"><svg class="logo"',
+                      self.name)
+        self.assertIn('<span>Runwright <span class="studio">studio</span></span></a>', self.name)
+        self.assertIn(".brand .studio { font-weight:400; }", self.head)
+
+    def test_the_studio_s_name_stays_on_one_line(self):
+        """@studio-title-and-playing-colour-C1"""
+        self.assertIn(".brand { display:inline-flex; white-space:nowrap;", self.head)
+
+    def test_the_browser_tab_reads_the_studio_s_name(self):
+        """@studio-title-and-playing-colour-C1"""
+        self.assertIn("<title>Runwright studio</title>", self.head)
+
+    def test_the_rest_of_the_bar_keeps_its_order_and_the_narrow_widths_keep_the_logo_alone(self):
+        """@studio-title-and-playing-colour-C2"""
+        self.assertEqual(["picker", "areas-head", "dockchip", "platform-link", "theme"],
+                         re.findall(r'id="(picker|areas-head|dockchip|platform-link|theme)"', self.bar))
+        self.assertIn(".brand > span { display:none; }", self.head)
+    def test_the_picker_gives_way_so_that_the_longer_name_pushes_nothing_off_the_bar(self):
+        """@studio-title-and-playing-colour-C2"""
+        self.assertIn(".picker { flex:0 1 auto; width:204px; }", self.head)
+        self.assertIn("@media (min-width:900px) and (max-width:1279px) { .top { gap:8px; padding:6px 16px; } }", self.head)
+        self.assertIn("@media (min-width:900px) and (max-width:1039px) { .brand > span { display:none; } .picker { width:176px; } }",
+                      self.head)
+
+
+class PlayingColourTest(unittest.TestCase):
+    LIGHT, DARK = ":root {", ':root[data-theme="dark"] {'
+
+    def theme(self, selector):
+        """The colours a theme sets; the dark one keeps those of the light one it does not set again."""
+        page = PAGE.read_text()
+        colours = {}
+        for block in dict.fromkeys((self.LIGHT, selector)):
+            start = page.index("\n" + block) + len(block)
+            colours.update(re.findall(r"--([\w-]+):([^;]+);", page[start:page.index("}", start)]))
+        return colours
+
+    def test_running_takes_the_brand_colour_in_both_themes(self):
+        """@studio-title-and-playing-colour-C3"""
+        expected = {self.LIGHT: ("#a3154f", "#f9e0ea", "#850f40"), self.DARK: ("#f472a8", "rgba(244,114,168,.16)", "#f9a8c9")}
+        for selector, (brand, background, text) in expected.items():
+            colours = self.theme(selector)
+            self.assertEqual("var(--brand)", colours["run"])
+            self.assertEqual((brand, background, text), (colours["brand"], colours["run-bg"], colours["run-fg"]))
+
+    def test_every_mark_of_what_is_running_draws_from_the_playing_colour(self):
+        """@studio-title-and-playing-colour-C3"""
+        page = PAGE.read_text()
+        for rule in (".chip.run { background:var(--run-bg); color:var(--run-fg); }",
+                     ".segs .on { background:var(--run); }", ".mk.on { stroke:var(--run); }",
+                     ".bx.on { --c:var(--run); background:var(--run-bg); }"):
+            self.assertIn(rule, page)
+        self.assertIn("running:['Running', 'run']", page)
+        self.assertIn("sailing:['Sailing', 'run']", page)
+
+    def test_running_and_failed_differ_by_their_colour(self):
+        """@studio-title-and-playing-colour-C4"""
+        for selector in (self.LIGHT, self.DARK):
+            colours = self.theme(selector)
+            self.assertNotEqual(colours["brand"], colours["bad"])
+
+
+@unittest.skipUnless(shutil.which("node"), "node is not installed")
+class RunningAndFailedMarksTest(_BusyMachine):
+    def test_running_and_failed_differ_by_their_word_and_their_shape(self):
+        """@studio-title-and-playing-colour-C4"""
+        chips = self.play("return [statusChip('running'), statusChip('failed')];")
+        self.assertEqual(["Running", "Failed"], [_words(chip) for chip in chips])
+        shapes = self.play("return ['on', 'no'].map(state => MARK[state][1]);")
+        self.assertNotEqual(*shapes)
 
 
 class StudioIsServedTest(_BusyMachine):
