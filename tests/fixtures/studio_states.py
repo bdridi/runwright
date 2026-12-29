@@ -11,7 +11,8 @@ without `--port` it only fills. The page is on `/`.
 `quiet-machine`: the same products, the finished runs only, nothing waiting.
 `run-journey`: the runs of `bakery` the journey canvas is read on: a `build` on two repos (specs, web) live at its
 `proof` (`build-42-11fe`), done, failed at its proof and waiting at its plan gate; a done `qualify`, a done `heal`
-that found no bug and a `shape` from a request.
+that found no bug and a `shape` from a request; and a `build` whose `review` came back rejected, playing its `code`
+again (`build-42-bac1`).
 """
 
 import json
@@ -347,7 +348,10 @@ def _journey_runs(connection, clock):
                ("mark", "ok")]
     no_bug = [("home_worktree", "ok"), ("worktree", {"web": "ok"}), ("diagnose", {"web": "not_a_bug"}),
               ("report_outcome", "ok"), ("drop_worktree", {"web": "ok"}), ("home_cleanup", "ok")]
+    reviewed = before_proof + [("proof", on_both("ok")), ("publish", on_both("ok")),
+                               ("review", {"specs": "approved", "web": "rejected"})]
     for run_id, workflow, issue, title, status, played in [
+            ("build-42-bac1", "build", 42, "Order a cake online", "running", reviewed + [("code", None)]),
             ("build-42-11fe", "build", 42, "Order a cake online", "running", before_proof + [("proof", None)]),
             ("build-42-d07e", "build", 42, "Order a cake online", "done", built),
             ("build-42-fa11", "build", 42, "Order a cake online", "failed", before_proof + [("proof", {"specs": "red"})]),
@@ -363,7 +367,8 @@ def _journey_runs(connection, clock):
 def _journey_run(connection, clock, run_id, workflow, issue, title, status, played, repos):
     """A run of `bakery` from the steps it played; the last one has no result yet while it is being played."""
     node = played[-1][0]
-    events = _journey_events(run_id, status, played)
+    started = max(40, 2 * len(played) + 2)
+    events = _journey_events(run_id, status, played, started)
     context = {"repos": {repo: {"branch": "runwright/42-order-a-cake-online", "project": BAKERY} for repo in repos},
                "in_play": repos}
     units = [{"key": f"{run_id}:{node}:1:{repo}", "node": node, "repo": {"name": repo}, "result": None,
@@ -371,19 +376,20 @@ def _journey_run(connection, clock, run_id, workflow, issue, title, status, play
     state = {"context": context, "gates": {"plan": "skip", "merge": "ask"},
              "waiting": {"units": units} if status == "running" else None}
     family = "shaping" if workflow in ("shape", "qualify") else "building"
-    _run(connection, clock, run_id, workflow, family, BAKERY, issue, title, status, node, 40, events,
+    _run(connection, clock, run_id, workflow, family, BAKERY, issue, title, status, node, started, events,
          [("developer", SONNET, 1.00)], request=None if issue else title, state=state)
 
 
-def _journey_events(run_id, status, played):
-    events, ago = [("run_started", None, {}, 40)], 40
+def _journey_events(run_id, status, played, started):
+    events, ago, passages = [("run_started", None, {}, started)], started, {}
     for node, result in played:
-        events.append(("node_started", node, {"passage": 1}, ago))
+        passage = passages[node] = passages.get(node, 0) + 1
+        events.append(("node_started", node, {"passage": passage}, ago))
         if node.endswith("_gate"):
             gate = node.removesuffix("_gate")
             events.append(("gate", node, {"gate": gate, "policy": "skip" if result else "ask"}, ago))
         if isinstance(result, dict):
-            events += [("action_done", node, {"key": f"{run_id}:{node}:1:{repo}", "result": word}, ago - 1)
+            events += [("action_done", node, {"key": f"{run_id}:{node}:{passage}:{repo}", "result": word}, ago - 1)
                        for repo, word in result.items()]
             result = list(result.values())[-1]
         if result:

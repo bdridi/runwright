@@ -217,10 +217,15 @@ svg.mk { width:16px; height:16px; vertical-align:-3px; flex:none; fill:none; str
 .journey .wire.done line { stroke:var(--ok); stroke-dasharray:none; stroke-width:2.5; } .journey .wire.done circle { stroke:var(--ok); fill:var(--ok); }
 .journey .wire.live line { stroke:var(--run); stroke-width:3; stroke-dasharray:7 7; } .journey .wire.live circle { stroke:var(--run); fill:var(--run); }
 .journey .nd.on::after { content:""; position:absolute; inset:-7px; border-radius:19px; border:2px solid var(--run); opacity:.5; pointer-events:none; }
+/* a return: a red dotted wire under the line, from the step that sent back to the step played again */
+.journey .backs { position:relative; } .journey .backs svg { display:block; overflow:visible; }
+.journey .back { fill:none; stroke:var(--bad); stroke-width:2.5; stroke-dasharray:7 6; } .journey .backs marker path { fill:var(--bad); }
+.journey .pill { position:absolute; transform:translate(-50%,-50%); background:linear-gradient(var(--bad-bg), var(--bad-bg)), var(--stage); color:var(--bad-fg); border:1px solid var(--bad); border-radius:99px; padding:3px 12px; font-size:12.5px; font-weight:600; white-space:nowrap; }
 @media (prefers-reduced-motion: no-preference) {
   .journey .nd { transition:transform .15s; } .journey .nd:hover { transform:translateY(-2px); } .journey .map .win { transition:left .15s, width .15s; }
   .journey .nd.on::after { animation:card-pulse 1.8s ease-out infinite; } @keyframes card-pulse { from { transform:scale(.97); opacity:.6; } to { transform:scale(1.045); opacity:0; } }
   .journey .wire.live line { animation:wire-flow .7s linear infinite; } @keyframes wire-flow { to { stroke-dashoffset:-14; } }
+  .journey .back.flowing { animation:back-flow .9s linear infinite; } @keyframes back-flow { to { stroke-dashoffset:-13; } }
 }
 /* on a phone each waiting issue is a card: its number and why it waits, its title, then product, workflow and trust */
 @media (max-width:700px) {
@@ -737,6 +742,48 @@ function detoursOf(d, journey) {
   return rows.sort((a, b) => String(a.at).localeCompare(String(b.at)));
 }
 
+/* The returns drawn on the canvas, in the order they happened: a result that is not good and sent the run back to a step
+   of the line, within the passes the workflow allows (past them it went to the owner, not back). */
+function returnsOf(d, journey) {
+  const names = journey.steps.map(step => step.name), found = [];
+  for (const [index, step] of journey.steps.entries()) {
+    const counted = {};
+    for (const pass of step.played) {
+      if (pass.result == null || isGood(d.flow, journey.nominal, step.name, pass.result)) continue;
+      const move = step.node.on?.find(t => t.result === pass.result), to = names.indexOf(move?.next);
+      const nth = counted[pass.result] = (counted[pass.result] || 0) + 1;
+      if (to < 0 || to > index || (move.max && nth > move.max)) continue;
+      found.push({from:step.name, to:move.next, result:pass.result, repos:reposThatReturned(pass), nth, max:move.max, at:pass.end});
+    }
+  }
+  return found.sort((a, b) => String(a.at).localeCompare(String(b.at)));
+}
+/* The canvas is a line of known widths (those of its stylesheet): an end, then a wire and a card per step. What is drawn
+   under it is placed by calculation, without measuring the page. */
+const END_WIDTH = 92, LINK_WIDTH = 58, CARD_WIDTH = 214;
+const centreOfStep = index => END_WIDTH + LINK_WIDTH + (CARD_WIDTH + LINK_WIDTH) * index + CARD_WIDTH / 2;
+const lineWidth = steps => 2 * END_WIDTH + LINK_WIDTH * (steps + 1) + CARD_WIDTH * steps;
+/* A wire per return: what it says, whether it is the living one, how deep it runs and where its two ends are. */
+function wiresOf(returns, journey, live) {
+  const at = name => centreOfStep(journey.steps.findIndex(step => step.name === name));
+  return returns.map(one => ({from:one.from, to:one.to, label:sentenceOf(one), live:live && one === returns.at(-1), level:1,
+    start:at(one.from), end:at(one.to)}));
+}
+const sentenceOf = ({from, to, result, repos, nth, max}) =>
+  `${from} returned ${result}${repos.length ? ` on ${repos.join(', ')}` : ''} → back to ${to}${max ? ` · pass ${nth} of ${max} allowed` : ''}`;
+const LEVEL_DEPTH = 34, BEND = 14;
+/* Under the line: each wire goes down from the step it leaves, runs at its level and comes back up with an arrow. The
+   living one flows, unless the run waits on a decision. */
+function backs(wires, journey, run) {
+  if (!wires.length) return '';
+  const width = lineWidth(journey.steps.length), height = LEVEL_DEPTH * (1 + Math.max(...wires.map(wire => wire.level)));
+  const depthOf = wire => LEVEL_DEPTH * wire.level - 8;
+  const path = wire => { const depth = depthOf(wire), side = Math.sign(wire.start - wire.end), look = !wire.live ? ' old' : run.status === 'escalated' ? '' : ' flowing';
+    return `<path class="back${look}" d="M${wire.start} 4 V${depth - BEND} Q${wire.start} ${depth} ${wire.start - side * BEND} ${depth} H${wire.end + side * BEND} Q${wire.end} ${depth} ${wire.end} ${depth - BEND} V10" marker-end="url(#i-tip)"/>`; };
+  const pill = wire => `<span class="pill${wire.live ? '' : ' old'}" style="left:${(wire.start + wire.end) / 2}px;top:${depthOf(wire)}px">${esc(wire.label)}</span>`;
+  return `<div class="backs" style="width:${width}px"><svg width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" aria-hidden="true"><defs><marker id="i-tip" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 10 5 0 10z"/></marker></defs>${wires.map(path).join('')}</svg>${wires.map(pill).join('')}</div>`;
+}
+
 /* --- Factory · a run ---------------------------------------------------------------------------------------------- */
 function runPage(id) {
   const d = DATA;
@@ -777,17 +824,23 @@ function runFacts(d, now) {
 }
 function journeyTab(d, journey) {
   const detours = detoursOf(d, journey), multi = journey.repos.length > 1;
+  const returns = returnsOf(d, journey), wires = wiresOf(returns, journey, isLive(d.run));
   const detourRows = detours.map(x => `<div class="row"><span>${mark('no')}</span><div class="grow"><b><span class="m">${esc(x.node)}</span> returned ${esc(x.result)}</b>${x.repos.length ? ` on <b>${esc(x.repos.join(', '))}</b>` : ''}${x.next ? ` → back to <span class="m">${esc(x.next)}</span>` : ''}
     <br><span class="l">pass ${x.pass}${x.max ? ` of ${x.max} allowed` : ''} · ${esc(clock(x.at))}</span></div></div>`).join('');
   const focus = focusOf(d.run, journey);
   const header = focus ? `<button type="button" class="chip nowchip ${focus.tone}" data-act="focus">${esc(focus.header)}</button>` : '';
-  return `<section class="panel journey"><div class="ph"><h2>Journey</h2><span class="l">${journey.steps.filter(s => s.state === 'ok').length} of ${journey.steps.length} steps played</span>${header}<span class="grow"></span>${canvasNav(focus)}</div>
-      ${minimap(journey)}${canvas(d, journey, focus)}${canvasLegend(journey)}</section>
+  return `<section class="panel journey"><div class="ph"><h2>Journey</h2><span class="l">${journeyCounts(journey, returns)}</span>${header}<span class="grow"></span>${canvasNav(focus)}</div>
+      ${minimap(journey)}${canvas(d, journey, focus, wires)}${canvasLegend(journey)}</section>
     <section class="panel rows" style="--cols:${multi ? `minmax(0,1.3fr) minmax(0,1fr) repeat(${journey.repos.length}, minmax(0,1.2fr)) 80px` : 'minmax(0,1.3fr) minmax(0,1.2fr) minmax(0,2fr) 80px'}">
       <div class="ph"><h2>Step by step</h2>${multi ? `<span class="l">one column per repo; a repo is played after the one before it</span>` : ''}</div>
       <div class="rh"><span>Step</span><span>Played by</span>${multi ? journey.repos.map(r => `<span>${esc(r)}</span>`).join('') : '<span>Result</span>'}<span class="r">Time</span></div>
       ${journey.steps.map(step => stepRow(step, journey, multi)).join('')}</section>
     ${detours.length ? `<section class="panel"><div class="ph"><h2>Detours</h2><span class="l">the times the run went back</span></div>${detourRows}</section>` : ''}`;
+}
+/* What the header of the journey counts: the steps played, ok or not, and the returns drawn. */
+function journeyCounts(journey, returns) {
+  const played = journey.steps.filter(step => step.state === 'ok' || step.state === 'no').length;
+  return [`${played} of ${journey.steps.length} steps played`, returns.length ? plural(returns.length, 'detour') : ''].filter(Boolean).join(' · ');
 }
 function canvasNav(focus) {
   const slide = (dir, words, sign) => `<button type="button" data-act="slide" data-dir="${dir}" aria-label="${words}">${sign}</button>`;
@@ -801,11 +854,11 @@ function minimap(journey) {
   return `<div class="map">${journey.steps.map(point).join('')}<span class="win" aria-hidden="true"></span></div>`;
 }
 /* The canvas: from where the run started to its end, one card per step, each wired to the next. */
-function canvas(d, journey, focus) {
-  const cards = journey.steps.map((step, index) => wire(wireState(step)) + card(step, index, journey.steps.length, d.events)).join('');
+function canvas(d, journey, focus, wires) {
+  const cards = journey.steps.map((step, index) => wire(wireState(step, wires)) + card(step, index, journey.steps.length, d.events)).join('');
   const done = d.run.status === 'done';
   return `<div class="stage"><div class="scroller" data-run="${esc(d.run.id)}" data-step="${esc(focus?.step.name || '')}" tabindex="0" role="region" aria-label="The steps of the run, in order"><div class="flow">
-    <div class="end"><b>${icon('play')}</b>${startWords(d.run)}</div>${cards}${wire(done ? 'done' : '')}<div class="end ${done ? 'done' : 'to'}"><b>${icon('flag')}</b>${endWords(d.run, journey)}</div></div></div></div>`;
+    <div class="end"><b>${icon('play')}</b>${startWords(d.run)}</div>${cards}${wire(done ? 'done' : '')}<div class="end ${done ? 'done' : 'to'}"><b>${icon('flag')}</b>${endWords(d.run, journey)}</div></div>${backs(wires, journey, d.run)}</div></div>`;
 }
 const startWords = run => run.issue ? `started from issue #${esc(run.issue)}` : 'started from a request';
 /* "merged" is said of a path that has a merge, never of a done run that did not play it. */
@@ -815,16 +868,22 @@ function endWords(run, journey) {
   const leftOut = run.status === 'done' && journaled && merge?.state !== 'ok';
   return merge && !leftOut ? 'merged' : 'done';
 }
-/* A wire is solid towards a step played or waiting, flows towards the one being played, is dotted otherwise. */
-const wireState = step => step.state === 'on' ? 'live' : step.state === 'to' ? '' : 'done';
+/* A wire is solid towards a step played or waiting, flows towards the one being played, is dotted otherwise. When the
+   living return leads to the step being played, that return flows and the wire of the line is solid. */
+const wireState = (step, wires) => step.state === 'on' && !wires.some(back => back.live && back.to === step.name) ? 'live' : step.state === 'to' ? '' : 'done';
 const wire = state => `<svg class="wire${state ? ' ' + state : ''}" viewBox="0 0 58 14" aria-hidden="true"><line x1="7" y1="7" x2="51" y2="7"/><circle cx="4" cy="7" r="3"/><circle cx="54" cy="7" r="3"/></svg>`;
 function card(step, index, total, events) {
   const kind = kindOf(step.node), role = kind === 'agent' ? ` r-${esc(step.node.target)}` : '';
-  return `<div class="nd ${kind}${role} ${step.state}" data-n="${esc(step.name)}">${step.offPath ? '<span class="x">off the path</span>' : ''}
+  return `<div class="nd ${kind}${role} ${step.state}" data-n="${esc(step.name)}">${cardMark(step)}
     <div class="hd"><span class="tile">${icon(kind)}</span><span><span class="kd">${kind}</span><b class="nm m">${esc(step.name)}</b></span>${badge(step.state)}</div>
     <div class="who">${whoWords(step, events)}</div>
     ${repoLines(step)}${step.state === 'q' && !step.perRepo ? `<div class="held">${MARK.q[0]}</div>` : ''}
     <div class="ft"><span>step ${index + 1} of ${total}</span><b>${step.played.length ? dur(step.seconds) : ''}</b></div></div>`;
+}
+/* What a card says above itself: that its step is off the path, and how many times it was played when more than once. */
+function cardMark(step) {
+  const said = [step.offPath ? 'off the path' : '', step.played.length > 1 ? `played ×${step.played.length}` : ''].filter(Boolean).join(' · ');
+  return said ? `<span class="x">${said}</span>` : '';
 }
 /* Who plays a step, as the workflow says it: an agent in a role, a gate, else a script. */
 const kindOf = node => ({role:'agent', gate:'gate'})[node.kind] || 'script';
