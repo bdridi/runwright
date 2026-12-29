@@ -1,5 +1,11 @@
 # Release notes
 
+## 0.93.0
+
+### Features
+
+- The studio is named "Runwright studio" in its top bar and browser tab, and what is running or being played takes the brand colour: blue no longer says "running". (#340)
+
 ## 0.92.1
 
 ### Fixes
