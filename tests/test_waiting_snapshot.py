@@ -109,7 +109,8 @@ class ExpectedTrustTest(SnapshotCase):
 
     def parked_run(self, number, **state):
         self.store.save_run({"id": f"quick-{number}", "workflow": "quick", "family": "building", "project": BAKERY,
-                             "issue": number, "node": "code", "status": "parked", "context": {}, **state})
+                             "issue": number, "node": "code", "status": "parked", "trust": "review",
+                             "context": {}, **state})
 
     def test_the_level_of_the_issue(self):
         self.issue(BAKERY, 2, fields={"Runwright Trust": "full"})
