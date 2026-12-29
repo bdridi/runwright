@@ -627,9 +627,9 @@ function journeyOf(d) {
 function repoStep(repo, played, liveState, good, name, flow, nominal) {
   const mine = played.filter(pass => repo in pass.units), lastOne = mine.at(-1);
   const stateOf = result => isGood(flow, nominal, name, result) ? 'ok' : 'no', before = mine.slice(0, -1).map(pass => stateOf(pass.units[repo]));
-  if (!lastOne) return {repo, state:'to', before, pending:liveState != null, result:null};
-  if (lastOne.units[repo] == null) return {repo, state:liveState || 'ok', before, pending:liveState != null, result:null};
-  return {repo, state:stateOf(lastOne.units[repo]), before, pending:false, result:lastOne.units[repo]};
+  if (!lastOne) return {repo, state:'to', before, pending:liveState != null, result:null, played:false};
+  if (lastOne.units[repo] == null) return {repo, state:liveState || 'ok', before, pending:liveState != null, result:null, played:true};
+  return {repo, state:stateOf(lastOne.units[repo]), before, pending:false, result:lastOne.units[repo], played:true};
 }
 /* Who plays a step, in words. */
 function playerOf(node) {
@@ -768,7 +768,13 @@ function badge(state) {
 }
 function repoLines(step) {
   if (!step.perRepo) return '';
-  return `<div class="rp">${step.perRepo.map(r => `<div class="${r.state}">${badge(r.state)}<span>${esc(r.repo)}</span><em>${esc(repoWord(r))}</em></div>`).join('')}</div>`;
+  const line = r => `<div class="${r.state}">${badge(r.state)}<span>${esc(r.repo)}</span><em>${esc(repoWord(r))}</em></div>`;
+  return `<div class="rp">${reposReached(step.perRepo).map(line).join('')}</div>`;
+}
+/* Once a repo failed the step, those it never played are still to come. */
+function reposReached(repos) {
+  const failed = repos.some(repo => repo.played && repo.state === 'no');
+  return repos.map(repo => failed && !repo.played ? {...repo, state:'to'} : repo);
 }
 /* Where a repo stands, in words: its own result once it played. */
 function repoWord(repo) {

@@ -68,6 +68,12 @@ class LineTest(_Canvas):
         for expected in ("specs done", "web done"):
             self.assertIn(expected, words)
 
+    def test_a_repo_the_failed_step_never_reached_is_still_to_come(self):
+        """@run-journey-canvas-C1"""
+        words = self.cards("build-42-fa11")["proof"][1]
+        for expected in ("specs red", "web to come"):
+            self.assertIn(expected, words)
+
     def test_the_wire_that_leads_to_the_step_being_played_flows(self):
         """@run-journey-canvas-C1"""
         wires = re.findall(r'<svg class="wire ?([a-z]*)"', self.journey(LIVE))
