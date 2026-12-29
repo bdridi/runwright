@@ -482,7 +482,7 @@ const lanesOf = family => (SCOPE ? OV.capacity?.projects?.[SCOPE]?.[family]?.lan
 function liveBand(active) {
   const needs = active.needs;
   return `<section class="panel"><div class="live">
-    <button class="needs${needs ? ' some' : ''}" data-act="status" data-status="needs"><b class="num">${needs}</b><span>Needs a decision${needs ? '<small>click to list it</small>' : ''}</span></button>
+    <button class="needs${needs ? ' some' : ''}" data-act="needs"><b class="num">${needs}</b><span>Needs a decision${needs ? '<small>click to list it</small>' : ''}</span></button>
     ${BAND_FAMILIES.map(([family, title]) => familyBar(family, title, active.families.find(f => f.family === family))).join('')}</div></section>`;
 }
 /* One cell per lane, a taken one in the shade of its workflow; under it, the live workflows and what is free. */
@@ -1235,6 +1235,7 @@ document.addEventListener('click', event => {
   else if (act === 'drop') { OPEN_DROP = OPEN_DROP === target.dataset.drop ? '' : target.dataset.drop; render(); }
   else if (act === 'choose') { OPEN_DROP = ''; setFilter(target.dataset.filter === 'family' ? {family:target.dataset.value, workflow:''} : {workflow:target.dataset.value}); }
   else if (act === 'status') setFilter({status:target.dataset.status});
+  else if (act === 'needs') setFilter({status:'needs', family:'', workflow:''});   // the band counts every family's
   else if (act === 'choices') setFilter({choices:FILTERS.choices ? '' : '1'});   // a toggle: it combines with the others
   else if (act === 'band') setFilter({status:'', family:target.dataset.family, workflow:target.dataset.workflow || ''});
   else if (act === 'reset') setFilter({status:'', family:'', workflow:'', q:'', choices:''});

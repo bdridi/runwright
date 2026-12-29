@@ -1,16 +1,19 @@
 """The Runs page of the studio: the live band, the quick filters and the list of runs."""
 
 import json
+import re
 import shutil
 import sqlite3
 import tempfile
 import unittest
 from contextlib import closing
 from pathlib import Path
+from urllib.parse import parse_qsl, urlsplit
 
 from runwright.adapters.sqlite_store import SqliteStore
 from runwright.dashboard import run_list
 
+from tests.test_choices_page import _asked_after_a_click_on
 from tests.test_dashboard_english import EMPTY_OVERVIEW, PAGE, _play, _words, _workflows_data
 
 MACHINE = {"machine": {"building": 10, "shaping": 10}, "projects": {}}
@@ -97,6 +100,33 @@ class BarPerFamilyTest(unittest.TestCase):
 
     def test_the_needs_a_decision_block_and_the_two_bars_are_stacked_on_a_phone(self):
         self.assertIn(".live { grid-template-columns:1fr;", PAGE.read_text())
+
+
+@unittest.skipUnless(shutil.which("node"), "node is not installed")
+class BandFiltersTheListTest(unittest.TestCase):
+    """@runs-live-bars-filters-and-issue-column-C2"""
+
+    def asked(self, label, filters=None):
+        """What the list asks the server after a click on `label` in the band."""
+        (asked,) = _asked_after_a_click_on(label, _band(THREE_BUILDING_ONE_SHAPING, needs=1), filters)
+        return dict(parse_qsl(urlsplit(asked).query))
+
+    def test_a_click_on_a_workflow_of_a_key_filters_on_that_workflow(self):
+        asked = self.asked("heal 2", {"status": "done"})
+        self.assertEqual(("building", "heal", None), (asked["family"], asked["workflow"], asked.get("status")))
+
+    def test_a_click_on_the_title_of_a_family_filters_on_the_family(self):
+        asked = self.asked("Building", {"workflow": "heal"})
+        self.assertEqual(("building", None), (asked["family"], asked.get("workflow")))
+
+    def test_a_click_on_needs_a_decision_lists_every_run_that_waits(self):
+        asked = self.asked("1 Needs a decision", {"family": "shaping", "workflow": "shape"})
+        self.assertEqual(("needs", None, None), (asked["status"], asked.get("family"), asked.get("workflow")))
+
+    def test_the_chosen_workflow_is_marked_in_its_key(self):
+        data = _workflows_data(active={"needs": 0, "families": THREE_BUILDING_ONE_SHAPING})
+        band = _play("FILTERS.workflow = 'heal'; return liveBand(DATA.active);", data=data)
+        self.assertEqual(['class="w1 on"'], re.findall(r'class="w\d on"', band))
 
 
 if __name__ == "__main__":
