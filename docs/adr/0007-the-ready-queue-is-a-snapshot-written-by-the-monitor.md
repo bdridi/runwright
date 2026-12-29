@@ -40,3 +40,13 @@ on each tick to find the issues to trigger (`_probe_triggered`), so the list exi
 - The monitor gains one write in the tick; the server gains one provider and a join on live runs. The project page
   filters the same `waiting` by project.
 - `docs/architecture.md` §1 and the server's docstring list the snapshot; the feature writes its line.
+
+## Amendments
+
+- 2026-12-30 (#343, `fleet-waiting-table`), decision 1: a row also holds `family`, the family of its workflow, and
+  `trust`, the level its run is expected to start with: `{"level", "source"}`, `source` being `issue`, `mission`,
+  `default` (the project's config) or `run` (the parked run that will resume keeps its own level). `trust` is `null`
+  when the level does not exist. The monitor resolves it while it has the issue, the config and the mission at hand,
+  with no new GitHub call. A snapshot from before this has neither key: the trust is unknown, the family `building`.
+- Same date, decision 7: the server also gives each row `lanes_taken`, whether the lanes of its family are all taken
+  for its project. It is computed on each overview, from the live runs, and never stored: a snapshot would be late.
