@@ -1,5 +1,12 @@
 # Release notes
 
+## 0.95.0
+
+### Features
+
+- Runs page of the studio: a bar of lanes per family with its workflows, a colour per status on the quick filters, and an Issue column that opens the issue on GitHub. (#342)
+- Fleet: the ready issues waiting to start are a table under the lanes, with their trust level and why they wait (#343)
+
 ## 0.94.0
 
 ### Features
