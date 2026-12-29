@@ -236,14 +236,70 @@ class FleetTest(_BusyMachine):
         self.assertIn("developer at work", words)
         self.assertNotIn("pantry", words)
 
-    def test_a_ready_issue_whose_lanes_are_taken_says_so(self):
-        words = _words(self.play("SCOPE = 'acme-labs/harbor-api'; return fleetPage();"))
-        self.assertIn("#10 Export invoices as CSV build · its lanes are taken", words)
-
     def test_an_unread_queue_is_not_an_empty_queue(self):
         words = _words(self.play("OV.waiting = null; return fleetPage();"))
         self.assertIn("queue not read yet", words)
         self.assertNotIn("nothing waits", words)
+
+
+BAKERY_WAITS = """OV.waiting = [
+  {project:'acme/bakery', issue:44, title:'The loyalty card loses its stamps after a refund', workflow:'heal',
+   lanes_taken:true},
+  {project:'acme/bakery', issue:45, title:'A pre-order placed on a closed day is confirmed without a pick-up date',
+   workflow:'heal', lanes_taken:true}]; OV.aliases = {'acme/bakery':'bakery'}; """
+
+
+@unittest.skipUnless(shutil.which("node"), "node is not installed")
+class WaitingTableTest(_BusyMachine):
+    """The table of the ready issues waiting to start, under the lanes of the Fleet."""
+
+    def page(self, before=BAKERY_WAITS):
+        return self.play(before + "return fleetPage();")
+
+    def table(self, before=BAKERY_WAITS):
+        return re.search(r'<section class="panel waits">.*?</section>', self.page(before), re.S).group(0)
+
+    def rows(self, before=BAKERY_WAITS):
+        """The words of each cell of each row."""
+        body = self.table(before).partition("<tbody>")[2]
+        return [_labels(row, "td") for row in re.findall(r"<tr>(.*?)</tr>", body, re.S)]
+
+    def test_under_the_lanes_its_title_and_the_number_of_issues(self):
+        """@fleet-waiting-table-C1"""
+        page = self.page()
+        self.assertLess(page.index('class="panel fleet"'), page.index('class="panel waits"'))
+        self.assertIn("Ready, waiting to start 2 in the order they will start", _words(self.table()))
+        self.assertEqual(_labels(self.table(), "th"),
+                         ["Issue", "Title", "Product", "Workflow", "Trust", "Why it waits"])
+
+    def test_one_row_per_issue_in_the_order_they_will_start(self):
+        """@fleet-waiting-table-C1"""
+        self.assertEqual([[row[0], row[1], row[2], row[3], row[5]] for row in self.rows()], [
+            ["#44", "The loyalty card loses its stamps after a refund", "bakery", "heal", "its lanes are taken"],
+            ["#45", "A pre-order placed on a closed day is confirmed without a pick-up date", "bakery", "heal",
+             "its lanes are taken"]])
+
+    def test_the_number_of_an_issue_opens_it_on_github(self):
+        """@fleet-waiting-table-C1"""
+        self.assertIn('<a class="ext" href="https://github.com/acme/bakery/issues/44" target="_blank"', self.table())
+
+    def test_the_lanes_grid_has_no_column_for_the_waiting_issues(self):
+        """@fleet-waiting-table-C1"""
+        page = self.page()
+        lanes = page[page.index('class="panel fleet"'):page.index('class="panel waits"')]
+        self.assertIn("<span>Product</span><span>Building lanes</span><span>Shaping lanes</span></div>", lanes)
+        self.assertNotIn("Ready, waiting to start", lanes)
+        self.assertNotIn("220px", PAGE.read_text())
+
+    def test_the_line_under_factory_still_counts_them(self):
+        """@fleet-waiting-table-C1"""
+        self.assertIn("2 ready to start", _words(self.page()).partition("Needs a decision")[0])
+
+    def test_an_issue_of_a_product_the_lanes_do_not_show_is_still_listed(self):
+        """@fleet-waiting-table-C1"""
+        nothing_runs = BAKERY_WAITS + "OV.live = []; OV.capacity = null; "
+        self.assertIn("Nothing is running.", self.page(nothing_runs))
+        self.assertEqual([row[0] for row in self.rows(nothing_runs)], ["#44", "#45"])
 
 
 @unittest.skipUnless(shutil.which("node"), "node is not installed")
