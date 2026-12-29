@@ -126,9 +126,7 @@ svg.mk { width:16px; height:16px; vertical-align:-3px; flex:none; fill:none; str
 .facts > div { min-width:0; } .facts dl { display:grid; grid-template-columns:auto minmax(0, 1fr); gap:5px 12px; } .facts dt { font-size:13px; color:var(--muted); } .facts dd { min-width:0; overflow-wrap:anywhere; }
 .strip { display:flex; flex-wrap:wrap; gap:12px; padding:0 6px 6px 0; }
 .bx { flex:1 1 auto; min-width:104px; padding:8px 11px; border:1.5px solid var(--c); border-radius:9px; background:var(--panel); box-shadow:4px 4px 0 var(--c); }
-.bx .nm { display:flex; justify-content:space-between; align-items:center; gap:8px; } .bx .sub { font-size:12px; color:var(--muted); } .bx .mks { margin-top:3px; display:flex; flex-wrap:wrap; gap:2px 8px; font-size:12px; }
-.bx.ok { --c:var(--ok); } .bx.no { --c:var(--bad); } .bx.on { --c:var(--run); background:var(--run-bg); } .bx.q { --c:var(--ask); background:var(--ask-bg); }
-.bx.to { border:1.5px dashed var(--faint); box-shadow:none; color:var(--muted); }
+.bx .nm { display:flex; justify-content:space-between; align-items:center; gap:8px; } .bx .sub { font-size:12px; color:var(--muted); }
 .now { background:var(--run-bg); } .now.q { background:var(--ask-bg); }
 .route { display:flex; align-items:flex-start; overflow-x:auto; padding:4px 0 6px; }
 .route .st { flex:none; width:128px; display:flex; flex-direction:column; align-items:center; gap:5px; text-align:center; font-size:13px; }
@@ -400,7 +398,6 @@ const MARK = {
   q:['waits on a decision', '<circle cx="8" cy="8" r="6.5" stroke-width="1.5"/><path d="M6.3 5.5v5M9.7 5.5v5"/>'],
   to:['to come', '<circle cx="8" cy="8" r="5.5" stroke-width="1.5" stroke-dasharray="2.2 2.2"/>']};
 const mark = state => `<svg class="mk ${state}" viewBox="0 0 16 16" role="img" aria-label="${MARK[state][0]}">${MARK[state][1]}</svg>`;
-const legend = () => `<div class="legend">${['ok', 'no', 'on', 'q', 'to'].map(s => `<span>${mark(s)} ${MARK[s][0]}</span>`).join('')}<span>×3: played three times, one mark per pass</span></div>`;
 
 /* --- Factory · Fleet: what waits on a decision, the lanes of each product, what waits to start ------------------- */
 /* The live runs, each with the title the list of runs knows. */
@@ -708,13 +705,6 @@ function journeyTab(d, journey) {
       <div class="rh"><span>Step</span><span>Played by</span>${multi ? journey.repos.map(r => `<span>${esc(r)}</span>`).join('') : '<span>Result</span>'}<span class="r">Time</span></div>
       ${journey.steps.map(step => stepRow(step, journey, multi)).join('')}</section>
     ${detours.length ? `<section class="panel"><div class="ph"><h2>Detours</h2><span class="l">the times the run went back</span></div>${detourRows}</section>` : ''}`;
-}
-function stepBox(step) {
-  const times = step.played.length > 1 ? ` <span class="chip">×${step.played.length}</span>` : '';
-  const marks = step.perRepo ? step.perRepo.map(r => `<span>${r.before.map(mark).join('')}${mark(r.state)} ${esc(r.repo)}</span>`).join('')
-    : step.marks.length > 1 ? step.marks.map(mark).join('') : '';
-  return `<div class="bx ${step.state}"><div class="nm"><b class="m">${esc(step.name)}</b><span>${times} ${mark(step.state)}</span></div>
-    <div class="sub">${esc(playerOf(step.node))}</div>${marks ? `<div class="mks">${marks}</div>` : ''}</div>`;
 }
 function canvasNav(focus) {
   const slide = (dir, words, sign) => `<button type="button" data-act="slide" data-dir="${dir}" aria-label="${words}">${sign}</button>`;
