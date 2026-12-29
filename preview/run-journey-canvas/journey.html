@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Preview: a run's journey</title>
+<style>
+:root { --bg:#f6f5f1; --panel:#fff; --line:#dcd9d0; --soft:#eceae3; --fg:#0f1b2d; --muted:#5b6472; --faint:#9aa1ab; --brand:#a3154f; --stage:#f3f1ea; --dot:#d9d5c9;
+  --ok:#15803d; --ok-bg:#e3f3e8; --on:#a3154f; --on-bg:#f8e4ec; --no:#b91c1c; --no-bg:#fde8e8; --agent:#a3154f; --agent-bg:#f8e4ec; --script:#3f4a5c; --script-bg:#e4e7ec; --gate:#8a4b00; --gate-bg:#fde6bf; }
+:root { --architect:#0f766e; --developer:#2563eb; --reviewer:#c2410c; --product:#9333ea; --diagnoser:#be185d; }
+:root[data-theme="dark"] { --architect:#2dd4bf; --developer:#60a5fa; --reviewer:#fb923c; --product:#c084fc; --diagnoser:#f472b6; --bg:#0b1220; --panel:#131c2e; --line:#2a3650; --soft:#1c2740; --fg:#e8ecf3; --muted:#a3adbd; --faint:#6b7689; --brand:#f472a8; --stage:#0e1626; --dot:#243049;
+  --ok:#4ade80; --ok-bg:#12301f; --on:#f472a8; --on-bg:#3a1830; --no:#f87171; --no-bg:#3a1717; --agent:#f472a8; --agent-bg:#3a1830; --script:#b6c0d2; --script-bg:#232f48; --gate:#fbbf24; --gate-bg:#3b2a0a; }
+* { box-sizing:border-box; } body { margin:0; background:var(--bg); color:var(--fg); font:14px/1.4 -apple-system,"Geist",system-ui,sans-serif; }
+main { max-width:1272px; margin:0 auto; padding:24px; display:grid; gap:16px; } main > * { min-width:0; }
+h1 { font-size:22px; margin:0; } h2 { font-size:16px; margin:0; } .l { color:var(--muted); font-size:13px; font-weight:400; } .m { font-family:ui-monospace,Menlo,monospace; }
+.note { margin:0; color:var(--muted); max-width:940px; }
+.bar { display:flex; gap:8px; align-items:center; flex-wrap:wrap; } .bar button { font:inherit; color:inherit; padding:7px 14px; border-radius:8px; border:1px solid var(--line); background:var(--panel); cursor:pointer; } .bar button[aria-pressed="true"] { background:var(--fg); color:var(--bg); border-color:var(--fg); font-weight:600; }
+.panel { background:var(--panel); border:1px solid var(--line); border-radius:14px; overflow:hidden; }
+.ph { display:flex; gap:12px; align-items:center; padding:14px 16px; } .ph .grow { flex:1; }
+svg.i { width:16px; height:16px; flex:none; fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round; }
+.st { display:inline-flex; width:18px; height:18px; border-radius:50%; align-items:center; justify-content:center; font-size:11px; font-weight:800; flex:none; line-height:1; }
+.st.ok { background:var(--ok); color:var(--panel); } .st.no { background:var(--no); color:var(--panel); } .st.on { border:2px solid var(--on); } .st.on::after { content:""; width:7px; height:7px; border-radius:50%; background:var(--on); } .st.to { border:1.5px dashed var(--faint); }
+
+/* the mini-map: the whole workflow, and the part of it the canvas shows */
+.map { position:relative; display:flex; align-items:center; gap:0; padding:2px 16px 12px; }
+.map button { flex:1; height:26px; background:none; border:0; padding:0; display:flex; align-items:center; cursor:pointer; position:relative; }
+.map button::before { content:""; position:absolute; left:0; right:0; top:50%; height:2px; margin-top:-1px; background:var(--line); } .map button.done::before { background:var(--ok); }
+.map i { position:relative; margin:auto; width:12px; height:12px; background:var(--panel); border:2px solid var(--faint); } .map .agent i { border-radius:50%; } .map .script i { border-radius:2px; } .map .gate i { border-radius:7px 7px 1px 1px; }
+.map .ok i { background:var(--ok); border-color:var(--ok); } .map .on i { background:var(--on); border-color:var(--on); box-shadow:0 0 0 4px var(--on-bg); } .map .no i { background:var(--no); border-color:var(--no); }
+.map .win { position:absolute; top:0; bottom:8px; border:2px solid var(--fg); border-radius:8px; pointer-events:none; transition:left .15s, width .15s; opacity:.55; }
+
+/* the canvas */
+.stage { position:relative; background-color:var(--stage); background-image:radial-gradient(var(--dot) 1.2px, transparent 1.2px); background-size:18px 18px; border-top:1px solid var(--line); border-bottom:1px solid var(--line); }
+.stage::before, .stage::after { content:""; position:absolute; top:0; bottom:0; width:56px; z-index:3; pointer-events:none; } .stage::before { left:0; background:linear-gradient(90deg, var(--stage), transparent); } .stage::after { right:0; background:linear-gradient(270deg, var(--stage), transparent); }
+.scroller { overflow-x:auto; scroll-behavior:smooth; padding:34px 40px 18px; } .canvas { position:relative; width:max-content; }
+.flow { display:flex; align-items:center; }
+.end { flex:none; display:grid; justify-items:center; gap:6px; width:92px; font-size:12px; color:var(--muted); text-align:center; }
+.end b { display:flex; align-items:center; justify-content:center; width:44px; height:44px; border-radius:50%; background:var(--fg); color:var(--bg); } .end.to b { background:none; border:2px dashed var(--faint); color:var(--faint); }
+.nd { flex:none; width:214px; min-height:168px; border-radius:14px; background:var(--panel); border:1.5px solid var(--line); box-shadow:0 1px 2px rgba(15,27,45,.06), 0 6px 18px -8px rgba(15,27,45,.18); display:flex; flex-direction:column; position:relative; transition:transform .15s; }
+.nd:hover { transform:translateY(-2px); }
+.nd .hd { display:flex; gap:10px; align-items:center; padding:12px 12px 8px; }
+.tile { width:40px; height:40px; flex:none; display:flex; align-items:center; justify-content:center; } .tile svg { width:20px; height:20px; }
+.r-architect { --r:var(--architect); } .r-developer { --r:var(--developer); } .r-reviewer { --r:var(--reviewer); } .r-product { --r:var(--product); } .r-diagnoser { --r:var(--diagnoser); }
+.agent .tile { border-radius:50%; background:color-mix(in srgb, var(--r, var(--agent)) 15%, var(--panel)); color:var(--r, var(--agent)); } .script .tile { border-radius:9px; background:var(--script-bg); color:var(--script); }
+.gate .tile { background:var(--gate-bg); color:var(--gate); border-radius:20px 20px 5px 5px; }
+.nd .kd { font-size:10.5px; font-weight:800; letter-spacing:.08em; text-transform:uppercase; } .agent .kd { color:var(--r, var(--agent)); } .script .kd { color:var(--script); } .gate .kd { color:var(--gate); }
+.nd .nm { font-weight:700; font-size:15px; display:block; } .nd .hd .st { margin-left:auto; align-self:flex-start; }
+.nd .who { padding:0 12px; color:var(--muted); font-size:13px; }
+.nd .rp { margin:10px 12px 0; display:grid; gap:5px; } .nd .rp div { display:grid; grid-template-columns:18px 46px 1fr; gap:6px; align-items:center; font-size:12.5px; }
+.nd .rp em { font-style:normal; font-size:11.5px; padding:1px 7px; border-radius:99px; justify-self:start; } .rp .ok em { background:var(--ok-bg); color:var(--ok); } .rp .on em { background:var(--on-bg); color:var(--on); font-weight:700; } .rp .no em { background:var(--no-bg); color:var(--no); font-weight:700; } .rp .to em { color:var(--faint); padding-left:0; }
+.nd .ft { margin-top:auto; padding:10px 12px; display:flex; justify-content:space-between; font-size:12px; color:var(--muted); }
+.nd .x { position:absolute; top:-11px; right:14px; background:var(--fg); color:var(--bg); border-radius:99px; padding:1px 9px; font-size:11.5px; font-weight:700; }
+.nd.ok { border-color:var(--ok); } .nd.no { border-color:var(--no); } .nd.to { border-style:dashed; box-shadow:none; background:color-mix(in srgb, var(--panel) 60%, transparent); } .nd.to > *:not(.x) { opacity:.6; }
+.nd.on { border-color:var(--on); border-width:2px; } .nd.on::after { content:""; position:absolute; inset:-7px; border-radius:19px; border:2px solid var(--on); opacity:.5; animation:pulse 1.8s ease-out infinite; pointer-events:none; }
+.nd.on .ft b { color:var(--on); }
+@keyframes pulse { from { transform:scale(.97); opacity:.6; } to { transform:scale(1.045); opacity:0; } }
+.wire { flex:none; width:58px; height:14px; } .wire line { stroke:var(--faint); stroke-width:2; stroke-dasharray:2 6; stroke-linecap:round; } .wire circle { fill:var(--panel); stroke:var(--faint); stroke-width:2; }
+.wire.done line { stroke:var(--ok); stroke-dasharray:none; stroke-width:2.5; } .wire.done circle { stroke:var(--ok); fill:var(--ok); }
+.wire.live line { stroke:var(--on); stroke-width:3; stroke-dasharray:7 7; animation:flow .7s linear infinite; } .wire.live circle { stroke:var(--on); fill:var(--on); }
+@keyframes flow { to { stroke-dashoffset:-14; } }
+.back { display:block; width:100%; height:78px; overflow:visible; } .back path { fill:none; stroke:var(--no); stroke-width:2.5; stroke-dasharray:7 6; animation:flow .9s linear infinite reverse; }
+.pill { position:absolute; transform:translate(-50%,-50%); background:var(--no-bg); color:var(--no); border:1px solid var(--no); border-radius:99px; padding:3px 12px; font-size:12.5px; font-weight:600; white-space:nowrap; }
+.legend { display:flex; flex-wrap:wrap; gap:6px 20px; padding:11px 16px; color:var(--muted); font-size:12.5px; } .legend span { display:inline-flex; gap:7px; align-items:center; } .legend .tile { width:24px; height:24px; } .legend .tile svg { width:13px; height:13px; }
+.nav { display:flex; gap:6px; } .nav button { font:inherit; color:inherit; width:34px; height:34px; border-radius:8px; border:1px solid var(--line); background:var(--panel); cursor:pointer; }
+.chip { font-size:12.5px; font-weight:600; padding:2px 10px; border-radius:99px; background:var(--on-bg); color:var(--on); }
+@media (prefers-reduced-motion:reduce) { .nd.on::after, .wire.live line, .back path { animation:none; } .scroller { scroll-behavior:auto; } }
+.back path.old { opacity:.5; animation:none; stroke-width:2; } .pill.old { opacity:.75; font-weight:500; }
+.scroller.asks { padding-top:84px; }
+.sats { position:absolute; left:10px; bottom:calc(100% + 22px); display:flex; gap:6px; white-space:nowrap; }
+.sats::after { content:""; position:absolute; left:26px; top:100%; height:22px; border-left:2.5px dotted var(--q); }
+.sat { --q:var(--r, var(--brand)); display:inline-flex; align-items:center; gap:6px; padding:3px 10px 3px 4px; border-radius:99px; background:var(--panel); border:1.5px solid var(--q); font-size:12.5px; box-shadow:0 4px 12px -6px rgba(15,27,45,.25); }
+.sat .tile { width:24px; height:24px; border-radius:50%; background:color-mix(in srgb, var(--q) 15%, var(--panel)); color:var(--q); } .sat .tile svg { width:14px; height:14px; }
+.sat b { color:var(--q); } .sat.wait { animation:ask 1.6s ease-in-out infinite; } .sat.wait em { font-style:normal; font-weight:700; color:var(--q); }
+.sats { --q:var(--faint); } .r-you { --r:var(--brand); }
+@keyframes ask { 50% { box-shadow:0 0 0 5px color-mix(in srgb, var(--q) 22%, transparent); } }
+@media (prefers-reduced-motion:reduce) { .sat.wait { animation:none; } }
+.ret { display:none; }
+@media (max-width:700px) {
+  main { padding:14px; } .bar button { padding:6px 10px; font-size:13px; } .ph { flex-wrap:wrap; gap:6px 10px; }
+  .map, .nav, .stage::before, .stage::after { display:none; }
+  .scroller, .scroller.asks { overflow:visible; padding:16px 14px; } .canvas { width:auto; } .flow { flex-direction:column; align-items:stretch; }
+  .nd { width:auto; min-height:0; } .nd:hover { transform:none; } .wire { transform:rotate(90deg); align-self:center; margin:22px 0; } .end { width:auto; }
+  .sats { position:static; flex-wrap:wrap; white-space:normal; margin:12px 12px 0; } .sats::after { display:none; }
+  .ret { display:block; margin:10px 12px 0; padding:5px 10px; border-radius:8px; background:var(--no-bg); color:var(--no); border:1px dashed var(--no); font-size:12.5px; font-weight:600; }
+  .legend { gap:6px 14px; }
+}
+</style></head><body>
+<svg width="0" height="0" style="position:absolute"><defs>
+  <symbol id="agent" viewBox="0 0 16 16"><rect x="3" y="5" width="10" height="8.500" rx="2.200"/><path d="M8 5V2.800M6.300 11h3.400M1.300 8.200v2.200M14.700 8.200v2.200"/><circle cx="8" cy="2.200" r=".7"/><circle cx="6.100" cy="8.300" r=".9" fill="currentColor" stroke="none"/><circle cx="9.900" cy="8.300" r=".9" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="script" viewBox="0 0 16 16"><path d="M5.500 4.500 2 8l3.500 3.500M10.500 4.500 14 8l-3.500 3.500"/></symbol>
+  <symbol id="gate" viewBox="0 0 16 16"><path d="M4 14V6.200a4 4 0 0 1 8 0V14M1.800 14h12.400M8 2.300V14"/><circle cx="6.300" cy="9" r=".6" fill="currentColor" stroke="none"/><circle cx="9.700" cy="9" r=".6" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="you" viewBox="0 0 16 16"><circle cx="8" cy="5.3" r="2.6"/><path d="M2.8 14c.5-3 2.6-4.5 5.200-4.500s4.700 1.500 5.200 4.500"/></symbol>
+  <symbol id="play" viewBox="0 0 16 16"><path d="M5.500 3.500 12 8l-6.500 4.500z"/></symbol>
+  <symbol id="flag" viewBox="0 0 16 16"><path d="M4 14V2.500M4 3h8l-2 3 2 3H4"/></symbol>
+  <marker id="tip" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 10 5 0 10z" fill="#b91c1c"/></marker>
+</defs></svg>
+<main>
+  <div><h1>A run's journey, as a canvas</h1>
+    <p class="note">Preview, fake data: a <span class="m">build</span> run of bakery on two repos (specs, web). One line of large nodes on a canvas, wired from the start to the merge; it opens on the step being played. States: <span class="m">#playing</span>, <span class="m">#back</span>, <span class="m">#long</span>; add <span class="m">dark</span> for the dark theme.</p></div>
+  <div class="bar"><span class="l">The run shown:</span>
+    <button data-run="0" aria-pressed="true">A build on two repos · proof being played</button>
+    <button data-run="1" aria-pressed="false">The reviewer sent it back to code</button>
+    <button data-run="2" aria-pressed="false">A long run: questions, two rejections, a red CI</button>
+    <span style="flex:1"></span><button id="theme">Dark / light</button></div>
+  <div class="panel">
+    <div class="ph"><h2>Journey</h2><span class="l" id="count"></span><span class="chip" id="nowchip"></span><span class="grow"></span>
+      <div class="nav"><button data-go="-1" aria-label="Earlier steps">‹</button><button data-go="0" title="Back to the step being played">◎</button><button data-go="1" aria-label="Later steps">›</button></div></div>
+    <div class="map" id="map"></div>
+    <div class="stage"><div class="scroller" id="scroller"></div></div>
+    <div class="legend" id="legend"></div>
+  </div>
+</main>
+<script>
+const FLOW = [['home_worktree','script','script',0], ['plan','agent','architect',0], ['plan_gate','gate','you or the policy',0], ['worktree','script','script',1], ['code','agent','developer',1], ['sync_base','script','script',1],
+  ['proof','script','script',1], ['publish','script','script',1], ['review','agent','reviewer',1], ['wait_ci','script','script',1], ['choices','script','script',0], ['merge_gate','gate','you or the policy',0],
+  ['merge','script','script',1], ['cleanup','script','script',1], ['home_cleanup','script','script',0]].map(([name, kind, who, perRepo]) => ({name, kind, who, perRepo}));
+const REPOS = ['specs', 'web'], WORD = {ok:'ok', on:'playing', to:'to come', no:'rejected'};
+const RUNS = [
+  {count:'6 of 15 steps played', now:'proof · on specs', backs:[], at:{home_worktree:{s:'ok', t:'< 1 min'}, plan:{s:'ok', t:'3 min'}, plan_gate:{s:'ok', t:'< 1 min', why:'skipped by the policy'}, worktree:{s:'ok', r:['to','ok'], t:'< 1 min'}, code:{s:'ok', r:['to','ok'], t:'8 min'}, sync_base:{s:'ok', r:['to','ok'], t:'< 1 min'}, proof:{s:'on', r:['on','to'], t:'0:42'}}},
+  {count:'8 of 15 steps played · 1 detour', now:'code · on web, second pass', backs:[{from:'review', to:'code', words:'review returned rejected on web → back to code · pass 1 of 3 allowed', live:true}],
+   at:{home_worktree:{s:'ok', t:'< 1 min'}, plan:{s:'ok', t:'3 min'}, plan_gate:{s:'ok', t:'< 1 min', why:'skipped by the policy'}, worktree:{s:'ok', r:['ok','ok'], t:'< 1 min'}, code:{s:'on', r:['ok','on'], x:2, t:'21 min'}, sync_base:{s:'ok', r:['ok','ok'], t:'< 1 min'}, proof:{s:'ok', r:['ok','ok'], t:'4 min'}, publish:{s:'ok', r:['ok','ok'], t:'< 1 min'}, review:{s:'no', r:['ok','no'], t:'6 min'}}},
+  {count:'9 of 15 steps played · 4 detours · 7 questions', now:'code · on web, fourth pass · waits for the product', 
+   backs:[{from:'review', to:'code', words:'rejected ×2'}, {from:'wait_ci', to:'code', words:'CI red ×1 → back to code', live:true}, {from:'proof', to:'code', words:'proof red ×1'}],
+   asks:{plan:[{to:'product', n:2}, {to:'you', n:1}], code:[{to:'architect', n:3}, {to:'product', n:1, wait:true}]},
+   at:{home_worktree:{s:'ok', t:'< 1 min'}, plan:{s:'ok', t:'14 min'}, plan_gate:{s:'ok', t:'< 1 min', why:'skipped by the policy'}, worktree:{s:'ok', r:['ok','ok'], t:'< 1 min'}, code:{s:'on', r:['ok','on'], x:4, t:'1 h 12'}, sync_base:{s:'ok', r:['ok','ok'], x:3, t:'< 1 min'}, proof:{s:'ok', r:['ok','ok'], x:3, t:'11 min'}, publish:{s:'ok', r:['ok','ok'], x:3, t:'< 1 min'}, review:{s:'ok', r:['ok','ok'], x:3, t:'19 min'}, wait_ci:{s:'no', r:['ok','no'], t:'7 min'}}}];
+const icon = k => `<svg class="i"><use href="#${k}"/></svg>`;
+const st = s => `<span class="st ${s}">${s === 'ok' ? '✓' : s === 'no' ? '✕' : ''}</span>`;
+const stateOf = (run, step) => run.at[step.name] || {s:'to', r:step.perRepo ? ['to', 'to'] : null};
+const scroller = document.getElementById('scroller'), map = document.getElementById('map');
+document.getElementById('legend').innerHTML = ['script', 'gate'].map(k => `<span class="${k}"><span class="tile">${icon(k)}</span>${{agent:'agent, coloured by its role', script:'script: no agent', gate:'gate: you or the policy'}[k]}</span>`).join('')
+  + ['architect', 'developer', 'reviewer'].map(r => `<span class="agent r-${r}"><span class="tile">${icon('agent')}</span>${r}</span>`).join('') + `<span>${st('ok')} played, ok</span><span>${st('no')} played, not ok</span><span>${st('on')} playing now</span><span>${st('to')} to come</span>`;
+let RUN = RUNS[0];
+
+function wire(state) { return `<svg class="wire ${state}" viewBox="0 0 58 14"><line x1="7" y1="7" x2="51" y2="7"/><circle cx="4" cy="7" r="3"/><circle cx="54" cy="7" r="3"/></svg>`; }
+function levelled(backs) {
+  const at = n => FLOW.findIndex(s => s.name === n), placed = [];
+  for (const b of backs.map(b => ({...b, a:at(b.to), z:at(b.from)})).sort((p, q) => (p.z - p.a) - (q.z - q.a))) {
+    b.level = 1 + Math.max(0, ...placed.filter(p => p.a < b.z && b.a < p.z).map(p => p.level)); placed.push(b); }
+  return placed;
+}
+function sats(asks) {
+  if (!asks) return '';
+  return `<div class="sats">${asks.map(a => `<span class="sat r-${a.to}${a.wait ? ' wait' : ''}"><span class="tile">${icon(a.to === 'you' ? 'you' : 'agent')}</span>asked <b>${a.to === 'you' ? 'you' : 'the ' + a.to}</b> ×${a.n}${a.wait ? ' · <em>waits for an answer</em>' : ''}</span>`).join('')}</div>`;
+}
+function draw(run) {
+  RUN = run;
+  const now = FLOW.findIndex(s => stateOf(run, s).s === 'on'), backs = levelled(run.backs);
+  const wireTo = i => i === now && !backs.length ? 'live' : run.at[FLOW[i].name] ? 'done' : '';
+  const nodes = FLOW.map((s, i) => { const p = stateOf(run, s);
+    return `${wire(i ? wireTo(i) : 'done')}<div class="nd ${s.kind} ${s.kind === 'agent' ? 'r-' + s.who : ''} ${p.s}" data-n="${s.name}">${p.x ? `<span class="x">played ×${p.x}</span>` : ''}${sats(run.asks?.[s.name])}
+      <div class="hd"><span class="tile">${icon(s.kind)}</span><span><span class="kd">${s.kind}</span><span class="nm m">${s.name}</span></span>${st(p.s)}</div>
+      <div class="who">${s.kind === 'script' ? 'runs without an agent' : s.kind === 'gate' ? (p.why || 'your call or the policy') : `an agent in the <b>${s.who}</b> role`}</div>
+      ${p.r ? `<div class="rp">${p.r.map((r, j) => `<div class="${r}">${st(r)}<span>${REPOS[j]}</span><em>${WORD[r]}</em></div>`).join('')}</div>` : ''}
+      ${backs.filter(b => b.from === s.name).map(b => `<div class="ret">↩ ${b.words.includes('back to') ? b.words : b.words + ' → back to ' + b.to}</div>`).join('')}
+      <div class="ft"><span>step ${i + 1} of ${FLOW.length}</span><b>${p.t || ''}</b></div></div>`; }).join('');
+  const phone = matchMedia('(max-width:700px)').matches, deep = Math.max(0, ...backs.map(b => b.level));
+  scroller.classList.toggle('asks', !!run.asks);
+  scroller.innerHTML = `<div class="canvas"><div class="flow"><div class="end"><b>${icon('play')}</b>started from<br>issue #42</div>${nodes}${wire('')}<div class="end to"><b>${icon('flag')}</b>merged</div></div>${backs.length && !phone ? `<svg class="back" style="height:${34 + 34 * deep}px"></svg>` : ''}</div>`;
+  const canvas = scroller.querySelector('.canvas'), top = scroller.querySelector('.flow').offsetHeight;
+  scroller.querySelector('.back')?.insertAdjacentHTML('afterbegin', backs.map(b => { const a = centre(b.from), z = centre(b.to) - 26 + 26 * (b.level - 1) * (backs.filter(o => o.to === b.to).length > 1 ? 1 : 0), d = 34 * b.level - 8;
+    canvas.insertAdjacentHTML('beforeend', `<span class="pill${b.live ? '' : ' old'}" style="left:${(a + z) / 2}px;top:${top + d}px">${b.words}</span>`);
+    return `<path class="${b.live ? '' : 'old'}" d="M${a} 4 V${d - 14} Q${a} ${d} ${a - 14} ${d} H${z + 14} Q${z} ${d} ${z} ${d - 14} V10" marker-end="url(#tip)"/>`; }).join(''));
+  map.innerHTML = FLOW.map((s, i) => { const p = stateOf(run, s); return `<button class="${s.kind} ${p.s}${run.at[s.name] ? ' done' : ''}" data-n="${s.name}" title="${s.name}"><i></i></button>`; }).join('') + '<span class="win"></span>';
+  document.getElementById('count').textContent = run.count; document.getElementById('nowchip').innerHTML = `<a href="#" style="color:inherit" onclick="document.querySelector('.nd.on').scrollIntoView({block:'center'});return false">now: ${run.now}</a>`;
+  if (phone) return;
+  scroller.style.scrollBehavior = 'auto'; goTo(FLOW[now].name); scroller.style.scrollBehavior = ''; frame();
+}
+const node = name => scroller.querySelector(`.nd[data-n="${name}"]`);
+const centre = name => node(name).offsetLeft + node(name).offsetWidth / 2;
+function goTo(name) { scroller.scrollLeft = centre(name) + 40 - scroller.clientWidth / 2; }
+/* the window of the mini-map: the steps whose centre is on screen */
+function frame() {
+  const seen = FLOW.filter(s => { const c = centre(s.name) + 40 - scroller.scrollLeft; return c > 0 && c < scroller.clientWidth; });
+  if (!seen.length) return;
+  const first = map.querySelector(`[data-n="${seen[0].name}"]`), last = map.querySelector(`[data-n="${seen.at(-1).name}"]`), win = map.querySelector('.win');
+  win.style.left = `${first.offsetLeft}px`; win.style.width = `${last.offsetLeft + last.offsetWidth - first.offsetLeft}px`;
+}
+scroller.addEventListener('scroll', frame);
+map.addEventListener('click', e => { const b = e.target.closest('button'); if (b) goTo(b.dataset.n); });
+document.querySelector('.nav').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.go === '0') goTo(FLOW.find(s => stateOf(RUN, s).s === 'on').name); else scroller.scrollLeft += b.dataset.go * 544; });
+document.querySelector('.bar').addEventListener('click', e => { const b = e.target.closest('[data-run]'); if (!b) return;
+  for (const x of document.querySelectorAll('[data-run]')) x.setAttribute('aria-pressed', x === b); draw(RUNS[+b.dataset.run]); });
+document.getElementById('theme').addEventListener('click', () => { const r = document.documentElement; r.dataset.theme = r.dataset.theme === 'dark' ? '' : 'dark'; });
+if (location.hash.includes('dark')) document.documentElement.dataset.theme = 'dark';
+const start = location.hash.includes('long') ? 2 : location.hash.includes('back') ? 1 : 0;
+for (const x of document.querySelectorAll('[data-run]')) x.setAttribute('aria-pressed', x.dataset.run == start);
+draw(RUNS[start]);
+</script></body></html>
