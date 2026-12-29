@@ -226,6 +226,7 @@ footer a{min-height:44px;display:inline-flex;align-items:center}
           <li><a class="l1" href="#harness">Rules and skills</a></li>
           <li><a class="l2" href="#rules">Rules</a></li>
           <li><a class="l2" href="#skills">Skills</a></li>
+          <li><a class="l2" href="#rules-plugin">From a plugin</a></li>
           <li><a class="l2" href="#rules-layers">The closest layer wins</a></li>
           <li><a class="l2" href="#rules-example">An example to start from</a></li>
         </ul></div>
@@ -320,6 +321,7 @@ footer a{min-height:44px;display:inline-flex;align-items:center}
           <li><a class="l1" href="#fr-harness">Règles et skills</a></li>
           <li><a class="l2" href="#fr-rules">Règles</a></li>
           <li><a class="l2" href="#fr-skills">Skills</a></li>
+          <li><a class="l2" href="#fr-rules-plugin">Depuis un plugin</a></li>
           <li><a class="l2" href="#fr-rules-layers">La couche la plus proche l'emporte</a></li>
           <li><a class="l2" href="#fr-rules-example">Un exemple pour démarrer</a></li>
         </ul></div>
@@ -406,13 +408,14 @@ path = "/Users/me/code/shop"    <span class="c"># its home folder</span></pre>
 <h3 id="own-rules">Your own rules and skills</h3>
 <p>Runwright ships bare: a role has its own skill and its method, and no rule about how software should be built. You attach your own, role by role, in <code>~/.runwright/config.toml</code>, so every project of the machine reads them; the files stay where you keep them.</p>
 <pre><span class="k">[roles.developer]</span>
-rules  = ["~/rules/tdd.md", "~/rules/clean-code"]   <span class="c"># files, or folders of markdown files</span>
-skills = ["tdd"]                                    <span class="c"># names, or paths of skill folders</span></pre>
+rules  = ["~/rules/tdd.md", "mainstay:rules/clean-code"]   <span class="c"># files or folders of markdown files, by path or from a plugin</span>
+skills = ["tdd", "mainstay:clean-code"]                    <span class="c"># names, paths of skill folders, or from a plugin</span></pre>
 <ul>
   <li><b>A rule</b> is a markdown file, one rule per file; its file name, without <code>.md</code>, is its id. Its text is written in the role's prompt, so keep it short.</li>
   <li><b>A skill</b> is a folder with a <code>SKILL.md</code>. A name is looked up in <code>[skills] paths</code> (<code>~/.claude/skills</code>, then <code>~/.agents/skills</code>, by default); the role loads it before it starts.</li>
   <li><code>[agents.first-mate]</code> and <code>[agents.captain]</code> take the same two keys. A project's <code>.runwright/config.toml</code> may give its own list for a role: it replaces the machine's, and a relative path counts from the project's folder.</li>
 </ul>
+<p>No rules of your own yet? While no role names one, <code>/runwright:setup</code> offers the harness <code>https://github.com/bdridi/harness</code>: one yes installs its plugin <code>mainstay</code> and attaches it to five roles, a no changes nothing. You can also clone it and name its files by path: <a href="#rules-example">both ways are described here</a>.</p>
 <p><code>runwright instructions --role developer</code> shows what the role will read; <code>runwright doctor</code> warns of a path or a name it cannot find, and a launch says it too.</p>
 
 <h3 id="init-project">Set up a project</h3>
@@ -702,6 +705,7 @@ lanes = 3
 <tbody>
 <tr><td><code>runwright config --effective [--project p] [--issue N]</code></td><td>read-only: every effective value, its layer and what it overrides; with <code>--issue</code>, the workflow, trust and gates a launch would resolve, and why.</td></tr>
 <tr><td><code>runwright config --complete [--machine] [--project p]</code></td><td>adds to the project's file (or the machine's) every setting it lacks, commented out with its default. Changes no value; safe to rerun.</td></tr>
+<tr><td><code>runwright config --attach-example</code></td><td>makes the example harness's rules and skills active for five roles in the machine's file, when no role names any. Needs the plugin <code>mainstay</code>.</td></tr>
 <tr><td><code>runwright instructions --role &lt;role|first-mate|captain&gt; [--project p]</code></td><td>read-only: what a turn of this role reads (core, method, layer files and their precedence, the skills and rules its config names, specs line).</td></tr>
 <tr><td><code>runwright workflows [--project p]</code></td><td>lists and validates every workflow of every layer; an invalid file prints <code>INVALID</code>, its path and line, and exits with 1. <code>--project</code> is accepted for compatibility: the project is the current folder.</td></tr>
 </tbody></table></div>
@@ -1349,7 +1353,7 @@ model = "opus"</pre>
 <h3 id="roles-agents">The first-mate and the captain</h3>
 <p>The two agents are not in the roles table. Each has a core and a method like a role (<code>skills/first-mate/</code>, <code>skills/captain/</code>), changed by the same files (<code>first-mate.override.md</code>, <code>captain.extend.md</code>…). Their settings are in <code>[agents.first-mate]</code> and <code>[agents.captain]</code>: <code>model</code> (<code>opus</code> for both by default), <code>rules</code> and <code>skills</code>.</p>
 <ul>
-  <li><b>The first-mate</b> serves every project: <code>[agents.first-mate]</code> is read from the machine's file alone, and its rules and skills are named by absolute paths.</li>
+  <li><b>The first-mate</b> serves every project: <code>[agents.first-mate]</code> is read from the machine's file alone, and its rules and skills are named by absolute paths or from a plugin.</li>
   <li><b>A captain</b> belongs to one project: <code>[agents.captain]</code> is read from the machine's file, then the project's.</li>
 </ul>
 <p>Both run <code>runwright instructions --role first-mate</code> or <code>--role captain</code> on every wake, and read what it prints.</p>
@@ -1357,14 +1361,14 @@ model = "opus"</pre>
 
 <section aria-labelledby="harness">
 <h2 id="harness">Rules and skills</h2>
-<p>Runwright ships bare. A role has its core and its method, and no rule about how software should be built. The rules and the skills are yours: they stay where you keep them on disk, and the config names, role by role, which ones a role reads. By default a role is named none.</p>
+<p>Runwright ships bare. A role has its core and its method, and no rule about how software should be built. The rules and the skills are yours: they stay where you keep them, on disk or in a Claude Code plugin, and the config names, role by role, which ones a role reads. By default a role is named none.</p>
 <pre><span class="c"># ~/.runwright/config.toml</span>
 [roles.developer]
-rules  = ["~/harness/kit/rules/tdd", "~/harness/kit/rules/clean-code"]   <span class="c"># files, or folders of markdown files</span>
-skills = ["tdd", "clean-code"]                                           <span class="c"># names, or paths of skill folders</span></pre>
+rules  = ["~/harness/kit/rules/tdd", "mainstay:rules/clean-code"]   <span class="c"># files or folders of markdown files, by path or from a plugin</span>
+skills = ["tdd", "mainstay:clean-code"]                             <span class="c"># names, paths of skill folders, or from a plugin</span></pre>
 
 <h3 id="rules">Rules</h3>
-<p><code>[roles.&lt;role&gt;] rules</code> lists the rules the role always reads: files, or folders of markdown files.</p>
+<p><code>[roles.&lt;role&gt;] rules</code> lists the rules the role always reads: files, or folders of markdown files, named by path or <a href="#rules-plugin">from a plugin</a>.</p>
 <ul>
   <li>A rule is a markdown file of plain text, one rule per file. Its id is its file name without <code>.md</code>. The file says nothing of Runwright.</li>
   <li>A folder gives every markdown file it holds, subfolders included (a linked subfolder is not entered).</li>
@@ -1378,28 +1382,68 @@ skills = ["tdd", "clean-code"]                                           <span c
 <p><code>[roles.&lt;role&gt;] skills</code> lists the skills the role loads before it starts. A skill is a folder that holds a <code>SKILL.md</code>. An entry is:</p>
 <ul>
   <li><b>a name</b>, looked up in the folders of <code>[skills] paths</code>, in their order: the first folder that holds <code>&lt;name&gt;/SKILL.md</code> wins;</li>
-  <li><b>or a path</b>, the folder of the skill.</li>
+  <li><b>a path</b>, the folder of the skill;</li>
+  <li><b>or a skill of a plugin</b>, <code>&lt;plugin&gt;:&lt;skill&gt;</code>.</li>
 </ul>
 <pre>[skills]
 paths = ["~/.claude/skills", "~/.agents/skills"]   <span class="c"># the default</span></pre>
 <p>The prompt names each skill with the path of its <code>SKILL.md</code>: an agent tool that has no skill of that name reads the file.</p>
+
+<h3 id="rules-plugin">From a plugin</h3>
+<p>A rule or a skill that comes in a Claude Code plugin is named by the plugin, never by the folder it is in: <code>"&lt;plugin&gt;:&lt;path in the plugin&gt;"</code> in <code>rules</code> (a file or a folder), <code>"&lt;plugin&gt;:&lt;skill&gt;"</code> in <code>skills</code>. Runwright finds the installed version each time it reads a role's instructions, so the next run after an upgrade of the plugin reads the new one, and the config does not change.</p>
+<ul>
+  <li>The plugin must be installed for the user, not for one project only.</li>
+  <li>Two installed plugins of one name are told apart by their marketplace: <code>&lt;plugin&gt;@&lt;marketplace&gt;:…</code>.</li>
+  <li>Paths and plugins mix freely, in one list.</li>
+</ul>
 
 <h3 id="rules-layers">The closest layer wins</h3>
 <p><code>rules</code> and <code>skills</code> are settings like the others, read in the plugin's defaults (empty), then the machine's file, then the project's.</p>
 <ul>
   <li>Named in <code>~/.runwright/config.toml</code>, they apply to every project of the machine.</li>
   <li>A list given in a project's <code>.runwright/config.toml</code> replaces the machine's, for that role and that key. A project shared with a team commits its rules and names them by relative paths.</li>
-  <li><code>[agents.first-mate]</code> and <code>[agents.captain]</code> take the same two keys. The first-mate's are read from the machine's file alone, by absolute paths.</li>
+  <li><code>[agents.first-mate]</code> and <code>[agents.captain]</code> take the same two keys. The first-mate's are read from the machine's file alone, by absolute paths or from a plugin.</li>
 </ul>
 <p>What cannot be read never stops a run. <code>runwright doctor</code> warns of each entry it cannot find (<code>rules and skills</code>), and <code>runwright launch</code> and <code>runwright next</code> print it at the start of a run. <code>runwright instructions --role &lt;role&gt;</code> shows what the role will read. A run's fingerprint lists the rules and skills of its roles.</p>
 
-<h3 id="rules-example">An example to start from</h3>
-<p>The machine's file and each project's file carry, commented, one example: the harness <code>https://github.com/bdridi/harness</code> attached to each role. It comes from <code>config/example.toml</code> in the plugin, and <code>runwright config --complete</code> (<code>--machine</code> for the machine's file) writes it in a file that lacks it. To use it:</p>
-<pre>git clone https://github.com/bdridi/harness ~/harness &amp;&amp; ~/harness/install   <span class="c"># links its skills into ~/.claude/skills</span></pre>
-<p>Then uncomment, for each role you want, its header and its <code>rules</code> and <code>skills</code> lines:</p>
+<h3 id="rules-example">An example to start from: the harness</h3>
+<p>The harness <code>https://github.com/bdridi/harness</code> holds rules and skills on how software is built: BDD, TDD, clean code, DDD, UX. There are two ways to attach it. Both give the roles the same rules and skills; choose one.</p>
+<div class="tbl"><table>
+<thead><tr><th></th><th>The plugin <code>mainstay</code></th><th>A clone</th></tr></thead>
+<tbody>
+<tr><td>Choose it</td><td>to use the harness as it is</td><td>to read it, change it and make it yours</td></tr>
+<tr><td>In the config</td><td><code>mainstay:rules/tdd</code></td><td><code>~/harness/kit/rules/tdd</code></td></tr>
+<tr><td>To update</td><td><code>claude plugin marketplace update bdridi</code>, then <code>claude plugin update mainstay@bdridi</code></td><td><code>git pull</code>; your own edits are read at the next run</td></tr>
+</tbody></table></div>
+<p><b>With the plugin.</b> While no role of the machine's file names a rule or a skill, <code>/runwright:setup</code> says the roles are bare and offers the harness. One yes installs <code>mainstay</code> and attaches it to the product, architect, developer, diagnoser and reviewer roles; a no changes nothing, and the offer comes back at the next setup. By hand:</p>
+<pre>claude plugin marketplace add bdridi/agent-plugins
+claude plugin install mainstay@bdridi
+runwright config --attach-example   <span class="c"># makes the lines of the five roles active in ~/.runwright/config.toml</span></pre>
+<p>To choose role by role instead, leave out the last command. The machine's file and each project's file carry the example as comments (it comes from <code>config/example.toml</code> in the plugin, and <code>runwright config --complete</code>, <code>--machine</code> for the machine's file, writes it in a file that lacks it): uncomment, for each role you want, its header and its <code>rules</code> and <code>skills</code> lines.</p>
 <pre>[roles.reviewer]
-rules = ["~/harness/kit/rules/tdd", "~/harness/kit/rules/clean-code", "~/harness/kit/rules/ddd"]</pre>
-<p>Nothing is read while the lines stay commented. Runwright reads nothing of that harness on its own: any other folder of rules and skills is attached the same way.</p>
+rules = ["mainstay:rules/tdd", "mainstay:rules/clean-code", "mainstay:rules/ddd"]</pre>
+<p><b>With a clone.</b> Clone it where you like, then run its <code>install</code>: it links the skills into <code>~/.claude/skills</code>, where a role finds them by name, and makes <code>~/.claude/CLAUDE.md</code> import the harness's meditations.</p>
+<pre>git clone https://github.com/bdridi/harness ~/harness &amp;&amp; ~/harness/install</pre>
+<p>Then name the folders by path in <code>~/.runwright/config.toml</code>, for each role you want:</p>
+<pre>[roles.product]
+rules  = ["~/harness/kit/rules/bdd", "~/harness/kit/rules/ux"]
+skills = ["ux"]
+
+[roles.architect]
+rules  = ["~/harness/kit/rules/ddd"]
+skills = ["ddd"]
+
+[roles.developer]
+rules  = ["~/harness/kit/rules/tdd", "~/harness/kit/rules/clean-code", "~/harness/kit/rules/ddd"]
+skills = ["tdd", "clean-code"]
+
+[roles.diagnoser]
+rules  = ["~/harness/kit/rules/tdd"]
+skills = ["tdd"]
+
+[roles.reviewer]
+rules  = ["~/harness/kit/rules/tdd", "~/harness/kit/rules/clean-code", "~/harness/kit/rules/ddd"]</pre>
+<p>Use the plugin or <code>install</code>, not both, or every skill shows twice in Claude Code. A clone already attached keeps working: Runwright never rewrites your paths. Any other folder of rules and skills is attached the same way, and <code>runwright instructions --role developer</code> shows what a role will read.</p>
 </section>
 
 <section aria-labelledby="operations">
@@ -1669,13 +1713,14 @@ path = "/Users/me/code/shop"    <span class="c"># son dossier principal</span></
 <h3 id="fr-own-rules">Vos propres règles et skills</h3>
 <p>Runwright est livré nu : un rôle a son propre skill et sa méthode, et aucune règle sur la façon de construire un logiciel. Vous attachez les vôtres, rôle par rôle, dans <code>~/.runwright/config.toml</code> : tous les projets de la machine les lisent, et les fichiers restent là où vous les rangez.</p>
 <pre><span class="k">[roles.developer]</span>
-rules  = ["~/rules/tdd.md", "~/rules/clean-code"]   <span class="c"># des fichiers, ou des dossiers de fichiers markdown</span>
-skills = ["tdd"]                                    <span class="c"># des noms, ou des chemins de dossiers de skill</span></pre>
+rules  = ["~/rules/tdd.md", "mainstay:rules/clean-code"]   <span class="c"># des fichiers ou des dossiers de fichiers markdown, par chemin ou depuis un plugin</span>
+skills = ["tdd", "mainstay:clean-code"]                    <span class="c"># des noms, des chemins de dossiers de skills, ou depuis un plugin</span></pre>
 <ul>
   <li><b>Une règle</b> est un fichier markdown, une règle par fichier ; son nom de fichier, sans <code>.md</code>, est son id. Son texte est écrit dans le prompt du rôle : gardez-le court.</li>
   <li><b>Un skill</b> est un dossier avec un <code>SKILL.md</code>. Un nom est cherché dans <code>[skills] paths</code> (<code>~/.claude/skills</code>, puis <code>~/.agents/skills</code>, par défaut) ; le rôle le charge avant de commencer.</li>
   <li><code>[agents.first-mate]</code> et <code>[agents.captain]</code> prennent les deux mêmes clés. Le <code>.runwright/config.toml</code> d'un projet peut donner sa propre liste pour un rôle : elle remplace celle de la machine, et un chemin relatif part du dossier du projet.</li>
 </ul>
+<p>Pas encore de règles à vous ? Tant qu'aucun rôle n'en nomme, <code>/runwright:setup</code> propose le harness <code>https://github.com/bdridi/harness</code> : un oui installe son plugin <code>mainstay</code> et l'attache à cinq rôles, un non ne change rien. Vous pouvez aussi le cloner et nommer ses fichiers par leur chemin : <a href="#fr-rules-example">les deux façons sont décrites ici</a>.</p>
 <p><code>runwright instructions --role developer</code> montre ce que le rôle lira ; <code>runwright doctor</code> signale un chemin ou un nom introuvable, et un lancement le dit aussi.</p>
 
 <h3 id="fr-init-project">Préparer un projet</h3>
@@ -1965,6 +2010,7 @@ lanes = 3
 <tbody>
 <tr><td><code>runwright config --effective [--project p] [--issue N]</code></td><td>lecture seule : chaque valeur effective, sa couche et ce qu'elle recouvre ; avec <code>--issue</code>, le workflow, la confiance et les gates qu'un lancement résoudrait, et pourquoi.</td></tr>
 <tr><td><code>runwright config --complete [--machine] [--project p]</code></td><td>ajoute au fichier du projet (ou de la machine) chaque réglage qui lui manque, en commentaire avec son défaut. Ne change aucune valeur ; rejouable.</td></tr>
+<tr><td><code>runwright config --attach-example</code></td><td>rend actifs, dans le fichier de la machine, les règles et les skills du harness d'exemple pour cinq rôles, quand aucun rôle n'en nomme. Demande le plugin <code>mainstay</code>.</td></tr>
 <tr><td><code>runwright instructions --role &lt;role|first-mate|captain&gt; [--project p]</code></td><td>lecture seule : ce que lit un tour de ce rôle (cœur, méthode, fichiers des couches et leur préséance, les skills et les règles que sa config nomme, ligne des specs).</td></tr>
 <tr><td><code>runwright workflows [--project p]</code></td><td>liste et valide chaque workflow de chaque couche ; un fichier invalide affiche <code>INVALID</code>, son chemin et sa ligne, et sort avec 1. <code>--project</code> est accepté par compatibilité : le projet est le dossier courant.</td></tr>
 </tbody></table></div>
@@ -2612,7 +2658,7 @@ model = "opus"</pre>
 <h3 id="fr-roles-agents">Le first-mate et le captain</h3>
 <p>Les deux agents ne sont pas dans la table des rôles. Chacun a un cœur et une méthode comme un rôle (<code>skills/first-mate/</code>, <code>skills/captain/</code>), changés par les mêmes fichiers (<code>first-mate.override.md</code>, <code>captain.extend.md</code>…). Leurs réglages sont dans <code>[agents.first-mate]</code> et <code>[agents.captain]</code> : <code>model</code> (<code>opus</code> par défaut pour les deux), <code>rules</code> et <code>skills</code>.</p>
 <ul>
-  <li><b>Le first-mate</b> sert tous les projets : <code>[agents.first-mate]</code> n'est lu que dans le fichier de la machine, et ses règles et skills sont nommés par des chemins absolus.</li>
+  <li><b>Le first-mate</b> sert tous les projets : <code>[agents.first-mate]</code> n'est lu que dans le fichier de la machine, et ses règles et skills sont nommés par des chemins absolus ou depuis un plugin.</li>
   <li><b>Un captain</b> appartient à un projet : <code>[agents.captain]</code> est lu dans le fichier de la machine, puis dans celui du projet.</li>
 </ul>
 <p>Tous deux lancent <code>runwright instructions --role first-mate</code> ou <code>--role captain</code> à chaque réveil, et lisent ce qu'il affiche.</p>
@@ -2620,14 +2666,14 @@ model = "opus"</pre>
 
 <section aria-labelledby="fr-harness">
 <h2 id="fr-harness">Règles et skills</h2>
-<p>Runwright est livré nu. Un rôle a son cœur et sa méthode, et aucune règle sur la façon de construire du logiciel. Les règles et les skills sont les vôtres : ils restent là où vous les rangez sur le disque, et la config nomme, rôle par rôle, ceux qu'un rôle lit. Par défaut, un rôle n'en a aucun.</p>
+<p>Runwright est livré nu. Un rôle a son cœur et sa méthode, et aucune règle sur la façon de construire du logiciel. Les règles et les skills sont les vôtres : ils restent là où vous les rangez, sur le disque ou dans un plugin Claude Code, et la config nomme, rôle par rôle, ceux qu'un rôle lit. Par défaut, un rôle n'en a aucun.</p>
 <pre><span class="c"># ~/.runwright/config.toml</span>
 [roles.developer]
-rules  = ["~/harness/kit/rules/tdd", "~/harness/kit/rules/clean-code"]   <span class="c"># des fichiers, ou des dossiers de fichiers markdown</span>
-skills = ["tdd", "clean-code"]                                           <span class="c"># des noms, ou des chemins de dossiers de skills</span></pre>
+rules  = ["~/harness/kit/rules/tdd", "mainstay:rules/clean-code"]   <span class="c"># des fichiers ou des dossiers de fichiers markdown, par chemin ou depuis un plugin</span>
+skills = ["tdd", "mainstay:clean-code"]                             <span class="c"># des noms, des chemins de dossiers de skills, ou depuis un plugin</span></pre>
 
 <h3 id="fr-rules">Règles</h3>
-<p><code>[roles.&lt;role&gt;] rules</code> liste les règles que le rôle lit toujours : des fichiers, ou des dossiers de fichiers markdown.</p>
+<p><code>[roles.&lt;role&gt;] rules</code> liste les règles que le rôle lit toujours : des fichiers, ou des dossiers de fichiers markdown, nommés par leur chemin ou <a href="#fr-rules-plugin">depuis un plugin</a>.</p>
 <ul>
   <li>Une règle est un fichier markdown de texte simple, une règle par fichier. Son id est le nom du fichier sans <code>.md</code>. Le fichier ne dit rien de Runwright.</li>
   <li>Un dossier donne tous les fichiers markdown qu'il contient, sous-dossiers compris (un sous-dossier lié n'est pas parcouru).</li>
@@ -2641,28 +2687,68 @@ skills = ["tdd", "clean-code"]                                           <span c
 <p><code>[roles.&lt;role&gt;] skills</code> liste les skills que le rôle charge avant de commencer. Un skill est un dossier qui contient un <code>SKILL.md</code>. Une entrée est :</p>
 <ul>
   <li><b>un nom</b>, cherché dans les dossiers de <code>[skills] paths</code>, dans leur ordre : le premier dossier qui contient <code>&lt;nom&gt;/SKILL.md</code> l'emporte ;</li>
-  <li><b>ou un chemin</b>, le dossier du skill.</li>
+  <li><b>un chemin</b>, le dossier du skill ;</li>
+  <li><b>ou un skill d'un plugin</b>, <code>&lt;plugin&gt;:&lt;skill&gt;</code>.</li>
 </ul>
 <pre>[skills]
 paths = ["~/.claude/skills", "~/.agents/skills"]   <span class="c"># le défaut</span></pre>
 <p>Le prompt nomme chaque skill avec le chemin de son <code>SKILL.md</code> : un outil d'agent qui n'a pas de skill de ce nom lit le fichier.</p>
+
+<h3 id="fr-rules-plugin">Depuis un plugin</h3>
+<p>Une règle ou un skill livré dans un plugin Claude Code se nomme par le plugin, jamais par le dossier où il se trouve : <code>"&lt;plugin&gt;:&lt;chemin dans le plugin&gt;"</code> dans <code>rules</code> (un fichier ou un dossier), <code>"&lt;plugin&gt;:&lt;skill&gt;"</code> dans <code>skills</code>. Runwright retrouve la version installée chaque fois qu'il lit les instructions d'un rôle : le premier run après une mise à jour du plugin lit la nouvelle, et la config ne change pas.</p>
+<ul>
+  <li>Le plugin doit être installé pour l'utilisateur, pas pour un seul projet.</li>
+  <li>Deux plugins installés du même nom se distinguent par leur marketplace : <code>&lt;plugin&gt;@&lt;marketplace&gt;:…</code>.</li>
+  <li>Chemins et plugins se mélangent librement, dans une même liste.</li>
+</ul>
 
 <h3 id="fr-rules-layers">La couche la plus proche l'emporte</h3>
 <p><code>rules</code> et <code>skills</code> sont des réglages comme les autres, lus dans les défauts du plugin (vides), puis dans le fichier de la machine, puis dans celui du projet.</p>
 <ul>
   <li>Nommés dans <code>~/.runwright/config.toml</code>, ils valent pour tous les projets de la machine.</li>
   <li>Une liste donnée dans le <code>.runwright/config.toml</code> d'un projet remplace celle de la machine, pour ce rôle et cette clé. Un projet partagé avec une équipe commite ses règles et les nomme par des chemins relatifs.</li>
-  <li><code>[agents.first-mate]</code> et <code>[agents.captain]</code> prennent les deux mêmes clés. Celles du first-mate ne sont lues que dans le fichier de la machine, par des chemins absolus.</li>
+  <li><code>[agents.first-mate]</code> et <code>[agents.captain]</code> prennent les deux mêmes clés. Celles du first-mate ne sont lues que dans le fichier de la machine, par des chemins absolus ou depuis un plugin.</li>
 </ul>
 <p>Ce qui ne peut pas être lu n'arrête jamais un run. <code>runwright doctor</code> signale chaque entrée qu'il ne trouve pas (<code>rules and skills</code>), et <code>runwright launch</code> et <code>runwright next</code> l'affichent au démarrage d'un run. <code>runwright instructions --role &lt;role&gt;</code> montre ce que le rôle lira. L'empreinte d'un run liste les règles et les skills de ses rôles.</p>
 
-<h3 id="fr-rules-example">Un exemple pour démarrer</h3>
-<p>Le fichier de la machine et celui de chaque projet portent, en commentaire, un exemple : le harness <code>https://github.com/bdridi/harness</code> attaché à chaque rôle. Il vient de <code>config/example.toml</code> dans le plugin, et <code>runwright config --complete</code> (<code>--machine</code> pour le fichier de la machine) l'écrit dans un fichier qui ne l'a pas. Pour l'utiliser :</p>
-<pre>git clone https://github.com/bdridi/harness ~/harness &amp;&amp; ~/harness/install   <span class="c"># lie ses skills dans ~/.claude/skills</span></pre>
-<p>Puis décommentez, pour chaque rôle voulu, son en-tête et ses lignes <code>rules</code> et <code>skills</code> :</p>
+<h3 id="fr-rules-example">Un exemple pour démarrer : le harness</h3>
+<p>Le harness <code>https://github.com/bdridi/harness</code> contient des règles et des skills sur la façon de construire du logiciel : BDD, TDD, clean code, DDD, UX. Il s'attache de deux façons. Les deux donnent aux rôles les mêmes règles et les mêmes skills ; choisissez-en une.</p>
+<div class="tbl"><table>
+<thead><tr><th></th><th>Le plugin <code>mainstay</code></th><th>Un clone</th></tr></thead>
+<tbody>
+<tr><td>À choisir</td><td>pour utiliser le harness tel quel</td><td>pour le lire, le modifier et en faire le vôtre</td></tr>
+<tr><td>Dans la config</td><td><code>mainstay:rules/tdd</code></td><td><code>~/harness/kit/rules/tdd</code></td></tr>
+<tr><td>Mettre à jour</td><td><code>claude plugin marketplace update bdridi</code>, puis <code>claude plugin update mainstay@bdridi</code></td><td><code>git pull</code> ; vos modifications sont lues au run suivant</td></tr>
+</tbody></table></div>
+<p><b>Avec le plugin.</b> Tant qu'aucun rôle du fichier de la machine ne nomme de règle ni de skill, <code>/runwright:setup</code> dit que les rôles sont nus et propose le harness. Un oui installe <code>mainstay</code> et l'attache aux rôles product, architect, developer, diagnoser et reviewer ; un non ne change rien, et la proposition revient au setup suivant. À la main :</p>
+<pre>claude plugin marketplace add bdridi/agent-plugins
+claude plugin install mainstay@bdridi
+runwright config --attach-example   <span class="c"># rend actives les lignes des cinq rôles dans ~/.runwright/config.toml</span></pre>
+<p>Pour choisir rôle par rôle, laissez de côté la dernière commande. Le fichier de la machine et celui de chaque projet portent l'exemple en commentaire (il vient de <code>config/example.toml</code> dans le plugin, et <code>runwright config --complete</code>, <code>--machine</code> pour le fichier de la machine, l'écrit dans un fichier qui ne l'a pas) : décommentez, pour chaque rôle voulu, son en-tête et ses lignes <code>rules</code> et <code>skills</code>.</p>
 <pre>[roles.reviewer]
-rules = ["~/harness/kit/rules/tdd", "~/harness/kit/rules/clean-code", "~/harness/kit/rules/ddd"]</pre>
-<p>Rien n'est lu tant que les lignes restent commentées. Runwright ne lit rien de ce harness de lui-même : tout autre dossier de règles et de skills s'attache de la même façon.</p>
+rules = ["mainstay:rules/tdd", "mainstay:rules/clean-code", "mainstay:rules/ddd"]</pre>
+<p><b>Avec un clone.</b> Clonez-le où vous voulez, puis lancez son <code>install</code> : il lie les skills dans <code>~/.claude/skills</code>, où un rôle les trouve par leur nom, et fait importer les méditations du harness par <code>~/.claude/CLAUDE.md</code>.</p>
+<pre>git clone https://github.com/bdridi/harness ~/harness &amp;&amp; ~/harness/install</pre>
+<p>Puis nommez les dossiers par leur chemin dans <code>~/.runwright/config.toml</code>, pour chaque rôle voulu :</p>
+<pre>[roles.product]
+rules  = ["~/harness/kit/rules/bdd", "~/harness/kit/rules/ux"]
+skills = ["ux"]
+
+[roles.architect]
+rules  = ["~/harness/kit/rules/ddd"]
+skills = ["ddd"]
+
+[roles.developer]
+rules  = ["~/harness/kit/rules/tdd", "~/harness/kit/rules/clean-code", "~/harness/kit/rules/ddd"]
+skills = ["tdd", "clean-code"]
+
+[roles.diagnoser]
+rules  = ["~/harness/kit/rules/tdd"]
+skills = ["tdd"]
+
+[roles.reviewer]
+rules  = ["~/harness/kit/rules/tdd", "~/harness/kit/rules/clean-code", "~/harness/kit/rules/ddd"]</pre>
+<p>Utilisez le plugin ou <code>install</code>, pas les deux, sinon chaque skill apparaît deux fois dans Claude Code. Un clone déjà attaché continue de marcher : Runwright ne réécrit jamais vos chemins. Tout autre dossier de règles et de skills s'attache de la même façon, et <code>runwright instructions --role developer</code> montre ce qu'un rôle lira.</p>
 </section>
 
 <section aria-labelledby="fr-operations">
