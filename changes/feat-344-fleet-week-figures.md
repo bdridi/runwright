@@ -1,1 +1,0 @@
-Fleet: one line says how the factory did over the last 7 days (runs finished, share which arrived without you, median time of a build, amount spent), and the overview's Costs card no longer counts the steering twice
