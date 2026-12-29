@@ -1,6 +1,6 @@
 # Fleet week figures: one line says how the factory did over the last 7 days
 
-Source: the director, interactive shaping of 2026-12-29 (`shape-req-05c7`), agreed on a preview.
+Source: the director, interactive shaping of 2026-12-29 (`shape-req-05c7`), agreed on a preview. Architect's advice taken the same day.
 
 ## Problem
 
@@ -14,12 +14,16 @@ selected product's name) with four figures, and nothing else: no curve, no compa
 
 | Figure | Words under it | What it counts |
 |---|---|---|
-| 42 | runs finished | the runs that ended done or failed in the last 7 days |
-| 81 % | arrived without you · 34 of 42 | among them, the done runs during which no decision was asked of the director |
-| 23 min | median time of a build | the median duration of the done runs of the building family, among them |
-| $96.40 | spent · open the Costs | what the Costs page gives for the same 7 days and the same scope |
+| 42 | runs finished | the runs that ended done or failed in the period |
+| 81 % | arrived without you · 34 of 42 | among them, the done runs with no escalation held by the director and no gate parked for them |
+| 23 min | median time of a build | the median, from start to end, waits included, of the done runs of the building family among them |
+| $96.40 | spent · open the Costs | the cost of the period: for the whole factory what the Costs page gives for its week; for a product, its runs and its captain |
+
+The period is the Costs page's week: today and the six days before. A run belongs to the day it ended.
 
 A click on the cost opens Platform · Costs.
+
+What the first-mate passes on to the director by hand is recorded nowhere: "arrived without you" may flatter.
 
 ## Criteria
 
@@ -27,7 +31,9 @@ A click on the cost opens Platform · Costs.
 Given no product selected and, over the last 7 days, 42 runs ended (40 done, 2 failed), 34 of the done ones without
 any decision asked of the director, a median of 23 minutes for the done building runs and $96.40 spent, then the Fleet
 shows under "Factory" a panel "The last 7 days · all products" reading "42 runs finished", "81 % arrived without you ·
-34 of 42", "23 min median time of a build" and "$96.40 spent". A run that ended 8 days ago counts in none of them.
+34 of 42", "23 min median time of a build" and "$96.40 spent". A run that ended 8 days ago counts in none of them. A done run that was escalated to the director
+once, or whose merge gate was parked for them, is finished but did not arrive without them; one the first-mate
+unblocked alone did.
 
 **C2: one product.** `@fleet-week-figures-C2`
 Given bakery selected, with 31 runs ended, 26 of them done without the director, a median build of 19 minutes and

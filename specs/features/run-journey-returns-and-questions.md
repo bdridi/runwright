@@ -1,6 +1,6 @@
 # Run journey, returns and questions: what went back is a red wire, who was asked is a bubble
 
-Source: the director, interactive shaping of 2026-12-29 (`shape-req-05c7`), agreed on a preview.
+Source: the director, interactive shaping of 2026-12-29 (`shape-req-05c7`), agreed on a preview. Architect's advice taken the same day.
 
 ## Problem
 
@@ -19,9 +19,11 @@ On the canvas of `specs/features/run-journey-canvas.md`, two families, two place
   the line, so they do not cross. A step played again carries "played ×N".
 - **A question is a conversation: a bubble above the card of the step during which it was asked**, never a wire to
   another step (a question goes to a role, and that role may have no step in the workflow). One bubble per role asked,
-  in that role's colour, with the count: "asked the architect ×3". The director is "asked you ×1", in the brand colour.
-  A bubble with a question still unanswered pulses and reads "waits for an answer". A bubble never grows: 96 questions
-  to the architect are one bubble "×96".
+  in that role's colour, with the count: "asked the architect ×3". A question to the run's owner names who held it:
+  "asked you ×1" in the brand colour when it reached the director, else "asked the first-mate ×1" or "asked the captain
+  ×1". On a live run, a bubble with a question still unanswered pulses and reads "waits for an answer". A bubble never
+  grows and its count is exact whatever the length of the run: 96 questions to the architect are one bubble "×96".
+- **An ended run is still**: no wire is alive, no bubble pulses nor waits; the wires are all pale, the counts stay.
 - The journey's header counts both: "9 of 15 steps played · 4 detours · 7 questions".
 
 What was asked and answered stays in the Timeline tab; the "Detours" panel stays the list of the returns.
@@ -39,13 +41,17 @@ Given a run where `review` rejected twice, then `proof` came back red once, then
 sending the run back to `code`, then three wires arrive under `code`, one per step they leave, labelled "rejected
 ×2", "proof red ×1" and "CI red ×1 → back to code"; the wire from `wait_ci` is the only strong one, the two others are
 pale; no wire crosses another; `code` carries "played ×4". Given the system setting "reduce motion", no wire flows.
+Given the same run once done, then the three wires are pale, none flows, and no bubble pulses nor reads "waits for an
+answer".
 
 **C3: a question is a bubble, not a wire.** `@run-journey-returns-and-questions-C3`
 Given that run, where during `code` the developer asked the architect 3 times and the product once, that last question
-unanswered, and during `plan` the architect asked the product twice and the director once, then above `code` two
+unanswered, and during `plan` the architect asked the product twice and the owner once, a question that reached the director, then above `code` two
 bubbles read "asked the architect ×3" (teal) and "asked the product ×1 · waits for an answer" (purple, pulsing), above
 `plan` two bubbles read "asked the product ×2" and "asked you ×1"; no wire links `code` to `plan` for them; the
-header ends with "7 questions". Given a run with no question and no return, the canvas shows no bubble, no wire, and
+header ends with "7 questions". Given the owner's question was answered by the first-mate alone, its bubble reads
+"asked the first-mate ×1". Given a run where the developer asked the architect 96 times during `code`, one bubble
+reads "asked the architect ×96". Given a run with no question and no return, the canvas shows no bubble, no wire, and
 the header counts neither.
 
 **C4: a phone.** `@run-journey-returns-and-questions-C4`

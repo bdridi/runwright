@@ -23,7 +23,7 @@ screen.
   the policy", or what the policy did ("skipped by the policy").
 - **Role colours** are the former page's: architect teal, developer blue, reviewer orange, product purple, diagnoser
   pink. They colour the droid's tile and the word "agent", nothing else. The card's outline says the state: green
-  played, the playing colour for the step being played (`specs/features/playing-in-brand-colour.md`), red played and
+  played, the playing colour for the step being played (`specs/features/studio-title-and-playing-colour.md`), red played and
   not ok, dashed to come.
 - **The step being played** pulses and the wire that leads to it flows. A step played off the workflow's nominal path
   keeps its "off the path" mark, where it was played, as today.
