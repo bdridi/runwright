@@ -326,6 +326,32 @@ class WaitingTableTest(_BusyMachine):
         free = "OV.waiting = [{project:'acme/bakery', issue:44, lanes_taken:false}]; "
         self.assertEqual([row[5] for row in self.rows(free)], ["starts at the next round"])
 
+    def test_with_a_product_selected_only_its_issues_and_no_product_column(self):
+        """@fleet-waiting-table-C4"""
+        scoped = BAKERY_WAITS + "OV.waiting.push({project:'acme/tether', issue:7}); SCOPE = 'acme/bakery'; "
+        self.assertIn("Ready, waiting to start 2 ", _words(self.table(scoped)))
+        self.assertEqual(_labels(self.table(scoped), "th"), ["Issue", "Title", "Workflow", "Trust", "Why it waits"])
+        self.assertEqual([(row[0], len(row)) for row in self.rows(scoped)], [("#44", 5), ("#45", 5)])
+
+    def phone_styles(self):
+        styles = PAGE.read_text().partition("<style>")[2].partition("</style>")[0]
+        return "".join(re.findall(r"@media \(max-width:700px\) \{\n(.*?)\n\}", styles, re.S))
+
+    def test_on_a_phone_each_issue_is_a_card(self):
+        """@fleet-waiting-table-C4: number and reason, then the title, then product, workflow and trust."""
+        phone = self.phone_styles()
+        self.assertIn(".waits thead { display:none; }", phone)
+        for cell, area in [("issue", "1 / 1"), ("why", "1 / 2 / auto / 4"), ("title", "2 / 1 / auto / 4"),
+                           ("product", "3 / 1"), ("workflow", "3 / 1"), ("trust", "3 / 3")]:
+            self.assertRegex(phone, rf"\.waits \.{cell} \{{ grid-area:{area};")
+        self.assertIn(".waits .product + .workflow { grid-area:3 / 2; }", phone)
+        cells = re.findall(r'<td class="(\w+)"', self.table())
+        self.assertEqual(cells[:6], ["issue", "title", "product", "workflow", "trust", "why"])
+
+    def test_on_a_phone_the_number_is_a_target_of_44_pixels(self):
+        """@fleet-waiting-table-C4"""
+        self.assertRegex(self.phone_styles(), r"\.waits \.ext \{ [^}]*min-height:44px;")
+
     def test_the_line_under_factory_still_counts_them(self):
         """@fleet-waiting-table-C1"""
         self.assertIn("2 ready to start", _words(self.page()).partition("Needs a decision")[0])

@@ -193,6 +193,14 @@ svg.mk { width:16px; height:16px; vertical-align:-3px; flex:none; fill:none; str
   .journey .nd.on::after { animation:card-pulse 1.8s ease-out infinite; } @keyframes card-pulse { from { transform:scale(.97); opacity:.6; } to { transform:scale(1.045); opacity:0; } }
   .journey .wire.live line { animation:wire-flow .7s linear infinite; } @keyframes wire-flow { to { stroke-dashoffset:-14; } }
 }
+/* on a phone each waiting issue is a card: its number and why it waits, its title, then product, workflow and trust */
+@media (max-width:700px) {
+  .waits thead { display:none; } .waits table, .waits tbody { display:block; }
+  .waits tr { display:grid; grid-template-columns:auto 1fr auto; gap:4px 10px; padding:13px 14px; border-top:1px solid var(--soft); align-items:center; } .waits tr:first-child { border-top:0; } .waits td { padding:0; border:0; }
+  .waits .issue { grid-area:1 / 1; } .waits .why { grid-area:1 / 2 / auto / 4; text-align:right; } .waits .title { grid-area:2 / 1 / auto / 4; }
+  .waits .product { grid-area:3 / 1; color:var(--muted); } .waits .workflow { grid-area:3 / 1; color:var(--muted); } .waits .product + .workflow { grid-area:3 / 2; } .waits .trust { grid-area:3 / 3; }
+  .waits .ext { display:inline-flex; align-items:center; min-height:44px; }
+}
 /* on a phone the line is one chain going down, without mini-map nor arrows */
 @media (max-width:700px) {
   .journey .map, .journey .nav, .journey .stage::before, .journey .stage::after { display:none; }
@@ -484,11 +492,11 @@ function waitingTable(waiting) {
   return `<section class="panel waits"><div class="ph"><h2>Ready, waiting to start</h2>${count}${order}</div>${body}</section>`;
 }
 function waitingRows(waiting) {
-  return `<table><thead><tr><th>Issue</th><th>Title</th><th>Product</th><th>Workflow</th><th>Trust</th><th>Why it waits</th></tr></thead>
+  return `<table><thead><tr><th>Issue</th><th>Title</th>${SCOPE ? '' : '<th>Product</th>'}<th>Workflow</th><th>Trust</th><th>Why it waits</th></tr></thead>
     <tbody>${waiting.map(waitingRow).join('')}</tbody></table>`;
 }
 function waitingRow(w) {
-  return `<tr><td class="issue">${issueLink(w.project, w.issue)}</td><td class="title"><b>${esc(w.title || '')}</b></td><td class="product">${esc(productName(w.project))}</td><td class="workflow">${esc(w.workflow || '')}</td><td class="trust">${trustCell(w.trust)}</td><td class="why">${w.lanes_taken ? chip('its lanes are taken', 'ask') : '<span class="l">starts at the next round</span>'}</td></tr>`;
+  return `<tr><td class="issue">${issueLink(w.project, w.issue)}</td><td class="title"><b>${esc(w.title || '')}</b></td>${SCOPE ? '' : `<td class="product">${esc(productName(w.project))}</td>`}<td class="workflow">${esc(w.workflow || '')}</td><td class="trust">${trustCell(w.trust)}</td><td class="why">${w.lanes_taken ? chip('its lanes are taken', 'ask') : '<span class="l">starts at the next round</span>'}</td></tr>`;
 }
 /* The level the run is expected to start with, and who gives it when that is not the issue or its own run. */
 const TRUST_GIVERS = {mission:"the mission's", default:"the project's default"};
