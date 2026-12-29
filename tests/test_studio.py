@@ -68,7 +68,7 @@ class _BusyMachine(unittest.TestCase):
         script = page[page.index("<script>") + len("<script>"):page.index("document.addEventListener('click'")]
         given = ("const given = JSON.parse(require('fs').readFileSync(0, 'utf8')); OV = given.overview; "
                  f"DATA = given.data; ACTIVE = given.active; location.hash = {json.dumps(hash_)};")
-        play = f"process.stdout.write(JSON.stringify((() => {{ {body} }})()));"
+        play = f"(async () => process.stdout.write(JSON.stringify(await (() => {{ {body} }})())))();"
         active = self.get_json("/api/runs?status=active&per_page=100")["runs"]
         done = run_node("\n".join([FAKE_BROWSER, script, given, play]),
                         input=json.dumps({"overview": self.overview, "data": data, "active": active}),
@@ -504,6 +504,77 @@ class PortfolioTest(_BusyMachine):
 
     def test_a_product_with_a_failing_check_links_to_the_clinic(self):
         self.assertIn('<a href="#/platform/clinic"><span class="chip ask">1 warning</span></a>', self.portfolio())
+
+
+WEEK = {"project": "", "finished": 42, "unattended": 34, "unattended_share": 34 / 42, "build_seconds": 23 * 60,
+        "usd": 96.4}
+NOTHING_FINISHED = {"project": "", "finished": 0, "unattended": 0, "unattended_share": None, "build_seconds": None,
+                    "usd": 0}
+
+
+@unittest.skipUnless(shutil.which("node"), "node is not installed")
+class WeekPanelTest(_BusyMachine):
+    """The four figures of the last 7 days, on the Fleet."""
+
+    def page(self, week=WEEK, before=""):
+        return self.play(before + "return fleetPage();", data=week)
+
+    def panel(self, week=WEEK, before=""):
+        return re.search(r'<section class="panel week">.*?</section>', self.page(week, before), re.S).group(0)
+
+    def figures(self, week):
+        return _labels(self.panel(week), "b")
+
+    def test_four_figures_for_the_whole_factory(self):
+        """@fleet-week-figures-C1"""
+        self.assertEqual(_words(self.panel()), "The last 7 days · all products 42 runs finished "
+                         "81 % arrived without you · 34 of 42 23 min median time of a build $96.40 spent · open the Costs ↗")
+        self.assertIn("81\u00a0%", self.panel())
+
+    def test_the_panel_stands_between_the_factory_title_and_the_rest_of_the_fleet(self):
+        """@fleet-week-figures-C1"""
+        page = self.page()
+        self.assertLess(page.index("<h1>Factory</h1>"), page.index('class="panel week"'))
+        self.assertLess(page.index('class="panel week"'), page.index("Needs a decision</h2>"))
+
+    def test_with_a_product_selected_the_panel_has_its_name_and_figures(self):
+        """@fleet-week-figures-C2"""
+        bakery = {"project": "acme/bakery", "finished": 31, "unattended": 26, "unattended_share": 26 / 31,
+                  "build_seconds": 19 * 60, "usd": 61.75}
+        selected = "OV.aliases = {'acme/bakery':'bakery'}; SCOPE = 'acme/bakery'; "
+        self.assertEqual(_words(self.panel(bakery, selected)), "The last 7 days · bakery 31 runs finished "
+                         "84 % arrived without you · 26 of 31 19 min median time of a build $61.75 spent · open the Costs ↗")
+
+    def test_with_nothing_finished_there_is_no_share_nor_median(self):
+        """@fleet-week-figures-C3"""
+        self.assertEqual(self.figures(NOTHING_FINISHED), ["0", "—", "—", "$0.00"])
+        words = _words(self.panel(NOTHING_FINISHED))
+        self.assertIn("0 runs finished", words)
+        self.assertIn("arrived without you · 0 of 0", words)
+
+    def test_without_a_build_there_is_no_median(self):
+        """@fleet-week-figures-C3"""
+        self.assertEqual(self.figures({**WEEK, "build_seconds": None}), ["42", "81 %", "—", "$96.40"])
+
+    def test_one_run_is_said_in_the_singular(self):
+        """@fleet-week-figures-C1"""
+        one = {**WEEK, "finished": 1, "unattended": 1, "unattended_share": 1}
+        self.assertIn("1 run finished", _words(self.panel(one)))
+
+    def test_without_figures_there_is_no_panel(self):
+        self.assertNotIn('class="panel week"', self.page(None))
+
+    def test_the_fleet_reads_the_figures_of_the_selected_product(self):
+        """@fleet-week-figures-C2"""
+        asked = self.play("SCOPE = 'acme/bakery'; const asked = []; "
+                          "getJson = url => { asked.push(url); return Promise.resolve({}); }; "
+                          "return loadPage().then(() => asked);")
+        self.assertEqual(asked, ["/api/week?project=acme%2Fbakery"])
+
+    def test_figures_which_cannot_be_read_leave_the_fleet_without_them(self):
+        read = self.play("getJson = () => Promise.reject(new Error('503')); "
+                         "return loadPage().then(() => DATA);", data=WEEK)
+        self.assertIsNone(read)
 
 
 @unittest.skipUnless(shutil.which("node"), "node is not installed")
