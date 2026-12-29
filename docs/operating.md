@@ -1,7 +1,7 @@
 # Running Runwright day to day
 
 What runs where, the command for each need, and what to do when something is wrong. To install it, start with
-[the first try](getting-started.md); every command is in the [README](../README.md#commands).
+[the first try](getting-started.md); every command is in the [reference](reference.md#commands).
 
 ## How it works
 

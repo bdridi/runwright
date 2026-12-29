@@ -208,7 +208,7 @@ in `full`, nothing waits. The level comes from the issue's `Runwright Trust` fie
 
 ## 8. Fill the backlog
 
-The backlog is made of issues (`README.md`, *The backlog*). To group them, declare label prefixes in
+The backlog is made of issues ([reference](reference.md#the-backlog)). To group them, declare label prefixes in
 `.runwright/config.toml`: `[backlog] label_prefixes = ["journey:", "capability:"]`. Agents then use only existing labels
 with these prefixes and never create one; with `capability:`, a shaping creates `capability:<slug>` for each capability
 spec.
