@@ -121,8 +121,37 @@ class GroupedReturnsTest(_Returns):
             "const j = journeyOf(DATA); return wiresOf(returnsOf(DATA, j), j, true).map(wire => wire.label);", data=data))
 
 
+class PhoneMarkupTest(_Returns):
+    def lines(self, run):
+        """{step name: the red lines its card holds}."""
+        cards = self.journey(run).split('<div class="nd ')[1:]
+        found = {re.search(r'data-n="([^"]+)"', card).group(1): [_words(line) for line in re.findall(
+            r'<div class="ret">(.*?)</div>', card)] for card in cards}
+        return {name: lines for name, lines in found.items() if lines}
+
+    def test_each_card_a_wire_leaves_holds_its_line_which_says_where_it_leads(self):
+        """@run-journey-returns-and-questions-C4"""
+        self.assertEqual({"proof": ["↩ proof red ×1 → back to code"], "review": ["↩ rejected ×2 → back to code"],
+                          "wait_ci": ["↩ CI red ×1 → back to code"]}, self.lines(FOUR_RETURNS))
+
+    def test_the_line_of_an_only_return_is_short_and_says_where_it_leads_on_a_done_run_too(self):
+        """@run-journey-returns-and-questions-C4"""
+        self.assertEqual({"review": ["↩ rejected ×1 → back to code"]}, self.lines(ONE_RETURN))
+        self.assertEqual(3, len(self.lines(DONE)))
+
+
 class ReturnStylesheetTest(unittest.TestCase):
     CSS = PAGE.read_text().split("<style>")[1].split("</style>")[0]
+
+    def test_on_a_phone_no_wire_is_drawn_and_the_cards_hold_the_lines_and_the_bubbles(self):
+        """@run-journey-returns-and-questions-C4"""
+        phone, wide = blocks(self.CSS, "max-width:700px")
+        self.assertIn(".journey .ret { display:none; }", wide)
+        for rule in (".journey .backs { display:none; }", ".journey .ret { display:block;",
+                     ".journey .sats, .journey .sats.stack { position:static; flex-direction:row; flex-wrap:wrap;",
+                     ".journey .sats::after { display:none; }", ".journey .scroller.asks { padding-top:16px; }"):
+            with self.subTest(rule):
+                self.assertIn(rule, phone)
 
     def test_a_wire_flows_only_without_reduced_motion(self):
         """@run-journey-returns-and-questions-C2"""

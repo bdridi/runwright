@@ -226,7 +226,9 @@ svg.mk { width:16px; height:16px; vertical-align:-3px; flex:none; fill:none; str
 .journey .sat .tile { width:24px; height:24px; border-radius:50%; background:color-mix(in srgb, var(--q) 15%, var(--panel)); color:var(--q); } .journey .sat .tile svg { width:14px; height:14px; }
 .journey .sat b { color:var(--q); } .journey .sat em { font-style:normal; font-weight:700; color:var(--q); }
 .journey .scroller.asks { padding-top:calc(46px + 38px * var(--stack)); }
-/* a return: a red dotted wire under the line, from the step that sent back to the step played again */
+/* a return: a red dotted wire under the line, from the step that sent back to the step played again; on a phone, a line
+   in the card the wire leaves */
+.journey .ret { display:none; }
 .journey .backs { position:relative; } .journey .backs svg { display:block; overflow:visible; }
 .journey .back { fill:none; stroke:var(--bad); stroke-width:2.5; stroke-dasharray:7 6; } .journey .backs marker path { fill:var(--bad); }
 .journey .back.old { opacity:.5; stroke-width:2; }
@@ -253,6 +255,11 @@ svg.mk { width:16px; height:16px; vertical-align:-3px; flex:none; fill:none; str
   .journey .scroller { overflow:visible; padding:16px 14px; } .journey .flow { flex-direction:column; align-items:stretch; width:auto; }
   .journey .nd { width:auto; min-height:0; } .journey .nd:hover { transform:none; } .journey .wire { transform:rotate(90deg); align-self:center; margin:22px 0; } .journey .end { width:auto; }
   .journey .legend { gap:6px 14px; }
+  .journey .backs { display:none; }
+  .journey .ret { display:block; margin:10px 12px 0; padding:5px 10px; border-radius:8px; background:var(--bad-bg); color:var(--bad-fg); border:1px dashed var(--bad); font-size:12.5px; font-weight:600; }
+  .journey .scroller.asks { padding-top:16px; }
+  .journey .sats, .journey .sats.stack { position:static; flex-direction:row; flex-wrap:wrap; white-space:normal; margin:12px 12px 0; }
+  .journey .sats::after { display:none; }
 }
 pre.raw { margin:6px 0 0; padding:8px 10px; border-radius:8px; background:var(--soft); font-size:12px; white-space:pre-wrap; word-break:break-word; }
 
@@ -784,7 +791,7 @@ function wiresOf(returns, journey, live) {
   const wires = [...pairs.values()].map(same => {
     const {from, to} = same[0], alive = live && same.includes(returns.at(-1));
     return {from, to, fromAt:at(from), toAt:at(to), live:alive,
-      label:live && returns.length === 1 ? sentenceOf(same[0]) : shortLabel(same, alive)};
+      label:live && returns.length === 1 ? sentenceOf(same[0]) : shortLabel(same, alive), inCard:`↩ ${shortLabel(same, true)}`};
   });
   placeEnds(wires, journey.steps);
   return levelled(wires);
@@ -922,7 +929,8 @@ function minimap(journey) {
 /* The canvas: from where the run started to its end, one card per step, each wired to the next. */
 function canvas(d, journey, focus, wires) {
   const bubbles = bubblesOf(journey.steps, d.questions);
-  const cards = journey.steps.map((step, index) => wire(wireState(step, wires)) + card(step, index, journey.steps.length, d.events, bubbles[index])).join('');
+  const notes = (step, index) => ({bubbles:bubbles[index], leaving:wires.filter(back => back.from === step.name)});
+  const cards = journey.steps.map((step, index) => wire(wireState(step, wires)) + card(step, index, journey.steps.length, d.events, notes(step, index))).join('');
   const stack = Math.max(0, ...bubbles.map(({rows, stacked}) => stacked ? rows.length : Math.min(rows.length, 1)));
   const done = d.run.status === 'done';
   return `<div class="stage"><div class="scroller${stack ? ' asks' : ''}"${stack ? ` style="--stack:${stack}"` : ''} data-run="${esc(d.run.id)}" data-step="${esc(focus?.step.name || '')}" tabindex="0" role="region" aria-label="The steps of the run, in order"><div class="flow">
@@ -940,12 +948,12 @@ function endWords(run, journey) {
    living return leads to the step being played, that return flows and the wire of the line is solid. */
 const wireState = (step, wires) => step.state === 'on' && !wires.some(back => back.live && back.to === step.name) ? 'live' : step.state === 'to' ? '' : 'done';
 const wire = state => `<svg class="wire${state ? ' ' + state : ''}" viewBox="0 0 58 14" aria-hidden="true"><line x1="7" y1="7" x2="51" y2="7"/><circle cx="4" cy="7" r="3"/><circle cx="54" cy="7" r="3"/></svg>`;
-function card(step, index, total, events, bubbles = {rows:[], stacked:false}) {
+function card(step, index, total, events, {bubbles = {rows:[], stacked:false}, leaving = []} = {}) {
   const kind = kindOf(step.node), role = kind === 'agent' ? ` r-${esc(step.node.target)}` : '';
   return `<div class="nd ${kind}${role} ${step.state}" data-n="${esc(step.name)}">${cardMark(step)}${sats(bubbles)}
     <div class="hd"><span class="tile">${icon(kind)}</span><span><span class="kd">${kind}</span><b class="nm m">${esc(step.name)}</b></span>${badge(step.state)}</div>
     <div class="who">${whoWords(step, events)}</div>
-    ${repoLines(step)}${step.state === 'q' && !step.perRepo ? `<div class="held">${MARK.q[0]}</div>` : ''}
+    ${repoLines(step)}${step.state === 'q' && !step.perRepo ? `<div class="held">${MARK.q[0]}</div>` : ''}${leaving.map(back => `<div class="ret">${esc(back.inCard)}</div>`).join('')}
     <div class="ft"><span>step ${index + 1} of ${total}</span><b>${step.played.length ? dur(step.seconds) : ''}</b></div></div>`;
 }
 /* What a card says above itself: that its step is off the path, and how many times it was played when more than once. */
