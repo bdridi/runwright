@@ -61,7 +61,7 @@ from datetime import datetime, timezone
 from urllib.parse import parse_qs, unquote, urlparse
 
 from runwright import doctor_report, quota, waiting_snapshot
-from runwright.dashboard import box_office, issue_cost, programme, run_list
+from runwright.dashboard import box_office, issue_cost, programme, run_list, week
 from runwright.dashboard.at_work import with_workers
 from runwright.dashboard.flow import flow_of
 from runwright.dashboard.progress import with_progress
@@ -611,6 +611,8 @@ def _api(connection, path, query, capacity=None, dock_path=None, lanes=None, doc
                         waiting_path)
     if path == "/api/costs":
         return costs_report(connection, query.get("project", ""), capacity)
+    if path == "/api/week":
+        return week.figures(connection, query.get("project", ""))
     if path == "/api/runs":
         page = run_list.page(connection, query)
         return {**page, "runs": with_progress(connection, page["runs"])}
