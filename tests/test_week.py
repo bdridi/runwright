@@ -52,6 +52,11 @@ class _Database(unittest.TestCase):
         self.write("INSERT INTO events(run_id, at, kind, data_json) VALUES (?,?,?,?)",
                    (run_id, at, kind, json.dumps(data)))
 
+    def spend(self, usd, run_id=None, agent=None, ago=0, today=TODAY):
+        """A cost line of a run or of a steering session, `ago` days before today."""
+        self.write("INSERT INTO costs(run_id, agent, usd, day) VALUES (?,?,?,?)",
+                   (run_id, agent, usd, moment(ago, today=today)[:10]))
+
     def figures(self, project="", today=TODAY):
         with closing(sqlite3.connect(f"file:{self.path.as_posix()}?mode=ro", uri=True)) as connection:
             connection.row_factory = sqlite3.Row
@@ -176,6 +181,32 @@ class BuildTimeTest(_Database):
         """@fleet-week-figures-C3"""
         self.build(5, family="shaping")
         self.assertIsNone(self.figures()["build_seconds"])
+
+
+class SpentTest(_Database):
+    def test_the_factory_spent_its_runs_and_its_steering_each_counted_once(self):
+        """@fleet-week-figures-C1"""
+        run_id = self.run_()
+        self.spend(90.0, run_id=run_id)
+        self.spend(None, run_id=run_id)
+        self.spend(5.0, agent="first-mate")
+        self.spend(1.4, agent="captain:acme/bakery:7", ago=6)
+        self.spend(50.0, run_id=run_id, ago=7)
+        self.assertAlmostEqual(self.figures()["usd"], 96.40)
+
+    def test_nothing_spent_is_zero(self):
+        """@fleet-week-figures-C3"""
+        self.assertEqual(self.figures()["usd"], 0)
+
+    def test_the_factory_spent_what_the_costs_page_gives_for_its_week(self):
+        """@fleet-week-figures-C1: on the real day, which the overview reads from the database."""
+        today = datetime.now(timezone.utc).date().isoformat()
+        for ago, usd in ((0, 12.5), (6, 3.25), (7, 100.0)):
+            self.spend(usd, agent="first-mate", ago=ago, today=today)
+        with closing(sqlite3.connect(f"file:{self.path.as_posix()}?mode=ro", uri=True)) as connection:
+            connection.row_factory = sqlite3.Row
+            costs_week = server.overview(connection)["costs"]["periods"]["week"]["usd"]
+            self.assertEqual(week.figures(connection)["usd"], costs_week)
 
 
 class WeekRouteTest(_Database):

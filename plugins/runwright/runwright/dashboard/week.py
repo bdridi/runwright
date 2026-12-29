@@ -22,7 +22,7 @@ def figures(connection: sqlite3.Connection, project: str = "", today: str | None
     unattended = _unattended(connection, finished)
     return {"project": project, "finished": len(finished), "unattended": len(unattended),
             "unattended_share": len(unattended) / len(finished) if finished else None,
-            "build_seconds": _median_build_seconds(finished)}
+            "build_seconds": _median_build_seconds(finished), "usd": _spent(connection, first, today)}
 
 
 def _finished_runs(connection: sqlite3.Connection, project: str, first: str, last: str) -> list[dict]:
@@ -48,6 +48,13 @@ def _median_build_seconds(finished: list[dict]) -> float | None:
 
 def _seconds_from_start_to_end(run: dict) -> float:
     return (datetime.fromisoformat(run["ended_at"]) - datetime.fromisoformat(run["started_at"])).total_seconds()
+
+
+def _spent(connection: sqlite3.Connection, first: str, last: str) -> float:
+    """What was spent from the day `first` to the day `last`, runs and steering; unpriced lines count for nothing."""
+    total, = connection.execute("SELECT coalesce(sum(usd), 0) FROM costs WHERE day BETWEEN ? AND ?",
+                                (first, last)).fetchone()
+    return total
 
 
 def _unattended(connection: sqlite3.Connection, finished: list[dict]) -> list[dict]:
