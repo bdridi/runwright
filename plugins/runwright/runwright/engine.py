@@ -301,7 +301,7 @@ class Run:
     def _restart(self, name: str, instruction: str | None, repo: str | None = None) -> None:
         self._stop_workers()
         if repo:  # a `--repo` remedy only replays that repo
-            scope.refocus(self.state.context, self.state.node, repo)
+            scope.refocus(self.state.context, self.state.node, repo, (self.state.waiting or {}).get("units", []))
         if instruction:
             self.state.context.setdefault("instructions", {})[name] = instruction
         self._enter(name)
@@ -443,9 +443,9 @@ class Run:
 
     def _take(self, node, result: str, units: list[dict]) -> None:
         transition = node.on.get(result)
+        scope.update_focus(self.state.context, node.name, result, bool(transition and transition.max), units)
         if transition is None:
             return self._escalate(f"{node.name}.{result}", f"node {node.name} returned {result!r}")
-        scope.update_focus(self.state.context, node.name, result, bool(transition.max), units)
         if transition.max:
             key = f"{node.name}.{result}"
             self.state.passes[key] = self.state.passes.get(key, 0) + 1

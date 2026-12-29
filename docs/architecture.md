@@ -822,15 +822,17 @@ folder, named like the GitHub repo of `project` (like the folder if `project` is
   code repo has its sync command (in its `AGENTS.md`), run by the developer as a task of the plan, which reads in the
   clone of the home the branch of the same name as its own, else `origin/main`; its CI checks the copy the same way.
 - **Replay only the faulty repo**: when a `for_each` node fails on X and its transition goes backwards
-  (`next` + `max`), `context["focus"] = [X]`; while it is not empty, the `for_each` nodes only play these repos;
+  (`next` + `max`), `context["focus"] = [X]`; while it is not empty, a `for_each` node only plays these repos and
+  those that have not passed it (`context["not_passed"][<node>]`: failed or not reached the last time it was played),
+  so that no repo goes past a node because another one failed there;
   an action marked `plays_all_in_play` (`push`, `wait_ci`) still plays
   all the repos in play (`publish` therefore also pushes a repo outside the focus that moved forward, for instance
   through the commit of a consulted role, without its proof having been replayed), and the focus follows the repo where
   the faulty node fails in turn, even when that failure exceeds the `max` of the transition and escalates;
   it empties when the faulty node (`context["focus_node"]`) succeeds again. The remedies `retry` and `send_back`
   carry `repo` (`runwright remedy ... --repo X`): that repo replaces the focus already set, the escalated node becoming
-  the faulty node. The unit keys (`<run>:<node>:<pass>:<repo>`)
-  include the repo.
+  the faulty node: `retry --repo X` plays X and the repos that have not passed that node, in the config's order. The
+  unit keys (`<run>:<node>:<pass>:<repo>`) include the repo.
 - `publish_issues` writes in the body of each issue the block with the draft's `repos`; the size goes in the `[fields] size` field. `launch` reads
   `gates` in that block; trust and size come only from the fields (§4.1).
 - The `source` key of a Spike's block (an issue number of the same project) names the issue it serves: at the end of its
