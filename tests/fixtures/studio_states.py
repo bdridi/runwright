@@ -12,7 +12,8 @@ without `--port` it only fills. The page is on `/`.
 `run-journey`: the runs of `bakery` the journey canvas is read on: a `build` on two repos (specs, web) live at its
 `proof` (`build-42-11fe`), done, failed at its proof and waiting at its plan gate; a done `qualify`, a done `heal`
 that found no bug and a `shape` from a request; and a `build` whose `review` came back rejected, playing its `code`
-again (`build-42-bac1`).
+again (`build-42-bac1`); one that went back four times, live (`build-42-c0de`), waiting on a decision
+(`build-42-a5c0`) and done (`build-42-f1a7`).
 """
 
 import json
@@ -350,8 +351,13 @@ def _journey_runs(connection, clock):
               ("report_outcome", "ok"), ("drop_worktree", {"web": "ok"}), ("home_cleanup", "ok")]
     reviewed = before_proof + [("proof", on_both("ok")), ("publish", on_both("ok")),
                                ("review", {"specs": "approved", "web": "rejected"})]
+    went_back = _four_returns(before_proof, on_both)
+    finished = went_back + [("code", on_both("done"))] + built[built.index(("code", on_both("done"))) + 1:]
     for run_id, workflow, issue, title, status, played in [
             ("build-42-bac1", "build", 42, "Order a cake online", "running", reviewed + [("code", None)]),
+            ("build-42-c0de", "build", 42, "Order a cake online", "running", went_back + [("code", None)]),
+            ("build-42-a5c0", "build", 42, "Order a cake online", "escalated", went_back + [("code", None)]),
+            ("build-42-f1a7", "build", 42, "Order a cake online", "done", finished),
             ("build-42-11fe", "build", 42, "Order a cake online", "running", before_proof + [("proof", None)]),
             ("build-42-d07e", "build", 42, "Order a cake online", "done", built),
             ("build-42-fa11", "build", 42, "Order a cake online", "failed", before_proof + [("proof", {"specs": "red"})]),
@@ -362,6 +368,16 @@ def _journey_runs(connection, clock):
             ("shape-req-ba4e", "shape", None, "A loyalty card", "running", [("worktree", "ok"), ("frame", None)])]:
         repos = ["web"] if workflow == "heal" else ["specs", "web"] if workflow == "build" else []
         _journey_run(connection, clock, run_id, workflow, issue, title, status, played, repos)
+
+
+def _four_returns(before_proof, on_both):
+    """What a `build` played when it went back to `code` four times: `review` twice, then `proof`, then `wait_ci`."""
+    code_again = [("code", on_both("done")), ("sync_base", on_both("ok"))]
+    published = [("proof", on_both("ok")), ("publish", on_both("ok"))]
+    rejected = [("review", {"specs": "approved", "web": "rejected"})]
+    red_ci = [("review", on_both("approved")), ("wait_ci", {"specs": "ok", "web": "red"})]
+    return (before_proof + published + rejected + code_again + published + rejected + code_again
+            + [("proof", {"specs": "red"})] + code_again + published + red_ci)
 
 
 def _journey_run(connection, clock, run_id, workflow, issue, title, status, played, repos):
@@ -397,8 +413,10 @@ def _journey_events(run_id, status, played, started):
         ago -= 2
     if status == "escalated":
         node = played[-1][0]
-        events.append(("escalation", node, {"run": run_id, "node": node, "cause": "gate.plan", "to": "director",
-                                            "context": "The plan waits for the director."}, ago))
+        cause, to, context = (("gate.plan", "director", "The plan waits for the director.") if node == "plan_gate"
+                              else (f"{node}.blocked", "first-mate", "The developer is blocked."))
+        events.append(("escalation", node, {"run": run_id, "node": node, "cause": cause, "to": to, "context": context},
+                       ago))
     return events
 
 

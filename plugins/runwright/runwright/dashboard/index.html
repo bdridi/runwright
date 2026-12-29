@@ -220,7 +220,9 @@ svg.mk { width:16px; height:16px; vertical-align:-3px; flex:none; fill:none; str
 /* a return: a red dotted wire under the line, from the step that sent back to the step played again */
 .journey .backs { position:relative; } .journey .backs svg { display:block; overflow:visible; }
 .journey .back { fill:none; stroke:var(--bad); stroke-width:2.5; stroke-dasharray:7 6; } .journey .backs marker path { fill:var(--bad); }
+.journey .back.old { opacity:.5; stroke-width:2; }
 .journey .pill { position:absolute; transform:translate(-50%,-50%); background:linear-gradient(var(--bad-bg), var(--bad-bg)), var(--stage); color:var(--bad-fg); border:1px solid var(--bad); border-radius:99px; padding:3px 12px; font-size:12.5px; font-weight:600; white-space:nowrap; }
+.journey .pill.old { border-color:color-mix(in srgb, var(--bad) 45%, transparent); font-weight:500; }
 @media (prefers-reduced-motion: no-preference) {
   .journey .nd { transition:transform .15s; } .journey .nd:hover { transform:translateY(-2px); } .journey .map .win { transition:left .15s, width .15s; }
   .journey .nd.on::after { animation:card-pulse 1.8s ease-out infinite; } @keyframes card-pulse { from { transform:scale(.97); opacity:.6; } to { transform:scale(1.045); opacity:0; } }
@@ -763,11 +765,46 @@ function returnsOf(d, journey) {
 const END_WIDTH = 92, LINK_WIDTH = 58, CARD_WIDTH = 214;
 const centreOfStep = index => END_WIDTH + LINK_WIDTH + (CARD_WIDTH + LINK_WIDTH) * index + CARD_WIDTH / 2;
 const lineWidth = steps => 2 * END_WIDTH + LINK_WIDTH * (steps + 1) + CARD_WIDTH * steps;
-/* A wire per return: what it says, whether it is the living one, how deep it runs and where its two ends are. */
+/* One wire per pair of steps: what it says, whether it holds the latest return of a live run, how deep it runs and where
+   its two ends are. A run that went back only once, while it is live, says it in a sentence. */
 function wiresOf(returns, journey, live) {
-  const at = name => centreOfStep(journey.steps.findIndex(step => step.name === name));
-  return returns.map(one => ({from:one.from, to:one.to, label:sentenceOf(one), live:live && one === returns.at(-1), level:1,
-    start:at(one.from), end:at(one.to)}));
+  const at = name => journey.steps.findIndex(step => step.name === name), pairs = new Map();
+  for (const one of returns) { const pair = `${one.from}>${one.to}`; pairs.set(pair, [...(pairs.get(pair) || []), one]); }
+  const wires = [...pairs.values()].map(same => {
+    const {from, to} = same[0], alive = live && same.includes(returns.at(-1));
+    return {from, to, fromAt:at(from), toAt:at(to), live:alive,
+      label:live && returns.length === 1 ? sentenceOf(same[0]) : shortLabel(same, alive)};
+  });
+  placeEnds(wires, journey.steps);
+  return levelled(wires);
+}
+const spanOf = wire => wire.fromAt - wire.toAt;
+const END_GAP = 26;
+/* The ends on one card, from left to right: the wires that leave it, shortest first, then those that arrive, longest
+   first. So no wire crosses one it runs inside of. */
+function placeEnds(wires, steps) {
+  steps.forEach((step, index) => {
+    const leaving = wires.filter(wire => wire.from === step.name).sort((a, b) => spanOf(a) - spanOf(b));
+    const arriving = wires.filter(wire => wire.to === step.name).sort((a, b) => spanOf(b) - spanOf(a));
+    const ends = [...leaving.map(wire => [wire, 'start']), ...arriving.map(wire => [wire, 'end'])];
+    ends.forEach(([wire, side], k) => { wire[side] = centreOfStep(index) + END_GAP * (k - (ends.length - 1) / 2); });
+  });
+}
+/* The shortest wires run nearest the line; one that overlaps others runs below them. */
+function levelled(wires) {
+  const placed = [];
+  for (const wire of [...wires].sort((a, b) => spanOf(a) - spanOf(b))) {
+    const under = placed.filter(other => other.toAt < wire.fromAt && wire.toAt < other.fromAt);
+    placed.push(Object.assign(wire, {level:1 + Math.max(0, ...under.map(other => other.level))}));
+  }
+  return placed;
+}
+/* A rejection is said alone; any other result follows the name of its step, `wait_ci` being said "CI". */
+const saidShort = ({from, result}) => result === 'rejected' ? result : `${from === 'wait_ci' ? 'CI' : from} ${result}`;
+function shortLabel(same, alive) {
+  const counts = new Map();
+  for (const one of same) counts.set(saidShort(one), (counts.get(saidShort(one)) || 0) + 1);
+  return [...counts].map(([said, count]) => `${said} ×${count}`).join(', ') + (alive ? ` → back to ${same[0].to}` : '');
 }
 const sentenceOf = ({from, to, result, repos, nth, max}) =>
   `${from} returned ${result}${repos.length ? ` on ${repos.join(', ')}` : ''} → back to ${to}${max ? ` · pass ${nth} of ${max} allowed` : ''}`;
