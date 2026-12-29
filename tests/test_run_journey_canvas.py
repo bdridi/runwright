@@ -158,5 +158,86 @@ class OldRunEndsTest(_Canvas):
         self.assertIn("merged", _words(self.journey("build-100-0").split('<div class="end done">')[1].split("</div>")[0]))
 
 
+class _Focus(_Canvas):
+    def focus(self, run):
+        """The step the canvas of a run opens on, what the header reads and what the button back to it reads."""
+        return self.play("const f = focusOf(DATA.run, journeyOf(DATA)); return [f.step.name, f.header, f.button];",
+                         data=self.get_json(f"/api/run/{run}"))
+
+
+class FocusTest(_Focus):
+    def test_a_run_playing_a_step_opens_on_it_and_names_the_repo(self):
+        """@run-journey-canvas-C1"""
+        self.assertEqual(["proof", "now: proof · on specs", "back to the step being played"], self.focus(LIVE))
+
+    def test_a_done_run_opens_on_the_last_step_it_played(self):
+        """@run-journey-canvas-C6"""
+        self.assertEqual(["home_cleanup", "last step: home_cleanup", "back to the last step: home_cleanup"],
+                         self.focus("build-42-d07e"))
+
+    def test_a_run_that_waits_on_a_decision_opens_on_the_step_that_waits(self):
+        """@run-journey-canvas-C6"""
+        self.assertEqual(["plan_gate", "waits: plan_gate", "back to the step that waits: plan_gate"],
+                         self.focus("build-42-9a7e"))
+
+    def test_a_failed_run_opens_on_the_step_it_stopped_on(self):
+        """@run-journey-canvas-C6"""
+        self.assertEqual(["proof", "stopped on: proof", "back to the step it stopped on: proof"],
+                         self.focus("build-42-fa11"))
+
+    def test_the_header_is_a_button_that_brings_back_to_that_step(self):
+        """@run-journey-canvas-C6"""
+        html = self.journey("build-42-9a7e")
+        self.assertIn('<button type="button" class="chip nowchip ask" data-act="focus">waits: plan_gate</button>', html)
+        self.assertIn('data-run="build-42-9a7e" data-step="plan_gate"', html)
+
+    def test_the_step_that_waits_says_so_and_nothing_plays_nor_flows(self):
+        """@run-journey-canvas-C6"""
+        classes, words = self.cards("build-42-9a7e")["plan_gate"]
+        self.assertEqual("q", classes[-1])
+        self.assertIn("waits on a decision", words)
+        self.assertNotIn("on", [kept[-1] for kept, _ in self.cards("build-42-9a7e").values()])
+        self.assertNotIn('<svg class="wire live"', self.journey("build-42-9a7e"))
+
+
+class ParkedFocusTest(_Focus):
+    STATE = "busy-machine"
+
+    def test_a_parked_run_opens_on_the_step_it_stopped_on(self):
+        """@run-journey-canvas-C6"""
+        self.assertEqual(["plan", "stopped on: plan", "back to the step it stopped on: plan"],
+                         self.focus("build-88-9bd1"))
+
+
+class KeptPlaceTest(_Canvas):
+    def moves(self, kept, run="a", step="proof", on_former=False):
+        return self.play(f"return movesToStep({json.dumps(kept)}, {json.dumps(run)}, {json.dumps(step)}, "
+                         f"{json.dumps(on_former)});")
+
+    def test_a_run_just_opened_goes_to_its_step(self):
+        """@run-journey-canvas-C1"""
+        self.assertTrue(self.moves(None))
+        self.assertTrue(self.moves({"run": "b", "step": "proof", "left": 90}))
+
+    def test_a_repaint_keeps_the_place_the_director_scrolled_to(self):
+        """@run-journey-canvas-C1"""
+        self.assertFalse(self.moves({"run": "a", "step": "proof", "left": 90}))
+        self.assertFalse(self.moves({"run": "a", "step": "code", "left": 90}))
+
+    def test_the_canvas_follows_the_run_when_it_was_still_on_the_former_step(self):
+        """@run-journey-canvas-C1"""
+        self.assertTrue(self.moves({"run": "a", "step": "code", "left": 90}, on_former=True))
+
+    def test_a_run_with_no_step_to_name_stays_where_it_is(self):
+        self.assertFalse(self.moves(None, step=""))
+
+    def test_the_cards_on_screen_are_those_whose_centre_is(self):
+        """@run-journey-canvas-C3"""
+        centres = [100, 370, 640, 910]
+        for left, seen in ((0, [0, 1]), (300, [1, 2]), (600, [2, 3]), (2000, None)):
+            with self.subTest(left):
+                self.assertEqual(seen, self.play(f"return onScreen({centres}, {left}, 500);"))
+
+
 if __name__ == "__main__":
     unittest.main()
