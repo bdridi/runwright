@@ -15,6 +15,7 @@ GROUPS = {"running": ("running", "waiting"), "needs": ("escalated",), "active": 
 STATUS_CHOICES = ("", "running", "needs", "parked", "done", "failed")  # `""`: all
 PER_PAGE = 10
 MAX_PER_PAGE = 100
+TAKES_A_LANE = ("coalesce(mode, '') != 'interactive'", [])  # a live shaping is the director's session
 WITH_CHOICES = ("json_extract(state_json, '$.context.choices.url') IS NOT NULL", [])
 FAMILY_ORDER = ("shaping", "building")  # then any other family, in alphabetical order
 
@@ -47,16 +48,19 @@ def page(connection: sqlite3.Connection, query: dict) -> dict:
 
 
 def _active_band(connection: sqlite3.Connection, scope: dict) -> dict:
-    """The active runs of the scope: running and waiting for a decision, then per family with their workflows (most
-    played, then most recent, first)."""
-    where, values = _where({**scope, "status": _status_filter("active")})
-    rows = connection.execute(f"""SELECT status, family, workflow, count(*) AS runs, max(started_at) AS last_at
-                                  FROM runs {where} GROUP BY status, family, workflow""", values).fetchall()
-    latest = _latest_starts(rows)
-    by_status = {status: sum(workflows.values()) for status, workflows in _totals(rows, "status").items()}
-    return {**{group: sum(by_status.get(status, 0) for status in GROUPS[group]) for group in ("running", "needs")},
-            "families": [_family_block(family, workflows, latest) for family, workflows
-                         in sorted(_totals(rows, "family").items(), key=lambda item: _family_rank(item[0]))]}
+    """What is live in the scope: how many runs wait for a decision, then the lanes taken per family."""
+    return {"needs": _count(connection, {**scope, "status": _status_filter("needs")}),
+            "families": _taken_lanes(connection, scope)}
+
+
+def _taken_lanes(connection: sqlite3.Connection, scope: dict) -> list[dict]:
+    """Per family with a live run on a lane, how many of them each of its workflows has, in alphabetical order."""
+    live = {**scope, "status": _status_filter("active"), "lane": TAKES_A_LANE}
+    taken: dict = {}
+    for (family, workflow), runs in sorted(_counts_by(connection, "family, workflow", live).items()):
+        taken.setdefault(family, []).append({"workflow": workflow, "runs": runs})
+    return [{"family": family, "runs": sum(each["runs"] for each in workflows), "workflows": workflows}
+            for family, workflows in sorted(taken.items(), key=lambda item: _family_rank(item[0]))]
 
 
 def _facets(connection: sqlite3.Connection, filters: dict, scope: dict) -> dict:
@@ -94,31 +98,6 @@ def _counts_by(connection: sqlite3.Connection, columns: str, filters: dict) -> d
 
 def _without(filters: dict, name: str) -> dict:
     return {key: value for key, value in filters.items() if key != name}
-
-
-def _totals(rows: list, key: str) -> dict:
-    """For each value of `key`, the runs of each of its workflows."""
-    found: dict = {}
-    for row in rows:
-        workflows = found.setdefault(row[key], {})
-        workflows[row["workflow"]] = workflows.get(row["workflow"], 0) + row["runs"]
-    return found
-
-
-def _latest_starts(rows: list) -> dict:
-    """The last start of each (family, workflow)."""
-    found: dict = {}
-    for row in rows:
-        key = row["family"], row["workflow"]
-        found[key] = max(found.get(key, ""), row["last_at"] or "")
-    return found
-
-
-def _family_block(family: str, workflows: dict, latest: dict) -> dict:
-    by_name = sorted(workflows.items())
-    ranked = sorted(by_name, key=lambda item: (item[1], latest[family, item[0]]), reverse=True)
-    return {"family": family, "runs": sum(workflows.values()),
-            "workflows": [{"workflow": workflow, "runs": runs} for workflow, runs in ranked]}
 
 
 def _family_rank(family: str) -> tuple:
