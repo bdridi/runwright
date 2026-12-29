@@ -274,5 +274,41 @@ class MinimapTest(_Canvas):
                          re.findall(r'<button type="button" ([^>]*)>', nav))
 
 
+def blocks(css, query):
+    """The body of each `@media` block of the stylesheet that has this query, and the stylesheet without them."""
+    inside, outside, kept = [], "", 0
+    for found in re.finditer(rf"@media \({re.escape(query)}\) \{{", css):
+        depth, at = 1, found.end()
+        while depth:
+            depth += {"{": 1, "}": -1}.get(css[at], 0)
+            at += 1
+        inside.append(css[found.end():at - 1])
+        outside, kept = outside + css[kept:found.start()], at
+    return "\n".join(inside), outside + css[kept:]
+
+
+class StylesheetTest(unittest.TestCase):
+    CSS = PAGE.read_text().split("<style>")[1].split("</style>")[0]
+
+    def test_on_a_phone_the_chain_goes_down_and_there_is_no_mini_map(self):
+        """@run-journey-canvas-C4"""
+        phone, _ = blocks(self.CSS, "max-width:700px")
+        for rule in (".journey .map, .journey .nav, .journey .stage::before, .journey .stage::after { display:none; }",
+                     ".journey .flow { flex-direction:column; align-items:stretch; width:auto; }",
+                     ".journey .scroller { overflow:visible;",
+                     ".journey .nd { width:auto;",
+                     ".journey .wire { transform:rotate(90deg);"):
+            with self.subTest(rule):
+                self.assertIn(rule, phone)
+
+    def test_the_card_being_played_pulses_and_its_wire_flows_only_without_reduced_motion(self):
+        """@run-journey-canvas-C4"""
+        moving, still = blocks(self.CSS, "prefers-reduced-motion: no-preference")
+        self.assertRegex(moving, r"\.journey \.nd\.on::after \{ animation:card-pulse ")
+        self.assertRegex(moving, r"\.journey \.wire\.live line \{ animation:wire-flow ")
+        journey_rules = [rule for rule in still.split("}") if ".journey" in rule]
+        self.assertEqual([], [rule for rule in journey_rules if re.search(r"animation|transition|smooth", rule)])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -182,6 +182,19 @@ svg.mk { width:16px; height:16px; vertical-align:-3px; flex:none; fill:none; str
 .journey .wire { flex:none; width:58px; height:14px; } .journey .wire line { stroke:var(--faint); stroke-width:2; stroke-dasharray:2 6; stroke-linecap:round; } .journey .wire circle { fill:var(--panel); stroke:var(--faint); stroke-width:2; }
 .journey .wire.done line { stroke:var(--ok); stroke-dasharray:none; stroke-width:2.5; } .journey .wire.done circle { stroke:var(--ok); fill:var(--ok); }
 .journey .wire.live line { stroke:var(--run); stroke-width:3; stroke-dasharray:7 7; } .journey .wire.live circle { stroke:var(--run); fill:var(--run); }
+.journey .nd.on::after { content:""; position:absolute; inset:-7px; border-radius:19px; border:2px solid var(--run); opacity:.5; pointer-events:none; }
+@media (prefers-reduced-motion: no-preference) {
+  .journey .nd { transition:transform .15s; } .journey .nd:hover { transform:translateY(-2px); } .journey .map .win { transition:left .15s, width .15s; }
+  .journey .nd.on::after { animation:card-pulse 1.8s ease-out infinite; } @keyframes card-pulse { from { transform:scale(.97); opacity:.6; } to { transform:scale(1.045); opacity:0; } }
+  .journey .wire.live line { animation:wire-flow .7s linear infinite; } @keyframes wire-flow { to { stroke-dashoffset:-14; } }
+}
+/* on a phone the line is one chain going down, without mini-map nor arrows */
+@media (max-width:700px) {
+  .journey .map, .journey .nav, .journey .stage::before, .journey .stage::after { display:none; }
+  .journey .scroller { overflow:visible; padding:16px 14px; } .journey .flow { flex-direction:column; align-items:stretch; width:auto; }
+  .journey .nd { width:auto; min-height:0; } .journey .nd:hover { transform:none; } .journey .wire { transform:rotate(90deg); align-self:center; margin:22px 0; } .journey .end { width:auto; }
+  .journey .legend { gap:6px 14px; }
+}
 pre.raw { margin:6px 0 0; padding:8px 10px; border-radius:8px; background:var(--soft); font-size:12px; white-space:pre-wrap; word-break:break-word; }
 
 /* the Portfolio's cards, the figures, the charts and tables of the Costs, the Shipyard's YAML and its editor */
