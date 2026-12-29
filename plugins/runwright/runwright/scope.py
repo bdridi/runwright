@@ -81,13 +81,16 @@ def repos_to_play(repos: list[dict], in_play: list[str], focus: list[str]) -> li
 
 
 def focus_of(context: dict, node, actions: dict) -> list[str]:
-    """The focus that applies to this node: none for an action marked `plays_all_in_play` (`wait_ci`)."""
+    """The repos a focus narrows this node to: the focused ones and those that have not passed the node. Empty (all
+    repos in play) without a focus, and for an action marked `plays_all_in_play` (`wait_ci`)."""
     names = []
     if node and node.kind == "action":
         names = [node.target] if isinstance(node.target, str) else node.target
     if any(getattr(actions.get(name), "plays_all_in_play", False) for name in names):
         return []
-    return context.get("focus") or []
+    if not (focus := context.get("focus")):
+        return []
+    return [*focus, *context.get("not_passed", {}).get(node.name if node else None, [])]
 
 
 def slot(context: dict, name: str) -> dict:
@@ -127,8 +130,9 @@ def refocus(context: dict, node: str, repo: str) -> None:
 
 
 def update_focus(context: dict, node: str, result: str, goes_back: bool, units: list[dict]) -> None:
-    """A step back after a repo's failure only replays that repo; the success of the faulty node gives all repos
-    back."""
+    """A step back after a repo's failure only replays that repo and those the node has not passed; the success of
+    the faulty node gives all repos back."""
+    _record_not_passed(context, node, units)
     if result in SUCCESS:
         return release_focus(context, node)
     failed = failed_repo(units)
@@ -143,6 +147,14 @@ def release_focus(context: dict, node: str) -> None:
     if context.get("focus_node") == node:
         context["focus"] = []
         context.pop("focus_node")
+
+
+def _record_not_passed(context: dict, node: str, units: list[dict]) -> None:
+    """Note, per `for_each` node, the repos that have not passed it (failed or not reached): a focus must not let the
+    run go on without them. Units without a repo (another kind of node, or none open) record nothing."""
+    if any(unit["repo"] for unit in units):
+        context.setdefault("not_passed", {})[node] = [
+            unit["repo"]["name"] for unit in units if unit["result"] not in SUCCESS]
 
 
 def _known_names(repos: list[dict], names: list[str]) -> list[str]:

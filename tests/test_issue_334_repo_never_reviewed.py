@@ -20,15 +20,18 @@ class TestReposAfterAFailure(EngineCase):
         self.host.issues[(PROJECT, 7)].body = '```toml # runwright\nrepos = ["specs", "api", "web"]\n```'
 
     def _play_reviews(self, *results):
+        self.assertEqual("done", self._review_run(*results).play(wait=False))
+
+    def _review_run(self, *results):
         """The heart of `build`: review, back to the code on a rejection, then the merge."""
         self.sessions.script("reviewer", [{"result": result} for result in results])
         self.sessions.script("developer", [{"result": "done"}] * len(REPOS))
-        self.assertEqual("done", self.run_of(workflow(
+        return self.run_of(workflow(
             "review",
             node("code", "role", "developer", {"done": "review"}, for_each="repos"),
             node("review", "role", "reviewer", {"approved": "merge", "rejected": ("code", 2)}, for_each="repos"),
             node("merge", "action", "merge", {"ok": "done"}, for_each="repos"),
-        )).play(wait=False))
+        ))
 
     def _approved(self):
         reports = [event["data"] for event in self.store.kinds("worker_report") if event["node"] == "review"]
@@ -53,6 +56,13 @@ class TestReposAfterAFailure(EngineCase):
         )).play(wait=False))
         self.assertEqual(set(REPOS), {repo for name, repo in self.calls if name == "proof"},
                          "a repo was merged without a proof")
+
+    def test_an_escalation_on_the_next_repo_then_a_retry_still_reviews_every_repo(self):
+        run = self._review_run("rejected", "approved", "escalate", *["approved"] * 4)
+        self.assertEqual("escalated", run.play(wait=False))
+        self.say("remedy", {"remedy": "retry"})
+        self.assertEqual("done", run.play(wait=False))
+        self.assertEqual(set(REPOS), self._approved(), "a repo was merged without an approval")
 
 
 if __name__ == "__main__":

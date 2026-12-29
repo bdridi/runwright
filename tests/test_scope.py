@@ -107,7 +107,7 @@ class TestFocus(unittest.TestCase):
     def test_without_a_return_no_focus(self):
         context = {}
         scope.update_focus(context, "proof", "red", False, [_unit("web", "red")])
-        self.assertEqual({}, context)
+        self.assertNotIn("focus", context)
 
     def test_the_success_of_the_faulty_node_empties_the_focus(self):
         context = {"focus": ["web"], "focus_node": "proof"}
