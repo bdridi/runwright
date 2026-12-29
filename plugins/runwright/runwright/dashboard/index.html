@@ -148,6 +148,11 @@ svg.mk { width:16px; height:16px; vertical-align:-3px; flex:none; fill:none; str
 .week .kpis { grid-template-columns:repeat(4, minmax(0, 1fr)); gap:0; }
 .week .kpi { padding:14px 18px; border:0; border-left:1px solid var(--soft); border-radius:0; background:none; color:inherit; } .week .kpi:first-child { border-left:0; }
 .week .kpi b { font-size:24px; line-height:1.15; } .week .kpi span { color:var(--muted); font-size:13px; }
+.week a.kpi:hover { text-decoration:none; background:color-mix(in srgb, var(--soft) 45%, transparent); }
+@media (max-width:700px) {
+  .week .kpis { grid-template-columns:1fr 1fr; } .week .kpi:nth-child(3) { border-left:0; }
+  .week .kpi:nth-child(n+3) { border-top:1px solid var(--soft); } .week .kpi b { font-size:21px; }
+}
 /* the ready issues waiting to start, under the lanes */
 .waits table { width:100%; border-collapse:collapse; } .waits th { text-align:left; font-size:12.5px; font-weight:600; color:var(--muted); padding:11px 14px; border-bottom:1px solid var(--line); white-space:nowrap; }
 .waits td { padding:13px 14px; border-top:1px solid var(--soft); vertical-align:top; } .waits tr:first-child td { border-top:0; } .waits tbody tr:hover { background:color-mix(in srgb, var(--soft) 45%, transparent); }
@@ -478,7 +483,7 @@ function weekPanel(week) {
     ${figure(week.finished, week.finished === 1 ? 'run finished' : 'runs finished')}
     ${figure(arrived, `arrived without you · ${week.unattended} of ${week.finished}`)}
     ${figure(build, 'median time of a build')}
-    ${figure(usd(week.usd), 'spent · open the Costs ↗')}</div></section>`;
+    <a class="kpi" href="#/platform/costs"><b class="num">${usd(week.usd)}</b><span>spent · open the Costs ↗</span></a></div></section>`;
 }
 /* The open escalations of the scope, the director's first. */
 function decisions(runs) {

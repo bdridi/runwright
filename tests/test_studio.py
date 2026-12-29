@@ -561,6 +561,21 @@ class WeekPanelTest(_BusyMachine):
         one = {**WEEK, "finished": 1, "unattended": 1, "unattended_share": 1}
         self.assertIn("1 run finished", _words(self.panel(one)))
 
+    def test_the_amount_opens_the_costs_of_the_platform(self):
+        """@fleet-week-figures-C4"""
+        link = re.search(r'<a [^>]*>.*?</a>', self.panel()).group(0)
+        self.assertIn('href="#/platform/costs"', link)
+        self.assertEqual(_words(link), "$96.40 spent · open the Costs ↗")
+
+    def test_on_a_phone_the_four_figures_stand_two_by_two_under_the_title(self):
+        """@fleet-week-figures-C4"""
+        styles = PAGE.read_text().partition("<style>")[2].partition("</style>")[0]
+        phone = "".join(re.findall(r"@media \(max-width:700px\) \{\n(.*?)\n\}", styles, re.S))
+        for rule in (".week .kpis { grid-template-columns:1fr 1fr; }", ".week .kpi:nth-child(3) { border-left:0; }",
+                     ".week .kpi:nth-child(n+3) { border-top:1px solid var(--soft); }", ".week .kpi b { font-size:21px; }"):
+            self.assertIn(rule, phone)
+        self.assertRegex(self.panel(), r'^<section class="panel week"><div class="kh">.*?</div><div class="kpis">')
+
     def test_without_figures_there_is_no_panel(self):
         self.assertNotIn('class="panel week"', self.page(None))
 
