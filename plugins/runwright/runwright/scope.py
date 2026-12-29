@@ -124,8 +124,9 @@ def focus_on(context: dict, node: str, repo: str) -> None:
         context.update(focus=[repo], focus_node=node)
 
 
-def refocus(context: dict, node: str, repo: str) -> None:
-    """The repo named by a remedy replaces the focus already set."""
+def refocus(context: dict, node: str, repo: str, units: list[dict]) -> None:
+    """The repo named by a remedy replaces the focus already set; `units` are those `node` leaves unfinished."""
+    _record_not_passed(context, node, units)
     context.update(focus=[repo], focus_node=node)
 
 
