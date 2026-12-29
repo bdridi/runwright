@@ -236,11 +236,6 @@ class FleetTest(_BusyMachine):
         self.assertIn("developer at work", words)
         self.assertNotIn("pantry", words)
 
-    def test_an_unread_queue_is_not_an_empty_queue(self):
-        words = _words(self.play("OV.waiting = null; return fleetPage();"))
-        self.assertIn("queue not read yet", words)
-        self.assertNotIn("nothing waits", words)
-
 
 BAKERY_WAITS = """OV.waiting = [
   {project:'acme/bakery', issue:44, title:'The loyalty card loses its stamps after a refund', workflow:'heal',
@@ -313,6 +308,23 @@ class WaitingTableTest(_BusyMachine):
     def test_a_level_that_is_not_known_is_a_dash(self):
         """@fleet-waiting-table-C2"""
         self.assertEqual(self.trust_cells(", trust:null", ""), ["—", "—"])
+
+    def test_nothing_waits_is_said_with_a_count_of_zero_and_no_table(self):
+        """@fleet-waiting-table-C3"""
+        table = self.table("OV.waiting = []; ")
+        self.assertEqual(_words(table), "Ready, waiting to start 0 Nothing is waiting to start.")
+        self.assertNotIn("<table>", table)
+
+    def test_an_unread_queue_is_not_an_empty_queue(self):
+        """@fleet-waiting-table-C3"""
+        table = self.table("OV.waiting = null; ")
+        self.assertEqual(_words(table), "Ready, waiting to start Queue not read yet.")
+        self.assertNotIn("<table>", table)
+
+    def test_with_a_free_lane_the_issue_starts_at_the_next_round(self):
+        """@fleet-waiting-table-C3"""
+        free = "OV.waiting = [{project:'acme/bakery', issue:44, lanes_taken:false}]; "
+        self.assertEqual([row[5] for row in self.rows(free)], ["starts at the next round"])
 
     def test_the_line_under_factory_still_counts_them(self):
         """@fleet-waiting-table-C1"""

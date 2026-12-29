@@ -119,6 +119,7 @@ svg.mk { width:16px; height:16px; vertical-align:-3px; flex:none; fill:none; str
 .waits table { width:100%; border-collapse:collapse; } .waits th { text-align:left; font-size:12.5px; font-weight:600; color:var(--muted); padding:11px 14px; border-bottom:1px solid var(--line); white-space:nowrap; }
 .waits td { padding:13px 14px; border-top:1px solid var(--soft); vertical-align:top; } .waits tr:first-child td { border-top:0; } .waits tbody tr:hover { background:color-mix(in srgb, var(--soft) 45%, transparent); }
 .waits .count { display:inline-flex; align-items:center; justify-content:center; min-width:26px; height:24px; padding:0 8px; border-radius:99px; background:var(--fg); color:var(--bg); font-weight:700; font-size:13px; }
+.waits .none { padding:4px 14px 16px; }
 .waits .trust { font-weight:600; } .waits .trust small { font-weight:400; color:var(--muted); }
 .lane { display:grid; gap:6px; align-content:start; }
 .card { display:block; padding:9px 11px; border:1px solid var(--line); border-radius:8px; background:var(--panel); color:var(--fg); } a.card:hover { border-color:var(--fg); text-decoration:none; }
@@ -476,14 +477,18 @@ function productLanes(project, runs) {
 }
 /* The ready issues waiting to start, in the order they will start. */
 function waitingTable(waiting) {
-  const title = '<h2>Ready, waiting to start</h2>';
-  if (OV.waiting == null) return `<section class="panel waits"><div class="ph">${title}</div><p class="l">queue not read yet</p></section>`;
-  return `<section class="panel waits"><div class="ph">${title}<span class="count num">${waiting.length}</span><span class="l">in the order they will start</span></div>
-    <table><thead><tr><th>Issue</th><th>Title</th><th>Product</th><th>Workflow</th><th>Trust</th><th>Why it waits</th></tr></thead>
-    <tbody>${waiting.map(waitingRow).join('')}</tbody></table></section>`;
+  const known = OV.waiting != null;
+  const count = known ? `<span class="count num">${waiting.length}</span>` : '';
+  const order = waiting.length ? '<span class="l">in the order they will start</span>' : '';
+  const body = waiting.length ? waitingRows(waiting) : `<p class="l none">${known ? 'Nothing is waiting to start.' : 'Queue not read yet.'}</p>`;
+  return `<section class="panel waits"><div class="ph"><h2>Ready, waiting to start</h2>${count}${order}</div>${body}</section>`;
+}
+function waitingRows(waiting) {
+  return `<table><thead><tr><th>Issue</th><th>Title</th><th>Product</th><th>Workflow</th><th>Trust</th><th>Why it waits</th></tr></thead>
+    <tbody>${waiting.map(waitingRow).join('')}</tbody></table>`;
 }
 function waitingRow(w) {
-  return `<tr><td class="issue">${issueLink(w.project, w.issue)}</td><td class="title"><b>${esc(w.title || '')}</b></td><td class="product">${esc(productName(w.project))}</td><td class="workflow">${esc(w.workflow || '')}</td><td class="trust">${trustCell(w.trust)}</td><td class="why">${w.lanes_taken ? chip('its lanes are taken', 'ask') : ''}</td></tr>`;
+  return `<tr><td class="issue">${issueLink(w.project, w.issue)}</td><td class="title"><b>${esc(w.title || '')}</b></td><td class="product">${esc(productName(w.project))}</td><td class="workflow">${esc(w.workflow || '')}</td><td class="trust">${trustCell(w.trust)}</td><td class="why">${w.lanes_taken ? chip('its lanes are taken', 'ask') : '<span class="l">starts at the next round</span>'}</td></tr>`;
 }
 /* The level the run is expected to start with, and who gives it when that is not the issue or its own run. */
 const TRUST_GIVERS = {mission:"the mission's", default:"the project's default"};
