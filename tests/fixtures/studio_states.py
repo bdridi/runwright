@@ -13,7 +13,7 @@ without `--port` it only fills. The page is on `/`.
 `proof` (`build-42-11fe`), done, failed at its proof and waiting at its plan gate; a done `qualify`, a done `heal`
 that found no bug and a `shape` from a request; and a `build` whose `review` came back rejected, playing its `code`
 again (`build-42-bac1`); one that went back four times, live (`build-42-c0de`), waiting on a decision
-(`build-42-a5c0`) and done (`build-42-f1a7`).
+(`build-42-a5c0`) and done (`build-42-f1a7`), whose `plan` and `code` asked seven questions.
 """
 
 import json
@@ -36,6 +36,7 @@ LANES = {HARBOR: (1, "project", 1, "project"), CALSYNC: (3, "project", 2, "plugi
 MISSION = f"{NUDGE}#40"
 BAKERY = "acme-labs/bakery"
 STATES = ("busy-machine", "quiet-machine", "run-journey")
+WENT_BACK_FOUR_TIMES = ("build-42-c0de", "build-42-a5c0", "build-42-f1a7")
 
 
 def seed(db_path, state):
@@ -367,7 +368,8 @@ def _journey_runs(connection, clock):
             ("heal-44-0ab9", "heal", 44, "The basket empties itself", "done", no_bug),
             ("shape-req-ba4e", "shape", None, "A loyalty card", "running", [("worktree", "ok"), ("frame", None)])]:
         repos = ["web"] if workflow == "heal" else ["specs", "web"] if workflow == "build" else []
-        _journey_run(connection, clock, run_id, workflow, issue, title, status, played, repos)
+        asked = _seven_questions() if run_id in WENT_BACK_FOUR_TIMES else {}
+        _journey_run(connection, clock, run_id, workflow, issue, title, status, played, repos, asked)
 
 
 def _four_returns(before_proof, on_both):
@@ -380,11 +382,31 @@ def _four_returns(before_proof, on_both):
             + [("proof", {"specs": "red"})] + code_again + published + red_ci)
 
 
-def _journey_run(connection, clock, run_id, workflow, issue, title, status, played, repos):
+def _seven_questions():
+    """The questions of a run that went back four times, under the passage of a step they were asked in: `plan` asked
+    product twice and the owner once (the director answered), the last `code` asked the architect three times and product
+    once, a question still open."""
+    plan = [*_asked("plan", "product", "p1"), *_asked("plan", "product", "p2"),
+            ("question", "plan", {"to": "owner", "question": "Which one?", "ask_id": "o1"}),
+            ("escalation", "plan", {"cause": "question", "to": "first-mate", "context": "architect asks owner"}),
+            ("remedy", "plan", {"remedy": "answer", "answer": "That one."}),
+            ("answer", "plan", {"ask_id": "o1", "by": "owner", "answer": "That one."})]
+    code = [*_asked("code", "architect", "a1"), *_asked("code", "architect", "a2"), *_asked("code", "architect", "a3"),
+            ("question", "code", {"to": "product", "question": "Which one?", "ask_id": "p3"})]
+    return {("plan", 1): plan, ("code", 5): code}
+
+
+def _asked(node, role, ask_id):
+    """A question to a role and its answer."""
+    return [("question", node, {"to": role, "question": "Which one?", "ask_id": ask_id}),
+            ("answer", node, {"ask_id": ask_id, "by": role, "answer": "That one."})]
+
+
+def _journey_run(connection, clock, run_id, workflow, issue, title, status, played, repos, asked):
     """A run of `bakery` from the steps it played; the last one has no result yet while it is being played."""
     node = played[-1][0]
     started = max(40, 2 * len(played) + 2)
-    events = _journey_events(run_id, status, played, started)
+    events = _journey_events(run_id, status, played, started, asked)
     context = {"repos": {repo: {"branch": "runwright/42-order-a-cake-online", "project": BAKERY} for repo in repos},
                "in_play": repos}
     units = [{"key": f"{run_id}:{node}:1:{repo}", "node": node, "repo": {"name": repo}, "result": None,
@@ -396,11 +418,12 @@ def _journey_run(connection, clock, run_id, workflow, issue, title, status, play
          [("developer", SONNET, 1.00)], request=None if issue else title, state=state)
 
 
-def _journey_events(run_id, status, played, started):
+def _journey_events(run_id, status, played, started, asked):
     events, ago, passages = [("run_started", None, {}, started)], started, {}
     for node, result in played:
         passage = passages[node] = passages.get(node, 0) + 1
         events.append(("node_started", node, {"passage": passage}, ago))
+        events += [(*event, ago) for event in asked.get((node, passage), [])]
         if node.endswith("_gate"):
             gate = node.removesuffix("_gate")
             events.append(("gate", node, {"gate": gate, "policy": "skip" if result else "ask"}, ago))

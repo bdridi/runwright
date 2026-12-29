@@ -217,6 +217,15 @@ svg.mk { width:16px; height:16px; vertical-align:-3px; flex:none; fill:none; str
 .journey .wire.done line { stroke:var(--ok); stroke-dasharray:none; stroke-width:2.5; } .journey .wire.done circle { stroke:var(--ok); fill:var(--ok); }
 .journey .wire.live line { stroke:var(--run); stroke-width:3; stroke-dasharray:7 7; } .journey .wire.live circle { stroke:var(--run); fill:var(--run); }
 .journey .nd.on::after { content:""; position:absolute; inset:-7px; border-radius:19px; border:2px solid var(--run); opacity:.5; pointer-events:none; }
+/* a question: a bubble above the card of the step it was asked in, in the colour of the one asked */
+.journey .sats { --r:initial; --q:var(--faint); position:absolute; left:10px; bottom:calc(100% + 22px); display:flex; gap:6px; white-space:nowrap; }
+.journey .sats.stack { flex-direction:column; align-items:flex-start; }
+.journey .sats::after { content:""; position:absolute; left:26px; top:100%; height:22px; border-left:2.5px dotted var(--q); }
+.journey .sat { --q:var(--r, var(--script)); display:inline-flex; align-items:center; gap:6px; padding:3px 10px 3px 4px; border-radius:99px; background:var(--panel); border:1.5px solid var(--q); font-size:12.5px; box-shadow:0 4px 12px -6px rgba(15,27,45,.25); }
+.journey .r-you { --r:var(--brand); }
+.journey .sat .tile { width:24px; height:24px; border-radius:50%; background:color-mix(in srgb, var(--q) 15%, var(--panel)); color:var(--q); } .journey .sat .tile svg { width:14px; height:14px; }
+.journey .sat b { color:var(--q); } .journey .sat em { font-style:normal; font-weight:700; color:var(--q); }
+.journey .scroller.asks { padding-top:calc(46px + 38px * var(--stack)); }
 /* a return: a red dotted wire under the line, from the step that sent back to the step played again */
 .journey .backs { position:relative; } .journey .backs svg { display:block; overflow:visible; }
 .journey .back { fill:none; stroke:var(--bad); stroke-width:2.5; stroke-dasharray:7 6; } .journey .backs marker path { fill:var(--bad); }
@@ -227,6 +236,7 @@ svg.mk { width:16px; height:16px; vertical-align:-3px; flex:none; fill:none; str
   .journey .nd { transition:transform .15s; } .journey .nd:hover { transform:translateY(-2px); } .journey .map .win { transition:left .15s, width .15s; }
   .journey .nd.on::after { animation:card-pulse 1.8s ease-out infinite; } @keyframes card-pulse { from { transform:scale(.97); opacity:.6; } to { transform:scale(1.045); opacity:0; } }
   .journey .wire.live line { animation:wire-flow .7s linear infinite; } @keyframes wire-flow { to { stroke-dashoffset:-14; } }
+  .journey .sat.wait { animation:sat-ask 1.6s ease-in-out infinite; } @keyframes sat-ask { 50% { box-shadow:0 0 0 5px color-mix(in srgb, var(--q) 22%, transparent); } }
   .journey .back.flowing { animation:back-flow .9s linear infinite; } @keyframes back-flow { to { stroke-dashoffset:-13; } }
 }
 /* on a phone each waiting issue is a card: its number and why it waits, its title, then product, workflow and trust */
@@ -319,6 +329,7 @@ pre.raw { margin:6px 0 0; padding:8px 10px; border-radius:8px; background:var(--
   <symbol id="i-factory" viewBox="0 0 24 24"><path d="M3 20V10l6 4v-4l6 4V5h4v15z"/></symbol>
   <symbol id="i-pulse" viewBox="0 0 24 24"><path d="M3 12h4l2-6 4 12 2-6h6"/></symbol>
   <symbol id="i-platform" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></symbol>
+  <symbol id="i-you" viewBox="0 0 16 16"><circle cx="8" cy="5.3" r="2.6"/><path d="M2.8 14c.5-3 2.6-4.5 5.2-4.5s4.7 1.5 5.2 4.5"/></symbol>
   <symbol id="i-agent" viewBox="0 0 16 16"><rect x="3" y="5" width="10" height="8.5" rx="2.2"/><path d="M8 5V2.8M6.3 11h3.4M1.3 8.2v2.2M14.7 8.2v2.2"/><circle cx="8" cy="2.2" r=".7"/><circle cx="6.1" cy="8.3" r=".9" fill="currentColor" stroke="none"/><circle cx="9.9" cy="8.3" r=".9" fill="currentColor" stroke="none"/></symbol>
   <symbol id="i-script" viewBox="0 0 16 16"><path d="M5.5 4.5 2 8l3.5 3.5M10.5 4.5 14 8l-3.5 3.5"/></symbol>
   <symbol id="i-gate" viewBox="0 0 16 16"><path d="M4 14V6.2a4 4 0 0 1 8 0V14M1.8 14h12.4M8 2.3V14"/><circle cx="6.3" cy="9" r=".6" fill="currentColor" stroke="none"/><circle cx="9.7" cy="9" r=".6" fill="currentColor" stroke="none"/></symbol>
@@ -866,7 +877,7 @@ function journeyTab(d, journey) {
     <br><span class="l">pass ${x.pass}${x.max ? ` of ${x.max} allowed` : ''} · ${esc(clock(x.at))}</span></div></div>`).join('');
   const focus = focusOf(d.run, journey);
   const header = focus ? `<button type="button" class="chip nowchip ${focus.tone}" data-act="focus">${esc(focus.header)}</button>` : '';
-  return `<section class="panel journey"><div class="ph"><h2>Journey</h2><span class="l">${journeyCounts(journey, returns)}</span>${header}<span class="grow"></span>${canvasNav(focus)}</div>
+  return `<section class="panel journey"><div class="ph"><h2>Journey</h2><span class="l">${journeyCounts(journey, returns, d.questions)}</span>${header}<span class="grow"></span>${canvasNav(focus)}</div>
       ${minimap(journey)}${canvas(d, journey, focus, wires)}${canvasLegend(journey)}</section>
     <section class="panel rows" style="--cols:${multi ? `minmax(0,1.3fr) minmax(0,1fr) repeat(${journey.repos.length}, minmax(0,1.2fr)) 80px` : 'minmax(0,1.3fr) minmax(0,1.2fr) minmax(0,2fr) 80px'}">
       <div class="ph"><h2>Step by step</h2>${multi ? `<span class="l">one column per repo; a repo is played after the one before it</span>` : ''}</div>
@@ -875,9 +886,27 @@ function journeyTab(d, journey) {
     ${detours.length ? `<section class="panel"><div class="ph"><h2>Detours</h2><span class="l">the times the run went back</span></div>${detourRows}</section>` : ''}`;
 }
 /* What the header of the journey counts: the steps played, ok or not, and the returns drawn. */
-function journeyCounts(journey, returns) {
+function journeyCounts(journey, returns, questions) {
   const played = journey.steps.filter(step => step.state === 'ok' || step.state === 'no').length;
-  return [`${played} of ${journey.steps.length} steps played`, returns.length ? plural(returns.length, 'detour') : ''].filter(Boolean).join(' · ');
+  const asked = questions.reduce((total, row) => total + row.count, 0);
+  return [`${played} of ${journey.steps.length} steps played`, returns.length ? plural(returns.length, 'detour') : '', asked ? plural(asked, 'question') : ''].filter(Boolean).join(' · ');
+}
+/* The bubbles of each step: its rows of questions, and whether they stand one above the other, the next step with bubbles
+   being too close for a row. A row needs a step of room per bubble, and one more when one waits. */
+function bubblesOf(steps, questions) {
+  const asked = steps.map(step => questions.filter(row => row.node === step.name));
+  return asked.map((rows, index) => {
+    const next = asked.findIndex((others, at) => at > index && others.length);
+    const room = rows.length + (rows.some(row => row.waits) ? 1 : 0);
+    return {rows, stacked:next >= 0 && next - index < room};
+  });
+}
+const ASKED_WORDS = {director:'you', 'first-mate':'the first-mate', captain:'the captain'};
+function sats({rows, stacked}) {
+  if (!rows.length) return '';
+  const sat = ({to, count, waits}) => { const you = to === 'director';
+    return `<span class="sat r-${you ? 'you' : esc(to)}${waits ? ' wait' : ''}"><span class="tile">${icon(you ? 'you' : 'agent')}</span>asked <b>${esc(ASKED_WORDS[to] || `the ${to}`)}</b> ×${count}${waits ? ' · <em>waits for an answer</em>' : ''}</span>`; };
+  return `<div class="sats${stacked ? ' stack' : ''}">${rows.map(sat).join('')}</div>`;
 }
 function canvasNav(focus) {
   const slide = (dir, words, sign) => `<button type="button" data-act="slide" data-dir="${dir}" aria-label="${words}">${sign}</button>`;
@@ -892,9 +921,11 @@ function minimap(journey) {
 }
 /* The canvas: from where the run started to its end, one card per step, each wired to the next. */
 function canvas(d, journey, focus, wires) {
-  const cards = journey.steps.map((step, index) => wire(wireState(step, wires)) + card(step, index, journey.steps.length, d.events)).join('');
+  const bubbles = bubblesOf(journey.steps, d.questions);
+  const cards = journey.steps.map((step, index) => wire(wireState(step, wires)) + card(step, index, journey.steps.length, d.events, bubbles[index])).join('');
+  const stack = Math.max(0, ...bubbles.map(({rows, stacked}) => stacked ? rows.length : Math.min(rows.length, 1)));
   const done = d.run.status === 'done';
-  return `<div class="stage"><div class="scroller" data-run="${esc(d.run.id)}" data-step="${esc(focus?.step.name || '')}" tabindex="0" role="region" aria-label="The steps of the run, in order"><div class="flow">
+  return `<div class="stage"><div class="scroller${stack ? ' asks' : ''}"${stack ? ` style="--stack:${stack}"` : ''} data-run="${esc(d.run.id)}" data-step="${esc(focus?.step.name || '')}" tabindex="0" role="region" aria-label="The steps of the run, in order"><div class="flow">
     <div class="end"><b>${icon('play')}</b>${startWords(d.run)}</div>${cards}${wire(done ? 'done' : '')}<div class="end ${done ? 'done' : 'to'}"><b>${icon('flag')}</b>${endWords(d.run, journey)}</div></div>${backs(wires, journey, d.run)}</div></div>`;
 }
 const startWords = run => run.issue ? `started from issue #${esc(run.issue)}` : 'started from a request';
@@ -909,9 +940,9 @@ function endWords(run, journey) {
    living return leads to the step being played, that return flows and the wire of the line is solid. */
 const wireState = (step, wires) => step.state === 'on' && !wires.some(back => back.live && back.to === step.name) ? 'live' : step.state === 'to' ? '' : 'done';
 const wire = state => `<svg class="wire${state ? ' ' + state : ''}" viewBox="0 0 58 14" aria-hidden="true"><line x1="7" y1="7" x2="51" y2="7"/><circle cx="4" cy="7" r="3"/><circle cx="54" cy="7" r="3"/></svg>`;
-function card(step, index, total, events) {
+function card(step, index, total, events, bubbles = {rows:[], stacked:false}) {
   const kind = kindOf(step.node), role = kind === 'agent' ? ` r-${esc(step.node.target)}` : '';
-  return `<div class="nd ${kind}${role} ${step.state}" data-n="${esc(step.name)}">${cardMark(step)}
+  return `<div class="nd ${kind}${role} ${step.state}" data-n="${esc(step.name)}">${cardMark(step)}${sats(bubbles)}
     <div class="hd"><span class="tile">${icon(kind)}</span><span><span class="kd">${kind}</span><b class="nm m">${esc(step.name)}</b></span>${badge(step.state)}</div>
     <div class="who">${whoWords(step, events)}</div>
     ${repoLines(step)}${step.state === 'q' && !step.perRepo ? `<div class="held">${MARK.q[0]}</div>` : ''}

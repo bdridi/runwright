@@ -175,10 +175,10 @@ class RunPageTest(_Canvas):
     def test_the_page_of_a_run_receives_its_questions(self):
         """@run-journey-returns-and-questions-C3"""
         with sqlite3.connect(Path(self.folder.name) / "runwright.db") as connection:
-            studio_states._event(connection, "build-42-c0de", "2026-12-30T10:00:00+00:00", "question", "code",
+            studio_states._event(connection, "build-42-11fe", "2026-12-30T10:00:00+00:00", "question", "proof",
                                  {"to": "architect", "question": "Which one?", "ask_id": "q1"})
         connection.close()
-        self.assertEqual([row("architect", 1, True)], self.get_json("/api/run/build-42-c0de")["questions"])
+        self.assertEqual([row("architect", 1, True, "proof")], self.get_json("/api/run/build-42-11fe")["questions"])
 
 
 if __name__ == "__main__":
