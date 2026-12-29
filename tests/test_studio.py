@@ -278,6 +278,10 @@ class WaitingTableTest(_BusyMachine):
         """@fleet-waiting-table-C1"""
         self.assertIn('<a class="ext" href="https://github.com/acme/bakery/issues/44" target="_blank"', self.table())
 
+    def test_the_number_of_an_issue_and_its_arrow_stay_on_one_line(self):
+        """@fleet-waiting-table-C1"""
+        self.assertIn(".waits .issue { white-space:nowrap; }", PAGE.read_text())
+
     def test_the_lanes_grid_has_no_column_for_the_waiting_issues(self):
         """@fleet-waiting-table-C1"""
         page = self.page()
