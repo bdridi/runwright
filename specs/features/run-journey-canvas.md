@@ -27,7 +27,23 @@ screen.
   not ok, dashed to come.
 - **The step being played** pulses and the wire that leads to it flows. A step played off the workflow's nominal path
   keeps its "off the path" mark, where it was played, as today.
-- A run that is not live opens on the step it stopped on; a done run opens on its last step.
+- **The two ends of the line.** The start reads "started from issue #42", or "started from a request" when the run has
+  no issue. The end reads "merged" when the workflow's path has a merge, else "done" (`qualify`, `spike`); a run that
+  ended without playing its merge (a `heal` that found no bug) reads "done" too: the line never says "merged" of a run
+  that merged nothing. The end is dashed until the run is done, then filled.
+- **A step that waits on a decision** (an escalated run, a gate that waits; a parked run's step too) keeps today's
+  orange, its mark and its words "waits on a decision", on its card, on the mini-map and in the legend. The canvas
+  opens on it; it does not pulse and no wire flows.
+- A run that is not live opens on the step it stopped on; a done run opens on the last step it played.
+- **The header and the button that brings back name the step the canvas opened on**, and say what it is; on a phone a
+  tap on the header does what the button does:
+
+  | The run | The header reads | The button reads |
+  |---|---|---|
+  | is playing a step | "now: proof · on specs" | "back to the step being played" |
+  | waits on a decision | "waits: plan_gate" | "back to the step that waits: plan_gate" |
+  | is parked or failed | "stopped on: proof" | "back to the step it stopped on: proof" |
+  | is done | "last step: home_cleanup" | "back to the last step: home_cleanup" |
 
 The "Step by step" table and the "Detours" panel under the journey do not change. The returns and the questions drawn
 on the canvas are `specs/features/run-journey-returns-and-questions.md`.
@@ -59,6 +75,20 @@ they click the "back to the step being played" button, then the card of `proof` 
 Given a 390 px screen, then the same steps are one vertical chain in the same order, wired downwards, with no mini-map
 and no sideways scroll; the header names the step being played and a tap on it brings its card on screen. Given the
 system setting "reduce motion", then the card being played does not pulse and no wire flows, on any screen.
+
+**C5: the ends of the line say what is true.** `@run-journey-canvas-C5`
+Given a live `build` run, then the line ends with "merged", dashed; given it done, "merged" is filled. Given a done
+`qualify` run, then the line ends with "done", filled. Given a done `heal` run whose diagnosis found no bug, so its
+`merge` was never played, then the line ends with "done", not "merged". Given a `shape` run started from a request,
+with no issue, then the line starts with "started from a request".
+
+**C6: a run that plays nothing says where it stands.** `@run-journey-canvas-C6`
+Given a `build` run waiting for the director at `plan_gate`, then the canvas opens on that card, outlined in orange and
+reading "waits on a decision", its mini-map point is orange, nothing pulses nor flows, the header reads "waits:
+plan_gate" and the button "back to the step that waits: plan_gate". Given a run that failed on `proof`, then the header
+reads "stopped on: proof" and the button "back to the step it stopped on: proof". Given a done run whose last step is
+`home_cleanup`, then they read "last step: home_cleanup" and "back to the last step: home_cleanup". On a 390 px screen,
+a tap on the header brings that card on screen.
 
 ## Out of scope
 
