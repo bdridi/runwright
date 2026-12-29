@@ -101,6 +101,53 @@ class TopBarTest(unittest.TestCase):
         self.assertIn(".brand > span { display:none; }", self.head)
 
 
+class PlayingColourTest(unittest.TestCase):
+    LIGHT, DARK = ":root {", ':root[data-theme="dark"] {'
+
+    def theme(self, selector):
+        """The colours a theme sets; the dark one keeps those of the light one it does not set again."""
+        page = PAGE.read_text()
+        colours = {}
+        for block in dict.fromkeys((self.LIGHT, selector)):
+            start = page.index("\n" + block) + len(block)
+            colours.update(re.findall(r"--([\w-]+):([^;]+);", page[start:page.index("}", start)]))
+        return colours
+
+    def test_running_takes_the_brand_colour_in_both_themes(self):
+        """@studio-title-and-playing-colour-C3"""
+        expected = {self.LIGHT: ("#a3154f", "#f9e0ea", "#850f40"), self.DARK: ("#f472a8", "rgba(244,114,168,.16)", "#f9a8c9")}
+        for selector, (brand, background, text) in expected.items():
+            colours = self.theme(selector)
+            self.assertEqual("var(--brand)", colours["run"])
+            self.assertEqual((brand, background, text), (colours["brand"], colours["run-bg"], colours["run-fg"]))
+
+    def test_every_mark_of_what_is_running_draws_from_the_playing_colour(self):
+        """@studio-title-and-playing-colour-C3"""
+        page = PAGE.read_text()
+        for rule in (".chip.run { background:var(--run-bg); color:var(--run-fg); }",
+                     ".segs .on { background:var(--run); }", ".mk.on { stroke:var(--run); }",
+                     ".bx.on { --c:var(--run); background:var(--run-bg); }"):
+            self.assertIn(rule, page)
+        self.assertIn("running:['Running', 'run']", page)
+        self.assertIn("sailing:['Sailing', 'run']", page)
+
+    def test_running_and_failed_differ_by_their_colour(self):
+        """@studio-title-and-playing-colour-C4"""
+        for selector in (self.LIGHT, self.DARK):
+            colours = self.theme(selector)
+            self.assertNotEqual(colours["brand"], colours["bad"])
+
+
+@unittest.skipUnless(shutil.which("node"), "node is not installed")
+class RunningAndFailedMarksTest(_BusyMachine):
+    def test_running_and_failed_differ_by_their_word_and_their_shape(self):
+        """@studio-title-and-playing-colour-C4"""
+        chips = self.play("return [statusChip('running'), statusChip('failed')];")
+        self.assertEqual(["Running", "Failed"], [_words(chip) for chip in chips])
+        shapes = self.play("return ['on', 'no'].map(state => MARK[state][1]);")
+        self.assertNotEqual(*shapes)
+
+
 class StudioIsServedTest(_BusyMachine):
     def test_the_page_is_served_at_the_root(self):
         for path in ("/", "/index.html"):
