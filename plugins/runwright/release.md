@@ -1,5 +1,11 @@
 # Release notes
 
+## 0.92.1
+
+### Fixes
+
+- When a node fails on one repository, its replay also plays the repositories that had not passed it, so they are no longer merged without that review or proof. (#334)
+
 ## 0.92.0
 
 ### Features
