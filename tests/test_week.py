@@ -97,6 +97,64 @@ class FinishedRunsTest(_Database):
         self.assertEqual(self.figures()["finished"], 1)
 
 
+def escalation(cause="attempts", to=None):
+    return ("escalation", {"cause": cause, "to": to}, moment(1))
+
+
+def gate(policy):
+    return ("gate", {"gate": "merge", "policy": policy}, moment(1))
+
+
+class UnattendedRunsTest(_Database):
+    def unattended(self):
+        return self.figures()["unattended"]
+
+    def test_among_the_finished_runs_those_which_arrived_without_the_director(self):
+        """@fleet-week-figures-C1"""
+        for _ in range(34):
+            self.run_()
+        for _ in range(6):
+            self.run_(events=[escalation("gate.merge")])
+        for _ in range(2):
+            self.run_("failed")
+        figures = self.figures()
+        self.assertEqual((figures["unattended"], figures["finished"]), (34, 42))
+        self.assertAlmostEqual(figures["unattended_share"], 34 / 42)
+
+    def test_without_a_finished_run_there_is_no_share(self):
+        """@fleet-week-figures-C3"""
+        figures = self.figures()
+        self.assertEqual((figures["unattended"], figures["unattended_share"]), (0, None))
+
+    def test_a_decision_asked_of_the_director_takes_the_run_out(self):
+        """@fleet-week-figures-C1"""
+        self.run_(events=[escalation("gate.plan")])
+        self.run_(events=[escalation(to="director")])
+        self.run_(owner="director", events=[escalation()])
+        self.run_(events=[("escalation", {"body": {"cause": "gate.merge"}, "to": "first-mate"}, moment(1))])
+        self.run_(events=[escalation(to="director"), escalation(to="first-mate")])
+        self.assertEqual(self.unattended(), 0)
+
+    def test_a_merge_gate_parked_for_the_director_takes_the_run_out(self):
+        """@fleet-week-figures-C1"""
+        self.run_(events=[gate("park")])
+        self.assertEqual(self.unattended(), 0)
+
+    def test_a_live_shaping_never_arrived_without_the_director(self):
+        """@fleet-week-figures-C1"""
+        self.run_(family="shaping", mode="interactive")
+        self.assertEqual((self.figures()["finished"], self.unattended()), (1, 0))
+
+    def test_what_the_first_mate_a_captain_or_a_skipped_gate_settled_stays_in(self):
+        """@fleet-week-figures-C1"""
+        self.run_(events=[escalation()])
+        self.run_(events=[escalation(to="first-mate")])
+        self.run_(events=[escalation(to="captain:acme/bakery:7")])
+        self.run_(owner="captain:acme/bakery:7", events=[escalation()])
+        self.run_(events=[gate("skip")])
+        self.assertEqual(self.unattended(), 5)
+
+
 class WeekRouteTest(_Database):
     def get(self, path):
         served = server.make_server(self.path, 0)
