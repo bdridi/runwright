@@ -90,6 +90,10 @@ class TopBarTest(unittest.TestCase):
         self.assertIn('<span>Runwright <span class="studio">studio</span></span></a>', self.name)
         self.assertIn(".brand .studio { font-weight:400; }", self.head)
 
+    def test_the_studio_s_name_stays_on_one_line(self):
+        """@studio-title-and-playing-colour-C1"""
+        self.assertIn(".brand { display:inline-flex; white-space:nowrap;", self.head)
+
     def test_the_browser_tab_reads_the_studio_s_name(self):
         """@studio-title-and-playing-colour-C1"""
         self.assertIn("<title>Runwright studio</title>", self.head)
@@ -99,6 +103,12 @@ class TopBarTest(unittest.TestCase):
         self.assertEqual(["picker", "areas-head", "dockchip", "platform-link", "theme"],
                          re.findall(r'id="(picker|areas-head|dockchip|platform-link|theme)"', self.bar))
         self.assertIn(".brand > span { display:none; }", self.head)
+    def test_the_picker_gives_way_so_that_the_longer_name_pushes_nothing_off_the_bar(self):
+        """@studio-title-and-playing-colour-C2"""
+        self.assertIn(".picker { flex:0 1 auto; width:204px; }", self.head)
+        self.assertIn("@media (min-width:900px) and (max-width:1279px) { .top { gap:8px; padding:6px 16px; } }", self.head)
+        self.assertIn("@media (min-width:900px) and (max-width:1039px) { .brand > span { display:none; } .picker { width:176px; } }",
+                      self.head)
 
 
 class PlayingColourTest(unittest.TestCase):
