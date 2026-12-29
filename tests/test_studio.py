@@ -24,7 +24,9 @@ PAGE = Path(server.__file__).resolve().parent / "index.html"
 
 
 class _BusyMachine(unittest.TestCase):
-    """The server of a busy machine, with what its caller provides."""
+    """The server of a busy machine (or of another state of the fixtures), with what its caller provides."""
+
+    STATE = "busy-machine"
 
     @classmethod
     def setUpClass(cls):
@@ -32,7 +34,7 @@ class _BusyMachine(unittest.TestCase):
         cls.home = mock.patch.dict(os.environ, {"RUNWRIGHT_HOME": cls.folder.name})  # the machine's workflows: none
         cls.home.start()
         db_path = Path(cls.folder.name) / "runwright.db"
-        studio_states.seed(db_path, "busy-machine")
+        studio_states.seed(db_path, cls.STATE)
         cls.server = server.make_server(db_path, 0, **studio_states.providers(db_path))
         threading.Thread(target=cls.server.serve_forever, daemon=True).start()
         cls.overview = cls.get_json("/api/overview")
