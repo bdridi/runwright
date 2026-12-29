@@ -155,6 +155,29 @@ class UnattendedRunsTest(_Database):
         self.assertEqual(self.unattended(), 5)
 
 
+class BuildTimeTest(_Database):
+    def build(self, minutes, **run):
+        self.run_(started=moment(1, 9), ended=moment(1, 9, minutes), **run)
+
+    def test_the_median_time_of_the_done_building_runs_waits_included(self):
+        """@fleet-week-figures-C1"""
+        for minutes in (10, 23, 50):
+            self.build(minutes, events=[escalation("gate.merge")])
+        self.assertEqual(self.figures()["build_seconds"], 23 * 60)
+
+    def test_a_shaping_and_a_failed_build_are_left_out_of_the_median(self):
+        """@fleet-week-figures-C1"""
+        self.build(20)
+        self.build(1, family="shaping")
+        self.build(2, status="failed")
+        self.assertEqual(self.figures()["build_seconds"], 20 * 60)
+
+    def test_without_a_done_building_run_there_is_no_median(self):
+        """@fleet-week-figures-C3"""
+        self.build(5, family="shaping")
+        self.assertIsNone(self.figures()["build_seconds"])
+
+
 class WeekRouteTest(_Database):
     def get(self, path):
         served = server.make_server(self.path, 0)
