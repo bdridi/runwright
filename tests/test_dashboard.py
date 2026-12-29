@@ -447,6 +447,48 @@ class TestWaiting(unittest.TestCase):
             self.assertEqual([line["issue"] for line in json.loads(http_reply.read())["waiting"]], [50])
 
 
+class TestWaitingLanes(unittest.TestCase):
+    """@fleet-waiting-table-C1 @fleet-waiting-table-C3: each waiting row says whether its lanes are taken."""
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.base = str(Path(folder.name) / "runwright.db")
+        _fill(self.base)  # live: one building run of shop, one shaping run of blog
+        self.file = Path(folder.name) / "waiting.json"
+        self.connection = sqlite3.connect(self.base)
+        self.connection.row_factory = sqlite3.Row
+        self.addCleanup(self.connection.close)
+
+    def lanes_taken(self, project, family=None, building=1, shaping=1, lanes=True):
+        row = {"project": project, "issue": 50, "title": "Issue 50", "url": "", "workflow": "build"}
+        self.file.write_text(json.dumps({"captured_at": "2026-12-09T12:00:00+00:00",
+                                         "waiting": [{**row, **({"family": family} if family else {})}]}))
+        given = {"projects": {name: {"building": {"lanes": building}, "shaping": {"lanes": shaping}}
+                              for name in ("shop", "blog")}}
+        returned = overview(self.connection, waiting_path=self.file, lanes=(lambda: given) if lanes else None)
+        return returned["waiting"][0]["lanes_taken"]
+
+    def test_all_the_lanes_of_its_family_are_taken(self):
+        self.assertIs(self.lanes_taken("shop", "building"), True)
+
+    def test_one_lane_is_free(self):
+        self.assertIs(self.lanes_taken("shop", "building", building=2), False)
+
+    def test_only_the_lanes_of_its_family_count(self):
+        self.assertIs(self.lanes_taken("shop", "shaping"), False)
+        self.assertIs(self.lanes_taken("blog", "shaping"), True)
+
+    def test_a_row_without_a_family_counts_as_building(self):
+        self.assertIs(self.lanes_taken("shop"), True)
+
+    def test_without_a_lanes_provider_no_lane_is_said_taken(self):
+        self.assertIs(self.lanes_taken("shop", "building", lanes=False), False)
+
+    def test_a_project_the_provider_does_not_list_has_no_lane_said_taken(self):
+        self.assertIs(self.lanes_taken("tether", "building", building=0), False)
+
+
 class TestProgress(unittest.TestCase):
     """#195: each live run says how far it has gone: the distinct finished nodes out of the nodes of its workflow."""
 
