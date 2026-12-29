@@ -60,14 +60,27 @@ class DocumentationOffersTheHarnessTest(unittest.TestCase):
             for part in ("/runwright:setup", "bare", HARNESS):
                 self.assertIn(part, text)
 
-    def test_c4_nothing_asks_to_clone_the_harness(self):
+    def test_c4_no_step_asks_to_clone_the_harness(self):
         """@setup-offers-the-harness-C4"""
-        for path in (REPO / "README.md", REPO / "docs" / "getting-started.md",
-                     PLUGIN / "skills" / "init-project" / "SKILL.md"):
-            with self.subTest(path=path.name):
-                text = self.read(path)
+        guide = self.read(REPO / "docs" / "getting-started.md")
+        before, _, after = guide.partition("\n### Your own rules and skills\n")
+        steps = before + after.partition("\n## 2. ")[2]
+        for name, text in (("getting-started.md", steps), ("README.md", self.read(REPO / "README.md")),
+                           ("init-project", self.read(PLUGIN / "skills" / "init-project" / "SKILL.md"))):
+            with self.subTest(name=name):
                 self.assertNotIn(f"git clone {HARNESS}", text)
                 self.assertNotIn("cloned in `~/harness`", text)
+
+    def test_c4_the_guide_gives_both_ways_the_plugin_first_and_says_to_choose_one(self):
+        """@setup-offers-the-harness-C4"""
+        guide = self.read(REPO / "docs" / "getting-started.md")
+        section = guide.partition("\n### Your own rules and skills\n")[2].partition("\n## 2. ")[0]
+        plugin, clone = section.find(INSTALL), section.find(f"git clone {HARNESS}")
+        self.assertNotIn(-1, (plugin, clone))
+        self.assertLess(plugin, clone)
+        for part in ("choose one", "Use the plugin or `install`, not both", "mainstay:rules/tdd",
+                     "~/harness/kit/rules/tdd"):
+            self.assertIn(part, section)
 
 
 if __name__ == "__main__":
