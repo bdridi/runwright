@@ -1,5 +1,11 @@
 # Release notes
 
+## 0.94.0
+
+### Features
+
+- A run's journey in the studio is a canvas: its steps as wired cards on one line, from where it started to its end, opened on the step being played, with a mini-map; an agent, a script and a gate are told by their icon and their word, and a phone shows one vertical chain. (#341)
+
 ## 0.93.0
 
 ### Features
