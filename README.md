@@ -15,6 +15,9 @@ on your machine.
 **[Website](https://bdridi.github.io/runwright/)** · **[Documentation](https://bdridi.github.io/runwright/docs.html)** · **[First try](docs/getting-started.md)** ·
 **[Release notes](plugins/runwright/release.md)**
 
+> ⭐ **If Runwright is useful to you, star this repository** (the Star button, at the top right of this page): it
+> is how others find it.
+
 ## What you get
 
 - **Shape**: a request, an idea or a backlog issue becomes a small feature with its spec and its acceptance criteria,
@@ -34,8 +37,6 @@ on your machine.
 The idea fits in one sentence: **what is mechanical is played by Python, what takes judgement is given to an agent**. A
 workflow describes in YAML what has to be done; a dumb engine executes it step by step; the agents only write what takes
 thinking (a spec, a plan, code, a review, a decision).
-
-If Runwright is useful to you, **a star on this repository** helps others find it.
 
 ## The path of a feature
 
