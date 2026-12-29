@@ -99,7 +99,14 @@ class BarPerFamilyTest(unittest.TestCase):
         self.assertIn("Shaping 0 / 2 lanes of bakery 2 free", words)
 
     def test_the_needs_a_decision_block_and_the_two_bars_are_stacked_on_a_phone(self):
-        self.assertIn(".live { grid-template-columns:1fr;", PAGE.read_text())
+        self.assertIn(".live-band { grid-template-columns:1fr;", PAGE.read_text())
+
+
+class BandStylesStayInTheBandTest(unittest.TestCase):
+    """The band's layout must not reach the other pages: the journey's canvas marks its running wire `live`."""
+
+    def test_no_rule_of_the_band_matches_the_running_wire_of_a_journey(self):
+        self.assertNotRegex(PAGE.read_text(), r"(?m)(^|[{},])\s*\.live\s*[{,]")
 
 
 @unittest.skipUnless(shutil.which("node"), "node is not installed")
