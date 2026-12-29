@@ -110,6 +110,14 @@ main > *, .two > *, .three > * { min-width:0; }
 .fam .cells i.w2, .fam .keys .w2 i { background:color-mix(in srgb, var(--f) 36%, var(--panel)); }
 .fam .cells i.w3, .fam .keys .w3 i { background:color-mix(in srgb, var(--f) 80%, var(--fg)); }
 .fam .cells i.w4, .fam .keys .w4 i { background:color-mix(in srgb, var(--f) 48%, var(--fg)); }
+/* the quick filters of the Runs, each in the colour of its status */
+.quick { display:flex; flex-wrap:wrap; gap:8px; }
+.qf { --c:var(--fg); --cb:var(--soft); --ct:var(--fg); flex:none; display:inline-flex; align-items:center; gap:8px; min-height:44px; padding:0 14px; border-radius:99px; border:1px solid var(--line); background:var(--panel); cursor:pointer; white-space:nowrap; }
+.qf i { width:9px; height:9px; border-radius:50%; background:var(--c); } .qf .num { color:var(--muted); font-size:13px; }
+.qf:hover { border-color:var(--c); } .qf[aria-pressed="true"] { background:var(--cb); border-color:var(--c); color:var(--ct); font-weight:700; } .qf[aria-pressed="true"] .num { color:var(--ct); }
+.qf.run { --c:var(--run); --cb:var(--run-bg); --ct:var(--run-fg); } .qf.ask { --c:var(--ask); --cb:var(--ask-bg); --ct:var(--ask-fg); } .qf.park { --c:var(--muted); --cb:var(--soft); --ct:var(--muted); }
+.qf.ok { --c:var(--ok); --cb:var(--ok-bg); --ct:var(--ok-fg); } .qf.bad { --c:var(--bad); --cb:var(--bad-bg); --ct:var(--bad-fg); }
+.qf.ch { margin-left:10px; border-style:dashed; }
 .pips { display:flex; gap:3px; } .pips i { flex:1; height:7px; border-radius:2px; background:var(--soft); } .pips i.on { background:var(--fg); }
 .toast { position:fixed; left:14px; right:14px; bottom:84px; z-index:9; padding:12px 14px; border-radius:10px; background:var(--fg); color:var(--bg); }
 
@@ -208,7 +216,7 @@ pre.raw { margin:6px 0 0; padding:8px 10px; border-radius:8px; background:var(--
 @media (min-width:900px) and (max-width:1039px) { .brand > span { display:none; } .picker { width:176px; } }
 @media (max-width:899px) { .rows .rw.line { display:flex; flex-wrap:wrap; align-items:center; gap:4px 12px; } .rows .rw.line > * { margin-top:0; } .rows .rw.line > :first-child { flex-basis:100%; } .rows .rw.line .bar { display:none; }
   .fleet .cols, .free, .rows .rw > .nil { display:none; } .ph > .grow { flex-basis:200px; } .two, .three { display:grid; gap:18px; } .lane::before { content:attr(data-l); font-size:12px; font-weight:600; color:var(--muted); } }
-@media (max-width:899px) { .live { grid-template-columns:1fr; gap:16px; } .fam .t button, .fam .keys button { min-height:44px; } }
+@media (max-width:899px) { .live { grid-template-columns:1fr; gap:16px; } .fam .t button, .fam .keys button { min-height:44px; min-width:44px; } .quick { flex-wrap:nowrap; overflow-x:auto; padding-bottom:2px; } }
 @media (prefers-reduced-motion: no-preference) { .mk.on .ring { animation:pulse 1.6s ease-in-out infinite; } @keyframes pulse { 50% { opacity:.25; } } }
 </style>
 </head>
@@ -451,7 +459,7 @@ function runCard(run) {
 }
 
 /* --- Factory · Runs: every run of the scope, the active ones first ------------------------------------------------ */
-const STATUS_FILTERS = [['', 'All'], ['running', 'Running'], ['needs', 'Needs a decision'], ['parked', 'Parked'], ['done', 'Done'], ['failed', 'Failed']];
+const STATUS_FILTERS = [['', 'All'], ['running', 'Running', 'run'], ['needs', 'Needs a decision', 'ask'], ['parked', 'Parked', 'park'], ['done', 'Done', 'ok'], ['failed', 'Failed', 'bad']];
 const FILTER_KEYS = ['status', 'family', 'workflow', 'q', 'choices'];
 const setFilterKeys = () => FILTER_KEYS.filter(key => FILTERS[key]);
 function runsQuery() {
@@ -499,12 +507,12 @@ function familyBar(family, title, taken) {
     ${bar}<div class="keys">${keys.join('')}${free}</div></div>`;
 }
 function filterBar(facets) {
-  const statuses = STATUS_FILTERS.map(([key, label]) => `<button class="btn${FILTERS.status === key ? '' : ' quiet'}" data-act="status" data-status="${key}" aria-pressed="${FILTERS.status === key}">${label} <span class="m num">${facets.status[key] ?? 0}</span></button>`).join('');
+  const statuses = STATUS_FILTERS.map(([key, label, colour]) => `<button class="qf${colour ? ' ' + colour : ''}" data-act="status" data-status="${key}" aria-pressed="${FILTERS.status === key}">${colour ? '<i></i>' : ''}${label} <span class="num">${facets.status[key] ?? 0}</span></button>`).join('');
   const workflows = facets.workflow.filter(w => !FILTERS.family || w.family === FILTERS.family);
   const families = [{value:'', label:'Every family'}, ...facets.family.map(f => ({value:f.family, label:f.family, count:f.runs}))];
   const flows = [{value:'', label:'Every workflow'}, ...workflows.map(w => ({value:w.workflow, label:w.workflow, under:w.family, count:w.runs}))];
-  const withChoices = `<button class="btn${FILTERS.choices ? '' : ' quiet'}" data-act="choices" aria-pressed="${!!FILTERS.choices}">With choices <span class="m num">${facets.choices ?? 0}</span></button>`;
-  return `<div style="display:flex;gap:8px;overflow-x:auto;padding-bottom:2px">${statuses}${withChoices}</div>
+  const withChoices = `<button class="qf ch" data-act="choices" aria-pressed="${!!FILTERS.choices}">With choices <span class="num">${facets.choices ?? 0}</span></button>`;
+  return `<div class="quick">${statuses}${withChoices}</div>
     <div style="display:flex;flex-wrap:wrap;gap:8px">${dropdown('family', 'Family', families, FILTERS.family)}${dropdown('workflow', 'Workflow', flows, FILTERS.workflow)}
       <input class="field grow" id="q" type="search" placeholder="#issue, title, run" aria-label="Search a run" value="${esc(FILTERS.q)}" style="flex-basis:180px"></div>`;
 }

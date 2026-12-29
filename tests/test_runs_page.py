@@ -129,5 +129,51 @@ class BandFiltersTheListTest(unittest.TestCase):
         self.assertEqual(['class="w1 on"'], re.findall(r'class="w\d on"', band))
 
 
+def _quick_filters(status="", choices="") -> list[tuple]:
+    """Each quick filter of the page: its words, its classes, whether it is pressed, whether it has a dot."""
+    data = _workflows_data()
+    data["facets"]["status"] = {"": 278, "running": 3, "needs": 1, "parked": 19, "done": 246, "failed": 9}
+    data["facets"]["choices"] = 5
+    bar = _play(f"Object.assign(FILTERS, {json.dumps({'status': status, 'choices': choices})}); "
+                "return filterBar(DATA.facets);", data=data)
+    found = re.findall(r'<button class="(qf[^"]*)"[^>]*aria-pressed="(true|false)">(.*?)</button>', bar, re.S)
+    return [(_words(inside), classes, pressed == "true", "<i></i>" in inside) for classes, pressed, inside in found]
+
+
+@unittest.skipUnless(shutil.which("node"), "node is not installed")
+class ColourPerStatusTest(unittest.TestCase):
+    """@runs-live-bars-filters-and-issue-column-C3"""
+
+    def test_each_filter_reads_its_count_and_all_but_all_start_with_the_dot_of_its_status(self):
+        self.assertEqual([("All 278", "qf", True, False), ("Running 3", "qf run", False, True),
+                          ("Needs a decision 1", "qf ask", False, True), ("Parked 19", "qf park", False, True),
+                          ("Done 246", "qf ok", False, True), ("Failed 9", "qf bad", False, True),
+                          ("With choices 5", "qf ch", False, False)], _quick_filters())
+
+    def test_only_the_chosen_status_is_pressed(self):
+        self.assertEqual(["Failed 9"], [words for words, _, pressed, _ in _quick_filters("failed") if pressed])
+
+    def test_with_choices_is_pressed_on_its_own_beside_the_status(self):
+        pressed = [words for words, _, pressed, _ in _quick_filters("done", "1") if pressed]
+        self.assertEqual(["Done 246", "With choices 5"], pressed)
+
+    def test_each_status_has_its_colour_and_the_chosen_filter_is_filled_with_it(self):
+        page = PAGE.read_text()
+        for rule in (".qf.run { --c:var(--run);", ".qf.ask { --c:var(--ask);", ".qf.park { --c:var(--muted);",
+                     ".qf.ok { --c:var(--ok);", ".qf.bad { --c:var(--bad);",
+                     '.qf[aria-pressed="true"] { background:var(--cb); border-color:var(--c); color:var(--ct); font-weight:700; }'):
+            self.assertIn(rule, page)
+
+    def test_with_choices_is_set_apart_dashed(self):
+        self.assertIn(".qf.ch { margin-left:10px; border-style:dashed; }", PAGE.read_text())
+
+    def test_the_filters_stay_on_one_row_that_scrolls_on_a_phone_and_are_touch_targets(self):
+        page = PAGE.read_text()
+        self.assertIn(".qf { --c:var(--fg); --cb:var(--soft); --ct:var(--fg); flex:none; display:inline-flex; "
+                      "align-items:center; gap:8px; min-height:44px;", page)
+        self.assertIn(".quick { flex-wrap:nowrap; overflow-x:auto;", page)
+        self.assertIn(".fam .t button, .fam .keys button { min-height:44px; min-width:44px; }", page)
+
+
 if __name__ == "__main__":
     unittest.main()
