@@ -239,5 +239,40 @@ class KeptPlaceTest(_Canvas):
                 self.assertEqual(seen, self.play(f"return onScreen({centres}, {left}, 500);"))
 
 
+class MinimapTest(_Canvas):
+    def points(self, run):
+        """The points of the mini-map in their order: (classes, step, label)."""
+        return [(classes.split(), name, label) for classes, name, label in re.findall(
+            r'<button type="button" class="([^"]*)" data-act="goto" data-n="([^"]+)" aria-label="([^"]+)"',
+            self.journey(run))]
+
+    def test_there_is_one_point_per_step_above_the_line(self):
+        """@run-journey-canvas-C3"""
+        self.assertEqual(BUILD, [name for _, name, _ in self.points(LIVE)])
+        html = self.journey(LIVE)
+        self.assertLess(html.index('<div class="map">'), html.index('<div class="stage">'))
+
+    def test_a_point_has_the_shape_of_its_kind_and_the_fill_of_its_state(self):
+        """@run-journey-canvas-C3"""
+        points = {name: (classes, label) for classes, name, label in self.points(LIVE)}
+        self.assertEqual((["agent", "ok", "reached"], "code: played, ok"), points["code"])
+        self.assertEqual((["script", "on", "reached"], "proof: playing now"), points["proof"])
+        self.assertEqual((["gate", "to"], "merge_gate: to come"), points["merge_gate"])
+
+    def test_the_point_of_the_step_that_waits_is_orange(self):
+        """@run-journey-canvas-C6"""
+        points = {name: classes for classes, name, _ in self.points("build-42-9a7e")}
+        self.assertEqual(["gate", "q", "reached"], points["plan_gate"])
+        self.assertIn(".journey .map .q i { background:var(--ask);", PAGE.read_text())
+
+    def test_the_buttons_go_earlier_back_to_the_step_and_later(self):
+        """@run-journey-canvas-C3"""
+        nav = self.journey(LIVE).split('<div class="nav">')[1].split("</div>")[0]
+        self.assertEqual(['data-act="slide" data-dir="-1" aria-label="Earlier steps"',
+                          'data-act="focus" aria-label="back to the step being played" title="back to the step being played"',
+                          'data-act="slide" data-dir="1" aria-label="Later steps"'],
+                         re.findall(r'<button type="button" ([^>]*)>', nav))
+
+
 if __name__ == "__main__":
     unittest.main()
