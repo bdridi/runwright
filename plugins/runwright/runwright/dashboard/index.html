@@ -143,6 +143,13 @@ svg.mk { width:16px; height:16px; vertical-align:-3px; flex:none; fill:none; str
 
 /* the Factory's fleet: a product, its lanes, what waits */
 .fleet .prod { padding:14px; border-top:1px solid var(--line); display:grid; gap:12px; }
+/* the ready issues waiting to start, under the lanes */
+.waits table { width:100%; border-collapse:collapse; } .waits th { text-align:left; font-size:12.5px; font-weight:600; color:var(--muted); padding:11px 14px; border-bottom:1px solid var(--line); white-space:nowrap; }
+.waits td { padding:13px 14px; border-top:1px solid var(--soft); vertical-align:top; } .waits tr:first-child td { border-top:0; } .waits tbody tr:hover { background:color-mix(in srgb, var(--soft) 45%, transparent); }
+.waits .count { display:inline-flex; align-items:center; justify-content:center; min-width:26px; height:24px; padding:0 8px; border-radius:99px; background:var(--fg); color:var(--bg); font-weight:700; font-size:13px; }
+.waits .issue { white-space:nowrap; }
+.waits .none { padding:4px 14px 16px; }
+.waits .trust { font-weight:600; } .waits .trust small { font-weight:400; color:var(--muted); }
 .lane { display:grid; gap:6px; align-content:start; }
 .card { display:block; padding:9px 11px; border:1px solid var(--line); border-radius:8px; background:var(--panel); color:var(--fg); } a.card:hover { border-color:var(--fg); text-decoration:none; }
 .card.ask { border-color:var(--ask); }
@@ -215,6 +222,14 @@ svg.mk { width:16px; height:16px; vertical-align:-3px; flex:none; fill:none; str
   .journey .nd.on::after { animation:card-pulse 1.8s ease-out infinite; } @keyframes card-pulse { from { transform:scale(.97); opacity:.6; } to { transform:scale(1.045); opacity:0; } }
   .journey .wire.live line { animation:wire-flow .7s linear infinite; } @keyframes wire-flow { to { stroke-dashoffset:-14; } }
 }
+/* on a phone each waiting issue is a card: its number and why it waits, its title, then product, workflow and trust */
+@media (max-width:700px) {
+  .waits thead { display:none; } .waits table, .waits tbody { display:block; }
+  .waits tr { display:grid; grid-template-columns:auto 1fr auto; gap:4px 10px; padding:13px 14px; border-top:1px solid var(--soft); align-items:center; } .waits tr:first-child { border-top:0; } .waits td { padding:0; border:0; }
+  .waits .issue { grid-area:1 / 1; } .waits .why { grid-area:1 / 2 / auto / 4; text-align:right; } .waits .title { grid-area:2 / 1 / auto / 4; }
+  .waits .product { grid-area:3 / 1; color:var(--muted); } .waits .workflow { grid-area:3 / 1; color:var(--muted); } .waits .product + .workflow { grid-area:3 / 2; } .waits .trust { grid-area:3 / 3; }
+  .waits .ext { display:inline-flex; align-items:center; min-height:44px; }
+}
 /* on a phone the line is one chain going down, without mini-map nor arrows */
 @media (max-width:700px) {
   .journey .map, .journey .nav, .journey .stage::before, .journey .stage::after { display:none; }
@@ -267,8 +282,8 @@ pre.raw { margin:6px 0 0; padding:8px 10px; border-radius:8px; background:var(--
   .rows .rh, .rows .rw { display:grid; grid-template-columns:var(--cols); gap:14px; align-items:start; padding:11px 14px; }
   .rows .rh { font-size:12.5px; font-weight:600; color:var(--muted); border-top:1px solid var(--line); }
   .rows .rw > * { margin-top:0; min-width:0; overflow-wrap:anywhere; } .rows .rw > [data-l]::before { content:none; } .rows .r { text-align:right; }
-  .fleet .prod { grid-template-columns:150px 1fr 1fr 220px; gap:20px; }
-  .fleet .cols { display:grid; grid-template-columns:150px 1fr 1fr 220px; gap:20px; padding:10px 14px; border-top:1px solid var(--line); font-size:12.5px; font-weight:600; color:var(--muted); }
+  .fleet .prod { grid-template-columns:150px 1fr 1fr; gap:20px; }
+  .fleet .cols { display:grid; grid-template-columns:150px 1fr 1fr; gap:20px; padding:10px 14px; border-top:1px solid var(--line); font-size:12.5px; font-weight:600; color:var(--muted); }
   .facts { grid-template-columns:repeat(4, minmax(0, 1fr)); padding:16px; }
   .two { display:grid; grid-template-columns:minmax(0, 3fr) minmax(0, 2fr); gap:20px; align-items:start; }
   .two.even { grid-template-columns:repeat(2, minmax(0, 1fr)); }
@@ -446,7 +461,7 @@ function fleetPage() {
   const runs = liveRuns(), needs = runs.filter(r => r.status === 'escalated').length, waiting = (OV.waiting || []).filter(inScope);
   const summary = [`${runs.length - needs} running`, needs ? `${plural(needs, 'needs', 'need')} a decision` : '', OV.waiting ? `${waiting.length} ready to start` : ''].filter(Boolean).join(' · ');
   return `<div class="headline"><h1>Factory</h1><span class="l">${summary}</span></div>
-    ${decisions(runs)}${lanesBoard(runs, waiting)}`;
+    ${decisions(runs)}${lanesBoard(runs)}${waitingTable(waiting)}`;
 }
 /* The open escalations of the scope, the director's first. */
 function decisions(runs) {
@@ -480,13 +495,13 @@ function dockPanel() {
     : `<button class="btn" data-act="sail">Sail</button>`;
   return `<section class="panel${state === 'sailing' ? '' : ' ask'}"><div class="ph"><h2>${DOCK[state]?.[0] || esc(state)}</h2><span class="l grow">${words || ''} · for every area and every product</span>${control}</div></section>`;
 }
-function lanesBoard(runs, waiting) {
+function lanesBoard(runs) {
   const shown = products().filter(p => !SCOPE || p === SCOPE).filter(p => OV.capacity?.projects?.[p] || runs.some(r => r.project === p));
   if (!shown.length) return `<section class="panel"><p class="empty">Nothing is running.</p></section>`;
   const foot = OV.capacity ? `<p class="l" style="padding:12px 14px;border-top:1px solid var(--line)">The lanes are set in <span class="m">.runwright/config.toml</span> or <span class="m">~/.runwright/config.toml</span>.</p>` : '';
   return `<section class="panel fleet">${machineGauges()}
-    <div class="cols"><span>Product</span><span>Building lanes</span><span>Shaping lanes</span><span>Ready, waiting to start</span></div>
-    ${shown.map(p => productLanes(p, runs.filter(r => r.project === p), waiting.filter(w => w.project === p))).join('')}${foot}</section>`;
+    <div class="cols"><span>Product</span><span>Building lanes</span><span>Shaping lanes</span></div>
+    ${shown.map(p => productLanes(p, runs.filter(r => r.project === p))).join('')}${foot}</section>`;
 }
 function machineGauges() {
   const capacity = OV.capacity;
@@ -497,20 +512,34 @@ function machineGauges() {
       <p class="pips" style="margin-top:6px">${Array.from({length:total}, (_, i) => `<i class="${i < taken ? 'on' : ''}"></i>`).join('')}</p></div>`; };
   return `<div class="ph" style="gap:14px 40px">${gauge('building', 'Building')}${gauge('shaping', 'Shaping')}</div>`;
 }
-function productLanes(project, runs, waiting) {
+function productLanes(project, runs) {
   const needs = runs.filter(r => r.status === 'escalated').length, running = runs.length - needs;
   const state = [running ? `${running} running` : '', needs ? `${needs} to decide` : ''].filter(Boolean).join(' · ') || 'idle';
-  const queue = OV.waiting == null ? '<p class="l">queue not read yet</p>'
-    : waiting.map(w => `<p>${issueLink(w.project, w.issue)} ${esc(w.title || '')}<br><span class="l">${esc(w.workflow || '')}${lanesFull(project, w.workflow) ? ' · <b style="color:var(--ask-fg)">its lanes are taken</b>' : ''}</span></p>`).join('') || '<p class="l">nothing waits</p>';
   return `<div class="prod">
     <div><p style="font-weight:600;font-size:15px"><a href="#/portfolio" data-scope="${esc(project)}" style="color:var(--fg)">${esc(productName(project))}</a></p><p class="l">${state}</p></div>
-    ${laneCell(project, 'building', 'Building lanes', runs)}${laneCell(project, 'shaping', 'Shaping lanes', runs)}
-    <div class="lane" data-l="Ready, waiting to start">${queue}</div></div>`;
+    ${laneCell(project, 'building', 'Building lanes', runs)}${laneCell(project, 'shaping', 'Shaping lanes', runs)}</div>`;
 }
-const familyOf = workflow => (OV.workflows || []).find(w => w.name === workflow)?.family || 'building';
-function lanesFull(project, workflow) {
-  const family = familyOf(workflow), lanes = OV.capacity?.projects?.[project]?.[family]?.lanes;
-  return lanes != null && (OV.capacity.used?.[project]?.[family] || 0) >= lanes;
+/* The ready issues waiting to start, in the order they will start. */
+function waitingTable(waiting) {
+  const known = OV.waiting != null;
+  const count = known ? `<span class="count num">${waiting.length}</span>` : '';
+  const order = waiting.length ? '<span class="l">in the order they will start</span>' : '';
+  const body = waiting.length ? waitingRows(waiting) : `<p class="l none">${known ? 'Nothing is waiting to start.' : 'Queue not read yet.'}</p>`;
+  return `<section class="panel waits"><div class="ph"><h2>Ready, waiting to start</h2>${count}${order}</div>${body}</section>`;
+}
+function waitingRows(waiting) {
+  return `<table><thead><tr><th>Issue</th><th>Title</th>${SCOPE ? '' : '<th>Product</th>'}<th>Workflow</th><th>Trust</th><th>Why it waits</th></tr></thead>
+    <tbody>${waiting.map(waitingRow).join('')}</tbody></table>`;
+}
+function waitingRow(w) {
+  return `<tr><td class="issue">${issueLink(w.project, w.issue)}</td><td class="title"><b>${esc(w.title || '')}</b></td>${SCOPE ? '' : `<td class="product">${esc(productName(w.project))}</td>`}<td class="workflow">${esc(w.workflow || '')}</td><td class="trust">${trustCell(w.trust)}</td><td class="why">${w.lanes_taken ? chip('its lanes are taken', 'ask') : '<span class="l">starts at the next round</span>'}</td></tr>`;
+}
+/* The level the run is expected to start with, and who gives it when that is not the issue or its own run. */
+const TRUST_GIVERS = {mission:"the mission's", default:"the project's default"};
+function trustCell(trust) {
+  if (!trust) return '—';
+  const giver = TRUST_GIVERS[trust.source];
+  return esc(trust.level) + (giver ? ` <small>· ${esc(giver)}</small>` : '');
 }
 function laneCell(project, family, label, runs) {
   const mine = runs.filter(r => r.family === family), lane = OV.capacity?.projects?.[project]?.[family];

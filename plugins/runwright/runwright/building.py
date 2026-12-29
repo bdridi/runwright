@@ -7,7 +7,7 @@ leaves `launch` to guard the capacity.
 
 from typing import NamedTuple
 
-from runwright import capacity, defects, issue_block, launch as launching, rework, routing, triggers
+from runwright import capacity, defects, issue_block, launch as launching, rework, routing, triggers, trust as trusting
 from runwright.config import REWORK, director_statuses, dock_state, field_names, queue_settings
 from runwright.workflow import LAST
 
@@ -50,28 +50,49 @@ def triggered_issues(ports, config: dict, project: str) -> list[Triggered]:
 
 def waiting_rows(ports, config: dict, project: str, triggered: list[Triggered]) -> list[dict]:
     """Among the triggered issues, those waiting to start, in their order: `ready`, without an open blocker, each with
-    the workflow `next` will give it. A blocker is open when the list of open issues holds it: no extra read in a
-    monitor round."""
+    the run `next` will give it (`workflow`, `family`, `trust`). A blocker is open when the list of open issues holds
+    it: no extra read in a monitor round."""
     ready = queue_settings(config)["ready"]
     still_open = {issue.number for issue in ports.code_host.open_issues(project)}
     rows = []
     for found in triggered:
         if found.status != ready or still_open.intersection(found.issue.blocked_by):
             continue
-        if workflow := _next_workflow(ports, config, project, found):
+        if run := _next_run(ports, config, project, found):
             rows.append({"project": project, "issue": found.issue.number, "title": found.issue.title,
-                         "url": found.issue.url, "workflow": workflow})
+                         "url": found.issue.url, **run})
     return rows
 
 
-def _next_workflow(ports, config: dict, project: str, found: Triggered) -> str | None:
-    """The workflow of the parked run `next` will resume, else the route's; None when `next` would start nothing
-    (unreadable block, `rework` without a run to replay)."""
+def _next_run(ports, config: dict, project: str, found: Triggered) -> dict | None:
+    """The workflow, family and trust of the parked run `next` will resume, else of the run it will launch; None when
+    `next` would start nothing (unreadable block, `rework` without a run to replay)."""
     if parked := launching.resumable_run(ports.store, config, project, found.issue.number):
-        return parked["workflow"]
+        return {"workflow": parked["workflow"], "family": parked["family"],
+                "trust": _kept_trust(ports, config, project, found.issue, parked)}
     if found.route is None or found.route.workflow == LAST:
         return None
-    return found.route.workflow
+    return {"workflow": found.route.workflow, "family": found.family,
+            "trust": _launch_trust(ports, config, project, found.issue)}
+
+
+def _kept_trust(ports, config: dict, project: str, issue, parked: dict) -> dict | None:
+    """The trust a parked run keeps: the level frozen at its launch; None if that level no longer exists."""
+    policy = launching.config_of_mission(config, routing.mission_of(ports.store, project, issue))
+    try:
+        return {"level": trusting.known_level(policy, parked["trust"]), "source": "run"}
+    except trusting.TrustError:
+        return None
+
+
+def _launch_trust(ports, config: dict, project: str, issue) -> dict | None:
+    """The trust a new run of the issue would start with; None if the level it names does not exist."""
+    mission = routing.mission_of(ports.store, project, issue)
+    try:
+        level, source = trusting.level_and_source(launching.config_of_mission(config, mission), issue, mission)
+    except trusting.TrustError:
+        return None
+    return {"level": level, "source": source}
 
 
 def attempts(store, project: str, number: int) -> int:

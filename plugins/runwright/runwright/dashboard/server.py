@@ -12,7 +12,8 @@ JSON API:
   (the lanes the caller's `lanes` provider gives, and their usage; `null` without a provider), `doctor`
   (the last doctor report, as `doctor.json` holds it; `null` without it) and `aliases` (`{owner/repo: alias}`,
   from the caller's `aliases` provider; `null` without a provider) and `waiting` (the ready issues waiting to
-  start, `[{project, issue, title, url, workflow}]` according to `waiting.json`, minus those that have a live run;
+  start, `[{project, issue, title, url, workflow, family, trust, lanes_taken}]` according to `waiting.json`, minus
+  those that have a live run; `lanes_taken`: the lanes of its family are all taken for its project;
   `null` without it: the queue is unknown);
   `{"version", "unchanged": true}` when the database has not moved since `since`;
 - `/api/runs?project=&status=&family=&workflow=&q=&choices=&page=&per_page=`: one page of the runs of a scope, the active ones
@@ -139,18 +140,19 @@ def overview(connection, since="", capacity=None, dock_path=None, lanes=None, do
     if version == since:
         return {"version": version, "unchanged": True}
     runs = with_workers(connection, _runs(connection, "status IN ('running','waiting','escalated')"))
+    used = _lane_usage(connection)
     return {
         "version": version,
         "projects": _projects(connection),
         "agents": _rows(connection, "SELECT name, terminal, status, model, updated_at FROM agents ORDER BY name"),
         "live": with_progress(connection, runs),
-        "waiting": None if queue is None else _not_started(queue["waiting"], runs),
+        "waiting": None if queue is None else _with_lanes_taken(_not_started(queue["waiting"], runs), given, used),
         "escalations": _escalations(connection, runs),
         "workflows": _workflows(connection),
         "missions": missions(connection, charters),
         "costs": _cost_totals(connection),
         "quota": gauge,
-        "capacity": None if given is None else {**given, "used": _lane_usage(connection)},
+        "capacity": None if given is None else {**given, "used": used},
         "dock": dock,
         "doctor": doctor,
         "aliases": names,
@@ -162,6 +164,18 @@ def _not_started(rows, live_runs):
     """The snapshot is older than a run that has just left: the row of an issue with a live run drops (ADR 0007)."""
     started = {(run["project"], run["issue"]) for run in live_runs}
     return [row for row in rows if (row.get("project"), row.get("issue")) not in started]
+
+
+def _with_lanes_taken(rows, capacity, used):
+    """Each row with `lanes_taken`: the lanes of its family are all taken for its project. False when they are not
+    known: no lanes provider, or a project it does not list."""
+    return [{**row, "lanes_taken": _lanes_taken(row, capacity, used)} for row in rows]
+
+
+def _lanes_taken(row, capacity, used):
+    project, family = row.get("project"), row.get("family") or "building"
+    given = (capacity or {}).get("projects", {}).get(project, {}).get(family, {}).get("lanes")
+    return given is not None and used.get(project, {}).get(family, 0) >= given
 
 
 def _given(provider, *asked):

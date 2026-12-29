@@ -37,7 +37,8 @@ class MonitorWritesTheQueueTest(SnapshotCase):
         self.probe()
         self.assertEqual(self.noted(), {"captured_at": "2026-12-09T12:00:00+00:00", "waiting": [
             {"project": BAKERY, "issue": 4, "title": "Retry the upload",
-             "url": f"https://github.com/{BAKERY}/issues/4", "workflow": "strict-quick"}]})
+             "url": f"https://github.com/{BAKERY}/issues/4", "workflow": "strict-quick", "family": "building",
+             "trust": {"level": "review", "source": "default"}}]})
 
     def test_a_parked_run_that_resumes_gives_its_workflow(self):
         self.issue(BAKERY, 2)
@@ -89,6 +90,70 @@ class MonitorWritesTheQueueTest(SnapshotCase):
     def test_without_a_ready_issue_the_list_is_empty_and_not_absent(self):
         self.probe()
         self.assertEqual(self.noted()["waiting"], [])
+
+
+class ExpectedTrustTest(SnapshotCase):
+    """@fleet-waiting-table-C2: each row says the trust level the run is expected to start with, and who gives it."""
+
+    def expected_trust(self):
+        self.probe()
+        return [row["trust"] for row in self.noted()["waiting"]]
+
+    def mission_over(self, *numbers, orders):
+        self.issue(BAKERY, 90, status="", type="Mission")
+        self.store.save_mission({"id": f"{BAKERY}#90", "project": BAKERY, "milestone": None, "issue": 90,
+                                 "title": "Quiet hours", "captain": f"captain:{BAKERY}:90", "status": "active",
+                                 "orders": orders, "budget_usd": 20.0, "spent_usd": 0, "report": None, "issues": []})
+        for number in numbers:
+            self.host.add_sub_issue(BAKERY, 90, number)
+
+    def parked_run(self, number, **state):
+        self.store.save_run({"id": f"quick-{number}", "workflow": "quick", "family": "building", "project": BAKERY,
+                             "issue": number, "node": "code", "status": "parked", "trust": "review",
+                             "context": {}, **state})
+
+    def test_the_level_of_the_issue(self):
+        self.issue(BAKERY, 2, fields={"Runwright Trust": "full"})
+        self.assertEqual(self.expected_trust(), [{"level": "full", "source": "issue"}])
+
+    def test_the_default_of_the_project(self):
+        self.issue(BAKERY, 2)
+        self.assertEqual(self.expected_trust(), [{"level": "review", "source": "default"}])
+
+    def test_the_level_of_the_mission_orders(self):
+        self.issue(BAKERY, 2)
+        self.mission_over(2, orders={"trust": "supervised"})
+        self.assertEqual(self.expected_trust(), [{"level": "supervised", "source": "mission"}])
+
+    def test_a_default_set_by_the_config_of_the_mission_orders_is_the_mission_s(self):
+        self.issue(BAKERY, 2)
+        self.mission_over(2, orders={"config": {"trust": {"default": "supervised"}}})
+        self.assertEqual(self.expected_trust(), [{"level": "supervised", "source": "mission"}])
+
+    def test_a_parked_run_that_resumes_keeps_its_own_level(self):
+        self.issue(BAKERY, 2, fields={"Runwright Trust": "full"})
+        self.parked_run(2, trust="supervised")
+        self.assertEqual(self.expected_trust(), [{"level": "supervised", "source": "run"}])
+
+    def test_a_level_that_does_not_exist_is_unknown_and_not_the_default(self):
+        self.issue(BAKERY, 2, fields={"Runwright Trust": "reckless"})
+        self.assertEqual(self.expected_trust(), [None])
+        self.assertEqual(self.rows(), [(BAKERY, 2)])
+
+    def test_an_old_name_reads_as_the_level_it_stands_for(self):
+        self.issue(BAKERY, 2, fields={"Runwright Trust": "autopilot"})
+        self.issue(BAKERY, 3)
+        self.parked_run(3, trust="assisted")
+        self.assertEqual(self.expected_trust(), [{"level": "full", "source": "issue"},
+                                                 {"level": "supervised", "source": "run"}])
+
+    def test_the_family_is_that_of_the_workflow(self):
+        self.config["triggers"]["ready.Opportunity"] = "shape"
+        self.issue(BAKERY, 2, type="Opportunity")
+        self.issue(BAKERY, 3)
+        self.parked_run(3, workflow="qualify", family="shaping", node="advice")
+        self.probe()
+        self.assertEqual([row["family"] for row in self.noted()["waiting"]], ["shaping", "shaping"])
 
 
 class ReadTheSnapshotTest(SnapshotCase):

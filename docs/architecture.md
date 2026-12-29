@@ -593,9 +593,10 @@ runs; each round gets a new `RoundCache`, which makes the code host reads only o
 round: its question is the director's to answer (`runwright attach`).
 
 **The snapshot of the waiting issues** (ADR 0007): `probe_issues` notes in `~/.runwright/waiting.json`
-`{"captured_at", "waiting": [{project, issue, title, url, workflow}]}` the `ready` issues, without an open blocker or a
-live run (`building.waiting_rows`), registry projects in its order then the others, with the lists already read for
-`issue.triggered`. It writes it when docked too. An unreadable project or a rate limit: the last snapshot stays.
+`{"captured_at", "waiting": [{project, issue, title, url, workflow, family, trust}]}` the `ready` issues, without an open
+blocker or a live run (`building.waiting_rows`), registry projects in its order then the others, with the lists already
+read for `issue.triggered`. `trust` is the level the run is expected to start with, `{level, source}`, `source` being
+`issue`, `mission`, `default` or `run` (a parked run that resumes keeps its own); `null` when that level does not exist. It writes it when docked too. An unreadable project or a rate limit: the last snapshot stays.
 
 
 ### 8.1 The launcher and the upgrade
@@ -717,8 +718,8 @@ machine_lanes = 10             # all projects together; reserved to the plugin a
   under `capacity` with `used: {project: {family: live runs}}`, read from the database; `null` without a provider. The
   page shows the lanes in the sidebar and in Clinic > Capacity.
 - The Clinic has a second tab, Doctor report: `make_server(..., doctor_path=..., aliases=fn)`; `/api/overview` returns
-  `waiting` (`waiting.json` minus the issues with a live run; `null` without it, the queue is unknown; its `captured_at`
-  enters the version), `doctor` (`doctor.json` as is, `null` without it) and `aliases` (`{owner/repo: alias}`, from the
+  `waiting` (`waiting.json` minus the issues with a live run, each row with `lanes_taken`: the lanes of its family are all
+  taken for its project; `null` without it, the queue is unknown; its `captured_at` enters the version), `doctor` (`doctor.json` as is, `null` without it) and `aliases` (`{owner/repo: alias}`, from the
   registry; `null` without a provider). The server never runs the doctor. A problem (`warning` or `failing`) shows on
   the Clinic menu entry, on the status line at the foot of the sidebar and on the project it concerns.
 
