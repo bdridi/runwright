@@ -2,12 +2,13 @@
 `tests/fixtures/studio_states.py`): the page script is played in `node`, as `tests/test_studio.py` does. That fake
 document has no layout: what is said and drawn is tested here, the scrolling and the widths in a real browser."""
 
+import json
 import re
 import shutil
 import unittest
 
 from tests.test_dashboard_english import _words
-from tests.test_studio import _BusyMachine
+from tests.test_studio import PAGE, _BusyMachine
 
 LIVE = "build-42-11fe"
 BUILD = ["home_worktree", "plan", "plan_gate", "worktree", "code", "sync_base", "proof", "publish", "review", "wait_ci",
@@ -30,6 +31,11 @@ class _Canvas(_BusyMachine):
             classes, name = re.match(r'([^"]*)" data-n="([^"]+)"', part).groups()
             found[name] = (classes.split(), _words(part[part.index(">") + 1:].split('<svg class="wire')[0]))
         return found
+
+    def icons(self, run):
+        """The icon of the tile of each card: {step name: "agent" | "script" | "gate"}."""
+        return dict(re.findall(r'data-n="([^"]+)">.*?<span class="tile"><svg[^>]*><use href="#i-(\w+)"', self.journey(run),
+                               re.S))
 
 
 class LineTest(_Canvas):
@@ -73,6 +79,46 @@ class LineTest(_Canvas):
         self.assertEqual("report_outcome", names[names.index("diagnose") + 1])
         self.assertIn("off the path", cards["report_outcome"][1])
         self.assertNotIn("off the path", cards["diagnose"][1])
+
+
+class KindTest(_Canvas):
+    def test_each_kind_has_its_icon_its_word_and_who_plays_it(self):
+        """@run-journey-canvas-C2"""
+        cards = self.cards(LIVE)
+        icons = self.icons(LIVE)
+        for name, classes, icon, words in (
+                ("code", ["agent", "r-developer"], "agent", "agent code an agent in the developer role"),
+                ("plan", ["agent", "r-architect"], "agent", "agent plan an agent in the architect role"),
+                ("review", ["agent", "r-reviewer"], "agent", "agent review an agent in the reviewer role"),
+                ("proof", ["script"], "script", "script proof runs without an agent"),
+                ("plan_gate", ["gate"], "gate", "gate plan_gate skipped by the policy"),
+                ("merge_gate", ["gate"], "gate", "gate merge_gate your call or the policy")):
+            with self.subTest(name):
+                self.assertEqual(classes, cards[name][0][:-1])
+                self.assertEqual(icon, icons[name])
+                self.assertTrue(cards[name][1].replace(" ✓ ", " ").startswith(words), cards[name][1])
+
+    def test_a_role_without_a_colour_of_its_own_still_reads_as_an_agent(self):
+        """@run-journey-canvas-C2"""
+        step = {"name": "write", "node": {"kind": "role", "target": "writer"}, "state": "to", "played": [],
+                "perRepo": None, "offPath": False}
+        card = self.play(f"return card({json.dumps(step)}, 0, 1, []);")
+        self.assertIn('class="nd agent r-writer to"', card)
+        self.assertIn("agent write an agent in the writer role", _words(card))
+        self.assertIn("color:var(--r, var(--script))", PAGE.read_text())
+
+    def test_each_role_colour_and_each_kind_colour_exists_in_both_themes(self):
+        """@run-journey-canvas-C2"""
+        page = PAGE.read_text()
+        for token in ("architect", "developer", "reviewer", "product", "diagnoser", "script", "gate"):
+            with self.subTest(token):
+                self.assertEqual(2, page.count(f"--{token}:#"))
+
+    def test_the_legend_tells_the_kinds_the_roles_of_the_run_and_the_states(self):
+        """@run-journey-canvas-C2"""
+        legend = _words(self.journey(LIVE).split('<div class="legend">')[1].split("</section>")[0])
+        self.assertEqual("script: no agent gate: you or the policy architect developer reviewer ✓ played, ok "
+                         "✕ played, not ok playing now waits on a decision to come", legend)
 
 
 if __name__ == "__main__":
