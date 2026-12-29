@@ -61,7 +61,7 @@ from datetime import datetime, timezone
 from urllib.parse import parse_qs, unquote, urlparse
 
 from runwright import doctor_report, quota, waiting_snapshot
-from runwright.dashboard import box_office, issue_cost, programme, run_list
+from runwright.dashboard import box_office, issue_cost, programme, questions, run_list
 from runwright.dashboard.at_work import with_workers
 from runwright.dashboard.flow import flow_of
 from runwright.dashboard.progress import with_progress
@@ -240,6 +240,7 @@ def run_detail(connection, run_id):
         "reports": [_report(event) for event in events if event["kind"] == "worker_report"],
         "escalation": escalation and {**escalation, "holder": run["worker"]["holder"]},
         "costs": costs,
+        "questions": questions.questions_of(connection, dict(row)),
         "issue_cost": issue_cost.of(connection, row["project"], row["issue"]),
         "outcome": _outcome(connection, row, state),
     }
