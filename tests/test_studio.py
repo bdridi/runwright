@@ -6,6 +6,7 @@ skipped."""
 
 import json
 import os
+import re
 import shutil
 import tempfile
 import threading
@@ -73,6 +74,31 @@ class _BusyMachine(unittest.TestCase):
         if done.returncode:
             raise AssertionError(done.stderr)
         return json.loads(done.stdout)
+
+
+class TopBarTest(unittest.TestCase):
+    def setUp(self):
+        page = PAGE.read_text()
+        self.head = page[:page.index("</head>")]
+        self.bar = page[page.index('<header class="top">'):page.index("</header>")]
+        self.name = self.bar[:self.bar.index('<div class="picker"')]
+
+    def test_the_bar_starts_with_the_logo_and_the_studio_s_name_which_opens_the_portfolio(self):
+        """@studio-title-and-playing-colour-C1"""
+        self.assertIn('<a class="brand" href="#/portfolio" aria-label="Runwright studio: go to the Portfolio"><svg class="logo"',
+                      self.name)
+        self.assertIn('<span>Runwright <span class="studio">studio</span></span></a>', self.name)
+        self.assertIn(".brand .studio { font-weight:400; }", self.head)
+
+    def test_the_browser_tab_reads_the_studio_s_name(self):
+        """@studio-title-and-playing-colour-C1"""
+        self.assertIn("<title>Runwright studio</title>", self.head)
+
+    def test_the_rest_of_the_bar_keeps_its_order_and_the_narrow_widths_keep_the_logo_alone(self):
+        """@studio-title-and-playing-colour-C2"""
+        self.assertEqual(["picker", "areas-head", "dockchip", "platform-link", "theme"],
+                         re.findall(r'id="(picker|areas-head|dockchip|platform-link|theme)"', self.bar))
+        self.assertIn(".brand > span { display:none; }", self.head)
 
 
 class StudioIsServedTest(_BusyMachine):

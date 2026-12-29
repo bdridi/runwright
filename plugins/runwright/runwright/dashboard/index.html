@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Runwright</title>
+<title>Runwright studio</title>
 <style>
 /* The studio: the control tower's page. Portfolio, then the four areas (the Factory alone is open), then Platform.
    Written for the phone first; the desktop widens it from 900 px. Data: /api/*, as the dashboard reads it. */
@@ -37,6 +37,7 @@ svg.i { width:18px; height:18px; flex:none; fill:none; stroke:currentColor; stro
 /* the shell: a top bar, the page, and on a phone the areas at the foot */
 .top { position:sticky; top:0; z-index:5; display:flex; align-items:center; gap:8px; padding:6px 14px; background:var(--panel); border-bottom:1px solid var(--line); }
 .brand { display:inline-flex; align-items:center; gap:8px; min-height:44px; color:var(--fg); font-weight:700; font-size:16px; } .brand:hover { text-decoration:none; }
+.brand .studio { font-weight:400; }
 .logo { width:26px; height:26px; flex:none; } .logo .hull { fill:none; stroke:var(--fg); stroke-width:1.8; } .logo .route { fill:none; stroke:var(--brand); stroke-width:2.2; stroke-linecap:round; } .logo .port { fill:var(--brand); }
 .picker { position:relative; min-width:0; flex:1 1 0; }
 .sr { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
@@ -201,7 +202,7 @@ pre.raw { margin:6px 0 0; padding:8px 10px; border-radius:8px; background:var(--
   <symbol id="i-theme" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 4v16a8 8 0 0 0 0-16z" fill="currentColor"/></symbol>
 </svg>
 <header class="top">
-  <a class="brand" href="#/portfolio" aria-label="Runwright: go to the Portfolio"><svg class="logo" viewBox="0 0 28 28" aria-hidden="true"><circle class="hull" cx="14" cy="14" r="11.5"/><path class="route" d="M7 18 C11 8, 17 20, 20.5 10.5"/><circle class="port" cx="20.5" cy="10.5" r="2.4"/></svg><span>Runwright</span></a>
+  <a class="brand" href="#/portfolio" aria-label="Runwright studio: go to the Portfolio"><svg class="logo" viewBox="0 0 28 28" aria-hidden="true"><circle class="hull" cx="14" cy="14" r="11.5"/><path class="route" d="M7 18 C11 8, 17 20, 20.5 10.5"/><circle class="port" cx="20.5" cy="10.5" r="2.4"/></svg><span>Runwright <span class="studio">studio</span></span></a>
   <div class="picker" id="picker">
     <button class="scope" id="scope" type="button" aria-haspopup="listbox" aria-expanded="false" aria-controls="scope-menu"></button>
     <div class="pmenu panel" id="scope-menu" hidden>
