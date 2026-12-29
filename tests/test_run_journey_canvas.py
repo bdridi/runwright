@@ -121,5 +121,42 @@ class KindTest(_Canvas):
                          "✕ played, not ok playing now waits on a decision to come", legend)
 
 
+class EndsTest(_Canvas):
+    def ends(self, run):
+        """The words of the two ends of the line, and whether the last one is filled."""
+        (_, start), (last, end) = re.findall(r'<div class="end( done| to)?">(.*?)</div>', self.journey(run), re.S)
+        return _words(start), _words(end), last == " done"
+
+    def test_a_live_build_ends_with_merged_to_come(self):
+        """@run-journey-canvas-C5"""
+        self.assertEqual(("started from issue #42", "merged", False), self.ends(LIVE))
+
+    def test_a_done_build_ends_with_merged_filled_and_solid_up_to_it(self):
+        """@run-journey-canvas-C5"""
+        self.assertEqual(("started from issue #42", "merged", True), self.ends("build-42-d07e"))
+        self.assertEqual("done", re.findall(r'<svg class="wire ?([a-z]*)"', self.journey("build-42-d07e"))[-1])
+
+    def test_a_workflow_without_a_merge_ends_with_done(self):
+        """@run-journey-canvas-C5"""
+        self.assertEqual(("started from issue #43", "done", True), self.ends("qualify-43-0b1e"))
+
+    def test_a_run_that_ended_without_its_merge_never_says_merged(self):
+        """@run-journey-canvas-C5"""
+        self.assertEqual(("started from issue #44", "done", True), self.ends("heal-44-0ab9"))
+
+    def test_a_run_without_an_issue_starts_from_a_request(self):
+        """@run-journey-canvas-C5"""
+        self.assertEqual(("started from a request", "merged", False), self.ends("shape-req-ba4e"))
+
+
+class OldRunEndsTest(_Canvas):
+    STATE = "busy-machine"
+
+    def test_a_done_run_that_kept_no_journal_ends_with_what_its_workflow_does(self):
+        """@run-journey-canvas-C5"""
+        self.assertIn('<div class="end done">', self.journey("build-100-0"))
+        self.assertIn("merged", _words(self.journey("build-100-0").split('<div class="end done">')[1].split("</div>")[0]))
+
+
 if __name__ == "__main__":
     unittest.main()

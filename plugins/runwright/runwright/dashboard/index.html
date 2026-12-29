@@ -693,8 +693,17 @@ function stepBox(step) {
 /* The canvas: from where the run started to its end, one card per step, each wired to the next. */
 function canvas(d, journey) {
   const cards = journey.steps.map((step, index) => wire(wireState(step)) + card(step, index, journey.steps.length, d.events)).join('');
+  const done = d.run.status === 'done';
   return `<div class="stage"><div class="scroller" tabindex="0" role="region" aria-label="The steps of the run, in order"><div class="flow">
-    <div class="end"><b>${icon('play')}</b>started from issue #${esc(d.run.issue)}</div>${cards}${wire(d.run.status === 'done' ? 'done' : '')}<div class="end to"><b>${icon('flag')}</b>merged</div></div></div></div>`;
+    <div class="end"><b>${icon('play')}</b>${startWords(d.run)}</div>${cards}${wire(done ? 'done' : '')}<div class="end ${done ? 'done' : 'to'}"><b>${icon('flag')}</b>${endWords(d.run, journey)}</div></div></div></div>`;
+}
+const startWords = run => run.issue ? `started from issue #${esc(run.issue)}` : 'started from a request';
+/* "merged" is said of a path that has a merge, never of a done run that did not play it. */
+function endWords(run, journey) {
+  const merge = journey.steps.find(s => s.node.kind === 'action' && [].concat(s.node.target).includes('merge'));
+  const journaled = Object.keys(journey.passes).length > 0;
+  const leftOut = run.status === 'done' && journaled && merge?.state !== 'ok';
+  return merge && !leftOut ? 'merged' : 'done';
 }
 /* A wire is solid towards a step played or waiting, flows towards the one being played, is dotted otherwise. */
 const wireState = step => step.state === 'on' ? 'live' : step.state === 'to' ? '' : 'done';
