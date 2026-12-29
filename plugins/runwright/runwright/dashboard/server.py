@@ -25,6 +25,8 @@ JSON API:
   progress, their budget, their report, the decisions taken alone and `never`, what their captain never does (the
   caller's `charter` provider; `null` without it);
 - `/api/costs?project=`: the Box Office (the runs, the steering) and Claude's quota;
+- `/api/week?project=`: the figures of the last 7 days (`week.py`): `finished`, `unattended`, `unattended_share` (0 to 1,
+  `null` without a finished run), `build_seconds` (the median, `null` without a done building run) and `usd`;
 - `/api/shipyard/commands`: the director's commands (slash and terminal), read in their source by the provider;
 - `/api/shipyard/workflows?project=` and `/api/shipyard/workflow?project=&layer=&name=`: the workflows of a scope
   (empty `project=`: all projects) and one of them with its YAML and its drawing, which the caller's `shipyard`
