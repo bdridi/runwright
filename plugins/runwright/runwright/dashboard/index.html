@@ -725,13 +725,14 @@ function nowOf(journey) {
   const repo = step?.perRepo?.find(r => r.state === 'on' || r.state === 'q')?.repo || (step?.node.for_each && journey.repos.length === 1 ? journey.repos[0] : '');
   return {step, repo};
 }
+const reposThatReturned = pass => Object.entries(pass.units).filter(([repo, result]) => repo && result === pass.result).map(([repo]) => repo);
 /* The times the run went back: a result that sent it to an earlier step. */
 function detoursOf(d, journey) {
   const rows = [];
   for (const step of journey.steps) for (const pass of step.played) {
     if (pass.result == null || isGood(d.flow, journey.nominal, step.name, pass.result)) continue;
-    const next = step.node.on?.find(t => t.result === pass.result), repos = Object.entries(pass.units).filter(([repo, result]) => repo && result === pass.result).map(([repo]) => repo);
-    rows.push({at:pass.end, node:step.name, result:pass.result, repos, next:next?.next, max:next?.max, pass:pass.n});
+    const next = step.node.on?.find(t => t.result === pass.result);
+    rows.push({at:pass.end, node:step.name, result:pass.result, repos:reposThatReturned(pass), next:next?.next, max:next?.max, pass:pass.n});
   }
   return rows.sort((a, b) => String(a.at).localeCompare(String(b.at)));
 }
