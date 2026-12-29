@@ -2,7 +2,7 @@
 
 Status: accepted (building, bdridi/runwright#140, 2026-12-07).
 Amends: ADR 0003, decision 4 (an `escalated` run gave `{kind: director}` for every escalation).
-Features: `director-run-statuses`.
+Features: `director-run-statuses`, `run-journey-returns-and-questions`.
 
 ## Context
 
@@ -38,3 +38,14 @@ mission's programme.
   database. Showing it would take a new event, and so a new decision.
 - A gate in `ask` reads "with you" even when the run belongs to a captain's mission. This matches the `to-approve`
   status, which has always meant the director.
+
+## Amendments
+
+- 2026-12-30 (building #345): **who held a question to the owner is read from its answer once it has one.** The
+  hand-off to the director is still not recorded, but its outcome is: the skills of the first-mate and of the captain
+  have them carry the director's words back with `runwright remedy <run> answer` *without* `--decided-alone`, and mark
+  with it what they answer by themselves. So a question to `owner` was held by the `director` when the remedy that
+  answered it has no `decided_alone`; in every other case (answered alone, handed to a role by `consult`, not answered
+  yet) rule 2 above applies to the escalation that carried it. An open question therefore still reads "the first-mate"
+  or "the captain", as "Needs a decision" does. This gives the bubbles of a run's journey; `holder` on an `escalated`
+  run does not change. A remedy sent without the mark by mistake reads as the director's: the mark is the only trace.
