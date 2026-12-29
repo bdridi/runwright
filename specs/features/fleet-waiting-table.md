@@ -15,8 +15,10 @@ start. Columns: **Issue** (its number, a link to GitHub), **Title**, **Product**
 waits**.
 
 - **Trust** is the trust level the run is expected to start with: the issue's own, else the one its mission's orders
-  give (followed by "· the mission's"), else the project's default (followed by "· the project's default"). It is a
-  dash while the queue read holds no trust yet (a queue read before this feature).
+  give (followed by "· the mission's"), else the project's default (followed by "· the project's default"). An
+  issue whose parked run will resume shows that run's own level, alone: the run keeps the level it started with. The
+  cell is a dash when the level is not known: the queue read holds no trust yet (a queue read before this feature), or
+  the level named does not exist (it is never replaced by the next one in the order).
 - **Why it waits** reads "its lanes are taken" when the lanes of its workflow's family are all taken for its product,
   else "starts at the next round".
 - With a product selected, the table holds its issues only and has no Product column.
@@ -37,8 +39,10 @@ then the issue opens on GitHub.
 **C2: the trust the run will take.** `@fleet-waiting-table-C2`
 Given #44 whose trust is `full` and #45 with no trust of its own in a project whose default is `review`, then their
 Trust cells read "full" and "review · the project's default". Given #46 with no trust of its own, in a mission whose
-orders give `supervised`, its cell reads "supervised · the mission's". Given a queue read that holds no trust, the
-cells read "—".
+orders give `supervised`, its cell reads "supervised · the mission's". Given #47 whose run,
+started in `supervised`, is parked and will resume, and whose trust was set to `full` since, its cell reads
+"supervised", with nothing after it. Given #48 whose trust names a level the project does not have, its cell reads
+"—", not the project's default. Given a queue read that holds no trust, the cells read "—".
 
 **C3: nothing waits, or the queue is unknown.** `@fleet-waiting-table-C3`
 Given no issue waits, then the title is followed by "0" and the table is replaced by the line "Nothing is waiting to
@@ -57,6 +61,8 @@ title under them, then its product, workflow and trust; the number is a touch ta
 - Proposed issues and issues blocked by an open one.
 - The machine's own lanes in "Why it waits": only the product's lanes are read, as today.
 - A level a launcher tightens at the start, which nobody knows ahead.
+- Saying in "Why it waits" that a start will be refused (a level that does not exist, for instance): the refusal itself
+  says why.
 - The top menu of the studio.
 
 ## Glossary
