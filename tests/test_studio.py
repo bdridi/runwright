@@ -602,6 +602,14 @@ class PlatformTest(_BusyMachine):
         for door in ("#/platform/shipyard", "#/platform/costs", "#/platform/clinic"):
             self.assertIn(f'href="{door}"', page)
 
+    def test_the_costs_card_counts_the_steering_once(self):
+        """@fleet-week-figures-C4"""
+        spent = "{usd:96.4, piloting:6.4}"
+        page = self.play(f"OV.costs.periods = {{today:{spent}, week:{spent}, month:{spent}}}; return pageHtml(route());",
+                         hash_="#/platform")
+        card = _words(re.search(r'<a class="card" href="#/platform/costs">.*?</a>', page, re.S).group(0))
+        self.assertEqual(card, "Costs $96.40 today · $96.40 this week · $96.40 this month")
+
     def test_the_clinic_shows_the_machine_first_then_the_product_with_a_problem_and_its_fix(self):
         words = _words(self.play("return pageHtml(route());", hash_="#/platform/clinic"))
         self.assertIn("1 problem to fix scores: proof command", words)
