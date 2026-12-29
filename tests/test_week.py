@@ -209,6 +209,33 @@ class SpentTest(_Database):
             self.assertEqual(week.figures(connection)["usd"], costs_week)
 
 
+class OneProductTest(_Database):
+    def test_its_figures_count_only_its_runs(self):
+        """@fleet-week-figures-C2"""
+        for minutes in (19, 19):
+            self.run_(started=moment(1, 9), ended=moment(1, 9, minutes))
+        self.run_(project=TETHER, started=moment(1, 9), ended=moment(1, 10))
+        figures = self.figures(BAKERY)
+        self.assertEqual({key: figures[key] for key in ("project", "finished", "unattended", "build_seconds")},
+                         {"project": BAKERY, "finished": 2, "unattended": 2, "build_seconds": 19 * 60})
+
+    def test_it_spent_its_runs_whatever_their_status_and_its_captain(self):
+        """@fleet-week-figures-C2"""
+        self.spend(40.0, run_id=self.run_())
+        self.spend(20.0, run_id=self.run_("running"))
+        self.spend(1.75, agent="captain:acme/bakery:7")
+        self.spend(100.0, run_id=self.run_(project=TETHER))
+        self.spend(100.0, agent="first-mate")
+        self.spend(100.0, agent="captain:acme/tether:3")
+        self.assertAlmostEqual(self.figures(BAKERY)["usd"], 61.75)
+
+    def test_a_captain_of_a_product_whose_name_differs_only_where_this_one_has_an_underscore_is_not_its_own(self):
+        """@fleet-week-figures-C2"""
+        self.spend(6.0, agent="captain:acme/my_app:1")
+        self.spend(100.0, agent="captain:acme/myXapp:1")
+        self.assertEqual(self.figures("acme/my_app")["usd"], 6.0)
+
+
 class WeekRouteTest(_Database):
     def get(self, path):
         served = server.make_server(self.path, 0)

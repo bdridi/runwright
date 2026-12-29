@@ -22,7 +22,7 @@ def figures(connection: sqlite3.Connection, project: str = "", today: str | None
     unattended = _unattended(connection, finished)
     return {"project": project, "finished": len(finished), "unattended": len(unattended),
             "unattended_share": len(unattended) / len(finished) if finished else None,
-            "build_seconds": _median_build_seconds(finished), "usd": _spent(connection, first, today)}
+            "build_seconds": _median_build_seconds(finished), "usd": _spent(connection, project, first, today)}
 
 
 def _finished_runs(connection: sqlite3.Connection, project: str, first: str, last: str) -> list[dict]:
@@ -50,10 +50,18 @@ def _seconds_from_start_to_end(run: dict) -> float:
     return (datetime.fromisoformat(run["ended_at"]) - datetime.fromisoformat(run["started_at"])).total_seconds()
 
 
-def _spent(connection: sqlite3.Connection, first: str, last: str) -> float:
-    """What was spent from the day `first` to the day `last`, runs and steering; unpriced lines count for nothing."""
-    total, = connection.execute("SELECT coalesce(sum(usd), 0) FROM costs WHERE day BETWEEN ? AND ?",
-                                (first, last)).fetchone()
+def _spent(connection: sqlite3.Connection, project: str, first: str, last: str) -> float:
+    """What was spent from the day `first` to the day `last`; unpriced lines count for nothing.
+
+    The whole factory: runs and steering. A product: its runs, whatever their status, and its captain, never the
+    first-mate, who serves them all (the Costs page of a product adds it)."""
+    # `substr` rather than `LIKE`, where the `_` of a repo's name would match any character.
+    total, = connection.execute("""SELECT coalesce(sum(usd), 0) FROM costs
+                                   WHERE day BETWEEN :first AND :last
+                                     AND (:project = '' OR run_id IN (SELECT id FROM runs WHERE project = :project)
+                                          OR substr(agent, 1, length(:captain)) = :captain)""",
+                                {"first": first, "last": last, "project": project,
+                                 "captain": f"captain:{project}:"}).fetchone()
     return total
 
 
