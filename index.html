@@ -85,6 +85,12 @@ nav.top .wrap{display:flex;align-items:center;gap:20px;padding:12px max(5vw,16px
 @media(prefers-reduced-motion:reduce){.drawer .panel,.drawer .veil,.fab{transition:none}}
 .gh{display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;border-radius:50%;color:var(--ink)}
 .gh:hover{color:var(--route)}
+.gh svg.st,.gh span{display:none}
+@media(min-width:1240px){.gh{width:auto;height:44px;padding:0 18px;gap:8px;border-radius:999px;border:2px solid var(--ink);font:600 16px Geist,sans-serif;text-decoration:none}.gh svg.octo{display:none}.gh svg.st{display:block;color:#e3b341}.gh span{display:inline}.gh:hover{background:var(--route);border-color:var(--route);color:#fff}}
+.starline{margin-top:16px;font-size:16px;color:var(--mute)}
+.starline a{display:inline-flex;align-items:center;gap:8px;color:var(--ink);font-weight:600;text-underline-offset:4px}
+.starline a svg{color:#e3b341}
+.starline a:hover{color:var(--route)}
 .btn{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 20px;border-radius:999px;border:2px solid var(--ink);background:var(--ink);color:var(--land);font:600 16px Geist,sans-serif;text-decoration:none;cursor:pointer}
 .btn.ghost{background:transparent;color:var(--ink)}
 .btn:hover{background:var(--route);border-color:var(--route);color:#fff}
@@ -277,6 +283,11 @@ nav.top .wrap{display:flex;align-items:center;gap:20px;padding:12px max(5vw,16px
 .fin h2{font-size:clamp(34px,4.6vw,60px)}
 .fin .lede{color:var(--ink);opacity:.85;margin-top:16px}
 .fin .cmd{margin-top:0}
+.btn.star svg{color:#e3b341}
+.starband .lede{color:color-mix(in srgb,var(--land) 78%,transparent);opacity:1}
+.starband .btn{background:var(--land);border-color:var(--land);color:var(--ink);min-height:56px;padding:0 28px;font-size:18px}
+.starband .btn:hover{background:var(--route);border-color:var(--route);color:#fff}
+.starband .hint{margin-top:12px;font-size:14px;color:color-mix(in srgb,var(--land) 62%,transparent)}
 .note{margin-top:20px;display:flex;gap:14px;align-items:flex-start;font-size:15px;color:var(--mute);max-width:90ch}
 .note b{color:var(--ink)}
 
@@ -406,7 +417,7 @@ footer nav{display:flex;gap:18px;flex-wrap:wrap}
     <div class="links">
       <a href="#specs" data-k="n0">Specs</a><a href="#factory" data-k="n1">Factory</a><a href="#yours" data-k="n2">Yours</a><a href="#reliable" data-k="n3">Reliable</a><a href="#trust" data-k="n4">Trust</a><a href="#dashboard">Dashboard</a><a class="doc" href="docs.html">Docs</a>
     </div>
-    <a class="gh" href="https://github.com/bdridi/runwright" data-a="aria-label:aGh" aria-label="Runwright on GitHub"><svg width="24" height="24" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg></a>
+    <a class="gh" href="https://github.com/bdridi/runwright" data-a="aria-label:aGh" aria-label="Runwright on GitHub"><svg class="octo" width="24" height="24" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg><svg class="st" width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 .25a.75.75 0 0 1 .673.418l1.882 3.815 4.21.612a.75.75 0 0 1 .416 1.279l-3.046 2.97.719 4.192a.75.75 0 0 1-1.088.791L8 12.347l-3.766 1.98a.75.75 0 0 1-1.088-.79l.72-4.194L.818 6.374a.75.75 0 0 1 .416-1.28l4.21-.611L7.327.668A.75.75 0 0 1 8 .25Z"/></svg><span data-k="star">Star on GitHub</span></a>
     <div class="seg lang" role="group" aria-label="Language"><button type="button" data-l="en" lang="en">EN</button><button type="button" data-l="fr" lang="fr">FR</button></div>
     <a class="btn" href="#start" data-k="nGo">Get started</a>
   </div>
@@ -419,7 +430,7 @@ footer nav{display:flex;gap:18px;flex-wrap:wrap}
     <ol>
       <li><a href="#specs" data-k="n0">Specs</a></li><li><a href="#factory" data-k="n1">Factory</a></li><li><a href="#yours" data-k="n2">Yours</a></li><li><a href="#reliable" data-k="n3">Reliable</a></li><li><a href="#trust" data-k="n4">Trust</a></li><li><a href="#dashboard">Dashboard</a></li><li><a href="#start" data-k="n5">Get started</a></li>
     </ol>
-    <div class="dfoot"><a class="btn" href="docs.html" data-k="cta2">Read the docs</a><a class="btn ghost" href="https://github.com/bdridi/runwright">GitHub</a></div>
+    <div class="dfoot"><a class="btn" href="docs.html" data-k="cta2">Read the docs</a><a class="btn ghost star" href="https://github.com/bdridi/runwright"><svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 .25a.75.75 0 0 1 .673.418l1.882 3.815 4.21.612a.75.75 0 0 1 .416 1.279l-3.046 2.97.719 4.192a.75.75 0 0 1-1.088.791L8 12.347l-3.766 1.98a.75.75 0 0 1-1.088-.79l.72-4.194L.818 6.374a.75.75 0 0 1 .416-1.28l4.21-.611L7.327.668A.75.75 0 0 1 8 .25Z"/></svg><span data-k="star">Star on GitHub</span></a></div>
   </nav>
 </div>
 
@@ -430,7 +441,8 @@ footer nav{display:flex;gap:18px;flex-wrap:wrap}
       <span class="eyebrow" data-k="eye"><b>Spec-driven</b> development, run by agents</span>
       <h1 data-k="h1">An agent factory that ships your backlog, on your rules</h1>
       <p class="lede" data-k="lede">Every change starts as a spec in your repo. Runwright's Claude agents plan it, build it and review it criterion by criterion, up to a merged pull request. You talk to one agent, the first-mate; behind it, a whole factory plays your workflows, applies your rules and repairs itself.</p>
-      <div class="ctas"><a class="btn" href="#start" data-k="cta1">Start in three steps</a><a class="btn ghost" href="docs.html" data-k="cta2">Read the docs</a><a class="btn ghost" href="https://github.com/bdridi/runwright">GitHub</a></div>
+      <div class="ctas"><a class="btn" href="#start" data-k="cta1">Start in three steps</a><a class="btn ghost" href="docs.html" data-k="cta2">Read the docs</a></div>
+      <p class="starline"><a href="https://github.com/bdridi/runwright"><svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 .25a.75.75 0 0 1 .673.418l1.882 3.815 4.21.612a.75.75 0 0 1 .416 1.279l-3.046 2.97.719 4.192a.75.75 0 0 1-1.088.791L8 12.347l-3.766 1.98a.75.75 0 0 1-1.088-.79l.72-4.194L.818 6.374a.75.75 0 0 1 .416-1.28l4.21-.611L7.327.668A.75.75 0 0 1 8 .25Z"/></svg><span data-k="starL">Star Runwright on GitHub</span></a></p>
     </div>
     <figure class="reel">
       <div class="frame"><div class="bar"><i></i><i></i><i></i></div>
@@ -679,10 +691,10 @@ e5d7716 feat(45): [C4] keep the balance left on the card
     </div>
     <div class="shots" id="shots" tabindex="0" data-a="aria-label:aShots" aria-label="Dashboard screenshots">
       <figure><div class="frame"><div class="bar"><i></i><i></i><i></i></div><img src="img/portfolio.jpg" width="1440" height="900" data-a="alt:i8" alt="The Portfolio: one card per product with its lanes, its live runs, its mission, its health and its cost"></div><figcaption data-k="g8"><b>Portfolio.</b> Every product registered on the machine, one card each: the lanes taken, what is running, the mission under way, the health and the cost. The ones that wait on you come first.</figcaption></figure>
-      <figure><div class="frame"><div class="bar"><i></i><i></i><i></i></div><img src="img/overview.jpg" width="1440" height="900" data-a="alt:i1" alt="The Factory: the decisions to take with their links, then the lanes of each product and what waits to start" loading="lazy"></div><figcaption data-k="g1"><b>Factory.</b> What waits on a decision, with what was tried, the recommendation and the links to the issue and the pull request; then the lanes of each product, run by run, and what is ready to start.</figcaption></figure>
-      <figure><div class="frame"><div class="bar"><i></i><i></i><i></i></div><img src="img/run.jpg" width="1440" height="900" data-a="alt:i3" alt="A build run as step boxes: played, playing now, to come, with a step replayed three times" loading="lazy"></div><figcaption data-k="g3"><b>A run.</b> The build of “Paginate the invoices endpoint”. Its facts in order (the work, the code, who, the rules), then its journey step by step: played, playing now, to come, a count on a step that was replayed, and the detours listed.</figcaption></figure>
+      <figure><div class="frame"><div class="bar"><i></i><i></i><i></i></div><img src="img/overview.jpg" width="1440" height="900" data-a="alt:i1" alt="The Factory: the last 7 days in four figures, the decisions to take with their links, then the lanes of each product and what waits to start" loading="lazy"></div><figcaption data-k="g1"><b>Factory.</b> The last 7 days in four figures; what waits on a decision, with what was tried, the recommendation and the links to the issue and the pull request; then the lanes of each product, run by run, and what is ready to start.</figcaption></figure>
+      <figure><div class="frame"><div class="bar"><i></i><i></i><i></i></div><img src="img/run.jpg" width="1440" height="900" data-a="alt:i3" alt="A build run as a line of wired steps: played, playing now, to come, a step replayed three times and its detours drawn as red wires" loading="lazy"></div><figcaption data-k="g3"><b>A run.</b> The build of “Paginate the invoices endpoint”. Its facts in order (the work, the code, who, the rules), then its journey as one line of wired steps: played, playing now, to come, a count on a step that was replayed, and each detour drawn as a red wire.</figcaption></figure>
       <figure><div class="frame"><div class="bar"><i></i><i></i><i></i></div><img src="img/run-repos.jpg" width="1440" height="900" data-a="alt:i9" alt="A run over three repositories: each step names the repositories it played on" loading="lazy"></div><figcaption data-k="g9"><b>Several repos.</b> A run that touches three repositories: every step names the repos it played on, one mark each, and the pull request of each repo is one click away.</figcaption></figure>
-      <figure><div class="frame"><div class="bar"><i></i><i></i><i></i></div><img src="img/wf.jpg" width="1440" height="900" data-a="alt:i2" alt="The Runs page: live band of running and escalated runs, filters and the list of runs" loading="lazy"></div><figcaption data-k="g2"><b>Runs.</b> One list of runs, active first, named after their issue title. A live band, the shaping / building split, filters that count the runs of each choice, and search.</figcaption></figure>
+      <figure><div class="frame"><div class="bar"><i></i><i></i><i></i></div><img src="img/wf.jpg" width="1440" height="900" data-a="alt:i2" alt="The Runs page: the lanes of building and shaping filled workflow by workflow, filters and the list of runs" loading="lazy"></div><figcaption data-k="g2"><b>Runs.</b> One list of runs, active first, named after their issue title. The lanes of building and of shaping, filled workflow by workflow, filters that count the runs of each choice, and search.</figcaption></figure>
       <figure><div class="frame"><div class="bar"><i></i><i></i><i></i></div><img src="img/missions.jpg" width="1440" height="900" data-a="alt:i4" alt="A mission: its route issue by issue, the captain, the budget, the captain's report and the programme" loading="lazy"></div><figcaption data-k="g4"><b>A mission.</b> The route of the mission, issue by issue; its captain, the budget spent, what the captain never does, its report and the full programme.</figcaption></figure>
       <figure><div class="frame"><div class="bar"><i></i><i></i><i></i></div><img src="img/shipyard.jpg" width="1440" height="900" data-a="alt:i5" alt="The Shipyard: a workflow as steps and a table of where each result leads" loading="lazy"></div><figcaption data-k="g5"><b>Shipyard.</b> The workshop of your workflows, in the Platform. Here <code>build</code>: its steps, who plays each one, and where each result leads, loop-backs with their limit. An editor checks the YAML as you type; the building blocks and the commands have their own tabs.</figcaption></figure>
       <figure><div class="frame"><div class="bar"><i></i><i></i><i></i></div><img src="img/costs.jpg" width="1440" height="900" data-a="alt:i7" alt="The Costs page: spending by day, by workflow, role and model, and Claude's quota" loading="lazy"></div><figcaption data-k="g7"><b>Costs.</b> What the runs cost, by workflow, role and model, per day; the most expensive runs; the steering apart; Claude's quota.</figcaption></figure>
@@ -719,6 +731,19 @@ e5d7716 feat(45): [C4] keep the balance left on the card
 </section>
 
 
+
+<section class="band inkband starband" id="star">
+  <div class="wrap fin">
+    <div>
+      <h2 data-k="stH">Like it? Give it a star</h2>
+      <p class="lede" data-k="stP">Runwright is free, MIT, and built in the open by one person. A star on GitHub is how others find it, and how I know it is worth going on.</p>
+    </div>
+    <div class="starcta">
+      <a class="btn star" href="https://github.com/bdridi/runwright"><svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 .25a.75.75 0 0 1 .673.418l1.882 3.815 4.21.612a.75.75 0 0 1 .416 1.279l-3.046 2.97.719 4.192a.75.75 0 0 1-1.088.791L8 12.347l-3.766 1.98a.75.75 0 0 1-1.088-.79l.72-4.194L.818 6.374a.75.75 0 0 1 .416-1.28l4.21-.611L7.327.668A.75.75 0 0 1 8 .25Z"/></svg><span data-k="star">Star on GitHub</span></a>
+      <p class="hint" data-k="stHint">It opens the repository: the Star button is at the top right.</p>
+    </div>
+  </div>
+</section>
 
 <footer class="band">
   <div class="wrap"><span data-k="ft1"><b>Runwright</b> · MIT · Claude agents on your GitHub issues, in tmux</span><nav aria-label="Footer"><a href="docs.html">Docs</a><a href="https://github.com/bdridi/runwright">GitHub</a><a href="https://github.com/bdridi/runwright/blob/main/plugins/runwright/release.md" data-k="ftr">Release notes</a></nav></div>
@@ -779,21 +804,22 @@ const FR = {
   dh:'Tout se voit au dashboard, en local',
   dp:"Le journal de la machine, lu par une page sur <code>127.0.0.1:7800</code> : vos produits, chaque run et son parcours étape par étape, les missions, les coûts et le quota, le Shipyard pour construire vos workflows, et la Clinic, où le doctor vérifie la machine. Dans le terminal, <code>runwright bridge</code> montre la session de chaque agent dans une seule vue. Captures du nouveau dashboard, sur des données de démonstration.",
   g8:"<b>Portfolio.</b> Tous les produits enregistrés sur la machine, une carte chacun : les couloirs pris, ce qui tourne, la mission en cours, la santé et le coût. Ceux qui vous attendent passent en premier.",
-  g1:"<b>Factory.</b> Ce qui attend une décision, avec ce qui a été tenté, la recommandation et les liens vers l'issue et la pull request ; puis les couloirs de chaque produit, run par run, et ce qui est prêt à démarrer.",
-  g3:"<b>Un run.</b> Le build de « Paginate the invoices endpoint ». Ses informations rangées (le travail, le code, qui, les règles), puis son parcours étape par étape : jouée, en cours, à venir, un compteur sur une étape rejouée, et les détours listés.",
+  g1:"<b>Factory.</b> Les 7 derniers jours en quatre chiffres ; ce qui attend une décision, avec ce qui a été tenté, la recommandation et les liens vers l'issue et la pull request ; puis les couloirs de chaque produit, run par run, et ce qui est prêt à démarrer.",
+  g3:"<b>Un run.</b> Le build de « Paginate the invoices endpoint ». Ses informations rangées (le travail, le code, qui, les règles), puis son parcours en une ligne d'étapes reliées : jouée, en cours, à venir, un compteur sur une étape rejouée, et chaque détour tracé en fil rouge.",
   g9:"<b>Plusieurs repos.</b> Un run qui touche trois dépôts : chaque étape nomme les repos sur lesquels elle a joué, une marque chacun, et la pull request de chaque repo est à un clic.",
-  g2:"<b>Runs.</b> Une seule liste des runs, actifs en tête, nommés par le titre de leur issue. Un bandeau live, la répartition shaping / building, des filtres qui comptent les runs de chaque choix, et une recherche.",
+  g2:"<b>Runs.</b> Une seule liste des runs, actifs en tête, nommés par le titre de leur issue. Les couloirs du building et du shaping, remplis workflow par workflow, des filtres qui comptent les runs de chaque choix, et une recherche.",
   g4:"<b>Une mission.</b> La route de la mission, issue par issue ; son captain, le budget consommé, ce que le captain ne fait jamais, son rapport et le programme complet.",
   g5:"<b>Shipyard.</b> L'atelier de vos workflows, dans la Platform. Ici <code>build</code> : ses étapes, qui joue chacune, et où mène chaque résultat, les retours avec leur limite. Un éditeur vérifie le YAML à la frappe ; les briques et les commandes ont leurs onglets.",
   g7:"<b>Coûts.</b> Ce que coûtent les runs, par workflow, rôle et modèle, jour par jour ; les runs les plus chers ; le pilotage à part ; le quota de Claude.",
   g6:"<b>Clinic.</b> Le rapport de <code>runwright doctor</code>, en lecture seule, une carte par périmètre : la machine d'abord, puis les produits, ceux en problème en tête. Un avertissement vient avec la commande qui le corrige.",
-  i8:"Le Portfolio : une carte par produit avec ses couloirs, ses runs vivants, sa mission, sa santé et son coût", i1:"La Factory : les décisions à prendre avec leurs liens, puis les couloirs de chaque produit et ce qui attend de démarrer", i3:"Un run build en boîtes d'étapes : jouée, en cours, à venir, avec une étape rejouée trois fois", i9:"Un run sur trois dépôts : chaque étape nomme les dépôts sur lesquels elle a joué", i2:"La page Runs : bandeau live, filtres et liste des runs", i4:"Une mission : sa route issue par issue, le captain, le budget, le rapport du captain et le programme", i5:"Le Shipyard : un workflow en étapes et un tableau de ce à quoi mène chaque résultat", i7:"La page Coûts : dépenses par jour, par workflow, rôle et modèle, et quota de Claude", i6:"La Clinic : les vérifications du doctor sur la machine et chaque produit",
+  i8:"Le Portfolio : une carte par produit avec ses couloirs, ses runs vivants, sa mission, sa santé et son coût", i1:"La Factory : les 7 derniers jours en quatre chiffres, les décisions à prendre avec leurs liens, puis les couloirs de chaque produit et ce qui attend de démarrer", i3:"Un run build en ligne d'étapes reliées : jouée, en cours, à venir, une étape rejouée trois fois et ses détours tracés en fils rouges", i9:"Un run sur trois dépôts : chaque étape nomme les dépôts sur lesquels elle a joué", i2:"La page Runs : les couloirs du building et du shaping remplis workflow par workflow, filtres et liste des runs", i4:"Une mission : sa route issue par issue, le captain, le budget, le rapport du captain et le programme", i5:"Le Shipyard : un workflow en étapes et un tableau de ce à quoi mène chaque résultat", i7:"La page Coûts : dépenses par jour, par workflow, rôle et modèle, et quota de Claude", i6:"La Clinic : les vérifications du doctor sur la machine et chaque produit",
   sh:'Trois gestes pour démarrer', sp:"Le plugin s'installe dans Claude Code ; le setup monte la machine : le lanceur, puis le first-mate, le monitor et le dashboard, chacun dans une fenêtre tmux.",
   st1h:'Ajouter le marketplace', st1p:"La marketplace <code>bdridi</code> liste le plugin.", st2h:'Installer le plugin', st2p:'Ou <code>/plugin install</code> depuis une session.',
   st3h:'Monter la machine, puis chaque projet', st3p:'Dans une nouvelle session Claude Code. Les rôles arrivent nus : le setup propose un harness de règles et de skills, un oui l\'attache (ou <a href="docs.html#fr-rules-example">clonez-le</a> et nommez vos propres chemins). Puis <code>/runwright:init-project</code> dans chaque projet.',
   lm1h:'Ce qu\'il vous faut', lm1p:"macOS ou Linux, <code>python3</code> 3.15 ou plus, <code>git</code>, <code>gh</code> connecté (scope <code>repo</code>), Claude Code et <code>tmux</code> 3.8 ou plus. Un projet GitHub avec une commande de preuve : les tests qui disent vert ou rouge.",
   lm2h:'Où en est le projet', lm2p:"Runwright tourne sur votre propre machine, dans tmux : <code>runwright bridge</code> montre chaque session, et le first-mate reste joignable de partout par Remote Control. Livré plusieurs fois par jour : lisez les <a href=\"https://github.com/bdridi/runwright/blob/main/plugins/runwright/release.md\">notes de version</a>.",
   sdoc:'Pas à pas dans la doc',
+  star:'Étoile sur GitHub', starL:'Mettre une étoile à Runwright sur GitHub', stH:'Ça vous plaît ? Mettez une étoile', stP:"Runwright est gratuit, sous licence MIT, et construit au grand jour par une seule personne. Une étoile sur GitHub, c'est ce qui le fait découvrir à d'autres, et ce qui me dit que ça vaut la peine de continuer.", stHint:"Le lien ouvre le dépôt : le bouton Star est en haut à droite.",
   qh:'Questions', 
   q1:'Pourquoi pas de simples sous-agents dans une session Claude ?', a1:"Une longue session qui relaie des consignes oublie, dérive et brûle des tokens. Runwright joue le mécanique en Python, sauve chaque pas, et démarre une session neuve pour chaque tour de rôle, avec son contrat. Rien ne dépend de la survie d'une conversation.",
   q3:'Combien ça coûte ?', a3:"Runwright est gratuit, sous licence MIT. Les agents utilisent votre abonnement Claude Code ; rien n'est dépensé au repos, le coût de chaque run et le quota de Claude s'affichent au dashboard, et les couloirs plafonnent le nombre de runs en même temps.",
