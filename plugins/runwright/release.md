@@ -1,5 +1,18 @@
 # Release notes
 
+## 0.96.0
+
+### Features
+
+- Fleet: one line says how the factory did over the last 7 days (runs finished, share which arrived without you, median time of a build, amount spent), and the overview's Costs card no longer counts the steering twice (#344)
+
+## 0.95.0
+
+### Features
+
+- Runs page of the studio: a bar of lanes per family with its workflows, a colour per status on the quick filters, and an Issue column that opens the issue on GitHub. (#342)
+- Fleet: the ready issues waiting to start are a table under the lanes, with their trust level and why they wait (#343)
+
 ## 0.94.0
 
 ### Features

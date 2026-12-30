@@ -115,6 +115,7 @@ plugins/runwright/              the plugin, exactly as a user receives it, publi
     dashboard/at_work.py          who holds a live run (agent, script, the one deciding), deduced without recording anything (ADR 0003, 0004)
     dashboard/questions.py        the questions of a run, counted per step and per one asked for the bubbles of its journey, with who held those to the owner (ADR 0004) and which wait
     dashboard/issue_cost.py       what an issue cost over all its runs, by role, keyed by project + issue (ADR 0003, decision 5)
+    dashboard/week.py             how the factory did over the last 7 days, for all products or one: the runs finished, those which arrived without the director, the median time of a build and what was spent, deduced without recording anything (ADR 0003, 0004)
     dashboard/index.html          the page: Portfolio, the four areas (the Factory is built, the others say "soon") and the Platform
 .claude-plugin/marketplace.json the repo's own marketplace, which lists only `runwright-shape`
 plugins/runwright-shape/        the second plugin, "shape light" (ADR 0005, §14): `plugin.json` (name

@@ -143,6 +143,16 @@ svg.mk { width:16px; height:16px; vertical-align:-3px; flex:none; fill:none; str
 
 /* the Factory's fleet: a product, its lanes, what waits */
 .fleet .prod { padding:14px; border-top:1px solid var(--line); display:grid; gap:12px; }
+/* how the factory did over the last 7 days: one panel, four figures side by side */
+.week { overflow:hidden; } .week .kh { padding:10px 18px; border-bottom:1px solid var(--soft); color:var(--muted); font-size:12.5px; font-weight:600; letter-spacing:.04em; text-transform:uppercase; }
+.week .kpis { grid-template-columns:repeat(4, minmax(0, 1fr)); gap:0; }
+.week .kpi { padding:14px 18px; border:0; border-left:1px solid var(--soft); border-radius:0; background:none; color:inherit; } .week .kpi:first-child { border-left:0; }
+.week .kpi b { font-size:24px; line-height:1.15; } .week .kpi span { color:var(--muted); font-size:13px; }
+.week a.kpi:hover { text-decoration:none; background:color-mix(in srgb, var(--soft) 45%, transparent); }
+@media (max-width:700px) {
+  .week .kpis { grid-template-columns:1fr 1fr; } .week .kpi:nth-child(3) { border-left:0; }
+  .week .kpi:nth-child(n+3) { border-top:1px solid var(--soft); } .week .kpi b { font-size:21px; }
+}
 /* the ready issues waiting to start, under the lanes */
 .waits table { width:100%; border-collapse:collapse; } .waits th { text-align:left; font-size:12.5px; font-weight:600; color:var(--muted); padding:11px 14px; border-bottom:1px solid var(--line); white-space:nowrap; }
 .waits td { padding:13px 14px; border-top:1px solid var(--soft); vertical-align:top; } .waits tr:first-child td { border-top:0; } .waits tbody tr:hover { background:color-mix(in srgb, var(--soft) 45%, transparent); }
@@ -486,7 +496,19 @@ function fleetPage() {
   const runs = liveRuns(), needs = runs.filter(r => r.status === 'escalated').length, waiting = (OV.waiting || []).filter(inScope);
   const summary = [`${runs.length - needs} running`, needs ? `${plural(needs, 'needs', 'need')} a decision` : '', OV.waiting ? `${waiting.length} ready to start` : ''].filter(Boolean).join(' · ');
   return `<div class="headline"><h1>Factory</h1><span class="l">${summary}</span></div>
-    ${decisions(runs)}${lanesBoard(runs)}${waitingTable(waiting)}`;
+    ${weekPanel(DATA)}${decisions(runs)}${lanesBoard(runs)}${waitingTable(waiting)}`;
+}
+/* How the factory did over the last 7 days, as /api/week gives it: four figures. */
+function weekPanel(week) {
+  if (!week) return '';
+  const figure = (value, words) => `<div class="kpi"><b class="num">${value}</b><span>${words}</span></div>`;
+  const arrived = week.unattended_share == null ? '—' : `${Math.round(100 * week.unattended_share)}\u00a0%`;
+  const build = week.build_seconds == null ? '—' : dur(week.build_seconds);
+  return `<section class="panel week"><div class="kh">The last 7 days · ${SCOPE ? esc(productName(SCOPE)) : 'all products'}</div><div class="kpis">
+    ${figure(week.finished, week.finished === 1 ? 'run finished' : 'runs finished')}
+    ${figure(arrived, `arrived without you · ${week.unattended} of ${week.finished}`)}
+    ${figure(build, 'median time of a build')}
+    <a class="kpi" href="#/platform/costs"><b class="num">${usd(week.usd)}</b><span>spent · open the Costs ↗</span></a></div></section>`;
 }
 /* The open escalations of the scope, the director's first. */
 function decisions(runs) {
@@ -1204,7 +1226,7 @@ function quotaPanel(quota) {
 const AGENT_OK = new Set(['running', 'idle', 'ready', 'alive']);   // the states of an agent that is well
 function platformPage() {
   const agents = (OV.agents || []).map(a => `<div class="rw"><span><b class="m">${esc(a.name)}</b></span><span>${chip(a.status, AGENT_OK.has(a.status) ? 'ok' : 'ask')}</span><span data-l="Model" class="m">${esc(a.model || '—')}</span><span data-l="Seen" class="l">${esc(ago(a.updated_at))}</span></div>`).join('');
-  const periods = OV.costs?.periods || {}, spent = key => usd((periods[key]?.usd || 0) + (periods[key]?.piloting || 0));
+  const periods = OV.costs?.periods || {}, spent = key => usd(periods[key]?.usd || 0);
   const problems = (OV.doctor?.checks || []).filter(c => PROBLEM.has(c.status)).length;
   const door = (href, title, value, words) => `<a class="card" href="${href}"><span class="l">${title}</span><br><b style="font-size:20px" class="num">${value}</b><br><span class="l">${words}</span></a>`;
   return `<div class="headline"><h1>Platform</h1><span class="l">what the factory runs on${OV.plugin_version ? ` · Runwright ${esc(OV.plugin_version)}` : ''}</span></div>
@@ -1563,6 +1585,7 @@ async function loadPage() {
   let data = null;
   if (rt.area === 'factory' && rt.page === 'runs') data = await getJson(runsQuery());
   else if (rt.area === 'factory' && rt.page === 'run') data = await getJson('/api/run/' + encodeURIComponent(rt.id)).catch(() => ({missing:true}));
+  else if (rt.area === 'factory' && !rt.page) data = await getJson('/api/week?project=' + encodeURIComponent(SCOPE)).catch(() => null);   // the figures never hide the decisions
   else if (rt.area === 'platform' && rt.page === 'costs') data = await getJson('/api/costs?project=' + encodeURIComponent(SCOPE));
   else if (rt.area === 'platform' && rt.page === 'shipyard' && isEditor(shipyardRoute())) await loadEditor(shipyardRoute());
   else if (rt.area === 'platform' && rt.page === 'shipyard') data = await (await fetch(shipyardUrl(), {cache:'no-store'})).json();
