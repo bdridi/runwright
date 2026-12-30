@@ -42,7 +42,7 @@ def _line(run) -> str:
 
 
 def _run_page(run) -> str:
-    detail = {"run": run, "state": {}, "events": [], "repos": [], "costs": [], "reports": [],
+    detail = {"run": run, "state": {}, "events": [], "repos": [], "costs": [], "reports": [], "questions": [],
               "flow": {"start": "merge", "nodes": [{"name": "merge", "on": []}]}}
     return _play("return runPage('build-41');", data=detail)
 
