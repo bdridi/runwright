@@ -113,6 +113,7 @@ plugins/runwright/              the plugin, exactly as a user receives it, publi
     dashboard/programme.py        the programme of a mission: the drafts of its preparation, the sub-issues of its Mission issue and its navigation
     dashboard/run_list.py         the list of the Workflows page: the runs of a scope filtered, counted and paginated in SQL
     dashboard/at_work.py          who holds a live run (agent, script, the one deciding), deduced without recording anything (ADR 0003, 0004)
+    dashboard/questions.py        the questions of a run, counted per step and per one asked for the bubbles of its journey, with who held those to the owner (ADR 0004) and which wait
     dashboard/issue_cost.py       what an issue cost over all its runs, by role, keyed by project + issue (ADR 0003, decision 5)
     dashboard/week.py             how the factory did over the last 7 days, for all products or one: the runs finished, those which arrived without the director, the median time of a build and what was spent, deduced without recording anything (ADR 0003, 0004)
     dashboard/index.html          the page: Portfolio, the four areas (the Factory is built, the others say "soon") and the Platform
@@ -312,6 +313,12 @@ The dashboard points at these choices without copying their text. Each row of `/
 `/api/run/<id>` carry `choices`, the same `{"url", "by"}` or `null`; the page composes the mark's label and links it to
 the comment. `/api/runs?choices=1` keeps the runs that have one (`json_extract` on `state_json`, no column), and
 `facets.choices` counts them under every other filter.
+
+`/api/run/<id>` also carries `questions`, read from all the run's events (its `events` stop at the first 2,000): one row
+per step and per one asked, in the order first asked, `{"node": "code", "to": "architect", "count": 3, "waits": false}`.
+`to` is a role's name, or who held a question to `owner`: `director`, `first-mate`, `captain` (ADR 0004). One question
+is one `ask_id` (§7.2), and belongs to the node of its first event. `waits`: the run is live, the node is the one being
+played, the question was sent in its current pass and has no `answer` yet.
 
 ## 5. Actions (`runwright/actions.py`) and roles (`runwright/roles.py`)
 
