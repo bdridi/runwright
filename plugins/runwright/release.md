@@ -1,5 +1,11 @@
 # Release notes
 
+## 0.97.0
+
+### Features
+
+- A run's journey draws what went back as a red wire under the line, and who was asked as a bubble above the step. (#345)
+
 ## 0.96.0
 
 ### Features
