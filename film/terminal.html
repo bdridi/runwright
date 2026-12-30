@@ -1,0 +1,32 @@
+<!DOCTYPE html><meta charset="utf-8"><title>Shape it live</title>
+<style>
+body { margin:0; height:100vh; background:#f5f3ee; font-family:-apple-system, "Helvetica Neue", sans-serif; display:grid; place-items:center; }
+.chapter { position:fixed; left:28px; top:24px; padding:7px 16px; border-radius:999px; background:#fff; border:1px solid #ddd8cc; font-weight:600; font-size:17px; color:#0f1b2d; }
+.term { width:1180px; height:680px; border-radius:14px; background:#0f1b2d; box-shadow:0 30px 70px rgba(15,27,45,.35); overflow:hidden; }
+.bar { height:38px; background:#17263d; color:#8e9bb0; font:13px "SF Mono", Menlo, monospace; display:grid; place-items:center; }
+pre { margin:0; padding:26px 30px; font:19px/1.62 "SF Mono", Menlo, monospace; color:#dfe6f0; white-space:pre-wrap; }
+.p { color:#ff5fa8; } .r { color:#ff5fa8; font-weight:700; } .a { color:#7cc4ff; font-weight:700; } .d { color:#8e9bb0; } .ok { color:#6fdc9a; } .u { color:#fff; }
+.cur { display:inline-block; width:10px; height:21px; background:#dfe6f0; vertical-align:-3px; animation:b 1s steps(1) infinite; } @keyframes b { 50% { opacity:0; } }
+</style>
+<div class="chapter">1 · Shape it live</div>
+<div class="term"><div class="bar">~/code/shop-web — claude</div><pre id="out"></pre></div>
+<script>
+const out = document.getElementById('out'), wait = ms => new Promise(r => setTimeout(r, ms));
+let html = '';
+const paint = () => { out.innerHTML = html + '<span class="cur"></span>'; };
+async function type(text, cls = 'u') { for (const letter of text) { html += `<span class="${cls}">${letter.replace('<', '&lt;')}</span>`; paint(); await wait(26); } }
+async function say(line, ms = 450) { html += line + '\n'; paint(); await wait(ms); }
+(async () => {
+  html = '<span class="p">&gt; </span>'; paint(); await wait(500);
+  await type('/runwright:shape "Customers can pay with a gift card"'); await say('', 350);
+  await say('<span class="d">● runwright workspace "Customers can pay with a gift card"\n  Workspace shape-req-2cd1 on branch shape/2cd1-customers-can-pay-with-a-gift-card</span>', 700);
+  await say('\n<span class="r">product  </span> Can a gift card pay only part of an order, the rest by card?', 900);
+  html += '<span class="p">&gt; </span>'; await type('Yes, partial payment. What is left stays on the card.'); await say('', 500);
+  await say('\n<span class="r">product  </span> wrote specs/features/gift-cards.md · 4 criteria, C1–C4 · committed', 800);
+  await say('<span class="a">architect</span> size medium · 1 slice · repo shop-web · no ADR needed · <span class="ok">agreed</span>', 900);
+  html += '\n<span class="p">&gt; </span>'; await type('go, as proposed'); await say('', 400);
+  await say('<span class="d">● runwright publish shape-req-2cd1 --drafts drafts.json --as proposed\n  specs pull request opened and merged · worktree removed</span>', 700);
+  await say('  <span class="ok">✓</span> issue <span class="u">#58 Gift cards</span> published · <span class="u">proposed</span>', 400);
+  document.title = 'done';
+})();
+</script>

@@ -1,0 +1,40 @@
+<!DOCTYPE html><meta charset="utf-8"><title>Approve the issue</title>
+<style>
+body { margin:0; background:#fff; color:#1f2328; font:15px/1.5 -apple-system, "Helvetica Neue", sans-serif; }
+.chapter { position:fixed; left:28px; top:20px; padding:7px 16px; border-radius:999px; background:#fff; border:1px solid #ddd8cc; font-weight:600; font-size:17px; color:#0f1b2d; z-index:3; }
+header { padding:22px 60px 0 320px; border-bottom:1px solid #d8dee4; background:#f6f8fa; } header .repo { font-size:17px; } header .repo b { font-weight:600; }
+nav { display:flex; gap:26px; margin-top:16px; font-size:15px; } nav span { padding-bottom:10px; } nav .on { border-bottom:2px solid #fd8c73; font-weight:600; }
+main { max-width:1180px; margin:0 auto; padding:30px 40px; } h1 { font-size:32px; font-weight:500; margin:0 0 10px; } h1 span { color:#59636e; font-weight:300; }
+.open { display:inline-block; padding:5px 13px; border-radius:999px; background:#1f883d; color:#fff; font-weight:600; font-size:14px; margin-right:8px; } .meta { color:#59636e; padding-bottom:18px; border-bottom:1px solid #d8dee4; }
+.cols { display:grid; grid-template-columns:1fr 300px; gap:36px; margin-top:22px; }
+.card { border:1px solid #d8dee4; border-radius:8px; } .card .h { padding:9px 16px; background:#f6f8fa; border-bottom:1px solid #d8dee4; border-radius:8px 8px 0 0; color:#59636e; } .card .b { padding:14px 18px; font-size:16px; } .card li { margin:5px 0; } .card a { color:#0969da; }
+.side h4 { margin:0 0 6px; font-size:13px; color:#59636e; } .side > div { padding:14px 0; border-bottom:1px solid #d8dee4; }
+.field { display:flex; justify-content:space-between; align-items:center; margin:9px 0; font-size:14px; position:relative; }
+.pill { padding:2px 11px; border-radius:999px; border:1px solid #d8dee4; font-size:13px; font-weight:600; cursor:pointer; } .pill.proposed { background:#fff8c5; border-color:#eac54f; } .pill.ready { background:#dafbe1; border-color:#4ac26b; color:#116329; } .pill.m { background:#ddf4ff; border-color:#54aeff; }
+.menu { position:absolute; right:0; top:28px; width:170px; padding:6px; background:#fff; border:1px solid #d8dee4; border-radius:10px; box-shadow:0 12px 28px rgba(31,35,40,.18); z-index:2; } .menu div { padding:7px 10px; border-radius:6px; cursor:pointer; } .menu div:hover { background:#f6f8fa; }
+.event { margin:18px 0 0 18px; color:#59636e; font-size:14px; } .event b { color:#1f2328; }
+.note { margin-top:26px; padding:14px 18px; border-radius:10px; background:#0f1b2d; color:#dfe6f0; font:15px "SF Mono", Menlo, monospace; } .note b { color:#ff5fa8; }
+[hidden] { display:none; }
+</style>
+<div class="chapter">2 · Approve the issue</div>
+<header><div class="repo">acme-labs / <b>shop-web</b></div><nav><span>Code</span><span class="on">Issues</span><span>Pull requests</span><span>Actions</span></nav></header>
+<main>
+  <h1>Gift cards <span>#58</span></h1>
+  <div class="meta"><span class="open">Open</span> opened 2 minutes ago by the shaping session · 0 comments</div>
+  <div class="cols"><div>
+    <div class="card"><div class="h">Feature · written at shaping</div><div class="b">Customers can pay all or part of an order with a gift card; what is left stays on the card.
+      <p><b>Criteria</b></p><ul><li><b>C1</b> A customer enters a gift card code at checkout and sees its balance.</li><li><b>C2</b> A card that covers the total pays the order alone.</li><li><b>C3</b> A card below the total pays part; the rest goes to the card payment.</li><li><b>C4</b> The balance left stays on the card for the next order.</li></ul>
+      Spec: <a>specs/features/gift-cards.md</a></div></div>
+    <div class="event" id="event" hidden>● <b>You</b> changed Runwright Status from <b>proposed</b> to <b>ready</b> · now</div>
+    <div class="note" id="note" hidden><b>monitor</b>  #58 is ready → runwright launch build #58 · shop has a free lane</div>
+  </div>
+  <div class="side"><div><h4>Type</h4>Feature</div><div><h4>Labels</h4>journey:checkout</div>
+    <div><h4>Fields</h4>
+      <div class="field">Runwright Status <span class="pill proposed" id="status">proposed</span><div class="menu" id="menu" hidden><div>proposed</div><div id="ready">ready</div></div></div>
+      <div class="field">Runwright Size <span class="pill m">medium</span></div><div class="field">Runwright Trust <span class="pill">review</span></div></div></div></div>
+</main>
+<script>
+const el = id => document.getElementById(id);
+el('status').onclick = () => { el('menu').hidden = !el('menu').hidden; };
+el('ready').onclick = () => { el('menu').hidden = true; el('status').textContent = 'ready'; el('status').className = 'pill ready'; el('event').hidden = false; setTimeout(() => { el('note').hidden = false; }, 900); };
+</script>
