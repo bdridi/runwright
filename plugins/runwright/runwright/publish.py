@@ -18,11 +18,20 @@ class PublishError(Exception):
     """A publication that stops; the message is in English and says what to do."""
 
 
-def publish(ports, config: dict, run_id: str, drafts: list[dict], publish_as: str | None = None) -> dict:
+def publish(ports, config: dict, run_id: str, drafts: list[dict], publish_as: str | None = None,
+            trust: str | None = None, director_present: bool = False) -> dict:
     """Play the steps on the run's state, return `published` (key -> issue number); failure: the run is `failed`,
-    rerunnable."""
+    rerunnable.
+
+    `trust` is the level of every issue, a draft's own `trust` replacing it; without the director, a level looser than
+    the project's default publishes nothing."""
     state = _load_publishable(ports, run_id)
-    state.context["drafts"] = drafts
+    batch_level = trust or state.context.get("publish_trust")  # a replay keeps the level first given
+    levelled = [{**draft, "trust": draft.get("trust") or batch_level} if batch_level else draft for draft in drafts]
+    _check_levels(config, run_id, levelled, batch_level, director_present)
+    state.context["drafts"] = levelled
+    if batch_level:
+        state.context["publish_trust"] = batch_level
     if publish_as:
         state.context["publish_as"] = publish_as  # read by `publish_issues`: `ready` or `proposed`
     _set_status(ports, state, "running")
@@ -48,6 +57,30 @@ def _load_publishable(ports, run_id: str) -> RunState:
     if state.status not in ("running", "failed"):
         raise PublishError(f"run {run_id} is already {state.status}")
     return state
+
+
+def _check_levels(config: dict, run_id: str, drafts: list[dict], batch_level: str | None,
+                  director_present: bool) -> None:
+    """Refuse the whole batch on its first level refused, the run's state untouched."""
+    for draft in drafts:
+        if draft.get("trust"):
+            _check_level(config, run_id, draft["trust"], f"draft {draft.get('key')!r}", director_present)
+    if batch_level:  # it may be replaced on every draft, it must still be a level that could be asked for
+        _check_level(config, run_id, batch_level, "--trust", director_present)
+
+
+def _check_level(config: dict, run_id: str, level: str, asked_by: str, director_present: bool) -> None:
+    try:
+        trusting.known_level(config, level)
+    except trusting.TrustError as error:
+        raise PublishError(f"nothing published, {asked_by}: {error}") from error
+    if director_present:
+        return
+    try:
+        trusting.not_looser_than_default(config, level)
+    except trusting.TrustError as error:
+        raise PublishError(f"nothing published, {asked_by}: {error}. The director can also run "
+                           f"`runwright publish {run_id}` with this level from their own session") from error
 
 
 def _play(ports, config: dict, state: RunState, step: str) -> None:
