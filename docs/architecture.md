@@ -328,7 +328,7 @@ An action: `def name(ctx: ActionContext) -> ActionResult`; `ActionResult(result:
 `~/.runwright/worktrees/<project>[/<repo>]/<branch, slashes as dashes>`: `<project>` is its alias in the machine registry,
 else its GitHub repo's name, `<repo>` is there when the project has several; a new branch starts from the fetched head of
 the default branch, a branch that exists keeps its name, its commits and its worktree), `proof` (the project's `proof` command in the
-worktree, `ok`/`red`), `sync_base` (first brings into play a home whose branch is ahead, §11; merges origin's default branch into the branch when it is behind, in the worktree, without pushing; `ok`, or `conflict` after `git merge --abort`, which the workflows send to `resolve`), `push` (git push of the branch; it plays every repo in play, focus or not), `open_pull_request` (reuses an existing PR), `wait_ci`
+worktree, `ok`/`red`), `sync_base` (first brings into play a home whose branch is ahead, §11; merges origin's default branch into the branch when it is behind, in the worktree, without pushing; `ok`, or `conflict` after `git merge --abort`, which the workflows send to `resolve`; it plays every repo in play, focus or not, §11), `push` (git push of the branch; it plays every repo in play, focus or not), `open_pull_request` (reuses an existing PR), `wait_ci`
 (`ok`/`red`/waits for a `ci.*` fact; `conflict` on a conflicting PR, which the workflows send to the `resolve` node:
 the developer merges the default branch into it, the safety net of a base that moved during the review and the CI; without any check after `[ci] grace_seconds`, `no_checks`, which
 escalates,
@@ -834,11 +834,13 @@ folder, named like the GitHub repo of `project` (like the folder if `project` is
   (`next` + `max`), `context["focus"] = [X]`; while it is not empty, a `for_each` node only plays these repos and
   those that have not passed it (`context["not_passed"][<node>]`: failed or not reached the last time it was played),
   so that no repo goes past a node because another one failed there;
-  an action marked `plays_all_in_play` (`push`, `wait_ci`) still plays
+  an action marked `plays_all_in_play` (`sync_base`, `push`, `wait_ci`) still plays
   all the repos in play (`publish` therefore also pushes a repo outside the focus that moved forward, for instance
   through the commit of a consulted role, without its proof having been replayed), and the focus follows the repo where
   the faulty node fails in turn, even when that failure exceeds the `max` of the transition and escalates;
-  it empties when the faulty node (`context["focus_node"]`) succeeds again. The remedies `retry` and `send_back`
+  it empties when the faulty node (`context["focus_node"]`) succeeds again. `sync_base` widens a focus: a repo where
+  it merged the default branch joins it (its proof and review are played again), and on a conflict every repo in play
+  does, so that `resolve` also brings the default branch into the repos the node did not reach. The remedies `retry` and `send_back`
   carry `repo` (`runwright remedy ... --repo X`): that repo replaces the focus already set, the escalated node becoming
   the faulty node: `retry --repo X` plays X and the repos that have not passed that node, in the config's order. The
   unit keys (`<run>:<node>:<pass>:<repo>`) include the repo.
