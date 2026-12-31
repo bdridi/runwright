@@ -80,6 +80,13 @@ def _bring_home_into_play(ctx: "ActionContext") -> None:
                 _merge_base(context["repos"][repo["name"]])  # a `conflict` here would send the wrong repos to `resolve`
 
 
+def _join_focus(context: dict, names: list[str]) -> None:
+    """A focus, when there is one, takes these repos in too: the following nodes play them again."""
+    focus = context.get("focus")
+    if focus:
+        context["focus"] = list(dict.fromkeys([*focus, *names]))
+
+
 def _is_ahead(worktree: str) -> bool:
     """True only on a count above 0: a git that fails, or cannot even start there, does not tell."""
     try:
@@ -361,7 +368,9 @@ def sync_base(ctx: "ActionContext") -> "ActionResult":
     First, a home branch already ahead joins the repos in play: after the diagnosis and the code, before the proof.
     """
     _bring_home_into_play(ctx)  # before the merge: after a conflict, `sync_base` is not replayed
-    _, conflict = _merge_base(_slot(ctx))
+    merged, conflict = _merge_base(_slot(ctx))
+    if merged:
+        _join_focus(ctx.state.context, [ctx.repo["name"]])  # its proof and review no longer cover what it holds
     return conflict or ActionResult("ok", {})
 
 
