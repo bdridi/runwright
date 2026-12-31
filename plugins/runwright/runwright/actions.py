@@ -663,12 +663,13 @@ def _publish_one(host, project: str, draft: dict, published: dict, spec_base: st
         blockers = [published[b] if b in published else b for b in draft.get("blocked_by") or []]
         issue = host.create_issue(project, draft["title"], drafts.body(draft, spec_base), type=draft.get("type"),
                                   milestone=draft.get("milestone"), blocked_by=blockers)
-    if not issue.fields.get(queue["field"]):  # new, or crashed before `proposed`; never an issue further along
-        host.set_field(project, issue.number, queue["field"], drafts.published_state(queue))
     if draft.get("size"):
         host.set_field(project, issue.number, size_field, draft["size"])
     if mission_issue is not None and issue.parent != mission_issue:  # a mission's shaping fills the mission
         host.add_sub_issue(project, mission_issue, issue.number)
+    # Last: the monitor may start a `ready` issue at once, it must find everything else written.
+    if not issue.fields.get(queue["field"]):  # new, or crashed before its status; never an issue further along
+        host.set_field(project, issue.number, queue["field"], drafts.published_state(queue))
     return issue.number
 
 

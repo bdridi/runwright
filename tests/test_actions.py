@@ -34,6 +34,7 @@ class _Host:
         self.ci, self.merged, self.next = "green", [], 1
         self.closed, self.merge_state = [], "mergeable"
         self.created_with, self.sub_issued = [], []
+        self.writes = []  # fields and sub-issue links, in the order they were written
 
     def get_issue(self, project, number):
         return self.issues.setdefault(number, _Issue(number, "Add the User's home page é"))
@@ -50,6 +51,7 @@ class _Host:
 
     def add_sub_issue(self, project, parent, child):
         self.sub_issued.append((parent, child))
+        self.writes.append("sub-issue")
         self.issues[child].parent = parent
 
     def close_issue(self, project, number):
@@ -58,6 +60,7 @@ class _Host:
 
     def set_field(self, project, number, name, value):
         self.fields.append((number, name, value))
+        self.writes.append(name)
 
     def comment(self, project, number, body):
         self.comments.append((number, body))
@@ -575,6 +578,26 @@ class TestActions(unittest.TestCase):
             ctx = _ctx(issue=None, context={"drafts": [{"key": "a", "title": "A"}]}, mission=mission, missions=missions)
             actions.publish_issues(ctx)
             self.assertEqual([], ctx.ports.code_host.sub_issued)
+
+    def _publish_in_a_mission(self, draft, existing=None):
+        ctx = _ctx(issue=None, context={"drafts": [draft]}, mission="acme/app#9", missions={"acme/app#9": {"issue": 9}})
+        if existing:
+            ctx.ports.code_host.issues[existing.number] = existing
+        actions.publish_issues(ctx)
+        return ctx.ports.code_host
+
+    def test_c1_the_status_is_written_after_the_size_and_the_mission_link(self):
+        host = self._publish_in_a_mission({"key": "a", "title": "A", "size": "small"})
+        self.assertEqual(["Runwright Size", "sub-issue", "Runwright Status"], host.writes)
+
+    def test_c1_a_replay_on_an_issue_without_a_status_keeps_the_order(self):
+        host = self._publish_in_a_mission({"key": "a", "title": "A", "size": "small"}, existing=_Issue(101, "A"))
+        self.assertEqual(["Runwright Size", "sub-issue", "Runwright Status"], host.writes)
+
+    def test_c1_an_issue_that_has_a_status_keeps_it(self):
+        further = _Issue(101, "A", fields={"Runwright Status": "running"})
+        host = self._publish_in_a_mission({"key": "a", "title": "A", "size": "small"}, existing=further)
+        self.assertEqual(["Runwright Size", "sub-issue"], host.writes)
 
     def _published_state(self, config=None, context=None):
         ctx = _ctx(config=config, context={"drafts": [{"key": "a", "title": "A"}], **(context or {})})
