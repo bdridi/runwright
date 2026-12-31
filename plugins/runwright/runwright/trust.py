@@ -13,7 +13,8 @@ Everything is resolved at launch and frozen in the run (`state.trust`, `state.ga
 
 A level is a table of policies (`[trust.<level>]`): `"<workflow>.<gate>"` (or the table `<workflow>`), else `<gate>`,
 else `"*"`, else `ask`. The issue (`gates` block) may override; the launcher (`--trust`, `--gate`) may only tighten:
-only the director loosens, by editing the issue or the config.
+only the director loosens, by editing the issue or the config, or with `runwright publish --trust` from their own
+session.
 """
 
 from runwright import issue_block

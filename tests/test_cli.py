@@ -23,6 +23,7 @@ from runwright.config import plugin_root
 from runwright.dashboard import server
 from runwright.engine import RunState
 from runwright.launch import launch
+from runwright.workspace import open_workspace
 from runwright.ports.sessions import SessionsUnavailable
 from runwright.terminal_window import Opened, TerminalWindows
 from tests import PLUGIN
@@ -153,6 +154,43 @@ class CliCase(unittest.TestCase):
 
     def launched(self):
         return launch(self.ports, self.config, "quick", PROJECT, issue=42)
+
+
+class PublishTrustTest(CliCase):
+    def setUp(self):
+        super().setUp()
+        for name in ("RUNWRIGHT_CALLER", "RUNWRIGHT_WORKER"):  # set when an agent runs the suite
+            os.environ.pop(name, None)
+        self.config.update(project=PROJECT, repos=[{"name": "app", "path": "/repo"}])
+        with mock.patch("runwright.actions._run", return_value=(0, "")):
+            self.run_id = open_workspace(self.ports, self.config, "Let users sign in").id
+        drafts = tempfile.NamedTemporaryFile("w", suffix=".json", delete=False)
+        json.dump([{"key": "a", "title": "Sign in", "body": "Sign in."}], drafts)
+        drafts.close()
+        self.addCleanup(os.unlink, drafts.name)
+        self.drafts = drafts.name
+
+    def publish(self, level, env=None):
+        return self.call("publish", self.run_id, "--drafts", self.drafts, "--trust", level, env=env)
+
+    def published_trust(self):
+        issue = self.ports.code_host.find_issue_by_title(PROJECT, "Sign in")
+        return issue and issue.fields.get("Runwright Trust")
+
+    def test_c1_the_director_publishes_in_a_looser_level(self):
+        code, _, err = self.publish("full")
+        self.assertEqual((0, "", "full"), (code, err, self.published_trust()))
+
+    def test_c3_an_agent_cannot_loosen(self):
+        for variable, value in (("RUNWRIGHT_CALLER", "first-mate"), ("RUNWRIGHT_WORKER", "tmux:0000aaaa")):
+            with self.subTest(variable):
+                code, _, err = self.publish("full", env={variable: value})
+                self.assertEqual((1, None), (code, self.published_trust()))
+                self.assertIn("is looser than the project's default 'review'", err)
+
+    def test_c3_an_agent_can_tighten(self):
+        code, _, err = self.publish("supervised", env={"RUNWRIGHT_CALLER": "first-mate"})
+        self.assertEqual((0, "", "supervised"), (code, err, self.published_trust()))
 
 
 class CliTest(CliCase):
