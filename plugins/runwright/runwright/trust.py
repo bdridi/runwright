@@ -6,6 +6,7 @@ Everything is resolved at launch and frozen in the run (`state.trust`, `state.ga
     level_of(config, item, mission) -> str
     level_and_reason(config, item, mission) -> (str, str)
     level_and_source(config, item, mission) -> (str, str)
+    not_looser_than_default(config, name) -> str
     gates_for(flow, level, config, item, launcher_trust, launcher_gates) -> dict
     level_in_force(config, level, launcher_trust) -> str
     roles_decide(level) -> bool
@@ -51,6 +52,16 @@ def known_level(config: dict, name: str) -> str:
     level = LEGACY_LEVELS.get(str(name).lower(), str(name).lower())
     if level not in levels(config):
         raise TrustError(f"unknown trust level {name!r}; expected one of {', '.join(levels(config))}")
+    return level
+
+
+def not_looser_than_default(config: dict, name: str) -> str:
+    """The level's name (`known_level`), refused when it is looser than the project's default: an agent never
+    gives one."""
+    level, default = known_level(config, name), level_of(config, None, None)
+    if not at_least_as_strict(config, level, default):
+        raise TrustError(f"trust {level!r} is looser than the project's default {default!r}: "
+                         f"only the director loosens, by editing the issue")
     return level
 
 
