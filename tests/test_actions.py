@@ -369,8 +369,8 @@ class TestActions(unittest.TestCase):
         self.assertEqual("Wishlist", pr.title)
         self.assertNotIn("Closes", pr.body)
 
-    def test_push_plays_all_the_repos_in_play(self):
-        for action in (actions.push, actions.wait_ci):
+    def test_sync_base_push_and_wait_ci_play_all_the_repos_in_play(self):
+        for action in (actions.sync_base, actions.push, actions.wait_ci):
             with self.subTest(action=action.__name__):
                 self.assertTrue(getattr(action, "plays_all_in_play", False))
 
