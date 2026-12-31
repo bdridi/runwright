@@ -365,6 +365,9 @@ def sync_base(ctx: "ActionContext") -> "ActionResult":
     return conflict or ActionResult("ok", {})
 
 
+sync_base.plays_all_in_play = True  # `main` moves for every repo, and `push` publishes them all
+
+
 ACTIONS = {"worktree": worktree, "proof": proof, "sync_base": sync_base, "push": push,
            "open_pull_request": open_pull_request, "wait_ci": wait_ci, "merge": merge, "publish_issues": publish_issues,
            "comment_report": comment_report, "list_choices": list_choices, "mark_verdict": mark_verdict,
