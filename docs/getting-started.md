@@ -204,7 +204,8 @@ In `supervised`, all gates are `ask`: the run stops at the `plan` gate (after th
 run goes on with code, proof, PR, the reviewer's review, CI, then stops at the `merge` gate: merge the PR on GitHub
 (the monitor approves the gate) or `runwright remedy <run> approve`. In `review` (the default), only the merge waits;
 in `full`, nothing waits. The level comes from the issue's `Runwright Trust` field, else from `[trust] default`;
-`--trust` and `--gate` can only tighten.
+`--trust` and `--gate` of a launch can only tighten. The director can also give the issues of a live shaping their
+level as they publish them (`runwright publish <id> --drafts f.json --as ready --trust full`, from their own session).
 
 ## 8. Fill the backlog
 

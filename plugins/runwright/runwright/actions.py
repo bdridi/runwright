@@ -10,7 +10,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from runwright import backlog, branches, choices, drafts, issue_block, scope
+from runwright import backlog, branches, choices, defects, drafts, issue_block, scope, trust as trusting
 from runwright.config import field_names, project_name, queue_settings
 from runwright.isolation import run_environment
 from runwright.ports.code_host import RateLimited
@@ -205,21 +205,25 @@ def publish_issues(ctx: "ActionContext") -> "ActionResult":
     validates them), or as `ready` if `publish_as` says so: `context["publish_as"]` first (orders of a mission), else
     `[queue] publish_as`.
 
+    A draft's `trust` is written on its issue; only an interactive shaping, with its director, may loosen the
+    project's default, and a level refused creates no issue.
+
     Note key -> number in `published`. A replay does not set `proposed` again on an issue that already has a queue
     value.
     """
     context, host = ctx.state.context, ctx.ports.code_host
     published = context.setdefault("published", {})
     answered = _answered_by(ctx, drafts.in_dependency_order(context.get("drafts") or []))
+    levels = _draft_levels(ctx, context.get("drafts") or [])
     spec_base = drafts.spec_base(_host_project(ctx))
     mission = ctx.ports.store.mission(ctx.state.mission) if ctx.state.mission else None
     queue = {**queue_settings(ctx.config), "publish_as": context.get("publish_as") or queue_settings(ctx.config)["publish_as"]}
     _create_capability_labels(ctx)
     for draft in drafts.in_dependency_order(context.get("drafts") or []):
         if draft["key"] not in published:
-            size_field = field_names(ctx.config)["size"]
             published[draft["key"]] = _publish_one(host, ctx.state.project, draft, published, spec_base, queue,
-                                                   size_field, (mission or {}).get("issue"))
+                                                   field_names(ctx.config), levels.get(draft["key"]),
+                                                   (mission or {}).get("issue"))
     _close_answered(ctx, answered, published)
     return ActionResult("ok", {"published": dict(published)})
 
@@ -656,19 +660,41 @@ def _create_capability_labels(ctx: "ActionContext") -> None:
         host.create_label(ctx.state.project, label)
 
 
+def _draft_levels(ctx: "ActionContext", listed: list[dict]) -> dict[str, str]:
+    """The trust level each draft asks for, by key; refused as a whole, before anything is created."""
+    levels = {draft["key"]: _draft_level(ctx, draft) for draft in listed if draft.get("trust")}
+    name = field_names(ctx.config)["trust"]
+    if levels and defects.missing_custom_fields(ctx.ports, ctx.state.project, [name]):
+        raise ValueError(f"no issue field {name!r} in {ctx.state.project}: the drafts' trust would be read by nobody")
+    return levels
+
+
+def _draft_level(ctx: "ActionContext", draft: dict) -> str:
+    with_director = ctx.state.trust == trusting.INTERACTIVE
+    checked = trusting.known_level if with_director else trusting.not_looser_than_default
+    try:
+        return checked(ctx.config, draft["trust"])
+    except trusting.TrustError as error:
+        raise trusting.TrustError(f"draft {draft['key']!r}: {error}") from error
+
+
 def _publish_one(host, project: str, draft: dict, published: dict, spec_base: str, queue: dict,
-                 size_field: str, mission_issue: int | None) -> int:
+                 names: dict, level: str | None, mission_issue: int | None) -> int:
     issue = host.find_issue_by_title(project, draft["title"])
     if issue is None:
         blockers = [published[b] if b in published else b for b in draft.get("blocked_by") or []]
         issue = host.create_issue(project, draft["title"], drafts.body(draft, spec_base), type=draft.get("type"),
                                   milestone=draft.get("milestone"), blocked_by=blockers)
-    if not issue.fields.get(queue["field"]):  # new, or crashed before `proposed`; never an issue further along
-        host.set_field(project, issue.number, queue["field"], drafts.published_state(queue))
+    unqueued = not issue.fields.get(queue["field"])  # new, or crashed before its status; never one further along
     if draft.get("size"):
-        host.set_field(project, issue.number, size_field, draft["size"])
+        host.set_field(project, issue.number, names["size"], draft["size"])
+    if level and unqueued:  # the director may have changed the trust of an issue further along
+        host.set_field(project, issue.number, names["trust"], level)
     if mission_issue is not None and issue.parent != mission_issue:  # a mission's shaping fills the mission
         host.add_sub_issue(project, mission_issue, issue.number)
+    # Last: the monitor may start a `ready` issue at once, it must find everything else written.
+    if unqueued:
+        host.set_field(project, issue.number, queue["field"], drafts.published_state(queue))
     return issue.number
 
 

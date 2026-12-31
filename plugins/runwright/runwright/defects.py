@@ -217,13 +217,9 @@ def checked_trust(config: dict, level: str | None) -> str | None:
     if not level:
         return None
     try:
-        chosen, default = trusting.known_level(config, level), trusting.level_of(config, None, None)
+        return trusting.not_looser_than_default(config, level)
     except ValueError as error:
         raise DefectRefused(str(error)) from error
-    if not trusting.at_least_as_strict(config, chosen, default):
-        raise DefectRefused(f"trust {chosen!r} is looser than the project's default {default!r}: "
-                            f"only the director loosens, by editing the issue")
-    return chosen
 
 
 # ---------- details ----------

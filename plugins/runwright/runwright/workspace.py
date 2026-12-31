@@ -6,11 +6,11 @@ The director's session frames live in this worktree; `runwright publish` (runwri
 import secrets
 from dataclasses import asdict
 
-from runwright import actions, instructions, scope, specs
+from runwright import actions, instructions, scope, specs, trust as trusting
 from runwright.engine import ActionContext, RunState
 
 WORKFLOW = "shape"
-MODE = "interactive"
+MODE = trusting.INTERACTIVE
 OWNER = "director"
 NODE = "workspace"
 
