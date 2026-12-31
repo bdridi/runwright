@@ -6,18 +6,21 @@ Everything is resolved at launch and frozen in the run (`state.trust`, `state.ga
     level_of(config, item, mission) -> str
     level_and_reason(config, item, mission) -> (str, str)
     level_and_source(config, item, mission) -> (str, str)
+    not_looser_than_default(config, name) -> str
     gates_for(flow, level, config, item, launcher_trust, launcher_gates) -> dict
     level_in_force(config, level, launcher_trust) -> str
     roles_decide(level) -> bool
 
 A level is a table of policies (`[trust.<level>]`): `"<workflow>.<gate>"` (or the table `<workflow>`), else `<gate>`,
 else `"*"`, else `ask`. The issue (`gates` block) may override; the launcher (`--trust`, `--gate`) may only tighten:
-only the director loosens, by editing the issue or the config.
+only the director loosens, by editing the issue or the config, or with `runwright publish --trust` from their own
+session.
 """
 
 from runwright import issue_block
 from runwright.config import field_names
 
+INTERACTIVE = "interactive"  # the trust of a live shaping: no report of a run can set it
 POLICIES = ("skip", "park", "ask")  # from the loosest to the strictest
 LEGACY_LEVELS = {"autopilot": "full", "assisted": "supervised"}  # the modes from before 0.7.0, read again
 FALLBACK_LEVEL = "review"
@@ -51,6 +54,16 @@ def known_level(config: dict, name: str) -> str:
     level = LEGACY_LEVELS.get(str(name).lower(), str(name).lower())
     if level not in levels(config):
         raise TrustError(f"unknown trust level {name!r}; expected one of {', '.join(levels(config))}")
+    return level
+
+
+def not_looser_than_default(config: dict, name: str) -> str:
+    """The level's name (`known_level`), refused when it is looser than the project's default: an agent never
+    gives one."""
+    level, default = known_level(config, name), level_of(config, None, None)
+    if not at_least_as_strict(config, level, default):
+        raise TrustError(f"trust {level!r} is looser than the project's default {default!r}: "
+                         f"only the director loosens, by editing the issue")
     return level
 
 

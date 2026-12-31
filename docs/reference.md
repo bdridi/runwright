@@ -128,7 +128,7 @@ By need, with examples: [Running Runwright day to day](operating.md).
 | `runwright remedy <run> <remedy> [--node --instruction --role --answer --repo --decided-alone]` | answers an escalation |
 | `runwright mission start\|reload\|report\|close --project p --issue N` | a mission (a `Mission` issue) |
 | `runwright mission add --project p --issue N [M ...] [--from-milestone m]` | makes issues the sub-issues (the items) of Mission issue `N` |
-| `runwright workspace "<subject>"` · `runwright publish <id> --drafts f.json` | interactive shaping (`/runwright:shape`) |
+| `runwright workspace "<subject>"` · `runwright publish <id> --drafts f.json [--as ready] [--trust <level>]` | interactive shaping (`/runwright:shape`); `--trust` gives the issues their level, looser than the project's default only from the director's own session |
 | `runwright file-issue --project p --type Need --title t --status none --caller product` | the product files a need outside any run (`/runwright:need "<idea>"`) |
 | `runwright setup [--terminal <name>]` · `runwright upgrade [--restart-sessions]` | install the machine (`--terminal`: the application the bridge opens in); move to the installed version |
 | `runwright config --effective [--project p] [--issue N]` | each effective value and its layer; what a launch would resolve |

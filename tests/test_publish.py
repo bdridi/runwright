@@ -34,6 +34,9 @@ class _Git:
         return sum(1 for command in self.commands if command[:len(start)] == list(start))
 
 
+TRUST = {"default": "review", "full": {"*": "skip"}, "review": {"*": "park"}, "supervised": {"*": "ask"}}
+
+
 class TestPublish(unittest.TestCase):
     def setUp(self):
         self.host, self.store = FakeCodeHost(), SqliteStore(":memory:")
@@ -88,6 +91,64 @@ class TestPublish(unittest.TestCase):
         state = self._open()
         publish.publish(self.ports, self.config, state.id, DRAFTS, "ready")
         self.assertEqual(self.store.load_run(state.id)["context"]["publish_as"], "ready")
+
+    def _publish_in(self, level, drafts=DRAFTS, director_present=True, state=None):
+        state = state or self._open()
+        self.config["trust"] = TRUST
+        publish.publish(self.ports, self.config, state.id, drafts, "ready", level, director_present)
+        return state
+
+    def _trusts(self):
+        return {issue.title: issue.fields.get("Runwright Trust") for issue in self.host.all_issues(PROJECT)}
+
+    def _assert_nothing_published(self, state):
+        self.assertEqual((0, [], "running"), (self.git.count("git", "push"), self.host.all_issues(PROJECT),
+                                              self.store.load_run(state.id)["status"]))
+        self.assertNotIn("open_pull_request", [call[0] for call in self.host.calls])
+
+    def test_c2_a_draft_keeps_its_own_level_in_a_batch(self):
+        self._publish_in("full", [DRAFTS[0], {**DRAFTS[1], "trust": "review"}])
+        self.assertEqual({"Pay": "full", "Sign in": "review"}, self._trusts())
+
+    def test_c2_the_drafts_given_are_not_modified(self):
+        drafts = [dict(draft) for draft in DRAFTS]
+        self._publish_in("full", drafts)
+        self.assertEqual(DRAFTS, drafts)
+
+    def test_c3_without_the_director_a_looser_level_publishes_nothing_and_says_why(self):
+        state = self._open()
+        with self.assertRaisesRegex(publish.PublishError,
+                                    "draft 'b': trust 'full' is looser than .*'review'.*from their own session"):
+            self._publish_in("full", director_present=False, state=state)
+        self._assert_nothing_published(state)
+
+    def test_c3_without_the_director_a_stricter_level_is_published(self):
+        self._publish_in("supervised", director_present=False)
+        self.assertEqual({"Pay": "supervised", "Sign in": "supervised"}, self._trusts())
+
+    def test_c3_an_unknown_level_publishes_nothing(self):
+        state = self._open()
+        with self.assertRaisesRegex(publish.PublishError, "draft 'b': unknown trust level 'blind'"):
+            self._publish_in("blind", state=state)
+        self._assert_nothing_published(state)
+
+    def test_c3_an_unknown_batch_level_is_refused_even_when_every_draft_has_its_own(self):
+        state = self._open()
+        with self.assertRaisesRegex(publish.PublishError, "--trust: unknown trust level 'blind'"):
+            self._publish_in("blind", [{**draft, "trust": "review"} for draft in DRAFTS], state=state)
+        self._assert_nothing_published(state)
+
+    def test_c1_a_replay_keeps_the_level_of_the_batch(self):
+        state = self._open()
+        with mock.patch.object(self.host, "merge", side_effect=RuntimeError("not mergeable")):
+            with self.assertRaises(publish.PublishError):
+                self._publish_in("full", state=state)
+        self._publish_in(None, state=state)
+        self.assertEqual({"Pay": "full", "Sign in": "full"}, self._trusts())
+
+    def test_c4_without_a_level_the_trust_is_never_written(self):
+        self._publish_in(None)
+        self.assertEqual({"Pay": None, "Sign in": None}, self._trusts())
 
     def test_publish_journals_like_a_run(self):
         state = self._open()

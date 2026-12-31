@@ -99,6 +99,12 @@ def _refuse_from_a_worker() -> None:
                             f"a captain does")
 
 
+def _director_present() -> bool:
+    """Agents carry `RUNWRIGHT_CALLER` (first-mate, captains) or `RUNWRIGHT_WORKER`: neither is the director's own
+    session."""
+    return not (os.environ.get("RUNWRIGHT_CALLER") or os.environ.get("RUNWRIGHT_WORKER"))
+
+
 def _launch(args, wiring) -> int:
     _refuse_from_a_worker()
     ports, config = wiring(args.project_dir)
@@ -198,7 +204,7 @@ def _publish(args, wiring) -> int:
     drafts = _read_json(args.drafts)
     try:
         published = publishing.publish(ports, config, args.run_id, drafts["drafts"] if isinstance(drafts, dict) else drafts,
-                                     args.publish_as)
+                                     args.publish_as, args.trust, _director_present())
     except publishing.PublishError as error:
         raise CommandError(str(error)) from error
     print(f"Run {args.run_id} done. Published {len(published)} issue(s):")
@@ -1128,6 +1134,8 @@ def _add_launch(commands) -> None:
     sub.add_argument("--drafts", required=True, help="a JSON file: the product's drafts (`{\"drafts\": [...]}` or a list)")
     sub.add_argument("--as", dest="publish_as", choices=("ready", "proposed"),
                      help="the state the issues are published in (default: [queue] publish_as of the config)")
+    sub.add_argument("--trust", help="the trust level of every issue, a draft's own `trust` replacing it; looser than "
+                                     "the project's default only from the director's own session")
     resume = _command(commands, "resume", _resume, "Resume a parked or failed run on its node, in a new terminal.",
                    examples=['runwright resume build-212-913a --instruction "the CI token is fixed, retry"'])
     resume.add_argument("run_id")

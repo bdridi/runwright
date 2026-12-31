@@ -300,7 +300,8 @@ they report a loss as `holds` (§7), which tightens `merge` to `ask` the same wa
 sent or broken holds nothing. The reviewer sends it only with `approved`: a hold sent with a rejection would outlive
 the fix. `quick` has no reviewer: there the author alone says it.
 
-Only the director loosens: by editing the issue or the config. The old names are still read: `assisted` → `supervised`,
+Only the director loosens: by editing the issue or the config, or by publishing a shaping with its level (`runwright
+publish --trust`, §14). The old names are still read: `assisted` → `supervised`,
 `autopilot` → `full` (issue, block, and the state of a run from before 0.8.0 read from the database). An interactive
 shaping run has the level `interactive`.
 
@@ -335,7 +336,10 @@ escalates,
 unless the repo declares itself without CI with `ci_required = false`, or the project with `[ci] required = false`;
 `unknown_mergeable` if GitHub does not say the mergeability; it plays every repo in play, focus or not), `merge` (nothing if already merged; `conflict` on a PR conflicting with its base; `base_modified` if the base moves during
 the merge: the branch is first updated and pushed), `publish_issues` (creates the `drafts` of the
-context, with type, size, milestone (a release) and *Blocked by*, then, for a run attached to a mission, as a sub-issue of its Mission issue (`add_sub_issue`, ADR 0008); idempotent by title and by parent), `comment_report` (the last report
+context, with type, size, milestone (a release) and *Blocked by*, then, for a run attached to a mission, as a sub-issue of its Mission issue (`add_sub_issue`, ADR 0008); idempotent by title and by parent. A draft's `trust` goes in the `[fields] trust` field, only on an issue that has no
+status yet; the status is written last, so that a `ready` issue is never seen without its size, trust and parent. An
+unknown level, a renamed trust field that does not exist, or, outside an interactive shaping, a level looser than the
+project's default creates no issue), `comment_report` (the last report
 on the issue), `list_choices` (keeps the choices of the run's `worker_report` and `answer` events in the one comment of
 the issue whose first line is `<!-- runwright:choices -->`: one line per choice, ending with `<!-- run:<run id> -->`; a
 run replaces its own lines in place and keeps the others, an unchanged comment is not written. It lists the choices that
@@ -763,11 +767,11 @@ run a single `revise` with its body and its inline comments, each review once (`
 
 | Variable | Role |
 |---|---|
-| `RUNWRIGHT_CALLER` | who speaks for `launch`, `remedy`, `check` (default `first-mate`); `--caller` / `--as` replaces it. `launch` refuses a caller who is not the owner of the issue |
+| `RUNWRIGHT_CALLER` | who speaks for `launch`, `remedy`, `check` (default `first-mate`); `--caller` / `--as` replaces it. `launch` refuses a caller who is not the owner of the issue. When it is set, `publish` refuses a level looser than the project's default |
 | `RUNWRIGHT_FAKE` | if set, `bin/runwright` plugs `FakeCodeHost`, `FakeMail`, `FakeWorktrees`, `FakeSessions` and a SQLite store (`RUNWRIGHT_DB`, else `:memory:`): no call to GitHub nor tmux |
 | `RUNWRIGHT_HOME` | the machine's folder (default `~/.runwright`: `config.toml`, `runwright.db`, `mail.db`, `worktrees/`, `sessions/`: the prompts of the workers at work) |
 | `RUNWRIGHT_DB` | the path of the database |
-| `RUNWRIGHT_WORKER` | the identity of a worker for `report` and `ask` (the handle of its session), set by the adapter that starts it; `launch`, `next` and `resume` refuse when it is set |
+| `RUNWRIGHT_WORKER` | the identity of a worker for `report` and `ask` (the handle of its session), set by the adapter that starts it; `launch`, `next` and `resume` refuse when it is set, and `publish` a level looser than the project's default |
 | `RUNWRIGHT_SESSION` | the handle of the session an agent runs in, `tmux:<8 hex>`, set by the adapter that opens it: `runwright run` notes it and closes it only from inside; a worker opens beside the run that carries it |
 | `--project-dir` | the project's folder (default: the one the machine registry records for `--project`, else the current folder): project config and `.runwright/workflows/` |
 
@@ -895,7 +899,9 @@ The monitor observes and sends facts; the first-mate (or the captain) launches; 
 `/runwright:shape` (skill `shape`) frames live in the director's session, without a played run or an engine. Two commands, two small modules:
 
 - **`runwright workspace "<subject>"`** (`runwright/workspace.py`): `actions.worktree` on the home repo (branch `shape/<short id>-<slug>`), then records in the database a `shape` run of level `interactive`, `running`, without pid or terminal (so the monitor does not judge it dead), with its events `run_started` (which carries `instructions`, §7), `node_started`, `action_done`, `node_result`; prints the id and the path of the worktree, under `~/.runwright/worktrees/`. One workspace per subject, as many as wanted in parallel.
-- **`runwright publish <id> --drafts <file>`** (`runwright/publish.py`): on the run's state, plays `push`, `open_pull_request`, `merge`, `publish_issues`, `cleanup` (the actions of §5), each journaled as by a run and noted by `action_done` (key `<run>:<action>:1`): run again after an error, it resumes where it stopped, without pushing again nor reopening the PR. An action that fails (conflict, PR, merge) stops the publication with the reason in English and sets the run `failed`; success sets it `done`. The issues are published as `publish_issues` does; the architect's advice comes from a subagent of the session, never from the run.
+- **`runwright publish <id> --drafts <file> [--as ready|proposed] [--trust <level>]`** (`runwright/publish.py`): on the run's state, plays `push`, `open_pull_request`, `merge`, `publish_issues`, `cleanup` (the actions of §5), each journaled as by a run and noted by `action_done` (key `<run>:<action>:1`): run again after an error, it resumes where it stopped, without pushing again nor reopening the PR. An action that fails (conflict, PR, merge) stops the publication with the reason in English and sets the run `failed`; success sets it `done`. The issues are published as `publish_issues` does; the architect's advice comes from a subagent of the session, never from the run.
+
+`--trust` is the level of every issue of the batch, a draft's `trust` key replacing it; without either, nothing is written and the issues take the project's default. A level looser than that default is accepted only when the director is present: the run is an interactive shaping and the process carries neither `RUNWRIGHT_CALLER` nor `RUNWRIGHT_WORKER` (so not the first-mate's session; tightening works there). This does not prove the director named the level: the `shape` skill carries that. Every level is checked before the run's state changes and before the push: a refusal publishes nothing and leaves the run open. A replay keeps the batch's level and checks it again.
 
 `/runwright:need "<idea>"` (skill `need`) files one need in the director's session, with no run, no workspace and no engine. The skill loads the product role; its judgment (the type table, the backlog labels, the body and its context section) is the section `Filing a need (outside any run)` of the product core. It files with `runwright file-issue --status none --caller product`, nothing in the specs, no commit; a duplicate or a close neighbour among the open issues gets a comment (`gh issue comment`) instead of a second issue.
 
