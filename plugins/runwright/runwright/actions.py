@@ -371,6 +371,8 @@ def sync_base(ctx: "ActionContext") -> "ActionResult":
     merged, conflict = _merge_base(_slot(ctx))
     if merged:
         _join_focus(ctx.state.context, [ctx.repo["name"]])  # its proof and review no longer cover what it holds
+    if conflict:  # the node stops here and is not replayed: `resolve` must bring `main` into every repo
+        _join_focus(ctx.state.context, ctx.state.context.get("in_play", []))
     return conflict or ActionResult("ok", {})
 
 
