@@ -1,5 +1,11 @@
 # Release notes
 
+## 0.98.1
+
+### Fixes
+
+- After a rejection on one repository, every repository is published with the `main` that moved meanwhile: `sync_base` plays them all, and one that took `main` in is proven and reviewed again. (#355)
+
 ## 0.98.0
 
 ### Features
