@@ -104,6 +104,10 @@ class _LabelHost(_Host):
         self.repo_labels.append(label)
 
 
+_TRUST = {"trust": {"default": "review", "full": {"*": "skip"}, "review": {"*": "park"},
+                    "supervised": {"*": "ask"}}}
+
+
 class _Worktrees:
     def __init__(self):
         self.created, self.removed, self.groups, self.foreign = [], [], [], []
@@ -131,9 +135,10 @@ class _Store:
         return self.missions.get(mission_id)
 
 
-def _ctx(config=None, issue=42, context=None, family="building", request=None, mission=None, missions=None):
+def _ctx(config=None, issue=42, context=None, family="building", request=None, mission=None, missions=None,
+         trust="review"):
     state = SimpleNamespace(id="r1", project="acme/app", issue=issue, request=request, family=family,
-                            context=context or {}, mission=mission)
+                            context=context or {}, mission=mission, trust=trust)
     ports = SimpleNamespace(code_host=_Host(), worktrees=_Worktrees(), store=_Store(missions or {}), config=config or {})
     return SimpleNamespace(state=state, ports=ports, config=config or {}, repo={"name": "app", "path": "/repo"})
 
@@ -149,6 +154,60 @@ class TestMarkQualified(unittest.TestCase):
         ctx.ports.code_host.set_field = mock.Mock(side_effect=RuntimeError("has no option 'qualified'"))
         outcome = actions.mark_qualified(ctx)
         self.assertEqual(("red", {"reason": "has no option 'qualified'"}), (outcome.result, outcome.data))
+
+
+class TestPublishedTrust(unittest.TestCase):
+    def publish(self, drafts, trust="review", config=_TRUST):
+        self.ctx = _ctx(config=config, issue=None, context={"drafts": drafts}, trust=trust)
+        self.host = self.ctx.ports.code_host
+        actions.publish_issues(self.ctx)
+
+    def levels(self):
+        return {self.host.issues[number].title: value for number, name, value in self.host.fields
+                if name == "Runwright Trust"}
+
+    def test_c1_the_trust_is_written_between_the_size_and_the_status(self):
+        self.publish([{"key": "a", "title": "A", "size": "small", "trust": "supervised"}])
+        self.assertEqual(["Runwright Size", "Runwright Trust", "Runwright Status"], self.host.writes)
+
+    def test_c2_each_draft_takes_its_own_level(self):
+        self.publish([{"key": "a", "title": "A", "trust": "full"}, {"key": "b", "title": "B", "trust": "review"},
+                      {"key": "c", "title": "C", "trust": "full"}], trust="interactive")
+        self.assertEqual({"A": "full", "B": "review", "C": "full"}, self.levels())
+
+    def test_c3_a_run_without_the_director_creates_nothing_when_one_draft_loosens(self):
+        with self.assertRaisesRegex(ValueError, "draft 'b': trust 'full' is looser than the project's default 'review'"):
+            self.publish([{"key": "a", "title": "A"}, {"key": "b", "title": "B", "trust": "full"}])
+        self.assertEqual(({}, []), (self.host.issues, self.host.writes))
+
+    def test_c3_an_unknown_level_creates_nothing_even_with_the_director(self):
+        with self.assertRaisesRegex(ValueError, "draft 'a': unknown trust level 'blind'"):
+            self.publish([{"key": "a", "title": "A", "trust": "blind"}], trust="interactive")
+        self.assertEqual({}, self.host.issues)
+
+    def test_c3_a_missing_renamed_trust_field_creates_nothing(self):
+        config = {**_TRUST, "fields": {"trust": "Confidence"}}
+        with mock.patch.object(_Host, "issue_field_options", create=True, return_value={}):
+            with self.assertRaisesRegex(ValueError, "no issue field 'Confidence'"):
+                self.publish([{"key": "a", "title": "A", "trust": "supervised"}], config=config)
+        self.assertEqual({}, self.host.issues)
+
+    def test_c1_an_issue_that_has_a_status_keeps_its_trust(self):
+        ctx = _ctx(config=_TRUST, issue=None, context={"drafts": [{"key": "a", "title": "A", "trust": "supervised"}]})
+        ctx.ports.code_host.issues[101] = _Issue(101, "A", fields={"Runwright Status": "running"})
+        actions.publish_issues(ctx)
+        self.assertEqual([], ctx.ports.code_host.writes)
+
+    def test_c1_a_trust_that_cannot_be_written_leaves_the_issue_without_a_status(self):
+        def refuse_the_trust(host, project, number, name, value):
+            if name == "Runwright Trust":
+                raise RuntimeError("no such option")
+            host.writes.append(name)
+
+        with mock.patch.object(_Host, "set_field", refuse_the_trust):
+            with self.assertRaisesRegex(RuntimeError, "no such option"):
+                self.publish([{"key": "a", "title": "A", "trust": "supervised"}])
+        self.assertEqual([], self.host.writes)
 
 
 class TestShapedOpportunity(unittest.TestCase):

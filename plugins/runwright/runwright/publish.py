@@ -6,7 +6,7 @@ The steps are the existing actions, journaled as a run would (the dashboard disp
 
 from dataclasses import asdict
 
-from runwright import scope
+from runwright import scope, trust as trusting
 from runwright.actions import plain_registry
 from runwright.engine import ActionContext, RunState
 
@@ -41,7 +41,7 @@ def _load_publishable(ports, run_id: str) -> RunState:
     if saved is None:
         raise PublishError(f"unknown run {run_id!r}")
     state = RunState(**saved)
-    if state.trust != "interactive":
+    if state.trust != trusting.INTERACTIVE:
         raise PublishError(f"run {run_id} is not an interactive shaping: only `runwright workspace` runs are published here")
     if state.context.get("abandoned"):
         raise PublishError(f"run {run_id} was abandoned: open a new shaping with runwright workspace")

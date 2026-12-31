@@ -19,6 +19,7 @@ only the director loosens, by editing the issue or the config.
 from runwright import issue_block
 from runwright.config import field_names
 
+INTERACTIVE = "interactive"  # the trust of a live shaping: no report of a run can set it
 POLICIES = ("skip", "park", "ask")  # from the loosest to the strictest
 LEGACY_LEVELS = {"autopilot": "full", "assisted": "supervised"}  # the modes from before 0.7.0, read again
 FALLBACK_LEVEL = "review"
