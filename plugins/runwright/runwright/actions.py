@@ -152,7 +152,9 @@ def wait_ci(ctx: "ActionContext") -> "ActionResult":
     in progress = wait for a `ci.*` fact, green = ok.
 
     "Absent" and "unknown mergeability" are only believed after the grace delay `[ci] grace_seconds`.
+    On `ok`, it notes in `proved` the commit the CI has proved: `merge` reads the CI of any other.
     """
+    _slot(ctx).pop("proved", None)
     if _slot(ctx).get("no_changes"):
         return _skipped(_slot(ctx))
     merged = _already_merged(ctx)
@@ -161,7 +163,15 @@ def wait_ci(ctx: "ActionContext") -> "ActionResult":
     status, mergeable = _settled_pull_request(ctx)
     if status == "red":
         _report_red_ci(ctx)
-    return ActionResult(_ci_outcome(status, mergeable, _ci_required(ctx)), {"ci": status, "mergeable": mergeable})
+    outcome = _ci_outcome(status, mergeable, _ci_required(ctx))
+    if outcome == "ok":
+        _note_proved_commit(_slot(ctx))
+    return ActionResult(outcome, {"ci": status, "mergeable": mergeable})
+
+
+def _note_proved_commit(mine: dict) -> None:
+    if mine.get("worktree"):
+        mine["proved"] = _head(mine["worktree"])
 
 
 def _report_red_ci(ctx: "ActionContext") -> None:
@@ -183,6 +193,8 @@ wait_ci.plays_all_in_play = True  # a PR out of the focus may have stayed red
 def merge(ctx: "ActionContext") -> "ActionResult":
     """Update the branch if it is behind, then merge the repo's PR (nothing if it already is).
 
+    A commit other than the one `wait_ci` proved is merged once its own CI is green: `wait` while it runs, `ci_red`
+    when it fails, `no_checks` when none shows up in a repo that has a CI.
     A conflict (when merging the branch, or concluded by GitHub) returns `conflict`: the workflow escalates it.
     A mergeability still unknown after the grace delay does not prevent trying the merge, once.
     A base that moves during the merge returns `base_modified`, the branch updated again: the workflow replays it.
@@ -193,9 +205,9 @@ def merge(ctx: "ActionContext") -> "ActionResult":
     merged = _already_merged(ctx)
     if merged:
         return merged
-    refused = _bring_up_to_date(_slot(ctx))
-    if refused:
-        return refused
+    stopped = _bring_up_to_date(_slot(ctx)) or _unproved_ci(ctx)
+    if stopped:
+        return stopped
     if _settled_mergeability(ctx) == "conflicting":
         return ActionResult("conflict", {"pr": number, "mergeable": "conflicting"})
     try:
@@ -495,6 +507,54 @@ def _settled_pull_request(ctx: "ActionContext") -> tuple[str, str]:
         left -= pause
         status, mergeable = host.ci_status(project, pr), host.mergeable(project, pr)
     return status, mergeable
+
+
+def _unproved_ci(ctx: "ActionContext") -> "ActionResult | None":
+    """What stops the merge of a commit `wait_ci` has not proved; `None` when it can be merged. Without a proved commit
+    (a workflow without `wait_ci`), nothing to compare with."""
+    mine = _slot(ctx)
+    if "proved" not in mine:
+        return None
+    commit = _head(mine["worktree"])
+    if commit == mine["proved"]:
+        return None
+    outcome = _outcome_of_the_ci_on(ctx, commit)
+    return None if outcome == "ok" else ActionResult(outcome, {"pr": _pr_number(ctx), "commit": commit})
+
+
+def _outcome_of_the_ci_on(ctx: "ActionContext", commit: str) -> str:
+    status, shows_commit = _settled_ci_on(ctx, commit)
+    if status == "none" and not _ci_required(ctx):
+        return "ok"
+    if not shows_commit:
+        return "no_checks"
+    return {"green": "ok", "red": "ci_red", "pending": "wait", "none": "no_checks"}[status]
+
+
+def _settled_ci_on(ctx: "ActionContext", commit: str) -> tuple[str, bool]:
+    """(CI of the PR, whether it is that of `commit`), read again while GitHub has not recorded the pushed commit or
+    its checks: until then it answers for the previous one."""
+    left = _grace_seconds(ctx)
+    status, shows_commit = _ci_on(ctx, commit)
+    while not _is_conclusive(ctx, status, shows_commit) and left > 0:
+        pause = min(CI_GRACE_STEP_SECONDS, left)
+        time.sleep(pause)
+        left -= pause
+        status, shows_commit = _ci_on(ctx, commit)
+    return status, shows_commit
+
+
+def _ci_on(ctx: "ActionContext", commit: str) -> tuple[str, bool]:
+    host, project, pr = ctx.ports.code_host, _host_project(ctx), _pr_number(ctx)
+    shows_commit = host.pull_request(project, pr).head == commit  # read first: the CI read next is at least as recent
+    return host.ci_status(project, pr), shows_commit
+
+
+def _is_conclusive(ctx: "ActionContext", status: str, shows_commit: bool) -> bool:
+    """No check at all is only an answer for a repo without a CI."""
+    if status == "none":
+        return not _ci_required(ctx)
+    return shows_commit
 
 
 def _settled_mergeability(ctx: "ActionContext") -> str:

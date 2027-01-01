@@ -15,7 +15,7 @@ BUILTIN = {
     "open_pull_request": ("Opens the branch's pull request, or finds the open one.", ["ok"], "per repo"),
     "wait_ci": ("Waits for the pull request's CI.", ["ok", "red", "conflict", "unknown_mergeable", "no_checks"], "per repo"),
     "merge": ("Merges the pull request; brings it up to date when its base moved.",
-              ["ok", "conflict", "base_modified", "red"], "per repo"),
+              ["ok", "conflict", "base_modified", "red", "wait", "ci_red", "no_checks"], "per repo"),
     "publish_issues": ("Publishes the drafts of a shaping as issues.", ["ok"], "once"),
     "comment_report": ("Posts the last report on the issue.", ["ok"], "once"),
     "list_choices": ("Lists the run's choices in one comment on the issue.", ["ok"], "once"),
