@@ -40,6 +40,7 @@ class PullRequest:
     branch: str
     state: str = "open"  # open | merged | closed
     url: str = ""
+    head: str = ""  # the commit its branch is on
 
 
 @dataclass

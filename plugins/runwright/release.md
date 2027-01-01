@@ -1,5 +1,11 @@
 # Release notes
 
+## 0.98.2
+
+### Fixes
+
+- `merge` waits for the CI of the commit it has just pushed (the default branch moved while the run waited) instead of merging at once; a red one goes back to the code (`ci_red`), and no pull request of a run with several repositories is merged before all are green (#360)
+
 ## 0.98.1
 
 ### Fixes

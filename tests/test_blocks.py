@@ -28,7 +28,7 @@ class BlocksTest(unittest.TestCase):
         self.assertEqual(16, len(built_in))
         self.assertTrue(all(a["what"] and a["results"] and a["plays"] for a in built_in))
         results = {a["name"]: a["results"] for a in built_in}
-        self.assertEqual(["ok", "conflict", "base_modified", "red"], results["merge"])
+        self.assertEqual(["ok", "conflict", "base_modified", "red", "ci_red", "no_checks"], results["merge"])
         self.assertEqual(["ok", "red", "conflict", "unknown_mergeable", "no_checks"], results["wait_ci"])
         self.assertEqual(["ok", "red"], results["mark_qualified"])
 

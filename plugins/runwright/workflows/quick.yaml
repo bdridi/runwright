@@ -82,6 +82,8 @@ nodes:
       base_modified:
         next: wait_ci
         max: 2
+      # No `max`: it would focus on the repo being merged, not the red one. `wait_ci` names it and bounds the loop.
+      ci_red: wait_ci
   cleanup:
     action: cleanup
     for_each: repos
