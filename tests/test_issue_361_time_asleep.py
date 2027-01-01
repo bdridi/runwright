@@ -90,6 +90,43 @@ class SecondsAsleepTest(unittest.TestCase):
         self.assertEqual(0, seconds)
 
 
+class SleepOnThePageTest(unittest.TestCase):
+    """@workflows-page-C9"""
+
+    def live_run(self, asleep_seconds: float) -> dict:
+        started = datetime.now(timezone.utc) - timedelta(hours=15, minutes=8)
+        return {"id": "r1", "workflow": "build", "family": "building", "project": "acme/app", "issue": None,
+                "request": "idea", "status": "running", "node": "code", "started_at": started.isoformat(),
+                "updated_at": started.isoformat(), "asleep_seconds": asleep_seconds}
+
+    def facts_of(self, run: dict) -> str:
+        return _words(_play("return runFacts({run:DATA, repos:[]}, {});", data=run))
+
+    def test_the_row_of_a_live_run_shows_the_time_awake_and_nothing_about_sleep(self):
+        row = _words(_play("return runRow(DATA);", data=self.live_run(12 * HOUR + 58 * MINUTE)))
+        self.assertIn(" 2 h 10 ", row)
+        self.assertNotIn("slept", row)
+
+    def test_the_card_of_a_live_run_shows_the_time_awake(self):
+        card = _words(_play("return runCard(DATA);", data=self.live_run(12 * HOUR + 58 * MINUTE)))
+        self.assertTrue(card.endswith(" 2 h 10"), card)
+
+    def test_the_page_of_a_live_run_keeps_when_it_started_on_the_wall_clock(self):
+        facts = self.facts_of(self.live_run(12 * HOUR + 58 * MINUTE))
+        self.assertIn("15 h 08 ago · 2 h 10 long · the machine slept 12 h 58", facts)
+
+    def test_a_sleep_of_less_than_a_minute_is_not_said(self):
+        self.assertNotIn("slept", self.facts_of(self.live_run(59)))
+
+    def test_the_time_of_a_step_leaves_the_sleep_out(self):
+        flow = {"start": "code", "nodes": [{"name": "code", "kind": "role", "target": "developer", "on": []}]}
+        events = [{"kind": "node_started", "node": "code", "at": "2026-12-31T21:00:00.000Z", "data": {}},
+                  {"kind": "node_result", "node": "code", "at": "2027-01-01T10:00:00.000Z", "data": {"result": "done"}}]
+        data = {"flow": flow, "run": {"status": "done", "node": "code"}, "repos": [], "events": events,
+                "sleeps": [{"started_at": "2026-12-31T22:00:00.000Z", "ended_at": "2027-01-01T09:00:00.000Z"}]}
+        self.assertEqual(2 * HOUR, _play("return journeyOf(DATA).steps[0].seconds;", data=data))
+
+
 class DurationOfARunTest(MonitorTestCase):
     """A run of 2 h of work, under a monitor, over a night of 12 h that a dark wake cuts in two."""
 

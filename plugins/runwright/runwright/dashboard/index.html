@@ -398,6 +398,13 @@ function dur(seconds) {
   return hours < 24 ? `${hours} h ${String(minutes % 60).padStart(2, '0')}` : plural(Math.round(hours / 24), 'day');
 }
 const ago = at => at ? `${dur(secs(at))} ago` : '';
+/* No duration counts the time the machine slept: a run comes with its seconds asleep, a step is cut out of the sleeps. */
+const lasted = run => Math.max(0, secs(run.started_at, isLive(run) ? null : run.updated_at) - (run.asleep_seconds || 0));
+function awakeSecs(from, to, sleeps) {
+  const end = to || Date.now();
+  const within = sleep => Math.max(0, Math.min(new Date(end), new Date(sleep.ended_at)) - Math.max(new Date(from), new Date(sleep.started_at))) / 1000;
+  return Math.max(0, secs(from, end) - (sleeps || []).reduce((total, sleep) => total + within(sleep), 0));
+}
 const clock = at => new Date(at).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'});
 const icon = name => `<svg class="i" aria-hidden="true"><use href="#i-${name}"/></svg>`;
 const chip = (text, kind = '') => `<span class="chip ${kind}">${esc(text)}</span>`;
@@ -604,7 +611,7 @@ function stepBars(run) {
 function runCard(run) {
   const asks = run.status === 'escalated', progress = stepBars(run);
   return `<a class="card${asks ? ' ask' : ''}" href="${runHref(run.id)}"><b>${esc(nameOf(run))}</b>${progress}
-    <span class="meta"><span class="l">${esc(run.workflow)} · <span class="m">${esc(run.node || '')}</span></span>${asks ? chip(workerWords(run), 'ask') : `<span class="l">${esc(workerWords(run))}</span>`}<span class="l num" style="margin-left:auto">${dur(secs(run.started_at))}</span></span></a>`;
+    <span class="meta"><span class="l">${esc(run.workflow)} · <span class="m">${esc(run.node || '')}</span></span>${asks ? chip(workerWords(run), 'ask') : `<span class="l">${esc(workerWords(run))}</span>`}<span class="l num" style="margin-left:auto">${dur(lasted(run))}</span></span></a>`;
 }
 
 /* --- Factory · Runs: every run of the scope, the active ones first ------------------------------------------------ */
@@ -683,7 +690,7 @@ function runRow(run) {
     <span class="c-workflow">${esc(run.workflow)}</span><span class="c-product">${esc(productName(run.project))}</span>
     <span class="c-step">${progress}<span class="m">${esc(run.node || '')}</span></span>
     <span class="c-status">${statusChip(run.status)} <span class="l">${esc(workerWords(run))}</span></span>
-    <span class="c-time r num">${dur(secs(run.started_at, isLive(run) ? null : run.updated_at))}</span><span class="c-cost r num">${usd(run.cost_usd)}</span></div>`;
+    <span class="c-time r num">${dur(lasted(run))}</span><span class="c-cost r num">${usd(run.cost_usd)}</span></div>`;
 }
 /* The choices listed on the issue (`choices`, null without any): the mark says how many and by whom, and opens the
    comment. With several authors, the total then each share but the director's, what is left being theirs. */
@@ -748,7 +755,7 @@ function journeyOf(d) {
     const marks = played.map((pass, i) => i === played.length - 1 && pass.result == null ? state : good(pass) ? 'ok' : 'no');
     const perRepo = node.for_each && repos.length > 1 ? repos.map(repo => repoStep(repo, played, current ? state : null, good, name, flow, nominal)) : null;
     if (perRepo && current) { const first = perRepo.find(r => r.pending); for (const r of perRepo) if (r.pending) r.state = r === first ? state : 'to'; }
-    const seconds = played.reduce((sum, pass) => sum + secs(pass.at, pass.end || (current && isLive(run) ? null : pass.at)), 0);
+    const seconds = played.reduce((sum, pass) => sum + awakeSecs(pass.at, pass.end || (current && isLive(run) ? null : pass.at), d.sleeps), 0);
     return {name, node, state, played, marks, perRepo, seconds, offPath:!nominal.includes(name)};
   });
   return {steps, nominal, repos, passes, last:previous};
@@ -882,6 +889,7 @@ function nowWords(run, now) {
 /* The facts of a run in four groups: the work, the code, who, the rules. */
 function runFacts(d, now) {
   const run = d.run, state = d.state || {}, mission = run.mission && (OV.missions || []).find(m => m.id === run.mission);
+  const slept = run.asleep_seconds >= 60 ? ` · the machine slept ${dur(run.asleep_seconds)}` : '';
   const group = (title, rows) => `<div><h3>${title}</h3><dl>${rows.filter(Boolean).map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl></div>`;
   const pr = repo => repo.pr_url ? `<a class="ext" href="${esc(repo.pr_url)}" target="_blank" rel="noopener"><b>PR #${esc(repo.pr)}</b></a>` : repo.pr ? `PR #${esc(repo.pr)}` : '<span class="l">no pull request yet</span>';
   const branch = d.repos.find(r => r.branch)?.branch;
@@ -895,7 +903,7 @@ function runFacts(d, now) {
       run.mission ? ['Mission', `<a href="#/factory/missions/${encodeURIComponent(run.mission)}"><b>${esc(mission?.name || run.mission)}</b></a>`] : null, ['Run', `<span class="m">${esc(run.id)}</span>`]])}
     ${group('The code', code)}
     ${group('Who', [['Now', esc(isLive(run) ? nowWords(run, now) : STATUS[run.status]?.[0] || run.status)], ['Owner', esc(run.owner || '—')],
-      ['Started', `${esc(ago(run.started_at))} <span class="l">· ${dur(secs(run.started_at, isLive(run) ? null : run.updated_at))} long</span>`], ['Cost', `<span class="num">${usd(run.cost_usd)}</span>${run.priced === false ? ' <span class="l">partly priced</span>' : ''}`]])}
+      ['Started', `${esc(ago(run.started_at))} <span class="l">· ${dur(lasted(run))} long${slept}</span>`], ['Cost', `<span class="num">${usd(run.cost_usd)}</span>${run.priced === false ? ' <span class="l">partly priced</span>' : ''}`]])}
     ${group('The rules', [trust ? ['Trust', `<b>${esc(trust)}</b>`] : null, gates ? ['Gates', gates] : null, run.mode ? ['Mode', esc(run.mode)] : null,
       run.choices ? ['Choices', choicesMark(run)] : null])}</div>`;
 }
