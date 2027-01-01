@@ -109,7 +109,6 @@ class BlockedIssuesTest(SnapshotCase):
         self.issue(BAKERY, 4, blocked_by=[7])
         self.assertEqual(self.blockers(), {4: []})
 
-
     def not_ready(self, status="", **blocker):
         """Whether the chip of a blocker in this status says it waits for the director."""
         self.issue(BAKERY, 344, status=status, **blocker)
