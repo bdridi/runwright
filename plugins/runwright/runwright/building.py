@@ -49,19 +49,24 @@ def triggered_issues(ports, config: dict, project: str) -> list[Triggered]:
 
 
 def waiting_rows(ports, config: dict, project: str, triggered: list[Triggered]) -> list[dict]:
-    """Among the triggered issues, those waiting to start, in their order: `ready`, without an open blocker, each with
-    the run `next` will give it (`workflow`, `family`, `trust`). A blocker is open when the list of open issues holds
-    it: no extra read in a monitor round."""
+    """Among the triggered issues, those waiting to start, in their order: `ready`, blocked or not, each with the run
+    `next` will give it (`workflow`, `family`, `trust`) and its open `blockers`. A blocker is open when the list of
+    open issues holds it: no extra read in a monitor round."""
     ready = queue_settings(config)["ready"]
-    still_open = {issue.number for issue in ports.code_host.open_issues(project)}
+    still_open = {issue.number: issue for issue in ports.code_host.open_issues(project)}
     rows = []
     for found in triggered:
-        if found.status != ready or still_open.intersection(found.issue.blocked_by):
+        if found.status != ready:
             continue
         if run := _next_run(ports, config, project, found):
             rows.append({"project": project, "issue": found.issue.number, "title": found.issue.title,
-                         "url": found.issue.url, **run})
+                         "url": found.issue.url, **run, "blockers": _open_blockers(found.issue, still_open)})
     return rows
+
+
+def _open_blockers(issue, still_open: dict) -> list[dict]:
+    return [{"issue": number, "title": still_open[number].title}
+            for number in issue.blocked_by if number in still_open]
 
 
 def _next_run(ports, config: dict, project: str, found: Triggered) -> dict | None:

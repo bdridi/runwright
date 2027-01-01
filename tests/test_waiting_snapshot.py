@@ -38,7 +38,7 @@ class MonitorWritesTheQueueTest(SnapshotCase):
         self.assertEqual(self.noted(), {"captured_at": "2026-12-09T12:00:00+00:00", "waiting": [
             {"project": BAKERY, "issue": 4, "title": "Retry the upload",
              "url": f"https://github.com/{BAKERY}/issues/4", "workflow": "strict-quick", "family": "building",
-             "trust": {"level": "review", "source": "default"}}]})
+             "trust": {"level": "review", "source": "default"}, "blockers": []}]})
 
     def test_a_parked_run_that_resumes_gives_its_workflow(self):
         self.issue(BAKERY, 2)
@@ -55,14 +55,11 @@ class MonitorWritesTheQueueTest(SnapshotCase):
         self.probe()
         self.assertEqual(self.rows(), [(TETHER, 5), (BAKERY, 9), (BAKERY, 2)])
 
-    def test_neither_a_proposed_one_nor_an_issue_with_an_open_blocker(self):
+    def test_not_a_proposed_one(self):
         self.issue(BAKERY, 1, status="proposed", type="Opportunity")
         self.issue(BAKERY, 2)
-        self.issue(BAKERY, 3, blocked_by=[2])
-        self.host.add_issue(BAKERY, 7, state="closed")
-        self.issue(BAKERY, 4, blocked_by=[7])
         self.probe()
-        self.assertEqual(self.rows(), [(BAKERY, 2), (BAKERY, 4)])
+        self.assertEqual(self.rows(), [(BAKERY, 2)])
 
     def test_an_issue_with_a_live_run_is_not_in_it(self):
         self.issue(BAKERY, 2)
@@ -90,6 +87,27 @@ class MonitorWritesTheQueueTest(SnapshotCase):
     def test_without_a_ready_issue_the_list_is_empty_and_not_absent(self):
         self.probe()
         self.assertEqual(self.noted()["waiting"], [])
+
+
+class BlockedIssuesTest(SnapshotCase):
+    def blockers(self):
+        """Per issue of the snapshot, what blocks it."""
+        self.probe()
+        return {row["issue"]: row["blockers"] for row in self.noted()["waiting"]}
+
+    def test_a_blocked_issue_is_listed_with_each_of_its_open_blockers(self):
+        """@fleet-blocked-issues-C1"""
+        self.issue(BAKERY, 345, "Pay a pre-order online", status="running")
+        self.issue(BAKERY, 350, "Send a receipt", status="running")
+        self.issue(BAKERY, 346, blocked_by=[345, 350])
+        self.assertEqual([(blocker["issue"], blocker["title"]) for blocker in self.blockers()[346]],
+                         [(345, "Pay a pre-order online"), (350, "Send a receipt")])
+
+    def test_a_closed_blocker_is_not_one(self):
+        """@fleet-blocked-issues-C1"""
+        self.host.add_issue(BAKERY, 7, state="closed")
+        self.issue(BAKERY, 4, blocked_by=[7])
+        self.assertEqual(self.blockers(), {4: []})
 
 
 class ExpectedTrustTest(SnapshotCase):

@@ -330,6 +330,19 @@ class WaitingTableTest(_BusyMachine):
         free = "OV.waiting = [{project:'acme/bakery', issue:44, lanes_taken:false}]; "
         self.assertEqual([row[5] for row in self.rows(free)], ["starts at the next round"])
 
+    BLOCKED = ("OV.waiting = [{project:'acme/bakery', issue:346, lanes_taken:true, blockers:["
+               "{issue:345, title:'Pay a pre-order online'}, {issue:350, title:'Send a <receipt>'}]}]; ")
+
+    def test_a_blocked_issue_names_each_blocker_and_nothing_else(self):
+        """@fleet-blocked-issues-C1"""
+        self.assertEqual([row[5] for row in self.rows(self.BLOCKED)],
+                         ["blocked by #345 Pay a pre-order online blocked by #350 Send a &lt;receipt&gt;"])
+
+    def test_a_blocker_is_a_chip_that_opens_it_on_github(self):
+        """@fleet-blocked-issues-C1"""
+        self.assertIn('<a class="chip blocker" href="https://github.com/acme/bakery/issues/345" target="_blank"',
+                      self.table(self.BLOCKED))
+
     def test_with_a_product_selected_only_its_issues_and_no_product_column(self):
         """@fleet-waiting-table-C4"""
         scoped = BAKERY_WAITS + "OV.waiting.push({project:'acme/tether', issue:7}); SCOPE = 'acme/bakery'; "

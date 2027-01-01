@@ -625,8 +625,8 @@ runs; each round gets a new `RoundCache`, which makes the code host reads only o
 round: its question is the director's to answer (`runwright attach`).
 
 **The snapshot of the waiting issues** (ADR 0007): `probe_issues` notes in `~/.runwright/waiting.json`
-`{"captured_at", "waiting": [{project, issue, title, url, workflow, family, trust}]}` the `ready` issues, without an open
-blocker or a live run (`building.waiting_rows`), registry projects in its order then the others, with the lists already
+`{"captured_at", "waiting": [{project, issue, title, url, workflow, family, trust, blockers}]}` the `ready` issues without a
+live run, blocked or not, `blockers` being the open issues that block each, `{issue, title}` (`building.waiting_rows`), registry projects in its order then the others, with the lists already
 read for `issue.triggered`. `trust` is the level the run is expected to start with, `{level, source}`, `source` being
 `issue`, `mission`, `default` or `run` (a parked run that resumes keeps its own); `null` when that level does not exist. It writes it when docked too. An unreadable project or a rate limit: the last snapshot stays.
 

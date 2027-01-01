@@ -1,8 +1,8 @@
 """The ready issues waiting to start, `~/.runwright/waiting.json`: the monitor writes it, the dashboard reads it
 (ADR 0007).
 
-It holds `captured_at` and `waiting`, one row `{project, issue, title, url, workflow, family, trust}` per issue, in the
-order to display. `trust` is `{level, source}`, the level the run is expected to start with, `source` being `issue`,
+It holds `captured_at` and `waiting`, one row `{project, issue, title, url, workflow, family, trust, blockers}` per
+issue, in the order to display. `blockers` are the open issues that block it, `{issue, title}` each. `trust` is `{level, source}`, the level the run is expected to start with, `source` being `issue`,
 `mission`, `default` or `run`; None when that level does not exist. This module alone writes and reads it; it imports
 neither the monitor nor an adapter, so that the dashboard server may import it.
 """
