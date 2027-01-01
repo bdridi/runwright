@@ -17,8 +17,9 @@ class PublishedRun:
 
     def __init__(self, *names, **config):
         self.host = FakeCodeHost()
-        self.config = {"repos": [{"name": name, "project": f"acme/{name}"} for name in names or ("app",)], **config}
+        self.config = {"repos": [{"name": name, "path": f"/{name}", "project": f"acme/{name}"} for name in names or ("app",)], **config}
         self.heads, self.behind, self.ci_of_the_push, self.github_follows = {}, set(), {}, True
+        self.conflicts = set()
         slots = {repo["name"]: self._published(repo) for repo in self.config["repos"]}
         context = {"repos": slots, "in_play": list(slots)}
         self.state = SimpleNamespace(id="r1", project=PROJECT, context=context)
@@ -71,6 +72,8 @@ class PublishedRun:
         repo = cwd.rsplit("/", 1)[-1]
         if args[1] == "merge-base":
             return (1 if repo in self.behind else 0), ""
+        if args[1] == "merge" and repo in self.conflicts:
+            return (0 if "--abort" in args else 1), "CONFLICT"
         if args[1] == "merge":
             self.heads[repo] += "+main"
             self.behind.discard(repo)
@@ -170,6 +173,51 @@ class TestMergeWaitsForTheCiOfANewCommit(unittest.TestCase):
         run.land_on_main()
         self.assertEqual("ok", run.play(actions.merge).result)
         self.assertEqual(["app"], run.merged())
+
+
+class TestSeveralRepositoriesAreMergedTogether(unittest.TestCase):
+
+    def setUp(self):
+        self.run_ = PublishedRun("specs", "api")
+        self.run_.wait_ci_then_main_moves(ci="green")
+        self.run_.land_on_main("api", ci="pending")
+
+    def test_no_pull_request_is_merged_while_the_ci_of_another_repo_runs(self):
+        outcome = self.run_.play(actions.merge, "specs")
+
+        self.assertEqual(("wait", "api"), (outcome.result, outcome.data["repo"]))
+        self.assertEqual([], self.run_.merged())
+
+    def test_they_are_merged_in_a_row_once_every_ci_is_green(self):
+        self.run_.play(actions.merge, "specs")
+        self.run_.set_ci("green", "api")
+
+        self.assertEqual(["ok", "ok"], [self.run_.play(actions.merge, repo).result for repo in ("specs", "api")])
+        self.assertEqual(["specs", "api"], self.run_.merged())
+
+    def test_a_red_repo_wins_over_a_running_one(self):
+        self.run_.land_on_main("specs", ci="pending")
+        self.run_.ci_of_the_push["api"] = "red"
+
+        outcome = self.run_.play(actions.merge, "specs")
+
+        self.assertEqual(("ci_red", "api"), (outcome.result, outcome.data["repo"]))
+
+    def test_a_conflict_in_another_repo_stops_the_first_merge(self):
+        self.run_.conflicts.add("api")
+
+        outcome = self.run_.play(actions.merge, "specs")
+
+        self.assertEqual(("conflict", "api"), (outcome.result, outcome.data["repo"]))
+        self.assertEqual([], self.run_.merged())
+
+    def test_a_repo_already_merged_is_left_alone(self):
+        self.run_.play(actions.merge, "specs")
+        self.run_.set_ci("green", "api")
+        self.run_.play(actions.merge, "specs")
+        self.run_.land_on_main("specs")
+
+        self.assertEqual("ok", self.run_.play(actions.merge, "api").result)
 
 
 if __name__ == "__main__":

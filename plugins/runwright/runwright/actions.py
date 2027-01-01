@@ -6,7 +6,7 @@ import re
 import subprocess
 import time
 from collections import Counter
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -193,6 +193,9 @@ wait_ci.plays_all_in_play = True  # a PR out of the focus may have stayed red
 def merge(ctx: "ActionContext") -> "ActionResult":
     """Update the branch if it is behind, then merge the repo's PR (nothing if it already is).
 
+    Before the first merge of a run with several repos, every PR still to merge is brought up to date and proved: else
+    one default branch would move a whole CI ahead of the others.
+
     A commit other than the one `wait_ci` proved is merged once its own CI is green: `wait` while it runs, `ci_red`
     when it fails, `no_checks` when none shows up in a repo that has a CI.
     A conflict (when merging the branch, or concluded by GitHub) returns `conflict`: the workflow escalates it.
@@ -205,7 +208,8 @@ def merge(ctx: "ActionContext") -> "ActionResult":
     merged = _already_merged(ctx)
     if merged:
         return merged
-    stopped = _bring_up_to_date(_slot(ctx)) or _unproved_ci(ctx)
+    to_merge = _still_to_merge(ctx)
+    stopped = _first_refusal(to_merge) or _unproved_ci(to_merge)
     if stopped:
         return stopped
     if _settled_mergeability(ctx) == "conflicting":
@@ -509,17 +513,50 @@ def _settled_pull_request(ctx: "ActionContext") -> tuple[str, str]:
     return status, mergeable
 
 
-def _unproved_ci(ctx: "ActionContext") -> "ActionResult | None":
-    """What stops the merge of a commit `wait_ci` has not proved; `None` when it can be merged. Without a proved commit
-    (a workflow without `wait_ci`), nothing to compare with."""
+def _still_to_merge(ctx: "ActionContext") -> list:
+    """This repo's context, then one per other repo in play whose PR is not merged yet."""
+    context = ctx.state.context
+    in_play = context.get("in_play") or []
+    if ctx.repo["name"] not in in_play:
+        return [ctx]
+    repos = scope.repos_for_run(ctx.config.get("repos") or [], context)
+    others = [replace(ctx, repo=repo) for repo in repos
+              if repo["name"] in in_play and repo["name"] != ctx.repo["name"]]
+    return [ctx, *(other for other in others if not _slot(other).get("no_changes") and not _already_merged(other))]
+
+
+def _first_refusal(to_merge: list) -> "ActionResult | None":
+    """Bring every branch up to date; the `conflict` or `red` of the first that refuses, with its repo."""
+    for ctx in to_merge:
+        refused = _bring_up_to_date(_slot(ctx))
+        if refused:
+            return _named_after(ctx, refused)
+    return None
+
+
+def _unproved_ci(to_merge: list) -> "ActionResult | None":
+    """What stops the merge: the commits `wait_ci` has not proved must all have a green CI. A red one counts first, then
+    one that never will, then one still running; `None` when all can be merged."""
+    outcomes = [(_outcome_of_new_commit(ctx), ctx) for ctx in to_merge]
+    for stop in ("ci_red", "no_checks", "wait"):
+        for outcome, ctx in outcomes:
+            if outcome == stop:
+                return _named_after(ctx, ActionResult(stop, {"pr": _pr_number(ctx)}))
+    return None
+
+
+def _outcome_of_new_commit(ctx: "ActionContext") -> str:
+    """`ok` for the proved commit, else what the CI of the new one says. Without a proved commit (a workflow without
+    `wait_ci`), nothing to compare with: `ok`."""
     mine = _slot(ctx)
     if "proved" not in mine:
-        return None
+        return "ok"
     commit = _head(mine["worktree"])
-    if commit == mine["proved"]:
-        return None
-    outcome = _outcome_of_the_ci_on(ctx, commit)
-    return None if outcome == "ok" else ActionResult(outcome, {"pr": _pr_number(ctx), "commit": commit})
+    return "ok" if commit == mine["proved"] else _outcome_of_the_ci_on(ctx, commit)
+
+
+def _named_after(ctx: "ActionContext", outcome: "ActionResult") -> "ActionResult":
+    return ActionResult(outcome.result, {**outcome.data, "repo": ctx.repo["name"]})
 
 
 def _outcome_of_the_ci_on(ctx: "ActionContext", commit: str) -> str:
