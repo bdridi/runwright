@@ -85,6 +85,15 @@ one, every target at least 44 px high; the list keeps Item, Workflow, Project an
 It asked the page to match the preview's screenshots. A screen is not compared with its preview once it is accepted
 (`shape-light-preview.md`): the product is the reference.
 
+**C9: a run's duration leaves out the machine's sleep.** `@workflows-page-C9`
+Given a live run started 15 h 08 ago, whose machine slept 12 h 58 in all since then, in several sleeps, then its row in
+the list shows "2 h 10" and nothing about the sleep; its page reads "15 h 08 ago · 2 h 10 long · the machine slept
+12 h 58"; the time of the step during which the machine slept leaves the sleep out too. Once the run is done, a sleep
+that comes after its end changes nothing.
+Given a run during which the machine did not sleep, or slept less than a minute in all, then its page says nothing
+about sleep.
+Given a run already over when sleeps began to be recorded, then its duration stays as it was, with no mark.
+
 ## Out of scope
 
 - **A `lab` family** (tune, qualify), and a Lab space next to Workflows. A family is not a label: it sets a capacity

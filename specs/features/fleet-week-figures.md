@@ -16,7 +16,7 @@ selected product's name) with four figures, and nothing else: no curve, no compa
 |---|---|---|
 | 42 | runs finished | the runs that ended done or failed in the period |
 | 81 % | arrived without you · 34 of 42 | among them, the done runs with no escalation held by the director and no gate parked for them; never a live shaping |
-| 23 min | median time of a build | the median, from start to end, waits included, of the done runs of the building family among them |
+| 23 min | median time of a build | the median, from start to end, waits included, the machine's sleep left out, of the done runs of the building family among them |
 | $96.40 | spent · open the Costs | the cost of the period: for the whole factory what the Costs page gives for its week; for a product, its runs and its captain |
 
 The period is the Costs page's week: today and the six days before. A run belongs to the day it ended.
