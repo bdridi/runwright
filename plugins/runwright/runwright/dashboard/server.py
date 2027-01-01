@@ -5,6 +5,9 @@
 It reads the database (schema of `docs/architecture.md` §7), through a `mode=ro` connection: no agent log, no call to
 GitHub nor tmux. Only listens on 127.0.0.1.
 
+Each run of `live`, of a page of runs and of a run's detail carries `asleep_seconds`, the time the machine slept during
+it (`asleep.py`), which its duration leaves out.
+
 JSON API:
 - `/api/overview?since=<version>`: live runs (each with `worker`, who holds it: `at_work.py`, and `progress`, how far
   it has gone, from 0 to 1 or `null`: `progress.py`), open
@@ -20,7 +23,8 @@ JSON API:
   first (`run_list.py`); `status=running|needs|parked|done|failed` (`active`, kept for the old links: running
   and needs);
 - `/api/run/<id>`: a run (state, workflow drawn ahead, events, reports, costs; `issue_cost`, what its issue cost over
-  all runs, per role: `issue_cost.py`; for a shaping, the outcome of its drafts);
+  all runs, per role: `issue_cost.py`; for a shaping, the outcome of its drafts; `sleeps`, the machine's recorded
+  sleeps, `{started_at, ended_at}`, for the time of its steps);
 - `/api/missions`: the missions, their objective, their phases (preparation, sailing), their programme and its
   progress, their budget, their report, the decisions taken alone and `never`, what their captain never does (the
   caller's `charter` provider; `null` without it);
@@ -63,7 +67,7 @@ from datetime import datetime, timezone
 from urllib.parse import parse_qs, unquote, urlparse
 
 from runwright import doctor_report, quota, waiting_snapshot
-from runwright.dashboard import box_office, issue_cost, programme, questions, run_list, week
+from runwright.dashboard import asleep, box_office, issue_cost, programme, questions, run_list, week
 from runwright.dashboard.at_work import with_workers
 from runwright.dashboard.flow import flow_of
 from runwright.dashboard.progress import with_progress
@@ -147,7 +151,7 @@ def overview(connection, since="", capacity=None, dock_path=None, lanes=None, do
         "version": version,
         "projects": _projects(connection),
         "agents": _rows(connection, "SELECT name, terminal, status, model, updated_at FROM agents ORDER BY name"),
-        "live": with_progress(connection, runs),
+        "live": asleep.with_asleep(connection, with_progress(connection, runs), LIVE),
         "waiting": None if queue is None else _with_lanes_taken(_not_started(queue["waiting"], runs), given, used),
         "escalations": _escalations(connection, runs),
         "workflows": _workflows(connection),
@@ -230,7 +234,7 @@ def run_detail(connection, run_id):
     costs = _rows(connection, f"""SELECT node, role, model, {TOKEN_SUMS}, sum(usd) AS usd, sum(responses) AS responses,
                                          max(at) AS at FROM costs WHERE run_id = ? GROUP BY node, role, model
                                   ORDER BY min(at)""", [run_id])
-    run, = with_workers(connection, [dict(row)])
+    run, = asleep.with_asleep(connection, with_workers(connection, [dict(row)]), LIVE)
     state = _json(row["state_json"])
     escalation = _open_escalation(events) if row["status"] == "escalated" else None
     return {
@@ -244,6 +248,7 @@ def run_detail(connection, run_id):
         "costs": costs,
         "questions": questions.questions_of(connection, dict(row)),
         "issue_cost": issue_cost.of(connection, row["project"], row["issue"]),
+        "sleeps": asleep.sleeps(connection),
         "outcome": _outcome(connection, row, state),
     }
 
@@ -451,7 +456,8 @@ def _version(connection):
     """A fingerprint of what is read: it only changes if the database has moved."""
     queries = ("SELECT max(id), count(*) FROM events", "SELECT max(updated_at), count(*) FROM runs",
                "SELECT max(updated_at), count(*) FROM missions", "SELECT max(updated_at), count(*) FROM agents",
-               "SELECT max(id), count(*) FROM costs")
+               "SELECT max(id), count(*) FROM costs",
+               "SELECT max(id), count(*) FROM sleeps")
     stamps = [tuple(connection.execute(sql).fetchone()) for sql in queries]
     return _stamp(stamps)
 

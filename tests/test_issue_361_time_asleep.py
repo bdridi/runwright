@@ -131,6 +131,33 @@ class DurationOfARunTest(MonitorTestCase):
         facts = _words(_play("return runFacts(DATA, {});", data=server.run_detail(self.base, "r1")))
         self.assertIn("· 2 h 00 long · the machine slept 12 h 00", facts)
 
+    def test_a_live_run_counts_the_sleeps_up_to_now_wherever_the_page_shows_it(self):
+        """@workflows-page-C9"""
+        now = datetime.now(timezone.utc)
+        self.base.execute("DELETE FROM sleeps")
+        self.base.execute("UPDATE runs SET status = 'running', started_at = ?, updated_at = ?",
+                          ((now - timedelta(hours=4)).isoformat(), (now - timedelta(hours=4)).isoformat()))
+        self.store.record_sleep(now - timedelta(hours=3), now - timedelta(hours=2))
+        shown = [run_list.page(self.base, {})["runs"][0], server.overview(self.base)["live"][0],
+                 server.run_detail(self.base, "r1")["run"]]
+        self.assertEqual([HOUR] * 3, [round(run["asleep_seconds"]) for run in shown])
+
+    def test_a_run_over_counts_no_sleep_that_came_after_its_end(self):
+        """@workflows-page-C9"""
+        before = server.run_detail(self.base, "r1")["run"]["asleep_seconds"]
+        later = self.machine.wall + timedelta(hours=1)
+        self.store.record_sleep(later, later + timedelta(hours=5))
+        self.assertEqual(before, server.run_detail(self.base, "r1")["run"]["asleep_seconds"])
+
+    def test_the_run_page_is_given_the_sleeps_for_the_time_of_its_steps(self):
+        detail = server.run_detail(self.base, "r1")
+        self.assertEqual(self.store.sleeps(), detail["sleeps"])
+
+    def test_a_new_sleep_refreshes_an_open_page(self):
+        seen = server.overview(self.base)["version"]
+        self.store.record_sleep(self.machine.wall, self.machine.wall + timedelta(hours=1))
+        self.assertNotEqual(seen, server.overview(self.base, seen)["version"])
+
 
 if __name__ == "__main__":
     unittest.main()
