@@ -991,7 +991,7 @@ def _awaited_workers(ports: Ports, run: dict) -> list[str]:
              if e["data"].get("fact") == "worker.progress"}
     lines = []
     for unit in awaited:
-        silent = int((time.time() - unit.get("active_at", time.time())) // 60)
+        silent = int(max(0, time.monotonic() - unit.get("active_at", time.monotonic())) // 60)
         repo = f" on {unit['repo']['name']}" if unit.get("repo") else ""
         lines.append(f"    waiting for worker {unit['worker']}{repo}, silent {silent} min"
                      + (f" - last progress: {notes[unit['key']]}" if notes.get(unit["key"]) else ""))

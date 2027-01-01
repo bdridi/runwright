@@ -725,6 +725,18 @@ class CliTest(CliCase):
         self.assertIn("waiting for worker w7 on web, silent", out)
         self.assertIn("last progress: starting Docker", out)
 
+    def test_status_counts_a_silence_on_the_clock_of_the_time_awake_never_below_zero(self):
+        run_id = self.launched()
+        state = self.ports.store.load_run(run_id)
+        state.update(status="waiting", waiting={"units": [
+            {"key": "u:1", "worker": "w7", "result": None, "repo": None, "active_at": 1000.0},
+            {"key": "u:2", "worker": "w8", "result": None, "repo": None, "active_at": 90_000.0}]})  # before a reboot
+        self.ports.store.save_run(state)
+        with mock.patch("time.monotonic", return_value=1300.0):
+            _, out, _ = self.call("status", "--project", PROJECT)
+        self.assertIn("waiting for worker w7, silent 5 min", out)
+        self.assertIn("waiting for worker w8, silent 0 min", out)
+
     def test_check_prints_then_acknowledges_the_unread(self):
         self.ports.mail.send("first-mate", "fact", {"fact": "ci.red", "subject": "pr 3"}, "monitor")
         _, out, _ = self.call("check")
