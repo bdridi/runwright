@@ -4,6 +4,7 @@ import os
 import sqlite3
 import tempfile
 import unittest
+from datetime import UTC, datetime
 from pathlib import Path
 from unittest import mock
 
@@ -198,9 +199,16 @@ class StoreContractTests:
         self.store.keep_instruction_text("abc", "second")
         self.assertEqual("first", self.store.instruction_text("abc"))
 
-    def test_the_schema_is_at_version_6(self):
+    def test_the_sleeps_of_the_machine_are_read_in_the_order_they_happened(self):
+        self.store.record_sleep(datetime(2026, 12, 2, 1, tzinfo=UTC), datetime(2026, 12, 2, 7, tzinfo=UTC))
+        self.store.record_sleep(datetime(2026, 12, 1, 1, tzinfo=UTC), datetime(2026, 12, 1, 2, tzinfo=UTC))
+        self.assertEqual([{"started_at": "2026-12-01T01:00:00.000Z", "ended_at": "2026-12-01T02:00:00.000Z"},
+                          {"started_at": "2026-12-02T01:00:00.000Z", "ended_at": "2026-12-02T07:00:00.000Z"}],
+                         self.store.sleeps())
+
+    def test_the_schema_is_at_version_7(self):
         rows = self.store._db.execute("SELECT version FROM schema_version").fetchall()
-        self.assertEqual([r[0] for r in rows], [1, 2, 3, 4, 5, 6])
+        self.assertEqual([r[0] for r in rows], [1, 2, 3, 4, 5, 6, 7])
 
 
 class MemoryTests(StoreContractTests, unittest.TestCase):
@@ -234,7 +242,7 @@ class FileTests(StoreContractTests, unittest.TestCase):
         conn = sqlite3.connect(self.path)
         self.addCleanup(conn.close)
         rows = conn.execute("SELECT version FROM schema_version").fetchall()
-        self.assertEqual(rows, [(1,), (2,), (3,), (4,), (5,), (6,)])
+        self.assertEqual(rows, [(1,), (2,), (3,), (4,), (5,), (6,), (7,)])
 
     def test_a_version_2_database_gains_its_mission_issues(self):
         path = str(Path(self._dir.name) / "v2.db")

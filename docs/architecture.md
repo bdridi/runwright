@@ -115,7 +115,8 @@ plugins/runwright/              the plugin, exactly as a user receives it, publi
     dashboard/at_work.py          who holds a live run (agent, script, the one deciding), deduced without recording anything (ADR 0003, 0004)
     dashboard/questions.py        the questions of a run, counted per step and per one asked for the bubbles of its journey, with who held those to the owner (ADR 0004) and which wait
     dashboard/issue_cost.py       what an issue cost over all its runs, by role, keyed by project + issue (ADR 0003, decision 5)
-    dashboard/week.py             how the factory did over the last 7 days, for all products or one: the runs finished, those which arrived without the director, the median time of a build and what was spent, deduced without recording anything (ADR 0003, 0004)
+    dashboard/week.py             how the factory did over the last 7 days, for all products or one: the runs finished, those which arrived without the director, the median time of a build, the machine's sleep left out, and what was spent, deduced from the runs, their events and the sleeps (ADR 0003, 0004)
+    dashboard/asleep.py           the time the machine slept, which no duration counts: the recorded sleeps clipped to a window
     dashboard/index.html          the page: Portfolio, the four areas (the Factory is built, the others say "soon") and the Platform
 .claude-plugin/marketplace.json the repo's own marketplace, which lists only `runwright-shape`
 plugins/runwright-shape/        the second plugin, "shape light" (ADR 0005, §14): `plugin.json` (name
@@ -200,7 +201,7 @@ not exist; the context names it and its fix, `retry` starts it again with the in
 
 ```python
 class Run:
-    def __init__(self, workflow, state, ports: Ports, actions, roles, clock=time.time): ...
+    def __init__(self, workflow, state, ports: Ports, actions, roles, clock=time.monotonic): ...
     def play(self, wait: bool = True) -> str:   # plays up to an end; returns the status
 ```
 
@@ -210,7 +211,10 @@ the database): `id, workflow, family, project, issue (int|None), request (str|No
 the policy of each gate, frozen at launch), node, status, passes: dict[str,int], context: dict,
 waiting: dict|None, history: list[dict]`.
 
-- `clock` (seconds) is injectable: the tests move time forward without waiting.
+- `clock` (seconds) is injectable: the tests move time forward without waiting. It measures the silences
+  (`active_at`), so by default it is the clock of the time awake (`time.monotonic`): it stops while the machine sleeps.
+  It restarts at a reboot, so `runwright run` starts the silence of each awaited worker again before playing.
+  `history[].at` is an instant, on the wall clock.
 - `passes` counts the passes per node (`passes["build"]`) and, for a return capped by `max`, per result
   (`passes["proof.red"]`); exceeding `max` escalates `<node>.loop`.
 - `waiting` (the current step, `None` between two steps): `{"units": [...], "escalation": {"cause", ...} | None,
@@ -465,6 +469,7 @@ costs(id INTEGER PRIMARY KEY AUTOINCREMENT, source TEXT, run_id TEXT, agent TEXT
       usd REAL, responses INTEGER, at TEXT)   -- one row per log (source), attribution, model and day
 cost_sessions(path TEXT PRIMARY KEY, owner TEXT, mtime REAL)  -- each log seen: its owner, its instant
 instruction_texts(hash TEXT PRIMARY KEY, content TEXT)  -- migration 5: each version of an instruction file, once
+sleeps(id INTEGER PRIMARY KEY AUTOINCREMENT, started_at TEXT, ended_at TEXT)  -- migration 7: each sleep of the machine
 agents(name TEXT PRIMARY KEY, terminal TEXT, status TEXT, model TEXT, updated_at TEXT)  -- first-mate, captains, monitor, dashboard; terminal: the handle of its session
 schema_version(version INTEGER)
 ```
@@ -489,6 +494,12 @@ reload` and by the monitor probe `probe_missions` (each active mission that has 
 300 by default; the query only reads `number`, `title`, `state`, `url` and the blockers; the mission is only
 saved again if the list changed, no fact is sent; a GitHub error keeps the list). The dashboard draws from it
 the programme of a mission: drafts, then sub-issues, then issues of building runs still absent.
+
+`sleeps` (migration 7) is written by the monitor: at each round, the machine slept for the time the wall clock counted
+since the previous round and `time.monotonic` did not; from 10 s up (below, an adjustment of the wall clock), it records
+`[now - asleep, now]` (eventStore port: `record_sleep`, `sleeps`). A sleep while the monitor is stopped is not recorded,
+and its position is only as exact as one round. No duration counts a sleep: the dashboard leaves out of each one the
+part of the sleeps that falls in it (`dashboard/asleep.py`).
 
 `runs.title` (migration 4) is written by `save_run` from `context["title"]`, which `launch` sets with the issue title
 it already reads; the dashboard never reads GitHub. `runwright dashboard` opens the database once with `SqliteStore`

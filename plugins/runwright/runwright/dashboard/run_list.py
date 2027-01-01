@@ -7,6 +7,7 @@ value filters nothing.
 import json
 import sqlite3
 
+from runwright.dashboard.asleep import with_asleep
 from runwright.dashboard.at_work import with_workers
 
 LIVE = ("running", "waiting", "escalated")
@@ -43,7 +44,7 @@ def page(connection: sqlite3.Connection, query: dict) -> dict:
         "total": total,
         "page": number,
         "per_page": per_page,
-        "runs": with_workers(connection, _with_choices(rows)),
+        "runs": with_asleep(connection, with_workers(connection, _with_choices(rows)), LIVE),
     }
 
 

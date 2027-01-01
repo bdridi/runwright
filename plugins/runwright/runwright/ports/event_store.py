@@ -1,8 +1,9 @@
-"""The eventStore port: the journal and the state of the runs, missions, agents and costs. No logic.
+"""The eventStore port: the journal and the state of the runs, missions, agents, costs and sleeps. No logic.
 
 Schema: docs/architecture.md §7. The SQLite adapter on `:memory:` serves as a fake.
 """
 
+from datetime import datetime
 from typing import Protocol
 
 
@@ -40,3 +41,6 @@ class EventStore(Protocol):
     # instruction texts (ADR 0002)
     def keep_instruction_text(self, digest: str, content: str) -> None: ...  # a known hash: nothing to do
     def instruction_text(self, digest: str) -> str | None: ...
+    # sleeps of the machine
+    def record_sleep(self, started_at: datetime, ended_at: datetime) -> None: ...  # UTC instants
+    def sleeps(self) -> list[dict]: ...  # {started_at, ended_at}, ISO, the oldest first

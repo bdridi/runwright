@@ -71,7 +71,7 @@ class ActionResult:
 
 
 class Run:
-    def __init__(self, workflow, state: RunState, ports: Ports, actions: dict, roles: dict, clock=time.time):
+    def __init__(self, workflow, state: RunState, ports: Ports, actions: dict, roles: dict, clock=time.monotonic):
         self.workflow, self.state, self.ports = workflow, state, ports
         self.actions, self.roles, self.clock = actions, roles, clock
         self.mail, self.sessions, self.store = ports.mail, ports.sessions, ports.store
@@ -436,7 +436,7 @@ class Run:
 
     def _finish_node(self, node, result: str) -> None:
         self._log("node_result", node.name, result=result)
-        self.state.history.append({"node": node.name, "result": result, "at": self.clock()})
+        self.state.history.append({"node": node.name, "result": result, "at": time.time()})
         units = (self.state.waiting or {}).get("units", [])
         self.state.waiting = None
         self._take(node, result, units)

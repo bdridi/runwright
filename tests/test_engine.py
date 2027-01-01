@@ -1,6 +1,7 @@
 """Tests of the run: the protocol of docs/architecture.md §4, with in-memory doubles."""
 
 import tomllib
+import time
 import unittest
 from dataclasses import asdict, dataclass, field
 
@@ -133,6 +134,12 @@ class TestPaths(EngineCase):
         self.assertEqual(self.state_.context["reports"]["code"]["summary"], "coded")
         self.assertEqual(self.store.runs["r1"]["status"], "done")
         self.assertEqual(len(self.store.kinds("run_finished")), 1)
+
+    def test_the_history_dates_a_node_on_the_wall_clock_not_on_the_silence_clock(self):
+        self.sessions.script("developer", [{"result": "done"}])
+        before = time.time()
+        self.run_of(quick()).play()
+        self.assertGreaterEqual(self.state_.history[0]["at"], before)
 
     def test_proof_red_then_green(self):
         self.outcomes["proof"] = ["red", "ok"]

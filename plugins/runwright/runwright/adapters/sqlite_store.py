@@ -51,6 +51,8 @@ _MIGRATIONS = [
     "CREATE TABLE instruction_texts(hash TEXT PRIMARY KEY, content TEXT)",
     # 6: a mission is a Mission issue (ADR 0008): its number and its title, which names it.
     "ALTER TABLE missions ADD COLUMN issue INTEGER; ALTER TABLE missions ADD COLUMN title TEXT",
+    # 7: each time the machine slept, as the monitor saw it: no duration counts that time.
+    "CREATE TABLE sleeps(id INTEGER PRIMARY KEY AUTOINCREMENT, started_at TEXT, ended_at TEXT)",
 ]
 
 
@@ -302,6 +304,16 @@ class SqliteStore:
         row = self._db.execute("SELECT content FROM instruction_texts WHERE hash = ?", (digest,)).fetchone()
         return row["content"] if row else None
 
+    # ---------- sleeps of the machine ----------
+
+    def record_sleep(self, started_at: datetime, ended_at: datetime) -> None:
+        self._db.execute("INSERT INTO sleeps(started_at, ended_at) VALUES (?, ?)",
+                         (_instant(started_at), _instant(ended_at)))
+
+    def sleeps(self) -> list[dict]:
+        rows = self._db.execute("SELECT started_at, ended_at FROM sleeps ORDER BY started_at")
+        return [dict(row) for row in rows]
+
     # ---------- migrations ----------
 
     def _migrate(self) -> None:
@@ -332,7 +344,12 @@ class SqliteStore:
 
 
 def _now() -> str:
-    return datetime.now(UTC).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+    return _instant(datetime.now(UTC))
+
+
+def _instant(moment: datetime) -> str:
+    """A UTC instant, as the database writes it."""
+    return moment.isoformat(timespec="milliseconds").replace("+00:00", "Z")
 
 
 def _placeholders(values: tuple) -> str:

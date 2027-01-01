@@ -8,7 +8,7 @@ world (dead process, CI, PR).
 import os
 import sys
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from dataclasses import replace
 from functools import partial
 from pathlib import Path
@@ -27,6 +27,7 @@ GITHUB_INTERVAL = 120  # seconds between two GitHub rounds (`[monitor] github_in
 MISSION_INTERVAL = 300  # seconds between two reads of a mission's sub-issues (`[monitor] mission_interval_seconds`)
 DOCTOR_INTERVAL = 600  # seconds between two doctor reports (`[monitor] doctor_interval_seconds`)
 BUDGET_WARNING = 0.8  # the share of a mission's budget at which its captain is warned
+SHORTEST_SLEEP = 10  # seconds: a shorter gap between the two clocks is an adjustment of the wall clock
 
 
 def tick(ports, config, now, memory: dict | None = None, pid_alive=None, probes=None, github: bool = True) -> list[str]:
@@ -68,18 +69,36 @@ def _step(name: str, step) -> list[str]:
 def main(ports, config, sleep=time.sleep, keep_going=lambda: True, clock=lambda: datetime.now(timezone.utc)) -> None:
     """The monitor's loop: record itself as an agent, then one round per interval, log on the output.
 
-    Mailboxes and deaths are seen on each round; GitHub is only queried every `github_interval_seconds`."""
+    Mailboxes and deaths are seen on each round; GitHub is only queried every `github_interval_seconds`. Each round
+    starts by recording the sleep of the machine since the previous one."""
     interval = config["monitor"]["interval_seconds"]
     terminal = next((a["terminal"] for a in ports.store.agents() if a["name"] == AGENT_NAME), "")
     ports.store.save_agent(AGENT_NAME, terminal, "running")  # keep the terminal `runwright setup` recorded
     memory: dict = {}
     last_github = None
+    previous = None  # the two clocks at the previous round: the wall one and the one of the time awake
     while keep_going():
         now = clock()
+        current = (now, time.monotonic())
+        _say(_step("sleep", partial(_record_sleep, ports.store, previous, current)))
+        previous = current
         github = _github_due(last_github, now, config)
         last_github = now if github else last_github
         _run_one_tick(ports, config, memory, now, github)
         sleep(interval)
+
+
+def _record_sleep(store, previous: tuple | None, current: tuple) -> list[str]:
+    """The machine slept for the time the wall clock counted and the clock of the time awake did not; it woke about
+    now."""
+    if previous is None:
+        return []
+    (then, awake_then), (now, awake_now) = previous, current
+    asleep = (now - then).total_seconds() - (awake_now - awake_then)
+    if asleep < SHORTEST_SLEEP:
+        return []
+    store.record_sleep(now - timedelta(seconds=asleep), now)
+    return [f"the machine slept {round(asleep)} s"]
 
 
 def _github_due(last, now, config) -> bool:
@@ -718,9 +737,13 @@ def _pid_alive(pid: int) -> bool:
     return True
 
 
+def _say(lines: list[str]) -> None:
+    for line in lines:
+        print(f"[monitor] {line}", flush=True)
+
+
 def _run_one_tick(ports, config, memory: dict, now, github: bool) -> None:
     try:
-        for line in tick(ports, config, now, memory, github=github):
-            print(f"[monitor] {line}", flush=True)
+        _say(tick(ports, config, now, memory, github=github))
     except Exception as error:  # the loop never stops on a passing failure
         print(f"[monitor] tick failed: {error}", file=sys.stderr, flush=True)

@@ -835,6 +835,7 @@ def _note_process(ports: Ports, state: RunState) -> None:
 def _play(ports: Ports, config: dict, state: RunState) -> str:
     flow = _workflow_of(config, state.workflow)
     run = Run(flow, state, ports, actions.registry(config), load_roles(config))
+    _restart_silences(run)
     try:
         return run.play()
     except Exception as error:  # a run that crashes is noted, not lost: `runwright run` resumes it
@@ -844,6 +845,15 @@ def _play(ports: Ports, config: dict, state: RunState) -> str:
         finish.announce(ports, state, f"run:{state.id}")
         print(f"Run {state.id} crashed: {error}", file=sys.stderr)
         return "failed"
+
+
+def _restart_silences(run: Run) -> None:
+    """The clock of the silences restarts with the machine: the silence of each awaited worker starts again with the
+    process that waits for it, so an instant saved by another process is never compared with it."""
+    for unit in (run.state.waiting or {}).get("units", []):
+        if unit.get("worker") and unit["result"] is None:
+            for awaited in filter(None, (unit, unit.get("relay"))):
+                awaited["active_at"] = run.clock()
 
 
 def _workflow_of(config: dict, name: str):
@@ -981,7 +991,7 @@ def _awaited_workers(ports: Ports, run: dict) -> list[str]:
              if e["data"].get("fact") == "worker.progress"}
     lines = []
     for unit in awaited:
-        silent = int((time.time() - unit.get("active_at", time.time())) // 60)
+        silent = int(max(0, time.monotonic() - unit.get("active_at", time.monotonic())) // 60)
         repo = f" on {unit['repo']['name']}" if unit.get("repo") else ""
         lines.append(f"    waiting for worker {unit['worker']}{repo}, silent {silent} min"
                      + (f" - last progress: {notes[unit['key']]}" if notes.get(unit["key"]) else ""))

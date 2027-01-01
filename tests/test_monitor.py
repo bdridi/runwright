@@ -4,7 +4,7 @@ import os
 import tempfile
 import unittest
 from unittest import mock
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from runwright import monitor
 from runwright.adapters.fake_code_host import FakeCodeHost
@@ -68,6 +68,39 @@ class MonitorTestCase(unittest.TestCase):
 
     def facts_to(self, address: str) -> list[str]:
         return [m.body["fact"] for m in self.mail.messages_to(address, "fact")]
+
+
+class TestSleepsOfTheMachine(MonitorTestCase):
+    """The monitor records each time the machine slept: the wall clock moved on, the clock of the time awake did not."""
+
+    def watch(self, *rounds: tuple[int, int]) -> list[dict]:
+        """One loop of the monitor, each pause lasting `(awake, asleep)` seconds; the sleeps it recorded."""
+        wall, awake, left = [NOW], [500.0], list(rounds)
+
+        def pause(_):
+            worked, slept = left.pop(0)
+            awake[0] += worked
+            wall[0] += timedelta(seconds=worked + slept)
+
+        with mock.patch("time.monotonic", lambda: awake[0]):
+            monitor.main(self.ports, CONFIG, sleep=pause, keep_going=lambda: bool(left), clock=lambda: wall[0])
+        return self.store.sleeps()
+
+    def test_a_sleep_is_recorded_when_the_round_after_it_starts(self):
+        woke = NOW + timedelta(seconds=30 + 3600 + 30)
+        self.assertEqual([{"started_at": _instant(woke - timedelta(seconds=3600)), "ended_at": _instant(woke)}],
+                         self.watch((30, 0), (30, 3600), (30, 0)))
+
+    def test_an_adjustment_of_the_wall_clock_is_not_a_sleep(self):
+        self.assertEqual([], self.watch((30, 5), (30, 0)))
+
+    def test_a_round_that_fails_loses_no_sleep(self):
+        with mock.patch.object(monitor, "tick", side_effect=RuntimeError("no network")):
+            self.assertEqual(1, len(self.watch((30, 3600), (30, 0))))
+
+
+def _instant(moment) -> str:
+    return moment.isoformat(timespec="milliseconds").replace("+00:00", "Z")
 
 
 class OpenableBox(FakeMail):

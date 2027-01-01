@@ -21,7 +21,7 @@ from runwright import bridge, cli, launch as launching, monitor
 from runwright.adapters.sqlite_store import SqliteStore
 from runwright.config import plugin_root
 from runwright.dashboard import server
-from runwright.engine import RunState
+from runwright.engine import Run, RunState
 from runwright.launch import launch
 from runwright.workspace import open_workspace
 from runwright.ports.sessions import SessionsUnavailable
@@ -725,6 +725,18 @@ class CliTest(CliCase):
         self.assertIn("waiting for worker w7 on web, silent", out)
         self.assertIn("last progress: starting Docker", out)
 
+    def test_status_counts_a_silence_on_the_clock_of_the_time_awake_never_below_zero(self):
+        run_id = self.launched()
+        state = self.ports.store.load_run(run_id)
+        state.update(status="waiting", waiting={"units": [
+            {"key": "u:1", "worker": "w7", "result": None, "repo": None, "active_at": 1000.0},
+            {"key": "u:2", "worker": "w8", "result": None, "repo": None, "active_at": 90_000.0}]})  # before a reboot
+        self.ports.store.save_run(state)
+        with mock.patch("time.monotonic", return_value=1300.0):
+            _, out, _ = self.call("status", "--project", PROJECT)
+        self.assertIn("waiting for worker w7, silent 5 min", out)
+        self.assertIn("waiting for worker w8, silent 0 min", out)
+
     def test_check_prints_then_acknowledges_the_unread(self):
         self.ports.mail.send("first-mate", "fact", {"fact": "ci.red", "subject": "pr 3"}, "monitor")
         _, out, _ = self.call("check")
@@ -899,6 +911,27 @@ class CliTest(CliCase):
         self.assertEqual(self.ports.store.load_run(run_id)["status"], "done", out)
         self.assertEqual(code, 0)
         self.assertEqual(self.ports.store.events(run_id, "run_finished")[0]["data"]["status"], "done")
+
+    def test_a_run_resumed_after_a_reboot_still_nudges_a_silent_worker(self):
+        played, since_boot = [], [90_000.0]
+
+        class RunOnThatClock(Run):
+            def __init__(self, *args):
+                super().__init__(*args, clock=lambda: since_boot[0])
+                played.append(self)
+
+            def play(self, wait=True):
+                return super().play(wait=False)
+
+        run_id = launch(self.ports, self.config, "shape", PROJECT, request="idea")
+        self.ports.sessions.script("product", [{"silent": True}])
+        with mock.patch.object(cli, "Run", RunOnThatClock):
+            self.call("run", run_id)
+            since_boot[0] = 60.0  # the machine rebooted: the clock of the time awake starts again
+            self.call("run", run_id)
+        since_boot[0] += 20 * 60 + 1
+        played[-1].play()
+        self.assertEqual(1, len(self.ports.sessions.nudges))
 
     def test_run_on_a_failed_run_replays_it_from_its_node_without_replaying_the_passed_ones(self):
         run_id = launch(self.ports, self.config, "shape", PROJECT, request="idea")
