@@ -334,8 +334,17 @@ worktree, `ok`/`red`), `sync_base` (first brings into play a home whose branch i
 the developer merges the default branch into it, the safety net of a base that moved during the review and the CI; without any check after `[ci] grace_seconds`, `no_checks`, which
 escalates,
 unless the repo declares itself without CI with `ci_required = false`, or the project with `[ci] required = false`;
-`unknown_mergeable` if GitHub does not say the mergeability; it plays every repo in play, focus or not), `merge` (nothing if already merged; `conflict` on a PR conflicting with its base; `base_modified` if the base moves during
-the merge: the branch is first updated and pushed), `publish_issues` (creates the `drafts` of the
+`unknown_mergeable` if GitHub does not say the mergeability; it plays every repo in play, focus or not), `merge` (nothing if already merged; the branch is first brought up to date if it is behind, then pushed; `conflict` on a
+PR conflicting with its base. **It merges a commit only once proved**: `wait_ci` notes in the repo's location, `proved`,
+the commit it says `ok` for, and drops that note when it starts again. For any other commit, `merge` reads its own CI,
+again during `[ci] grace_seconds` until the PR shows that commit (`head` of the PR, GitHub answers for the previous one
+until then): running = `wait` for a `ci.*` fact, without going back through the `merge` gate; green = merge; red =
+`ci_red`; no check, or a commit the PR never shows, = `no_checks`, which escalates (a repo without CI and without any
+check merges at once). In a run with several repos, every PR still to merge is brought up to date and proved before the
+first is merged; the result names the repo concerned in `repo`. If the base moves during the merge call, the branch is
+updated and goes through the same checks; `base_modified` remains when nothing was brought in, or without a `proved`
+note (a workflow without `wait_ci`, as `shape`: nothing to compare with, the merge follows the update at once)),
+`publish_issues` (creates the `drafts` of the
 context, with type, size, milestone (a release) and *Blocked by*, then, for a run attached to a mission, as a sub-issue of its Mission issue (`add_sub_issue`, ADR 0008); idempotent by title and by parent. A draft's `trust` goes in the `[fields] trust` field, only on an issue that has no
 status yet; the status is written last, so that a `ready` issue is never seen without its size, trust and parent. An
 unknown level, a renamed trust field that does not exist, or, outside an interactive shaping, a level looser than the
@@ -752,6 +761,12 @@ leads to `resolve` (developer: merges the default branch, only once) → `proof`
 The same `resolve` takes the `conflict` of `sync_base`, the mechanical merge of the default branch played before the `proof`
 (no push: `push` publishes after a green proof).
 
+A `merge` in `ci_red` (the CI of the commit it pushed failed) goes back to `wait_ci` in these four workflows, which
+names the red repo and sends it to the code; the `merge` gate is then asked again, the code having changed. No `max` on
+this transition: it would focus the run on the repo being merged rather than the red one, and `wait_ci.red` bounds the
+loop. A project workflow that does not list `ci_red` or `no_checks` escalates `merge.ci_red` or `merge.no_checks`. Each
+time the default branch moves, `merge` waits for one more CI, with no bound.
+
 A `merge` in `base_modified` ("Base branch was modified") goes back to `wait_ci` in these four workflows; `shape`,
 without CI, replays `merge`. Two returns at most, then the run escalates `merge.loop`; a project workflow that
 does not list this result escalates `merge.base_modified`. After `base_modified`, the run goes through `wait_ci` and
@@ -875,7 +890,8 @@ gate `ready` (the owner's review is the PR) → `merge` → `publish_issues` →
 - **Conflicts at merge**: `merge` first updates the branch: `git fetch`, and if `origin/<default>` is not an
   ancestor of the branch, `git merge --no-edit origin/<default>` then `git push` (without force: the resolution of a
   conflict, committed in a merge and pushed, is kept); a merge conflict → `git merge --abort` and result `conflict`.
-  In `shape`, `build`, `quick` and `strict-quick`, `conflict` → `escalate` (cause `merge.conflict`).
+  In `shape`, `build`, `quick` and `strict-quick`, `conflict` → `escalate` (cause `merge.conflict`). The CI of the
+  pushed commit is then awaited as §5 says; `shape` has no `wait_ci` and merges at once.
 - **Shared index files** (e.g. `<specs>/features/README.md`): nothing coded for them. A project regenerates them with an action
   (`[actions.reindex] command = "..."`, which commits the result) that it places in its own workflow
   (`.runwright/workflows/shape.yaml`) before `merge`; otherwise it does not commit them in the specs branches.
