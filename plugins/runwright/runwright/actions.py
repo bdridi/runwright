@@ -152,7 +152,7 @@ def wait_ci(ctx: "ActionContext") -> "ActionResult":
     in progress = wait for a `ci.*` fact, green = ok.
 
     "Absent" and "unknown mergeability" are only believed after the grace delay `[ci] grace_seconds`.
-    On `ok`, it notes in `proved` the commit the CI has proved: `merge` reads the CI of any other.
+    On `ok`, it notes in `proved` the pull request's commit, whose CI it read: `merge` reads the CI of any other.
     """
     _slot(ctx).pop("proved", None)
     if _slot(ctx).get("no_changes"):
@@ -160,18 +160,20 @@ def wait_ci(ctx: "ActionContext") -> "ActionResult":
     merged = _already_merged(ctx)
     if merged:
         return merged
+    commit = _pull_request_commit(ctx)  # read first: the CI read next is at least as recent
     status, mergeable = _settled_pull_request(ctx)
     if status == "red":
         _report_red_ci(ctx)
     outcome = _ci_outcome(status, mergeable, _ci_required(ctx))
     if outcome == "ok":
-        _note_proved_commit(_slot(ctx))
+        _note_proved_commit(_slot(ctx), commit)
     return ActionResult(outcome, {"ci": status, "mergeable": mergeable})
 
 
-def _note_proved_commit(mine: dict) -> None:
+def _note_proved_commit(mine: dict, commit: str) -> None:
+    """Only with a worktree: `merge` compares its HEAD with the note."""
     if mine.get("worktree"):
-        mine["proved"] = _head(mine["worktree"])
+        mine["proved"] = commit
 
 
 def _report_red_ci(ctx: "ActionContext") -> None:
@@ -596,7 +598,7 @@ def _settled_ci_on(ctx: "ActionContext", commit: str) -> tuple[str, bool]:
 
 def _ci_on(ctx: "ActionContext", commit: str) -> tuple[str, bool]:
     host, project, pr = ctx.ports.code_host, _host_project(ctx), _pr_number(ctx)
-    shows_commit = host.pull_request(project, pr).head == commit  # read first: the CI read next is at least as recent
+    shows_commit = _pull_request_commit(ctx) == commit  # read first: the CI read next is at least as recent
     return host.ci_status(project, pr), shows_commit
 
 
@@ -605,6 +607,10 @@ def _is_conclusive(ctx: "ActionContext", status: str, shows_commit: bool) -> boo
     if status == "none":
         return not _ci_required(ctx)
     return shows_commit
+
+
+def _pull_request_commit(ctx: "ActionContext") -> str:
+    return ctx.ports.code_host.pull_request(_host_project(ctx), _pr_number(ctx)).head
 
 
 def _settled_mergeability(ctx: "ActionContext") -> str:

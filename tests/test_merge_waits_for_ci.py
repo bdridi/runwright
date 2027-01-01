@@ -108,6 +108,16 @@ class TestMergeWaitsForTheCiOfANewCommit(unittest.TestCase):
         run.play(actions.wait_ci)
         self.assertNotIn("proved", run.state.context["repos"]["app"])
 
+    def test_the_green_of_the_previous_commit_read_by_wait_ci_does_not_prove_the_new_one(self):
+        run = PublishedRun()
+        run.heads["app"] = "fixed"  # pushed, and GitHub still answers for the previous commit
+        run.play(actions.wait_ci)
+        run.ci_of_the_push["app"] = "red"
+        run.follow_the_push()
+
+        self.assertEqual("ci_red", run.play(actions.merge).result)
+        self.assertEqual([], run.merged())
+
     def test_the_proved_commit_is_merged_at_once(self):
         run = PublishedRun()
         run.play(actions.wait_ci)

@@ -336,7 +336,7 @@ escalates,
 unless the repo declares itself without CI with `ci_required = false`, or the project with `[ci] required = false`;
 `unknown_mergeable` if GitHub does not say the mergeability; it plays every repo in play, focus or not), `merge` (nothing if already merged; the branch is first brought up to date if it is behind, then pushed; `conflict` on a
 PR conflicting with its base. **It merges a commit only once proved**: `wait_ci` notes in the repo's location, `proved`,
-the commit it says `ok` for, and drops that note when it starts again. For any other commit, `merge` reads its own CI,
+the PR's commit whose CI it read when it says `ok` (the `head` of the PR, read before the CI: never the worktree's HEAD, which GitHub may not show yet), and drops that note when it starts again. For any other commit, `merge` reads its own CI,
 again during `[ci] grace_seconds` until the PR shows that commit (`head` of the PR, GitHub answers for the previous one
 until then): running = `wait` for a `ci.*` fact, without going back through the `merge` gate; green = merge; red =
 `ci_red`; no check, or a commit the PR never shows, = `no_checks`, which escalates (a repo without CI and without any
