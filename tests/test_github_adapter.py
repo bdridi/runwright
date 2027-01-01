@@ -394,6 +394,12 @@ class GitHubTest(unittest.TestCase):
         pr = GitHub(runner).pull_request("o/r", 4)
         self.assertEqual((pr.number, pr.branch, pr.state, pr.url), (4, "b", "closed", "u"))
 
+    def test_pull_request_names_the_commit_it_is_on(self):
+        answer = {"number": 4, "headRefName": "b", "state": "OPEN", "url": "u", "headRefOid": "abc123"}
+        runner = FakeRunner(("pr view", json.dumps(answer)))
+        self.assertEqual("abc123", GitHub(runner).pull_request("o/r", 4).head)
+        self.assertIn("headRefOid", runner.commands()[0])
+
     def test_change_requests_reads_the_reviews_and_their_comments_over_all_pages(self):
         reviews = (json.dumps([_review(2, "CHANGES_REQUESTED", "Rename x", "2026-12-02T10:00:00Z")])
                    + json.dumps([_review(1, "CHANGES_REQUESTED", "Older", "2026-12-01T10:00:00Z")]))
