@@ -10,8 +10,8 @@ invisible: the director cannot tell if a ready issue is queued, forgotten or blo
 ## Proposal
 
 Under the "Live runs" table, a second table with the same look: **"Ready, waiting to start"**, one row per issue that is
-`ready`, not blocked by an open issue, and has no live run yet. The same on each project's page, with only that
-project's issues. Columns: project, issue (a link to the issue on GitHub), title, the workflow it will launch with.
+`ready` and has no live run yet (blocked ones included since #364, `specs/features/fleet-blocked-issues.md`). The same
+on each project's page, with only that project's issues. Columns: project, issue (a link to the issue on GitHub), title, the workflow it will launch with.
 
 Order: projects in the registry's order, then the order of the queue within a project. The dashboard never calls GitHub:
 the monitor writes the list as a snapshot the dashboard reads (an ADR fixes its shape). Until the first snapshot
@@ -38,10 +38,11 @@ Given a row, then a click on the issue number opens the issue on GitHub (its URL
 ## Out of scope
 
 - Changing the order in which ready issues start, or launching, parking or reprioritising from the table.
-- Proposed issues, and issues blocked by an open one (only the ready, startable ones).
+- Proposed issues. (Blocked ones were out of scope too: `specs/features/fleet-blocked-issues.md`, #364, lists them.)
 - How long an issue has been ready (no data for it today).
 - The boats of the dock band (`specs/features/dock-fleet.md`).
 
 ## Glossary
 
-- **ready, waiting to start** (UI): an issue in status ready, with no open blocker and no live run yet; code name `waiting`.
+- **ready, waiting to start** (UI): an issue in status ready with no live run yet, blocked or not (since #364);
+  code name `waiting`.
