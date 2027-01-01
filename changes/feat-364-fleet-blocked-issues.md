@@ -1,0 +1,1 @@
+The Fleet lists every ready issue, the blocked ones too: each names what blocks it (with "not ready" on a blocker only you can move), the order follows the blocking, and "ready to start" counts only what can start.

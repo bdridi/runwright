@@ -382,6 +382,29 @@ class WaitingTableTest(_BusyMachine):
         """@fleet-waiting-table-C1"""
         self.assertIn("2 ready to start", _words(self.page()).partition("Needs a decision")[0])
 
+    def headline(self, *blocked):
+        """The line under "Factory" for one waiting issue per value, blocked or not."""
+        rows = ", ".join(f"{{project:'acme/bakery', issue:{44 + index}, blockers:{'[{issue:9}]' if is_blocked else '[]'}}}"
+                         for index, is_blocked in enumerate(blocked))
+        return _words(self.page(f"OV.waiting = [{rows}]; ")).partition("Needs a decision")[0]
+
+    def test_the_line_under_factory_counts_the_blocked_ones_apart(self):
+        """@fleet-blocked-issues-C4"""
+        self.assertIn("1 ready to start, 2 blocked", self.headline(False, True, True))
+        self.assertIn("0 ready to start, 2 blocked", self.headline(True, True))
+        self.assertNotIn("blocked", self.headline(False))
+
+    def test_the_count_beside_the_title_holds_the_blocked_ones(self):
+        """@fleet-blocked-issues-C4"""
+        rows = "OV.waiting = [{project:'acme/bakery', issue:44}, {project:'acme/bakery', issue:45, blockers:[{issue:44}]}]; "
+        self.assertIn("Ready, waiting to start 2 ", _words(self.table(rows)))
+
+    def test_on_a_phone_a_blocker_is_a_target_of_44_pixels_and_its_reason_takes_a_line_of_its_own(self):
+        """@fleet-blocked-issues-C4"""
+        self.assertRegex(self.phone_styles(), r"\.waits \.blocker \{ [^}]*min-height:44px;")
+        self.assertIn(".waits .why.blocked { grid-area:4 / 1 / auto / 4; text-align:left; }", self.phone_styles())
+        self.assertIn('<td class="why blocked">', self.table(self.BLOCKED))
+
     def test_an_issue_of_a_product_the_lanes_do_not_show_is_still_listed(self):
         """@fleet-waiting-table-C1"""
         nothing_runs = BAKERY_WAITS + "OV.live = []; OV.capacity = null; "
@@ -516,6 +539,14 @@ class PortfolioTest(_BusyMachine):
         words = _words(self.portfolio())
         self.assertIn("8 products registered on this machine", words)
         self.assertIn("2 to decide 6 running 2 ready to start 1 health warnings", words)
+
+    def test_a_blocked_issue_is_not_ready_to_start(self):
+        """@fleet-blocked-issues-C4"""
+        before = ("OV.waiting = [{project:'acme-labs/harbor-api', issue:1, blockers:[]},"
+                  " {project:'acme-labs/harbor-api', issue:2, blockers:[{issue:1}]}]; ")
+        page = self.play(before + "return portfolioPage();", hash_="#/portfolio")
+        self.assertIn("1 ready to start", _words(page))
+        self.assertNotIn("2 ready", _words(page))
 
     def test_a_card_shows_what_the_product_is_doing_and_its_mission(self):
         page = self.portfolio()
