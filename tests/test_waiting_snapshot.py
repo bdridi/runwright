@@ -154,6 +154,34 @@ class BlockedIssuesTest(SnapshotCase):
         self.assertIs(self.not_ready("proposed"), False)
 
 
+class BlockingOrderTest(SnapshotCase):
+    """@fleet-blocked-issues-C3"""
+
+    def order(self, *queue):
+        """The issues of the snapshot, for a queue of `(number, blockers)` in its order; 49 is being built."""
+        self.issue(BAKERY, 49, status="running")
+        for number, blockers in queue:
+            self.issue(BAKERY, number, blocked_by=list(blockers))
+        self.probe()
+        return [number for _, number in self.rows()]
+
+    def test_what_can_start_first_each_followed_by_what_it_blocks_then_the_chains_held_from_outside(self):
+        self.assertEqual(self.order((50, [49]), (52, [51]), (51, []), (53, [])), [51, 52, 53, 50])
+
+    def test_a_chain_goes_down_before_the_next_issue_that_can_start(self):
+        self.assertEqual(self.order((346, [345]), (9, []), (345, [344]), (344, [])), [9, 344, 345, 346])
+
+    def test_an_issue_with_several_blockers_comes_after_all_of_them(self):
+        self.assertEqual(self.order((54, [51, 53]), (51, []), (52, [51]), (53, [])), [51, 52, 53, 54])
+
+    def test_a_chain_held_from_outside_keeps_its_own_issues_together(self):
+        self.assertEqual(self.order((61, [60]), (60, [49]), (62, [49])), [60, 61, 62])
+
+    def test_issues_that_block_each_other_come_last_and_none_is_left_out(self):
+        self.assertEqual(self.order((72, [71]), (70, [71]), (71, [70]), (73, []), (50, [49])),
+                         [73, 50, 70, 71, 72])
+
+
 class ExpectedTrustTest(SnapshotCase):
     """@fleet-waiting-table-C2: each row says the trust level the run is expected to start with, and who gives it."""
 

@@ -263,11 +263,11 @@ class WaitingTableTest(_BusyMachine):
         """@fleet-waiting-table-C1"""
         page = self.page()
         self.assertLess(page.index('class="panel fleet"'), page.index('class="panel waits"'))
-        self.assertIn("Ready, waiting to start 2 in the order they will start", _words(self.table()))
+        self.assertIn("Ready, waiting to start 2 what can start first, each blocked issue after its blocker", _words(self.table()))
         self.assertEqual(_labels(self.table(), "th"),
                          ["Issue", "Title", "Product", "Workflow", "Trust", "Why it waits"])
 
-    def test_one_row_per_issue_in_the_order_they_will_start(self):
+    def test_one_row_per_issue_in_the_order_of_the_snapshot(self):
         """@fleet-waiting-table-C1"""
         self.assertEqual([[row[0], row[1], row[2], row[3], row[5]] for row in self.rows()], [
             ["#44", "The loyalty card loses its stamps after a refund", "bakery", "heal", "its lanes are taken"],

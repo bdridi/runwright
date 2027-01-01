@@ -576,11 +576,11 @@ function productLanes(project, runs) {
     <div><p style="font-weight:600;font-size:15px"><a href="#/portfolio" data-scope="${esc(project)}" style="color:var(--fg)">${esc(productName(project))}</a></p><p class="l">${state}</p></div>
     ${laneCell(project, 'building', 'Building lanes', runs)}${laneCell(project, 'shaping', 'Shaping lanes', runs)}</div>`;
 }
-/* The ready issues waiting to start, in the order they will start. */
+/* The ready issues waiting to start, blocked ones included, in the order the snapshot gives. */
 function waitingTable(waiting) {
   const known = OV.waiting != null;
   const count = known ? `<span class="count num">${waiting.length}</span>` : '';
-  const order = waiting.length ? '<span class="l">in the order they will start</span>' : '';
+  const order = waiting.length ? '<span class="l">what can start first, each blocked issue after its blocker</span>' : '';
   const body = waiting.length ? waitingRows(waiting) : `<p class="l none">${known ? 'Nothing is waiting to start.' : 'Queue not read yet.'}</p>`;
   return `<section class="panel waits"><div class="ph"><h2>Ready, waiting to start</h2>${count}${order}</div>${body}</section>`;
 }

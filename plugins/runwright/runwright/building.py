@@ -8,6 +8,7 @@ leaves `launch` to guard the capacity.
 from typing import NamedTuple
 
 from runwright import capacity, defects, issue_block, launch as launching, rework, routing, triggers, trust as trusting
+from runwright.blocking_order import in_blocking_order
 from runwright.config import REWORK, director_statuses, dock_state, field_names, queue_settings
 from runwright.ports.code_host import has_field_value
 from runwright.workflow import LAST
@@ -50,7 +51,7 @@ def triggered_issues(ports, config: dict, project: str) -> list[Triggered]:
 
 
 def waiting_rows(ports, config: dict, project: str, triggered: list[Triggered]) -> list[dict]:
-    """Among the triggered issues, those waiting to start, in their order: `ready`, blocked or not, each with the run
+    """Among the triggered issues, those waiting to start, in blocking order (`blocking_order`): `ready`, blocked or not, each with the run
     `next` will give it (`workflow`, `family`, `trust`) and its open `blockers`. A blocker is open when the list of
     open issues holds it: no extra read in a monitor round."""
     ready = queue_settings(config)["ready"]
@@ -66,7 +67,7 @@ def waiting_rows(ports, config: dict, project: str, triggered: list[Triggered]) 
                          "url": found.issue.url, **run, 
                          "blockers": [_blocker(ports, config, project, still_open[number], started_by_status)
                                       for number in found.issue.blocked_by if number in still_open]})
-    return rows
+    return in_blocking_order(rows)
 
 
 def _blocker(ports, config: dict, project: str, issue, started_by_status: set) -> dict:
