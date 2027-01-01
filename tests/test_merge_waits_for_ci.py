@@ -58,6 +58,18 @@ class PublishedRun:
         self.host.pulls[(f"acme/{repo}", self._slot(repo)["pr"])].head = self.heads[repo]
         self.set_ci(self.ci_of_the_push[repo], repo)
 
+    def github_refuses_the_next_merge(self, main_moved, ci="pending"):
+        """"Base branch was modified": `main` moved during the call, or GitHub says so for nothing."""
+        merge = self.host.merge
+
+        def refuse(project, pr):
+            self.host.merge = merge
+            if main_moved:
+                self.land_on_main(ci=ci)
+            raise RuntimeError("GraphQL: Base branch was modified. Review and try the merge again.")
+
+        self.host.merge = refuse
+
     def merged(self):
         return [call[1].split("/")[1] for call in self.host.calls if call[0] == "merge"]
 
@@ -173,6 +185,28 @@ class TestMergeWaitsForTheCiOfANewCommit(unittest.TestCase):
         run.land_on_main()
         self.assertEqual("ok", run.play(actions.merge).result)
         self.assertEqual(["app"], run.merged())
+
+    def test_main_moving_during_the_merge_call_waits_for_the_ci_of_the_new_commit(self):
+        run = PublishedRun()
+        run.play(actions.wait_ci)
+        run.github_refuses_the_next_merge(main_moved=True)
+
+        self.assertEqual("wait", run.play(actions.merge).result)
+        self.assertEqual([], run.merged())
+
+    def test_a_new_commit_already_green_after_the_refusal_is_merged(self):
+        run = PublishedRun()
+        run.play(actions.wait_ci)
+        run.github_refuses_the_next_merge(main_moved=True, ci="green")
+
+        self.assertEqual("ok", run.play(actions.merge).result)
+
+    def test_a_refusal_with_nothing_to_bring_in_stays_base_modified(self):
+        run = PublishedRun()
+        run.play(actions.wait_ci)
+        run.github_refuses_the_next_merge(main_moved=False)
+
+        self.assertEqual("base_modified", run.play(actions.merge).result)
 
 
 class TestSeveralRepositoriesAreMergedTogether(unittest.TestCase):

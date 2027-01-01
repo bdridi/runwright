@@ -200,7 +200,8 @@ def merge(ctx: "ActionContext") -> "ActionResult":
     when it fails, `no_checks` when none shows up in a repo that has a CI.
     A conflict (when merging the branch, or concluded by GitHub) returns `conflict`: the workflow escalates it.
     A mergeability still unknown after the grace delay does not prevent trying the merge, once.
-    A base that moves during the merge returns `base_modified`, the branch updated again: the workflow replays it.
+    A base that moves during the merge: the branch is updated again; a run that proves its commits then goes through
+    the same checks on the new one, else it returns `base_modified` and the workflow replays it.
     """
     if _slot(ctx).get("no_changes"):
         return _skipped(_slot(ctx))
@@ -219,8 +220,20 @@ def merge(ctx: "ActionContext") -> "ActionResult":
     except Exception as error:  # recognised by its message: the actions do not import the adapter
         if BASE_MODIFIED not in str(error):
             raise
-        return _bring_up_to_date(_slot(ctx)) or ActionResult("base_modified", {"pr": number})
+        return _after_base_modified(ctx)
     return ActionResult("ok", {"pr": number})
+
+
+def _after_base_modified(ctx: "ActionContext") -> "ActionResult":
+    mine = _slot(ctx)
+    proves_its_commits = "proved" in mine
+    refused_commit = _head(mine["worktree"]) if proves_its_commits else None
+    refused = _bring_up_to_date(mine)
+    if refused:
+        return refused
+    if proves_its_commits and _head(mine["worktree"]) != refused_commit:
+        return merge(ctx)  # the new commit goes through the same checks
+    return ActionResult("base_modified", {"pr": _pr_number(ctx)})
 
 
 def publish_issues(ctx: "ActionContext") -> "ActionResult":
