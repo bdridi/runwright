@@ -334,7 +334,7 @@ worktree, `ok`/`red`), `sync_base` (first brings into play a home whose branch i
 the developer merges the default branch into it, the safety net of a base that moved during the review and the CI; without any check after `[ci] grace_seconds`, `no_checks`, which
 escalates,
 unless the repo declares itself without CI with `ci_required = false`, or the project with `[ci] required = false`;
-`unknown_mergeable` if GitHub does not say the mergeability; it plays every repo in play, focus or not), `merge` (nothing if already merged; the branch is first brought up to date if it is behind, then pushed; `conflict` on a
+`unknown_mergeable` if GitHub does not say the mergeability; it plays every repo in play, focus or not), `merge` (nothing if already merged; the branch is first brought up to date if it is behind, then pushed; a HEAD an earlier try could not push, refused or cut by a crash, is pushed on the replay; `conflict` on a
 PR conflicting with its base. **It merges a commit only once proved**: `wait_ci` notes in the repo's location, `proved`,
 the PR's commit whose CI it read when it says `ok` (the `head` of the PR, read before the CI: never the worktree's HEAD, which GitHub may not show yet), and drops that note when it starts again. For any other commit, `merge` reads its own CI,
 again during `[ci] grace_seconds` until the PR shows that commit (`head` of the PR, GitHub answers for the previous one

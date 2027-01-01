@@ -701,14 +701,20 @@ def _subject(ctx: "ActionContext") -> str:
 
 
 def _bring_up_to_date(mine: dict) -> "ActionResult | None":
-    """Merge the default branch into the branch if it is behind, then publish it; `None` if it is up to date."""
+    """Merge the default branch into the branch if it is behind, then publish it, or a HEAD an earlier try left
+    unpublished (refused push, crash before it); `None` if nothing stops."""
     merged, conflict = _merge_base(mine)
-    if conflict or not merged:
+    if conflict or not (merged or _holds_unpublished_head(mine)):
         return conflict
     code, output = _push_head(mine)
     if code != 0:
         return ActionResult("red", {"branch": mine["branch"], "output": output[-OUTPUT_TAIL:]})
     return None
+
+
+def _holds_unpublished_head(mine: dict) -> bool:
+    """Only for a branch the run has already pushed."""
+    return bool(mine.get("worktree")) and "pushed" in mine and _head(mine["worktree"]) != mine["pushed"]
 
 
 def _merge_base(mine: dict) -> "tuple[bool, ActionResult | None]":

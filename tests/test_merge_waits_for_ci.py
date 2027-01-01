@@ -20,6 +20,7 @@ class PublishedRun:
         self.config = {"repos": [{"name": name, "path": f"/{name}", "project": f"acme/{name}"} for name in names or ("app",)], **config}
         self.heads, self.behind, self.ci_of_the_push, self.github_follows = {}, set(), {}, True
         self.conflicts = set()
+        self.failing_pushes = []  # what the next pushes do instead of publishing: "refused" or "crash"
         slots = {repo["name"]: self._published(repo) for repo in self.config["repos"]}
         context = {"repos": slots, "in_play": list(slots)}
         self.state = SimpleNamespace(id="r1", project=PROJECT, context=context)
@@ -89,6 +90,10 @@ class PublishedRun:
         if args[1] == "merge":
             self.heads[repo] += "+main"
             self.behind.discard(repo)
+        if args[1] == "push" and self.failing_pushes:
+            if self.failing_pushes.pop(0) == "crash":
+                raise KeyboardInterrupt
+            return 1, "rejected"
         if args[1] == "push" and self.github_follows:
             self.follow_the_push(repo)
         return 0, f"{self.heads[repo]}\n" if args[1] == "rev-parse" else ""
@@ -217,6 +222,34 @@ class TestMergeWaitsForTheCiOfANewCommit(unittest.TestCase):
         run.github_refuses_the_next_merge(main_moved=False)
 
         self.assertEqual("base_modified", run.play(actions.merge).result)
+
+
+class TestMergeReplayedPublishesTheCommitItCouldNotPush(unittest.TestCase):
+
+    def setUp(self):
+        self.run_ = PublishedRun()
+        self.run_.wait_ci_then_main_moves()
+
+    def test_after_a_refused_push(self):
+        self.run_.failing_pushes = ["refused"]
+        self.assertEqual("red", self.run_.play(actions.merge).result)
+
+        self.assertEqual("wait", self.run_.play(actions.merge).result)
+        self.assertEqual([], self.run_.merged())
+
+    def test_after_a_crash_between_the_merge_of_main_and_the_push(self):
+        self.run_.failing_pushes = ["crash"]
+        with self.assertRaises(KeyboardInterrupt):
+            self.run_.play(actions.merge)
+
+        self.assertEqual("wait", self.run_.play(actions.merge).result)
+        self.assertEqual([], self.run_.merged())
+
+    def test_a_push_refused_again_stays_red(self):
+        self.run_.failing_pushes = ["refused", "refused"]
+        self.run_.play(actions.merge)
+
+        self.assertEqual("red", self.run_.play(actions.merge).result)
 
 
 class TestSeveralRepositoriesAreMergedTogether(unittest.TestCase):
