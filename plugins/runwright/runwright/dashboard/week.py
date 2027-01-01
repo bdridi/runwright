@@ -1,7 +1,7 @@
 """How the factory did over the last 7 days, today and the six before (UTC), for all products or for one.
 
-Nothing is recorded for that: everything is deduced from the runs and their events (ADR 0003, 0004). The connection is
-the server's (read-only, named rows).
+Everything is deduced from the runs, their events and the machine's sleeps (ADR 0003, 0004). The connection is the
+server's (read-only, named rows).
 """
 
 import json
@@ -9,6 +9,7 @@ import sqlite3
 import statistics
 from datetime import date, datetime, timedelta, timezone
 
+from runwright.dashboard import asleep
 from runwright.dashboard.at_work import holder_of
 
 DAYS = 7
@@ -22,7 +23,8 @@ def figures(connection: sqlite3.Connection, project: str = "", today: str | None
     unattended = _unattended(connection, finished)
     return {"project": project, "finished": len(finished), "unattended": len(unattended),
             "unattended_share": len(unattended) / len(finished) if finished else None,
-            "build_seconds": _median_build_seconds(finished), "usd": _spent(connection, project, first, today)}
+            "build_seconds": _median_build_seconds(finished, asleep.sleeps(connection)),
+            "usd": _spent(connection, project, first, today)}
 
 
 def _finished_runs(connection: sqlite3.Connection, project: str, first: str, last: str) -> list[dict]:
@@ -39,15 +41,17 @@ def _end_instants(connection: sqlite3.Connection) -> dict[str, str]:
     return dict(connection.execute("SELECT run_id, max(at) FROM events WHERE kind = 'run_finished' GROUP BY run_id"))
 
 
-def _median_build_seconds(finished: list[dict]) -> float | None:
-    """The median time, from start to end, waits included, of the done building runs; None without one."""
-    times = [_seconds_from_start_to_end(run) for run in finished
+def _median_build_seconds(finished: list[dict], sleeps: list[dict]) -> float | None:
+    """The median time, from start to end, waits included and the machine's sleep left out, of the done building runs;
+    None without one."""
+    times = [_seconds_awake_from_start_to_end(run, sleeps) for run in finished
              if run["status"] == "done" and run["family"] == "building"]
     return statistics.median(times) if times else None
 
 
-def _seconds_from_start_to_end(run: dict) -> float:
-    return (datetime.fromisoformat(run["ended_at"]) - datetime.fromisoformat(run["started_at"])).total_seconds()
+def _seconds_awake_from_start_to_end(run: dict, sleeps: list[dict]) -> float:
+    elapsed = datetime.fromisoformat(run["ended_at"]) - datetime.fromisoformat(run["started_at"])
+    return elapsed.total_seconds() - asleep.seconds_asleep(sleeps, run["started_at"], run["ended_at"])
 
 
 def _spent(connection: sqlite3.Connection, project: str, first: str, last: str) -> float:

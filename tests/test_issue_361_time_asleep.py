@@ -11,7 +11,7 @@ from runwright.adapters.fake_code_host import FakeCodeHost
 from runwright.adapters.fake_mail import FakeMail
 from runwright.adapters.fake_sessions import FakeSessions
 from runwright.adapters.fake_worktrees import FakeWorktrees
-from runwright.dashboard import run_list, server, week
+from runwright.dashboard import asleep, run_list, server, week
 from runwright.roles import load_roles
 from tests.test_dashboard_english import _play, _words
 from tests.test_engine import CONFIG, MemoryStore, quick
@@ -72,6 +72,22 @@ class SilenceOfAWorkerTest(unittest.TestCase):
         self.machine.work(20 * MINUTE + 1)
         self.run_.play(wait=False)
         self.assertEqual(1, len(self.sessions.nudges))
+
+
+class SecondsAsleepTest(unittest.TestCase):
+    """Only the part of a sleep that falls between the two instants is taken out of the time between them."""
+
+    SLEEPS = [{"started_at": "2026-12-31T20:00:00.000Z", "ended_at": "2026-12-31T22:00:00.000Z"},
+              {"started_at": "2027-01-01T01:00:00.000Z", "ended_at": "2027-01-01T02:00:00.000Z"}]
+
+    def test_sleeps_add_up_each_clipped_to_the_window(self):
+        seconds = asleep.seconds_asleep(self.SLEEPS, "2026-12-31T21:00:00.000Z", "2027-01-01T01:30:00.000Z")
+        self.assertEqual(HOUR + 30 * MINUTE, seconds)
+
+    def test_a_sleep_after_the_end_changes_nothing(self):
+        """@workflows-page-C9"""
+        seconds = asleep.seconds_asleep(self.SLEEPS, "2026-12-31T22:00:00.000Z", "2027-01-01T00:00:00.000Z")
+        self.assertEqual(0, seconds)
 
 
 class DurationOfARunTest(MonitorTestCase):
