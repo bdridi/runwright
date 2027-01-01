@@ -256,7 +256,7 @@ Every session has ended, and nothing starts by itself. The runs, the missions an
    not in the project's.
 4. The former workers are gone. If `status` shows a run `waiting for worker`, `runwright remedy <run> retry`, from
    another terminal, starts the step again in the same worktree; without it, the run may wait up to an hour before it
-   escalates. Do the same if a run stays `waiting` with no worker shown and is not waiting for the CI (`node wait_ci`).
+   escalates. Do the same if a run stays `waiting` with no worker shown and is not waiting for the CI (`node wait_ci` or `merge`).
 5. A captain is not opened again by the setup. Once no run is live, `runwright upgrade --restart-sessions` opens the
    captains of the active missions, and the first-mate, afresh; before that, it is refused and docks the machine
    (`runwright sail` undoes it). Until then, answer their runs with `runwright remedy`.
