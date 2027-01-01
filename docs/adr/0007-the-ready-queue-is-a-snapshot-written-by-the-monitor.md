@@ -50,3 +50,11 @@ on each tick to find the issues to trigger (`_probe_triggered`), so the list exi
   with no new GitHub call. A snapshot from before this has neither key: the trust is unknown, the family `building`.
 - Same date, decision 7: the server also gives each row `lanes_taken`, whether the lanes of its family are all taken
   for its project. It is computed on each overview, from the live runs, and never stored: a snapshot would be late.
+- 2027-01-01 (#364, `fleet-blocked-issues`), decision 2: a `ready` issue with an open blocker is kept too. Each row also
+  holds `blockers`, `[{issue, title, not_ready}]`: the open issues that block it, an empty list when it can start.
+  `not_ready` is true when only the director can move that blocker: no live run, and a status that neither starts nor
+  follows a run. A blocker is open when the project's list of open issues, already read in the round, holds it: still
+  no new GitHub call. A snapshot from before this has no `blockers`: it listed only issues that could start.
+- Same date, decision 5: within a project the rows follow the blocking order (`runwright/blocking_order.py`), no longer
+  the listing order, which only decides between two issues the blocking leaves equal. The projects stay in registry
+  order, and the server still keeps the order as written.

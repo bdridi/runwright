@@ -263,11 +263,11 @@ class WaitingTableTest(_BusyMachine):
         """@fleet-waiting-table-C1"""
         page = self.page()
         self.assertLess(page.index('class="panel fleet"'), page.index('class="panel waits"'))
-        self.assertIn("Ready, waiting to start 2 in the order they will start", _words(self.table()))
+        self.assertIn("Ready, waiting to start 2 what can start first, each blocked issue after its blocker", _words(self.table()))
         self.assertEqual(_labels(self.table(), "th"),
                          ["Issue", "Title", "Product", "Workflow", "Trust", "Why it waits"])
 
-    def test_one_row_per_issue_in_the_order_they_will_start(self):
+    def test_one_row_per_issue_in_the_order_of_the_snapshot(self):
         """@fleet-waiting-table-C1"""
         self.assertEqual([[row[0], row[1], row[2], row[3], row[5]] for row in self.rows()], [
             ["#44", "The loyalty card loses its stamps after a refund", "bakery", "heal", "its lanes are taken"],
@@ -330,6 +330,28 @@ class WaitingTableTest(_BusyMachine):
         free = "OV.waiting = [{project:'acme/bakery', issue:44, lanes_taken:false}]; "
         self.assertEqual([row[5] for row in self.rows(free)], ["starts at the next round"])
 
+    BLOCKED = ("OV.waiting = [{project:'acme/bakery', issue:346, lanes_taken:true, blockers:["
+               "{issue:345, title:'Pay a pre-order online'}, {issue:350, title:'Send a <receipt>'}]}]; ")
+
+    def test_a_blocked_issue_names_each_blocker_and_nothing_else(self):
+        """@fleet-blocked-issues-C1"""
+        self.assertEqual([row[5] for row in self.rows(self.BLOCKED)],
+                         ["blocked by #345 Pay a pre-order online blocked by #350 Send a &lt;receipt&gt;"])
+
+    def test_a_blocker_is_a_chip_that_opens_it_on_github(self):
+        """@fleet-blocked-issues-C1"""
+        self.assertIn('<a class="chip blocker" href="https://github.com/acme/bakery/issues/345" target="_blank"',
+                      self.table(self.BLOCKED))
+
+    def test_a_blocker_that_waits_for_the_director_says_so_in_the_needs_you_colour(self):
+        """@fleet-blocked-issues-C2"""
+        waits = ("OV.waiting = [{project:'acme/bakery', issue:346, blockers:["
+                 "{issue:344, title:'Take orders', not_ready:true}, {issue:345, title:'Pay', not_ready:false}]}]; ")
+        self.assertEqual([row[5] for row in self.rows(waits)],
+                         ["blocked by #344 Take orders · not ready blocked by #345 Pay"])
+        self.assertEqual(re.findall(r'<a class="(chip blocker[^"]*)"', self.table(waits)),
+                         ["chip blocker ask", "chip blocker"])
+
     def test_with_a_product_selected_only_its_issues_and_no_product_column(self):
         """@fleet-waiting-table-C4"""
         scoped = BAKERY_WAITS + "OV.waiting.push({project:'acme/tether', issue:7}); SCOPE = 'acme/bakery'; "
@@ -359,6 +381,29 @@ class WaitingTableTest(_BusyMachine):
     def test_the_line_under_factory_still_counts_them(self):
         """@fleet-waiting-table-C1"""
         self.assertIn("2 ready to start", _words(self.page()).partition("Needs a decision")[0])
+
+    def headline(self, *blocked):
+        """The line under "Factory" for one waiting issue per value, blocked or not."""
+        rows = ", ".join(f"{{project:'acme/bakery', issue:{44 + index}, blockers:{'[{issue:9}]' if is_blocked else '[]'}}}"
+                         for index, is_blocked in enumerate(blocked))
+        return _words(self.page(f"OV.waiting = [{rows}]; ")).partition("Needs a decision")[0]
+
+    def test_the_line_under_factory_counts_the_blocked_ones_apart(self):
+        """@fleet-blocked-issues-C4"""
+        self.assertIn("1 ready to start, 2 blocked", self.headline(False, True, True))
+        self.assertIn("0 ready to start, 2 blocked", self.headline(True, True))
+        self.assertNotIn("blocked", self.headline(False))
+
+    def test_the_count_beside_the_title_holds_the_blocked_ones(self):
+        """@fleet-blocked-issues-C4"""
+        rows = "OV.waiting = [{project:'acme/bakery', issue:44}, {project:'acme/bakery', issue:45, blockers:[{issue:44}]}]; "
+        self.assertIn("Ready, waiting to start 2 ", _words(self.table(rows)))
+
+    def test_on_a_phone_a_blocker_is_a_target_of_44_pixels_and_its_reason_takes_a_line_of_its_own(self):
+        """@fleet-blocked-issues-C4"""
+        self.assertRegex(self.phone_styles(), r"\.waits \.blocker \{ [^}]*min-height:44px;")
+        self.assertIn(".waits .why.blocked { grid-area:4 / 1 / auto / 4; text-align:left; }", self.phone_styles())
+        self.assertIn('<td class="why blocked">', self.table(self.BLOCKED))
 
     def test_an_issue_of_a_product_the_lanes_do_not_show_is_still_listed(self):
         """@fleet-waiting-table-C1"""
@@ -494,6 +539,14 @@ class PortfolioTest(_BusyMachine):
         words = _words(self.portfolio())
         self.assertIn("8 products registered on this machine", words)
         self.assertIn("2 to decide 6 running 2 ready to start 1 health warnings", words)
+
+    def test_a_blocked_issue_is_not_ready_to_start(self):
+        """@fleet-blocked-issues-C4"""
+        before = ("OV.waiting = [{project:'acme-labs/harbor-api', issue:1, blockers:[]},"
+                  " {project:'acme-labs/harbor-api', issue:2, blockers:[{issue:1}]}]; ")
+        page = self.play(before + "return portfolioPage();", hash_="#/portfolio")
+        self.assertIn("1 ready to start", _words(page))
+        self.assertNotIn("2 ready", _words(page))
 
     def test_a_card_shows_what_the_product_is_doing_and_its_mission(self):
         page = self.portfolio()

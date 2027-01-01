@@ -8,7 +8,9 @@ leaves `launch` to guard the capacity.
 from typing import NamedTuple
 
 from runwright import capacity, defects, issue_block, launch as launching, rework, routing, triggers, trust as trusting
+from runwright.blocking_order import in_blocking_order
 from runwright.config import REWORK, director_statuses, dock_state, field_names, queue_settings
+from runwright.ports.code_host import has_field_value
 from runwright.workflow import LAST
 
 
@@ -49,19 +51,37 @@ def triggered_issues(ports, config: dict, project: str) -> list[Triggered]:
 
 
 def waiting_rows(ports, config: dict, project: str, triggered: list[Triggered]) -> list[dict]:
-    """Among the triggered issues, those waiting to start, in their order: `ready`, without an open blocker, each with
-    the run `next` will give it (`workflow`, `family`, `trust`). A blocker is open when the list of open issues holds
-    it: no extra read in a monitor round."""
+    """Among the triggered issues, those waiting to start, in blocking order (`blocking_order`): `ready`, blocked or
+    not, each with the run `next` will give it (`workflow`, `family`, `trust`) and its open `blockers`. A blocker is
+    open when the list of open issues holds it: no extra read in a monitor round."""
     ready = queue_settings(config)["ready"]
-    still_open = {issue.number for issue in ports.code_host.open_issues(project)}
+    still_open = {issue.number: issue for issue in ports.code_host.open_issues(project)}
+    started_by_status = {found.issue.number for found in triggered
+                         if found.status != queue_settings(config)["proposed"]}
     rows = []
     for found in triggered:
-        if found.status != ready or still_open.intersection(found.issue.blocked_by):
+        if found.status != ready:
             continue
         if run := _next_run(ports, config, project, found):
             rows.append({"project": project, "issue": found.issue.number, "title": found.issue.title,
-                         "url": found.issue.url, **run})
-    return rows
+                         "url": found.issue.url, **run,
+                         "blockers": [_blocker(ports, config, project, still_open[number], started_by_status)
+                                      for number in found.issue.blocked_by if number in still_open]})
+    return in_blocking_order(rows)
+
+
+def _blocker(ports, config: dict, project: str, issue, started_by_status: set) -> dict:
+    """An open blocker; `not_ready` when only the director can move it."""
+    moves = (issue.number in started_by_status or ports.store.live_run_for_issue(project, issue.number)
+             or _in_a_run_s_status(config, issue))
+    return {"issue": issue.number, "title": issue.title, "not_ready": not moves}
+
+
+def _in_a_run_s_status(config: dict, issue) -> bool:
+    """`ready`, or a status that follows a run."""
+    queue = queue_settings(config)
+    return any(queue[name] and has_field_value(issue, queue["field"], queue[name])
+               for name in ("ready", "in_progress", "to_approve", "approved", "blocked"))
 
 
 def _next_run(ports, config: dict, project: str, found: Triggered) -> dict | None:

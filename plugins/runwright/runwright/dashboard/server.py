@@ -15,9 +15,10 @@ JSON API:
   (the lanes the caller's `lanes` provider gives, and their usage; `null` without a provider), `doctor`
   (the last doctor report, as `doctor.json` holds it; `null` without it) and `aliases` (`{owner/repo: alias}`,
   from the caller's `aliases` provider; `null` without a provider) and `waiting` (the ready issues waiting to
-  start, `[{project, issue, title, url, workflow, family, trust, lanes_taken}]` according to `waiting.json`, minus
-  those that have a live run; `lanes_taken`: the lanes of its family are all taken for its project;
-  `null` without it: the queue is unknown);
+  start, `[{project, issue, title, url, workflow, family, trust, blockers, lanes_taken}]` according to
+  `waiting.json`, minus those that have a live run; `blockers`: the open issues that block it, `{issue, title,
+  not_ready}` each, `not_ready` when only the director can move that one; `lanes_taken`: the lanes of its family are
+  all taken for its project; `null` without `waiting.json`: the queue is unknown);
   `{"version", "unchanged": true}` when the database has not moved since `since`;
 - `/api/runs?project=&status=&family=&workflow=&q=&choices=&page=&per_page=`: one page of the runs of a scope, the active ones
   first (`run_list.py`); `status=running|needs|parked|done|failed` (`active`, kept for the old links: running

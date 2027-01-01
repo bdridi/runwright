@@ -38,7 +38,7 @@ class MonitorWritesTheQueueTest(SnapshotCase):
         self.assertEqual(self.noted(), {"captured_at": "2026-12-09T12:00:00+00:00", "waiting": [
             {"project": BAKERY, "issue": 4, "title": "Retry the upload",
              "url": f"https://github.com/{BAKERY}/issues/4", "workflow": "strict-quick", "family": "building",
-             "trust": {"level": "review", "source": "default"}}]})
+             "trust": {"level": "review", "source": "default"}, "blockers": []}]})
 
     def test_a_parked_run_that_resumes_gives_its_workflow(self):
         self.issue(BAKERY, 2)
@@ -55,14 +55,11 @@ class MonitorWritesTheQueueTest(SnapshotCase):
         self.probe()
         self.assertEqual(self.rows(), [(TETHER, 5), (BAKERY, 9), (BAKERY, 2)])
 
-    def test_neither_a_proposed_one_nor_an_issue_with_an_open_blocker(self):
+    def test_not_a_proposed_one(self):
         self.issue(BAKERY, 1, status="proposed", type="Opportunity")
         self.issue(BAKERY, 2)
-        self.issue(BAKERY, 3, blocked_by=[2])
-        self.host.add_issue(BAKERY, 7, state="closed")
-        self.issue(BAKERY, 4, blocked_by=[7])
         self.probe()
-        self.assertEqual(self.rows(), [(BAKERY, 2), (BAKERY, 4)])
+        self.assertEqual(self.rows(), [(BAKERY, 2)])
 
     def test_an_issue_with_a_live_run_is_not_in_it(self):
         self.issue(BAKERY, 2)
@@ -90,6 +87,98 @@ class MonitorWritesTheQueueTest(SnapshotCase):
     def test_without_a_ready_issue_the_list_is_empty_and_not_absent(self):
         self.probe()
         self.assertEqual(self.noted()["waiting"], [])
+
+
+class BlockedIssuesTest(SnapshotCase):
+    def blockers(self):
+        """Per issue of the snapshot, what blocks it."""
+        self.probe()
+        return {row["issue"]: row["blockers"] for row in self.noted()["waiting"]}
+
+    def test_a_blocked_issue_is_listed_with_each_of_its_open_blockers(self):
+        """@fleet-blocked-issues-C1"""
+        self.issue(BAKERY, 345, "Pay a pre-order online", status="running")
+        self.issue(BAKERY, 350, "Send a receipt", status="running")
+        self.issue(BAKERY, 346, blocked_by=[345, 350])
+        self.assertEqual([(blocker["issue"], blocker["title"]) for blocker in self.blockers()[346]],
+                         [(345, "Pay a pre-order online"), (350, "Send a receipt")])
+
+    def test_a_closed_blocker_is_not_one(self):
+        """@fleet-blocked-issues-C1"""
+        self.host.add_issue(BAKERY, 7, state="closed")
+        self.issue(BAKERY, 4, blocked_by=[7])
+        self.assertEqual(self.blockers(), {4: []})
+
+    def not_ready(self, status="", **blocker):
+        """Whether the chip of a blocker in this status says it waits for the director."""
+        self.issue(BAKERY, 344, status=status, **blocker)
+        self.issue(BAKERY, 345, blocked_by=[344])
+        return self.blockers()[345][0]["not_ready"]
+
+    def test_a_proposed_blocker_is_not_ready(self):
+        """@fleet-blocked-issues-C2"""
+        self.assertIs(self.not_ready("proposed"), True)
+
+    def test_a_proposed_opportunity_is_not_ready_though_its_status_triggers_a_qualification(self):
+        """@fleet-blocked-issues-C2"""
+        self.assertIs(self.not_ready("proposed", type="Opportunity"), True)
+
+    def test_a_qualified_blocker_or_one_without_status_is_not_ready(self):
+        """@fleet-blocked-issues-C2"""
+        self.issue(BAKERY, 1, status="qualified")
+        self.host.add_issue(BAKERY, 2)
+        self.issue(BAKERY, 3, blocked_by=[1, 2])
+        self.assertEqual([blocker["not_ready"] for blocker in self.blockers()[3]], [True, True])
+
+    def test_only_the_issue_s_own_blockers_are_judged(self):
+        """@fleet-blocked-issues-C2"""
+        self.issue(BAKERY, 344, status="proposed")
+        self.issue(BAKERY, 345, blocked_by=[344])
+        self.issue(BAKERY, 346, blocked_by=[345])
+        blockers = self.blockers()
+        self.assertEqual([blockers[345][0]["not_ready"], blockers[346][0]["not_ready"]], [True, False])
+
+    def test_a_blocker_sent_back_to_rework_or_held_by_a_run_s_status_is_not_said_not_ready(self):
+        """@fleet-blocked-issues-C2"""
+        statuses = ["ready", "rework", "running", "to-approve", "approved", "blocked"]
+        for number, status in enumerate(statuses, start=1):
+            self.issue(BAKERY, number, status=status)
+        self.issue(BAKERY, 100, blocked_by=list(range(1, len(statuses) + 1)))
+        self.assertEqual([blocker["not_ready"] for blocker in self.blockers()[100]], [False] * len(statuses))
+
+    def test_a_blocker_with_a_live_run_is_not_said_not_ready_whatever_its_status(self):
+        """@fleet-blocked-issues-C2"""
+        self.store.save_run({"id": "build-344", "workflow": "build", "family": "building", "project": BAKERY,
+                             "issue": 344, "node": "code", "status": "escalated", "context": {}})
+        self.assertIs(self.not_ready("proposed"), False)
+
+
+class BlockingOrderTest(SnapshotCase):
+    """@fleet-blocked-issues-C3"""
+
+    def order(self, *queue):
+        """The issues of the snapshot, for a queue of `(number, blockers)` in its order; 49 is being built."""
+        self.issue(BAKERY, 49, status="running")
+        for number, blockers in queue:
+            self.issue(BAKERY, number, blocked_by=list(blockers))
+        self.probe()
+        return [number for _, number in self.rows()]
+
+    def test_what_can_start_first_each_followed_by_what_it_blocks_then_the_chains_held_from_outside(self):
+        self.assertEqual(self.order((50, [49]), (52, [51]), (51, []), (53, [])), [51, 52, 53, 50])
+
+    def test_a_chain_goes_down_before_the_next_issue_that_can_start(self):
+        self.assertEqual(self.order((346, [345]), (9, []), (345, [344]), (344, [])), [9, 344, 345, 346])
+
+    def test_an_issue_with_several_blockers_comes_after_all_of_them(self):
+        self.assertEqual(self.order((54, [51, 53]), (51, []), (52, [51]), (53, [])), [51, 52, 53, 54])
+
+    def test_a_chain_held_from_outside_keeps_its_own_issues_together(self):
+        self.assertEqual(self.order((61, [60]), (60, [49]), (62, [49])), [60, 61, 62])
+
+    def test_issues_that_block_each_other_come_last_and_none_is_left_out(self):
+        self.assertEqual(self.order((72, [71]), (70, [71]), (71, [70]), (73, []), (50, [49])),
+                         [73, 50, 70, 71, 72])
 
 
 class ExpectedTrustTest(SnapshotCase):

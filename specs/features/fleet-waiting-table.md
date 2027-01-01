@@ -10,9 +10,9 @@ at the right of each product, with no line between them. One cannot tell where a
 ## Proposal
 
 The lanes grid keeps three columns (product, building lanes, shaping lanes). Under it, a table over the whole width:
-**"Ready, waiting to start"** with the number of issues beside the title, one row per issue, in the order they will
-start. Columns: **Issue** (its number, a link to GitHub), **Title**, **Product**, **Workflow**, **Trust**, **Why it
-waits**.
+**"Ready, waiting to start"** with the number of issues beside the title, one row per issue, blocked ones
+included, in the order of `specs/features/fleet-blocked-issues.md`. Columns: **Issue** (its number, a link to GitHub),
+**Title**, **Product**, **Workflow**, **Trust**, **Why it waits**.
 
 - **Trust** is the trust level the run is expected to start with: the issue's own, else the one its mission's orders
   give (followed by "· the mission's"), else the project's default (followed by "· the project's default"). An
@@ -20,7 +20,7 @@ waits**.
   cell is a dash when the level is not known: the queue read holds no trust yet (a queue read before this feature), or
   the level named does not exist (it is never replaced by the next one in the order).
 - **Why it waits** reads "its lanes are taken" when the lanes of its workflow's family are all taken for its product,
-  else "starts at the next round".
+  else "starts at the next round"; a blocked issue names its blockers instead (`fleet-blocked-issues`).
 - With a product selected, the table holds its issues only and has no Product column.
 
 It replaces the waiting list of the lanes grid; it is the studio's form of `specs/features/waiting-runs-table.md`,
@@ -58,7 +58,7 @@ title under them, then its product, workflow and trust; the number is a touch ta
 
 - The lanes themselves, the machine gauges and the "Needs a decision" panel.
 - Changing the order in which ready issues start, or starting, parking or reprioritising from the table.
-- Proposed issues and issues blocked by an open one.
+- Proposed issues. (Issues blocked by an open one were out of scope too, until `fleet-blocked-issues`, #364.)
 - The machine's own lanes in "Why it waits": only the product's lanes are read, as today.
 - A level a launcher tightens at the start, which nobody knows ahead.
 - Saying in "Why it waits" that a start will be refused (a level that does not exist, for instance): the refusal itself

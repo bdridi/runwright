@@ -87,6 +87,7 @@ plugins/runwright/              the plugin, exactly as a user receives it, publi
     doctor.py                     `runwright doctor`: the read-only health check of the machine and the projects
     doctor_report.py              its last report, `~/.runwright/doctor.json`: written by the CLI and the monitor, read by
                                   the dashboard (ADR 0003)
+    blocking_order.py             the order of the waiting issues, following what blocks them
     waiting_snapshot.py           the ready issues waiting to start, `~/.runwright/waiting.json`: written by the
                                   monitor, read by the dashboard (ADR 0007)
     effective.py                  `runwright config --effective`: the config layer by layer, what a launch would resolve
@@ -625,9 +626,10 @@ runs; each round gets a new `RoundCache`, which makes the code host reads only o
 round: its question is the director's to answer (`runwright attach`).
 
 **The snapshot of the waiting issues** (ADR 0007): `probe_issues` notes in `~/.runwright/waiting.json`
-`{"captured_at", "waiting": [{project, issue, title, url, workflow, family, trust}]}` the `ready` issues, without an open
-blocker or a live run (`building.waiting_rows`), registry projects in its order then the others, with the lists already
-read for `issue.triggered`. `trust` is the level the run is expected to start with, `{level, source}`, `source` being
+`{"captured_at", "waiting": [{project, issue, title, url, workflow, family, trust, blockers}]}` the `ready` issues without a
+live run, blocked or not, `blockers` being the open issues that block each, `{issue, title, not_ready}`
+(`building.waiting_rows`; `not_ready`: only the director can move it), registry projects in its order then the others,
+within a project in blocking order (`blocking_order.py`), with the lists already read for `issue.triggered`. `trust` is the level the run is expected to start with, `{level, source}`, `source` being
 `issue`, `mission`, `default` or `run` (a parked run that resumes keeps its own); `null` when that level does not exist. It writes it when docked too. An unreadable project or a rate limit: the last snapshot stays.
 
 
