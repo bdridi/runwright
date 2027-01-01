@@ -216,7 +216,7 @@ class GitHub:
 
     def find_pull_request(self, project: str, branch: str) -> PullRequest | None:
         output = self._run(["pr", "list", "--repo", project, "--head", branch, "--state", "all",
-                            "--json", "number,headRefName,state,url", "--limit", "1"])
+                            "--json", "number,headRefName,state,url,headRefOid", "--limit", "1"])
         found = json.loads(output)
         return _pull_request_from(found[0]) if found else None
 
@@ -267,7 +267,7 @@ class GitHub:
         self._run(["pr", "merge", str(pr), "--repo", project, "--squash", "--delete-branch"])
 
     def pull_request(self, project: str, pr: int) -> PullRequest:
-        output = self._run(["pr", "view", str(pr), "--repo", project, "--json", "number,headRefName,state,url"])
+        output = self._run(["pr", "view", str(pr), "--repo", project, "--json", "number,headRefName,state,url,headRefOid"])
         return _pull_request_from(json.loads(output))
 
     # --- project state (runwright doctor) ------------------------------------
@@ -448,7 +448,7 @@ def _field_values(node: dict) -> dict[str, str]:
 
 def _pull_request_from(item: dict) -> PullRequest:
     return PullRequest(number=item["number"], branch=item["headRefName"], state=item["state"].lower(),
-                       url=item.get("url", ""))
+                       url=item.get("url", ""), head=item.get("headRefOid", ""))
 
 
 def _review_from(item: dict, comments: list[dict]) -> Review:

@@ -32,6 +32,7 @@ class _Host:
     def __init__(self):
         self.issues, self.fields, self.comments, self.prs = {}, [], [], {}
         self.ci, self.merged, self.next = "green", [], 1
+        self.head = ""
         self.closed, self.merge_state = [], "mergeable"
         self.created_with, self.sub_issued = [], []
         self.writes = []  # fields and sub-issue links, in the order they were written
@@ -83,7 +84,7 @@ class _Host:
         return self.merge_state
 
     def pull_request(self, project, pr):
-        return SimpleNamespace(number=pr, state="merged" if pr in self.merged else "open")
+        return SimpleNamespace(number=pr, state="merged" if pr in self.merged else "open", head=self.head)
 
     def merge(self, project, pr):
         self.merged.append(pr)

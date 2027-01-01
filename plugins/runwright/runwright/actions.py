@@ -6,7 +6,7 @@ import re
 import subprocess
 import time
 from collections import Counter
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -152,16 +152,28 @@ def wait_ci(ctx: "ActionContext") -> "ActionResult":
     in progress = wait for a `ci.*` fact, green = ok.
 
     "Absent" and "unknown mergeability" are only believed after the grace delay `[ci] grace_seconds`.
+    On `ok`, it notes in `proved` the pull request's commit, whose CI it read: `merge` reads the CI of any other.
     """
+    _slot(ctx).pop("proved", None)
     if _slot(ctx).get("no_changes"):
         return _skipped(_slot(ctx))
     merged = _already_merged(ctx)
     if merged:
         return merged
+    commit = _pull_request_commit(ctx)  # read first: the CI read next is at least as recent
     status, mergeable = _settled_pull_request(ctx)
     if status == "red":
         _report_red_ci(ctx)
-    return ActionResult(_ci_outcome(status, mergeable, _ci_required(ctx)), {"ci": status, "mergeable": mergeable})
+    outcome = _ci_outcome(status, mergeable, _ci_required(ctx))
+    if outcome == "ok":
+        _note_proved_commit(_slot(ctx), commit)
+    return ActionResult(outcome, {"ci": status, "mergeable": mergeable})
+
+
+def _note_proved_commit(mine: dict, commit: str) -> None:
+    """Only with a worktree: `merge` compares its HEAD with the note."""
+    if mine.get("worktree"):
+        mine["proved"] = commit
 
 
 def _report_red_ci(ctx: "ActionContext") -> None:
@@ -183,9 +195,15 @@ wait_ci.plays_all_in_play = True  # a PR out of the focus may have stayed red
 def merge(ctx: "ActionContext") -> "ActionResult":
     """Update the branch if it is behind, then merge the repo's PR (nothing if it already is).
 
+    Before the first merge of a run with several repos, every PR still to merge is brought up to date and proved: else
+    one default branch would move a whole CI ahead of the others.
+
+    A commit other than the one `wait_ci` proved is merged once its own CI is green: `wait` while it runs, `ci_red`
+    when it fails, `no_checks` when none shows up in a repo that has a CI.
     A conflict (when merging the branch, or concluded by GitHub) returns `conflict`: the workflow escalates it.
     A mergeability still unknown after the grace delay does not prevent trying the merge, once.
-    A base that moves during the merge returns `base_modified`, the branch updated again: the workflow replays it.
+    A base that moves during the merge: the branch is updated again; a run that proves its commits then goes through
+    the same checks on the new one, else it returns `base_modified` and the workflow replays it.
     """
     if _slot(ctx).get("no_changes"):
         return _skipped(_slot(ctx))
@@ -193,9 +211,10 @@ def merge(ctx: "ActionContext") -> "ActionResult":
     merged = _already_merged(ctx)
     if merged:
         return merged
-    refused = _bring_up_to_date(_slot(ctx))
-    if refused:
-        return refused
+    to_merge = _still_to_merge(ctx)
+    stopped = _first_refusal(to_merge) or _unproved_ci(to_merge)
+    if stopped:
+        return stopped
     if _settled_mergeability(ctx) == "conflicting":
         return ActionResult("conflict", {"pr": number, "mergeable": "conflicting"})
     try:
@@ -203,8 +222,20 @@ def merge(ctx: "ActionContext") -> "ActionResult":
     except Exception as error:  # recognised by its message: the actions do not import the adapter
         if BASE_MODIFIED not in str(error):
             raise
-        return _bring_up_to_date(_slot(ctx)) or ActionResult("base_modified", {"pr": number})
+        return _after_base_modified(ctx)
     return ActionResult("ok", {"pr": number})
+
+
+def _after_base_modified(ctx: "ActionContext") -> "ActionResult":
+    mine = _slot(ctx)
+    proves_its_commits = "proved" in mine
+    refused_commit = _head(mine["worktree"]) if proves_its_commits else None
+    refused = _bring_up_to_date(mine)
+    if refused:
+        return refused
+    if proves_its_commits and _head(mine["worktree"]) != refused_commit:
+        return merge(ctx)  # the new commit goes through the same checks
+    return ActionResult("base_modified", {"pr": _pr_number(ctx)})
 
 
 def publish_issues(ctx: "ActionContext") -> "ActionResult":
@@ -497,6 +528,91 @@ def _settled_pull_request(ctx: "ActionContext") -> tuple[str, str]:
     return status, mergeable
 
 
+def _still_to_merge(ctx: "ActionContext") -> list:
+    """This repo's context, then one per other repo in play whose PR is not merged yet."""
+    context = ctx.state.context
+    in_play = context.get("in_play") or []
+    if ctx.repo["name"] not in in_play:
+        return [ctx]
+    repos = scope.repos_for_run(ctx.config.get("repos") or [], context)
+    others = [replace(ctx, repo=repo) for repo in repos
+              if repo["name"] in in_play and repo["name"] != ctx.repo["name"]]
+    return [ctx, *(other for other in others if not _slot(other).get("no_changes") and not _already_merged(other))]
+
+
+def _first_refusal(to_merge: list) -> "ActionResult | None":
+    """Bring every branch up to date; the `conflict` or `red` of the first that refuses, with its repo."""
+    for ctx in to_merge:
+        refused = _bring_up_to_date(_slot(ctx))
+        if refused:
+            return _named_after(ctx, refused)
+    return None
+
+
+def _unproved_ci(to_merge: list) -> "ActionResult | None":
+    """What stops the merge: the commits `wait_ci` has not proved must all have a green CI. A red one counts first, then
+    one that never will, then one still running; `None` when all can be merged."""
+    outcomes = [(_outcome_of_new_commit(ctx), ctx) for ctx in to_merge]
+    for stop in ("ci_red", "no_checks", "wait"):
+        for outcome, ctx in outcomes:
+            if outcome == stop:
+                return _named_after(ctx, ActionResult(stop, {"pr": _pr_number(ctx)}))
+    return None
+
+
+def _outcome_of_new_commit(ctx: "ActionContext") -> str:
+    """`ok` for the proved commit, else what the CI of the new one says. Without a proved commit (a workflow without
+    `wait_ci`), nothing to compare with: `ok`."""
+    mine = _slot(ctx)
+    if "proved" not in mine:
+        return "ok"
+    commit = _head(mine["worktree"])
+    return "ok" if commit == mine["proved"] else _outcome_of_the_ci_on(ctx, commit)
+
+
+def _named_after(ctx: "ActionContext", outcome: "ActionResult") -> "ActionResult":
+    return ActionResult(outcome.result, {**outcome.data, "repo": ctx.repo["name"]})
+
+
+def _outcome_of_the_ci_on(ctx: "ActionContext", commit: str) -> str:
+    status, shows_commit = _settled_ci_on(ctx, commit)
+    if status == "none" and not _ci_required(ctx):
+        return "ok"
+    if not shows_commit:
+        return "no_checks"
+    return {"green": "ok", "red": "ci_red", "pending": "wait", "none": "no_checks"}[status]
+
+
+def _settled_ci_on(ctx: "ActionContext", commit: str) -> tuple[str, bool]:
+    """(CI of the PR, whether it is that of `commit`), read again while GitHub has not recorded the pushed commit or
+    its checks: until then it answers for the previous one."""
+    left = _grace_seconds(ctx)
+    status, shows_commit = _ci_on(ctx, commit)
+    while not _is_conclusive(ctx, status, shows_commit) and left > 0:
+        pause = min(CI_GRACE_STEP_SECONDS, left)
+        time.sleep(pause)
+        left -= pause
+        status, shows_commit = _ci_on(ctx, commit)
+    return status, shows_commit
+
+
+def _ci_on(ctx: "ActionContext", commit: str) -> tuple[str, bool]:
+    host, project, pr = ctx.ports.code_host, _host_project(ctx), _pr_number(ctx)
+    shows_commit = _pull_request_commit(ctx) == commit  # read first: the CI read next is at least as recent
+    return host.ci_status(project, pr), shows_commit
+
+
+def _is_conclusive(ctx: "ActionContext", status: str, shows_commit: bool) -> bool:
+    """No check at all is only an answer for a repo without a CI."""
+    if status == "none":
+        return not _ci_required(ctx)
+    return shows_commit
+
+
+def _pull_request_commit(ctx: "ActionContext") -> str:
+    return ctx.ports.code_host.pull_request(_host_project(ctx), _pr_number(ctx)).head
+
+
 def _settled_mergeability(ctx: "ActionContext") -> str:
     """The mergeability, read again while GitHub computes it: after a push or a green CI, it returns `unknown` for a
     while and refuses to merge a PR that is nevertheless clean."""
@@ -585,14 +701,20 @@ def _subject(ctx: "ActionContext") -> str:
 
 
 def _bring_up_to_date(mine: dict) -> "ActionResult | None":
-    """Merge the default branch into the branch if it is behind, then publish it; `None` if it is up to date."""
+    """Merge the default branch into the branch if it is behind, then publish it, or a HEAD an earlier try left
+    unpublished (refused push, crash before it); `None` if nothing stops."""
     merged, conflict = _merge_base(mine)
-    if conflict or not merged:
+    if conflict or not (merged or _holds_unpublished_head(mine)):
         return conflict
     code, output = _push_head(mine)
     if code != 0:
         return ActionResult("red", {"branch": mine["branch"], "output": output[-OUTPUT_TAIL:]})
     return None
+
+
+def _holds_unpublished_head(mine: dict) -> bool:
+    """Only for a branch the run has already pushed."""
+    return bool(mine.get("worktree")) and "pushed" in mine and _head(mine["worktree"]) != mine["pushed"]
 
 
 def _merge_base(mine: dict) -> "tuple[bool, ActionResult | None]":

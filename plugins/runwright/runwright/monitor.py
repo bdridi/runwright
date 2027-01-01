@@ -223,7 +223,7 @@ def _signal_pull_request(ports, run: dict) -> list[str]:
         return []
     sent = []
     for project, pr in _pull_requests(run):
-        sent += _signal_one_pull_request(ports, run, project, pr)
+        sent += _signal_one_pull_request(ports, run, project, pr, _pushed_commit(run, project, pr))
     return sent
 
 
@@ -235,9 +235,17 @@ def _pull_requests(run: dict) -> list[tuple[str, int]]:
     return found or ([(run["project"], context["pr"])] if context.get("pr") is not None else [])
 
 
-def _signal_one_pull_request(ports, run: dict, project: str, pr: int) -> list[str]:
+def _pushed_commit(run: dict, project: str, pr: int) -> str:
+    """The commit last pushed on the branch of this PR, empty when the run does not say."""
+    slots = ((run.get("context") or {}).get("repos") or {}).values()
+    return next((slot.get("pushed", "") for slot in slots
+                 if (slot.get("project") or run["project"], slot.get("pr")) == (project, pr)), "")
+
+
+def _signal_one_pull_request(ports, run: dict, project: str, pr: int, pushed: str) -> list[str]:
     fact = _pull_request_fact(ports.code_host, project, pr)
-    key = f"pr:{run['id']}:{project}:{pr}:{_visit(run)}"  # each new wait gets the fact once
+    # Each new wait gets the fact once: a new pass on the node, or a new commit pushed within the same pass.
+    key = f"pr:{run['id']}:{project}:{pr}:{_visit(run)}:{pushed}"
     if _last_fact(ports.store, run["id"], key) == fact:
         return []
     if fact == "ci.pending":
