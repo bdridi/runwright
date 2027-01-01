@@ -2,10 +2,10 @@
 (ADR 0007).
 
 It holds `captured_at` and `waiting`, one row `{project, issue, title, url, workflow, family, trust, blockers}` per
-issue, in the order to display. `blockers` are the open issues that block it, `{issue, title, not_ready}` each, `not_ready` when only the director
-can move that one. `trust` is `{level, source}`, the level the run is expected to start with, `source` being `issue`,
-`mission`, `default` or `run`; None when that level does not exist. This module alone writes and reads it; it imports
-neither the monitor nor an adapter, so that the dashboard server may import it.
+issue, in the order to display. `blockers` are the open issues that block it, `{issue, title, not_ready}` each,
+`not_ready` when only the director can move that one. `trust` is `{level, source}`, the level the run is expected to
+start with, `source` being `issue`, `mission`, `default` or `run`; None when that level does not exist. This module
+alone writes and reads it; it imports neither the monitor nor an adapter, so that the dashboard server may import it.
 """
 
 import json

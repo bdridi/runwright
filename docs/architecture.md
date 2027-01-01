@@ -627,9 +627,9 @@ round: its question is the director's to answer (`runwright attach`).
 
 **The snapshot of the waiting issues** (ADR 0007): `probe_issues` notes in `~/.runwright/waiting.json`
 `{"captured_at", "waiting": [{project, issue, title, url, workflow, family, trust, blockers}]}` the `ready` issues without a
-live run, blocked or not, `blockers` being the open issues that block each, `{issue, title, not_ready}` (`building.waiting_rows`; `not_ready`: only the director can move it), registry projects in its order then the others, within a project in blocking order
-(`blocking_order.py`), with the lists already
-read for `issue.triggered`. `trust` is the level the run is expected to start with, `{level, source}`, `source` being
+live run, blocked or not, `blockers` being the open issues that block each, `{issue, title, not_ready}`
+(`building.waiting_rows`; `not_ready`: only the director can move it), registry projects in its order then the others,
+within a project in blocking order (`blocking_order.py`), with the lists already read for `issue.triggered`. `trust` is the level the run is expected to start with, `{level, source}`, `source` being
 `issue`, `mission`, `default` or `run` (a parked run that resumes keeps its own); `null` when that level does not exist. It writes it when docked too. An unreadable project or a rate limit: the last snapshot stays.
 
 
