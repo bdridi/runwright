@@ -9,6 +9,7 @@ from typing import NamedTuple
 
 from runwright import capacity, defects, issue_block, launch as launching, rework, routing, triggers, trust as trusting
 from runwright.config import REWORK, director_statuses, dock_state, field_names, queue_settings
+from runwright.ports.code_host import has_field_value
 from runwright.workflow import LAST
 
 
@@ -54,19 +55,32 @@ def waiting_rows(ports, config: dict, project: str, triggered: list[Triggered]) 
     open issues holds it: no extra read in a monitor round."""
     ready = queue_settings(config)["ready"]
     still_open = {issue.number: issue for issue in ports.code_host.open_issues(project)}
+    started_by_status = {found.issue.number for found in triggered
+                         if found.status != queue_settings(config)["proposed"]}
     rows = []
     for found in triggered:
         if found.status != ready:
             continue
         if run := _next_run(ports, config, project, found):
             rows.append({"project": project, "issue": found.issue.number, "title": found.issue.title,
-                         "url": found.issue.url, **run, "blockers": _open_blockers(found.issue, still_open)})
+                         "url": found.issue.url, **run, 
+                         "blockers": [_blocker(ports, config, project, still_open[number], started_by_status)
+                                      for number in found.issue.blocked_by if number in still_open]})
     return rows
 
 
-def _open_blockers(issue, still_open: dict) -> list[dict]:
-    return [{"issue": number, "title": still_open[number].title}
-            for number in issue.blocked_by if number in still_open]
+def _blocker(ports, config: dict, project: str, issue, started_by_status: set) -> dict:
+    """An open blocker; `not_ready` when only the director can move it."""
+    moves = (issue.number in started_by_status or ports.store.live_run_for_issue(project, issue.number)
+             or _in_a_run_s_status(config, issue))
+    return {"issue": issue.number, "title": issue.title, "not_ready": not moves}
+
+
+def _in_a_run_s_status(config: dict, issue) -> bool:
+    """`ready`, or a status that follows a run."""
+    queue = queue_settings(config)
+    return any(queue[name] and has_field_value(issue, queue["field"], queue[name])
+               for name in ("ready", "in_progress", "to_approve", "approved", "blocked"))
 
 
 def _next_run(ports, config: dict, project: str, found: Triggered) -> dict | None:

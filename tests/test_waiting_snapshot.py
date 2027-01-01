@@ -110,6 +110,50 @@ class BlockedIssuesTest(SnapshotCase):
         self.assertEqual(self.blockers(), {4: []})
 
 
+    def not_ready(self, status="", **blocker):
+        """Whether the chip of a blocker in this status says it waits for the director."""
+        self.issue(BAKERY, 344, status=status, **blocker)
+        self.issue(BAKERY, 345, blocked_by=[344])
+        return self.blockers()[345][0]["not_ready"]
+
+    def test_a_proposed_blocker_is_not_ready(self):
+        """@fleet-blocked-issues-C2"""
+        self.assertIs(self.not_ready("proposed"), True)
+
+    def test_a_proposed_opportunity_is_not_ready_though_its_status_triggers_a_qualification(self):
+        """@fleet-blocked-issues-C2"""
+        self.assertIs(self.not_ready("proposed", type="Opportunity"), True)
+
+    def test_a_qualified_blocker_or_one_without_status_is_not_ready(self):
+        """@fleet-blocked-issues-C2"""
+        self.issue(BAKERY, 1, status="qualified")
+        self.host.add_issue(BAKERY, 2)
+        self.issue(BAKERY, 3, blocked_by=[1, 2])
+        self.assertEqual([blocker["not_ready"] for blocker in self.blockers()[3]], [True, True])
+
+    def test_only_the_issue_s_own_blockers_are_judged(self):
+        """@fleet-blocked-issues-C2"""
+        self.issue(BAKERY, 344, status="proposed")
+        self.issue(BAKERY, 345, blocked_by=[344])
+        self.issue(BAKERY, 346, blocked_by=[345])
+        blockers = self.blockers()
+        self.assertEqual([blockers[345][0]["not_ready"], blockers[346][0]["not_ready"]], [True, False])
+
+    def test_a_blocker_sent_back_to_rework_or_held_by_a_run_s_status_is_not_said_not_ready(self):
+        """@fleet-blocked-issues-C2"""
+        statuses = ["ready", "rework", "running", "to-approve", "approved", "blocked"]
+        for number, status in enumerate(statuses, start=1):
+            self.issue(BAKERY, number, status=status)
+        self.issue(BAKERY, 100, blocked_by=list(range(1, len(statuses) + 1)))
+        self.assertEqual([blocker["not_ready"] for blocker in self.blockers()[100]], [False] * len(statuses))
+
+    def test_a_blocker_with_a_live_run_is_not_said_not_ready_whatever_its_status(self):
+        """@fleet-blocked-issues-C2"""
+        self.store.save_run({"id": "build-344", "workflow": "build", "family": "building", "project": BAKERY,
+                             "issue": 344, "node": "code", "status": "escalated", "context": {}})
+        self.assertIs(self.not_ready("proposed"), False)
+
+
 class ExpectedTrustTest(SnapshotCase):
     """@fleet-waiting-table-C2: each row says the trust level the run is expected to start with, and who gives it."""
 
