@@ -53,4 +53,5 @@ def _holds_name(line: str, name: str, signature: str) -> bool:
 
 
 def _holds_word(line: str, word: str) -> bool:
-    return re.search(rf"(?<!\w){re.escape(word)}(?!\w)", line, re.IGNORECASE) is not None
+    # `_` ends a word too: it is how markdown writes emphasis
+    return re.search(rf"(?<![^\W_]){re.escape(word)}(?![^\W_])", line, re.IGNORECASE) is not None

@@ -30,6 +30,12 @@ class TestProjectNames(unittest.TestCase):
     def test_a_name_inside_a_longer_word_is_accepted(self):
         self.assertEqual(found("the groves and orchards"), [])
 
+    def test_a_name_in_markdown_emphasis_is_refused(self):
+        """@feedback-C3"""
+        for text in ("_orchard_", "__orchard__", "*orchard*"):
+            with self.subTest(text=text):
+                self.assertEqual(found(f"in {text}, it failed"), ["Seen, line 1: the project name 'orchard'"])
+
     def test_the_names_of_the_home_are_accepted(self):
         self.assertEqual(found("Runwright, rw and bdridi/runwright"), [])
 
