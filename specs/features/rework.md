@@ -23,7 +23,12 @@ reserved: a project workflow named `last` is refused.
 Given an Opportunity #80 `qualified` by `qualify`, when the director comments « the value is for the director, not
 the captain » and sets #80 to `rework`, then `qualify` starts on #80 and its prompt carries that comment.
 Given a Task #81 whose `build` run failed, when the director comments and sets `rework`, then `build` starts on #81
-with the comment. Only the comments posted after that run ended are carried, whoever their author.
+with the comment. Only the comments posted after that run ended are carried, and only those whose author can write to
+the repository: the permission decides, never the name, since the director and Runwright may share an account.
+Given #81 also received, since that run ended, a comment from an account that cannot write to the repository, when the
+director sets `rework`, then `build` starts with the director's comment only, and the run's journal names the author
+left out, with the link to the comment and the reason, never its text. A comment whose author's permission cannot be
+read is left out the same way. The same rule holds for the comments of C3.
 
 **C2: rework on an issue that never had a run starts nothing and says so.**
 Given an issue #83 with no run, when the director sets it to `rework`, then nothing starts and the owner (first-mate
