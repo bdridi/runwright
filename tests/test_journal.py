@@ -34,6 +34,7 @@ class SummariesTest(unittest.TestCase):
             ("gates", {"gates": {"merge": "ask"}}, '{"merge":"ask"}'),
             ("action_result", {"action": "proof", "result": "ok"}, "proof -> ok"),
             ("action_done", {"key": "r:proof:1", "result": "ok", "data": {}}, "r:proof:1 -> ok"),
+            ("left_out", {"author": "ana", "url": "u", "reason": "no write permission"}, "ana, no write permission: u"),
             ("fact", {"fact": "worker.progress", "text": "starting Docker"}, "worker.progress: starting Docker"),
             ("fact", {"fact": "run.done", "subject": "quick-42"}, "run.done: quick-42"),
             ("fact", {"key": "k", "fact": "run.stalled", "by": "monitor"}, "run.stalled"),

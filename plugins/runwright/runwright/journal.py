@@ -130,6 +130,10 @@ def _decided_alone(data: dict) -> str:
     return f"{_text(data, 'remedy')}: {_text(data, 'instruction')}"
 
 
+def _left_out(data: dict) -> str:
+    return f"{_text(data, 'author') or 'unknown'}, {_text(data, 'reason')}: {_text(data, 'url')}"
+
+
 def _escalation_delivered(data: dict) -> str:
     return f"to {_text(data, 'to')}"
 
@@ -157,4 +161,5 @@ _SUMMARIES = {
     "question": _question, "answer": _answer, "remedy": _remedy, "decided_alone": _decided_alone,
     "escalation": _escalation, "escalation_delivered": _escalation_delivered,
     "gate": _gate, "gates": _gates, "action_result": _action_result, "action_done": _action_done, "fact": _fact,
+    "left_out": _left_out,
 }
