@@ -7,7 +7,8 @@ leaves `launch` to guard the capacity.
 
 from typing import NamedTuple
 
-from runwright import capacity, defects, issue_block, launch as launching, rework, routing, triggers, trust as trusting
+from runwright import (capacity, defects, issue_block, launch as launching, rework, routing, triggers, trust as trusting,
+                       writers)
 from runwright.blocking_order import in_blocking_order
 from runwright.config import REWORK, director_statuses, dock_state, field_names, queue_settings
 from runwright.ports.code_host import has_field_value
@@ -160,16 +161,18 @@ def _family_of(config: dict, route, families: dict) -> str:
 def _start_one(ports, config: dict, project: str, number: int, caller: str) -> str:
     try:
         issue = ports.code_host.get_issue(project, number)
-        instruction = _rework_instruction(ports, config, project, issue)
+        returned = _rework_of(ports, config, project, issue)
         if parked := launching.resumable_run(ports.store, config, project, number):
-            return _resume_one(ports, config, parked, caller, instruction)
+            return _resume_one(ports, config, parked, caller, returned)
         route, policy = _route_of(ports, config, project, issue)
         if not route.workflow:
             return f"waiting: {project}#{number} {_status_of(policy, issue)}: no trigger starts a workflow ({route.reason})"
         if route.workflow == LAST:
             raise launching.LaunchRefused(f"rework on #{number}: no previous run to rework")
         _check_fallback(route, policy, project, number)
-        run_id = launching.launch(ports, config, route.workflow, project, number, caller=caller, instruction=instruction)
+        run_id = launching.launch(ports, config, route.workflow, project, number, caller=caller,
+                                  instruction=returned.instruction)
+        writers.journal(ports.store, run_id, None, returned.left_out)
         _note_fallback(ports, run_id, route)
         note = _mark_in_progress(ports, config, project, number)
     except launching.LaunchRefused as error:
@@ -180,18 +183,19 @@ def _start_one(ports, config: dict, project: str, number: int, caller: str) -> s
     return f"launched {run_id} ({_label(route)}){note}{warnings}"
 
 
-def _rework_instruction(ports, config: dict, project: str, issue) -> str | None:
+def _rework_of(ports, config: dict, project: str, issue) -> rework.Rework:
     """What the director said since the last run, when the issue is in `rework` (whatever the cell); computed before
     the launch, since the new run becomes the last one."""
     if str(issue.fields.get(field_names(config)["status"]) or "").lower() != REWORK:
-        return None
+        return rework.Rework()
     return rework.instruction_after_last_run(ports, project, issue.number)
 
 
-def _resume_one(ports, config: dict, parked: dict, caller: str, instruction: str | None) -> str:
+def _resume_one(ports, config: dict, parked: dict, caller: str, returned: rework.Rework) -> str:
     """The parked run starts again on its node instead of a new run, under the guards of the issue."""
     launching.check_playable(ports, parked["project"], parked["issue"], caller)
-    launching.resume(ports, config, parked["id"], instruction)
+    launching.resume(ports, config, parked["id"], returned.instruction)
+    writers.journal(ports.store, parked["id"], parked["node"], returned.left_out)
     note = _mark_in_progress(ports, config, parked["project"], parked["issue"])
     return f"resumed {parked['id']} at {parked['node']}{note}"
 

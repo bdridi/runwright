@@ -13,7 +13,7 @@ import tomllib
 from dataclasses import asdict
 from datetime import UTC, datetime
 
-from runwright import actions, capacity, escalations, instructions, machine, named, quota, routing, scope, specs, tool_trust, triggers, trust as trusting, workflow as workflows, workspace
+from runwright import actions, capacity, escalations, instructions, machine, named, quota, routing, scope, specs, tool_trust, triggers, trust as trusting, workflow as workflows, workspace, writers
 from runwright.config import dock_state, merge, migrated_capacity, plugin_version, project_config, project_name, registered_dir, registry_aliases, upgrade_lock
 from runwright.engine import Ports, RunState
 
@@ -43,7 +43,7 @@ def launch(ports: Ports, config: dict, workflow: str, project: str, issue: int |
     _check_input(flow, issue, request, more_issues)
     item = _read_issue(ports, project, issue)
     others = _read_more_issues(ports, project, more_issues)
-    request = _request_of(ports, project, flow, [item, *others], request)
+    request, left_out = _request_of(ports, project, flow, [item, *others], request)
     _check_not_already_played(ports, project, issue)
     _check_not_parked(ports, config, project, issue)
     _check_not_blocked(ports, project, item)
@@ -58,6 +58,7 @@ def launch(ports: Ports, config: dict, workflow: str, project: str, issue: int |
     state = _new_state(ports, config, flow, project, item, request, mission, trust, gates, owner)
     _brief_first_workers(state, flow, instruction)
     _start(ports, config, state, flow)
+    writers.journal(ports.store, state.id, None, left_out)
     _open_terminal(ports, config, state)
     return state.id
 
@@ -488,23 +489,28 @@ def _read_more_issues(ports: Ports, project: str, numbers: tuple[int, ...]) -> l
     return issues
 
 
-def _request_of(ports: Ports, project: str, flow, items: list, request: str | None) -> str | None:
-    """A workflow that plays an issue or a request starts, on issues, from their titles, bodies and comments; the
-    director's words complete them."""
+def _request_of(ports: Ports, project: str, flow, items: list, request: str | None) -> tuple[str | None, list]:
+    """A workflow that plays an issue or a request starts, on issues, from their titles, bodies and the comments of those
+    who can write; the director's words complete them. Also return the comments left out, for the journal."""
     if flow.input != "issue_or_request" or items == [None]:
-        return request
-    parts = [_issue_text(ports, project, item) for item in items]
+        return request, []
+    parts, left_out = [], []
+    for item in items:
+        text, refused = _issue_text(ports, project, item)
+        parts.append(text)
+        left_out += refused
     if request:
         parts.append(f"## Director's words\n\n{request}")
-    return "\n\n".join(parts)
+    return "\n\n".join(parts), left_out
 
 
-def _issue_text(ports: Ports, project: str, item) -> str:
+def _issue_text(ports: Ports, project: str, item) -> tuple[str, list]:
     kind = f" ({item.type})" if item.type else ""
     parts = [f"## #{item.number} {item.title}{kind}\n\n{item.body}".strip()]
-    for comment in ports.code_host.issue_comments(project, item.number):
+    comments, left_out = writers.split(ports.code_host, project, ports.code_host.issue_comments(project, item.number))
+    for comment in comments:
         parts.append(f"### Comment by {comment.author} ({comment.created_at})\n\n{comment.body}".strip())
-    return "\n\n".join(parts)
+    return "\n\n".join(parts), left_out
 
 
 def _read_issue(ports: Ports, project: str, number: int | None):

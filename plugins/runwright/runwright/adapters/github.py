@@ -16,6 +16,7 @@ from runwright.ports.code_host import (Issue, IssueComment, PullRequest, RateLim
 NEXT_GLOBAL_ID = "X-Github-Next-Global-ID: 1"  # the issue and field IDs in the current format
 GREEN_CONCLUSIONS = {"SUCCESS", "NEUTRAL", "SKIPPED"}
 FAILED_STATES = {"FAILURE", "ERROR"}
+WRITE_PERMISSIONS = {"admin", "write"}
 FAILED_LOG_TAIL = 4000  # the end of the log of a red check, like OUTPUT_TAIL of the actions
 SECONDARY_LIMIT_SECONDS = 60  # the pause when GitHub does not say when the limit falls (secondary limit)
 
@@ -304,6 +305,12 @@ class GitHub:
         comments = self._paginated(f"repos/{project}/pulls/{pr}/comments")
         return [_review_from(item, comments) for item in sorted(counted, key=lambda item: item["submitted_at"])]
 
+    def can_write(self, project: str, login: str) -> bool:
+        """`permission` maps the role maintain to `write` and triage to `read`. Never cached: a removed right counts at
+        once."""
+        answer = json.loads(self._run(["api", f"repos/{project}/collaborators/{login}/permission"]))
+        return answer["permission"] in WRITE_PERMISSIONS
+
     def rate_limited_until(self) -> float | None:
         """The end (epoch) of the current rate limit, `None` if there is none (any more)."""
         if self._limit is not None and self._clock() < self._limit.until:
@@ -460,7 +467,8 @@ def _pull_request_from(item: dict) -> PullRequest:
 def _review_from(item: dict, comments: list[dict]) -> Review:
     mine = [ReviewComment(c["path"], c.get("line") or c.get("original_line"), c.get("body") or "")
             for c in comments if c.get("pull_request_review_id") == item["id"]]
-    return Review(item["id"], without_prefix(item.get("body") or ""), item["submitted_at"], mine)
+    return Review(item["id"], without_prefix(item.get("body") or ""), item["submitted_at"], mine,
+                  (item.get("user") or {}).get("login", ""), item.get("html_url", ""))
 
 
 def _ci_verdict(checks: list[dict]) -> str:

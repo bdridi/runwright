@@ -39,9 +39,15 @@ shaping runs, hard-coded Opportunity -> qualify). The monitor polls GitHub field
    or a Capability.
 5. **`rework` replays without the engine.** `last` is a reserved cell value (no workflow may be named `last`). The
    last workflow is the latest run whose `issue` is the issue. The instruction is the issue's comments created after
-   that run ended (Runwright and the director may share one GitHub account: select by time, never by author), read
-   through a new code-host method with its `fake`, and seeded in `state.context["instructions"]` at launch, as
-   `resume` does. A live run waiting at a gate gets `revise` from the monitor, as `approved` gives `approve`.
+   that run ended, written by someone who can write to the repository, read through a new code-host method with its
+   `fake`, and seeded in `state.context["instructions"]` at launch, as `resume` does. A live run waiting at a gate
+   gets `revise` from the monitor, as `approved` gives `approve`.
+
+   **Amended 2027-01-02 (building of #367):** the comments were selected by time only, never by author, because
+   Runwright and the director may share one GitHub account; an outside account's comment then reached a worker as the
+   director's words. They are now selected by time, then by the author's permission (`can_write` of the code host),
+   never by the author's name: a shared account can write, so it is still heard. A comment whose author cannot write,
+   or whose permission cannot be read, is left out and journaled, without its text.
 
 ## Consequences
 

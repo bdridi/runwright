@@ -65,6 +65,8 @@ class Review:
     body: str
     submitted_at: str
     comments: list[ReviewComment] = field(default_factory=list)
+    author: str = ""
+    url: str = ""
 
 
 def asks_for_changes(state: str, body: str, by_pr_author: bool) -> bool:
@@ -115,6 +117,7 @@ class CodeHost(Protocol):
     def merge(self, project: str, pr: int) -> None: ...
     def change_requests(self, project: str, pr: int) -> list[Review]: ...  # those that count, oldest first
     def pull_request(self, project: str, pr: int) -> PullRequest: ...
+    def can_write(self, project: str, login: str) -> bool: ...  # write, maintain or admin, as the host says it now
     def issue_types(self, project: str) -> list[str]: ...  # the names of the repo's issue types
     def issue_field_options(self, project: str) -> dict[str, list[str]]: ...  # fields of the owner: values
     def secret_names(self, project: str) -> list[str]: ...  # the repo's Actions secrets (names only)

@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 from runwright import (building, capacity, costs, defects, dock, doctor_report, escalations, launch as launching, rework,
-                       routing, triggers, waiting_snapshot)
+                       routing, triggers, waiting_snapshot, writers)
 from runwright.round_cache import RoundCache
 from runwright.config import REWORK, dock_state, project_config, queue_settings, registered_projects, release_notes
 
@@ -313,7 +313,7 @@ def _approve_merged(ports, run: dict) -> list[str]:
 
 
 def _revise_on_review(ports, run: dict) -> list[str]:
-    """The director's reviews not yet handled make a single `revise`; each is noted, once and for all."""
+    """The reviews not yet handled of those who can write make a single `revise`; each is noted, once and for all."""
     found = _unhandled_reviews(ports, run)
     if not found:
         return []
@@ -326,11 +326,22 @@ def _revise_on_review(ports, run: dict) -> list[str]:
 
 
 def _unhandled_reviews(ports, run: dict) -> list[tuple]:
-    """(project, PR, review) of all the run's PRs, the oldest first."""
+    """(project, PR, review) to relay, from all the run's PRs, the oldest first."""
     found = [(project, pr, review) for project, pr in _pull_requests(run)
-             for review in ports.code_host.change_requests(project, pr)
-             if _last_fact(ports.store, run["id"], _review_key(run, project, pr, review)) is None]
+             for review in _reviews_to_relay(ports, run, project, pr)]
     return sorted(found, key=lambda one: one[2].submitted_at)
+
+
+def _reviews_to_relay(ports, run: dict, project: str, pr: int) -> list:
+    """The unhandled reviews of those who can write. The others are journaled; one whose permission could not be read
+    stays unhandled, so that it leaves once the code host answers."""
+    unhandled = [review for review in ports.code_host.change_requests(project, pr)
+                 if _last_fact(ports.store, run["id"], _review_key(run, project, pr, review)) is None]
+    passed, left_out = writers.split(ports.code_host, project, unhandled)
+    writers.journal(ports.store, run["id"], run["node"], left_out)
+    for refused in (one.text for one in left_out if not one.unreadable):
+        _remember_fact(ports.store, run["id"], _review_key(run, project, pr, refused), "review.handled")
+    return passed
 
 
 def _review_key(run: dict, project: str, pr: int, review) -> str:
@@ -399,8 +410,10 @@ def _rework_waiting_run(ports, queue: dict, run: dict, escalation: dict) -> list
     issue = ports.code_host.get_issue(run["project"], run["issue"])
     if str(issue.fields.get(queue["field"]) or "").lower() != REWORK:
         return None
-    comments = rework.comments_since(ports.code_host, run["project"], run["issue"], began["at"])
-    remedy = rework.remedy_for(escalation, rework.instruction(run["issue"], comments, "this run began waiting"))
+    comments, left_out = rework.comments_since(ports.code_host, run["project"], run["issue"], began["at"])
+    writers.journal(ports.store, run["id"], run["node"], left_out)
+    text = rework.instruction(run["issue"], comments, left_out, "this run began waiting")
+    remedy = rework.remedy_for(escalation, text)
     ports.mail.send(f"run:{run['id']}", "remedy", remedy, SENDER)
     done = [f"sent the director's rework to run:{run['id']} ({remedy['remedy']})"]
     return done + _mark_status(ports, queue, run, "in_progress", fact)

@@ -5,8 +5,9 @@ run that waits) chain it.
 """
 
 from datetime import datetime
+from typing import NamedTuple
 
-from runwright import choices, issue_block
+from runwright import choices, issue_block, writers
 from runwright.triggers import Route
 from runwright.workflow import LAST
 
@@ -41,21 +42,24 @@ def ended_at(store, run_id: str) -> str | None:
     return (finished or events)[-1]["at"] if events else None
 
 
-def comments_since(code_host, project: str, number: int, since: str | None) -> list:
-    """The issue's comments created after `since`, oldest first, but the choices comment. Time decides, never the author
-    (Runwright and the director may share an account); instants compare as dates, the store writes milliseconds, GitHub
-    does not."""
+def comments_since(code_host, project: str, number: int, since: str | None) -> tuple[list, list]:
+    """The issue's comments created after `since`, oldest first, but the choices comment: those of who can write, then
+    those left out (`writers.split`). The permission decides, never the name (Runwright and the director may share an
+    account); instants compare as dates, the store writes milliseconds, GitHub does not."""
     comments = [comment for comment in code_host.issue_comments(project, number)
                 if not choices.is_comment(comment.body)]
-    if since is None:
-        return comments
-    return [comment for comment in comments
-            if datetime.fromisoformat(comment.created_at) > datetime.fromisoformat(since)]
+    if since is not None:
+        comments = [comment for comment in comments
+                    if datetime.fromisoformat(comment.created_at) > datetime.fromisoformat(since)]
+    return writers.split(code_host, project, comments)
 
 
-def instruction(number: int, comments: list, since_what: str) -> str:
+def instruction(number: int, comments: list, left_out: list, since_what: str) -> str:
     """The instruction (in English) a rework holds: the director's comments, or what is needed to read the issue
     again."""
+    if not comments and left_out:
+        return (f"The director sent #{number} back (rework). The comments on the issue since {since_what} were left "
+                "out, their authors' write permission not being confirmed: read the issue again and redo the work.")
     if not comments:
         return (f"The director sent #{number} back (rework) with no new comment on the issue: "
                 "read the issue again and redo the work.")
@@ -64,13 +68,19 @@ def instruction(number: int, comments: list, since_what: str) -> str:
             "oldest first:\n\n" + "\n\n".join(blocks))
 
 
-def instruction_after_last_run(ports, project: str, number: int) -> str | None:
-    """The instruction since the end of the issue's last run; None when it has no run."""
+class Rework(NamedTuple):
+    """What a run that replays the issue is given, and the comments left out, for its journal."""
+    instruction: str | None = None
+    left_out: tuple | list = ()
+
+
+def instruction_after_last_run(ports, project: str, number: int) -> Rework:
+    """The rework since the end of the issue's last run; without an instruction when it has no run."""
     run = last_run(ports.store, project, number)
     if run is None:
-        return None
-    comments = comments_since(ports.code_host, project, number, ended_at(ports.store, run["id"]))
-    return instruction(number, comments, f"the last run ({run['id']}) ended")
+        return Rework()
+    comments, left_out = comments_since(ports.code_host, project, number, ended_at(ports.store, run["id"]))
+    return Rework(instruction(number, comments, left_out, f"the last run ({run['id']}) ended"), left_out)
 
 
 def remedy_for(escalation: dict, text: str) -> dict:

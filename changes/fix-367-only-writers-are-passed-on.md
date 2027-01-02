@@ -1,0 +1,1 @@
+Only the reviews and comments of people who can write to the repository (write, maintain or admin) reach a worker; the others are left out and named in the run's journal, without their text, and so is any whose author's permission cannot be read.
