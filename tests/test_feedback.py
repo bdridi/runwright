@@ -1,0 +1,126 @@
+"""Tests of `runwright feedback`: what an outside machine sends about Runwright (docs/architecture.md §8.2.1)."""
+
+import io
+import tempfile
+import tomllib
+import unittest
+from contextlib import redirect_stderr, redirect_stdout
+from pathlib import Path
+from unittest import mock
+
+from runwright import cli, defects, feedback
+from runwright.adapters.fake_code_host import FakeCodeHost
+from runwright.adapters.fake_mail import FakeMail
+from runwright.adapters.fake_sessions import FakeSessions
+from runwright.adapters.fake_worktrees import FakeWorktrees
+from runwright.adapters.sqlite_store import SqliteStore
+from runwright.engine import Ports
+from tests import PLUGIN
+
+HOME = "bdridi/runwright"
+WRITES = ("create_issue", "comment", "add_label", "set_field", "edit_body")
+
+
+class FeedbackCase(unittest.TestCase):
+    def setUp(self):
+        self.config = tomllib.loads((PLUGIN / "config" / "default.toml").read_text())
+        self.host, self.store = FakeCodeHost(), SqliteStore(":memory:")
+        self.addCleanup(self.store.close)
+        self.ports = Ports(self.host, mail := FakeMail(), FakeWorktrees(), FakeSessions(mail), self.store, self.config)
+        version = mock.patch("runwright.defects.plugin_version", return_value="0.99.0")
+        version.start()
+        self.addCleanup(version.stop)
+
+    def written(self, **changes):
+        fields = {"kind": "defect", "title": "the proof passes without running",
+                  "seen": "The proof returned ok in 2 ms.\n", "expected": "The proof runs the tests.\n"}
+        return feedback.Feedback(**{**fields, **changes})
+
+    def send(self, **changes):
+        return feedback.send_feedback(self.ports, self.config, self.written(**changes))
+
+    def escalated_run(self):
+        self.store.save_run({"id": "build-44-ab12", "workflow": "build", "family": "building",
+                             "project": "acme/orchard", "issue": 44, "trust": "full", "node": "code",
+                             "status": "escalated"})
+        self.store.append("build-44-ab12", "run_started", None, {"workflow": "build", "version": "0.98.0"})
+        self.store.append("build-44-ab12", "escalation", "code",
+                          {"cause": "repos.unknown", "context": "no repo for the pears"})
+
+    def writes(self):
+        return [call for call in self.host.calls if call[0] in WRITES]
+
+
+class TestPreview(FeedbackCase):
+    def test_the_exact_public_text_is_shown(self):
+        """@feedback-C2"""
+        shown = self.send(reproduce="1. Launch a build.\n")
+        self.assertIn(f"a new issue on {HOME}", shown)
+        self.assertIn("[feedback] the proof passes without running\n\n"
+                      "## Kind\n\ndefect\n\n"
+                      "## Seen\n\nThe proof returned ok in 2 ms.\n\n"
+                      "## Expected\n\nThe proof runs the tests.\n\n"
+                      "## To reproduce\n\n1. Launch a build.\n\n"
+                      "## Context\n\n- Runwright: 0.99.0\n", shown)
+
+    def test_nothing_is_created_on_github(self):
+        """@feedback-C2"""
+        self.send()
+        self.assertEqual(self.writes(), [])
+
+    def test_a_run_gives_its_workflow_node_cause_and_signature_and_nothing_else(self):
+        """@feedback-C2"""
+        self.escalated_run()
+        shown = self.send(run="build-44-ab12")
+        self.assertIn("## Context\n\n- Runwright: 0.98.0\n- Workflow: build\n- Node: code\n"
+                      "- Escalation cause: repos.unknown\n\n"
+                      '```toml # runwright\nsignature = "repos.unknown@build.code"\n```', shown)
+        for private in ("build-44-ab12", "orchard", "#44", "pears", "run_started"):
+            with self.subTest(private=private):
+                self.assertNotIn(private, shown)
+
+    def test_a_feedback_without_what_it_needs_is_refused(self):
+        """@feedback-C2"""
+        for changes, reason in (({"seen": " \n"}, "Seen"), ({"expected": ""}, "Expected"), ({"title": " "}, "title"),
+                                ({"title": "one\ntwo"}, "title"), ({"run": "build-1-ffff"}, "unknown run")):
+            with self.subTest(changes=changes), self.assertRaisesRegex(defects.DefectRefused, reason):
+                self.send(**changes)
+
+    def test_without_a_home_for_runwright_s_defects_it_is_refused(self):
+        """@feedback-C2"""
+        self.config["defects"].pop("home")
+        with self.assertRaisesRegex(defects.DefectRefused, r"\[defects\] home"):
+            self.send()
+
+
+class CommandCase(FeedbackCase):
+    def setUp(self):
+        super().setUp()
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.folder = Path(folder.name)
+        (self.folder / "seen.md").write_text("The proof returned ok in 2 ms.\n")
+        (self.folder / "expected.md").write_text("The proof runs the tests.\n")
+
+    def command(self, *more):
+        arguments = ["feedback", "--kind", "defect", "--title", "the proof passes without running",
+                     "--seen-file", str(self.folder / "seen.md"),
+                     "--expected-file", str(self.folder / "expected.md"), *more]
+        out, err = io.StringIO(), io.StringIO()
+        with redirect_stdout(out), redirect_stderr(err):
+            code = cli.main(arguments, wiring=lambda _: (self.ports, self.config))
+        return code, out.getvalue(), err.getvalue()
+
+
+class TestCommand(CommandCase):
+    def test_the_command_shows_the_preview_of_its_files(self):
+        """@feedback-C2"""
+        (self.folder / "steps.md").write_text("1. Launch a build.\n")
+        code, out, _ = self.command("--reproduce-file", str(self.folder / "steps.md"))
+        self.assertEqual(code, 0)
+        self.assertIn("## To reproduce\n\n1. Launch a build.", out)
+        self.assertEqual(self.writes(), [])
+
+
+if __name__ == "__main__":
+    unittest.main()
