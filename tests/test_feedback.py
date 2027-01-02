@@ -93,6 +93,43 @@ class TestPreview(FeedbackCase):
             self.send()
 
 
+class TestPrivateDetails(FeedbackCase):
+    def setUp(self):
+        super().setUp()
+        self.config["projects"] = {"grove": {"project": "acme/orchard", "path": "/work/orchard"}}
+
+    def refusal(self, **changes) -> str:
+        with self.assertRaises(defects.DefectRefused) as refused:
+            self.send(**changes)
+        return str(refused.exception)
+
+    def test_every_private_detail_is_said_with_its_place_in_one_refusal(self):
+        """@feedback-C3"""
+        reason = self.refusal(title="grove breaks", seen="Fine.\nSee /Users/ann/x", expected="ann@example.com",
+                              reproduce="In orchard.")
+        for line in ("Title, line 1: the project name 'grove'", "Seen, line 2: the folder path '/Users/ann/x'",
+                     "Expected, line 1: the email address 'ann@example.com'",
+                     "To reproduce, line 1: the project name 'orchard'"):
+            with self.subTest(line=line):
+                self.assertIn(line, reason)
+        self.assertNotIn("without --run", reason)
+
+    def test_a_name_in_what_the_run_gives_says_to_run_again_without_it(self):
+        """@feedback-C3"""
+        self.escalated_run()
+        self.store.append("build-44-ab12", "escalation", "code",
+                          {"cause": "question", "context": "developer asks product: is orchard ready?"})
+        reason = self.refusal(run="build-44-ab12")
+        self.assertIn("Signature, line 1: the project name 'orchard'", reason)
+        self.assertIn("run again without --run", reason)
+
+    def test_the_project_of_the_run_is_private_even_unregistered(self):
+        """@feedback-C3"""
+        self.config["projects"] = {}
+        self.escalated_run()
+        self.assertIn("the project name 'orchard'", self.refusal(seen="In orchard.", run="build-44-ab12"))
+
+
 class CommandCase(FeedbackCase):
     def setUp(self):
         super().setUp()

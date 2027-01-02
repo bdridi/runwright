@@ -4,7 +4,7 @@ feedback`): a public text in a fixed format, shown before anything is sent (docs
 
 from dataclasses import dataclass
 
-from runwright import defects, issue_block
+from runwright import defects, issue_block, private_details
 
 KINDS = ("defect", "idea", "question")
 
@@ -24,6 +24,7 @@ def send_feedback(ports, config: dict, feedback: Feedback) -> str:
     home = _home(config)
     _check(feedback)
     context = _public_context(ports, feedback.run)
+    _refuse_private_details(ports, config, home, feedback, context)
     return _preview(home, _title(feedback), _body(feedback, context))
 
 
@@ -45,6 +46,23 @@ def _public_context(ports, run_id: str | None) -> dict:
     """What of the run may be public: never its id, project, issue, escalation's context nor journal."""
     context = defects.run_context(ports, run_id)
     return {key: context[key] for key in ("version", "workflow", "node", "cause", "signature") if context.get(key)}
+
+
+def _refuse_private_details(ports, config: dict, home: str, feedback: Feedback, context: dict) -> None:
+    """The texts of the feedback and of its run are checked, not the fixed words of the format."""
+    run_project = ports.store.load_run(feedback.run)["project"] if feedback.run else None
+    names = private_details.project_names(config, home, run_project)
+    texts = {"Title": feedback.title, "Seen": feedback.seen, "Expected": feedback.expected,
+             "To reproduce": feedback.reproduce}
+    of_the_run = {"Context (workflow)": context.get("workflow", ""), "Context (node)": context.get("node", ""),
+                  "Context (cause)": context.get("cause", ""), "Signature": context.get("signature", "")}
+    signature = context.get("signature", "")
+    found = private_details.find(texts, names, signature)
+    found_in_the_run = private_details.find(of_the_run, names, signature)
+    if found or found_in_the_run:
+        advice = "\nThe context and the signature come from the run: run again without --run." if found_in_the_run else ""
+        raise defects.DefectRefused("private details in the text, nothing was sent:\n"
+                                    + "\n".join(found + found_in_the_run) + advice)
 
 
 def _title(feedback: Feedback) -> str:
