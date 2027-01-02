@@ -724,7 +724,10 @@ machine**). It is public, and it enters no queue.
 - **Preview, then confirmation**: without `--confirm`, the command prints the target, the exact text and a code, the
   fingerprint of both, and sends nothing. `--confirm <code>` builds the text again and sends it only if the code is still
   the same: otherwise (a file edited, a duplicate filed meanwhile) it sends nothing and shows the new preview.
-- **Sending**: `create_issue` with no label, type nor field, or `comment`; the command prints the link.
+- **Sending**: `create_issue` with no label, type nor field, or `comment`; the command prints the link. Without a
+  signature, `--confirm` first reads the open issues of the home: one with the same title and body (line endings and
+  outer blanks aside) means it is already filed, so nothing is created and the command gives its link. When they cannot
+  be read, nothing is sent. The preview does not look for it.
 
 ### 8.3 The release on merge (`tools/release.py`, `bin/release`, `.github/workflows/release.yml`)
 
