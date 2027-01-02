@@ -59,6 +59,8 @@ plugins/runwright/              the plugin, exactly as a user receives it, publi
     trust.py                      the trust levels and the policy of each gate, resolved at launch (§4.1)
     filing.py                     `runwright file-issue` without an observation: an ordinary issue, of any type
     defects.py                    `runwright file-issue`: signature, deduplication, recurrence, template (§8.2)
+    feedback.py                   `runwright feedback`: what an outside machine sends about Runwright (§8.2.1)
+    private_details.py            what a public text must not hold: a registered project, a folder, an email (§8.2.1)
     monitor.py                    the monitor loop: two cadences (§8), its probes (§13)
     round_cache.py                the code host reads of a monitor round, made once: one list of open issues per project
     costs.py                      the cost of the sessions: workers of a run, interactive shaping, steering (§7.1)
@@ -573,6 +575,7 @@ questions(ask_id TEXT PRIMARY KEY, run TEXT, unit TEXT, addressee TEXT, question
 | `runwright launch <workflow> --project <p> [--issue N [M ...] \| --request "..."] [--trust t] [--gate g=p ...] [--caller c]` | first-mate, captain | several issues only for an `issue_or_request` workflow (the run's issue is the first); checks the capacity of the workflow's family (§8.5) and the owner, freezes trust and gates (§4.1), creates the run, opens it (`runwright run <id>`) in a tmux window of its project's session, on Runwright's own tmux server; refuses in English with the reason, among others without a free lane (`<project> has no free <family> lane: … is N (<layer>)`, `the machine has no free <family> lane: …`), when the lane config is in error (`machine_lanes` outside the machine, `lanes` above it), when an agent tool of the roles does not trust a repository of the project yet (`runwright trust`, naming it; what cannot be read refuses nothing), and when the last run of the issue is parked and can be resumed. Refused to the session of a worker (`RUNWRIGHT_WORKER` set), whatever `--caller` says, before anything is created: a role inside a run never launches nor resumes a run. |
 | `runwright file-issue (--runwright \| --project <p>) --type Bug\|Task\|Feature\|Opportunity\|Idea\|Need\|Spike --title t [--body t \| --body-file f] [--status proposed\|ready\|none] [--size tiny\|small\|medium\|large] [--milestone m] [--label l ...] [--trust t]` | first-mate, captain, product, director | files an ordinary issue (`--milestone` is a release, never a mission: the captain then runs `mission add`): the text as is then `## Context` (a text already ending with a `## Context` section gets its lines there, no second heading), label `filed-by:<caller>`, `proposed` by default, no status for an Idea or a Need, the `--label`s given at creation (an unknown one files nothing), no signature nor deduplication (`runwright/filing.py`) |
 | `runwright file-issue (--runwright \| --project <p>) --type Bug\|Task --title t --observation-file f --recommendation-file f [--run r] [--signature s] [--trust t] [--repos ...]` | first-mate, captain | files a defect (§8.2) |
+| `runwright feedback --kind defect\|idea\|question --title t --seen-file f --expected-file f [--reproduce-file f] [--run r] [--confirm <code>]` | first-mate, captain, director | shows the exact public text and its code; with `--confirm <code>`, sends that text to `[defects] home` (§8.2.1) |
 | `runwright rework --project <p> --issue N [--anyway] [--caller c]` | director, first-mate, captain | sets the status `rework` on the issue (the monitor relaunches its last workflow, the command launches nothing); refuses while a live `spike` names it as `source` (`rework.running_spikes`), one line per spike, unless `--anyway` |
 | `runwright migrate-fields --project <p> [--status-from "Runwright status"] [--mode-from Mode]` | director | copies the old fields and `size`/`trust`/`mode` of the block into the `[fields]` fields (`review` → `to-approve`, S/M/L → small/medium/large), open and closed issues, without overwriting, then lightens the block; only when docked and without a live run, and refused if a field renamed in `[fields]` does not exist |
 | `runwright run <id>` | the run's terminal | plays the run to its end; on a `failed` run, first puts it back on its last state (the node where it was, without replaying the past nodes) and sends its escalation again if it was at a gate; before it plays, stops each worker the journal says it started and its state no longer awaits (its process died before noting it): the one it awaits is kept, no second one starts beside it |
@@ -698,6 +701,29 @@ The first-mate and the captains never fix a defect themselves: they file it. `ru
 signatures of the closed defects of that repo every `[defects] recheck_minutes`; a new escalation carrying
 one of them, seen on a version that contains the fix (or whose fix is unknown), sends
 `defect.recurred` to the first-mate, once per issue and per run: it files it again, which reopens it.
+
+#### 8.2.1 Feedback (`runwright/feedback.py`)
+
+A **feedback** is what a machine sends to Runwright's repo when its GitHub account cannot write there (an **outside
+machine**). It is public, and it enters no queue.
+
+- **Who goes through it**: when the target of `file-issue` is `[defects] home`, named by `--runwright` or by
+  `--project`, the command first reads `codeHost.permission(project)` (`read`, `triage`, `write`, `maintain` or
+  `admin`). `write` and above files as in §8.2; below, nothing is filed and the refusal names `runwright feedback`. When
+  the permission cannot be read, nothing is filed either. `runwright feedback` itself asks for no permission.
+- **Format**: title `[feedback] <one sentence>`; body `Kind`, `Seen`, `Expected`, `To reproduce` (when given), `Context`
+  (version, then with `--run` the workflow, the node and the cause of the last escalation) and the
+  ```` ```toml # runwright ```` block, which holds `signature` only. Never the run's id, its project, its issue, the
+  context of its escalation nor its journal. Without Seen or Expected, refused.
+- **Private details** (`runwright/private_details.py`): refused, with the place of each one, when the title, a section, a
+  value of the context or the signature holds the name of a registered project (alias, `owner/repo` or repo; the names
+  of `[defects] home` excepted) or of the run's project, the path of a folder, or an email address.
+- **Duplicates**: the open issues of the home (`open_issues`) whose block holds the same signature, whatever their
+  labels. One found: the same text is proposed as a comment on it, the lowest number first. A closed one does not count.
+- **Preview, then confirmation**: without `--confirm`, the command prints the target, the exact text and a code, the
+  fingerprint of both, and sends nothing. `--confirm <code>` builds the text again and sends it only if the code is still
+  the same: otherwise (a file edited, a duplicate filed meanwhile) it sends nothing and shows the new preview.
+- **Sending**: `create_issue` with no label, type nor field, or `comment`; the command prints the link.
 
 ### 8.3 The release on merge (`tools/release.py`, `bin/release`, `.github/workflows/release.yml`)
 
