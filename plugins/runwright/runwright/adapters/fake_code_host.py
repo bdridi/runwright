@@ -79,7 +79,8 @@ class FakeCodeHost:
         if unknown:
             raise KeyError(f"label {unknown[0]!r} not found in {project}")
         issue = self.add_issue(project, self._next, title, body=body, type=type, milestone=milestone,
-                               blocked_by=list(blocked_by or []), labels=list(labels or []))
+                               blocked_by=list(blocked_by or []), labels=list(labels or []),
+                               url=f"https://fake/{project}/issues/{self._next}")
         return issue
 
     def find_issue_by_title(self, project, title):

@@ -1,6 +1,7 @@
 """Tests of `runwright feedback`: what an outside machine sends about Runwright (docs/architecture.md §8.2.1)."""
 
 import io
+import re
 import tempfile
 import tomllib
 import unittest
@@ -161,6 +162,65 @@ class TestDuplicate(FeedbackCase):
                 self.send_from_the_run()
 
 
+class TestSending(FeedbackCase):
+    def code(self, shown: str) -> str:
+        return re.search(r"--confirm (\w+)", shown).group(1)
+
+    def confirmed(self, **changes) -> str:
+        return self.send(confirm=self.code(self.send(**changes)), **changes)
+
+    def known(self):
+        body = '```toml # runwright\nsignature = "repos.unknown@build.code"\n```\n'
+        return self.host.add_issue(HOME, 9, "seen before", body=body)
+
+    def test_one_issue_is_created_without_label_type_nor_field_and_its_link_is_given(self):
+        """@feedback-C1"""
+        said = self.confirmed()
+        [issue] = self.host.issues.values()
+        self.assertEqual(issue.title, "[feedback] the proof passes without running")
+        self.assertIn("## Seen\n\nThe proof returned ok in 2 ms.", issue.body)
+        self.assertEqual((issue.labels, issue.type, issue.fields), ([], None, {}))
+        self.assertEqual([call[0] for call in self.writes()], ["create_issue"])
+        self.assertIn(f"https://fake/{HOME}/issues/{issue.number}", said)
+
+    def test_a_known_defect_gets_the_comment_shown(self):
+        """@feedback-C4"""
+        self.known()
+        self.escalated_run()
+        said = self.confirmed(run="build-44-ab12")
+        [(project, number, comment)] = self.host.comments
+        self.assertEqual((project, number), (HOME, 9))
+        self.assertTrue(comment.startswith("[feedback] the proof passes without running\n\n## Kind"), comment)
+        self.assertEqual([call[0] for call in self.writes()], ["comment"])
+        self.assertIn(f"https://fake/{HOME}/issues/9#issuecomment-1", said)
+
+    def test_a_text_changed_after_the_preview_is_not_sent_and_is_shown_again(self):
+        """@feedback-C2"""
+        code = self.code(self.send())
+        with self.assertRaises(defects.DefectRefused) as refused:
+            self.send(confirm=code, seen="Something else.")
+        self.assertIn("Something else.", str(refused.exception))
+        self.assertNotEqual(self.code(str(refused.exception)), code)
+        self.assertEqual(self.writes(), [])
+
+    def test_a_duplicate_filed_after_the_preview_is_not_sent(self):
+        """@feedback-C4"""
+        self.escalated_run()
+        code = self.code(self.send(run="build-44-ab12"))
+        self.known()
+        with self.assertRaisesRegex(defects.DefectRefused, "as a comment on #9"):
+            self.send(run="build-44-ab12", confirm=code)
+        self.assertEqual(self.writes(), [])
+
+    def test_an_error_while_sending_says_it_may_have_been_sent(self):
+        code = self.code(self.send())
+        with mock.patch.object(self.host, "create_issue", side_effect=RuntimeError("HTTP 502")):
+            with self.assertRaises(defects.DefectRefused) as refused:
+                self.send(confirm=code)
+        self.assertIn("may have been sent", str(refused.exception))
+        self.assertNotIn("nothing was sent", str(refused.exception).lower())
+
+
 class CommandCase(FeedbackCase):
     def setUp(self):
         super().setUp()
@@ -181,6 +241,22 @@ class CommandCase(FeedbackCase):
 
 
 class TestCommand(CommandCase):
+    def test_the_command_sends_the_text_of_its_preview(self):
+        """@feedback-C1"""
+        _, shown, _ = self.command()
+        code, out, _ = self.command("--confirm", re.search(r"--confirm (\w+)", shown).group(1))
+        self.assertEqual(code, 0)
+        self.assertIn(f"https://fake/{HOME}/issues/", out)
+
+    def test_a_file_edited_after_the_preview_sends_nothing(self):
+        """@feedback-C2"""
+        _, shown, _ = self.command()
+        (self.folder / "seen.md").write_text("Edited.\n")
+        code, _, err = self.command("--confirm", re.search(r"--confirm (\w+)", shown).group(1))
+        self.assertEqual(code, 1)
+        self.assertIn("Edited.", err)
+        self.assertEqual(self.writes(), [])
+
     def test_the_command_shows_the_preview_of_its_files(self):
         """@feedback-C2"""
         (self.folder / "steps.md").write_text("1. Launch a build.\n")

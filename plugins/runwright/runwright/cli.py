@@ -184,7 +184,7 @@ def _feedback(args, wiring) -> int:
     written = feedbacks.Feedback(kind=args.kind, title=args.title, seen=_read_text(args.seen_file),
                                  expected=_read_text(args.expected_file),
                                  reproduce=_read_text(args.reproduce_file) if args.reproduce_file else "",
-                                 run=args.run)
+                                 run=args.run, confirm=args.confirm)
     print(feedbacks.send_feedback(ports, config, written))
     return 0
 
@@ -1176,6 +1176,7 @@ def _add_feedback(commands) -> None:
     sub.add_argument("--expected-file", required=True, help="what should have happened (markdown, in English)")
     sub.add_argument("--reproduce-file", help="the steps to reproduce, when known")
     sub.add_argument("--run", help="the run where you saw it: its workflow, node and cause are added")
+    sub.add_argument("--confirm", metavar="CODE", help="send the text the preview showed under this code")
 
 
 def _add_run_commands(commands) -> None:

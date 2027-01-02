@@ -2,11 +2,13 @@
 feedback`): a public text in a fixed format, shown before anything is sent (docs/architecture.md §8.2.1).
 """
 
+import hashlib
 from dataclasses import dataclass
 
 from runwright import defects, issue_block, private_details
 
 KINDS = ("defect", "idea", "question")
+CODE_LENGTH = 12
 
 
 @dataclass
@@ -17,16 +19,24 @@ class Feedback:
     expected: str
     reproduce: str = ""
     run: str | None = None
+    confirm: str | None = None  # the code of the preview: what it showed, and nothing else, is sent
 
 
 def send_feedback(ports, config: dict, feedback: Feedback) -> str:
-    """Show the exact text that would be public on `[defects] home`; send nothing."""
+    """Show the exact text that would be public on `[defects] home`; send it only when `confirm` is its code."""
     home = _home(config)
     _check(feedback)
     context = _public_context(ports, feedback.run)
     _refuse_private_details(ports, config, home, feedback, context)
     known = _open_issue_with(ports, home, context.get("signature"))
-    return _preview(home, known, _title(feedback), _body(feedback, context))
+    title, body = _title(feedback), _body(feedback, context)
+    code = _code(known, title, body)
+    if feedback.confirm is None:
+        return _preview(home, known, title, body, code)
+    if feedback.confirm != code:
+        raise defects.DefectRefused("this code is not the one of the text, nothing was sent. The text has changed, or "
+                                    f"its target:\n\n{_preview(home, known, title, body, code)}")
+    return _send(ports, home, known, title, body)
 
 
 def _home(config: dict) -> str:
@@ -96,6 +106,25 @@ def _open_issue_with(ports, home: str, signature: str | None):
     return min(holding, key=lambda issue: issue.number, default=None)
 
 
-def _preview(home: str, known, title: str, body: str) -> str:
+def _code(known, title: str, body: str) -> str:
+    """The fingerprint of what the preview shows: the target, the title and the body."""
+    shown = "\n".join((f"#{known.number}" if known else "new issue", title, body))
+    return hashlib.sha256(shown.encode()).hexdigest()[:CODE_LENGTH]
+
+
+def _preview(home: str, known, title: str, body: str, code: str) -> str:
     where = f"as a comment on #{known.number} of {home} ({known.url})" if known else f"as a new issue on {home}"
-    return f"Nothing was sent. This text would be public, {where}:\n\n{title}\n\n{body}"
+    return (f"Nothing was sent. This text would be public, {where}; `--confirm {code}` sends it:\n\n"
+            f"{title}\n\n{body}")
+
+
+def _send(ports, home: str, known, title: str, body: str) -> str:
+    try:
+        if known:
+            link = ports.code_host.comment(home, known.number, f"{title}\n\n{body}")
+            return f"Sent, as a comment on #{known.number}: {link}"
+        issue = ports.code_host.create_issue(home, title, body)
+    except Exception as error:  # the domain does not know the adapter's errors; the host may have written before it
+        raise defects.DefectRefused(f"the sending failed, but it may have been sent: look at the issues of {home} "
+                                    f"before trying again ({error})") from error
+    return f"Sent, as #{issue.number}: {issue.url}"
