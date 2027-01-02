@@ -91,7 +91,7 @@ def signature_of(cause: str, workflow: str, node: str, detail: str = "") -> str:
     """`action.error` and `question` cover many cases: their signature also holds the start of the message (`detail`)."""
     if cause == "question":
         detail = ASKED_BY.sub("", detail)
-    if cause in MESSAGE_CAUSES and (slug := _message_slug(detail)):
+    if cause in MESSAGE_CAUSES and (slug := message_slug(detail)):
         cause = f"{cause}:{slug}"
     return f"{cause}@{workflow}.{node}"
 
@@ -114,7 +114,7 @@ def version_key(version: str) -> tuple:
     return tuple(int(part) for part in re.findall(r"\d+", version or "0"))
 
 
-def _message_slug(message: str) -> str:
+def message_slug(message: str) -> str:
     """The first words of the message, without paths nor digits: they change from one run to another."""
     text = " ".join(word for word in message.lower().split() if "/" not in word)
     return "-".join(re.findall(r"[^\W\d_]+", text)[:SLUG_WORDS])

@@ -2,7 +2,7 @@
 
 import unittest
 
-from runwright import private_details
+from runwright import defects, private_details
 
 PROJECTS = {"projects": {"grove": {"project": "acme/orchard", "path": "/work/orchard"},
                          "rw": {"project": "bdridi/runwright", "path": "/work/runwright"}}}
@@ -65,6 +65,15 @@ class TestEmails(unittest.TestCase):
         """@feedback-C3"""
         signature = "question:is-orchard-ready@build.code"
         self.assertEqual(found(signature, signature=signature), ["Seen, line 1: the project name 'orchard'"])
+
+    def test_a_name_the_signature_writes_its_own_way_is_refused(self):
+        """@feedback-C3"""
+        for name in ("web_app", "app2"):
+            with self.subTest(name=name):
+                asked = f"developer asks product: is {name} ready?"
+                signature = defects.signature_of("question", "build", "code", asked)
+                self.assertIn(f"Seen, line 1: the project name '{name}'",
+                              found(signature, signature=signature, extra=f"acme/{name}"))
 
 
 if __name__ == "__main__":

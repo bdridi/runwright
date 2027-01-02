@@ -5,6 +5,7 @@
 import re
 
 from runwright.config import registry_aliases
+from runwright.defects import message_slug
 
 # a folder is absolute with at least two parts, under `~`, a `file://` URL or a Windows drive: a URL's path, a relative
 # path, a slash command and a closing tag are none of these
@@ -39,9 +40,16 @@ def _names_of(project: str, aliases: dict) -> list[str]:
 
 def _details(line: str, names: list[str], signature: str) -> list[str]:
     without_signature = line.replace(signature, "") if signature else line
-    return ([f"the project name '{name}'" for name in names if _holds_word(line, name)]
+    return ([f"the project name '{name}'" for name in names if _holds_name(line, name, signature)]
             + [f"the folder path '{path}'" for path in _FOLDER.findall(line)]
             + [f"the email address '{email}'" for email in _EMAIL.findall(without_signature)])
+
+
+def _holds_name(line: str, name: str, signature: str) -> bool:
+    """A signature writes a name its own way, without digits nor `_`: `web_app` is `web-app` there."""
+    slug = message_slug(name)
+    in_the_signature = signature and signature in line and slug and _holds_word(signature, slug)
+    return _holds_word(line, name) or bool(in_the_signature)
 
 
 def _holds_word(line: str, word: str) -> bool:
