@@ -20,6 +20,7 @@ TYPES = ("Bug", "Task")
 JOURNAL_EVENTS = 12  # the last events of the run, attached to the issue
 SLUG_WORDS = 6  # the start of the message, in the signature of an `action.error` or a `question`
 MESSAGE_CAUSES = ("action.error", "question")
+MAY_WRITE = ("write", "maintain", "admin")  # the permissions of an account that files on Runwright's repo
 ASKED_BY = re.compile(r"^\S+ asks \S+: ")  # how the run opens a question: not part of what was asked
 
 
@@ -53,6 +54,18 @@ def file_issue(ports, config: dict, defect: Defect, release_text: str = "", now:
     return _create(ports, project_config(defect.project, config), defect, signature, context, now)
 
 
+def check_may_write(ports, home: str) -> None:
+    """An account that cannot write to Runwright's repo files nothing there: it sends a feedback (§8.2.1)."""
+    try:
+        permission = ports.code_host.permission(home)
+    except Exception as error:  # the domain does not know the adapter's errors
+        raise DefectRefused(f"nothing was filed: cannot read what your GitHub account may do on {home}, try again "
+                            f"later ({error})") from error
+    if permission not in MAY_WRITE:
+        raise DefectRefused(f"nothing was filed: your GitHub account cannot write to {home}; send it with "
+                            f"`runwright feedback` (the skill /runwright:feedback)")
+
+
 def run_context(ports, run_id: str | None) -> dict:
     """What a run says about the defect: workflow, node, version, its last escalation and signature, its last events."""
     if not run_id:
@@ -78,7 +91,7 @@ def signature_of(cause: str, workflow: str, node: str, detail: str = "") -> str:
     """`action.error` and `question` cover many cases: their signature also holds the start of the message (`detail`)."""
     if cause == "question":
         detail = ASKED_BY.sub("", detail)
-    if cause in MESSAGE_CAUSES and (slug := _message_slug(detail)):
+    if cause in MESSAGE_CAUSES and (slug := message_slug(detail)):
         cause = f"{cause}:{slug}"
     return f"{cause}@{workflow}.{node}"
 
@@ -101,7 +114,7 @@ def version_key(version: str) -> tuple:
     return tuple(int(part) for part in re.findall(r"\d+", version or "0"))
 
 
-def _message_slug(message: str) -> str:
+def message_slug(message: str) -> str:
     """The first words of the message, without paths nor digits: they change from one run to another."""
     text = " ".join(word for word in message.lower().split() if "/" not in word)
     return "-".join(re.findall(r"[^\W\d_]+", text)[:SLUG_WORDS])

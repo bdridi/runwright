@@ -24,6 +24,7 @@ class FakeCodeHost:
         self.issue_types_of: dict[str, list[str]] = {}  # per project; `[]` when absent
         self.repo_labels: dict[str, set[str]] = {}  # per project; when present, a label outside it is refused
         self.secrets: dict[str, list[str]] = {}
+        self.permissions: dict[str, str] = {}  # per project; `admin` when absent
         self.non_writers: set[str] = set()  # every other login can write
         self.permission_error: str | None = None  # when set, no permission can be read
         self._next = 1
@@ -31,6 +32,9 @@ class FakeCodeHost:
         self.limited_until: float | None = None  # the end (epoch) of a simulated rate limit
 
     # ---------- programming ----------
+
+    def set_permission(self, project: str, level: str) -> None:
+        self.permissions[project] = level
 
     def add_issue(self, project: str, number: int, title: str = "", **fields) -> Issue:
         issue = Issue(number=number, title=title or f"Issue {number}", **fields)
@@ -82,7 +86,8 @@ class FakeCodeHost:
         if unknown:
             raise KeyError(f"label {unknown[0]!r} not found in {project}")
         issue = self.add_issue(project, self._next, title, body=body, type=type, milestone=milestone,
-                               blocked_by=list(blocked_by or []), labels=list(labels or []))
+                               blocked_by=list(blocked_by or []), labels=list(labels or []),
+                               url=f"https://fake/{project}/issues/{self._next}")
         return issue
 
     def find_issue_by_title(self, project, title):
@@ -228,6 +233,10 @@ class FakeCodeHost:
 
     def secret_names(self, project):
         return list(self.secrets.get(project, []))
+
+    def permission(self, project):
+        self.calls.append(("permission", project))
+        return self.permissions.get(project, "admin")
 
     def can_write(self, project, login):
         self.calls.append(("can_write", project, login))

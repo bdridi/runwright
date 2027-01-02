@@ -6,7 +6,7 @@ from tests import PLUGIN
 from tests import no_real_window  # noqa: F401 (no test of this module reaches a real application)
 
 SKILLS = PLUGIN / "skills"
-DIRECTOR_SLASH = ["init-project", "launch", "need", "setup", "shape", "upgrade"]
+DIRECTOR_SLASH = ["feedback", "init-project", "launch", "need", "setup", "shape", "upgrade"]
 
 
 class SlashCommandsTest(unittest.TestCase):
@@ -45,7 +45,7 @@ class SlashCommandsTest(unittest.TestCase):
 TERMINAL = ["doctor", "workflows", "status", "journal", "config", "dock", "sail", "resume", "remedy", "abandon", "tell",
             "dashboard", "setup", "upgrade", "migrate-fields", "rework", "attach", "bridge", "trust"]
 RUN_AND_AGENT = ["report", "ask", "progress", "run", "monitor", "statusline", "sidebar", "check", "launch", "next",
-                 "file-issue", "mission", "workspace", "publish", "instructions"]
+                 "file-issue", "feedback", "mission", "workspace", "publish", "instructions"]
 
 
 class TerminalCommandsTest(unittest.TestCase):

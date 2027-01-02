@@ -10,7 +10,7 @@ import uuid
 from dataclasses import asdict, replace
 from pathlib import Path
 
-from runwright import (actions, backlog, bridge, building, capacity, choices, commands as director_commands, config_file, defects, dock as docking, finish, folder_trust, launch as launching, machine,
+from runwright import (actions, backlog, bridge, building, capacity, choices, commands as director_commands, config_file, defects, dock as docking, feedback as feedbacks, finish, folder_trust, launch as launching, machine,
                        publish as publishing, quota, rework, doctor as doctoring, doctor_report, effective, filing,
                        drafts as issue_drafts, instructions, journal, named, routing, scope, shipyard, upgrade as upgrading, workflow as workflows,
                        specs, terminal_window, waiting_snapshot, workspace as workspaces)
@@ -145,9 +145,12 @@ def _refuse_while_spiked(ports, project: str, number: int) -> None:
 
 def _file_issue(args, wiring) -> int:
     ports, config = wiring(args.project_dir)
-    project = args.project or (config.get("defects") or {}).get("home")
+    home = (config.get("defects") or {}).get("home")
+    project = args.project or home
     if not project:
         raise CommandError("pass --project <owner/repo>, or --runwright with [defects] home in the config")
+    if home and project.casefold() == home.casefold():  # GitHub ignores the case of a repo's name
+        defects.check_may_write(ports, home)
     file = _file_defect if args.observation_file else _file_plain
     print(file(ports, config, project, args))
     return 0
@@ -177,6 +180,16 @@ def _refuse_options(args, names: tuple, what: str) -> None:
     given = [f"--{name.replace('_', '-')}" for name in names if getattr(args, name)]
     if given:
         raise CommandError(f"{what} does not take {', '.join(given)}")
+
+
+def _feedback(args, wiring) -> int:
+    ports, config = wiring(args.project_dir)
+    written = feedbacks.Feedback(kind=args.kind, title=args.title, seen=_read_text(args.seen_file),
+                                 expected=_read_text(args.expected_file),
+                                 reproduce=_read_text(args.reproduce_file) if args.reproduce_file else "",
+                                 run=args.run, confirm=args.confirm)
+    print(feedbacks.send_feedback(ports, config, written))
+    return 0
 
 
 def _migrate_fields(args, wiring) -> int:
@@ -1117,6 +1130,7 @@ def _add_launch(commands) -> None:
     sub.add_argument("--trust", help="a trust level for the work, never looser than the project's default")
     sub.add_argument("--repos", nargs="+", help="the repositories the fix touches (a project with several repos)")
     sub.add_argument("--caller", default=_caller(), help="who files (default: $RUNWRIGHT_CALLER or first-mate)")
+    _add_feedback(commands)
     sub = _command(commands, "migrate-fields", _migrate_fields, "Copy the older fields (status, Size, Trust, Mode) into the "
                                                                 "[fields] ones, open and closed issues (docked).",
                    examples=['runwright migrate-fields --project acme/orchard'])
@@ -1154,6 +1168,18 @@ def _add_launch(commands) -> None:
                    examples=['runwright abandon shape-req-eca2'])
     sub.add_argument("run_id")
     sub.add_argument("--caller", default=_caller(), help="who abandons (default: $RUNWRIGHT_CALLER or first-mate)")
+
+
+def _add_feedback(commands) -> None:
+    sub = _command(commands, "feedback", _feedback, "Show, then send, what an outside machine says about Runwright: "
+                                                    "a public issue of [defects] home, in a fixed format.")
+    sub.add_argument("--kind", required=True, choices=feedbacks.KINDS)
+    sub.add_argument("--title", required=True, help="one sentence")
+    sub.add_argument("--seen-file", required=True, help="what happened (markdown, in English)")
+    sub.add_argument("--expected-file", required=True, help="what should have happened (markdown, in English)")
+    sub.add_argument("--reproduce-file", help="the steps to reproduce, when known")
+    sub.add_argument("--run", help="the run where you saw it: its workflow, node and cause are added")
+    sub.add_argument("--confirm", metavar="CODE", help="send the text the preview showed under this code")
 
 
 def _add_run_commands(commands) -> None:

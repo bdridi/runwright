@@ -121,4 +121,5 @@ class CodeHost(Protocol):
     def issue_types(self, project: str) -> list[str]: ...  # the names of the repo's issue types
     def issue_field_options(self, project: str) -> dict[str, list[str]]: ...  # fields of the owner: values
     def secret_names(self, project: str) -> list[str]: ...  # the repo's Actions secrets (names only)
+    def permission(self, project: str) -> str: ...  # of the account on the repo: read, triage, write, maintain, admin
     def rate_limited_until(self) -> float | None: ...  # the end (epoch) of the current limit, None if there is none
