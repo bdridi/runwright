@@ -24,6 +24,8 @@ class FakeCodeHost:
         self.issue_types_of: dict[str, list[str]] = {}  # per project; `[]` when absent
         self.repo_labels: dict[str, set[str]] = {}  # per project; when present, a label outside it is refused
         self.secrets: dict[str, list[str]] = {}
+        self.non_writers: set[str] = set()  # every other login can write
+        self.permission_error: str | None = None  # when set, no permission can be read
         self._next = 1
         self.merge_states: dict[tuple[str, int], str] = {}
         self.limited_until: float | None = None  # the end (epoch) of a simulated rate limit
@@ -59,10 +61,11 @@ class FakeCodeHost:
         self.issue_threads.setdefault((project, number), []).append(posted)
 
     def add_review(self, project: str, pr: int, id: int, body: str, state: str = "CHANGES_REQUESTED",
-                   author_is_pr_author: bool = False, comments=()) -> None:
+                   author_is_pr_author: bool = False, comments=(), author: str = "director") -> None:
         """A submitted review; the dates follow the order of the additions, all PRs together."""
         submitted = sum(len(found) for found in self.reviews.values())
-        review = Review(id, body, f"{submitted:06d}", list(comments))
+        url = f"https://fake/{project}/pull/{pr}#pullrequestreview-{id}"
+        review = Review(id, body, f"{submitted:06d}", list(comments), author, url)
         self.reviews.setdefault((project, pr), []).append((state, author_is_pr_author, review))
 
     # ---------- the port ----------
@@ -225,6 +228,12 @@ class FakeCodeHost:
 
     def secret_names(self, project):
         return list(self.secrets.get(project, []))
+
+    def can_write(self, project, login):
+        self.calls.append(("can_write", project, login))
+        if self.permission_error:
+            raise RuntimeError(self.permission_error)
+        return login not in self.non_writers
 
     def rate_limited_until(self):
         return self.limited_until

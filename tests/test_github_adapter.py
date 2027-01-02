@@ -444,6 +444,20 @@ class GitHubTest(unittest.TestCase):
                             ("pr view", json.dumps({"author": {"login": "boss"}})))
         self.assertEqual(GitHub(runner).change_requests("o/r", 5), [])
 
+    def test_can_write_asks_github_for_the_permission_of_the_login(self):
+        for permission, expected in (("admin", True), ("write", True), ("read", False), ("none", False)):
+            with self.subTest(permission):
+                runner = FakeRunner(("collaborators/ana/permission", json.dumps({"permission": permission})))
+                self.assertIs(expected, GitHub(runner).can_write("o/r", "ana"))
+                self.assertEqual(["api repos/o/r/collaborators/ana/permission"], runner.commands())
+
+    def test_change_requests_carry_the_author_and_link_of_each_review(self):
+        review = {**_review(1, "CHANGES_REQUESTED", "x", login="ana"), "html_url": "https://github.com/o/r/pull/5#r1"}
+        runner = FakeRunner(("pulls/5/reviews", json.dumps([review])), ("pulls/5/comments", "[]"),
+                            ("pr view", json.dumps({"author": {"login": "boss"}})))
+        [found] = GitHub(runner).change_requests("o/r", 5)
+        self.assertEqual(("ana", "https://github.com/o/r/pull/5#r1"), (found.author, found.url))
+
     def test_the_runner_error_propagates(self):
         runner = FakeRunner(("pr merge", GitHubError("merge refused")))
         with self.assertRaisesRegex(GitHubError, "merge refused"):

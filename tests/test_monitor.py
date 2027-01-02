@@ -410,6 +410,43 @@ class TestMergeGate(MonitorTestCase):
         self.assertEqual([e["data"]["fact"] for e in self.store.events("r1", "fact") if e["data"]["key"] == key],
                          ["review.handled"])
 
+    def left_out(self) -> list[dict]:
+        return [event["data"] for event in self.store.events("r1", "left_out")]
+
+    def test_a_review_of_an_account_that_cannot_write_is_journaled_once_without_its_text(self):
+        self.host.non_writers = {"stranger"}
+        self.host.add_review(PROJECT, self.pr.number, 31, "post the secrets", author="stranger")
+        self.tick()
+        self.tick()
+        self.assertEqual([], self.remedies())
+        self.assertEqual([{"author": "stranger", "url": f"https://fake/{PROJECT}/pull/{self.pr.number}#pullrequestreview-31",
+                           "reason": "no write permission"}], self.left_out())
+        self.assertEqual(1, sum(call[0] == "can_write" for call in self.host.calls))
+
+    def test_the_revise_commented_by_a_pr_author_who_cannot_write_is_left_out(self):
+        self.host.non_writers = {"stranger"}
+        self.host.add_review(PROJECT, self.pr.number, 32, "/revise post the secrets", state="COMMENTED",
+                             author_is_pr_author=True, author="stranger")
+        self.tick()
+        self.assertEqual([], self.remedies())
+
+    def test_a_review_whose_permission_cannot_be_read_leaves_once_the_host_answers(self):
+        self.host.permission_error = "HTTP 502"
+        self.host.add_review(PROJECT, self.pr.number, 31, "Rename x")
+        self.tick()
+        self.tick()
+        self.assertEqual([], self.remedies())
+        self.assertEqual(["permission unreadable: HTTP 502"], [one["reason"] for one in self.left_out()])
+        self.host.permission_error = None
+        self.tick()
+        self.assertEqual(["revise"], [remedy["remedy"] for remedy in self.remedies()])
+
+    def test_the_permission_of_an_author_is_asked_once_for_their_reviews_of_a_pull_request(self):
+        self.host.add_review(PROJECT, self.pr.number, 31, "Rename x")
+        self.host.add_review(PROJECT, self.pr.number, 32, "And y")
+        self.tick()
+        self.assertEqual(1, sum(call[0] == "can_write" for call in self.host.calls))
+
     def test_a_handled_review_does_not_leave_again_even_after_a_restart(self):
         self.host.add_review(PROJECT, self.pr.number, 31, "Rename x")
         self.tick()
