@@ -184,6 +184,40 @@ class TestSending(FeedbackCase):
         self.assertEqual([call[0] for call in self.writes()], ["create_issue"])
         self.assertIn(f"https://fake/{HOME}/issues/{issue.number}", said)
 
+    def test_the_same_code_run_twice_creates_one_issue_and_gives_its_link(self):
+        """@feedback-C1"""
+        code = self.code(self.send())
+        self.send(confirm=code)
+        said = self.send(confirm=code)
+        [issue] = self.host.issues.values()
+        self.assertEqual(said, f"Already filed, as #{issue.number}: {issue.url}")
+        self.assertEqual([call[0] for call in self.writes()], ["create_issue"])
+
+    def test_an_issue_read_back_with_other_line_endings_is_the_same_one(self):
+        """@feedback-C1"""
+        code = self.code(self.send())
+        self.send(confirm=code)
+        [issue] = self.host.issues.values()
+        issue.body = issue.body.rstrip("\n").replace("\n", "\r\n")
+        self.assertIn("Already filed", self.send(confirm=code))
+        self.assertEqual(len(self.host.issues), 1)
+
+    def test_a_closed_issue_of_the_same_text_does_not_count(self):
+        """@feedback-C1"""
+        code = self.code(self.send())
+        self.send(confirm=code)
+        [issue] = self.host.issues.values()
+        issue.state = "closed"
+        self.assertIn("Sent, as #", self.send(confirm=code))
+
+    def test_without_a_signature_nothing_is_sent_when_the_open_issues_cannot_be_read(self):
+        """@feedback-C1"""
+        code = self.code(self.send())
+        with mock.patch.object(self.host, "open_issues", side_effect=RuntimeError("HTTP 502")):
+            with self.assertRaisesRegex(defects.DefectRefused, "nothing was sent, try again later"):
+                self.send(confirm=code)
+        self.assertEqual(self.writes(), [])
+
     def test_a_known_defect_gets_the_comment_shown(self):
         """@feedback-C4"""
         self.known()

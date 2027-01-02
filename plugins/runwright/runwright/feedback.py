@@ -36,6 +36,9 @@ def send_feedback(ports, config: dict, feedback: Feedback) -> str:
     if feedback.confirm != code:
         raise defects.DefectRefused("this code is not the one of the text, nothing was sent. The text has changed, or "
                                     f"its target:\n\n{_preview(home, known, title, body, code)}")
+    # with a signature, the first sending is already `known`: the code has changed and nothing more is sent
+    if not context.get("signature") and (filed := _open_issue_saying(ports, home, title, body)):
+        return f"Already filed, as #{filed.number}: {filed.url}"
     return _send(ports, home, known, title, body)
 
 
@@ -97,13 +100,31 @@ def _open_issue_with(ports, home: str, signature: str | None):
     """The open issue that already holds the signature, whatever its labels: the lowest number; else None."""
     if not signature:
         return None
+    return _lowest(issue for issue in _open_issues(ports, home)
+                   if defects.block_of(issue).get("signature") == signature)
+
+
+def _open_issue_saying(ports, home: str, title: str, body: str):
+    """The open issue that already has this title and body: the lowest number; else None."""
+    return _lowest(issue for issue in _open_issues(ports, home)
+                   if (_as_written(issue.title), _as_written(issue.body)) == (_as_written(title), _as_written(body)))
+
+
+def _open_issues(ports, home: str) -> list:
     try:
-        issues = ports.code_host.open_issues(home)
+        return ports.code_host.open_issues(home)
     except Exception as error:  # the domain does not know the adapter's errors
         raise defects.DefectRefused(f"cannot read the issues of {home}, nothing was sent, try again later: "
                                     f"{error}") from error
-    holding = [issue for issue in issues if defects.block_of(issue).get("signature") == signature]
-    return min(holding, key=lambda issue: issue.number, default=None)
+
+
+def _lowest(issues):
+    return min(issues, key=lambda issue: issue.number, default=None)
+
+
+def _as_written(text: str) -> str:
+    """The host may give a text back with other line endings or outer blanks."""
+    return text.replace("\r\n", "\n").strip()
 
 
 def _code(known, title: str, body: str) -> str:
