@@ -24,11 +24,15 @@ class FakeCodeHost:
         self.issue_types_of: dict[str, list[str]] = {}  # per project; `[]` when absent
         self.repo_labels: dict[str, set[str]] = {}  # per project; when present, a label outside it is refused
         self.secrets: dict[str, list[str]] = {}
+        self.permissions: dict[str, str] = {}  # per project; `admin` when absent
         self._next = 1
         self.merge_states: dict[tuple[str, int], str] = {}
         self.limited_until: float | None = None  # the end (epoch) of a simulated rate limit
 
     # ---------- programming ----------
+
+    def set_permission(self, project: str, level: str) -> None:
+        self.permissions[project] = level
 
     def add_issue(self, project: str, number: int, title: str = "", **fields) -> Issue:
         issue = Issue(number=number, title=title or f"Issue {number}", **fields)
@@ -226,6 +230,10 @@ class FakeCodeHost:
 
     def secret_names(self, project):
         return list(self.secrets.get(project, []))
+
+    def permission(self, project):
+        self.calls.append(("permission", project))
+        return self.permissions.get(project, "admin")
 
     def rate_limited_until(self):
         return self.limited_until

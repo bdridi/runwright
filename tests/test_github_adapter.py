@@ -80,6 +80,14 @@ class GitHubTest(unittest.TestCase):
         self.assertEqual(GitHub(runner).issue_types("o/r"), ["Bug", "Idea"])
         self.assertIn("issueTypes", " ".join(runner.calls[0][0]))
 
+    def test_permission_is_the_viewer_s_one_on_the_repo_in_lower_case(self):
+        runner = FakeRunner(("graphql", graphql({"repository": {"viewerPermission": "MAINTAIN"}})))
+        self.assertEqual(GitHub(runner).permission("o/r"), "maintain")
+        args = runner.calls[0][0]
+        self.assertIn("viewerPermission", " ".join(args))
+        self.assertIn("owner=o", args)
+        self.assertIn("name=r", args)
+
     def test_issue_field_options_reads_the_owner_fields_without_an_issue(self):
         nodes = [{"id": "F1", "name": "Runwright Status"}, {}, {"id": "F2", "name": "Runwright Size"}]
         runner = FakeRunner(("graphql", graphql({"repositoryOwner": {"id": "O", "issueFields": {"nodes": nodes}}})))

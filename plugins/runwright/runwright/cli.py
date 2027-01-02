@@ -145,9 +145,12 @@ def _refuse_while_spiked(ports, project: str, number: int) -> None:
 
 def _file_issue(args, wiring) -> int:
     ports, config = wiring(args.project_dir)
-    project = args.project or (config.get("defects") or {}).get("home")
+    home = (config.get("defects") or {}).get("home")
+    project = args.project or home
     if not project:
         raise CommandError("pass --project <owner/repo>, or --runwright with [defects] home in the config")
+    if home and project.casefold() == home.casefold():  # GitHub ignores the case of a repo's name
+        defects.check_may_write(ports, home)
     file = _file_defect if args.observation_file else _file_plain
     print(file(ports, config, project, args))
     return 0

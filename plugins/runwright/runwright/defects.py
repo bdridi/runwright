@@ -20,6 +20,7 @@ TYPES = ("Bug", "Task")
 JOURNAL_EVENTS = 12  # the last events of the run, attached to the issue
 SLUG_WORDS = 6  # the start of the message, in the signature of an `action.error` or a `question`
 MESSAGE_CAUSES = ("action.error", "question")
+MAY_WRITE = ("write", "maintain", "admin")  # the permissions of an account that files on Runwright's repo
 ASKED_BY = re.compile(r"^\S+ asks \S+: ")  # how the run opens a question: not part of what was asked
 
 
@@ -51,6 +52,18 @@ def file_issue(ports, config: dict, defect: Defect, release_text: str = "", now:
     if known is not None:
         return _seen_again(ports, defect, known, context, release_text)
     return _create(ports, project_config(defect.project, config), defect, signature, context, now)
+
+
+def check_may_write(ports, home: str) -> None:
+    """An account that cannot write to Runwright's repo files nothing there: it sends a feedback (§8.2.1)."""
+    try:
+        permission = ports.code_host.permission(home)
+    except Exception as error:  # the domain does not know the adapter's errors
+        raise DefectRefused(f"nothing was filed: cannot read what your GitHub account may do on {home}, try again "
+                            f"later ({error})") from error
+    if permission not in MAY_WRITE:
+        raise DefectRefused(f"nothing was filed: your GitHub account cannot write to {home}; send it with "
+                            f"`runwright feedback` (the skill /runwright:feedback)")
 
 
 def run_context(ports, run_id: str | None) -> dict:

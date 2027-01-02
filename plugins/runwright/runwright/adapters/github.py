@@ -52,6 +52,8 @@ ISSUE_AND_FIELDS = ("query($owner: String!, $name: String!, $number: Int!) {\n"
                     "  repository(owner: $owner, name: $name) { issue(number: $number) { id } }\n" + OWNER_FIELDS + "\n}")
 ISSUE_TYPES = ("query($owner: String!, $name: String!) {\n"
                "  repository(owner: $owner, name: $name) { issueTypes(first: 50) { nodes { name } } }\n}")
+PERMISSION = ("query($owner: String!, $name: String!) {\n"
+              "  repository(owner: $owner, name: $name) { viewerPermission }\n}")
 FIELDS_OF_OWNER = "query($owner: String!) {\n" + OWNER_FIELDS + "\n}"
 # Runwright's fields and their options: created on the repo owner at first use if they are missing.
 KNOWN_FIELDS = {FIELD_DEFAULTS[key]: values for key, values in FIELD_VALUES.items()}
@@ -283,6 +285,10 @@ class GitHub:
             raise GitHubError(f"owner {owner} not found")
         return {node["name"]: [option["name"] for option in node.get("options") or []]
                 for node in found["issueFields"]["nodes"] if node and node.get("name")}
+
+    def permission(self, project: str) -> str:
+        repository = self._graphql(project, PERMISSION, {})["data"]["repository"]
+        return (repository["viewerPermission"] or "").lower()
 
     def secret_names(self, project: str) -> list[str]:
         output = self._run(["secret", "list", "-R", project, "--json", "name"])

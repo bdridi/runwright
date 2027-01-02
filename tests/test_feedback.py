@@ -241,6 +241,56 @@ class CommandCase(FeedbackCase):
         return code, out.getvalue(), err.getvalue()
 
 
+class TestFileIssue(CommandCase):
+    """`runwright file-issue` on the repo of Runwright's defects asks what the machine's account may do there."""
+
+    def file_issue(self, *target, defect: bool = True, project: str = ""):
+        what = (["--observation-file", str(self.folder / "seen.md"),
+                 "--recommendation-file", str(self.folder / "expected.md")] if defect else [])
+        target = target or (["--project", project] if project else ["--runwright"])
+        out, err = io.StringIO(), io.StringIO()
+        with redirect_stdout(out), redirect_stderr(err):
+            code = cli.main(["file-issue", *target, "--type", "Bug", "--title", "it breaks", *what],
+                            wiring=lambda _: (self.ports, self.config))
+        return code, out.getvalue(), err.getvalue()
+
+    def test_an_account_that_cannot_write_creates_nothing_and_is_pointed_to_the_feedback(self):
+        """@feedback-C5"""
+        for level in ("read", "triage", ""):
+            self.host.set_permission(HOME, level)
+            for defect in (True, False):
+                for project in ("", HOME, HOME.upper()):
+                    with self.subTest(level=level, defect=defect, project=project):
+                        code, _, err = self.file_issue(defect=defect, project=project)
+                        self.assertEqual(code, 1)
+                        self.assertIn("runwright feedback", err)
+                        self.assertEqual(self.writes(), [])
+
+    def test_an_account_that_can_write_files_as_today(self):
+        """@feedback-C6"""
+        for level in ("write", "maintain", "admin"):
+            self.host.set_permission(HOME, level)
+            with self.subTest(level=level):
+                code, out, _ = self.file_issue(defect=False)
+                self.assertEqual(code, 0)
+                self.assertIn("Filed #", out)
+
+    def test_when_the_permission_cannot_be_read_nothing_is_filed(self):
+        """@feedback-C5"""
+        with mock.patch.object(self.host, "permission", side_effect=RuntimeError("HTTP 502")):
+            code, _, err = self.file_issue()
+        self.assertEqual(code, 1)
+        self.assertIn("try again later", err)
+        self.assertEqual(self.writes(), [])
+
+    def test_another_project_is_never_asked(self):
+        """@feedback-C6"""
+        self.host.set_permission("acme/app", "read")
+        code, _, _ = self.file_issue(project="acme/app")
+        self.assertEqual(code, 0)
+        self.assertNotIn("permission", [call[0] for call in self.host.calls])
+
+
 class TestCommand(CommandCase):
     def test_the_command_sends_the_text_of_its_preview(self):
         """@feedback-C1"""
