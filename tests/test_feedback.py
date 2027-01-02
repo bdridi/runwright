@@ -17,6 +17,7 @@ from runwright.adapters.fake_worktrees import FakeWorktrees
 from runwright.adapters.sqlite_store import SqliteStore
 from runwright.engine import Ports
 from tests import PLUGIN
+from tests import no_real_window  # noqa: F401  no real window opens
 
 HOME = "bdridi/runwright"
 WRITES = ("create_issue", "comment", "add_label", "set_field", "edit_body")
