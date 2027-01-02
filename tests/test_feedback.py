@@ -130,6 +130,37 @@ class TestPrivateDetails(FeedbackCase):
         self.assertIn("the project name 'orchard'", self.refusal(seen="In orchard.", run="build-44-ab12"))
 
 
+class TestDuplicate(FeedbackCase):
+    def known(self, number: int, **fields):
+        body = '```toml # runwright\nsignature = "repos.unknown@build.code"\n```\n'
+        return self.host.add_issue(HOME, number, "seen before", body=body,
+                                   url=f"https://fake/{HOME}/issues/{number}", **fields)
+
+    def send_from_the_run(self):
+        self.escalated_run()
+        return self.send(run="build-44-ab12")
+
+    def test_an_open_issue_with_the_signature_gets_a_proposed_comment(self):
+        """@feedback-C4"""
+        self.known(12)
+        self.known(9)
+        shown = self.send_from_the_run()
+        self.assertIn(f"as a comment on #9 of {HOME} (https://fake/{HOME}/issues/9)", shown)
+        self.assertIn("[feedback] the proof passes without running\n\n## Kind", shown)
+        self.assertNotIn("a new issue", shown)
+        self.assertEqual(self.writes(), [])
+
+    def test_a_closed_issue_does_not_count(self):
+        """@feedback-C4"""
+        self.known(9, state="closed")
+        self.assertIn("a new issue", self.send_from_the_run())
+
+    def test_when_the_open_issues_cannot_be_read_nothing_is_sent(self):
+        with mock.patch.object(self.host, "open_issues", side_effect=RuntimeError("HTTP 502")):
+            with self.assertRaisesRegex(defects.DefectRefused, "nothing was sent, try again later"):
+                self.send_from_the_run()
+
+
 class CommandCase(FeedbackCase):
     def setUp(self):
         super().setUp()

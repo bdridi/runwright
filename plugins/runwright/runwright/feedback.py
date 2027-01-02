@@ -25,7 +25,8 @@ def send_feedback(ports, config: dict, feedback: Feedback) -> str:
     _check(feedback)
     context = _public_context(ports, feedback.run)
     _refuse_private_details(ports, config, home, feedback, context)
-    return _preview(home, _title(feedback), _body(feedback, context))
+    known = _open_issue_with(ports, home, context.get("signature"))
+    return _preview(home, known, _title(feedback), _body(feedback, context))
 
 
 def _home(config: dict) -> str:
@@ -82,6 +83,19 @@ def _context_lines(context: dict) -> str:
     return "\n".join(f"- {label}: {context[key]}" for label, key in labels if context.get(key))
 
 
-def _preview(home: str, title: str, body: str) -> str:
-    return (f"Nothing was sent. This text would be public, as a new issue on {home}:\n\n"
-            f"{title}\n\n{body}")
+def _open_issue_with(ports, home: str, signature: str | None):
+    """The open issue that already holds the signature, whatever its labels: the lowest number; else None."""
+    if not signature:
+        return None
+    try:
+        issues = ports.code_host.open_issues(home)
+    except Exception as error:  # the domain does not know the adapter's errors
+        raise defects.DefectRefused(f"cannot read the issues of {home}, nothing was sent, try again later: "
+                                    f"{error}") from error
+    holding = [issue for issue in issues if defects.block_of(issue).get("signature") == signature]
+    return min(holding, key=lambda issue: issue.number, default=None)
+
+
+def _preview(home: str, known, title: str, body: str) -> str:
+    where = f"as a comment on #{known.number} of {home} ({known.url})" if known else f"as a new issue on {home}"
+    return f"Nothing was sent. This text would be public, {where}:\n\n{title}\n\n{body}"
