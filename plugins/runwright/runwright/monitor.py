@@ -410,8 +410,10 @@ def _rework_waiting_run(ports, queue: dict, run: dict, escalation: dict) -> list
     issue = ports.code_host.get_issue(run["project"], run["issue"])
     if str(issue.fields.get(queue["field"]) or "").lower() != REWORK:
         return None
-    comments = rework.comments_since(ports.code_host, run["project"], run["issue"], began["at"])
-    remedy = rework.remedy_for(escalation, rework.instruction(run["issue"], comments, "this run began waiting"))
+    comments, left_out = rework.comments_since(ports.code_host, run["project"], run["issue"], began["at"])
+    writers.journal(ports.store, run["id"], run["node"], left_out)
+    text = rework.instruction(run["issue"], comments, left_out, "this run began waiting")
+    remedy = rework.remedy_for(escalation, text)
     ports.mail.send(f"run:{run['id']}", "remedy", remedy, SENDER)
     done = [f"sent the director's rework to run:{run['id']} ({remedy['remedy']})"]
     return done + _mark_status(ports, queue, run, "in_progress", fact)
