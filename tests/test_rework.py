@@ -61,7 +61,7 @@ class ReplayTest(ReworkCase):
         self.assertIn("use the existing helper", self.instructions_of(line)["plan"])
         self.assertIn("The director sent #81 back (rework)", self.instructions_of(line)["plan"])
 
-    def test_c1_only_comments_after_the_end_of_the_run_count_whoever_the_author(self):
+    def test_c1_only_comments_after_the_end_of_the_run_count_even_from_a_shared_account(self):
         self.rework(81, type="Task")
         run_id = self.past_run(81, "build", "failed")
         self.comment_after(run_id, "the run's own report", 81, seconds=-2, author="same-account")
